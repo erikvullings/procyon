@@ -397,6 +397,48 @@ describe('MultiRenameDialog', () => {
     expect(findButton('Rename').hasAttribute('disabled')).toBe(true);
   });
 
+  it('blocks Rename on a backend problem and applies once the backend finds none', async () => {
+    const validateNames = vi
+      .fn()
+      .mockResolvedValueOnce([{ id: '1', kind: 'reservedName' }])
+      .mockResolvedValue([]);
+    const onApply = vi.fn();
+    m.mount(root, {
+      view: () =>
+        m(MultiRenameDialog, {
+          open: true,
+          entries,
+          existingSiblingNames: new Set<string>(),
+          validateNames,
+          presets: [],
+          onPresetsChange: vi.fn(),
+          onApply,
+          onCancel: vi.fn(),
+        }),
+    });
+    m.redraw.sync();
+    const nameMask = findInput('multi-rename-name-mask');
+    nameMask.value = 'new-[N]';
+    nameMask.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    m.redraw.sync();
+
+    // While the backend is being asked, Rename waits.
+    expect(findButton('Rename').hasAttribute('disabled')).toBe(true);
+    await vi.waitFor(() => expect(validateNames).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() =>
+      expect(document.querySelector('.fm-multi-rename-row--problem')).not.toBeNull(),
+    );
+    expect(findButton('Rename').hasAttribute('disabled')).toBe(true);
+
+    nameMask.value = 'ok-[N]';
+    nameMask.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    m.redraw.sync();
+    await vi.waitFor(() => expect(validateNames).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(findButton('Rename').hasAttribute('disabled')).toBe(false));
+    findButton('Rename').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(onApply).toHaveBeenCalled();
+  });
+
   it('cancels without applying when Cancel is clicked', () => {
     const onCancel = vi.fn();
     const onApply = vi.fn();

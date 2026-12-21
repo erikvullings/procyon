@@ -2628,6 +2628,7 @@ mod tests {
                     )],
                     recurse: true,
                     show_hidden: false,
+                    respect_ignore_files: false,
                 },
                 name: None,
                 entry_kinds: vec![fm_domain::SearchEntryKind::File],

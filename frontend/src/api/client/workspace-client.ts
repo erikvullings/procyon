@@ -94,6 +94,8 @@ import type {
   UpdateConnectionRequest,
   UpdateFileTagRequest,
   UpdateStructuredViewRequest,
+  ValidateRenameBatchRequest,
+  ValidateRenameBatchResult,
   WorkspaceCommand,
   WorkspaceId,
   WorkspaceProjection,
@@ -125,6 +127,12 @@ export interface WorkspaceClient {
     request: ArchiveSummaryRequest,
     signal?: AbortSignal,
   ): Promise<ArchiveSummaryResult>;
+
+  /** Problems that would stop a batch rename, found before it runs (task 0524). */
+  validateRenameBatch(
+    request: ValidateRenameBatchRequest,
+    signal?: AbortSignal,
+  ): Promise<ValidateRenameBatchResult>;
 
   /** Earlier copies of a file or folder kept in storage snapshots (task 0534). */
   previousVersions(

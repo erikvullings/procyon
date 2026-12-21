@@ -51,6 +51,8 @@ export interface FindFilesSearchParams {
   readonly selectedConcept?: { readonly vocabularyId: string; readonly conceptUri: string };
   /** Search recursively into subdirectories. */
   readonly recurse: boolean;
+  /** Skip files that `.gitignore`/`.ignore` rules ignore (task 0523). */
+  readonly respectIgnoreFiles?: boolean;
   readonly entryKinds?: readonly SearchEntryKind[];
   readonly mimeTypes?: readonly string[];
   readonly minSizeBytes?: number;
@@ -195,6 +197,7 @@ export const FindFilesDialog: FactoryComponent<FindFilesDialogAttrs> = () => {
   let contentCaseSensitive = false;
   let contentWholeWord = false;
   let recurse = true;
+  let respectIgnoreFiles = false;
   let mimeTypes = '';
   let minSize = '';
   let maxSize = '';
@@ -446,6 +449,7 @@ export const FindFilesDialog: FactoryComponent<FindFilesDialogAttrs> = () => {
       contentCaseSensitive,
       contentWholeWord,
       recurse,
+      respectIgnoreFiles,
       ...(parsedMimeTypes.length === 0 ? {} : { mimeTypes: parsedMimeTypes }),
       ...(minimum === undefined ? {} : { minSizeBytes: minimum }),
       ...(maximum === undefined ? {} : { maxSizeBytes: maximum }),
@@ -913,6 +917,19 @@ export const FindFilesDialog: FactoryComponent<FindFilesDialogAttrs> = () => {
                     ]),
                   ]),
                   m(
+                    'label.fm-find-files-ignore-toggle',
+                    { title: t('search', 'respectIgnoreFilesHint') },
+                    [
+                      m('input[type=checkbox]', {
+                        checked: respectIgnoreFiles,
+                        onchange: (event: Event) => {
+                          respectIgnoreFiles = (event.currentTarget as HTMLInputElement).checked;
+                        },
+                      }),
+                      m('span', t('search', 'respectIgnoreFiles')),
+                    ],
+                  ),
+                  m(
                     'button.fm-find-files-recurse-toggle',
                     {
                       type: 'button',
@@ -984,6 +1001,8 @@ export const FindFilesDialog: FactoryComponent<FindFilesDialogAttrs> = () => {
                                     saved.query.content?.caseSensitive ?? false;
                                   contentWholeWord = saved.query.content?.wholeWord ?? false;
                                   recurse = saved.query.scope.recurse;
+                                  respectIgnoreFiles =
+                                    saved.query.scope.respectIgnoreFiles ?? false;
                                   mimeTypes = saved.query.mimeTypes.join(', ');
                                   [minSize, minSizeUnit] = displaySize(saved.query.minSizeBytes);
                                   [maxSize, maxSizeUnit] = displaySize(saved.query.maxSizeBytes);

@@ -1192,6 +1192,7 @@ async fn enrolled_gemma_media_crosses_provider_worker_and_authorized_search() {
                     locations: vec![root_location],
                     recurse: true,
                     show_hidden: false,
+                    respect_ignore_files: false,
                 },
                 name: None,
                 entry_kinds: Vec::new(),

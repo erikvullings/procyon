@@ -11,6 +11,35 @@ import {
 import type { FindFilesSearchParams } from './find-files-dialog';
 import { searchPresentation } from './search-presentation';
 
+describe('searchQueryFromParams ignore rules', () => {
+  const root = { providerId: 'local', uri: 'file:///current' };
+  const base: FindFilesSearchParams = {
+    filenameQuery: 'a',
+    contentRegex: false,
+    contentCaseSensitive: false,
+    contentWholeWord: false,
+    recurse: true,
+  };
+
+  it('keeps the scope unchanged unless ignore rules are asked for', () => {
+    expect(searchQueryFromParams(root, base, false).scope).toEqual({
+      locations: [root],
+      recurse: true,
+      showHidden: false,
+    });
+    expect(
+      searchQueryFromParams(root, { ...base, respectIgnoreFiles: true }, false).scope
+        .respectIgnoreFiles,
+    ).toBe(true);
+  });
+
+  it('lets a re-run turn the option off again', () => {
+    const first = searchQueryFromParams(root, { ...base, respectIgnoreFiles: true }, false);
+    const again = searchQueryFromParams(root, { ...base, respectIgnoreFiles: false }, false, first);
+    expect(again.scope.respectIgnoreFiles).toBe(false);
+  });
+});
+
 describe('searchQueryFromParams', () => {
   it('labels result scope from the submitted query, not the pane that later shows it', () => {
     const root = { providerId: 'local', uri: 'file:///current' };

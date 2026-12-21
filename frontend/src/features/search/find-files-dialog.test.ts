@@ -475,6 +475,7 @@ describe('FindFilesDialog', () => {
       contentCaseSensitive: false,
       contentWholeWord: false,
       recurse: true,
+      respectIgnoreFiles: false,
     });
 
     expect(document.activeElement).not.toBe(input);
@@ -743,6 +744,7 @@ describe('FindFilesDialog', () => {
       contentCaseSensitive: false,
       contentWholeWord: false,
       recurse: true,
+      respectIgnoreFiles: false,
     };
     expect(onSearch).toHaveBeenCalledWith(expected);
 

@@ -74,3 +74,11 @@ equal. Real comparisons break on:
     coordinator passes the defaults); the `name_differs` marker and the "rename to match" sync
     action; moved/renamed detection by (size, hash) and a move in the sync plan; provider-native
     hashes (needs the 0495 `native_hash`); per-provider case sensitivity capability.
+- 2026-12-21 claude: **the options now travel through the request.** `StartComparisonRequestDto`
+  gained `caseInsensitive`, `timestampToleranceSeconds` and `ignoreHourShift` (OpenAPI, client,
+  Tauri pass-through, `startComparison(criteria, options?)` in the controller); the coordinator
+  maps them to `ComparisonOptions`. Test: `README.md`/`Readme.md` pair with the case option and
+  stay apart without it.
+  - **Still open:** no UI sets them (the compare action starts with defaults; a compare dialog or
+    settings entry is needed); `name_differs` marker and "rename to match"; moved/renamed
+    detection; native hashes (0495); per-provider case sensitivity.

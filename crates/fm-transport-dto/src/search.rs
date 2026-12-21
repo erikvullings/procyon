@@ -151,6 +151,9 @@ pub struct SearchScopeDto {
     pub locations: Vec<LocationDto>,
     pub recurse: bool,
     pub show_hidden: bool,
+    /// Skip what `.gitignore`, `.ignore` and git's exclude files ignore. Defaults to `false`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub respect_ignore_files: bool,
 }
 
 /// Structured, versioned search query suitable for durable persistence.
@@ -461,6 +464,7 @@ mod tests {
                 locations: vec![sample_location()],
                 recurse: true,
                 show_hidden: false,
+                respect_ignore_files: false,
             },
             name: Some(SearchNamePredicateDto {
                 pattern: "*.mp4".to_owned(),
@@ -486,5 +490,19 @@ mod tests {
             serde_json::from_str(&json).expect("deserialize structured query");
 
         assert_eq!(parsed, query);
+    }
+
+    #[test]
+    fn scope_ignore_option_defaults_to_false_and_round_trips() {
+        let scope: SearchScopeDto =
+            serde_json::from_str(r#"{"locations":[],"recurse":true,"showHidden":false}"#)
+                .expect("old scope parses");
+        assert!(!scope.respect_ignore_files);
+        let on = SearchScopeDto {
+            respect_ignore_files: true,
+            ..scope
+        };
+        let json = serde_json::to_string(&on).expect("serialises");
+        assert!(json.contains("\"respectIgnoreFiles\":true"));
     }
 }

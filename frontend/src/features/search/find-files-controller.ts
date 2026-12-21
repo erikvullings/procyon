@@ -147,8 +147,19 @@ export function searchQueryFromParams(
     mode,
     scope:
       existing === undefined
-        ? { locations: [root], recurse: params.recurse, showHidden }
-        : { ...existing.scope, recurse: params.recurse },
+        ? {
+            locations: [root],
+            recurse: params.recurse,
+            showHidden,
+            ...(params.respectIgnoreFiles === true ? { respectIgnoreFiles: true } : {}),
+          }
+        : {
+            ...existing.scope,
+            recurse: params.recurse,
+            ...(params.respectIgnoreFiles === undefined
+              ? {}
+              : { respectIgnoreFiles: params.respectIgnoreFiles }),
+          },
     ...(name === undefined ? {} : { name }),
     entryKinds: params.entryKinds ?? existing?.entryKinds ?? ['file'],
     mimeTypes: params.mimeTypes ?? [],
@@ -566,6 +577,7 @@ export function createFindFilesController(
           contentCaseSensitive: saved.query.content?.caseSensitive ?? false,
           contentWholeWord: saved.query.content?.wholeWord ?? false,
           recurse: saved.query.scope.recurse,
+          respectIgnoreFiles: saved.query.scope.respectIgnoreFiles ?? false,
           entryKinds: saved.query.entryKinds,
           mimeTypes: saved.query.mimeTypes,
           gitStatuses: saved.query.gitStatuses,

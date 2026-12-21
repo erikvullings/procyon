@@ -307,6 +307,8 @@ import type {
   UpdateSemanticEligibilityOverridesRequest,
   UpdateSemanticRootWorkspacesRequest,
   UpdateStructuredViewRequest,
+  ValidateRenameBatchRequest,
+  ValidateRenameBatchResult,
   VerificationReport,
   VocabularyThemesResponse,
   Volume,
@@ -619,6 +621,7 @@ import {
   resetToolbarLayout as requestToolbarLayoutReset,
   saveToolbarLayout as requestToolbarLayoutSave,
   updateFileTag as requestUpdateFileTag,
+  validateRenameBatch as requestValidateRenameBatch,
   analyzeVocabularyThemes as requestVocabularyThemesAnalysis,
   getVolumes as requestVolumes,
   manageWatchedFolders as requestWatchedFolders,
@@ -2250,6 +2253,17 @@ export class HttpFileManagerClient implements FileManagerClient {
     );
   }
 
+  async validateRenameBatch(
+    request: ValidateRenameBatchRequest,
+    signal?: AbortSignal,
+  ): Promise<ValidateRenameBatchResult> {
+    return expectStatus(
+      'validateRenameBatch',
+      200,
+      requestValidateRenameBatch(request, init(signal)),
+    );
+  }
+
   async previousVersions(
     request: PreviousVersionsRequest,
     signal?: AbortSignal,
@@ -2523,6 +2537,15 @@ export class HttpFileManagerClient implements FileManagerClient {
           right: request.right,
           criteria: request.criteria,
           ...(request.showHidden === undefined ? {} : { showHidden: request.showHidden }),
+          ...(request.caseInsensitive === undefined
+            ? {}
+            : { caseInsensitive: request.caseInsensitive }),
+          ...(request.timestampToleranceSeconds === undefined
+            ? {}
+            : { timestampToleranceSeconds: request.timestampToleranceSeconds }),
+          ...(request.ignoreHourShift === undefined
+            ? {}
+            : { ignoreHourShift: request.ignoreHourShift }),
         },
         init(signal),
       ),

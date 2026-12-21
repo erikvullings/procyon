@@ -45,6 +45,7 @@ mod group;
 mod moves;
 mod plan;
 mod rename_plan;
+mod rename_validation;
 mod stream_pipeline;
 mod transfer_plan;
 mod undo;
@@ -54,6 +55,7 @@ pub(crate) use conflicts::{conflict_error, copy_name, effective_resolution};
 pub(crate) use fingerprint::fingerprint;
 pub(crate) use moves::FilingGuard;
 pub(crate) use plan::OperationPlanner;
+pub(crate) use rename_validation::validate_rename_batch;
 
 #[cfg(test)]
 mod tests;

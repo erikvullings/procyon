@@ -319,6 +319,8 @@ import type {
   UpdateSemanticEligibilityOverridesRequest,
   UpdateSemanticRootWorkspacesRequest,
   UpdateStructuredViewRequest,
+  ValidateRenameBatchRequest,
+  ValidateRenameBatchResult,
   VerificationReport,
   VocabularyThemesResponse,
   Volume,
@@ -1872,6 +1874,13 @@ export class TauriFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<CalculateFolderSizeResult> {
     return invoke<CalculateFolderSizeResult>('calculate_folder_size', { request }, signal);
+  }
+
+  validateRenameBatch(
+    request: ValidateRenameBatchRequest,
+    signal?: AbortSignal,
+  ): Promise<ValidateRenameBatchResult> {
+    return invoke<ValidateRenameBatchResult>('validate_rename_batch', { request }, signal);
   }
 
   previousVersions(

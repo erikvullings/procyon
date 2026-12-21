@@ -12,5 +12,7 @@ export interface SearchScopeDto {
   excludedFileNames?: string[];
   locations: LocationDto[];
   recurse: boolean;
+  /** Skip what `.gitignore`, `.ignore` and git's exclude files ignore. Defaults to `false`. */
+  respectIgnoreFiles?: boolean;
   showHidden: boolean;
 }

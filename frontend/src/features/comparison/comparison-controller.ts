@@ -1,7 +1,12 @@
 import type { OperationClient } from '../../api/client/operation-client.ts';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
 import { t } from '../../i18n';
-import type { ComparisonCriteria, ComparisonEntry, WorkspaceProjection } from '../../models';
+import type {
+  ComparisonCriteria,
+  ComparisonEntry,
+  StartComparisonRequest,
+  WorkspaceProjection,
+} from '../../models';
 import {
   type ComparisonState,
   withComparisonBatch,
@@ -27,9 +32,15 @@ export interface ComparisonControllerContext {
 }
 
 /** Controller interface for directory-comparison operations (task 0075). */
+/** The name and timestamp rules of a comparison (task 0514); unset fields keep the defaults. */
+export type ComparisonRequestOptions = Pick<
+  StartComparisonRequest,
+  'caseInsensitive' | 'timestampToleranceSeconds' | 'ignoreHourShift'
+>;
+
 export interface ComparisonController {
   /** Compares the first two panes' current directories (the dual-pane MVP layout). */
-  startComparison(criteria: ComparisonCriteria): void;
+  startComparison(criteria: ComparisonCriteria, options?: ComparisonRequestOptions): void;
 
   /** Cancels the active comparison, if any, and clears its overlay. */
   cancelComparison(): void;
@@ -51,7 +62,7 @@ export function createComparisonController(
   context: ComparisonControllerContext,
 ): ComparisonController {
   return {
-    startComparison(criteria: ComparisonCriteria): void {
+    startComparison(criteria: ComparisonCriteria, options?: ComparisonRequestOptions): void {
       const workspace = context.state().workspace;
       if (workspace === undefined) return;
       const [leftPaneId, rightPaneId] = workspace.paneOrder;
@@ -83,6 +94,7 @@ export function createComparisonController(
           left: leftRoot,
           right: rightRoot,
           criteria,
+          ...options,
         })
         .then((result) => {
           context.setState(

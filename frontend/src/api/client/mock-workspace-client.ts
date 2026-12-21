@@ -96,6 +96,8 @@ import type {
   UpdateConnectionRequest,
   UpdateFileTagRequest,
   UpdateStructuredViewRequest,
+  ValidateRenameBatchRequest,
+  ValidateRenameBatchResult,
   WorkspaceCommand,
   WorkspaceId,
   WorkspaceProjection,
@@ -1306,6 +1308,13 @@ export class MockWorkspaceClient implements WorkspaceClient {
       // Mock fixtures have no cloud placeholders, so everything counted is on this device.
       return { totalBytes, fileCount, onDeviceBytes: totalBytes };
     });
+  }
+
+  validateRenameBatch(
+    _request: ValidateRenameBatchRequest,
+    signal?: AbortSignal,
+  ): Promise<ValidateRenameBatchResult> {
+    return this.ctx.perform('validateRenameBatch', signal, () => ({ problems: [] }));
   }
 
   previousVersions(

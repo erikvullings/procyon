@@ -37,6 +37,13 @@ export interface MultiRenameDialogAttrs {
     entryIds: readonly string[],
     tokens: readonly string[],
   ) => Promise<MetadataResolution>;
+  /**
+   * Asks the backend what would stop the changed renames (destination name rules, names that
+   * already exist); absent where the host cannot (task 0524). Problems are matched by entry id.
+   */
+  readonly validateNames?: (
+    renamed: readonly { id: string; newName: string }[],
+  ) => Promise<readonly { id: string; kind: string }[]>;
   readonly presets: readonly MultiRenamePreset[];
   readonly onPresetsChange: (presets: readonly MultiRenamePreset[]) => Promise<void>;
   readonly onApply: (renamed: readonly { id: string; newName: string }[]) => void;
@@ -52,7 +59,7 @@ function blurActive(): void {
   if (active instanceof HTMLElement) active.blur();
 }
 
-function collisionLabel(proposal: RenameProposal): string | undefined {
+function collisionLabel(proposal: RenameProposal, serverKind?: string): string | undefined {
   if (proposal.metadataPending === true) return t('metadataRename', 'reading');
   if (proposal.missingMetadata !== undefined) {
     return t('metadataRename', 'missingFields', { fields: proposal.missingMetadata.join(', ') });
@@ -60,7 +67,27 @@ function collisionLabel(proposal: RenameProposal): string | undefined {
   if (proposal.invalidNameReason !== undefined) return proposal.invalidNameReason;
   if (proposal.collision === 'plan') return t('multiRename', 'collidesPlan');
   if (proposal.collision === 'existing') return t('multiRename', 'collidesExisting');
+  if (serverKind !== undefined) return serverProblemLabel(serverKind);
   return undefined;
+}
+
+function serverProblemLabel(kind: string): string {
+  switch (kind) {
+    case 'empty':
+      return t('multiRename', 'problemEmpty');
+    case 'tooLong':
+      return t('multiRename', 'problemTooLong');
+    case 'forbiddenCharacter':
+      return t('multiRename', 'problemForbiddenCharacter');
+    case 'reservedName':
+      return t('multiRename', 'problemReservedName');
+    case 'trailingDotOrSpace':
+      return t('multiRename', 'problemTrailingDotOrSpace');
+    case 'duplicateTarget':
+      return t('multiRename', 'collidesPlan');
+    default:
+      return t('multiRename', 'collidesExisting');
+  }
 }
 
 /** The F2 multi-selection rename dialog (task 0072), modeled on Total Commander's tool. */
@@ -76,8 +103,52 @@ export const MultiRenameDialog: FactoryComponent<MultiRenameDialogAttrs> = () =>
   let metadata: ReadonlyMap<string, Readonly<Record<string, string>>> | undefined;
   let unknownTokens: readonly string[] = [];
   let metadataError: string | undefined;
+  /** What the backend check was asked for, and its answer (task 0524). */
+  let validationKey = '';
+  let validationTimer: ReturnType<typeof setTimeout> | undefined;
+  let validationPending = false;
+  let serverProblems: ReadonlyMap<string, string> = new Map();
+
+  /** Asks the backend about the changed renames after a short pause in typing. */
+  function syncValidation(attrs: MultiRenameDialogAttrs, plan: readonly RenameProposal[]): void {
+    const renamed = plan
+      .filter((proposal) => proposal.changed)
+      .map((proposal) => ({ id: proposal.id, newName: proposal.newName }));
+    const key = renamed.map((item) => `${item.id}=${item.newName}`).join('\u0000');
+    if (key === validationKey) return;
+    validationKey = key;
+    serverProblems = new Map();
+    if (validationTimer !== undefined) clearTimeout(validationTimer);
+    const validate = attrs.validateNames;
+    if (validate === undefined || renamed.length === 0) {
+      validationPending = false;
+      return;
+    }
+    validationPending = true;
+    validationTimer = setTimeout(() => {
+      void validate(renamed)
+        .then((problems) => {
+          if (validationKey !== key) return;
+          serverProblems = new Map(problems.map((problem) => [problem.id, problem.kind]));
+        })
+        .catch(() => {
+          // The backend check is advisory: the operation re-checks and reports itself.
+          if (validationKey !== key) return;
+          serverProblems = new Map();
+        })
+        .finally(() => {
+          if (validationKey !== key) return;
+          validationPending = false;
+          m.redraw();
+        });
+    }, 250);
+  }
 
   function reset(): void {
+    validationKey = '';
+    validationPending = false;
+    serverProblems = new Map();
+    if (validationTimer !== undefined) clearTimeout(validationTimer);
     rules = EMPTY_MULTI_RENAME_RULES;
     presetError = undefined;
     selectedPresetName = '';
@@ -204,7 +275,7 @@ export const MultiRenameDialog: FactoryComponent<MultiRenameDialogAttrs> = () =>
   }
 
   function apply(attrs: MultiRenameDialogAttrs, plan: readonly RenameProposal[]): void {
-    if (!canApplyRenamePlan(plan)) return;
+    if (!canApplyRenamePlan(plan) || validationPending || serverProblems.size > 0) return;
     blurActive();
     attrs.onApply(
       plan
@@ -239,7 +310,12 @@ export const MultiRenameDialog: FactoryComponent<MultiRenameDialogAttrs> = () =>
               newName: entry.name,
               changed: false,
             }));
-      const canApply = searchError === undefined && canApplyRenamePlan(plan);
+      syncValidation(attrs, plan);
+      const canApply =
+        searchError === undefined &&
+        canApplyRenamePlan(plan) &&
+        !validationPending &&
+        serverProblems.size === 0;
 
       return m(LazyModalPanel, {
         id: 'multi-rename-dialog',
@@ -436,7 +512,7 @@ export const MultiRenameDialog: FactoryComponent<MultiRenameDialogAttrs> = () =>
               m(
                 'tbody',
                 plan.map((proposal) => {
-                  const problem = collisionLabel(proposal);
+                  const problem = collisionLabel(proposal, serverProblems.get(proposal.id));
                   return m(
                     'tr',
                     {

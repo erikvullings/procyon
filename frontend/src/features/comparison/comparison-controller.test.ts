@@ -101,6 +101,25 @@ describe('ComparisonController', () => {
     expect(redraw).toHaveBeenCalled();
   });
 
+  it('passes the name and timestamp rules on to the request', async () => {
+    vi.spyOn(client, 'startComparison');
+
+    controller.startComparison('sizeAndTimestamp', {
+      caseInsensitive: true,
+      timestampToleranceSeconds: 5,
+      ignoreHourShift: true,
+    });
+    await vi.waitFor(() => expect(state.comparisonId).toBeDefined());
+
+    expect(client.startComparison).toHaveBeenCalledWith(
+      expect.objectContaining({
+        caseInsensitive: true,
+        timestampToleranceSeconds: 5,
+        ignoreHourShift: true,
+      }),
+    );
+  });
+
   it('records an error and never calls the client when fewer than two panes are open', () => {
     currentWorkspace = { ...workspace(), paneOrder: ['pane-left'] };
     vi.spyOn(client, 'startComparison');

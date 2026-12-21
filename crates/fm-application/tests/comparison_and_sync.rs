@@ -115,6 +115,9 @@ async fn start_comparison_streams_results_pageable_and_filterable_to_differences
             right: Location::from_native_path(&right).unwrap().into(),
             criteria: ComparisonCriteriaDto::NameOnly,
             show_hidden: false,
+            case_insensitive: None,
+            timestamp_tolerance_seconds: None,
+            ignore_hour_shift: false,
         })
         .expect("comparison must start");
 
@@ -127,6 +130,46 @@ async fn start_comparison_streams_results_pageable_and_filterable_to_differences
         .unwrap();
     assert_eq!(filtered.entries.len(), 1);
     assert_eq!(filtered.entries[0].relative_path, "only-left.txt");
+}
+
+#[tokio::test]
+async fn name_case_option_pairs_entries_that_differ_only_in_case() {
+    let root = tempfile::tempdir().unwrap();
+    let left = root.path().join("left");
+    let right = root.path().join("right");
+    fs::create_dir_all(&left).unwrap();
+    fs::create_dir_all(&right).unwrap();
+    fs::write(left.join("README.md"), b"same").unwrap();
+    fs::write(right.join("Readme.md"), b"same").unwrap();
+
+    let service = service(&root);
+    let compare = |case_insensitive| StartComparisonRequestDto {
+        workspace_id: Uuid::new_v4(),
+        left: Location::from_native_path(&left).unwrap().into(),
+        right: Location::from_native_path(&right).unwrap().into(),
+        criteria: ComparisonCriteriaDto::NameOnly,
+        show_hidden: false,
+        case_insensitive: Some(case_insensitive),
+        timestamp_tolerance_seconds: None,
+        ignore_hour_shift: false,
+    };
+
+    let paired = service.start_comparison(compare(true)).expect("starts");
+    assert_eq!(
+        wait_for_comparison(&service, paired.comparison_id)
+            .await
+            .entries
+            .len(),
+        1
+    );
+    let apart = service.start_comparison(compare(false)).expect("starts");
+    assert_eq!(
+        wait_for_comparison(&service, apart.comparison_id)
+            .await
+            .entries
+            .len(),
+        2
+    );
 }
 
 #[tokio::test]
@@ -179,6 +222,9 @@ async fn generating_a_sync_plan_never_changes_either_fixture_until_applied() {
             right: Location::from_native_path(&right).unwrap().into(),
             criteria: ComparisonCriteriaDto::NameOnly,
             show_hidden: false,
+            case_insensitive: None,
+            timestamp_tolerance_seconds: None,
+            ignore_hour_shift: false,
         })
         .expect("comparison must start");
     wait_for_comparison(&service, response.comparison_id).await;
@@ -232,6 +278,9 @@ async fn applying_a_sync_plan_runs_real_operations_that_change_the_filesystem() 
             right: Location::from_native_path(&right).unwrap().into(),
             criteria: ComparisonCriteriaDto::NameOnly,
             show_hidden: false,
+            case_insensitive: None,
+            timestamp_tolerance_seconds: None,
+            ignore_hour_shift: false,
         })
         .expect("comparison must start");
     wait_for_comparison(&service, response.comparison_id).await;
@@ -291,6 +340,9 @@ async fn applying_a_skip_action_starts_no_operation() {
             right: Location::from_native_path(&right).unwrap().into(),
             criteria: ComparisonCriteriaDto::NameOnly,
             show_hidden: false,
+            case_insensitive: None,
+            timestamp_tolerance_seconds: None,
+            ignore_hour_shift: false,
         })
         .expect("comparison must start");
     wait_for_comparison(&service, response.comparison_id).await;
@@ -347,6 +399,9 @@ async fn cancel_operation_falls_back_to_a_running_comparison() {
             right: Location::from_native_path(&right).unwrap().into(),
             criteria: ComparisonCriteriaDto::NameOnly,
             show_hidden: false,
+            case_insensitive: None,
+            timestamp_tolerance_seconds: None,
+            ignore_hour_shift: false,
         })
         .expect("comparison must start");
 
@@ -385,6 +440,9 @@ async fn profile_filters_narrow_the_plan_and_the_applied_changes() {
             right: Location::from_native_path(&right).unwrap().into(),
             criteria: ComparisonCriteriaDto::NameOnly,
             show_hidden: false,
+            case_insensitive: None,
+            timestamp_tolerance_seconds: None,
+            ignore_hour_shift: false,
         })
         .expect("comparison must start");
     wait_for_comparison(&service, response.comparison_id).await;
@@ -442,6 +500,9 @@ async fn skip_conflict_policy_keeps_a_differing_destination_untouched() {
             right: Location::from_native_path(&right).unwrap().into(),
             criteria: ComparisonCriteriaDto::SizeAndTimestamp,
             show_hidden: false,
+            case_insensitive: None,
+            timestamp_tolerance_seconds: None,
+            ignore_hour_shift: false,
         })
         .expect("comparison must start");
     wait_for_comparison(&service, response.comparison_id).await;

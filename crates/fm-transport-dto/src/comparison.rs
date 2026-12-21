@@ -60,6 +60,17 @@ pub struct StartComparisonRequestDto {
     /// on either side. Defaults to `false`.
     #[serde(default)]
     pub show_hidden: bool,
+    /// Pair names that differ only in case. `None` follows the platform: on for a local side on
+    /// macOS and Windows, off otherwise (task 0514).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub case_insensitive: Option<bool>,
+    /// Modification times closer than this many seconds are equal. `None` uses the default (2 s,
+    /// the FAT resolution).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp_tolerance_seconds: Option<u32>,
+    /// Treat a difference of exactly one hour as equal (daylight-saving shifts on FAT shares).
+    #[serde(default)]
+    pub ignore_hour_shift: bool,
 }
 
 /// Identifies a started comparison.
@@ -244,6 +255,9 @@ mod tests {
             },
             criteria: ComparisonCriteriaDto::ContentHash,
             show_hidden: true,
+            case_insensitive: None,
+            timestamp_tolerance_seconds: None,
+            ignore_hour_shift: false,
         };
         let json = serde_json::to_string(&request).expect("serialization must succeed");
         assert!(json.contains("\"workspaceId\""));

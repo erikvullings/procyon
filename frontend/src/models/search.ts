@@ -28,6 +28,8 @@ export interface SearchQuery {
     readonly locations: readonly Location[];
     readonly recurse: boolean;
     readonly showHidden: boolean;
+    /** Skip what `.gitignore`, `.ignore` and git's exclude files ignore (task 0523). */
+    readonly respectIgnoreFiles?: boolean;
     readonly excludedFileNames?: readonly string[];
     readonly excludedDirectoryNames?: readonly string[];
   };

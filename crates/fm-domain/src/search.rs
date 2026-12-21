@@ -132,6 +132,9 @@ pub struct SearchScope {
     pub locations: Vec<Location>,
     pub recurse: bool,
     pub show_hidden: bool,
+    /// Skip what `.gitignore`, `.ignore` and git's exclude files ignore (task 0523).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub respect_ignore_files: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

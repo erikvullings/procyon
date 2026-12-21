@@ -414,6 +414,14 @@ impl FileManagerService {
             .await
     }
 
+    /// Checks a batch rename before it runs (task 0524).
+    pub async fn validate_rename_batch(
+        &self,
+        request: fm_transport_dto::ValidateRenameBatchRequestDto,
+    ) -> Result<fm_transport_dto::ValidateRenameBatchResponseDto, ApplicationError> {
+        crate::operations::operation_planner::validate_rename_batch(&self.providers, request).await
+    }
+
     /// Lists the earlier copies of a file or folder that the storage layer keeps (task 0534).
     pub async fn previous_versions(
         &self,

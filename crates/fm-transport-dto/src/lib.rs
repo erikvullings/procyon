@@ -198,13 +198,14 @@ pub use files::{
     ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto, ReadFileRangeResponseDto,
     ReadPptxPreviewPdfRequestDto, ReadStructuredJsonWindowRequestDto,
     ReadStructuredJsonWindowResponseDto, ReadStructuredRowsRequestDto,
-    ReadStructuredRowsResponseDto, ResolveArchiveEditRequestDto, SaveEditableFileRequestDto,
-    SaveEditableFileResponseDto, SearchInFileMatchDto, SearchInFileRequestDto,
-    SearchInFileResponseDto, SearchStructuredRowsRequestDto, SearchStructuredRowsResponseDto,
-    StructuredCellDto, StructuredCellValueTypeDto, StructuredHeaderModeDto, StructuredRowDto,
-    StructuredSheetDto, StructuredViewFormatDto, StructuredViewKindDto,
-    StructuredViewSessionRequestDto, StructuredViewStatusDto, SwitchGitBranchRequestDto,
-    SwitchGitBranchResponseDto, UpdateStructuredViewRequestDto,
+    ReadStructuredRowsResponseDto, RenameItemDto, RenameProblemDto, RenameProblemKindDto,
+    ResolveArchiveEditRequestDto, SaveEditableFileRequestDto, SaveEditableFileResponseDto,
+    SearchInFileMatchDto, SearchInFileRequestDto, SearchInFileResponseDto,
+    SearchStructuredRowsRequestDto, SearchStructuredRowsResponseDto, StructuredCellDto,
+    StructuredCellValueTypeDto, StructuredHeaderModeDto, StructuredRowDto, StructuredSheetDto,
+    StructuredViewFormatDto, StructuredViewKindDto, StructuredViewSessionRequestDto,
+    StructuredViewStatusDto, SwitchGitBranchRequestDto, SwitchGitBranchResponseDto,
+    UpdateStructuredViewRequestDto, ValidateRenameBatchRequestDto, ValidateRenameBatchResponseDto,
 };
 pub use finder_tags::{FinderTagColorDto, FinderTagDto, FinderTagsDto, SpotlightCommentDto};
 pub use geo::{

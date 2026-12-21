@@ -739,6 +739,7 @@ fn search_query_to_dto(query: fm_domain::SearchQuery) -> SearchQueryDto {
             locations: query.scope.locations.into_iter().map(Into::into).collect(),
             recurse: query.scope.recurse,
             show_hidden: query.scope.show_hidden,
+            respect_ignore_files: query.scope.respect_ignore_files,
         },
         name: query.name.map(|name| SearchNamePredicateDto {
             pattern: name.pattern,
@@ -839,6 +840,7 @@ fn search_query_from_dto(query: SearchQueryDto) -> fm_domain::SearchQuery {
             locations: query.scope.locations.into_iter().map(Into::into).collect(),
             recurse: query.scope.recurse,
             show_hidden: query.scope.show_hidden,
+            respect_ignore_files: query.scope.respect_ignore_files,
         },
         name: query.name.map(|name| fm_domain::SearchNamePredicate {
             pattern: name.pattern,
@@ -943,6 +945,7 @@ mod semantic_source_tests {
                 locations: Vec::new(),
                 recurse: true,
                 show_hidden: false,
+                respect_ignore_files: false,
             },
             name: None,
             entry_kinds: Vec::new(),

@@ -449,6 +449,22 @@ export function renderAppDialogs(
         }
         return { values, unknownTokens };
       },
+      validateNames: async (renamed) => {
+        const byId = new Map(ds.multiRenameEntries.map((entry) => [entry.id, entry]));
+        const items = renamed.flatMap((item) => {
+          const entry = byId.get(item.id);
+          return entry === undefined
+            ? []
+            : [{ id: item.id, location: entry.location, newName: item.newName }];
+        });
+        const result = await client.validateRenameBatch({
+          items: items.map(({ location, newName }) => ({ location, newName })),
+        });
+        return result.problems.flatMap((problem) => {
+          const item = items[problem.index];
+          return item === undefined ? [] : [{ id: item.id, kind: problem.kind }];
+        });
+      },
       presets: ctx.state().settings?.multiRenamePresets ?? [],
       onPresetsChange: (presets) =>
         ctx.updateSettings((settings) => ({ ...settings, multiRenamePresets: presets })),

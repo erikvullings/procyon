@@ -10,8 +10,16 @@ import type { LocationDto } from './locationDto.ts';
  * (`POST /api/v1/comparisons`).
  */
 export interface StartComparisonRequestDto {
+  /**
+     * Pair names that differ only in case. `None` follows the platform: on for a local side on
+     * macOS and Windows, off otherwise (task 0514).
+     * @nullable
+     */
+  caseInsensitive?: boolean | null;
   /** How entries are classified. */
   criteria: ComparisonCriteriaDto;
+  /** Treat a difference of exactly one hour as equal (daylight-saving shifts on FAT shares). */
+  ignoreHourShift?: boolean;
   /** Root compared as "left". */
   left: LocationDto;
   /** Root compared as "right". */
@@ -21,6 +29,13 @@ export interface StartComparisonRequestDto {
      * on either side. Defaults to `false`.
      */
   showHidden?: boolean;
+  /**
+     * Modification times closer than this many seconds are equal. `None` uses the default (2 s,
+     * the FAT resolution).
+     * @minimum 0
+     * @nullable
+     */
+  timestampToleranceSeconds?: number | null;
   /** Workspace that owns the comparison and receives its result-batch events. */
   workspaceId: string;
 }

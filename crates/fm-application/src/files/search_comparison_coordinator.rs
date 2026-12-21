@@ -36,7 +36,7 @@ use crate::semantic::{
 };
 use fm_comparison::{
     ComparisonCriteria, ComparisonEntry, ComparisonEntrySide, ComparisonStatus, SyncMode,
-    SyncPlanItem,
+    SyncPlanItem, TimestampRules,
 };
 use fm_transport_dto::{
     ComparisonCriteriaDto, ComparisonEntryDto, ComparisonEntrySideDto, ComparisonStatusDto,
@@ -216,7 +216,7 @@ impl SearchComparisonCoordinator {
             // Git status, tags, and arbitrary metadata are represented in the
             // query but explicitly reported as provider limitations for now.
             git_statuses: Vec::new(),
-            respect_ignore_files: false,
+            respect_ignore_files: structured.is_some_and(|query| query.scope.respect_ignore_files),
         };
         let limitations = self
             .search
@@ -659,6 +659,10 @@ impl SearchComparisonCoordinator {
         &self,
         request: StartComparisonRequestDto,
     ) -> Result<StartComparisonResponseDto, ApplicationError> {
+        let timestamps = timestamp_rules(
+            request.timestamp_tolerance_seconds,
+            request.ignore_hour_shift,
+        );
         let left: Location = request.left.into();
         let right: Location = request.right.into();
         let comparison_id = Uuid::new_v4();
@@ -675,8 +679,8 @@ impl SearchComparisonCoordinator {
             criteria: comparison_criteria(request.criteria),
             show_hidden: request.show_hidden,
             operation_id: Some(operation_id),
-            timestamps: fm_comparison::TimestampRules::default(),
-            case_insensitive: None,
+            timestamps,
+            case_insensitive: request.case_insensitive,
         };
         self.comparison
             .start(comparison_id, left, right, options, audience)
@@ -1117,6 +1121,15 @@ pub(crate) fn sync_plan_item_dto(item: &SyncPlanItem) -> SyncPlanItemDto {
     }
 }
 
+/// The modification-time rules a comparison request asks for (task 0514).
+fn timestamp_rules(tolerance_seconds: Option<u32>, ignore_hour_shift: bool) -> TimestampRules {
+    let default = TimestampRules::default();
+    TimestampRules {
+        tolerance_seconds: tolerance_seconds.map_or(default.tolerance_seconds, i64::from),
+        ignore_hour_shift,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -1242,6 +1255,7 @@ mod tests {
                             }],
                             recurse: true,
                             show_hidden: false,
+                            respect_ignore_files: false,
                         },
                         name: None,
                         entry_kinds: Vec::new(),
@@ -1434,6 +1448,7 @@ mod tests {
                     }],
                     recurse: true,
                     show_hidden: false,
+                    respect_ignore_files: false,
                 },
                 name: None,
                 entry_kinds: Vec::new(),

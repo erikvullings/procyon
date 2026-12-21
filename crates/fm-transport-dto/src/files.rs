@@ -563,6 +563,62 @@ pub struct ArchiveSummaryResponseDto {
     pub compressed_size: Option<u64>,
 }
 
+/// One proposed rename of a batch: the entry and the name it should get (task 0524).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RenameItemDto {
+    /// The entry to rename.
+    pub location: LocationDto,
+    /// Its proposed new name (a single file name, not a path).
+    pub new_name: String,
+}
+
+/// Checks a batch rename before it runs (`POST /api/v1/files/rename/validate`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ValidateRenameBatchRequestDto {
+    /// The renames, in the order the proposals are shown.
+    pub items: Vec<RenameItemDto>,
+}
+
+/// Why one rename of a batch cannot run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum RenameProblemKindDto {
+    /// The new name is empty.
+    Empty,
+    /// The new name is longer than 255 bytes.
+    TooLong,
+    /// The new name has a character the destination does not allow.
+    ForbiddenCharacter,
+    /// The new name is a reserved device name (Windows, SMB).
+    ReservedName,
+    /// The new name ends with a dot or a space (Windows, SMB).
+    TrailingDotOrSpace,
+    /// Another rename of the batch produces the same name.
+    DuplicateTarget,
+    /// An entry with that name exists and is not renamed away by the batch.
+    AlreadyExists,
+}
+
+/// One rename that cannot run, by its position in the request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RenameProblemDto {
+    /// Position of the item in the request.
+    pub index: usize,
+    /// What is wrong.
+    pub kind: RenameProblemKindDto,
+}
+
+/// The problems found; empty when the batch can run.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ValidateRenameBatchResponseDto {
+    /// Problems in item order.
+    pub problems: Vec<RenameProblemDto>,
+}
+
 /// Asks which earlier copies of a file or folder the storage layer keeps (task 0534).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

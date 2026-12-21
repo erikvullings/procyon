@@ -70,3 +70,10 @@ output?") and get no result, and no hint why. Also:
   - **Not done:** the option in the search request DTO, saved searches and the dialog (the callers
     pass `false`); the "N skipped by ignore rules" footer; the parallel walker; 7z/RAR/tar content
     search; OneDrive/S3/SSH remote search; the 1M-file benchmark.
+- 2026-12-21 claude: **the ignore option reaches the search request and the dialog.**
+  `SearchScope.respect_ignore_files` (domain, `SearchScopeDto`, saved searches via the settings
+  mapping; absent in old files means off) feeds `SearchOptions`; Find Files has a "Respect ignore
+  files" checkbox that is saved and restored with saved searches. Tests: DTO default/round trip,
+  `searchQueryFromParams` scope (on, and turned off again on a re-run), dialog params.
+  - **Still open:** "N skipped by ignore rules" footer; parallel walker; 7z/RAR/tar content
+    search; OneDrive/S3/SSH remote search; the 1M-file benchmark.

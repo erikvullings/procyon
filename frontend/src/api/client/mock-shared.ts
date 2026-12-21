@@ -178,6 +178,7 @@ export type MockClientMethod =
   | 'calculateFolderSize'
   | 'archiveSummary'
   | 'previousVersions'
+  | 'validateRenameBatch'
   | 'scanDiskUsage'
   | 'cancelDiskUsage'
   | 'discoverApplicationUninstallCandidates'

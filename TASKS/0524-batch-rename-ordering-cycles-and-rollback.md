@@ -80,3 +80,12 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
     every original is free up front, which a chain breaks, so it refuses (safely, nothing moves);
     undo as one step is the same operation as before; Windows/SMB name rules only apply to local
     paths on Windows.
+- 2026-12-21 claude: **validate endpoint and dialog check.** `POST /api/v1/files/rename/validate`
+  (Tauri `validate_rename_batch`, all client adapters) runs `plan_batch` plus an existence check
+  for targets outside the batch and answers a list of `{index, kind}` problems (empty, tooLong,
+  forbiddenCharacter, reservedName, trailingDotOrSpace, duplicateTarget, alreadyExists). The
+  multi-rename dialog asks after a short pause, shows the problem on the row, and keeps Rename
+  disabled while the answer is pending or has problems (a failed check does not block). Tests:
+  2 backend, 1 dialog; 8 locales.
+  - **Still open:** the "allow partial" option; undo of a batch with a chain or cycle; Windows/SMB
+    name rules for non-local destinations (only local on Windows are known).

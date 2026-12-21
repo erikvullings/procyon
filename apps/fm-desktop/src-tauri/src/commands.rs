@@ -81,8 +81,9 @@ use fm_transport_dto::{
     StructuredViewStatusDto, SwitchGitBranchRequestDto, SwitchGitBranchResponseDto, SyncPlanDto,
     UninstallSemanticComponentsRequestDto, UpdateConnectionRequestDto, UpdateGemmaMediaRequestDto,
     UpdateSemanticEligibilityOverridesRequestDto, UpdateSemanticRootWorkspacesRequestDto,
-    UpdateStructuredViewRequestDto, VerificationReportDto, VerifyChecksumFileRequestDto,
-    VocabularyIdRequestDto, WorkspaceCommandDto, WorkspaceDto, WorkspaceSummaryDto,
+    UpdateStructuredViewRequestDto, ValidateRenameBatchRequestDto, ValidateRenameBatchResponseDto,
+    VerificationReportDto, VerifyChecksumFileRequestDto, VocabularyIdRequestDto,
+    WorkspaceCommandDto, WorkspaceDto, WorkspaceSummaryDto,
 };
 
 #[cfg(target_os = "windows")]
@@ -1767,6 +1768,11 @@ service_command! {
 /// Recursively sums a directory's total size through the same application service as Axum
 /// (task 0071's Total Commander-style folder-size key).
     [async result] calculate_folder_size(request: CalculateFolderSizeRequestDto) -> CalculateFolderSizeResponseDto;
+}
+
+service_command! {
+/// Checks a batch rename before it runs (task 0524).
+    [async result] validate_rename_batch(request: ValidateRenameBatchRequestDto) -> ValidateRenameBatchResponseDto;
 }
 
 service_command! {

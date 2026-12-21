@@ -52,6 +52,7 @@ import type { StructuredViewStatusDto } from '../api/generated/models/structured
 import type { SwitchGitBranchResponseDto } from '../api/generated/models/switchGitBranchResponseDto';
 import type { SyncPlanDto } from '../api/generated/models/syncPlanDto';
 import type { UpdateStructuredViewRequestDto } from '../api/generated/models/updateStructuredViewRequestDto';
+import type { ValidateRenameBatchResponseDto } from '../api/generated/models/validateRenameBatchResponseDto';
 import type { ActionInvocationContext } from './action';
 import type { ChangeAttributes } from './attributes';
 import type { ChecksumAlgorithm } from './checksum';
@@ -338,6 +339,14 @@ export interface CalculateFolderSizeRequest {
 /** The result of a {@link CalculateFolderSizeRequest}. */
 export type CalculateFolderSizeResult = CalculateFolderSizeResponseDto;
 
+/** Checks a batch rename before it runs (task 0524). */
+export interface ValidateRenameBatchRequest {
+  items: { location: Location; newName: string }[];
+}
+
+/** The problems found; empty when the batch can run. */
+export type ValidateRenameBatchResult = ValidateRenameBatchResponseDto;
+
 /** Requests the earlier copies of a file or folder kept in storage snapshots (task 0534). */
 export interface PreviousVersionsRequest {
   location: Location;
@@ -440,6 +449,12 @@ export interface StartComparisonRequest {
   right: Location;
   criteria: ComparisonCriteria;
   showHidden?: boolean;
+  /** Pair names that differ only in case; unset follows the platform (task 0514). */
+  caseInsensitive?: boolean;
+  /** Modification times closer than this many seconds are equal; unset is 2. */
+  timestampToleranceSeconds?: number;
+  /** Treat a difference of exactly one hour as equal. */
+  ignoreHourShift?: boolean;
 }
 
 /** Identifies a started comparison, mirroring `fm_transport_dto::StartComparisonResponseDto`. */

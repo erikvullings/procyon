@@ -4128,6 +4128,54 @@
         }
       }
     },
+    "/api/v1/files/rename/validate": {
+      "post": {
+        "summary": "Checks a batch rename before it runs (task 0524).",
+        "operationId": "validateRenameBatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidateRenameBatchRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The problems found, empty when the batch can run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidateRenameBatchResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A location is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/files/search": {
       "post": {
         "summary": "Searches a single file's content for a substring or regex.",
@@ -31818,6 +31866,56 @@
           }
         }
       },
+      "RenameItemDto": {
+        "type": "object",
+        "description": "One proposed rename of a batch: the entry and the name it should get (task 0524).",
+        "required": [
+          "location",
+          "newName"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The entry to rename."
+          },
+          "newName": {
+            "type": "string",
+            "description": "Its proposed new name (a single file name, not a path)."
+          }
+        }
+      },
+      "RenameProblemDto": {
+        "type": "object",
+        "description": "One rename that cannot run, by its position in the request.",
+        "required": [
+          "index",
+          "kind"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "description": "Position of the item in the request.",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RenameProblemKindDto",
+            "description": "What is wrong."
+          }
+        }
+      },
+      "RenameProblemKindDto": {
+        "type": "string",
+        "description": "Why one rename of a batch cannot run.",
+        "enum": [
+          "empty",
+          "tooLong",
+          "forbiddenCharacter",
+          "reservedName",
+          "trailingDotOrSpace",
+          "duplicateTarget",
+          "alreadyExists"
+        ]
+      },
       "RenderChecksumFileRequestDto": {
         "type": "object",
         "description": "Renders a finished job's results as a coreutils-compatible checksum file\n(`POST /api/v1/checksums/{jobId}/checksum-file`).",
@@ -33299,6 +33397,10 @@
           },
           "recurse": {
             "type": "boolean"
+          },
+          "respectIgnoreFiles": {
+            "type": "boolean",
+            "description": "Skip what `.gitignore`, `.ignore` and git's exclude files ignore. Defaults to `false`."
           },
           "showHidden": {
             "type": "boolean"
@@ -37461,9 +37563,20 @@
           "criteria"
         ],
         "properties": {
+          "caseInsensitive": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Pair names that differ only in case. `None` follows the platform: on for a local side on\nmacOS and Windows, off otherwise (task 0514)."
+          },
           "criteria": {
             "$ref": "#/components/schemas/ComparisonCriteriaDto",
             "description": "How entries are classified."
+          },
+          "ignoreHourShift": {
+            "type": "boolean",
+            "description": "Treat a difference of exactly one hour as equal (daylight-saving shifts on FAT shares)."
           },
           "left": {
             "$ref": "#/components/schemas/LocationDto",
@@ -37476,6 +37589,15 @@
           "showHidden": {
             "type": "boolean",
             "description": "Include hidden entries (dotfiles, or the platform hidden attribute)\non either side. Defaults to `false`."
+          },
+          "timestampToleranceSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Modification times closer than this many seconds are equal. `None` uses the default (2 s,\nthe FAT resolution).",
+            "minimum": 0
           },
           "workspaceId": {
             "type": "string",
@@ -39748,6 +39870,38 @@
             "format": "int64",
             "description": "Total size announced.",
             "minimum": 0
+          }
+        }
+      },
+      "ValidateRenameBatchRequestDto": {
+        "type": "object",
+        "description": "Checks a batch rename before it runs (`POST /api/v1/files/rename/validate`).",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RenameItemDto"
+            },
+            "description": "The renames, in the order the proposals are shown."
+          }
+        }
+      },
+      "ValidateRenameBatchResponseDto": {
+        "type": "object",
+        "description": "The problems found; empty when the batch can run.",
+        "required": [
+          "problems"
+        ],
+        "properties": {
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RenameProblemDto"
+            },
+            "description": "Problems in item order."
           }
         }
       },

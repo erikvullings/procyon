@@ -389,6 +389,8 @@ import type {
   UpdateStructuredViewRequestDto,
   UploadProblem,
   UploadStatus,
+  ValidateRenameBatchRequestDto,
+  ValidateRenameBatchResponseDto,
   VerificationReportDto,
   VerifyChecksumFileRequestDto,
   VocabularyIdRequestDto,
@@ -4941,6 +4943,54 @@ export const readFileRange = async (readFileRangeRequestDto: ReadFileRangeReques
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(readFileRangeRequestDto)
+  }
+);}
+
+
+
+export type validateRenameBatchResponse200 = {
+  data: ValidateRenameBatchResponseDto
+  status: 200
+}
+
+export type validateRenameBatchResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type validateRenameBatchResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type validateRenameBatchResponseSuccess = (validateRenameBatchResponse200) & {
+  headers: Headers;
+};
+export type validateRenameBatchResponseError = (validateRenameBatchResponse400 | validateRenameBatchResponse403) & {
+  headers: Headers;
+};
+
+export type validateRenameBatchResponse = (validateRenameBatchResponseSuccess | validateRenameBatchResponseError)
+
+export const getValidateRenameBatchUrl = () => {
+
+
+
+
+  return `/api/v1/files/rename/validate`
+}
+
+/**
+ * @summary Checks a batch rename before it runs (task 0524).
+ */
+export const validateRenameBatch = async (validateRenameBatchRequestDto: ValidateRenameBatchRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<validateRenameBatchResponse> => {
+
+  return fetchMutator<validateRenameBatchResponse>(getValidateRenameBatchUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(validateRenameBatchRequestDto)
   }
 );}
 

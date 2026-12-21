@@ -29,6 +29,7 @@ use fm_transport_dto::{
     SearchStructuredRowsRequestDto, SearchStructuredRowsResponseDto, SqliteViewSessionRequestDto,
     StructuredViewSessionRequestDto, StructuredViewStatusDto, SwitchGitBranchRequestDto,
     SwitchGitBranchResponseDto, UpdateFileTagRequestDto, UpdateStructuredViewRequestDto,
+    ValidateRenameBatchRequestDto, ValidateRenameBatchResponseDto,
 };
 use tower_http::request_id::RequestId;
 use uuid::Uuid;
@@ -785,6 +786,35 @@ pub(crate) async fn archive_summary(
     state
         .service
         .archive_summary(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+/// Checks a batch rename before it runs (task 0524).
+#[utoipa::path(
+    post,
+    path = "/api/v1/files/rename/validate",
+    operation_id = "validateRenameBatch",
+    request_body = ValidateRenameBatchRequestDto,
+    responses(
+        (status = 200, description = "The problems found, empty when the batch can run", body = ValidateRenameBatchResponseDto),
+        (status = 400, description = "The request was invalid", body = ApplicationErrorDto),
+        (status = 403, description = "A location is outside the accessible roots", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn validate_rename_batch(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<ValidateRenameBatchRequestDto>,
+) -> Result<Json<ValidateRenameBatchResponseDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    for item in &request.items {
+        crate::error::require_within_roots(&item.location, &state.accessible_roots, request_id)?;
+    }
+    state
+        .service
+        .validate_rename_batch(request)
         .await
         .map(Json)
         .map_err(|error| ApiError::new(error, request_id))
