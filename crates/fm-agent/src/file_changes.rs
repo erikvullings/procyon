@@ -21,6 +21,8 @@ pub enum ApprovalKind {
     Edit,
     /// A new file.
     Create,
+    /// A file removed (`apply_patch`, `*** Delete File:`); the diff shows every line as removed.
+    Delete,
     /// A call of a tool from outside the app (task 0370); the diff holds its arguments.
     ToolCall,
 }
@@ -84,6 +86,16 @@ pub trait FileChanges: Send + Sync {
         ToolOutput::error(
             format!("Could not edit {path}"),
             "several edits at once are not available here; use edit_file.",
+        )
+    }
+    /// Removes the text file at `path`, asking the person when needed (`apply_patch`, task 0472).
+    /// The host keeps the file's text with the change so a rewind can put it back, and refuses
+    /// what it cannot restore: a folder, a link, a binary or a very large file. Hosts that cannot
+    /// keep the default refusal.
+    async fn delete(&self, _ctx: &ToolContext<'_>, path: &str) -> ToolOutput {
+        ToolOutput::error(
+            format!("Could not delete {path}"),
+            "deleting files is not available here.",
         )
     }
     /// Replaces the whole text of the file at `path`, or creates it (`write_file` with

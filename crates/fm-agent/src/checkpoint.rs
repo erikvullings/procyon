@@ -23,6 +23,9 @@ pub struct FileSnapshot {
     pub before_text: Option<String>,
     /// Fingerprint of the text the agent left in the file.
     pub after: u64,
+    /// The agent left the file removed (`after` is then not a file's text).
+    #[serde(default)]
+    pub deleted: bool,
 }
 
 /// What one turn changed.
@@ -115,11 +118,15 @@ impl CheckpointLog {
             .iter_mut()
             .find(|file| file.path == change.path)
         {
-            Some(file) => file.after = change.after,
+            Some(file) => {
+                file.after = change.after;
+                file.deleted = change.deleted;
+            }
             None => current.files.push(FileSnapshot {
                 path: change.path.clone(),
                 before_text: change.before_text.clone(),
                 after: change.after,
+                deleted: change.deleted,
             }),
         }
     }
@@ -137,7 +144,10 @@ impl CheckpointLog {
             for file in &checkpoint.files {
                 merged
                     .entry(file.path.clone())
-                    .and_modify(|known| known.after = file.after)
+                    .and_modify(|known| {
+                        known.after = file.after;
+                        known.deleted = file.deleted;
+                    })
                     .or_insert_with(|| file.clone());
             }
         }
@@ -233,13 +243,20 @@ pub async fn rewind(
                 continue;
             }
         };
-        let untouched = now.as_deref().map(fingerprint) == Some(snapshot.after);
+        // A file the agent removed is untouched while it is still gone.
+        let untouched = if snapshot.deleted {
+            now.is_none()
+        } else {
+            now.as_deref().map(fingerprint) == Some(snapshot.after)
+        };
         let gone_and_created = now.is_none() && snapshot.before_text.is_none();
         if !untouched && !gone_and_created {
             report.conflicts.push(RewindConflict {
                 path: snapshot.path.clone(),
                 reason: if now.is_none() {
                     "the file was removed since".to_owned()
+                } else if snapshot.deleted {
+                    "a file was created at this path since the agent removed it".to_owned()
                 } else {
                     "the file changed since the agent left it".to_owned()
                 },
@@ -367,6 +384,52 @@ mod tests {
         assert!(forced.is_complete());
         assert_eq!(files.get("a.md").as_deref(), Some("v1"));
         assert_eq!(files.get("new.md"), None);
+    }
+
+    #[tokio::test]
+    async fn a_file_the_agent_removed_comes_back_with_its_text() {
+        let log = CheckpointLog::new();
+        log.begin_turn("clean up");
+        log.record(&FileChange::deletion("old.md", "keep me\n"));
+        log.record(&FileChange::between("a.md", Some("v1"), "v2"));
+        let files = Memory::with(&[("a.md", "v2")]);
+        let report = rewind(&log, &files, 0, false).await;
+        assert!(report.is_complete(), "{report:?}");
+        assert_eq!(report.restored, ["a.md", "old.md"]);
+        assert_eq!(files.get("old.md").as_deref(), Some("keep me\n"));
+        assert_eq!(files.get("a.md").as_deref(), Some("v1"));
+    }
+
+    #[tokio::test]
+    async fn a_path_recreated_since_the_removal_is_a_conflict_until_forced() {
+        let log = CheckpointLog::new();
+        log.begin_turn("clean up");
+        log.record(&FileChange::deletion("old.md", "original"));
+        let files = Memory::with(&[("old.md", "someone wrote this")]);
+        let report = rewind(&log, &files, 0, false).await;
+        assert_eq!(report.conflicts.len(), 1);
+        assert!(report.conflicts[0].reason.contains("created"), "{report:?}");
+        assert_eq!(files.get("old.md").as_deref(), Some("someone wrote this"));
+        let forced = rewind(&log, &files, 0, true).await;
+        assert!(forced.is_complete());
+        assert_eq!(files.get("old.md").as_deref(), Some("original"));
+    }
+
+    #[tokio::test]
+    async fn removing_a_file_again_after_the_agent_wrote_it_back_is_one_net_change() {
+        let log = CheckpointLog::new();
+        log.begin_turn("remove");
+        log.record(&FileChange::deletion("a.md", "v1"));
+        log.begin_turn("write it again");
+        log.record(&FileChange::between("a.md", None, "v2"));
+        let files = Memory::with(&[("a.md", "v2")]);
+        // Undoing both turns leaves the original text; undoing the second removes the new file.
+        let second = rewind(&log, &files, 1, false).await;
+        assert_eq!(second.removed, ["a.md"], "{second:?}");
+        assert_eq!(files.get("a.md"), None);
+        let first = rewind(&log, &files, 0, false).await;
+        assert_eq!(first.restored, ["a.md"], "{first:?}");
+        assert_eq!(files.get("a.md").as_deref(), Some("v1"));
     }
 
     #[tokio::test]

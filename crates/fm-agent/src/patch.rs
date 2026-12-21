@@ -1,9 +1,9 @@
 //! `apply_patch` (task 0472): changes several files from one patch in the `*** Begin Patch` format
 //! or as a unified diff, the forms models trained on coding harnesses write. The patch is only
 //! parsed here. Each file goes to the host's [`FileChanges`](crate::FileChanges) like a
-//! `multi_edit` (an update, its hunks applied together or not at all) or a `write_file` (a new
-//! file), so the person approves, and the checkpoint and footprint paths see it, exactly as for
-//! those tools. Line numbers in hunk headers are ignored: models get them wrong, and a hunk is
+//! `multi_edit` (an update, its hunks applied together or not at all), a `write_file` (a new
+//! file) or a removal (`delete`), so the person approves, and the checkpoint and footprint paths
+//! see it, exactly as for those tools. Line numbers in hunk headers are ignored: models get them wrong, and a hunk is
 //! found by its text.
 
 use async_trait::async_trait;
@@ -47,6 +47,14 @@ pub enum PatchError {
         path: String,
         /// 1-based hunk.
         hunk: usize,
+    },
+    /// One path is deleted and also changed or created by the same patch.
+    #[error(
+        "{path} is deleted and also changed by this patch; send one section per file, or two separate patches."
+    )]
+    Conflict {
+        /// The path, as normalised.
+        path: String,
     },
     /// The patch is larger than allowed.
     #[error("the patch is larger than {} KiB or changes more than {MAX_PATCH_FILES} files; split it.", MAX_PATCH_BYTES / 1024)]
@@ -115,7 +123,26 @@ pub fn parse_patch(text: &str) -> Result<Vec<FilePatch>, PatchError> {
     if patches.len() > MAX_PATCH_FILES {
         return Err(PatchError::TooLarge);
     }
+    refuse_deleted_and_changed(&patches)?;
     Ok(patches)
+}
+
+/// A path that one section deletes and another changes has no order the person could review.
+fn refuse_deleted_and_changed(patches: &[FilePatch]) -> Result<(), PatchError> {
+    let key = |path: &str| normalize_footprint_path(path).unwrap_or_else(|_| path.to_owned());
+    for (index, patch) in patches.iter().enumerate() {
+        let path = key(patch.path());
+        let clash = patches.iter().enumerate().any(|(other, patch2)| {
+            other != index
+                && key(patch2.path()) == path
+                && (matches!(patch, FilePatch::Delete { .. })
+                    || matches!(patch2, FilePatch::Delete { .. }))
+        });
+        if clash {
+            return Err(PatchError::Conflict { path });
+        }
+    }
+    Ok(())
 }
 
 fn syntax(index: usize, reason: impl Into<String>) -> PatchError {
@@ -329,7 +356,8 @@ fn edits_of(path: &str, hunks: &[Hunk]) -> Result<Vec<EditRequest>, PatchError> 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct ApplyPatchArgs {
     /// The patch: `*** Begin Patch` … `*** End Patch` with `*** Update File: path`,
-    /// `*** Add File: path` sections, or a unified diff (`--- a/path`, `+++ b/path`, `@@`).
+    /// `*** Add File: path` and `*** Delete File: path` sections, or a unified diff
+    /// (`--- a/path`, `+++ b/path`, `@@`; `+++ /dev/null` deletes).
     patch: String,
 }
 
@@ -351,11 +379,14 @@ impl<I: Send + 'static> TypedTool<I> for ApplyPatch {
     fn description(&self) -> &'static str {
         "Changes several files from one patch. Send patch in the '*** Begin Patch' format \
          ('*** Update File: path' with @@ hunks of ' ' context, '-' removed and '+' added lines; \
-         '*** Add File: path' with '+' lines; '*** End Patch') or as a unified diff. A hunk is \
-         found by its text, not its line numbers, so keep 2-3 unchanged lines around each change \
-         and make them unique in the file. The hunks of one file apply together or not at all; \
-         the result tells per file what happened ('edit N of M' names the Nth hunk). Deleting and \
-         moving files are not supported. The host may show each diff for approval."
+         '*** Add File: path' with '+' lines; '*** Delete File: path' removes a text file; \
+         '*** End Patch') or as a unified diff. A hunk is found by its text, not its line \
+         numbers, so keep 2-3 unchanged lines around each change and make them unique in the \
+         file. The hunks of one file apply together or not at all; the result tells per file what \
+         happened ('edit N of M' names the Nth hunk). A path is either deleted or changed in one \
+         patch, never both. Moving files is not supported (use the file operations). The host \
+         asks the person to approve each change, deletions included, and a deleted file can be \
+         brought back with a rewind."
     }
 
     fn effect(&self) -> ToolEffect {
@@ -407,10 +438,7 @@ impl<I: Send + 'static> TypedTool<I> for ApplyPatch {
                     format!("Could not change {path}"),
                     refused.unwrap_or_default(),
                 ),
-                FilePatch::Delete { .. } => ToolOutput::error(
-                    format!("Could not change {path}"),
-                    "deleting a file is not supported by apply_patch.",
-                ),
+                FilePatch::Delete { .. } => changes.delete(ctx, path).await,
                 FilePatch::Add { content, .. } => {
                     if content.len() > MAX_PATCH_BYTES {
                         ToolOutput::error(

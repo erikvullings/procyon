@@ -161,6 +161,19 @@ impl crate::FileChanges for Files {
         ToolOutput::new(format!("Created {path}"), format!("Created {path}."))
     }
 
+    async fn delete(&self, _: &ToolContext<'_>, path: &str) -> ToolOutput {
+        let mut files = self.files.lock().unwrap();
+        let Some(at) = files.iter().position(|(name, _)| name == path) else {
+            return ToolOutput::error(
+                format!("Could not delete {path}"),
+                format!("{path} does not exist."),
+            );
+        };
+        files.remove(at);
+        self.asked.lock().unwrap().push(format!("delete {path}"));
+        ToolOutput::new(format!("Deleted {path}"), format!("Deleted {path}."))
+    }
+
     async fn edit_many(
         &self,
         _: &ToolContext<'_>,
@@ -265,20 +278,108 @@ async fn a_failing_hunk_names_its_position_and_nothing_applies_when_every_file_f
 }
 
 #[tokio::test]
-async fn deleting_secrets_anchorless_hunks_and_bad_patches_are_refused() {
+async fn a_patch_deletes_files_through_the_host_beside_its_other_changes() {
     let host = files();
     let output = run_patch(
         &host,
-        "*** Begin Patch\n*** Delete File: a.rs\n*** Update File: .env\n-A=1\n+A=2\n*** End Patch",
+        "*** Begin Patch\n*** Delete File: b.rs\n*** Update File: a.rs\n fn a() {\n-    one();\n+    uno();\n     two();\n*** End Patch",
     )
     .await;
-    assert_eq!(output.kind, CallOutcome::Failed);
+    assert_eq!(output.kind, CallOutcome::Ok, "{}", output.text);
+    assert!(output.text.contains("2 of 2"), "{}", output.text);
+    assert_eq!(*host.asked.lock().unwrap(), ["delete b.rs", "edit a.rs"]);
+    let state = host.files.lock().unwrap().clone();
+    assert_eq!(state.len(), 1);
+    assert_eq!(state[0].0, "a.rs");
+
+    // The unified-diff form deletes too.
+    let host = files();
+    let output = run_patch(
+        &host,
+        "--- a/b.rs\n+++ /dev/null\n@@ -1 +0,0 @@\n-fn b() {}\n",
+    )
+    .await;
+    assert_eq!(output.kind, CallOutcome::Ok, "{}", output.text);
+    assert_eq!(*host.asked.lock().unwrap(), ["delete b.rs"]);
+}
+
+#[tokio::test]
+async fn deleting_a_missing_file_fails_alone_and_a_host_without_deletion_refuses() {
+    let host = files();
+    let output = run_patch(
+        &host,
+        "*** Begin Patch\n*** Delete File: gone.rs\n*** Delete File: b.rs\n*** End Patch",
+    )
+    .await;
+    assert_eq!(output.kind, CallOutcome::Ok);
+    assert!(output.text.contains("1 of 2"), "{}", output.text);
     assert!(
-        output.text.contains("deleting a file is not supported"),
+        output.text.contains("gone.rs: NOT applied"),
         "{}",
         output.text
     );
+
+    struct NoDelete;
+    #[async_trait::async_trait]
+    impl crate::FileChanges for NoDelete {
+        async fn edit(&self, _: &ToolContext<'_>, _: EditRequest) -> ToolOutput {
+            unreachable!()
+        }
+        async fn create(&self, _: &ToolContext<'_>, _: &str, _: &str) -> ToolOutput {
+            unreachable!()
+        }
+    }
+    let skills = SkillCatalogue::default();
+    let ctx = ToolContext {
+        changes: Some(&NoDelete),
+        ..ToolContext::new(&skills)
+    };
+    let patch = "*** Begin Patch\n*** Delete File: b.rs\n*** End Patch";
+    let ToolOutcome::Output(output) =
+        AgentTool::<()>::run(&Typed(ApplyPatch), &ctx, json!({ "patch": patch })).await
+    else {
+        panic!("apply_patch does not interrupt");
+    };
+    assert_eq!(output.kind, CallOutcome::Failed);
+    assert!(
+        output.text.contains("not available here"),
+        "{}",
+        output.text
+    );
+}
+
+#[test]
+fn a_path_may_not_be_deleted_and_changed_in_the_same_patch() {
+    for patch in [
+        "*** Begin Patch\n*** Delete File: a.rs\n*** Add File: a.rs\n+x\n*** End Patch",
+        "*** Begin Patch\n*** Update File: ./a.rs\n-x\n+y\n*** Delete File: a.rs\n*** End Patch",
+    ] {
+        let error = parse_patch(patch).unwrap_err();
+        assert!(matches!(error, PatchError::Conflict { .. }), "{error}");
+        assert!(error.to_string().contains("a.rs"));
+    }
+    // Two different files are fine.
+    assert!(
+        parse_patch("*** Begin Patch\n*** Delete File: a.rs\n*** Delete File: b.rs\n*** End Patch")
+            .is_ok()
+    );
+}
+
+#[tokio::test]
+async fn secrets_anchorless_hunks_and_bad_patches_are_refused_and_secrets_are_not_deleted() {
+    let host = files();
+    let output = run_patch(
+        &host,
+        "*** Begin Patch\n*** Delete File: .env\n*** Update File: .env.local\n-A=1\n+A=2\n*** End Patch",
+    )
+    .await;
+    assert_eq!(output.kind, CallOutcome::Failed);
     assert!(output.text.contains("may hold secrets"), "{}", output.text);
+    assert!(
+        !output.text.contains("deleting a file is not supported"),
+        "{}",
+        output.text
+    );
     let output = run_patch(
         &host,
         "*** Begin Patch\n*** Update File: a.rs\n+only added\n*** End Patch",

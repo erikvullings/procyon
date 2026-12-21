@@ -452,6 +452,7 @@ impl TrajectoryRecorder {
                 kind: match approval.kind {
                     crate::ApprovalKind::Edit => "edit",
                     crate::ApprovalKind::Create => "create",
+                    crate::ApprovalKind::Delete => "delete",
                     crate::ApprovalKind::ToolCall => "tool_call",
                 }
                 .to_owned(),

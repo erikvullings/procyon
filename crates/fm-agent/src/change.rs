@@ -35,6 +35,9 @@ pub struct FileChange {
     /// The text before the change, kept so a checkpoint can restore it (task 0397); `None` for a
     /// file that was created. Host-only, like the rest.
     pub before_text: Option<String>,
+    /// The file was removed (`apply_patch`, `*** Delete File:`): `after` is then the fingerprint of
+    /// the empty text and `after_len` is 0, and a rewind puts `before_text` back.
+    pub deleted: bool,
 }
 
 impl FileChange {
@@ -69,6 +72,15 @@ impl FileChange {
             removed,
             after_len: after.len(),
             before_text: before.map(str::to_owned),
+            deleted: false,
+        }
+    }
+
+    /// The removal of a file that held `before`: every line is shown as removed.
+    pub fn deletion(path: &str, before: &str) -> Self {
+        Self {
+            deleted: true,
+            ..Self::between(path, Some(before), "")
         }
     }
 }
@@ -90,6 +102,17 @@ mod tests {
         assert!(change.diff.contains("-two\n+TWO\n"));
         assert_eq!(change.before, Some(fingerprint("one\ntwo\nthree\n")));
         assert_eq!(change.after, fingerprint("one\nTWO\nthree\nfour\n"));
+    }
+
+    #[test]
+    fn a_deleted_file_shows_every_line_removed_and_keeps_its_text() {
+        let change = FileChange::deletion("old.md", "one\ntwo\n");
+        assert!(change.deleted);
+        assert_eq!((change.added, change.removed, change.after_len), (0, 2, 0));
+        assert!(change.diff.contains("-one\n-two\n"), "{}", change.diff);
+        assert_eq!(change.before, Some(fingerprint("one\ntwo\n")));
+        assert_eq!(change.before_text.as_deref(), Some("one\ntwo\n"));
+        assert!(!FileChange::between("a", None, "x").deleted);
     }
 
     #[test]
