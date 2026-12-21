@@ -55,7 +55,11 @@ pub(crate) fn copy_file(
         control.add_written(length);
         return Ok(CopyMethod::Clone);
     }
-    let result = copy_chunks(&mut input, &mut output, control, cancellation);
+    let result = match copy_sparse(&mut input, &mut output, length, control, cancellation) {
+        Ok(true) => Ok(()),
+        Ok(false) => copy_chunks(&mut input, &mut output, control, cancellation),
+        Err(error) => Err(error),
+    };
     drop(output);
     if result.is_err() {
         // A cancelled or failed copy never leaves a partial file behind.
@@ -128,6 +132,77 @@ fn check(control: &CopyControl, cancellation: &CancellationToken) -> io::Result<
     Ok(())
 }
 
+/// Copies a sparse file extent by extent, so holes stay holes (`SEEK_DATA`/`SEEK_HOLE`). Returns
+/// `Ok(false)` without touching the destination when the file is not sparse or the filesystem
+/// cannot report extents; the caller then copies every byte.
+#[cfg(any(target_os = "linux", target_vendor = "apple"))]
+fn copy_sparse(
+    input: &mut File,
+    output: &mut File,
+    length: u64,
+    control: &CopyControl,
+    cancellation: &CancellationToken,
+) -> io::Result<bool> {
+    use rustix::fs::{SeekFrom as Seek, seek};
+    use rustix::io::Errno;
+    use std::io::{Seek as _, SeekFrom};
+    use std::os::unix::fs::MetadataExt as _;
+
+    // Fewer blocks allocated than the length says: there are holes.
+    if length == 0 || input.metadata()?.blocks().saturating_mul(512) >= length {
+        return Ok(false);
+    }
+    if seek(&*input, Seek::Data(0)).is_err_and(|error| error != Errno::NXIO) {
+        input.rewind()?;
+        return Ok(false);
+    }
+    let mut buffer = vec![0_u8; BUFFER];
+    let mut position = 0_u64;
+    while position < length {
+        check(control, cancellation)?;
+        let data = match seek(&*input, Seek::Data(position)) {
+            Ok(data) => data,
+            // Nothing but a hole is left.
+            Err(Errno::NXIO) => break,
+            Err(error) => return Err(error.into()),
+        };
+        let end = seek(&*input, Seek::Hole(data))
+            .map_err(io::Error::from)?
+            .min(length);
+        control.add_written(data - position);
+        input.seek(SeekFrom::Start(data))?;
+        output.seek(SeekFrom::Start(data))?;
+        let mut remaining = end - data;
+        while remaining > 0 {
+            check(control, cancellation)?;
+            let want = remaining.min(BUFFER as u64) as usize;
+            let read = input.read(&mut buffer[..want])?;
+            if read == 0 {
+                break;
+            }
+            output.write_all(&buffer[..read])?;
+            control.add_written(read as u64);
+            remaining -= read as u64;
+        }
+        position = end;
+    }
+    control.add_written(length.saturating_sub(position.min(length)));
+    // The trailing hole: the length has to be right even with nothing written there.
+    output.set_len(length)?;
+    Ok(true)
+}
+
+#[cfg(not(any(target_os = "linux", target_vendor = "apple")))]
+fn copy_sparse(
+    _input: &mut File,
+    _output: &mut File,
+    _length: u64,
+    _control: &CopyControl,
+    _cancellation: &CancellationToken,
+) -> io::Result<bool> {
+    Ok(false)
+}
+
 fn copy_chunks(
     input: &mut File,
     output: &mut File,
@@ -197,6 +272,46 @@ mod tests {
             std::fs::read(&destination).expect("copy")
         );
         assert_eq!(control.take_new_bytes(), 9 * 1024 * 1024 + 7);
+    }
+
+    #[cfg(any(target_os = "linux", target_vendor = "apple"))]
+    #[test]
+    fn a_sparse_file_stays_sparse() {
+        use std::io::{Seek as _, SeekFrom, Write as _};
+        use std::os::unix::fs::MetadataExt as _;
+        let dir = tempfile::tempdir().expect("dir");
+        let source = dir.path().join("sparse.bin");
+        let length = 64 * 1024 * 1024_u64;
+        {
+            let mut file = File::create(&source).expect("source");
+            file.write_all(b"head").expect("head");
+            file.seek(SeekFrom::Start(40 * 1024 * 1024)).expect("seek");
+            file.write_all(b"middle").expect("middle");
+            file.set_len(length).expect("length");
+        }
+        let source_blocks = std::fs::metadata(&source).expect("meta").blocks() * 512;
+        if source_blocks >= length / 2 {
+            return; // This filesystem has no holes to keep.
+        }
+        let destination = dir.path().join("copy.bin");
+        let control = CopyControl::default();
+
+        copy_file(
+            &source,
+            &destination,
+            &control,
+            &CancellationToken::new(),
+            false,
+        )
+        .expect("copied");
+
+        assert_eq!(std::fs::metadata(&destination).expect("meta").len(), length);
+        assert!(std::fs::read(&source).expect("s") == std::fs::read(&destination).expect("d"));
+        assert!(
+            std::fs::metadata(&destination).expect("meta").blocks() * 512 < length / 2,
+            "the copy kept its holes"
+        );
+        assert_eq!(control.take_new_bytes(), length);
     }
 
     #[test]

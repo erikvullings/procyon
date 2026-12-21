@@ -1,6 +1,6 @@
 # 0492 Local copies: progress, pause and cancel inside a file
 
-Status: in-progress
+Status: done (Windows kernel offload excluded)
 Priority: high
 Subsystem: backend, operations, platform
 Depends on: none
@@ -90,3 +90,11 @@ Pause waits for the whole file. Also:
     the 0440 benchmark numbers; the APFS clone path runs only on a Mac (`full-ci`).
     Progress is polled every 100 ms, not pushed per chunk. On APFS a cancel arriving after the
     instant clone still reports Cancelled although the finished file exists (same as before).
+- 2026-12-21 claude: sparse files done. On Linux and macOS a file with fewer blocks than its length
+  is copied extent by extent with `SEEK_DATA`/`SEEK_HOLE` (`copy_sparse` in `fast_copy.rs`, through
+  `rustix`, no `unsafe`), holes are reported as written, the length is set at the end; non-sparse
+  files and filesystems without extent support use the old loop. Test `a_sparse_file_stays_sparse`
+  (64 MiB with two small extents; copy has under half the blocks, byte-identical). Remaining and
+  deliberately not done: Windows `CopyFileExW` and macOS `fcopyfile` need `unsafe` FFI (workspace
+  forbids it); clone covers APFS, and the chunked loop gives both OSes progress, pause and cancel.
+  Windows sparse files stay dense. The 0440 benchmark numbers are still to be taken.
