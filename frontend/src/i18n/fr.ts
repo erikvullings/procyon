@@ -1195,6 +1195,7 @@ export const fr = {
     searchFor: 'Rechercher',
     replaceWith: 'Remplacer par',
     useRegex: 'Utiliser une expression régulière',
+    allowPartial: "Garder les renommages réussis si l'un échoue",
     case: 'Casse',
     caseUnchanged: 'Inchangée',
     caseUpper: 'MAJUSCULES',

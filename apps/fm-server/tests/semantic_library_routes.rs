@@ -40,11 +40,17 @@ async fn spawn_mock_server() -> (TestServer, serde_json::Value) {
         dev_mode_auth_disabled: true,
         ..ServerConfig::default()
     };
-    let service = FileManagerService::new(
-        RuntimeKindDto::Mock,
-        &config.workspace_directory,
-        &config.settings_directory,
+    let (workspace_directory, settings_directory) = (
+        config.workspace_directory.clone(),
+        config.settings_directory.clone(),
     );
+    let service = common::build_with_room(move || {
+        FileManagerService::new(
+            RuntimeKindDto::Mock,
+            workspace_directory,
+            settings_directory,
+        )
+    });
     let workspace = service
         .start_workspace(None)
         .await
@@ -69,8 +75,12 @@ async fn spawn_mock_server() -> (TestServer, serde_json::Value) {
     )
 }
 
-#[tokio::test]
-async fn mock_http_enrolment_round_trip_has_folder_status_and_stale_revision_protection() {
+#[test]
+fn mock_http_enrolment_round_trip_has_folder_status_and_stale_revision_protection() {
+    common::run_with_room(mock_http_enrolment_round_trip());
+}
+
+async fn mock_http_enrolment_round_trip() {
     let (server, context) = spawn_mock_server().await;
     let client = reqwest::Client::new();
 

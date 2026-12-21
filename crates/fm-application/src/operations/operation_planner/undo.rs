@@ -2,7 +2,7 @@
 //!
 //! Owns no locks.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use fm_domain::{EntryId, Location};
@@ -15,12 +15,148 @@ use fm_platform::PlatformAdapter;
 use fm_vfs::{EntryRef, ProviderRegistry, RemoveOptions};
 use tokio_util::sync::CancellationToken;
 
+use super::create_rename::{RenameExecutor, RenameGroupExecutor};
 use super::fingerprint::fingerprint_matches;
 
 pub(super) struct UndoExecutor {
     pub(super) providers: ProviderRegistry,
     pub(super) platform: Arc<dyn PlatformAdapter>,
     pub(super) plan: UndoPlan,
+}
+
+/// Undo of a batch rename whose steps depend on one another: a chain (`1 -> 2 -> 3`), a swap or
+/// cycle, or a case-only rename (task 0524). The renames are put back as a group of their own, so
+/// they run in an order where no step meets an occupied name, through temporary names where needed,
+/// and all or nothing.
+pub(super) struct GroupUndoExecutor {
+    pub(super) guard: UndoExecutor,
+    pub(super) group: RenameGroupExecutor,
+}
+
+impl GroupUndoExecutor {
+    /// Builds the group undo for `plan`, or `None` when its actions are not renames that depend on
+    /// one another (the plain undo handles those one by one).
+    pub(super) fn for_plan(
+        providers: &ProviderRegistry,
+        platform: &Arc<dyn PlatformAdapter>,
+        plan: &UndoPlan,
+    ) -> Option<Self> {
+        let moves: Vec<(&Location, &EntryFingerprint)> = plan
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                UndoAction::MoveBack {
+                    original, current, ..
+                } => Some((original, current)),
+                _ => None,
+            })
+            .collect();
+        if moves.is_empty() || moves.len() != plan.actions.len() {
+            return None;
+        }
+        let interlocked = moves.iter().any(|(original, current)| {
+            original.uri.to_lowercase() == current.entry.location.uri.to_lowercase()
+                || moves.iter().any(|(_, other)| {
+                    other.entry.location != current.entry.location
+                        && other.entry.location == **original
+                })
+        });
+        if !interlocked {
+            return None;
+        }
+        let renames = moves
+            .iter()
+            .map(|(original, current)| {
+                Some(RenameExecutor {
+                    provider: providers.resolve(&current.entry.location).ok()?,
+                    source: current.entry.location.clone(),
+                    destination: (*original).clone(),
+                    source_fingerprint: Mutex::new(None),
+                    destination_fingerprint: Mutex::new(None),
+                })
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(Self {
+            guard: UndoExecutor {
+                providers: providers.clone(),
+                platform: Arc::clone(platform),
+                plan: plan.clone(),
+            },
+            group: RenameGroupExecutor::new(renames, false),
+        })
+    }
+}
+
+#[async_trait]
+impl OperationExecutor for GroupUndoExecutor {
+    async fn plan(
+        &self,
+        operation: &Operation,
+        cancellation: &CancellationToken,
+    ) -> Result<OperationPlan, ExecutionError> {
+        let current: Vec<&Location> = self
+            .guard
+            .plan
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                UndoAction::MoveBack { current, .. } => Some(&current.entry.location),
+                _ => None,
+            })
+            .collect();
+        for action in &self.guard.plan.actions {
+            let UndoAction::MoveBack {
+                original,
+                current: fingerprint,
+                ..
+            } = action
+            else {
+                continue;
+            };
+            self.guard
+                .verify_fingerprint(fingerprint, cancellation)
+                .await?;
+            // A name another rename of the batch frees is fine; any other occupied name is a
+            // later change that undo must not overwrite.
+            let own_spelling =
+                original.uri.to_lowercase() == fingerprint.entry.location.uri.to_lowercase();
+            if !own_spelling && !current.contains(&original) {
+                self.guard
+                    .verify_original_absent(original, cancellation)
+                    .await?;
+            }
+        }
+        self.group.plan(operation, cancellation).await
+    }
+
+    async fn execute(
+        &self,
+        operation: &Operation,
+        item: &PlanItem,
+        resolution: Option<ConflictResolution>,
+        progress: &dyn OperationProgressReporter,
+        pause: &PauseToken,
+        cancellation: &CancellationToken,
+    ) -> Result<ExecutionOutcome, ExecutionError> {
+        self.group
+            .execute(operation, item, resolution, progress, pause, cancellation)
+            .await
+    }
+
+    async fn cleanup_partial(&self, operation: &Operation) -> Result<(), ExecutionError> {
+        self.group.cleanup_partial(operation).await
+    }
+
+    async fn undo_evidence(
+        &self,
+        _operation: &Operation,
+        _cancellation: &CancellationToken,
+    ) -> Result<OperationUndo, ExecutionError> {
+        Ok(OperationUndo::unavailable(
+            fm_operations::codes::undo::UNDO_OF_UNDO,
+            "Undo operations cannot themselves be undone.",
+        ))
+    }
 }
 
 pub(super) struct GuardedUndoExecutor {

@@ -26,7 +26,7 @@ use super::delete::{DeleteExecutor, TrashExecutor};
 use super::group::{CopyGroupExecutor, DuplicateExecutor, MoveGroupExecutor};
 use super::moves::{FilingGuard, MoveExecutor};
 use super::transfer_plan::TransferPlan;
-use super::undo::{GuardedUndoExecutor, UndoExecutor};
+use super::undo::{GroupUndoExecutor, GuardedUndoExecutor, UndoExecutor};
 use crate::error::ApplicationError;
 
 #[derive(Clone)]
@@ -333,7 +333,7 @@ impl OperationPlanner {
                         destination_fingerprint: Mutex::new(None),
                     });
                 }
-                Arc::new(RenameGroupExecutor::new(renames))
+                Arc::new(RenameGroupExecutor::new(renames, request.allow_partial))
             }
             OperationKindDto::Copy => {
                 if request.sources.is_empty() {
@@ -606,6 +606,9 @@ impl OperationPlanner {
                 "This operation has no effects to undo.",
             )));
         }
+        if let Some(group) = GroupUndoExecutor::for_plan(&self.providers, &self.platform, &plan) {
+            return Ok(Arc::new(group));
+        }
         let guard = UndoExecutor {
             providers: self.providers.clone(),
             platform: Arc::clone(&self.platform),
@@ -658,6 +661,7 @@ impl OperationPlanner {
                 link: None,
                 verify_transfer: false,
                 keep_modified_times: None,
+                allow_partial: false,
             };
             let inner = self.plan(OperationKindDto::Move, &request)?;
             return Ok(Arc::new(GuardedUndoExecutor { guard, inner }));

@@ -28,11 +28,55 @@ pub(crate) fn file_uri(path: &std::path::Path) -> String {
 pub(crate) struct TestServer {
     pub(crate) base_url: String,
     pub(crate) handle: tokio::task::JoinHandle<()>,
+    /// The runtime serving requests: its workers have room for the deep request futures of a
+    /// debug build, which a test thread's default 2 MiB stack has not had since the router grew.
+    runtime: Option<tokio::runtime::Runtime>,
     #[allow(dead_code)]
     pub(crate) event_bus: EventBus,
     #[allow(dead_code)]
     pub(crate) session: fm_server::DevelopmentSession,
     _workspace_directory: tempfile::TempDir,
+}
+
+/// Runs `build` on a thread with a 16 MiB stack inside the current runtime. Composing a
+/// [`FileManagerService`] is a large synchronous call whose debug-build frames come close to a
+/// test thread's default 2 MiB stack.
+#[allow(dead_code)]
+pub(crate) fn build_with_room<T: Send + 'static>(build: impl FnOnce() -> T + Send + 'static) -> T {
+    let runtime = tokio::runtime::Handle::current();
+    std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(move || {
+            let _guard = runtime.enter();
+            build()
+        })
+        .expect("builder thread starts")
+        .join()
+        .expect("service builds")
+}
+
+/// Runs `future` to completion on a current-thread runtime living on a thread with a 16 MiB
+/// stack, for a test whose own body is large enough to overflow the default 2 MiB test stack in a
+/// debug build.
+#[allow(dead_code)]
+pub(crate) fn run_with_room<F>(future: F)
+where
+    F: std::future::Future<Output = ()> + Send + 'static,
+{
+    let outcome = std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("test runtime starts")
+                .block_on(future);
+        })
+        .expect("test thread starts")
+        .join();
+    if let Err(panic) = outcome {
+        std::panic::resume_unwind(panic);
+    }
 }
 
 impl TestServer {
@@ -54,14 +98,15 @@ impl TestServer {
             ..ServerConfig::default()
         };
         let event_bus = EventBus::new(8);
-        let service = Arc::new(FileManagerService::from_config(
-            fm_application::ServiceConfig::new(
-                RuntimeKindDto::BrowserServer,
-                config.workspace_directory.clone(),
-                config.settings_directory.clone(),
-            )
-            .events(event_bus.clone()),
-        ));
+        let service_config = fm_application::ServiceConfig::new(
+            RuntimeKindDto::BrowserServer,
+            config.workspace_directory.clone(),
+            config.settings_directory.clone(),
+        )
+        .events(event_bus.clone());
+        let service = Arc::new(build_with_room(move || {
+            FileManagerService::from_config(service_config)
+        }));
         Self::spawn_with_service(config, service, workspace_directory).await
     }
 
@@ -75,14 +120,24 @@ impl TestServer {
         let router =
             fm_server::build_router_with_service_and_session(&config, service, session.clone());
 
-        let listener = tokio::net::TcpListener::bind((config.bind_address, config.port))
-            .await
+        let listener = std::net::TcpListener::bind((config.bind_address, config.port))
             .expect("failed to bind an ephemeral port");
+        listener
+            .set_nonblocking(true)
+            .expect("listener becomes non-blocking");
         let addr = listener
             .local_addr()
             .expect("bound listener must have a local address");
 
-        let handle = tokio::spawn(async move {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_stack_size(16 * 1024 * 1024)
+            .enable_all()
+            .build()
+            .expect("server runtime starts");
+        let handle = runtime.spawn(async move {
+            let listener =
+                tokio::net::TcpListener::from_std(listener).expect("listener joins the runtime");
             axum::serve(listener, router)
                 .await
                 .expect("test server exited unexpectedly");
@@ -91,6 +146,7 @@ impl TestServer {
         Self {
             base_url: format!("http://{addr}"),
             handle,
+            runtime: Some(runtime),
             event_bus,
             session,
             _workspace_directory: workspace_directory,
@@ -101,5 +157,8 @@ impl TestServer {
 impl Drop for TestServer {
     fn drop(&mut self) {
         self.handle.abort();
+        if let Some(runtime) = self.runtime.take() {
+            runtime.shutdown_background();
+        }
     }
 }

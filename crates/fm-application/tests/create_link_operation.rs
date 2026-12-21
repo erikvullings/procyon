@@ -65,6 +65,7 @@ fn request(
         }),
         verify_transfer: false,
         keep_modified_times: None,
+        allow_partial: false,
     }
 }
 

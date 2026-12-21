@@ -65,6 +65,7 @@ async fn copy_verified(
                 link: None,
                 verify_transfer,
                 keep_modified_times: None,
+                allow_partial: false,
             },
             None,
         )
@@ -152,6 +153,7 @@ async fn copies_multiple_selected_sources_in_one_operation() {
                 link: None,
                 verify_transfer: false,
                 keep_modified_times: None,
+                allow_partial: false,
             },
             None,
         )
@@ -211,6 +213,7 @@ async fn skips_a_stale_source_and_copies_the_remaining_selection() {
                 link: None,
                 verify_transfer: false,
                 keep_modified_times: None,
+                allow_partial: false,
             },
             None,
         )
@@ -393,6 +396,7 @@ async fn pause_and_resume_large_copy_retains_planned_totals() {
                 link: None,
                 verify_transfer: false,
                 keep_modified_times: None,
+                allow_partial: false,
             },
             None,
         )
@@ -523,6 +527,7 @@ async fn cancelling_a_large_local_copy_stops_it_inside_the_file_and_leaves_nothi
                 link: None,
                 verify_transfer: false,
                 keep_modified_times: None,
+                allow_partial: false,
             },
             None,
         )

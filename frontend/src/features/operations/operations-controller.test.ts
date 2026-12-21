@@ -348,6 +348,21 @@ describe('OperationsController', () => {
     );
   });
 
+  it('multiRename asks for a partial batch only when allowed (task 0524)', async () => {
+    const dest1: Location = { ...src, uri: 'file:///src/x.txt' };
+    await controller.multiRename([src], [dest1], undefined, { allowPartial: true });
+    expect(client.startOperation).toHaveBeenCalledWith(
+      {
+        type: 'rename',
+        sources: [src],
+        destinations: [dest1],
+        conflictPolicy: 'ask',
+        allowPartial: true,
+      },
+      undefined,
+    );
+  });
+
   it('multiRename passes parallel sources and destinations arrays', async () => {
     const dest1: Location = { ...src, uri: 'file:///src/x.txt' };
     const dest2: Location = { ...src2, uri: 'file:///src/y.txt' };

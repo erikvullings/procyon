@@ -138,6 +138,7 @@ fn copy_request(source: Location, destination_directory: Location) -> StartOpera
         link: None,
         verify_transfer: false,
         keep_modified_times: None,
+        allow_partial: false,
     }
 }
 

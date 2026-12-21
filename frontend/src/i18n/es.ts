@@ -1192,6 +1192,7 @@ export const es = {
     searchFor: 'Buscar',
     replaceWith: 'Reemplazar con',
     useRegex: 'Usar expresión regular',
+    allowPartial: 'Conservar los cambios hechos si uno falla',
     case: 'Mayúsculas/minúsculas',
     caseUnchanged: 'Sin cambios',
     caseUpper: 'MAYÚSCULAS',

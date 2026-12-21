@@ -191,6 +191,8 @@ export interface StartOperationRequest {
   verifyTransfer?: boolean;
   /** Give a copy across providers the source's modification time; absent means yes (task 0494). */
   keepModifiedTimes?: boolean;
+  /** A batch rename keeps the renames that succeeded when another fails (task 0524). */
+  allowPartial?: boolean;
 }
 
 /** Submits the user's decision for a queued conflict (spec §17). */

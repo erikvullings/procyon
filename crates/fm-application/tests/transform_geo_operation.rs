@@ -82,6 +82,7 @@ async fn transform(
                 link: None,
                 verify_transfer: false,
                 keep_modified_times: None,
+                allow_partial: false,
             },
             None,
         )
@@ -314,6 +315,7 @@ async fn minify(
             link: None,
             verify_transfer: false,
             keep_modified_times: None,
+            allow_partial: false,
         },
         None,
     )?;
@@ -449,6 +451,7 @@ async fn in_place_without_a_backup_cannot_be_undone_and_invalid_combinations_are
             link: None,
             verify_transfer: false,
             keep_modified_times: None,
+            allow_partial: false,
         },
         None,
     );

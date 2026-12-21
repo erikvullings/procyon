@@ -53,6 +53,7 @@ fn start_copy(
                 link: None,
                 verify_transfer: false,
                 keep_modified_times: None,
+                allow_partial: false,
             },
             None,
         )

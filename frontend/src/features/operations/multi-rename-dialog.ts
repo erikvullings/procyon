@@ -46,7 +46,10 @@ export interface MultiRenameDialogAttrs {
   ) => Promise<readonly { id: string; kind: string }[]>;
   readonly presets: readonly MultiRenamePreset[];
   readonly onPresetsChange: (presets: readonly MultiRenamePreset[]) => Promise<void>;
-  readonly onApply: (renamed: readonly { id: string; newName: string }[]) => void;
+  readonly onApply: (
+    renamed: readonly { id: string; newName: string }[],
+    options: { readonly allowPartial: boolean },
+  ) => void;
   readonly onCancel: () => void;
 }
 
@@ -107,6 +110,8 @@ export const MultiRenameDialog: FactoryComponent<MultiRenameDialogAttrs> = () =>
   let validationKey = '';
   let validationTimer: ReturnType<typeof setTimeout> | undefined;
   let validationPending = false;
+  /** Keep the finished renames when one fails (task 0524); off means all or nothing. */
+  let allowPartial = false;
   let serverProblems: ReadonlyMap<string, string> = new Map();
 
   /** Asks the backend about the changed renames after a short pause in typing. */
@@ -147,6 +152,7 @@ export const MultiRenameDialog: FactoryComponent<MultiRenameDialogAttrs> = () =>
   function reset(): void {
     validationKey = '';
     validationPending = false;
+    allowPartial = false;
     serverProblems = new Map();
     if (validationTimer !== undefined) clearTimeout(validationTimer);
     rules = EMPTY_MULTI_RENAME_RULES;
@@ -281,6 +287,7 @@ export const MultiRenameDialog: FactoryComponent<MultiRenameDialogAttrs> = () =>
       plan
         .filter((proposal) => proposal.changed)
         .map((proposal) => ({ id: proposal.id, newName: proposal.newName })),
+      { allowPartial },
     );
   }
 
@@ -468,6 +475,14 @@ export const MultiRenameDialog: FactoryComponent<MultiRenameDialogAttrs> = () =>
               ),
               searchError === undefined ? undefined : m('.fm-field-error', searchError),
             ),
+            tickBox({
+              id: 'multi-rename-allow-partial',
+              label: t('multiRename', 'allowPartial'),
+              checked: allowPartial,
+              onToggle: (checked) => {
+                allowPartial = checked;
+              },
+            }),
             metadataError === undefined ? undefined : m('.fm-field-error', metadataError),
             unknownTokens.length === 0
               ? undefined

@@ -140,6 +140,7 @@ fn start_move_with(
                 link: None,
                 verify_transfer: false,
                 keep_modified_times: None,
+                allow_partial: false,
             },
             None,
         )
@@ -185,6 +186,7 @@ async fn moves_a_unicode_directory_to_another_directory() {
                 link: None,
                 verify_transfer: false,
                 keep_modified_times: None,
+                allow_partial: false,
             },
             None,
         )
@@ -238,6 +240,7 @@ async fn forced_cross_volume_move_copies_then_deletes_the_source() {
                 link: None,
                 verify_transfer: false,
                 keep_modified_times: None,
+                allow_partial: false,
             },
             None,
         )

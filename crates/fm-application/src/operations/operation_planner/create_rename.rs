@@ -10,8 +10,8 @@ use async_trait::async_trait;
 use fm_domain::{EntryId, EntryKind, Location};
 use fm_operations::{
     ConflictResolution, EntryFingerprint, ExecutionError, ExecutionOutcome, Operation,
-    OperationExecutor, OperationPlan, OperationProgressReporter, OperationUndo, PauseToken,
-    PlanItem, UndoAction, UndoPlan,
+    OperationEntryError, OperationExecutor, OperationPlan, OperationProgressReporter,
+    OperationUndo, PauseToken, PlanItem, UndoAction, UndoPlan,
 };
 use fm_vfs::{EntryRef, FileSystemProvider, WriteOptions};
 use tokio::io::AsyncWriteExt;
@@ -56,13 +56,16 @@ pub(super) struct RenameExecutor {
 pub(super) struct RenameGroupExecutor {
     pub(super) renames: Vec<RenameExecutor>,
     pub(super) run: Mutex<GroupRun>,
+    /// Keep the renames that succeeded when another fails (task 0524's "allow partial").
+    allow_partial: bool,
 }
 
 impl RenameGroupExecutor {
-    pub(super) fn new(renames: Vec<RenameExecutor>) -> Self {
+    pub(super) fn new(renames: Vec<RenameExecutor>, allow_partial: bool) -> Self {
         Self {
             renames,
             run: Mutex::new(GroupRun::default()),
+            allow_partial,
         }
     }
 }
@@ -357,6 +360,28 @@ impl OperationExecutor for RenameGroupExecutor {
         {
             Ok(renamed) => renamed,
             Err(error) => {
+                if self.allow_partial {
+                    // Never leave a file under a temporary name.
+                    if step.kind == StepKind::FromTemp {
+                        let _ = rename
+                            .provider
+                            .rename(&source, &rename.source, CancellationToken::new())
+                            .await;
+                    }
+                    // The batch goes on and the failure is reported with the finished renames.
+                    let name = rename
+                        .source
+                        .name()
+                        .unwrap_or_else(|_| rename.source.uri.clone());
+                    return Ok(ExecutionOutcome::CompletedWithWarnings(vec![
+                        OperationEntryError::new(
+                            item.entry.clone(),
+                            format!("{name} was not renamed: {error}."),
+                        )
+                        .with_param("name", name)
+                        .with_param("detail", error.to_string()),
+                    ]));
+                }
                 self.roll_back().await;
                 return Err(error.into());
             }
@@ -397,11 +422,27 @@ impl OperationExecutor for RenameGroupExecutor {
             if executor.source == executor.destination {
                 continue;
             }
+            // A rename the partial batch could not do has nothing to undo.
+            if self.allow_partial
+                && executor
+                    .destination_fingerprint
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .is_none()
+            {
+                continue;
+            }
             let evidence = executor.undo_evidence(operation, cancellation).await?;
             let Some(plan) = evidence.plan else {
                 return Ok(evidence);
             };
             actions.extend(plan.actions);
+        }
+        if actions.is_empty() {
+            return Ok(OperationUndo::unavailable(
+                fm_operations::codes::undo::NOTHING_TO_UNDO,
+                "No rename was completed, so there is nothing to undo.",
+            ));
         }
         Ok(OperationUndo::available(UndoPlan { actions }))
     }

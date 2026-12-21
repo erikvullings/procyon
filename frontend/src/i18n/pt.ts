@@ -1193,6 +1193,7 @@ export const pt = {
     searchFor: 'Procurar',
     replaceWith: 'Substituir por',
     useRegex: 'Usar expressão regular',
+    allowPartial: 'Manter as mudanças feitas se uma falhar',
     case: 'Maiúsculas/minúsculas',
     caseUnchanged: 'Inalterado',
     caseUpper: 'MAIÚSCULAS',

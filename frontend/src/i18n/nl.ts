@@ -1190,6 +1190,7 @@ export const nl = {
     searchFor: 'Zoeken naar',
     replaceWith: 'Vervangen door',
     useRegex: 'Reguliere expressie gebruiken',
+    allowPartial: 'Geslaagde hernoemingen behouden als er een mislukt',
     case: 'Hoofdlettergebruik',
     caseUnchanged: 'Ongewijzigd',
     caseUpper: 'HOOFDLETTERS',

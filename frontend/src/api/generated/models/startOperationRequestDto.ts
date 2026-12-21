@@ -19,6 +19,11 @@ import type { SymlinkPolicyDto } from './symlinkPolicyDto.ts';
  */
 export interface StartOperationRequestDto {
   /**
+     * A batch rename that keeps going when one rename fails instead of rolling the finished
+     * ones back (task 0524). Absent means all or nothing.
+     */
+  allowPartial?: boolean;
+  /**
      * ZIP compression level (0 through 9) requested for archive creation.
      * @nullable
      */

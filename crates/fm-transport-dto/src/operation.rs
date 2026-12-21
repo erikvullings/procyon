@@ -82,6 +82,10 @@ pub struct StartOperationRequestDto {
     /// means yes; `false` keeps the time the destination assigned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_modified_times: Option<bool>,
+    /// A batch rename that keeps going when one rename fails instead of rolling the finished
+    /// ones back (task 0524). Absent means all or nothing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub allow_partial: bool,
 }
 
 /// Filesystem link or shell shortcut requested by `createLink`.

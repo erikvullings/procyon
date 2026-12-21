@@ -1190,6 +1190,7 @@ export const it = {
     searchFor: 'Cerca',
     replaceWith: 'Sostituisci con',
     useRegex: 'Usa espressione regolare',
+    allowPartial: 'Mantieni le rinomine riuscite se una fallisce',
     case: 'Maiuscole/minuscole',
     caseUnchanged: 'Invariato',
     caseUpper: 'MAIUSCOLO',

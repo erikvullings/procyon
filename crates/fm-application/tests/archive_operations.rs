@@ -56,6 +56,7 @@ async fn run(
                 link: None,
                 verify_transfer: false,
                 keep_modified_times: None,
+                allow_partial: false,
             },
             None,
         )
@@ -257,6 +258,7 @@ async fn archive_creation_validates_format_and_compression_options() {
             link: None,
             verify_transfer: false,
             keep_modified_times: None,
+            allow_partial: false,
         },
         None,
     );
@@ -294,6 +296,7 @@ async fn archive_creation_validates_format_and_compression_options() {
             link: None,
             verify_transfer: false,
             keep_modified_times: None,
+            allow_partial: false,
         },
         None,
     );

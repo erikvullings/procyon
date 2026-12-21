@@ -427,6 +427,7 @@ pub(crate) fn copy_request(
         link: None,
         verify_transfer: false,
         keep_modified_times: None,
+        allow_partial: false,
     })
 }
 
@@ -465,6 +466,7 @@ pub(crate) fn rename_request(
         link: None,
         verify_transfer: false,
         keep_modified_times: None,
+        allow_partial: false,
     })
 }
 
@@ -506,6 +508,7 @@ pub(crate) fn delete_request(
         link: None,
         verify_transfer: false,
         keep_modified_times: None,
+        allow_partial: false,
     })
 }
 
@@ -647,6 +650,7 @@ mod tests {
             link: None,
             verify_transfer: false,
             keep_modified_times: None,
+            allow_partial: false,
         };
 
         let error = coordinator(&directory)

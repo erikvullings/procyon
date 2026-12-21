@@ -1,6 +1,6 @@
 # 0524 Batch rename: chains, swaps, case-only renames, all or nothing
 
-Status: in-progress
+Status: done (non-local name rules open)
 Priority: medium
 Subsystem: backend, operations
 Depends on: none
@@ -89,3 +89,22 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   2 backend, 1 dialog; 8 locales.
   - **Still open:** the "allow partial" option; undo of a batch with a chain or cycle; Windows/SMB
     name rules for non-local destinations (only local on Windows are known).
+- 2026-12-21 claude: **undo, allow partial.** Status done except non-local name rules.
+  - **Undo as one step:** a batch whose renames depend on one another (chain, swap or cycle, or a
+    case-only rename) is undone by a `GroupUndoExecutor`: the renames go back as a group of their own
+    (`current -> original`), ordered by the same planner, through temporary names where needed, all
+    or nothing. Before it runs, every current entry is checked against its recorded fingerprint and
+    every original that no other rename of the batch frees must still be absent. Independent
+    renames keep the plain undo. Tests: undo of a renumber chain, a swap and a three-cycle (every
+    file back, no temporary left), undo of a case-only rename.
+  - **Allow partial:** `StartOperationRequestDto.allow_partial` (absent = all or nothing). With it a
+    failing rename is reported as a warning of that entry, the others stay done (the operation ends
+    "completed with warnings"), a half-finished temp step is put back, and undo covers only the
+    renames that happened. The multi-rename dialog has a "Keep the renames that succeed if one
+    fails" checkbox (8 locales). Tests: backend (a, c done, b untouched), dialog, controller.
+  - **Test harness:** fm-server's route tests overflowed the 2 MiB test-thread stack in debug builds
+    (two tests, deterministic once the router and settings grew). `TestServer` now serves on its
+    own runtime with 16 MiB workers and the big enrolment test runs on a large-stack thread.
+  - **Not done:** name rules of other destinations (`:` on SMB/exFAT, FAT length limits): they need
+    the volume's file system type, which the local provider does not report; today only local paths
+    on Windows get the Windows rules.

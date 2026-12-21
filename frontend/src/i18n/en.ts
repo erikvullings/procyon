@@ -1176,6 +1176,7 @@ export const en = {
     searchFor: 'Search for',
     replaceWith: 'Replace with',
     useRegex: 'Use regex',
+    allowPartial: 'Keep the renames that succeed if one fails',
     case: 'Case',
     caseUnchanged: 'Unchanged',
     caseUpper: 'UPPERCASE',

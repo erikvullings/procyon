@@ -184,6 +184,7 @@ async fn run_transfer_keeping(
                 link: None,
                 verify_transfer: false,
                 keep_modified_times,
+                allow_partial: false,
             },
             None,
         )
@@ -370,6 +371,7 @@ async fn same_connection_sftp_move_uses_the_shared_operation_engine_and_the_serv
                 link: None,
                 verify_transfer: false,
                 keep_modified_times: None,
+                allow_partial: false,
             },
             None,
         )
@@ -437,6 +439,7 @@ async fn cancelling_a_local_to_sftp_copy_mid_transfer_leaves_no_partial_file_any
                 link: None,
                 verify_transfer: false,
                 keep_modified_times: None,
+                allow_partial: false,
             },
             None,
         )

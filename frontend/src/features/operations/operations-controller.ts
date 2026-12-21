@@ -117,10 +117,12 @@ export interface OperationsController {
     signal?: AbortSignal,
   ): Promise<Operation>;
   rename(source: Location, destination: Location, signal?: AbortSignal): Promise<Operation>;
+  /** `allowPartial` keeps the finished renames when one fails; the default is all or nothing. */
   multiRename(
     sources: readonly Location[],
     destinations: readonly Location[],
     signal?: AbortSignal,
+    options?: { readonly allowPartial?: boolean },
   ): Promise<Operation>;
   /** Copy-with-rename in the same directory ("Duplicate", Shift+F5, TASKS/0042). */
   duplicate(sources: readonly Location[], signal?: AbortSignal): Promise<Operation>;
@@ -522,9 +524,15 @@ export function createOperationsController(
       );
     },
 
-    multiRename(sources, destinations, signal) {
+    multiRename(sources, destinations, signal, options) {
       return client.startOperation(
-        { type: 'rename', sources, destinations, conflictPolicy: 'ask' },
+        {
+          type: 'rename',
+          sources,
+          destinations,
+          conflictPolicy: 'ask',
+          ...(options?.allowPartial === true ? { allowPartial: true } : {}),
+        },
         signal,
       );
     },

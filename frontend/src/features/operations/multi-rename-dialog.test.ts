@@ -338,10 +338,39 @@ describe('MultiRenameDialog', () => {
 
     findButton('Rename').dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
-    expect(onApply).toHaveBeenCalledWith([
-      { id: '1', newName: 'new-alpha.txt' },
-      { id: '2', newName: 'new-beta.txt' },
-    ]);
+    expect(onApply).toHaveBeenCalledWith(
+      [
+        { id: '1', newName: 'new-alpha.txt' },
+        { id: '2', newName: 'new-beta.txt' },
+      ],
+      { allowPartial: false },
+    );
+  });
+
+  it('passes the allow-partial choice with the renames (task 0524)', () => {
+    const onApply = vi.fn();
+    m.mount(root, {
+      view: () =>
+        m(MultiRenameDialog, {
+          open: true,
+          entries,
+          existingSiblingNames: new Set<string>(),
+          presets: [],
+          onPresetsChange: vi.fn(),
+          onApply,
+          onCancel: vi.fn(),
+        }),
+    });
+    m.redraw.sync();
+
+    const nameMask = findInput('multi-rename-name-mask');
+    nameMask.value = 'new-[N]';
+    nameMask.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    (document.getElementById('multi-rename-allow-partial') as HTMLElement).click();
+    m.redraw.sync();
+    findButton('Rename').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(onApply).toHaveBeenCalledWith(expect.any(Array), { allowPartial: true });
   });
 
   it('disables Rename and shows an error for an invalid regex, without throwing', () => {

@@ -469,7 +469,7 @@ export function renderAppDialogs(
       onPresetsChange: (presets) =>
         ctx.updateSettings((settings) => ({ ...settings, multiRenamePresets: presets })),
       onCancel: () => dialogs.cancelMultiRename(),
-      onApply: (renamed) => {
+      onApply: (renamed, options) => {
         const { multiRenameLocation: location, multiRenameEntries: entries } = ds;
         dialogs.cancelMultiRename();
         const entriesById = new Map(entries.map((entry) => [entry.id, entry]));
@@ -486,7 +486,7 @@ export function renderAppDialogs(
           });
         }
         if (sources.length === 0) return;
-        void ctx.state().opsController.multiRename(sources, destinations);
+        void ctx.state().opsController.multiRename(sources, destinations, undefined, options);
       },
     }),
     m(PropertiesDialog, {

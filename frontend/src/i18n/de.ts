@@ -1199,6 +1199,7 @@ export const de = {
     searchFor: 'Suchen nach',
     replaceWith: 'Ersetzen durch',
     useRegex: 'Regulären Ausdruck verwenden',
+    allowPartial: 'Gelungene Umbenennungen behalten, wenn eine fehlschlägt',
     case: 'Groß-/Kleinschreibung',
     caseUnchanged: 'Unverändert',
     caseUpper: 'GROSSBUCHSTABEN',

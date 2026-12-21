@@ -1187,6 +1187,7 @@ export const pl = {
     searchFor: 'Szukaj',
     replaceWith: 'Zamień na',
     useRegex: 'Użyj wyrażenia regularnego',
+    allowPartial: 'Zachowaj udane zmiany nazw, gdy jedna się nie powiedzie',
     case: 'Wielkość liter',
     caseUnchanged: 'Bez zmian',
     caseUpper: 'WIELKIE LITERY',

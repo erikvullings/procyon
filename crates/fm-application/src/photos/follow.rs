@@ -239,6 +239,7 @@ mod tests {
                         link: None,
                         verify_transfer: false,
                         keep_modified_times: None,
+                        allow_partial: false,
                     },
                     None,
                 )
@@ -350,6 +351,7 @@ mod tests {
                     link: None,
                     verify_transfer: false,
                     keep_modified_times: None,
+                    allow_partial: false,
                 },
                 None,
             )

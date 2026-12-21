@@ -37927,6 +37927,10 @@
           "conflictPolicy"
         ],
         "properties": {
+          "allowPartial": {
+            "type": "boolean",
+            "description": "A batch rename that keeps going when one rename fails instead of rolling the finished\nones back (task 0524). Absent means all or nothing."
+          },
           "archiveCompressionLevel": {
             "type": [
               "integer",

@@ -22,7 +22,9 @@ async fn wait(service: &FileManagerService, id: uuid::Uuid) -> OperationStateDto
         let state = service.get_operation(id.into()).expect("operation").state;
         if matches!(
             state,
-            OperationStateDto::Completed | OperationStateDto::Failed
+            OperationStateDto::Completed
+                | OperationStateDto::CompletedWithWarnings
+                | OperationStateDto::Failed
         ) {
             return state;
         }
@@ -61,6 +63,7 @@ async fn rename(
                 link: None,
                 verify_transfer: false,
                 keep_modified_times: None,
+                allow_partial: false,
             },
             None,
         )
@@ -72,6 +75,15 @@ async fn rename_batch(
     service: &FileManagerService,
     sources: Vec<Location>,
     destinations: Vec<Location>,
+) -> OperationStateDto {
+    rename_batch_allowing(service, sources, destinations, false).await
+}
+
+async fn rename_batch_allowing(
+    service: &FileManagerService,
+    sources: Vec<Location>,
+    destinations: Vec<Location>,
+    allow_partial: bool,
 ) -> OperationStateDto {
     let operation = service
         .start_operation(
@@ -98,6 +110,7 @@ async fn rename_batch(
                 link: None,
                 verify_transfer: false,
                 keep_modified_times: None,
+                allow_partial,
             },
             None,
         )
@@ -375,4 +388,122 @@ async fn a_failure_in_the_middle_rolls_the_batch_back() {
         assert_eq!(fs::read_to_string(root.path().join(name)).unwrap(), name);
     }
     assert!(!root.path().join("a2").exists() && !root.path().join("c2").exists());
+}
+
+/// Starts a batch rename and returns its id with the final state.
+async fn rename_batch_with_id(
+    service: &FileManagerService,
+    sources: Vec<Location>,
+    destinations: Vec<Location>,
+) -> (uuid::Uuid, OperationStateDto) {
+    let before = service.list_operations().len();
+    let state = rename_batch(service, sources, destinations).await;
+    let operations = service.list_operations();
+    assert_eq!(operations.len(), before + 1);
+    let id = operations
+        .iter()
+        .max_by_key(|operation| operation.created_at)
+        .expect("the batch operation")
+        .id;
+    (id, state)
+}
+
+async fn undo(service: &FileManagerService, id: uuid::Uuid) -> OperationStateDto {
+    let undo = service.undo_operation(id.into()).expect("undo accepted");
+    wait(service, undo.id).await
+}
+
+/// Task 0524: undoing a renumber chain, a swap and a cycle puts every file back as one step.
+#[tokio::test]
+async fn undoing_a_chain_a_swap_and_a_cycle_restores_every_name() {
+    let root = tempfile::tempdir().expect("temporary root");
+    for name in ["01", "02", "03", "a", "b", "x", "y", "z"] {
+        fs::write(root.path().join(name), name).unwrap();
+    }
+    let service = service(&root);
+    let at = |names: &[&str]| {
+        names
+            .iter()
+            .map(|name| path_location(&root, name))
+            .collect::<Vec<_>>()
+    };
+    let cases: [(&[&str], &[&str]); 3] = [
+        (&["01", "02", "03"], &["02", "03", "04"]),
+        (&["a", "b"], &["b", "a"]),
+        (&["x", "y", "z"], &["y", "z", "x"]),
+    ];
+    for (sources, targets) in cases {
+        let (id, state) = rename_batch_with_id(&service, at(sources), at(targets)).await;
+        assert_eq!(state, OperationStateDto::Completed);
+        assert_eq!(
+            undo(&service, id).await,
+            OperationStateDto::Completed,
+            "{sources:?}"
+        );
+        for name in sources {
+            assert_eq!(
+                fs::read_to_string(root.path().join(name)).unwrap(),
+                *name,
+                "{name} is back after undoing {sources:?}"
+            );
+        }
+        assert!(!root.path().join("04").exists());
+    }
+    let left: Vec<_> = fs::read_dir(root.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with(".procyon-rename-"))
+        .collect();
+    assert!(left.is_empty(), "left behind: {left:?}");
+}
+
+/// Task 0524: undoing a case-only rename restores the old spelling.
+#[tokio::test]
+async fn undoing_a_case_only_rename_restores_the_old_case() {
+    let root = tempfile::tempdir().expect("temporary root");
+    fs::write(root.path().join("IMG.JPG"), b"x").unwrap();
+    let service = service(&root);
+    let (id, state) = rename_batch_with_id(
+        &service,
+        vec![path_location(&root, "IMG.JPG")],
+        vec![path_location(&root, "img.jpg")],
+    )
+    .await;
+    assert_eq!(state, OperationStateDto::Completed);
+    assert_eq!(undo(&service, id).await, OperationStateDto::Completed);
+    let names: Vec<_> = fs::read_dir(root.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.eq_ignore_ascii_case("img.jpg"))
+        .collect();
+    assert_eq!(names, ["IMG.JPG"]);
+}
+
+/// Task 0524: with "allow partial" the renames that can run do, and the failing one is reported.
+#[tokio::test]
+async fn allow_partial_keeps_the_renames_that_succeeded() {
+    let root = tempfile::tempdir().expect("temporary root");
+    for name in ["a", "b", "c"] {
+        fs::write(root.path().join(name), name).unwrap();
+    }
+    let service = service(&root);
+    let state = rename_batch_allowing(
+        &service,
+        vec![
+            path_location(&root, "a"),
+            path_location(&root, "b"),
+            path_location(&root, "c"),
+        ],
+        vec![
+            path_location(&root, "a2"),
+            path_location(&root, "missing/b2"),
+            path_location(&root, "c2"),
+        ],
+        true,
+    )
+    .await;
+    assert_eq!(state, OperationStateDto::CompletedWithWarnings);
+    assert_eq!(fs::read_to_string(root.path().join("a2")).unwrap(), "a");
+    assert_eq!(fs::read_to_string(root.path().join("c2")).unwrap(), "c");
+    assert_eq!(fs::read_to_string(root.path().join("b")).unwrap(), "b");
 }
