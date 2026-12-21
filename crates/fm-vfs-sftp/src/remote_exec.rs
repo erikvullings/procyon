@@ -181,9 +181,11 @@ pub fn parse_sha256(output: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::process::Command;
 
     /// Names a hostile (or just unlucky) file could have.
+    #[cfg(unix)]
     const HOSTILE: [&str; 9] = [
         "plain",
         "with space",
@@ -197,6 +199,7 @@ mod tests {
     ];
 
     /// What a real POSIX shell reads back from the quoted word.
+    #[cfg(unix)]
     fn shell_reads(text: &str) -> Vec<u8> {
         let output = Command::new("sh")
             .arg("-c")
