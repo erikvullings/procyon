@@ -57,6 +57,13 @@ export function approvalQuestion(approval: FileApproval): m.Children {
   if (approval.kind === 'toolCall') {
     return t('fileApproval', 'toolCallAsk', { tool: approval.path });
   }
+  if (approval.kind === 'delete') {
+    return [
+      t('fileApproval', 'deleteAsk', { path: approval.path }),
+      ' ',
+      m('span.fm-diff-removed', `−${approval.removed}`),
+    ];
+  }
   return approval.kind === 'edit'
     ? [
         t('fileApproval', 'editAsk', { path: approval.path }),
@@ -70,7 +77,8 @@ export function approvalQuestion(approval: FileApproval): m.Children {
 
 /**
  * The card the chat and the terminal show for a change that waits for the person: the question,
- * the diff, and the same three answers in both (this question, this session, decline).
+ * the diff, and the same three answers in both (this question, this session, decline); a deletion has no
+ * "this session".
  */
 export function fileApprovalCard(
   approval: FileApproval,
@@ -87,7 +95,10 @@ export function fileApprovalCard(
       m('span.fm-approval-question', approvalQuestion(approval)),
       m('.fm-approval-buttons', [
         button(t('fileApproval', 'allow'), 'thisQuestion', true),
-        button(t('fileApproval', 'thisSession'), 'thisSession'),
+        // A deletion is asked every time: there is no standing answer for it.
+        approval.kind === 'delete'
+          ? undefined
+          : button(t('fileApproval', 'thisSession'), 'thisSession'),
         ...proposalButtons(approval, answer),
         button(t('fileApproval', 'decline'), 'decline'),
       ]),

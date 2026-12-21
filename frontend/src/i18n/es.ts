@@ -1624,6 +1624,7 @@ export const es = {
   fileApproval: {
     createAsk: '¿Crear {path}?',
     editAsk: '¿Cambiar {path}?',
+    deleteAsk: '¿Eliminar {path}?',
     diff: 'Cambio propuesto',
     allow: 'Permitir',
     thisSession: 'Esta sesión',

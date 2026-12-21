@@ -4,7 +4,7 @@
  */
 
 /**
- * Whether an approval changes a file or creates one.
+ * Whether an approval changes a file, creates one or removes one.
  */
 export type FileApprovalKindDto = typeof FileApprovalKindDto[keyof typeof FileApprovalKindDto];
 
@@ -12,5 +12,6 @@ export type FileApprovalKindDto = typeof FileApprovalKindDto[keyof typeof FileAp
 export const FileApprovalKindDto = {
   edit: 'edit',
   create: 'create',
+  delete: 'delete',
   toolCall: 'toolCall',
 } as const;

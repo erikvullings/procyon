@@ -2057,6 +2057,7 @@ export const nl = {
   fileApproval: {
     createAsk: '{path} maken?',
     editAsk: '{path} wijzigen?',
+    deleteAsk: '{path} verwijderen?',
     diff: 'Voorgestelde wijziging',
     allow: 'Toestaan',
     thisSession: 'Deze sessie',

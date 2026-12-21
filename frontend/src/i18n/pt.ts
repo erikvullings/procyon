@@ -1623,6 +1623,7 @@ export const pt = {
   fileApproval: {
     createAsk: 'Criar {path}?',
     editAsk: 'Alterar {path}?',
+    deleteAsk: 'Excluir {path}?',
     diff: 'Alteração proposta',
     allow: 'Permitir',
     thisSession: 'Esta sessão',

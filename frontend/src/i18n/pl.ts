@@ -1617,6 +1617,7 @@ export const pl = {
   fileApproval: {
     createAsk: 'Utworzyć {path}?',
     editAsk: 'Zmienić {path}?',
+    deleteAsk: 'Usunąć {path}?',
     diff: 'Proponowana zmiana',
     allow: 'Zezwól',
     thisSession: 'Ta sesja',

@@ -19576,10 +19576,11 @@
       },
       "FileApprovalKindDto": {
         "type": "string",
-        "description": "Whether an approval changes a file or creates one.",
+        "description": "Whether an approval changes a file, creates one or removes one.",
         "enum": [
           "edit",
           "create",
+          "delete",
           "toolCall"
         ]
       },

@@ -2023,6 +2023,7 @@ export const en = {
   fileApproval: {
     createAsk: 'Create {path}?',
     editAsk: 'Change {path}?',
+    deleteAsk: 'Delete {path}?',
     diff: 'Proposed change',
     allow: 'Allow',
     thisSession: 'This session',
