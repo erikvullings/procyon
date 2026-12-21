@@ -1343,6 +1343,9 @@ export const pl = {
     jumpHostNone: 'Brak (połącz bezpośrednio)',
     jumpHostHelp: 'Połącz się z tym serwerem przez inne zapisane połączenie SSH (ProxyJump).',
     certificateFile: 'Plik certyfikatu',
+    allowServerCommands: 'Zezwalaj na polecenia na serwerze',
+    allowServerCommandsHelp:
+      'Uruchamia stałe polecenia na serwerze zamiast przesyłać dane przez ten komputer: cp (kopiowanie na serwerze), sha256sum lub shasum (sumy kontrolne), find (szukanie po nazwie), du (rozmiary folderów). Domyślnie wyłączone.',
     certificateFileHelp:
       'Opcjonalna ścieżka do certyfikatu OpenSSH (…-cert.pub) dla powyższego klucza.',
     authentication: 'Uwierzytelnianie',

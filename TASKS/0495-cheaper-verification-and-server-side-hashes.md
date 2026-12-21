@@ -90,3 +90,6 @@ today transfer the file to hash it (provider docs).
     hash verifies without reading back (the destination refuses reads), a wrong hash falls back and
     the mismatch is caught and not published, ETag, OneDrive hash and `oc:checksums` parsing, the
     uncached read returns the bytes.
+- 2026-12-21 claude: SFTP server hashes done through 0506: `native_hash` runs `sha256sum`/`shasum -a 256`
+  when the connection allows server commands, so a verified copy to such a server no longer reads
+  the file back; without the setting it falls back to the read-back as before.

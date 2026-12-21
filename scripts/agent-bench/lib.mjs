@@ -255,8 +255,11 @@ async function runFmCli(settings, task, folder, scratch) {
 
 /**
  * The arguments of one `sendril run` of a task in `folder`: edits and commands allowed and
- * approved (the task's temporary folder is the only boundary, as for `fm-cli`), a JSON report on
- * stdout and a trajectory in `trajectory`.
+ * approved, a JSON report on stdout and a trajectory in `trajectory`. Commands run in sendril's
+ * OS sandbox (writes only in the task folder and the temp folder, no network), so a task that
+ * must download something fails here, and on a computer without a sandbox (Windows, Linux
+ * without bubblewrap) `sendril` refuses `--allow-exec`; `--unsandboxed` would make the task's
+ * temporary folder the only boundary, as for `fm-cli`.
  */
 export function sendrilArgs(settings, task, folder, trajectory) {
   const args = [

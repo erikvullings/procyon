@@ -19,6 +19,10 @@ The model is untrusted, and so is everything it reads.
    classifier finds harmless in the sandbox may run without asking, when the person turned that on
    (`agentPermissions.sandboxedAuto`, off by default). Commands run sandboxed by default wherever a
    mechanism exists; `PROCYON_COMMAND_SANDBOX=off` turns that off. Without a runner `exec` does not exist.
+   The mechanism is the public `sendril_agent::os_sandbox` module, shared by Procyon and the `sendril`
+   CLI. The CLI sandboxes `--allow-exec` by default, refuses it where there is no mechanism, and has
+   `--unsandboxed` as the explicit opt-out; a call that asks for the network or to leave the sandbox is
+   asked about, and refused under `--auto-approve`.
 5. **Deleting files**: `apply_patch` can delete (`*** Delete File:`) through `FileChanges::delete`.
    The host decides which files: the reference host takes only small text files inside the
    folder, never a link or a folder, and asks every time (no session grant, no learned rule; a

@@ -16,4 +16,11 @@ pub trait SshConnectionResolver: Send + Sync {
     /// and [`VfsError::InvalidLocation`] if it exists but is not an SSH
     /// connection.
     async fn resolve(&self, connection_id: &str) -> Result<SshConnectionParameters, VfsError>;
+
+    /// Whether the connection lets Procyon run a few fixed commands on the server (task 0506).
+    /// Off unless the connection's "allow server-side commands" setting is on.
+    async fn allows_server_commands(&self, connection_id: &str) -> bool {
+        let _ = connection_id;
+        false
+    }
 }

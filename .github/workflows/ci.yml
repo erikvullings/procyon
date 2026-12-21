@@ -154,6 +154,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
+      # The sandbox of `exec` (sendril_agent::os_sandbox) runs commands in bubblewrap on Linux; its
+      # integration tests skip, with a message, where `bwrap` cannot start. Ubuntu 24.04 runners
+      # block unprivileged user namespaces through AppArmor, so allow them for this job.
+      - name: Install bubblewrap and allow user namespaces
+        run: |
+          sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       # sendril-agent, sendril-llm, sendril-mcp and the sendril CLI in an empty workspace with only crates.io dependencies (tasks 0542, 0543).
       - name: Build, test and document the harness crates and the sendril CLI alone
         run: node scripts/check-standalone-agent.mjs

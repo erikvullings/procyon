@@ -505,6 +505,7 @@ mod tests {
             keepalive: Some(Duration::from_secs(30)),
             jump: None,
             certificate_file: None,
+            allow_server_commands: false,
         })
     }
 

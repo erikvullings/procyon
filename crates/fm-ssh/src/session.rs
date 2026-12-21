@@ -17,6 +17,7 @@ use russh_sftp::client::{RawSftpSession, SftpSession};
 use tokio::sync::Mutex as AsyncMutex;
 
 use crate::error::SshError;
+use crate::exec::{ExecLimits, ExecOutput, ExecStream, collect};
 use crate::fingerprint::fingerprint_of;
 use crate::known_hosts::{HostKeyVerification, KnownHostsStore, verify_host_key};
 use crate::shell::{RemoteShellChannel, shell_quote};
@@ -263,6 +264,34 @@ impl SshSession {
             raw.set_limits(limits);
         }
         Ok((Arc::new(raw), max_read))
+    }
+
+    /// Starts `command` (one complete shell command line, built by the caller from fixed
+    /// templates with quoted arguments) on a fresh exec channel and returns its output as it
+    /// arrives. Dropping the stream closes the channel, which stops the process (task 0506).
+    pub async fn exec_stream(&self, command: &str) -> Result<ExecStream, SshError> {
+        let channel = self
+            .handle
+            .channel_open_session()
+            .await
+            .map_err(|error| SshError::Session(error.to_string()))?;
+        channel
+            .exec(true, command.as_bytes().to_vec())
+            .await
+            .map_err(|error| SshError::Session(error.to_string()))?;
+        Ok(ExecStream::new(channel))
+    }
+
+    /// Runs `command` to the end and collects its output, within `limits` and until
+    /// `cancellation` fires (task 0506).
+    pub async fn exec(
+        &self,
+        command: &str,
+        limits: ExecLimits,
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Result<ExecOutput, SshError> {
+        let stream = self.exec_stream(command).await?;
+        collect(stream, limits, cancellation).await
     }
 
     /// Opens a new interactive remote shell channel (task 0105) with a PTY
@@ -909,5 +938,77 @@ mod tests {
             .resize(100, 40)
             .await
             .expect("resizing an open shell channel must succeed");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn exec_collects_output_and_the_exit_status_and_honours_limits() {
+        use crate::exec::ExecLimits;
+        use tokio_util::sync::CancellationToken;
+
+        let fixture = crate::fixture::SshFixture::start().await;
+        fixture.run_commands();
+        let session = connected_session(&fixture).await;
+
+        let output = session
+            .exec(
+                "printf 'out'; printf 'err' >&2; exit 3",
+                ExecLimits::default(),
+                &CancellationToken::new(),
+            )
+            .await
+            .expect("command runs");
+        assert_eq!(output.stdout, b"out");
+        assert_eq!(output.stderr, b"err");
+        assert_eq!(output.exit_status, Some(3));
+
+        let too_big = session
+            .exec(
+                "head -c 100000 /dev/zero",
+                ExecLimits {
+                    max_output_bytes: 1000,
+                    ..ExecLimits::default()
+                },
+                &CancellationToken::new(),
+            )
+            .await;
+        assert!(too_big.is_err());
+
+        let slow = session
+            .exec(
+                "sleep 5",
+                ExecLimits {
+                    timeout: std::time::Duration::from_millis(100),
+                    ..ExecLimits::default()
+                },
+                &CancellationToken::new(),
+            )
+            .await;
+        assert!(slow.is_err(), "a slow command times out");
+
+        let token = CancellationToken::new();
+        token.cancel();
+        assert!(
+            session
+                .exec("sleep 5", ExecLimits::default(), &token)
+                .await
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_server_that_refuses_commands_makes_exec_fail() {
+        use crate::exec::ExecLimits;
+        use tokio_util::sync::CancellationToken;
+
+        let fixture = crate::fixture::SshFixture::start().await;
+        fixture.refuse_commands();
+        let session = connected_session(&fixture).await;
+        assert!(
+            session
+                .exec("true", ExecLimits::default(), &CancellationToken::new())
+                .await
+                .is_err()
+        );
     }
 }

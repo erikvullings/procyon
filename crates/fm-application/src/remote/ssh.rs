@@ -349,4 +349,17 @@ impl SshConnectionResolver for SshResolver {
         })?;
         self.parameters_for(id, &[]).await
     }
+
+    async fn allows_server_commands(&self, connection_id: &str) -> bool {
+        let Ok(id) = ConnectionId::from_str(connection_id) else {
+            return false;
+        };
+        match self.repository.load(id).await {
+            Ok(Some(profile)) => matches!(
+                &profile.configuration,
+                ConnectionConfiguration::Ssh(configuration) if configuration.allow_server_commands
+            ),
+            _ => false,
+        }
+    }
 }

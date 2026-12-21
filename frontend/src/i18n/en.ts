@@ -1755,6 +1755,9 @@ export const en = {
     jumpHostNone: 'None (connect directly)',
     jumpHostHelp: 'Reach this server through another saved SSH connection (ProxyJump).',
     certificateFile: 'Certificate file',
+    allowServerCommands: 'Allow server-side commands',
+    allowServerCommandsHelp:
+      'Runs fixed commands on the server instead of moving data through this computer: cp (copy within the server), sha256sum or shasum (checksums), find (search by name), du (folder sizes). Off by default.',
     certificateFileHelp: 'Optional path to an OpenSSH certificate (…-cert.pub) for the key above.',
     authentication: 'Authentication',
     hostKeyPolicy: 'Host key policy',

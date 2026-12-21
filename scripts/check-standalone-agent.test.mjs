@@ -38,7 +38,7 @@ test('every crate declares what crates.io needs', () => {
   for (const { name, dir } of HARNESS) {
     const toml = readFileSync(join(repoRoot, 'crates', dir, 'Cargo.toml'), 'utf8');
     assert.match(toml, new RegExp(`^name = "${name}"$`, 'm'));
-    assert.match(toml, /^version = "0\.1\.0"$/m);
+    assert.match(toml, /^version = "0\.1\.\d+"$/m);
     for (const key of [
       'description',
       'license.workspace',

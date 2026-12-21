@@ -1,6 +1,6 @@
 # 0543 The `sendril` command-line coding agent
 
-Status: partial (slice 1 done: `sendril run`; MCP, command sandbox, sessions, chat/TUI open; not published)
+Status: partial (slice 1 done: `sendril run`; MCP, sessions, chat/TUI open; the command sandbox is done; not published)
 Priority: medium
 Subsystem: agent, cli, release
 Depends on: 0542 (crates published; names reserved)
@@ -75,9 +75,13 @@ Maps onto `sendril_agent::Policy`/`PermissionMode`; nothing is invented here.
   resolved and re-checked, so a link out of the workspace is refused); names that look like secrets
   (`.env`, keys, `.git-credentials`…) and credential folders are never read, searched or written
   (`sendril_agent::paths`).
-- **No OS sandbox yet** (task 0476 lives in Procyon's host). `--allow-exec` runs `sh -c` /
-  `cmd /C` with the person's own rights in the workspace. `--help`, the README and the first stderr
-  line of a run with `--allow-exec` say so. `exec` timeouts and output bounds apply.
+- **OS sandbox** (2026-12-21, shares `sendril_agent::os_sandbox` with Procyon, task 0476): `--allow-exec`
+  runs `sh -c` in Seatbelt (macOS) or bubblewrap (Linux): writes only in the workspace and the temp
+  folder, credential folders of `$HOME` unreadable, no network. A call's `network` / `unsandboxed`
+  is asked about (the card shows the warning) and refused under `--auto-approve`. With no mechanism
+  (Windows, Linux without `bwrap`) `--allow-exec` ends with exit 2 and a message unless `--unsandboxed`
+  is given, which runs `sh -c` / `cmd /C` with the person's own rights. `--help`, the README and the
+  first stderr line of a run say which of the two applies. `exec` timeouts and output bounds apply.
 - Interrupt type is `Infallible`: no interactive interrupts (ask_person, plan) in slice 1.
 
 ## Module layout (`packaging/sendril/src`)
@@ -118,7 +122,6 @@ Slice 1: one run, in memory. `--trajectory` writes JSONL, `--atif` ATIF. No save
 
 ## Deferred (not in slice 1)
 - MCP servers (`--mcp CONFIG`; `sendril-mcp` is a dependency-ready crate, wiring is a follow-up).
-- OS sandbox for `exec` (0476's mechanism is Procyon-internal; extracting it is its own task).
 - Sub-agents (`task`), plan mode / `exit_plan_mode`, `ask_person`, `todo` UI.
 - TUI, interactive `chat`, resume, compaction through a side model (the host has no `compact`;
   conversations are bounded by `fit_messages`-style dropping only if added).
@@ -179,8 +182,8 @@ host keeps its implementation; sharing code between the two is not attempted.
     tasks 001, 003, 005 pass (55 s, 61 s, 57 s; 6-7 model calls); Ollama qwen3:14b text protocol
     tasks 018, 004 pass (94 s; 004 needed a second `apply_patch` after one of three files failed).
     Five runs prove wiring, not quality: no statistics.
-  - Not done: MCP (`--mcp`), OS sandbox for `exec` (the person decides whether to release without
-    one), sub-agents, plan mode, `ask_person`, web tools, `summarize_file` (hidden: no side
+  - Not done: MCP (`--mcp`), sub-agents, plan mode, `ask_person`, web tools, `summarize_file` (hidden: no side
     model), history compaction (the host has none, so a long run grows its conversation until the
     endpoint refuses it), other wire protocols, saved sessions/resume, interactive `chat`, Windows
     run of the tests (written to avoid Unix paths; only macOS run locally, Linux in CI).
+- 2026-12-21 claude: command sandbox: `sendril_agent::os_sandbox` (moved from fm-application); `sendril run --allow-exec` is sandboxed by default, refuses without a mechanism unless `--unsandboxed`. Verified on macOS only (unit tests for profile/args, real runs: write outside denied, write inside ok, `.ssh` of a fake HOME unreadable, network blocked, `network`/`unsandboxed` refused under auto-approve, no-mechanism refusal). Linux runs in the CI `standalone-agent` job with bubblewrap installed (tests skip when user namespaces are restricted); Windows has no sandbox. The benchmark harness runs sandboxed.

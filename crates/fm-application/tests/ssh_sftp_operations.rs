@@ -46,6 +46,16 @@ async fn register_and_trust_connection_at(
     fixture: &SshFixture,
     address: std::net::SocketAddr,
 ) -> uuid::Uuid {
+    register_connection(service, fixture, address, false).await
+}
+
+/// Registers and trusts the connection, with "allow server-side commands" as given.
+async fn register_connection(
+    service: &FileManagerService,
+    fixture: &SshFixture,
+    address: std::net::SocketAddr,
+    allow_server_commands: bool,
+) -> uuid::Uuid {
     let created = service
         .create_connection(CreateConnectionRequestDto {
             name: "Fixture Server".to_owned(),
@@ -60,6 +70,7 @@ async fn register_and_trust_connection_at(
                 keepalive_seconds: None,
                 jump: None,
                 certificate_file: None,
+                allow_server_commands,
             }),
             secret: Some(ConnectionSecretInputDto::Password {
                 password: FIXTURE_PASSWORD.to_owned(),
@@ -337,6 +348,65 @@ async fn same_connection_sftp_to_sftp_copy_streams_through_the_real_operation_en
     );
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn a_copy_within_the_server_runs_cp_there_when_the_connection_allows_commands() {
+    let root = tempfile::tempdir().expect("temporary root");
+    let service = service(&root);
+    let fixture = SshFixture::start().await;
+    fixture.run_commands();
+    let connection_id = register_connection(&service, &fixture, fixture.addr, true).await;
+    fs::write(fixture.path("source.txt"), b"copied by the server").unwrap();
+    fs::create_dir(fixture.path("nested")).unwrap();
+
+    let operation = run_copy(
+        &service,
+        sftp_location(connection_id, "source.txt"),
+        sftp_location(connection_id, "nested"),
+    )
+    .await;
+
+    assert_eq!(operation.state, OperationStateDto::Completed);
+    assert_eq!(
+        fs::read(fixture.path("nested/source.txt")).unwrap(),
+        b"copied by the server"
+    );
+    let command = fixture
+        .last_exec_command
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("a command ran on the server");
+    let command = String::from_utf8(command).unwrap();
+    assert!(command.starts_with("cp "), "unexpected command: {command}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_copy_within_the_server_streams_when_the_server_has_no_cp() {
+    let root = tempfile::tempdir().expect("temporary root");
+    let service = service(&root);
+    let fixture = SshFixture::start().await;
+    fixture.run_commands();
+    fixture.lack_command("cp");
+    let connection_id = register_connection(&service, &fixture, fixture.addr, true).await;
+    fs::write(fixture.path("source.txt"), b"streamed instead").unwrap();
+    fs::create_dir(fixture.path("nested")).unwrap();
+
+    let operation = run_copy(
+        &service,
+        sftp_location(connection_id, "source.txt"),
+        sftp_location(connection_id, "nested"),
+    )
+    .await;
+
+    assert_eq!(operation.state, OperationStateDto::Completed);
+    assert_eq!(
+        fs::read(fixture.path("nested/source.txt")).unwrap(),
+        b"streamed instead"
+    );
+}
+
 #[tokio::test]
 async fn same_connection_sftp_move_uses_the_shared_operation_engine_and_the_server_native_rename() {
     let root = tempfile::tempdir().expect("temporary root");
@@ -508,6 +578,7 @@ async fn accept_ssh_host_key_rejects_a_stale_fingerprint_that_no_longer_matches(
                 keepalive_seconds: None,
                 jump: None,
                 certificate_file: None,
+                allow_server_commands: false,
             }),
             secret: Some(ConnectionSecretInputDto::Password {
                 password: FIXTURE_PASSWORD.to_owned(),
@@ -559,6 +630,7 @@ async fn private_key_path_authentication_reads_the_key_file_and_connects() {
                 keepalive_seconds: None,
                 jump: None,
                 certificate_file: None,
+                allow_server_commands: false,
             }),
             secret: Some(ConnectionSecretInputDto::PrivateKeyPath {
                 path: key_path.to_string_lossy().into_owned(),
@@ -612,6 +684,7 @@ async fn private_key_path_authentication_reports_the_missing_file_in_last_error(
                 keepalive_seconds: None,
                 jump: None,
                 certificate_file: None,
+                allow_server_commands: false,
             }),
             secret: Some(ConnectionSecretInputDto::PrivateKeyPath {
                 path: missing_path.to_string_lossy().into_owned(),
@@ -706,6 +779,7 @@ async fn a_connection_reaches_its_server_through_a_saved_jump_host() {
             keepalive_seconds: None,
             jump,
             certificate_file: None,
+            allow_server_commands: false,
         }),
         secret: Some(ConnectionSecretInputDto::Password {
             password: FIXTURE_PASSWORD.to_owned(),

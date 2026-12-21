@@ -37586,6 +37586,10 @@
           "hostKeyPolicy"
         ],
         "properties": {
+          "allowServerCommands": {
+            "type": "boolean",
+            "description": "Whether Procyon may run a few fixed commands on the server (copy within it, checksums,\n`find`, `du`, archives). Off by default."
+          },
           "authentication": {
             "$ref": "#/components/schemas/SshAuthenticationMethodDto",
             "description": "Authentication method."

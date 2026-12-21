@@ -16,6 +16,7 @@
 //! shell channel ([`shell`], task 0105).
 
 mod error;
+mod exec;
 mod fingerprint;
 pub mod fixture;
 mod known_hosts;
@@ -26,6 +27,7 @@ mod ssh_config;
 mod types;
 
 pub use error::SshError;
+pub use exec::{ExecEvent, ExecLimits, ExecOutput, ExecStream};
 pub use fingerprint::fingerprint_of;
 pub use known_hosts::{
     HostKeyVerification, InMemoryKnownHostsStore, JsonFileKnownHostsStore, KnownHostsStore,

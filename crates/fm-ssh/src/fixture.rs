@@ -64,6 +64,20 @@ pub const FIXTURE_PASSWORD: &str = "fixture-password";
 /// One-time code the fixture's keyboard-interactive login asks for after the password.
 pub const FIXTURE_ONE_TIME_CODE: &str = "123456";
 
+/// How the fixture answers `exec` requests (task 0506).
+///
+/// By default a command is only recorded and accepted, which is all the shell-channel tests need.
+/// With [`SshFixture::run_commands`] it really runs the command with `sh -c` in the fixture's
+/// real root: the SFTP root `/` is a temporary directory, so every quoted absolute path
+/// (`'/a/b'`) in the command is rewritten to the real one first and the real root is stripped
+/// from the output again, which makes remote paths look the way an SFTP client sees them.
+#[derive(Default)]
+pub struct ExecBehaviour {
+    run: std::sync::atomic::AtomicBool,
+    refuse: std::sync::atomic::AtomicBool,
+    missing: std::sync::Mutex<Vec<String>>,
+}
+
 /// A running in-process SSH+SFTP fixture server.
 pub struct SshFixture {
     /// The loopback address the fixture is listening on.
@@ -83,6 +97,7 @@ pub struct SshFixture {
     pub last_exec_command: Arc<std::sync::Mutex<Option<Vec<u8>>>>,
     /// How many `direct-tcpip` channels this fixture has opened as a jump host.
     pub forwarded_connections: Arc<std::sync::atomic::AtomicUsize>,
+    exec: Arc<ExecBehaviour>,
     accept_task: JoinHandle<()>,
 }
 
@@ -134,7 +149,9 @@ impl SshFixture {
         let authorized_public_key = authorized_client_key.public_key().clone();
         let last_exec_command = Arc::new(std::sync::Mutex::new(None));
         let forwarded_connections = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let exec = Arc::new(ExecBehaviour::default());
         let mut server = FixtureServer {
+            exec: exec.clone(),
             root: root.path().to_path_buf(),
             authorized_public_key,
             last_exec_command: last_exec_command.clone(),
@@ -154,8 +171,33 @@ impl SshFixture {
             authorized_client_key,
             last_exec_command,
             forwarded_connections,
+            exec,
             accept_task,
         }
+    }
+
+    /// Makes the fixture really run `exec` commands (see [`ExecBehaviour`]); needs a POSIX `sh`.
+    pub fn run_commands(&self) {
+        self.exec
+            .run
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Makes the fixture refuse every `exec` request, like a server that disallows commands.
+    pub fn refuse_commands(&self) {
+        self.exec
+            .refuse
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Makes a command whose program is `program` answer "not found" with status 127, like a server
+    /// without that tool installed.
+    pub fn lack_command(&self, program: &str) {
+        self.exec
+            .missing
+            .lock()
+            .expect("fixture exec lock poisoned")
+            .push(program.to_owned());
     }
 
     /// A path under the fixture's real root directory.
@@ -175,6 +217,7 @@ impl SshFixture {
 
 #[derive(Clone)]
 struct FixtureServer {
+    exec: Arc<ExecBehaviour>,
     root: PathBuf,
     authorized_public_key: PublicKey,
     last_exec_command: Arc<std::sync::Mutex<Option<Vec<u8>>>>,
@@ -187,6 +230,7 @@ impl ServerTrait for FixtureServer {
 
     fn new_client(&mut self, _peer_addr: Option<SocketAddr>) -> Self::Handler {
         FixtureSshHandler {
+            exec: self.exec.clone(),
             root: self.root.clone(),
             authorized_public_key: self.authorized_public_key.clone(),
             channels: Arc::new(AsyncMutex::new(HashMap::new())),
@@ -200,6 +244,7 @@ impl ServerTrait for FixtureServer {
 }
 
 struct FixtureSshHandler {
+    exec: Arc<ExecBehaviour>,
     root: PathBuf,
     authorized_public_key: PublicKey,
     channels: Arc<AsyncMutex<HashMap<ChannelId, Channel<Msg>>>>,
@@ -405,7 +450,32 @@ impl ServerHandler for FixtureSshHandler {
             .last_exec_command
             .lock()
             .expect("fixture exec-command lock poisoned") = Some(data.to_vec());
+        if self.exec.refuse.load(std::sync::atomic::Ordering::SeqCst) {
+            session.channel_failure(channel)?;
+            return Ok(());
+        }
         session.channel_success(channel)?;
+        if self.exec.run.load(std::sync::atomic::Ordering::SeqCst) {
+            let command = String::from_utf8_lossy(data).into_owned();
+            let missing = self
+                .exec
+                .missing
+                .lock()
+                .expect("fixture exec lock poisoned")
+                .clone();
+            let root = self.root.clone();
+            let handle = session.handle();
+            tokio::spawn(async move {
+                let (stdout, stderr, status) = run_fixture_command(&root, &command, &missing).await;
+                let _ = handle.data(channel, stdout).await;
+                if !stderr.is_empty() {
+                    let _ = handle.extended_data(channel, 1, stderr).await;
+                }
+                let _ = handle.exit_status_request(channel, status).await;
+                let _ = handle.eof(channel).await;
+                let _ = handle.close(channel).await;
+            });
+        }
         Ok(())
     }
 
@@ -760,5 +830,50 @@ impl russh_sftp::server::Handler for FixtureSftpHandler {
             id,
             files: vec![SftpFile::dummy(canonical)],
         })
+    }
+}
+
+/// Runs one fixture `exec` command with `sh -c` in `root` (see [`ExecBehaviour`]).
+async fn run_fixture_command(
+    root: &std::path::Path,
+    command: &str,
+    missing: &[String],
+) -> (Vec<u8>, Vec<u8>, u32) {
+    let program = command.split_whitespace().next().unwrap_or("");
+    if missing.iter().any(|name| name == program) {
+        return (
+            Vec::new(),
+            format!("sh: {program}: command not found\n").into_bytes(),
+            127,
+        );
+    }
+    let real_root = root.to_string_lossy().into_owned();
+    // Every path the client quotes starts with `'/`; point it at the real root.
+    // (A placeholder keeps the second replacement away from the text the first one wrote.)
+    let rewritten = command
+        .replace("'/'", "'\u{1}'")
+        .replace("'/", &format!("'{real_root}/"))
+        .replace("'\u{1}'", &format!("'{real_root}'"));
+    let output = tokio::process::Command::new("sh")
+        .arg("-c")
+        .arg(&rewritten)
+        .current_dir(root)
+        .output()
+        .await;
+    match output {
+        Ok(output) => {
+            let strip = |bytes: Vec<u8>| {
+                String::from_utf8_lossy(&bytes)
+                    .replace(&format!("{real_root}/"), "/")
+                    .replace(&real_root, "/")
+                    .into_bytes()
+            };
+            (
+                strip(output.stdout),
+                strip(output.stderr),
+                output.status.code().map_or(1, |code| code as u32),
+            )
+        }
+        Err(error) => (Vec::new(), error.to_string().into_bytes(), 126),
     }
 }

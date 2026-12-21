@@ -9,6 +9,7 @@ import {
   toast,
 } from 'mithril-materialized';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
+import { tickBox } from '../../components/tick-box';
 
 import './connection-editor.css';
 
@@ -955,6 +956,19 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
             if (next !== undefined) updateConfiguration({ jump: next === '' ? null : next });
           },
         }),
+      ]),
+      m('.row', [
+        tickBox({
+          id: 'ssh-allow-server-commands',
+          checked: configuration.allowServerCommands === true,
+          onToggle: (checked) => updateConfiguration({ allowServerCommands: checked }),
+          label: t('connections', 'allowServerCommands'),
+          describedBy: 'ssh-allow-server-commands-help',
+        }),
+        m(
+          'p.helper-text#ssh-allow-server-commands-help',
+          t('connections', 'allowServerCommandsHelp'),
+        ),
       ]),
       configuration.authentication === 'password'
         ? m('.row', [

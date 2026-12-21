@@ -1,6 +1,6 @@
 # 0523 Search: ignore rules on request, parallel walk, more archives, remote search
 
-Status: done (SSH find waits for 0506)
+Status: done (grep -rl content search over SSH open)
 Priority: medium
 Subsystem: backend, frontend, search
 Depends on: none
@@ -100,3 +100,6 @@ output?") and get no result, and no hint why. Also:
     OneDrive fixture (paging, nested paths, quote escaping), engine with mock providers.
   - **Not done:** SSH `find`/`grep -rl` — needs the exec channel of 0506; the search falls back to
     listing. Graph search on a real account (indexing delay, Business vs Personal) is not tested.
+- 2026-12-21 claude: SSH name search done through 0506: `search_names` on the SFTP provider runs
+  `find -iname` when the connection allows server commands (fixture tests, including glob
+  characters and a missing `find`). Content search over SSH (`grep -rl`) is still the listing walk.

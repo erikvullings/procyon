@@ -1359,6 +1359,9 @@ export const de = {
     jumpHostHelp:
       'Diesen Server über eine andere gespeicherte SSH-Verbindung erreichen (ProxyJump).',
     certificateFile: 'Zertifikatsdatei',
+    allowServerCommands: 'Befehle auf dem Server erlauben',
+    allowServerCommandsHelp:
+      'Führt feste Befehle auf dem Server aus, statt Daten über diesen Computer zu leiten: cp (Kopieren auf dem Server), sha256sum oder shasum (Prüfsummen), find (Namenssuche), du (Ordnergrößen). Standardmäßig aus.',
     certificateFileHelp:
       'Optionaler Pfad zu einem OpenSSH-Zertifikat (…-cert.pub) für den obigen Schlüssel.',
     authentication: 'Authentifizierung',

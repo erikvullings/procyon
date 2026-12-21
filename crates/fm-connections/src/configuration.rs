@@ -85,6 +85,10 @@ pub struct SshConnectionConfiguration {
     /// the private key (task 0505). `~` is expanded on the host running the backend.
     #[serde(default)]
     pub certificate_file: Option<String>,
+    /// Whether Procyon may run a few fixed commands on the server (copy within it, checksums,
+    /// `find`, `du`, archives; task 0506). Off by default.
+    #[serde(default)]
+    pub allow_server_commands: bool,
 }
 
 /// Minimal FTP/FTPS configuration (spec §8; fully modeled in task 0106).
@@ -331,6 +335,7 @@ mod tests {
             keepalive: Some(Duration::from_secs(30)),
             jump: None,
             certificate_file: None,
+            allow_server_commands: false,
         }
     }
 
@@ -390,6 +395,7 @@ mod tests {
             keepalive: None,
             jump: None,
             certificate_file: None,
+            allow_server_commands: false,
         });
 
         let errors = config.validate();

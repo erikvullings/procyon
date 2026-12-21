@@ -113,5 +113,6 @@ export function defaultSshConfiguration(): ConnectionConfiguration {
     keepaliveSeconds: null,
     jump: null,
     certificateFile: null,
+    allowServerCommands: false,
   };
 }

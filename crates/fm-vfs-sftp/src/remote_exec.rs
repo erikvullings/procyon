@@ -77,7 +77,7 @@ pub enum RemoteCommand<'a> {
         /// Existing folder to extract into.
         destination: &'a str,
     },
-    /// Paths below `root` whose name matches the glob `pattern`, one per line.
+    /// Paths below `root` whose name matches the glob `pattern` ignoring case, one per line.
     FindName {
         /// Folder to search below.
         root: &'a str,
@@ -143,7 +143,7 @@ impl RemoteCommand<'_> {
                 shell_quote(destination)
             ),
             Self::FindName { root, pattern } => format!(
-                "find {} -name {} -print",
+                "find {} -iname {} -print",
                 // `find` takes options before the path only for a path that starts with a dash;
                 // `./` anchors a relative root, and an absolute one cannot be mistaken for one.
                 shell_quote(&anchored(root)),
@@ -281,7 +281,7 @@ mod tests {
                 pattern: "*.txt"
             }
             .command_line(),
-            "find './-rf' -name '*.txt' -print"
+            "find './-rf' -iname '*.txt' -print"
         );
         assert_eq!(RemoteCommand::Uname.command_line(), "uname -s");
     }

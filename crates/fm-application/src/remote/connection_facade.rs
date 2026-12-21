@@ -383,6 +383,7 @@ pub(crate) fn connection_configuration_from_dto(
                 keepalive: config.keepalive_seconds.map(Duration::from_secs),
                 jump: config.jump.as_deref().and_then(|id| id.parse().ok()),
                 certificate_file: config.certificate_file,
+                allow_server_commands: config.allow_server_commands,
             })
         }
         ConnectionConfigurationDto::Ftp(config) => {
@@ -450,6 +451,7 @@ fn connection_configuration_to_dto(
                 keepalive_seconds: config.keepalive.map(|duration| duration.as_secs()),
                 jump: config.jump.map(|id| id.to_string()),
                 certificate_file: config.certificate_file.clone(),
+                allow_server_commands: config.allow_server_commands,
             })
         }
         ConnectionConfiguration::Ftp(config) => {
@@ -584,6 +586,7 @@ mod connection_dto_tests {
             keepalive: Some(Duration::from_secs(45)),
             jump: None,
             certificate_file: None,
+            allow_server_commands: false,
         });
 
         let dto = connection_configuration_to_dto(&configuration);
@@ -651,6 +654,7 @@ mod connection_dto_tests {
                 keepalive: None,
                 jump: None,
                 certificate_file: None,
+                allow_server_commands: false,
             }),
             credential_ref: Some(CredentialRef::new()),
             created_at: now,

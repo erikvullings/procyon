@@ -21,6 +21,7 @@ mod pipelined_read;
 mod provider;
 pub mod remote_exec;
 mod resolver;
+mod server_side;
 
 pub use provider::SftpFileSystemProvider;
 pub use resolver::SshConnectionResolver;

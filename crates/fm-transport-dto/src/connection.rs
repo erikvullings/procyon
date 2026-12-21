@@ -107,6 +107,10 @@ pub struct SshConnectionConfigurationDto {
     /// Path of an OpenSSH user certificate to log in with together with the private key.
     #[serde(default)]
     pub certificate_file: Option<String>,
+    /// Whether Procyon may run a few fixed commands on the server (copy within it, checksums,
+    /// `find`, `du`, archives). Off by default.
+    #[serde(default)]
+    pub allow_server_commands: bool,
 }
 
 /// Minimal FTP/FTPS configuration.
@@ -532,6 +536,7 @@ mod tests {
             keepalive_seconds: Some(30),
             jump: None,
             certificate_file: None,
+            allow_server_commands: false,
         })
     }
 

@@ -9,6 +9,11 @@ import type { SshAuthenticationMethodDto } from './sshAuthenticationMethodDto.ts
  * SSH connection configuration (spec §6.3).
  */
 export interface SshConnectionConfigurationDto {
+  /**
+     * Whether Procyon may run a few fixed commands on the server (copy within it, checksums,
+     * `find`, `du`, archives). Off by default.
+     */
+  allowServerCommands?: boolean;
   /** Authentication method. */
   authentication: SshAuthenticationMethodDto;
   /**

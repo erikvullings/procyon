@@ -1,6 +1,6 @@
 # 0506 Server-side operations over SSH
 
-Status: in-progress
+Status: in-progress (copy, SHA-256 and name search done; archives, du, copy-data open)
 Priority: medium
 Subsystem: backend, remote, operations
 Depends on: 0504
@@ -74,3 +74,27 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
     command on an exec channel with timeout and cancellation (`fm-ssh` has no exec-and-collect, and
     its fixture only records the exec request); `copy-data`; same-server copy, server checksums
     (0495 `native_hash`), archives, `find`/`grep` search, `du`; fixture tests with a missing command.
+- 2026-12-21 claude: **exec channel, `allow_server_commands`, same-server copy, SHA-256 and name search done.**
+  - `fm-ssh`: `SshSession::exec` / `exec_stream` (`ExecLimits` timeout and output cap, cancellation
+    through a token, dropping the stream closes the channel), `ExecOutput`, `ExecEvent`. The
+    fixture can now really run commands (`run_commands`, `lack_command`, `refuse_commands`): `sh -c`
+    in the fixture root, quoted absolute paths mapped to the real root and stripped from the output.
+  - `allow_server_commands` (default off) in `SshConnectionConfiguration`, its DTO, the editor
+    (tick box with the commands listed in the help text, 8 locales) and the generated API.
+    `SshConnectionResolver::allows_server_commands` tells the provider; no command runs without it.
+  - `fm-vfs-sftp::server_side`: `uname` once per connection (GNU or BSD tools, cached), then
+    - `server_side_copy` (+ `_controlled`): `cp -a`/`cp -Rp` within one connection, destination size
+      polled every second for progress; `Ok(false)` (streaming) when commands are off, the tool is
+      missing or fails, and a partial copy is removed first. The capability is advertised on, so the
+      planner asks; the answer is the fallback.
+    - `native_hash` (SHA-256 via `sha256sum`/`shasum -a 256`): feeds 0495 (the verified copy no
+      longer reads an SFTP destination back); `native_hash_algorithms` is SHA-256.
+    - `search_names`: `find -iname '*q*'` with glob characters escaped, capped at 5000 results; the
+      search engine (0523) uses it and still filters by name.
+  - Tests: fixture tests for each command, for commands off, and for each tool missing (falls
+    back); hostile names stay inert; end-to-end copy within a server runs `cp` there, and streams
+    when `cp` is missing; glob characters in a query are literal.
+  - **Open:** SFTP `copy-data` extension (russh-sftp does not expose extended requests), archives
+    on the server (`TarExtract`/`Unzip` templates exist, no operation uses them), `du` (0516),
+    `grep -rl` content search, pausing a running server copy (it can only be cancelled). **Human
+    sign-off of the command templates and quoting is still required before release.**

@@ -1785,6 +1785,9 @@ export const nl = {
     jumpHostNone: 'Geen (direct verbinden)',
     jumpHostHelp: 'Bereik deze server via een andere opgeslagen SSH-verbinding (ProxyJump).',
     certificateFile: 'Certificaatbestand',
+    allowServerCommands: 'Opdrachten op de server toestaan',
+    allowServerCommandsHelp:
+      'Voert vaste opdrachten op de server uit in plaats van data via deze computer te verplaatsen: cp (kopiëren binnen de server), sha256sum of shasum (controlesom), find (zoeken op naam), du (mapgroottes). Standaard uit.',
     certificateFileHelp:
       'Optioneel pad naar een OpenSSH-certificaat (…-cert.pub) voor de sleutel hierboven.',
     authentication: 'Authenticatie',

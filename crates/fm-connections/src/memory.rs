@@ -101,6 +101,7 @@ mod tests {
                 keepalive: None,
                 jump: None,
                 certificate_file: None,
+                allow_server_commands: false,
             }),
             credential_ref: Some(CredentialRef::new()),
             created_at: now,

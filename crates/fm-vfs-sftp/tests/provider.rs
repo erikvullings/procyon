@@ -25,10 +25,15 @@ const CONNECTION_ID: &str = "11111111-1111-4111-8111-111111111111";
 
 struct FixtureResolver {
     fixture_addr: std::net::SocketAddr,
+    allow_server_commands: bool,
 }
 
 #[async_trait]
 impl SshConnectionResolver for FixtureResolver {
+    async fn allows_server_commands(&self, _connection_id: &str) -> bool {
+        self.allow_server_commands
+    }
+
     async fn resolve(&self, connection_id: &str) -> Result<SshConnectionParameters, VfsError> {
         assert_eq!(connection_id, CONNECTION_ID);
         Ok(SshConnectionParameters {
@@ -62,7 +67,20 @@ async fn provider_fixture_and_connections() -> (
     SshFixture,
     Arc<SshConnectionManager>,
 ) {
+    provider_with_commands(false).await
+}
+
+/// A provider whose connection does (or does not) allow server-side commands, against a fixture
+/// that really runs them.
+async fn provider_with_commands(
+    allow_server_commands: bool,
+) -> (
+    SftpFileSystemProvider,
+    SshFixture,
+    Arc<SshConnectionManager>,
+) {
     let fixture = SshFixture::start().await;
+    fixture.run_commands();
     let known_hosts = Arc::new(InMemoryKnownHostsStore::new());
     known_hosts
         .accept(CONNECTION_ID, fixture.host_key_fingerprint.clone())
@@ -71,6 +89,7 @@ async fn provider_fixture_and_connections() -> (
     let connections = Arc::new(SshConnectionManager::new(known_hosts));
     let resolver = Arc::new(FixtureResolver {
         fixture_addr: fixture.addr,
+        allow_server_commands,
     });
     let provider = SftpFileSystemProvider::new(connections.clone(), resolver);
     (provider, fixture, connections)
@@ -186,9 +205,10 @@ async fn transfer_capabilities_identify_the_connection_rather_than_the_provider_
 
     assert!(here.shares_endpoint_with(&same_connection));
     assert!(!here.shares_endpoint_with(&other_connection));
-    // SFTPv3 has no portable server-side clone, but `rename` within one
-    // connection is a genuine server-side move.
-    assert!(!here.server_side_copy);
+    // SFTPv3 has no portable server-side clone: a copy within one connection is offered, and runs
+    // `cp` only when the connection allows server-side commands (task 0506); otherwise the
+    // provider answers "not possible" and the copy streams. `rename` is a genuine server-side move.
+    assert!(here.server_side_copy);
     assert!(here.server_side_move);
     // Offset reads and writes are implemented over SFTPv3 `seek` (task 0303), and the flags
     // claim exactly that. The sized-upload-session flags stay off: SFTP needs no declared size.
@@ -949,4 +969,162 @@ async fn an_upload_of_a_mebibyte_in_large_writes_is_acknowledged() {
     let flushed = tokio::time::timeout(std::time::Duration::from_secs(5), writer.flush()).await;
     assert!(flushed.is_ok(), "the acknowledgements never all arrived");
     writer.shutdown().await.expect("shutdown");
+}
+
+#[cfg(unix)]
+mod server_side {
+    use super::*;
+    use fm_vfs::{HashAlgorithm, NativeHash};
+
+    const HELLO_SHA256: &str = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+
+    fn expected_hash() -> NativeHash {
+        NativeHash {
+            algorithm: HashAlgorithm::Sha256,
+            value: fm_vfs::decode_hex(HELLO_SHA256).expect("hex"),
+        }
+    }
+
+    #[tokio::test]
+    async fn the_server_computes_a_sha256_when_commands_are_allowed() {
+        let (provider, fixture, _) = provider_with_commands(true).await;
+        std::fs::write(fixture.path("hello.txt"), b"hello").expect("write");
+        let hash = provider
+            .native_hash(&location(&fixture, "hello.txt"), cancellation())
+            .await
+            .expect("hash");
+        assert_eq!(hash, Some(expected_hash()));
+    }
+
+    #[tokio::test]
+    async fn no_command_runs_when_the_connection_does_not_allow_them() {
+        let (provider, fixture, _) = provider_with_commands(false).await;
+        std::fs::write(fixture.path("hello.txt"), b"hello").expect("write");
+        assert_eq!(
+            provider
+                .native_hash(&location(&fixture, "hello.txt"), cancellation())
+                .await
+                .expect("hash"),
+            None
+        );
+        let copied = provider
+            .server_side_copy(
+                &entry_ref(location(&fixture, "hello.txt")),
+                &location(&fixture, "copy.txt"),
+                cancellation(),
+            )
+            .await
+            .expect("copy");
+        assert!(!copied);
+        assert!(!fixture.path("copy.txt").exists());
+        let found = provider
+            .search_names(
+                &root_location(&fixture),
+                "hello",
+                ListOptions::default(),
+                cancellation(),
+            )
+            .await
+            .expect("search");
+        assert!(found.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_missing_tool_makes_every_command_fall_back() {
+        let (provider, fixture, _) = provider_with_commands(true).await;
+        std::fs::write(fixture.path("hello.txt"), b"hello").expect("write");
+        fixture.lack_command("sha256sum");
+        fixture.lack_command("shasum");
+        fixture.lack_command("cp");
+        fixture.lack_command("find");
+        assert_eq!(
+            provider
+                .native_hash(&location(&fixture, "hello.txt"), cancellation())
+                .await
+                .expect("hash"),
+            None
+        );
+        let copied = provider
+            .server_side_copy(
+                &entry_ref(location(&fixture, "hello.txt")),
+                &location(&fixture, "copy.txt"),
+                cancellation(),
+            )
+            .await
+            .expect("copy");
+        assert!(!copied);
+        assert!(
+            provider
+                .search_names(
+                    &root_location(&fixture),
+                    "hello",
+                    ListOptions::default(),
+                    cancellation(),
+                )
+                .await
+                .expect("search")
+                .is_none()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_copy_within_the_server_runs_cp_and_keeps_hostile_names_inert() {
+        let (provider, fixture, _) = provider_with_commands(true).await;
+        std::fs::write(fixture.path("it's; touch pwned #.txt"), b"hello").expect("write");
+        let copied = provider
+            .server_side_copy(
+                &entry_ref(location(&fixture, "it%27s;%20touch%20pwned%20%23.txt")),
+                &location(&fixture, "copy%20of%20it.txt"),
+                cancellation(),
+            )
+            .await
+            .expect("copy");
+        assert!(copied);
+        assert_eq!(
+            std::fs::read(fixture.path("copy of it.txt")).expect("copy exists"),
+            b"hello"
+        );
+        assert!(!fixture.path("pwned").exists(), "a file name never runs");
+    }
+
+    #[tokio::test]
+    async fn find_returns_matches_at_any_depth_ignoring_case() {
+        let (provider, fixture, _) = provider_with_commands(true).await;
+        std::fs::create_dir_all(fixture.path("a/b")).expect("dirs");
+        std::fs::write(fixture.path("a/b/Report 2026.txt"), b"x").expect("write");
+        std::fs::write(fixture.path("a/other.txt"), b"x").expect("write");
+        std::fs::write(fixture.path("a/r[e]port*.txt"), b"x").expect("write");
+        let page = provider
+            .search_names(
+                &root_location(&fixture),
+                "REPORT 20",
+                ListOptions::default(),
+                cancellation(),
+            )
+            .await
+            .expect("search")
+            .expect("find ran");
+        let names: Vec<_> = page
+            .entries
+            .iter()
+            .map(|entry| entry.name.clone())
+            .collect();
+        assert_eq!(names, vec!["Report 2026.txt".to_owned()]);
+        assert_eq!(
+            page.entries[0].location.uri,
+            format!("sftp://{CONNECTION_ID}/a/b/Report%202026.txt")
+        );
+
+        let literal = provider
+            .search_names(
+                &root_location(&fixture),
+                "[e]port*",
+                ListOptions::default(),
+                cancellation(),
+            )
+            .await
+            .expect("search")
+            .expect("find ran");
+        assert_eq!(literal.entries.len(), 1, "glob characters are literal");
+    }
 }

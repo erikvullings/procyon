@@ -40,7 +40,7 @@ One PR per platform: macOS, then Linux, then Windows.
 2. macOS: generate a Seatbelt profile string (`(version 1) (deny default) (allow process-exec)
    (allow file-read* (subpath …)) (allow file-write* (subpath …)) (deny network*)` …) and run
    `/usr/bin/sandbox-exec -p <profile> <cmd>`. Put it in
-   `crates/fm-application/src/agent/agent_host/os_sandbox/macos.rs`.
+   `crates/fm-application/src/agent/agent_host/os_sandbox/macos.rs` (now `crates/fm-agent/src/os_sandbox.rs`).
 3. Linux: use Landlock (crate `landlock`) in a `pre_exec` hook when the kernel supports ABI ≥ 1;
    otherwise `bwrap` if installed (`--ro-bind / / --bind <ws> <ws> --unshare-net`); otherwise report
    "no sandbox available".
@@ -113,3 +113,4 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   line: "Commands the assistant runs now start in an operating-system sandbox (writes only in the
   working folder; no credential folders; no network unless asked)." Still open: Linux and Windows
   runs, Landlock, and the sign-off itself.
+- 2026-12-21 claude: the mechanism moved from `fm-application` into the published `sendril-agent` crate as the public module `sendril_agent::os_sandbox` (`Mechanism` (non-exhaustive), `mechanism()`, `seatbelt_profile`, `bubblewrap_args`, `wrap`, `refusal_hint`); Procyon keeps only `default_sandbox_profile` (the `PROCYON_COMMAND_SANDBOX` switch) and behaves as before. The standalone `sendril` CLI shares it (task 0543): sandboxed by default, `--unsandboxed` to opt out, refuses where no mechanism exists. Linux and Windows remain unverified locally.

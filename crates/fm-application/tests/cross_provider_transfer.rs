@@ -90,6 +90,7 @@ async fn register_sftp(
                 keepalive_seconds: None,
                 jump: None,
                 certificate_file: None,
+                allow_server_commands: false,
             }),
             secret: Some(ConnectionSecretInputDto::Password {
                 password: FIXTURE_PASSWORD.to_owned(),

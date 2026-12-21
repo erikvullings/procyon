@@ -1029,6 +1029,7 @@ mod tests {
                         keepalive: None,
                         jump: None,
                         certificate_file: None,
+                        allow_server_commands: false,
                     }),
                     secret: None,
                 })

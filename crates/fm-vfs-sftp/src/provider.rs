@@ -80,8 +80,11 @@ enum Lane {
 
 /// SFTP-over-SSH `FileSystemProvider` (spec §6.2's `SftpProvider`).
 pub struct SftpFileSystemProvider {
-    connections: Arc<SshConnectionManager>,
-    resolver: Arc<dyn SshConnectionResolver>,
+    pub(crate) connections: Arc<SshConnectionManager>,
+    pub(crate) resolver: Arc<dyn SshConnectionResolver>,
+    /// Tool flavour found by `uname` per connection (task 0506).
+    pub(crate) flavours:
+        std::sync::Mutex<std::collections::HashMap<String, crate::remote_exec::ToolFlavour>>,
 }
 
 impl SftpFileSystemProvider {
@@ -96,6 +99,7 @@ impl SftpFileSystemProvider {
         Self {
             connections,
             resolver,
+            flavours: std::sync::Mutex::default(),
         }
     }
 
@@ -181,7 +185,11 @@ impl SftpFileSystemProvider {
     /// within a second or two, so this absorbs a couple of those drops
     /// before surfacing anything to the caller, rather than the previous
     /// single-retry behaviour that gave up as soon as one reconnect failed.
-    async fn with_sftp<T, F, Fut>(&self, connection_id: &str, operation: F) -> Result<T, VfsError>
+    pub(crate) async fn with_sftp<T, F, Fut>(
+        &self,
+        connection_id: &str,
+        operation: F,
+    ) -> Result<T, VfsError>
     where
         F: Fn(Arc<SftpSession>) -> Fut,
         Fut: std::future::Future<Output = Result<T, russh_sftp::client::error::Error>>,
@@ -442,7 +450,10 @@ impl FileSystemProvider for SftpFileSystemProvider {
         let parsed = ParsedSftpLocation::parse(location)?;
         Ok(TransferCapabilities {
             endpoint: TransferEndpoint::new(format!("sftp:{}", parsed.connection_id)),
-            server_side_copy: false,
+            // A copy within one connection runs `cp` on the server when the connection allows
+            // commands (task 0506); otherwise the provider answers "not possible" and the copy
+            // streams.
+            server_side_copy: true,
             server_side_move: true,
             // `resumable_*` describe sized upload sessions (Microsoft Graph) that make the
             // planner declare a size up front; SFTP needs none of that. Resuming is gated on
@@ -459,6 +470,49 @@ impl FileSystemProvider for SftpFileSystemProvider {
         ChangeTracking::Poll {
             interval: CONSERVATIVE_POLL_INTERVAL,
         }
+    }
+
+    fn native_hash_algorithms(&self) -> &'static [fm_vfs::HashAlgorithm] {
+        &[fm_vfs::HashAlgorithm::Sha256]
+    }
+
+    async fn native_hash(
+        &self,
+        file: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<Option<fm_vfs::NativeHash>, VfsError> {
+        self.server_sha256(file, &cancellation).await
+    }
+
+    async fn server_side_copy(
+        &self,
+        source: &EntryRef,
+        temporary: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<bool, VfsError> {
+        self.server_copy(source, temporary, &cancellation, None)
+            .await
+    }
+
+    async fn server_side_copy_controlled(
+        &self,
+        source: &EntryRef,
+        temporary: &Location,
+        cancellation: CancellationToken,
+        control: Arc<fm_vfs::CopyControl>,
+    ) -> Result<bool, VfsError> {
+        self.server_copy(source, temporary, &cancellation, Some(control))
+            .await
+    }
+
+    async fn search_names(
+        &self,
+        location: &Location,
+        query: &str,
+        _options: ListOptions,
+        cancellation: CancellationToken,
+    ) -> Result<Option<DirectoryPage>, VfsError> {
+        self.server_find_names(location, query, &cancellation).await
     }
 
     async fn available_space(
@@ -933,13 +987,13 @@ impl FileSystemProvider for SftpFileSystemProvider {
 /// how `fm-archive` parses its own scheme directly off `Location::uri`
 /// rather than reaching into `fm-domain` internals (see
 /// `crates/fm-archive/src/lib.rs`'s `ParsedArchiveLocation`).
-struct ParsedSftpLocation {
-    connection_id: String,
-    remote_path: String,
+pub(crate) struct ParsedSftpLocation {
+    pub(crate) connection_id: String,
+    pub(crate) remote_path: String,
 }
 
 impl ParsedSftpLocation {
-    fn parse(location: &Location) -> Result<Self, VfsError> {
+    pub(crate) fn parse(location: &Location) -> Result<Self, VfsError> {
         if location.provider_id.as_str() != SFTP_PROVIDER {
             return Err(invalid(location));
         }
@@ -1052,7 +1106,7 @@ fn map_ssh_error(error: SshError) -> VfsError {
     }
 }
 
-fn map_join_error(error: LocationError, location: &Location) -> VfsError {
+pub(crate) fn map_join_error(error: LocationError, location: &Location) -> VfsError {
     match error {
         LocationError::EmptySegment => VfsError::EmptyName,
         LocationError::InvalidName(_) => VfsError::PathTraversalName,
@@ -1062,13 +1116,13 @@ fn map_join_error(error: LocationError, location: &Location) -> VfsError {
     }
 }
 
-fn invalid(location: &Location) -> VfsError {
+pub(crate) fn invalid(location: &Location) -> VfsError {
     VfsError::InvalidLocation {
         location: location.uri.clone(),
     }
 }
 
-fn check_cancelled(cancellation: &CancellationToken) -> Result<(), VfsError> {
+pub(crate) fn check_cancelled(cancellation: &CancellationToken) -> Result<(), VfsError> {
     if cancellation.is_cancelled() {
         Err(VfsError::Cancelled)
     } else {
@@ -1102,7 +1156,11 @@ fn permissions_info(attrs: &FileAttributes) -> PermissionsInfo {
     }
 }
 
-fn build_summary(location: Location, name: String, attrs: FileAttributes) -> EntrySummary {
+pub(crate) fn build_summary(
+    location: Location,
+    name: String,
+    attrs: FileAttributes,
+) -> EntrySummary {
     let kind = entry_kind(&attrs);
     EntrySummary {
         id: entry_id_for(&location),
