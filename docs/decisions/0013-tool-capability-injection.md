@@ -22,7 +22,7 @@ The slots that exist today stay; they are the closed set the guard test in `tool
 
 | Kind | Slots |
 | --- | --- |
-| Loop-owned, set by `run_turn` for each call | `progress`, `approvals`, `approved`, `policy` (a tool that runs other tools, `run_code`, must judge each as the loop would; task 0469) |
+| Loop-owned, set by `run_turn` for each call | `progress`, `approvals`, `approved`, `policy`, `result_filter` (a tool that runs other tools, `run_code`, must judge each as the loop would and hand the code the same redacted results the model gets; task 0469) |
 | Gates the policy decides on | `permission_gate`, `source_gate`, `changes`, `web`, `web_search` (the same gate as `web`; task 0472), `commands` |
 | Core capabilities the harness ships tools for | `skills`, `notes`, `files`, `documents`, `side_model` |
 | Grandfathered (tools use them; no gate needs them) | `sub_agents`, `plan` |

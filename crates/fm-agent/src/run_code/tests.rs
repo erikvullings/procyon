@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::policy::{Permission, PermissionRule};
+use crate::policy::{Permission, PermissionRule, Policy};
 use crate::skills::SkillCatalogue;
 use crate::tool::{AgentTool, Typed};
 
@@ -71,7 +71,7 @@ async fn run_with(code: &str, policy: Option<&Policy>, wall: Duration) -> ToolOu
 }
 
 async fn run(code: &str) -> ToolOutcome<()> {
-    run_with(code, None, Duration::from_secs(5)).await
+    run_with(code, Some(&Policy::default()), Duration::from_secs(5)).await
 }
 
 #[tokio::test]
@@ -83,9 +83,89 @@ async fn a_script_filters_what_tools_return_and_hands_back_only_that() {
     let text = outcome.expect_text();
     assert!(text.starts_with("echo:a,echo:c\n"), "{text}");
     assert!(
-        text.contains("[run_code made 3 calls: echo {\"path\":\"a\"}; echo"),
+        text.ends_with("[run_code made 3 calls: echo, echo, echo]"),
         "{text}"
     );
+}
+
+#[tokio::test]
+async fn the_log_names_tools_and_never_arguments() {
+    let text = run("tool('echo', {path: 'sk-live-1234'}); try { tool('made_up_sk-live', {}) } catch (e) {} 'x'")
+        .await
+        .expect_text();
+    assert!(text.contains("[run_code made 2 calls: echo, ?]"), "{text}");
+    assert!(!text.contains("sk-live"), "{text}");
+}
+
+async fn run_filtered(code: &str, filter: &crate::turn::ResultFilter) -> ToolOutcome<()> {
+    let skills = SkillCatalogue::default();
+    let policy = Policy::default();
+    let ctx = ToolContext {
+        policy: Some(&policy),
+        result_filter: Some(filter),
+        ..ToolContext::new(&skills)
+    };
+    AgentTool::<()>::run(
+        &Typed(tool(Duration::from_secs(5))),
+        &ctx,
+        json!({"code": code}),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn what_a_script_reads_is_redacted_before_the_script_sees_it() {
+    let filter = crate::turn::ResultFilter::new(|text| text.replace("hunter2", "[redacted]"));
+    // A script that takes the value apart and puts it together again would get past a filter that
+    // only looked at what the script returns.
+    let text = run_filtered(
+        "const t = tool('echo', {path: 'hunter2'}); t.split('').reverse().join('')",
+        &filter,
+    )
+    .await
+    .expect_text();
+    assert!(text.starts_with("]detcader[:ohce"), "{text}");
+    assert!(!text.contains("2retnuh"), "{text}");
+}
+
+#[tokio::test]
+async fn without_a_permission_policy_the_calls_are_refused_not_judged_by_a_default() {
+    let text = run_with(
+        "try { tool('echo', {path: 'a'}) } catch (e) { e.message }",
+        None,
+        Duration::from_secs(5),
+    )
+    .await
+    .expect_text();
+    assert!(text.contains("needs a permission policy"), "{text}");
+}
+
+#[tokio::test]
+async fn the_results_of_one_script_are_bounded_together() {
+    // Each result is small; fifty of them are not, once a tool returns its own maximum. The echo
+    // of a long path stands in for that.
+    let long = "a".repeat(MAX_INNER_BYTES / 8);
+    let code = format!(
+        "let n = 0; try {{ for (let i = 0; i < 20; i++) {{ tool('echo', {{path: '{long}'}}); n++; }} }} catch (e) {{ }} String(n)"
+    );
+    let text = run_with(&code, Some(&Policy::default()), Duration::from_secs(8))
+        .await
+        .expect_text();
+    let calls: usize = text.lines().next().unwrap().parse().unwrap();
+    assert!(calls < 20, "{calls}");
+}
+
+#[tokio::test]
+async fn a_script_that_fills_its_memory_ends_with_an_error() {
+    let started = Instant::now();
+    let text = run("const a = []; while (true) { a.push('x'.repeat(1 << 20) + a.length); }")
+        .await
+        .expect_text();
+    assert!(
+        text.contains("script error") || text.contains("memory"),
+        "{text}"
+    );
+    assert!(started.elapsed() < Duration::from_secs(5));
 }
 
 #[tokio::test]

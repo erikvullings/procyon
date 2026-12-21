@@ -20,7 +20,7 @@ use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::footprint::Footprint;
-use crate::policy::{CallFacts, Policy, ToolClass, Verdict};
+use crate::policy::{CallFacts, ToolClass, Verdict};
 use crate::registry::ToolRegistry;
 use crate::text::truncate_to_bytes;
 use crate::tool::{ToolContext, ToolEffect, ToolOutcome, ToolOutput, TypedTool};
@@ -33,6 +33,9 @@ pub(crate) const MAX_MEMORY: usize = 64 * 1024 * 1024;
 pub(crate) const MAX_INNER_CALLS: usize = 50;
 /// Most bytes of result the model gets back.
 pub(crate) const MAX_OUTPUT_BYTES: usize = 64 * 1024;
+/// Most bytes all the tool results of one script may add up to: the script holds them in memory,
+/// so fifty calls of a tool that returns its own maximum would otherwise fill it.
+pub(crate) const MAX_INNER_BYTES: usize = 8 * 1024 * 1024;
 
 /// The tool's arguments.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -113,17 +116,28 @@ impl<I: Send + 'static> TypedTool<I> for RunCode<I> {
             return ToolOutcome::error(STEP, format!("could not start the script: {error}"));
         }
         let mut log: Vec<String> = Vec::new();
+        let mut received = 0_usize;
         loop {
             match tokio::time::timeout_at(deadline.into(), incoming.recv()).await {
                 Ok(Some(request)) => {
                     ctx.report(format!("run_code: {}", request.name));
-                    log.push(describe_call(&request.name, &request.args));
+                    log.push(self.describe_call(&request.name));
                     let outcome = tokio::time::timeout_at(
                         deadline.into(),
                         self.call_inner(ctx, &request.name, &request.args),
                     )
                     .await
-                    .unwrap_or_else(|_| Err("the script ran out of time".to_owned()));
+                    .unwrap_or_else(|_| Err("the script ran out of time".to_owned()))
+                    .and_then(|text| {
+                        received += text.len();
+                        if received > MAX_INNER_BYTES {
+                            Err(format!(
+                                "the calls returned more than {MAX_INNER_BYTES} bytes together"
+                            ))
+                        } else {
+                            Ok(text)
+                        }
+                    });
                     // The script thread is waiting for this answer, or has given up.
                     let _ = request.reply.send(outcome);
                 }
@@ -141,7 +155,9 @@ impl<I: Send + 'static> TypedTool<I> for RunCode<I> {
         let footer = if log.is_empty() {
             String::new()
         } else {
-            format!("\n[run_code made {} calls: {}]", log.len(), log.join("; "))
+            // Tool names only: the arguments are the model's own and may hold what a filter would
+            // have removed from a result.
+            format!("\n[run_code made {} calls: {}]", log.len(), log.join(", "))
         };
         match result {
             Ok(text) => {
@@ -159,6 +175,16 @@ impl<I: Send + 'static> TypedTool<I> for RunCode<I> {
 }
 
 impl<I: Send + 'static> RunCode<I> {
+    /// A call as one entry of the log the model sees: the name of a tool this script may call, or
+    /// `?` for a name it made up.
+    fn describe_call(&self, name: &str) -> String {
+        if self.inner.tool(name).is_some() {
+            name.to_owned()
+        } else {
+            "?".to_owned()
+        }
+    }
+
     /// One call of the script, judged like a direct call.
     async fn call_inner(
         &self,
@@ -185,8 +211,12 @@ impl<I: Send + 'static> RunCode<I> {
         crate::turn::checked_scope(ctx, footprint.reads).await?;
         crate::turn::checked_scope(ctx, footprint.writes).await?;
         let subjects = tool.subjects(&args);
-        let default = Policy::default();
-        let verdict = ctx.policy.unwrap_or(&default).decide(CallFacts {
+        // A host that runs `run_code` without a permission policy has nothing to judge the inner
+        // calls by; refusing is safer than judging them by a default the host never chose.
+        let policy = ctx.policy.ok_or_else(|| {
+            "run_code needs a permission policy, and this turn has none".to_owned()
+        })?;
+        let verdict = policy.decide(CallFacts {
             tool: name,
             class: tool.class(),
             effect: tool.effect(),
@@ -211,27 +241,24 @@ impl<I: Send + 'static> RunCode<I> {
             }
             Verdict::Deny(reason) => return Err(format!("{name} is not allowed: {reason}")),
         }
+        // The verdict above is the loop's own: `Allow`, or `Ask` the person granted. `approved` says
+        // exactly that to a tool that would otherwise ask again, and nothing else of `ctx` changes.
         let call_ctx = ToolContext {
             approved: true,
             ..*ctx
         };
+        let filter = |text: String| match ctx.result_filter {
+            Some(filter) => filter.apply(&text),
+            None => text,
+        };
         match tool.run(&call_ctx, args).await {
-            ToolOutcome::Output(ToolOutput { text, kind, .. }) if !kind.is_ok() => Err(text),
-            ToolOutcome::Output(output) => Ok(output.text),
+            ToolOutcome::Output(ToolOutput { text, kind, .. }) if !kind.is_ok() => {
+                Err(filter(text))
+            }
+            ToolOutcome::Output(output) => Ok(filter(output.text)),
             ToolOutcome::Interrupt(_) => Err(format!("{name} needs the person; not allowed here")),
         }
     }
-}
-
-/// A call as one short entry of the log the model sees.
-fn describe_call(name: &str, arguments: &str) -> String {
-    let shown = truncate_to_bytes(arguments, 60);
-    let cut = if shown.len() < arguments.len() {
-        "…"
-    } else {
-        ""
-    };
-    format!("{name} {shown}{cut}")
 }
 
 /// Runs `code` on this thread; every `tool(...)` call goes through `requests`.

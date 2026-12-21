@@ -331,6 +331,10 @@ pub struct ToolContext<'a> {
     /// tool that runs other tools itself (`run_code`, task 0469) and must judge each of them the
     /// way the loop would.
     pub policy: Option<&'a crate::policy::Policy>,
+    /// The filter [`run_turn`](crate::run_turn) applies to every result before the model sees it
+    /// (secret redaction), for a tool that runs other tools itself and must not hand their raw
+    /// output to code the model wrote.
+    pub result_filter: Option<&'a crate::turn::ResultFilter>,
     /// Capabilities the host added beyond the slots above (task 0384); read with
     /// [`get`](Self::get) or [`require`](Self::require).
     pub extensions: Option<&'a Extensions>,
@@ -357,6 +361,7 @@ impl<'a> ToolContext<'a> {
             plan: None,
             approved: false,
             policy: None,
+            result_filter: None,
             extensions: None,
         }
     }
@@ -746,6 +751,7 @@ mod slot_tests {
         "approvals",
         "approved",
         "policy",
+        "result_filter",
         // Gates the policy decides on.
         "permission_gate",
         "source_gate",

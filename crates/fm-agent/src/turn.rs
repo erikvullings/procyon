@@ -1539,6 +1539,7 @@ async fn run_batch<I: Send + 'static>(
         progress: Some(&report),
         approvals: Some(&announce),
         policy: options.policy.as_ref(),
+        result_filter: options.filter_result.as_ref(),
         ..*ctx
     };
     let call_ctx = &call_ctx;
