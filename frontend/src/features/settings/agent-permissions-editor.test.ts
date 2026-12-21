@@ -65,6 +65,30 @@ describe('AgentPermissionsEditor', () => {
     expect(editor.current().allowCommands).toBe(true);
   });
 
+  it('turns the sandbox shortcut and run_code on, and keeps the search address', () => {
+    const editor = render(DEFAULT_AGENT_PERMISSIONS);
+    for (const name of ['sandboxed-auto', 'run-code']) {
+      (root.querySelector(`.fm-agent-${name} input[type=checkbox]`) as HTMLInputElement).click();
+      m.redraw.sync();
+    }
+    expect(editor.current().sandboxedAuto).toBe(true);
+    expect(editor.current().runCode).toBe(true);
+    const input = root.querySelector('.fm-agent-web-search-url input') as HTMLInputElement;
+    input.value = 'http://localhost:8080';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    m.redraw.sync();
+    expect(editor.current().webSearchUrl).toBe('http://localhost:8080');
+    expect(
+      agentPermissionsFromDto({
+        defaultMode: 'ask',
+        rules: [],
+        sandboxedAuto: true,
+        runCode: true,
+        webSearchUrl: 'http://x',
+      }),
+    ).toMatchObject({ sandboxedAuto: true, runCode: true, webSearchUrl: 'http://x' });
+  });
+
   it('adds, edits and removes a rule', () => {
     const editor = render(DEFAULT_AGENT_PERMISSIONS);
     buttonLabelled('Add rule').click();
@@ -102,6 +126,9 @@ describe('agentPermissionsFromDto', () => {
       defaultMode: 'auto',
       rules: [{ tool: 'web_fetch', permission: 'deny' }],
       allowCommands: false,
+      sandboxedAuto: false,
+      runCode: false,
+      webSearchUrl: '',
       ruleSuggestionThreshold: 3,
     });
   });
@@ -113,6 +140,9 @@ describe('agentPermissionsFromDto', () => {
         { tool: 'exec', pattern: 'git status*', permission: 'allow' as const, learned: true },
       ],
       allowCommands: true,
+      sandboxedAuto: false,
+      runCode: false,
+      webSearchUrl: '',
       ruleSuggestionThreshold: 5,
     };
     const permissions = agentPermissionsFromDto(dto);

@@ -256,6 +256,9 @@ export function agentPermissionsFromDto(
       ...(rule.learned === true ? { learned: true } : {}),
     })),
     allowCommands: dto.allowCommands ?? false,
+    sandboxedAuto: dto.sandboxedAuto ?? false,
+    runCode: dto.runCode ?? false,
+    webSearchUrl: dto.webSearchUrl ?? '',
     ruleSuggestionThreshold:
       dto.ruleSuggestionThreshold ?? DEFAULT_AGENT_PERMISSIONS.ruleSuggestionThreshold,
   };
@@ -277,6 +280,9 @@ export function settingsToDto(settings: Settings): SettingsDto {
         ...(rule.learned === true ? { learned: true } : {}),
       })),
       allowCommands: settings.agentPermissions.allowCommands,
+      sandboxedAuto: settings.agentPermissions.sandboxedAuto,
+      runCode: settings.agentPermissions.runCode,
+      webSearchUrl: settings.agentPermissions.webSearchUrl,
       ruleSuggestionThreshold: settings.agentPermissions.ruleSuggestionThreshold,
     },
     fileTemplates: settings.fileTemplates.map((template) => ({ ...template })),

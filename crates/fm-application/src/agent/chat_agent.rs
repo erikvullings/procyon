@@ -192,6 +192,8 @@ pub(crate) async fn run(
             skill_scope: tooling.skill_scope,
             allow_web: input.allow_web,
             allow_commands: tooling.permissions.allow_commands,
+            run_code: tooling.permissions.run_code,
+            web_search_url: &tooling.permissions.web_search_url,
             allow_file_changes: input.allow_file_writes,
             plan_mode: policy.mode == fm_agent::PermissionMode::Plan,
             board_key: &process_owner,

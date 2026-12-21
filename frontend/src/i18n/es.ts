@@ -1545,6 +1545,15 @@ export const es = {
     allowCommands: 'Permitir que los asistentes ejecuten comandos',
     allowCommandsHint:
       'Desactivado por defecto. Si se activa, los asistentes del chat y del terminal pueden ejecutar comandos en una carpeta de trabajo local (compilaciones, pruebas, scripts) y mantener algunos en segundo plano. Los comandos se ejecutan con tus permisos, sin entorno aislado: cada uno sigue el modo y las reglas de arriba, así que en modo Preguntar apruebas cada uno.',
+    sandboxedAuto: 'Ejecutar comandos inofensivos en el sandbox sin preguntar',
+    sandboxedAutoHint:
+      'Desactivado por defecto. Un comando que solo lee, o escribe dentro de la carpeta de trabajo, sin red, se ejecuta sin preguntar mientras el sandbox del sistema esté activo (macOS y Linux). Las denegaciones y reglas siguen vigentes.',
+    runCode: 'Dejar que el modelo escriba scripts que llaman a herramientas de lectura',
+    runCodeHint:
+      'Desactivado por defecto. El modelo puede combinar muchas consultas en un script pequeño (run_code) en vez de una llamada cada vez. El script se ejecuta aislado y solo puede llamar a herramientas de lectura.',
+    webSearchUrl: 'Dirección de la búsqueda web (SearXNG)',
+    webSearchUrlHint:
+      'La dirección de su propia instancia de SearXNG, como http://localhost:8080. Vacía oculta la búsqueda web a los asistentes.',
     off: 'Desactivado',
     on: 'Activado',
     rulesHint:

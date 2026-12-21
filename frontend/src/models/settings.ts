@@ -290,6 +290,12 @@ export interface AgentPermissionSettings {
   readonly rules: readonly AgentPermissionRule[];
   /** Whether the assistants may run commands themselves (task 0392); off by default. */
   readonly allowCommands: boolean;
+  /** Whether a harmless command inside the operating-system sandbox runs without asking (0476). */
+  readonly sandboxedAuto: boolean;
+  /** Whether the model may write a script that calls the read-only tools (task 0469). */
+  readonly runCode: boolean;
+  /** The address of a SearXNG instance for `web_search`; empty hides the tool (task 0472). */
+  readonly webSearchUrl: string;
   /** Approvals of the same kind of call after which a rule is offered; 0 never offers (0409). */
   readonly ruleSuggestionThreshold: number;
 }
@@ -299,6 +305,9 @@ export const DEFAULT_AGENT_PERMISSIONS: AgentPermissionSettings = {
   defaultMode: 'ask',
   rules: [],
   allowCommands: false,
+  sandboxedAuto: false,
+  runCode: false,
+  webSearchUrl: '',
   ruleSuggestionThreshold: 3,
 };
 

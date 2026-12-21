@@ -405,6 +405,8 @@ async fn ask_turn(
             skill_scope: SkillScope::HostWide,
             allow_web: request.allow_web,
             allow_commands: terminal.permissions.allow_commands,
+            run_code: terminal.permissions.run_code,
+            web_search_url: &terminal.permissions.web_search_url,
             allow_file_changes: request.allow_file_writes,
             plan_mode: policy.mode == fm_agent::PermissionMode::Plan,
             board_key: &id,

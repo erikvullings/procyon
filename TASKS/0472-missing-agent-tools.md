@@ -100,3 +100,6 @@ Four independent PRs, in this order.
   conversation reads well); the chat tab shows one button per option and sends the chosen text as
   the next message. Frontend and Rust tests added; the terminal assistant and headless runs still
   show the numbered prose.
+- 2026-12-21 claude: `web_search` has a setting: `agentPermissions.webSearchUrl` (the address of
+  a SearXNG instance; empty hides the tool), read by the chat and terminal assistants;
+  `PROCYON_SEARXNG_URL` stays the fallback and the only source for headless runs.

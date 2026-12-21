@@ -99,6 +99,11 @@ pub(crate) struct SessionSetup<'a> {
     pub(crate) allow_web: bool,
     /// Whether the model may run commands itself (`exec`, task 0392); off, it is not told about it.
     pub(crate) allow_commands: bool,
+    /// Whether the model may write scripts that call the read-only tools (`run_code`, task 0469).
+    /// `PROCYON_RUN_CODE=1` turns it on regardless.
+    pub(crate) run_code: bool,
+    /// The SearXNG instance for `web_search` (task 0472); `PROCYON_SEARXNG_URL` is the fallback.
+    pub(crate) web_search_url: &'a str,
     /// Whether the model is told about the file-changing tools (they stay understood either way).
     pub(crate) allow_file_changes: bool,
     /// Whether plan mode is on: the model ends it with `exit_plan_mode` (task 0396).
@@ -199,12 +204,13 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             plan_mode: setup.plan_mode,
             // Off until the friction statistics (nudges and what followed) show it helps.
             complete_tool: false,
-            // Off until the A/B of task 0474 shows where it wins; `PROCYON_RUN_CODE=1` turns it on.
-            run_code: run_code_enabled(),
+            // Off unless the person turned it on (a setting, or `PROCYON_RUN_CODE=1`).
+            run_code: setup.run_code || run_code_enabled(),
         };
         let (mut registry, installed) = ToolRegistry::from_packs(&packs, &policy);
         // Searching needs a provider; without one the model is not told about the tool.
-        let search = super::web_search::Searxng::from_env();
+        let search = super::web_search::Searxng::new(setup.web_search_url)
+            .or_else(super::web_search::Searxng::from_env);
         registry.set_hidden("web_search", search.is_none());
         let files = FolderTools::open(tooling.providers, setup.folder);
         let project = project_context(

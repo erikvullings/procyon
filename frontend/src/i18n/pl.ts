@@ -1538,6 +1538,15 @@ export const pl = {
     allowCommands: 'Pozwól asystentom uruchamiać polecenia',
     allowCommandsHint:
       'Domyślnie wyłączone. Po włączeniu asystenci czatu i terminala mogą uruchamiać polecenia w lokalnym folderze roboczym (kompilacje, testy, skrypty) i utrzymywać kilka w tle. Polecenia działają z Twoimi uprawnieniami, bez piaskownicy: każde podlega trybowi i regułom powyżej, więc w trybie Pytaj zatwierdzasz każde z nich.',
+    sandboxedAuto: 'Uruchamiaj nieszkodliwe polecenia w piaskownicy bez pytania',
+    sandboxedAutoHint:
+      'Domyślnie wyłączone. Polecenie, które tylko czyta lub zapisuje w folderze roboczym, bez sieci, uruchamia się bez pytania, dopóki aktywna jest piaskownica systemu (macOS i Linux). Zakazy i reguły nadal obowiązują.',
+    runCode: 'Pozwól modelowi pisać skrypty wywołujące narzędzia tylko do odczytu',
+    runCodeHint:
+      'Domyślnie wyłączone. Model może połączyć wiele odczytów w jednym małym skrypcie (run_code) zamiast pojedynczych wywołań. Skrypt działa w izolacji i może wywoływać tylko narzędzia odczytu.',
+    webSearchUrl: 'Adres wyszukiwania w sieci (SearXNG)',
+    webSearchUrlHint:
+      'Adres własnej instancji SearXNG, na przykład http://localhost:8080. Puste ukrywa wyszukiwanie w sieci przed asystentami.',
     off: 'Wył.',
     on: 'Wł.',
     rulesHint:

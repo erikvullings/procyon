@@ -1944,6 +1944,15 @@ export const en = {
     allowCommands: 'Let the assistants run commands',
     allowCommandsHint:
       'Off by default. When on, the chat and terminal assistants may run commands in a local working folder (builds, tests, scripts) and keep a few running in the background. Commands run as you, without a sandbox: every command follows the permission mode and rules above, so in Ask mode you approve each one.',
+    sandboxedAuto: 'Run harmless commands in the sandbox without asking',
+    sandboxedAutoHint:
+      'Off by default. When on, a command that only reads, or writes inside the working folder, with no network, runs without asking while the operating-system sandbox is active (macOS and Linux). Denied commands and rules still apply.',
+    runCode: 'Let the model write scripts that call the read-only tools',
+    runCodeHint:
+      'Off by default. The model may combine many lookups in one small script (run_code) instead of one call at a time. The script runs in an isolated interpreter and can only call tools that read.',
+    webSearchUrl: 'Web search address (SearXNG)',
+    webSearchUrlHint:
+      'The address of your own SearXNG instance, such as http://localhost:8080. Empty hides web search from the assistants.',
     off: 'Off',
     on: 'On',
     rulesHint:

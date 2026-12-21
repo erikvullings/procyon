@@ -1548,6 +1548,15 @@ export const fr = {
     allowCommands: 'Autoriser les assistants à exécuter des commandes',
     allowCommandsHint:
       "Désactivé par défaut. Activé, les assistants du chat et du terminal peuvent exécuter des commandes dans un dossier de travail local (builds, tests, scripts) et en garder quelques-unes en arrière-plan. Les commandes s'exécutent avec vos droits, sans bac à sable : chacune suit le mode et les règles ci-dessus ; en mode Demander, vous approuvez chaque commande.",
+    sandboxedAuto: 'Exécuter sans demander les commandes inoffensives dans le bac à sable',
+    sandboxedAutoHint:
+      "Désactivé par défaut. Une commande qui ne fait que lire, ou écrire dans le dossier de travail, sans réseau, s'exécute sans demander tant que le bac à sable du système est actif (macOS et Linux). Les refus et les règles restent appliqués.",
+    runCode: 'Laisser le modèle écrire des scripts qui appellent les outils en lecture',
+    runCodeHint:
+      "Désactivé par défaut. Le modèle peut regrouper plusieurs consultations dans un petit script (run_code) au lieu d'un appel à la fois. Le script s'exécute isolé et ne peut appeler que des outils en lecture.",
+    webSearchUrl: 'Adresse de la recherche web (SearXNG)',
+    webSearchUrlHint:
+      "L'adresse de votre propre instance SearXNG, comme http://localhost:8080. Vide, elle masque la recherche web aux assistants.",
     off: 'Désactivé',
     on: 'Activé',
     rulesHint:

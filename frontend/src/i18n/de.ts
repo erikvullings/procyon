@@ -1559,6 +1559,15 @@ export const de = {
     allowCommands: 'Assistenten Befehle ausführen lassen',
     allowCommandsHint:
       'Standardmäßig aus. Wenn aktiv, dürfen Chat- und Terminal-Assistent Befehle in einem lokalen Arbeitsordner ausführen (Builds, Tests, Skripte) und einige im Hintergrund laufen lassen. Befehle laufen mit Ihren Rechten, ohne Sandbox: Jeder Befehl folgt dem Modus und den Regeln oben, im Modus Fragen bestätigen Sie also jeden einzeln.',
+    sandboxedAuto: 'Harmlose Befehle in der Sandbox ohne Rückfrage ausführen',
+    sandboxedAutoHint:
+      'Standardmäßig aus. Eine Anweisung, die nur liest oder im Arbeitsordner schreibt und kein Netzwerk nutzt, läuft ohne Rückfrage, solange die Betriebssystem-Sandbox aktiv ist (macOS und Linux). Verbote und Regeln gelten weiter.',
+    runCode: 'Das Modell darf Skripte schreiben, die lesende Werkzeuge aufrufen',
+    runCodeHint:
+      'Standardmäßig aus. Das Modell darf viele Abfragen in einem kleinen Skript (run_code) bündeln statt einzeln aufzurufen. Das Skript läuft isoliert und kann nur lesende Werkzeuge aufrufen.',
+    webSearchUrl: 'Adresse der Websuche (SearXNG)',
+    webSearchUrlHint:
+      'Die Adresse Ihrer eigenen SearXNG-Instanz, etwa http://localhost:8080. Leer blendet die Websuche für die Assistenten aus.',
     off: 'Aus',
     on: 'An',
     rulesHint:

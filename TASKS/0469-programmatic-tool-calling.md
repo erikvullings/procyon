@@ -74,3 +74,6 @@ with it, so it must earn its place on 0411's A/B.
   result. The script is synchronous (no promises or `await`). The A/B on one hosted and one local
   model (step 6, `docs/evaluations/run-code-<date>.md`) is not run: it needs model endpoints and
   the 0474 runner's measured results. Keep it off by default until it has been.
+- 2026-12-21 claude: the switch is a setting now: `agentPermissions.runCode` (settings page, all
+  eight languages), read by the chat and terminal assistants; `PROCYON_RUN_CODE=1` still turns it
+  on for headless runs. Off by default.

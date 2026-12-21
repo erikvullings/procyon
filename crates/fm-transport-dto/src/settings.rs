@@ -693,6 +693,13 @@ pub struct AgentPermissionSettingsDto {
     pub rules: Vec<AgentPermissionRuleDto>,
     /// Whether the assistants may run commands themselves (task 0392).
     pub allow_commands: bool,
+    /// Whether a harmless command inside the operating-system sandbox runs without approval
+    /// (task 0476).
+    pub sandboxed_auto: bool,
+    /// Whether the model may write a script that calls the read-only tools (task 0469).
+    pub run_code: bool,
+    /// The address of a SearXNG instance for `web_search`; empty hides the tool (task 0472).
+    pub web_search_url: String,
     /// Approvals of the same kind of call after which an approval prompt offers a rule (task
     /// 0409); 0 never offers one.
     pub rule_suggestion_threshold: u32,
@@ -704,6 +711,9 @@ impl Default for AgentPermissionSettingsDto {
             default_mode: AgentPermissionModeDto::default(),
             rules: Vec::new(),
             allow_commands: false,
+            sandboxed_auto: false,
+            run_code: false,
+            web_search_url: String::new(),
             rule_suggestion_threshold: 3,
         }
     }

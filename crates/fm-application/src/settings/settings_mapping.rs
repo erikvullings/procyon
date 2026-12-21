@@ -317,6 +317,9 @@ fn agent_permissions_to_dto(
             })
             .collect(),
         allow_commands: permissions.allow_commands,
+        sandboxed_auto: permissions.sandboxed_auto,
+        run_code: permissions.run_code,
+        web_search_url: permissions.web_search_url,
         rule_suggestion_threshold: permissions.rule_suggestion_threshold,
     }
 }
@@ -343,6 +346,9 @@ fn agent_permissions_from_dto(
             })
             .collect(),
         allow_commands: permissions.allow_commands,
+        sandboxed_auto: permissions.sandboxed_auto,
+        run_code: permissions.run_code,
+        web_search_url: permissions.web_search_url,
         rule_suggestion_threshold: permissions.rule_suggestion_threshold,
     }
 }

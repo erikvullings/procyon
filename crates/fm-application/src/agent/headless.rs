@@ -258,6 +258,9 @@ async fn run_session<G: ChatGenerator>(
             skill_scope: SkillScope::WorkingFolder,
             allow_web: request.allow_web,
             allow_commands: request.allow_commands,
+            // Headless runs are reproducible: only the environment turns these on.
+            run_code: false,
+            web_search_url: "",
             allow_file_changes: changing,
             plan_mode: request.policy.mode == fm_agent::PermissionMode::Plan,
             board_key: &key,

@@ -13806,6 +13806,21 @@
             },
             "description": "The rules.",
             "default": []
+          },
+          "runCode": {
+            "type": "boolean",
+            "description": "Whether the model may write a script that calls the read-only tools (task 0469).",
+            "default": false
+          },
+          "sandboxedAuto": {
+            "type": "boolean",
+            "description": "Whether a harmless command inside the operating-system sandbox runs without approval\n(task 0476).",
+            "default": false
+          },
+          "webSearchUrl": {
+            "type": "string",
+            "description": "The address of a SearXNG instance for `web_search`; empty hides the tool (task 0472).",
+            "default": ""
           }
         }
       },

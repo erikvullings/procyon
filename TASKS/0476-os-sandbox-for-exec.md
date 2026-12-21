@@ -94,3 +94,8 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
     "no sandbox"; a setting that turns `sandboxed_auto` on (needs `fm-settings` field + DTO + UI +
     `api:export`; `permissions.rs` sets it false for now); the "runs sandboxed" line on the approval
     card (DTO change); the `fm-agent` turn plumbing `runs_sandboxed` has no own test.
+- 2026-12-21 claude: the setting exists: `agentPermissions.sandboxedAuto` (fm-settings, DTO, mapping,
+  settings page switch with a hint in all eight languages); `request_policy` sets
+  `Policy.sandboxed_auto` from it. Off by default, so nothing changes until a person turns it on,
+  which keeps the sign-off requirement above intact. Still not done: the "runs sandboxed" line on
+  the approval card, Linux/Windows runs, a Landlock variant.

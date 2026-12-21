@@ -32,8 +32,8 @@ pub(crate) fn request_policy(
                 },
             })
             .collect(),
-        // Off until a setting and the approval card's "runs sandboxed" line exist (task 0476).
-        sandboxed_auto: false,
+        // The person's setting (task 0476); off by default.
+        sandboxed_auto: settings.sandboxed_auto,
     }
 }
 
@@ -82,6 +82,14 @@ mod tests {
             allow_commands: false,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn the_sandbox_shortcut_follows_the_setting() {
+        let mut settings = settings(AgentPermissionMode::Ask);
+        assert!(!request_policy(&settings, None, false).sandboxed_auto);
+        settings.sandboxed_auto = true;
+        assert!(request_policy(&settings, None, false).sandboxed_auto);
     }
 
     #[test]

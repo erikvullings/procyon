@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { FlatButton, Switch } from 'mithril-materialized';
+import { FlatButton, Switch, TextInput } from 'mithril-materialized';
 import { t } from '../../i18n';
 import {
   AGENT_PERMISSION_MODES,
@@ -150,6 +150,33 @@ export const AgentPermissionsEditor: FactoryComponent<AgentPermissionsEditorAttr
             attrs.onChange({ ...attrs.permissions, allowCommands: checked }),
         }),
         m('p.helper-text', t('agentPermissions', 'allowCommandsHint')),
+        m(Switch, {
+          className: 'fm-agent-sandboxed-auto',
+          label: t('agentPermissions', 'sandboxedAuto'),
+          checked: attrs.permissions.sandboxedAuto,
+          left: t('agentPermissions', 'off'),
+          right: t('agentPermissions', 'on'),
+          onchange: (checked: boolean) =>
+            attrs.onChange({ ...attrs.permissions, sandboxedAuto: checked }),
+        }),
+        m('p.helper-text', t('agentPermissions', 'sandboxedAutoHint')),
+        m(Switch, {
+          className: 'fm-agent-run-code',
+          label: t('agentPermissions', 'runCode'),
+          checked: attrs.permissions.runCode,
+          left: t('agentPermissions', 'off'),
+          right: t('agentPermissions', 'on'),
+          onchange: (checked: boolean) =>
+            attrs.onChange({ ...attrs.permissions, runCode: checked }),
+        }),
+        m('p.helper-text', t('agentPermissions', 'runCodeHint')),
+        m(TextInput, {
+          className: 'fm-agent-web-search-url',
+          label: t('agentPermissions', 'webSearchUrl'),
+          helperText: t('agentPermissions', 'webSearchUrlHint'),
+          value: attrs.permissions.webSearchUrl,
+          oninput: (webSearchUrl: string) => attrs.onChange({ ...attrs.permissions, webSearchUrl }),
+        }),
         m('label.fm-mcp-field.fm-permission-threshold', [
           m('span', t('agentPermissions', 'suggestAfter')),
           m('input[type=number]', {

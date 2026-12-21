@@ -1977,6 +1977,15 @@ export const nl = {
     allowCommands: 'Assistenten opdrachten laten uitvoeren',
     allowCommandsHint:
       'Standaard uit. Aan: de chat- en terminalassistent mogen opdrachten uitvoeren in een lokale werkmap (builds, tests, scripts) en er een paar op de achtergrond laten draaien. Opdrachten draaien als jou, zonder sandbox: elke opdracht volgt de modus en regels hierboven, dus in de modus Vragen keur je elke opdracht goed.',
+    sandboxedAuto: 'Onschuldige opdrachten in de sandbox zonder vragen uitvoeren',
+    sandboxedAutoHint:
+      'Standaard uit. Een opdracht die alleen leest, of binnen de werkmap schrijft, zonder netwerk, wordt zonder vragen uitgevoerd zolang de sandbox van het besturingssysteem actief is (macOS en Linux). Verboden en regels blijven gelden.',
+    runCode: 'Het model scripts laten schrijven die leestools aanroepen',
+    runCodeHint:
+      'Standaard uit. Het model mag veel opzoekingen in één klein script (run_code) combineren in plaats van één aanroep per keer. Het script draait geïsoleerd en kan alleen leestools aanroepen.',
+    webSearchUrl: 'Adres van webzoeken (SearXNG)',
+    webSearchUrlHint:
+      'Het adres van uw eigen SearXNG-instantie, zoals http://localhost:8080. Leeg verbergt webzoeken voor de assistenten.',
     off: 'Uit',
     on: 'Aan',
     rulesHint:

@@ -68,6 +68,14 @@ pub struct AgentPermissionSettings {
     /// Whether the assistants may run commands themselves (`exec`, task 0392). Off by default:
     /// commands run as the person, without an operating-system sandbox.
     pub allow_commands: bool,
+    /// Whether a harmless command that runs inside the operating-system sandbox needs no approval
+    /// (task 0476). Off by default: the sandbox profile is a security boundary a person signs off.
+    pub sandboxed_auto: bool,
+    /// Whether the model may write a script that calls the read-only tools (`run_code`, task
+    /// 0469). Off by default.
+    pub run_code: bool,
+    /// The address of a SearXNG instance for `web_search` (task 0472); empty hides the tool.
+    pub web_search_url: String,
     /// Approvals of the same kind of call after which a rule is offered; 0 never offers one
     /// (task 0409).
     pub rule_suggestion_threshold: u32,
@@ -79,6 +87,9 @@ impl Default for AgentPermissionSettings {
             default_mode: AgentPermissionMode::default(),
             rules: Vec::new(),
             allow_commands: false,
+            sandboxed_auto: false,
+            run_code: false,
+            web_search_url: String::new(),
             rule_suggestion_threshold: DEFAULT_RULE_SUGGESTION_THRESHOLD,
         }
     }
@@ -88,6 +99,10 @@ impl AgentPermissionSettings {
     /// Trims patterns, drops rules without a tool, duplicates and overlong patterns, and keeps at
     /// most [`MAX_AGENT_PERMISSION_RULES`].
     pub fn sanitize(&mut self) {
+        self.web_search_url = self.web_search_url.trim().to_owned();
+        if self.web_search_url.chars().count() > MAX_AGENT_PERMISSION_PATTERN_CHARS {
+            self.web_search_url.clear();
+        }
         let mut kept: Vec<AgentPermissionRule> = Vec::with_capacity(self.rules.len());
         for mut rule in std::mem::take(&mut self.rules) {
             rule.tool = rule.tool.trim().to_owned();
@@ -162,6 +177,19 @@ mod tests {
     }
 
     #[test]
+    fn sanitizing_trims_the_search_address_and_drops_an_absurd_one() {
+        let mut settings = AgentPermissionSettings {
+            web_search_url: "  http://localhost:8080 ".to_owned(),
+            ..AgentPermissionSettings::default()
+        };
+        settings.sanitize();
+        assert_eq!(settings.web_search_url, "http://localhost:8080");
+        settings.web_search_url = "h".repeat(MAX_AGENT_PERMISSION_PATTERN_CHARS + 1);
+        settings.sanitize();
+        assert!(settings.web_search_url.is_empty());
+    }
+
+    #[test]
     fn missing_settings_read_as_ask_without_rules_or_commands() {
         let settings: AgentPermissionSettings = serde_json::from_str("{}").unwrap();
         assert_eq!(settings, AgentPermissionSettings::default());
@@ -178,6 +206,9 @@ mod tests {
                 "defaultMode": "acceptEdits",
                 "rules": [{"tool": "run_command", "pattern": "rm *", "permission": "deny"}],
                 "allowCommands": true,
+                "sandboxedAuto": false,
+                "runCode": false,
+                "webSearchUrl": "",
                 "ruleSuggestionThreshold": 3
             })
         );

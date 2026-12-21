@@ -21,4 +21,13 @@ export interface AgentPermissionSettingsDto {
   ruleSuggestionThreshold?: number;
   /** The rules. */
   rules?: AgentPermissionRuleDto[];
+  /** Whether the model may write a script that calls the read-only tools (task 0469). */
+  runCode?: boolean;
+  /**
+     * Whether a harmless command inside the operating-system sandbox runs without approval
+     * (task 0476).
+     */
+  sandboxedAuto?: boolean;
+  /** The address of a SearXNG instance for `web_search`; empty hides the tool (task 0472). */
+  webSearchUrl?: string;
 }
