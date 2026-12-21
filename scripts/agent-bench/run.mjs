@@ -31,6 +31,7 @@ const { values } = parseArgs({
     out: { type: 'string', default: 'bench-results/results.jsonl' },
     label: { type: 'string' },
     'fm-cli': { type: 'string' },
+    sendril: { type: 'string' },
     'gptme-cmd': { type: 'string' },
     'mcode-cmd': { type: 'string' },
     keep: { type: 'boolean', default: false },
@@ -58,6 +59,15 @@ const settings = {
   nativeTools: values['native-tools'],
   timeoutMs: Number(values.timeout) * 1000,
   fmCli: split(values['fm-cli'], ['cargo', 'run', '--quiet', '--release', '-p', 'fm-cli', '--']),
+  sendril: split(values.sendril, [
+    'cargo',
+    'run',
+    '--quiet',
+    '--release',
+    '--manifest-path',
+    'packaging/sendril/Cargo.toml',
+    '--',
+  ]),
   gptmeCmd: split(values['gptme-cmd'], [
     'gptme',
     '--non-interactive',

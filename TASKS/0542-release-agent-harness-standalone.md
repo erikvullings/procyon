@@ -106,3 +106,6 @@ Do not start until the dependencies listed above are `done`.
   `fm-test-support`, `scripts/check-standalone-agent.mjs` (crate name and folder are separate now),
   CI comment, CLAUDE.md and docs, crate READMEs and CHANGELOGs. Task files before this one keep the
   old names as history. Not done: reserving the names on crates.io (the maintainer's action).
+- 2026-12-21 claude: the reference CLI of Step 4 is its own task now: 0543 (`packaging/sendril`,
+  binary `sendril`, depends only on the published harness crates). Slice 1 is built and in the
+  standalone check; MCP, a command sandbox, sessions and the TUI remain open there.

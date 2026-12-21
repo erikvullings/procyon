@@ -53,8 +53,11 @@ Each crate needs its own `LICENSE` file in the package (copy the repository one)
 - Remember that each later release needs a version bump in the crate's own `Cargo.toml` (the workspace
   version no longer drives these crates), a CHANGELOG entry, and a bump of the `version = "0.x"` pin in
   its dependents when the change is breaking (a minor bump under 0.x).
-- Replace the placeholder with the real CLI (task 0542 step "reference CLI") soon; crates.io treats
-  names held without use as squatting.
+- Replace the placeholder with the real CLI soon; crates.io treats names held without use as
+  squatting. The CLI is built (`packaging/sendril`, version `0.1.0-alpha.1`, task 0543); publishing it
+  needs the three harness crates on crates.io first (its `path` dependencies carry `version = "0.1"`),
+  a `cargo publish --dry-run` from `packaging/sendril`, and the person's decision to release it with
+  no OS sandbox.
 
 ## If something goes wrong
 

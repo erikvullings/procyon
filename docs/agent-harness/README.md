@@ -13,6 +13,10 @@ testing aids that need no model. They have no dependency on Axum, Tauri or the r
 - [protocols.md](protocols.md): text protocol versus native tool calls, and how a reply is parsed.
 - [safety.md](safety.md): what runs unasked, what is checked before a call, what is never trusted.
 - [writing-a-host.md](writing-a-host.md): the traits to implement and the order to wire them.
+- [`packaging/sendril`](../../packaging/sendril/README.md): `sendril`, a command-line coding agent that
+  is a complete small host (local-disk file tools, file changes with diff approval, `exec` behind the
+  policy, skills, `AGENTS.md`, trajectories) built on `sendril-agent` and `sendril-llm` alone: the
+  worked example of this page's host (task 0543; `0.1.0-alpha.1`, not published, no OS sandbox yet).
 
 Runnable examples: `cargo run -p sendril-agent --example custom_tool`, `cargo run -p sendril-agent --example
 replay_cassette`, `cargo run -p sendril-llm --example local_model -- "question"`.

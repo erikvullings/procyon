@@ -172,7 +172,7 @@ const EMPTY = {
 /**
  * The harnesses. Each takes the run's settings and the task folder and returns
  * `{ result, wallMs, version }`; `result` has the fields of `EMPTY`.
- * `gptme` and `mcode` are driven through command templates (`{prompt}`, `{model}`, `{endpoint}`)
+ * `sendril` is `sendril run --json`, read like `fm-cli agent --json`. `gptme` and `mcode` are driven through command templates (`{prompt}`, `{model}`, `{endpoint}`)
  * because their flags differ between versions; override them with `--gptme-cmd` / `--mcode-cmd`.
  */
 export const HARNESSES = {
@@ -181,6 +181,14 @@ export const HARNESSES = {
     const scratch = mkdtempSync(join(tmpdir(), `agent-bench-${task.id}-scratch-`));
     try {
       return await runFmCli(settings, task, folder, scratch);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  },
+  async sendril(settings, task, folder) {
+    const scratch = mkdtempSync(join(tmpdir(), `agent-bench-${task.id}-scratch-`));
+    try {
+      return await runSendril(settings, task, folder, scratch);
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
@@ -245,6 +253,53 @@ async function runFmCli(settings, task, folder, scratch) {
   };
 }
 
+/**
+ * The arguments of one `sendril run` of a task in `folder`: edits and commands allowed and
+ * approved (the task's temporary folder is the only boundary, as for `fm-cli`), a JSON report on
+ * stdout and a trajectory in `trajectory`.
+ */
+export function sendrilArgs(settings, task, folder, trajectory) {
+  const args = [
+    'run',
+    task.prompt,
+    '--workspace',
+    folder,
+    '--base-url',
+    settings.endpoint,
+    '--model',
+    settings.model,
+    settings.nativeTools ? '--native-tools' : '--text-tools',
+    '--allow-edits',
+    '--allow-exec',
+    '--auto-approve',
+    '--json',
+    '--timeout',
+    String(Math.floor(settings.timeoutMs / 1000)),
+    '--trajectory',
+    trajectory,
+  ];
+  if (settings.apiKeyEnv) args.push('--api-key-env', settings.apiKeyEnv);
+  return args;
+}
+
+/** One `sendril run` of a task; `scratch` holds its trajectory and an empty config file path. */
+async function runSendril(settings, task, folder, scratch) {
+  const trajectory = join(scratch, 'trajectory.jsonl');
+  const [command, ...base] = settings.sendril;
+  const out = await run(command, [...base, ...sendrilArgs(settings, task, folder, trajectory)], {
+    cwd: repoRoot,
+    // The person's own config file must not change what is measured.
+    env: { SENDRIL_CONFIG: join(scratch, 'none.toml') },
+    timeoutMs: settings.timeoutMs + 30_000,
+  });
+  const text = existsSync(trajectory) ? readFileSync(trajectory, 'utf8') : '';
+  const parsed = parseFmCli(out.stdout, text);
+  return {
+    result: { ...EMPTY, ...parsed, error: out.timedOut ? 'timeout' : parsed.error },
+    wallMs: out.wallMs,
+  };
+}
+
 async function templated(template, settings, task, folder) {
   const fill = (part) =>
     part
@@ -275,6 +330,7 @@ async function templated(template, settings, task, folder) {
 export async function harnessVersion(name, settings) {
   const commands = {
     'fm-cli': [...settings.fmCli, '--version'],
+    sendril: [...settings.sendril, '--version'],
     gptme: ['gptme', '--version'],
     mcode: ['mcode', '--version'],
     oracle: null,

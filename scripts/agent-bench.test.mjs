@@ -13,6 +13,7 @@ import {
   parseLooseTokens,
   run,
   runCheck,
+  sendrilArgs,
 } from './agent-bench/lib.mjs';
 import { readResults, render, summarise } from './agent-bench/report.mjs';
 
@@ -125,4 +126,33 @@ test('a timeout ends the grandchildren a harness started, not only the child', a
   const result = await run('sh', ['-c', 'sleep 30 & wait'], { timeoutMs: 300 });
   assert.equal(result.timedOut, true);
   assert.ok(Date.now() - started < 10_000, 'the run ended with the timeout');
+});
+
+test('sendril is started read-write in the task folder, with a JSON report and a trajectory', () => {
+  const settings = {
+    endpoint: 'http://127.0.0.1:8001/v1',
+    model: 'm',
+    nativeTools: true,
+    timeoutMs: 90_000,
+    apiKeyEnv: 'KEY',
+  };
+  const args = sendrilArgs(settings, { prompt: 'do it' }, '/w', '/t.jsonl');
+  assert.deepEqual(args.slice(0, 4), ['run', 'do it', '--workspace', '/w']);
+  for (const flag of [
+    '--native-tools',
+    '--allow-edits',
+    '--allow-exec',
+    '--auto-approve',
+    '--json',
+  ]) {
+    assert.ok(args.includes(flag), flag);
+  }
+  assert.equal(args[args.indexOf('--timeout') + 1], '90');
+  assert.equal(args[args.indexOf('--trajectory') + 1], '/t.jsonl');
+  assert.equal(args[args.indexOf('--api-key-env') + 1], 'KEY');
+  assert.ok(
+    sendrilArgs({ ...settings, nativeTools: false }, { prompt: 'p' }, '/w', '/t').includes(
+      '--text-tools',
+    ),
+  );
 });

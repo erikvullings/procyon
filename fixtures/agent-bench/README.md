@@ -34,6 +34,11 @@ node scripts/agent-bench/report.mjs        # docs/evaluations/agent-bench-<date>
 - `fm-cli` runs through `cargo run --release -p fm-cli` unless `--fm-cli "<command>"` points at a
   built binary. Tokens, model calls, tool calls and approvals come from its `--json` report and
   trajectory.
+- `sendril` (task 0543) runs `sendril run --json --allow-edits --allow-exec --auto-approve` in the
+  task folder, through `cargo run --release --manifest-path packaging/sendril/Cargo.toml` unless
+  `--sendril "<command>"` points at a built binary; it has **no OS sandbox**, so the temporary task
+  folder is the only boundary. Its report and trajectory are read like `fm-cli`'s. The person's
+  `config.toml` is ignored (`SENDRIL_CONFIG` points at a file that does not exist).
 - `gptme` and `mcode` run from command templates (`--gptme-cmd`, `--mcode-cmd`; `{prompt}`,
   `{model}`, `{endpoint}` are filled in) because their flags change between versions. Their tokens
   come from a best-effort parse of the output and are `n/a` where it says nothing; tool calls and

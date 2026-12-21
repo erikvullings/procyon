@@ -1,6 +1,6 @@
 # 0543 The `sendril` command-line coding agent
 
-Status: open (slice 1 in progress: `sendril run`)
+Status: partial (slice 1 done: `sendril run`; MCP, command sandbox, sessions, chat/TUI open; not published)
 Priority: medium
 Subsystem: agent, cli, release
 Depends on: 0542 (crates published; names reserved)
@@ -159,4 +159,28 @@ Publishing (`cargo publish`, version bump beyond `0.1.0-alpha.1`): the maintaine
 host keeps its implementation; sharing code between the two is not attempted.
 
 ## Agent Notes
-- 2026-12-21 claude: design written; slice 1 (`sendril run`) follows in the same session.
+- 2026-12-21 claude: design written; slice 1 (`sendril run`) built in the same session.
+- 2026-12-21 claude, slice 1 done (`packaging/sendril`, `0.1.0-alpha.1`, **not published**):
+  - Built as designed; the only deviation is that `sendril-mcp` is not a dependency yet (nothing uses
+    it), so the CLI depends on `sendril-agent` and `sendril-llm`. Interrupt type is `Infallible`.
+  - Tests (77, no network, tempdirs): path confinement incl. symlinks (unix-gated), secret names,
+    file tools, edit/create/replace/delete with approval/decline/stale-file, terminal prompt parsing,
+    exec (timeout, bounded output, dangerous refused under auto-approve, background), config
+    precedence, flag parsing, reasoning-only replies, and whole runs over a scripted model
+    (read-only cannot edit, auto-approve edits, declined approvals reach the model, text and native
+    protocols, step limit, endpoint failure, trajectory/ATIF files, instructions and skills in the
+    prompt). `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` clean.
+  - CI: `scripts/check-standalone-agent.mjs` copies the CLI into the temporary workspace (its own
+    `[workspace]` table dropped) and refuses any path dependency beyond the three harness crates;
+    `cargo test` and `cargo doc -D warnings` pass there offline.
+  - Benchmark: `sendril` harness in `scripts/agent-bench` (`--sendril "<command>"`), argument
+    test in `agent-bench.test.mjs`.
+  - Smoke (real endpoints, 1 run each, release build): oMLX Muse-Glimmer-30B-oQ4e `--native-tools`
+    tasks 001, 003, 005 pass (55 s, 61 s, 57 s; 6-7 model calls); Ollama qwen3:14b text protocol
+    tasks 018, 004 pass (94 s; 004 needed a second `apply_patch` after one of three files failed).
+    Five runs prove wiring, not quality: no statistics.
+  - Not done: MCP (`--mcp`), OS sandbox for `exec` (the person decides whether to release without
+    one), sub-agents, plan mode, `ask_person`, web tools, `summarize_file` (hidden: no side
+    model), history compaction (the host has none, so a long run grows its conversation until the
+    endpoint refuses it), other wire protocols, saved sessions/resume, interactive `chat`, Windows
+    run of the tests (written to avoid Unix paths; only macOS run locally, Linux in CI).
