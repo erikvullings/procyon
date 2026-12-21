@@ -67,7 +67,7 @@ Wall time is the harness run alone.
   to fail as "endpoint unreachable"), but the model still never calls a tool this way. Use native
   tool calls with this model.
 - **`sendril` CLI** (`packaging/sendril`, same harness crates, own host): `muse30b-sendril` read
-  71k input tokens per task, 41k more than `fm-cli`'s per-call prompt explained. Cause: a bug in
+  71k input tokens per task, against 47k for `fm-cli` for the same work. Cause: a bug in
   `sendril-agent` 0.1.0's `join_path` (a path under the filesystem root lost its leading `/`), which
   made the CLI read the launch folder's `CLAUDE.md` as "instructions above the working folder"
   (3.8k tokens per call), plus the person's own skills catalogue (1.2k). After the fix and with an

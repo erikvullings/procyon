@@ -6,7 +6,14 @@ workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain
 
 ## Unreleased
 
-- Fixed `store::join_path`: a base of only separators (the filesystem root) joined to a relative path gave a path without the leading `/`, which a local store read relative to the working directory. A CLI started in a repository then loaded that repository's `AGENTS.md`/`CLAUDE.md` as "instructions above the working folder". `join_path("/", "a")` is now `/a`; an empty base is still the store's root. Fix goes out with `0.1.1`.
+## 0.1.1 - 2026-12-21
+
+- Fixed `store::join_path`: a base of only separators (the filesystem root) joined to a relative path gave a path without the leading `/`, which a local store read relative to the working directory. A CLI started in a repository then loaded that repository's `AGENTS.md`/`CLAUDE.md` as "instructions above the working folder". `join_path("/", "a")` is now `/a`; an empty base is still the store's root.
+
+## 0.1.0 - 2026-12-21
+
+The first release.
+
 - Renamed from `fm-agent` to `sendril-agent` (the project name is sendril; the folder stays `crates/fm-agent`). Rust paths change from `fm_agent::` to `sendril_agent::`. Version starts at `0.1.0`.
 - First changelog. See `docs/agent-harness/` in the repository for what the crate does.
 - Public API reshaped (task 0475): the root holds the harness core; `lessons`, `command_effects`, `compact`, `trajectory`, `cassette`, `checkpoint`, `instructions`, `custom`, `patch`, `edit`, `store`, `output`, `protocol`, `paths`, `schema_check` and `text` are public modules. `TurnOptions::filter_result` takes a `ResultFilter` closure.
