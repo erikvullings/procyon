@@ -100,11 +100,18 @@ impl fmt::Debug for StoreHandle {
 
 /// `relative` under `base`, joined with `/` (an empty base is the store's root).
 pub fn join_path(base: &str, relative: &str) -> String {
-    let base = base.trim_end_matches(['/', '\\']);
+    let trimmed = base.trim_end_matches(['/', '\\']);
     let relative = relative.trim_start_matches(['/', '\\']);
+    // A base of only separators is the filesystem root, not the store's root (`""`).
+    let base = if trimmed.is_empty() && !base.is_empty() {
+        "/"
+    } else {
+        trimmed
+    };
     match (base.is_empty(), relative.is_empty()) {
         (true, _) => relative.to_owned(),
         (false, true) => base.to_owned(),
+        (false, false) if base == "/" => format!("/{relative}"),
         (false, false) => format!("{base}/{relative}"),
     }
 }
@@ -229,6 +236,11 @@ mod tests {
         assert_eq!(join_path("/a/b/", "/c"), "/a/b/c");
         assert_eq!(join_path("", "c/d"), "c/d");
         assert_eq!(join_path("x", ""), "x");
+        // The filesystem root is a folder, not the store's root: a path under it stays absolute
+        // and does not turn into one that a local store reads relative to the working directory.
+        assert_eq!(join_path("/", "AGENTS.md"), "/AGENTS.md");
+        assert_eq!(join_path("//", "a"), "/a");
+        assert_eq!(join_path("/", ""), "/");
         assert_eq!(relative_to("/a/b", "/a/b/c/d"), Some("c/d"));
         assert_eq!(relative_to(r"C:\a", r"C:\a\c"), Some("c"));
         assert_eq!(relative_to("/a/b", "/a/bc"), None);
