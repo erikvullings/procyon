@@ -485,6 +485,11 @@ export const en = {
     sizeFormatBinary: 'Binary (KiB, MiB, …)',
     sizeFormatDecimal: 'Decimal (KB, MB, …)',
     sizeFormatBytes: 'Bytes',
+    thumbnailMaxSource: 'Largest file to read whole (MiB)',
+    thumbnailCacheSize: 'Thumbnail cache size (MiB)',
+    thumbnailClearCache: 'Clear thumbnail cache',
+    thumbnailMaxSourceHelp:
+      'Photos with an embedded preview and other formats read in parts are not limited by this.',
     iconTheme: 'Directory icon theme',
     iconThemeGeneric: 'Generic',
     iconThemeNative: 'Native',

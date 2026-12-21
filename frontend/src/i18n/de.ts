@@ -501,6 +501,11 @@ export const de = {
     sizeFormatBinary: 'Binär (KiB, MiB, …)',
     sizeFormatDecimal: 'Dezimal (KB, MB, …)',
     sizeFormatBytes: 'Bytes',
+    thumbnailMaxSource: 'Größte Datei, die ganz gelesen wird (MiB)',
+    thumbnailCacheSize: 'Größe des Vorschaubild-Caches (MiB)',
+    thumbnailClearCache: 'Vorschaubild-Cache leeren',
+    thumbnailMaxSourceHelp:
+      'Fotos mit eingebetteter Vorschau und in Teilen gelesene Formate sind davon nicht betroffen.',
     iconTheme: 'Ordnersymbolthema',
     iconThemeGeneric: 'Allgemein',
     iconThemeNative: 'Systemeigen',

@@ -617,6 +617,7 @@ import {
   generateSyncPlan as requestSyncPlanGenerate,
   getSystemLocations as requestSystemLocations,
   getThumbnail as requestThumbnail,
+  clearThumbnailCache as requestThumbnailCacheClear,
   getToolbarLayout as requestToolbarLayout,
   resetToolbarLayout as requestToolbarLayoutReset,
   saveToolbarLayout as requestToolbarLayoutSave,
@@ -1285,6 +1286,10 @@ export class HttpFileManagerClient implements FileManagerClient {
         init(signal),
       ),
     );
+  }
+
+  async clearThumbnailCache(signal?: AbortSignal): Promise<void> {
+    await requestThumbnailCacheClear(init(signal));
   }
 
   async getThumbnail(

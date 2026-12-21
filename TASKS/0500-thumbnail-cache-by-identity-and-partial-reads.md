@@ -81,3 +81,19 @@ its bytes (`ThumbnailCache::cache_key(&source_bytes, size)`). So:
   on a hit, so eviction removes the least recently used entry, not the oldest written. Test:
   `reading_an_entry_protects_it_from_eviction`. Still open: provider revision/ETag in the key,
   partial reads, the two settings and "Clear thumbnail cache", cancelling work for scrolled-out rows.
+- 2026-12-21 claude: **embedded previews, settings, clear cache.**
+  - `fm-metadata/embedded_thumbnail.rs`: `thumbnail_from_embedded_preview` reads the EXIF
+    thumbnail of a JPEG from its first 512 KiB (`EMBEDDED_PREVIEW_PREFIX_BYTES`), applies the
+    photo's orientation, and is used only when the preview is at least as big as the tile.
+    `ThumbnailService` tries it (range read, `read_file_prefix` fallback) for `.jpg`/`.jpeg`
+    after an identity-key miss; a JPEG over the size cap with a big enough preview now gets a
+    tile reading only the prefix (test pads a file past 25 MB).
+  - Settings `thumbnailMaxSourceMib` (default 25, floor 1) and `thumbnailCacheMib` (default 1024,
+    floor 16) in `fm-settings`, DTO, mapping, applied at start and on every settings update
+    (`ThumbnailService::configure`; `generate_*_thumbnail_within` take the limit). Settings page
+    has both fields and a "Clear thumbnail cache" button (`DELETE /api/v1/thumbnails`,
+    `clearThumbnailCache`, Tauri `clear_thumbnail_cache`, mock), 8 locales.
+  - **Still open:** provider revision/ETag in the key (`EntrySummary` has none); MP4 `moov`
+    and PDF partial reads (video and PDF still read whole, up to the setting); TIFF/RAW previews;
+    cancelling backend work for scrolled-out rows (the frontend aborts the request; the server
+    keeps generating; the generation permit is held per request).

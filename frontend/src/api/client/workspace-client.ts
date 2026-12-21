@@ -273,6 +273,9 @@ export interface WorkspaceClient {
     signal?: AbortSignal,
   ): Promise<Uint8Array | undefined>;
 
+  /** Deletes every cached thumbnail (task 0500); tiles are made again when scrolled into view. */
+  clearThumbnailCache(signal?: AbortSignal): Promise<void>;
+
   getWorkspace(workspaceId: WorkspaceId, signal?: AbortSignal): Promise<WorkspaceProjection>;
 
   /** Fetches a file's git commit history, for the Alt+Space metadata panel's history section

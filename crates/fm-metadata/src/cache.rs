@@ -21,7 +21,7 @@ pub enum ThumbnailCacheError {
 /// requested size, bounded to `max_total_bytes` via oldest-first eviction.
 pub struct ThumbnailCache {
     root: PathBuf,
-    max_total_bytes: u64,
+    max_total_bytes: std::sync::atomic::AtomicU64,
 }
 
 fn to_hex(bytes: &[u8]) -> String {
@@ -37,8 +37,31 @@ impl ThumbnailCache {
     pub fn new(root: impl Into<PathBuf>, max_total_bytes: u64) -> Self {
         Self {
             root: root.into(),
-            max_total_bytes,
+            max_total_bytes: std::sync::atomic::AtomicU64::new(max_total_bytes),
         }
+    }
+
+    /// Changes the size bound; the next write evicts down to it.
+    pub fn set_max_total_bytes(&self, max_total_bytes: u64) {
+        self.max_total_bytes
+            .store(max_total_bytes, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Deletes every cached thumbnail; returns how many bytes that freed.
+    pub fn clear(&self) -> u64 {
+        let Ok(entries) = std::fs::read_dir(&self.root) else {
+            return 0;
+        };
+        let mut freed = 0;
+        for entry in entries.filter_map(|entry| entry.ok()) {
+            let Ok(metadata) = entry.metadata() else {
+                continue;
+            };
+            if metadata.is_file() && std::fs::remove_file(entry.path()).is_ok() {
+                freed += metadata.len();
+            }
+        }
+        freed
     }
 
     /// A change to `source_bytes` (even by one byte) or a different
@@ -127,13 +150,16 @@ impl ThumbnailCache {
                 Some((entry.path(), metadata.len(), modified))
             })
             .collect();
+        let max_total_bytes = self
+            .max_total_bytes
+            .load(std::sync::atomic::Ordering::Relaxed);
         let mut total: u64 = entries.iter().map(|(_, size, _)| *size).sum();
-        if total <= self.max_total_bytes {
+        if total <= max_total_bytes {
             return Ok(());
         }
         entries.sort_by_key(|(_, _, modified)| *modified);
         for (path, size, _) in entries {
-            if total <= self.max_total_bytes {
+            if total <= max_total_bytes {
                 break;
             }
             if std::fs::remove_file(&path).is_ok() {

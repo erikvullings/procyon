@@ -496,6 +496,11 @@ export const pt = {
     sizeFormatBinary: 'Binário (KiB, MiB, …)',
     sizeFormatDecimal: 'Decimal (KB, MB, …)',
     sizeFormatBytes: 'Bytes',
+    thumbnailMaxSource: 'Maior ficheiro lido por inteiro (MiB)',
+    thumbnailCacheSize: 'Tamanho da cache de miniaturas (MiB)',
+    thumbnailClearCache: 'Limpar a cache de miniaturas',
+    thumbnailMaxSourceHelp:
+      'Fotos com pré-visualização incorporada e formatos lidos por partes não estão sujeitos a este limite.',
     iconTheme: 'Tema de ícones de pasta',
     iconThemeGeneric: 'Genérico',
     iconThemeNative: 'Nativo',

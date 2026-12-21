@@ -468,6 +468,12 @@ pub struct SettingsDto {
     /// BCP 47 language tag for `nameSorting: locale`; empty otherwise.
     #[serde(default)]
     pub name_sorting_locale: String,
+    /// Largest file, in MiB, read whole to make a thumbnail; formats with a preview are not limited by it.
+    #[serde(default = "default_thumbnail_max_source_mib")]
+    pub thumbnail_max_source_mib: u32,
+    /// Size of the thumbnail cache in MiB.
+    #[serde(default = "default_thumbnail_cache_mib")]
+    pub thumbnail_cache_mib: u32,
     /// Size presentation.
     pub size_format: SizeFormatDto,
     /// Show hidden entries by default.
@@ -948,6 +954,14 @@ impl Default for PictureInfoSettingsDto {
             ]),
         }
     }
+}
+
+const fn default_thumbnail_max_source_mib() -> u32 {
+    25
+}
+
+const fn default_thumbnail_cache_mib() -> u32 {
+    1024
 }
 
 const fn default_semantic_max_source_mib() -> u32 {

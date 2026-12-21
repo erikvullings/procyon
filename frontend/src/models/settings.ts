@@ -363,6 +363,10 @@ export interface Settings {
   readonly nameSorting?: 'interface' | 'binary' | 'locale';
   /** Language tag used when `nameSorting` is `locale`. */
   readonly nameSortingLocale?: string;
+  /** Largest file, in MiB, read whole to make a thumbnail (task 0500). */
+  readonly thumbnailMaxSourceMib?: number;
+  /** Size of the thumbnail cache in MiB (task 0500). */
+  readonly thumbnailCacheMib?: number;
   readonly sizeFormat: 'binary' | 'decimal' | 'bytes';
   readonly showHiddenFiles: boolean;
   readonly compactToolbar: boolean;

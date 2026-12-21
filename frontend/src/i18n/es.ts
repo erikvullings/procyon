@@ -492,6 +492,11 @@ export const es = {
     sizeFormatBinary: 'Binario (KiB, MiB, …)',
     sizeFormatDecimal: 'Decimal (KB, MB, …)',
     sizeFormatBytes: 'Bytes',
+    thumbnailMaxSource: 'Archivo más grande leído entero (MiB)',
+    thumbnailCacheSize: 'Tamaño de la caché de miniaturas (MiB)',
+    thumbnailClearCache: 'Vaciar la caché de miniaturas',
+    thumbnailMaxSourceHelp:
+      'Las fotos con vista previa incrustada y los formatos que se leen por partes no tienen este límite.',
     iconTheme: 'Tema de icono de directorio',
     iconThemeGeneric: 'Genérico',
     iconThemeNative: 'Nativo',

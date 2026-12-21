@@ -13431,6 +13431,42 @@ export const getThumbnail = async (params: GetThumbnailParams, options?: Paramet
 
 
 
+export type clearThumbnailCacheResponse204 = {
+  data: void
+  status: 204
+}
+
+export type clearThumbnailCacheResponseSuccess = (clearThumbnailCacheResponse204) & {
+  headers: Headers;
+};
+;
+
+export type clearThumbnailCacheResponse = (clearThumbnailCacheResponseSuccess)
+
+export const getClearThumbnailCacheUrl = () => {
+
+
+
+
+  return `/api/v1/thumbnails`
+}
+
+/**
+ * @summary Deletes every cached thumbnail.
+ */
+export const clearThumbnailCache = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<clearThumbnailCacheResponse> => {
+
+  return fetchMutator<clearThumbnailCacheResponse>(getClearThumbnailCacheUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
 export type getToolbarLayoutResponse200 = {
   data: ToolbarLayoutDto | null
   status: 200

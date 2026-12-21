@@ -489,6 +489,11 @@ export const nl = {
     sizeFormatBinary: 'Binair (KiB, MiB, …)',
     sizeFormatDecimal: 'Decimaal (KB, MB, …)',
     sizeFormatBytes: 'Bytes',
+    thumbnailMaxSource: 'Grootste bestand dat geheel wordt gelezen (MiB)',
+    thumbnailCacheSize: 'Grootte van de miniatuurcache (MiB)',
+    thumbnailClearCache: 'Miniatuurcache wissen',
+    thumbnailMaxSourceHelp:
+      "Foto's met een ingebed voorbeeld en formaten die in delen worden gelezen vallen hier niet onder.",
     iconTheme: 'Mappictogramthema',
     iconThemeGeneric: 'Algemeen',
     iconThemeNative: 'Systeem',

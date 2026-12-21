@@ -2764,6 +2764,11 @@ service_command! {
 }
 
 service_command! {
+/// Deletes every cached thumbnail.
+    [sync result] clear_thumbnail_cache() -> ();
+}
+
+service_command! {
 /// Forgets the saved window toolbar layout.
     [sync result] reset_toolbar_layout() -> ();
 }

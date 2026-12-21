@@ -510,7 +510,15 @@ impl FileManagerService {
             providers: providers.registry,
             cleanup_jobs: crate::files::watched_folders::CleanupJobs::default(),
             map_tiles: crate::media::map_tiles::MapTileService::new(settings.clone()),
-            thumbnails: ThumbnailService::new(settings_directory.join("thumbnails")),
+            thumbnails: {
+                let thumbnails = ThumbnailService::new(settings_directory.join("thumbnails"));
+                let current = settings.lock().unwrap_or_else(|error| error.into_inner());
+                thumbnails.configure(
+                    current.thumbnail_max_source_mib,
+                    current.thumbnail_cache_mib,
+                );
+                thumbnails
+            },
             music_duplicates: crate::files::music_duplicates::MusicDuplicateCoordinator::default(),
             link_doctor: crate::files::link_doctor::LinkDoctorCoordinator::default(),
             snapshots: crate::files::snapshots::SnapshotCoordinator::default(),

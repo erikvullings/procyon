@@ -1016,6 +1016,10 @@ export class TauriFileManagerClient implements FileManagerClient {
     return invoke<void>('keep_downloaded', { uri: location.uri }, signal);
   }
 
+  clearThumbnailCache(signal?: AbortSignal): Promise<void> {
+    return invoke<void>('clear_thumbnail_cache', undefined, signal);
+  }
+
   async getThumbnail(
     locationUri: string,
     size: 'small' | 'medium' | 'large',

@@ -12290,6 +12290,15 @@
             }
           }
         }
+      },
+      "delete": {
+        "summary": "Deletes every cached thumbnail.",
+        "operationId": "clearThumbnailCache",
+        "responses": {
+          "204": {
+            "description": "The thumbnail cache was emptied"
+          }
+        }
       }
     },
     "/api/v1/toolbar-layout": {
@@ -36773,6 +36782,18 @@
             "$ref": "#/components/schemas/ThemeDto",
             "description": "Application theme."
           },
+          "thumbnailCacheMib": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Size of the thumbnail cache in MiB.",
+            "minimum": 0
+          },
+          "thumbnailMaxSourceMib": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Largest file, in MiB, read whole to make a thumbnail; formats with a preview are not limited by it.",
+            "minimum": 0
+          },
           "viewerInSeparateWindow": {
             "type": "boolean",
             "description": "Whether F3 opens the viewer in its own window instead of a tab in the active pane."
@@ -37960,6 +37981,13 @@
               "null"
             ],
             "description": "UTF-8 text written into the new file by a `createFile` operation (task 0264); an empty\nfile is created when absent. Existing files are never overwritten."
+          },
+          "keepModifiedTimes": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Give a copy that crossed providers the source's modification time (task 0494). Absent\nmeans yes; `false` keeps the time the destination assigned."
           },
           "link": {
             "oneOf": [

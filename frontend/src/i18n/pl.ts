@@ -494,6 +494,11 @@ export const pl = {
     sizeFormatBinary: 'Binarny (KiB, MiB, …)',
     sizeFormatDecimal: 'Dziesiętny (KB, MB, …)',
     sizeFormatBytes: 'Bajty',
+    thumbnailMaxSource: 'Największy plik czytany w całości (MiB)',
+    thumbnailCacheSize: 'Rozmiar pamięci podręcznej miniatur (MiB)',
+    thumbnailClearCache: 'Wyczyść pamięć podręczną miniatur',
+    thumbnailMaxSourceHelp:
+      'Zdjęcia z osadzonym podglądem i formaty czytane we fragmentach nie podlegają temu limitowi.',
     iconTheme: 'Motyw ikon katalogów',
     iconThemeGeneric: 'Ogólny',
     iconThemeNative: 'Natywny',

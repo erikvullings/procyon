@@ -44,6 +44,12 @@ export interface StartOperationRequestDto {
      * @nullable
      */
   initialContent?: string | null;
+  /**
+     * Give a copy that crossed providers the source's modification time (task 0494). Absent
+     * means yes; `false` keeps the time the destination assigned.
+     * @nullable
+     */
+  keepModifiedTimes?: boolean | null;
   link?: LinkRequestDto | null;
   /**
      * New child name for `createDirectory`.

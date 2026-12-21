@@ -56,6 +56,8 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
             NameSorting::Locale => NameSortingDto::Locale,
         },
         name_sorting_locale: settings.name_sorting_locale.clone(),
+        thumbnail_max_source_mib: settings.thumbnail_max_source_mib,
+        thumbnail_cache_mib: settings.thumbnail_cache_mib,
         date_format: match settings.date_format {
             DateFormat::Short => DateFormatDto::Short,
             DateFormat::Medium => DateFormatDto::Medium,
@@ -461,6 +463,8 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
             NameSortingDto::Locale => NameSorting::Locale,
         },
         name_sorting_locale: settings.name_sorting_locale.clone(),
+        thumbnail_max_source_mib: settings.thumbnail_max_source_mib,
+        thumbnail_cache_mib: settings.thumbnail_cache_mib,
         date_format: match settings.date_format {
             DateFormatDto::Short => DateFormat::Short,
             DateFormatDto::Medium => DateFormat::Medium,

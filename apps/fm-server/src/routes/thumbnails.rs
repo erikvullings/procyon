@@ -20,6 +20,27 @@ pub(crate) struct ThumbnailQuery {
     size: String,
 }
 
+/// Deletes every cached thumbnail.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/thumbnails",
+    operation_id = "clearThumbnailCache",
+    responses(
+        (status = 204, description = "The thumbnail cache was emptied"),
+    )
+)]
+pub(crate) async fn clear_thumbnail_cache(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+) -> Result<StatusCode, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    state
+        .service
+        .clear_thumbnail_cache()
+        .map_err(|error| ApiError::new(error, request_id))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Returns thumbnail bytes for an image or CBZ/CBR comic archive entry, if supported: JPEG,
 /// except for icon (`.ico`) files, which keep their transparency as PNG.
 #[utoipa::path(

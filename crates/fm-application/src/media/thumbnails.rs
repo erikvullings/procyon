@@ -16,13 +16,15 @@
 //! (`frontend/src/features/navigation/archive-location.ts`).
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use fm_domain::{EntryId, EntryKind, Location};
 use fm_metadata::{
-    GeneratedThumbnail, MAX_SOURCE_BYTES, ThumbnailCache, ThumbnailError, ThumbnailSize,
-    generate_image_thumbnail, generate_pdf_thumbnail, generate_video_thumbnail,
-    is_supported_audio_extension, is_supported_image_extension, is_supported_pdf_extension,
-    is_supported_video_extension, read_embedded_picture, thumbnail_content_type,
+    EMBEDDED_PREVIEW_PREFIX_BYTES, GeneratedThumbnail, MAX_SOURCE_BYTES, ThumbnailCache,
+    ThumbnailError, ThumbnailSize, generate_image_thumbnail_within, generate_pdf_thumbnail_within,
+    generate_video_thumbnail_within, is_supported_audio_extension, is_supported_image_extension,
+    is_supported_pdf_extension, is_supported_video_extension, read_embedded_picture,
+    thumbnail_content_type, thumbnail_from_embedded_preview,
 };
 use fm_vfs::{EntryRef, ListOptions, ProviderCapabilities, ProviderRegistry};
 use tokio::io::AsyncReadExt;
@@ -63,6 +65,8 @@ const MAX_CACHE_BYTES: u64 = 1024 * 1024 * 1024;
 pub(crate) struct ThumbnailService {
     cache: ThumbnailCache,
     semaphore: Semaphore,
+    /// Largest file read whole to make a tile (the `thumbnailMaxSourceMib` setting).
+    max_source_bytes: AtomicU64,
 }
 
 impl ThumbnailService {
@@ -70,7 +74,22 @@ impl ThumbnailService {
         Self {
             cache: ThumbnailCache::new(cache_root, MAX_CACHE_BYTES),
             semaphore: Semaphore::new(MAX_CONCURRENT_GENERATIONS),
+            max_source_bytes: AtomicU64::new(MAX_SOURCE_BYTES),
         }
+    }
+
+    /// Applies the thumbnail settings: the largest file read whole and the cache size, in MiB.
+    pub(crate) fn configure(&self, max_source_mib: u32, cache_mib: u32) {
+        const MIB: u64 = 1024 * 1024;
+        self.max_source_bytes
+            .store(u64::from(max_source_mib.max(1)) * MIB, Ordering::Relaxed);
+        self.cache
+            .set_max_total_bytes(u64::from(cache_mib.max(16)) * MIB);
+    }
+
+    /// Deletes every cached thumbnail; returns the bytes freed.
+    pub(crate) fn clear_cache(&self) -> u64 {
+        self.cache.clear()
     }
 
     /// Generates (or reuses a cached) thumbnail for `location` at `size`.
@@ -98,7 +117,17 @@ impl ThumbnailService {
             });
         }
 
-        let (source_bytes, kind) = read_source_bytes(providers, location, size).await?;
+        let limit = self.max_source_bytes.load(Ordering::Relaxed);
+        // Task 0500: a JPEG usually carries a small preview in its first bytes; a range read of
+        // those is enough for a tile, and nothing else of the photo is downloaded.
+        if let Some(key) = &identity
+            && let Some(generated) = embedded_preview(providers, location, size).await
+        {
+            let _ = self.cache.put(key, &generated.bytes);
+            return Ok(generated);
+        }
+
+        let (source_bytes, kind) = read_source_bytes(providers, location, size, limit).await?;
 
         let key = match identity {
             Some(key) => key,
@@ -123,9 +152,9 @@ impl ThumbnailService {
         }
 
         let generated = tokio::task::spawn_blocking(move || match kind {
-            SourceKind::Image => generate_image_thumbnail(&source_bytes, size),
-            SourceKind::Video => generate_video_thumbnail(&source_bytes, size),
-            SourceKind::Pdf => generate_pdf_thumbnail(&source_bytes, size),
+            SourceKind::Image => generate_image_thumbnail_within(&source_bytes, size, limit),
+            SourceKind::Video => generate_video_thumbnail_within(&source_bytes, size, limit),
+            SourceKind::Pdf => generate_pdf_thumbnail_within(&source_bytes, size, limit),
         })
         .await
         .map_err(|_| ApplicationError::Internal)?
@@ -174,6 +203,51 @@ async fn identity_key(
     ))
 }
 
+/// The tile of a JPEG made from the preview in its EXIF block, from a range read of its first
+/// bytes; `None` for other formats, a file without a big enough preview, or a failed read.
+async fn embedded_preview(
+    providers: &ProviderRegistry,
+    location: &Location,
+    size: ThumbnailSize,
+) -> Option<GeneratedThumbnail> {
+    let extension = extension_of(&location.name().ok()?)?;
+    if !matches!(extension.as_str(), "jpg" | "jpeg") {
+        return None;
+    }
+    let prefix = read_range_prefix(providers, location, EMBEDDED_PREVIEW_PREFIX_BYTES).await?;
+    let max_edge = size.max_dimension();
+    tokio::task::spawn_blocking(move || thumbnail_from_embedded_preview(&prefix, max_edge))
+        .await
+        .ok()?
+}
+
+/// The first `limit` bytes of a file by a range read, or by reading from the start when the
+/// provider has no random access.
+async fn read_range_prefix(
+    providers: &ProviderRegistry,
+    location: &Location,
+    limit: usize,
+) -> Option<Vec<u8>> {
+    let provider = providers.resolve(location).ok()?;
+    let entry = EntryRef {
+        id: EntryId::new(),
+        location: location.clone(),
+    };
+    if let Ok(reader) = provider
+        .read_range(&entry, 0, Some(limit as u64), CancellationToken::new())
+        .await
+    {
+        let mut bytes = Vec::new();
+        reader
+            .take(limit as u64)
+            .read_to_end(&mut bytes)
+            .await
+            .ok()?;
+        return Some(bytes);
+    }
+    read_file_prefix(providers, location, limit).await.ok()
+}
+
 /// Which `fm-metadata` generator [`read_source_bytes`] resolved for a
 /// location, so the caller knows which decoder to run on a background
 /// thread once the bytes (and any cache lookup) are in hand.
@@ -190,6 +264,7 @@ async fn read_source_bytes(
     providers: &ProviderRegistry,
     location: &Location,
     size: ThumbnailSize,
+    limit: u64,
 ) -> Result<(Vec<u8>, SourceKind), ApplicationError> {
     refuse_online_only(providers, location).await?;
     let name = location
@@ -223,7 +298,7 @@ async fn read_source_bytes(
             return Ok((preview.bytes, SourceKind::Image));
         }
         Ok((
-            read_whole_file(providers, location).await?,
+            read_whole_file_within(providers, location, limit).await?,
             SourceKind::Image,
         ))
     } else if extension.eq_ignore_ascii_case("cbz") || extension.eq_ignore_ascii_case("cbr") {
@@ -233,11 +308,14 @@ async fn read_source_bytes(
         ))
     } else if is_supported_video_extension(&extension) {
         Ok((
-            read_whole_file(providers, location).await?,
+            read_whole_file_within(providers, location, limit).await?,
             SourceKind::Video,
         ))
     } else if is_supported_pdf_extension(&extension) {
-        Ok((read_whole_file(providers, location).await?, SourceKind::Pdf))
+        Ok((
+            read_whole_file_within(providers, location, limit).await?,
+            SourceKind::Pdf,
+        ))
     } else if is_supported_audio_extension(&extension) {
         let picture = tokio::time::timeout(PROBE_TIMEOUT, read_audio_picture(providers, location))
             .await
@@ -484,6 +562,15 @@ pub(crate) async fn read_whole_file(
     providers: &ProviderRegistry,
     location: &Location,
 ) -> Result<Vec<u8>, ApplicationError> {
+    read_whole_file_within(providers, location, MAX_SOURCE_BYTES).await
+}
+
+/// [`read_whole_file`] with a size limit other than [`MAX_SOURCE_BYTES`].
+async fn read_whole_file_within(
+    providers: &ProviderRegistry,
+    location: &Location,
+    limit: u64,
+) -> Result<Vec<u8>, ApplicationError> {
     refuse_online_only(providers, location).await?;
     let provider = providers
         .resolve(location)
@@ -501,11 +588,11 @@ pub(crate) async fn read_whole_file(
     let cancellation = CancellationToken::new();
 
     if let Ok(size) = provider.file_size(&entry, cancellation.clone()).await
-        && size > MAX_SOURCE_BYTES
+        && size > limit
     {
         return Err(map_thumbnail_error(ThumbnailError::SourceTooLarge {
             size,
-            limit: MAX_SOURCE_BYTES,
+            limit,
         }));
     }
 
@@ -521,10 +608,10 @@ pub(crate) async fn read_whole_file(
             break;
         }
         bytes.extend_from_slice(&buffer[..read]);
-        if bytes.len() as u64 > MAX_SOURCE_BYTES {
+        if bytes.len() as u64 > limit {
             return Err(map_thumbnail_error(ThumbnailError::SourceTooLarge {
                 size: bytes.len() as u64,
-                limit: MAX_SOURCE_BYTES,
+                limit,
             }));
         }
     }
@@ -658,6 +745,79 @@ mod tests {
             .expect("cached thumbnail");
         assert_eq!(again.content_type, "image/png");
         assert_eq!(again.bytes, thumbnail.bytes);
+    }
+
+    #[tokio::test]
+    async fn a_photo_over_the_size_cap_gets_its_tile_from_the_embedded_preview() {
+        let dir = tempfile::tempdir().expect("dir");
+        let encode = |width: u32, height: u32, rgb: [u8; 3]| {
+            let mut bytes = Vec::new();
+            image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+                width,
+                height,
+                image::Rgb(rgb),
+            ))
+            .write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Jpeg)
+            .expect("encode");
+            bytes
+        };
+        let file = fm_metadata::jpeg_with_embedded_preview_for_tests(
+            &encode(640, 480, [0, 0, 255]),
+            &encode(160, 120, [255, 0, 0]),
+        );
+        let path = dir.path().join("big.jpg");
+        std::fs::write(&path, &file).expect("write");
+        // Padded past the 25 MB cap: only a range read of the start can serve this.
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .expect("open")
+            .set_len(MAX_SOURCE_BYTES + 1)
+            .expect("pad");
+        let service = ThumbnailService::new(dir.path().join("cache"));
+
+        let thumbnail = service
+            .thumbnail(&providers(), &location_for(&path), ThumbnailSize::Small)
+            .await
+            .expect("a thumbnail");
+
+        let image = image::load_from_memory(&thumbnail.bytes)
+            .expect("decode")
+            .to_rgb8();
+        let pixel = image.get_pixel(image.width() / 2, image.height() / 2);
+        assert!(
+            pixel.0[0] > 200 && pixel.0[2] < 60,
+            "the red embedded preview"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_source_limit_is_a_setting_and_clearing_the_cache_empties_it() {
+        let dir = tempfile::tempdir().expect("dir");
+        let path = dir.path().join("photo.png");
+        std::fs::write(&path, png_bytes(300, 200)).expect("write");
+        let service = ThumbnailService::new(dir.path().join("cache"));
+        let providers = providers();
+
+        // One MiB is plenty for this file; the setting is in whole MiB with a floor of one.
+        service.configure(0, 1024);
+        service
+            .thumbnail(&providers, &location_for(&path), ThumbnailSize::Small)
+            .await
+            .expect("a thumbnail");
+        let cached = std::fs::read_dir(dir.path().join("cache"))
+            .expect("cache directory")
+            .count();
+        assert_eq!(cached, 1);
+
+        assert!(service.clear_cache() > 0);
+
+        assert_eq!(
+            std::fs::read_dir(dir.path().join("cache"))
+                .expect("cache directory")
+                .count(),
+            0
+        );
     }
 
     #[tokio::test]

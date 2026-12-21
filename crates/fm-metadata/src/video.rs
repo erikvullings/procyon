@@ -78,10 +78,19 @@ pub fn generate_video_thumbnail(
     bytes: &[u8],
     size: ThumbnailSize,
 ) -> Result<GeneratedThumbnail, ThumbnailError> {
-    if bytes.len() as u64 > MAX_SOURCE_BYTES {
+    generate_video_thumbnail_within(bytes, size, MAX_SOURCE_BYTES)
+}
+
+/// [`generate_video_thumbnail`] with a source limit other than [`MAX_SOURCE_BYTES`].
+pub fn generate_video_thumbnail_within(
+    bytes: &[u8],
+    size: ThumbnailSize,
+    limit: u64,
+) -> Result<GeneratedThumbnail, ThumbnailError> {
+    if bytes.len() as u64 > limit {
         return Err(ThumbnailError::SourceTooLarge {
             size: bytes.len() as u64,
-            limit: MAX_SOURCE_BYTES,
+            limit,
         });
     }
 

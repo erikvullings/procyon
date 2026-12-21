@@ -152,6 +152,7 @@ export type MockClientMethod =
   | 'getSpotlightComment'
   | 'setSpotlightComment'
   | 'cacheArchivePassword'
+  | 'clearThumbnailCache'
   | 'listArchiveEdits'
   | 'resolveArchiveEdit'
   | 'readFileRange'

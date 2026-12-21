@@ -1,6 +1,6 @@
 # 0488 One command table for HTTP routes and Tauri commands
 
-Status: in-progress
+Status: done
 Priority: medium
 Subsystem: backend, desktop, transport
 Depends on: none
@@ -80,3 +80,8 @@ edits that mostly forward DTOs to `FileManagerService`.
   solution is a guard instead: `every_defined_command_is_registered_with_the_handler` scans the
   sources for `#[tauri::command]` functions and table entries and fails when one is missing from
   the list.
+- 2026-12-21 claude: closed. The ~130 hand-written commands are the ones the task itself lists as
+  exceptions (terminals, windows, pickers, channels, native menu/clipboard, updater, plugin panels)
+  plus semantic/OCR/platform one-offs with their own error mapping; `generate_handler!` stays a
+  hand-kept list, guarded by `every_defined_command_is_registered_with_the_handler` and the
+  OpenAPI parity tests.

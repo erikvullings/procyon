@@ -496,6 +496,11 @@ export const fr = {
     sizeFormatBinary: 'Binaire (Kio, Mio, …)',
     sizeFormatDecimal: 'Décimal (Ko, Mo, …)',
     sizeFormatBytes: 'Octets',
+    thumbnailMaxSource: 'Plus gros fichier lu en entier (Mio)',
+    thumbnailCacheSize: 'Taille du cache des miniatures (Mio)',
+    thumbnailClearCache: 'Vider le cache des miniatures',
+    thumbnailMaxSourceHelp:
+      'Les photos avec aperçu intégré et les formats lus par morceaux ne sont pas limités.',
     iconTheme: "Thème d'icône de répertoire",
     iconThemeGeneric: 'Générique',
     iconThemeNative: 'Natif',

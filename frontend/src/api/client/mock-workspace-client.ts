@@ -176,6 +176,10 @@ export class MockWorkspaceClient implements WorkspaceClient {
     });
   }
 
+  clearThumbnailCache(signal?: AbortSignal): Promise<void> {
+    return this.ctx.perform('clearThumbnailCache', signal, () => undefined);
+  }
+
   downloadEntry(_location: Location, signal?: AbortSignal): Promise<HydrationOutcomeDto> {
     // The mock has no placeholders: every entry is already on this device.
     return this.ctx.perform('downloadEntry', signal, () => ({ status: 'alreadyLocal' }));

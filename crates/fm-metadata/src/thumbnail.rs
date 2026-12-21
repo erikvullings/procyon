@@ -108,7 +108,17 @@ pub fn generate_image_thumbnail(
     bytes: &[u8],
     size: ThumbnailSize,
 ) -> Result<GeneratedThumbnail, ThumbnailError> {
-    downscale_image(bytes, size.max_dimension())
+    downscale_image(bytes, size.max_dimension(), MAX_SOURCE_BYTES)
+}
+
+/// [`generate_image_thumbnail`] with a source limit other than [`MAX_SOURCE_BYTES`] (the
+/// "largest file to thumbnail" setting, task 0500).
+pub fn generate_image_thumbnail_within(
+    bytes: &[u8],
+    size: ThumbnailSize,
+    limit: u64,
+) -> Result<GeneratedThumbnail, ThumbnailError> {
+    downscale_image(bytes, size.max_dimension(), limit)
 }
 
 /// Like [`generate_image_thumbnail`] for an arbitrary longest edge in pixels, for callers that
@@ -118,14 +128,18 @@ pub fn generate_image_preview(
     bytes: &[u8],
     max_edge: u32,
 ) -> Result<GeneratedThumbnail, ThumbnailError> {
-    downscale_image(bytes, max_edge.max(1))
+    downscale_image(bytes, max_edge.max(1), MAX_SOURCE_BYTES)
 }
 
-fn downscale_image(bytes: &[u8], max_edge: u32) -> Result<GeneratedThumbnail, ThumbnailError> {
-    if bytes.len() as u64 > MAX_SOURCE_BYTES {
+fn downscale_image(
+    bytes: &[u8],
+    max_edge: u32,
+    limit: u64,
+) -> Result<GeneratedThumbnail, ThumbnailError> {
+    if bytes.len() as u64 > limit {
         return Err(ThumbnailError::SourceTooLarge {
             size: bytes.len() as u64,
-            limit: MAX_SOURCE_BYTES,
+            limit,
         });
     }
     // A favicon-style `.ico` holds several sizes of one image. Decode only the one that fits the

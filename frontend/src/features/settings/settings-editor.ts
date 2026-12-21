@@ -580,6 +580,33 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                       }),
                     ]),
                     m('.row', [
+                      m(NumberInput, {
+                        className: 'col s6',
+                        label: t('settings', 'thumbnailMaxSource'),
+                        value: activeDraft.thumbnailMaxSourceMib ?? 25,
+                        min: 1,
+                        oninput: (value: number) =>
+                          update(current, { thumbnailMaxSourceMib: Math.max(1, value || 1) }),
+                      }),
+                      m(NumberInput, {
+                        className: 'col s6',
+                        label: t('settings', 'thumbnailCacheSize'),
+                        value: activeDraft.thumbnailCacheMib ?? 1024,
+                        min: 16,
+                        oninput: (value: number) =>
+                          update(current, { thumbnailCacheMib: Math.max(16, value || 16) }),
+                      }),
+                      m('p.col.s12.helper-text', t('settings', 'thumbnailMaxSourceHelp')),
+                      m(
+                        'button.btn-flat.col.s12.m4',
+                        {
+                          type: 'button',
+                          onclick: () => void current.client.clearThumbnailCache(),
+                        },
+                        t('settings', 'thumbnailClearCache'),
+                      ),
+                    ]),
+                    m('.row', [
                       m(Select<string>, {
                         label: t('settings', 'iconTheme'),
                         options: [

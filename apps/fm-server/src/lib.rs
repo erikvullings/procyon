@@ -316,7 +316,10 @@ fn api_router() -> OpenApiRouter<AppState> {
             routes::application_uninstall::remove_application_dock_icon
         ))
         .routes(utoipa_axum::routes!(routes::icons::get_file_icon))
-        .routes(utoipa_axum::routes!(routes::thumbnails::get_thumbnail))
+        .routes(utoipa_axum::routes!(
+            routes::thumbnails::get_thumbnail,
+            routes::thumbnails::clear_thumbnail_cache
+        ))
         .routes(utoipa_axum::routes!(
             routes::extended_attributes::get_finder_tags
         ))

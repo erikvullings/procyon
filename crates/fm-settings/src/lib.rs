@@ -58,8 +58,19 @@ use thiserror::Error;
 /// Current on-disk settings schema.
 pub const CURRENT_SCHEMA_VERSION: u32 = 10;
 
+/// Default largest file, in MiB, read whole to make a thumbnail (task 0500).
+pub const DEFAULT_THUMBNAIL_MAX_SOURCE_MIB: u32 = 25;
+/// Default size of the thumbnail cache in MiB (task 0500).
+pub const DEFAULT_THUMBNAIL_CACHE_MIB: u32 = 1024;
 /// Default semantic indexing source-size limit in MiB.
 pub const DEFAULT_SEMANTIC_MAX_SOURCE_MIB: u32 = 64;
+const fn default_thumbnail_max_source_mib() -> u32 {
+    DEFAULT_THUMBNAIL_MAX_SOURCE_MIB
+}
+
+const fn default_thumbnail_cache_mib() -> u32 {
+    DEFAULT_THUMBNAIL_CACHE_MIB
+}
 /// First schema version whose installs enable [`DEFAULT_ENABLED_PLUGINS`] automatically.
 const DEFAULT_PLUGINS_SCHEMA_VERSION: u64 = 9;
 const HUB_WORKTREE_EXCLUSION_SCHEMA_VERSION: u64 = 10;
@@ -1034,6 +1045,13 @@ pub struct Settings {
     /// BCP 47 language tag used when `name_sorting` is `Locale`; empty otherwise.
     #[serde(default)]
     pub name_sorting_locale: String,
+    /// Largest file, in MiB, read whole to make a thumbnail; formats with a preview or a partial
+    /// read are not limited by it (task 0500).
+    #[serde(default = "default_thumbnail_max_source_mib")]
+    pub thumbnail_max_source_mib: u32,
+    /// Size of the on-disk thumbnail cache in MiB; the least recently used tiles go first.
+    #[serde(default = "default_thumbnail_cache_mib")]
+    pub thumbnail_cache_mib: u32,
     /// File-size presentation.
     pub size_format: SizeFormat,
     /// Whether hidden entries are shown by default.
@@ -1223,6 +1241,8 @@ impl Default for Settings {
             date_format: DateFormat::Iso,
             name_sorting: NameSorting::default(),
             name_sorting_locale: String::new(),
+            thumbnail_max_source_mib: DEFAULT_THUMBNAIL_MAX_SOURCE_MIB,
+            thumbnail_cache_mib: DEFAULT_THUMBNAIL_CACHE_MIB,
             size_format: SizeFormat::Binary,
             show_hidden_files: false,
             compact_toolbar: true,
@@ -1821,6 +1841,8 @@ mod tests {
             date_format: DateFormat::Iso,
             name_sorting: NameSorting::default(),
             name_sorting_locale: String::new(),
+            thumbnail_max_source_mib: DEFAULT_THUMBNAIL_MAX_SOURCE_MIB,
+            thumbnail_cache_mib: DEFAULT_THUMBNAIL_CACHE_MIB,
             size_format: SizeFormat::Decimal,
             show_hidden_files: true,
             confirm_permanent_delete: false,

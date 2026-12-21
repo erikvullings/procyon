@@ -72,6 +72,10 @@ impl FileManagerService {
             .map_err(|_| ApplicationError::Internal)?;
         self.mcp
             .follow_settings_change(&current.mcp_servers, &settings.mcp_servers);
+        self.thumbnails.configure(
+            settings.thumbnail_max_source_mib,
+            settings.thumbnail_cache_mib,
+        );
         *current = settings;
         Ok(settings_to_dto(current.clone()))
     }

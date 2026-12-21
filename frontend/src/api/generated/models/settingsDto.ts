@@ -185,6 +185,16 @@ export interface SettingsDto {
   terminalShellIntegration?: TerminalShellIntegrationDto;
   /** Application theme. */
   theme: ThemeDto;
+  /**
+     * Size of the thumbnail cache in MiB.
+     * @minimum 0
+     */
+  thumbnailCacheMib?: number;
+  /**
+     * Largest file, in MiB, read whole to make a thumbnail; formats with a preview are not limited by it.
+     * @minimum 0
+     */
+  thumbnailMaxSourceMib?: number;
   /** Whether F3 opens the viewer in its own window instead of a tab in the active pane. */
   viewerInSeparateWindow: boolean;
 }

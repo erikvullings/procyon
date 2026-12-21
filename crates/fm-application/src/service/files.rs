@@ -55,6 +55,16 @@ impl FileManagerService {
         Ok(thumbnail.bytes)
     }
 
+    /// Deletes every cached thumbnail; tiles are made again when scrolled into view.
+    ///
+    /// # Errors
+    ///
+    /// Never fails today; it returns a result so hosts treat it like other settings actions.
+    pub fn clear_thumbnail_cache(&self) -> Result<(), ApplicationError> {
+        self.thumbnails.clear_cache();
+        Ok(())
+    }
+
     /// Templates for "New file from template" across app, folder and plugin sources (task 0312).
     #[must_use]
     pub fn list_file_templates(&self) -> Vec<fm_transport_dto::FileTemplateEntryDto> {
