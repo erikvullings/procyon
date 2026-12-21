@@ -36,7 +36,7 @@ node scripts/agent-bench/report.mjs        # docs/evaluations/agent-bench-<date>
   trajectory.
 - `sendril` (task 0543) runs `sendril run --json --allow-edits --allow-exec --auto-approve` in the
   task folder, through `cargo run --release --manifest-path packaging/sendril/Cargo.toml` unless
-  `--sendril "<command>"` points at a built binary; it has **no OS sandbox**, so the temporary task
+  `--sendril "<command>"` points at a built binary; it runs commands in the OS sandbox by default (Seatbelt on macOS, bubblewrap on Linux; `--unsandboxed` opts out), so the temporary task
   folder is the only boundary. Its report and trajectory are read like `fm-cli`'s. The person's
   `config.toml` is ignored (`SENDRIL_CONFIG` points at a file that does not exist).
 - `gptme` and `mcode` run from command templates (`--gptme-cmd`, `--mcode-cmd`; `{prompt}`,
