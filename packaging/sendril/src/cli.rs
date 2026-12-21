@@ -17,11 +17,15 @@ SAFETY
   question with yes, except for commands that are plainly dangerous (sudo, deleting your home
   folder, ...), which are refused.
 
-  There is NO operating-system sandbox yet. Commands run on this computer with your rights, in
-  the workspace as their working folder. Without a terminal and without --auto-approve every
-  question is declined, so a run never waits. Secret-looking files (.env, keys, ...) and
-  credential folders are never read or written, and nothing outside the workspace is touched by
-  the file tools.
+  Commands run in an operating-system sandbox (Seatbelt on macOS, bubblewrap on Linux): they can
+  write only in the workspace and the temp folder, cannot read credential folders (~/.ssh,
+  ~/.aws, ...) and have no network. A command may ask for the network or to leave the sandbox;
+  you are asked, and under --auto-approve such a command is refused. Where there is no sandbox
+  (Windows, Linux without bwrap) --allow-exec refuses to start unless you also give
+  --unsandboxed, which runs commands with your own rights, in the workspace as their working
+  folder. Without a terminal and without --auto-approve every question is declined, so a run
+  never waits. Secret-looking files (.env, keys, ...) and credential folders are never read or
+  written, and nothing outside the workspace is touched by the file tools.
 
 CONFIG
   ~/.config/sendril/config.toml (SENDRIL_CONFIG overrides) may hold base_url, model, api_key_env,
@@ -86,9 +90,13 @@ pub struct RunArgs {
     #[arg(long)]
     pub allow_edits: bool,
 
-    /// Let the agent run shell commands (there is no sandbox yet)
+    /// Let the agent run shell commands, in a sandbox that writes only in the workspace
     #[arg(long)]
     pub allow_exec: bool,
+
+    /// Run commands with your own rights, outside the sandbox (needed where there is none)
+    #[arg(long, requires = "allow_exec")]
+    pub unsandboxed: bool,
 
     /// Answer every question with yes
     #[arg(long)]
@@ -138,6 +146,8 @@ impl RunArgs {
             workspace: self.workspace.clone(),
             allow_edits: self.allow_edits,
             allow_exec: self.allow_exec,
+            unsandboxed: self.unsandboxed,
+            mechanism: None,
             auto_approve: self.auto_approve,
             max_steps: self.max_steps,
             timeout,
@@ -170,6 +180,7 @@ mod tests {
         assert_eq!(args.task, "list the files");
         let options = args.run_options(None);
         assert!(!options.allow_edits && !options.allow_exec && !options.auto_approve);
+        assert!(!options.unsandboxed);
         assert_eq!(options.max_steps, None, "no step limit by default");
         assert_eq!(options.timeout, None);
         assert_eq!(args.workspace, PathBuf::from("."));
@@ -193,6 +204,7 @@ mod tests {
             "/w",
             "--allow-edits",
             "--allow-exec",
+            "--unsandboxed",
             "--auto-approve",
             "--max-steps",
             "7",
@@ -214,6 +226,7 @@ mod tests {
         assert_eq!(flags.profile.as_deref(), Some("p"));
         let options = args.run_options(Some(Duration::from_secs(90)));
         assert!(options.allow_edits && options.allow_exec && options.auto_approve);
+        assert!(options.unsandboxed);
         assert_eq!(options.max_steps, Some(7));
         assert_eq!(options.workspace, PathBuf::from("/w"));
         assert!(args.json);
@@ -229,9 +242,17 @@ mod tests {
     }
 
     #[test]
-    fn the_help_says_there_is_no_sandbox() {
+    fn the_help_describes_the_sandbox_and_its_opt_out() {
         let help = Cli::command().render_long_help().to_string();
-        assert!(help.contains("NO operating-system sandbox"), "{help}");
+        assert!(help.contains("operating-system sandbox"), "{help}");
+        assert!(!help.contains("NO operating-system sandbox"), "{help}");
+        assert!(help.contains("--unsandboxed"), "{help}");
         assert!(help.contains("Read-only by default"));
+    }
+
+    #[test]
+    fn unsandboxed_means_nothing_without_allow_exec() {
+        assert!(parse(&["t", "--unsandboxed"]).is_err());
+        assert!(parse(&["t", "--allow-exec", "--unsandboxed"]).is_ok());
     }
 }

@@ -36,7 +36,8 @@ holds exactly one object (`ok`, `answer`, `steps`, `changes`, `usage`, `wall_ms`
 | `--profile NAME` | a `[profiles.NAME]` table of the config file |
 | `--workspace DIR` | the folder the agent works in (default `.`) |
 | `--allow-edits` | offer `write_file`, `edit_file`, `multi_edit`, `apply_patch` |
-| `--allow-exec` | offer `exec` and background processes |
+| `--allow-exec` | offer `exec` and background processes, run in the OS sandbox |
+| `--unsandboxed` | with `--allow-exec`: run commands with your own rights, outside the sandbox (needed where there is none) |
 | `--auto-approve` | answer every approval with yes |
 | `--max-steps N` | stop after N model calls that made tool calls (**default: no limit**) |
 | `--timeout S` | stop the whole run after S seconds |
@@ -75,19 +76,24 @@ Flags win over the environment (`SENDRIL_BASE_URL`, `SENDRIL_MODEL`, `SENDRIL_AP
 
 - **Read-only by default.** Without `--allow-edits` and `--allow-exec` the agent can only list, read and
   search files in the workspace.
-- **There is no operating-system sandbox yet.** With `--allow-exec` a command runs on your computer with
-  your rights, in the workspace as its working folder, and can reach anything you can. What stands
-  between the model and your machine is the permission policy, your answer to each question, and the
-  harness's command classifier, which refuses plainly dangerous lines (`sudo`, deleting your home folder,
-  piping a download into a shell, ...) even under `--auto-approve`. Use `--allow-exec` with models and
-  endpoints you trust, ideally in a container or a throwaway account.
+- **Commands run in an operating-system sandbox.** With `--allow-exec` a command runs under Seatbelt
+  (macOS, `sandbox-exec`) or bubblewrap (Linux, `bwrap` must be installed): it can write only in the
+  workspace and the temp folder, cannot read credential folders (`~/.ssh`, `~/.aws`, `~/.config/gh`, ...)
+  and has no network. A command may ask for the network or to leave the sandbox; you are asked (the
+  question says so), and under `--auto-approve` such a command is refused. The permission policy, your
+  answer to each question and the harness's command classifier (which refuses `sudo`, deleting your home
+  folder, piping a download into a shell, ... even under `--auto-approve`) still apply on top. Where there is no
+  sandbox (Windows, Linux without `bwrap`) `--allow-exec` refuses to start. `--unsandboxed` runs
+  commands with your own rights instead, in the workspace as their working folder, where they can reach
+  anything you can: use it only with models and endpoints you trust, ideally in a container or a
+  throwaway account.
 - **Questions go to you.** On a terminal each change (as a unified diff) and each command is asked on
   stderr and answered on stdin (`y`, `n`, `a` = all further file changes). Without a terminal and without
   `--auto-approve` every question is declined, so a run never waits for nobody.
 - **The file tools stay in the workspace.** Absolute paths, `..` and symbolic links that lead out are
   refused; secret-looking names (`.env`, `*.pem`, `id_rsa`, `.git-credentials`, ...) and credential
   folders (`.ssh`, `.aws`, ...) are never listed, read, searched or written. Output is redacted for
-  things that look like keys. None of this restricts what a command you allowed can do.
+  things that look like keys. The sandbox, not these checks, limits what a command you allowed can do.
 - A file changed after you were shown its diff is not overwritten.
 
 `AGENTS.md` / `CLAUDE.md` files of the workspace (up to the repository root) and `.claude/skills` /
@@ -95,7 +101,7 @@ Flags win over the environment (`SENDRIL_BASE_URL`, `SENDRIL_MODEL`, `SENDRIL_AP
 
 ## Not yet
 
-MCP servers, an OS sandbox for commands, sub-agents, plan mode, an interactive `chat`, saved sessions
+MCP servers, a sandbox on Windows, sub-agents, plan mode, an interactive `chat`, saved sessions
 and `resume`, web access, other wire protocols (Anthropic, Gemini; `sendril-llm` has them). See
 [task 0543](https://github.com/erikvullings/procyon/blob/main/TASKS/0543-sendril-cli.md).
 

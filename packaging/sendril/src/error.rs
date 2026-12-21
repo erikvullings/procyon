@@ -29,6 +29,16 @@ pub enum CliError {
         /// Why.
         source: std::io::Error,
     },
+    /// `--allow-exec` was given on a computer without a command sandbox, and not `--unsandboxed`:
+    /// exit code 2.
+    #[error(
+        "--allow-exec needs a command sandbox and this computer has none ({reason}). Install one, \
+         or give --unsandboxed to run commands with your own rights"
+    )]
+    NoSandbox {
+        /// Why there is none.
+        reason: &'static str,
+    },
     /// The task is empty: exit code 2.
     #[error("the task is empty; give it as the argument of `sendril run`")]
     EmptyTask,

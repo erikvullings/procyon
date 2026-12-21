@@ -36,6 +36,8 @@ fn options(folder: &Path) -> RunOptions {
         workspace: folder.to_path_buf(),
         allow_edits: false,
         allow_exec: false,
+        unsandboxed: false,
+        mechanism: None,
         auto_approve: false,
         max_steps: None,
         timeout: None,
@@ -261,7 +263,10 @@ async fn commands_need_the_flag_and_an_answer() {
 
     // Offered, but nobody to ask.
     let run = run_scripted(
-        |options| options.allow_exec = true,
+        |options| {
+            options.allow_exec = true;
+            options.unsandboxed = true;
+        },
         Arc::new(Decline),
         ToolCalling::Native,
         vec![
@@ -281,6 +286,7 @@ async fn commands_need_the_flag_and_an_answer() {
     let run = run_scripted(
         |options| {
             options.allow_exec = true;
+            options.unsandboxed = true;
             options.auto_approve = true;
         },
         Arc::new(AutoApprove),
@@ -298,8 +304,8 @@ async fn commands_need_the_flag_and_an_answer() {
             .lock()
             .expect("info")
             .iter()
-            .any(|line| line.contains("no sandbox")),
-        "the run says there is no sandbox"
+            .any(|line| line.contains("outside any sandbox")),
+        "the run says it has no sandbox"
     );
 }
 
@@ -489,4 +495,50 @@ fn flags_map_to_the_policy() {
         policy_for(&with(true, true, true)).mode,
         PermissionMode::Auto
     );
+}
+
+/// `exec` offered on a computer without a sandbox.
+fn without_sandbox(folder: &Path, unsandboxed: bool) -> RunOptions {
+    RunOptions {
+        allow_exec: true,
+        unsandboxed,
+        mechanism: Some(Mechanism::Unavailable("no sandbox in this test")),
+        ..options(folder)
+    }
+}
+
+async fn start(options: &RunOptions) -> Result<RunOutcome, CliError> {
+    let services = Services {
+        transport: Playback::new(
+            vec![Ok(generated("Done.", Vec::new(), None))],
+            Arc::new(Mutex::new(Vec::new())),
+        ),
+        request: request(),
+        calling: ToolCalling::Native,
+        approver: Arc::new(Decline),
+        console: Arc::new(Memory::default()) as Arc<dyn Console>,
+        home: None,
+    };
+    run(options, services, "do the task", "scripted").await
+}
+
+#[tokio::test]
+async fn exec_without_a_sandbox_is_refused_unless_the_person_opts_out() {
+    let folder = tempfile::tempdir().expect("tempdir");
+    let refused = start(&without_sandbox(folder.path(), false))
+        .await
+        .expect_err("refused");
+    assert!(matches!(refused, CliError::NoSandbox { .. }), "{refused}");
+    assert_eq!(refused.exit(), Exit::Usage);
+    assert!(refused.to_string().contains("--unsandboxed"), "{refused}");
+
+    let allowed = start(&without_sandbox(folder.path(), true)).await;
+    assert!(allowed.is_ok(), "--unsandboxed runs commands anyway");
+
+    // Without commands there is nothing to sandbox, so no sandbox is needed.
+    let read_only = RunOptions {
+        allow_exec: false,
+        ..without_sandbox(folder.path(), false)
+    };
+    assert!(start(&read_only).await.is_ok());
 }

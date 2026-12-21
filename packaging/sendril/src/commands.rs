@@ -1,12 +1,16 @@
 //! Running commands for `exec`: one shell line in the workspace, with a timeout and bounded
 //! output, or a background process the model reads and stops later.
 //!
-//! **There is no operating-system sandbox here.** A command runs with the person's own rights, in
-//! the workspace as its working folder; what stands between the model and the machine is the
-//! permission policy, the person's answer and the harness's command classifier, which refuses the
-//! plainly dangerous lines under `--auto-approve`.
+//! A command runs in the operating-system sandbox of [`sendril_agent::os_sandbox`] (Seatbelt on
+//! macOS, bubblewrap on Linux): it writes only in the workspace and the temp folder, cannot read
+//! credential folders and has no network. A call may ask for the network or to leave the sandbox;
+//! the person is asked, and under `--auto-approve` such a call is refused. Without a sandbox (the
+//! person gave `--unsandboxed`) a command runs with the person's own rights; what stands between
+//! the model and the machine is then the permission policy, the person's answer and the harness's
+//! command classifier, which refuses the plainly dangerous lines under `--auto-approve`.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -14,9 +18,11 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use sendril_agent::command_effects::CommandSite;
+use sendril_agent::os_sandbox::{self, Mechanism};
 use sendril_agent::text::newest_bytes;
 use sendril_agent::{
-    CallOutcome, CommandRunner, ExecRequest, ToolContext, ToolOutput, redact_secrets,
+    CallOutcome, CommandRunner, ExecRequest, SandboxProfile, ToolContext, ToolOutput,
+    redact_secrets,
 };
 use tokio::io::{AsyncRead, AsyncReadExt as _};
 use tokio::process::{Child, Command};
@@ -38,45 +44,108 @@ struct Background {
     read: usize,
 }
 
+/// The operating-system sandbox commands run in: the mechanism and what it allows.
+#[derive(Debug, Clone)]
+pub struct Sandbox {
+    mechanism: Mechanism,
+    profile: SandboxProfile,
+}
+
+impl Sandbox {
+    /// A sandbox that writes only in `workspace` and `temp` and hides the credential folders of
+    /// `home`, or why this computer has none.
+    pub fn for_workspace(
+        workspace: &Workspace,
+        temp: &Path,
+        home: Option<&Path>,
+        mechanism: Mechanism,
+    ) -> Result<Self, &'static str> {
+        if let Mechanism::Unavailable(reason) = mechanism {
+            return Err(reason);
+        }
+        Ok(Self {
+            mechanism,
+            profile: SandboxProfile::for_workspace(workspace.root(), temp, home),
+        })
+    }
+
+    /// A short description for the person: what the sandbox is and allows.
+    pub fn describe(&self) -> String {
+        let name = match &self.mechanism {
+            Mechanism::Seatbelt => "macOS Seatbelt".to_owned(),
+            Mechanism::Bubblewrap(program) => format!("bubblewrap ({})", program.display()),
+            _ => "an operating-system sandbox".to_owned(),
+        };
+        format!(
+            "commands run in a sandbox ({name}): they write only in the workspace and the temp \
+             folder, cannot read credential folders and have no network"
+        )
+    }
+}
+
 /// `exec` on the local machine.
 pub struct LocalCommands {
     workspace: Workspace,
     approver: Arc<dyn Approver>,
     site: CommandSite,
+    sandbox: Option<Sandbox>,
     processes: tokio::sync::Mutex<HashMap<String, Background>>,
     started: AtomicUsize,
 }
 
 impl LocalCommands {
     /// A runner in `workspace`; `approver` is consulted only to know whether a person is there
-    /// to allow a dangerous line.
-    pub fn new(workspace: Workspace, approver: Arc<dyn Approver>, site: CommandSite) -> Self {
+    /// to allow a dangerous line. Commands run in `sandbox`, or as the person when it is `None`.
+    pub fn new(
+        workspace: Workspace,
+        approver: Arc<dyn Approver>,
+        site: CommandSite,
+        sandbox: Option<Sandbox>,
+    ) -> Self {
         Self {
             workspace,
             approver,
             site,
+            sandbox,
             processes: tokio::sync::Mutex::new(HashMap::new()),
             started: AtomicUsize::new(0),
         }
     }
 
-    fn shell(&self, line: &str) -> Command {
-        let mut command = if cfg!(windows) {
-            let mut command = Command::new("cmd");
+    /// The profile `request` runs under, or `None` to run as the person.
+    fn profile_for(&self, request: &ExecRequest) -> Option<SandboxProfile> {
+        if request.unsandboxed {
+            return None;
+        }
+        self.sandbox.as_ref().map(|sandbox| {
+            let mut profile = sandbox.profile.clone();
+            profile.network |= request.network;
+            profile
+        })
+    }
+
+    /// The command that runs `line`, inside `profile` when there is one.
+    fn shell(&self, line: &str, profile: Option<&SandboxProfile>) -> Result<Command, String> {
+        let mut shell = if cfg!(windows) {
+            let mut command = std::process::Command::new("cmd");
             command.arg("/C").arg(line);
             command
         } else {
-            let mut command = Command::new("sh");
+            let mut command = std::process::Command::new("sh");
             command.arg("-c").arg(line);
             command
         };
+        if let (Some(profile), Some(sandbox)) = (profile, &self.sandbox) {
+            shell = os_sandbox::wrap(profile, &shell, &sandbox.mechanism).map_err(str::to_owned)?;
+        }
+        let mut command = Command::from(shell);
         command
             .current_dir(self.workspace.root())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
-        command
+        Ok(command)
     }
 }
 
@@ -157,7 +226,26 @@ impl CommandRunner for LocalCommands {
                 ),
             );
         }
-        let mut child = match self.shell(&request.command).spawn() {
+        // Leaving the sandbox or opening the network is the person's to allow, never an automatic
+        // yes.
+        if self.approver.automatic()
+            && self.sandbox.is_some()
+            && (request.unsandboxed || request.network)
+        {
+            return ToolOutput::error_of(
+                CallOutcome::Denied,
+                format!("Not run: {}", request.command),
+                "this command asked to leave the sandbox or to use the network, and a run \
+                 without a person to ask may not allow that. Do not try again; the person can \
+                 start the run with --unsandboxed."
+                    .to_owned(),
+            );
+        }
+        let profile = self.profile_for(&request);
+        let spawned = self
+            .shell(&request.command, profile.as_ref())
+            .and_then(|mut command| command.spawn().map_err(|error| error.to_string()));
+        let mut child = match spawned {
             Ok(child) => child,
             Err(error) => {
                 return ToolOutput::error(step, format!("the command could not start: {error}"));
@@ -193,12 +281,20 @@ impl CommandRunner for LocalCommands {
             section("stdout", &out.0, out.1),
             section("stderr", &err.0, err.1)
         );
-        let output = ToolOutput::new(step, text);
         if timed_out || !header.starts_with("Exit status 0") {
-            output.with_kind(CallOutcome::Failed)
+            let hint = if profile.is_some() {
+                os_sandbox::refusal_hint(&text)
+            } else {
+                ""
+            };
+            ToolOutput::new(step, format!("{text}{hint}")).with_kind(CallOutcome::Failed)
         } else {
-            output
+            ToolOutput::new(step, text)
         }
+    }
+
+    fn runs_in_sandbox(&self) -> bool {
+        self.sandbox.is_some()
     }
 
     async fn output(&self, id: &str) -> ToolOutput {
@@ -289,7 +385,67 @@ mod tests {
             cwd: Some(workspace.root().to_string_lossy().into_owned()),
             home: None,
         };
-        (folder, LocalCommands::new(workspace, approver, site))
+        (folder, LocalCommands::new(workspace, approver, site, None))
+    }
+
+    /// A sandboxed runner whose home folder is a fake one inside a temp folder, or `None` where
+    /// this computer has no sandbox (the test then proves nothing and says so).
+    fn sandboxed(approver: Arc<dyn Approver>) -> Option<Sandboxed> {
+        let mechanism = os_sandbox::mechanism();
+        if !mechanism.is_available() {
+            eprintln!("no sandbox on this computer: {mechanism:?}");
+            return None;
+        }
+        let folder = tempfile::tempdir().expect("tempdir");
+        let home = Home::new();
+        let workspace = Workspace::open(folder.path()).expect("workspace");
+        let site = CommandSite {
+            cwd: Some(workspace.root().to_string_lossy().into_owned()),
+            home: None,
+        };
+        // The temp folder of the sandbox is another one, so that `outside` really is outside.
+        let temp = tempfile::tempdir().expect("temp");
+        let outside = tempfile::tempdir().expect("outside");
+        let sandbox = Sandbox::for_workspace(
+            &workspace,
+            temp.path(),
+            Some(home.path()),
+            mechanism.clone(),
+        )
+        .expect("a sandbox");
+        Some(Sandboxed {
+            folder,
+            home,
+            outside,
+            _temp: temp,
+            runner: LocalCommands::new(workspace, approver, site, Some(sandbox)),
+        })
+    }
+
+    /// A sandboxed runner and the folders its test looks at.
+    struct Sandboxed {
+        folder: tempfile::TempDir,
+        home: Home,
+        outside: tempfile::TempDir,
+        _temp: tempfile::TempDir,
+        runner: LocalCommands,
+    }
+
+    /// A fake home folder with a `.ssh` folder holding a key.
+    struct Home(tempfile::TempDir);
+
+    impl Home {
+        fn new() -> Self {
+            let home = tempfile::tempdir().expect("home");
+            let ssh = home.path().join(".ssh");
+            std::fs::create_dir(&ssh).expect(".ssh");
+            std::fs::write(ssh.join("id_ed25519"), "PRIVATE-KEY").expect("key");
+            Self(home)
+        }
+
+        fn path(&self) -> &Path {
+            self.0.path()
+        }
     }
 
     fn request(command: &str) -> ExecRequest {
@@ -394,5 +550,104 @@ mod tests {
         assert!(runner.output("bg-1").await.text.contains("still running"));
         assert!(runner.stop("bg-1").await.text.contains("Stopped"));
         assert!(runner.output("bg-1").await.text.starts_with("Error: "));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_sandboxed_command_writes_in_the_workspace_but_not_outside_it() {
+        let Some(sandboxed) = sandboxed(Arc::new(Decline)) else {
+            return;
+        };
+        let output = run(&sandboxed.runner, request("echo hi > inside.txt")).await;
+        assert!(output.text.starts_with("Exit status 0."), "{}", output.text);
+        assert!(sandboxed.folder.path().join("inside.txt").is_file());
+
+        let target = sandboxed.outside.path().join("nope.txt");
+        let output = run(
+            &sandboxed.runner,
+            request(&format!("echo hi > '{}'", target.display())),
+        )
+        .await;
+        assert_eq!(output.kind, CallOutcome::Failed, "{}", output.text);
+        assert!(!target.exists(), "the write was refused");
+        assert!(
+            output.text.contains("ran in a sandbox"),
+            "the model is told how to go on: {}",
+            output.text
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_sandboxed_command_cannot_read_a_credential_folder() {
+        let Some(sandboxed) = sandboxed(Arc::new(Decline)) else {
+            return;
+        };
+        let key = sandboxed.home.path().join(".ssh/id_ed25519");
+        let output = run(
+            &sandboxed.runner,
+            request(&format!("cat '{}'", key.display())),
+        )
+        .await;
+        assert_eq!(output.kind, CallOutcome::Failed, "{}", output.text);
+        assert!(!output.text.contains("PRIVATE-KEY"), "{}", output.text);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn the_network_is_blocked_unless_the_call_asks_and_a_person_is_there() {
+        let Some(sandboxed) = sandboxed(Arc::new(Decline)) else {
+            return;
+        };
+        // Something is listening, so a connection that fails was refused by the sandbox.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("listener");
+        let port = listener.local_addr().expect("address").port();
+        let line = format!("/usr/bin/nc -z -w 2 127.0.0.1 {port}");
+
+        let blocked = run(&sandboxed.runner, request(&line)).await;
+        assert_eq!(blocked.kind, CallOutcome::Failed, "{}", blocked.text);
+
+        let mut online = request(&line);
+        online.network = true;
+        let connected = run(&sandboxed.runner, online).await;
+        assert!(
+            connected.text.starts_with("Exit status 0."),
+            "{}",
+            connected.text
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn without_a_person_the_network_and_leaving_the_sandbox_are_refused() {
+        let Some(sandboxed) = sandboxed(Arc::new(AutoApprove)) else {
+            return;
+        };
+        for (network, unsandboxed) in [(true, false), (false, true)] {
+            let mut asking = request("echo hi > made.txt");
+            asking.network = network;
+            asking.unsandboxed = unsandboxed;
+            let output = run(&sandboxed.runner, asking).await;
+            assert_eq!(output.kind, CallOutcome::Denied, "{}", output.text);
+        }
+        assert!(!sandboxed.folder.path().join("made.txt").exists());
+    }
+
+    #[test]
+    fn a_sandbox_needs_a_mechanism() {
+        let folder = tempfile::tempdir().expect("tempdir");
+        let workspace = Workspace::open(folder.path()).expect("workspace");
+        let none = Sandbox::for_workspace(
+            &workspace,
+            Path::new("/t"),
+            None,
+            Mechanism::Unavailable("none here"),
+        );
+        assert_eq!(none.err(), Some("none here"));
+        let seatbelt =
+            Sandbox::for_workspace(&workspace, Path::new("/t"), None, Mechanism::Seatbelt)
+                .expect("ok");
+        assert!(seatbelt.describe().contains("macOS Seatbelt"));
+        assert!(seatbelt.describe().contains("no network"));
     }
 }

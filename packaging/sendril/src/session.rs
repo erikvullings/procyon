@@ -10,6 +10,7 @@ use sendril_agent::command_effects::CommandSite;
 use sendril_agent::instructions::{
     MAX_INSTRUCTION_BYTES, instruction_candidates, instructions_section, read_instructions,
 };
+use sendril_agent::os_sandbox::{self, Mechanism};
 use sendril_agent::store::StoreHandle;
 use sendril_agent::trajectory::{AgentInfo, TrajectoryEnd, TrajectoryRecorder};
 use sendril_agent::{
@@ -22,7 +23,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::approval::{ApprovalGate, Approver};
 use crate::changes::LocalChanges;
-use crate::commands::LocalCommands;
+use crate::commands::{LocalCommands, Sandbox};
 use crate::error::{CliError, Exit};
 use crate::files::LocalFiles;
 use crate::model::{EndpointHost, ModelError, Notices, Setup};
@@ -38,6 +39,10 @@ pub struct RunOptions {
     pub allow_edits: bool,
     /// Offer the tools that run commands.
     pub allow_exec: bool,
+    /// Run commands as the person, outside the operating-system sandbox.
+    pub unsandboxed: bool,
+    /// The sandbox mechanism to use instead of the one this computer offers (for tests).
+    pub mechanism: Option<Mechanism>,
     /// Answer every approval with yes.
     pub auto_approve: bool,
     /// Most model calls with tool calls; `None` is no limit.
@@ -197,6 +202,25 @@ fn unfinished(end: &TurnEnd<Infallible>, timed_out: bool, limit: Option<Duration
     }
 }
 
+/// The sandbox the commands of a run use: none when commands are not offered or the person asked
+/// for `--unsandboxed`; otherwise the mechanism of this computer, and a refusal when it has none.
+fn sandbox_for(
+    options: &RunOptions,
+    workspace: &Workspace,
+    home: Option<&Path>,
+) -> Result<Option<Sandbox>, CliError> {
+    if !options.allow_exec || options.unsandboxed {
+        return Ok(None);
+    }
+    let mechanism = options
+        .mechanism
+        .clone()
+        .unwrap_or_else(|| os_sandbox::mechanism().clone());
+    Sandbox::for_workspace(workspace, &std::env::temp_dir(), home, mechanism)
+        .map(Some)
+        .map_err(|reason| CliError::NoSandbox { reason })
+}
+
 /// Runs `task` once.
 pub async fn run<T: LlmProbeTransport>(
     options: &RunOptions,
@@ -219,10 +243,14 @@ pub async fn run<T: LlmProbeTransport>(
         console,
         home,
     } = services;
+    let sandbox = sandbox_for(options, &workspace, home.as_deref())?;
     if options.allow_exec {
-        console.info(
-            "warning: commands run on this machine with your rights; there is no sandbox yet",
-        );
+        console.info(&match &sandbox {
+            Some(sandbox) => sandbox.describe(),
+            None => "warning: commands run on this machine with your rights, outside any sandbox \
+                     (--unsandboxed)"
+                .to_owned(),
+        });
     }
 
     let store = StoreHandle::local();
@@ -281,7 +309,12 @@ pub async fn run<T: LlmProbeTransport>(
             .as_ref()
             .map(|home| home.to_string_lossy().into_owned()),
     };
-    let commands = LocalCommands::new(workspace.clone(), Arc::clone(&approver), site.clone());
+    let commands = LocalCommands::new(
+        workspace.clone(),
+        Arc::clone(&approver),
+        site.clone(),
+        sandbox,
+    );
     let gate = ApprovalGate::new(Arc::clone(&approver), site);
     let ctx = ToolContext {
         files: Some(&files),
