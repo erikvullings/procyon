@@ -1258,11 +1258,11 @@ test('desktop CI runs platform packaging smoke tests after building', () => {
 
 test('native SPA CI checks smoke-enabled installed bundles on all desktop platforms', () => {
   const native = workflow('ci.yml').jobs['native-spa-smoke'];
-  assert.deepEqual([...native.strategy.matrix.os].sort(), [
-    'macos-latest',
-    'ubuntu-latest',
-    'windows-latest',
-  ]);
+  // The matrix is a `fromJSON` expression: all three on a push or a `full-ci` pull request.
+  const expression = String(native.strategy.matrix.os);
+  for (const os of ['macos-latest', 'ubuntu-latest', 'windows-latest']) {
+    assert.ok(expression.includes(`"${os}"`), `expected ${os} in ${expression}`);
+  }
   const commands = native.steps.map((step) => step.run).filter((run) => typeof run === 'string');
   assert.ok(
     commands.some((run) =>

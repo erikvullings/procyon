@@ -34,9 +34,17 @@ test('workflow triggers on push and pull_request', () => {
   assert.ok('pull_request' in workflow.on, 'expected an `on.pull_request` trigger');
 });
 
+/** The OS list a matrix runs when `full` is true; a pull request without the `full-ci` label runs Linux only. */
+export function fullMatrix(matrixOs) {
+  if (Array.isArray(matrixOs)) return [...matrixOs].sort();
+  const full = /'(\[[^']*\])'/.exec(String(matrixOs));
+  assert.ok(full, `expected a fromJSON expression, got ${matrixOs}`);
+  return JSON.parse(full[1]).sort();
+}
+
 test('rust job matrixes across ubuntu, macos and windows', () => {
   const rust = workflow.jobs.rust;
-  assert.deepEqual([...rust.strategy.matrix.os].sort(), [
+  assert.deepEqual(fullMatrix(rust.strategy.matrix.os), [
     'macos-latest',
     'ubuntu-latest',
     'windows-latest',
@@ -208,7 +216,7 @@ test('expensive CI jobs are skipped only when the reuse gate approves', () => {
   assert.equal(upload.with.name, 'ci-tested-tree');
   assert.equal(upload.if, "github.event_name == 'pull_request'");
   for (const name of ['rust', 'frontend', 'desktop', 'native-spa-smoke']) {
-    assert.match(workflow.jobs[name].if, /^needs\.changes\.outputs\.reuse != 'true' && \(/u, name);
+    assert.match(workflow.jobs[name].if, /^needs\.changes\.outputs\.reuse != 'true' && /u, name);
   }
   assert.equal(workflow.permissions.actions, 'read');
 });
