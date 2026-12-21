@@ -487,6 +487,8 @@ export const fr = {
     nameSorting: 'Trier les noms selon',
     nameSortingInterface: "Langue de l'interface",
     nameSortingBinary: 'Binaire (point de code)',
+    nameSortingLocale: 'Une langue précise',
+    nameSortingLanguage: 'Langue de tri',
     sizeFormat: 'Format de taille',
     sizeFormatBinary: 'Binaire (Kio, Mio, …)',
     sizeFormatDecimal: 'Décimal (Ko, Mo, …)',

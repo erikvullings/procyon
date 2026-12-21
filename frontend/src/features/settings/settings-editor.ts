@@ -37,6 +37,7 @@ import {
 } from '../directory-table/image-caption';
 import { MapSettingsSection } from '../map/map-settings-section';
 import { NotesSettingsSection } from '../notes/notes-settings';
+import { NAME_SORTING_LOCALES } from '../sorting/sorting';
 import { type ToolbarLayoutDraft, ToolbarLayoutEditor } from './toolbar-layout-editor';
 import './settings-files.css';
 import { tickBox } from '../../components/tick-box';
@@ -90,6 +91,15 @@ const AVAILABLE_DEFAULT_COLUMNS = [
 ] as const satisfies readonly { readonly id: string; readonly labelKey: keyof typeof en.table }[];
 
 /** The parts of "Files & operations", each shown on its own from the inline submenu. */
+/** A language's own name ("svenska"), so a person finds it whatever the interface language is. */
+function languageName(tag: string): string {
+  try {
+    return new Intl.DisplayNames([tag], { type: 'language' }).of(tag) ?? tag;
+  } catch {
+    return tag;
+  }
+}
+
 export type FilesPart =
   | 'behavior'
   | 'pictures'
@@ -537,11 +547,25 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                         options: [
                           { id: 'interface', label: t('settings', 'nameSortingInterface') },
                           { id: 'binary', label: t('settings', 'nameSortingBinary') },
+                          { id: 'locale', label: t('settings', 'nameSortingLocale') },
                         ],
                         checkedId: activeDraft.nameSorting ?? 'interface',
                         onchange: ([value]) =>
                           value !== undefined && update(current, { nameSorting: value }),
                       }),
+                      activeDraft.nameSorting === 'locale'
+                        ? m(Select<string>, {
+                            className: 'col s6',
+                            label: t('settings', 'nameSortingLanguage'),
+                            options: NAME_SORTING_LOCALES.map((tag) => ({
+                              id: tag,
+                              label: languageName(tag),
+                            })),
+                            checkedId: activeDraft.nameSortingLocale || 'sv',
+                            onchange: ([value]) =>
+                              value !== undefined && update(current, { nameSortingLocale: value }),
+                          })
+                        : undefined,
                       m(Select<Settings['sizeFormat']>, {
                         className: 'col s6',
                         label: t('settings', 'sizeFormat'),

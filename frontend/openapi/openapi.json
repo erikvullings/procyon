@@ -26254,7 +26254,8 @@
         "description": "How file names are ordered (task 0529).",
         "enum": [
           "interface",
-          "binary"
+          "binary",
+          "locale"
         ]
       },
       "NavigateRequest": {
@@ -36568,6 +36569,10 @@
           "nameSorting": {
             "$ref": "#/components/schemas/NameSortingDto",
             "description": "How file names are ordered."
+          },
+          "nameSortingLocale": {
+            "type": "string",
+            "description": "BCP 47 language tag for `nameSorting: locale`; empty otherwise."
           },
           "operationConcurrency": {
             "type": "integer",

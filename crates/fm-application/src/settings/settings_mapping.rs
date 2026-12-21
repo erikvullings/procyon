@@ -53,7 +53,9 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
         name_sorting: match settings.name_sorting {
             NameSorting::Interface => NameSortingDto::Interface,
             NameSorting::Binary => NameSortingDto::Binary,
+            NameSorting::Locale => NameSortingDto::Locale,
         },
+        name_sorting_locale: settings.name_sorting_locale.clone(),
         date_format: match settings.date_format {
             DateFormat::Short => DateFormatDto::Short,
             DateFormat::Medium => DateFormatDto::Medium,
@@ -454,7 +456,9 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
         name_sorting: match settings.name_sorting {
             NameSortingDto::Interface => NameSorting::Interface,
             NameSortingDto::Binary => NameSorting::Binary,
+            NameSortingDto::Locale => NameSorting::Locale,
         },
+        name_sorting_locale: settings.name_sorting_locale.clone(),
         date_format: match settings.date_format {
             DateFormatDto::Short => DateFormat::Short,
             DateFormatDto::Medium => DateFormat::Medium,

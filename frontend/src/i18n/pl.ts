@@ -485,6 +485,8 @@ export const pl = {
     nameSorting: 'Sortuj nazwy według',
     nameSortingInterface: 'Język interfejsu',
     nameSortingBinary: 'Binarnie (punkt kodowy)',
+    nameSortingLocale: 'Wybrany język',
+    nameSortingLanguage: 'Język sortowania',
     sizeFormat: 'Format rozmiaru',
     sizeFormatBinary: 'Binarny (KiB, MiB, …)',
     sizeFormatDecimal: 'Dziesiętny (KB, MB, …)',

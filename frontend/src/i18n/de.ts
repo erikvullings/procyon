@@ -492,6 +492,8 @@ export const de = {
     nameSorting: 'Namen sortieren nach',
     nameSortingInterface: 'Oberflächensprache',
     nameSortingBinary: 'Binär (Codepunkt)',
+    nameSortingLocale: 'Eine bestimmte Sprache',
+    nameSortingLanguage: 'Sprache zum Sortieren',
     sizeFormat: 'Größenformat',
     sizeFormatBinary: 'Binär (KiB, MiB, …)',
     sizeFormatDecimal: 'Dezimal (KB, MB, …)',

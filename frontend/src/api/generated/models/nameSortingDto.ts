@@ -12,4 +12,5 @@ export type NameSortingDto = typeof NameSortingDto[keyof typeof NameSortingDto];
 export const NameSortingDto = {
   interface: 'interface',
   binary: 'binary',
+  locale: 'locale',
 } as const;

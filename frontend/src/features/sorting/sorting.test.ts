@@ -288,3 +288,26 @@ describe('name sorting setting (task 0529)', () => {
     expect(names('binary')).toEqual(['B', 'a10', 'a2', 'b']);
   });
 });
+
+describe('a chosen sorting language (task 0529)', () => {
+  const byName: SortModel = [{ column: 'name', direction: 'ascending' }];
+  const order = (locale: string | undefined): string[] => {
+    setNameSorting('locale', locale);
+    try {
+      return sortEntries([entry('ö'), entry('z'), entry('a')], byName, false).map(
+        (item) => item.name,
+      );
+    } finally {
+      setNameSorting('interface');
+    }
+  };
+
+  it('sorts by that language whatever the interface language is', () => {
+    expect(order('sv')).toEqual(['a', 'z', 'ö']);
+  });
+
+  it('falls back to the interface language for an empty or unknown tag', () => {
+    expect(order('')).toEqual(order(undefined));
+    expect(order('not a tag!')).toEqual(order(undefined));
+  });
+});

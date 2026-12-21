@@ -480,6 +480,8 @@ export const nl = {
     nameSorting: 'Namen sorteren op',
     nameSortingInterface: 'Interfacetaal',
     nameSortingBinary: 'Binair (codepunt)',
+    nameSortingLocale: 'Een specifieke taal',
+    nameSortingLanguage: 'Taal voor sorteren',
     sizeFormat: 'Grootte-notatie',
     sizeFormatBinary: 'Binair (KiB, MiB, …)',
     sizeFormatDecimal: 'Decimaal (KB, MB, …)',

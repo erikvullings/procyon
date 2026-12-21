@@ -109,6 +109,8 @@ export interface SettingsDto {
   multiRenamePresets: MultiRenamePresetDto[];
   /** How file names are ordered. */
   nameSorting?: NameSortingDto;
+  /** BCP 47 language tag for `nameSorting: locale`; empty otherwise. */
+  nameSortingLocale?: string;
   /**
      * Maximum concurrent operations.
      * @minimum 0

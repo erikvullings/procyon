@@ -71,3 +71,8 @@ The UI is translated into nine languages (0098, with a coverage test), but:
   appearance settings via `setNameSorting`. Tests: interface vs binary order of `b a10 B a2`.
   Still open: choosing a specific locale for sorting, the `i18n/format.ts` module, the bare
   `toFixed`/`toLocaleString` calls and their guard test, date-style wiring, German size test.
+- 2026-12-21 claude: **a specific sorting language.** "Sort names as" gained "A specific language":
+  `NameSorting::Locale` plus `name_sorting_locale` (BCP 47 tag; empty otherwise), a second select with
+  21 languages named in their own tongue (`Intl.DisplayNames`), so Swedish `å ä ö` after `z` works
+  under an English interface. An unknown or empty tag falls back to the interface language. Tests:
+  Swedish order under an explicit tag, and the fallback.

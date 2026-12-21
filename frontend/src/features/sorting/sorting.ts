@@ -42,10 +42,54 @@ export function createNameComparer(locale: string): (left: string, right: string
 const nameComparers = new Map<string, (left: string, right: string) => number>();
 
 let binaryNames = false;
+/** A language chosen for sorting, whatever the interface language is. */
+let sortingLocale: string | undefined;
 
-/** Chooses how names are ordered: by the interface language, or by code point (task 0529). */
-export function setNameSorting(sorting: 'interface' | 'binary' | undefined): void {
+/** Languages offered for sorting names (those whose alphabets differ most from English). */
+export const NAME_SORTING_LOCALES = [
+  'cs',
+  'da',
+  'de',
+  'el',
+  'es',
+  'fi',
+  'fr',
+  'hu',
+  'it',
+  'ja',
+  'ko',
+  'nb',
+  'nl',
+  'pl',
+  'pt',
+  'ru',
+  'sk',
+  'sv',
+  'tr',
+  'uk',
+  'zh',
+] as const;
+
+/** Whether the browser knows the language tag. */
+function isKnownLocale(locale: string): boolean {
+  try {
+    return Intl.getCanonicalLocales(locale).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Chooses how names are ordered: by the interface language, by code point, or by a chosen
+ * language (task 0529). An unknown or empty language falls back to the interface language.
+ */
+export function setNameSorting(
+  sorting: 'interface' | 'binary' | 'locale' | undefined,
+  locale?: string,
+): void {
   binaryNames = sorting === 'binary';
+  sortingLocale =
+    sorting === 'locale' && locale !== undefined && isKnownLocale(locale) ? locale : undefined;
 }
 
 function compareBinary(left: string, right: string): number {
@@ -55,7 +99,7 @@ function compareBinary(left: string, right: string): number {
 /** Names sort by the language of the interface: Polish puts `ł` after `l`, German `ä` with `a`. */
 function compareNames(left: string, right: string): number {
   if (binaryNames) return compareBinary(left, right);
-  const locale = getLocale();
+  const locale = sortingLocale ?? getLocale();
   let comparer = nameComparers.get(locale);
   if (comparer === undefined) {
     comparer = createNameComparer(locale);

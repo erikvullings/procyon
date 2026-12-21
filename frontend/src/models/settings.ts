@@ -354,7 +354,9 @@ export interface Settings {
   readonly rowHeight: number;
   readonly dateFormat: 'short' | 'medium' | 'iso';
   /** How names are ordered; absent in settings saved before the choice existed (interface). */
-  readonly nameSorting?: 'interface' | 'binary';
+  readonly nameSorting?: 'interface' | 'binary' | 'locale';
+  /** Language tag used when `nameSorting` is `locale`. */
+  readonly nameSortingLocale?: string;
   readonly sizeFormat: 'binary' | 'decimal' | 'bytes';
   readonly showHiddenFiles: boolean;
   readonly compactToolbar: boolean;

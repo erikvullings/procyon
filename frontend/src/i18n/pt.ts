@@ -487,6 +487,8 @@ export const pt = {
     nameSorting: 'Ordenar nomes por',
     nameSortingInterface: 'Idioma da interface',
     nameSortingBinary: 'Binário (ponto de código)',
+    nameSortingLocale: 'Um idioma específico',
+    nameSortingLanguage: 'Idioma para ordenar',
     sizeFormat: 'Formato de tamanho',
     sizeFormatBinary: 'Binário (KiB, MiB, …)',
     sizeFormatDecimal: 'Decimal (KB, MB, …)',

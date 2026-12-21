@@ -92,7 +92,7 @@ export function createSettingsController(context: SettingsControllerContext): Se
         locale,
       });
       setLocale(settings.language);
-      setNameSorting(settings.nameSorting);
+      setNameSorting(settings.nameSorting, settings.nameSortingLocale);
       document.documentElement.style.setProperty('--fm-font-size', `${settings.fontSize}px`);
       document.documentElement.style.setProperty('--fm-row-height', `${settings.rowHeight}px`);
       applyActiveTheme(settings.theme);

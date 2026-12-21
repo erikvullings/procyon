@@ -64,6 +64,8 @@ pub enum NameSortingDto {
     Interface,
     /// By code point.
     Binary,
+    /// By the language named in `nameSortingLocale`.
+    Locale,
 }
 
 /// Timestamp presentation.
@@ -459,6 +461,9 @@ pub struct SettingsDto {
     /// How file names are ordered.
     #[serde(default)]
     pub name_sorting: NameSortingDto,
+    /// BCP 47 language tag for `nameSorting: locale`; empty otherwise.
+    #[serde(default)]
+    pub name_sorting_locale: String,
     /// Size presentation.
     pub size_format: SizeFormatDto,
     /// Show hidden entries by default.

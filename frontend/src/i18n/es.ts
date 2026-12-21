@@ -483,6 +483,8 @@ export const es = {
     nameSorting: 'Ordenar nombres según',
     nameSortingInterface: 'Idioma de la interfaz',
     nameSortingBinary: 'Binario (punto de código)',
+    nameSortingLocale: 'Un idioma concreto',
+    nameSortingLanguage: 'Idioma para ordenar',
     sizeFormat: 'Formato de tamaño',
     sizeFormatBinary: 'Binario (KiB, MiB, …)',
     sizeFormatDecimal: 'Decimal (KB, MB, …)',

@@ -476,6 +476,8 @@ export const en = {
     nameSorting: 'Sort names as',
     nameSortingInterface: 'Interface language',
     nameSortingBinary: 'Binary (code point)',
+    nameSortingLocale: 'A specific language',
+    nameSortingLanguage: 'Language for sorting',
     sizeFormat: 'Size format',
     sizeFormatBinary: 'Binary (KiB, MiB, …)',
     sizeFormatDecimal: 'Decimal (KB, MB, …)',

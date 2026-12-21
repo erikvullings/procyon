@@ -133,6 +133,9 @@ pub enum NameSorting {
     Interface,
     /// By code point, as a plain byte comparison: `B` before `a`, `file10` before `file2`.
     Binary,
+    /// By the rules of the language in `Settings::name_sorting_locale` (a BCP 47 tag such as
+    /// `sv`), whatever the interface language is.
+    Locale,
 }
 
 /// Timestamp presentation.
@@ -1024,6 +1027,9 @@ pub struct Settings {
     /// How file names are ordered.
     #[serde(default)]
     pub name_sorting: NameSorting,
+    /// BCP 47 language tag used when `name_sorting` is `Locale`; empty otherwise.
+    #[serde(default)]
+    pub name_sorting_locale: String,
     /// File-size presentation.
     pub size_format: SizeFormat,
     /// Whether hidden entries are shown by default.
@@ -1212,6 +1218,7 @@ impl Default for Settings {
             row_height: 20,
             date_format: DateFormat::Iso,
             name_sorting: NameSorting::default(),
+            name_sorting_locale: String::new(),
             size_format: SizeFormat::Binary,
             show_hidden_files: false,
             compact_toolbar: true,
@@ -1809,6 +1816,7 @@ mod tests {
             row_height: 31,
             date_format: DateFormat::Iso,
             name_sorting: NameSorting::default(),
+            name_sorting_locale: String::new(),
             size_format: SizeFormat::Decimal,
             show_hidden_files: true,
             confirm_permanent_delete: false,
