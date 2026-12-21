@@ -719,3 +719,25 @@ async fn only_private_temporaries_resume() {
         Err(VfsError::UnsupportedCapability { .. })
     ));
 }
+
+#[tokio::test]
+async fn a_modification_time_set_after_upload_is_read_back_to_the_second() {
+    let (_fixture, provider) = provider().await;
+    let file = root().join("dated.txt").unwrap();
+    write_all(&provider, &file, b"content", false).await;
+    let entry = entry(file);
+    provider
+        .set_modified_time(&entry, 1_700_000_123, CancellationToken::new())
+        .await
+        .expect("sets the time");
+    let summary = provider
+        .inspect(&entry, CancellationToken::new())
+        .await
+        .expect("inspects");
+    assert_eq!(
+        summary.modified_at.map(|time| time.timestamp()),
+        Some(1_700_000_123)
+    );
+    // The content is untouched by the metadata copy.
+    assert_eq!(read_all(&provider, &entry).await, b"content");
+}

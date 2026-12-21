@@ -310,3 +310,32 @@ async fn a_cancelled_comparison_stops_with_a_cancellation_error() {
         Err(ExecutionError::Provider(fm_vfs::VfsError::Cancelled))
     ));
 }
+
+/// Task 0494: a destination that refuses the source's modification time keeps the copy, which
+/// completes with a warning that says so.
+#[tokio::test]
+async fn a_refused_modification_time_is_a_warning_and_the_copy_stays() {
+    let reporter = JournalingReporter::default();
+    let (result, destination) = verified_copy_to(
+        Arc::new(fm_vfs_local::LocalFileSystemProvider::new()),
+        Arc::new(ReadBackDestinationProvider {
+            inner: fm_vfs_local::LocalFileSystemProvider::new(),
+            mode: ReadBack::RefusesModifiedTime,
+        }),
+        b"dated",
+        &reporter,
+    )
+    .await;
+    let Ok(ExecutionOutcome::CompletedWithWarnings(warnings)) = result else {
+        panic!("expected a warning, got {result:?}");
+    };
+    assert_eq!(warnings.len(), 1);
+    assert_eq!(
+        warnings[0].code.as_deref(),
+        Some(fm_operations::codes::entry_error::MODIFIED_TIME_NOT_KEPT)
+    );
+    assert_eq!(
+        std::fs::read(destination.join("source.bin")).expect("published"),
+        b"dated"
+    );
+}

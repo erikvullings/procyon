@@ -137,6 +137,7 @@ fn copy_request(source: Location, destination_directory: Location) -> StartOpera
         override_read_only: false,
         link: None,
         verify_transfer: false,
+        keep_modified_times: None,
     }
 }
 

@@ -3498,6 +3498,7 @@ mod tests {
             override_read_only: false,
             link: None,
             verify_transfer: false,
+            keep_modified_times: None,
         }
     }
 
@@ -4126,6 +4127,7 @@ mod tests {
             override_read_only: false,
             link: None,
             verify_transfer: false,
+            keep_modified_times: None,
         })
         .expect("must serialize the operation request");
 

@@ -808,6 +808,9 @@ export const pt = {
     interruptedToast:
       'O Procyon foi interrompido durante a transferência de ficheiros. Abra o painel de operações para rever.',
     verifyOption: 'Verificar os ficheiros copiados',
+    keepTimesOption: 'Manter as datas de modificação',
+    keepTimesHint:
+      'As cópias de ou para outra localização (SFTP, FTP, nuvem) mantêm a data do original. Desative para usar a hora da cópia.',
     verifyOptionHint:
       'Lê novamente cada cópia e compara-a com a origem antes de a guardar. Mais lento e não disponível em todas as localizações.',
     verificationSummary:
@@ -3693,6 +3696,8 @@ export const pt = {
       'Problema temporário (tentativa {attempt} de {max}); nova tentativa em {seconds} s: {cause}',
     verificationMismatch:
       'A cópia de {name} diferia da origem (primeira diferença no byte {offset}) e não foi guardada.',
+    modifiedTimeNotKept:
+      'A cópia de {name} está completa, mas não foi possível manter a data de modificação: {detail}',
     resumeFallbackPartialGone:
       '{name} foi copiado de novo desde o início porque a cópia inacabada tinha desaparecido.',
     resumeFallbackSourceChanged: '{name} foi copiado de novo desde o início porque a origem mudou.',

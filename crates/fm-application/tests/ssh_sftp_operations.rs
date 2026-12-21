@@ -140,6 +140,16 @@ async fn run_transfer(
     source: Location,
     destination_directory: Location,
 ) -> fm_transport_dto::OperationDto {
+    run_transfer_keeping(service, operation_type, source, destination_directory, None).await
+}
+
+async fn run_transfer_keeping(
+    service: &FileManagerService,
+    operation_type: OperationKindDto,
+    source: Location,
+    destination_directory: Location,
+    keep_modified_times: Option<bool>,
+) -> fm_transport_dto::OperationDto {
     let operation = service
         .start_operation(
             StartOperationRequestDto {
@@ -164,6 +174,7 @@ async fn run_transfer(
                 override_read_only: false,
                 link: None,
                 verify_transfer: false,
+                keep_modified_times,
             },
             None,
         )
@@ -349,6 +360,7 @@ async fn same_connection_sftp_move_uses_the_shared_operation_engine_and_the_serv
                 override_read_only: false,
                 link: None,
                 verify_transfer: false,
+                keep_modified_times: None,
             },
             None,
         )
@@ -415,6 +427,7 @@ async fn cancelling_a_local_to_sftp_copy_mid_transfer_leaves_no_partial_file_any
                 override_read_only: false,
                 link: None,
                 verify_transfer: false,
+                keep_modified_times: None,
             },
             None,
         )
@@ -786,5 +799,72 @@ async fn cross_provider_copies_keep_the_modification_time() {
             .unwrap(),
         then,
         "SFTP -> local"
+    );
+}
+
+fn set_modified(path: &std::path::Path, time: std::time::SystemTime) {
+    fs::File::open(path)
+        .expect("opens")
+        .set_times(std::fs::FileTimes::new().set_modified(time))
+        .expect("sets the time");
+}
+
+/// Task 0494: the person can turn it off, and the copy then keeps the time the server assigned.
+#[tokio::test]
+async fn the_modification_time_is_not_kept_when_the_operation_turns_it_off() {
+    let root = tempfile::tempdir().expect("temporary root");
+    let service = service(&root);
+    let fixture = SshFixture::start().await;
+    let connection_id = register_and_trust_connection(&service, &fixture).await;
+    let then = std::time::UNIX_EPOCH + Duration::from_secs(1_577_934_245);
+    let local_source = root.path().join("dated.txt");
+    fs::write(&local_source, b"old news").unwrap();
+    set_modified(&local_source, then);
+
+    let copied = run_transfer_keeping(
+        &service,
+        OperationKindDto::Copy,
+        Location::from_native_path(&local_source).unwrap(),
+        sftp_location(connection_id, ""),
+        Some(false),
+    )
+    .await;
+    assert_eq!(copied.state, OperationStateDto::Completed);
+    assert_ne!(
+        fs::metadata(fixture.path("dated.txt"))
+            .unwrap()
+            .modified()
+            .unwrap(),
+        then
+    );
+}
+
+/// Task 0494: a folder that crossed providers gets its own date after its contents are written.
+#[tokio::test]
+async fn a_copied_folder_keeps_its_modification_time_across_providers() {
+    let root = tempfile::tempdir().expect("temporary root");
+    let service = service(&root);
+    let fixture = SshFixture::start().await;
+    let connection_id = register_and_trust_connection(&service, &fixture).await;
+    let then = std::time::UNIX_EPOCH + Duration::from_secs(1_577_934_245);
+    let folder = root.path().join("album");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("one.txt"), b"1").unwrap();
+    fs::write(folder.join("two.txt"), b"2").unwrap();
+    set_modified(&folder, then);
+
+    let copied = run_copy(
+        &service,
+        Location::from_native_path(&folder).unwrap(),
+        sftp_location(connection_id, ""),
+    )
+    .await;
+    assert_eq!(copied.state, OperationStateDto::Completed);
+    assert_eq!(
+        fs::metadata(fixture.path("album"))
+            .unwrap()
+            .modified()
+            .unwrap(),
+        then
     );
 }

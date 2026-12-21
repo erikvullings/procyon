@@ -89,3 +89,27 @@ One PR per provider, then one PR for the copy change.
   The fixture stores and lists the date. Test: `a_copied_file_keeps_its_modification_time_through_proppatch`.
   Nextcloud's `X-OC-Mtime` on PUT is not used (needs the time before upload). Still open: OneDrive
   (`fileSystemInfo`), S3 (`x-amz-meta-mtime`), the per-operation option, directory mtimes, xattrs/ACLs.
+- 2026-12-21 claude: **OneDrive, S3, the option, folder dates, warnings and local xattrs done.**
+  Status in-progress only for the three local items below that cannot be done safely.
+  - OneDrive: `set_modified_time` PATCHes `fileSystemInfo.lastModifiedDateTime` (whole seconds);
+    the fixture applies it. Test: round trip to the second.
+  - S3: `set_modified_time` copies the object onto itself with `x-amz-metadata-directive: REPLACE`
+    and `x-amz-meta-mtime` (rclone's convention; objects over 5 GiB keep their upload time, other
+    user metadata is replaced, Procyon writes none). `inspect` reads it back with a HEAD, so a
+    copy out of S3 also keeps the date. A plain listing still shows the upload time: a HEAD per
+    entry is too expensive. The fixture got HEAD and the metadata.
+  - Option "Keep modification times" (default on): `keepModifiedTimes` in the start request, a
+    tick box in the copy confirmation, remembered per viewer. Off keeps the time the destination
+    assigned.
+  - Folders: after their contents (`finish`), cross-provider folders get the source's date too
+    (SFTP fixture applies it to directories now). A refusal there is logged.
+  - A file whose date the destination refuses (any error but "unsupported") now completes with a
+    warning (`modifiedTimeNotKept`, localised) instead of a log line; the copy stays published.
+  - Local to local: extended attributes are copied for every streamed copy and for folders (macOS
+    Finder tags, quarantine, Finder comment; Linux POSIX ACLs, capabilities, SELinux labels live
+    in the same mechanism). One refused attribute is logged and skipped.
+  - Tests: OneDrive and S3 round trips, option off, folder date, refused date warns, xattrs
+    through the operation engine and unit tests.
+  - **Blocked by the workspace's no-`unsafe` rule, not attempted:** macOS creation (birth) time
+    (`setattrlist`), macOS ACLs, Windows alternate data streams and Windows ACLs. Each needs a
+    platform call; a decision on a sanctioned wrapper crate is needed first.

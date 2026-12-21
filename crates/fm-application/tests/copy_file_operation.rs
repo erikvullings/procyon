@@ -64,6 +64,7 @@ async fn copy_verified(
                 override_read_only: false,
                 link: None,
                 verify_transfer,
+                keep_modified_times: None,
             },
             None,
         )
@@ -150,6 +151,7 @@ async fn copies_multiple_selected_sources_in_one_operation() {
                 override_read_only: false,
                 link: None,
                 verify_transfer: false,
+                keep_modified_times: None,
             },
             None,
         )
@@ -208,6 +210,7 @@ async fn skips_a_stale_source_and_copies_the_remaining_selection() {
                 override_read_only: false,
                 link: None,
                 verify_transfer: false,
+                keep_modified_times: None,
             },
             None,
         )
@@ -389,6 +392,7 @@ async fn pause_and_resume_large_copy_retains_planned_totals() {
                 override_read_only: false,
                 link: None,
                 verify_transfer: false,
+                keep_modified_times: None,
             },
             None,
         )
@@ -518,6 +522,7 @@ async fn cancelling_a_large_local_copy_stops_it_inside_the_file_and_leaves_nothi
                 override_read_only: false,
                 link: None,
                 verify_transfer: false,
+                keep_modified_times: None,
             },
             None,
         )
@@ -553,4 +558,36 @@ async fn cancelling_a_large_local_copy_stops_it_inside_the_file_and_leaves_nothi
         assert_eq!(entry.file_name(), "large.bin", "stray file {entry:?}");
         assert_eq!(entry.metadata().unwrap().len(), 256 * 1024 * 1024);
     }
+}
+
+/// Task 0494: a streamed local copy carries the source's extended attributes (Finder tags, the
+/// quarantine flag, POSIX ACLs on Linux).
+#[cfg(unix)]
+#[tokio::test]
+async fn a_local_copy_keeps_the_extended_attributes() {
+    let root = tempfile::tempdir().expect("temporary root");
+    let destination = root.path().join("destination");
+    fs::create_dir(&destination).unwrap();
+    let source = root.path().join("tagged.txt");
+    fs::write(&source, vec![0x42; 2 * 1024 * 1024 + 5]).unwrap();
+    if xattr::set(&source, "user.procyon.tag", b"red").is_err() {
+        return; // This temporary directory's filesystem has no user attributes.
+    }
+    let service = service(&root);
+
+    let copied = copy(
+        &service,
+        Location::from_native_path(&source).unwrap(),
+        Location::from_native_path(&destination).unwrap(),
+        OperationConflictPolicyDto::Ask,
+    )
+    .await;
+
+    assert_eq!(copied.state, OperationStateDto::Completed);
+    assert_eq!(
+        xattr::get(destination.join("tagged.txt"), "user.procyon.tag")
+            .unwrap()
+            .as_deref(),
+        Some(&b"red"[..])
+    );
 }

@@ -351,7 +351,7 @@ impl OperationExecutor for CopyExecutor {
 
     async fn finish(
         &self,
-        _operation: &Operation,
+        operation: &Operation,
         cancellation: &CancellationToken,
     ) -> Result<(), ExecutionError> {
         let mut directories = self
@@ -370,6 +370,15 @@ impl OperationExecutor for CopyExecutor {
                 self.destination_provider
                     .preserve_metadata(&source, &destination, cancellation.clone())
                     .await?;
+            } else if !self.transfer.same_endpoint && operation.keep_modified_times {
+                // After their contents, so writing the files does not move the folder's time.
+                // A folder's date is a nicety: a refusal is logged, it does not fail the copy.
+                if let Some(warning) = self
+                    .keep_modified_time(&source, &destination, cancellation)
+                    .await
+                {
+                    tracing::warn!(message = %warning.message, "could not keep a folder's modification time");
+                }
             }
         }
         Ok(())

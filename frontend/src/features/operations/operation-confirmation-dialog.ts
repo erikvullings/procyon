@@ -8,7 +8,12 @@ import { parentLocation } from '../navigation/navigation';
 import { affectedItems, itemsWithSidecars } from './affected-items';
 import { createDialogFocusCycle } from './dialog-focus';
 import type { OperationConfirmationRequest } from './operations-controller';
-import { readVerifyTransfers, writeVerifyTransfers } from './verify-preference';
+import {
+  readKeepModifiedTimes,
+  readVerifyTransfers,
+  writeKeepModifiedTimes,
+  writeVerifyTransfers,
+} from './verify-preference';
 
 export interface OperationConfirmationDialogAttrs {
   readonly request?: OperationConfirmationRequest;
@@ -149,6 +154,17 @@ function verifyOption(): m.Vnode {
   ]);
 }
 
+/** The "keep modification times" choice for copies between locations (task 0494). */
+function keepTimesOption(): m.Vnode {
+  return m('div.fm-operation-confirmation-verify', { title: t('operation', 'keepTimesHint') }, [
+    tickBox({
+      checked: readKeepModifiedTimes(),
+      onToggle: (checked) => writeKeepModifiedTimes(checked),
+      label: t('operation', 'keepTimesOption'),
+    }),
+  ]);
+}
+
 /** Confirmation before starting a routine copy, move, or Trash operation. */
 export const OperationConfirmationDialog: FactoryComponent<
   OperationConfirmationDialogAttrs
@@ -211,6 +227,7 @@ export const OperationConfirmationDialog: FactoryComponent<
                   conflicts === undefined ? undefined : conflictRows(conflicts),
                 ]),
                 kind === 'copy' ? verifyOption() : undefined,
+                kind === 'copy' ? keepTimesOption() : undefined,
               ),
         isOpen: request !== undefined,
         closeOnEsc: true,

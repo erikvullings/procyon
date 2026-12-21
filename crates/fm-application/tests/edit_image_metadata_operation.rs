@@ -75,6 +75,7 @@ async fn edit(
                 override_read_only: false,
                 link: None,
                 verify_transfer: false,
+                keep_modified_times: None,
             },
             None,
         )
@@ -248,6 +249,7 @@ async fn rejects_requests_without_an_edit_and_unknown_fields() {
             override_read_only: false,
             link: None,
             verify_transfer: false,
+            keep_modified_times: None,
         },
         None,
     );
@@ -279,6 +281,7 @@ async fn rejects_requests_without_an_edit_and_unknown_fields() {
             override_read_only: false,
             link: None,
             verify_transfer: false,
+            keep_modified_times: None,
         },
         None,
     );

@@ -671,6 +671,7 @@ fn restart_request(assessed: &Assessed) -> Result<StartOperationRequestDto, Appl
         override_read_only: false,
         link: None,
         verify_transfer: false,
+        keep_modified_times: None,
     })
 }
 

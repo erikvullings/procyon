@@ -147,6 +147,7 @@ impl Setup {
                     override_read_only: false,
                     link: None,
                     verify_transfer: false,
+                    keep_modified_times: None,
                 },
                 None,
             )

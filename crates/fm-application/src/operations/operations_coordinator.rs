@@ -185,7 +185,8 @@ impl OperationsCoordinator {
         .with_verification(
             request.verify_transfer
                 && matches!(kind, OperationKind::Copy | OperationKind::Duplicate),
-        );
+        )
+        .with_modified_times(request.keep_modified_times.unwrap_or(true));
         if let Some(id) = operation_id {
             operation.id = id;
         }
@@ -425,6 +426,7 @@ pub(crate) fn copy_request(
         override_read_only: false,
         link: None,
         verify_transfer: false,
+        keep_modified_times: None,
     })
 }
 
@@ -465,6 +467,7 @@ pub(crate) fn delete_request(
         override_read_only: false,
         link: None,
         verify_transfer: false,
+        keep_modified_times: None,
     })
 }
 
@@ -605,6 +608,7 @@ mod tests {
             override_read_only: false,
             link: None,
             verify_transfer: false,
+            keep_modified_times: None,
         };
 
         let error = coordinator(&directory)

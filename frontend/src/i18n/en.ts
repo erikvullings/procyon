@@ -796,6 +796,9 @@ export const en = {
     interruptedToast:
       'Procyon was interrupted while transferring files. Open the Operations panel to review.',
     verifyOption: 'Verify copied files',
+    keepTimesOption: 'Keep modification times',
+    keepTimesHint:
+      "Copies to or from another location (SFTP, FTP, cloud) give the new file the original's date. Turn off to use the time of the copy.",
     verifyOptionHint:
       'Reads every copy back and compares it with its source before saving it. Slower, and not available for every location.',
     verificationSummary:
@@ -3607,6 +3610,8 @@ export const en = {
       'Temporary problem (attempt {attempt} of {max}); trying again in {seconds} s: {cause}',
     verificationMismatch:
       'The copy of {name} differed from its source (first difference at byte {offset}) and was not saved.',
+    modifiedTimeNotKept:
+      'The copy of {name} is complete, but its modification time could not be kept: {detail}',
     resumeFallbackPartialGone:
       '{name} was copied again from the start because the unfinished copy was gone.',
     resumeFallbackSourceChanged:

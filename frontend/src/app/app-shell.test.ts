@@ -2839,6 +2839,11 @@ describe('AppShell', () => {
     expect(
       document.activeElement?.matches('.fm-operation-confirmation-verify [role="checkbox"]'),
     ).toBe(true);
+    // ...then "keep modification times" (task 0494).
+    tab();
+    expect(
+      document.activeElement?.matches('.fm-operation-confirmation-verify [role="checkbox"]'),
+    ).toBe(true);
     tab();
     expect(document.activeElement?.textContent?.trim()).toBe('Cancel');
     await confirmRoutineOperation('Copy');

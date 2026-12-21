@@ -808,6 +808,9 @@ export const it = {
     interruptedToast:
       'Procyon è stato interrotto durante il trasferimento di file. Apri il pannello Operazioni per controllare.',
     verifyOption: 'Verifica i file copiati',
+    keepTimesOption: 'Mantieni le date di modifica',
+    keepTimesHint:
+      'Le copie da o verso un’altra posizione (SFTP, FTP, cloud) mantengono la data dell’originale. Disattiva per usare l’ora della copia.',
     verifyOptionHint:
       'Rilegge ogni copia e la confronta con l’originale prima di salvarla. Più lento e non disponibile per ogni posizione.',
     verificationSummary:
@@ -3681,6 +3684,8 @@ export const it = {
       'Problema temporaneo (tentativo {attempt} di {max}); nuovo tentativo tra {seconds} s: {cause}',
     verificationMismatch:
       'La copia di {name} era diversa dall’originale (prima differenza al byte {offset}) e non è stata salvata.',
+    modifiedTimeNotKept:
+      'La copia di {name} è completa, ma la data di modifica non è stata mantenuta: {detail}',
     resumeFallbackPartialGone:
       '{name} è stato copiato di nuovo dall’inizio perché la copia incompleta non c’era più.',
     resumeFallbackSourceChanged:

@@ -13,7 +13,7 @@ import type {
   TransferConflicts,
 } from '../../models';
 import { perfMark } from '../../utilities/perf';
-import { readVerifyTransfers } from './verify-preference';
+import { readKeepModifiedTimes, readVerifyTransfers } from './verify-preference';
 
 export interface OperationsController {
   /** Copies `sources` into `destination`; `conflictPolicy` defaults to asking per conflict. */
@@ -362,6 +362,7 @@ export function createOperationsController(
           destination,
           conflictPolicy,
           ...(readVerifyTransfers() ? { verifyTransfer: true } : {}),
+          ...(readKeepModifiedTimes() ? {} : { keepModifiedTimes: false }),
         },
         signal,
       );

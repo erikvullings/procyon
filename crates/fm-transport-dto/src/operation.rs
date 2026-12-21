@@ -78,6 +78,10 @@ pub struct StartOperationRequestDto {
     /// to `copy` and `duplicate`; other kinds ignore it.
     #[serde(default)]
     pub verify_transfer: bool,
+    /// Give a copy that crossed providers the source's modification time (task 0494). Absent
+    /// means yes; `false` keeps the time the destination assigned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_modified_times: Option<bool>,
 }
 
 /// Filesystem link or shell shortcut requested by `createLink`.

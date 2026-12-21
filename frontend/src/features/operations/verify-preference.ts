@@ -17,3 +17,22 @@ export function writeVerifyTransfers(verify: boolean): void {
     // Verification still works for this operation when storage is unavailable.
   }
 }
+
+const KEEP_TIMES_KEY = 'fm.keepModifiedTimes';
+
+/** Whether copies across providers keep modification times; on unless the user unticked it. */
+export function readKeepModifiedTimes(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(KEEP_TIMES_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+export function writeKeepModifiedTimes(keep: boolean): void {
+  try {
+    globalThis.localStorage?.setItem(KEEP_TIMES_KEY, String(keep));
+  } catch {
+    // The choice still applies to this operation when storage is unavailable.
+  }
+}

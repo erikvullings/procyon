@@ -81,6 +81,11 @@ describe('OperationConfirmationDialog', () => {
     expect(
       document.activeElement?.matches('.fm-operation-confirmation-verify [role="checkbox"]'),
     ).toBe(true);
+    // ...and so does "keep modification times" (task 0494).
+    tab();
+    expect(
+      document.activeElement?.matches('.fm-operation-confirmation-verify [role="checkbox"]'),
+    ).toBe(true);
     tab();
     expect(document.activeElement?.textContent?.trim()).toBe('Cancel');
     tab();

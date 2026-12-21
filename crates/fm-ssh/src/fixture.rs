@@ -688,10 +688,9 @@ impl russh_sftp::server::Handler for FixtureSftpHandler {
             let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(u64::from(mtime));
             let owned = target.clone();
             tokio::task::spawn_blocking(move || {
-                std::fs::OpenOptions::new()
-                    .write(true)
-                    .open(owned)
-                    .and_then(|file| file.set_modified(at))
+                // Read-only: a directory cannot be opened for writing, and setting times does not
+                // need it.
+                std::fs::File::open(owned).and_then(|file| file.set_modified(at))
             })
             .await
             .map_err(|_| StatusCode::Failure)?

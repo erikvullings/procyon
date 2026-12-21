@@ -31,6 +31,8 @@ pub const FIXTURE_REGION: &str = "us-east-1";
 #[derive(Default)]
 struct Store {
     objects: HashMap<String, Vec<u8>>,
+    /// `x-amz-meta-mtime` of an object, when it has one.
+    mtimes: HashMap<String, String>,
     uploads: HashMap<String, HashMap<u16, Vec<u8>>>,
     /// Source of unique upload ids (an id is never reused after a completion or abort).
     next_upload: u64,
@@ -235,6 +237,7 @@ fn handle(request: &Request, store: &Arc<Mutex<Store>>) -> Response {
         ("GET", true) if request.query.contains_key("list-type") => list_objects(request, &store),
         ("GET", false) if request.query.contains_key("uploadId") => list_parts(request, &store),
         ("GET", false) => get_object(request, &key, &store),
+        ("HEAD", false) => head_object(&key, &store),
         ("PUT", false)
             if request.query.contains_key("uploadId")
                 && request.headers.contains_key("x-amz-copy-source") =>
@@ -408,8 +411,28 @@ fn parse_range(header: &str, len: usize) -> Option<(usize, usize)> {
     Some((start, end))
 }
 
+fn head_object(key: &str, store: &Store) -> Response {
+    if !store.objects.contains_key(key) {
+        return not_found();
+    }
+    let mut headers = vec![("ETag".to_owned(), "\"fixture\"".to_owned())];
+    if let Some(mtime) = store.mtimes.get(key) {
+        headers.push(("x-amz-meta-mtime".to_owned(), mtime.clone()));
+    }
+    Response {
+        status: 200,
+        reason: "OK",
+        headers,
+        body: Vec::new(),
+    }
+}
+
 fn put_object(request: &Request, key: &str, store: &mut Store) -> Response {
     store.objects.insert(key.to_owned(), request.body.clone());
+    match request.headers.get("x-amz-meta-mtime") {
+        Some(mtime) => store.mtimes.insert(key.to_owned(), mtime.clone()),
+        None => store.mtimes.remove(key),
+    };
     Response {
         status: 200,
         reason: "OK",
@@ -429,6 +452,20 @@ fn copy_object(request: &Request, destination_key: &str, store: &mut Store) -> R
         return not_found();
     };
     store.objects.insert(destination_key.to_owned(), bytes);
+    // `REPLACE` takes the metadata from this request; `COPY` (the default) keeps the source's.
+    let replaced = request
+        .headers
+        .get("x-amz-metadata-directive")
+        .is_some_and(|directive| directive.eq_ignore_ascii_case("REPLACE"));
+    let mtime = if replaced {
+        request.headers.get("x-amz-meta-mtime").cloned()
+    } else {
+        store.mtimes.get(&source_key).cloned()
+    };
+    match mtime {
+        Some(mtime) => store.mtimes.insert(destination_key.to_owned(), mtime),
+        None => store.mtimes.remove(destination_key),
+    };
     Response {
         status: 200,
         reason: "OK",
@@ -439,6 +476,7 @@ fn copy_object(request: &Request, destination_key: &str, store: &mut Store) -> R
 
 fn delete_object(key: &str, store: &mut Store) -> Response {
     store.objects.remove(key);
+    store.mtimes.remove(key);
     Response {
         status: 204,
         reason: "No Content",

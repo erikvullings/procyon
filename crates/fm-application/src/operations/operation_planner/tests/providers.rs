@@ -836,6 +836,8 @@ pub(super) enum ReadBack {
     TrueHashOnly,
     /// Reports a SHA-256 that is not the copy's and serves its bytes with the last one flipped.
     WrongHashAndFlippedBytes,
+    /// Reads back faithfully but refuses to be given a modification time (task 0494).
+    RefusesModifiedTime,
 }
 
 /// A local destination whose read-back misbehaves, so verification of the copy (task 0495) can
@@ -915,6 +917,7 @@ impl FileSystemProvider for ReadBackDestinationProvider {
         cancellation: CancellationToken,
     ) -> Result<fm_vfs::ProviderReadStream, fm_vfs::VfsError> {
         match self.mode {
+            ReadBack::RefusesModifiedTime => self.inner.open_read(entry, cancellation).await,
             ReadBack::Unsupported | ReadBack::TrueHashOnly => {
                 Err(fm_vfs::VfsError::UnsupportedCapability {
                     capability: ProviderCapabilities::READ,
@@ -942,7 +945,9 @@ impl FileSystemProvider for ReadBackDestinationProvider {
             ReadBack::TrueHashOnly | ReadBack::WrongHashAndFlippedBytes => {
                 &[fm_vfs::HashAlgorithm::Sha256]
             }
-            ReadBack::FlippedLastByte | ReadBack::Unsupported => &[],
+            ReadBack::FlippedLastByte | ReadBack::Unsupported | ReadBack::RefusesModifiedTime => {
+                &[]
+            }
         }
     }
 
@@ -961,12 +966,30 @@ impl FileSystemProvider for ReadBackDestinationProvider {
         match self.mode {
             ReadBack::TrueHashOnly => {}
             ReadBack::WrongHashAndFlippedBytes => bytes.push(0),
-            ReadBack::FlippedLastByte | ReadBack::Unsupported => return Ok(None),
+            ReadBack::FlippedLastByte | ReadBack::Unsupported | ReadBack::RefusesModifiedTime => {
+                return Ok(None);
+            }
         }
         Ok(Some(fm_vfs::NativeHash {
             algorithm: fm_vfs::HashAlgorithm::Sha256,
             value: sha2::Sha256::digest(&bytes).to_vec(),
         }))
+    }
+
+    async fn set_modified_time(
+        &self,
+        entry: &EntryRef,
+        _modified_unix_seconds: i64,
+        _cancellation: CancellationToken,
+    ) -> Result<(), fm_vfs::VfsError> {
+        match self.mode {
+            ReadBack::RefusesModifiedTime => Err(fm_vfs::VfsError::PermissionDenied {
+                location: entry.location.uri.clone(),
+            }),
+            _ => Err(fm_vfs::VfsError::UnsupportedCapability {
+                capability: ProviderCapabilities::SET_TIMESTAMPS,
+            }),
+        }
     }
 
     async fn open_write(

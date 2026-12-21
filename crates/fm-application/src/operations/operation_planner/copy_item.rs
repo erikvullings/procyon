@@ -28,33 +28,40 @@ impl CopyExecutor {
     /// expressible almost everywhere, and without it every later sync or "keep newer" sees all
     /// files as changed. A destination that cannot set it keeps the time it assigned; any other
     /// failure is logged and never fails the copy, which is complete and published.
-    async fn keep_modified_time(
+    pub(super) async fn keep_modified_time(
         &self,
         source: &EntryRef,
         published: &EntryRef,
         cancellation: &CancellationToken,
-    ) {
-        let Ok(summary) = self
+    ) -> Option<fm_operations::OperationEntryError> {
+        let summary = self
             .source_provider
             .inspect(source, cancellation.clone())
             .await
-        else {
-            return;
-        };
-        let Some(modified_at) = summary.modified_at else {
-            return;
-        };
+            .ok()?;
+        let modified_at = summary.modified_at?;
         match self
             .destination_provider
             .set_modified_time(published, modified_at.timestamp(), cancellation.clone())
             .await
         {
-            Ok(()) | Err(fm_vfs::VfsError::UnsupportedCapability { .. }) => {}
-            Err(error) => tracing::warn!(
-                destination = %published.location.uri,
-                %error,
-                "could not keep the modification time of a copied file"
-            ),
+            Ok(()) | Err(fm_vfs::VfsError::UnsupportedCapability { .. }) => None,
+            // A cancelled operation says so itself; this is not a problem with the date.
+            Err(fm_vfs::VfsError::Cancelled) => None,
+            Err(error) => {
+                let name = published.location.name().unwrap_or_default();
+                Some(
+                    fm_operations::OperationEntryError::new(
+                        source.clone(),
+                        format!(
+                            "The copy of {name} is complete, but its modification time could not be kept: {error}"
+                        ),
+                    )
+                    .with_code(fm_operations::codes::entry_error::MODIFIED_TIME_NOT_KEPT)
+                    .with_param("name", name)
+                    .with_param("detail", error),
+                )
+            }
         }
     }
 
@@ -264,6 +271,7 @@ impl CopyExecutor {
                 CopyFileOptions {
                     effective: effective_resolution(operation.conflict_policy, resolution),
                     verify: operation.verify_transfer,
+                    keep_modified_times: operation.keep_modified_times,
                     resume_in_place,
                 },
                 progress,
@@ -639,6 +647,7 @@ impl CopyExecutor {
         let CopyFileOptions {
             effective,
             verify,
+            keep_modified_times,
             resume_in_place,
         } = options;
         let in_place = resume_in_place.is_some();
@@ -1019,10 +1028,12 @@ impl CopyExecutor {
                 }
             }
         };
-        if !self.transfer.same_endpoint {
+        let time_warning = if !self.transfer.same_endpoint && keep_modified_times {
             self.keep_modified_time(&item.entry, &published, cancellation)
-                .await;
-        }
+                .await
+        } else {
+            None
+        };
         let evidence = staged.map(|staged| EntryFingerprint {
             entry: published,
             stable_id: true,
@@ -1046,7 +1057,11 @@ impl CopyExecutor {
         if let Some(outcome) = verified_outcome {
             progress.note_verification(outcome);
         }
-        Ok(ExecutionOutcome::Completed)
+        // The copy is complete and published; only its date is off.
+        Ok(match time_warning {
+            Some(warning) => ExecutionOutcome::CompletedWithWarnings(vec![warning]),
+            None => ExecutionOutcome::Completed,
+        })
     }
 }
 
@@ -1064,6 +1079,8 @@ pub(super) struct ResumedCopy {
 pub(super) struct CopyFileOptions {
     pub(super) effective: Option<ConflictResolution>,
     pub(super) verify: bool,
+    /// Give the published copy the source's modification time when the copy crossed providers.
+    pub(super) keep_modified_times: bool,
     /// The existing destination, proven to be the start of the source, to append to in place.
     pub(super) resume_in_place: Option<ResumedCopy>,
 }

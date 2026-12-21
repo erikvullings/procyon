@@ -59,6 +59,25 @@ describe('OperationsController', () => {
     );
   });
 
+  it('copy asks to leave modification times alone only when the user turned keeping them off', async () => {
+    window.localStorage.setItem('fm.keepModifiedTimes', 'false');
+    try {
+      await controller.copy([src], dest);
+    } finally {
+      window.localStorage.removeItem('fm.keepModifiedTimes');
+    }
+    expect(client.startOperation).toHaveBeenCalledWith(
+      {
+        type: 'copy',
+        sources: [src],
+        destination: dest,
+        conflictPolicy: 'ask',
+        keepModifiedTimes: false,
+      },
+      undefined,
+    );
+  });
+
   it('move calls startOperation with type move', async () => {
     await controller.move([src, src2], dest);
     expect(client.startOperation).toHaveBeenCalledWith(

@@ -64,6 +64,7 @@ fn request(
             target_style,
         }),
         verify_transfer: false,
+        keep_modified_times: None,
     }
 }
 

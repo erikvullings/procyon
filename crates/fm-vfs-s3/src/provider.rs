@@ -306,6 +306,23 @@ impl S3FileSystemProvider {
     }
 }
 
+impl S3FileSystemProvider {
+    /// The `x-amz-meta-mtime` of an object, in Unix seconds, when it has one (task 0494).
+    async fn stored_mtime(&self, location: &Location) -> Result<Option<i64>, VfsError> {
+        let parsed = Parsed::parse(location)?;
+        let (bucket, credentials) = self.bucket_and_credentials(&parsed.connection_id).await?;
+        let url = rusty_s3::actions::HeadObject::new(&bucket, Some(&credentials), &parsed.key)
+            .sign(SIGNED_URL_TTL);
+        let response =
+            ensure_success(self.http.head(url).send().await.map_err(map_reqwest)?).await?;
+        Ok(response
+            .headers()
+            .get("x-amz-meta-mtime")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|text| text.trim().parse().ok()))
+    }
+}
+
 fn build_bucket(params: &S3ConnectionParameters) -> Result<Bucket, VfsError> {
     let endpoint_text = params
         .endpoint
@@ -499,14 +516,63 @@ impl FileSystemProvider for S3FileSystemProvider {
             .location
             .name()
             .map_err(|_| invalid(&entry.location.uri))?;
-        self.list(&parent, ListOptions::default(), cancellation)
+        let mut summary = self
+            .list(&parent, ListOptions::default(), cancellation.clone())
             .await?
             .entries
             .into_iter()
             .find(|found| found.name == name)
             .ok_or_else(|| VfsError::NotFound {
                 location: entry.location.uri.clone(),
-            })
+            })?;
+        // A listing only knows when the object was uploaded; the date a copy kept travels as
+        // user metadata, which only a HEAD returns (task 0494).
+        if summary.kind == EntryKind::File
+            && let Ok(Some(seconds)) = self.stored_mtime(&entry.location).await
+            && let Some(time) = chrono::DateTime::from_timestamp(seconds, 0)
+        {
+            summary.modified_at = Some(time);
+        }
+        Ok(summary)
+    }
+
+    /// Stores `modified_unix_seconds` as the object's `x-amz-meta-mtime` (the convention rclone
+    /// uses), by copying the object onto itself with replaced metadata. S3 cannot change
+    /// metadata in place, and a single copy is limited to 5 GiB, so a larger object keeps its
+    /// upload time. Other user metadata of the object is replaced too: Procyon writes none.
+    async fn set_modified_time(
+        &self,
+        entry: &EntryRef,
+        modified_unix_seconds: i64,
+        cancellation: CancellationToken,
+    ) -> Result<(), VfsError> {
+        const SINGLE_COPY_LIMIT: u64 = 5 * 1024 * 1024 * 1024;
+        cancelled(&cancellation)?;
+        let size = self.file_size(entry, cancellation.clone()).await?;
+        if size > SINGLE_COPY_LIMIT {
+            return Err(VfsError::UnsupportedCapability {
+                capability: ProviderCapabilities::SET_TIMESTAMPS,
+            });
+        }
+        let parsed = Parsed::parse(&entry.location)?;
+        let (bucket, credentials) = self.bucket_and_credentials(&parsed.connection_id).await?;
+        let mut action = PutObject::new(&bucket, Some(&credentials), &parsed.key);
+        let copy_source = format!("/{}/{}", bucket.name(), encode_copy_source(&parsed.key));
+        let mtime = modified_unix_seconds.to_string();
+        let headers = [
+            ("x-amz-copy-source", copy_source),
+            ("x-amz-metadata-directive", "REPLACE".to_owned()),
+            ("x-amz-meta-mtime", mtime),
+        ];
+        for (name, value) in &headers {
+            action.headers_mut().insert(*name, value.clone());
+        }
+        let mut request = self.http.put(action.sign(SIGNED_URL_TTL)).body(Vec::new());
+        for (name, value) in headers {
+            request = request.header(name, value);
+        }
+        ensure_success(request.send().await.map_err(map_reqwest)?).await?;
+        Ok(())
     }
 
     async fn file_size(

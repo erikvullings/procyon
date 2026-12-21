@@ -189,6 +189,8 @@ export interface StartOperationRequest {
   link?: LinkRequest;
   /** Verify each copied file against its source before it is saved (task 0302). */
   verifyTransfer?: boolean;
+  /** Give a copy across providers the source's modification time; absent means yes (task 0494). */
+  keepModifiedTimes?: boolean;
 }
 
 /** Submits the user's decision for a queued conflict (spec §17). */

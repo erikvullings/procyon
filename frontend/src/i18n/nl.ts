@@ -807,6 +807,9 @@ export const nl = {
     interruptedToast:
       'Procyon werd onderbroken tijdens het overdragen van bestanden. Open het paneel Bewerkingen om dit te bekijken.',
     verifyOption: 'Gekopieerde bestanden verifiëren',
+    keepTimesOption: 'Wijzigingsdatum behouden',
+    keepTimesHint:
+      'Kopieën van of naar een andere locatie (SFTP, FTP, cloud) krijgen de datum van het origineel. Uitzetten om de kopieertijd te gebruiken.',
     verifyOptionHint:
       'Leest elke kopie terug en vergelijkt die met de bron voordat ze wordt opgeslagen. Trager, en niet voor elke locatie beschikbaar.',
     verificationSummary:
@@ -3677,6 +3680,8 @@ export const nl = {
       'Tijdelijk probleem (poging {attempt} van {max}); opnieuw proberen over {seconds} s: {cause}',
     verificationMismatch:
       'De kopie van {name} week af van de bron (eerste verschil op byte {offset}) en is niet opgeslagen.',
+    modifiedTimeNotKept:
+      'De kopie van {name} is compleet, maar de wijzigingsdatum kon niet worden behouden: {detail}',
     resumeFallbackPartialGone:
       '{name} is opnieuw vanaf het begin gekopieerd omdat de onvoltooide kopie weg was.',
     resumeFallbackSourceChanged:

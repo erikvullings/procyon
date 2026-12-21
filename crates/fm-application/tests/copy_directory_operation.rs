@@ -49,6 +49,7 @@ async fn repeated_copy_reuses_active_job_and_move_of_same_source_is_rejected() {
         override_read_only: false,
         link: None,
         verify_transfer: false,
+        keep_modified_times: None,
     };
     let first = service.start_operation(request.clone(), None).unwrap();
     let second = service.start_operation(request.clone(), None).unwrap();
@@ -97,6 +98,7 @@ async fn copy_directory_with_policy(
                 override_read_only: false,
                 link: None,
                 verify_transfer: false,
+                keep_modified_times: None,
             },
             None,
         )
@@ -268,6 +270,7 @@ async fn cancellation_during_large_tree_copy_stops_remaining_entries() {
                 override_read_only: false,
                 link: None,
                 verify_transfer: false,
+                keep_modified_times: None,
             },
             None,
         )

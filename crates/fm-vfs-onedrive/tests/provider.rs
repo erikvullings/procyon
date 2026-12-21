@@ -2152,3 +2152,25 @@ async fn a_cancelled_server_side_copy_stops() {
         .unwrap_err();
     assert!(matches!(error, fm_vfs::VfsError::Cancelled));
 }
+
+#[tokio::test]
+async fn a_copied_file_keeps_its_modification_time_to_the_second() {
+    let fixture = GraphFixture::start().await;
+    fixture.create_file("", "photo.jpg", b"one").await;
+    let provider = provider(&fixture).await;
+    let location =
+        Location::parse(&format!("onedrive://{CONNECTION_A}/photo.jpg")).expect("location");
+    let entry = fm_vfs::EntryRef {
+        id: fm_domain::EntryId::new(),
+        location: location.clone(),
+    };
+    provider
+        .set_modified_time(&entry, 1_700_000_123, cancel())
+        .await
+        .expect("sets the date");
+    let summary = provider.inspect(&entry, cancel()).await.expect("inspects");
+    assert_eq!(
+        summary.modified_at.map(|time| time.timestamp()),
+        Some(1_700_000_123)
+    );
+}

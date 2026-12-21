@@ -657,6 +657,7 @@ impl OperationPlanner {
                 override_read_only: false,
                 link: None,
                 verify_transfer: false,
+                keep_modified_times: None,
             };
             let inner = self.plan(OperationKindDto::Move, &request)?;
             return Ok(Arc::new(GuardedUndoExecutor { guard, inner }));

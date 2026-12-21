@@ -815,6 +815,9 @@ export const de = {
     interruptedToast:
       'Procyon wurde beim Übertragen von Dateien unterbrochen. Öffnen Sie das Vorgangsfenster, um dies zu prüfen.',
     verifyOption: 'Kopierte Dateien überprüfen',
+    keepTimesOption: 'Änderungsdatum beibehalten',
+    keepTimesHint:
+      'Kopien von oder an einen anderen Ort (SFTP, FTP, Cloud) erhalten das Datum des Originals. Ausschalten, um die Zeit der Kopie zu verwenden.',
     verifyOptionHint:
       'Liest jede Kopie zurück und vergleicht sie vor dem Speichern mit der Quelle. Langsamer und nicht für jeden Ort verfügbar.',
     verificationSummary:
@@ -3716,6 +3719,8 @@ export const de = {
       'Vorübergehendes Problem (Versuch {attempt} von {max}); neuer Versuch in {seconds} s: {cause}',
     verificationMismatch:
       'Die Kopie von {name} wich von der Quelle ab (erster Unterschied bei Byte {offset}) und wurde nicht gespeichert.',
+    modifiedTimeNotKept:
+      'Die Kopie von {name} ist vollständig, aber das Änderungsdatum konnte nicht übernommen werden: {detail}',
     resumeFallbackPartialGone:
       '{name} wurde von Anfang an erneut kopiert, weil die unfertige Kopie fehlte.',
     resumeFallbackSourceChanged:

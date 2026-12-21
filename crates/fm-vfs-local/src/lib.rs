@@ -11,6 +11,7 @@ mod attributes;
 mod availability;
 #[cfg(target_os = "macos")]
 pub mod bulk_listing;
+mod extended_attributes;
 mod fast_copy;
 #[cfg(any(target_os = "linux", target_vendor = "apple", windows))]
 mod filing;
@@ -1060,6 +1061,7 @@ async fn preserve_copy_metadata(
             )
             .map_err(|error| map_io_error(error, &location))?;
         drop(destination_file);
+        extended_attributes::copy_and_report(&source, &temporary);
         std::fs::set_permissions(&temporary, metadata.permissions())
             .map_err(|error| map_io_error(error, &location))
     })
@@ -1123,6 +1125,7 @@ async fn preserve_entry_metadata(
             )
             .map_err(|error| map_io_error(error, &location))?;
         drop(destination_file);
+        extended_attributes::copy_and_report(&source, &destination);
         std::fs::set_permissions(&destination, metadata.permissions())
             .map_err(|error| map_io_error(error, &location))?;
         Ok(())

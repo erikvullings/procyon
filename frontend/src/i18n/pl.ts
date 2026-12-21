@@ -804,6 +804,9 @@ export const pl = {
     interruptedToast:
       'Procyon został przerwany podczas przesyłania plików. Otwórz panel operacji, aby to sprawdzić.',
     verifyOption: 'Weryfikuj skopiowane pliki',
+    keepTimesOption: 'Zachowaj daty modyfikacji',
+    keepTimesHint:
+      'Kopie do lub z innej lokalizacji (SFTP, FTP, chmura) otrzymują datę oryginału. Wyłącz, aby użyć czasu kopiowania.',
     verifyOptionHint:
       'Odczytuje każdą kopię i porównuje ją ze źródłem przed zapisaniem. Wolniejsze i niedostępne dla każdej lokalizacji.',
     verificationSummary:
@@ -3672,6 +3675,8 @@ export const pl = {
       'Tymczasowy problem (próba {attempt} z {max}); ponowna próba za {seconds} s: {cause}',
     verificationMismatch:
       'Kopia pliku {name} różniła się od źródła (pierwsza różnica na bajcie {offset}) i nie została zapisana.',
+    modifiedTimeNotKept:
+      'Kopia pliku {name} jest kompletna, ale nie udało się zachować daty modyfikacji: {detail}',
     resumeFallbackPartialGone:
       'Plik {name} skopiowano ponownie od początku, bo niedokończonej kopii już nie było.',
     resumeFallbackSourceChanged:

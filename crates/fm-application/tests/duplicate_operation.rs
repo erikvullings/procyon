@@ -60,6 +60,7 @@ async fn duplicates_files_and_directory_trees_with_collision_safe_names() {
                 override_read_only: false,
                 link: None,
                 verify_transfer: false,
+                keep_modified_times: None,
             },
             None,
         )

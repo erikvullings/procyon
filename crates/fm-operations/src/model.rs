@@ -40,6 +40,9 @@ pub struct Operation {
     /// The user asked for every copied file to be verified against its source (task 0302).
     #[serde(default)]
     pub verify_transfer: bool,
+    /// Copies that cross providers keep the source's modification time (task 0494).
+    #[serde(default = "default_true")]
+    pub keep_modified_times: bool,
     /// How verification of the copied files went; all zero when it was not requested.
     #[serde(default)]
     pub verification: OperationVerification,
@@ -107,6 +110,10 @@ pub struct OperationVerification {
     pub skipped: u64,
 }
 
+const fn default_true() -> bool {
+    true
+}
+
 impl OperationVerification {
     /// Counts one more outcome.
     pub fn record(&mut self, outcome: VerificationOutcome) {
@@ -155,8 +162,16 @@ impl Operation {
             undo: OperationUndo::default(),
             undo_of: None,
             verify_transfer: false,
+            keep_modified_times: true,
             verification: OperationVerification::default(),
         }
+    }
+
+    /// Whether a copy across providers keeps the source's modification times (task 0494).
+    #[must_use]
+    pub const fn with_modified_times(mut self, keep: bool) -> Self {
+        self.keep_modified_times = keep;
+        self
     }
 
     /// Requests that every copied file be verified against its source (task 0302).

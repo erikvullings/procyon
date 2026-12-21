@@ -1289,7 +1289,13 @@ fn patch_item(
     updated.name = new_name;
     updated.parent_key = Some(new_parent_key);
     updated.path_key = new_path_key.clone();
-    updated.modified = Utc::now();
+    // `fileSystemInfo.lastModifiedDateTime` states the content's date; anything else touches it.
+    updated.modified = json
+        .get("fileSystemInfo")
+        .and_then(|info| info.get("lastModifiedDateTime"))
+        .and_then(|value| value.as_str())
+        .and_then(|text| DateTime::parse_from_rfc3339(text).ok())
+        .map_or_else(Utc::now, |time| time.with_timezone(&Utc));
     updated.version = version;
     store.items.remove(&path_key);
     // Any descendants (for a folder rename/move) are rekeyed under the new

@@ -604,6 +604,51 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         })
     }
 
+    /// Sets `fileSystemInfo.lastModifiedDateTime`, the date OneDrive shows for the content
+    /// (task 0494). Whole seconds.
+    async fn set_modified_time(
+        &self,
+        entry: &EntryRef,
+        modified_unix_seconds: i64,
+        cancellation: CancellationToken,
+    ) -> Result<(), VfsError> {
+        cancelled(&cancellation)?;
+        let parsed = Parsed::parse(&entry.location)?;
+        let token = self.token_for(&parsed.connection_id).await?;
+        let item = self.fetch_item(&entry.location, &cancellation).await?;
+        let time = chrono::DateTime::from_timestamp(modified_unix_seconds, 0)
+            .ok_or_else(|| invalid_location(&entry.location))?;
+        let url = build_url(
+            &self.config,
+            &format!(
+                "me/drive/items/{}",
+                crate::graph::percent_encode_component(&item.id)
+            ),
+        )?;
+        let body = serde_json::json!({
+            "fileSystemInfo": { "lastModifiedDateTime": time.to_rfc3339_opts(chrono::SecondsFormat::Secs, true) },
+        });
+        // The body states the end state, so resending it is safe.
+        let response = send_with_retry(
+            || {
+                self.http
+                    .patch(url.clone())
+                    .header(AUTHORIZATION, bearer_header_value(&token))
+                    .json(&body)
+            },
+            RetryClass::Idempotent,
+            &self.config.retry,
+            &cancellation,
+        )
+        .await?;
+        let status = response.status();
+        if status.is_success() {
+            Ok(())
+        } else {
+            Err(map_status(status, &entry.location.uri))
+        }
+    }
+
     async fn rename_exclusive(
         &self,
         source: &EntryRef,

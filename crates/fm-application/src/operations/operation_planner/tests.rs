@@ -74,6 +74,7 @@ fn empty_request() -> StartOperationRequestDto {
         override_read_only: false,
         link: None,
         verify_transfer: false,
+        keep_modified_times: None,
         permanent_delete_confirmed: false,
         destinations: Vec::new(),
     }

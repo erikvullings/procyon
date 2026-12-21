@@ -60,6 +60,7 @@ async fn rename(
                 override_read_only: false,
                 link: None,
                 verify_transfer: false,
+                keep_modified_times: None,
             },
             None,
         )
@@ -96,6 +97,7 @@ async fn rename_batch(
                 override_read_only: false,
                 link: None,
                 verify_transfer: false,
+                keep_modified_times: None,
             },
             None,
         )

@@ -81,6 +81,7 @@ async fn transform(
                 override_read_only: false,
                 link: None,
                 verify_transfer: false,
+                keep_modified_times: None,
             },
             None,
         )
@@ -312,6 +313,7 @@ async fn minify(
             override_read_only: false,
             link: None,
             verify_transfer: false,
+            keep_modified_times: None,
         },
         None,
     )?;
@@ -446,6 +448,7 @@ async fn in_place_without_a_backup_cannot_be_undone_and_invalid_combinations_are
             override_read_only: false,
             link: None,
             verify_transfer: false,
+            keep_modified_times: None,
         },
         None,
     );

@@ -807,6 +807,9 @@ export const es = {
     interruptedToast:
       'Procyon se interrumpió mientras transfería archivos. Abra el panel de operaciones para revisarlo.',
     verifyOption: 'Verificar los archivos copiados',
+    keepTimesOption: 'Conservar las fechas de modificación',
+    keepTimesHint:
+      'Las copias desde o hacia otra ubicación (SFTP, FTP, nube) conservan la fecha del original. Desactívelo para usar la hora de la copia.',
     verifyOptionHint:
       'Vuelve a leer cada copia y la compara con su origen antes de guardarla. Es más lento y no está disponible en todas las ubicaciones.',
     verificationSummary:
@@ -3685,6 +3688,8 @@ export const es = {
       'Problema temporal (intento {attempt} de {max}); se reintentará en {seconds} s: {cause}',
     verificationMismatch:
       'La copia de {name} difería de su origen (primera diferencia en el byte {offset}) y no se guardó.',
+    modifiedTimeNotKept:
+      'La copia de {name} está completa, pero no se pudo conservar su fecha de modificación: {detail}',
     resumeFallbackPartialGone:
       '{name} se copió de nuevo desde el principio porque la copia sin terminar ya no existía.',
     resumeFallbackSourceChanged:
