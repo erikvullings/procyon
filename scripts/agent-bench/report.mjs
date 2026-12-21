@@ -17,6 +17,21 @@ const known = (rows, key) =>
   rows.map((row) => row[key]).filter((value) => typeof value === 'number');
 const cell = (value, digits = 0) => (value === null ? 'n/a' : value.toFixed(digits));
 
+/** Harnesses whose reported input leaves the cached tokens out (they come as a separate figure). */
+const INPUT_WITHOUT_CACHED = new Set(['mcode']);
+
+/**
+ * The prompt tokens of a run, cached ones included, so harnesses compare: `fm-cli` and `sendril`
+ * report them that way; `mcode` reports its input and its cache reads apart.
+ */
+function promptTokens(row) {
+  const { inputTokens, cachedTokens } = row;
+  if (typeof inputTokens !== 'number') return null;
+  return INPUT_WITHOUT_CACHED.has(row.harness) && typeof cachedTokens === 'number'
+    ? inputTokens + cachedTokens
+    : inputTokens;
+}
+
 /** One row per harness, model and label: the figures the task asks for. */
 export function summarise(rows) {
   const groups = new Map();
@@ -35,7 +50,7 @@ export function summarise(rows) {
       runs: group.length,
       passed,
       successRate: passed / group.length,
-      inputTokens: mean(known(group, 'inputTokens')),
+      inputTokens: mean(group.map(promptTokens).filter((value) => value !== null)),
       outputTokens: mean(known(group, 'outputTokens')),
       cachedTokens: mean(known(group, 'cachedTokens')),
       modelCalls: mean(known(group, 'modelCalls')),
@@ -54,7 +69,9 @@ export function render(rows, date) {
     '',
     `${rows.length} runs from \`results.jsonl\`. Success is the task's own \`check.sh\`; token, call and`,
     'approval figures are means per run over the runs that reported them (`n/a`: the harness reports',
-    'nothing parseable). Wall time is the harness run alone.',
+    'nothing parseable). Input is every prompt token the model read, cached ones included (mcode',
+    'reports its cache reads apart; they are added); Cached is the part of it read from the cache.',
+    'Wall time is the harness run alone.',
     '',
     '| Harness | Version | Model | Label | Runs | Success | Input | Output | Cached | Model calls | Tool calls | Approvals | Wall s |',
     '|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|',

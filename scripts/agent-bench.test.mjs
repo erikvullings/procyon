@@ -113,6 +113,31 @@ test('the report sums what the results file holds', () => {
   assert.match(markdown, /\| 001 a \| 1\/2 \|/);
 });
 
+test('input counts every prompt token, cached ones included, whatever the harness reports', () => {
+  const row = (harness, input, cached) => ({
+    harness,
+    version: 'v',
+    model: 'm',
+    label: harness,
+    task: '001',
+    name: 'a',
+    passed: true,
+    wallMs: 1000,
+    inputTokens: input,
+    outputTokens: 10,
+    cachedTokens: cached,
+  });
+  // fm-cli and sendril report the cached tokens inside their input; mcode next to it.
+  const rows = [row('fm-cli', 1000, 900), row('sendril', 1000, 900), row('mcode', 100, 900)];
+  const byHarness = Object.fromEntries(summarise(rows).map((s) => [s.harness, s]));
+  assert.equal(byHarness['fm-cli'].inputTokens, 1000);
+  assert.equal(byHarness.sendril.inputTokens, 1000);
+  assert.equal(byHarness.mcode.inputTokens, 1000);
+  assert.equal(byHarness.mcode.cachedTokens, 900);
+  // Nothing to add when mcode reports no cached figure.
+  assert.equal(summarise([row('mcode', 100, null)])[0].inputTokens, 100);
+});
+
 test('captured output keeps the end, where a report is printed, within a bound', () => {
   const big = 'x'.repeat(MAX_CAPTURE + 10);
   const kept = appendCapped(big, '{"ok":true}');
