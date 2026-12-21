@@ -684,9 +684,17 @@ async fn bad_arguments_are_an_error_for_the_model_not_the_end() {
     );
 }
 
+#[test]
+fn a_turn_has_no_step_limit_unless_one_is_set() {
+    assert_eq!(TurnOptions::default().max_steps, usize::MAX);
+}
+
 #[tokio::test]
 async fn a_turn_stops_after_the_step_limit() {
-    let options = TurnOptions::default();
+    let options = TurnOptions {
+        max_steps: 24,
+        ..TurnOptions::default()
+    };
     let calls: Vec<_> = (0..options.max_steps)
         .map(|i| {
             crate::protocol::tool_call_line(
@@ -887,6 +895,28 @@ async fn scripted_recovery_from_unknown_tools_and_malformed_native_arguments() {
     assert!(results[2].contains("unknown field \"wrod\""));
     assert!(results[2].contains("missing required fields: word"));
     assert_eq!(results[3], "HI");
+}
+
+#[tokio::test]
+async fn a_tool_called_through_a_namespace_prefix_runs_as_the_tool() {
+    // Some models write `server.tool` or `tool.tool`; a repeat of the same refusal ended turns.
+    let mut model = ScriptedModel::new(&[
+        r#"TOOL {"id":"a","name":"shout.shout","arguments":{"word":"hi"}}"#,
+        r#"TOOL {"id":"b","name":"functions.shout","arguments":{"word":"yo"}}"#,
+        r#"TOOL {"id":"c","name":"a.b.shout","arguments":{"word":"ok"}}"#,
+        "Done.",
+    ]);
+    let run = turn(&mut model).await;
+    assert_eq!(run.end, Ok(TurnEnd::Answer("Done.".into())));
+    assert_eq!(model.results(), ["HI", "YO", "OK"]);
+}
+
+#[tokio::test]
+async fn a_prefix_does_not_turn_an_unknown_tool_into_a_known_one() {
+    let mut model =
+        ScriptedModel::new(&[r#"TOOL {"id":"a","name":"x.shut","arguments":{}}"#, "Done."]);
+    turn(&mut model).await;
+    assert!(model.results()[0].contains("unknown tool"));
 }
 
 #[tokio::test]

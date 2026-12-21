@@ -400,7 +400,9 @@ impl std::fmt::Debug for ResultFilter {
 pub struct TurnOptions {
     /// Capability and context adjustments for the selected model.
     pub profile: ModelProfile,
-    /// Most model replies with tool calls in one turn.
+    /// Most model replies with tool calls in one turn. The default is no bound: a model that
+    /// is still making progress is not cut off, and the repeat guard, the context bound and the
+    /// person's cancel end a turn that is not.
     pub max_steps: usize,
     /// Most calls run from one reply; later ones are ignored.
     pub max_calls_per_reply: usize,
@@ -442,7 +444,7 @@ impl Default for TurnOptions {
     fn default() -> Self {
         Self {
             profile: ModelProfile::default(),
-            max_steps: 24,
+            max_steps: usize::MAX,
             max_calls_per_reply: 8,
             max_concurrent_calls: 4,
             max_result_bytes: Some(64 * 1024),

@@ -212,6 +212,15 @@ impl<I> ToolRegistry<I> {
             args,
             repaired_json,
         } = raw;
+        // A model may write a namespace before the name (`todo.todo`, `functions.read_file`); the
+        // tool is the last segment when that names a registered tool. An exact name wins.
+        let unprefixed = name
+            .rsplit_once('.')
+            .map(|(_, last)| last.to_owned())
+            .filter(|last| {
+                !self.tools.contains_key(name.as_str()) && self.tools.contains_key(last.as_str())
+            });
+        let name = unprefixed.unwrap_or(name);
         let tool = if let Some(entry) = self.tools.get(name.as_str()) {
             Arc::clone(&entry.tool)
         } else if report_unknown {
