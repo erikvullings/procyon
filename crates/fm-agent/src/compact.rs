@@ -9,6 +9,7 @@
 
 use crate::message::{Message, render_text};
 use crate::summarize::{SideModel, SideModelError, SummaryTask, summarize};
+use crate::turn::{CompactReason, Compacted};
 
 /// Share of the conversation budget, in percent, at which compaction starts.
 pub const COMPACT_AT_PERCENT: usize = 80;
@@ -387,6 +388,73 @@ pub async fn shrink_turn(
     Ok(Some(TurnShrink {
         tail: std::iter::once(note).chain(kept.iter().cloned()).collect(),
         summarised: true,
+    }))
+}
+
+/// A turn made smaller by [`compact_turn`]: the messages after `pin` (the person's last message)
+/// are to be replaced by `tail`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TurnCompaction {
+    /// Index of the person's last message, which stays where it is.
+    pub pin: usize,
+    /// What replaces every message after it.
+    pub tail: Vec<Message>,
+    /// Whether exchanges were summarised, not only large results cut down.
+    pub summarised: bool,
+    /// Estimated tokens before and after.
+    pub compacted: Compacted,
+}
+
+impl TurnCompaction {
+    /// Replaces the messages after the pin in `messages` (the ones [`compact_turn`] was given)
+    /// by the new tail.
+    pub fn apply(self, messages: &mut Vec<Message>) {
+        messages.truncate(self.pin + 1);
+        messages.extend(self.tail);
+    }
+}
+
+/// What a host does when the loop asks it to make room (`TurnHost::compact`, task 0467): decides
+/// from `reason` and the size of `messages` against `budget` bytes whether anything is to be done,
+/// and runs [`shrink_turn`]. The person's last message and the newest exchanges stay as they are,
+/// so the task and the results of the last step are never lost. The host stores the result
+/// ([`TurnCompaction::apply`]) and reports [`TurnCompaction::compacted`].
+///
+/// # Errors
+///
+/// The side model failed or wrote nothing; the host leaves the conversation as it is.
+pub async fn compact_turn(
+    messages: &[Message],
+    budget: usize,
+    reason: CompactReason,
+    model: &dyn SideModel,
+) -> Result<Option<TurnCompaction>, SideModelError> {
+    let due = matches!(reason, CompactReason::Window { .. });
+    if !due && !needs_compaction(messages, budget) {
+        return Ok(None);
+    }
+    let Some(shrink) = shrink_turn(messages, budget, due, model).await? else {
+        return Ok(None);
+    };
+    let Some(pin) = messages
+        .iter()
+        .rposition(|message| matches!(message, Message::User(_)))
+    else {
+        return Ok(None);
+    };
+    let after: Vec<Message> = messages[..=pin]
+        .iter()
+        .chain(&shrink.tail)
+        .cloned()
+        .collect();
+    Ok(Some(TurnCompaction {
+        pin,
+        tail: shrink.tail,
+        summarised: shrink.summarised,
+        compacted: Compacted {
+            before: crate::estimate_tokens(&render_text(messages)),
+            after: crate::estimate_tokens(&render_text(&after)),
+        },
     }))
 }
 

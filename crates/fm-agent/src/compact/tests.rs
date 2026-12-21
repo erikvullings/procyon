@@ -350,6 +350,51 @@ async fn a_failing_summary_is_an_error_for_the_host_to_handle() {
     );
 }
 
+#[tokio::test]
+async fn compact_turn_keeps_the_task_and_the_newest_exchanges_and_reports_the_saving() {
+    let mut messages = working(8, 3_000);
+    let original = messages.clone();
+    let model = Recorder::new();
+    let done = compact_turn(&messages, 20_000, CompactReason::Size, &model)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(done.summarised);
+    assert_eq!(done.pin, 0);
+    assert!(done.compacted.after < done.compacted.before);
+    done.apply(&mut messages);
+    assert_eq!(messages[0], original[0], "the task stays");
+    assert!(matches!(&messages[1], Message::Note(note) if note.starts_with(COMPACTED_INTRO)));
+    assert_eq!(
+        messages[2..],
+        original[original.len() - 4..],
+        "the last step stays"
+    );
+}
+
+#[tokio::test]
+async fn compact_turn_by_size_waits_for_the_budget_and_by_window_does_not() {
+    let messages = working(8, 3_000);
+    // Size: under the budget, nothing happens; the model is not asked.
+    assert_eq!(
+        compact_turn(&messages, 1_000_000, CompactReason::Size, &Unused)
+            .await
+            .unwrap(),
+        None
+    );
+    // Window: the provider's count says it is full, although the bytes look fine.
+    let model = Recorder::new();
+    let done = compact_turn(
+        &messages,
+        1_000_000,
+        CompactReason::Window { input: 9_000 },
+        &model,
+    )
+    .await
+    .unwrap();
+    assert!(done.is_some_and(|done| done.summarised));
+}
+
 #[test]
 fn options_move_the_thresholds_and_default_to_the_constants() {
     let defaults = CompactionOptions::default();

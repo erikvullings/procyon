@@ -187,14 +187,16 @@ impl<G: ChatGenerator, S: ConversationStore> TurnHost for AgentTurnHost<'_, G, S
             return Ok(None);
         }
         let raw = self.store.raw();
-        let budget = self.store.budget();
-        let due = matches!(reason, CompactReason::Window { .. });
-        if !due && !sendril_agent::compact::needs_compaction(&raw, budget) {
-            return Ok(None);
-        }
         let model = super::ModelSideCalls::new(self.generator, self.cancellation.clone()).await;
-        let shrink = match sendril_agent::compact::shrink_turn(&raw, budget, due, &model).await {
-            Ok(Some(shrink)) => shrink,
+        let done = match sendril_agent::compact::compact_turn(
+            &raw,
+            self.store.budget(),
+            reason,
+            &model,
+        )
+        .await
+        {
+            Ok(Some(done)) => done,
             Ok(None) => return Ok(None),
             Err(error) => {
                 tracing::warn!(error = %error.0, "the turn could not be made smaller");
@@ -202,19 +204,11 @@ impl<G: ChatGenerator, S: ConversationStore> TurnHost for AgentTurnHost<'_, G, S
                 return Ok(None);
             }
         };
-        let Some(pin) = raw
-            .iter()
-            .rposition(|message| matches!(message, Message::User(_)))
-        else {
-            return Ok(None);
-        };
-        if !self.store.replace_tail(pin, raw.len(), shrink.tail) {
+        let compacted = done.compacted;
+        if !self.store.replace_tail(done.pin, raw.len(), done.tail) {
             return Ok(None);
         }
-        Ok(Some(Compacted {
-            before: sendril_agent::estimate_tokens(&sendril_agent::render_text(&raw)),
-            after: sendril_agent::estimate_tokens(&sendril_agent::render_text(&self.store.raw())),
-        }))
+        Ok(Some(compacted))
     }
 
     fn calling(&self) -> ToolCalling {
