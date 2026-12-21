@@ -16,6 +16,11 @@ export interface SyncPlanItemDto {
      */
   action: SyncActionDto;
   left?: ComparisonEntrySideDto | null;
+  /**
+     * For a move action: where the entry is now, on the side that moves (task 0514).
+     * @nullable
+     */
+  moveFrom?: string | null;
   /** Path relative to both roots, using `/` separators. */
   relativePath: string;
   right?: ComparisonEntrySideDto | null;

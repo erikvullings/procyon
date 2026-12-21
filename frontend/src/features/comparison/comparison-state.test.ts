@@ -220,3 +220,26 @@ describe('differingEntryIds', () => {
     expect(differingEntryIds(initialComparisonState(), 'pane-left', entries)).toEqual([]);
   });
 });
+
+describe('a pair whose names differ (task 0514)', () => {
+  it('is found under the right side spelling too, and counts as a difference to select', () => {
+    const pair: ComparisonEntry = {
+      relativePath: 'README.md',
+      rightRelativePath: 'Readme.md',
+      status: 'identical',
+    };
+    const state = withComparisonBatch(started(), 'comparison-1', [pair], true, 0);
+    const leftEntry = entry({
+      id: 'l',
+      location: { providerId: 'local', uri: 'file:///left/README.md' },
+    });
+    const rightEntry = entry({
+      id: 'r',
+      location: { providerId: 'local', uri: 'file:///right/Readme.md' },
+    });
+
+    expect(statusForEntry(state, 'pane-right', rightEntry.location.uri)?.status).toBe('identical');
+    expect(differingEntryIds(state, 'pane-left', [leftEntry])).toEqual(['l']);
+    expect(differingEntryIds(state, 'pane-right', [rightEntry])).toEqual(['r']);
+  });
+});

@@ -96,3 +96,10 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   - Reconnect: `PipelinedReader` reopens the file at the first unread byte on a new connection
     (two tries, 300 ms apart) when a reply fails with something other than a server status. No
     test: the fixture cannot drop one connection mid-read.
+- 2026-12-21 claude: closed except what needs a machine I do not have. The measurement table
+  exists (above). Not measured: uploads and a real remote host over a WAN. New finding while
+  benchmarking 0493: against the in-process fixture a pipelined upload of 1 MiB+ in 64 KiB+
+  writes never sees all acknowledgements on a single-threaded runtime (ignored repro
+  `an_upload_of_a_mebibyte_in_large_writes_is_acknowledged` in `fm-vfs-sftp`); 32 KiB writes or
+  `max_concurrent_writes: 1` avoid it. Real OpenSSH was not tried with that case, so check an
+  upload to a real server before trusting 32 writes in flight.

@@ -74,6 +74,11 @@ pub struct ComparisonEntry {
     pub right: Option<ComparisonEntrySide>,
     /// The computed outcome for this path.
     pub status: ComparisonStatus,
+    /// The right side's own spelling of the path when it differs from `relative_path` (which
+    /// uses the left side's) only in Unicode form or case: the pair is matched, but the names
+    /// differ (task 0514).
+    #[serde(default)]
+    pub right_relative_path: Option<String>,
 }
 
 /// Modification-time difference below which two timestamps are treated as

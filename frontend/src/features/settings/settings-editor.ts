@@ -607,6 +607,37 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                       ),
                     ]),
                     m('.row', [
+                      m(Select<NonNullable<Settings['compareCase']>>, {
+                        className: 'col s6',
+                        label: t('settings', 'compareCase'),
+                        options: [
+                          { id: 'auto', label: t('settings', 'compareCaseAuto') },
+                          { id: 'ignore', label: t('settings', 'compareCaseIgnore') },
+                          { id: 'match', label: t('settings', 'compareCaseMatch') },
+                        ],
+                        checkedId: activeDraft.compareCase ?? 'auto',
+                        onchange: ([value]) =>
+                          value !== undefined && update(current, { compareCase: value }),
+                      }),
+                      m(NumberInput, {
+                        className: 'col s6',
+                        label: t('settings', 'compareTolerance'),
+                        value: activeDraft.compareTimestampToleranceSeconds ?? 2,
+                        min: 0,
+                        oninput: (value: number) =>
+                          update(current, {
+                            compareTimestampToleranceSeconds: Math.max(0, Math.round(value || 0)),
+                          }),
+                      }),
+                      m(Switch, {
+                        className: 'col s12',
+                        label: t('settings', 'compareIgnoreHourShift'),
+                        checked: activeDraft.compareIgnoreHourShift ?? false,
+                        onchange: (checked: boolean) =>
+                          update(current, { compareIgnoreHourShift: checked }),
+                      }),
+                    ]),
+                    m('.row', [
                       m(Select<string>, {
                         label: t('settings', 'iconTheme'),
                         options: [

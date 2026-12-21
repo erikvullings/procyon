@@ -40,6 +40,9 @@ export interface ComparisonEntry {
   left?: ComparisonEntrySide;
   right?: ComparisonEntrySide;
   status: ComparisonStatus;
+  /** The right side's own spelling of the path when it differs from `relativePath` only in
+   * Unicode form or case (task 0514). */
+  rightRelativePath?: string;
 }
 
 /** Converts the wire DTO into the frontend model, normalizing `null` to omitted. */
@@ -49,6 +52,7 @@ export function comparisonEntryFromDto(dto: ComparisonEntryDto): ComparisonEntry
     status: dto.status,
     ...(dto.left == null ? {} : { left: comparisonEntrySideFromDto(dto.left) }),
     ...(dto.right == null ? {} : { right: comparisonEntrySideFromDto(dto.right) }),
+    ...(dto.rightRelativePath == null ? {} : { rightRelativePath: dto.rightRelativePath }),
   };
 }
 
@@ -61,6 +65,8 @@ export type SyncAction =
   | 'copyRightToLeft'
   | 'deleteLeft'
   | 'deleteRight'
+  | 'moveRight'
+  | 'moveLeft'
   | 'skip';
 
 /** One row of a sync plan. */
@@ -70,6 +76,8 @@ export interface SyncPlanItem {
   action: SyncAction;
   left?: ComparisonEntrySide;
   right?: ComparisonEntrySide;
+  /** For a move action: where the entry is now, on the side that moves (task 0514). */
+  moveFrom?: string;
 }
 
 /** Converts the wire DTO into the frontend model, normalizing `null` to omitted. */
@@ -80,6 +88,7 @@ export function syncPlanItemFromDto(dto: SyncPlanItemDto): SyncPlanItem {
     action: dto.action,
     ...(dto.left == null ? {} : { left: comparisonEntrySideFromDto(dto.left) }),
     ...(dto.right == null ? {} : { right: comparisonEntrySideFromDto(dto.right) }),
+    ...(dto.moveFrom == null ? {} : { moveFrom: dto.moveFrom }),
   };
 }
 
@@ -91,5 +100,6 @@ export function syncPlanItemToDto(item: SyncPlanItem): SyncPlanItemDto {
     action: item.action,
     ...(item.left === undefined ? {} : { left: item.left }),
     ...(item.right === undefined ? {} : { right: item.right }),
+    ...(item.moveFrom === undefined ? {} : { moveFrom: item.moveFrom }),
   };
 }

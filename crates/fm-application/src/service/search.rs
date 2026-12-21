@@ -30,8 +30,27 @@ impl FileManagerService {
     /// found (spec §16 milestone 5, task 0075).
     pub fn start_comparison(
         &self,
-        request: StartComparisonRequestDto,
+        mut request: StartComparisonRequestDto,
     ) -> Result<StartComparisonResponseDto, ApplicationError> {
+        // What the request leaves open comes from the settings (task 0514).
+        {
+            let settings = self
+                .settings
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if request.case_insensitive.is_none() {
+                request.case_insensitive = match settings.compare_case {
+                    fm_settings::CompareCase::Auto => None,
+                    fm_settings::CompareCase::Ignore => Some(true),
+                    fm_settings::CompareCase::Match => Some(false),
+                };
+            }
+            if request.timestamp_tolerance_seconds.is_none() {
+                request.timestamp_tolerance_seconds =
+                    Some(settings.compare_timestamp_tolerance_seconds);
+            }
+            request.ignore_hour_shift |= settings.compare_ignore_hour_shift;
+        }
         self.search_comparison.start_comparison(request)
     }
 

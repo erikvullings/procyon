@@ -13,6 +13,12 @@ export interface ComparisonEntryDto {
   /** Path relative to both roots, using `/` separators. */
   relativePath: string;
   right?: ComparisonEntrySideDto | null;
+  /**
+     * The right side's own spelling of the path when it differs from `relativePath` only in
+     * Unicode form or case; absent when the names are identical (task 0514).
+     * @nullable
+     */
+  rightRelativePath?: string | null;
   /** The computed outcome for this path. */
   status: ComparisonStatusDto;
 }

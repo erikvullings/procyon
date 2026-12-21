@@ -30,7 +30,7 @@ use uuid::Uuid;
 
 use crate::error::ApplicationError;
 use crate::operations::operations_coordinator::OperationsCoordinator;
-use crate::operations::operations_coordinator::{copy_request, delete_request};
+use crate::operations::operations_coordinator::{copy_request, delete_request, rename_request};
 use crate::semantic::{
     LibraryId, SemanticOperationId, SemanticQuery, SemanticScope, SemanticService, TenantId,
 };
@@ -767,6 +767,26 @@ impl SearchComparisonCoordinator {
                 }
                 SyncAction::DeleteLeft => delete_request(&left_root, &item.relative_path)?,
                 SyncAction::DeleteRight => delete_request(&right_root, &item.relative_path)?,
+                SyncAction::MoveRight => rename_request(
+                    &right_root,
+                    item.move_from
+                        .as_deref()
+                        .ok_or(ApplicationError::InvalidRequest(
+                            "a move needs `moveFrom`".to_owned(),
+                        ))?,
+                    &item.relative_path,
+                    policy,
+                )?,
+                SyncAction::MoveLeft => rename_request(
+                    &left_root,
+                    item.move_from
+                        .as_deref()
+                        .ok_or(ApplicationError::InvalidRequest(
+                            "a move needs `moveFrom`".to_owned(),
+                        ))?,
+                    &item.relative_path,
+                    policy,
+                )?,
             };
             operation_ids.push(operations.start(start_request, None)?.id);
         }
@@ -1080,6 +1100,7 @@ pub(crate) fn comparison_entry_dto(entry: &ComparisonEntry) -> ComparisonEntryDt
         left: entry.left.as_ref().map(comparison_entry_side_dto),
         right: entry.right.as_ref().map(comparison_entry_side_dto),
         status: comparison_status_dto(entry.status),
+        right_relative_path: entry.right_relative_path.clone(),
     }
 }
 
@@ -1097,6 +1118,8 @@ pub(crate) const fn sync_action(dto: SyncActionDto) -> SyncAction {
         SyncActionDto::CopyRightToLeft => SyncAction::CopyRightToLeft,
         SyncActionDto::DeleteLeft => SyncAction::DeleteLeft,
         SyncActionDto::DeleteRight => SyncAction::DeleteRight,
+        SyncActionDto::MoveRight => SyncAction::MoveRight,
+        SyncActionDto::MoveLeft => SyncAction::MoveLeft,
         SyncActionDto::Skip => SyncAction::Skip,
     }
 }
@@ -1107,6 +1130,8 @@ const fn sync_action_dto(action: SyncAction) -> SyncActionDto {
         SyncAction::CopyRightToLeft => SyncActionDto::CopyRightToLeft,
         SyncAction::DeleteLeft => SyncActionDto::DeleteLeft,
         SyncAction::DeleteRight => SyncActionDto::DeleteRight,
+        SyncAction::MoveRight => SyncActionDto::MoveRight,
+        SyncAction::MoveLeft => SyncActionDto::MoveLeft,
         SyncAction::Skip => SyncActionDto::Skip,
     }
 }
@@ -1118,6 +1143,7 @@ pub(crate) fn sync_plan_item_dto(item: &SyncPlanItem) -> SyncPlanItemDto {
         action: sync_action_dto(item.action),
         left: item.left.as_ref().map(comparison_entry_side_dto),
         right: item.right.as_ref().map(comparison_entry_side_dto),
+        move_from: item.move_from.clone(),
     }
 }
 

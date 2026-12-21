@@ -149,6 +149,26 @@ pub enum NameSorting {
     Locale,
 }
 
+/// Whether folder comparison treats names that differ only in case as one (task 0514).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum CompareCase {
+    /// Ignore case when a local folder on macOS or Windows is compared; the default.
+    #[default]
+    Auto,
+    /// Always ignore case.
+    Ignore,
+    /// Never ignore case.
+    Match,
+}
+
+/// Default tolerance when comparing modification times, in seconds (task 0514).
+pub const DEFAULT_COMPARE_TOLERANCE_SECONDS: u32 = 2;
+
+const fn default_compare_tolerance_seconds() -> u32 {
+    DEFAULT_COMPARE_TOLERANCE_SECONDS
+}
+
 /// Timestamp presentation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -1052,6 +1072,15 @@ pub struct Settings {
     /// Size of the on-disk thumbnail cache in MiB; the least recently used tiles go first.
     #[serde(default = "default_thumbnail_cache_mib")]
     pub thumbnail_cache_mib: u32,
+    /// Whether comparison pairs names that differ only in case (task 0514).
+    #[serde(default)]
+    pub compare_case: CompareCase,
+    /// Modification times closer than this many seconds are equal in a comparison.
+    #[serde(default = "default_compare_tolerance_seconds")]
+    pub compare_timestamp_tolerance_seconds: u32,
+    /// A comparison treats an exact one-hour difference (daylight saving on FAT) as equal.
+    #[serde(default)]
+    pub compare_ignore_hour_shift: bool,
     /// File-size presentation.
     pub size_format: SizeFormat,
     /// Whether hidden entries are shown by default.
@@ -1243,6 +1272,9 @@ impl Default for Settings {
             name_sorting_locale: String::new(),
             thumbnail_max_source_mib: DEFAULT_THUMBNAIL_MAX_SOURCE_MIB,
             thumbnail_cache_mib: DEFAULT_THUMBNAIL_CACHE_MIB,
+            compare_case: CompareCase::default(),
+            compare_timestamp_tolerance_seconds: DEFAULT_COMPARE_TOLERANCE_SECONDS,
+            compare_ignore_hour_shift: false,
             size_format: SizeFormat::Binary,
             show_hidden_files: false,
             compact_toolbar: true,
@@ -1843,6 +1875,9 @@ mod tests {
             name_sorting_locale: String::new(),
             thumbnail_max_source_mib: DEFAULT_THUMBNAIL_MAX_SOURCE_MIB,
             thumbnail_cache_mib: DEFAULT_THUMBNAIL_CACHE_MIB,
+            compare_case: CompareCase::default(),
+            compare_timestamp_tolerance_seconds: DEFAULT_COMPARE_TOLERANCE_SECONDS,
+            compare_ignore_hour_shift: false,
             size_format: SizeFormat::Decimal,
             show_hidden_files: true,
             confirm_permanent_delete: false,

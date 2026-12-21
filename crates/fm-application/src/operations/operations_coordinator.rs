@@ -430,6 +430,44 @@ pub(crate) fn copy_request(
     })
 }
 
+/// Builds a `rename` request for one sync-plan move row: the entry at `from` under `root` goes to
+/// `to` under the same root (task 0514).
+pub(crate) fn rename_request(
+    root: &Location,
+    from: &str,
+    to: &str,
+    conflict_policy: OperationConflictPolicyDto,
+) -> Result<StartOperationRequestDto, ApplicationError> {
+    let source = fm_comparison::resolve_relative(root, from)
+        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
+    let target = fm_comparison::resolve_relative(root, to)
+        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
+    Ok(StartOperationRequestDto {
+        operation_type: OperationKindDto::Rename,
+        sources: vec![source.into()],
+        destination: Some(target.into()),
+        destinations: Vec::new(),
+        conflict_policy,
+        name: None,
+        archive_format: None,
+        archive_compression_level: None,
+        create_intermediate_directories: false,
+        initial_content: None,
+        skip_space_check: false,
+        image_metadata_edit: None,
+        photo_write_back: None,
+        attribute_change: None,
+        split_file: None,
+        geo_transform: None,
+        symlink_policy: fm_transport_dto::SymlinkPolicyDto::default(),
+        permanent_delete_confirmed: false,
+        override_read_only: false,
+        link: None,
+        verify_transfer: false,
+        keep_modified_times: None,
+    })
+}
+
 /// Builds a `delete` request for one sync-plan deletion row.
 ///
 /// Uses permanent delete rather than trash: trash requires a platform

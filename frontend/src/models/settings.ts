@@ -367,6 +367,12 @@ export interface Settings {
   readonly thumbnailMaxSourceMib?: number;
   /** Size of the thumbnail cache in MiB (task 0500). */
   readonly thumbnailCacheMib?: number;
+  /** Whether a comparison pairs names that differ only in case (task 0514). */
+  readonly compareCase?: 'auto' | 'ignore' | 'match';
+  /** Modification times closer than this many seconds are equal in a comparison. */
+  readonly compareTimestampToleranceSeconds?: number;
+  /** A comparison treats an exact one-hour difference as equal. */
+  readonly compareIgnoreHourShift?: boolean;
   readonly sizeFormat: 'binary' | 'decimal' | 'bytes';
   readonly showHiddenFiles: boolean;
   readonly compactToolbar: boolean;

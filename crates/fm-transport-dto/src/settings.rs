@@ -68,6 +68,23 @@ pub enum NameSortingDto {
     Locale,
 }
 
+/// Whether folder comparison treats names that differ only in case as one (task 0514).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum CompareCaseDto {
+    /// Ignore case for a local folder on macOS or Windows.
+    #[default]
+    Auto,
+    /// Always ignore case.
+    Ignore,
+    /// Never ignore case.
+    Match,
+}
+
+const fn default_compare_tolerance_seconds() -> u32 {
+    2
+}
+
 /// Timestamp presentation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -474,6 +491,15 @@ pub struct SettingsDto {
     /// Size of the thumbnail cache in MiB.
     #[serde(default = "default_thumbnail_cache_mib")]
     pub thumbnail_cache_mib: u32,
+    /// Whether comparison pairs names that differ only in case.
+    #[serde(default)]
+    pub compare_case: CompareCaseDto,
+    /// Modification times closer than this many seconds are equal in a comparison.
+    #[serde(default = "default_compare_tolerance_seconds")]
+    pub compare_timestamp_tolerance_seconds: u32,
+    /// A comparison treats an exact one-hour difference as equal.
+    #[serde(default)]
+    pub compare_ignore_hour_shift: bool,
     /// Size presentation.
     pub size_format: SizeFormatDto,
     /// Show hidden entries by default.

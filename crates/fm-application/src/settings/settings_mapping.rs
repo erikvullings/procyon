@@ -5,23 +5,25 @@
 
 use crate::settings::sync_profile_mapping::{sync_profile_from_dto, sync_profile_to_dto};
 use fm_settings::{
-    ConflictPolicy, DateFormat, DefaultPaneLayout, DocumentHubSettings, FilterCriteria, FilterKind,
-    FilterPreset, FilterToggle, Language, LightboxSettings, MapBasemap, MapSettings,
-    MultiRenameCaseTransform, MultiRenamePreset, MultiRenameRules, MultiRenameSequence,
-    NameSorting, PhotoLabelGroup, PhotoLabelSetting, PhotoTagSettings, PictureInfoSettings,
-    QuickFilterMatchMode, Settings, SizeFormat, TerminalShellIntegration, Theme,
+    CompareCase, ConflictPolicy, DateFormat, DefaultPaneLayout, DocumentHubSettings,
+    FilterCriteria, FilterKind, FilterPreset, FilterToggle, Language, LightboxSettings, MapBasemap,
+    MapSettings, MultiRenameCaseTransform, MultiRenamePreset, MultiRenameRules,
+    MultiRenameSequence, NameSorting, PhotoLabelGroup, PhotoLabelSetting, PhotoTagSettings,
+    PictureInfoSettings, QuickFilterMatchMode, Settings, SizeFormat, TerminalShellIntegration,
+    Theme,
 };
 use fm_transport_dto::{
-    ConceptHierarchyScopeDto, ConflictPolicyDto, DateFormatDto, DefaultPaneLayoutDto,
-    DocumentHubSettingsDto, FilterCriteriaDto, FilterKindDto, FilterPresetDto, FilterToggleDto,
-    LanguageDto, LightboxSettingsDto, MapBasemapKindDto, MapSettingsDto, McpSecretSettingDto,
-    McpServerSettingsDto, McpTransportSettingsDto, MultiRenameCaseTransformDto,
-    MultiRenamePresetDto, MultiRenameRulesDto, MultiRenameSequenceDto, NameSortingDto,
-    PhotoLabelGroupDto, PhotoLabelSettingDto, PhotoTagSettingsDto, PictureInfoSettingsDto,
-    QuickFilterMatchModeDto, SavedSearchDto, SearchConceptPredicateDto, SearchContentPredicateDto,
-    SearchEntryKindDto, SearchGitStatusDto, SearchModeDto, SearchNameModeDto,
-    SearchNamePredicateDto, SearchQueryDto, SearchScopeDto, SearchSemanticPredicateDto,
-    SemanticSearchScopeDto, SettingsDto, SizeFormatDto, TerminalShellIntegrationDto, ThemeDto,
+    CompareCaseDto, ConceptHierarchyScopeDto, ConflictPolicyDto, DateFormatDto,
+    DefaultPaneLayoutDto, DocumentHubSettingsDto, FilterCriteriaDto, FilterKindDto,
+    FilterPresetDto, FilterToggleDto, LanguageDto, LightboxSettingsDto, MapBasemapKindDto,
+    MapSettingsDto, McpSecretSettingDto, McpServerSettingsDto, McpTransportSettingsDto,
+    MultiRenameCaseTransformDto, MultiRenamePresetDto, MultiRenameRulesDto, MultiRenameSequenceDto,
+    NameSortingDto, PhotoLabelGroupDto, PhotoLabelSettingDto, PhotoTagSettingsDto,
+    PictureInfoSettingsDto, QuickFilterMatchModeDto, SavedSearchDto, SearchConceptPredicateDto,
+    SearchContentPredicateDto, SearchEntryKindDto, SearchGitStatusDto, SearchModeDto,
+    SearchNameModeDto, SearchNamePredicateDto, SearchQueryDto, SearchScopeDto,
+    SearchSemanticPredicateDto, SemanticSearchScopeDto, SettingsDto, SizeFormatDto,
+    TerminalShellIntegrationDto, ThemeDto,
 };
 
 pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
@@ -58,6 +60,13 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
         name_sorting_locale: settings.name_sorting_locale.clone(),
         thumbnail_max_source_mib: settings.thumbnail_max_source_mib,
         thumbnail_cache_mib: settings.thumbnail_cache_mib,
+        compare_case: match settings.compare_case {
+            CompareCase::Auto => CompareCaseDto::Auto,
+            CompareCase::Ignore => CompareCaseDto::Ignore,
+            CompareCase::Match => CompareCaseDto::Match,
+        },
+        compare_timestamp_tolerance_seconds: settings.compare_timestamp_tolerance_seconds,
+        compare_ignore_hour_shift: settings.compare_ignore_hour_shift,
         date_format: match settings.date_format {
             DateFormat::Short => DateFormatDto::Short,
             DateFormat::Medium => DateFormatDto::Medium,
@@ -465,6 +474,13 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
         name_sorting_locale: settings.name_sorting_locale.clone(),
         thumbnail_max_source_mib: settings.thumbnail_max_source_mib,
         thumbnail_cache_mib: settings.thumbnail_cache_mib,
+        compare_case: match settings.compare_case {
+            CompareCaseDto::Auto => CompareCase::Auto,
+            CompareCaseDto::Ignore => CompareCase::Ignore,
+            CompareCaseDto::Match => CompareCase::Match,
+        },
+        compare_timestamp_tolerance_seconds: settings.compare_timestamp_tolerance_seconds,
+        compare_ignore_hour_shift: settings.compare_ignore_hour_shift,
         date_format: match settings.date_format {
             DateFormatDto::Short => DateFormat::Short,
             DateFormatDto::Medium => DateFormat::Medium,

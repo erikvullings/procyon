@@ -82,6 +82,7 @@ export * from './columnConfigurationDto.ts';
 export * from './commandAssessmentDto.ts';
 export * from './commandDangerKindDto.ts';
 export * from './commandEffectsDto.ts';
+export * from './compareCaseDto.ts';
 export * from './comparisonCriteriaDto.ts';
 export * from './comparisonEntryDto.ts';
 export * from './comparisonEntrySideDto.ts';

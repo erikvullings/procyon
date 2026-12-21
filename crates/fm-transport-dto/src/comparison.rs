@@ -108,6 +108,10 @@ pub struct ComparisonEntryDto {
     pub right: Option<ComparisonEntrySideDto>,
     /// The computed outcome for this path.
     pub status: ComparisonStatusDto,
+    /// The right side's own spelling of the path when it differs from `relativePath` only in
+    /// Unicode form or case; absent when the names are identical (task 0514).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub right_relative_path: Option<String>,
 }
 
 /// A bounded, optionally differences-only page of a comparison's results
@@ -157,6 +161,10 @@ pub enum SyncActionDto {
     CopyRightToLeft,
     DeleteLeft,
     DeleteRight,
+    /// Rename the right entry from `moveFrom` to `relativePath` (task 0514).
+    MoveRight,
+    /// Rename the left entry from `moveFrom` to `relativePath` (task 0514).
+    MoveLeft,
     Skip,
 }
 
@@ -175,6 +183,9 @@ pub struct SyncPlanItemDto {
     pub left: Option<ComparisonEntrySideDto>,
     /// Right-side metadata, for display.
     pub right: Option<ComparisonEntrySideDto>,
+    /// For a move action: where the entry is now, on the side that moves (task 0514).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub move_from: Option<String>,
 }
 
 /// Proposes a sync plan from a comparison's current results
@@ -292,6 +303,7 @@ mod tests {
             }),
             right: None,
             status: ComparisonStatusDto::OnlyLeft,
+            right_relative_path: None,
         };
         let json = serde_json::to_string(&entry).expect("serialization must succeed");
         let parsed: ComparisonEntryDto =
@@ -309,6 +321,7 @@ mod tests {
                 action: SyncActionDto::CopyLeftToRight,
                 left: None,
                 right: None,
+                move_from: None,
             }],
         };
         let json = serde_json::to_string(&plan).expect("serialization must succeed");

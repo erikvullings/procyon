@@ -531,3 +531,64 @@ async fn skip_conflict_policy_keeps_a_differing_destination_untouched() {
     }
     assert_eq!(fs::read(right.join("doc.txt")).unwrap(), b"old");
 }
+
+/// Task 0514: a file moved on one side is moved on the other, not copied and deleted.
+#[tokio::test]
+async fn applying_a_sync_plan_moves_a_renamed_file_instead_of_copying_it() {
+    let root = tempfile::tempdir().unwrap();
+    let left = root.path().join("left");
+    let right = root.path().join("right");
+    fs::create_dir_all(&left).unwrap();
+    fs::create_dir_all(&right).unwrap();
+    fs::write(left.join("new-name.bin"), b"the same bytes").unwrap();
+    fs::write(right.join("old-name.bin"), b"the same bytes").unwrap();
+    let before = fs::metadata(right.join("old-name.bin")).unwrap();
+
+    let service = service(&root);
+    let response = service
+        .start_comparison(StartComparisonRequestDto {
+            workspace_id: Uuid::new_v4(),
+            left: Location::from_native_path(&left).unwrap().into(),
+            right: Location::from_native_path(&right).unwrap().into(),
+            criteria: ComparisonCriteriaDto::ContentHash,
+            show_hidden: false,
+            case_insensitive: None,
+            timestamp_tolerance_seconds: None,
+            ignore_hour_shift: false,
+        })
+        .expect("comparison must start");
+    wait_for_comparison(&service, response.comparison_id).await;
+    let plan = service
+        .generate_sync_plan(
+            response.comparison_id,
+            GenerateSyncPlanRequestDto {
+                mode: SyncModeDto::MirrorLeftToRight,
+                include: vec![],
+                exclude: vec![],
+            },
+        )
+        .expect("plan must generate");
+    assert_eq!(plan.items.len(), 1, "one move, nothing else: {plan:?}");
+
+    let applied = service
+        .apply_sync_plan(
+            response.comparison_id,
+            ApplySyncPlanRequestDto {
+                items: plan.items,
+                conflict_policy: None,
+            },
+        )
+        .expect("plan must apply");
+    assert_eq!(applied.operation_ids.len(), 1);
+    let operation = wait_for_operation(&service, applied.operation_ids[0]).await;
+
+    assert_eq!(operation.state, OperationStateDto::Completed);
+    assert!(!right.join("old-name.bin").exists());
+    let after = fs::metadata(right.join("new-name.bin")).unwrap();
+    assert_eq!(after.len(), before.len());
+    assert_eq!(
+        after.modified().unwrap(),
+        before.modified().unwrap(),
+        "the file was renamed, not rewritten"
+    );
+}

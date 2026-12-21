@@ -555,3 +555,107 @@ async fn an_exact_hour_shift_is_ignored_only_with_the_option() {
     let relaxed = names_after_comparing(left.path(), right.path(), options).await;
     assert_eq!(relaxed, [("a.txt".to_owned(), ComparisonStatus::Identical)]);
 }
+
+async fn entries_after_comparing(
+    left: &std::path::Path,
+    right: &std::path::Path,
+    options: ComparisonOptions,
+) -> Vec<ComparisonEntry> {
+    let (engine, store, _events) = engine();
+    let comparison_id = Uuid::new_v4();
+    engine
+        .start(
+            comparison_id,
+            Location::from_native_path(left).expect("left location"),
+            Location::from_native_path(right).expect("right location"),
+            options,
+            EventAudience::Global,
+        )
+        .expect("comparison starts");
+    wait_for_completion(&store, comparison_id).await
+}
+
+/// Task 0514: a pair that differs only in name form is marked, and a sync can rename to match.
+#[tokio::test]
+async fn a_pair_whose_names_differ_is_marked_and_offers_a_rename() {
+    let left = tempdir().unwrap();
+    let right = tempdir().unwrap();
+    fs::write(left.path().join("README.md"), b"x").unwrap();
+    fs::write(right.path().join("Readme.md"), b"x").unwrap();
+    let mut options = base_options(ComparisonCriteria::NameOnly);
+    options.case_insensitive = Some(true);
+
+    let entries = entries_after_comparing(left.path(), right.path(), options).await;
+
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].right_relative_path.as_deref(), Some("Readme.md"));
+    let plan = generate_sync_plan(&entries, SyncMode::MirrorLeftToRight);
+    assert_eq!(plan.len(), 1);
+    assert_eq!(plan[0].action, SyncAction::MoveRight);
+    assert_eq!(plan[0].relative_path, "README.md");
+    assert_eq!(plan[0].move_from.as_deref(), Some("Readme.md"));
+    let plan = generate_sync_plan(&entries, SyncMode::MirrorRightToLeft);
+    assert_eq!(plan[0].action, SyncAction::MoveLeft);
+    assert_eq!(plan[0].relative_path, "Readme.md");
+    assert_eq!(plan[0].move_from.as_deref(), Some("README.md"));
+}
+
+/// Task 0514: in content-hash mode a file that moved is one move, not a copy and a delete.
+#[tokio::test]
+async fn a_moved_file_is_found_by_its_content_and_planned_as_a_move() {
+    let left = tempdir().unwrap();
+    let right = tempdir().unwrap();
+    fs::create_dir(left.path().join("new")).unwrap();
+    fs::create_dir(right.path().join("new")).unwrap();
+    fs::write(left.path().join("new/photo.jpg"), b"the same bytes").unwrap();
+    fs::write(right.path().join("old-name.jpg"), b"the same bytes").unwrap();
+    fs::write(left.path().join("only-left.txt"), b"one").unwrap();
+    fs::write(right.path().join("only-right.txt"), b"two").unwrap();
+
+    let entries = entries_after_comparing(
+        left.path(),
+        right.path(),
+        base_options(ComparisonCriteria::ContentHash),
+    )
+    .await;
+
+    let plan = generate_sync_plan(&entries, SyncMode::MirrorLeftToRight);
+    let action_for = |path: &str| plan.iter().find(|item| item.relative_path == path);
+    let moved = action_for("new/photo.jpg").expect("the moved file is planned");
+    assert_eq!(moved.action, SyncAction::MoveRight);
+    assert_eq!(moved.move_from.as_deref(), Some("old-name.jpg"));
+    assert!(
+        action_for("old-name.jpg").is_none(),
+        "the old name is not also deleted"
+    );
+    assert_eq!(
+        action_for("only-left.txt").map(|item| item.action),
+        Some(SyncAction::CopyLeftToRight)
+    );
+    assert_eq!(
+        action_for("only-right.txt").map(|item| item.action),
+        Some(SyncAction::DeleteRight)
+    );
+    let two_way = generate_sync_plan(&entries, SyncMode::TwoWayUpdate);
+    assert!(two_way.iter().all(|item| item.move_from.is_none()));
+}
+
+/// Task 0514: two identical files on one side are not guessed at.
+#[tokio::test]
+async fn ambiguous_duplicates_are_not_treated_as_a_move() {
+    let left = tempdir().unwrap();
+    let right = tempdir().unwrap();
+    fs::write(left.path().join("a.bin"), b"same").unwrap();
+    fs::write(left.path().join("b.bin"), b"same").unwrap();
+    fs::write(right.path().join("c.bin"), b"same").unwrap();
+
+    let entries = entries_after_comparing(
+        left.path(),
+        right.path(),
+        base_options(ComparisonCriteria::ContentHash),
+    )
+    .await;
+
+    let plan = generate_sync_plan(&entries, SyncMode::MirrorLeftToRight);
+    assert!(plan.iter().all(|item| item.move_from.is_none()));
+}

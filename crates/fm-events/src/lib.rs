@@ -279,6 +279,9 @@ pub struct ComparisonEntryPayload {
     pub right: Option<ComparisonEntrySidePayload>,
     /// The computed outcome for this path.
     pub status: ComparisonStatusPayload,
+    /// The right side's own spelling when it differs from `relative_path` (task 0514).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub right_relative_path: Option<String>,
 }
 
 /// One entry's computed checksums, carried by a checksum results batch

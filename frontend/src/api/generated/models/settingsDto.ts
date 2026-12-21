@@ -3,6 +3,7 @@
  * Run `pnpm api:generate` (or `pnpm api:check`) to regenerate.
  */
 import type { AgentPermissionSettingsDto } from './agentPermissionSettingsDto.ts';
+import type { CompareCaseDto } from './compareCaseDto.ts';
 import type { ConflictPolicyDto } from './conflictPolicyDto.ts';
 import type { DateFormatDto } from './dateFormatDto.ts';
 import type { DefaultPaneLayoutDto } from './defaultPaneLayoutDto.ts';
@@ -57,6 +58,15 @@ export interface SettingsDto {
   columnWidths: SettingsDtoColumnWidths;
   /** Keep only navigation, search, workspaces and the command palette in the window toolbar. */
   compactToolbar: boolean;
+  /** Whether comparison pairs names that differ only in case. */
+  compareCase?: CompareCaseDto;
+  /** A comparison treats an exact one-hour difference as equal. */
+  compareIgnoreHourShift?: boolean;
+  /**
+     * Modification times closer than this many seconds are equal in a comparison.
+     * @minimum 0
+     */
+  compareTimestampToleranceSeconds?: number;
   /** Confirm routine copy, move, and Trash operations before they start. */
   confirmFileOperations: boolean;
   /** Confirm permanent deletion. */

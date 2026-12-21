@@ -27,9 +27,23 @@ function statusLabel(): Record<ComparisonStatus, string> {
   };
 }
 
-function actionOptions(): { id: SyncAction; label: string }[] {
+function actionOptions(
+  item: SyncPlanItem,
+  moveKind: 'moveLeft' | 'moveRight' | undefined,
+): { id: SyncAction; label: string }[] {
   return [
     { id: 'skip', label: t('comparison', 'actionSkip') },
+    ...(item.moveFrom === undefined || moveKind === undefined
+      ? []
+      : [
+          {
+            id: moveKind,
+            label:
+              moveKind === 'moveLeft'
+                ? t('comparison', 'actionMoveLeft')
+                : t('comparison', 'actionMoveRight'),
+          },
+        ]),
     { id: 'copyLeftToRight', label: t('comparison', 'actionCopyLeftToRight') },
     { id: 'copyRightToLeft', label: t('comparison', 'actionCopyRightToLeft') },
     { id: 'deleteLeft', label: t('comparison', 'actionDeleteLeft') },
@@ -60,6 +74,8 @@ function blurActive(): void {
  */
 export const SyncPlanDialog: FactoryComponent<SyncPlanDialogAttrs> = () => {
   let items: SyncPlanItem[] = [];
+  // Which side a move row renames, as proposed; the choice list keeps offering it after a skip.
+  let moveKinds = new Map<string, 'moveLeft' | 'moveRight'>();
   let wasOpen = false;
 
   function setAction(relativePath: string, action: SyncAction): void {
@@ -81,7 +97,16 @@ export const SyncPlanDialog: FactoryComponent<SyncPlanDialogAttrs> = () => {
       // ModalPanel keeps this component permanently mounted and only toggles CSS visibility, so
       // reset local editable state on the false->true open transition here, mirroring
       // MultiRenameDialog's rationale for doing the same in `view` rather than `onupdate`.
-      if (attrs.open && !wasOpen) items = [...attrs.items];
+      if (attrs.open && !wasOpen) {
+        items = [...attrs.items];
+        moveKinds = new Map(
+          items.flatMap((item) =>
+            item.action === 'moveLeft' || item.action === 'moveRight'
+              ? [[item.relativePath, item.action] as const]
+              : [],
+          ),
+        );
+      }
       wasOpen = attrs.open;
 
       const actionableCount = items.filter((item) => item.action !== 'skip').length;
@@ -106,7 +131,15 @@ export const SyncPlanDialog: FactoryComponent<SyncPlanDialogAttrs> = () => {
                   'tbody',
                   items.map((item) =>
                     m('tr', { key: item.relativePath }, [
-                      m('td.fm-sync-plan-path', item.relativePath),
+                      m('td.fm-sync-plan-path', [
+                        item.relativePath,
+                        item.moveFrom === undefined
+                          ? undefined
+                          : m(
+                              'small.fm-sync-plan-move-from',
+                              ` ← ${item.moveFrom}${item.status === 'identical' ? ` (${t('comparison', 'nameDiffers')})` : ''}`,
+                            ),
+                      ]),
                       m('td', statusLabel()[item.status]),
                       m('td', sizeLabel(item)),
                       m(
@@ -114,7 +147,7 @@ export const SyncPlanDialog: FactoryComponent<SyncPlanDialogAttrs> = () => {
                         m(Select, {
                           id: `sync-plan-action-${item.relativePath}`,
                           label: '',
-                          options: actionOptions(),
+                          options: actionOptions(item, moveKinds.get(item.relativePath)),
                           checkedId: item.action,
                           onchange: (value) => setAction(item.relativePath, value[0] as SyncAction),
                         }),

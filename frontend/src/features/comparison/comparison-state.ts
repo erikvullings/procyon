@@ -68,6 +68,8 @@ export function withComparisonBatch(
   const next = new Map(state.statusByRelativePath);
   for (const entry of entries) {
     next.set(entry.relativePath, entry);
+    // The right pane lists the entry under its own spelling.
+    if (entry.rightRelativePath !== undefined) next.set(entry.rightRelativePath, entry);
   }
   return { ...state, statusByRelativePath: next, isComplete, warningsCount };
 }
@@ -130,7 +132,10 @@ export function differingEntryIds(
   return entries
     .filter((entry) => {
       const outcome = statusForEntry(state, paneId, entry.location.uri);
-      return outcome !== undefined && outcome.status !== 'identical';
+      return (
+        outcome !== undefined &&
+        (outcome.status !== 'identical' || outcome.rightRelativePath !== undefined)
+      );
     })
     .map((entry) => entry.id);
 }

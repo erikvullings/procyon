@@ -15693,6 +15693,15 @@
           }
         }
       },
+      "CompareCaseDto": {
+        "type": "string",
+        "description": "Whether folder comparison treats names that differ only in case as one (task 0514).",
+        "enum": [
+          "auto",
+          "ignore",
+          "match"
+        ]
+      },
       "ComparisonCriteriaDto": {
         "type": "string",
         "description": "How two directory trees are compared.",
@@ -15736,6 +15745,13 @@
                 "type": "null"
               }
             ]
+          },
+          "rightRelativePath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The right side's own spelling of the path when it differs from `relativePath` only in\nUnicode form or case; absent when the names are identical (task 0514)."
           },
           "status": {
             "$ref": "#/components/schemas/ComparisonStatusDto",
@@ -36512,6 +36528,20 @@
             "type": "boolean",
             "description": "Keep only navigation, search, workspaces and the command palette in the window toolbar."
           },
+          "compareCase": {
+            "$ref": "#/components/schemas/CompareCaseDto",
+            "description": "Whether comparison pairs names that differ only in case."
+          },
+          "compareIgnoreHourShift": {
+            "type": "boolean",
+            "description": "A comparison treats an exact one-hour difference as equal."
+          },
+          "compareTimestampToleranceSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Modification times closer than this many seconds are equal in a comparison.",
+            "minimum": 0
+          },
           "confirmFileOperations": {
             "type": "boolean",
             "description": "Confirm routine copy, move, and Trash operations before they start."
@@ -38740,6 +38770,8 @@
           "copyRightToLeft",
           "deleteLeft",
           "deleteRight",
+          "moveRight",
+          "moveLeft",
           "skip"
         ]
       },
@@ -38797,6 +38829,13 @@
                 "type": "null"
               }
             ]
+          },
+          "moveFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a move action: where the entry is now, on the side that moves (task 0514)."
           },
           "relativePath": {
             "type": "string",

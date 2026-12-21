@@ -270,23 +270,31 @@ async fn run_comparison(
             match (left_entry, right_entry) {
                 (Some(left), None) => {
                     compared_count += 1;
+                    // Content-hash mode also hashes unmatched files, so a moved or renamed file
+                    // can be recognised by its size and hash (task 0514).
+                    let hash = hash_unmatched(options, providers, left, cancellation).await;
                     buffer.push(ComparisonEntry {
                         relative_path,
-                        left: Some(side_from(left, None)),
+                        left: Some(side_from(left, hash)),
                         right: None,
                         status: ComparisonStatus::OnlyLeft,
+                        right_relative_path: None,
                     });
                 }
                 (None, Some(right)) => {
                     compared_count += 1;
+                    let hash = hash_unmatched(options, providers, right, cancellation).await;
                     buffer.push(ComparisonEntry {
                         relative_path,
                         left: None,
-                        right: Some(side_from(right, None)),
+                        right: Some(side_from(right, hash)),
                         status: ComparisonStatus::OnlyRight,
+                        right_relative_path: None,
                     });
                 }
                 (Some(left), Some(right)) => {
+                    let right_relative_path =
+                        differing_right_path(&dir.relative_path, &relative_path, left, right);
                     if left.kind == EntryKind::Directory && right.kind == EntryKind::Directory {
                         stack.push(PendingDir {
                             relative_path: relative_path.clone(),
@@ -299,6 +307,7 @@ async fn run_comparison(
                             left: Some(side_from(left, None)),
                             right: Some(side_from(right, None)),
                             status: ComparisonStatus::Identical,
+                            right_relative_path,
                         });
                         continue;
                     }
@@ -343,6 +352,7 @@ async fn run_comparison(
                         left: Some(left_side),
                         right: Some(right_side),
                         status,
+                        right_relative_path,
                     });
                 }
                 (None, None) => unreachable!("name came from at least one side's map"),
@@ -440,6 +450,36 @@ fn index_by_name(
         indexed.insert(key, entry);
     }
     indexed
+}
+
+/// The right side's spelling of a matched pair's path, when it differs from the left's.
+fn differing_right_path(
+    parent: &str,
+    shown_path: &str,
+    left: &EntrySummary,
+    right: &EntrySummary,
+) -> Option<String> {
+    (left.name != right.name).then(|| {
+        let own = relative_join(parent, &right.name);
+        if own == shown_path {
+            shown_path.to_owned()
+        } else {
+            own
+        }
+    })
+}
+
+/// The content hash of an unmatched regular file, only in content-hash mode.
+async fn hash_unmatched(
+    options: &ComparisonOptions,
+    providers: &ProviderRegistry,
+    entry: &EntrySummary,
+    cancellation: &CancellationToken,
+) -> Option<String> {
+    if options.criteria != ComparisonCriteria::ContentHash || entry.kind != EntryKind::File {
+        return None;
+    }
+    hash_entry(providers, entry, cancellation).await
 }
 
 fn side_from(entry: &EntrySummary, content_hash: Option<String>) -> ComparisonEntrySide {
@@ -579,6 +619,7 @@ fn entry_payload(entry: &ComparisonEntry) -> ComparisonEntryPayload {
         left: entry.left.as_ref().map(side_payload),
         right: entry.right.as_ref().map(side_payload),
         status: status_payload(entry.status),
+        right_relative_path: entry.right_relative_path.clone(),
     }
 }
 

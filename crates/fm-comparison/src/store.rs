@@ -218,6 +218,7 @@ mod tests {
                 content_hash: None,
             }),
             status,
+            right_relative_path: None,
         }
     }
 

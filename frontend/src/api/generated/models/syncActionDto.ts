@@ -14,5 +14,7 @@ export const SyncActionDto = {
   copyRightToLeft: 'copyRightToLeft',
   deleteLeft: 'deleteLeft',
   deleteRight: 'deleteRight',
+  moveRight: 'moveRight',
+  moveLeft: 'moveLeft',
   skip: 'skip',
 } as const;

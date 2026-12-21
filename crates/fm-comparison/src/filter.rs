@@ -143,6 +143,7 @@ mod tests {
             }),
             right: None,
             status: ComparisonStatus::OnlyLeft,
+            right_relative_path: None,
         }
     }
 
