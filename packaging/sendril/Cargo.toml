@@ -1,0 +1,20 @@
+[package]
+name = "sendril"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.97"
+description = "Command-line coding agent built on the sendril-agent harness (placeholder release: the CLI is not built yet)"
+license = "MIT"
+repository = "https://github.com/erikvullings/procyon"
+readme = "README.md"
+keywords = ["agent", "llm", "cli", "mcp"]
+categories = ["command-line-utilities"]
+publish = true
+
+# Standalone: not a member of the Procyon workspace, so it never shifts the workspace lockfile,
+# the layering test or CI. See docs/agent-harness/publishing.md.
+[workspace]
+
+[[bin]]
+name = "sendril"
+path = "src/main.rs"

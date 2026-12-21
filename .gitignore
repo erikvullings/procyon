@@ -37,3 +37,4 @@ Thumbs.db
 !/fixtures/agent-bench/**/.env
 !/fixtures/agent-bench/**/.env.example
 bench-results/
+/packaging/*/target/
