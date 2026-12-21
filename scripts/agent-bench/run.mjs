@@ -6,7 +6,7 @@
 //     --endpoint http://127.0.0.1:1234/v1 --model qwen3-30b
 //   node scripts/agent-bench/run.mjs --harness oracle          # proves every check can pass
 import { appendFileSync, mkdirSync, rmSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import {
@@ -75,7 +75,7 @@ if (tasks.length === 0) {
   console.error('no task matches');
   process.exit(2);
 }
-const out = join(repoRoot, values.out);
+const out = resolve(repoRoot, values.out);
 mkdirSync(dirname(out), { recursive: true });
 const reps = Number(values.reps);
 

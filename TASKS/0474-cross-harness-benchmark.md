@@ -60,3 +60,9 @@ that harnesses converge on quality but differ up to 3× in tokens per task.
   `docs/evaluations/agent-bench-<date>.md`; they need a hosted model, a local ~30B model and
   installed `gptme` and `mcode` (neither is on this machine), and the `gptme`/`mcode` command
   templates are unverified against real installs. Reruns after 0463/0465/0467/0468 use `--label`.
+- 2026-12-21 claude: measured runs done and written up in `docs/evaluations/agent-bench-2026-12-21.md`
+  (qwen3:14b through local Ollama; 10 of 22 tasks, one run each; `fm-cli` text 7/10, native 6/10,
+  `gptme` 3/10, `mcode` 0/10 = integration failure, EMPTY_RESPONSE). Not done: a hosted model (no key;
+  Ollama cloud models retired or paid), a ~30B local model, 3 repetitions, all 22 tasks, and the
+  reruns after 0463, 0465, 0467, 0468 (the numbers are the baseline for those). `gptme` and `mcode`
+  were installed temporarily and removed afterwards.

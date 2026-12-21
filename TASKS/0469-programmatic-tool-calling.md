@@ -77,3 +77,7 @@ with it, so it must earn its place on 0411's A/B.
 - 2026-12-21 claude: the switch is a setting now: `agentPermissions.runCode` (settings page, all
   eight languages), read by the chat and terminal assistants; `PROCYON_RUN_CODE=1` still turns it
   on for headless runs. Off by default.
+- 2026-12-21 claude: A/B run (qwen3:14b, 6 tasks x 2, off against on): 4/12 against 3/12, tokens and
+  model calls equal, tool calls 3.7 against 2.8. Inside the noise, so `agentPermissions.runCode`
+  stays off by default. Details and the local-against-hosted discussion are in
+  `docs/evaluations/agent-bench-2026-12-21.md`. Not done: a hosted model and a larger task set.
