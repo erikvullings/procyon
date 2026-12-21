@@ -559,6 +559,11 @@ impl OperationExecutor for TransformGeoExecutor {
                         "renaming the existing item is only available for copy and move".into(),
                     ));
                 }
+                Some(ConflictResolution::Resume) => {
+                    return Err(ExecutionError::Failed(
+                        "resuming a file is only available for copy".into(),
+                    ));
+                }
                 Some(ConflictResolution::RenameNew) => {
                     let mut suffix = 1;
                     loop {

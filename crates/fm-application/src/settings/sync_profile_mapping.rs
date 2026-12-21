@@ -34,6 +34,8 @@ pub(crate) fn sync_profile_to_dto(profile: SyncProfile) -> SyncProfileDto {
             ConflictPolicy::Overwrite => ConflictPolicyDto::Overwrite,
             ConflictPolicy::KeepBoth => ConflictPolicyDto::KeepBoth,
             ConflictPolicy::Skip => ConflictPolicyDto::Skip,
+            ConflictPolicy::OverwriteOlder => ConflictPolicyDto::OverwriteOlder,
+            ConflictPolicy::OverwriteIfSizeDiffers => ConflictPolicyDto::OverwriteIfSizeDiffers,
         },
         schedule: profile.schedule.map(|schedule| SyncScheduleDto {
             enabled: schedule.enabled,
@@ -90,6 +92,8 @@ pub(crate) fn sync_profile_from_dto(profile: SyncProfileDto) -> SyncProfile {
             ConflictPolicyDto::Overwrite => ConflictPolicy::Overwrite,
             ConflictPolicyDto::KeepBoth => ConflictPolicy::KeepBoth,
             ConflictPolicyDto::Skip => ConflictPolicy::Skip,
+            ConflictPolicyDto::OverwriteOlder => ConflictPolicy::OverwriteOlder,
+            ConflictPolicyDto::OverwriteIfSizeDiffers => ConflictPolicy::OverwriteIfSizeDiffers,
         },
         schedule: profile.schedule.map(|schedule| SyncSchedule {
             enabled: schedule.enabled,

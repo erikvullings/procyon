@@ -440,6 +440,11 @@ impl OperationExecutor for CreateLinkExecutor {
                         "renaming the existing item is only available for copy and move".into(),
                     ));
                 }
+                Some(ConflictResolution::Resume) => {
+                    return Err(ExecutionError::Failed(
+                        "resuming a file is only available for copy".into(),
+                    ));
+                }
                 Some(ConflictResolution::RenameNew) => {
                     link = self.next_free_location(cancellation).await?;
                 }

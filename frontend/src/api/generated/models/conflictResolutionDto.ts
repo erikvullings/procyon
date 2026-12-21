@@ -15,5 +15,6 @@ export const ConflictResolutionDto = {
   overwrite: 'overwrite',
   renameNew: 'renameNew',
   renameExisting: 'renameExisting',
+  resume: 'resume',
   cancelOperation: 'cancelOperation',
 } as const;

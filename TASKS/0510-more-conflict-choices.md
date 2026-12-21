@@ -1,6 +1,6 @@
 # 0510 More conflict choices: older, size, rename existing, resume
 
-Status: in-progress
+Status: done
 Priority: low
 Subsystem: backend, frontend, operations
 Depends on: none
@@ -77,3 +77,22 @@ choices that save a second pass:
   - **Still not done:** `Resume` (prefix-hash check, append write, truncate-back undo); undo evidence
     that renames back; choosing the comparing policies in the UI/sync profiles; highlighted
     differences; per-choice "apply to all"; mixed-choice merged-directory test.
+- 2026-12-21 claude: **all of 0510 done.** Status done.
+  - `ConflictResolution::Resume` (DTO `resume`): the existing destination is proven to be the start of
+    the source (`prove_resume`, byte-for-byte prefix compare), then the rest is appended in place by
+    streaming (also for local-to-local, whatever the copy strategy), and the result is verified. It
+    never touches a destination that is not a prefix (the reason is reported and the person is asked
+    again). Only providers with `random_write` can resume (local today).
+  - Undo evidence: `UndoAction::TruncateBack` (new provider method `truncate`, local implements it)
+    cuts a resumed file back to its old length; `UndoAction::RestoreRenamed` removes the copy that
+    took a name and moves the displaced file back (`RenameExisting` on files; a folder or a move still
+    reports undo unavailable).
+  - Dialog: both sides' size and date with the differing size/date highlighted and "(newer)" /
+    "(older)" (2 s tolerance), a "Resume the copy" button offered only for a shorter destination file
+    in a copy. "Apply to all" already applies to whichever button is pressed, so it is per choice.
+  - The comparing policies (`overwriteOlder`, `overwriteIfSizeDiffers`) are offered in the
+    copy/move confirmation dialog, in sync profiles and in the default conflict setting (settings and
+    DTO enums gained both values).
+  - Tests: resume appends and undo truncates, a non-prefix destination is refused and asked again,
+    a merged folder with a different choice per file (overwrite, skip, rename existing, new), undo of
+    rename-existing, dialog differences and the resume button.

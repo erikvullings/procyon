@@ -730,6 +730,23 @@ export function renderAppDialogs(
         const kind = id === undefined ? undefined : ctx.state().operations.byId[id]?.kind;
         return kind === 'copy' || kind === 'move';
       })(),
+      canResume: (() => {
+        const conflict = ctx.state().pendingConflict;
+        const kind =
+          conflict === undefined
+            ? undefined
+            : ctx.state().operations.byId[conflict.operationId]?.kind;
+        const { source, destination } = conflict ?? {};
+        return (
+          kind === 'copy' &&
+          source?.kind === 'file' &&
+          destination?.kind === 'file' &&
+          source.size !== undefined &&
+          destination.size !== undefined &&
+          destination.size > 0 &&
+          destination.size < source.size
+        );
+      })(),
       onResolve: (resolution, applyToAllSimilar) => {
         const conflict = ctx.state().pendingConflict;
         if (conflict === undefined) return;

@@ -50,6 +50,11 @@ pub(super) struct CopyExecutor {
     pub(super) completed_root_destination: Mutex<Option<Location>>,
     pub(super) created_destinations: Mutex<Vec<(Location, Option<EntryFingerprint>)>>,
     pub(super) replaced_existing: AtomicBool,
+    /// Files a resumed copy appended to in place, with their length before (task 0510): undone by
+    /// cutting them back.
+    pub(super) resumed_destinations: Mutex<Vec<(Location, u64)>>,
+    /// Files `RenameExisting` moved aside: where each was, and the name it was given (task 0510).
+    pub(super) renamed_existing: Mutex<Vec<(Location, Location)>>,
     /// Strategy chosen by the planner for this source/destination pair
     /// (task 0108). Decided once, up front, from both sides' capabilities —
     /// execution only obeys it.
@@ -381,11 +386,38 @@ impl OperationExecutor for CopyExecutor {
                 "Undo is unavailable because the copy replaced or merged existing entries.",
             ));
         }
-        let locations = self
+        let mut locations = self
             .created_destinations
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .clone();
+        let renamed = self
+            .renamed_existing
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        let mut renamed_actions = Vec::new();
+        for (original, moved) in renamed {
+            // The new file took the displaced one's name; undo removes it and puts that one back.
+            let Some(index) = locations
+                .iter()
+                .position(|(created, _)| *created == original)
+            else {
+                return Ok(OperationUndo::unavailable(
+                    fm_operations::codes::undo::REPLACED_EXISTING,
+                    "Undo is unavailable because the copy replaced or merged existing entries.",
+                ));
+            };
+            let (created, evidence) = locations.remove(index);
+            renamed_actions.push(UndoAction::RestoreRenamed {
+                created: match evidence {
+                    Some(evidence) => evidence,
+                    None => fingerprint(&self.destination_provider, &created, cancellation).await?,
+                },
+                moved: fingerprint(&self.destination_provider, &moved, cancellation).await?,
+                original,
+            });
+        }
         // Independent local reads can overlap without changing the order or strength of undo
         // evidence. Keep remote reads serial to respect provider connection limits.
         let concurrency = if self.destination_directory.provider_id.as_str() == "local" {
@@ -393,6 +425,18 @@ impl OperationExecutor for CopyExecutor {
         } else {
             1
         };
+        let resumed = self
+            .resumed_destinations
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        let mut actions = renamed_actions;
+        for (location, original_len) in resumed {
+            actions.push(UndoAction::TruncateBack {
+                current: fingerprint(&self.destination_provider, &location, cancellation).await?,
+                original_len,
+            });
+        }
         let entries: Vec<_> = stream::iter(locations)
             .map(|(location, evidence)| async move {
                 match evidence {
@@ -403,15 +447,16 @@ impl OperationExecutor for CopyExecutor {
             .buffered(concurrency)
             .try_collect()
             .await?;
-        Ok(if entries.is_empty() {
+        if !entries.is_empty() {
+            actions.push(UndoAction::RemoveCreated { entries });
+        }
+        Ok(if actions.is_empty() {
             OperationUndo::unavailable(
                 fm_operations::codes::undo::NOTHING_TO_UNDO,
                 "The copy created no entries to undo.",
             )
         } else {
-            OperationUndo::available(UndoPlan {
-                actions: vec![UndoAction::RemoveCreated { entries }],
-            })
+            OperationUndo::available(UndoPlan { actions })
         })
     }
 }

@@ -38,6 +38,8 @@ async fn copy_plan_rejects_a_destination_without_enough_available_space() {
         completed_root_destination: Mutex::new(None),
         created_destinations: Mutex::new(Vec::new()),
         replaced_existing: AtomicBool::new(false),
+        resumed_destinations: Mutex::new(Vec::new()),
+        renamed_existing: Mutex::new(Vec::new()),
         transfer: TransferPlan {
             strategy: TransferStrategy::DirectStream,
             move_strategy: MoveStrategy::CopyThenDelete,

@@ -10,6 +10,8 @@ export interface ConflictDialogAttrs {
   readonly conflict: OperationConflict | undefined;
   /** Whether the operation can move the existing item aside (copy and move only). */
   readonly canRenameExisting?: boolean;
+  /** Whether the destination is a shorter file a copy can continue (task 0510). */
+  readonly canResume?: boolean;
   readonly onResolve: (resolution: ConflictResolution, applyToAllSimilar: boolean) => void;
 }
 
@@ -27,6 +29,62 @@ export function formatConflictMetadata(entry: OperationConflict['source']): stri
       ? t('operation', 'modifiedTimeUnavailable')
       : formatLocalCompact(new Date(entry.modifiedAt));
   return `${entry.name} · ${size} · ${date}`;
+}
+
+/** Modification times within this many ms are the same time (filesystem granularity). */
+const SAME_TIME_MS = 2000;
+
+/** What differs between the two sides of a conflict, to highlight it (task 0510). */
+export interface ConflictDifferences {
+  readonly sizeDiffers: boolean;
+  /** The side with the later modification time; undefined when equal or unknown. */
+  readonly newer?: 'source' | 'destination';
+}
+
+export function conflictDifferences(conflict: OperationConflict): ConflictDifferences {
+  const { source, destination } = conflict;
+  const sizeDiffers =
+    source.size !== undefined && destination.size !== undefined && source.size !== destination.size;
+  if (source.modifiedAt === undefined || destination.modifiedAt === undefined) {
+    return { sizeDiffers };
+  }
+  const delta = new Date(source.modifiedAt).getTime() - new Date(destination.modifiedAt).getTime();
+  if (Number.isNaN(delta) || Math.abs(delta) <= SAME_TIME_MS) return { sizeDiffers };
+  return { sizeDiffers, newer: delta > 0 ? 'source' : 'destination' };
+}
+
+/** One side of the conflict: name, size and date, with what differs marked. */
+function conflictSide(
+  entry: OperationConflict['source'],
+  differences: ConflictDifferences,
+  side: 'source' | 'destination',
+): m.Children {
+  const size = entry.size === undefined ? t('operation', 'sizeUnavailable') : `${entry.size} B`;
+  const date =
+    entry.modifiedAt === undefined
+      ? t('operation', 'modifiedTimeUnavailable')
+      : formatLocalCompact(new Date(entry.modifiedAt));
+  const newer = differences.newer;
+  return m('code', [
+    entry.name,
+    ' · ',
+    m(
+      'span',
+      {
+        class: differences.sizeDiffers ? 'fm-conflict-differs' : undefined,
+        title: differences.sizeDiffers ? t('operation', 'conflictSizeDiffers') : undefined,
+      },
+      size,
+    ),
+    ' · ',
+    m('span', { class: newer === undefined ? undefined : 'fm-conflict-differs' }, date),
+    newer === undefined
+      ? undefined
+      : m(
+          'span.fm-conflict-age',
+          ` (${newer === side ? t('operation', 'conflictNewer') : t('operation', 'conflictOlder')})`,
+        ),
+  ]);
 }
 
 /**
@@ -49,6 +107,7 @@ export const ConflictDialog: FactoryComponent<ConflictDialogAttrs> = () => {
     view: ({ attrs }) => {
       const conflict = attrs.conflict;
       if (conflict === undefined) return undefined;
+      const differences = conflictDifferences(conflict);
       const resolve = (resolution: ConflictResolution) =>
         attrs.onResolve(resolution, applyToAllSimilar);
       return m(AlertDialog, {
@@ -76,7 +135,7 @@ export const ConflictDialog: FactoryComponent<ConflictDialogAttrs> = () => {
             m('.fm-operation-confirmation-route', [
               m('.fm-operation-confirmation-endpoint', [
                 m('span.fm-operation-confirmation-label', t('operation', 'source')),
-                m('code', formatConflictMetadata(conflict.source)),
+                conflictSide(conflict.source, differences, 'source'),
               ]),
               m(
                 '.fm-operation-confirmation-arrow',
@@ -85,7 +144,7 @@ export const ConflictDialog: FactoryComponent<ConflictDialogAttrs> = () => {
               ),
               m('.fm-operation-confirmation-endpoint', [
                 m('span.fm-operation-confirmation-label', t('operation', 'destination')),
-                m('code', formatConflictMetadata(conflict.destination)),
+                conflictSide(conflict.destination, differences, 'destination'),
               ]),
             ]),
             m('p.fm-conflict-dialog-recommendation', t('operation', 'conflictRecommendation')),
@@ -108,6 +167,9 @@ export const ConflictDialog: FactoryComponent<ConflictDialogAttrs> = () => {
                   onclick: () => resolve('renameExisting'),
                 },
               ]
+            : []),
+          ...(attrs.canResume === true
+            ? [{ label: t('button', 'resumeCopy'), onclick: () => resolve('resume') }]
             : []),
           {
             label: t('button', 'renameNew'),

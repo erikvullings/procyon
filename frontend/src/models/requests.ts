@@ -198,6 +198,7 @@ export type ConflictResolution =
   | 'overwrite'
   | 'renameNew'
   | 'renameExisting'
+  | 'resume'
   | 'cancelOperation';
 
 export interface ResolveConflictRequest {

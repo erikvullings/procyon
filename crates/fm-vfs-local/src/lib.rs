@@ -470,6 +470,35 @@ impl FileSystemProvider for LocalFileSystemProvider {
         Ok(capabilities)
     }
 
+    async fn truncate(
+        &self,
+        file: &Location,
+        len: u64,
+        cancellation: CancellationToken,
+    ) -> Result<(), VfsError> {
+        if cancellation.is_cancelled() {
+            return Err(VfsError::Cancelled);
+        }
+        let path = file.to_native_path().map_err(|_| invalid_location(file))?;
+        let handle = tokio::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .await
+            .map_err(|error| map_io_error(error, &file.uri))?;
+        let current = handle
+            .metadata()
+            .await
+            .map_err(|error| map_io_error(error, &file.uri))?
+            .len();
+        if current > len {
+            handle
+                .set_len(len)
+                .await
+                .map_err(|error| map_io_error(error, &file.uri))?;
+        }
+        Ok(())
+    }
+
     async fn open_write_at(
         &self,
         partial: &Location,

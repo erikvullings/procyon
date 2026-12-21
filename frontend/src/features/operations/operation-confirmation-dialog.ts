@@ -233,6 +233,14 @@ export const OperationConfirmationDialog: FactoryComponent<
                 { label: t('operation', 'decidePerItem'), onclick: () => attrs.onConfirm('ask') },
                 { label: t('button', 'skip'), onclick: () => attrs.onConfirm('skip') },
                 {
+                  label: t('button', 'overwriteOlder'),
+                  onclick: () => attrs.onConfirm('overwriteOlder'),
+                },
+                {
+                  label: t('button', 'overwriteIfSizeDiffers'),
+                  onclick: () => attrs.onConfirm('overwriteIfSizeDiffers'),
+                },
+                {
                   label: t('button', 'renameNew'),
                   className: 'fm-conflict-recommended',
                   onclick: () => attrs.onConfirm('renameNew'),

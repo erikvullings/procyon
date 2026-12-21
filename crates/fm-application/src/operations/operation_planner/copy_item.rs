@@ -16,7 +16,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::conflicts::{conflict_error, copy_name, effective_resolution, resolution_by_comparison};
-use super::copy::CopyExecutor;
+use super::copy::{CopyExecutor, PlannedCopyEntry};
 use super::copy_compare::{CopyComparison, DigestCheck, check_copy_digest, compare_copy};
 use super::errors::{copy_stream_error, execution_entry_error};
 use super::transfer_plan::TransferStrategy;
@@ -135,6 +135,7 @@ impl CopyExecutor {
             location: planned.destination.clone(),
         };
         let mut reuse_destination_directory = false;
+        let mut resume_in_place: Option<ResumedCopy> = None;
         let mut resolution = resolution;
         if let Ok(destination) = self
             .destination_provider
@@ -189,8 +190,31 @@ impl CopyExecutor {
                     }
                 }
                 Some(ConflictResolution::RenameExisting) => {
-                    self.rename_existing(&destination_entry, cancellation)
+                    let moved = self
+                        .rename_existing(&destination_entry, cancellation)
                         .await?;
+                    if planned.kind == EntryKind::File {
+                        // A displaced file can be put back by undo; a folder cannot.
+                        self.renamed_existing
+                            .lock()
+                            .unwrap_or_else(|error| error.into_inner())
+                            .push((destination_entry.location.clone(), moved));
+                    } else {
+                        self.replaced_existing.store(true, Ordering::Release);
+                    }
+                }
+                Some(ConflictResolution::Resume) => {
+                    resume_in_place = Some(
+                        self.prove_resume_in_place(
+                            &planned,
+                            &destination_entry,
+                            (&source, &destination),
+                            progress,
+                            pause,
+                            cancellation,
+                        )
+                        .await?,
+                    );
                 }
                 Some(ConflictResolution::RenameNew) => {
                     let renamed = self
@@ -240,6 +264,7 @@ impl CopyExecutor {
                 CopyFileOptions {
                     effective: effective_resolution(operation.conflict_policy, resolution),
                     verify: operation.verify_transfer,
+                    resume_in_place,
                 },
                 progress,
                 pause,
@@ -303,21 +328,57 @@ impl CopyExecutor {
         }
     }
 
+    /// Proves the existing destination is the start of the source, so the rest can be appended
+    /// to it in place (`Resume`, task 0510). When it is not (another file, longer than the
+    /// source, unreadable, a provider that cannot append) nothing is changed: the reason is
+    /// reported and the person is asked again.
+    async fn prove_resume_in_place(
+        &self,
+        planned: &PlannedCopyEntry,
+        destination_entry: &EntryRef,
+        (source, destination): (&fm_domain::EntrySummary, &fm_domain::EntrySummary),
+        progress: &dyn OperationProgressReporter,
+        pause: &PauseToken,
+        cancellation: &CancellationToken,
+    ) -> Result<ResumedCopy, ExecutionError> {
+        if planned.kind != EntryKind::File {
+            return Err(ExecutionError::Failed("only a file can be resumed".into()));
+        }
+        let item = PlanItem::new(planned.source.clone(), source.size.unwrap_or(0));
+        match self
+            .prove_resume(&item, &destination_entry.location, pause, cancellation)
+            .await?
+        {
+            Ok(offset) => {
+                progress.note_resume(fm_operations::ResumeOutcome::Resumed { bytes: offset });
+                Ok(ResumedCopy {
+                    partial: destination_entry.location.clone(),
+                    offset,
+                })
+            }
+            Err(reason) => {
+                if let Some(reason) = reason {
+                    progress.note_resume(fm_operations::ResumeOutcome::FellBack(reason));
+                }
+                Err(conflict_error(source, destination))
+            }
+        }
+    }
+
     /// Moves the existing destination to a free duplicate-style name so the new item can take its
     /// name (`RenameExisting`, task 0510). Undo is unavailable afterwards, as for an overwrite.
     pub(super) async fn rename_existing(
         &self,
         existing: &EntryRef,
         cancellation: &CancellationToken,
-    ) -> Result<(), ExecutionError> {
+    ) -> Result<Location, ExecutionError> {
         let free = self
             .next_copy_destination(&existing.location, cancellation)
             .await?;
         self.destination_provider
             .rename(existing, &free, cancellation.clone())
             .await?;
-        self.replaced_existing.store(true, Ordering::Release);
-        Ok(())
+        Ok(free)
     }
 
     pub(super) async fn next_copy_destination(
@@ -554,13 +615,20 @@ impl CopyExecutor {
         pause: &PauseToken,
         cancellation: &CancellationToken,
     ) -> Result<ExecutionOutcome, ExecutionError> {
-        let CopyFileOptions { effective, verify } = options;
+        let CopyFileOptions {
+            effective,
+            verify,
+            resume_in_place,
+        } = options;
+        let in_place = resume_in_place.is_some();
         let destination_directory = final_destination
             .parent()
             .map_err(|error| ExecutionError::Failed(error.to_string()))?
             .ok_or_else(|| ExecutionError::Failed("copy destination has no parent".into()))?;
         // Task 0303: continue an interrupted upload from its proven partial when there is one.
-        let resumed = if self.transfer.strategy == TransferStrategy::DirectStream {
+        let resumed = if resume_in_place.is_some() {
+            resume_in_place
+        } else if self.transfer.strategy == TransferStrategy::DirectStream {
             self.try_resume(item, progress, pause, cancellation).await?
         } else {
             // A hinted partial this copy will never continue (a provider-native copy streams
@@ -572,6 +640,7 @@ impl CopyExecutor {
         // source a moment ago, but the source is re-read for the tail, and only the comparison
         // before publishing guarantees the two halves belong to one version of it.
         let verify = verify || resumed.is_some();
+        let resumed_offset = resumed.as_ref().map_or(0, |resumed| resumed.offset);
         let temporary = match &resumed {
             Some(resumed) => resumed.partial.clone(),
             None => self
@@ -579,7 +648,10 @@ impl CopyExecutor {
                 .join(&format!(".fm-copy-{}", Uuid::new_v4()))
                 .map_err(|error| ExecutionError::Failed(error.to_string()))?,
         };
-        *self.temporary.lock().unwrap_or_else(|e| e.into_inner()) = Some(temporary.clone());
+        // The existing destination is not a private partial: it is never discarded on a failure.
+        if !in_place {
+            *self.temporary.lock().unwrap_or_else(|e| e.into_inner()) = Some(temporary.clone());
+        }
         if progress.journaling() {
             // Task 0299: leave a record that owns this private partial and says
             // what the source looked like. A failed `stat` only costs the
@@ -616,11 +688,15 @@ impl CopyExecutor {
                     progress.note_source_revision(&item.entry.location, revision);
                 }
             }
-            progress.note_partial(&item.entry.location, &temporary, final_destination);
+            if !in_place {
+                progress.note_partial(&item.entry.location, &temporary, final_destination);
+            }
         }
         // Task 0108: the planner picked the strategy from both sides'
         // capabilities and endpoints; execution never re-derives it.
+        // A resume appends to the destination by streaming, whatever the endpoints could do.
         let cloned = self.transfer.strategy == TransferStrategy::ServerSideCopy
+            && !in_place
             && self
                 .server_side_copy_with_progress(item, &temporary, progress, pause, cancellation)
                 .await?;
@@ -802,10 +878,13 @@ impl CopyExecutor {
                     offset,
                 } => {
                     progress.note_verification(fm_operations::VerificationOutcome::Mismatch);
-                    let discarded = self
-                        .destination_provider
-                        .discard_copy(&temporary, CancellationToken::new())
-                        .await;
+                    let discarded = if in_place {
+                        Ok(())
+                    } else {
+                        self.destination_provider
+                            .discard_copy(&temporary, CancellationToken::new())
+                            .await
+                    };
                     *self.temporary.lock().unwrap_or_else(|e| e.into_inner()) = None;
                     discarded?;
                     let name = final_destination.name().unwrap_or_default();
@@ -829,69 +908,77 @@ impl CopyExecutor {
         let overwrite = effective == Some(ConflictResolution::Overwrite);
         let mut destination = final_destination.clone();
         let mut suffix = 1_u32;
-        let published = loop {
-            match self
-                .destination_provider
-                .commit_copy(
-                    &item.entry,
-                    &temporary,
-                    &destination,
-                    CopyCommitOptions {
-                        // Only one backend can meaningfully carry its own
-                        // timestamps/permissions across (task 0108): between
-                        // two different backends the source's metadata is not
-                        // even expressible at the destination.
-                        overwrite,
-                        preserve_metadata: self.transfer.same_endpoint
-                            && self
-                                .destination_provider
-                                .capabilities_for(&destination)?
-                                .contains(ProviderCapabilities::SET_TIMESTAMPS),
-                    },
-                    cancellation.clone(),
-                )
-                .await
-            {
-                Ok(published) => break published,
-                Err(fm_vfs::VfsError::AlreadyExists { .. })
-                    if effective == Some(ConflictResolution::RenameNew) =>
+        let published = if in_place {
+            // Appended to the destination itself: nothing to publish.
+            EntryRef {
+                id: EntryId::new(),
+                location: destination.clone(),
+            }
+        } else {
+            loop {
+                match self
+                    .destination_provider
+                    .commit_copy(
+                        &item.entry,
+                        &temporary,
+                        &destination,
+                        CopyCommitOptions {
+                            // Only one backend can meaningfully carry its own
+                            // timestamps/permissions across (task 0108): between
+                            // two different backends the source's metadata is not
+                            // even expressible at the destination.
+                            overwrite,
+                            preserve_metadata: self.transfer.same_endpoint
+                                && self
+                                    .destination_provider
+                                    .capabilities_for(&destination)?
+                                    .contains(ProviderCapabilities::SET_TIMESTAMPS),
+                        },
+                        cancellation.clone(),
+                    )
+                    .await
                 {
-                    let name = final_destination
-                        .name()
-                        .map_err(|error| ExecutionError::Failed(error.to_string()))?;
-                    destination = destination_directory
-                        .join(&copy_name(&name, suffix))
-                        .map_err(|error| ExecutionError::Failed(error.to_string()))?;
-                    suffix = suffix.saturating_add(1);
-                }
-                Err(fm_vfs::VfsError::AlreadyExists { .. }) if effective.is_none() => {
-                    self.destination_provider
-                        .discard_copy(&temporary, CancellationToken::new())
-                        .await?;
-                    *self.temporary.lock().unwrap_or_else(|e| e.into_inner()) = None;
-                    let source = self
-                        .source_provider
-                        .inspect(&item.entry, cancellation.clone())
-                        .await?;
-                    let destination_summary = self
-                        .destination_provider
-                        .inspect(
-                            &EntryRef {
-                                id: EntryId::new(),
-                                location: destination,
-                            },
-                            cancellation.clone(),
-                        )
-                        .await?;
-                    if source.kind != destination_summary.kind {
-                        return Err(ExecutionError::from(fm_operations::CodedFailure::new(
-                            fm_operations::codes::failure::KIND_MISMATCH,
-                            "a file and directory cannot replace one another",
-                        )));
+                    Ok(published) => break published,
+                    Err(fm_vfs::VfsError::AlreadyExists { .. })
+                        if effective == Some(ConflictResolution::RenameNew) =>
+                    {
+                        let name = final_destination
+                            .name()
+                            .map_err(|error| ExecutionError::Failed(error.to_string()))?;
+                        destination = destination_directory
+                            .join(&copy_name(&name, suffix))
+                            .map_err(|error| ExecutionError::Failed(error.to_string()))?;
+                        suffix = suffix.saturating_add(1);
                     }
-                    return Err(conflict_error(&source, &destination_summary));
+                    Err(fm_vfs::VfsError::AlreadyExists { .. }) if effective.is_none() => {
+                        self.destination_provider
+                            .discard_copy(&temporary, CancellationToken::new())
+                            .await?;
+                        *self.temporary.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                        let source = self
+                            .source_provider
+                            .inspect(&item.entry, cancellation.clone())
+                            .await?;
+                        let destination_summary = self
+                            .destination_provider
+                            .inspect(
+                                &EntryRef {
+                                    id: EntryId::new(),
+                                    location: destination,
+                                },
+                                cancellation.clone(),
+                            )
+                            .await?;
+                        if source.kind != destination_summary.kind {
+                            return Err(ExecutionError::from(fm_operations::CodedFailure::new(
+                                fm_operations::codes::failure::KIND_MISMATCH,
+                                "a file and directory cannot replace one another",
+                            )));
+                        }
+                        return Err(conflict_error(&source, &destination_summary));
+                    }
+                    Err(error) => return Err(error.into()),
                 }
-                Err(error) => return Err(error.into()),
             }
         };
         if !self.transfer.same_endpoint {
@@ -906,10 +993,17 @@ impl CopyExecutor {
             modified_at: staged.modified_at,
             content_hash: Some(staged.content_hash),
         });
-        self.created_destinations
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .push((destination, evidence));
+        if in_place {
+            self.resumed_destinations
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .push((destination, resumed_offset));
+        } else {
+            self.created_destinations
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .push((destination, evidence));
+        }
         *self.temporary.lock().unwrap_or_else(|e| e.into_inner()) = None;
         if let Some(outcome) = verified_outcome {
             progress.note_verification(outcome);
@@ -918,7 +1012,9 @@ impl CopyExecutor {
     }
 }
 
-/// A private partial a copy proved it can continue from (task 0303).
+/// A private partial a copy proved it can continue from (task 0303), or the existing destination
+/// itself when the person chose `Resume` (task 0510).
+#[derive(Debug, Clone)]
 pub(super) struct ResumedCopy {
     pub(super) partial: Location,
     /// Bytes already in the partial, proven identical to the start of the source.
@@ -926,8 +1022,10 @@ pub(super) struct ResumedCopy {
 }
 
 /// How one file copy resolves conflicts and whether its result is verified (task 0302).
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(super) struct CopyFileOptions {
     pub(super) effective: Option<ConflictResolution>,
     pub(super) verify: bool,
+    /// The existing destination, proven to be the start of the source, to append to in place.
+    pub(super) resume_in_place: Option<ResumedCopy>,
 }

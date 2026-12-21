@@ -96,6 +96,15 @@ impl OperationExecutor for UndoExecutor {
                 UndoAction::RestoreAttributes { entry, .. } => {
                     items.push(PlanItem::new(entry.clone(), 0));
                 }
+                UndoAction::TruncateBack { current, .. } => {
+                    self.verify_fingerprint(current, cancellation).await?;
+                    items.push(PlanItem::new(current.entry.clone(), 0));
+                }
+                UndoAction::RestoreRenamed { created, moved, .. } => {
+                    self.verify_fingerprint(created, cancellation).await?;
+                    self.verify_fingerprint(moved, cancellation).await?;
+                    items.push(PlanItem::new(created.entry.clone(), 0));
+                }
                 UndoAction::RestoreContent { current, backup } => {
                     crate::media::image_metadata_edit::verify_restorable(
                         &self.providers,
@@ -139,8 +148,12 @@ impl OperationExecutor for UndoExecutor {
                 UndoAction::RestoreTrash { trashed, .. } => {
                     trashed.entry.location == item.entry.location
                 }
-                UndoAction::RestoreContent { current, .. } => {
+                UndoAction::RestoreContent { current, .. }
+                | UndoAction::TruncateBack { current, .. } => {
                     current.entry.location == item.entry.location
+                }
+                UndoAction::RestoreRenamed { created, .. } => {
+                    created.entry.location == item.entry.location
                 }
                 UndoAction::RestoreAttributes { entry, .. } => {
                     entry.location == item.entry.location
@@ -192,6 +205,38 @@ impl OperationExecutor for UndoExecutor {
                     cancellation,
                 )
                 .await?;
+            }
+            UndoAction::RestoreRenamed {
+                created,
+                moved,
+                original,
+            } => {
+                self.verify_fingerprint(created, cancellation).await?;
+                self.verify_fingerprint(moved, cancellation).await?;
+                let provider = self.providers.resolve(&created.entry.location)?;
+                provider
+                    .remove(
+                        &created.entry,
+                        RemoveOptions {
+                            recursive: false,
+                            use_trash: false,
+                        },
+                        cancellation.clone(),
+                    )
+                    .await?;
+                provider
+                    .rename(&moved.entry, original, cancellation.clone())
+                    .await?;
+            }
+            UndoAction::TruncateBack {
+                current,
+                original_len,
+            } => {
+                self.verify_fingerprint(current, cancellation).await?;
+                let provider = self.providers.resolve(&current.entry.location)?;
+                provider
+                    .truncate(&current.entry.location, *original_len, cancellation.clone())
+                    .await?;
             }
             UndoAction::RestoreContent { current, backup } => {
                 crate::media::image_metadata_edit::restore_content(

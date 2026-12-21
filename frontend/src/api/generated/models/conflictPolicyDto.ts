@@ -14,4 +14,6 @@ export const ConflictPolicyDto = {
   overwrite: 'overwrite',
   keepBoth: 'keepBoth',
   skip: 'skip',
+  overwriteOlder: 'overwriteOlder',
+  overwriteIfSizeDiffers: 'overwriteIfSizeDiffers',
 } as const;

@@ -16028,7 +16028,9 @@
           "ask",
           "overwrite",
           "keepBoth",
-          "skip"
+          "skip",
+          "overwriteOlder",
+          "overwriteIfSizeDiffers"
         ]
       },
       "ConflictResolutionDto": {
@@ -16040,6 +16042,7 @@
           "overwrite",
           "renameNew",
           "renameExisting",
+          "resume",
           "cancelOperation"
         ]
       },

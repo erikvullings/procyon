@@ -349,6 +349,21 @@ pub trait FileSystemProvider: Send + Sync {
         })
     }
 
+    /// Shortens a file to `len` bytes (task 0510: undoing a resumed copy). Only providers that
+    /// advertise [`crate::TransferCapabilities::random_write`] implement it; everyone else reports
+    /// `UnsupportedCapability`. A file already `len` bytes or shorter is left alone.
+    async fn truncate(
+        &self,
+        file: &Location,
+        len: u64,
+        cancellation: CancellationToken,
+    ) -> Result<(), VfsError> {
+        let _ = (file, len, cancellation);
+        Err(VfsError::UnsupportedCapability {
+            capability: ProviderCapabilities::WRITE,
+        })
+    }
+
     /// Opens a destination as a streaming writer when the caller already
     /// knows the exact final size of the data it is about to write (task
     /// 0110), for example the operation engine copying a source whose

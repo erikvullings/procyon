@@ -1,7 +1,7 @@
 import m from 'mithril';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OperationConflict, OperationId } from '../../models';
-import { ConflictDialog, formatConflictMetadata } from './conflict-dialog';
+import { ConflictDialog, conflictDifferences, formatConflictMetadata } from './conflict-dialog';
 
 let root: HTMLElement;
 
@@ -52,6 +52,70 @@ describe('formatConflictMetadata', () => {
         kind: 'file',
       }),
     ).toBe('untitled · Size unavailable · Modified time unavailable');
+  });
+
+  it('says which side is newer and whether the sizes differ, within a 2 s tolerance', () => {
+    const conflict = (
+      sourceAt: string,
+      destinationAt: string,
+      sourceSize = 6,
+      destinationSize = 6,
+    ) =>
+      ({
+        operationId: 'operation-1',
+        conflictId: 'conflict-1',
+        message: '',
+        source: { name: 'a', kind: 'file', size: sourceSize, modifiedAt: sourceAt },
+        destination: { name: 'a', kind: 'file', size: destinationSize, modifiedAt: destinationAt },
+      }) satisfies OperationConflict;
+    expect(conflictDifferences(conflict('2026-01-01T10:00:00Z', '2026-01-01T09:00:00Z'))).toEqual({
+      sizeDiffers: false,
+      newer: 'source',
+    });
+    expect(
+      conflictDifferences(conflict('2026-01-01T09:00:00Z', '2026-01-01T10:00:00Z', 6, 9)),
+    ).toEqual({ sizeDiffers: true, newer: 'destination' });
+    expect(conflictDifferences(conflict('2026-01-01T10:00:01Z', '2026-01-01T10:00:00Z'))).toEqual({
+      sizeDiffers: false,
+    });
+  });
+
+  it('marks the differences and offers to resume a shorter destination', () => {
+    const onResolve = vi.fn();
+    m.mount(root, {
+      view: () =>
+        m(ConflictDialog, {
+          conflict: {
+            operationId: 'operation-1',
+            conflictId: 'conflict-1',
+            message: '',
+            source: {
+              name: 'big.iso',
+              kind: 'file',
+              size: 900,
+              modifiedAt: '2026-01-02T10:00:00Z',
+            },
+            destination: {
+              name: 'big.iso',
+              kind: 'file',
+              size: 400,
+              modifiedAt: '2026-01-01T10:00:00Z',
+            },
+          },
+          canResume: true,
+          onResolve,
+        }),
+    });
+    m.redraw.sync();
+    const dialog = root.querySelector('[role="alertdialog"]');
+    expect(dialog?.querySelectorAll('.fm-conflict-differs').length).toBe(4);
+    expect(dialog?.textContent).toContain('(newer)');
+    expect(dialog?.textContent).toContain('(older)');
+    const resume = Array.from(dialog?.querySelectorAll('button') ?? []).find(
+      (button) => button.textContent === 'Resume the copy',
+    );
+    resume?.click();
+    expect(onResolve).toHaveBeenCalledWith('resume', false);
   });
 
   it('uses the shared dialog layout, localized labels, and recommends keeping both', () => {

@@ -376,3 +376,193 @@ async fn rename_existing_moves_the_old_file_aside_and_the_new_one_takes_its_name
         b"destination"
     );
 }
+
+fn patterned(len: usize) -> Vec<u8> {
+    (0..len).map(|index| (index % 251) as u8).collect()
+}
+
+async fn resolve(
+    service: &FileManagerService,
+    operation: &fm_transport_dto::OperationDto,
+    resolution: ConflictResolutionDto,
+) {
+    service
+        .resolve_operation_conflict(
+            operation.id.into(),
+            ResolveOperationConflictRequestDto {
+                resolution,
+                apply_to_all_similar: false,
+            },
+        )
+        .unwrap();
+}
+
+#[tokio::test]
+async fn resume_appends_the_rest_to_a_destination_that_is_the_start_of_the_source() {
+    let root = tempfile::tempdir().unwrap();
+    let destination = root.path().join("destination");
+    fs::create_dir(&destination).unwrap();
+    let source = root.path().join("big.bin");
+    let content = patterned(300_000);
+    fs::write(&source, &content).unwrap();
+    fs::write(destination.join("big.bin"), &content[..120_000]).unwrap();
+    let service = service(&root);
+
+    let operation = start_copy(
+        &service,
+        &[&source],
+        &destination,
+        OperationConflictPolicyDto::Ask,
+    );
+    wait_for_state(
+        &service,
+        operation.id,
+        OperationStateDto::WaitingForConflictResolution,
+    )
+    .await;
+    resolve(&service, &operation, ConflictResolutionDto::Resume).await;
+    wait_for_state(&service, operation.id, OperationStateDto::Completed).await;
+    assert_eq!(fs::read(destination.join("big.bin")).unwrap(), content);
+
+    // Undo cuts the file back to what it was before the copy appended to it.
+    let undo = service.undo_operation(operation.id.into()).unwrap();
+    wait_for_state(&service, undo.id, OperationStateDto::Completed).await;
+    assert_eq!(
+        fs::read(destination.join("big.bin")).unwrap(),
+        &content[..120_000]
+    );
+}
+
+#[tokio::test]
+async fn resume_refuses_a_destination_that_is_not_the_start_of_the_source_and_asks_again() {
+    let root = tempfile::tempdir().unwrap();
+    let destination = root.path().join("destination");
+    fs::create_dir(&destination).unwrap();
+    let source = root.path().join("big.bin");
+    let content = patterned(300_000);
+    fs::write(&source, &content).unwrap();
+    let mut other = content[..120_000].to_vec();
+    other[70_000] ^= 0xff;
+    fs::write(destination.join("big.bin"), &other).unwrap();
+    let service = service(&root);
+
+    let operation = start_copy(
+        &service,
+        &[&source],
+        &destination,
+        OperationConflictPolicyDto::Ask,
+    );
+    wait_for_state(
+        &service,
+        operation.id,
+        OperationStateDto::WaitingForConflictResolution,
+    )
+    .await;
+    resolve(&service, &operation, ConflictResolutionDto::Resume).await;
+    // The prefix differs: the destination is untouched and the question comes back.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    wait_for_state(
+        &service,
+        operation.id,
+        OperationStateDto::WaitingForConflictResolution,
+    )
+    .await;
+    assert_eq!(fs::read(destination.join("big.bin")).unwrap(), other);
+    resolve(&service, &operation, ConflictResolutionDto::Overwrite).await;
+    // The refused resume is reported as a warning on the otherwise finished copy.
+    wait_for_state(
+        &service,
+        operation.id,
+        OperationStateDto::CompletedWithWarnings,
+    )
+    .await;
+    assert_eq!(fs::read(destination.join("big.bin")).unwrap(), content);
+}
+
+#[tokio::test]
+async fn a_merged_directory_takes_a_different_choice_for_each_conflicting_file() {
+    let root = tempfile::tempdir().unwrap();
+    let destination = root.path().join("destination");
+    let existing = destination.join("folder");
+    fs::create_dir_all(&existing).unwrap();
+    let source = root.path().join("folder");
+    fs::create_dir(&source).unwrap();
+    for name in ["a.txt", "b.txt", "c.txt", "d.txt"] {
+        fs::write(source.join(name), format!("new {name}")).unwrap();
+    }
+    for name in ["a.txt", "b.txt", "c.txt"] {
+        fs::write(existing.join(name), format!("old {name}")).unwrap();
+    }
+    let service = service(&root);
+    let mut events = service
+        .event_bus()
+        .subscribe_all_workspaces(SessionId::new("mixed"), None);
+
+    let operation = start_copy(
+        &service,
+        &[&source],
+        &destination,
+        OperationConflictPolicyDto::Ask,
+    );
+    // Each conflict is answered by name: merge the folder, overwrite a, skip b, keep both of c.
+    let mut asked = Vec::new();
+    while asked.len() < 4 {
+        let SubscriptionEvent::Event(event) = events.recv().await.unwrap() else {
+            continue;
+        };
+        let BackendEventPayload::OperationConflict { conflict } = event.payload else {
+            continue;
+        };
+        let name = conflict.source.name.clone();
+        let resolution = match name.as_str() {
+            "folder" | "a.txt" => ConflictResolutionDto::Overwrite,
+            "b.txt" => ConflictResolutionDto::Skip,
+            "c.txt" => ConflictResolutionDto::RenameExisting,
+            other => panic!("unexpected conflict on {other}"),
+        };
+        asked.push(name);
+        resolve(&service, &operation, resolution).await;
+    }
+    wait_for_state(&service, operation.id, OperationStateDto::Completed).await;
+
+    let read = |name: &str| fs::read_to_string(existing.join(name)).unwrap();
+    assert_eq!(read("a.txt"), "new a.txt");
+    assert_eq!(read("b.txt"), "old b.txt");
+    assert_eq!(read("c.txt"), "new c.txt");
+    assert_eq!(read("c (copy 1).txt"), "old c.txt");
+    assert_eq!(read("d.txt"), "new d.txt");
+}
+
+#[tokio::test]
+async fn undoing_rename_existing_removes_the_copy_and_puts_the_old_file_back() {
+    let root = tempfile::tempdir().unwrap();
+    let destination = root.path().join("destination");
+    fs::create_dir(&destination).unwrap();
+    let source = root.path().join("same.txt");
+    fs::write(&source, b"source").unwrap();
+    fs::write(destination.join("same.txt"), b"destination").unwrap();
+    let service = service(&root);
+
+    let operation = start_copy(
+        &service,
+        &[&source],
+        &destination,
+        OperationConflictPolicyDto::Ask,
+    );
+    wait_for_state(
+        &service,
+        operation.id,
+        OperationStateDto::WaitingForConflictResolution,
+    )
+    .await;
+    resolve(&service, &operation, ConflictResolutionDto::RenameExisting).await;
+    wait_for_state(&service, operation.id, OperationStateDto::Completed).await;
+
+    let undo = service.undo_operation(operation.id.into()).unwrap();
+    wait_for_state(&service, undo.id, OperationStateDto::Completed).await;
+    assert_eq!(
+        fs::read(destination.join("same.txt")).unwrap(),
+        b"destination"
+    );
+    assert!(!destination.join("same (copy 1).txt").exists());
+}

@@ -44,6 +44,8 @@ async fn cancelling_after_the_private_partial_exists_discards_it_and_reports_can
         completed_root_destination: Mutex::new(None),
         created_destinations: Mutex::new(Vec::new()),
         replaced_existing: AtomicBool::new(false),
+        resumed_destinations: Mutex::new(Vec::new()),
+        renamed_existing: Mutex::new(Vec::new()),
         transfer: TransferPlan {
             strategy: TransferStrategy::DirectStream,
             move_strategy: MoveStrategy::CopyThenDelete,

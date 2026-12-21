@@ -445,6 +445,7 @@ pub enum ConflictResolutionDto {
     Overwrite,
     RenameNew,
     RenameExisting,
+    Resume,
     CancelOperation,
 }
 

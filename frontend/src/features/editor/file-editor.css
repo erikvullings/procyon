@@ -203,7 +203,7 @@
   align-items: center;
   gap: 0.5rem;
   color: var(--fm-text-muted);
-  font-size: 0.8rem;
+  font-size: var(--fm-type-label);
 }
 
 .fm-file-editor-encoding input.fm-file-editor-encoding-input {
@@ -212,5 +212,5 @@
   margin: 0;
   padding: 0 0.4rem;
   box-sizing: border-box;
-  font-size: 0.8rem;
+  font-size: var(--fm-type-label);
 }

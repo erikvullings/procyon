@@ -76,6 +76,8 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
             ConflictPolicy::Overwrite => ConflictPolicyDto::Overwrite,
             ConflictPolicy::KeepBoth => ConflictPolicyDto::KeepBoth,
             ConflictPolicy::Skip => ConflictPolicyDto::Skip,
+            ConflictPolicy::OverwriteOlder => ConflictPolicyDto::OverwriteOlder,
+            ConflictPolicy::OverwriteIfSizeDiffers => ConflictPolicyDto::OverwriteIfSizeDiffers,
         },
         operation_concurrency: settings.operation_concurrency,
         default_pane_layout: match settings.default_pane_layout {
@@ -479,6 +481,8 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
             ConflictPolicyDto::Overwrite => ConflictPolicy::Overwrite,
             ConflictPolicyDto::KeepBoth => ConflictPolicy::KeepBoth,
             ConflictPolicyDto::Skip => ConflictPolicy::Skip,
+            ConflictPolicyDto::OverwriteOlder => ConflictPolicy::OverwriteOlder,
+            ConflictPolicyDto::OverwriteIfSizeDiffers => ConflictPolicy::OverwriteIfSizeDiffers,
         },
         operation_concurrency: settings.operation_concurrency,
         default_pane_layout: match settings.default_pane_layout {

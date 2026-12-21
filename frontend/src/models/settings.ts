@@ -103,7 +103,13 @@ export interface SyncProfile {
   readonly include: readonly string[];
   /** Glob patterns whose matches are never planned. */
   readonly exclude: readonly string[];
-  readonly conflictPolicy: 'ask' | 'overwrite' | 'keepBoth' | 'skip';
+  readonly conflictPolicy:
+    | 'ask'
+    | 'overwrite'
+    | 'keepBoth'
+    | 'skip'
+    | 'overwriteOlder'
+    | 'overwriteIfSizeDiffers';
   readonly schedule: SyncSchedule | null;
   readonly lastRun: SyncRunSummary | null;
 }
@@ -363,7 +369,13 @@ export interface Settings {
   readonly confirmPermanentDelete: boolean;
   readonly confirmFileOperations: boolean;
   readonly keepSidecarsWithPhotos: boolean;
-  readonly defaultConflictPolicy: 'ask' | 'overwrite' | 'keepBoth' | 'skip';
+  readonly defaultConflictPolicy:
+    | 'ask'
+    | 'overwrite'
+    | 'keepBoth'
+    | 'skip'
+    | 'overwriteOlder'
+    | 'overwriteIfSizeDiffers';
   readonly operationConcurrency: number;
   readonly defaultPaneLayout: 'dual' | 'single';
   readonly defaultColumns: readonly string[];

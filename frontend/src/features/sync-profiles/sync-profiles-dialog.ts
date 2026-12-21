@@ -40,6 +40,8 @@ const CONFLICTS: readonly SyncProfile['conflictPolicy'][] = [
   'skip',
   'keepBoth',
   'overwrite',
+  'overwriteOlder',
+  'overwriteIfSizeDiffers',
 ];
 const CONFIRMATIONS: readonly SyncScheduleConfirmation[] = ['required', 'autoApplyAdditions'];
 

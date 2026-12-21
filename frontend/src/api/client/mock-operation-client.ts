@@ -296,9 +296,14 @@ export class MockOperationClient implements OperationClient {
           : request.resolution === 'confirm'
             ? { state: 'running' as const }
             : {
-                // The mock has no on-disk conflicts: an existing item moved aside reads as "rename".
+                // The mock has no on-disk conflicts: an existing item moved aside reads as "rename",
+                // and a resumed one as "overwrite".
                 conflictPolicy:
-                  request.resolution === 'renameExisting' ? 'renameNew' : request.resolution,
+                  request.resolution === 'renameExisting'
+                    ? 'renameNew'
+                    : request.resolution === 'resume'
+                      ? 'overwrite'
+                      : request.resolution,
                 state: 'running' as const,
               }),
       });

@@ -1005,6 +1005,14 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                                 { id: 'ask', label: t('settings', 'conflictAsk') },
                                 { id: 'overwrite', label: t('settings', 'conflictOverwrite') },
                                 { id: 'keepBoth', label: t('settings', 'conflictKeepBoth') },
+                                {
+                                  id: 'overwriteOlder',
+                                  label: t('settings', 'conflictOverwriteOlder'),
+                                },
+                                {
+                                  id: 'overwriteIfSizeDiffers',
+                                  label: t('settings', 'conflictOverwriteIfSizeDiffers'),
+                                },
                                 { id: 'skip', label: t('settings', 'conflictSkip') },
                               ],
                               checkedId: activeDraft.defaultConflictPolicy,

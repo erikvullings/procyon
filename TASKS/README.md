@@ -951,7 +951,7 @@ Copy, move, delete:
 - [ ] 0494 Keep modification times and metadata when copying between providers *(operations, remote, medium)*
 - [ ] 0495 Cheaper copy verification and server-side hashes *(operations, remote, medium — needs 0493)*
 - [ ] 0496 Linux platform adapter: trash, open, reveal, volumes, thumbnails *(desktop, platform, high — Linux has no trash today)*
-- [ ] 0510 More conflict choices: older, size, rename existing, resume *(operations, frontend, low)*
+- [x] 0510 More conflict choices: older, size, rename existing, resume *(operations, frontend, low)*
 
 Archives:
 

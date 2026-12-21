@@ -209,6 +209,10 @@ pub enum ConflictPolicy {
     KeepBoth,
     /// Skip the source entry.
     Skip,
+    /// Replace the destination only when it is older than the source (task 0510).
+    OverwriteOlder,
+    /// Replace the destination only when its size differs from the source (task 0510).
+    OverwriteIfSizeDiffers,
 }
 
 /// Initial pane arrangement inherited by a newly created workspace.

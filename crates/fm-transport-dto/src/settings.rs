@@ -104,6 +104,10 @@ pub enum ConflictPolicyDto {
     KeepBoth,
     /// Skip the source.
     Skip,
+    /// Replace the destination only when it is older than the source.
+    OverwriteOlder,
+    /// Replace the destination only when its size differs from the source.
+    OverwriteIfSizeDiffers,
 }
 
 /// Layout inherited by a new workspace.

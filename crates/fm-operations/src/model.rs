@@ -224,6 +224,24 @@ pub enum UndoAction {
         /// Created entries, including descendants, in parent-before-child order.
         entries: Vec<EntryFingerprint>,
     },
+    /// Remove the copy that took a name and move the file it displaced back (task 0510:
+    /// `RenameExisting`). Refused when either file changed since.
+    RestoreRenamed {
+        /// The new file, at the original name.
+        created: EntryFingerprint,
+        /// The displaced file, under the name it was moved to.
+        moved: EntryFingerprint,
+        /// The name the displaced file had.
+        original: Location,
+    },
+    /// Cut a file back to its length before a resumed copy appended to it (task 0510). Refused
+    /// when the file changed since the copy.
+    TruncateBack {
+        /// The file as the copy left it.
+        current: EntryFingerprint,
+        /// Its length before the copy.
+        original_len: u64,
+    },
     /// Put back the content of a file edited in place, from the backup copy kept for that purpose
     /// (task 0274). Refused when the edited file changed since.
     RestoreContent {
@@ -627,6 +645,9 @@ pub enum ConflictResolution {
     RenameNew,
     /// Rename the existing destination out of the way and give the new item the name (task 0510).
     RenameExisting,
+    /// Continue a destination that is the start of the source: its prefix is proven identical,
+    /// then the rest is appended (task 0510).
+    Resume,
 }
 
 /// A rejected operation lifecycle transition.

@@ -351,6 +351,12 @@ impl OperationExecutor for MoveExecutor {
                     self.copy
                         .rename_existing(&destination_entry, cancellation)
                         .await?;
+                    self.copy.replaced_existing.store(true, Ordering::Release);
+                }
+                Some(ConflictResolution::Resume) => {
+                    return Err(ExecutionError::Failed(
+                        "resuming a file is only available for copy".into(),
+                    ));
                 }
                 Some(ConflictResolution::RenameNew) => {
                     destination = self

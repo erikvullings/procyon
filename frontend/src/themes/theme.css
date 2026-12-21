@@ -5993,6 +5993,15 @@ input[type="text"].fm-shortcuts-help-capture-input {
   overflow-wrap: anywhere;
 }
 
+.fm-conflict-differs {
+  color: var(--fm-warning);
+  font-weight: 700;
+}
+
+.fm-conflict-age {
+  color: var(--fm-text-muted);
+}
+
 .fm-conflict-dialog-problem {
   margin-block: 0 0.5rem;
   overflow-wrap: anywhere;
