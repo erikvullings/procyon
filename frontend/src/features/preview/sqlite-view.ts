@@ -1,6 +1,7 @@
 import m, { type FactoryComponent } from 'mithril';
 
 import { t } from '../../i18n';
+import { formatBytes, formatNumber } from '../../i18n/format';
 import type { SqliteCell, SqliteFilterOperator, SqliteObject } from '../../models';
 import {
   type FileViewerSqliteContent,
@@ -45,18 +46,6 @@ const TABS = [
   { id: 'sql', key: 'sqliteTabSql' },
 ] as const satisfies readonly { readonly id: SqliteTab; readonly key: string }[];
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ['KiB', 'MiB', 'GiB', 'TiB'];
-  let value = bytes / 1024;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
-}
-
 /** NULL, blobs and numbers are visually distinct from text so an empty string never reads as NULL. */
 function renderCell(cell: SqliteCell): m.Vnode {
   switch (cell.valueType) {
@@ -97,13 +86,13 @@ function renderPager(
       ? t('viewer', 'sqliteNoRows')
       : state.totalRows !== undefined
         ? t('viewer', 'sqliteRowsRange', {
-            from: from.toLocaleString(),
-            to: to.toLocaleString(),
-            total: state.totalRows.toLocaleString(),
+            from: formatNumber(from),
+            to: formatNumber(to),
+            total: formatNumber(state.totalRows),
           })
         : t('viewer', 'sqliteRowsRangeOpen', {
-            from: from.toLocaleString(),
-            to: to.toLocaleString(),
+            from: formatNumber(from),
+            to: formatNumber(to),
           });
   return m('.fm-sqlite-pager', [
     m('span.fm-sqlite-pager-label', { role: 'status' }, label),

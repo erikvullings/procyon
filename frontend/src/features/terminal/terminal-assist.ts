@@ -18,6 +18,8 @@ export type {
   TerminalToolResult,
 } from '../../models/terminal';
 
+import { formatBytes } from '../../i18n/format';
+
 /**
  * Pure helpers for terminal assistance (task 0333, phase 1). The drawer gathers the transcript
  * and shows the answer; the functions here decide how much output is sent and which line of an
@@ -28,7 +30,7 @@ export type {
 
 /** A byte count for people: `812 B`, `1.2 KiB`. */
 export function byteSize(bytes: number): string {
-  return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KiB`;
+  return formatBytes(bytes);
 }
 
 /** Most terminal lines sent with one request; the newest lines are kept. */

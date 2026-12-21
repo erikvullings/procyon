@@ -4,6 +4,7 @@ import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { tickBox } from '../../components/tick-box';
 import { errorText, geoMessageText, t } from '../../i18n';
+import { formatBytes } from '../../i18n/format';
 import type {
   GeoDocument,
   GeoMinify,
@@ -38,12 +39,6 @@ export interface MinifyGeoDialogAttrs {
   >;
   readonly onApply: (transform: GeoTransform) => void;
   readonly onCancel: () => void;
-}
-
-function bytes(value: number): string {
-  if (value < 1024) return `${value} B`;
-  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
-  return `${(value / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 const DEBOUNCE_MS = 300;
@@ -306,12 +301,12 @@ export const MinifyGeoDialog: FactoryComponent<MinifyGeoDialogAttrs> = () => {
                             'p',
                             percent === undefined
                               ? t('geoMinify', 'notSmaller', {
-                                  before: bytes(preview.originalBytes),
-                                  after: bytes(preview.minifiedBytes),
+                                  before: formatBytes(preview.originalBytes),
+                                  after: formatBytes(preview.minifiedBytes),
                                 })
                               : t('geoMinify', 'estimate', {
-                                  before: bytes(preview.originalBytes),
-                                  after: bytes(preview.minifiedBytes),
+                                  before: formatBytes(preview.originalBytes),
+                                  after: formatBytes(preview.minifiedBytes),
                                   percent: `${percent}%`,
                                 }),
                           ),

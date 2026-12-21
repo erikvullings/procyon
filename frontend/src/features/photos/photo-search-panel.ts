@@ -2,6 +2,7 @@ import m, { type FactoryComponent } from 'mithril';
 import type { PhotosClient } from '../../api/client/photos-client';
 import type { WorkspaceClient } from '../../api/client/workspace-client';
 import { errorText, t } from '../../i18n';
+import { formatNumber } from '../../i18n/format';
 import type { Location, PhotoHit } from '../../models';
 import { thumbnailMimeType } from '../../utilities/image-mime';
 import { facesReady } from './faces-controller';
@@ -250,7 +251,7 @@ export const PhotoSearchPanel: FactoryComponent<PhotoSearchPanelAttrs> = () => {
                   m('span.fm-photo-hit__name', photoFileName(hit.location)),
                   m(
                     'span.fm-photo-hit__score',
-                    t('photoAnnotation', 'photoScore', { score: hit.score.toFixed(2) }),
+                    t('photoAnnotation', 'photoScore', { score: formatNumber(hit.score, 2) }),
                   ),
                 ],
               ),

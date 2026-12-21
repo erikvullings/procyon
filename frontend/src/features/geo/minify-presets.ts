@@ -1,3 +1,4 @@
+import { formatNumber } from '../../i18n/format';
 import type { GeoMinify, GeoMinifyPreview } from '../../models';
 
 export type MinifyPreset = 'whitespace' | 'web' | 'share' | 'custom';
@@ -59,5 +60,5 @@ export function lengthChange(preview: GeoMinifyPreview): string | undefined {
   const change =
     ((preview.distanceAfterMeters - preview.distanceBeforeMeters) / preview.distanceBeforeMeters) *
     100;
-  return `${change > 0 ? '+' : ''}${change.toFixed(1)}%`;
+  return `${formatNumber(change, 1, { signDisplay: 'exceptZero' })}%`;
 }

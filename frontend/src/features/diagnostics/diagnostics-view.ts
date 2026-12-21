@@ -6,6 +6,7 @@ import { toast } from 'mithril-materialized';
 import type { ConnectionClient } from '../../api/client/connection-client.ts';
 import type { WindowHostClient } from '../../api/client/window-host-client.ts';
 import { t } from '../../i18n';
+import { formatDateTime } from '../../i18n/format';
 import { writeSystemClipboardText } from '../clipboard/copy-selection-actions';
 import type { DiagnosticsView } from './diagnostics';
 import { diagnosticsFromDto } from './diagnostics';
@@ -194,7 +195,7 @@ export const DiagnosticsViewComponent: FactoryComponent<DiagnosticsViewAttrs> = 
             ...(diag.connectionState.lastEventReceived !== undefined
               ? [
                   m('dt', t('diagnostics', 'lastEvent')),
-                  m('dd', new Date(diag.connectionState.lastEventReceived).toLocaleString()),
+                  m('dd', formatDateTime(diag.connectionState.lastEventReceived)),
                 ]
               : []),
           ]),
@@ -255,7 +256,7 @@ export const DiagnosticsViewComponent: FactoryComponent<DiagnosticsViewAttrs> = 
                   m('div.error-entry', [
                     m('strong', error.code),
                     ' ',
-                    m('span.timestamp', new Date(error.timestamp).toLocaleString()),
+                    m('span.timestamp', formatDateTime(error.timestamp)),
                     m('p', error.message),
                     error.context === undefined ? undefined : m('pre.error-context', error.context),
                   ]),

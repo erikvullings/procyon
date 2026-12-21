@@ -144,6 +144,7 @@ import type { PaneTab } from './tab-strip';
 import { TabStrip } from './tab-strip';
 import { createTypeaheadController } from './typeahead-controller';
 import './pane.css';
+import { formatNumber } from '../../i18n/format';
 
 export type { BreadcrumbSegment } from './breadcrumb-view';
 export { breadcrumbSegments, searchResultTitle } from './breadcrumb-view';
@@ -595,7 +596,7 @@ function semanticEvidencePanel(attrs: PaneAttrs): m.Children {
         'summary',
         t('search', 'semanticEvidenceSummary', {
           count: evidence.length,
-          score: selected.score.toFixed(2),
+          score: formatNumber(selected.score, 2),
         }),
       ),
       kind === undefined

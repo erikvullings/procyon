@@ -1,5 +1,6 @@
 import m, { type FactoryComponent } from 'mithril';
 import { t } from '../../i18n';
+import { formatNumber } from '../../i18n/format';
 import type {
   PhotoSidecarNaming,
   PhotoWriteBackFieldKind,
@@ -132,7 +133,7 @@ function optionsBlock(attrs: PhotoWriteBackViewAttrs) {
     ]),
     options.includeGeneratedTags
       ? m('label.photo-write-back__score', [
-          t('photoWriteBack', 'minScore', { score: options.minTagScore.toFixed(2) }),
+          t('photoWriteBack', 'minScore', { score: formatNumber(options.minTagScore, 2) }),
           ' ',
           m('input', {
             type: 'range',

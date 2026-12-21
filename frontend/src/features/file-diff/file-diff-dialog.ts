@@ -7,6 +7,7 @@ import { calculateVisibleWindow, scrollOffsetForIndex } from '../directory-table
 import { adjacentChange, changeBlockAt } from './file-diff-actions';
 import './file-diff.css';
 import { tickBox } from '../../components/tick-box';
+import { formatBytes } from '../../i18n/format';
 
 /** The two files to diff, with the names shown in the header. */
 export interface FileDiffRequest {
@@ -24,17 +25,6 @@ export interface FileDiffDialogAttrs {
 export const DIFF_ROW_HEIGHT = 20;
 const OVERSCAN = 12;
 const DEFAULT_VIEWPORT_HEIGHT = 480;
-
-function formatBytes(bytes: number): string {
-  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
-}
 
 function textCell(
   text: string | null | undefined,

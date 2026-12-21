@@ -4,6 +4,7 @@ import { FlatButton } from 'mithril-materialized';
 import { tickBox } from '../../components/tick-box';
 
 import { t } from '../../i18n';
+import { formatBytes } from '../../i18n/format';
 import type { DuplicateFile, DuplicateGroup, DuplicateScanProgress, Location } from '../../models';
 import {
   type EntryFormatSettings,
@@ -83,13 +84,6 @@ function name(location: Location): string {
   return decodeURIComponent(index === -1 ? uri : uri.slice(index + 1));
 }
 
-function bytes(value: number): string {
-  if (value < 1024) return `${value} B`;
-  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
-  if (value < 1024 * 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(value / (1024 * 1024 * 1024)).toFixed(1)} GB`;
-}
-
 /** One copy's row: the shared tick box, with the copy's name, folder and date beside it. */
 function copyRow(options: {
   checked: boolean;
@@ -129,7 +123,7 @@ export const DuplicateReviewView: FactoryComponent<DuplicateReviewViewAttrs> = (
           : attrs.isComplete
             ? t('checksums', 'duplicateSummary', {
                 count: attrs.groups.length,
-                size: bytes(attrs.totalReclaimableBytes),
+                size: formatBytes(attrs.totalReclaimableBytes),
               })
             : duplicateProgressLabel(attrs.progress),
       ),
@@ -156,11 +150,11 @@ export const DuplicateReviewView: FactoryComponent<DuplicateReviewViewAttrs> = (
         attrs.groups.map((group) =>
           m('li.duplicate-review__group', { key: group.fullHash }, [
             m('h3.duplicate-review__group-title', [
-              t('checksums', 'duplicateSizeEach', { size: bytes(group.size) }),
+              t('checksums', 'duplicateSizeEach', { size: formatBytes(group.size) }),
               m(
                 'span.duplicate-review__reclaimable',
                 t('checksums', 'duplicateReclaimable', {
-                  size: bytes(group.reclaimableBytes),
+                  size: formatBytes(group.reclaimableBytes),
                 }),
               ),
             ]),

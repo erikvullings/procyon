@@ -2,6 +2,7 @@ import m, { type FactoryComponent } from 'mithril';
 import type { WorkspaceClient } from '../../api/client/workspace-client';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { errorText, t } from '../../i18n';
+import { formatBytes, formatDateTime } from '../../i18n/format';
 import type { Location, PreviousVersionsResult } from '../../models';
 import { type PreviousVersionsDialogRequest, showLocation } from './previous-versions-actions';
 
@@ -15,19 +16,8 @@ export interface PreviousVersionsDialogAttrs {
 
 type Version = PreviousVersionsResult['versions'][number];
 
-function formatBytes(bytes: number): string {
-  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
-}
-
 function formatTime(value: string | null | undefined): string {
-  return value === undefined || value === null ? '' : new Date(value).toLocaleString();
+  return value === undefined || value === null ? '' : formatDateTime(value);
 }
 
 /** "Previous versions…": the earlier copies of a file or folder, newest snapshot first. */

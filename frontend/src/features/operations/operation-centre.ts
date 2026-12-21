@@ -8,6 +8,7 @@ import {
   operationUndoReasonText,
   t,
 } from '../../i18n';
+import { formatDateTime } from '../../i18n/format';
 import type { Operation, OperationId, OperationKind, OperationState } from '../../models';
 import {
   DEFAULT_ENTRY_FORMAT_SETTINGS,
@@ -407,7 +408,7 @@ export const OperationCentre: Component<OperationCentreAttrs> = {
                     m(
                       'time.fm-operation-timestamp',
                       { dateTime: operationTimestamp(operation) },
-                      new Date(operationTimestamp(operation)).toLocaleString(),
+                      formatDateTime(operationTimestamp(operation)),
                     ),
                   ]),
                   operation.sources.length === 0

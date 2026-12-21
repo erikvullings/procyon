@@ -2,6 +2,7 @@ import m, { type FactoryComponent } from 'mithril';
 import type { FileManagerClient } from '../../api/client/file-manager-client';
 import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
+import { formatDateTime } from '../../i18n/format';
 import type { Location } from '../../models/location';
 import type {
   ApprovedMove,
@@ -507,7 +508,7 @@ export const WatchedFoldersSettings: FactoryComponent<Attrs> = () => {
                       watched.pending.map((item) =>
                         m('li', [
                           `${name(item.assignment.source)} → ${item.assignment.folder} · `,
-                          item.error ?? new Date(item.dueAt).toLocaleString(),
+                          item.error ?? formatDateTime(item.dueAt),
                           item.reason ? ` · ${item.reason}` : undefined,
                         ]),
                       ),

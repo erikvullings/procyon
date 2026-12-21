@@ -2,6 +2,7 @@ import m, { type FactoryComponent } from 'mithril';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { errorText, reasonText, t } from '../../i18n';
+import { formatBytes } from '../../i18n/format';
 import type { InspectSplitSetResult, Location } from '../../models';
 
 /** The selected part files to join. */
@@ -22,17 +23,6 @@ export interface CombineFilesDialogAttrs {
 /** Whether the set was detected without a problem, so joining may start. */
 export function canCombine(set: InspectSplitSetResult | undefined, name: string): boolean {
   return set !== undefined && set.error == null && set.parts.length > 0 && name.trim().length > 0;
-}
-
-function formatBytes(bytes: number): string {
-  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
 }
 
 /**

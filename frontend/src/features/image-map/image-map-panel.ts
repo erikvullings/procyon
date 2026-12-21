@@ -4,6 +4,7 @@ import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { tickBox } from '../../components/tick-box';
 import { tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
+import { formatDateTime } from '../../i18n/format';
 import type { EntrySummary, MapSettings } from '../../models';
 import { MapView, type MapViewClient } from '../map/map-view';
 import type { MapMarker } from '../map/marker-index';
@@ -32,7 +33,7 @@ export interface ImageMapPanelAttrs {
 function formatDate(takenAt: string | undefined): string | undefined {
   if (takenAt === undefined) return undefined;
   const date = new Date(takenAt);
-  return Number.isNaN(date.getTime()) ? takenAt : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? takenAt : formatDateTime(date);
 }
 
 function coordinateText(latitude: number, longitude: number): string {

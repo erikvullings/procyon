@@ -1,6 +1,7 @@
 import m, { type FactoryComponent } from 'mithril';
 import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
+import { formatBytes } from '../../i18n/format';
 import type { MusicDuplicateFile, MusicDuplicateGroup } from '../../models';
 import { formatTrackDuration } from '../playlist/playlist-format';
 import { type MusicDuplicatesState, totalReclaimableBytes } from './music-duplicates-state';
@@ -14,13 +15,6 @@ export interface MusicDuplicatesViewAttrs {
   readonly onRemoveSelected: () => void;
   readonly onCancel: () => void;
   readonly onClose: () => void;
-}
-
-function bytes(value: number): string {
-  if (value < 1024) return `${value} B`;
-  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
-  if (value < 1024 * 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(value / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }
 
 function fileName(file: MusicDuplicateFile): string {
@@ -38,7 +32,7 @@ function quality(file: MusicDuplicateFile): string {
     file.lossless ? t('musicDuplicates', 'lossless') : undefined,
     file.bitrateKbps == null ? undefined : `${file.bitrateKbps} kbps`,
     formatTrackDuration(file.durationSeconds ?? undefined),
-    bytes(file.size),
+    formatBytes(file.size),
   ]
     .filter((part) => part !== undefined && part !== '')
     .join(' · ');
@@ -79,7 +73,7 @@ function renderGroup(attrs: MusicDuplicatesViewAttrs, group: MusicDuplicateGroup
           : t('musicDuplicates', 'likely'),
       ),
       ` ${heading}`,
-      m('span.duplicate-review__reclaimable', ` · ${bytes(group.reclaimableBytes)}`),
+      m('span.duplicate-review__reclaimable', ` · ${formatBytes(group.reclaimableBytes)}`),
     ]),
     m(
       'ul.duplicate-review__copies',
@@ -122,7 +116,7 @@ export const MusicDuplicatesView: FactoryComponent<MusicDuplicatesViewAttrs> = (
               ? phaseLabel(state)
               : t('musicDuplicates', 'summary', {
                   groups: state.groups.length,
-                  size: bytes(totalReclaimableBytes(state.groups)),
+                  size: formatBytes(totalReclaimableBytes(state.groups)),
                 }),
         ),
         running

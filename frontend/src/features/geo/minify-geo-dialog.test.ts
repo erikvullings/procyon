@@ -97,7 +97,7 @@ describe('MinifyGeoDialog', () => {
     const dialog = attrs();
     await settled(dialog);
     expect(dialog.client.previewGeoMinify).toHaveBeenCalledWith(request.files[0]?.location, {});
-    expect(root.textContent).toContain('97.7 KB -> 24.4 KB (75% smaller)');
+    expect(root.textContent).toContain('97.7 KiB -> 24.4 KiB (75% smaller)');
     expect(root.textContent).toContain('1000 -> 100 points');
     expect(root.textContent).toContain('Length 5.00 km -> 4.95 km (-1.0%)');
     expect(root.textContent).toContain('3 area ring(s) were kept unchanged because');

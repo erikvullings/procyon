@@ -1,6 +1,6 @@
 # 0529 Sort names and format numbers and dates in the person's language
 
-Status: in-progress
+Status: done
 Priority: medium
 Subsystem: frontend, i18n
 Depends on: none
@@ -76,3 +76,16 @@ The UI is translated into nine languages (0098, with a coverage test), but:
   21 languages named in their own tongue (`Intl.DisplayNames`), so Swedish `å ä ö` after `z` works
   under an English interface. An unknown or empty tag falls back to the interface language. Tests:
   Swedish order under an explicit tag, and the fallback.
+- 2026-12-21 claude: **formatting module done.** `frontend/src/i18n/format.ts`
+  (`formatNumber`, `formatBytes`, `formatDateTime`, all in the interface language) replaced the
+  duplicated byte formatters (combine files, previous versions, file diff, music duplicates,
+  duplicate review, minify geo, terminal assist, chat context, uninstall, SQLite view) and every
+  UI `toFixed`/`toLocaleString()` of a score, count, speed, distance, percentage or timestamp.
+  Byte labels are now IEC everywhere (`KiB`, not `KB`). `format-guard.test.ts` fails on a bare
+  `toFixed(` or `toLocaleString()` outside `format.ts`, with a reasoned list of technical files
+  (SVG path data, CSS values, GPS coordinates that keep a decimal point, a fixture). Tests:
+  German `1,5 MiB` and `0,50`, English `1.5 MiB`, thousands grouping, a Dutch timestamp.
+  Backend strings with sizes: the remaining `format!` ones are fixed whole-MiB limits or already
+  carry `limitBytes`, so nothing else needed converting. The date-style setting (short/medium/ISO)
+  still drives the file list columns (`formatEntryModifiedAt`); `formatDateTime` for dialogs and
+  logs follows the interface language.

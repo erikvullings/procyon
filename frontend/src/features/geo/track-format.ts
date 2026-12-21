@@ -1,8 +1,9 @@
+import { formatNumber } from '../../i18n/format';
 import type { GeoProfilePoint } from '../../models';
 
 /** 1234 m -> "1.23 km", 800 m -> "800 m". */
 export function formatDistance(meters: number): string {
-  return meters >= 1000 ? `${(meters / 1000).toFixed(2)} km` : `${Math.round(meters)} m`;
+  return meters >= 1000 ? `${formatNumber(meters / 1000, 2)} km` : `${Math.round(meters)} m`;
 }
 
 /** 3725 s -> "1:02:05". */
@@ -17,7 +18,7 @@ export function formatDuration(seconds: number): string {
 
 /** Metres per second as km/h. */
 export function formatSpeed(metersPerSecond: number): string {
-  return `${(metersPerSecond * 3.6).toFixed(1)} km/h`;
+  return `${formatNumber(metersPerSecond * 3.6, 1)} km/h`;
 }
 
 export function formatElevation(meters: number): string {

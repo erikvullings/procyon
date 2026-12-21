@@ -148,7 +148,7 @@ describe('FileDiffDialog', () => {
       textResult({ outcome: 'tooLarge', rows: [], changeStarts: [], leftSize: 5 * 1024 * 1024 }),
     );
     expect(root.textContent).toContain('too large to diff');
-    expect(root.textContent).toContain('2.0 MiB');
+    expect(root.textContent).toContain('2 MiB');
     expect(root.querySelector('.fm-diff-row')).toBeNull();
   });
 

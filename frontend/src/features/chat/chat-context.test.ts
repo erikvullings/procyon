@@ -17,8 +17,8 @@ const folder = (name: string): EntrySummary => ({ name, kind: 'directory' }) as 
 describe('formatBytes', () => {
   it('uses binary units', () => {
     expect(formatBytes(512)).toBe('512 B');
-    expect(formatBytes(1536)).toBe('1.5 KB');
-    expect(formatBytes(4 * 1024 ** 3)).toBe('4.0 GB');
+    expect(formatBytes(1536)).toBe('1.5 KiB');
+    expect(formatBytes(4 * 1024 ** 3)).toBe('4 GiB');
   });
 });
 
@@ -30,7 +30,7 @@ describe('folder listing attachment', () => {
     ]);
     expect(attachment.label).toBe('Folder listing: /notes');
     expect(attachment.text).toBe(
-      'Folder listing of /notes (2 entries):\n- archive/ (folder)\n- todo.md (1.5 KB, modified 2026-11-01)',
+      'Folder listing of /notes (2 entries):\n- archive/ (folder)\n- todo.md (1.5 KiB, modified 2026-11-01)',
     );
   });
 
@@ -57,14 +57,14 @@ describe('file contents attachment', () => {
   it('carries the exact file text, labelled with its name and size', () => {
     const attachment = fileContentAttachment('f1', 'todo.md', 1536, '- buy milk\n');
     expect(attachment.label).toBe('File: todo.md');
-    expect(attachment.text).toBe('Contents of todo.md (1.5 KB):\n- buy milk\n');
+    expect(attachment.text).toBe('Contents of todo.md (1.5 KiB):\n- buy milk\n');
     expect(attachedChars([attachment, attachment])).toBe(attachment.text.length * 2);
   });
 
   it('attaches a long YAML file from its start and says how much was left out', () => {
     const content = 'key: value\n'.repeat(4000);
     const attachment = fileContentAttachment('f2', 'config.yaml', content.length, content);
-    expect(attachment.text).toMatch(/^Contents of config\.yaml \(.+, first 24\.0 KB attached\):\n/);
+    expect(attachment.text).toMatch(/^Contents of config\.yaml \(.+, first 24 KiB attached\):\n/);
     expect(attachment.text).toContain('the rest of the file is not attached');
     expect(attachment.text.length).toBeLessThan(MAX_ATTACHED_FILE_CHARS + 200);
   });

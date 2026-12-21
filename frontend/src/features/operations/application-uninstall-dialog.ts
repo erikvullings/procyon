@@ -2,6 +2,7 @@ import m, { type FactoryComponent } from 'mithril';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
+import { formatBytes } from '../../i18n/format';
 import type { ApplicationUninstallCandidate, Location } from '../../models';
 import { pathFromUri } from '../workspace/workspace-layout';
 
@@ -17,15 +18,6 @@ export interface ApplicationUninstallDialogAttrs {
    * related files) when they confirm. */
   readonly onConfirm: (checkedRelatedFiles: readonly Location[]) => void;
   readonly onCancel: () => void;
-}
-
-/** Formats a byte count the same simple three-tier way as `operation-centre.ts`'s (unexported)
- * `formatBytes` - duplicated locally rather than importing a private helper from another
- * feature's module. */
-function formatBytes(value: number): string {
-  if (value < 1_024) return `${value} B`;
-  if (value < 1_048_576) return `${(value / 1_024).toFixed(value % 1_024 === 0 ? 0 : 1)} KiB`;
-  return `${(value / 1_048_576).toFixed(1)} MiB`;
 }
 
 function blurActive(): void {

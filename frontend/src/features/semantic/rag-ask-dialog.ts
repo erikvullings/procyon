@@ -7,6 +7,7 @@ import { copyIcon, plusIcon } from '../../components/tabler-icons';
 import { tickBox } from '../../components/tick-box';
 import { tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
+import { formatNumber } from '../../i18n/format';
 import type {
   EntrySummary,
   LlmProfile,
@@ -537,7 +538,7 @@ export const RagAskDialog: FactoryComponent<RagAskDialogAttrs> = () => {
                     'ol.fm-rag-evidence',
                     preview.evidence.map((item) => {
                       const title = decodeEvidenceTitle(item.title);
-                      const score = item.score.toFixed(3);
+                      const score = formatNumber(item.score, 3);
                       return m('li', { key: item.label }, [
                         m('.fm-rag-evidence-heading', [
                           m(

@@ -80,6 +80,7 @@ import { SqliteBrowser, type SqliteBrowserActions, sqliteTablePicker } from './s
 import { COMMON_ENCODINGS, isDecodableLabel, type TextEncodingLabel } from './text-encoding';
 import './file-viewer.css';
 import { tickBox } from '../../components/tick-box';
+import { formatNumber } from '../../i18n/format';
 
 const noop = (): void => undefined;
 
@@ -958,10 +959,10 @@ const StructuredTable: FactoryComponent<{
             'span.fm-structured-progress',
             content.indexingComplete
               ? t('viewer', 'structuredRows', {
-                  count: (content.totalRows ?? content.indexedRows).toLocaleString(),
+                  count: formatNumber(content.totalRows ?? content.indexedRows),
                 })
               : t('viewer', 'structuredIndexedRows', {
-                  count: content.indexedRows.toLocaleString(),
+                  count: formatNumber(content.indexedRows),
                 }),
           ),
         ]),

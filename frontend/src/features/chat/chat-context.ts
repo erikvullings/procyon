@@ -1,5 +1,8 @@
+import { formatBytes } from '../../i18n/format';
 import type { EntrySummary } from '../../models';
 import type { ChatAttachment } from './chat-tab-state';
+
+export { formatBytes };
 
 /** Most entries listed in one attachment; the rest are counted, not sent. */
 export const MAX_LISTED_ENTRIES = 200;
@@ -7,18 +10,6 @@ export const MAX_LISTED_ENTRIES = 200;
 export const MAX_ATTACHED_CHARS = 32 * 1024;
 /** Most characters of one file's contents attached; a longer file is cut and says so. */
 export const MAX_ATTACHED_FILE_CHARS = 24 * 1024;
-
-/** Human-readable size with binary units, matching what the folder view shows. */
-export function formatBytes(bytes: number): string {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return unit === 0 ? `${bytes} B` : `${value.toFixed(1)} ${units[unit]}`;
-}
 
 /** One line per entry: name, kind, and size or modification date when known. */
 function entryLine(entry: EntrySummary): string {

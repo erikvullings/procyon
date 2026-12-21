@@ -19,6 +19,7 @@ import {
 import type { SyncProfileController } from './sync-profile-controller';
 import './sync-profiles-dialog.css';
 import { tickBox } from '../../components/tick-box';
+import { formatDateTime } from '../../i18n/format';
 
 export interface SyncProfilesDialogAttrs {
   readonly open: boolean;
@@ -58,7 +59,7 @@ function issueText(issue: ProfileValidationIssue): string {
 
 function lastRunText(run: SyncRunSummary | null): string {
   if (run === null) return t('syncProfiles', 'neverRun');
-  const when = new Date(run.at).toLocaleString();
+  const when = formatDateTime(run.at);
   const base = t('syncProfiles', `outcome_${run.outcome}` as 'outcome_planned', {
     when,
     planned: run.plannedItems,

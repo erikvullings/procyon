@@ -2,6 +2,7 @@ import m, { type FactoryComponent } from 'mithril';
 import type { PhotosClient } from '../../api/client/photos-client';
 import { tooltip } from '../../components/tooltip';
 import { catalogues, getLocale, t } from '../../i18n';
+import { formatNumber } from '../../i18n/format';
 import type { Location, PhotoRecord, PhotoSourcedText } from '../../models';
 import { evidenceList, sourceLabel } from './photo-source-view';
 
@@ -23,7 +24,7 @@ export function tagTitle(record: PhotoRecord, value: string): string | undefined
   );
   return origin.score === undefined || origin.score === null
     ? method
-    : `${method} · ${t('photoAnnotation', 'photoScore', { score: origin.score.toFixed(2) })}`;
+    : `${method} · ${t('photoAnnotation', 'photoScore', { score: formatNumber(origin.score, 2) })}`;
 }
 
 /** A built-in label in the interface language; a label the person typed stays as it is. */
