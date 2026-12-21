@@ -42,7 +42,7 @@ Each crate needs its own `LICENSE` file in the package (copy the repository one)
 
 1. `cargo publish -p sendril-agent`; wait until `cargo search sendril-agent` shows it (a minute or two).
 2. `cargo publish -p sendril-llm` and `cargo publish -p sendril-mcp` (either order).
-3. The placeholder: `cd packaging/sendril && cargo publish --dry-run && cargo publish`.
+3. `sendril-agent` `0.1.2` first (it adds `os_sandbox` and `compact_turn`, which the CLI needs), then the CLI `sendril` `0.1.0`: `cd packaging/sendril && cargo publish --dry-run && cargo publish` (its dry run resolves `sendril-agent = "0.1.2"` from the index, so run it after the library is live).
 4. Tag the repository (`sendril-agent-v0.1.0`, ...) and push the tags.
 
 ## Afterwards
@@ -54,10 +54,8 @@ Each crate needs its own `LICENSE` file in the package (copy the repository one)
   version no longer drives these crates), a CHANGELOG entry, and a bump of the `version = "0.x"` pin in
   its dependents when the change is breaking (a minor bump under 0.x).
 - Replace the placeholder with the real CLI soon; crates.io treats names held without use as
-  squatting. The CLI is built (`packaging/sendril`, version `0.1.0-alpha.1`, task 0543); publishing it
-  needs the three harness crates on crates.io first (its `path` dependencies carry `version = "0.1"`),
-  a `cargo publish --dry-run` from `packaging/sendril`, and the person's decision to release it with
-  no OS sandbox.
+  squatting. The CLI is ready as `0.1.0` (`packaging/sendril`, task 0543; sandbox on by default, signed
+  off 2026-12-21, history compaction): publish `sendril-agent` `0.1.2` first, then the CLI.
 
 ## If something goes wrong
 

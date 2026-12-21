@@ -6,6 +6,8 @@ workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain
 
 ## Unreleased
 
+## 0.1.2 - 2026-12-21
+
 - Added `compact::compact_turn` and `TurnCompaction`: the whole of a host's `TurnHost::compact` (decide from the `CompactReason` and the byte budget, keep the person's last message and the newest exchanges, cut large old results to a line, summarise the rest with a `SideModel`), moved from Procyon's host so every host shares it.
 - Added `os_sandbox`: the OS sandbox for commands (Seatbelt on macOS, bubblewrap on Linux, an honest `Unavailable` elsewhere): `mechanism`, `Mechanism`, `seatbelt_profile`, `bubblewrap_args` and `wrap`, which turns a `SandboxProfile` and a `Command` into a sandboxed one. Moved from Procyon.
 

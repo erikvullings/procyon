@@ -1,6 +1,6 @@
 # 0476 OS sandbox for agent commands
 
-Status: partial (macOS and Linux sandbox, policy flag, setting, card line; untested on Linux and Windows, no Landlock, **no sign-off yet**)
+Status: partial (macOS and Linux sandbox, policy flag, setting, card line; sandbox on by default signed off 2026-12-21; untested on Linux and Windows, no Landlock)
 Priority: medium
 Subsystem: backend, agent, desktop
 Depends on: none
@@ -114,3 +114,4 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   working folder; no credential folders; no network unless asked)." Still open: Linux and Windows
   runs, Landlock, and the sign-off itself.
 - 2026-12-21 claude: the mechanism moved from `fm-application` into the published `sendril-agent` crate as the public module `sendril_agent::os_sandbox` (`Mechanism` (non-exhaustive), `mechanism()`, `seatbelt_profile`, `bubblewrap_args`, `wrap`, `refusal_hint`); Procyon keeps only `default_sandbox_profile` (the `PROCYON_COMMAND_SANDBOX` switch) and behaves as before. The standalone `sendril` CLI shares it (task 0543): sandboxed by default, `--unsandboxed` to opt out, refuses where no mechanism exists. Linux and Windows remain unverified locally.
+- 2026-12-21 claude: **sign-off given by the maintainer** (in chat): the sandbox is on by default, in Procyon (`PROCYON_COMMAND_SANDBOX=off` opts out) and in the `sendril` CLI (`--unsandboxed` opts out; no mechanism means `exec` is refused without it). The release-note line above may ship. Still open: Linux and Windows runs, Landlock.

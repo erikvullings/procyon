@@ -6,8 +6,8 @@ with native tool calls and with prompt-described tools, permissions, skills) and
 [`sendril-llm`](https://crates.io/crates/sendril-llm). It depends on those crates and on nothing else
 of [Procyon](https://github.com/erikvullings/procyon).
 
-> **Status: `0.1.0-alpha.1`, not published.** One command (`sendril run`) works; see *Not yet* below.
-> The crates.io release `0.0.1` is a placeholder.
+> **Status: `0.1.0`.** One command (`sendril run`) works; see *Not yet* below. The crates.io release
+> `0.0.1` is a placeholder that this version replaces.
 
 ## Use
 
