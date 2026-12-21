@@ -315,6 +315,7 @@ export const nl = {
     filteredSummaryMoreAvailable: '{summary} ({shown} van {total} getoond, meer beschikbaar)',
     selectedSummary: '{size} in {count} geselecteerd',
     selectedSummaryHidden: '{size} in {count} geselecteerd ({hidden} verborgen door filter)',
+    skippedByIgnoreRules: '{count} overgeslagen door negeerregels',
   },
   browserTransfer: {
     jobTitle: '{count} bestand(en) uploaden',

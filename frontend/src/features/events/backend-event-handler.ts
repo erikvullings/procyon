@@ -177,7 +177,11 @@ export interface BackendEventContext {
   /** Reports a completed search that never produced a result, without opening a results pane. */
   reportSearchWithoutResults(searchId: string): void;
   /** Updates a visible search tab if native indexing falls back at runtime. */
-  setSearchExecutionMode?(searchLocationUri: string, mode: SearchExecutionMode): void;
+  setSearchExecutionMode?(
+    searchLocationUri: string,
+    mode: SearchExecutionMode,
+    skippedByIgnoreRules?: number,
+  ): void;
 
   // Disk usage
   applyDiskUsageProgress(scanId: string, result: ScanDiskUsageResult, isComplete: boolean): void;
@@ -419,7 +423,7 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
 
     if (payload.type === 'search.resultsBatch') {
       const searchUri = `search://local/${payload.searchId}`;
-      ctx.setSearchExecutionMode?.(searchUri, payload.executionMode);
+      ctx.setSearchExecutionMode?.(searchUri, payload.executionMode, payload.skippedByIgnoreRules);
       if (
         payload.searchId !== ctx.state().findFilesSearchId &&
         ctx.getFindFilesTargetPane?.(payload.searchId) === undefined

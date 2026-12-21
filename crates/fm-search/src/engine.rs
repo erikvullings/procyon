@@ -39,8 +39,8 @@ use tokio::io::{AsyncReadExt, BufReader};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use crate::archive_scan::{is_searchable_archive, scan_zip};
-use crate::matcher::{detect_match_mode, glob_match, matches_name};
+use crate::archive_scan::{is_provider_archive, is_searchable_archive, scan_zip};
+use crate::matcher::{MatchMode, detect_match_mode, glob_match, matches_name};
 use crate::scanner::{FileScanError, extract_text, is_extractable, scan_file, scan_text};
 use crate::store::SearchResultsStore;
 
@@ -209,6 +209,7 @@ impl SearchEngine {
                 is_complete: true,
                 is_cancelled: false,
                 warnings_count: 0,
+                skipped_by_ignore_rules: 0,
                 execution_mode: SearchExecutionModePayload::Semantic,
             },
         );
@@ -304,6 +305,7 @@ impl SearchEngine {
             let audience = audience.clone();
             let coord = coord.clone();
             let execution = Arc::clone(&execution);
+            let providers = self.providers.clone();
             tokio::task::spawn_blocking(move || {
                 run_search_native(
                     search_id,
@@ -317,6 +319,7 @@ impl SearchEngine {
                     execution,
                     planned_mode,
                     true,
+                    &providers,
                 );
             });
         }
@@ -330,6 +333,7 @@ impl SearchEngine {
             let coord = coord.clone();
             let execution = Arc::clone(&execution);
             let accelerator = Arc::clone(&self.accelerator);
+            let providers = self.providers.clone();
             tokio::task::spawn_blocking(move || {
                 run_search_indexed(
                     search_id,
@@ -343,6 +347,7 @@ impl SearchEngine {
                     execution,
                     planned_mode,
                     accelerator,
+                    &providers,
                 );
             });
         }
@@ -489,6 +494,7 @@ struct SearchExecutionTracker {
     paths: AtomicU8,
     matches_found: AtomicU64,
     warnings_count: AtomicU32,
+    skipped_by_ignore_rules: AtomicU64,
 }
 
 impl SearchExecutionTracker {
@@ -509,6 +515,15 @@ impl SearchExecutionTracker {
 
     fn record_warning(&self) {
         self.warnings_count.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn add_skipped_by_ignore_rules(&self, count: u64) {
+        self.skipped_by_ignore_rules
+            .fetch_add(count, Ordering::Relaxed);
+    }
+
+    fn skipped_by_ignore_rules(&self) -> u64 {
+        self.skipped_by_ignore_rules.load(Ordering::Relaxed)
     }
 
     fn totals(&self) -> (u64, u32) {
@@ -600,6 +615,7 @@ fn run_search_indexed(
     execution: Arc<SearchExecutionTracker>,
     planned_mode: SearchExecutionModePayload,
     accelerator: Arc<dyn SearchAcceleration>,
+    providers: &ProviderRegistry,
 ) {
     let ctx = SearchContext {
         search_id,
@@ -710,6 +726,7 @@ fn run_search_indexed(
             Arc::clone(&execution),
             planned_mode,
             false,
+            providers,
         );
     }
 
@@ -838,6 +855,81 @@ fn visible_indexed_paths(
         .collect()
 }
 
+/// The walk configuration of one native root: hidden entries follow `show_hidden`, `.git` and the
+/// excluded folder names are pruned, and the ignore files count only when `respect_ignore_files`.
+fn native_walk_builder(
+    root: &Path,
+    options: &SearchOptions,
+    max_depth: Option<usize>,
+    respect_ignore_files: bool,
+) -> ignore::WalkBuilder {
+    let excluded_directory_names = options.excluded_directory_names.clone();
+    let mut builder = ignore::WalkBuilder::new(root);
+    builder
+        .follow_links(false)
+        .max_depth(max_depth)
+        .standard_filters(false)
+        .hidden(!options.show_hidden)
+        .ignore(respect_ignore_files)
+        .git_ignore(respect_ignore_files)
+        .git_global(respect_ignore_files)
+        .git_exclude(respect_ignore_files)
+        .parents(respect_ignore_files)
+        .filter_entry(move |entry| {
+            entry.depth() == 0
+                || (entry.file_name().to_str() != Some(".git")
+                    && !entry.file_type().is_some_and(|kind| {
+                        kind.is_dir()
+                            && excluded_name(&excluded_directory_names, entry.file_name().to_str())
+                    }))
+        });
+    builder
+}
+
+/// A sequential walk of one native root (used where the order or a cheap count is all that is
+/// needed).
+fn native_walk(
+    root: &Path,
+    options: &SearchOptions,
+    max_depth: Option<usize>,
+    respect_ignore_files: bool,
+) -> ignore::Walk {
+    native_walk_builder(root, options, max_depth, respect_ignore_files).build()
+}
+
+/// How many entries the parallel walker may run ahead of the consumer.
+const WALK_QUEUE: usize = 4096;
+
+/// Walks one native root on the `ignore` crate's parallel walker and streams the entries through
+/// a bounded channel, so directory reads overlap with the per-entry work of the search. The
+/// order is not deterministic; results are sorted for display. Cancelling, or dropping the
+/// receiver, stops the walker threads.
+fn parallel_walk(
+    root: &Path,
+    options: &SearchOptions,
+    max_depth: Option<usize>,
+    cancellation: &CancellationToken,
+) -> std::sync::mpsc::Receiver<Result<ignore::DirEntry, ignore::Error>> {
+    let (sender, receiver) = std::sync::mpsc::sync_channel(WALK_QUEUE);
+    let walker = native_walk_builder(root, options, max_depth, options.respect_ignore_files)
+        .build_parallel();
+    let cancellation = cancellation.clone();
+    std::thread::spawn(move || {
+        walker.run(|| {
+            let sender = sender.clone();
+            let cancellation = cancellation.clone();
+            Box::new(move |entry| {
+                if cancellation.is_cancelled() || sender.send(entry).is_err() {
+                    ignore::WalkState::Quit
+                } else {
+                    ignore::WalkState::Continue
+                }
+            })
+        });
+    });
+    receiver
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_search_native(
     search_id: Uuid,
@@ -851,6 +943,7 @@ fn run_search_native(
     execution: Arc<SearchExecutionTracker>,
     planned_mode: SearchExecutionModePayload,
     complete: bool,
+    providers: &ProviderRegistry,
 ) {
     execution.mark_recursive();
     let ctx = SearchContext {
@@ -883,31 +976,11 @@ fn run_search_native(
     let mut deferred_archives: Vec<PathBuf> = Vec::new();
     let mut matched_paths = (roots.len() > 1).then(HashSet::new);
     let max_depth = if options.recurse { None } else { Some(1) };
+    let mut walked_entries = 0_u64;
+    let mut walked_roots: Vec<PathBuf> = Vec::new();
     'roots: for root in roots {
-        let excluded_directory_names = options.excluded_directory_names.clone();
-        let walker = ignore::WalkBuilder::new(&root)
-            .follow_links(false)
-            .max_depth(max_depth)
-            .standard_filters(false)
-            .hidden(!options.show_hidden)
-            .ignore(options.respect_ignore_files)
-            .git_ignore(options.respect_ignore_files)
-            .git_global(options.respect_ignore_files)
-            .git_exclude(options.respect_ignore_files)
-            .parents(options.respect_ignore_files)
-            .filter_entry(move |entry| {
-                entry.depth() == 0
-                    || (entry.file_name().to_str() != Some(".git")
-                        && !entry.file_type().is_some_and(|kind| {
-                            kind.is_dir()
-                                && excluded_name(
-                                    &excluded_directory_names,
-                                    entry.file_name().to_str(),
-                                )
-                        }))
-            })
-            .build();
-        for entry in walker {
+        walked_roots.push(root.clone());
+        for entry in parallel_walk(&root, options, max_depth, cancellation) {
             if cancellation.is_cancelled() {
                 break 'roots;
             }
@@ -920,6 +993,7 @@ fn run_search_native(
                     if path == root {
                         continue;
                     }
+                    walked_entries += 1;
                     let kind = if file_type.is_symlink() {
                         EntryKind::Symlink
                     } else if file_type.is_dir() {
@@ -938,7 +1012,10 @@ fn run_search_native(
 
                     // Archives are searched last (decompressing members can take very long): note
                     // them now, apply the filename filter to their members later.
-                    if has_content_query && kind == EntryKind::File && is_searchable_archive(path) {
+                    if has_content_query
+                        && kind == EntryKind::File
+                        && (is_searchable_archive(path) || is_provider_archive(path))
+                    {
                         if let Some(summary) = build_entry_summary(path)
                             && matches_summary(&summary, options)
                         {
@@ -1053,6 +1130,25 @@ fn run_search_native(
             }
         }
     }
+    // With ignore rules on, count what they kept out: a second, rule-free walk of the same roots
+    // minus what the first one saw. Only when the walk ran to the end.
+    if options.respect_ignore_files && !cancellation.is_cancelled() {
+        let mut unfiltered = 0_u64;
+        for root in &walked_roots {
+            for entry in native_walk(root, options, max_depth, false) {
+                if cancellation.is_cancelled() {
+                    break;
+                }
+                if entry.is_ok_and(|entry| entry.path() != root.as_path()) {
+                    unfiltered += 1;
+                }
+            }
+        }
+        if !cancellation.is_cancelled() {
+            ctx.execution
+                .add_skipped_by_ignore_rules(unfiltered.saturating_sub(walked_entries));
+        }
+    }
     // Last phase: look inside the archives that were set aside, so plain files are never held up
     // by slow decompression.
     if let Some(content_query) = options.content_query.as_ref() {
@@ -1076,6 +1172,28 @@ fn run_search_native(
                         options.filename_case_sensitive,
                     )
             };
+            if !is_searchable_archive(&archive_path) {
+                for (summary, matches) in runtime.block_on(scan_archive_through_provider(
+                    providers,
+                    &archive_path,
+                    content_query,
+                    &accept,
+                    cancellation,
+                )) {
+                    matches_found += 1;
+                    ctx.execution.record_match();
+                    buffer.push((summary, Some(matches)));
+                }
+                flush(
+                    &ctx,
+                    &mut buffer,
+                    warnings_count,
+                    false,
+                    matches_found,
+                    current_entry.clone(),
+                );
+                continue;
+            }
             for member in scan_zip(
                 &archive_path,
                 content_query,
@@ -1137,6 +1255,129 @@ fn run_search_native(
             },
         );
     }
+}
+
+/// Entries per page of a flat listing.
+const FLAT_LISTING_PAGE_SIZE: usize = 1_000;
+
+/// Whether a file from a flat listing sits outside every hidden or excluded folder between the
+/// searched `root` and itself, the way a folder-by-folder walk would have pruned them.
+fn flat_entry_is_reachable(root: &Location, entry: &EntrySummary, options: &SearchOptions) -> bool {
+    if !options.show_hidden && entry.hidden {
+        return false;
+    }
+    let Some(relative) = entry
+        .location
+        .uri
+        .strip_prefix(root.uri.trim_end_matches('/'))
+    else {
+        return true;
+    };
+    let mut segments: Vec<&str> = relative
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .collect();
+    segments.pop();
+    segments.iter().all(|segment| {
+        !excluded_name(&options.excluded_directory_names, Some(segment))
+            && (options.show_hidden || !is_hidden(segment))
+    })
+}
+
+/// Most members one archive may have scanned through the provider.
+const MAX_PROVIDER_ARCHIVE_MEMBERS: usize = 50_000;
+
+/// Searches the members of an archive the ZIP scanner cannot read (7z, RAR, tar and compressed
+/// tar) through the archive provider, so every format the provider reads is covered, nested
+/// archives included (task 0523). The provider's own limits bound the expanded size.
+async fn scan_archive_through_provider(
+    providers: &ProviderRegistry,
+    archive_path: &Path,
+    query: &ContentQuery,
+    accept_name: &dyn Fn(&str) -> bool,
+    cancellation: &CancellationToken,
+) -> Vec<(EntrySummary, Vec<ContentMatchSummary>)> {
+    const PAGE_SIZE: usize = 65_536;
+    let Ok(native) = Location::from_native_path(archive_path) else {
+        return Vec::new();
+    };
+    let Some(path_uri) = native.uri.strip_prefix("file://") else {
+        return Vec::new();
+    };
+    let Ok(root) = Location::parse(&format!("archive://{path_uri}!")) else {
+        return Vec::new();
+    };
+    let Ok(provider) = providers.resolve(&root) else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    let mut visited = HashSet::from([root.uri.clone()]);
+    let mut stack = vec![root];
+    let mut scanned = 0_usize;
+    while let Some(location) = stack.pop() {
+        let mut entries = Vec::new();
+        let mut continuation_token = None;
+        loop {
+            if cancellation.is_cancelled() {
+                return found;
+            }
+            let Ok(page) = provider
+                .list(
+                    &location,
+                    ListOptions {
+                        page_size: PAGE_SIZE,
+                        continuation_token,
+                    },
+                    cancellation.clone(),
+                )
+                .await
+            else {
+                break;
+            };
+            entries.extend(page.entries);
+            if !page.has_more {
+                break;
+            }
+            continuation_token = page.continuation_token;
+        }
+        for entry in entries {
+            if cancellation.is_cancelled() || scanned >= MAX_PROVIDER_ARCHIVE_MEMBERS {
+                return found;
+            }
+            match entry.kind {
+                EntryKind::Directory => {
+                    if visited.insert(entry.location.uri.clone()) {
+                        stack.push(entry.location);
+                    }
+                }
+                EntryKind::File if accept_name(&entry.name) => {
+                    scanned += 1;
+                    let entry_ref = EntryRef {
+                        id: entry.id,
+                        location: entry.location.clone(),
+                    };
+                    if let Ok(matches) =
+                        scan_vfs_file(&*provider, &entry_ref, query, cancellation).await
+                        && !matches.is_empty()
+                    {
+                        found.push((
+                            entry,
+                            matches
+                                .iter()
+                                .map(|m| ContentMatchSummary {
+                                    line_number: m.line_number,
+                                    offset: m.match_start,
+                                    length: m.match_len,
+                                })
+                                .collect(),
+                        ));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    found
 }
 
 /// Maximum bytes to scan per file during VFS content search.
@@ -1214,10 +1455,73 @@ async fn run_search_vfs(
         }
         let mut depth = 0;
         let mut stack = vec![root];
+        // A provider with a flat listing (an object store) is searched in pages of one listing
+        // instead of folder by folder (task 0523).
+        let mut flat_supported = options.recurse;
+        // Failing that, a provider's own name search narrows a plain name query (task 0523);
+        // glob and content searches still need the walk.
+        let mut search_supported = options.recurse
+            && has_filename_filter
+            && !has_content_query
+            && filename_mode == MatchMode::Substring;
+        let mut flat_token: Option<String> = None;
         while let Some(location) = stack.pop() {
             if cancellation.is_cancelled() {
                 break;
             }
+            let mut flat_entries = None;
+            if flat_supported {
+                match provider
+                    .list_flat(
+                        &location,
+                        ListOptions {
+                            page_size: FLAT_LISTING_PAGE_SIZE,
+                            continuation_token: flat_token.take(),
+                        },
+                        cancellation.clone(),
+                    )
+                    .await
+                {
+                    Ok(Some(page)) => {
+                        if page.has_more {
+                            flat_token = page.continuation_token;
+                            stack.push(location.clone());
+                        }
+                        flat_entries = Some(page.entries);
+                    }
+                    Ok(None) => flat_supported = false,
+                    Err(_) => {
+                        warnings_count += 1;
+                        ctx.execution.record_warning();
+                        continue;
+                    }
+                }
+            }
+            if flat_entries.is_none() && search_supported {
+                match provider
+                    .search_names(
+                        &location,
+                        &options.filename_query,
+                        ListOptions {
+                            page_size: FLAT_LISTING_PAGE_SIZE,
+                            continuation_token: flat_token.take(),
+                        },
+                        cancellation.clone(),
+                    )
+                    .await
+                {
+                    Ok(Some(page)) => {
+                        if page.has_more {
+                            flat_token = page.continuation_token;
+                            stack.push(location.clone());
+                        }
+                        flat_entries = Some(page.entries);
+                    }
+                    // No server-side search, or it failed: walk the folders instead.
+                    Ok(None) | Err(_) => search_supported = false,
+                }
+            }
+            let from_flat_listing = flat_entries.is_some();
             // List the whole directory. This must drain every page: a
             // directory with more entries than one page previously had its
             // remaining entries silently skipped (`page.has_more`/
@@ -1228,37 +1532,45 @@ async fn run_search_vfs(
             // (task 0156) for why a small page size is also a performance
             // problem for `LocalFileSystemProvider` specifically.
             const FULL_LISTING_PAGE_SIZE: usize = 65_536;
-            let mut entries = Vec::new();
-            let mut continuation_token = None;
-            let list_failed = loop {
-                if cancellation.is_cancelled() {
-                    break false;
-                }
-                let page = match provider
-                    .list(
-                        &location,
-                        ListOptions {
-                            page_size: FULL_LISTING_PAGE_SIZE,
-                            continuation_token,
-                        },
-                        cancellation.clone(),
-                    )
-                    .await
-                {
-                    Ok(page) => page,
-                    Err(_) => break true,
+            let entries = if let Some(listed) = flat_entries {
+                listed
+                    .into_iter()
+                    .filter(|entry| flat_entry_is_reachable(&location, entry, options))
+                    .collect()
+            } else {
+                let mut entries = Vec::new();
+                let mut continuation_token = None;
+                let list_failed = loop {
+                    if cancellation.is_cancelled() {
+                        break false;
+                    }
+                    let page = match provider
+                        .list(
+                            &location,
+                            ListOptions {
+                                page_size: FULL_LISTING_PAGE_SIZE,
+                                continuation_token,
+                            },
+                            cancellation.clone(),
+                        )
+                        .await
+                    {
+                        Ok(page) => page,
+                        Err(_) => break true,
+                    };
+                    entries.extend(page.entries);
+                    if !page.has_more {
+                        break false;
+                    }
+                    continuation_token = page.continuation_token;
                 };
-                entries.extend(page.entries);
-                if !page.has_more {
-                    break false;
+                if list_failed {
+                    warnings_count += 1;
+                    ctx.execution.record_warning();
+                    continue;
                 }
-                continuation_token = page.continuation_token;
+                entries
             };
-            if list_failed {
-                warnings_count += 1;
-                ctx.execution.record_warning();
-                continue;
-            }
 
             for entry in entries {
                 if !options.show_hidden && entry.hidden {
@@ -1270,7 +1582,10 @@ async fn run_search_vfs(
                     }
                     // Track visited directories to prevent cycles (no symlinks
                     // following, but providers may return circular refs).
-                    if options.recurse && visited.insert(entry.location.uri.clone()) {
+                    if options.recurse
+                        && !from_flat_listing
+                        && visited.insert(entry.location.uri.clone())
+                    {
                         stack.push(entry.location.clone());
                     }
                     if !has_content_query
@@ -1523,6 +1838,7 @@ fn flush(
                 is_complete,
                 is_cancelled: is_complete && ctx.cancellation.is_cancelled(),
                 warnings_count,
+                skipped_by_ignore_rules: ctx.execution.skipped_by_ignore_rules(),
                 execution_mode: ctx.execution.mode_or(ctx.planned_mode),
             },
         );
@@ -2618,6 +2934,96 @@ mod tests {
         );
     }
 
+    /// Name search over a large tree, sequential walk against the parallel one (task 0523).
+    /// `BENCH_FILES` sets the size (default 100 000); run with `-- --ignored --nocapture`.
+    #[test]
+    #[ignore = "benchmark"]
+    fn walk_speed_sequential_against_parallel() {
+        let files: usize = std::env::var("BENCH_FILES")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(100_000);
+        let root = tempdir().unwrap();
+        for index in 0..files {
+            let folder = root
+                .path()
+                .join(format!("d{}/e{}", index % 100, (index / 100) % 100));
+            if index % 100 == 0 {
+                fs::create_dir_all(&folder).unwrap();
+            }
+            fs::create_dir_all(&folder).ok();
+            fs::write(folder.join(format!("file-{index}.txt")), b"x").unwrap();
+        }
+        let options = base_options("file");
+        let token = CancellationToken::new();
+
+        let started = Instant::now();
+        let sequential = native_walk(root.path(), &options, None, false)
+            .filter(Result::is_ok)
+            .count();
+        let sequential_time = started.elapsed();
+        let started = Instant::now();
+        let parallel = parallel_walk(root.path(), &options, None, &token)
+            .into_iter()
+            .filter(Result::is_ok)
+            .count();
+        let parallel_time = started.elapsed();
+        assert_eq!(sequential, parallel);
+        println!(
+            "{sequential} entries: sequential {sequential_time:?}, parallel {parallel_time:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_final_batch_counts_what_the_ignore_rules_kept_out() {
+        async fn skipped(respect_ignore_files: bool) -> u64 {
+            let root = tempdir().unwrap();
+            fs::create_dir_all(root.path().join(".git")).unwrap();
+            fs::write(root.path().join(".gitignore"), b"ignored-dir/\n").unwrap();
+            fs::create_dir_all(root.path().join("ignored-dir")).unwrap();
+            fs::write(root.path().join("ignored-dir/one.txt"), b"a").unwrap();
+            fs::write(root.path().join("ignored-dir/two.txt"), b"a").unwrap();
+            fs::write(root.path().join("report.txt"), b"b").unwrap();
+
+            let events = EventBus::new(16);
+            let engine = SearchEngine::new(
+                Arc::new(SearchResultsStore::new()),
+                events.clone(),
+                ProviderRegistry::new(),
+            );
+            let mut subscription = subscribe(&events);
+            let mut options = base_options("report");
+            options.respect_ignore_files = respect_ignore_files;
+            engine
+                .start(
+                    Uuid::new_v4(),
+                    vec![Location::from_native_path(root.path()).unwrap()],
+                    options,
+                    EventAudience::Global,
+                )
+                .unwrap();
+            loop {
+                let SubscriptionEvent::Event(envelope) =
+                    subscription.recv().await.expect("event bus must not close")
+                else {
+                    continue;
+                };
+                if let BackendEventPayload::SearchResultsBatch {
+                    is_complete: true,
+                    skipped_by_ignore_rules,
+                    ..
+                } = envelope.payload
+                {
+                    return skipped_by_ignore_rules;
+                }
+            }
+        }
+
+        // The ignored folder and the two files in it.
+        assert_eq!(skipped(true).await, 3);
+        assert_eq!(skipped(false).await, 0);
+    }
+
     #[tokio::test]
     async fn cancellation_stops_traversal_promptly() {
         let root = tempdir().unwrap();
@@ -3214,6 +3620,10 @@ mod tests {
             fm_domain::ProviderId,
         )>,
         uris_to_content: std::sync::Mutex<std::collections::HashMap<String, Vec<u8>>>,
+        /// When set, the provider lists these files flat, two to a page.
+        flat_listing: Option<Vec<fm_domain::EntrySummary>>,
+        /// When set, the provider answers a name search with these candidates, fuzzily.
+        name_search: Option<Vec<fm_domain::EntrySummary>>,
     }
 
     impl MockVfsProvider {
@@ -3323,6 +3733,8 @@ mod tests {
             Self {
                 uris_to_entries: std::sync::Mutex::new((files, root_id.clone())),
                 uris_to_content: std::sync::Mutex::new(content),
+                flat_listing: None,
+                name_search: None,
             }
         }
     }
@@ -3357,6 +3769,47 @@ mod tests {
                 has_more: false,
                 continuation_token: None,
             })
+        }
+
+        async fn search_names(
+            &self,
+            _location: &Location,
+            _query: &str,
+            _options: ListOptions,
+            _cancellation: CancellationToken,
+        ) -> Result<Option<fm_vfs::DirectoryPage>, fm_vfs::VfsError> {
+            Ok(self
+                .name_search
+                .clone()
+                .map(|entries| fm_vfs::DirectoryPage {
+                    entries,
+                    total_known_entries: None,
+                    has_more: false,
+                    continuation_token: None,
+                }))
+        }
+
+        async fn list_flat(
+            &self,
+            _location: &Location,
+            options: ListOptions,
+            _cancellation: CancellationToken,
+        ) -> Result<Option<fm_vfs::DirectoryPage>, fm_vfs::VfsError> {
+            let Some(all) = &self.flat_listing else {
+                return Ok(None);
+            };
+            let start: usize = options
+                .continuation_token
+                .as_deref()
+                .and_then(|token| token.parse().ok())
+                .unwrap_or(0);
+            let end = (start + 2).min(all.len());
+            Ok(Some(fm_vfs::DirectoryPage {
+                entries: all[start..end].to_vec(),
+                total_known_entries: None,
+                has_more: end < all.len(),
+                continuation_token: (end < all.len()).then(|| end.to_string()),
+            }))
         }
 
         async fn open_read(
@@ -3495,6 +3948,137 @@ mod tests {
         assert_eq!(b_matches.len(), 2);
         assert_eq!(b_matches[0].line_number, 1);
         assert_eq!(b_matches[1].line_number, 2);
+    }
+
+    #[tokio::test]
+    async fn a_provider_with_a_flat_listing_is_searched_page_by_page_without_pruned_folders() {
+        let root_uri = "mock://flat-root";
+        let provider_id = fm_domain::ProviderId::new("mock");
+        let mut provider = MockVfsProvider::with_root(root_uri);
+        let file = |path: &str| {
+            let name = path.rsplit('/').next().unwrap().to_owned();
+            fm_domain::EntrySummary {
+                id: fm_domain::EntryId::new(),
+                location: fm_domain::Location::new(
+                    provider_id.clone(),
+                    format!("{root_uri}/{path}"),
+                ),
+                extension: Some("txt".to_owned()),
+                kind: EntryKind::File,
+                size: Some(1),
+                hidden: name.starts_with('.'),
+                name,
+                modified_at: None,
+                created_at: None,
+                read_only: false,
+                mime_type: None,
+                icon_key: None,
+                metadata_revision: 0,
+                git_status: None,
+                availability: None,
+                cloud_provider: None,
+            }
+        };
+        provider.flat_listing = Some(vec![
+            file("one.txt"),
+            file("deep/er/two.txt"),
+            file("node_modules/pkg/skipped.txt"),
+            file(".hidden/inside.txt"),
+            file("three.txt"),
+        ]);
+
+        let store = Arc::new(SearchResultsStore::new());
+        let events = EventBus::new(16);
+        let mut providers = ProviderRegistry::new();
+        providers.register(Arc::new(provider));
+        let engine = SearchEngine::new(store.clone(), events.clone(), providers);
+        let subscription = subscribe(&events);
+        let mut options = base_options("");
+        options.show_hidden = false;
+        options.excluded_directory_names = ["node_modules".to_owned()].into();
+        let _ = engine.start(
+            Uuid::new_v4(),
+            vec![fm_domain::Location::new(
+                provider_id.clone(),
+                root_uri.to_owned(),
+            )],
+            options,
+            EventAudience::Global,
+        );
+        let batches = tokio::time::timeout(Duration::from_secs(5), collect_batches(subscription))
+            .await
+            .expect("flat search completes");
+        let mut names: Vec<_> = batches
+            .iter()
+            .flat_map(|(entries, _, _)| entries.iter())
+            .map(|entry| entry.name.clone())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["one.txt", "three.txt", "two.txt"]);
+    }
+
+    #[tokio::test]
+    async fn a_provider_name_search_is_filtered_locally_and_never_walked() {
+        let root_uri = "mock://searchable";
+        let provider_id = fm_domain::ProviderId::new("mock");
+        let mut provider = MockVfsProvider::with_root(root_uri);
+        let item = |path: &str, kind: EntryKind| {
+            let name = path.rsplit('/').next().unwrap().to_owned();
+            fm_domain::EntrySummary {
+                id: fm_domain::EntryId::new(),
+                location: fm_domain::Location::new(
+                    provider_id.clone(),
+                    format!("{root_uri}/{path}"),
+                ),
+                kind,
+                size: Some(1),
+                hidden: false,
+                name,
+                extension: None,
+                modified_at: None,
+                created_at: None,
+                read_only: false,
+                mime_type: None,
+                icon_key: None,
+                metadata_revision: 0,
+                git_status: None,
+                availability: None,
+                cloud_provider: None,
+            }
+        };
+        provider.name_search = Some(vec![
+            item("Q1 report.txt", EntryKind::File),
+            item("Reports", EntryKind::Directory),
+            // The service matched this on content, not on its name.
+            item("budget.txt", EntryKind::File),
+        ]);
+        let store = Arc::new(SearchResultsStore::new());
+        let events = EventBus::new(16);
+        let mut providers = ProviderRegistry::new();
+        providers.register(Arc::new(provider));
+        let engine = SearchEngine::new(store.clone(), events.clone(), providers);
+        let subscription = subscribe(&events);
+        let mut options = base_options("report");
+        options.entry_kinds = Vec::new();
+        let _ = engine.start(
+            Uuid::new_v4(),
+            vec![fm_domain::Location::new(
+                provider_id.clone(),
+                root_uri.to_owned(),
+            )],
+            options,
+            EventAudience::Global,
+        );
+        let batches = tokio::time::timeout(Duration::from_secs(5), collect_batches(subscription))
+            .await
+            .expect("search completes");
+        let mut names: Vec<_> = batches
+            .iter()
+            .flat_map(|(entries, _, _)| entries.iter())
+            .map(|entry| entry.name.clone())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["Q1 report.txt", "Reports"]);
     }
 
     #[tokio::test]

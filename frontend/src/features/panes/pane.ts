@@ -2779,6 +2779,14 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                         count: selectedCount,
                       }),
                 ),
+            attrs.searchPresentation?.skippedByIgnoreRules === undefined
+              ? undefined
+              : m(
+                  'span',
+                  t('pane', 'skippedByIgnoreRules', {
+                    count: formatNumber(attrs.searchPresentation.skippedByIgnoreRules),
+                  }),
+                ),
             volumeCapacityText === undefined
               ? undefined
               : m('span.fm-pane-volume-capacity', volumeCapacityText),

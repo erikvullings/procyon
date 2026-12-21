@@ -884,6 +884,9 @@ fn route_graph(
         ("POST", "/createUploadSession") => create_upload_session(store, &path_key, addrs.transfer),
         ("GET", "/delta") => delta_response(store, &path_key, query, addrs),
         ("GET", "/thumbnails") => thumbnails_response(store, &path_key, query, addrs.transfer),
+        ("GET", suffix) if suffix.starts_with("/search(q='") => {
+            search_response(store, &path_key, suffix, query, addrs)
+        }
         _ => FixtureResponse::empty(400),
     }
 }
@@ -1066,6 +1069,82 @@ fn monitor_response(store: &mut Store, monitor: &str) -> FixtureResponse {
 
 fn not_found_body() -> serde_json::Value {
     serde_json::json!({ "error": { "code": "itemNotFound" } })
+}
+
+/// `GET .../search(q='term')`: every item below the folder whose name contains the term, with the
+/// `parentReference.path` Graph adds to search results (task 0523).
+fn search_response(
+    store: &Store,
+    folder_key: &str,
+    suffix: &str,
+    query: &HashMap<String, String>,
+    addrs: Addrs,
+) -> FixtureResponse {
+    let term = suffix
+        .strip_prefix("/search(q='")
+        .and_then(|rest| rest.strip_suffix("')"))
+        .map(|term| percent_decode(term).replace("''", "'").to_lowercase())
+        .unwrap_or_default();
+    let below = if folder_key.is_empty() {
+        String::new()
+    } else {
+        format!("{folder_key}/")
+    };
+    let mut keys: Vec<&String> = store
+        .items
+        .values()
+        .filter(|item| {
+            !item.deleted
+                && !item.path_key.is_empty()
+                && item.path_key.starts_with(&below)
+                && item.name.to_lowercase().contains(&term)
+        })
+        .map(|item| &item.path_key)
+        .collect();
+    keys.sort();
+    let top: usize = query
+        .get("$top")
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(200);
+    let start: usize = query
+        .get("$skiptoken")
+        .and_then(|token| token.strip_prefix("cursor_"))
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0);
+    let end = (start + top.max(1)).min(keys.len());
+    let value: Vec<serde_json::Value> = keys[start.min(keys.len())..end]
+        .iter()
+        .filter_map(|key| store.items.get(*key))
+        .map(|item| {
+            let mut json = item_json(item, addrs.transfer);
+            let parent = item
+                .path_key
+                .rsplit_once('/')
+                .map_or("", |(parent, _)| parent);
+            json["parentReference"] = serde_json::json!({
+                "id": "parent",
+                "path": if parent.is_empty() {
+                    "/drive/root:".to_owned()
+                } else {
+                    format!("/drive/root:/{parent}")
+                },
+            });
+            json
+        })
+        .collect();
+    let mut body = serde_json::json!({ "value": value });
+    if end < keys.len() {
+        let graph_addr = addrs.graph;
+        let address = if folder_key.is_empty() {
+            "root".to_owned()
+        } else {
+            format!("root:/{}:", percent_encode(folder_key))
+        };
+        body["@odata.nextLink"] = serde_json::json!(format!(
+            "http://{graph_addr}/v1.0/me/drive/{address}{suffix}?$top={top}&$skiptoken=cursor_{end}"
+        ));
+    }
+    FixtureResponse::json(200, body)
 }
 
 fn children_page_response(

@@ -186,6 +186,7 @@ export function createShellState(client: FileManagerClient) {
     findFilesParamsByLocationUri: new Map<string, FindFilesSearchParams>(),
     findFilesQueriesByLocationUri: new Map<string, SearchQuery>(),
     findFilesExecutionModesBySearchId: new Map<string, SearchExecutionMode>(),
+    findFilesSkippedBySearchId: new Map<string, number>(),
     pendingFindFilesStarts: 0,
     deferredSearchResultBatches: new Map<string, BackendEvent[]>(),
     /** Live directory-comparison overlay state (task 0075). Marks differing entries selected in

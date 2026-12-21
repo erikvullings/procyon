@@ -315,6 +315,7 @@ export const fr = {
     filteredSummaryMoreAvailable: '{summary} ({shown} sur {total} affichés, plus disponibles)',
     selectedSummary: '{size} dans {count} sélectionnés',
     selectedSummaryHidden: '{size} dans {count} sélectionnés ({hidden} masqués par le filtre)',
+    skippedByIgnoreRules: "{count} ignorés par les règles d'exclusion",
   },
   browserTransfer: {
     jobTitle: 'Téléversement de {count} fichier(s)',

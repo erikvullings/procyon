@@ -477,6 +477,68 @@ impl FileSystemProvider for S3FileSystemProvider {
         })
     }
 
+    /// One listing without a delimiter returns every key below the prefix, so a recursive search
+    /// costs a request per page instead of one per folder (task 0523).
+    async fn list_flat(
+        &self,
+        location: &Location,
+        options: ListOptions,
+        cancellation: CancellationToken,
+    ) -> Result<Option<DirectoryPage>, VfsError> {
+        cancelled(&cancellation)?;
+        if options.page_size == 0 {
+            return Err(invalid(&location.uri));
+        }
+        let parsed = Parsed::parse(location)?;
+        let (bucket, credentials) = self.bucket_and_credentials(&parsed.connection_id).await?;
+
+        let prefix = parsed.list_prefix();
+        let mut action = bucket.list_objects_v2(Some(&credentials));
+        if !prefix.is_empty() {
+            action.with_prefix(prefix.clone());
+        }
+        action.with_max_keys(options.page_size);
+        if let Some(token) = &options.continuation_token {
+            action.with_continuation_token(token.clone());
+        }
+        let url = action.sign(SIGNED_URL_TTL);
+        let response = self.http.get(url).send().await.map_err(map_reqwest)?;
+        let response = ensure_success(response).await?;
+        let body = response.text().await.map_err(map_reqwest)?;
+        let parsed_response =
+            ListObjectsV2::parse_response(&body).map_err(|error| VfsError::Io {
+                message: format!("invalid ListObjectsV2 response: {error}"),
+            })?;
+        cancelled(&cancellation)?;
+
+        let mut entries = Vec::new();
+        for object in &parsed_response.contents {
+            let Some(relative) = object.key.strip_prefix(&prefix) else {
+                continue;
+            };
+            // Directory markers (`folder/`) are not files.
+            if relative.is_empty() || relative.ends_with('/') {
+                continue;
+            }
+            let mut child = location.clone();
+            for segment in relative.split('/') {
+                child = child.join(segment).map_err(|_| invalid(&location.uri))?;
+            }
+            let name = relative.rsplit('/').next().unwrap_or(relative);
+            let (Some(size), Some(last_modified)) = (object.size, object.last_modified.as_deref())
+            else {
+                return Err(invalid(&location.uri));
+            };
+            entries.push(file_summary(child, name, size, last_modified));
+        }
+        Ok(Some(DirectoryPage {
+            entries,
+            total_known_entries: None,
+            has_more: parsed_response.next_continuation_token.is_some(),
+            continuation_token: parsed_response.next_continuation_token,
+        }))
+    }
+
     async fn metadata(
         &self,
         entry: &EntryRef,

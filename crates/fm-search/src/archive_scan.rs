@@ -39,6 +39,25 @@ pub(crate) fn is_searchable_archive(path: &Path) -> bool {
         })
 }
 
+/// Whether `path` is an archive the archive provider reads that the ZIP scanner does not: 7z, RAR,
+/// tar and compressed tar. The engine searches those through the provider.
+pub(crate) fn is_provider_archive(path: &Path) -> bool {
+    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    let name = name.to_ascii_lowercase();
+    [
+        "7z", "rar", "cbr", "cb7", "tar", "tgz", "tbz", "tbz2", "txz",
+    ]
+    .iter()
+    .any(|extension| {
+        name.strip_suffix(extension)
+            .is_some_and(|stem| stem.ends_with('.'))
+    }) || [".tar.gz", ".tar.bz2", ".tar.xz"]
+        .iter()
+        .any(|suffix| name.ends_with(suffix))
+}
+
 /// Searches every member of the ZIP at `path` whose file name passes `accept_name`. Blocking: run
 /// it on a blocking thread, `runtime` drives the async scanners.
 pub(crate) fn scan_zip(
@@ -170,5 +189,9 @@ mod tests {
         assert!(is_searchable_archive(Path::new("a/B.ZIP")));
         assert!(is_searchable_archive(Path::new("comic.cbz")));
         assert!(!is_searchable_archive(Path::new("a.docx")));
+        assert!(is_provider_archive(Path::new("a/B.7Z")));
+        assert!(is_provider_archive(Path::new("logs.tar.gz")));
+        assert!(!is_provider_archive(Path::new("notes.gz")));
+        assert!(!is_provider_archive(Path::new("tar")));
     }
 }

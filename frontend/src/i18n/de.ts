@@ -320,6 +320,7 @@ export const de = {
     filteredSummaryMoreAvailable: '{summary} ({shown} von {total} angezeigt, mehr verfügbar)',
     selectedSummary: '{size} in {count} ausgewählt',
     selectedSummaryHidden: '{size} in {count} ausgewählt ({hidden} durch Filter ausgeblendet)',
+    skippedByIgnoreRules: '{count} durch Ignorier-Regeln übersprungen',
   },
   browserTransfer: {
     jobTitle: '{count} Datei(en) hochladen',

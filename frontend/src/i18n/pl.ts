@@ -314,6 +314,7 @@ export const pl = {
     filteredSummaryMoreAvailable: '{summary} (wyświetlono {shown} z {total}, dostępne są kolejne)',
     selectedSummary: '{size} w {count} zaznaczonych',
     selectedSummaryHidden: '{size} w {count} zaznaczonych ({hidden} ukrytych przez filtr)',
+    skippedByIgnoreRules: '{count} pominięto przez reguły ignorowania',
   },
   browserTransfer: {
     jobTitle: 'Przesyłanie plików: {count}',

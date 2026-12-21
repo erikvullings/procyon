@@ -393,6 +393,16 @@ impl Parsed {
         format!("me/drive/{}/content", self.item_address())
     }
 
+    /// Relative path for the Graph name search below this item (task 0523). Apostrophes double
+    /// inside the quoted query, as OData requires.
+    pub(crate) fn search_relative_path(&self, query: &str) -> String {
+        format!(
+            "me/drive/{}/search(q='{}')",
+            self.item_address(),
+            percent_encode_component(&query.replace('\'', "''"))
+        )
+    }
+
     /// Relative path for the item's thumbnail sets (task 0424). Callers must not invoke this for
     /// the drive root.
     pub(crate) fn thumbnails_relative_path(&self) -> String {
@@ -522,6 +532,9 @@ pub(crate) struct GeoFacet {
 pub(crate) struct ParentReference {
     #[serde(default)]
     pub(crate) id: Option<String>,
+    /// The folder's path (`/drive/root:/A/B`), present on search results (task 0523).
+    #[serde(default)]
+    pub(crate) path: Option<String>,
 }
 
 /// Presence-only facet: a `driveItem` is a folder iff Graph includes this

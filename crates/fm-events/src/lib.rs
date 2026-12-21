@@ -976,6 +976,11 @@ pub enum SearchExecutionModePayload {
     Semantic,
 }
 
+/// Serde helper: leaves a zero count out of the payload.
+fn is_zero_u64(value: &u64) -> bool {
+    *value == 0
+}
+
 /// All backend-to-frontend event payloads named by specification §10.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all_fields = "camelCase")]
@@ -1267,6 +1272,10 @@ pub enum BackendEventPayload {
         is_cancelled: bool,
         /// Cumulative count of unreadable directories skipped so far.
         warnings_count: u32,
+        /// Entries the ignore rules (`.gitignore`, `.ignore`) kept out of the walk; only counted
+        /// when the search respects them, and known once the search is complete (task 0523).
+        #[serde(default, skip_serializing_if = "is_zero_u64")]
+        skipped_by_ignore_rules: u64,
         /// How this result set is currently being populated.
         execution_mode: SearchExecutionModePayload,
     },
@@ -1996,6 +2005,7 @@ mod tests {
                     is_complete: true,
                     is_cancelled: false,
                     warnings_count: 0,
+                    skipped_by_ignore_rules: 0,
                     execution_mode: SearchExecutionModePayload::LiveRecursive,
                 },
                 Self::ComparisonResultsBatch {

@@ -313,6 +313,7 @@ export const it = {
     filteredSummaryMoreAvailable: '{summary} ({shown} di {total} mostrati, altri disponibili)',
     selectedSummary: '{size} in {count} selezionati',
     selectedSummaryHidden: '{size} in {count} selezionati ({hidden} nascosti dal filtro)',
+    skippedByIgnoreRules: '{count} saltati dalle regole di esclusione',
   },
   browserTransfer: {
     jobTitle: 'Caricamento di {count} file',

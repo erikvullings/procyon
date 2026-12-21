@@ -10,6 +10,8 @@ export interface SearchPresentation {
   readonly semanticResults?: StartSearchResult['semanticResults'];
   readonly semanticCoverage?: StartSearchResult['semanticCoverage'];
   readonly conceptSearch?: boolean;
+  /** Entries the ignore rules kept out of the walk (task 0523); absent when none or unknown. */
+  readonly skippedByIgnoreRules?: number;
   readonly scope?:
     | { readonly kind: 'allEnrolled' }
     | { readonly kind: 'folder'; readonly location: Location };
@@ -62,4 +64,14 @@ export function searchPresentation(
     executionMode,
     ...(scope === undefined ? {} : { scope }),
   };
+}
+
+/** `presentation` with the count of entries the ignore rules skipped, when there were any. */
+export function withSkippedByIgnoreRules(
+  presentation: SearchPresentation,
+  skipped: number | undefined,
+): SearchPresentation {
+  return skipped === undefined || skipped === 0
+    ? presentation
+    : { ...presentation, skippedByIgnoreRules: skipped };
 }

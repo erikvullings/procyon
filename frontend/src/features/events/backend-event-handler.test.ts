@@ -476,6 +476,7 @@ describe('createBackendEventHandler', () => {
       expect(ctx.setSearchExecutionMode).toHaveBeenCalledWith(
         'search://local/search-42',
         'indexed',
+        undefined,
       );
       await Promise.resolve();
       expect(ctx.loadPane).toHaveBeenCalledWith(PANE_ID, { background: false });

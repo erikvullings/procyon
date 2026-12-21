@@ -312,6 +312,7 @@ export const en = {
     filteredSummaryMoreAvailable: '{summary} ({shown} of {total} shown, more available)',
     selectedSummary: '{size} in {count} selected',
     selectedSummaryHidden: '{size} in {count} selected ({hidden} hidden by filter)',
+    skippedByIgnoreRules: '{count} skipped by ignore rules',
   },
   browserTransfer: {
     jobTitle: 'Uploading {count} file(s)',

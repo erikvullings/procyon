@@ -2174,3 +2174,73 @@ async fn a_copied_file_keeps_its_modification_time_to_the_second() {
         Some(1_700_000_123)
     );
 }
+
+#[tokio::test]
+async fn a_name_search_returns_items_at_any_depth_with_their_own_locations() {
+    let fixture = GraphFixture::start().await;
+    fixture.create_folder("", "Documents").await;
+    fixture.create_folder("Documents", "Reports").await;
+    fixture.create_file("", "report.pdf", b"a").await;
+    fixture
+        .create_file("Documents/Reports", "Q1 report.txt", b"b")
+        .await;
+    fixture.create_file("Documents", "notes.txt", b"c").await;
+    let provider = provider(&fixture).await;
+
+    let page = provider
+        .search_names(
+            &root(CONNECTION_A),
+            "report",
+            ListOptions {
+                page_size: 2,
+                continuation_token: None,
+            },
+            cancel(),
+        )
+        .await
+        .expect("search must succeed")
+        .expect("OneDrive searches by name");
+    // The first of two pages.
+    assert_eq!(page.entries.len(), 2);
+    assert!(page.has_more);
+    let second = provider
+        .search_names(
+            &root(CONNECTION_A),
+            "report",
+            ListOptions {
+                page_size: 2,
+                continuation_token: page.continuation_token.clone(),
+            },
+            cancel(),
+        )
+        .await
+        .expect("second page")
+        .expect("OneDrive searches by name");
+    let mut uris: Vec<String> = page
+        .entries
+        .iter()
+        .chain(second.entries.iter())
+        .map(|entry| entry.location.uri.clone())
+        .collect();
+    uris.sort();
+    assert_eq!(
+        uris,
+        [
+            format!("onedrive://{CONNECTION_A}/Documents/Reports"),
+            format!("onedrive://{CONNECTION_A}/Documents/Reports/Q1%20report.txt"),
+            format!("onedrive://{CONNECTION_A}/report.pdf"),
+        ]
+    );
+
+    let inside = provider
+        .search_names(
+            &root(CONNECTION_A).join("Documents").unwrap(),
+            "o'",
+            ListOptions::default(),
+            cancel(),
+        )
+        .await
+        .expect("a quote in the query is escaped")
+        .expect("OneDrive searches by name");
+    assert!(inside.entries.is_empty());
+}

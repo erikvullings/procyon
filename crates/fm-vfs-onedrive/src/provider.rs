@@ -268,6 +268,84 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
 
     /// `id:cTag` of every child (task 0425): the cTag changes when an item's content does, and
     /// the id survives renames, so the pair is the change key of a synced photo library.
+    async fn search_names(
+        &self,
+        location: &Location,
+        query: &str,
+        options: ListOptions,
+        cancellation: CancellationToken,
+    ) -> Result<Option<DirectoryPage>, VfsError> {
+        cancelled(&cancellation)?;
+        if options.page_size == 0 || query.is_empty() {
+            return Err(invalid_location(location));
+        }
+        let parsed = Parsed::parse(location)?;
+        let url = if let Some(continuation) = &options.continuation_token {
+            if !same_origin_family(continuation, &self.config.base_url) {
+                return Err(VfsError::Io {
+                    message: "Microsoft Graph continuation link failed a same-origin safety check"
+                        .to_owned(),
+                });
+            }
+            Url::parse(continuation).map_err(|_| VfsError::Io {
+                message: "invalid Microsoft Graph continuation link".to_owned(),
+            })?
+        } else {
+            build_url(
+                &self.config,
+                &format!(
+                    "{}?$top={}",
+                    parsed.search_relative_path(query),
+                    options.page_size
+                ),
+            )?
+        };
+        let page: ChildrenPage = self
+            .get_json(url, &parsed.connection_id, &location.uri, &cancellation)
+            .await?;
+        cancelled(&cancellation)?;
+
+        let drive_root = Location::parse(&format!("onedrive://{}/", parsed.connection_id))
+            .map_err(|_| invalid_location(location))?;
+        let mut entries = Vec::with_capacity(page.value.len());
+        for item in page.value {
+            let Some(name) = item.name.clone() else {
+                continue;
+            };
+            // An item with no folder path cannot be given a location.
+            let Some(folder_path) = item
+                .parent_reference
+                .as_ref()
+                .and_then(|parent| parent.path.as_deref())
+                .and_then(|path| path.split_once("root:"))
+                .map(|(_, rest)| rest)
+            else {
+                continue;
+            };
+            if item.deleted.is_some() {
+                continue;
+            }
+            let mut item_location = drive_root.clone();
+            for segment in folder_path
+                .split('/')
+                .filter(|segment| !segment.is_empty())
+                .chain(std::iter::once(name.as_str()))
+            {
+                item_location = item_location
+                    .join(segment)
+                    .map_err(|error| map_join_error(error, location))?;
+            }
+            entries.push(to_entry_summary(item_location, name, &item));
+        }
+        let has_more = page.next_link.is_some();
+        Ok(Some(DirectoryPage {
+            entries,
+            total_known_entries: None,
+            has_more,
+            continuation_token: page.next_link,
+        }))
+    }
+
     async fn list_revisions(
         &self,
         location: &Location,

@@ -103,6 +103,36 @@ pub trait FileSystemProvider: Send + Sync {
         cancellation: CancellationToken,
     ) -> Result<DirectoryPage, VfsError>;
 
+    /// Lists one page of every file below `location` at any depth, without descending directory
+    /// by directory (task 0523). Entries are files only; their locations are the full ones.
+    ///
+    /// `Ok(None)` means the provider has no flat listing (the default); a search then walks
+    /// directory by directory with [`Self::list`]. Object stores, whose keys are already flat,
+    /// override it so a recursive search costs one listing rather than one per folder.
+    async fn list_flat(
+        &self,
+        _location: &Location,
+        _options: ListOptions,
+        _cancellation: CancellationToken,
+    ) -> Result<Option<DirectoryPage>, VfsError> {
+        Ok(None)
+    }
+
+    /// Asks the provider's own index for the files and folders below `location` whose name may
+    /// contain `query` (task 0523), one page at a time. The answer is a superset the caller still
+    /// filters by name, because a service search is fuzzy and may also match content.
+    ///
+    /// `Ok(None)` means the provider has no server-side name search (the default).
+    async fn search_names(
+        &self,
+        _location: &Location,
+        _query: &str,
+        _options: ListOptions,
+        _cancellation: CancellationToken,
+    ) -> Result<Option<DirectoryPage>, VfsError> {
+        Ok(None)
+    }
+
     /// Lists the provider-native revision of every entry of a directory (task 0425), for callers
     /// that detect change without comparing size and modification time.
     ///

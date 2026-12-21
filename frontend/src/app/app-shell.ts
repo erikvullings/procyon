@@ -1851,6 +1851,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     },
     getSearchExecutionMode: (searchId) =>
       shellState.findFilesExecutionModesBySearchId.get(searchId),
+    getSearchSkippedByIgnoreRules: (searchId) =>
+      shellState.findFilesSkippedBySearchId.get(searchId),
     getPaneLocationUri: (paneId) => {
       const pane = ui(shellState).workspace?.panesById[paneId];
       return pane?.tabsById[pane.activeTabId]?.location.uri;

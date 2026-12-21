@@ -311,6 +311,7 @@ export const es = {
     filteredSummaryMoreAvailable: '{summary} ({shown} de {total} mostrados, hay más disponibles)',
     selectedSummary: '{size} en {count} seleccionados',
     selectedSummaryHidden: '{size} en {count} seleccionados ({hidden} ocultos por el filtro)',
+    skippedByIgnoreRules: '{count} omitidos por las reglas de exclusión',
   },
   browserTransfer: {
     jobTitle: 'Subiendo {count} archivo(s)',

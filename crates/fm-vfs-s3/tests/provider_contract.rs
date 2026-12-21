@@ -741,3 +741,54 @@ async fn a_modification_time_set_after_upload_is_read_back_to_the_second() {
     // The content is untouched by the metadata copy.
     assert_eq!(read_all(&provider, &entry).await, b"content");
 }
+
+#[tokio::test]
+async fn a_flat_listing_returns_every_file_below_the_prefix_in_one_pass() {
+    let (_fixture, provider) = provider().await;
+    for path in ["top.txt", "photos/2026.jpg", "photos/trips/rome.jpg"] {
+        let mut location = root();
+        for segment in path.split('/') {
+            location = location.join(segment).unwrap();
+        }
+        write_all(&provider, &location, b"x", false).await;
+    }
+    provider
+        .create_directory(&root(), "empty", CancellationToken::new())
+        .await
+        .expect("create_directory must succeed");
+
+    let page = provider
+        .list_flat(&root(), ListOptions::default(), CancellationToken::new())
+        .await
+        .expect("flat listing must succeed")
+        .expect("S3 lists flat");
+    let mut found: Vec<_> = page
+        .entries
+        .iter()
+        .map(|entry| (entry.name.clone(), entry.location.uri.clone()))
+        .collect();
+    found.sort();
+    let names: Vec<_> = found.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["2026.jpg", "rome.jpg", "top.txt"],
+        "files only, any depth"
+    );
+    assert!(
+        found
+            .iter()
+            .any(|(name, uri)| name == "rome.jpg" && uri.ends_with("/photos/trips/rome.jpg")),
+        "{found:?}"
+    );
+
+    let inside = provider
+        .list_flat(
+            &root().join("photos").unwrap(),
+            ListOptions::default(),
+            CancellationToken::new(),
+        )
+        .await
+        .expect("flat listing must succeed")
+        .expect("S3 lists flat");
+    assert_eq!(inside.entries.len(), 2);
+}

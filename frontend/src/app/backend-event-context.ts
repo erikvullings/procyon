@@ -184,12 +184,21 @@ export function createBackendEventContext(deps: BackendEventContextDeps): Backen
       pending.push(event);
       shellState.deferredSearchResultBatches.set(event.payload.searchId, pending);
     },
-    setSearchExecutionMode: (uri, executionMode) => {
+    setSearchExecutionMode: (uri, executionMode, skippedByIgnoreRules) => {
       const searchId = uri.slice('search://local/'.length);
       shellState.findFilesExecutionModesBySearchId.set(searchId, executionMode);
+      if (skippedByIgnoreRules !== undefined && skippedByIgnoreRules > 0) {
+        shellState.findFilesSkippedBySearchId.set(searchId, skippedByIgnoreRules);
+      }
       const presentation = shellState.findFilesPresentationsByLocationUri.get(uri);
       if (presentation !== undefined) {
-        shellState.findFilesPresentationsByLocationUri.set(uri, { ...presentation, executionMode });
+        shellState.findFilesPresentationsByLocationUri.set(uri, {
+          ...presentation,
+          executionMode,
+          ...(skippedByIgnoreRules === undefined || skippedByIgnoreRules === 0
+            ? {}
+            : { skippedByIgnoreRules }),
+        });
       }
     },
     cacheContentMatches: (uri, matches) => {

@@ -1,6 +1,6 @@
 # 0523 Search: ignore rules on request, parallel walk, more archives, remote search
 
-Status: in-progress
+Status: done (SSH find waits for 0506)
 Priority: medium
 Subsystem: backend, frontend, search
 Depends on: none
@@ -77,3 +77,26 @@ output?") and get no result, and no hint why. Also:
   `searchQueryFromParams` scope (on, and turned off again on a re-run), dialog params.
   - **Still open:** "N skipped by ignore rules" footer; parallel walker; 7z/RAR/tar content
     search; OneDrive/S3/SSH remote search; the 1M-file benchmark.
+- 2026-12-21 claude: **footer, parallel walk, archives and remote search done** (SSH `find` not).
+  - **Footer:** `SearchResultsBatch.skipped_by_ignore_rules` (final batch) counts what the ignore
+    rules kept out: with the option on, a rule-free walk of the same roots minus what the main walk
+    saw. The pane footer shows "N skipped by ignore rules" (8 locales). Test: a gitignored folder
+    and its two files count 3; off counts 0.
+  - **Parallel walker:** local walks run on `ignore`'s parallel walker, entries stream through a
+    bounded channel (4096) to the existing consumer, so cancellation, depth, excluded names and
+    progress are unchanged; results are sorted by the panes. Ignored benchmark
+    `walk_speed_sequential_against_parallel` (`BENCH_FILES`): 210 101 entries, sequential 1.11 s,
+    parallel 0.27 s (warm cache, local SSD). Not run at 1M files or on a cold cache.
+  - **Archives:** 7z, RAR (`rar`, `cbr`, `cb7`), tar, tgz/tbz/txz and `.tar.gz/.bz2/.xz` are searched
+    through the archive provider (`archive://…!` listing and `scan_vfs_file`, nested archives too, at
+    most 50 000 members per archive); ZIP keeps its fast scanner. Test builds a real 7z and finds the
+    match with its `archive://` location. RAR is covered by the same path but has no test (no writer).
+  - **Remote search:** `FileSystemProvider::list_flat` (S3 lists every key below a prefix without a
+    delimiter, so a recursive search costs one request per 1000 keys instead of one per folder) and
+    `search_names` (OneDrive asks Graph `search(q='…')`, maps `parentReference.path` to locations;
+    the engine still filters by name because Graph is fuzzy and matches content). The engine uses
+    them for recursive searches, falls back to the folder walk when a provider has none or the
+    search fails, and applies hidden and excluded-folder rules to flat results. Tests: S3 contract,
+    OneDrive fixture (paging, nested paths, quote escaping), engine with mock providers.
+  - **Not done:** SSH `find`/`grep -rl` — needs the exec channel of 0506; the search falls back to
+    listing. Graph search on a real account (indexing delay, Business vs Personal) is not tested.

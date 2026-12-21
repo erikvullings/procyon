@@ -107,6 +107,8 @@ export type BackendEventPayload =
       entries: EntrySummary[];
       isComplete: boolean;
       warningsCount: number;
+      /** Entries the ignore rules kept out of the walk, once the search is complete. */
+      skippedByIgnoreRules?: number;
       executionMode: SearchExecutionMode;
     }
   | {

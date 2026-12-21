@@ -315,6 +315,7 @@ export const pt = {
       '{summary} ({shown} de {total} apresentados, há mais disponíveis)',
     selectedSummary: '{size} em {count} selecionados',
     selectedSummaryHidden: '{size} em {count} selecionados ({hidden} ocultos pelo filtro)',
+    skippedByIgnoreRules: '{count} ignorados pelas regras de exclusão',
   },
   browserTransfer: {
     jobTitle: 'A carregar {count} ficheiro(s)',

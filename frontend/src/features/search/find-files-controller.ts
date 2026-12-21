@@ -5,7 +5,11 @@ import type { Location, PaneId, SavedSearch, SearchQuery, WorkspaceProjection } 
 import type { DocumentHubSettings } from '../../models/settings';
 import { documentHubQuery } from './document-hub';
 import type { FindFilesSearchParams } from './find-files-dialog';
-import { type SearchPresentation, searchPresentation } from './search-presentation';
+import {
+  type SearchPresentation,
+  searchPresentation,
+  withSkippedByIgnoreRules,
+} from './search-presentation';
 
 /** Context required by FindFilesController for state access and dependencies. */
 /** The live values the find-files controller reads; read through `state()` at the moment of use. */
@@ -33,6 +37,7 @@ export interface FindFilesControllerContext {
 
   /** Captures a batch mode that arrived before startSearch resolved. */
   getSearchExecutionMode?(searchId: string): SearchPresentation['executionMode'] | undefined;
+  getSearchSkippedByIgnoreRules?(searchId: string): number | undefined;
 
   // State setters
   setFindFilesOpen(open: boolean): void;
@@ -281,13 +286,16 @@ export function createFindFilesController(
           .state()
           .findFilesPresentationsByLocationUri.set(
             result.location.uri,
-            searchPresentation(
-              params,
-              executionMode,
-              presentationLabel,
-              result.semanticResults,
-              result.semanticCoverage,
-              query,
+            withSkippedByIgnoreRules(
+              searchPresentation(
+                params,
+                executionMode,
+                presentationLabel,
+                result.semanticResults,
+                result.semanticCoverage,
+                query,
+              ),
+              context.getSearchSkippedByIgnoreRules?.(result.searchId),
             ),
           );
         context.state().findFilesParamsByLocationUri.set(result.location.uri, params);
