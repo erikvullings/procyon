@@ -60,6 +60,8 @@ import type {
   OpenStructuredViewRequest,
   PptxPreview,
   PptxPreviewSessionRequest,
+  PreviousVersionsRequest,
+  PreviousVersionsResult,
   QuerySqliteViewRequest,
   ReadDocxPreviewResourceRequest,
   ReadFileRangeRequest,
@@ -1304,6 +1306,13 @@ export class MockWorkspaceClient implements WorkspaceClient {
       // Mock fixtures have no cloud placeholders, so everything counted is on this device.
       return { totalBytes, fileCount, onDeviceBytes: totalBytes };
     });
+  }
+
+  previousVersions(
+    _request: PreviousVersionsRequest,
+    signal?: AbortSignal,
+  ): Promise<PreviousVersionsResult> {
+    return this.ctx.perform('previousVersions', signal, () => ({ versions: [] }));
   }
 
   archiveSummary(

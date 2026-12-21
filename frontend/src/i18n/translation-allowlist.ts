@@ -19,6 +19,8 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'photoLabel.ticket': ['nl'],
   'photoLabel.sticker': ['nl'],
   'action.lightbox': 'all',
+  'previousVersions.snapshot': ['nl', 'de', 'it'],
+  'previousVersions.source': ['fr'],
   'llmProfiles.wireProtocol_anthropic_messages': 'all',
   'llmProfiles.wireProtocol_open_ai_responses': 'all',
   'llmProfiles.wireProtocol_gemini': 'all',

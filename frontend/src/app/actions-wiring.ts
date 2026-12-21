@@ -28,6 +28,7 @@ import {
   SAVE_PLAYLIST_ACTION_ID,
   SAVE_SNAPSHOT_ACTION_ID,
 } from '../features/player/player-actions';
+import { PREVIOUS_VERSIONS_ACTION_ID } from '../features/previous-versions/previous-versions-actions';
 import { JSONL_INDEX_ACTION_ID } from '../features/semantic/jsonl-index';
 import { SKOS_IMPORT_ACTION_ID } from '../features/semantic/skos-import';
 import { COMBINE_FILES_ACTION_ID, SPLIT_FILE_ACTION_ID } from '../features/split/split-actions';
@@ -108,6 +109,9 @@ export function createActionsWiring(shellState: ShellState) {
         }),
         defaultShortcuts: [COMPARE_FILES_SHORTCUT],
       },
+      descriptor(PREVIOUS_VERSIONS_ACTION_ID, t('previousVersions', 'action'), {
+        requiresSelection: true,
+      }),
       descriptor(COMPARE_BY_CONTENT_ACTION_ID, t('fileDiff', 'compareByContentAction'), {}),
       descriptor(SYNC_PROFILES_ACTION_ID, t('syncProfiles', 'action'), {}),
       descriptor(SPLIT_FILE_ACTION_ID, t('splitCombine', 'splitAction'), {

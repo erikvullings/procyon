@@ -214,6 +214,8 @@ import type {
   PreviewDocumentSummaryRequest,
   PreviewRagRequest,
   PreviewSemanticEnrolmentRequest,
+  PreviousVersionsRequest,
+  PreviousVersionsResult,
   QuerySqliteViewRequest,
   RagPreview,
   ReadDocxPreviewResourceRequest,
@@ -1870,6 +1872,13 @@ export class TauriFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<CalculateFolderSizeResult> {
     return invoke<CalculateFolderSizeResult>('calculate_folder_size', { request }, signal);
+  }
+
+  previousVersions(
+    request: PreviousVersionsRequest,
+    signal?: AbortSignal,
+  ): Promise<PreviousVersionsResult> {
+    return invoke<PreviousVersionsResult>('previous_versions', { request }, signal);
   }
 
   archiveSummary(

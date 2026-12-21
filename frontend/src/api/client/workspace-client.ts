@@ -60,6 +60,8 @@ import type {
   OpenStructuredViewRequest,
   PptxPreview,
   PptxPreviewSessionRequest,
+  PreviousVersionsRequest,
+  PreviousVersionsResult,
   QuerySqliteViewRequest,
   ReadDocxPreviewResourceRequest,
   ReadFileRangeRequest,
@@ -123,6 +125,12 @@ export interface WorkspaceClient {
     request: ArchiveSummaryRequest,
     signal?: AbortSignal,
   ): Promise<ArchiveSummaryResult>;
+
+  /** Earlier copies of a file or folder kept in storage snapshots (task 0534). */
+  previousVersions(
+    request: PreviousVersionsRequest,
+    signal?: AbortSignal,
+  ): Promise<PreviousVersionsResult>;
 
   /**
    * Starts OneDrive authorization and opens the returned Microsoft URL in the

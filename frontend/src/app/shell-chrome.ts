@@ -9,6 +9,7 @@ import { ConvertGeoDialog } from '../features/geo/convert-geo-dialog';
 import { MinifyGeoDialog } from '../features/geo/minify-geo-dialog';
 import { EditImageMetadataDialog } from '../features/image-metadata/edit-image-metadata-dialog';
 import { SavePlaylistDialog } from '../features/playlist/save-playlist-dialog';
+import { PreviousVersionsDialog } from '../features/previous-versions/previous-versions-dialog';
 import { JsonlIndexDialog } from '../features/semantic/jsonl-index-dialog';
 import { SaveSnapshotDialog } from '../features/snapshots/save-snapshot-dialog';
 import { childLocation } from '../features/snapshots/snapshot-state';
@@ -19,6 +20,7 @@ import { t } from '../i18n';
 import type { Location } from '../models';
 import type { createDialogWiring } from './dialogs-wiring';
 import { isOverlayOpen, setOverlay } from './overlays';
+import { ui } from './panels';
 import { requests, setRequest } from './requests';
 import type { ShellState } from './shell-state';
 
@@ -95,6 +97,24 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
           client: client,
           onClose: () => {
             setRequest(shellState, 'fileDiffRequest', undefined);
+            m.redraw();
+          },
+        }),
+    },
+    {
+      id: 'PreviousVersionsDialog',
+      render: () =>
+        m(PreviousVersionsDialog, {
+          request: requests(shellState).previousVersionsRequest,
+          client: client,
+          onShow: (location) => {
+            const paneId = ui(shellState).workspace?.activePaneId;
+            if (paneId !== undefined) void shellState.navigation.navigate(paneId, location);
+            setRequest(shellState, 'previousVersionsRequest', undefined);
+            m.redraw();
+          },
+          onClose: () => {
+            setRequest(shellState, 'previousVersionsRequest', undefined);
             m.redraw();
           },
         }),

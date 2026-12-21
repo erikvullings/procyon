@@ -4022,6 +4022,54 @@
         }
       }
     },
+    "/api/v1/files/previous-versions": {
+      "post": {
+        "summary": "Lists the earlier copies of a file or folder kept in storage snapshots (task 0534).",
+        "operationId": "previousVersions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviousVersionsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The earlier copies, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviousVersionsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The location is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/files/range": {
       "post": {
         "summary": "Reads one bounded byte range from a single file.",
@@ -30534,6 +30582,95 @@
           }
         },
         "additionalProperties": false
+      },
+      "PreviousVersionDto": {
+        "type": "object",
+        "description": "One earlier copy of a file or folder, readable at `location`.",
+        "required": [
+          "source",
+          "snapshot",
+          "size",
+          "isDirectory",
+          "location"
+        ],
+        "properties": {
+          "isDirectory": {
+            "type": "boolean",
+            "description": "Whether the copy is a folder."
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "Where the copy can be read (read-only)."
+          },
+          "modified": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Modification time of the copy."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Size in bytes (0 for a folder).",
+            "minimum": 0
+          },
+          "snapshot": {
+            "type": "string",
+            "description": "The snapshot's name or number."
+          },
+          "snapshotTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the snapshot was taken, when known."
+          },
+          "source": {
+            "$ref": "#/components/schemas/PreviousVersionSourceDto",
+            "description": "The mechanism that keeps the copy."
+          }
+        }
+      },
+      "PreviousVersionSourceDto": {
+        "type": "string",
+        "description": "Where an earlier copy is kept.",
+        "enum": [
+          "zfs",
+          "snapper",
+          "btrfs"
+        ]
+      },
+      "PreviousVersionsRequestDto": {
+        "type": "object",
+        "description": "Asks which earlier copies of a file or folder the storage layer keeps (task 0534).",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The file or folder whose earlier copies are wanted."
+          }
+        }
+      },
+      "PreviousVersionsResponseDto": {
+        "type": "object",
+        "description": "The earlier copies found, newest snapshot first.",
+        "required": [
+          "versions"
+        ],
+        "properties": {
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PreviousVersionDto"
+            },
+            "description": "The copies, newest first."
+          }
+        }
       },
       "QuerySqliteViewRequestDto": {
         "type": "object",

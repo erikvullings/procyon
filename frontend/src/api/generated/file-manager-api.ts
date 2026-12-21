@@ -256,6 +256,8 @@ import type {
   PreviewGeoMinifyResponseDto,
   PreviewRagRequestDto,
   PreviewSemanticEnrolmentRequestDto,
+  PreviousVersionsRequestDto,
+  PreviousVersionsResponseDto,
   QuerySqliteViewRequestDto,
   QuerySqliteViewResponseDto,
   RagPreviewDto,
@@ -4838,6 +4840,54 @@ export const readPptxPreviewPdf = async (readPptxPreviewPdfRequestDto: ReadPptxP
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(readPptxPreviewPdfRequestDto)
+  }
+);}
+
+
+
+export type previousVersionsResponse200 = {
+  data: PreviousVersionsResponseDto
+  status: 200
+}
+
+export type previousVersionsResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type previousVersionsResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type previousVersionsResponseSuccess = (previousVersionsResponse200) & {
+  headers: Headers;
+};
+export type previousVersionsResponseError = (previousVersionsResponse400 | previousVersionsResponse403) & {
+  headers: Headers;
+};
+
+export type previousVersionsResponse = (previousVersionsResponseSuccess | previousVersionsResponseError)
+
+export const getPreviousVersionsUrl = () => {
+
+
+
+
+  return `/api/v1/files/previous-versions`
+}
+
+/**
+ * @summary Lists the earlier copies of a file or folder kept in storage snapshots (task 0534).
+ */
+export const previousVersions = async (previousVersionsRequestDto: PreviousVersionsRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<previousVersionsResponse> => {
+
+  return fetchMutator<previousVersionsResponse>(getPreviousVersionsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(previousVersionsRequestDto)
   }
 );}
 

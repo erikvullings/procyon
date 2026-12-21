@@ -414,6 +414,14 @@ impl FileManagerService {
             .await
     }
 
+    /// Lists the earlier copies of a file or folder that the storage layer keeps (task 0534).
+    pub async fn previous_versions(
+        &self,
+        request: fm_transport_dto::PreviousVersionsRequestDto,
+    ) -> Result<fm_transport_dto::PreviousVersionsResponseDto, ApplicationError> {
+        crate::files::previous_versions::previous_versions(request.location.into()).await
+    }
+
     /// Summarizes an archive through its virtual root, reusing the provider-neutral directory
     /// walker for entry counts and uncompressed bytes.
     pub async fn archive_summary(

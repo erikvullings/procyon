@@ -202,6 +202,8 @@ import type {
   PreviewDocumentSummaryRequest,
   PreviewRagRequest,
   PreviewSemanticEnrolmentRequest,
+  PreviousVersionsRequest,
+  PreviousVersionsResult,
   QuerySqliteViewRequest,
   RagPreview,
   ReadDocxPreviewResourceRequest,
@@ -541,6 +543,7 @@ import {
   previewAttributeChange as requestPreviewAttributeChange,
   previewGeoConversion as requestPreviewGeoConversion,
   previewGeoMinify as requestPreviewGeoMinify,
+  previousVersions as requestPreviousVersions,
   querySqliteView as requestQuerySqliteView,
   resolveRagCitation as requestRagCitationResolution,
   deleteRagConversation as requestRagConversationDeletion,
@@ -2245,6 +2248,13 @@ export class HttpFileManagerClient implements FileManagerClient {
       200,
       requestFolderSizeCalculation(request, init(signal)),
     );
+  }
+
+  async previousVersions(
+    request: PreviousVersionsRequest,
+    signal?: AbortSignal,
+  ): Promise<PreviousVersionsResult> {
+    return expectStatus('previousVersions', 200, requestPreviousVersions(request, init(signal)));
   }
 
   async archiveSummary(

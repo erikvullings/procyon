@@ -46,6 +46,7 @@ import {
 } from '../features/player/player-actions';
 import type { PlaylistExportFormat, PlaylistPathStyle } from '../features/playlist/playlist-writer';
 import { writePlaylist } from '../features/playlist/playlist-writer';
+import { PREVIOUS_VERSIONS_ACTION_ID } from '../features/previous-versions/previous-versions-actions';
 import { isJsonlFile, JSONL_INDEX_ACTION_ID } from '../features/semantic/jsonl-index';
 import {
   importSkosFile,
@@ -433,6 +434,21 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     m.redraw();
   }
 
+  function beginPreviousVersions(invocation: ActionInvocationContext | undefined): void {
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
+    const [entry] =
+      paneId === undefined ? [] : selectedEntriesOf(paneId, invocation?.selectedEntryIds);
+    if (entry === undefined) {
+      toast({ html: t('previousVersions', 'selectOne') });
+      return;
+    }
+    setRequest(shellState, 'previousVersionsRequest', {
+      location: entry.location,
+      name: entry.name,
+    });
+    m.redraw();
+  }
+
   function beginIndexJsonl(invocation: ActionInvocationContext | undefined): void {
     const context = selectionWithOtherFolder(invocation);
     const file = (context?.selected ?? []).find(isJsonlFile);
@@ -800,6 +816,10 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     }
     if (actionId === CONVERT_GEO_ACTION_ID) {
       beginConvertGeo(invocation);
+      return true;
+    }
+    if (actionId === PREVIOUS_VERSIONS_ACTION_ID) {
+      beginPreviousVersions(invocation);
       return true;
     }
     if (actionId === COMPARE_FILES_ACTION_ID) {

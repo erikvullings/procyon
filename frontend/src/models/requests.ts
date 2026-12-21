@@ -20,6 +20,7 @@ import type { OpenSqliteViewResponseDto } from '../api/generated/models/openSqli
 import type { OpenStructuredViewRequestDto } from '../api/generated/models/openStructuredViewRequestDto';
 import type { OpenStructuredViewResponseDto } from '../api/generated/models/openStructuredViewResponseDto';
 import type { PptxPreviewSessionRequestDto } from '../api/generated/models/pptxPreviewSessionRequestDto';
+import type { PreviousVersionsResponseDto } from '../api/generated/models/previousVersionsResponseDto';
 import type { QuerySqliteViewRequestDto } from '../api/generated/models/querySqliteViewRequestDto';
 import type { QuerySqliteViewResponseDto } from '../api/generated/models/querySqliteViewResponseDto';
 import type { ReadDocxPreviewResourceRequestDto } from '../api/generated/models/readDocxPreviewResourceRequestDto';
@@ -336,6 +337,14 @@ export interface CalculateFolderSizeRequest {
 
 /** The result of a {@link CalculateFolderSizeRequest}. */
 export type CalculateFolderSizeResult = CalculateFolderSizeResponseDto;
+
+/** Requests the earlier copies of a file or folder kept in storage snapshots (task 0534). */
+export interface PreviousVersionsRequest {
+  location: Location;
+}
+
+/** The earlier copies found, newest snapshot first. */
+export type PreviousVersionsResult = PreviousVersionsResponseDto;
 
 /** Requests a recursively computed summary for a local archive file. */
 export interface ArchiveSummaryRequest {

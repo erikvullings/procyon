@@ -81,3 +81,15 @@ One PR per source: ZFS/Btrfs (pure Rust, testable), S3 versions, macOS, Windows.
     snapshots; Windows shadow copies and File History; open/compare/copy/restore actions;
     "browse as of"; a mounted-ZFS check that the `.zfs` directory belongs to the file's dataset
     (the walk takes the nearest ancestor that has one, which can include a nested mount).
+- 2026-12-21 claude: **ZFS/snapper/Btrfs end to end (service, HTTP, Tauri, mock, dialog).**
+  - `fm-application/src/files/previous_versions.rs` maps `snapshot_versions` to DTOs
+    (`PreviousVersionsRequestDto`/`ResponseDto`, source enum); `FileManagerService::previous_versions`,
+    `POST /api/v1/files/previous-versions`, Tauri `previous_versions`, client method in all three
+    adapters (mock answers none). Other providers answer an empty list. 2 tests.
+  - Frontend: action `client.previousVersions` ("Previous versions..."), dialog with source,
+    snapshot, snapshot time, modified, size and a Show button (opens the snapshot folder in the
+    active pane, so open/copy out/compare are the normal pane actions). 8 locales.
+  - **Still open:** S3 versions, Time Machine, Windows shadow copies/File History, OneDrive
+    versions; dedicated compare/copy-out/restore buttons (restore with current file to trash
+    first); "browse as of" for a whole folder; a keyboard shortcut and context-menu entry; the
+    `.zfs` dataset-boundary check; no frontend test of the dialog itself (only `showLocation`).

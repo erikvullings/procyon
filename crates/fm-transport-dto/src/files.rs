@@ -563,6 +563,54 @@ pub struct ArchiveSummaryResponseDto {
     pub compressed_size: Option<u64>,
 }
 
+/// Asks which earlier copies of a file or folder the storage layer keeps (task 0534).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviousVersionsRequestDto {
+    /// The file or folder whose earlier copies are wanted.
+    pub location: LocationDto,
+}
+
+/// Where an earlier copy is kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PreviousVersionSourceDto {
+    /// A ZFS snapshot.
+    Zfs,
+    /// A snapper snapshot.
+    Snapper,
+    /// A Btrfs snapshot.
+    Btrfs,
+}
+
+/// One earlier copy of a file or folder, readable at `location`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviousVersionDto {
+    /// The mechanism that keeps the copy.
+    pub source: PreviousVersionSourceDto,
+    /// The snapshot's name or number.
+    pub snapshot: String,
+    /// When the snapshot was taken, when known.
+    pub snapshot_time: Option<chrono::DateTime<chrono::Utc>>,
+    /// Modification time of the copy.
+    pub modified: Option<chrono::DateTime<chrono::Utc>>,
+    /// Size in bytes (0 for a folder).
+    pub size: u64,
+    /// Whether the copy is a folder.
+    pub is_directory: bool,
+    /// Where the copy can be read (read-only).
+    pub location: LocationDto,
+}
+
+/// The earlier copies found, newest snapshot first.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviousVersionsResponseDto {
+    /// The copies, newest first.
+    pub versions: Vec<PreviousVersionDto>,
+}
+
 /// Opens a bounded, provider-neutral DOCX content-preview session.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

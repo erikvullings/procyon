@@ -28,6 +28,7 @@ pub(crate) mod metadata_tokens;
 pub(crate) mod music_duplicates;
 pub(crate) mod os_file_clipboard;
 pub(crate) mod path_expansion;
+pub(crate) mod previous_versions;
 pub(crate) mod search_comparison_coordinator;
 pub(crate) mod snapshot_format;
 pub(crate) mod snapshots;

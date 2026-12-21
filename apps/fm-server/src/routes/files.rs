@@ -16,19 +16,19 @@ use fm_transport_dto::{
     OpenSqliteViewRequestDto, OpenSqliteViewResponseDto, OpenStructuredViewRequestDto,
     OpenStructuredViewResponseDto, ParseGeoTextRequestDto, PptxPreviewSessionRequestDto,
     PreviewGeoConversionRequestDto, PreviewGeoConversionResponseDto, PreviewGeoMinifyRequestDto,
-    PreviewGeoMinifyResponseDto, QuerySqliteViewRequestDto, QuerySqliteViewResponseDto,
-    ReadDocxPreviewResourceRequestDto, ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto,
-    ReadFileRangeResponseDto, ReadGeoFileRequestDto, ReadImageGpsRequestDto,
-    ReadImageGpsResponseDto, ReadImageMetadataRequestDto, ReadImageSummariesRequestDto,
-    ReadImageSummariesResponseDto, ReadPptxPreviewPdfRequestDto,
-    ReadStructuredJsonWindowRequestDto, ReadStructuredJsonWindowResponseDto,
-    ReadStructuredRowsRequestDto, ReadStructuredRowsResponseDto, ResolveArchiveEditRequestDto,
-    ResolveMetadataTokensRequestDto, ResolveMetadataTokensResponseDto, SaveEditableFileRequestDto,
-    SaveEditableFileResponseDto, ScanDiskUsageRequestDto, SearchInFileRequestDto,
-    SearchInFileResponseDto, SearchStructuredRowsRequestDto, SearchStructuredRowsResponseDto,
-    SqliteViewSessionRequestDto, StructuredViewSessionRequestDto, StructuredViewStatusDto,
-    SwitchGitBranchRequestDto, SwitchGitBranchResponseDto, UpdateFileTagRequestDto,
-    UpdateStructuredViewRequestDto,
+    PreviewGeoMinifyResponseDto, PreviousVersionsRequestDto, PreviousVersionsResponseDto,
+    QuerySqliteViewRequestDto, QuerySqliteViewResponseDto, ReadDocxPreviewResourceRequestDto,
+    ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto, ReadFileRangeResponseDto,
+    ReadGeoFileRequestDto, ReadImageGpsRequestDto, ReadImageGpsResponseDto,
+    ReadImageMetadataRequestDto, ReadImageSummariesRequestDto, ReadImageSummariesResponseDto,
+    ReadPptxPreviewPdfRequestDto, ReadStructuredJsonWindowRequestDto,
+    ReadStructuredJsonWindowResponseDto, ReadStructuredRowsRequestDto,
+    ReadStructuredRowsResponseDto, ResolveArchiveEditRequestDto, ResolveMetadataTokensRequestDto,
+    ResolveMetadataTokensResponseDto, SaveEditableFileRequestDto, SaveEditableFileResponseDto,
+    ScanDiskUsageRequestDto, SearchInFileRequestDto, SearchInFileResponseDto,
+    SearchStructuredRowsRequestDto, SearchStructuredRowsResponseDto, SqliteViewSessionRequestDto,
+    StructuredViewSessionRequestDto, StructuredViewStatusDto, SwitchGitBranchRequestDto,
+    SwitchGitBranchResponseDto, UpdateFileTagRequestDto, UpdateStructuredViewRequestDto,
 };
 use tower_http::request_id::RequestId;
 use uuid::Uuid;
@@ -785,6 +785,33 @@ pub(crate) async fn archive_summary(
     state
         .service
         .archive_summary(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+/// Lists the earlier copies of a file or folder kept in storage snapshots (task 0534).
+#[utoipa::path(
+    post,
+    path = "/api/v1/files/previous-versions",
+    operation_id = "previousVersions",
+    request_body = PreviousVersionsRequestDto,
+    responses(
+        (status = 200, description = "The earlier copies, newest first", body = PreviousVersionsResponseDto),
+        (status = 400, description = "The request was invalid", body = ApplicationErrorDto),
+        (status = 403, description = "The location is outside the accessible roots", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn previous_versions(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<PreviousVersionsRequestDto>,
+) -> Result<Json<PreviousVersionsResponseDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    crate::error::require_within_roots(&request.location, &state.accessible_roots, request_id)?;
+    state
+        .service
+        .previous_versions(request)
         .await
         .map(Json)
         .map_err(|error| ApiError::new(error, request_id))

@@ -53,9 +53,9 @@ use fm_transport_dto::{
     OperationDto, OperationQueueStatusDto, PlanSemanticExclusionRequestDto,
     PlanSemanticModelMigrationRequestDto, PluginDescriptorDto, PluginLogEntryDto, PluginStatusDto,
     PptxPreviewSessionRequestDto, PreviewDocumentSummaryRequestDto,
-    PreviewSemanticEnrolmentRequestDto, ReadDocxPreviewResourceRequestDto,
-    ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto, ReadFileRangeResponseDto,
-    ReadPptxPreviewPdfRequestDto, ReadStructuredJsonWindowRequestDto,
+    PreviewSemanticEnrolmentRequestDto, PreviousVersionsRequestDto, PreviousVersionsResponseDto,
+    ReadDocxPreviewResourceRequestDto, ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto,
+    ReadFileRangeResponseDto, ReadPptxPreviewPdfRequestDto, ReadStructuredJsonWindowRequestDto,
     ReadStructuredJsonWindowResponseDto, ReadStructuredRowsRequestDto,
     ReadStructuredRowsResponseDto, RemoveApplicationDockIconRequestDto,
     RemoveApplicationDockIconResponseDto, RenderChecksumFileRequestDto,
@@ -1767,6 +1767,11 @@ service_command! {
 /// Recursively sums a directory's total size through the same application service as Axum
 /// (task 0071's Total Commander-style folder-size key).
     [async result] calculate_folder_size(request: CalculateFolderSizeRequestDto) -> CalculateFolderSizeResponseDto;
+}
+
+service_command! {
+/// Lists the earlier copies of a file kept in storage snapshots (task 0534).
+    [async result] previous_versions(request: PreviousVersionsRequestDto) -> PreviousVersionsResponseDto;
 }
 
 service_command! {

@@ -39,6 +39,7 @@ import {
 } from '../features/photos/photo-write-back-state';
 import { createInitialPlayerState, type PlayerState } from '../features/player/player-state';
 import type { SavePlaylistRequest } from '../features/playlist/save-playlist-dialog';
+import type { PreviousVersionsDialogRequest } from '../features/previous-versions/previous-versions-actions';
 import type { SelectionPlatform } from '../features/selection/keybindings';
 import type { JsonlIndexRequest } from '../features/semantic/jsonl-index-dialog';
 import type { SettingsSection } from '../features/settings/settings-editor';
@@ -206,6 +207,7 @@ export interface RequestsState {
   readonly convertGeoRequest?: ConvertGeoRequest;
   readonly splitFileRequest?: SplitFileRequest;
   readonly fileDiffRequest?: FileDiffRequest;
+  readonly previousVersionsRequest?: PreviousVersionsDialogRequest;
   readonly combineFilesRequest?: CombineFilesRequest;
   readonly minifyGeoRequest?: MinifyGeoRequest;
   readonly saveSnapshotRequest?: SaveSnapshotRequest;
