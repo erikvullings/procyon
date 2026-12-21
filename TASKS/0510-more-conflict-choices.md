@@ -68,3 +68,12 @@ choices that save a second pass:
     profiles still offer only ask/skip/overwrite/keep both); both sides' size and date with the
     difference highlighted in the dialog; "apply to all" per choice; mixed-choice merged-directory
     test. Space planning treats the new policies like "ask" (conservative).
+- 2026-12-21 claude: **`RenameExisting` done for copy and move.** New `ConflictResolution` /
+  `ConflictResolutionDto` value: the existing destination is renamed to the next free
+  `name (copy N)` and the new item takes the name (`CopyExecutor::rename_existing`; move reuses it).
+  Link, split/combine and geo-transform fail with a clear message for it, so the dialog offers
+  "Rename existing" only while the pending operation is a copy or move. Undo is reported
+  unavailable afterwards (as for an overwrite). Test: `rename_existing_moves_the_old_file_aside_...`.
+  - **Still not done:** `Resume` (prefix-hash check, append write, truncate-back undo); undo evidence
+    that renames back; choosing the comparing policies in the UI/sync profiles; highlighted
+    differences; per-choice "apply to all"; mixed-choice merged-directory test.

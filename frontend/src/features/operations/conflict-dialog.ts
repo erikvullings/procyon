@@ -8,6 +8,8 @@ import { createDialogFocusCycle } from './dialog-focus';
 
 export interface ConflictDialogAttrs {
   readonly conflict: OperationConflict | undefined;
+  /** Whether the operation can move the existing item aside (copy and move only). */
+  readonly canRenameExisting?: boolean;
   readonly onResolve: (resolution: ConflictResolution, applyToAllSimilar: boolean) => void;
 }
 
@@ -99,6 +101,14 @@ export const ConflictDialog: FactoryComponent<ConflictDialogAttrs> = () => {
         ),
         actions: [
           { label: t('button', 'skip'), onclick: () => resolve('skip') },
+          ...(attrs.canRenameExisting === true
+            ? [
+                {
+                  label: t('button', 'renameExisting'),
+                  onclick: () => resolve('renameExisting'),
+                },
+              ]
+            : []),
           {
             label: t('button', 'renameNew'),
             className: 'fm-conflict-recommended',

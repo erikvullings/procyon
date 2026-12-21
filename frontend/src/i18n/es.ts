@@ -74,6 +74,7 @@ export const es = {
     skip: 'Omitir',
     overwrite: 'Sobrescribir',
     renameNew: 'Renombrar',
+    renameExisting: 'Renombrar el existente',
     applyToAll: 'Aplicar a todo',
     confirmDelete: 'Eliminar permanentemente',
   },

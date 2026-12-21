@@ -341,6 +341,7 @@ impl OperationsCoordinator {
             ConflictResolutionDto::Skip => ConflictResolution::Skip,
             ConflictResolutionDto::Overwrite => ConflictResolution::Overwrite,
             ConflictResolutionDto::RenameNew => ConflictResolution::RenameNew,
+            ConflictResolutionDto::RenameExisting => ConflictResolution::RenameExisting,
             ConflictResolutionDto::Confirm | ConflictResolutionDto::CancelOperation => {
                 unreachable!("handled by the facade or above")
             }

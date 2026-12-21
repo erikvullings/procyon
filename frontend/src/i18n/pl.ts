@@ -76,6 +76,7 @@ export const pl = {
     skip: 'Pomiń',
     overwrite: 'Zastąp',
     renameNew: 'Zmień nazwę',
+    renameExisting: 'Zmień nazwę istniejącego',
     applyToAll: 'Zastosuj do wszystkich',
     confirmDelete: 'Usuń trwale',
   },

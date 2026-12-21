@@ -76,6 +76,7 @@ export const fr = {
     skip: 'Ignorer',
     overwrite: 'Écraser',
     renameNew: 'Renommer',
+    renameExisting: "Renommer l'existant",
     applyToAll: 'Appliquer à tout',
     confirmDelete: 'Supprimer définitivement',
   },

@@ -336,3 +336,43 @@ async fn a_destination_appearing_after_planning_is_resolved_like_an_initial_conf
     wait_for_state(&service, operation.id, OperationStateDto::Completed).await;
     assert_eq!(fs::read_dir(destination.join("late")).unwrap().count(), 2);
 }
+
+#[tokio::test]
+async fn rename_existing_moves_the_old_file_aside_and_the_new_one_takes_its_name() {
+    let root = tempfile::tempdir().unwrap();
+    let destination = root.path().join("destination");
+    fs::create_dir(&destination).unwrap();
+    let source = root.path().join("same.txt");
+    fs::write(&source, b"source").unwrap();
+    fs::write(destination.join("same.txt"), b"destination").unwrap();
+    let service = service(&root);
+
+    let operation = start_copy(
+        &service,
+        &[&source],
+        &destination,
+        OperationConflictPolicyDto::Ask,
+    );
+    wait_for_state(
+        &service,
+        operation.id,
+        OperationStateDto::WaitingForConflictResolution,
+    )
+    .await;
+    service
+        .resolve_operation_conflict(
+            operation.id.into(),
+            ResolveOperationConflictRequestDto {
+                resolution: ConflictResolutionDto::RenameExisting,
+                apply_to_all_similar: false,
+            },
+        )
+        .unwrap();
+    wait_for_state(&service, operation.id, OperationStateDto::Completed).await;
+
+    assert_eq!(fs::read(destination.join("same.txt")).unwrap(), b"source");
+    assert_eq!(
+        fs::read(destination.join("same (copy 1).txt")).unwrap(),
+        b"destination"
+    );
+}

@@ -295,7 +295,12 @@ export class MockOperationClient implements OperationClient {
           ? { state: 'cancelled' as const }
           : request.resolution === 'confirm'
             ? { state: 'running' as const }
-            : { conflictPolicy: request.resolution, state: 'running' as const }),
+            : {
+                // The mock has no on-disk conflicts: an existing item moved aside reads as "rename".
+                conflictPolicy:
+                  request.resolution === 'renameExisting' ? 'renameNew' : request.resolution,
+                state: 'running' as const,
+              }),
       });
     });
   }

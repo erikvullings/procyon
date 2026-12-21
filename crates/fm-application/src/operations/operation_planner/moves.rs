@@ -347,6 +347,11 @@ impl OperationExecutor for MoveExecutor {
                         )
                         .await?;
                 }
+                Some(ConflictResolution::RenameExisting) => {
+                    self.copy
+                        .rename_existing(&destination_entry, cancellation)
+                        .await?;
+                }
                 Some(ConflictResolution::RenameNew) => {
                     destination = self
                         .copy

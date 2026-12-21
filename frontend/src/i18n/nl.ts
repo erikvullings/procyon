@@ -74,6 +74,7 @@ export const nl = {
     skip: 'Overslaan',
     overwrite: 'Overschrijven',
     renameNew: 'Hernoemen',
+    renameExisting: 'Bestaande hernoemen',
     applyToAll: 'Alles toepassen',
     confirmDelete: 'Permanent verwijderen',
   },

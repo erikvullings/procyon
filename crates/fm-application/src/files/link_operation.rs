@@ -435,6 +435,11 @@ impl OperationExecutor for CreateLinkExecutor {
                         .lock()
                         .unwrap_or_else(|error| error.into_inner()) = true;
                 }
+                Some(ConflictResolution::RenameExisting) => {
+                    return Err(ExecutionError::Failed(
+                        "renaming the existing item is only available for copy and move".into(),
+                    ));
+                }
                 Some(ConflictResolution::RenameNew) => {
                     link = self.next_free_location(cancellation).await?;
                 }

@@ -75,6 +75,7 @@ export const pt = {
     skip: 'Ignorar',
     overwrite: 'Substituir',
     renameNew: 'Renomear',
+    renameExisting: 'Renomear o existente',
     applyToAll: 'Aplicar a todos',
     confirmDelete: 'Eliminar permanentemente',
   },

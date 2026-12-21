@@ -75,6 +75,7 @@ export const it = {
     skip: 'Salta',
     overwrite: 'Sovrascrivi',
     renameNew: 'Rinomina',
+    renameExisting: "Rinomina l'esistente",
     applyToAll: 'Applica a tutti',
     confirmDelete: 'Elimina definitivamente',
   },

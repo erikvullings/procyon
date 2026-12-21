@@ -192,7 +192,13 @@ export interface StartOperationRequest {
 }
 
 /** Submits the user's decision for a queued conflict (spec §17). */
-export type ConflictResolution = 'confirm' | 'skip' | 'overwrite' | 'renameNew' | 'cancelOperation';
+export type ConflictResolution =
+  | 'confirm'
+  | 'skip'
+  | 'overwrite'
+  | 'renameNew'
+  | 'renameExisting'
+  | 'cancelOperation';
 
 export interface ResolveConflictRequest {
   operationId: OperationId;

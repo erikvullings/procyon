@@ -368,6 +368,9 @@ where
             }
             Ok(Some((base.to_owned(), true)))
         }
+        Some(ConflictResolution::RenameExisting) => Err(ExecutionError::Failed(
+            "renaming the existing item is only available for copy and move".into(),
+        )),
         Some(ConflictResolution::RenameNew) => {
             for suffix in 1..=MAX_RENAME_ATTEMPTS {
                 let candidate = copy_name(base, suffix);

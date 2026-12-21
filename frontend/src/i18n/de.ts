@@ -76,6 +76,7 @@ export const de = {
     skip: 'Überspringen',
     overwrite: 'Überschreiben',
     renameNew: 'Umbenennen',
+    renameExisting: 'Vorhandene umbenennen',
     applyToAll: 'Auf alle anwenden',
     confirmDelete: 'Endgültig löschen',
   },

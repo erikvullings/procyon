@@ -73,6 +73,7 @@ export const en = {
     skip: 'Skip',
     overwrite: 'Overwrite',
     renameNew: 'Rename',
+    renameExisting: 'Rename existing',
     applyToAll: 'Apply to all',
     confirmDelete: 'Delete permanently',
   },

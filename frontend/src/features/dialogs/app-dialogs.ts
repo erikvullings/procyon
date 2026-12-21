@@ -725,6 +725,11 @@ export function renderAppDialogs(
     }),
     m(ConflictDialog, {
       conflict: ctx.state().pendingConflict,
+      canRenameExisting: (() => {
+        const id = ctx.state().pendingConflict?.operationId;
+        const kind = id === undefined ? undefined : ctx.state().operations.byId[id]?.kind;
+        return kind === 'copy' || kind === 'move';
+      })(),
       onResolve: (resolution, applyToAllSimilar) => {
         const conflict = ctx.state().pendingConflict;
         if (conflict === undefined) return;

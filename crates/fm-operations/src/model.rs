@@ -625,6 +625,8 @@ pub enum ConflictResolution {
     Overwrite,
     /// Choose a duplicate-style destination name.
     RenameNew,
+    /// Rename the existing destination out of the way and give the new item the name (task 0510).
+    RenameExisting,
 }
 
 /// A rejected operation lifecycle transition.

@@ -188,6 +188,10 @@ impl CopyExecutor {
                             .await?;
                     }
                 }
+                Some(ConflictResolution::RenameExisting) => {
+                    self.rename_existing(&destination_entry, cancellation)
+                        .await?;
+                }
                 Some(ConflictResolution::RenameNew) => {
                     let renamed = self
                         .next_copy_destination(&planned.destination, cancellation)
@@ -297,6 +301,23 @@ impl CopyExecutor {
                 destination.location = location;
             }
         }
+    }
+
+    /// Moves the existing destination to a free duplicate-style name so the new item can take its
+    /// name (`RenameExisting`, task 0510). Undo is unavailable afterwards, as for an overwrite.
+    pub(super) async fn rename_existing(
+        &self,
+        existing: &EntryRef,
+        cancellation: &CancellationToken,
+    ) -> Result<(), ExecutionError> {
+        let free = self
+            .next_copy_destination(&existing.location, cancellation)
+            .await?;
+        self.destination_provider
+            .rename(existing, &free, cancellation.clone())
+            .await?;
+        self.replaced_existing.store(true, Ordering::Release);
+        Ok(())
     }
 
     pub(super) async fn next_copy_destination(

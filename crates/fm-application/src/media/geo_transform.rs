@@ -554,6 +554,11 @@ impl OperationExecutor for TransformGeoExecutor {
                     }
                     overwrite = true;
                 }
+                Some(ConflictResolution::RenameExisting) => {
+                    return Err(ExecutionError::Failed(
+                        "renaming the existing item is only available for copy and move".into(),
+                    ));
+                }
                 Some(ConflictResolution::RenameNew) => {
                     let mut suffix = 1;
                     loop {
