@@ -24,8 +24,7 @@ Not run, not benchmarked.
 | Observability | `reporting` observers, `otel` GenAI attributes, prompt-cache requests | trajectory events, cassettes, `ReplayHost` |
 | Packaging | umbrella `agentkit` with feature-gated modules + small crates | three crates, no umbrella |
 
-Procyon has no equivalent of: `run_code`, lessons, cassette replay, OS sandbox, or the benchmark. agentkit has
-no equivalent of: ZSTD-free, our policy footprints, or the MCP 2026 features we ship (not verified; their
+Procyon has no equivalent of: `run_code`, lessons, cassette replay, OS sandbox, or the benchmark. Not verified either way: whether agentkit has policy footprints or the MCP 2026 features we ship (its
 `mcp` crate was not read).
 
 ## Integrate or borrow?
