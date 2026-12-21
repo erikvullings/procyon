@@ -14,8 +14,11 @@ The model is untrusted, and so is everything it reads.
 4. **Commands** (`exec`) are classified by one Rust classifier, `command_effects`: reads versus
    writes, deleting, escalating, leaving the folder, network. Code it cannot read safely is
    *unknown*, which asks. A host `CommandRunner` can run them in an OS sandbox (Seatbelt on macOS,
-   bubblewrap or Landlock on Linux); a command the classifier finds harmless in the sandbox may run
-   without asking. Without a runner `exec` does not exist.
+   bubblewrap on Linux where it is installed; Landlock is not implemented, and Windows has no
+   sandbox, so there commands run as the person and the approval card says so); a command the
+   classifier finds harmless in the sandbox may run without asking, when the person turned that on
+   (`agentPermissions.sandboxedAuto`, off by default). Commands run sandboxed by default wherever a
+   mechanism exists; `PROCYON_COMMAND_SANDBOX=off` turns that off. Without a runner `exec` does not exist.
 5. **Concurrency**: each call declares a `Footprint` (what it reads and changes). Calls whose
    footprints conflict never run together, so two edits of one file cannot interleave.
 

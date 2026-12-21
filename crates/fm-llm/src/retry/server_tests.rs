@@ -230,3 +230,94 @@ async fn a_connection_that_is_refused_is_retried_and_cancellation_stops_it() {
     assert_eq!(outcome, Err(LlmError::Cancelled));
     assert!(!notices.lock().unwrap().is_empty(), "it did retry first");
 }
+
+const ANTHROPIC_OK: &str = include_str!("../../tests/fixtures/anthropic/text_and_tool.sse");
+
+fn anthropic_error(kind: &str) -> String {
+    response(
+        "200 OK",
+        "content-type: text/event-stream\r\n",
+        &format!("data: {{\"type\":\"error\",\"error\":{{\"type\":\"{kind}\"}}}}\n\n"),
+    )
+}
+
+async fn ask_anthropic(url: &str) -> Result<ChatOutcome, LlmError> {
+    let mut native = request(url);
+    native.protocol = crate::WireProtocol::AnthropicMessages;
+    let quick = RetryPolicy {
+        max_attempts: 3,
+        base_delay: Duration::from_millis(10),
+        max_delay: Duration::from_millis(50),
+        total_budget: Duration::from_secs(5),
+    };
+    with_retry_policy(
+        quick,
+        ReqwestLlmProbeTransport::new().generate_chat_streamed(
+            &native,
+            &generation(),
+            &CancellationToken::new(),
+            &mut |_: &str| {},
+        ),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn an_overloaded_error_inside_a_vendor_stream_is_asked_again() {
+    let ok = response(
+        "200 OK",
+        "content-type: text/event-stream\r\n",
+        ANTHROPIC_OK,
+    );
+    let (url, served) = serve(vec![anthropic_error("overloaded_error"), ok]).await;
+    let outcome = ask_anthropic(&url).await.unwrap();
+    assert_eq!(text_of(outcome), "Let me look.");
+    assert_eq!(served.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn a_refused_request_inside_a_vendor_stream_is_not_asked_again() {
+    let ok = response(
+        "200 OK",
+        "content-type: text/event-stream\r\n",
+        ANTHROPIC_OK,
+    );
+    let (url, served) = serve(vec![anthropic_error("invalid_request_error"), ok]).await;
+    assert_eq!(ask_anthropic(&url).await, Err(LlmError::Transport));
+    assert_eq!(served.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn a_tool_call_comes_back_through_the_transport_in_every_vendor_protocol() {
+    // What the tool-calling probe relies on: the same generation, asked in each protocol, ends in
+    // a native call (task 0466).
+    let cases = [
+        (crate::WireProtocol::AnthropicMessages, ANTHROPIC_OK),
+        (
+            crate::WireProtocol::OpenAiResponses,
+            include_str!("../../tests/fixtures/responses/reasoning_and_call.sse"),
+        ),
+        (
+            crate::WireProtocol::Gemini,
+            include_str!("../../tests/fixtures/gemini/text_and_call.sse"),
+        ),
+    ];
+    for (protocol, stream) in cases {
+        let ok = response("200 OK", "content-type: text/event-stream\r\n", stream);
+        let (url, _) = serve(vec![ok]).await;
+        let mut native = request(&url);
+        native.protocol = protocol;
+        let outcome = without_retries(ReqwestLlmProbeTransport::new().generate_chat_streamed(
+            &native,
+            &generation(),
+            &CancellationToken::new(),
+            &mut |_: &str| {},
+        ))
+        .await
+        .unwrap();
+        let ChatOutcome::Generated { calls, .. } = outcome else {
+            panic!("{protocol:?}: no reply");
+        };
+        assert!(!calls.is_empty(), "{protocol:?}: no native call");
+    }
+}

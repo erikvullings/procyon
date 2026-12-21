@@ -908,14 +908,15 @@ Agent harness (`fm-agent`, `fm-llm`, `agent_host`):
 - [x] 0466 Anthropic Messages, OpenAI Responses and Gemini wire protocols *(llm, settings, medium — needs 0463)*
 - [x] 0467 Compaction inside a turn instead of dropping tool results *(agent, medium — needs 0465)*
 - [x] 0468 Start tools while the reply is still streaming *(agent, medium — needs 0463)*
-- [x] 0469 Programmatic tool calling for read-only tools *(agent, low — needs 0411, 0476)* — tool and pack done and off by default; the A/B is not run
+- [x] 0469 Programmatic tool calling for read-only tools *(agent, low — needs 0411, 0476)* — done and off by default; the A/B on one local model is inside the noise
 - [x] 0470 Progressive MCP tool disclosure and protocol version negotiation *(agent, mcp, medium)*
 - [x] 0471 Decide "keep going" from structure, not phrases *(agent, low — needs 0463)*
-- [x] 0472 Missing agent tools: web search, patch, ask the person, image results *(agent, frontend, medium)*
+- [ ] 0472 Missing agent tools: web search, patch, ask the person, image results *(agent, frontend, medium)* — partial: no side-model image description, no delete in `apply_patch`
 - [x] 0473 One TurnHost for chat, terminal and headless *(agent, medium)*
-- [x] 0474 Measured comparison with MiniMax Code and gptme *(agent, cli, docs, medium — needs 0411; tasks, runner and report done, the measured runs themselves are not)*
-- [x] 0475 fm-agent public API hygiene *(agent, low)* — root slimmed and closure filter done; option structs and `non_exhaustive` open
-- [x] 0476 OS sandbox for agent commands *(agent, desktop, medium)*
+- [ ] 0474 Measured comparison with MiniMax Code and gptme *(agent, cli, docs, medium — needs 0411)* — partial: baseline on one local 14B model; hosted and ~30B models, repetitions and reruns open
+- [x] 0475 fm-agent public API hygiene *(agent, low)*
+- [ ] 0476 OS sandbox for agent commands *(agent, desktop, medium)* — partial: untested on Linux and Windows, no Landlock, needs a person's sign-off before release
+- [ ] 0542 Release the agent harness as standalone crates (`sendril-*`) *(agent, docs, medium — needs 0474, 0475, 0476)* — partial: metadata, examples, docs and a standalone-build check done; reference CLI and publishing open
 
 JSONL feeds and SKOS analysis:
 

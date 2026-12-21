@@ -264,6 +264,7 @@ impl<'a> FolderChanges<'a> {
             bytes,
             proposal: None,
             assessment: None,
+            sandboxed: None,
         };
         // The rules name the tool the model called; `multi_edit` asks as an edit.
         let tool = match kind {

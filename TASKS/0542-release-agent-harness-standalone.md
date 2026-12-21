@@ -1,6 +1,6 @@
 # 0542 Release the agent harness as standalone crates
 
-Status: partial (everything that needs no outside decision; names, reference CLI, publishing open)
+Status: partial (everything that needs no outside decision; reference CLI and publishing open; name decided: sendril)
 Priority: low
 Subsystem: agent, llm, mcp, docs, release
 Depends on: 0463, 0464, 0465, 0466, 0467, 0468, 0470, 0473, 0474, 0475, 0476
@@ -88,3 +88,15 @@ Do not start until the dependencies listed above are `done`.
   is its own task. (4) `cargo publish --dry-run` (needs 2). (5) benchmark results in the docs
   (needs 0474's measured runs). (6) "Procyon consumes the published crates": it already uses the
   same path crates.
+- 2026-12-21 claude, review follow-up and decisions: (1) the name is **sendril** (the person
+  checked TMview classes 9 and 42: clear): `sendril-agent`, `sendril-llm`, `sendril-mcp`, no
+  umbrella crate for now; versions independent, starting at `0.1.0`. Reserving the names on
+  crates.io is still the maintainer's action. (2) `local_model` lives in `crates/fm-llm/examples/`
+  (Step 5 said `fm-agent/examples/`): `fm-agent` is layer 0 and cannot depend on `fm-llm`, so an
+  example that talks to a model belongs to the crate that can; amended here. (3) The benchmark
+  results exist now (`docs/evaluations/agent-bench-2026-12-21.md`, one local model) and the harness
+  docs link them. (4) The work of this task was committed inside the unrelated 0506 commit
+  (`1b312866`) through a shared git index; history is local and not rewritten.
+  Still open: the reference CLI crate (needs `agent_host` and `headless` decoupled from
+  `fm-application`), `cargo publish --dry-run`, the release script setting the path-dependency
+  versions together with the workspace version, and publishing.

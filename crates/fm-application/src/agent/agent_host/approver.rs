@@ -94,7 +94,9 @@ impl<'a> Approver<'a> {
         if call.tool == "exec"
             && let Some(command) = call.subjects.first()
         {
-            approval.assessment = Some(Box::new(assess(command, &self.site, &[])));
+            let mut assessment = assess(command, &self.site, &[]);
+            assessment.sandboxed = approval.sandboxed;
+            approval.assessment = Some(Box::new(assessment));
         }
         ctx.announce(approval);
         // A request that ended while waiting (a closed tab, a dropped connection) never answers.

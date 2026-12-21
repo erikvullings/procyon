@@ -1,6 +1,6 @@
 # 0469 Programmatic tool calling for read-only tools
 
-Status: partial (tool and pack done, off by default; the A/B is not run)
+Status: done (off by default: the A/B on one local model is inside the noise; no hosted model measured)
 Priority: low
 Subsystem: backend, agent
 Depends on: 0411, 0476
@@ -81,3 +81,12 @@ with it, so it must earn its place on 0411's A/B.
   model calls equal, tool calls 3.7 against 2.8. Inside the noise, so `agentPermissions.runCode`
   stays off by default. Details and the local-against-hosted discussion are in
   `docs/evaluations/agent-bench-2026-12-21.md`. Not done: a hosted model and a larger task set.
+- 2026-12-21 claude, review follow-up: results a script reads now pass the same `ResultFilter` as
+  direct results (new loop-owned slot `ToolContext.result_filter`, ADR 0013), so a script cannot
+  rebuild a secret from pieces; the log line names tools only (no arguments; made-up names show as
+  `?`); a turn with no permission policy refuses the inner calls instead of judging them by a
+  default; all results of one script together are bounded (8 MiB); the 64 MiB engine limit has a
+  test. `approved: true` on inner calls stays: it is set only after the loop's own verdict (`Allow`,
+  or `Ask` the person granted) and says exactly that. `PROCYON_RUN_CODE` overrides the setting in
+  both directions (a bool setting cannot tell "off" from "unset"); documented in
+  `docs/agent-harness/README.md`.

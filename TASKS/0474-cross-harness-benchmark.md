@@ -1,6 +1,6 @@
 # 0474 Measured comparison with MiniMax Code and gptme
 
-Status: partial
+Status: partial (baseline measured on one local 14B model; hosted and ~30B models, 3 repetitions, all 22 tasks and the reruns after 0463/0465/0467/0468 open)
 Priority: medium
 Subsystem: agent, cli, docs
 Depends on: 0411
@@ -66,3 +66,10 @@ that harnesses converge on quality but differ up to 3× in tokens per task.
   Ollama cloud models retired or paid), a ~30B local model, 3 repetitions, all 22 tasks, and the
   reruns after 0463, 0465, 0467, 0468 (the numbers are the baseline for those). `gptme` and `mcode`
   were installed temporarily and removed afterwards.
+- 2026-12-21 claude, review follow-up: the runner caps captured output (4 MiB, keeps the end),
+  kills the whole process group on a timeout, and removes its trajectory and settings folders; the
+  README warns that `--allow-exec --auto-approve` runs on the host. Open for the reasons above:
+  hosted and ~30B local models (no key, no large model installed), 3 repetitions and all 22 tasks
+  (hours of local GPU time per harness), and the reruns after 0463/0465/0467/0468 (those landed
+  before any baseline existed, so there is nothing to compare with; use `--label` from the next
+  change on).

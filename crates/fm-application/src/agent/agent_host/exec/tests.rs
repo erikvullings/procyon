@@ -268,3 +268,21 @@ fn only_harmless_commands_in_a_sandbox_may_skip_the_question() {
     let open = runner(&table, folder.path());
     assert!(!open.runs_harmless_in_sandbox("cargo test"));
 }
+
+#[test]
+fn the_runner_says_whether_commands_run_in_the_sandbox() {
+    let folder = tempfile::tempdir().unwrap();
+    let table = ProcessTable::default();
+    assert!(!runner(&table, folder.path()).runs_in_sandbox());
+    let profile = SandboxProfile {
+        writable: vec![folder.path().to_path_buf()],
+        denied: Vec::new(),
+        network: false,
+    };
+    // Whether the system can enforce it is the mechanism's business; the runner reports its profile.
+    assert!(
+        runner(&table, folder.path())
+            .sandboxed(Some(profile))
+            .runs_in_sandbox()
+    );
+}

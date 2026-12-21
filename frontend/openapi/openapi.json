@@ -15603,6 +15603,13 @@
           "readOnly": {
             "type": "boolean",
             "description": "Whether the command is read-only, so that it may run without asking."
+          },
+          "sandboxed": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether it runs in the operating-system sandbox (task 0476); absent where that is no\nquestion, as for a command in the person's own terminal."
           }
         }
       },

@@ -64,6 +64,7 @@ pub(crate) fn assessment_dto(assessment: &CommandAssessment) -> CommandAssessmen
         effects: effects_dto(&assessment.effects),
         danger: assessment.danger.map(danger_dto),
         read_only: assessment.read_only,
+        sandboxed: assessment.sandboxed,
     }
 }
 

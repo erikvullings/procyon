@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CommandEffects, ScriptEffects } from '../../models';
-import { dangerText, effectLines } from './command-assessment';
+import { dangerText, effectLines, sandboxText } from './command-assessment';
 
 const quiet: CommandEffects = {
   readable: true,
@@ -100,5 +100,14 @@ describe('danger text', () => {
     ] as const) {
       expect(dangerText(kind).length).toBeGreaterThan(3);
     }
+  });
+});
+
+describe('the sandbox line', () => {
+  it('says whether a command runs in the sandbox, and nothing where that is no question', () => {
+    expect(sandboxText(true)).toContain('sandbox');
+    expect(sandboxText(false)).toBe('Runs as you, without a sandbox.');
+    expect(sandboxText(undefined)).toBeUndefined();
+    expect(sandboxText(null)).toBeUndefined();
   });
 });

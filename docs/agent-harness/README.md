@@ -18,8 +18,25 @@ Runnable examples: `cargo run -p fm-agent --example custom_tool`, `cargo run -p 
 replay_cassette`, `cargo run -p fm-llm --example local_model -- "question"`.
 
 Measured comparison with other harnesses: the benchmark in [`fixtures/agent-bench`](../../fixtures/agent-bench)
-(task 0474) has tasks, a runner and a report generator; the measured results are not published yet
-because they need a hosted and a local model.
+(task 0474) has tasks, a runner and a report generator. The first measured baseline (one local 14B
+model, 10 of 22 tasks, one run each, so about ±15 points of noise) is in
+[`docs/evaluations/agent-bench-2026-12-21.md`](../evaluations/agent-bench-2026-12-21.md), together
+with the `run_code` comparison; a hosted model and a ~30B local one are still to be measured. How
+Procyon's harness compares in scope with another Rust agent kit is in
+[`docs/evaluations/agentkit-comparison.md`](../evaluations/agentkit-comparison.md).
+
+## Environment switches of the Procyon host
+
+These belong to the host in `fm-application`, not to the crates; the settings page is the normal
+way, the variables are for headless runs and one-off overrides.
+
+| Variable | Effect |
+|---|---|
+| `PROCYON_RUN_CODE` | `1`/`on`/`true` or `0`/`off`/`false` overrides the `runCode` setting for the run; anything else leaves the setting in charge |
+| `PROCYON_SEARXNG_URL` | SearXNG address for `web_search` when the `webSearchUrl` setting is empty |
+| `PROCYON_COMMAND_SANDBOX` | `off` runs commands unsandboxed even where a mechanism exists |
+| `PROCYON_TOOL_SEARCH_THRESHOLD` | number of MCP tools above which they hide behind `tool_search` (default 40; `0` turns hiding off) |
+| `PROCYON_LLM_ALLOW_LOOPBACK` | lets a shared server contact model endpoints on its own loopback (single-user servers only) |
 
 ## Status
 

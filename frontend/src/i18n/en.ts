@@ -3296,6 +3296,9 @@ export const en = {
     autoApproveHelp:
       'Auto-approve: run commands, create files and apply edits without asking. Very dangerous commands (deleting your home folder, a system folder or a disk) still ask.',
     autoApproveAsks: 'Asks because it {reason}.',
+    sandboxedRuns:
+      'Runs in the operating-system sandbox: it writes only in the working folder and temp, cannot read credential folders, and has no network unless asked.',
+    unsandboxedRuns: 'Runs as you, without a sandbox.',
     dangerHome: 'reaches the root, your home folder or a folder above it',
     dangerSystem: 'changes a system folder',
     dangerWorkingFolder: 'removes the working folder itself',

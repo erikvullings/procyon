@@ -111,6 +111,11 @@ pub trait CommandRunner: Send + Sync {
     fn runs_harmless_in_sandbox(&self, _command: &str) -> bool {
         false
     }
+    /// Whether this host runs commands in an operating-system sandbox unless a call asks to leave
+    /// it, for the approval card to say so (task 0476).
+    fn runs_in_sandbox(&self) -> bool {
+        false
+    }
 }
 
 /// The arguments of `exec`.

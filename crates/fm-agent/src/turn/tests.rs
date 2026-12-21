@@ -966,6 +966,7 @@ impl crate::FileChanges for KeptEdits {
             bytes: 0,
             proposal: None,
             assessment: None,
+            sandboxed: None,
         });
         let change = FileChange::between(&request.path, Some("old\n"), "new secret diff\n");
         self.0.lock().unwrap().push(request);
@@ -2473,4 +2474,85 @@ async fn with_the_complete_tool_a_reply_without_it_is_asked_once() {
     let run = turn_with_board(&mut host, &registry, &board, &TurnOptions::default()).await;
     assert_eq!(run.end, Ok(TurnEnd::Answer("Finished.".into())));
     assert!(nudge_events(&run).is_empty());
+}
+
+mod runs_sandboxed_tests {
+    use async_trait::async_trait;
+    use serde_json::json;
+
+    use super::*;
+    use crate::exec::{CommandRunner, ExecRequest};
+    use crate::tool::ToolOutput;
+
+    /// Finds `ls` harmless in its sandbox, nothing else.
+    struct Sandbox;
+
+    #[async_trait]
+    impl CommandRunner for Sandbox {
+        async fn run(&self, _: &ToolContext<'_>, _: ExecRequest) -> ToolOutput {
+            ToolOutput::new("Run", "ran")
+        }
+        async fn output(&self, _: &str) -> ToolOutput {
+            ToolOutput::new("Output", "")
+        }
+        async fn stop(&self, _: &str) -> ToolOutput {
+            ToolOutput::new("Stop", "")
+        }
+        fn runs_harmless_in_sandbox(&self, command: &str) -> bool {
+            command == "ls"
+        }
+    }
+
+    struct Named;
+
+    #[async_trait]
+    impl crate::AgentTool<()> for Named {
+        fn name(&self) -> std::borrow::Cow<'static, str> {
+            "exec".into()
+        }
+        fn description(&self) -> std::borrow::Cow<'static, str> {
+            "x".into()
+        }
+        fn input_schema(&self) -> serde_json::Value {
+            json!({"type": "object"})
+        }
+        async fn run(&self, _: &ToolContext<'_>, _: serde_json::Value) -> crate::ToolOutcome<()> {
+            crate::ToolOutcome::output("x", "x")
+        }
+    }
+
+    fn call(name: &str, args: serde_json::Value) -> ParsedCall<()> {
+        ParsedCall {
+            id: None,
+            name: name.to_owned(),
+            tool: Arc::new(Named),
+            args,
+            repaired_json: false,
+        }
+    }
+
+    #[test]
+    fn only_a_harmless_exec_that_stays_in_the_sandbox_counts_as_sandboxed() {
+        let skills = SkillCatalogue::default();
+        let runner = Sandbox;
+        let ctx = ToolContext {
+            commands: Some(&runner),
+            ..ToolContext::new(&skills)
+        };
+        let exec = |args| runs_sandboxed(&ctx, &call("exec", args));
+        assert!(exec(json!({"command": "ls"})));
+        assert!(!exec(json!({"command": "rm -rf x"})));
+        assert!(!exec(json!({"command": "ls", "network": true})));
+        assert!(!exec(json!({"command": "ls", "unsandboxed": true})));
+        assert!(!exec(json!({"command": "ls", "background": true})));
+        assert!(!runs_sandboxed(
+            &ctx,
+            &call("read_file", json!({"command": "ls"}))
+        ));
+        let bare = ToolContext::new(&skills);
+        assert!(!runs_sandboxed(
+            &bare,
+            &call("exec", json!({"command": "ls"}))
+        ));
+    }
 }

@@ -1,6 +1,6 @@
 # 0475 fm-agent public API hygiene
 
-Status: partial (root slimmed, `filter_result` closure; option structs and `non_exhaustive` open)
+Status: done (hosts do not read `CompactionOptions` and `ExecLimits` from settings yet)
 Priority: low
 Subsystem: backend, agent
 Depends on: none
@@ -82,3 +82,6 @@ redaction rules).
   constants delegate to the defaults. Lessons already had option structs (`InjectionBudget`,
   `RetirementPolicy`), so no `LessonOptions` was added; the host-side `DEFAULT_MAX_ACTIVE` stays a
   constant. Hosts do not yet read these from settings.
+- 2026-12-21 claude, review follow-up: nothing open in this task. The new `LlmError::PromptBlocked`
+  and `LlmProfileError::PromptBlocked` variants are additive (both enums are `non_exhaustive` or
+  matched with a wildcard by hosts).

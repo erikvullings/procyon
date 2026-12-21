@@ -1,6 +1,6 @@
 # 0472 Missing agent tools: web search, patch, ask the person, image results
 
-Status: done (with the gaps below)
+Status: partial (gaps: a side-model description of images for text-only models, deleting files in `apply_patch`, rendered PDF pages and screenshots)
 Priority: medium
 Subsystem: backend, agent, frontend
 Depends on: none
@@ -103,3 +103,9 @@ Four independent PRs, in this order.
 - 2026-12-21 claude: `web_search` has a setting: `agentPermissions.webSearchUrl` (the address of
   a SearXNG instance; empty hides the tool), read by the chat and terminal assistants;
   `PROCYON_SEARXNG_URL` stays the fallback and the only source for headless runs.
+- 2026-12-21 claude, review follow-up: not done, with reasons. **Deleting files in `apply_patch`**:
+  `FileChanges` has no delete, and one needs an approval kind (DTO + card), a checkpoint that
+  restores the file on rewind and a decision between trash and removal; that is a design to
+  review, not a patch. **Side-model description of images** for text-only models: `SideModel` is
+  text-only and there is no vision-capable side-model role (the image role generates pictures);
+  it needs that role first. Both stay as the gaps in Status.

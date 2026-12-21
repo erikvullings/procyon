@@ -3365,6 +3365,9 @@ export const it = {
     autoApproveHelp:
       'Approvazione automatica: esegui comandi, crea file e applica modifiche senza chiedere. I comandi molto pericolosi (eliminare la cartella home, una cartella di sistema o un disco) chiedono ancora.',
     autoApproveAsks: 'Chiede perché {reason}.',
+    sandboxedRuns:
+      'Viene eseguito nella sandbox del sistema operativo: scrive solo nella cartella di lavoro e in temp, non legge le cartelle delle credenziali e non ha rete salvo richiesta.',
+    unsandboxedRuns: 'Viene eseguito come te, senza sandbox.',
     dangerHome: 'tocca la radice, la tua cartella home o una cartella superiore',
     dangerSystem: 'modifica una cartella di sistema',
     dangerWorkingFolder: 'rimuove la cartella di lavoro stessa',

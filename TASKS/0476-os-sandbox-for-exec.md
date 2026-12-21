@@ -1,6 +1,6 @@
 # 0476 OS sandbox for agent commands
 
-Status: partial (macOS and Linux sandbox, policy flag; setting, card line, Windows open)
+Status: partial (macOS and Linux sandbox, policy flag, setting, card line; untested on Linux and Windows, no Landlock, **no sign-off yet**)
 Priority: medium
 Subsystem: backend, agent, desktop
 Depends on: none
@@ -99,3 +99,17 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   `Policy.sandboxed_auto` from it. Off by default, so nothing changes until a person turns it on,
   which keeps the sign-off requirement above intact. Still not done: the "runs sandboxed" line on
   the approval card, Linux/Windows runs, a Landlock variant.
+- 2026-12-21 claude: the approval card for `exec` says whether the command runs in the sandbox:
+  `CommandAssessment.sandboxed` / `CommandAssessmentDto.sandboxed` (absent for terminal commands,
+  which run in the person's own shell), filled in by the gate from the call's `unsandboxed` flag and
+  `CommandRunner::runs_in_sandbox`; the card shows a line (all eight languages): "Runs in the
+  operating-system sandbox: …" or "Runs as you, without a sandbox." Tests: the runner's report, the
+  DTO, the line, and `runs_sandboxed` in the turn (harmless, `network`, `unsandboxed`, `background`,
+  other tools, no runner).
+  **Behaviour change that needs a person's sign-off before release:** wherever a mechanism exists
+  (macOS, Linux with bubblewrap) every local `exec` now runs sandboxed by default, which can break a
+  command that needs a path the profile does not allow (the hint tells the model to retry with
+  `network` or `unsandboxed`, which asks). `PROCYON_COMMAND_SANDBOX=off` turns it off. Release-note
+  line: "Commands the assistant runs now start in an operating-system sandbox (writes only in the
+  working folder; no credential folders; no network unless asked)." Still open: Linux and Windows
+  runs, Landlock, and the sign-off itself.

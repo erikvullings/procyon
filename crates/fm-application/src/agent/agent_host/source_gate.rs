@@ -94,6 +94,14 @@ async fn ask_for_call(
         removed: 0,
         proposal: None,
         assessment: None,
+        // `exec` runs in the OS sandbox unless the call leaves it; every other tool is no command.
+        sandboxed: (tool == "exec").then(|| {
+            !arguments
+                .get("unsandboxed")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+                && ctx.commands.is_some_and(|runner| runner.runs_in_sandbox())
+        }),
     };
     let granted = || read(grants, |grants| grants.tool_granted(&tool));
     match approver.ask(ctx, approval, call, &granted).await {

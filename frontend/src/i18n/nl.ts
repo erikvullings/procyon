@@ -3358,6 +3358,9 @@ export const nl = {
     autoApproveHelp:
       'Automatisch goedkeuren: opdrachten uitvoeren, bestanden maken en wijzigingen toepassen zonder te vragen. Zeer gevaarlijke opdrachten (je thuismap, een systeemmap of een schijf wissen) vragen nog steeds.',
     autoApproveAsks: 'Vraagt, omdat de opdracht {reason}.',
+    sandboxedRuns:
+      'Draait in de sandbox van het besturingssysteem: schrijft alleen in de werkmap en temp, leest geen mappen met inloggegevens en heeft geen netwerk tenzij gevraagd.',
+    unsandboxedRuns: 'Draait als u, zonder sandbox.',
     dangerHome: 'de hoofdmap, je thuismap of een map daarboven raakt',
     dangerSystem: 'een systeemmap wijzigt',
     dangerWorkingFolder: 'de werkmap zelf verwijdert',

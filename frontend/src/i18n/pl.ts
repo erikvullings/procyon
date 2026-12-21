@@ -3356,6 +3356,9 @@ export const pl = {
     autoApproveHelp:
       'Automatyczne zatwierdzanie: uruchamianie poleceń, tworzenie plików i wprowadzanie zmian bez pytania. Bardzo niebezpieczne polecenia (usunięcie folderu domowego, folderu systemowego lub dysku) nadal pytają.',
     autoApproveAsks: 'Pyta, ponieważ polecenie {reason}.',
+    sandboxedRuns:
+      'Działa w piaskownicy systemu: zapisuje tylko w folderze roboczym i temp, nie czyta folderów z danymi logowania i nie ma sieci, chyba że o to poproszono.',
+    unsandboxedRuns: 'Działa jako Ty, bez piaskownicy.',
     dangerHome: 'dotyczy katalogu głównego, folderu domowego lub folderu nad nim',
     dangerSystem: 'zmienia folder systemowy',
     dangerWorkingFolder: 'usuwa sam folder roboczy',

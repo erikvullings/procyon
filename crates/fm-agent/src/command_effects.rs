@@ -148,6 +148,9 @@ pub struct CommandAssessment {
     /// `python` / `node` command whose code (inline, or a script file the host read in full) only
     /// reads. Such a line may run without asking.
     pub read_only: bool,
+    /// Whether the host runs it in an operating-system sandbox (task 0476); `None` where that is
+    /// no question, as for a command in the person's own shell. The host fills it in.
+    pub sandboxed: Option<bool>,
 }
 
 /// Why a command line must never be offered as a standing permission rule.
@@ -471,6 +474,7 @@ pub fn assess(line: &str, site: &CommandSite, scripts: &[ScriptText]) -> Command
         danger: danger_of(line, site),
         read_only: read_only::is_read_only_command(line)
             || is_read_only_script_command(line, site, scripts),
+        sandboxed: None,
     }
 }
 

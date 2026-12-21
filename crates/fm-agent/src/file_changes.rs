@@ -50,6 +50,9 @@ pub struct FileApproval {
     /// What a command line does, when the approval is for one (`exec`, task 0429): worked out by
     /// the command classifier, never by the model. The host fills it in; tools leave it `None`.
     pub assessment: Option<Box<CommandAssessment>>,
+    /// Whether the command of an `exec` approval runs in the operating-system sandbox (task 0476):
+    /// `None` when this is no command. The tool's gate fills it in from the call's arguments.
+    pub sandboxed: Option<bool>,
 }
 
 /// An `allow` rule offered next to an approval. For a command line it was only worked out after

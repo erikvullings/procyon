@@ -103,6 +103,10 @@ pub struct CommandAssessmentDto {
     pub danger: Option<CommandDangerKindDto>,
     /// Whether the command is read-only, so that it may run without asking.
     pub read_only: bool,
+    /// Whether it runs in the operating-system sandbox (task 0476); absent where that is no
+    /// question, as for a command in the person's own terminal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandboxed: Option<bool>,
 }
 
 #[cfg(test)]
@@ -137,6 +141,7 @@ mod tests {
             },
             danger: Some(CommandDangerKindDto::WorkingFolder),
             read_only: false,
+            sandboxed: Some(true),
         };
         let json = serde_json::to_value(&assessment).unwrap();
         assert_eq!(json["danger"], "workingFolder");
@@ -152,6 +157,17 @@ mod tests {
             serde_json::to_value(&without)
                 .unwrap()
                 .get("danger")
+                .is_none()
+        );
+        assert_eq!(json["sandboxed"], true);
+        let unknown = CommandAssessmentDto {
+            sandboxed: None,
+            ..without
+        };
+        assert!(
+            serde_json::to_value(&unknown)
+                .unwrap()
+                .get("sandboxed")
                 .is_none()
         );
     }

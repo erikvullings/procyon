@@ -474,6 +474,10 @@ impl CommandRunner for ProcessRunner<'_> {
         }
     }
 
+    fn runs_in_sandbox(&self) -> bool {
+        self.sandbox.is_some()
+    }
+
     fn runs_harmless_in_sandbox(&self, command: &str) -> bool {
         let (Some(root), Some(_)) = (self.root.as_deref(), &self.sandbox) else {
             return false;

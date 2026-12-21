@@ -3390,6 +3390,9 @@ export const de = {
     autoApproveHelp:
       'Automatische Freigabe: Befehle ausführen, Dateien anlegen und Änderungen übernehmen, ohne zu fragen. Sehr gefährliche Befehle (Ihren Benutzerordner, einen Systemordner oder eine Festplatte löschen) fragen weiterhin.',
     autoApproveAsks: 'Fragt, weil der Befehl {reason}.',
+    sandboxedRuns:
+      'Läuft in der Betriebssystem-Sandbox: schreibt nur im Arbeitsordner und in temp, liest keine Ordner mit Zugangsdaten und hat kein Netzwerk, außer es wurde angefragt.',
+    unsandboxedRuns: 'Läuft als Sie, ohne Sandbox.',
     dangerHome: 'das Stammverzeichnis, Ihren Benutzerordner oder einen Ordner darüber betrifft',
     dangerSystem: 'einen Systemordner ändert',
     dangerWorkingFolder: 'den Arbeitsordner selbst entfernt',

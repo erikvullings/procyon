@@ -98,3 +98,14 @@ One PR per protocol, in this order: Anthropic Messages, OpenAI Responses, Gemini
   step, which also works with stateless (zero-retention) accounts; a stateful chain would need the
   transport to remember ids across turns and a fallback when the server forgets them, for a saving
   of input tokens the cache already gives. Revisit with measured numbers.
+- 2026-12-21 claude, review follow-up: (a) a cut-off Anthropic or Responses reply no longer returns
+  its half-written tool calls (Gemini already dropped them); (b) an `error` event inside a vendor
+  stream keeps its cause: overloaded, rate-limited and server errors are asked again, a refused
+  request, a bad key or a missing model are not, and a Gemini prompt the safety filter refused is
+  `LlmError::PromptBlocked`; (c) the three parsers share one `data:` loop (`vendor_stream.rs`) and
+  one `NativeProtocol` dispatch, with no `_ =>` arm; the key header and its value come from one
+  function; (d) a protocol the person chose is never replaced by address detection: the save request
+  carries an optional protocol and the editor offers "Automatic (from the address)" first; (e) the
+  probe's path is tested per protocol through the real transport (a tool call comes back in each) and
+  the retry of an in-stream error end to end. Gemini ids are positional (`call_N`), or the
+  endpoint's own id when it sends one; results are paired by position and name, as Gemini does.

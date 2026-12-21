@@ -3369,6 +3369,9 @@ export const es = {
     autoApproveHelp:
       'Aprobación automática: ejecutar comandos, crear archivos y aplicar cambios sin preguntar. Los comandos muy peligrosos (borrar tu carpeta personal, una carpeta del sistema o un disco) siguen preguntando.',
     autoApproveAsks: 'Pregunta porque {reason}.',
+    sandboxedRuns:
+      'Se ejecuta en el sandbox del sistema operativo: solo escribe en la carpeta de trabajo y temp, no lee carpetas de credenciales y no tiene red salvo que se pida.',
+    unsandboxedRuns: 'Se ejecuta como usted, sin sandbox.',
     dangerHome: 'afecta a la raíz, a tu carpeta personal o a una carpeta superior',
     dangerSystem: 'cambia una carpeta del sistema',
     dangerWorkingFolder: 'elimina la propia carpeta de trabajo',

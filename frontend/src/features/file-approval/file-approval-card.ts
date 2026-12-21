@@ -1,7 +1,7 @@
 import m from 'mithril';
 import { t } from '../../i18n';
 import type { FileApproval, FileApprovalDecision } from '../../models';
-import { dangerText, effectsList } from './command-assessment';
+import { dangerText, effectsList, sandboxText } from './command-assessment';
 import { proposalButtons } from './rule-proposal';
 
 /** A unified diff with added and removed lines marked, for the person to review (task 0371). */
@@ -38,8 +38,10 @@ function argumentsView(text: string): m.Children {
 export function approvalBody(approval: FileApproval): m.Children {
   if (approval.kind !== 'toolCall') return diffView(approval.diff);
   const command = approval.command ?? undefined;
+  const sandbox = sandboxText(command?.sandboxed);
   return [
     command === undefined ? undefined : effectsList(command, '.fm-approval-effects'),
+    sandbox === undefined ? undefined : m('p.fm-approval-sandbox', sandbox),
     command?.danger == null
       ? undefined
       : m(

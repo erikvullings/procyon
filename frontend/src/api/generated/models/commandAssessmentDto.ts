@@ -14,4 +14,10 @@ export interface CommandAssessmentDto {
   effects: CommandEffectsDto;
   /** Whether the command is read-only, so that it may run without asking. */
   readOnly: boolean;
+  /**
+     * Whether it runs in the operating-system sandbox (task 0476); absent where that is no
+     * question, as for a command in the person's own terminal.
+     * @nullable
+     */
+  sandboxed?: boolean | null;
 }

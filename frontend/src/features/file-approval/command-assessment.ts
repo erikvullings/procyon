@@ -82,6 +82,12 @@ export function dangerText(kind: CommandDangerKind): string {
   }
 }
 
+/** Whether the command runs in the operating-system sandbox, in words; nothing where that is no question. */
+export function sandboxText(sandboxed: boolean | null | undefined): string | undefined {
+  if (sandboxed == null) return undefined;
+  return t('terminal', sandboxed ? 'sandboxedRuns' : 'unsandboxedRuns');
+}
+
 /** The list of what a command does, under the command on an approval. */
 export function effectsList(assessment: CommandAssessment, selector: string): m.Vnode {
   return m(

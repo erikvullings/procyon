@@ -3391,6 +3391,9 @@ export const fr = {
     autoApproveHelp:
       'Approbation automatique : exécuter des commandes, créer des fichiers et appliquer des modifications sans demander. Les commandes très dangereuses (supprimer votre dossier personnel, un dossier système ou un disque) demandent toujours.',
     autoApproveAsks: 'Demande, car elle {reason}.',
+    sandboxedRuns:
+      "S'exécute dans le bac à sable du système : il n'écrit que dans le dossier de travail et temp, ne lit pas les dossiers d'identifiants et n'a pas de réseau sauf demande.",
+    unsandboxedRuns: "S'exécute en votre nom, sans bac à sable.",
     dangerHome: 'touche la racine, votre dossier personnel ou un dossier au-dessus',
     dangerSystem: 'modifie un dossier système',
     dangerWorkingFolder: 'supprime le dossier de travail lui-même',

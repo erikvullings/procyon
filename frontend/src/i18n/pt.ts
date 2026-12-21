@@ -3375,6 +3375,9 @@ export const pt = {
     autoApproveHelp:
       'Aprovação automática: executar comandos, criar arquivos e aplicar alterações sem perguntar. Comandos muito perigosos (apagar a sua pasta pessoal, uma pasta do sistema ou um disco) ainda perguntam.',
     autoApproveAsks: 'Pergunta porque {reason}.',
+    sandboxedRuns:
+      'Executa no sandbox do sistema operativo: só escreve na pasta de trabalho e em temp, não lê pastas de credenciais e não tem rede, salvo se pedido.',
+    unsandboxedRuns: 'Executa como você, sem sandbox.',
     dangerHome: 'atinge a raiz, a sua pasta pessoal ou uma pasta acima dela',
     dangerSystem: 'altera uma pasta do sistema',
     dangerWorkingFolder: 'remove a própria pasta de trabalho',
