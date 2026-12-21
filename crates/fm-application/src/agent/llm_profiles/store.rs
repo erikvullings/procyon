@@ -529,19 +529,7 @@ impl LlmProfileService {
         match resolved.secret {
             SecretMaterial::Password { password } => {
                 let key = password.to_string();
-                Ok(Some(
-                    if profile.preset == LlmPreset::AzureOpenAi
-                        || matches!(
-                            profile.protocol,
-                            fm_llm::WireProtocol::AnthropicMessages | fm_llm::WireProtocol::Gemini
-                        )
-                    {
-                        // `api-key`, `x-api-key` and `x-goog-api-key` carry the bare key.
-                        key
-                    } else {
-                        format!("Bearer {key}")
-                    },
-                ))
+                Ok(Some(api_key_value(profile, key)))
             }
             _ => Err(LlmProfileError::Credential),
         }

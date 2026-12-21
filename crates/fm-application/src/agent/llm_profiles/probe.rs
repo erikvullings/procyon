@@ -173,19 +173,7 @@ impl LlmProfileService {
         let endpoint = normalize_endpoint(&profile.base_url)?;
         self.enforce_policy(&endpoint, profile.advanced.tls_policy)?;
         let mut request = self.probe_request(&profile).await?;
-        request.api_key = api_key.map(|key| {
-            // Azure, Anthropic and Gemini take the bare key in their own header.
-            if profile.preset == LlmPreset::AzureOpenAi
-                || matches!(
-                    profile.protocol,
-                    fm_llm::WireProtocol::AnthropicMessages | fm_llm::WireProtocol::Gemini
-                )
-            {
-                key
-            } else {
-                format!("Bearer {key}")
-            }
-        });
+        request.api_key = api_key.map(|key| api_key_value(&profile, key));
         Ok(bounded_model_ids(
             self.transport
                 .discover_models(&request, cancellation)

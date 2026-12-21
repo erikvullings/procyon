@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::LlmError;
+use crate::protocol::{NativeProtocol, WireProtocol};
 use crate::request::*;
 use crate::retry::{Failure, Retries};
 use crate::wire::*;
@@ -402,7 +403,7 @@ impl LlmProbeTransport for ReqwestLlmProbeTransport {
             () = cancellation.cancelled() => return Err(LlmError::Cancelled),
             response = native_headers(
                 self.request(reqwest::Method::GET, request, &url),
-                request,
+                request.protocol.native(),
             )
             .send() => {
                 response.map_err(map_reqwest)?
@@ -504,21 +505,22 @@ impl LlmProbeTransport for ReqwestLlmProbeTransport {
             }
             return Ok(outcome);
         }
-        if matches!(
-            request.protocol,
-            crate::WireProtocol::AnthropicMessages
-                | crate::WireProtocol::OpenAiResponses
-                | crate::WireProtocol::Gemini
-        ) {
-            let body = native_body(request, generation);
+        if let Some(native) = request.protocol.native() {
+            let body = native_body(native, request, generation);
             let mut retries = Retries::new();
             loop {
                 let mut shown = false;
                 let attempt = self
-                    .native_attempt(request, &body, cancellation, &mut |fragment: &str| {
-                        shown = true;
-                        on_delta(fragment);
-                    })
+                    .native_attempt(
+                        native,
+                        request,
+                        &body,
+                        cancellation,
+                        &mut |fragment: &str| {
+                            shown = true;
+                            on_delta(fragment);
+                        },
+                    )
                     .await;
                 match attempt {
                     Ok(outcome) => return Ok(outcome),
@@ -549,6 +551,7 @@ impl ReqwestLlmProbeTransport {
     /// OpenAI Responses or Gemini.
     async fn native_attempt(
         &self,
+        native: NativeProtocol,
         request: &LlmProbeRequest,
         body: &serde_json::Value,
         cancellation: &CancellationToken,
@@ -557,7 +560,7 @@ impl ReqwestLlmProbeTransport {
         let response = send_generation(
             native_headers(
                 self.generation_request(reqwest::Method::POST, request, &request.url),
-                request,
+                Some(native),
             )
             .json(body),
             request,
@@ -569,11 +572,19 @@ impl ReqwestLlmProbeTransport {
             return Ok(ChatOutcome::Rejected);
         }
         let response = refused_generation(response).await?;
-        let bytes = match read_stream(response, cancellation, request.timeout, on_delta).await {
+        let bytes = match read_stream(
+            response,
+            request.protocol,
+            cancellation,
+            request.timeout,
+            on_delta,
+        )
+        .await
+        {
             Ok(bytes) => bytes,
             Err((error, started)) => return Err(stream_failure(error, started)),
         };
-        let reply = parse_native(request, &bytes)?;
+        let reply = parse_native(native, &bytes)?;
         let usage = reply.usage;
         let reasoning_seen = reply.reasoning_seen;
         let reply = keep_reply(reply);
@@ -607,7 +618,15 @@ impl ReqwestLlmProbeTransport {
             return Ok(ChatOutcome::Rejected);
         }
         let response = refused_generation(response).await?;
-        let bytes = match read_stream(response, cancellation, request.timeout, on_delta).await {
+        let bytes = match read_stream(
+            response,
+            request.protocol,
+            cancellation,
+            request.timeout,
+            on_delta,
+        )
+        .await
+        {
             Ok(bytes) => bytes,
             Err((error, started)) => return Err(stream_failure(error, started)),
         };
@@ -640,7 +659,14 @@ pub async fn read_bounded_body(
     response: reqwest::Response,
     cancellation: &CancellationToken,
 ) -> Result<Vec<u8>, LlmError> {
-    read_streamed_body(response, cancellation, GENERATION_MAX_WAIT, &mut |_| {}).await
+    read_streamed_body(
+        response,
+        WireProtocol::default(),
+        cancellation,
+        GENERATION_MAX_WAIT,
+        &mut |_| {},
+    )
+    .await
 }
 
 /// Longest total wait for one generation request; the first reply and each streamed chunk have
@@ -688,11 +714,12 @@ fn map_reqwest_ref(error: &reqwest::Error) -> LlmError {
 /// complete. The whole body is still returned for the strict final parse.
 pub(crate) async fn read_streamed_body(
     response: reqwest::Response,
+    protocol: WireProtocol,
     cancellation: &CancellationToken,
     idle: Duration,
     on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
 ) -> Result<Vec<u8>, LlmError> {
-    read_stream(response, cancellation, idle, on_delta)
+    read_stream(response, protocol, cancellation, idle, on_delta)
         .await
         .map_err(|(error, _)| error)
 }
@@ -700,6 +727,7 @@ pub(crate) async fn read_streamed_body(
 /// [`read_streamed_body`], reporting with a failure whether any chunk had arrived by then.
 pub(crate) async fn read_stream(
     response: reqwest::Response,
+    protocol: WireProtocol,
     cancellation: &CancellationToken,
     idle: Duration,
     on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
@@ -708,6 +736,7 @@ pub(crate) async fn read_stream(
     let mut bytes = Vec::new();
     let mut events = StreamedContent {
         pending: Vec::new(),
+        protocol,
         on_delta,
     };
     loop {
@@ -743,6 +772,8 @@ pub(crate) async fn read_stream(
 /// Lines that do not parse are skipped here; the strict parse of the whole body decides validity.
 pub(crate) struct StreamedContent<'a> {
     pub(crate) pending: Vec<u8>,
+    /// Which protocol's lines these are; each has its own place for the text fragment.
+    pub(crate) protocol: WireProtocol,
     pub(crate) on_delta: &'a mut (dyn for<'b> FnMut(&'b str) + Send),
 }
 
@@ -758,11 +789,10 @@ impl StreamedContent<'_> {
     }
 
     fn report(&mut self, line: &str) {
-        if let Some(fragment) = crate::wire_anthropic::anthropic_fragment(line)
-            .or_else(|| crate::wire_responses::responses_fragment(line))
-            .or_else(|| crate::wire_gemini::gemini_fragment(line))
-        {
-            (self.on_delta)(&fragment);
+        if let Some(native) = self.protocol.native() {
+            if let Some(fragment) = native_fragment(native, line) {
+                (self.on_delta)(&fragment);
+            }
             return;
         }
         let Some(data) = line.trim().strip_prefix("data:") else {
@@ -784,43 +814,50 @@ impl StreamedContent<'_> {
 }
 
 /// The request body of a vendor protocol.
-fn native_body(request: &LlmProbeRequest, generation: &LlmChatGeneration) -> serde_json::Value {
-    match request.protocol {
-        crate::WireProtocol::OpenAiResponses => {
+fn native_body(
+    native: NativeProtocol,
+    request: &LlmProbeRequest,
+    generation: &LlmChatGeneration,
+) -> serde_json::Value {
+    match native {
+        NativeProtocol::Responses => {
             crate::wire_responses::responses_generation_body(request, generation)
         }
-        crate::WireProtocol::Gemini => {
-            crate::wire_gemini::gemini_generation_body(request, generation)
+        NativeProtocol::Gemini => crate::wire_gemini::gemini_generation_body(request, generation),
+        NativeProtocol::Anthropic => {
+            crate::wire_anthropic::anthropic_generation_body(request, generation)
         }
-        _ => crate::wire_anthropic::anthropic_generation_body(request, generation),
     }
 }
 
-/// The headers only a vendor protocol needs.
+/// The headers only a vendor protocol needs; none for a protocol without a vendor wire.
 fn native_headers(
     builder: reqwest::RequestBuilder,
-    request: &LlmProbeRequest,
+    native: Option<NativeProtocol>,
 ) -> reqwest::RequestBuilder {
-    if request.protocol == crate::WireProtocol::AnthropicMessages {
-        builder.header(
+    match native {
+        Some(NativeProtocol::Anthropic) => builder.header(
             "anthropic-version",
             crate::wire_anthropic::ANTHROPIC_VERSION,
-        )
-    } else {
-        builder
+        ),
+        Some(NativeProtocol::Responses | NativeProtocol::Gemini) | None => builder,
     }
 }
 
 /// Parses the streamed reply of a vendor protocol.
-fn parse_native(
-    request: &LlmProbeRequest,
-    bytes: &[u8],
-) -> Result<crate::wire::ParsedReply, Failure> {
-    match request.protocol {
-        crate::WireProtocol::OpenAiResponses => {
-            crate::wire_responses::parse_responses_stream(bytes)
-        }
-        crate::WireProtocol::Gemini => crate::wire_gemini::parse_gemini_stream(bytes),
-        _ => crate::wire_anthropic::parse_anthropic_stream(bytes),
+fn parse_native(native: NativeProtocol, bytes: &[u8]) -> Result<crate::wire::ParsedReply, Failure> {
+    match native {
+        NativeProtocol::Responses => crate::wire_responses::parse_responses_stream(bytes),
+        NativeProtocol::Gemini => crate::wire_gemini::parse_gemini_stream(bytes),
+        NativeProtocol::Anthropic => crate::wire_anthropic::parse_anthropic_stream(bytes),
+    }
+}
+
+/// The text fragment a streamed line of a vendor protocol carries, for live display.
+fn native_fragment(native: NativeProtocol, line: &str) -> Option<String> {
+    match native {
+        NativeProtocol::Responses => crate::wire_responses::responses_fragment(line),
+        NativeProtocol::Gemini => crate::wire_gemini::gemini_fragment(line),
+        NativeProtocol::Anthropic => crate::wire_anthropic::anthropic_fragment(line),
     }
 }

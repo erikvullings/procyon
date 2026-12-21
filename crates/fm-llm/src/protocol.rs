@@ -37,6 +37,30 @@ impl WireProtocol {
         }
     }
 
+    /// The vendor protocol of its own, when this is one: these three have their own request body,
+    /// headers and stream, where the others share the OpenAI chat shape (or Ollama's own path).
+    /// Matching on the result is exhaustive, so a new protocol cannot fall into another's code.
+    #[must_use]
+    pub(crate) fn native(self) -> Option<NativeProtocol> {
+        match self {
+            Self::AnthropicMessages => Some(NativeProtocol::Anthropic),
+            Self::OpenAiResponses => Some(NativeProtocol::Responses),
+            Self::Gemini => Some(NativeProtocol::Gemini),
+            Self::OpenAiChat | Self::Ollama => None,
+        }
+    }
+
+    /// The header only this protocol takes the API key in, carrying the bare key; `None` when the
+    /// key goes in `Authorization: Bearer` (or in a provider's own header, such as Azure's).
+    #[must_use]
+    pub fn key_header(self) -> Option<&'static str> {
+        match self {
+            Self::AnthropicMessages => Some("x-api-key"),
+            Self::Gemini => Some("x-goog-api-key"),
+            Self::OpenAiChat | Self::Ollama | Self::OpenAiResponses => None,
+        }
+    }
+
     /// The name stored in settings.
     #[must_use]
     pub fn as_str(self) -> &'static str {
@@ -62,6 +86,17 @@ impl WireProtocol {
         .into_iter()
         .find(|protocol| protocol.as_str() == name)
     }
+}
+
+/// A vendor protocol with its own request body, headers and stream (see [`WireProtocol::native`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NativeProtocol {
+    /// Anthropic Messages.
+    Anthropic,
+    /// OpenAI Responses.
+    Responses,
+    /// Google Generative Language.
+    Gemini,
 }
 
 #[cfg(test)]
@@ -93,5 +128,13 @@ mod tests {
             assert_eq!(WireProtocol::parse(protocol.as_str()), Some(protocol));
         }
         assert_eq!(WireProtocol::parse("soap"), None);
+        assert_eq!(
+            WireProtocol::AnthropicMessages.key_header(),
+            Some("x-api-key")
+        );
+        assert_eq!(WireProtocol::Gemini.key_header(), Some("x-goog-api-key"));
+        assert_eq!(WireProtocol::OpenAiResponses.key_header(), None);
+        assert!(WireProtocol::Ollama.native().is_none());
+        assert_eq!(WireProtocol::Gemini.native(), Some(NativeProtocol::Gemini));
     }
 }

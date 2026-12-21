@@ -759,6 +759,7 @@ fn streamed_content_reports_complete_lines_across_chunks() {
     let mut sink = |fragment: &str| fragments.push(fragment.to_owned());
     let mut stream = StreamedContent {
         pending: Vec::new(),
+        protocol: crate::WireProtocol::OpenAiChat,
         on_delta: &mut sink,
     };
     stream.push(b"data: {\"choices\":[{\"delta\":{\"content\":\"He\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"reasoning_content\":\"x\"}}]}\n\nda");

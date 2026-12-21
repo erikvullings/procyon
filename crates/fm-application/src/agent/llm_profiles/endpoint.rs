@@ -194,16 +194,30 @@ pub(super) fn gemini_stream_url(endpoint: &NormalizedEndpoint, model: &str) -> S
     )
 }
 
+/// The header a profile's key travels in, and whether it carries the bare key (`x-api-key`,
+/// `x-goog-api-key`, Azure's `api-key`) or `Bearer <key>` (`authorization`). One answer for both
+/// questions, so the header and the value cannot disagree.
+fn key_style(profile: &LlmProfile) -> (&'static str, bool) {
+    if let Some(header) = profile.protocol.key_header() {
+        (header, true)
+    } else if profile.preset == LlmPreset::AzureOpenAi {
+        ("api-key", true)
+    } else {
+        ("authorization", false)
+    }
+}
+
 /// The header a profile's key travels in.
 pub(super) fn api_key_header(profile: &LlmProfile) -> &'static str {
-    if profile.protocol == fm_llm::WireProtocol::AnthropicMessages {
-        "x-api-key"
-    } else if profile.protocol == fm_llm::WireProtocol::Gemini {
-        "x-goog-api-key"
-    } else if profile.preset == LlmPreset::AzureOpenAi {
-        "api-key"
+    key_style(profile).0
+}
+
+/// The value of that header for `key`.
+pub(super) fn api_key_value(profile: &LlmProfile, key: String) -> String {
+    if key_style(profile).1 {
+        key
     } else {
-        "authorization"
+        format!("Bearer {key}")
     }
 }
 
