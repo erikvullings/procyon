@@ -124,3 +124,86 @@ async fn a_cancelled_reader_stops() {
         .expect("join");
     assert!(result.is_err());
 }
+
+mod through_the_provider {
+    use super::*;
+    use fm_archive::{ArchiveFileSystemProvider, RemoteArchiveSource, remote_archive_root};
+    use fm_vfs::{FileSystemProvider, ListOptions, ProviderCapabilities};
+    use tokio::io::AsyncReadExt;
+
+    fn provider() -> ArchiveFileSystemProvider {
+        ArchiveFileSystemProvider::new().with_remote_source(RemoteArchiveSource::new(|_| {
+            Ok(Arc::new(LocalFileSystemProvider))
+        }))
+    }
+
+    fn small_zip(path: &std::path::Path) {
+        let mut writer = ZipWriter::new(std::fs::File::create(path).expect("create"));
+        let options = SimpleFileOptions::default();
+        writer.start_file("dir/a.txt", options).expect("start");
+        writer.write_all(b"0123456789").expect("write");
+        writer.finish().expect("finish");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn lists_and_reads_a_zip_on_another_provider() {
+        let root = tempdir().expect("temporary root");
+        let path = root.path().join("remote file.zip");
+        small_zip(&path);
+        let archive_root =
+            remote_archive_root(&Location::from_native_path(&path).expect("location"));
+        let provider = provider();
+
+        let top = provider
+            .list(
+                &archive_root,
+                ListOptions {
+                    page_size: 100,
+                    continuation_token: None,
+                },
+                CancellationToken::new(),
+            )
+            .await
+            .expect("list root");
+        assert_eq!(top.entries.len(), 1);
+        assert_eq!(top.entries[0].name, "dir");
+
+        let file = Location::new(
+            archive_root.provider_id.clone(),
+            format!("{}dir/a.txt", archive_root.uri),
+        );
+        let entry = EntryRef {
+            id: fm_domain::EntryId::from(uuid::Uuid::new_v4()),
+            location: file,
+        };
+        let mut stream = provider
+            .read_range(&entry, 3, Some(4), CancellationToken::new())
+            .await
+            .expect("range");
+        let mut text = String::new();
+        stream.read_to_string(&mut text).await.expect("read");
+        assert_eq!(text, "3456");
+        assert!(
+            !provider
+                .capabilities_for(&entry.location)
+                .expect("capabilities")
+                .contains(ProviderCapabilities::WRITE)
+        );
+    }
+
+    #[tokio::test]
+    async fn without_a_source_a_remote_location_is_unsupported() {
+        let root = remote_archive_root(&Location::parse("sftp://host/a.zip").expect("uri"));
+        let result = ArchiveFileSystemProvider::new()
+            .list(
+                &root,
+                ListOptions {
+                    page_size: 10,
+                    continuation_token: None,
+                },
+                CancellationToken::new(),
+            )
+            .await;
+        assert!(result.is_err());
+    }
+}

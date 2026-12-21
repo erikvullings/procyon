@@ -31,8 +31,6 @@ pub(super) fn build_providers(
     let connections = || JsonFileConnectionRepository::new(settings_directory.join("connections"));
     let mut registry = ProviderRegistry::new();
     registry.register(Arc::new(LocalFileSystemProvider));
-    let archive = Arc::new(ArchiveFileSystemProvider::new());
-    registry.register(archive.clone());
     let search_store = Arc::new(SearchResultsStore::new());
     registry.register(Arc::new(SearchFileSystemProvider::new(Arc::clone(
         &search_store,
@@ -70,6 +68,13 @@ pub(super) fn build_providers(
     registry.register(Arc::new(fm_vfs_onedrive::OneDriveFileSystemProvider::new(
         onedrive_tokens.clone(),
     )));
+    // Archives on other providers are browsed through ranged reads (task 0499). The archive
+    // provider sees a snapshot of the other providers, so it never holds itself.
+    let archive_files = registry.clone();
+    let archive = Arc::new(ArchiveFileSystemProvider::new().with_remote_source(
+        fm_archive::RemoteArchiveSource::new(move |location| archive_files.resolve(location)),
+    ));
+    registry.register(archive.clone());
     Providers {
         registry,
         archive,

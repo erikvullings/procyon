@@ -643,3 +643,22 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn remote_archive_locations_carry_the_encoded_uri_as_first_layer() {
+    let root = Location::parse("archive://sftp%3A%2F%2Fhost%2Fa%2520b.zip!/").unwrap();
+    let docs = root.join("docs").unwrap();
+    let file = docs.join("x y.txt").unwrap();
+
+    assert_eq!(docs.uri, "archive://sftp%3A%2F%2Fhost%2Fa%2520b.zip!/docs");
+    assert_eq!(file.name().unwrap(), "x y.txt");
+    assert_eq!(file.parent().unwrap(), Some(docs));
+    assert_eq!(root.parent().unwrap(), None);
+    // A plain relative name is not a remote URI.
+    assert!(
+        Location::parse("archive://relative.zip!/")
+            .unwrap()
+            .join("a")
+            .is_err()
+    );
+}

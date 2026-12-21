@@ -186,8 +186,7 @@ pub fn list_remote_zip(
     reader: RangeReader,
     requested: &str,
 ) -> Result<Vec<RemoteZipEntry>, VfsError> {
-    let mut archive = zip::ZipArchive::new(reader).map_err(crate::zip_error)?;
-    Ok(list_zip_entries(&mut archive, requested)?
+    Ok(list_remote_zip_raw(reader, requested)?
         .into_iter()
         .map(
             |RawEntry {
@@ -195,6 +194,15 @@ pub fn list_remote_zip(
              }| RemoteZipEntry { name, kind, size },
         )
         .collect())
+}
+
+/// [`list_remote_zip`] with the modification times, for the archive provider.
+pub(crate) fn list_remote_zip_raw(
+    reader: RangeReader,
+    requested: &str,
+) -> Result<Vec<RawEntry>, VfsError> {
+    let mut archive = zip::ZipArchive::new(reader).map_err(crate::zip_error)?;
+    list_zip_entries(&mut archive, requested)
 }
 
 /// Reads one file of a remote ZIP into memory, fetching only the blocks that hold it; refuses

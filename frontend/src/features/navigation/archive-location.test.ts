@@ -53,6 +53,25 @@ describe('archiveRootForEntry', () => {
   });
 });
 
+describe('archiveRootForEntry on another provider', () => {
+  const remote = (name: string): EntrySummary => ({
+    ...entry(name),
+    location: { providerId: 'sftp', uri: `sftp://host/my%20dir/${name}` },
+  });
+
+  it('encodes the remote URI as the first layer of a ZIP', () => {
+    expect(archiveRootForEntry(remote('a b.zip'))).toEqual({
+      providerId: 'archive',
+      uri: 'archive://sftp%3A%2F%2Fhost%2Fmy%2520dir%2Fa%20b.zip!/',
+    });
+  });
+
+  it('leaves formats that need a download alone', () => {
+    expect(archiveRootForEntry(remote('a.7z'))).toBeUndefined();
+    expect(archiveRootForEntry(remote('a.tar.gz'))).toBeUndefined();
+  });
+});
+
 describe('archiveEntryLocation', () => {
   it('appends the inner path to the archive root', () => {
     const root = archiveRootForEntry(entry('book.epub'));

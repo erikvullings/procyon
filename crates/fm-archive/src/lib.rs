@@ -6,6 +6,7 @@
 mod operation_tar;
 mod range_reader;
 pub use operation_tar::{OperationTarReader, StagedLocalCopy};
+use range_reader::list_remote_zip_raw;
 pub use range_reader::{
     RangeReadStats, RangeReader, RemoteZipEntry, list_remote_zip, read_remote_zip_entry,
 };
@@ -148,6 +149,7 @@ pub struct ArchiveFileSystemProvider {
     nested_edits: Mutex<HashMap<String, NestedEdit>>,
     edit_directory: Option<tempfile::TempDir>,
     limits: ArchiveLimits,
+    remote_source: RemoteArchiveSource,
 }
 
 /// An editable temporary copy of a ZIP stored inside another ZIP. Changes accumulate here and
@@ -249,7 +251,51 @@ impl ArchiveFileSystemProvider {
                 .tempdir()
                 .ok(),
             limits,
+            remote_source: RemoteArchiveSource::default(),
         }
+    }
+
+    /// Lets this provider browse ZIP archives stored on other providers through ranged reads
+    /// (task 0499). Without it, such locations are unsupported.
+    #[must_use]
+    pub fn with_remote_source(mut self, source: RemoteArchiveSource) -> Self {
+        self.remote_source = source;
+        self
+    }
+
+    /// A reader over the remote archive file of `parsed`, and the entry it reads.
+    async fn remote_reader(
+        &self,
+        remote: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<RangeReader, VfsError> {
+        let provider = self.remote_source.provider(remote)?;
+        let entry = EntryRef {
+            id: stable_id(remote),
+            location: remote.clone(),
+        };
+        let size = provider.file_size(&entry, cancellation.clone()).await?;
+        RangeReader::new(provider, entry, size, cancellation)
+    }
+
+    /// Reads one file of a remote ZIP into memory, fetching only the blocks that hold it.
+    async fn read_remote_entry(
+        &self,
+        remote: &Location,
+        inner: String,
+        cancellation: CancellationToken,
+    ) -> Result<Vec<u8>, VfsError> {
+        if inner.is_empty() {
+            return Err(VfsError::IsADirectory {
+                location: remote.uri.clone(),
+            });
+        }
+        let reader = self.remote_reader(remote, cancellation).await?;
+        tokio::task::spawn_blocking(move || {
+            read_remote_zip_entry(reader, &inner, REMOTE_ENTRY_LIMIT)
+        })
+        .await
+        .map_err(join_error)?
     }
 
     /// Caches an archive password in owned, zeroizing memory for this provider session.
@@ -266,6 +312,10 @@ impl ArchiveFileSystemProvider {
     /// session cache so `archive_path` is always a real local file.
     async fn resolve(&self, location: &Location) -> Result<ParsedArchiveLocation, VfsError> {
         let mut parsed = ParsedArchiveLocation::parse(location)?;
+        if parsed.remote.is_some() {
+            // Remote archives are served by the ranged ZIP paths, never as a local file.
+            return unsupported(ProviderCapabilities::WRITE);
+        }
         if parsed.nested.is_empty() {
             // Reject a later part of a split set (and a set with a missing part) up front.
             volume_set(&parsed.archive_path)?;
@@ -848,6 +898,9 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
     fn capabilities_for(&self, location: &Location) -> Result<ProviderCapabilities, VfsError> {
         let parsed = ParsedArchiveLocation::parse(location)?;
         let mut capabilities = self.capabilities();
+        if parsed.remote.is_some() {
+            return Ok(capabilities);
+        }
         // Archives nested one level deep are edited through a working copy that is written back
         // on request; deeper levels stay read-only.
         if parsed.nested.len() <= 1 && is_editable_zip(&parsed.archive_path)? {
@@ -865,6 +918,15 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
         cancellation: CancellationToken,
     ) -> Result<DirectoryPage, VfsError> {
         check_request(location, options.page_size, &cancellation)?;
+        if let Some(remote) = ParsedArchiveLocation::parse(location)?.remote {
+            let requested = ParsedArchiveLocation::parse(location)?.inner;
+            let reader = self.remote_reader(&remote, cancellation.clone()).await?;
+            let entries =
+                tokio::task::spawn_blocking(move || list_remote_zip_raw(reader, &requested))
+                    .await
+                    .map_err(join_error)??;
+            return paginate(entries, options, location, false);
+        }
         let parsed = self.resolve(location).await?;
         let requested = parsed.inner.clone();
         let archive_path = parsed.archive_path.clone();
@@ -921,7 +983,11 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
         cancellation: CancellationToken,
     ) -> Result<EntryMetadata, VfsError> {
         let summary = self.inspect(entry, cancellation).await?;
-        let archive = if summary.kind == EntryKind::File {
+        let archive = if summary.kind == EntryKind::File
+            && ParsedArchiveLocation::parse(&entry.location)?
+                .remote
+                .is_none()
+        {
             let parsed = self.resolve(&entry.location).await?;
             tokio::task::spawn_blocking(move || {
                 zip_entry_archive_info(&parsed.archive_path, parsed.window, &parsed.inner)
@@ -951,6 +1017,31 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
     ) -> Result<EntrySummary, VfsError> {
         if cancellation.is_cancelled() {
             return Err(VfsError::Cancelled);
+        }
+        if let Some(remote) = ParsedArchiveLocation::parse(&entry.location)?.remote
+            && ParsedArchiveLocation::parse(&entry.location)?
+                .inner
+                .is_empty()
+        {
+            let name = remote.name().map_err(|_| invalid(&entry.location))?;
+            return Ok(EntrySummary {
+                id: stable_id(&entry.location),
+                location: entry.location.clone(),
+                name,
+                kind: EntryKind::Directory,
+                size: None,
+                modified_at: None,
+                created_at: None,
+                hidden: false,
+                read_only: true,
+                extension: None,
+                mime_type: None,
+                icon_key: None,
+                metadata_revision: 0,
+                git_status: None,
+                availability: None,
+                cloud_provider: None,
+            });
         }
         let parsed = self.resolve(&entry.location).await?;
         if parsed.inner.is_empty() {
@@ -1114,6 +1205,13 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
         if cancellation.is_cancelled() {
             return Err(VfsError::Cancelled);
         }
+        let parsed = ParsedArchiveLocation::parse(&entry.location)?;
+        if let Some(remote) = parsed.remote {
+            let bytes = self
+                .read_remote_entry(&remote, parsed.inner, cancellation)
+                .await?;
+            return Ok(Box::pin(Cursor::new(bytes)));
+        }
         let parsed = self.resolve(&entry.location).await?;
         if parsed.inner.is_empty() {
             return Err(VfsError::IsADirectory {
@@ -1162,6 +1260,21 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
     ) -> Result<ProviderReadStream, VfsError> {
         if cancellation.is_cancelled() {
             return Err(VfsError::Cancelled);
+        }
+        let parsed = ParsedArchiveLocation::parse(&entry.location)?;
+        if let Some(remote) = parsed.remote {
+            let bytes = self
+                .read_remote_entry(&remote, parsed.inner, cancellation)
+                .await?;
+            let start = usize::try_from(offset)
+                .unwrap_or(usize::MAX)
+                .min(bytes.len());
+            let end = length
+                .and_then(|length| usize::try_from(length).ok())
+                .map_or(bytes.len(), |length| {
+                    start.saturating_add(length).min(bytes.len())
+                });
+            return Ok(Box::pin(Cursor::new(bytes[start..end].to_vec())));
         }
         let parsed = self.resolve(&entry.location).await?;
         if parsed.inner.is_empty() {
@@ -1951,7 +2064,68 @@ struct ParsedArchiveLocation {
     /// When set, the archive is this byte range of `archive_path` rather than the whole file.
     window: Option<ByteWindow>,
     inner: String,
+    /// Set when the archive file is on another provider (`archive://<encoded uri>!/...`);
+    /// `archive_path` is then empty and only the ranged ZIP paths apply (task 0499).
+    remote: Option<Location>,
 }
+
+/// Finds the provider that holds a remote archive file.
+#[derive(Clone, Default)]
+pub struct RemoteArchiveSource(Option<ProviderResolver>);
+
+type ProviderResolver =
+    Arc<dyn Fn(&Location) -> Result<Arc<dyn FileSystemProvider>, VfsError> + Send + Sync>;
+
+impl std::fmt::Debug for RemoteArchiveSource {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(if self.0.is_some() {
+            "RemoteArchiveSource(set)"
+        } else {
+            "RemoteArchiveSource(none)"
+        })
+    }
+}
+
+impl RemoteArchiveSource {
+    /// Resolves archive files on other providers through `resolver`.
+    #[must_use]
+    pub fn new(
+        resolver: impl Fn(&Location) -> Result<Arc<dyn FileSystemProvider>, VfsError>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        Self(Some(Arc::new(resolver)))
+    }
+
+    fn provider(&self, remote: &Location) -> Result<Arc<dyn FileSystemProvider>, VfsError> {
+        match &self.0 {
+            Some(resolver) => resolver(remote),
+            None => unsupported(ProviderCapabilities::RANDOM_ACCESS),
+        }
+    }
+}
+
+/// The root location of the archive stored at `remote` on another provider: the remote URI,
+/// percent-encoded, is the first layer (`archive://sftp%3A%2F%2Fhost%2Fa.zip!/`).
+#[must_use]
+pub fn remote_archive_root(remote: &Location) -> Location {
+    let mut encoded = String::with_capacity(remote.uri.len() * 2);
+    for byte in remote.uri.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            encoded.push(char::from(byte));
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    Location::new(
+        ProviderId::new("archive"),
+        format!("{ARCHIVE_PREFIX}{encoded}!/"),
+    )
+}
+
+/// Largest entry read through ranged requests into memory.
+const REMOTE_ENTRY_LIMIT: u64 = 256 * 1024 * 1024;
 
 impl ParsedArchiveLocation {
     fn parse(location: &Location) -> Result<Self, VfsError> {
@@ -1971,6 +2145,29 @@ impl ParsedArchiveLocation {
         let inner = layers.pop().ok_or_else(|| invalid(location))?;
         if outer.is_empty() {
             return Err(invalid(location));
+        }
+        if !outer.starts_with('/')
+            && let Ok(decoded) = percent_decode_segment(outer)
+            && decoded.contains("://")
+        {
+            if !layers.is_empty() {
+                // Archives nested in a remote archive are not browsable without a download.
+                return Err(invalid(location));
+            }
+            let remote = Location::parse(&decoded).map_err(|_| invalid(location))?;
+            let inner = if inner.is_empty() {
+                ""
+            } else {
+                inner.strip_prefix('/').ok_or_else(|| invalid(location))?
+            };
+            return Ok(Self {
+                archive_path: PathBuf::new(),
+                nested: Vec::new(),
+                read_only: true,
+                window: None,
+                inner: decode_archive_inner_path(inner).map_err(|_| invalid(location))?,
+                remote: Some(remote),
+            });
         }
         let local = Location::parse(&format!("{FILE_PREFIX}{outer}"))
             .and_then(|location| {
@@ -2004,6 +2201,7 @@ impl ParsedArchiveLocation {
             read_only: false,
             window: None,
             inner,
+            remote: None,
         })
     }
 }

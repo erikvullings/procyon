@@ -62,3 +62,22 @@ provider here supports `read_range`.
     the "downloading x of y" progress with cancel for tar.gz/solid 7z/RAR; the block cache shared
     with nested archives; tests against the S3 and SFTP fixtures (the counting is done with the
     local provider); a 1 GiB fixture (64 MiB used to keep the test fast).
+- 2026-12-21 claude: **remote ZIPs are browsable through the archive provider.**
+  - Location form (as agreed): `archive://<percent-encoded provider URI>!/inner`, built by
+    `fm_archive::remote_archive_root`; `fm-domain`'s `ParsedArchiveUri` accepts an encoded
+    `scheme://` outer so `join`/`parent`/`name` work. Nested archives inside a remote archive are
+    refused.
+  - `ArchiveFileSystemProvider::with_remote_source(RemoteArchiveSource)`: `list`, `inspect`,
+    `metadata`, `open_read` and `read_range` of a remote location go through `RangeReader`
+    (listing reads the central directory only); everything else (`resolve`, writes) is
+    unsupported, capabilities have no WRITE. `service/build.rs` hands it a snapshot of the other
+    providers (no self-reference).
+  - Frontend: Enter on a ZIP/CBZ/EPUB on any non-local provider opens the encoded root.
+  - Tests: provider lists a remote zip and reads a byte range (local provider as the source),
+    unsupported without a source, domain location algebra, frontend location mapping.
+  - **Still open:** 7z and ISO over ranges; a remote entry is read whole into memory (limit
+    256 MiB) rather than streamed; no progress/cancel UI for the full-pass formats (tar.gz, solid
+    7z, RAR) which stay "not browsable remotely" instead of downloading; shared block cache
+    between calls (each list/read builds a new reader); S3/SFTP fixture tests; a 1 GiB fixture;
+    whether the provider's RANDOM_ACCESS check gives a friendly message for providers without it.
+

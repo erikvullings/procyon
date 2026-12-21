@@ -27,6 +27,22 @@ export function hasArchiveSuffix(name: string): boolean {
   return ARCHIVE_SUFFIXES.some((suffix) => lowerName.endsWith(suffix));
 }
 
+const ZIP_FAMILY_SUFFIXES = ['.zip', '.cbz', '.epub'] as const;
+
+function isZipFamily(name: string): boolean {
+  const lowerName = name.toLocaleLowerCase('en-US');
+  return ZIP_FAMILY_SUFFIXES.some((suffix) => lowerName.endsWith(suffix));
+}
+
+/** Percent-encodes everything but unreserved characters, as the backend's `remote_archive_root`. */
+function encodeRemoteUri(uri: string): string {
+  return Array.from(new TextEncoder().encode(uri), (byte) =>
+    /[A-Za-z0-9\-._~]/.test(String.fromCharCode(byte))
+      ? String.fromCharCode(byte)
+      : `%${byte.toString(16).toUpperCase().padStart(2, '0')}`,
+  ).join('');
+}
+
 /** Returns the folder-like archive root for a supported archive entry: a local file, or a file
  * inside another archive (`archive://outer.zip!/inner.zip` opens as `archive://outer.zip!/inner.zip!`). */
 export function archiveRootForEntry(entry: EntrySummary): Location | undefined {
@@ -34,6 +50,10 @@ export function archiveRootForEntry(entry: EntrySummary): Location | undefined {
   const { providerId, uri } = entry.location;
   if (providerId === 'local' && uri.startsWith('file://')) {
     return { providerId: 'archive', uri: `archive://${uri.slice('file://'.length)}!/` };
+  }
+  if (providerId !== 'archive' && providerId !== 'local' && isZipFamily(entry.name)) {
+    // A ZIP on another provider is browsed through ranged reads, with its URI as the first layer.
+    return { providerId: 'archive', uri: `archive://${encodeRemoteUri(uri)}!/` };
   }
   if (providerId === 'archive' && uri.startsWith('archive://') && !uri.endsWith('!')) {
     return { providerId: 'archive', uri: `${uri}!` };

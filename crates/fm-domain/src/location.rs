@@ -853,6 +853,26 @@ impl ParsedFtpUri {
     }
 }
 
+/// Whether `outer` is a percent-encoded `scheme://...` URI of an archive file on another provider
+/// (`sftp%3A%2F%2Fhost%2Fa.zip`, task 0499): only unreserved characters and escapes, with an
+/// encoded `://` after a plain scheme.
+fn is_encoded_remote_uri(outer: &str) -> bool {
+    let Some((scheme, rest)) = outer
+        .split_once("%3A%2F%2F")
+        .or_else(|| outer.split_once("%3a%2f%2f"))
+    else {
+        return false;
+    };
+    !scheme.is_empty()
+        && scheme
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'-' | b'.'))
+        && !rest.is_empty()
+        && outer.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~' | b'%')
+        })
+}
+
 impl ParsedArchiveUri {
     fn parse(uri: &str) -> Result<Self, LocationError> {
         let remainder = uri
@@ -867,10 +887,14 @@ impl ParsedArchiveUri {
         if outer.is_empty() || raw_layers.is_empty() {
             return Err(LocationError::InvalidUri);
         }
-        let outer_file_uri = format!("file://{outer}");
-        let parsed_outer = ParsedFileUri::parse(&outer_file_uri)?;
-        parsed_outer.validate_segments()?;
-        if parsed_outer.segments.is_empty() {
+        if outer.starts_with('/') {
+            let outer_file_uri = format!("file://{outer}");
+            let parsed_outer = ParsedFileUri::parse(&outer_file_uri)?;
+            parsed_outer.validate_segments()?;
+            if parsed_outer.segments.is_empty() {
+                return Err(LocationError::InvalidUri);
+            }
+        } else if !is_encoded_remote_uri(outer) {
             return Err(LocationError::InvalidUri);
         }
         let last = raw_layers.len() - 1;
