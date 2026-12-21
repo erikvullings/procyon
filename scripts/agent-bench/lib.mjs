@@ -289,7 +289,8 @@ async function runSendril(settings, task, folder, scratch) {
   const out = await run(command, [...base, ...sendrilArgs(settings, task, folder, trajectory)], {
     cwd: repoRoot,
     // The person's own config file must not change what is measured.
-    env: { SENDRIL_CONFIG: join(scratch, 'none.toml') },
+    // Nor may the person's own skills: an empty home keeps the prompt as small as fm-cli's.
+    env: { SENDRIL_CONFIG: join(scratch, 'none.toml'), HOME: scratch },
     timeoutMs: settings.timeoutMs + 30_000,
   });
   const text = existsSync(trajectory) ? readFileSync(trajectory, 'utf8') : '';
