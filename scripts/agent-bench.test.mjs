@@ -4,11 +4,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  appendCapped,
   applySolution,
   freshWorkspace,
   listTasks,
+  MAX_CAPTURE,
   parseFmCli,
   parseLooseTokens,
+  run,
   runCheck,
 } from './agent-bench/lib.mjs';
 import { readResults, render, summarise } from './agent-bench/report.mjs';
@@ -107,4 +110,19 @@ test('the report sums what the results file holds', () => {
   const markdown = render(rows, '2026-12-21');
   assert.match(markdown, /50 % \(1\/2\)/);
   assert.match(markdown, /\| 001 a \| 1\/2 \|/);
+});
+
+test('captured output keeps the end, where a report is printed, within a bound', () => {
+  const big = 'x'.repeat(MAX_CAPTURE + 10);
+  const kept = appendCapped(big, '{"ok":true}');
+  assert.equal(kept.length, MAX_CAPTURE);
+  assert.ok(kept.endsWith('{"ok":true}'));
+});
+
+test('a timeout ends the grandchildren a harness started, not only the child', async () => {
+  const started = Date.now();
+  // `sleep` holds the output pipes open, so the run only ends once it is killed too.
+  const result = await run('sh', ['-c', 'sleep 30 & wait'], { timeoutMs: 300 });
+  assert.equal(result.timedOut, true);
+  assert.ok(Date.now() - started < 10_000, 'the run ended with the timeout');
 });

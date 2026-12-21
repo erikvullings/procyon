@@ -13,6 +13,13 @@ starting files and passes after the solution, so a broken check cannot skew a co
 
 ## Running
 
+> **The model runs commands on this computer.** `fm-cli` is started with `--allow-exec
+> --auto-approve`, and `gptme` and `mcode` run with whatever rights their templates give them. The
+> only boundary is the task's temporary working folder, and with `fm-cli` the OS sandbox where one
+> exists (Seatbelt on macOS; a Linux sandbox when bubblewrap is installed). Use a model you
+> trust the endpoint of, never point `--folder`-style paths at real data, and run it in a
+> throwaway user account or container if the model is not one you know.
+
 All harnesses use the same OpenAI-compatible endpoint and model.
 
 ```bash

@@ -5,10 +5,14 @@ import { spawnSync } from 'node:child_process';
 // dependency on any other Procyon crate fails here, which is the point.
 //
 //   node scripts/check-standalone-agent.mjs [--offline] [--keep] [--manifest-only]
+//
+// `--offline` builds from the local registry cache; `--keep` leaves the temporary workspace for
+// inspection; `--manifest-only` writes the workspace, prints its folder and stops, and always
+// leaves it (the folder is yours to delete).
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, join, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 export const HARNESS_CRATES = ['fm-agent', 'fm-llm', 'fm-mcp'];
@@ -62,7 +66,7 @@ function main() {
     for (const name of HARNESS_CRATES) {
       cpSync(join(repoRoot, 'crates', name), join(folder, 'crates', name), {
         recursive: true,
-        filter: (source) => !source.includes(`${name}/target`),
+        filter: (source) => !source.includes(`${sep}${name}${sep}target`),
       });
     }
     writeFileSync(
@@ -95,4 +99,4 @@ function main() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

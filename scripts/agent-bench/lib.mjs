@@ -1,7 +1,15 @@
 // Shared pieces of the agent benchmark (task 0474): task discovery, fresh workspaces, checks,
 // harness adapters and the parsers that turn a harness's output into numbers.
 import { spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,6 +40,25 @@ export function freshWorkspace(task) {
   return folder;
 }
 
+/** Most output kept of a command, per stream: the end, where a report is printed. */
+export const MAX_CAPTURE = 4 * 1024 * 1024;
+
+/** `text` plus `chunk`, keeping at most the last `MAX_CAPTURE` characters. */
+export function appendCapped(text, chunk) {
+  const joined = text + chunk;
+  return joined.length > MAX_CAPTURE ? joined.slice(-MAX_CAPTURE) : joined;
+}
+
+/** Ends a child and everything it started: its process group where there is one. */
+function killTree(child) {
+  try {
+    if (process.platform === 'win32') child.kill('SIGKILL');
+    else process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    child.kill('SIGKILL');
+  }
+}
+
 /** Runs a command, collecting its output; never rejects (a failure to start is a result). */
 export function run(command, args, { cwd, env, timeoutMs = 600_000 } = {}) {
   return new Promise((resolve) => {
@@ -45,6 +72,8 @@ export function run(command, args, { cwd, env, timeoutMs = 600_000 } = {}) {
         cwd,
         env: { ...process.env, ...env },
         stdio: ['ignore', 'pipe', 'pipe'],
+        // Its own process group, so a timeout can end what a harness started as well.
+        detached: process.platform !== 'win32',
       });
     } catch (error) {
       resolve({ code: null, stdout, stderr: String(error), timedOut, wallMs: 0 });
@@ -52,10 +81,10 @@ export function run(command, args, { cwd, env, timeoutMs = 600_000 } = {}) {
     }
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill('SIGKILL');
+      killTree(child);
     }, timeoutMs);
-    child.stdout.on('data', (chunk) => (stdout += chunk));
-    child.stderr.on('data', (chunk) => (stderr += chunk));
+    child.stdout.on('data', (chunk) => (stdout = appendCapped(stdout, chunk)));
+    child.stderr.on('data', (chunk) => (stderr = appendCapped(stderr, chunk)));
     child.on('error', (error) => {
       clearTimeout(timer);
       resolve({
@@ -148,44 +177,13 @@ const EMPTY = {
  */
 export const HARNESSES = {
   async 'fm-cli'(settings, task, folder) {
-    const trajectory = join(folder, '..', `trajectory-${task.id}-${Date.now()}.jsonl`);
-    const args = [
-      'agent',
-      '--folder',
-      folder,
-      '--prompt',
-      task.prompt,
-      '--endpoint',
-      settings.endpoint,
-      '--model',
-      settings.model,
-      '--allow-edits',
-      '--allow-exec',
-      '--auto-approve',
-      '--json',
-      '--timeout',
-      String(Math.floor(settings.timeoutMs / 1000)),
-      '--trajectory',
-      trajectory,
-      '--config-dir',
-      mkdtempSync(join(tmpdir(), 'agent-bench-config-')),
-    ];
-    if (settings.apiKeyEnv) args.push('--api-key-env', settings.apiKeyEnv);
-    if (settings.nativeTools) args.push('--native-tools');
-    const [command, ...base] = settings.fmCli;
-    const out = await run(command, [...base, ...args], {
-      cwd: repoRoot,
-      timeoutMs: settings.timeoutMs + 30_000,
-    });
-    const text = existsSync(trajectory) ? readFileSync(trajectory, 'utf8') : '';
-    return {
-      result: {
-        ...EMPTY,
-        ...parseFmCli(out.stdout, text),
-        error: out.timedOut ? 'timeout' : parseFmCli(out.stdout, text).error,
-      },
-      wallMs: out.wallMs,
-    };
+    // The trajectory and the settings folder live in one scratch folder that goes with the run.
+    const scratch = mkdtempSync(join(tmpdir(), `agent-bench-${task.id}-scratch-`));
+    try {
+      return await runFmCli(settings, task, folder, scratch);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
   },
   async gptme(settings, task, folder) {
     return templated(settings.gptmeCmd, settings, task, folder);
@@ -206,6 +204,46 @@ export const HARNESSES = {
     };
   },
 };
+
+/** One `fm-cli agent` run of a task; `scratch` holds its trajectory and settings folder. */
+async function runFmCli(settings, task, folder, scratch) {
+  const trajectory = join(scratch, 'trajectory.jsonl');
+  mkdirSync(join(scratch, 'config'));
+  const args = [
+    'agent',
+    '--folder',
+    folder,
+    '--prompt',
+    task.prompt,
+    '--endpoint',
+    settings.endpoint,
+    '--model',
+    settings.model,
+    '--allow-edits',
+    '--allow-exec',
+    '--auto-approve',
+    '--json',
+    '--timeout',
+    String(Math.floor(settings.timeoutMs / 1000)),
+    '--trajectory',
+    trajectory,
+    '--config-dir',
+    join(scratch, 'config'),
+  ];
+  if (settings.apiKeyEnv) args.push('--api-key-env', settings.apiKeyEnv);
+  if (settings.nativeTools) args.push('--native-tools');
+  const [command, ...base] = settings.fmCli;
+  const out = await run(command, [...base, ...args], {
+    cwd: repoRoot,
+    timeoutMs: settings.timeoutMs + 30_000,
+  });
+  const text = existsSync(trajectory) ? readFileSync(trajectory, 'utf8') : '';
+  const parsed = parseFmCli(out.stdout, text);
+  return {
+    result: { ...EMPTY, ...parsed, error: out.timedOut ? 'timeout' : parsed.error },
+    wallMs: out.wallMs,
+  };
+}
 
 async function templated(template, settings, task, folder) {
   const fill = (part) =>
