@@ -89,3 +89,12 @@ One PR per protocol, in this order: Anthropic Messages, OpenAI Responses, Gemini
   name is typed by hand for the vendor protocols; the tool-calling probe reuses the generic
   generation path (works per protocol, but has not been run against live endpoints); Gemini
   `functionCall` without args and parallel-call ordering are only fixture-tested.
+- 2026-12-21 claude: model discovery follows the protocol: `models_list_url` (Anthropic
+  `/v1/models?limit=1000` with `anthropic-version`, Responses `/v1/models`, Gemini
+  `/v1beta/models?pageSize=1000` keeping models that support `generateContent`; names lose the
+  `models/` prefix) and `model_list_ids`; the draft path no longer prefixes `Bearer` onto an
+  Anthropic or Gemini key. Unit-tested on URLs and answers; not run against the real services.
+  `previous_response_id` stays undone on purpose: the harness resends the whole conversation every
+  step, which also works with stateless (zero-retention) accounts; a stateful chain would need the
+  transport to remember ids across turns and a fallback when the server forgets them, for a saving
+  of input tokens the cache already gives. Revisit with measured numbers.

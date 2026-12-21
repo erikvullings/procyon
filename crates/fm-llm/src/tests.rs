@@ -896,3 +896,53 @@ fn a_models_request_carries_the_key_in_its_header() {
         "Bearer draft-test-key"
     );
 }
+
+#[test]
+fn every_protocol_lists_its_models_where_its_vendor_does() {
+    use crate::WireProtocol::*;
+    assert_eq!(
+        models_list_url(OpenAiChat, "https://api.example.com/v1/chat/completions").as_deref(),
+        Some("https://api.example.com/v1/models")
+    );
+    assert_eq!(
+        models_list_url(AnthropicMessages, "https://api.anthropic.com/v1/messages").as_deref(),
+        Some("https://api.anthropic.com/v1/models?limit=1000")
+    );
+    assert_eq!(
+        models_list_url(OpenAiResponses, "https://api.openai.com/v1/responses").as_deref(),
+        Some("https://api.openai.com/v1/models")
+    );
+    assert_eq!(
+        models_list_url(
+            Gemini,
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:streamGenerateContent?alt=sse"
+        )
+        .as_deref(),
+        Some("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000")
+    );
+    assert_eq!(
+        models_list_url(Ollama, "http://localhost:11434/api/chat"),
+        None
+    );
+    assert_eq!(models_list_url(AnthropicMessages, "https://x/other"), None);
+}
+
+#[test]
+fn model_lists_read_ids_or_gemini_names_that_can_generate() {
+    use crate::WireProtocol::*;
+    let openai = serde_json::json!({"data": [{"id": "a"}, {"id": "b"}, {"object": "x"}]});
+    assert_eq!(
+        crate::wire::model_list_ids(AnthropicMessages, &openai),
+        Some(vec!["a".to_owned(), "b".to_owned()])
+    );
+    let gemini = serde_json::json!({"models": [
+        {"name": "models/gemini-pro", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/embedding-001", "supportedGenerationMethods": ["embedContent"]},
+        {"name": "models/gemini-flash"}
+    ]});
+    assert_eq!(
+        crate::wire::model_list_ids(Gemini, &gemini),
+        Some(vec!["gemini-pro".to_owned(), "gemini-flash".to_owned()])
+    );
+    assert_eq!(crate::wire::model_list_ids(Gemini, &openai), None);
+}

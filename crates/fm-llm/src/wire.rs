@@ -19,6 +19,61 @@ pub fn models_url(chat_url: &str) -> Option<String> {
         .map(|base| format!("{base}/models"))
 }
 
+/// The URL that lists the models of the endpoint a chat URL belongs to, for any wire protocol:
+/// `/models` beside the chat-completions, Messages or Responses URL (Anthropic's list is asked
+/// for 1000 models, its default page being 20), and `/models` of the Gemini API. `None` for
+/// Ollama, which has its own listing, and for a URL that does not look like the protocol's.
+pub fn models_list_url(protocol: crate::WireProtocol, chat_url: &str) -> Option<String> {
+    use crate::WireProtocol::{AnthropicMessages, Gemini, Ollama, OpenAiChat, OpenAiResponses};
+    match protocol {
+        OpenAiChat => models_url(chat_url),
+        AnthropicMessages => chat_url
+            .strip_suffix("/messages")
+            .map(|base| format!("{base}/models?limit=1000")),
+        OpenAiResponses => chat_url
+            .strip_suffix("/responses")
+            .map(|base| format!("{base}/models")),
+        Gemini => chat_url
+            .split_once("/models/")
+            .map(|(base, _)| format!("{base}/models?pageSize=1000")),
+        Ollama => None,
+    }
+}
+
+/// The model names of a list answer: `data[].id` (OpenAI, Anthropic) or, for Gemini,
+/// `models[].name` without its `models/` prefix, keeping the models that can generate content.
+pub(crate) fn model_list_ids(protocol: crate::WireProtocol, value: &Value) -> Option<Vec<String>> {
+    if protocol == crate::WireProtocol::Gemini {
+        return Some(
+            value
+                .get("models")?
+                .as_array()?
+                .iter()
+                .filter(|model| {
+                    model
+                        .get("supportedGenerationMethods")
+                        .and_then(Value::as_array)
+                        .is_none_or(|methods| {
+                            methods
+                                .iter()
+                                .any(|method| method.as_str() == Some("generateContent"))
+                        })
+                })
+                .filter_map(|model| model.get("name").and_then(Value::as_str))
+                .map(|name| name.strip_prefix("models/").unwrap_or(name).to_owned())
+                .collect(),
+        );
+    }
+    Some(
+        value
+            .get("data")?
+            .as_array()?
+            .iter()
+            .filter_map(|model| model.get("id").and_then(Value::as_str).map(str::to_owned))
+            .collect(),
+    )
+}
+
 /// The folder oMLX's `/v1/models/status` names for `model`.
 pub(crate) fn model_folder(status: &[u8], model: &str) -> Option<std::path::PathBuf> {
     let value: Value = serde_json::from_slice(status).ok()?;

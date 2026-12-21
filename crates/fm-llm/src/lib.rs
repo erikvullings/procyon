@@ -34,8 +34,8 @@ pub use retry::{
 pub use thinking::*;
 pub use transport::*;
 pub use wire::{
-    cap_model_limits, map_reqwest, models_url, parse_streaming_chat, strip_reasoning,
-    template_from_tokenizer_config, validate_streaming_chat,
+    cap_model_limits, map_reqwest, models_list_url, models_url, parse_streaming_chat,
+    strip_reasoning, template_from_tokenizer_config, validate_streaming_chat,
 };
 
 #[cfg(test)]

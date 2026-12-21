@@ -395,12 +395,16 @@ impl LlmProbeTransport for ReqwestLlmProbeTransport {
         request: &LlmProbeRequest,
         cancellation: &CancellationToken,
     ) -> Result<Option<Vec<String>>, LlmError> {
-        let Some(url) = models_url(&request.url) else {
+        let Some(url) = models_list_url(request.protocol, &request.url) else {
             return Ok(None);
         };
         let response = tokio::select! {
             () = cancellation.cancelled() => return Err(LlmError::Cancelled),
-            response = self.request(reqwest::Method::GET, request, &url).send() => {
+            response = native_headers(
+                self.request(reqwest::Method::GET, request, &url),
+                request,
+            )
+            .send() => {
                 response.map_err(map_reqwest)?
             }
         };
@@ -411,13 +415,7 @@ impl LlmProbeTransport for ReqwestLlmProbeTransport {
         let body = read_bounded_body(response, cancellation).await?;
         let value: Value =
             serde_json::from_slice(&body).map_err(|_| LlmError::MalformedResponse)?;
-        let models = value
-            .get("data")
-            .and_then(Value::as_array)
-            .ok_or(LlmError::MalformedResponse)?
-            .iter()
-            .filter_map(|model| model.get("id").and_then(Value::as_str).map(str::to_owned))
-            .collect();
+        let models = model_list_ids(request.protocol, &value).ok_or(LlmError::MalformedResponse)?;
         Ok(Some(models))
     }
 
