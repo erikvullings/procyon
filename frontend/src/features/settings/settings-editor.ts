@@ -531,6 +531,17 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                         onchange: ([value]) =>
                           value !== undefined && update(current, { dateFormat: value }),
                       }),
+                      m(Select<NonNullable<Settings['nameSorting']>>, {
+                        className: 'col s6',
+                        label: t('settings', 'nameSorting'),
+                        options: [
+                          { id: 'interface', label: t('settings', 'nameSortingInterface') },
+                          { id: 'binary', label: t('settings', 'nameSortingBinary') },
+                        ],
+                        checkedId: activeDraft.nameSorting ?? 'interface',
+                        onchange: ([value]) =>
+                          value !== undefined && update(current, { nameSorting: value }),
+                      }),
                       m(Select<Settings['sizeFormat']>, {
                         className: 'col s6',
                         label: t('settings', 'sizeFormat'),

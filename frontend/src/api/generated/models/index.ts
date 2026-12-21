@@ -427,6 +427,7 @@ export * from './musicDuplicateGroupDto.ts';
 export * from './musicDuplicatePageDto.ts';
 export * from './musicDuplicateScanPhaseDto.ts';
 export * from './nameFaceClusterRequestDto.ts';
+export * from './nameSortingDto.ts';
 export * from './navigateRequest.ts';
 export * from './navigationHistoryDto.ts';
 export * from './navigationModeDto.ts';

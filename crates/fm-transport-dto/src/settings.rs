@@ -55,6 +55,17 @@ pub enum LanguageDto {
     Pl,
 }
 
+/// How file names are ordered (task 0529).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum NameSortingDto {
+    /// By the interface language's rules.
+    #[default]
+    Interface,
+    /// By code point.
+    Binary,
+}
+
 /// Timestamp presentation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -445,6 +456,9 @@ pub struct SettingsDto {
     pub row_height: u16,
     /// Timestamp presentation.
     pub date_format: DateFormatDto,
+    /// How file names are ordered.
+    #[serde(default)]
+    pub name_sorting: NameSortingDto,
     /// Size presentation.
     pub size_format: SizeFormatDto,
     /// Show hidden entries by default.

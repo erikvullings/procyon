@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import type { EntrySummary } from '../../models/entry';
-import { createNameComparer, type SortModel, sortEntries, sortEntriesResponsive } from './sorting';
+import {
+  createNameComparer,
+  type SortModel,
+  setNameSorting,
+  sortEntries,
+  sortEntriesResponsive,
+} from './sorting';
 
 function entry(name: string, overrides: Partial<EntrySummary> = {}): EntrySummary {
   return {
@@ -258,5 +264,27 @@ describe('createNameComparer (task 0529)', () => {
 
   it('keeps natural number order in every locale', () => {
     expect(sorted('de', ['file10', 'file9', 'file2'])).toEqual(['file2', 'file9', 'file10']);
+  });
+});
+
+describe('name sorting setting (task 0529)', () => {
+  const byName: SortModel = [{ column: 'name', direction: 'ascending' }];
+  const names = (sorting: 'interface' | 'binary'): string[] => {
+    setNameSorting(sorting);
+    try {
+      return sortEntries([entry('b'), entry('a10'), entry('B'), entry('a2')], byName, false).map(
+        (item) => item.name,
+      );
+    } finally {
+      setNameSorting('interface');
+    }
+  };
+
+  it('orders by the interface language by default: case ignored, numbers natural', () => {
+    expect(names('interface')).toEqual(['a2', 'a10', 'b', 'B']);
+  });
+
+  it('orders by code point when chosen: capitals first, numbers as text', () => {
+    expect(names('binary')).toEqual(['B', 'a10', 'a2', 'b']);
   });
 });

@@ -8,7 +8,7 @@ use fm_settings::{
     ConflictPolicy, DateFormat, DefaultPaneLayout, DocumentHubSettings, FilterCriteria, FilterKind,
     FilterPreset, FilterToggle, Language, LightboxSettings, MapBasemap, MapSettings,
     MultiRenameCaseTransform, MultiRenamePreset, MultiRenameRules, MultiRenameSequence,
-    PhotoLabelGroup, PhotoLabelSetting, PhotoTagSettings, PictureInfoSettings,
+    NameSorting, PhotoLabelGroup, PhotoLabelSetting, PhotoTagSettings, PictureInfoSettings,
     QuickFilterMatchMode, Settings, SizeFormat, TerminalShellIntegration, Theme,
 };
 use fm_transport_dto::{
@@ -16,12 +16,12 @@ use fm_transport_dto::{
     DocumentHubSettingsDto, FilterCriteriaDto, FilterKindDto, FilterPresetDto, FilterToggleDto,
     LanguageDto, LightboxSettingsDto, MapBasemapKindDto, MapSettingsDto, McpSecretSettingDto,
     McpServerSettingsDto, McpTransportSettingsDto, MultiRenameCaseTransformDto,
-    MultiRenamePresetDto, MultiRenameRulesDto, MultiRenameSequenceDto, PhotoLabelGroupDto,
-    PhotoLabelSettingDto, PhotoTagSettingsDto, PictureInfoSettingsDto, QuickFilterMatchModeDto,
-    SavedSearchDto, SearchConceptPredicateDto, SearchContentPredicateDto, SearchEntryKindDto,
-    SearchGitStatusDto, SearchModeDto, SearchNameModeDto, SearchNamePredicateDto, SearchQueryDto,
-    SearchScopeDto, SearchSemanticPredicateDto, SemanticSearchScopeDto, SettingsDto, SizeFormatDto,
-    TerminalShellIntegrationDto, ThemeDto,
+    MultiRenamePresetDto, MultiRenameRulesDto, MultiRenameSequenceDto, NameSortingDto,
+    PhotoLabelGroupDto, PhotoLabelSettingDto, PhotoTagSettingsDto, PictureInfoSettingsDto,
+    QuickFilterMatchModeDto, SavedSearchDto, SearchConceptPredicateDto, SearchContentPredicateDto,
+    SearchEntryKindDto, SearchGitStatusDto, SearchModeDto, SearchNameModeDto,
+    SearchNamePredicateDto, SearchQueryDto, SearchScopeDto, SearchSemanticPredicateDto,
+    SemanticSearchScopeDto, SettingsDto, SizeFormatDto, TerminalShellIntegrationDto, ThemeDto,
 };
 
 pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
@@ -50,6 +50,10 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
         },
         font_size: settings.font_size,
         row_height: settings.row_height,
+        name_sorting: match settings.name_sorting {
+            NameSorting::Interface => NameSortingDto::Interface,
+            NameSorting::Binary => NameSortingDto::Binary,
+        },
         date_format: match settings.date_format {
             DateFormat::Short => DateFormatDto::Short,
             DateFormat::Medium => DateFormatDto::Medium,
@@ -447,6 +451,10 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
         },
         font_size: settings.font_size,
         row_height: settings.row_height,
+        name_sorting: match settings.name_sorting {
+            NameSortingDto::Interface => NameSorting::Interface,
+            NameSortingDto::Binary => NameSorting::Binary,
+        },
         date_format: match settings.date_format {
             DateFormatDto::Short => DateFormat::Short,
             DateFormatDto::Medium => DateFormat::Medium,

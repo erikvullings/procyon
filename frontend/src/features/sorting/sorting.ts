@@ -41,8 +41,20 @@ export function createNameComparer(locale: string): (left: string, right: string
 
 const nameComparers = new Map<string, (left: string, right: string) => number>();
 
+let binaryNames = false;
+
+/** Chooses how names are ordered: by the interface language, or by code point (task 0529). */
+export function setNameSorting(sorting: 'interface' | 'binary' | undefined): void {
+  binaryNames = sorting === 'binary';
+}
+
+function compareBinary(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
 /** Names sort by the language of the interface: Polish puts `ł` after `l`, German `ä` with `a`. */
 function compareNames(left: string, right: string): number {
+  if (binaryNames) return compareBinary(left, right);
   const locale = getLocale();
   let comparer = nameComparers.get(locale);
   if (comparer === undefined) {

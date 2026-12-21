@@ -124,6 +124,17 @@ pub enum Theme {
     GruvboxDark,
 }
 
+/// How file names are ordered (task 0529).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum NameSorting {
+    /// By the rules of the interface language (`ł` after `l`, numbers in natural order); the default.
+    #[default]
+    Interface,
+    /// By code point, as a plain byte comparison: `B` before `a`, `file10` before `file2`.
+    Binary,
+}
+
 /// Timestamp presentation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -1010,6 +1021,9 @@ pub struct Settings {
     pub row_height: u16,
     /// Timestamp presentation.
     pub date_format: DateFormat,
+    /// How file names are ordered.
+    #[serde(default)]
+    pub name_sorting: NameSorting,
     /// File-size presentation.
     pub size_format: SizeFormat,
     /// Whether hidden entries are shown by default.
@@ -1197,6 +1211,7 @@ impl Default for Settings {
             font_size: 13,
             row_height: 20,
             date_format: DateFormat::Iso,
+            name_sorting: NameSorting::default(),
             size_format: SizeFormat::Binary,
             show_hidden_files: false,
             compact_toolbar: true,
@@ -1793,6 +1808,7 @@ mod tests {
             font_size: 15,
             row_height: 31,
             date_format: DateFormat::Iso,
+            name_sorting: NameSorting::default(),
             size_format: SizeFormat::Decimal,
             show_hidden_files: true,
             confirm_permanent_delete: false,

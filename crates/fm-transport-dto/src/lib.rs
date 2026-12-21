@@ -346,11 +346,11 @@ pub use settings::{
     FilterCriteriaDto, FilterKindDto, FilterPresetDto, FilterToggleDto, LanguageDto,
     LightboxSettingsDto, MapBasemapKindDto, MapSettingsDto, McpSecretSettingDto,
     McpServerSettingsDto, McpTransportSettingsDto, MultiRenameCaseTransformDto,
-    MultiRenamePresetDto, MultiRenameRulesDto, MultiRenameSequenceDto, PhotoLabelGroupDto,
-    PhotoLabelSettingDto, PhotoTagSettingsDto, PictureInfoSettingsDto, QuickFilterMatchModeDto,
-    SavedSearchDto, SettingsDto, SizeFormatDto, SyncProfileDto, SyncRunOutcomeDto,
-    SyncRunSummaryDto, SyncRunTriggerDto, SyncScheduleConfirmationDto, SyncScheduleDto,
-    TerminalAppDto, TerminalShellIntegrationDto, ThemeDto,
+    MultiRenamePresetDto, MultiRenameRulesDto, MultiRenameSequenceDto, NameSortingDto,
+    PhotoLabelGroupDto, PhotoLabelSettingDto, PhotoTagSettingsDto, PictureInfoSettingsDto,
+    QuickFilterMatchModeDto, SavedSearchDto, SettingsDto, SizeFormatDto, SyncProfileDto,
+    SyncRunOutcomeDto, SyncRunSummaryDto, SyncRunTriggerDto, SyncScheduleConfirmationDto,
+    SyncScheduleDto, TerminalAppDto, TerminalShellIntegrationDto, ThemeDto,
 };
 pub use snapshot::{DirectorySnapshotDto, LoadingStateDto, VolumeCapacityDto};
 pub use snapshots::{

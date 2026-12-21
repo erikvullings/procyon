@@ -13,6 +13,7 @@ import { installPluginIconTheme, restoreDefaultIconTheme } from '../../themes/pl
 import { THEMES, type ThemeSetting } from '../../themes/theme-registry';
 import type { RuntimeKind } from '../../utilities/runtime';
 import type { EntryFormatSettings } from '../entry-formatting/entry-formatting';
+import { setNameSorting } from '../sorting/sorting';
 import { dispatchWorkspaceCommand } from '../workspace/dispatch-workspace-command';
 
 /** The live values the settings controller reads; read through `state()` at the moment of use. */
@@ -91,6 +92,7 @@ export function createSettingsController(context: SettingsControllerContext): Se
         locale,
       });
       setLocale(settings.language);
+      setNameSorting(settings.nameSorting);
       document.documentElement.style.setProperty('--fm-font-size', `${settings.fontSize}px`);
       document.documentElement.style.setProperty('--fm-row-height', `${settings.rowHeight}px`);
       applyActiveTheme(settings.theme);

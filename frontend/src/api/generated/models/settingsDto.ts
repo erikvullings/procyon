@@ -15,6 +15,7 @@ import type { LightboxSettingsDto } from './lightboxSettingsDto.ts';
 import type { MapSettingsDto } from './mapSettingsDto.ts';
 import type { McpServerSettingsDto } from './mcpServerSettingsDto.ts';
 import type { MultiRenamePresetDto } from './multiRenamePresetDto.ts';
+import type { NameSortingDto } from './nameSortingDto.ts';
 import type { PhotoTagSettingsDto } from './photoTagSettingsDto.ts';
 import type { PictureInfoSettingsDto } from './pictureInfoSettingsDto.ts';
 import type { QuickFilterMatchModeDto } from './quickFilterMatchModeDto.ts';
@@ -106,6 +107,8 @@ export interface SettingsDto {
   mcpServers?: McpServerSettingsDto[];
   /** User-named reusable multi-rename configurations. */
   multiRenamePresets: MultiRenamePresetDto[];
+  /** How file names are ordered. */
+  nameSorting?: NameSortingDto;
   /**
      * Maximum concurrent operations.
      * @minimum 0

@@ -26248,6 +26248,14 @@
           }
         }
       },
+      "NameSortingDto": {
+        "type": "string",
+        "description": "How file names are ordered (task 0529).",
+        "enum": [
+          "interface",
+          "binary"
+        ]
+      },
       "NavigateRequest": {
         "type": "object",
         "description": "Requests navigation to a new location (`POST /api/v1/navigation/open`).",
@@ -36555,6 +36563,10 @@
               "$ref": "#/components/schemas/MultiRenamePresetDto"
             },
             "description": "User-named reusable multi-rename configurations."
+          },
+          "nameSorting": {
+            "$ref": "#/components/schemas/NameSortingDto",
+            "description": "How file names are ordered."
           },
           "operationConcurrency": {
             "type": "integer",

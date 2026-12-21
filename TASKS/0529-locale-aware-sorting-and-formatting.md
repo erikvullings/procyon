@@ -65,3 +65,9 @@ The UI is translated into nine languages (0098, with a coverage test), but:
     them; the dates-style setting wiring to the UI language / system / ISO choice everywhere; raw
     values instead of backend-formatted sizes; German size test. No Swedish or Danish UI catalogue
     exists, so those collations only apply once a person can choose a locale for sorting.
+- 2026-12-21 claude: **"Sort names as" setting done** (interface language or binary/code point).
+  `NameSorting` in `fm-settings`, `NameSortingDto` (serde default, so older settings load), mapping,
+  OpenAPI/client regenerated, a Select in the settings editor (8 locales), applied with the other
+  appearance settings via `setNameSorting`. Tests: interface vs binary order of `b a10 B a2`.
+  Still open: choosing a specific locale for sorting, the `i18n/format.ts` module, the bare
+  `toFixed`/`toLocaleString` calls and their guard test, date-style wiring, German size test.
