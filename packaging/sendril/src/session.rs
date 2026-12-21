@@ -26,8 +26,9 @@ use crate::changes::LocalChanges;
 use crate::commands::{LocalCommands, Sandbox};
 use crate::error::{CliError, Exit};
 use crate::files::LocalFiles;
-use crate::model::{EndpointHost, ModelError, Notices, Setup};
+use crate::model::{EndpointHost, ModelError, Notices, Room, Setup};
 use crate::report::{RunOutcome, RunReport, Usage};
+use crate::window::context_window;
 use crate::workspace::Workspace;
 
 /// What the person asked for, apart from the model.
@@ -49,6 +50,8 @@ pub struct RunOptions {
     pub max_steps: Option<usize>,
     /// Longest the whole run may take; `None` is no limit.
     pub timeout: Option<Duration>,
+    /// The model's context window in tokens when the person gave one; `None` asks the endpoint.
+    pub context_window: Option<u64>,
 }
 
 /// Where the run shows what it does.
@@ -84,6 +87,17 @@ impl Notices for ConsoleNotices {
             "model call failed ({}); asking again in {} s",
             notice.reason,
             notice.wait.as_secs().max(1)
+        ));
+    }
+
+    fn compacted(&self, before: usize, after: usize) {
+        self.0
+            .info(&format!("compacted history: {before} -> {after} messages"));
+    }
+
+    fn compaction_failed(&self, reason: &str) {
+        self.0.info(&format!(
+            "could not summarise the earlier steps ({reason}); the oldest are left out instead"
         ));
     }
 }
@@ -288,13 +302,25 @@ pub async fn run<T: LlmProbeTransport>(
         })
     };
 
+    let window = context_window(options.context_window, &transport, &request, &cancellation).await;
+    console.info(&window.describe());
+    let tools = registry.specs_for(calling);
+    let fixed_bytes = system_prompt.len()
+        + tools
+            .iter()
+            .map(|tool| tool.name.len() + tool.description.len() + tool.schema.to_string().len())
+            .sum::<usize>();
     let mut host = EndpointHost::new(
         transport,
         request,
         Setup {
             system_prompt,
-            tools: registry.specs_for(calling),
+            tools,
             calling,
+            room: Some(Room {
+                conversation_bytes: window.conversation_budget(fixed_bytes),
+                side_input_bytes: window.side_input_bytes(),
+            }),
         },
         task,
         cancellation.clone(),
@@ -331,6 +357,7 @@ pub async fn run<T: LlmProbeTransport>(
         max_steps: options.max_steps.unwrap_or(usize::MAX),
         policy: Some(policy_for(options)),
         prompt: Some(task.to_owned()),
+        context_window: Some(window.tokens),
         filter_result: Some(ResultFilter::new(redact_secrets)),
         ..TurnOptions::default()
     };
@@ -348,6 +375,7 @@ pub async fn run<T: LlmProbeTransport>(
     let mut steps = Vec::new();
     let mut changed = Vec::new();
     let mut tally = UsageTally::default();
+    let mut compactions = 0_usize;
     let result = run_turn(&mut host, &registry, &ctx, &turn, &mut |event| {
         recorder.observe(&event);
         match event {
@@ -360,6 +388,12 @@ pub async fn run<T: LlmProbeTransport>(
                 steps.push(text);
             }
             TurnEvent::FileChanged(change) => changed.push(change.path),
+            TurnEvent::Compacted { before, after } => {
+                compactions += 1;
+                steps.push(format!(
+                    "Compacted the history: about {before} tokens became about {after}"
+                ));
+            }
             TurnEvent::Usage(report) => tally.add(&report),
             _ => {}
         }
@@ -416,6 +450,7 @@ pub async fn run<T: LlmProbeTransport>(
         answer,
         steps,
         changes: changed,
+        compactions,
         usage: Some(Usage::from(trajectory.totals().usage)),
         wall_ms: RunReport::wall(started.elapsed()),
         error,

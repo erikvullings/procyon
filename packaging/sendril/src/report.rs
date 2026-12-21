@@ -42,6 +42,8 @@ pub struct RunReport {
     pub steps: Vec<String>,
     /// Files the agent changed, relative to the workspace.
     pub changes: Vec<String>,
+    /// How many times the older history was summarised to stay inside the context window.
+    pub compactions: usize,
     /// The tokens the model calls used.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usage: Option<Usage>,
@@ -110,6 +112,7 @@ mod tests {
             answer: Some("done".into()),
             steps: vec!["Read a.txt".into()],
             changes: vec!["a.txt".into()],
+            compactions: 2,
             usage: Some(Usage {
                 input: 10,
                 output: 2,
@@ -122,6 +125,7 @@ mod tests {
         assert_eq!(json["ok"], true);
         assert_eq!(json["usage"]["input"], 10);
         assert_eq!(json["wall_ms"], 1500);
+        assert_eq!(json["compactions"], 2);
         assert!(json.get("error").is_none());
     }
 }

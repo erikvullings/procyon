@@ -96,6 +96,22 @@ pub enum ConfigError {
         /// What it held.
         value: String,
     },
+    /// A number setting (`SENDRIL_CONTEXT_WINDOW`) that is not a whole number.
+    #[error("{name} must be a whole number of tokens, not {value:?}")]
+    BadNumber {
+        /// The variable.
+        name: &'static str,
+        /// What it held.
+        value: String,
+    },
+    /// A context window too small to hold even the instructions.
+    #[error("a context window of {tokens} tokens is too small (at least {least})")]
+    WindowTooSmall {
+        /// What was given.
+        tokens: u64,
+        /// The least accepted.
+        least: u64,
+    },
 }
 
 /// How a run ended, as the process reports it.

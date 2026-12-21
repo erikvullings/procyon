@@ -29,9 +29,17 @@ SAFETY
 
 CONFIG
   ~/.config/sendril/config.toml (SENDRIL_CONFIG overrides) may hold base_url, model, api_key_env,
-  native_tools and timeout, and [profiles.NAME] tables for --profile. Environment:
-  SENDRIL_BASE_URL, SENDRIL_MODEL, SENDRIL_API_KEY_ENV, SENDRIL_NATIVE_TOOLS. Flags win over
-  both. The file never holds a key, only the name of the variable that does.
+  native_tools, timeout and context_window, and [profiles.NAME] tables for --profile. Environment:
+  SENDRIL_BASE_URL, SENDRIL_MODEL, SENDRIL_API_KEY_ENV, SENDRIL_NATIVE_TOOLS,
+  SENDRIL_CONTEXT_WINDOW. Flags win over both. The file never holds a key, only the name of the variable
+  that does.
+
+LONG RUNS
+  The model's context window is --context-window, else what the endpoint reports (oMLX, vLLM and
+  LM Studio do; Ollama's /v1 does not), else 32768 tokens. When a call has used more than 80% of
+  it, the older steps are summarised by the model itself and replaced by that summary; the task
+  and the newest steps stay as they were. Each compaction is a line on stderr, a step in the
+  trajectory and counted as \"compactions\" in the --json report.
 
 EXIT CODES
   0 answered   1 ended without an answer   2 bad usage or settings   3 the endpoint failed";
@@ -110,6 +118,11 @@ pub struct RunArgs {
     #[arg(long, value_name = "SECONDS")]
     pub timeout: Option<u64>,
 
+    /// The model's context window in tokens; the history is summarised to stay inside it
+    /// (default: what the endpoint reports, else 32768)
+    #[arg(long, value_name = "TOKENS")]
+    pub context_window: Option<u64>,
+
     /// Print one JSON report on stdout instead of the answer
     #[arg(long)]
     pub json: bool,
@@ -137,11 +150,17 @@ impl RunArgs {
             },
             timeout: self.timeout,
             profile: self.profile.clone(),
+            context_window: self.context_window,
         }
     }
 
-    /// What the run may do; `timeout` is the resolved one (flag, profile or file).
-    pub fn run_options(&self, timeout: Option<Duration>) -> RunOptions {
+    /// What the run may do; `timeout` and `context_window` are the resolved ones (flag,
+    /// environment, profile or file).
+    pub fn run_options(
+        &self,
+        timeout: Option<Duration>,
+        context_window: Option<u64>,
+    ) -> RunOptions {
         RunOptions {
             workspace: self.workspace.clone(),
             allow_edits: self.allow_edits,
@@ -151,6 +170,7 @@ impl RunArgs {
             auto_approve: self.auto_approve,
             max_steps: self.max_steps,
             timeout,
+            context_window,
         }
     }
 }
@@ -178,7 +198,7 @@ mod tests {
     fn a_task_alone_is_read_only_with_no_limits() {
         let args = parse(&["list the files"]).expect("parsed");
         assert_eq!(args.task, "list the files");
-        let options = args.run_options(None);
+        let options = args.run_options(None, None);
         assert!(!options.allow_edits && !options.allow_exec && !options.auto_approve);
         assert!(!options.unsandboxed);
         assert_eq!(options.max_steps, None, "no step limit by default");
@@ -210,6 +230,8 @@ mod tests {
             "7",
             "--timeout",
             "90",
+            "--context-window",
+            "4096",
             "--json",
             "--trajectory",
             "t.jsonl",
@@ -223,8 +245,9 @@ mod tests {
         assert_eq!(flags.api_key_env.as_deref(), Some("KEY"));
         assert_eq!(flags.native_tools, Some(true));
         assert_eq!(flags.timeout, Some(90));
+        assert_eq!(flags.context_window, Some(4096));
         assert_eq!(flags.profile.as_deref(), Some("p"));
-        let options = args.run_options(Some(Duration::from_secs(90)));
+        let options = args.run_options(Some(Duration::from_secs(90)), Some(4096));
         assert!(options.allow_edits && options.allow_exec && options.auto_approve);
         assert!(options.unsandboxed);
         assert_eq!(options.max_steps, Some(7));
@@ -239,6 +262,20 @@ mod tests {
         assert!(parse(&["t", "--native-tools", "--text-tools"]).is_err());
         let text = parse(&["t", "--text-tools"]).expect("parsed");
         assert_eq!(text.model_flags().native_tools, Some(false));
+    }
+
+    #[test]
+    fn without_a_context_window_the_endpoint_is_asked_and_the_help_names_the_fallback() {
+        let args = parse(&["t"]).expect("parsed");
+        assert_eq!(args.context_window, None);
+        assert!(parse(&["t", "--context-window", "many"]).is_err());
+        let help = Cli::command().render_long_help().to_string();
+        assert!(help.contains("--context-window"), "{help}");
+        assert!(
+            help.contains(&crate::window::DEFAULT_CONTEXT_WINDOW.to_string()),
+            "{help}"
+        );
+        assert!(help.contains("SENDRIL_CONTEXT_WINDOW"), "{help}");
     }
 
     #[test]

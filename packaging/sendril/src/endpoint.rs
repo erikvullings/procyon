@@ -100,6 +100,7 @@ mod tests {
             api_key_env: None,
             native_tools: false,
             timeout: None,
+            context_window: None,
         };
         let with = request(&settings, Some("k")).expect("request");
         assert_eq!(with.api_key.as_deref(), Some("Bearer k"));

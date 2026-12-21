@@ -16,6 +16,7 @@ mod report;
 mod session;
 #[cfg(test)]
 mod testing;
+mod window;
 mod workspace;
 
 use std::io::IsTerminal as _;
@@ -84,7 +85,7 @@ async fn run(args: RunArgs) -> Result<Exit, CliError> {
         console,
         home,
     };
-    let options = args.run_options(settings.timeout);
+    let options = args.run_options(settings.timeout, settings.context_window);
     let outcome = session::run(&options, services, &args.task, &settings.model).await?;
     report::write_files(
         &outcome,

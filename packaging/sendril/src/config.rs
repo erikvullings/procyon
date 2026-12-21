@@ -21,7 +21,12 @@ pub mod vars {
     pub const API_KEY_ENV: &str = "SENDRIL_API_KEY_ENV";
     /// `true` or `false`: native tool calls.
     pub const NATIVE_TOOLS: &str = "SENDRIL_NATIVE_TOOLS";
+    /// The model's context window, in tokens.
+    pub const CONTEXT_WINDOW: &str = "SENDRIL_CONTEXT_WINDOW";
 }
+
+/// The smallest context window accepted: below this not even the instructions fit.
+pub const MIN_CONTEXT_WINDOW: u64 = 1024;
 
 /// Settings a table of the config file may hold.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -37,6 +42,8 @@ pub struct Table {
     pub native_tools: Option<bool>,
     /// Seconds the whole run may take.
     pub timeout: Option<u64>,
+    /// The model's context window in tokens; history is compacted to stay inside it.
+    pub context_window: Option<u64>,
 }
 
 /// `config.toml`: the top-level keys are the defaults, `[profiles.NAME]` tables override them.
@@ -58,6 +65,8 @@ pub struct ConfigFile {
     pub native_tools: Option<bool>,
     /// Seconds the whole run may take.
     pub timeout: Option<u64>,
+    /// The model's context window in tokens; history is compacted to stay inside it.
+    pub context_window: Option<u64>,
 }
 
 impl ConfigFile {
@@ -69,6 +78,7 @@ impl ConfigFile {
             api_key_env: self.api_key_env.clone(),
             native_tools: self.native_tools,
             timeout: self.timeout,
+            context_window: self.context_window,
         }
     }
 
@@ -108,6 +118,8 @@ pub struct ModelFlags {
     pub timeout: Option<u64>,
     /// `--profile`.
     pub profile: Option<String>,
+    /// `--context-window`, in tokens.
+    pub context_window: Option<u64>,
 }
 
 /// The resolved settings of a run.
@@ -123,6 +135,9 @@ pub struct Settings {
     pub native_tools: bool,
     /// How long the whole run may take; `None` is no limit.
     pub timeout: Option<Duration>,
+    /// The context window in tokens when the person gave one; `None` asks the endpoint (see
+    /// `window`).
+    pub context_window: Option<u64>,
 }
 
 /// Where the environment is read from: `std::env::var` in the program, a map in tests.
@@ -161,6 +176,21 @@ fn env_bool(env: &dyn Environment) -> Result<Option<bool>, ConfigError> {
             value,
         }),
     }
+}
+
+/// Reads `SENDRIL_CONTEXT_WINDOW`.
+fn env_window(env: &dyn Environment) -> Result<Option<u64>, ConfigError> {
+    env.get(vars::CONTEXT_WINDOW)
+        .map(|value| {
+            value
+                .replace('_', "")
+                .parse()
+                .map_err(|_| ConfigError::BadNumber {
+                    name: vars::CONTEXT_WINDOW,
+                    value,
+                })
+        })
+        .transpose()
 }
 
 /// Settles the settings: flags, then the environment, then the profile, then the file's defaults.
@@ -207,6 +237,18 @@ pub fn resolve(
         hint: "--model, SENDRIL_MODEL or model in the config file",
     })?;
     let timeout = first([flags.timeout, profile.timeout, defaults.timeout]);
+    let context_window = first([
+        flags.context_window,
+        env_window(env)?,
+        profile.context_window,
+        defaults.context_window,
+    ]);
+    if let Some(tokens) = context_window.filter(|tokens| *tokens < MIN_CONTEXT_WINDOW) {
+        return Err(ConfigError::WindowTooSmall {
+            tokens,
+            least: MIN_CONTEXT_WINDOW,
+        });
+    }
     Ok(Settings {
         base_url,
         model,
@@ -226,6 +268,7 @@ pub fn resolve(
         timeout: timeout
             .filter(|seconds| *seconds > 0)
             .map(Duration::from_secs),
+        context_window,
     })
 }
 
@@ -326,6 +369,50 @@ mod tests {
     }
 
     #[test]
+    fn the_context_window_follows_the_usual_precedence() {
+        let file = file(
+            "base_url = \"http://x\"\nmodel = \"m\"\ncontext_window = 8192\n\
+             [profiles.p]\ncontext_window = 16384\n",
+        );
+        let resolved = |asked: &ModelFlags, env: &MapEnv| {
+            resolve(asked, env, &file).expect("settings").context_window
+        };
+        assert_eq!(resolved(&flags(), &MapEnv::default()), Some(8192));
+        let mut asked = flags();
+        asked.profile = Some("p".into());
+        assert_eq!(resolved(&asked, &MapEnv::default()), Some(16384));
+        let env = MapEnv(HashMap::from([(vars::CONTEXT_WINDOW, "32_768")]));
+        assert_eq!(resolved(&asked, &env), Some(32768));
+        asked.context_window = Some(4096);
+        assert_eq!(resolved(&asked, &env), Some(4096));
+        let none = ConfigFile::parse("base_url = \"http://x\"\nmodel = \"m\"", Path::new("c"))
+            .expect("file");
+        assert_eq!(
+            resolve(&flags(), &MapEnv::default(), &none)
+                .expect("settings")
+                .context_window,
+            None,
+            "unset means: ask the endpoint"
+        );
+    }
+
+    #[test]
+    fn a_bad_or_tiny_context_window_is_refused() {
+        let file = file("base_url = \"http://x\"\nmodel = \"m\"\n");
+        let env = MapEnv(HashMap::from([(vars::CONTEXT_WINDOW, "lots")]));
+        assert!(matches!(
+            resolve(&flags(), &env, &file),
+            Err(ConfigError::BadNumber { .. })
+        ));
+        let mut asked = flags();
+        asked.context_window = Some(100);
+        assert!(matches!(
+            resolve(&asked, &MapEnv::default(), &file),
+            Err(ConfigError::WindowTooSmall { tokens: 100, .. })
+        ));
+    }
+
+    #[test]
     fn missing_endpoint_and_model_are_named() {
         let error = resolve(&flags(), &MapEnv::default(), &ConfigFile::default()).unwrap_err();
         assert!(matches!(
@@ -397,6 +484,7 @@ mod tests {
             api_key_env: Some("MY_KEY".into()),
             native_tools: false,
             timeout: None,
+            context_window: None,
         };
         let env = MapEnv(HashMap::from([("MY_KEY", "secret")]));
         assert_eq!(api_key(&settings, &env), Ok(Some("secret".into())));

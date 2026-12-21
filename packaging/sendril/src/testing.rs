@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use sendril_agent::{FinishReason, NativeCall, Reasoning, ReplySink, RetryNotice};
 use sendril_llm::{
-    ChatOutcome, LlmChatGeneration, LlmError, LlmProbeRequest, LlmProbeResponse, LlmProbeTransport,
+    ChatOutcome, LlmChatGeneration, LlmError, LlmModelLimits, LlmProbeRequest, LlmProbeResponse,
+    LlmProbeTransport,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -18,6 +19,8 @@ pub type Asked = Arc<Mutex<Vec<LlmChatGeneration>>>;
 pub struct Playback {
     outcomes: Mutex<Vec<Result<ChatOutcome, LlmError>>>,
     asked: Asked,
+    limits: LlmModelLimits,
+    summary: Option<Result<String, LlmError>>,
 }
 
 impl Playback {
@@ -26,12 +29,35 @@ impl Playback {
         Self {
             outcomes: Mutex::new(outcomes),
             asked,
+            limits: LlmModelLimits::default(),
+            summary: None,
         }
+    }
+
+    /// Answers the calls that summarise earlier steps (no tools, the summary instructions)
+    /// with `summary`, without using up a scripted outcome.
+    pub fn with_summary(mut self, summary: Result<&str, LlmError>) -> Self {
+        self.summary = Some(summary.map(str::to_owned));
+        self
+    }
+
+    /// What the endpoint says about the model's limits.
+    pub fn with_limits(mut self, limits: LlmModelLimits) -> Self {
+        self.limits = limits;
+        self
     }
 }
 
 #[async_trait]
 impl LlmProbeTransport for Playback {
+    async fn discover_model_limits(
+        &self,
+        _: &LlmProbeRequest,
+        _: &CancellationToken,
+    ) -> Result<LlmModelLimits, LlmError> {
+        Ok(self.limits)
+    }
+
     async fn discover_models(
         &self,
         _: &LlmProbeRequest,
@@ -64,6 +90,14 @@ impl LlmProbeTransport for Playback {
         _: &CancellationToken,
     ) -> Result<ChatOutcome, LlmError> {
         self.asked.lock().expect("asked").push(generation.clone());
+        if generation.tools.is_empty()
+            && generation.system_prompt.contains("earlier steps")
+            && let Some(summary) = &self.summary
+        {
+            return summary
+                .clone()
+                .map(|text| generated(&text, Vec::new(), None));
+        }
         let mut outcomes = self.outcomes.lock().expect("outcomes");
         if outcomes.is_empty() {
             return Err(LlmError::Transport);
@@ -101,6 +135,10 @@ pub struct Quiet;
 
 impl Notices for Quiet {
     fn retrying(&self, _: &RetryNotice) {}
+
+    fn compacted(&self, _: usize, _: usize) {}
+
+    fn compaction_failed(&self, _: &str) {}
 }
 
 /// A sink that keeps the text it is given.

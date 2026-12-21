@@ -4,9 +4,11 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use sendril_agent::compact::compact_turn;
 use sendril_agent::{
-    FinishReason, Message, ModelReply, Reasoning, ReplySink, RetryNotice, TokenUsage,
-    ToolCallRecord, ToolCalling, ToolSpec, TurnHost, render_text,
+    CompactReason, Compacted, FinishReason, Message, ModelReply, Reasoning, ReplySink, RetryNotice,
+    SideModel, SideModelError, TokenUsage, ToolCallRecord, ToolCalling, ToolSpec, TurnHost,
+    fit_messages, render_text,
 };
 use sendril_llm::{
     ChatOutcome, LlmChatGeneration, LlmError, LlmProbeRequest, LlmProbeTransport, ReplyFormat,
@@ -48,6 +50,19 @@ fn describe(error: &LlmError) -> String {
 pub trait Notices: Send + Sync {
     /// The call failed and is asked again.
     fn retrying(&self, notice: &RetryNotice);
+    /// The history was summarised: it had `before` messages and has `after`.
+    fn compacted(&self, before: usize, after: usize);
+    /// Making room in the conversation failed; the oldest steps are dropped instead.
+    fn compaction_failed(&self, reason: &str);
+}
+
+/// What the conversation may take, so a long run is summarised before the endpoint refuses it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Room {
+    /// Bytes the conversation may take; a compaction starts at 80% of it.
+    pub conversation_bytes: usize,
+    /// Most bytes one summary call is given.
+    pub side_input_bytes: usize,
 }
 
 /// The model and the conversation of one run.
@@ -61,6 +76,8 @@ pub struct EndpointHost<T: LlmProbeTransport> {
     cancellation: CancellationToken,
     notices: Arc<dyn Notices>,
     usage: Option<TokenUsage>,
+    room: Option<Room>,
+    compaction_failed: bool,
 }
 
 impl<T: LlmProbeTransport> EndpointHost<T> {
@@ -84,6 +101,19 @@ impl<T: LlmProbeTransport> EndpointHost<T> {
             cancellation,
             notices,
             usage: None,
+            room: setup.room,
+            compaction_failed: false,
+        }
+    }
+
+    /// The conversation, cut down to the room it has when compaction could not (or did not yet)
+    /// make it fit: the task and the newest step always stay.
+    fn bounded(&self) -> Vec<Message> {
+        match self.room {
+            Some(room) if render_text(&self.conversation).len() > room.conversation_bytes => {
+                fit_messages(&self.conversation, room.conversation_bytes)
+            }
+            _ => self.conversation.clone(),
         }
     }
 
@@ -92,9 +122,10 @@ impl<T: LlmProbeTransport> EndpointHost<T> {
     /// text, since a plain chat endpoint knows no tool messages.
     fn generation(&self) -> LlmChatGeneration {
         let native = self.calling == ToolCalling::Native;
-        let (first, rest) = match self.conversation.split_first() {
+        let conversation = self.bounded();
+        let (first, rest) = match conversation.split_first() {
             Some((Message::User(task), rest)) => (task.clone(), rest.to_vec()),
-            _ => (String::new(), self.conversation.clone()),
+            _ => (String::new(), conversation.clone()),
         };
         let (user_prompt, followups) = if native || rest.is_empty() {
             (first, rest)
@@ -132,6 +163,8 @@ pub struct Setup {
     pub tools: Vec<ToolSpec>,
     /// How the endpoint calls tools.
     pub calling: ToolCalling,
+    /// What the conversation may take; `None` lets it grow without bound.
+    pub room: Option<Room>,
 }
 
 /// A reply as the loop should read it: a model that cannot stop reasoning (oMLX Muse-Glimmer
@@ -150,6 +183,50 @@ fn reading(
         .map(|reasoning| reasoning.text.trim())
         .filter(|text| !text.is_empty())
         .map(str::to_owned)
+}
+
+/// The summary calls of a compaction: the same endpoint and model, a fresh context with no
+/// history and no tools.
+struct EndpointSide<'a, T> {
+    transport: &'a T,
+    request: &'a LlmProbeRequest,
+    cancellation: &'a CancellationToken,
+    input_bytes: usize,
+}
+
+#[async_trait]
+impl<T: LlmProbeTransport> SideModel for EndpointSide<'_, T> {
+    fn input_bytes(&self) -> usize {
+        self.input_bytes
+    }
+
+    async fn complete(&self, system: &str, prompt: &str) -> Result<String, SideModelError> {
+        let generation = LlmChatGeneration {
+            tools: Vec::new(),
+            system_prompt: system.to_owned(),
+            user_prompt: prompt.to_owned(),
+            followups: Vec::new(),
+            images: Vec::new(),
+            maximum_tokens: None,
+            context_window: None,
+            temperature: None,
+            reply: ReplyFormat::Text,
+            thinking: ThinkingRequest::Background,
+        };
+        let outcome = self
+            .transport
+            .generate_chat_streamed(self.request, &generation, self.cancellation, &mut |_| {})
+            .await
+            .map_err(|error| SideModelError(describe(&error)))?;
+        let ChatOutcome::Generated {
+            text, reasoning, ..
+        } = outcome
+        else {
+            return Err(SideModelError("the server rejected the request".to_owned()));
+        };
+        reading(&text, &[], reasoning.as_ref())
+            .ok_or_else(|| SideModelError("the model wrote nothing".to_owned()))
+    }
 }
 
 #[async_trait]
@@ -226,6 +303,32 @@ impl<T: LlmProbeTransport> TurnHost for EndpointHost<T> {
         self.conversation.push(Message::Note(text.to_owned()));
     }
 
+    async fn compact(&mut self, reason: CompactReason) -> Result<Option<Compacted>, ModelError> {
+        let Some(room) = self.room.filter(|_| !self.compaction_failed) else {
+            return Ok(None);
+        };
+        let side = EndpointSide {
+            transport: &self.transport,
+            request: &self.request,
+            cancellation: &self.cancellation,
+            input_bytes: room.side_input_bytes,
+        };
+        match compact_turn(&self.conversation, room.conversation_bytes, reason, &side).await {
+            Ok(Some(done)) => {
+                let (compacted, before) = (done.compacted, self.conversation.len());
+                done.apply(&mut self.conversation);
+                self.notices.compacted(before, self.conversation.len());
+                Ok(Some(compacted))
+            }
+            Ok(None) => Ok(None),
+            Err(error) => {
+                self.compaction_failed = true;
+                self.notices.compaction_failed(&error.0);
+                Ok(None)
+            }
+        }
+    }
+
     fn is_cancelled(&self) -> bool {
         self.cancellation.is_cancelled()
     }
@@ -240,6 +343,7 @@ mod tests {
     use std::sync::Mutex;
 
     use sendril_agent::NativeCall;
+    use serde_json::json;
 
     use super::*;
     use crate::testing::{Asked, Collect, Playback, Quiet, generated};
@@ -256,6 +360,7 @@ mod tests {
                 api_key_env: None,
                 native_tools: false,
                 timeout: None,
+                context_window: None,
             },
             None,
         )
@@ -267,6 +372,7 @@ mod tests {
                 system_prompt: "system".into(),
                 tools: Vec::new(),
                 calling,
+                room: None,
             },
             "the task",
             CancellationToken::new(),
@@ -380,5 +486,164 @@ mod tests {
         host.generate(&mut Collect::default()).await.expect("reply");
         assert_eq!(host.take_usage().map(|usage| usage.input), Some(10));
         assert!(host.take_usage().is_none());
+    }
+
+    /// A host with room for `bytes` of conversation, whose model summarises as `summary`.
+    fn crowded(
+        bytes: usize,
+        summary: Result<&str, LlmError>,
+        outcomes: Vec<Result<ChatOutcome, LlmError>>,
+    ) -> (EndpointHost<Playback>, Asked, Arc<Failures>) {
+        let asked: Asked = Arc::new(Mutex::new(Vec::new()));
+        let failures = Arc::new(Failures::default());
+        let settings = crate::config::Settings {
+            base_url: "http://127.0.0.1:1".into(),
+            model: "m".into(),
+            api_key_env: None,
+            native_tools: true,
+            timeout: None,
+            context_window: None,
+        };
+        let host = EndpointHost::new(
+            Playback::new(outcomes, Arc::clone(&asked)).with_summary(summary),
+            crate::endpoint::request(&settings, None).expect("request"),
+            Setup {
+                system_prompt: "system".into(),
+                tools: Vec::new(),
+                calling: ToolCalling::Native,
+                room: Some(Room {
+                    conversation_bytes: bytes,
+                    side_input_bytes: 64 * 1024,
+                }),
+            },
+            "the task",
+            CancellationToken::new(),
+            Arc::clone(&failures) as Arc<dyn Notices>,
+        );
+        (host, asked, failures)
+    }
+
+    /// Remembers why compactions failed.
+    #[derive(Default)]
+    struct Failures(Mutex<Vec<String>>);
+
+    impl Notices for Failures {
+        fn retrying(&self, _: &RetryNotice) {}
+
+        fn compacted(&self, _: usize, _: usize) {}
+
+        fn compaction_failed(&self, reason: &str) {
+            self.0.lock().expect("failures").push(reason.to_owned());
+        }
+    }
+
+    /// `steps` read-file exchanges of about `size` bytes each, pushed into `host`.
+    fn work(host: &mut EndpointHost<Playback>, steps: usize, size: usize) {
+        for step in 0..steps {
+            let call = ToolCallRecord {
+                id: format!("c{step}"),
+                name: "read_file".into(),
+                arguments: json!({"path": format!("f{step}.txt")}),
+            };
+            host.push_assistant(
+                &format!("reading {step}"),
+                std::slice::from_ref(&call),
+                None,
+            );
+            host.push_result(&call, &format!("{step} {}", "x".repeat(size)));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_crowded_conversation_is_summarised_but_the_task_and_the_last_steps_stay() {
+        let (mut host, _, failures) =
+            crowded(10_000, Ok("Read f0..f5; nothing found."), Vec::new());
+        work(&mut host, 8, 2_000);
+        let before = host.conversation.clone();
+        let done = host
+            .compact(CompactReason::Size)
+            .await
+            .expect("no error")
+            .expect("something was done");
+        assert!(done.after < done.before);
+        assert_eq!(host.conversation[0], Message::User("the task".into()));
+        assert!(
+            matches!(&host.conversation[1], Message::Note(note) if note.contains("Read f0..f5")),
+            "{:?}",
+            host.conversation[1]
+        );
+        assert_eq!(
+            host.conversation[2..],
+            before[before.len() - 4..],
+            "the newest two steps with their results stay as they were"
+        );
+        assert!(failures.0.lock().expect("failures").is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_conversation_with_room_is_left_alone_and_so_is_one_without_a_limit() {
+        let (mut host, asked, _) = crowded(1_000_000, Ok("never asked"), Vec::new());
+        work(&mut host, 8, 2_000);
+        assert_eq!(host.compact(CompactReason::Size).await, Ok(None));
+        assert!(asked.lock().expect("asked").is_empty(), "no summary call");
+        // Without a limit a provider's count alone does not compact either.
+        let (mut plain, _) = host_without_room();
+        assert_eq!(
+            plain
+                .compact(CompactReason::Window { input: 1_000_000 })
+                .await,
+            Ok(None)
+        );
+    }
+
+    fn host_without_room() -> (EndpointHost<Playback>, Asked) {
+        host(ToolCalling::Native, Vec::new())
+    }
+
+    #[tokio::test]
+    async fn the_providers_count_alone_makes_a_conversation_due() {
+        let (mut host, _, _) = crowded(1_000_000, Ok("summary"), Vec::new());
+        work(&mut host, 8, 200);
+        let done = host
+            .compact(CompactReason::Window { input: 9_000 })
+            .await
+            .expect("no error");
+        assert!(done.is_some());
+    }
+
+    #[tokio::test]
+    async fn a_failing_summary_is_reported_once_and_the_conversation_is_cut_down_instead() {
+        let (mut host, asked, failures) = crowded(
+            6_000,
+            Err(LlmError::Transport),
+            vec![Ok(generated("done", Vec::new(), None))],
+        );
+        work(&mut host, 8, 2_000);
+        assert_eq!(host.compact(CompactReason::Size).await, Ok(None));
+        assert_eq!(host.conversation.len(), 17, "left as it was");
+        assert_eq!(host.compact(CompactReason::Size).await, Ok(None));
+        let summary_calls = asked
+            .lock()
+            .expect("asked")
+            .iter()
+            .filter(|call| call.system_prompt.contains("earlier steps"))
+            .count();
+        assert_eq!(summary_calls, 1, "not tried again");
+        assert_eq!(failures.0.lock().expect("failures").len(), 1);
+        // The next request is bounded: the task and the newest step stay, the middle is left out.
+        host.generate(&mut Collect::default()).await.expect("reply");
+        let asked = asked.lock().expect("asked");
+        let sent = asked.last().expect("a request");
+        assert_eq!(sent.user_prompt, "the task");
+        let size: usize = sent.followups.iter().map(Message::size).sum();
+        assert!(size < 8_000, "{size}");
+        assert!(
+            format!("{:?}", sent.followups).contains("7 xxx"),
+            "newest result kept"
+        );
+        assert!(
+            !format!("{:?}", sent.followups).contains("\\\"0 xxx"),
+            "oldest cut"
+        );
     }
 }
