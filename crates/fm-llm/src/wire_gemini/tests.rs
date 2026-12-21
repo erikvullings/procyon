@@ -2,6 +2,7 @@ use fm_agent::{ImagePart, Message, ToolCallRecord, ToolSpec};
 use serde_json::json;
 
 use super::*;
+use crate::retry::FailureKind;
 
 const TEXT_AND_CALL: &str = include_str!("../../tests/fixtures/gemini/text_and_call.sse");
 const MAX_TOKENS: &str = include_str!("../../tests/fixtures/gemini/max_tokens.sse");
@@ -86,13 +87,45 @@ fn a_length_stop_is_cut_off_and_a_stream_without_finish_is_refused() {
     assert_eq!(reply.finish, FinishReason::Length);
     let unfinished = TEXT_AND_CALL.lines().take(3).collect::<Vec<_>>().join("\n");
     assert_eq!(
-        parse_gemini_stream(unfinished.as_bytes()),
-        Err(LlmError::MalformedResponse)
+        parse_gemini_stream(unfinished.as_bytes())
+            .unwrap_err()
+            .error,
+        LlmError::MalformedResponse
     );
-    assert_eq!(
-        parse_gemini_stream(b"data: {\"error\":{\"code\":500}}\n"),
-        Err(LlmError::Transport)
+}
+
+#[test]
+fn an_error_chunk_keeps_its_status_so_only_a_busy_server_is_asked_again() {
+    let chunk = |status: &str| format!("data: {{\"error\":{{\"status\":\"{status}\"}}}}\n");
+    for busy in ["UNAVAILABLE", "RESOURCE_EXHAUSTED", "INTERNAL"] {
+        let failure = parse_gemini_stream(chunk(busy).as_bytes()).unwrap_err();
+        assert_eq!(failure.kind, FailureKind::Server(None), "{busy}");
+    }
+    let refused = parse_gemini_stream(chunk("PERMISSION_DENIED").as_bytes()).unwrap_err();
+    assert_eq!(refused.error, LlmError::Authentication);
+    assert_eq!(refused.kind, FailureKind::Final);
+    let invalid = parse_gemini_stream(chunk("INVALID_ARGUMENT").as_bytes()).unwrap_err();
+    assert_eq!(invalid.kind, FailureKind::Final);
+}
+
+#[test]
+fn a_prompt_the_safety_filter_refused_is_its_own_failure() {
+    let blocked = "data: {\"promptFeedback\":{\"blockReason\":\"SAFETY\"}}\n";
+    let failure = parse_gemini_stream(blocked.as_bytes()).unwrap_err();
+    assert_eq!(failure.error, LlmError::PromptBlocked);
+    assert_eq!(failure.kind, FailureKind::Final);
+}
+
+#[test]
+fn two_calls_of_the_same_tool_get_two_ids() {
+    let two = concat!(
+        "data: {\"candidates\":[{\"content\":{\"parts\":[",
+        "{\"functionCall\":{\"name\":\"read_file\",\"args\":{\"path\":\"a\"}}},",
+        "{\"functionCall\":{\"name\":\"read_file\",\"args\":{\"path\":\"b\"}}}]},\"finishReason\":\"STOP\"}]}\n",
     );
+    let reply = parse_gemini_stream(two.as_bytes()).unwrap();
+    assert_eq!(reply.calls.len(), 2);
+    assert_ne!(reply.calls[0].id, reply.calls[1].id);
 }
 
 #[test]

@@ -112,6 +112,9 @@ pub enum LlmProfileError {
     /// A model that reasons first may spend the whole limit before it writes.
     #[error("the model's reply was cut off at its token limit")]
     ReplyCutOff,
+    /// The endpoint refused the prompt itself (a safety filter or policy); asking again is pointless.
+    #[error("the endpoint refused the prompt")]
+    PromptBlocked,
     /// The request was cancelled.
     #[error("LLM request was cancelled")]
     Cancelled,
@@ -130,6 +133,7 @@ impl From<LlmError> for LlmProfileError {
             LlmError::Tls => Self::Tls,
             LlmError::MalformedResponse => Self::MalformedResponse,
             LlmError::ReplyCutOff => Self::ReplyCutOff,
+            LlmError::PromptBlocked => Self::PromptBlocked,
             LlmError::Cancelled => Self::Cancelled,
             LlmError::Transport => Self::Transport,
         }
@@ -153,7 +157,9 @@ impl LlmProfileError {
             Self::ModelUnavailable => LlmTestErrorCategory::ModelUnavailable,
             Self::Timeout => LlmTestErrorCategory::Timeout,
             Self::Tls => LlmTestErrorCategory::Tls,
-            Self::MalformedResponse | Self::ReplyCutOff => LlmTestErrorCategory::MalformedResponse,
+            Self::MalformedResponse | Self::ReplyCutOff | Self::PromptBlocked => {
+                LlmTestErrorCategory::MalformedResponse
+            }
             Self::Cancelled => LlmTestErrorCategory::Cancelled,
             Self::Transport => LlmTestErrorCategory::Transport,
         }

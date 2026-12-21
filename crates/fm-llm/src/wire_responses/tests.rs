@@ -1,6 +1,7 @@
 use fm_agent::{ImagePart, ToolCallRecord, ToolSpec};
 
 use super::*;
+use crate::retry::FailureKind;
 
 const REASONING_AND_CALL: &str =
     include_str!("../../tests/fixtures/responses/reasoning_and_call.sse");
@@ -87,14 +88,45 @@ fn an_incomplete_response_is_cut_off_and_a_stream_without_an_end_is_refused() {
     assert_eq!(reply.text, "A long");
     let unfinished = INCOMPLETE.lines().take(3).collect::<Vec<_>>().join("\n");
     assert_eq!(
-        parse_responses_stream(unfinished.as_bytes()),
-        Err(LlmError::MalformedResponse)
+        parse_responses_stream(unfinished.as_bytes())
+            .unwrap_err()
+            .error,
+        LlmError::MalformedResponse
     );
-    let failed = "data: {\"type\":\"response.failed\",\"response\":{}}\n";
+}
+
+#[test]
+fn a_failed_response_keeps_its_code_so_only_a_busy_server_is_asked_again() {
+    let failed = |code: &str| {
+        format!(
+            "data: {{\"type\":\"response.failed\",\"response\":{{\"error\":{{\"code\":\"{code}\"}}}}}}\n"
+        )
+    };
+    for busy in ["server_error", "rate_limit_exceeded", "overloaded"] {
+        let failure = parse_responses_stream(failed(busy).as_bytes()).unwrap_err();
+        assert_eq!(failure.kind, FailureKind::Server(None), "{busy}");
+    }
+    // A spent quota is billing, not a busy moment.
+    for code in ["insufficient_quota", "invalid_prompt"] {
+        let failure = parse_responses_stream(failed(code).as_bytes()).unwrap_err();
+        assert_eq!(failure.kind, FailureKind::Final, "{code}");
+    }
+    let error = "data: {\"type\":\"error\",\"code\":\"model_not_found\"}\n";
     assert_eq!(
-        parse_responses_stream(failed.as_bytes()),
-        Err(LlmError::Transport)
+        parse_responses_stream(error.as_bytes()).unwrap_err().error,
+        LlmError::ModelUnavailable
     );
+}
+
+#[test]
+fn a_function_call_in_an_incomplete_response_never_reaches_a_tool() {
+    let cut = concat!(
+        "data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"function_call\",\"call_id\":\"c1\",\"name\":\"read_file\",\"arguments\":\"{\\\"pa\"}}\n",
+        "data: {\"type\":\"response.incomplete\",\"response\":{\"incomplete_details\":{\"reason\":\"max_output_tokens\"}}}\n",
+    );
+    let reply = parse_responses_stream(cut.as_bytes()).unwrap();
+    assert!(reply.cut_off);
+    assert!(reply.calls.is_empty());
 }
 
 #[test]

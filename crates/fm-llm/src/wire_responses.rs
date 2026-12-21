@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 
 use crate::error::LlmError;
 use crate::request::*;
+use crate::retry::Failure;
+use crate::vendor_stream;
 use crate::wire::ParsedReply;
 
 fn data_url(media_type: &str, data: &[u8]) -> String {
@@ -128,8 +130,8 @@ pub(crate) fn responses_generation_body(
 }
 
 /// Parses a whole streamed Responses reply.
-pub(crate) fn parse_responses_stream(bytes: &[u8]) -> Result<ParsedReply, LlmError> {
-    let text = std::str::from_utf8(bytes).map_err(|_| LlmError::MalformedResponse)?;
+pub(crate) fn parse_responses_stream(bytes: &[u8]) -> Result<ParsedReply, Failure> {
+    let text = vendor_stream::utf8(bytes)?;
     let mut answer = String::new();
     let mut calls = Vec::new();
     let mut replay = Vec::new();
@@ -137,16 +139,8 @@ pub(crate) fn parse_responses_stream(bytes: &[u8]) -> Result<ParsedReply, LlmErr
     let mut usage = None;
     let mut finish = None;
     let mut ended = false;
-    for line in text.lines() {
-        let Some(data) = line.strip_prefix("data:") else {
-            continue;
-        };
-        // Gateways in front of these APIs may end the stream like OpenAI's chat completions do.
-        if data.trim() == "[DONE]" {
-            continue;
-        }
-        let value: Value =
-            serde_json::from_str(data.trim()).map_err(|_| LlmError::MalformedResponse)?;
+    for event in vendor_stream::events(text) {
+        let value = event?;
         match value.get("type").and_then(Value::as_str) {
             Some("response.output_text.delta") => {
                 answer.push_str(value.get("delta").and_then(Value::as_str).unwrap_or(""));
@@ -213,12 +207,14 @@ pub(crate) fn parse_responses_stream(bytes: &[u8]) -> Result<ParsedReply, LlmErr
                     );
                 }
             }
-            Some("response.failed" | "error") => return Err(LlmError::Transport),
+            Some("response.failed" | "error") => {
+                return Err(vendor_stream::responses_error(&value));
+            }
             _ => {}
         }
     }
     if !ended {
-        return Err(LlmError::MalformedResponse);
+        return Err(LlmError::MalformedResponse.into());
     }
     let finish = finish.unwrap_or(if calls.is_empty() {
         FinishReason::Stop
@@ -232,7 +228,7 @@ pub(crate) fn parse_responses_stream(bytes: &[u8]) -> Result<ParsedReply, LlmErr
         reasoning_seen,
         cut_off,
         usage,
-        calls,
+        calls: vendor_stream::kept_calls(cut_off, calls),
         reasoning: reasoning_seen.then(|| Reasoning {
             text: summary,
             provider_payload: Some(json!({"protocol": "openai_responses", "items": replay})),

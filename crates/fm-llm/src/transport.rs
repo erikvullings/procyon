@@ -815,7 +815,7 @@ fn native_headers(
 fn parse_native(
     request: &LlmProbeRequest,
     bytes: &[u8],
-) -> Result<crate::wire::ParsedReply, LlmError> {
+) -> Result<crate::wire::ParsedReply, Failure> {
     match request.protocol {
         crate::WireProtocol::OpenAiResponses => {
             crate::wire_responses::parse_responses_stream(bytes)

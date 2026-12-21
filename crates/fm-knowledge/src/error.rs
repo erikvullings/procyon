@@ -103,12 +103,12 @@ impl From<LlmProfileError> for KnowledgeError {
             LlmProfileError::Tls => {
                 Self::PlatformFailed(Rejection::new(reason::LLM_TLS, error.to_string()))
             }
-            LlmProfileError::MalformedResponse | LlmProfileError::ReplyCutOff => {
-                Self::PlatformFailed(Rejection::new(
-                    reason::LLM_MALFORMED_RESPONSE,
-                    error.to_string(),
-                ))
-            }
+            LlmProfileError::MalformedResponse
+            | LlmProfileError::ReplyCutOff
+            | LlmProfileError::PromptBlocked => Self::PlatformFailed(Rejection::new(
+                reason::LLM_MALFORMED_RESPONSE,
+                error.to_string(),
+            )),
             LlmProfileError::Transport => {
                 Self::PlatformFailed(Rejection::new(reason::LLM_TRANSPORT, error.to_string()))
             }

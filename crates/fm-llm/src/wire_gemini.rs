@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 
 use crate::error::LlmError;
 use crate::request::*;
+use crate::retry::Failure;
+use crate::vendor_stream;
 use crate::wire::ParsedReply;
 
 fn thinking_budget(effort: &str) -> Option<u32> {
@@ -135,27 +137,22 @@ pub(crate) fn gemini_generation_body(
 }
 
 /// Parses a whole streamed `streamGenerateContent?alt=sse` reply.
-pub(crate) fn parse_gemini_stream(bytes: &[u8]) -> Result<ParsedReply, LlmError> {
-    let text = std::str::from_utf8(bytes).map_err(|_| LlmError::MalformedResponse)?;
+pub(crate) fn parse_gemini_stream(bytes: &[u8]) -> Result<ParsedReply, Failure> {
+    let text = vendor_stream::utf8(bytes)?;
     let mut answer = String::new();
     let mut thoughts = String::new();
     let mut calls = Vec::new();
     let mut signatures = Vec::new();
     let mut usage = None;
     let mut finish_reason: Option<String> = None;
-    for line in text.lines() {
-        let Some(data) = line.strip_prefix("data:") else {
-            continue;
-        };
-        // Gateways in front of these APIs may end the stream like OpenAI's chat completions do.
-        if data.trim() == "[DONE]" {
-            continue;
-        }
-        let value: Value =
-            serde_json::from_str(data.trim()).map_err(|_| LlmError::MalformedResponse)?;
+    let mut blocked = false;
+    for event in vendor_stream::events(text) {
+        let value = event?;
         if value.get("error").is_some() {
-            return Err(LlmError::Transport);
+            return Err(vendor_stream::gemini_error(&value));
         }
+        // A prompt the safety filter refused arrives with no candidates and a block reason.
+        blocked |= value.pointer("/promptFeedback/blockReason").is_some();
         if let Some(u) = value.get("usageMetadata") {
             let count = |key: &str| u.get(key).and_then(Value::as_u64).unwrap_or(0);
             usage = Some(TokenUsage {
@@ -175,7 +172,12 @@ pub(crate) fn parse_gemini_stream(bytes: &[u8]) -> Result<ParsedReply, LlmError>
         {
             if let Some(call) = part.get("functionCall") {
                 calls.push(NativeCall {
-                    id: format!("call_{}", calls.len() + 1),
+                    // Vertex AI may send an id; the Developer API does not, so the call's position
+                    // makes one. Results are paired by position, which Gemini does as well.
+                    id: call
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .map_or_else(|| format!("call_{}", calls.len() + 1), str::to_owned),
                     name: call
                         .get("name")
                         .and_then(Value::as_str)
@@ -203,7 +205,12 @@ pub(crate) fn parse_gemini_stream(bytes: &[u8]) -> Result<ParsedReply, LlmError>
         }
     }
     let Some(reason) = finish_reason else {
-        return Err(LlmError::MalformedResponse);
+        return Err(if blocked {
+            LlmError::PromptBlocked
+        } else {
+            LlmError::MalformedResponse
+        }
+        .into());
     };
     let (finish, cut_off) = match reason.as_str() {
         "MAX_TOKENS" => (FinishReason::Length, true),
@@ -217,7 +224,7 @@ pub(crate) fn parse_gemini_stream(bytes: &[u8]) -> Result<ParsedReply, LlmError>
         reasoning_seen,
         cut_off,
         usage,
-        calls: if cut_off { Vec::new() } else { calls },
+        calls: vendor_stream::kept_calls(cut_off, calls),
         reasoning: reasoning_seen.then(|| Reasoning {
             text: thoughts,
             provider_payload: Some(json!({"protocol": "gemini", "signatures": signatures})),

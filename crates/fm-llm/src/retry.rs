@@ -204,6 +204,15 @@ impl Failure {
         }
     }
 
+    /// A busy or briefly broken server that said so inside a stream that started with status 200.
+    pub(crate) fn server(error: LlmError, reason: &str) -> Self {
+        Self {
+            error,
+            reason: reason.to_owned(),
+            kind: FailureKind::Server(None),
+        }
+    }
+
     /// A request that did not connect.
     pub(crate) fn connect(error: LlmError) -> Self {
         Self {

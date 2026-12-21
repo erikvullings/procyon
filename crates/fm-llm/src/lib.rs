@@ -17,6 +17,7 @@ mod request;
 mod retry;
 mod thinking;
 mod transport;
+mod vendor_stream;
 mod wire;
 mod wire_anthropic;
 mod wire_gemini;

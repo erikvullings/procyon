@@ -2,6 +2,7 @@ use fm_agent::{ImagePart, Message, ToolCallRecord, ToolSpec};
 use serde_json::json;
 
 use super::*;
+use crate::retry::FailureKind;
 
 const TEXT_AND_TOOL: &str = include_str!("../../tests/fixtures/anthropic/text_and_tool.sse");
 const CUT_OFF: &str = include_str!("../../tests/fixtures/anthropic/cut_off.sse");
@@ -100,18 +101,50 @@ fn a_reply_that_stops_at_max_tokens_is_cut_off_and_a_broken_stream_is_refused() 
         "",
     );
     assert_eq!(
-        parse_anthropic_stream(broken.as_bytes()),
-        Err(LlmError::MalformedResponse)
+        parse_anthropic_stream(broken.as_bytes()).unwrap_err().error,
+        LlmError::MalformedResponse
     );
     assert_eq!(
-        parse_anthropic_stream(b"data: nope"),
-        Err(LlmError::MalformedResponse)
+        parse_anthropic_stream(b"data: nope").unwrap_err().error,
+        LlmError::MalformedResponse
     );
-    let error = "data: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\"}}\n";
-    assert_eq!(
-        parse_anthropic_stream(error.as_bytes()),
-        Err(LlmError::Transport)
+}
+
+fn error_event(kind: &str) -> String {
+    format!("data: {{\"type\":\"error\",\"error\":{{\"type\":\"{kind}\"}}}}\n")
+}
+
+#[test]
+fn an_error_event_keeps_its_cause_so_a_busy_server_is_asked_again_and_a_refusal_is_not() {
+    for busy in ["overloaded_error", "rate_limit_error", "api_error"] {
+        let failure = parse_anthropic_stream(error_event(busy).as_bytes()).unwrap_err();
+        assert_eq!(failure.error, LlmError::Transport, "{busy}");
+        assert_eq!(failure.kind, FailureKind::Server(None), "{busy}");
+    }
+    for (kind, error) in [
+        ("authentication_error", LlmError::Authentication),
+        ("permission_error", LlmError::Authentication),
+        ("not_found_error", LlmError::ModelUnavailable),
+        ("invalid_request_error", LlmError::Transport),
+    ] {
+        let failure = parse_anthropic_stream(error_event(kind).as_bytes()).unwrap_err();
+        assert_eq!(failure.error, error, "{kind}");
+        assert_eq!(failure.kind, FailureKind::Final, "{kind}");
+    }
+}
+
+#[test]
+fn a_tool_call_cut_off_in_the_middle_never_reaches_a_tool() {
+    let cut = concat!(
+        "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":5}}}\n",
+        "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"read_file\"}}\n",
+        "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"path\\\":\\\"a\"}}\n",
+        "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"max_tokens\"},\"usage\":{\"output_tokens\":9}}\n",
+        "data: {\"type\":\"message_stop\"}\n",
     );
+    let reply = parse_anthropic_stream(cut.as_bytes()).unwrap();
+    assert!(reply.cut_off);
+    assert!(reply.calls.is_empty(), "{:?}", reply.calls);
 }
 
 #[test]

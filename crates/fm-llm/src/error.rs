@@ -28,6 +28,9 @@ pub enum LlmError {
     /// A model that reasons first may spend the whole limit before it writes.
     #[error("the model's reply was cut off at its token limit")]
     ReplyCutOff,
+    /// The endpoint refused the prompt itself (a safety filter or policy), so asking again is pointless.
+    #[error("the endpoint refused the prompt")]
+    PromptBlocked,
     #[error("LLM request was cancelled")]
     /// The caller cancelled the request.
     Cancelled,

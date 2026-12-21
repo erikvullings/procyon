@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 
 use crate::error::LlmError;
 use crate::request::*;
+use crate::retry::Failure;
+use crate::vendor_stream;
 use crate::wire::ParsedReply;
 
 /// The API version header value.
@@ -224,8 +226,8 @@ fn usage_of(usage: &Value, into: &mut TokenUsage) {
 }
 
 /// Parses a whole streamed Messages reply.
-pub(crate) fn parse_anthropic_stream(bytes: &[u8]) -> Result<ParsedReply, LlmError> {
-    let text = std::str::from_utf8(bytes).map_err(|_| LlmError::MalformedResponse)?;
+pub(crate) fn parse_anthropic_stream(bytes: &[u8]) -> Result<ParsedReply, Failure> {
+    let text = vendor_stream::utf8(bytes)?;
     let mut blocks: Vec<(usize, Block)> = Vec::new();
     let mut answer = String::new();
     let mut usage = TokenUsage::default();
@@ -233,16 +235,8 @@ pub(crate) fn parse_anthropic_stream(bytes: &[u8]) -> Result<ParsedReply, LlmErr
     let mut stop = None;
     let mut started = false;
     let mut ended = false;
-    for line in text.lines() {
-        let Some(data) = line.strip_prefix("data:") else {
-            continue;
-        };
-        // Gateways in front of these APIs may end the stream like OpenAI's chat completions do.
-        if data.trim() == "[DONE]" {
-            continue;
-        }
-        let value: Value =
-            serde_json::from_str(data.trim()).map_err(|_| LlmError::MalformedResponse)?;
+    for event in vendor_stream::events(text) {
+        let value = event?;
         let index = value.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;
         match value.get("type").and_then(Value::as_str) {
             Some("message_start") => {
@@ -323,12 +317,12 @@ pub(crate) fn parse_anthropic_stream(bytes: &[u8]) -> Result<ParsedReply, LlmErr
                     .or(stop);
             }
             Some("message_stop") => ended = true,
-            Some("error") => return Err(LlmError::Transport),
+            Some("error") => return Err(vendor_stream::anthropic_error(&value)),
             _ => {}
         }
     }
     if !started || !ended {
-        return Err(LlmError::MalformedResponse);
+        return Err(LlmError::MalformedResponse.into());
     }
     let mut calls = Vec::new();
     let mut thinking = String::new();
@@ -364,7 +358,7 @@ pub(crate) fn parse_anthropic_stream(bytes: &[u8]) -> Result<ParsedReply, LlmErr
         reasoning_seen,
         cut_off,
         usage: saw_usage.then_some(usage),
-        calls,
+        calls: vendor_stream::kept_calls(cut_off, calls),
         reasoning: reasoning_seen.then(|| Reasoning {
             text: thinking,
             provider_payload: Some(json!({"protocol": "anthropic", "blocks": replay})),
