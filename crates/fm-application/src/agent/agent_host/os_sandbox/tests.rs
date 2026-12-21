@@ -84,6 +84,7 @@ fn without_a_mechanism_the_reason_comes_back() {
 
 /// Runs `line` under the sandbox of this computer and returns its output and success, or `None`
 /// when this computer has no sandbox (the test then proves nothing and says so).
+#[cfg(unix)]
 fn run_sandboxed(profile: &SandboxProfile, line: &str) -> Option<(String, bool)> {
     let mechanism = mechanism();
     if !mechanism.is_available() {
