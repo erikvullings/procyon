@@ -146,8 +146,10 @@ async fn a_rate_limit_is_waited_out_as_the_server_asks() {
     assert_eq!(text_of(outcome), "All good.");
     assert_eq!(served.load(Ordering::SeqCst), 2);
     let waited = started.elapsed();
+    // At least what the server asked for; the upper bound only rules out a backoff of its own on
+    // top (the default delays go to tens of seconds), and leaves room for a loaded machine.
     assert!(
-        waited >= Duration::from_millis(1900) && waited < Duration::from_secs(5),
+        waited >= Duration::from_millis(1900) && waited < Duration::from_secs(20),
         "{waited:?}"
     );
 }
