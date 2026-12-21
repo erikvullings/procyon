@@ -237,6 +237,10 @@ pub(crate) fn parse_anthropic_stream(bytes: &[u8]) -> Result<ParsedReply, LlmErr
         let Some(data) = line.strip_prefix("data:") else {
             continue;
         };
+        // Gateways in front of these APIs may end the stream like OpenAI's chat completions do.
+        if data.trim() == "[DONE]" {
+            continue;
+        }
         let value: Value =
             serde_json::from_str(data.trim()).map_err(|_| LlmError::MalformedResponse)?;
         let index = value.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;

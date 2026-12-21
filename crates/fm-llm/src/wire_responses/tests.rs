@@ -185,3 +185,14 @@ fn reasoning_of_another_protocol_is_not_replayed() {
     let body = responses_generation_body(&request(None), &generation(followups));
     assert_eq!(body["input"].as_array().unwrap().len(), 2);
 }
+
+#[test]
+fn a_done_marker_from_a_gateway_is_ignored() {
+    let with_marker = format!("{}\ndata: [DONE]\n", REASONING_AND_CALL);
+    assert_eq!(
+        parse_responses_stream(with_marker.as_bytes()).unwrap().text,
+        parse_responses_stream(REASONING_AND_CALL.as_bytes())
+            .unwrap()
+            .text
+    );
+}

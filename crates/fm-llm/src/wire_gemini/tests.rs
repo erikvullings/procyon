@@ -156,3 +156,12 @@ fn calls_return_with_their_signature_and_results_merge_with_images() {
     );
     assert_eq!(contents[2]["parts"][1]["inlineData"]["data"], "AQID");
 }
+
+#[test]
+fn a_done_marker_from_a_gateway_is_ignored() {
+    let with_marker = format!("{}\ndata: [DONE]\n", TEXT_AND_CALL);
+    assert_eq!(
+        parse_gemini_stream(with_marker.as_bytes()).unwrap().text,
+        parse_gemini_stream(TEXT_AND_CALL.as_bytes()).unwrap().text
+    );
+}

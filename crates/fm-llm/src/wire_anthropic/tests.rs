@@ -300,3 +300,14 @@ async fn the_transport_posts_to_the_endpoint_with_its_headers_and_streams_the_re
     assert!(sent.contains("x-api-key: sk-ant-test"), "{sent}");
     assert!(sent.contains("anthropic-version: 2023-06-01"), "{sent}");
 }
+
+#[test]
+fn a_done_marker_from_a_gateway_is_ignored() {
+    let with_marker = format!("{}\ndata: [DONE]\n", TEXT_AND_TOOL);
+    assert_eq!(
+        parse_anthropic_stream(with_marker.as_bytes()).unwrap().text,
+        parse_anthropic_stream(TEXT_AND_TOOL.as_bytes())
+            .unwrap()
+            .text
+    );
+}
