@@ -353,6 +353,7 @@ async fn run_session<G: ChatGenerator>(
                 | TurnEvent::Progress(_)
                 | TurnEvent::Steered(_)
                 | TurnEvent::Call(_) => {}
+                _ => {}
             }
         })
         .await;
@@ -384,6 +385,7 @@ async fn run_session<G: ChatGenerator>(
                     call.name
                 ),
                 TurnEnd::Answer(_) => String::new(),
+                _ => "the turn ended in a way this host does not know".to_owned(),
             };
             (TrajectoryEnd::of_turn(&end), None, Some(failure))
         }

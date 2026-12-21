@@ -19,6 +19,7 @@ pub struct NativeCall {
 /// Why the model stopped writing.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub enum FinishReason {
     /// It finished its answer.
     #[default]

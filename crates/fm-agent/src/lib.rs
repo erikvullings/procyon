@@ -129,8 +129,9 @@ mod web;
 pub use self::ask::{MAX_QUESTION_OPTIONS, Question};
 pub use self::change::{FileChange, fingerprint};
 pub use self::exec::{
-    CommandRunner, DEFAULT_EXEC_TIMEOUT_SECS, Exec, ExecRequest, MAX_COMMAND_CHARS,
+    CommandRunner, DEFAULT_EXEC_TIMEOUT_SECS, Exec, ExecLimits, ExecRequest, MAX_COMMAND_CHARS,
     MAX_EXEC_TIMEOUT_SECS, ProcessOutput, ProcessStop, SandboxProfile, register_exec,
+    register_exec_with,
 };
 pub use self::file_changes::{
     ApprovalKind, FileApproval, FileChanges, RuleProposal, WriteFile, register_file_changes,

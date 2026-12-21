@@ -102,6 +102,7 @@ pub trait TurnHost: Send {
 
 /// Why the loop asks a host to make room in the conversation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CompactReason {
     /// The last call took more of the window than the turn allows.
     Window {
@@ -140,6 +141,7 @@ impl ReplySink for NoSink {
 
 /// Progress the person sees while the turn runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TurnEvent {
     /// A finished line of the answer.
     Line(String),
@@ -201,6 +203,7 @@ pub enum TurnEvent {
 
 /// How a turn ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TurnEnd<I> {
     /// The model answered in plain text.
     Answer(String),
@@ -697,6 +700,7 @@ async fn after_hooks(
 
 /// How a turn that must end with a value of type `T` ended (task 0368).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum StructuredEnd<T, I> {
     /// The model gave a final answer that fits `T`.
     Structured(T),

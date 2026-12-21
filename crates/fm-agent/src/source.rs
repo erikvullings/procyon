@@ -54,6 +54,7 @@ pub struct SourceTool {
 
 /// Why a source call produced no text.
 #[derive(Debug, Clone, Error, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SourceError {
     /// The source went away.
     #[error("the source is no longer available")]
@@ -103,6 +104,7 @@ pub trait SourceGate: Send + Sync {
 
 /// Why a source could not be registered.
 #[derive(Debug, Clone, Error, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SourceRegistryError {
     /// The name is empty or has characters other than letters, digits, `_` and `-`.
     #[error("{0:?} is not a usable source name")]

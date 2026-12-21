@@ -87,15 +87,67 @@ impl Compaction {
     }
 }
 
+/// When a conversation is summarised and how much of it is kept: what a host tunes for a model
+/// with a small or a large window. The defaults are [`COMPACT_AT_PERCENT`] and
+/// [`KEEP_AFTER_COMPACTING_PERCENT`]. Build one with [`CompactionOptions::new`] and the `with_`
+/// methods; the struct may gain fields.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct CompactionOptions {
+    /// Compact when the conversation takes more than this percent of the budget.
+    pub compact_at_percent: usize,
+    /// Keep about this percent of the budget verbatim when compacting.
+    pub keep_percent: usize,
+}
+
+impl Default for CompactionOptions {
+    fn default() -> Self {
+        Self {
+            compact_at_percent: COMPACT_AT_PERCENT,
+            keep_percent: KEEP_AFTER_COMPACTING_PERCENT,
+        }
+    }
+}
+
+impl CompactionOptions {
+    /// The defaults.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Compacts at `percent` of the budget (clamped to 1..=100).
+    pub fn with_compact_at_percent(mut self, percent: usize) -> Self {
+        self.compact_at_percent = percent.clamp(1, 100);
+        self
+    }
+
+    /// Keeps `percent` of the budget verbatim (clamped to 1..=99).
+    pub fn with_keep_percent(mut self, percent: usize) -> Self {
+        self.keep_percent = percent.clamp(1, 99);
+        self
+    }
+
+    /// Whether `messages` take more than [`compact_at_percent`](Self::compact_at_percent) of
+    /// `budget` bytes.
+    pub fn needs_compaction(&self, messages: &[Message], budget: usize) -> bool {
+        size(messages) > budget / 100 * self.compact_at_percent
+    }
+
+    /// Whether a compaction is due: see [`compaction_due`].
+    pub fn compaction_due(&self, messages: &[Message], budget: usize, due: bool) -> bool {
+        due || self.needs_compaction(messages, budget)
+    }
+}
+
 /// Whether `messages` take more than [`COMPACT_AT_PERCENT`] of `budget` bytes.
 pub fn needs_compaction(messages: &[Message], budget: usize) -> bool {
-    size(messages) > budget / 100 * COMPACT_AT_PERCENT
+    CompactionOptions::default().needs_compaction(messages, budget)
 }
 
 /// Whether a compaction is due: `messages` take too much of `budget` bytes, or `due` says the
 /// provider's own token count found the conversation too long (task 0398).
 pub fn compaction_due(messages: &[Message], budget: usize, due: bool) -> bool {
-    due || needs_compaction(messages, budget)
+    CompactionOptions::default().compaction_due(messages, budget, due)
 }
 
 fn size(messages: &[Message]) -> usize {
@@ -145,7 +197,27 @@ pub async fn compact_when(
     model: &dyn SideModel,
     report: &(dyn Fn(String) + Sync),
 ) -> Result<Option<Compaction>, SideModelError> {
-    if !compaction_due(messages, budget, due) {
+    compact_with(
+        &CompactionOptions::default(),
+        messages,
+        budget,
+        due,
+        model,
+        report,
+    )
+    .await
+}
+
+/// Like [`compact_when`], with the thresholds in `options`.
+pub async fn compact_with(
+    options: &CompactionOptions,
+    messages: &[Message],
+    budget: usize,
+    due: bool,
+    model: &dyn SideModel,
+    report: &(dyn Fn(String) + Sync),
+) -> Result<Option<Compaction>, SideModelError> {
+    if !options.compaction_due(messages, budget, due) {
         return Ok(None);
     }
     let budget = if due {
@@ -153,7 +225,7 @@ pub async fn compact_when(
     } else {
         budget
     };
-    let covered = compaction_cut(messages, budget / 100 * KEEP_AFTER_COMPACTING_PERCENT);
+    let covered = compaction_cut(messages, budget / 100 * options.keep_percent);
     if covered == 0 {
         return Ok(None);
     }
@@ -179,6 +251,7 @@ pub async fn compact_when(
 
 /// How [`compact_history`] ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CompactionOutcome {
     /// The conversation is short enough, or nothing before the newest question can be summarised.
     NotNeeded,

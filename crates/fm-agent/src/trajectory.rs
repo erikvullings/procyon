@@ -39,6 +39,7 @@ pub struct AgentInfo {
 /// How a run ended.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "text", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum TrajectoryEnd {
     /// The model answered; its answer.
     Answer(String),
@@ -103,6 +104,7 @@ impl TrajectoryEnd {
 /// One thing that happened.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum TrajectoryEvent {
     /// The person's message that started the run.
     User {
@@ -235,6 +237,7 @@ struct SessionLine {
 
 /// Why a trajectory could not be read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum TrajectoryError {
     /// The text is not a trajectory.
     #[error("not a trajectory: {0}")]

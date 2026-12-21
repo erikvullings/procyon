@@ -86,6 +86,7 @@ pub const CONTENT_FIELDS: &[&str] = &[
 
 /// Why a lesson could not be read or made.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum LessonError {
     /// The file has no front matter block.
     #[error("lesson file has no front matter")]

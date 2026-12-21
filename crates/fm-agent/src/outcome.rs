@@ -16,6 +16,7 @@ use crate::signal::Repair;
     Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
 )]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum CallOutcome {
     /// The tool ran and produced a result.
     #[default]

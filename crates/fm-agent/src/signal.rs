@@ -15,6 +15,7 @@ use crate::outcome::{CallOutcome, CallReport};
 
 /// How the harness repaired a call so it could run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[non_exhaustive]
 pub enum Repair {
     /// An argument was written under an alias or another spelling of its name (task 0360).
     Alias,
@@ -34,6 +35,7 @@ impl Repair {
 
 /// One fact about a tool call or the end of a turn. See the module docs for the order.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TurnSignal {
     /// The call ran and returned a result.
     Ok {

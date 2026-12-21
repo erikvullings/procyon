@@ -135,8 +135,62 @@ pub struct ExecArgs {
     network: Option<bool>,
 }
 
+/// The bounds of one `exec` call. The defaults are [`DEFAULT_EXEC_TIMEOUT_SECS`],
+/// [`MAX_EXEC_TIMEOUT_SECS`] and [`MAX_COMMAND_CHARS`]; build one with [`ExecLimits::new`] and the
+/// `with_` methods, since the struct may gain fields.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ExecLimits {
+    /// The timeout when the model gives none, in seconds.
+    pub default_timeout_secs: u32,
+    /// The longest timeout a call may ask for, in seconds.
+    pub max_timeout_secs: u32,
+    /// The longest command line, in characters.
+    pub max_command_chars: usize,
+}
+
+impl Default for ExecLimits {
+    fn default() -> Self {
+        Self {
+            default_timeout_secs: DEFAULT_EXEC_TIMEOUT_SECS,
+            max_timeout_secs: MAX_EXEC_TIMEOUT_SECS,
+            max_command_chars: MAX_COMMAND_CHARS,
+        }
+    }
+}
+
+impl ExecLimits {
+    /// The defaults.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets the default and the longest timeout; the default never exceeds the longest.
+    pub fn with_timeouts(mut self, default_secs: u32, max_secs: u32) -> Self {
+        self.max_timeout_secs = max_secs.max(1);
+        self.default_timeout_secs = default_secs.clamp(1, self.max_timeout_secs);
+        self
+    }
+
+    /// Sets the longest command line, in characters.
+    pub fn with_max_command_chars(mut self, chars: usize) -> Self {
+        self.max_command_chars = chars.max(1);
+        self
+    }
+}
+
 /// `exec`: runs one command line through the host.
-pub struct Exec;
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Exec {
+    limits: ExecLimits,
+}
+
+impl Exec {
+    /// The tool with the given bounds.
+    pub fn new(limits: ExecLimits) -> Self {
+        Self { limits }
+    }
+}
 
 #[async_trait]
 impl<I: Send + 'static> TypedTool<I> for Exec {
@@ -174,13 +228,14 @@ impl<I: Send + 'static> TypedTool<I> for Exec {
         // One approval runs exactly one line: a newline or control byte would run more.
         if command.is_empty()
             || command.chars().any(char::is_control)
-            || command.chars().count() > MAX_COMMAND_CHARS
+            || command.chars().count() > self.limits.max_command_chars
         {
             return ToolOutcome::error(
                 "Run command",
                 format!(
                     "the command must be one non-empty line without control characters, at most \
-                     {MAX_COMMAND_CHARS} characters."
+                     {} characters.",
+                    self.limits.max_command_chars
                 ),
             );
         }
@@ -196,8 +251,8 @@ impl<I: Send + 'static> TypedTool<I> for Exec {
             explanation: explanation.chars().take(MAX_EXPLANATION_CHARS).collect(),
             timeout_secs: args
                 .timeout_seconds
-                .unwrap_or(DEFAULT_EXEC_TIMEOUT_SECS)
-                .clamp(1, MAX_EXEC_TIMEOUT_SECS),
+                .unwrap_or(self.limits.default_timeout_secs)
+                .clamp(1, self.limits.max_timeout_secs),
             background: args.background.unwrap_or(false),
             unsandboxed: args.unsandboxed.unwrap_or(false),
             network: args.network.unwrap_or(false),
@@ -271,8 +326,13 @@ impl<I: Send + 'static> TypedTool<I> for ProcessStop {
 
 /// Adds `exec`, `process_output` and `process_stop` to a registry.
 pub fn register_exec<I: Send + 'static>(registry: &mut ToolRegistry<I>) {
+    register_exec_with(registry, ExecLimits::default());
+}
+
+/// Like [`register_exec`], with the bounds in `limits`.
+pub fn register_exec_with<I: Send + 'static>(registry: &mut ToolRegistry<I>, limits: ExecLimits) {
     registry
-        .register(Typed(Exec))
+        .register(Typed(Exec::new(limits)))
         .register(Typed(ProcessOutput))
         .register(Typed(ProcessStop));
 }
@@ -320,7 +380,7 @@ mod tests {
     #[tokio::test]
     async fn exec_checks_the_line_and_bounds_the_timeout() {
         let runner = Recorded::default();
-        let exec = Typed(Exec);
+        let exec = Typed(Exec::default());
         let text = call(
             Some(&runner),
             &exec,
@@ -360,7 +420,7 @@ mod tests {
     async fn without_a_runner_nothing_runs() {
         let text = call(
             None,
-            &Typed(Exec),
+            &Typed(Exec::default()),
             json!({"command": "ls", "explanation": "Lists."}),
         )
         .await;
@@ -384,12 +444,38 @@ mod tests {
 
     #[test]
     fn exec_is_an_execute_tool_whose_subject_is_the_command() {
-        let exec: &dyn AgentTool<()> = &Typed(Exec);
+        let exec: &dyn AgentTool<()> = &Typed(Exec::default());
         assert_eq!(exec.class(), ToolClass::Execute);
         assert!(!exec.asks_person());
         assert_eq!(
             exec.subjects(&json!({"command": " git status ", "explanation": "x"})),
             ["git status"]
         );
+    }
+
+    #[tokio::test]
+    async fn limits_replace_the_defaults() {
+        let runner = Recorded::default();
+        let exec = Typed(Exec::new(
+            ExecLimits::new()
+                .with_timeouts(5, 30)
+                .with_max_command_chars(10),
+        ));
+        let ran = call(
+            Some(&runner),
+            &exec,
+            json!({"command": "ls", "explanation": "Lists.", "timeout": 999}),
+        )
+        .await;
+        assert_eq!(ran, "ran ls");
+        assert_eq!(runner.0.lock().unwrap()[0].timeout_secs, 30);
+        let long = call(
+            Some(&runner),
+            &exec,
+            json!({"command": "echo 12345678901", "explanation": "Too long."}),
+        )
+        .await;
+        assert!(long.contains("at most 10 characters"), "{long}");
+        assert_eq!(runner.0.lock().unwrap().len(), 1);
     }
 }

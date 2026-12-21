@@ -23,6 +23,7 @@ pub const MAX_PATCH_FILES: usize = 20;
 
 /// Why a patch could not be read. Shown to the model, which may send a corrected patch.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[non_exhaustive]
 pub enum PatchError {
     /// The patch holds no file.
     #[error(

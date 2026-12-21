@@ -48,6 +48,8 @@ pub(crate) async fn compact_if_needed(
             CompactionOutcome::NotNeeded => return,
             CompactionOutcome::Failed if (report.cancelled)() => return,
             CompactionOutcome::Failed => fm_agent::compact::COMPACTION_FAILED.to_owned(),
+            // An outcome this host does not know: leave the history as it is.
+            _ => return,
         };
     (report.step)(&step);
 }

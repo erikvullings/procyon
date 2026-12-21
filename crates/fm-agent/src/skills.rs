@@ -97,6 +97,7 @@ pub struct NoteSkill {
 
 /// Why a skill file could not be read. A missing path and one outside the skill read the same.
 #[derive(Debug, Error, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SkillFileError {
     /// Missing, outside the skill, or in a credential folder.
     #[error("{0} is not available.")]

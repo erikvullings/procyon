@@ -53,6 +53,7 @@ pub struct WebPage {
 
 /// Why a page could not be read.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[non_exhaustive]
 pub enum WebError {
     /// The address is not allowed (a private address, another scheme, too many redirects).
     #[error("{0}")]

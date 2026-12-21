@@ -35,6 +35,7 @@ pub struct EditRequest {
 
 /// Why an edit cannot be applied to a file's text. Shown to the model, which may try again.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[non_exhaustive]
 pub enum EditError {
     /// The text does not occur; `closest` is the most similar line, to help the next try.
     #[error("the text to replace was not found in the file.{} Trailing-whitespace matches: {trailing}. Indentation matches: {indentation}. Read the file again and copy a unique block.", closest_hint(.closest.as_ref()))]

@@ -349,3 +349,27 @@ async fn a_failing_summary_is_an_error_for_the_host_to_handle() {
             .is_err()
     );
 }
+
+#[test]
+fn options_move_the_thresholds_and_default_to_the_constants() {
+    let defaults = CompactionOptions::default();
+    assert_eq!(defaults.compact_at_percent, COMPACT_AT_PERCENT);
+    assert_eq!(defaults.keep_percent, KEEP_AFTER_COMPACTING_PERCENT);
+
+    let messages = vec![Message::User("x".repeat(500))];
+    let budget = 1000;
+    // 500 of 1000 bytes: over 40 percent, under the default 80.
+    assert!(!needs_compaction(&messages, budget));
+    assert!(
+        CompactionOptions::new()
+            .with_compact_at_percent(40)
+            .needs_compaction(&messages, budget)
+    );
+    assert_eq!(
+        CompactionOptions::new()
+            .with_compact_at_percent(500)
+            .compact_at_percent,
+        100
+    );
+    assert!(CompactionOptions::new().compaction_due(&messages, budget, true));
+}

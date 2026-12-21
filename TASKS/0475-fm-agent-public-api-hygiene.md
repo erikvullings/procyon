@@ -70,3 +70,15 @@ redaction rules).
   compaction and lessons and wants its own review) and `#[non_exhaustive]` (it forces wildcard arms
   into every host `match` on `TurnEnd`, `TurnEvent`, `CallOutcome` and others; do it per type with
   the hosts, not in bulk). `command_effects` stays in the crate (out of scope here).
+- 2026-12-21 claude: `#[non_exhaustive]` on 24 public enums in fm-agent, fm-llm and fm-mcp (all
+  `*Error` enums except `LlmProfileError`, which fm-knowledge maps exhaustively on purpose, plus
+  `TurnEvent`, `TurnEnd`, `CallOutcome`, `TurnSignal`, `Repair`, `FinishReason`, `TrajectoryEvent`,
+  `TrajectoryEnd`, `CompactReason`, `CompactionOutcome`, `StructuredEnd`). Seven host `match`es got
+  a wildcard arm with a deliberate default (unknown end = empty reply, unknown event = ignored).
+  Structs stay constructible: only the new option structs are `#[non_exhaustive]`.
+  New `CompactionOptions` (`compact_at_percent`, `keep_percent`; `compact_with`,
+  `needs_compaction`/`compaction_due` methods) and `ExecLimits` (`default_timeout_secs`,
+  `max_timeout_secs`, `max_command_chars`; `Exec::new`, `register_exec_with`); the old functions and
+  constants delegate to the defaults. Lessons already had option structs (`InjectionBudget`,
+  `RetirementPolicy`), so no `LessonOptions` was added; the host-side `DEFAULT_MAX_ACTIVE` stays a
+  constant. Hosts do not yet read these from settings.

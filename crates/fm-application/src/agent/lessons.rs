@@ -874,6 +874,7 @@ pub(crate) fn recovery_input(report: &CallReport) -> RecoveryInput {
         CallOutcome::Declined | CallOutcome::Skipped | CallOutcome::Interrupted => {
             (RecoveryOutcome::Other, String::new())
         }
+        _ => (RecoveryOutcome::Other, String::new()),
     };
     RecoveryInput {
         tool: report.call.name.clone(),

@@ -2,6 +2,7 @@ use thiserror::Error;
 
 /// Why an MCP operation failed.
 #[derive(Debug, Clone, Error, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum McpError {
     /// The server could not be started or reached.
     #[error("cannot reach the server: {0}")]

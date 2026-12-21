@@ -208,6 +208,7 @@ fn count(tool: &mut ToolCounts, signal: &TurnSignal) {
         TurnSignal::Nudged { .. }
         | TurnSignal::NudgeFollowed { .. }
         | TurnSignal::TurnEnd { .. } => {}
+        _ => {}
     }
 }
 

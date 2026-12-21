@@ -127,6 +127,7 @@ pub struct Cassette {
 
 /// Why a cassette could not be written or read.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CassetteError {
     /// The file is of a version this build does not read.
     #[error(
@@ -429,6 +430,7 @@ impl<H: TurnHost> TurnHost for Recorder<H> {
 
 /// Why a replay stopped.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum ReplayError {
     /// The conversation sent differs from the recorded one.
     #[error("exchange {exchange} differs from the recording: {detail}")]

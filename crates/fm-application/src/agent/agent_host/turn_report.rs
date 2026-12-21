@@ -98,6 +98,8 @@ impl<I> From<TurnEnd<I>> for TurnOutcome<I> {
             TurnEnd::Cancelled => Self::Cancelled,
             TurnEnd::StepLimit => Self::Answered(STEP_LIMIT_ANSWER.to_owned()),
             TurnEnd::Interrupted { call, interrupt } => Self::Interrupted { call, interrupt },
+            // An end this host does not know is shown as an empty reply.
+            _ => Self::Empty,
         }
     }
 }
@@ -156,6 +158,7 @@ impl<'t, I: From<fm_agent::NoteProposal> + Send + 'static> AgentSession<'t, I> {
                         wait_ms,
                         ..
                     } => sink.progress(&retry_line(attempt, &reason, wait_ms)),
+                    _ => {}
                 }
             })
             .await?;

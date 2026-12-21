@@ -4,6 +4,7 @@ use thiserror::Error;
 
 /// Why a request to a model endpoint failed. Carries no response or secret content.
 #[derive(Debug, Clone, Copy, Error, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LlmError {
     /// The request cannot be built from the given configuration.
     #[error("invalid LLM endpoint configuration")]

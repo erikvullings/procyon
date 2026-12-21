@@ -395,6 +395,7 @@ impl<'a> ToolContext<'a> {
 
 /// An argument object could not be normalized or decoded.
 #[derive(Debug, Error)]
+#[non_exhaustive]
 pub enum ArgumentError {
     /// The model sent a scalar or array in place of an object.
     #[error("expected a JSON object")]
