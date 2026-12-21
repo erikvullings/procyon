@@ -74,6 +74,7 @@ import type {
   LlmProfileTestResult,
   LlmRole,
   LlmRoles,
+  LlmWireProtocol,
   McpServerStatus,
   MoveSemanticDataRequest,
   ParseKnowledgeQueryRequest,
@@ -1905,6 +1906,7 @@ export class MockSemanticClient implements SemanticClient {
     const host = new URL(request.baseUrl).hostname.toLowerCase();
     const profile: LlmProfile = {
       ...structuredClone(request),
+      protocol: mockWireProtocol(request),
       id: `00000000-0000-4000-8000-${String(this.ctx.llmProfileSequence).padStart(12, '0')}`,
       hasCredential: request.credential != null,
       locality:
@@ -1929,6 +1931,7 @@ export class MockSemanticClient implements SemanticClient {
       const oldEndpoint = new URL(current.baseUrl).href.replace(/\/$/u, '');
       const profile: LlmProfile = {
         ...structuredClone(request),
+        protocol: mockWireProtocol(request),
         id: profileId,
         hasCredential: request.credential != null || current.hasCredential,
         locality:
@@ -2703,6 +2706,15 @@ function summaryOf(conversation: ChatConversation): ChatConversationSummary {
 }
 
 /** As the backend: a profile without a model is not valid. */
+/** What the backend saves: the person's choice, else what the address names, else OpenAI chat. */
+function mockWireProtocol(request: SaveLlmProfileRequest): LlmWireProtocol {
+  if (request.protocol != null) return request.protocol;
+  const host = new URL(request.baseUrl).hostname.toLowerCase();
+  if (host === 'api.anthropic.com') return 'anthropic_messages';
+  if (host === 'generativelanguage.googleapis.com') return 'gemini';
+  return 'open_ai_chat';
+}
+
 function requireProfileModel(request: SaveLlmProfileRequest): void {
   if (request.model.trim() === '') {
     throw new MockClientError('invalidRequest', 'A model is required', {

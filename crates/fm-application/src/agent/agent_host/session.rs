@@ -100,7 +100,8 @@ pub(crate) struct SessionSetup<'a> {
     /// Whether the model may run commands itself (`exec`, task 0392); off, it is not told about it.
     pub(crate) allow_commands: bool,
     /// Whether the model may write scripts that call the read-only tools (`run_code`, task 0469).
-    /// `PROCYON_RUN_CODE=1` turns it on regardless.
+    /// `PROCYON_RUN_CODE` overrides it in both directions for one run (`1`/`on` on, `0`/`off` off),
+    /// for headless runs and benchmarks that have no settings page.
     pub(crate) run_code: bool,
     /// The SearXNG instance for `web_search` (task 0472); `PROCYON_SEARXNG_URL` is the fallback.
     pub(crate) web_search_url: &'a str,
@@ -204,8 +205,8 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             plan_mode: setup.plan_mode,
             // Off until the friction statistics (nudges and what followed) show it helps.
             complete_tool: false,
-            // Off unless the person turned it on (a setting, or `PROCYON_RUN_CODE=1`).
-            run_code: setup.run_code || run_code_enabled(),
+            // Off unless the person turned it on; `PROCYON_RUN_CODE` overrides either way.
+            run_code: run_code_enabled(setup.run_code, std::env::var("PROCYON_RUN_CODE").ok()),
         };
         let (mut registry, installed) = ToolRegistry::from_packs(&packs, &policy);
         // Searching needs a provider; without one the model is not told about the tool.
@@ -504,7 +505,28 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
     }
 }
 
-/// Whether the person turned on `run_code` (task 0469) for this run.
-fn run_code_enabled() -> bool {
-    std::env::var("PROCYON_RUN_CODE").is_ok_and(|value| matches!(value.trim(), "1" | "true" | "on"))
+/// Whether `run_code` (task 0469) is on for this run: the setting, unless `PROCYON_RUN_CODE` says
+/// `1`/`true`/`on` or `0`/`false`/`off`. Any other value, or none, leaves the setting in charge, so
+/// the environment can switch the tool off as well as on.
+fn run_code_enabled(setting: bool, environment: Option<String>) -> bool {
+    match environment.as_deref().map(str::trim) {
+        Some("1" | "true" | "on") => true,
+        Some("0" | "false" | "off") => false,
+        _ => setting,
+    }
+}
+
+#[cfg(test)]
+mod run_code_switch_tests {
+    use super::run_code_enabled;
+
+    #[test]
+    fn the_environment_overrides_the_setting_both_ways_and_only_when_it_says_so() {
+        let var = |value: &str| Some(value.to_owned());
+        assert!(run_code_enabled(false, var("1")));
+        assert!(!run_code_enabled(true, var("off")));
+        assert!(run_code_enabled(true, None));
+        assert!(!run_code_enabled(false, var("maybe")));
+        assert!(run_code_enabled(true, var("")));
+    }
 }

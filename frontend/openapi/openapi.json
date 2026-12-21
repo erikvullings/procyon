@@ -32654,8 +32654,15 @@
             "$ref": "#/components/schemas/LlmPresetDto"
           },
           "protocol": {
-            "$ref": "#/components/schemas/LlmWireProtocolDto",
-            "description": "The endpoint's wire protocol; profiles saved before it existed read as OpenAI chat."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LlmWireProtocolDto",
+                "description": "The endpoint's wire protocol the person chose; absent, the address decides\n(`api.anthropic.com` is Anthropic Messages), then OpenAI chat. A choice is never replaced."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "redactFilenames": {
             "type": "boolean"

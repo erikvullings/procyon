@@ -128,7 +128,7 @@ pub(crate) fn draft_from_dto(request: SaveLlmProfileRequestDto) -> LlmProfileDra
             .map(capability_from_dto)
             .collect(),
         redact_filenames: request.redact_filenames,
-        protocol: protocol_from_dto(request.protocol),
+        protocol: request.protocol.map(protocol_from_dto),
     }
 }
 
@@ -177,7 +177,7 @@ pub(crate) fn preset_to_profile_dto(draft: LlmProfileDraft) -> LlmProfilePresetD
             .map(capability_to_dto)
             .collect(),
         redact_filenames: draft.redact_filenames,
-        protocol: protocol_to_dto(draft.protocol),
+        protocol: protocol_to_dto(draft.protocol.unwrap_or_default()),
     }
 }
 

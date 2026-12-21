@@ -1,8 +1,8 @@
 //! `web_search` through a SearXNG instance (task 0472): `GET {base}/search?q=…&format=json`.
 //! The instance is the person's choice (often on their own machine or network), so its address is
 //! allowed where `web_fetch` would refuse it; only the query leaves, and the answer is bounded.
-//! Until a settings page exists the instance is named by `PROCYON_SEARXNG_URL`; without it the
-//! tool is hidden from the model.
+//! The instance is the `webSearchUrl` setting; `PROCYON_SEARXNG_URL` names it for headless runs that
+//! have no settings. Without either the tool is hidden from the model.
 
 use std::time::Duration;
 

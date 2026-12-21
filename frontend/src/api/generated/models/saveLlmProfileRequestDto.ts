@@ -24,7 +24,6 @@ export interface SaveLlmProfileRequestDto {
   model: string;
   name: string;
   preset: LlmPresetDto;
-  /** The endpoint's wire protocol; profiles saved before it existed read as OpenAI chat. */
-  protocol?: LlmWireProtocolDto;
+  protocol?: LlmWireProtocolDto | null;
   redactFilenames: boolean;
 }

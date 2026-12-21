@@ -179,7 +179,7 @@ pub(super) fn preset_draft(preset: LlmPreset, name: &str, base_url: &str) -> Llm
             LlmApiCapability::ModelDiscovery,
         ]),
         redact_filenames: preset == LlmPreset::AzureOpenAi || preset == LlmPreset::OpenAiCompatible,
-        protocol: fm_llm::WireProtocol::default(),
+        protocol: None,
     }
 }
 
@@ -188,11 +188,12 @@ pub(super) fn profile_from_draft(
     draft: LlmProfileDraft,
     credential_ref: Option<CredentialRef>,
 ) -> LlmProfile {
-    // An address that names its protocol (api.anthropic.com) decides; otherwise the person's
-    // choice stands.
-    let protocol = fm_llm::WireProtocol::detect(&draft.base_url)
-        .filter(|_| draft.protocol == fm_llm::WireProtocol::OpenAiChat)
-        .unwrap_or(draft.protocol);
+    // The person's choice stands; without one, an address that names its protocol
+    // (api.anthropic.com) decides, and OpenAI-compatible chat is the default.
+    let protocol = draft
+        .protocol
+        .or_else(|| fm_llm::WireProtocol::detect(&draft.base_url))
+        .unwrap_or_default();
     LlmProfile {
         id,
         name: draft.name,

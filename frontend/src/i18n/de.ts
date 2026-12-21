@@ -2608,6 +2608,7 @@ export const de = {
     wireProtocol_anthropic_messages: 'Anthropic Messages',
     wireProtocol_open_ai_responses: 'OpenAI Responses',
     wireProtocol_gemini: 'Google Gemini',
+    wireProtocol_auto: 'Automatisch (aus der Adresse)',
     wireProtocol_ollama: 'Ollama',
     wireProtocolHint:
       'Welchen API-Dialekt der Endpunkt spricht. Adressen wie api.anthropic.com werden beim Speichern erkannt.',

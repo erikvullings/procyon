@@ -3019,6 +3019,7 @@ export const nl = {
     wireProtocol_anthropic_messages: 'Anthropic Messages',
     wireProtocol_open_ai_responses: 'OpenAI Responses',
     wireProtocol_gemini: 'Google Gemini',
+    wireProtocol_auto: 'Automatisch (uit het adres)',
     wireProtocol_ollama: 'Ollama',
     wireProtocolHint:
       'Welk API-dialect het eindpunt spreekt. Adressen zoals api.anthropic.com worden bij het opslaan herkend.',

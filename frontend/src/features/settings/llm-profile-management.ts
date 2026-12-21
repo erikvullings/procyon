@@ -69,17 +69,41 @@ function requestFromPreset(preset: LlmProfilePreset): SaveLlmProfileRequest {
     advanced: structuredClone(preset.advanced),
     capabilities: [...preset.capabilities],
     redactFilenames: preset.redactFilenames,
-    protocol: preset.protocol ?? 'open_ai_chat',
+    // A preset names no protocol of its own unless it needs one (Ollama): the address decides.
+    protocol:
+      preset.protocol === undefined || preset.protocol === DEFAULT_WIRE_PROTOCOL
+        ? null
+        : preset.protocol,
   };
 }
 
+/** What a profile speaks when nothing says otherwise. */
+const DEFAULT_WIRE_PROTOCOL: LlmWireProtocol = 'open_ai_chat';
+
+/** Left to the address when saving: the person chose none. */
+const AUTOMATIC_PROTOCOL = 'auto';
+
 /** The wire protocols a profile may speak (task 0466), in the order the dropdown lists them. */
 const WIRE_PROTOCOLS: readonly LlmWireProtocol[] = [
-  'open_ai_chat',
+  DEFAULT_WIRE_PROTOCOL,
   'anthropic_messages',
   'open_ai_responses',
   'gemini',
 ];
+
+/**
+ * The dropdown's choices: automatic, then the protocols. Ollama is no choice here (its preset
+ * sets it), but a profile that has it keeps it listed, so showing it never changes it.
+ */
+export function wireProtocolChoices(
+  current: LlmWireProtocol | null | undefined,
+): (LlmWireProtocol | 'auto')[] {
+  return [
+    AUTOMATIC_PROTOCOL,
+    ...WIRE_PROTOCOLS,
+    ...(current === 'ollama' ? (['ollama'] as const) : []),
+  ];
+}
 
 function requestFromProfile(profile: LlmProfile): SaveLlmProfileRequest {
   return {
@@ -93,7 +117,7 @@ function requestFromProfile(profile: LlmProfile): SaveLlmProfileRequest {
     advanced: structuredClone(profile.advanced),
     capabilities: [...profile.capabilities],
     redactFilenames: profile.redactFilenames,
-    protocol: profile.protocol ?? 'open_ai_chat',
+    protocol: profile.protocol ?? DEFAULT_WIRE_PROTOCOL,
   };
 }
 
@@ -925,15 +949,16 @@ export const LlmProfileManagement: FactoryComponent<LlmProfileManagementAttrs> =
               m('p', t('llmProfiles', 'imagesApiHint')),
               request.preset === 'ollama'
                 ? undefined
-                : m(Select<LlmWireProtocol>, {
+                : m(Select<LlmWireProtocol | typeof AUTOMATIC_PROTOCOL>, {
                     label: t('llmProfiles', 'wireProtocol'),
-                    options: WIRE_PROTOCOLS.map((id) => ({
+                    options: wireProtocolChoices(request.protocol).map((id) => ({
                       id,
                       label: t('llmProfiles', `wireProtocol_${id}`),
                     })),
-                    checkedId: request.protocol ?? 'open_ai_chat',
+                    checkedId: request.protocol ?? AUTOMATIC_PROTOCOL,
                     onchange: ([value]) =>
-                      value !== undefined && updateRequest({ protocol: value }),
+                      value !== undefined &&
+                      updateRequest({ protocol: value === AUTOMATIC_PROTOCOL ? null : value }),
                   }),
               m('p', t('llmProfiles', 'wireProtocolHint')),
               m(Switch, {

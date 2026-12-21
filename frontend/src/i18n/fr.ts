@@ -2601,6 +2601,7 @@ export const fr = {
     wireProtocol_anthropic_messages: 'Anthropic Messages',
     wireProtocol_open_ai_responses: 'OpenAI Responses',
     wireProtocol_gemini: 'Google Gemini',
+    wireProtocol_auto: "Automatique (d'après l'adresse)",
     wireProtocol_ollama: 'Ollama',
     wireProtocolHint:
       "Le dialecte d'API du point d'accès. Les adresses comme api.anthropic.com sont détectées à l'enregistrement.",

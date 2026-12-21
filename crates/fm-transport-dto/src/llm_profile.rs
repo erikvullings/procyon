@@ -175,9 +175,10 @@ pub struct SaveLlmProfileRequestDto {
     pub advanced: LlmAdvancedSettingsDto,
     pub capabilities: BTreeSet<LlmApiCapabilityDto>,
     pub redact_filenames: bool,
-    /// The endpoint's wire protocol; profiles saved before it existed read as OpenAI chat.
-    #[serde(default)]
-    pub protocol: LlmWireProtocolDto,
+    /// The endpoint's wire protocol the person chose; absent, the address decides
+    /// (`api.anthropic.com` is Anthropic Messages), then OpenAI chat. A choice is never replaced.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<LlmWireProtocolDto>,
 }
 
 /// Explicit treatment of a profile's credential during deletion.

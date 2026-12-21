@@ -3,7 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MockFileManagerClient } from '../../api/client/mock-file-manager-client';
 import { setLocale } from '../../i18n';
-import { imagesApiOf, LlmProfileManagement, withImagesApi } from './llm-profile-management';
+import {
+  imagesApiOf,
+  LlmProfileManagement,
+  wireProtocolChoices,
+  withImagesApi,
+} from './llm-profile-management';
 
 let root: HTMLElement;
 
@@ -749,5 +754,51 @@ describe('LlmProfileManagement', () => {
 
     await vi.waitFor(() => expect(root.textContent).toContain('LLM profile failed validation'));
     expect(root.textContent).not.toContain('Unknown generation-profile error');
+  });
+});
+
+describe('the wire protocol choice', () => {
+  it('lists automatic first, and Ollama only for a profile that already has it', () => {
+    expect(wireProtocolChoices(undefined)).toEqual([
+      'auto',
+      'open_ai_chat',
+      'anthropic_messages',
+      'open_ai_responses',
+      'gemini',
+    ]);
+    expect(wireProtocolChoices('gemini')).not.toContain('ollama');
+    expect(wireProtocolChoices('ollama')).toContain('ollama');
+  });
+
+  it('leaves the protocol to the address unless the person chose one', async () => {
+    const client = new MockFileManagerClient();
+    const createProfile = vi.spyOn(client, 'createLlmProfile');
+    let save: (() => Promise<boolean>) | undefined;
+    m.mount(root, {
+      view: () =>
+        m(LlmProfileManagement, {
+          client,
+          openPreset: { presetId: 'mlxServe', revision: 1 },
+          onSaveHandlerChange: (handler: (() => Promise<boolean>) | undefined) => {
+            save = handler;
+          },
+        }),
+    });
+    await vi.waitFor(() => expect(fieldInput('Base URL')?.value).toBe('http://127.0.0.1:11234'));
+    const model = fieldInput('Model');
+    if (model === undefined) throw new Error('model field not rendered');
+    model.value = 'model-a';
+    model.dispatchEvent(new Event('input', { bubbles: true }));
+    m.redraw.sync();
+    [...root.querySelectorAll<HTMLButtonElement>('button')]
+      .find((button) => button.textContent === 'Advanced settings')
+      ?.click();
+    await vi.waitFor(() => expect(root.querySelector('.fm-llm-advanced-settings')).not.toBeNull());
+    m.redraw.sync();
+    expect(fieldValue('Wire protocol')).toBe('Automatic (from the address)');
+
+    expect(await save?.()).toBe(true);
+    expect(createProfile).toHaveBeenCalledOnce();
+    expect(createProfile.mock.calls[0]?.[0].protocol ?? null).toBeNull();
   });
 });

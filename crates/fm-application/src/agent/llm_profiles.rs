@@ -205,7 +205,9 @@ pub struct LlmProfileDraft {
     pub advanced: LlmAdvancedSettings,
     pub capabilities: BTreeSet<LlmApiCapability>,
     pub redact_filenames: bool,
-    pub protocol: fm_llm::WireProtocol,
+    /// The protocol the person chose; `None` leaves it to the address (`api.anthropic.com` is
+    /// Anthropic Messages), then to OpenAI-compatible chat. An explicit choice is never replaced.
+    pub protocol: Option<fm_llm::WireProtocol>,
 }
 
 /// Explicit credential handling when deleting a profile.

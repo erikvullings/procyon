@@ -312,7 +312,7 @@ fn azure_uses_deployment_url_api_version_and_api_key_header() {
 #[test]
 fn vendor_protocols_get_their_own_urls_and_key_headers() {
     let mut anthropic = draft(LlmPreset::OpenAiCompatible, "https://api.anthropic.com");
-    anthropic.protocol = fm_llm::WireProtocol::AnthropicMessages;
+    anthropic.protocol = Some(fm_llm::WireProtocol::AnthropicMessages);
     let anthropic = profile_from_draft(Uuid::new_v4(), anthropic, None);
     let endpoint = normalize_endpoint(&anthropic.base_url).unwrap();
     assert_eq!(
@@ -322,7 +322,7 @@ fn vendor_protocols_get_their_own_urls_and_key_headers() {
     assert_eq!(api_key_header(&anthropic), "x-api-key");
 
     let mut responses = draft(LlmPreset::OpenAiCompatible, "https://api.openai.com/v1");
-    responses.protocol = fm_llm::WireProtocol::OpenAiResponses;
+    responses.protocol = Some(fm_llm::WireProtocol::OpenAiResponses);
     let responses = profile_from_draft(Uuid::new_v4(), responses, None);
     let endpoint = normalize_endpoint(&responses.base_url).unwrap();
     assert_eq!(
@@ -335,8 +335,14 @@ fn vendor_protocols_get_their_own_urls_and_key_headers() {
         LlmPreset::OpenAiCompatible,
         "https://generativelanguage.googleapis.com",
     );
-    // The address names the protocol, whatever the dropdown said.
-    gemini.protocol = fm_llm::WireProtocol::OpenAiChat;
+    // Left to the address, it names the protocol; a choice the person made is kept.
+    let mut chosen = gemini.clone();
+    chosen.protocol = Some(fm_llm::WireProtocol::OpenAiChat);
+    assert_eq!(
+        profile_from_draft(Uuid::new_v4(), chosen, None).protocol,
+        fm_llm::WireProtocol::OpenAiChat
+    );
+    gemini.protocol = None;
     let mut gemini = profile_from_draft(Uuid::new_v4(), gemini, None);
     assert_eq!(gemini.protocol, fm_llm::WireProtocol::Gemini);
     gemini.model = "gemini-2.5-pro".to_owned();
