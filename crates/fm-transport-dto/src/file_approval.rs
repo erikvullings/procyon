@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-/// Whether an approval changes a file or creates one.
+/// Whether an approval changes a file, creates one or removes one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum FileApprovalKindDto {
@@ -12,6 +12,8 @@ pub enum FileApprovalKindDto {
     Edit,
     /// A new file.
     Create,
+    /// A file the assistant removes (`apply_patch`); `diff` shows every line as removed.
+    Delete,
     /// A call of a tool from a program outside the app (an MCP server); `diff` holds its arguments.
     ToolCall,
 }

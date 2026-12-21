@@ -2300,6 +2300,86 @@ mod tests {
         );
     }
 
+    const DELETE_CALL: &str = r#"TOOL {"tool":"apply_patch","patch":"*** Begin Patch\n*** Delete File: old.md\n*** End Patch"}"#;
+
+    #[tokio::test]
+    async fn the_chat_deletes_a_file_only_after_the_person_agrees_and_asks_every_time() {
+        use fm_transport_dto::FileApprovalDecisionDto::{Decline, ThisSession};
+        let folder = tempdir().unwrap();
+        std::fs::write(folder.path().join("old.md"), "bye\n").unwrap();
+        let providers = local_providers();
+
+        // Declined: the file stays.
+        let generator = scripted(&[DELETE_CALL, "Fine."]);
+        let seen = stream_changing(&generator, &providers, folder.path(), &[Decline]).await;
+        assert!(folder.path().join("old.md").exists());
+        let approval = seen.iter().find_map(|event| match event {
+            ChatReplyEventDto::Approval { approval } => Some(approval.clone()),
+            _ => None,
+        });
+        let approval = approval.expect("a deletion is asked");
+        assert_eq!(approval.kind, fm_transport_dto::FileApprovalKindDto::Delete);
+        assert_eq!((approval.added, approval.removed), (0, 1));
+        assert!(approval.diff.contains("-bye"), "{}", approval.diff);
+        assert!(
+            approval.proposal.is_none(),
+            "no rule is offered for a deletion"
+        );
+
+        // Allowed "for the session": this one is deleted, but a second deletion is asked again.
+        let generator = scripted(&[DELETE_CALL, "Done."]);
+        stream_changing(&generator, &providers, folder.path(), &[ThisSession]).await;
+        assert!(!folder.path().join("old.md").exists());
+        std::fs::write(folder.path().join("old.md"), "again\n").unwrap();
+        let generator = scripted(&[DELETE_CALL, "Nope."]);
+        stream_changing(&generator, &providers, folder.path(), &[Decline]).await;
+        assert!(
+            folder.path().join("old.md").exists(),
+            "a session grant does not cover deletions"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_chat_refuses_to_delete_folders_binaries_secrets_and_links() {
+        use fm_transport_dto::FileApprovalDecisionDto::ThisQuestion as Question;
+        let folder = tempdir().unwrap();
+        std::fs::create_dir(folder.path().join("old.md")).unwrap();
+        std::fs::write(folder.path().join("blob.bin"), [0u8, 159, 146, 150]).unwrap();
+        std::fs::write(folder.path().join(".env"), "A=1\n").unwrap();
+        std::fs::write(folder.path().join("real.md"), "real\n").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("real.md", folder.path().join("link.md")).unwrap();
+        let providers = local_providers();
+        for (name, expected) in [
+            ("old.md", "not a regular text file"),
+            ("blob.bin", "not a text file"),
+            (".env", "may hold secrets"),
+            #[cfg(unix)]
+            ("link.md", "not a regular text file"),
+        ] {
+            let call = format!(
+                r#"TOOL {{"tool":"apply_patch","patch":"*** Begin Patch\n*** Delete File: {name}\n*** End Patch"}}"#
+            );
+            let call: &'static str = Box::leak(call.into_boxed_str());
+            let generator = scripted(&[call, "Ok."]);
+            let seen = stream_changing(&generator, &providers, folder.path(), &[Question]).await;
+            assert!(
+                !seen
+                    .iter()
+                    .any(|event| matches!(event, ChatReplyEventDto::Approval { .. })),
+                "{name}: nothing to approve"
+            );
+            let second = &generator.seen.lock().unwrap()[1].user_prompt;
+            assert!(second.contains(expected), "{name}: {second}");
+            assert!(folder.path().join(name).exists(), "{name} stays");
+        }
+        #[cfg(unix)]
+        assert_eq!(
+            std::fs::read_to_string(folder.path().join("real.md")).unwrap(),
+            "real\n"
+        );
+    }
+
     #[tokio::test]
     async fn reading_an_image_without_a_native_vision_model_names_it_and_says_it_cannot_be_seen() {
         let folder = tempdir().unwrap();

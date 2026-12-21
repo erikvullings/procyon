@@ -8,7 +8,7 @@
 //! text file the person approved, and the diff they saw is its record.
 
 use fm_domain::{EntryId, Location};
-use fm_vfs::{EntryRef, ProviderRegistry, WriteOptions};
+use fm_vfs::{EntryRef, ProviderRegistry, RemoveOptions, WriteOptions};
 use sendril_agent::edit::{EditMatch, EditRequest, MAX_EDITED_FILE_BYTES, try_edits};
 use sendril_agent::{CallOutcome, FileChange, fingerprint};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -173,6 +173,31 @@ pub(crate) async fn apply(providers: &ProviderRegistry, edit: &PendingEdit) -> R
         .await
         .map_err(|_| failed())?;
     stream.shutdown().await.map_err(|_| failed())
+}
+
+/// Removes a file, unless it changed since `change` was worked out (the text the person saw).
+pub(crate) async fn remove(
+    providers: &ProviderRegistry,
+    location: &Location,
+    path: &str,
+    change: &FileChange,
+) -> Result<(), String> {
+    let now = read_text(providers, location, path).await?;
+    if Some(fingerprint(&now)) != change.before {
+        return Err(format!(
+            "{path} changed after the deletion was proposed, so it was not deleted. Read it again."
+        ));
+    }
+    let failed = || format!("{path} could not be deleted.");
+    let provider = providers.resolve(location).map_err(|_| failed())?;
+    let entry = EntryRef {
+        id: EntryId::new(),
+        location: location.clone(),
+    };
+    provider
+        .remove(&entry, RemoveOptions::default(), CancellationToken::new())
+        .await
+        .map_err(|_| failed())
 }
 
 /// The file's text, refused when it is too large or not UTF-8.

@@ -263,6 +263,8 @@ const FILE_TOOLS: &[&str] = &["edit_file", "multi_edit", "apply_patch", "write_f
 /// - file tools: the parent folder of the file (`src/features/*`); never the working folder
 ///   itself or anything outside it.
 /// - every other tool (from an MCP server, a plugin): the tool name alone.
+/// - `delete_file`, the name a host gives the approval of a deletion made by `apply_patch`: never,
+///   so a deletion is asked every time and no rule is learned from it.
 ///
 /// Nothing here writes a rule: the person accepts it.
 pub fn generalize_call(
@@ -271,7 +273,7 @@ pub fn generalize_call(
     site: &CommandSite,
 ) -> Option<PermissionRule> {
     let tool = tool.trim();
-    if tool.is_empty() || tool.contains(['*', '?']) {
+    if tool.is_empty() || tool.contains(['*', '?']) || tool == "delete_file" {
         return None;
     }
     let pattern = match tool {

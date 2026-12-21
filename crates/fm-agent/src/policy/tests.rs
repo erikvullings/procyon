@@ -22,6 +22,14 @@ fn rule(tool: &str, pattern: Option<&str>, permission: Permission) -> Permission
 }
 
 #[test]
+fn a_deletion_is_never_generalised_into_a_rule() {
+    assert_eq!(
+        generalize_call("delete_file", &subjects(&["src/a.ts"]), &site()),
+        None
+    );
+}
+
+#[test]
 fn globs_match_runs_single_characters_and_literals() {
     assert!(glob_matches("*", ""));
     assert!(glob_matches("*.env", "config/.env"));

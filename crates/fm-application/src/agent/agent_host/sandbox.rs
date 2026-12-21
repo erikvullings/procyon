@@ -145,6 +145,19 @@ impl Sandbox {
             .map_err(|()| ToolError::Unreadable(name))
     }
 
+    /// Whether `relative` is itself a symbolic link (not what it points to). A deletion removes the
+    /// named entry, so a link, even one that stays inside the folder, is never deleted through
+    /// `apply_patch`.
+    fn is_link(&self, relative: &str) -> bool {
+        let candidate = Path::new(relative.trim());
+        let joined = if candidate.is_absolute() {
+            candidate.to_path_buf()
+        } else {
+            self.root.join(candidate)
+        };
+        fs::symlink_metadata(joined).is_ok_and(|metadata| metadata.file_type().is_symlink())
+    }
+
     /// `relative` for the footprint of a call (task 0367): checked like [`resolve`](Self::resolve)
     /// but the path may not exist yet (a file about to be written). The longest existing part is
     /// resolved through symlinks and must stay inside the folder; the rest is kept as written.
@@ -493,6 +506,21 @@ impl ToolHost {
             }
             Self::Remote(remote) => remote.document_location(relative).await,
         }
+    }
+
+    /// The location of the regular, non-secret file a deletion removes: like
+    /// [`document_location`](Self::document_location), and never a symbolic link or a folder.
+    pub(crate) async fn delete_location(
+        &self,
+        providers: &ProviderRegistry,
+        relative: &str,
+    ) -> Result<fm_domain::Location, ToolError> {
+        if let Self::Local(sandbox) = self
+            && sandbox.is_link(relative)
+        {
+            return Err(ToolError::NotText(relative.to_owned()));
+        }
+        self.document_location(providers, relative).await
     }
 
     /// The folder on this computer, for commands (task 0392); `None` for one on another machine.

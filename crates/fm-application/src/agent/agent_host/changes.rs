@@ -141,6 +141,8 @@ pub(super) fn read<T>(grants: &dyn GrantAccess, read: impl Fn(&Grants) -> T) -> 
 enum ChangeKind {
     Edit,
     Create,
+    /// Never granted for a question or a session: a deletion is asked every time.
+    Delete,
 }
 
 impl ChangeKind {
@@ -148,6 +150,7 @@ impl ChangeKind {
         match self {
             Self::Edit => ApprovalKind::Edit,
             Self::Create => ApprovalKind::Create,
+            Self::Delete => ApprovalKind::Delete,
         }
     }
 }
@@ -249,6 +252,7 @@ impl<'a> FolderChanges<'a> {
             ChangeKind::Create => read(self.grants, |grants| {
                 grants.writes_granted(&self.folder_key)
             }),
+            ChangeKind::Delete => false,
         };
         // The permission policy (task 0391) may already have approved the call.
         if allowed || ctx.approved {
@@ -270,6 +274,8 @@ impl<'a> FolderChanges<'a> {
         let tool = match kind {
             ChangeKind::Edit => "edit_file",
             ChangeKind::Create => "write_file",
+            // Not a real tool: no rule is learned from a deletion (`generalize_call`).
+            ChangeKind::Delete => "delete_file",
         };
         let subjects = [change.path.clone()];
         let call = Call {
@@ -284,6 +290,7 @@ impl<'a> FolderChanges<'a> {
                 self.grants.with(&mut |grants| match kind {
                     ChangeKind::Edit => grants.grant_edits(scope),
                     ChangeKind::Create => grants.grant_writes(&self.folder_key, scope),
+                    ChangeKind::Delete => {}
                 });
                 true
             }
@@ -372,6 +379,55 @@ impl FileChanges for FolderChanges<'_> {
     async fn create(&self, ctx: &ToolContext<'_>, path: &str, content: &str) -> ToolOutput {
         self.create_at(ctx, path, content, false).await
     }
+
+    async fn delete(&self, ctx: &ToolContext<'_>, path: &str) -> ToolOutput {
+        let step = format!("Could not delete {path}");
+        if let Err(error) = check(path, "") {
+            return ToolOutput::error(step, error);
+        }
+        let Some(host) = self.host else {
+            return ToolOutput::error(step, "the working folder cannot be reached.");
+        };
+        let location = match host.delete_location(self.providers, path).await {
+            Ok(location) => location,
+            Err(error) => return ToolOutput::error(step, error),
+        };
+        // Only a file the checkpoint can keep, so that a rewind brings it back.
+        let before = match edit::read_text(self.providers, &location, path).await {
+            Ok(text) => text,
+            Err(error) => {
+                return ToolOutput::error(
+                    step,
+                    format!(
+                        "{error} Only small text files are deleted here, so that the deletion \
+                         can be undone; use the file operations for others."
+                    ),
+                );
+            }
+        };
+        let change = FileChange::deletion(path, &before);
+        if !self
+            .approved(ctx, ChangeKind::Delete, &change, 0, false)
+            .await
+        {
+            return ToolOutput::new(
+                format!("Declined deleting {path}"),
+                format!(
+                    "The person declined to delete {path}. Do not try again. Stop and wait for \
+                     their next message."
+                ),
+            )
+            .with_kind(CallOutcome::Declined);
+        }
+        match edit::remove(self.providers, &location, path, &change).await {
+            Ok(()) => ToolOutput::new(
+                format!("Deleted {path} (−{})", change.removed),
+                format!("Deleted {path}: {} line(s) removed.", change.removed),
+            )
+            .with_change(change),
+            Err(error) => ToolOutput::error(step, error),
+        }
+    }
 }
 
 impl FolderChanges<'_> {
@@ -447,6 +503,7 @@ pub(crate) fn approval_dto(approval: &FileApproval) -> FileApprovalDto {
         kind: match approval.kind {
             ApprovalKind::Edit => FileApprovalKindDto::Edit,
             ApprovalKind::Create => FileApprovalKindDto::Create,
+            ApprovalKind::Delete => FileApprovalKindDto::Delete,
             ApprovalKind::ToolCall => FileApprovalKindDto::ToolCall,
         },
         path: approval.path.clone(),
