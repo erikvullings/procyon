@@ -4,7 +4,14 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { HARNESS, repoRoot, standaloneManifest } from './check-standalone-agent.mjs';
+import {
+  CLI,
+  cliManifest,
+  foreignPathDependencies,
+  HARNESS,
+  repoRoot,
+  standaloneManifest,
+} from './check-standalone-agent.mjs';
 
 const manifest = standaloneManifest(readFileSync(join(repoRoot, 'Cargo.toml'), 'utf8'));
 
@@ -44,4 +51,25 @@ test('every crate declares what crates.io needs', () => {
       assert.ok(toml.includes(`${key} =`), `${name} lacks ${key}`);
     }
   }
+});
+
+test('the command-line agent is a member and loses only its own workspace table', () => {
+  assert.match(manifest, new RegExp(`members = \\[[^\\]]*"${CLI.dir}"`));
+  const toml = readFileSync(join(repoRoot, CLI.dir, 'Cargo.toml'), 'utf8');
+  assert.match(toml, /^\[workspace\]$/m, 'it is its own workspace in the repository');
+  const member = cliManifest(toml);
+  assert.doesNotMatch(member, /^\[workspace\]$/m);
+  assert.match(member, /^name = "sendril"$/m);
+  assert.match(member, /^sendril-agent = /m);
+});
+
+test('the command-line agent depends on the harness crates and no other Procyon crate', () => {
+  const toml = readFileSync(join(repoRoot, CLI.dir, 'Cargo.toml'), 'utf8');
+  assert.deepEqual(foreignPathDependencies(toml), []);
+  assert.deepEqual(
+    foreignPathDependencies(
+      'a = { path = "../../crates/fm-application" }\nb = { path = "../../crates/fm-llm" }',
+    ),
+    ['../../crates/fm-application'],
+  );
 });

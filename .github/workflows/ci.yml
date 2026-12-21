@@ -147,15 +147,15 @@ jobs:
           '
 
   standalone-agent:
-    name: Agent harness crates on their own
+    name: Agent harness crates and sendril CLI on their own
     needs: changes
     if: needs.changes.outputs.reuse != 'true' && (github.event_name == 'push' || needs.changes.outputs.rust == 'true')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
-      # sendril-agent, sendril-llm and sendril-mcp in an empty workspace with only crates.io dependencies (task 0542).
-      - name: Build, test and document the harness crates alone
+      # sendril-agent, sendril-llm, sendril-mcp and the sendril CLI in an empty workspace with only crates.io dependencies (tasks 0542, 0543).
+      - name: Build, test and document the harness crates and the sendril CLI alone
         run: node scripts/check-standalone-agent.mjs
 
   frontend:
