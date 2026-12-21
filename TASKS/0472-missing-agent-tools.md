@@ -95,3 +95,8 @@ Four independent PRs, in this order.
     rendered PDF page or screenshot yet; Anthropic/Gemini wire formats arrive with 0466.
   - Tests: patch 12, ask 5, web_search 2+3, wire 1, chat 3, FolderTools 1. Friction stats are
     per tool name, so the new tools appear there without code.
+- 2026-12-21 claude: `ask_person` options are buttons in the chat: `ChatReplyEventDto::Question
+  { options }` is sent before the reply (which still carries the numbered prose, so the saved
+  conversation reads well); the chat tab shows one button per option and sends the chosen text as
+  the next message. Frontend and Rust tests added; the terminal assistant and headless runs still
+  show the numbered prose.

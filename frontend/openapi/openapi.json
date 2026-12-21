@@ -15027,6 +15027,29 @@
           },
           {
             "type": "object",
+            "description": "The model asked a question with choices (`ask_person`, task 0472). The text of the question\nis the reply that follows; a host that shows buttons offers `options`, and the chosen\none is sent as the next message. Not saved with the reply.",
+            "required": [
+              "options",
+              "type"
+            ],
+            "properties": {
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The choices, at most four."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "question"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "A file change waits for the person's answer (task 0371); the reply goes on once they\nanswer with the file-approval call. Not saved with the reply.",
             "required": [
               "approval",

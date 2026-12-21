@@ -2053,6 +2053,7 @@ export const nl = {
     modelTitle: 'Het model dat in deze chat antwoordt',
     retry: 'Opnieuw proberen',
     copy: 'Kopiëren',
+    questionOptions: 'Keuzes bij de vraag',
     waitingForModel:
       'Wachten op het model. Het eerste antwoord kan een minuut duren terwijl het laadt.',
     replyCutOff: 'Het model bereikte zijn uitvoerlimiet voordat het antwoord af was.',

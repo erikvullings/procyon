@@ -202,6 +202,36 @@ describe('chat wiring', () => {
     expect(entry.approvals).toBeUndefined();
   });
 
+  it('keeps the choices of a question the model asked, until the next message', async () => {
+    let entryRef: ChatTabEntry | undefined;
+    const shown: (string[] | undefined)[] = [];
+    const client = {
+      streamChatReply: vi.fn(
+        (request: ChatReplyRequest, onEvent: (event: ChatReplyEvent) => void) => {
+          if (request.content === 'Tidy up') {
+            onEvent({ type: 'question', options: ['Yes', 'No'] });
+            onEvent({ type: 'done', text: 'Delete the drafts?\n\n1. Yes\n2. No' });
+          } else {
+            shown.push(entryRef?.questionOptions);
+            onEvent({ type: 'done', text: 'Deleted.' });
+          }
+          return Promise.resolve();
+        },
+      ),
+      listChatConversations: vi.fn(() => Promise.resolve([])),
+    };
+    const { shell, entry } = fakeShell(client);
+    entryRef = entry;
+    const wiring = createChatWiring(shell, { replaceWorkspace: vi.fn() });
+
+    await wiring.send(client as unknown as FileManagerClient, entry.key, 'Tidy up');
+    expect(entry.questionOptions).toEqual(['Yes', 'No']);
+
+    await wiring.send(client as unknown as FileManagerClient, entry.key, 'Yes');
+    expect(shown).toEqual([undefined]);
+    expect(entry.questionOptions).toBeUndefined();
+  });
+
   it('shows what a long tool call reports until the next event, and never saves it', async () => {
     const seen: (string | undefined)[] = [];
     let entryRef: ChatTabEntry | undefined;

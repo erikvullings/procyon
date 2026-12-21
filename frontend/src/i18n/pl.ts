@@ -1613,6 +1613,7 @@ export const pl = {
     modelTitle: 'Model odpowiadający w tym czacie',
     retry: 'Ponów',
     copy: 'Kopiuj',
+    questionOptions: 'Opcje pytania',
     waitingForModel:
       'Czekam na model. Pierwsza odpowiedź może potrwać minutę, gdy model się ładuje.',
     replyCutOff: 'Model osiągnął limit odpowiedzi przed jej ukończeniem.',

@@ -1624,6 +1624,7 @@ export const fr = {
     modelTitle: 'Le modèle qui répond dans ce chat',
     retry: 'Réessayer',
     copy: 'Copier',
+    questionOptions: 'Choix de la question',
     waitingForModel:
       "En attente du modèle. La première réponse peut prendre une minute, le temps qu'il se charge.",
     replyCutOff: 'Le modèle a atteint sa limite de sortie avant de terminer sa réponse.',

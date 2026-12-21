@@ -227,6 +227,13 @@ pub enum ChatReplyEventDto {
         /// The proposed note.
         proposal: NoteProposalDto,
     },
+    /// The model asked a question with choices (`ask_person`, task 0472). The text of the question
+    /// is the reply that follows; a host that shows buttons offers `options`, and the chosen
+    /// one is sent as the next message. Not saved with the reply.
+    Question {
+        /// The choices, at most four.
+        options: Vec<String>,
+    },
     /// A file change waits for the person's answer (task 0371); the reply goes on once they
     /// answer with the file-approval call. Not saved with the reply.
     Approval {

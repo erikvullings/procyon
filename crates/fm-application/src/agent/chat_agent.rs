@@ -126,6 +126,8 @@ impl From<fm_agent::Question> for ChatInterrupt {
 pub(crate) enum AgentEnd {
     /// The model answered.
     Answer(String),
+    /// The model asked a question (`ask_person`, task 0472); the answer is the next message.
+    Question(fm_agent::Question),
     /// The model drafted a note for the person to review.
     Proposal(NoteProposalDto),
 }
@@ -254,7 +256,7 @@ pub(crate) async fn run(
             match interrupt {
                 ChatInterrupt::Note(proposal) => AgentEnd::Proposal(note_proposal_dto(proposal)),
                 // Asked in the reply; the answer is the next message.
-                ChatInterrupt::Question(question) => AgentEnd::Answer(question.as_prose()),
+                ChatInterrupt::Question(question) => AgentEnd::Question(question),
             }
         }
     };

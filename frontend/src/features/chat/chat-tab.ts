@@ -868,6 +868,26 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
               entry.approvals?.map((approval) =>
                 fileApprovalCard(approval, (decision) => attrs.onApprove(approval.id, decision)),
               ),
+              // The choices of a question the model asked; one click answers it.
+              !pending && entry.questionOptions !== undefined && entry.questionOptions.length > 0
+                ? m(
+                    '.fm-chat-question-options',
+                    { role: 'group', 'aria-label': t('chat', 'questionOptions') },
+                    entry.questionOptions.map((option) =>
+                      m(
+                        'button.btn-flat.fm-chat-chrome.fm-chat-question-option',
+                        {
+                          type: 'button',
+                          onclick: () => {
+                            entry.questionOptions = undefined;
+                            attrs.onSend(option);
+                          },
+                        },
+                        option,
+                      ),
+                    ),
+                  )
+                : undefined,
               entry.streamedText
                 ? m('.fm-chat-message.fm-chat-message-assistant.fm-chat-streaming', [
                     reply(entry.streamedText),

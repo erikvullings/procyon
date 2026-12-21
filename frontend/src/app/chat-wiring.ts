@@ -455,6 +455,7 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     entry.images = [];
     entry.steps = [];
     entry.approvals = undefined;
+    entry.questionOptions = undefined;
     entry.changes = undefined;
     entry.pendingRequestId = requestId;
     entry.streamedText = undefined;
@@ -504,6 +505,8 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
             entry.steps = [...(entry.steps ?? []), event.text];
           } else if (event.type === 'approval') {
             entry.approvals = [...(entry.approvals ?? []), event.approval];
+          } else if (event.type === 'question') {
+            entry.questionOptions = event.options;
           } else if (event.type === 'fileChanged') {
             const { path, diff, added, removed, created } = event;
             entry.changes = [...(entry.changes ?? []), { path, diff, added, removed, created }];

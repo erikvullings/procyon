@@ -2019,6 +2019,7 @@ export const en = {
     modelTitle: 'The model answering in this chat',
     retry: 'Retry',
     copy: 'Copy',
+    questionOptions: 'The options of the question',
     waitingForModel: 'Waiting for the model. The first reply can take a minute while it loads.',
     replyCutOff: 'The model stopped at its output limit before finishing the reply.',
     imagesNotSupported: 'The chat endpoint does not accept images. Mark it in Settings first.',

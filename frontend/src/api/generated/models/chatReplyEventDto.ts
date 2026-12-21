@@ -26,6 +26,10 @@ export type ChatReplyEventDto = {
   proposal: NoteProposalDto;
   type: 'noteProposal';
 } | {
+  /** The choices, at most four. */
+  options: string[];
+  type: 'question';
+} | {
   /** The change to approve. */
   approval: FileApprovalDto;
   type: 'approval';

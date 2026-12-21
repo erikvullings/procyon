@@ -1635,6 +1635,7 @@ export const de = {
     modelTitle: 'Das Modell, das in diesem Chat antwortet',
     retry: 'Erneut versuchen',
     copy: 'Kopieren',
+    questionOptions: 'Antwortmöglichkeiten der Frage',
     waitingForModel:
       'Warten auf das Modell. Die erste Antwort kann eine Minute dauern, bis es geladen ist.',
     replyCutOff: 'Das Modell hat sein Ausgabelimit erreicht, bevor die Antwort vollständig war.',

@@ -1620,6 +1620,7 @@ export const es = {
     modelTitle: 'El modelo que responde en este chat',
     retry: 'Reintentar',
     copy: 'Copiar',
+    questionOptions: 'Opciones de la pregunta',
     waitingForModel:
       'Esperando al modelo. La primera respuesta puede tardar un minuto mientras se carga.',
     replyCutOff: 'El modelo alcanzó su límite de salida antes de terminar la respuesta.',

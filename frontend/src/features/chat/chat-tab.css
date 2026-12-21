@@ -628,3 +628,17 @@
   grid-column: 2;
   grid-row: 1 / span 2;
 }
+
+/* The choices of a question the model asked (`ask_person`); one click answers it. */
+.fm-chat-question-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.fm-chat-question-option {
+  border: 1px solid var(--fm-border, currentColor);
+  border-radius: 1rem;
+  text-transform: none;
+}

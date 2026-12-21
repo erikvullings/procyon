@@ -62,6 +62,8 @@ export interface ChatTabEntry {
   progress?: string | undefined;
   /** File changes the reply in progress waits for the person to approve (task 0371). */
   approvals?: FileApproval[] | undefined;
+  /** The choices of the question the last reply asked (`ask_person`, task 0472), as buttons. */
+  questionOptions?: string[] | undefined;
   /** Files the reply changed after approval, as diffs; kept until the next message. */
   changes?: ChatFileChange[] | undefined;
   pendingRequestId?: string | undefined;

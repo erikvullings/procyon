@@ -384,6 +384,15 @@ impl ChatService {
                         exchanges = seen;
                         match end {
                             AgentEnd::Answer(text) => Ok(text),
+                            AgentEnd::Question(question) => {
+                                if !question.options.is_empty() {
+                                    on_event(ChatReplyEventDto::Question {
+                                        options: question.options.clone(),
+                                    });
+                                }
+                                // The saved reply reads well without buttons: numbered options.
+                                Ok(question.as_prose())
+                            }
                             AgentEnd::Proposal(proposal) => {
                                 let title = proposal.draft.title.clone();
                                 on_event(ChatReplyEventDto::NoteProposal { proposal });
@@ -2324,6 +2333,14 @@ mod tests {
             generator.seen.lock().unwrap().len(),
             1,
             "the turn stopped for the person"
+        );
+        // A host with buttons gets the choices as an event of their own, before the reply.
+        assert!(
+            seen.iter().any(|event| matches!(
+                event,
+                ChatReplyEventDto::Question { options } if options == &["a.md", "b.md"]
+            )),
+            "{seen:?}"
         );
     }
 
