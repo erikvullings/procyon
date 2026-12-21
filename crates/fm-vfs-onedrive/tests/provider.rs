@@ -1515,8 +1515,8 @@ async fn watch_surfaces_a_permanent_permission_error_mid_poll_without_ending_the
         .await
         .expect("watch must succeed");
 
-    // Let the stream seed and settle into normal polling first.
-    let _ = tokio::time::timeout(Duration::from_millis(60), stream.next()).await;
+    // Wait until the seed is done and polling has begun, however loaded the machine is.
+    wait_for_watch_seed(&fixture, &mut stream).await;
 
     // Simulate a revoked grant/conditional-access rejection on the very
     // next poll.
