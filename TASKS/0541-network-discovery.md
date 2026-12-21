@@ -60,7 +60,7 @@ Native SMB (0111) is open and frozen; SMB shares are reached through OS mounts t
     WS-Discovery answer, any namespace prefix, IPv4/IPv6); `connection_prefill` (SFTP/SSH and
     WebDAV with the `path` TXT record, default ports); `os_mount_command` (macOS `open smb://`,
     Windows `explorer \\host`, Linux `gio mount`, refusing host strings with odd characters).
-    8 tests.
+    6 tests.
   - **Not done:** the actual browsing (`mdns-sd` is not a dependency yet, nothing is sent on the
     network), the WS-Discovery probe socket, the `network.discovery_enabled` setting, the events
     and Network section, the connection editor pre-fill, running the mount command, the

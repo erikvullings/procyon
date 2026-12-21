@@ -3726,6 +3726,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "fm-vfs-dropbox"
+version = "0.8.0-17"
+dependencies = [
+ "sha2 0.11.1",
+]
+
+[[package]]
 name = "fm-vfs-ftp"
 version = "0.8.0-17"
 dependencies = [
@@ -3741,6 +3748,10 @@ dependencies = [
  "tokio-util",
  "uuid",
 ]
+
+[[package]]
+name = "fm-vfs-gdrive"
+version = "0.8.0-17"
 
 [[package]]
 name = "fm-vfs-local"

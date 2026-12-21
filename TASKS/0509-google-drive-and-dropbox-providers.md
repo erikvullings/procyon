@@ -1,6 +1,6 @@
 # 0509 Google Drive and Dropbox providers
 
-Status: open
+Status: in-progress
 Priority: low
 Subsystem: backend, remote, frontend
 Depends on: 0507
@@ -50,3 +50,16 @@ downloading them (the same reason 0454 exists for OneDrive).
   providers (0504–0508).
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-21 claude: **groundwork only: two new crates with the network-free rules; no provider yet.** Status in-progress.
+  - `fm-vfs-dropbox` (layer 2, only `sha2`): `ContentHasher` / `content_hash`, Dropbox's
+    `content_hash` (SHA-256 over the per-4-MiB-block SHA-256 digests), incremental, independent of
+    chunking. Tests: empty file, single block, three blocks with odd chunking, exactly one block.
+  - `fm-vfs-gdrive` (layer 2, no dependencies): `disambiguate` (duplicate names get ` (2)`, ` (3)`
+    before the extension, by creation time then id, skipping numbers a real file uses),
+    `export_format` / `exported_name` (Docs/Sheets/Slides to docx/xlsx/pptx or PDF, drawings to
+    PDF, others `None`). 6 tests. Both crates are registered in the workspace and the
+    architecture layer list.
+  - **Not done:** every provider: OAuth wiring, resolver, fixture server, listing, download,
+    resumable/session uploads, mkdir/rename/move/trash, server copy, change feeds/long-poll,
+    shared drives and Shared with me, connection kinds in `fm-connections`, registration in
+    `build.rs`, conformance tests, UI.

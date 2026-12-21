@@ -69,6 +69,8 @@ fm-vcs-status = {path = "crates/fm-vcs-status"}
 fm-vfs = {path = "crates/fm-vfs"}
 fm-vfs-ftp = {path = "crates/fm-vfs-ftp"}
 fm-vfs-local = {path = "crates/fm-vfs-local"}
+fm-vfs-dropbox = {path = "crates/fm-vfs-dropbox"}
+fm-vfs-gdrive = {path = "crates/fm-vfs-gdrive"}
 fm-vfs-onedrive = {path = "crates/fm-vfs-onedrive"}
 fm-vfs-s3 = {path = "crates/fm-vfs-s3"}
 fm-vfs-sftp = {path = "crates/fm-vfs-sftp"}
