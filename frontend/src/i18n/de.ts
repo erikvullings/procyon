@@ -986,6 +986,8 @@ export const de = {
     history: 'Verlauf',
     gitHistoryMeta: '{author} · {date} · {shortId}',
     loadingMore: 'Weitere werden geladen…',
+    textEncoding: 'Textkodierung',
+    lineEndingMixed: 'gemischt',
     failedToRenderPage: 'Diese Seite konnte nicht dargestellt werden.',
     videoExternalOnly: 'Nicht unterstützte Videodatei — nur externe Wiedergabe.',
     openVideoExternally: 'Im Standardplayer öffnen',
@@ -3215,6 +3217,8 @@ export const de = {
     smallFiles: 'Kleine Dateien ({count})',
   },
   editor: {
+    textEncoding: 'Textkodierung',
+    saveAsUtf8: 'Als UTF-8 speichern',
     loading: 'Wird geladen…',
     editing: '{name} wird bearbeitet',
     close: 'Schließen',

@@ -43,6 +43,7 @@ export function fileViewerAttrs(
     onLoadMore: () => void controller.loadMore(),
     onLoadPrevious: () => void controller.loadPrevious(),
     onLoadTextPage: (pageIndex) => void controller.loadTextPage(pageIndex),
+    onSetTextEncoding: (label) => controller.setTextEncoding(label),
     onLoadStructuredRows: (startRow) => void controller.loadStructuredRows(startRow),
     onStructuredOptionsChange: (delimiter, headerMode) =>
       void controller.setStructuredOptions(delimiter, headerMode),

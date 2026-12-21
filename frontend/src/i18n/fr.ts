@@ -982,6 +982,8 @@ export const fr = {
     history: 'Historique',
     gitHistoryMeta: '{author} · {date} · {shortId}',
     loadingMore: 'Chargement supplémentaire…',
+    textEncoding: 'Encodage du texte',
+    lineEndingMixed: 'mixtes',
     failedToRenderPage: "Impossible d'afficher cette page.",
     videoExternalOnly: 'Vidéo non prise en charge — lecture externe uniquement.',
     openVideoExternally: 'Ouvrir dans le lecteur par défaut',
@@ -3214,6 +3216,8 @@ export const fr = {
     smallFiles: 'Petits fichiers ({count})',
   },
   editor: {
+    textEncoding: 'Encodage du texte',
+    saveAsUtf8: 'Enregistrer en UTF-8',
     loading: 'Chargement…',
     editing: 'Modification de {name}',
     close: 'Fermer',

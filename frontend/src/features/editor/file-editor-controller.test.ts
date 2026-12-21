@@ -33,6 +33,70 @@ describe('file editor controller', () => {
     controller.dispose();
   });
 
+  it('saves a Windows-1252 CRLF file back as it was, and converts it to UTF-8 on request', async () => {
+    const states: FileEditorState[] = [];
+    const client = {
+      loadEditableFile: vi.fn().mockResolvedValue({
+        content: 'caf\u00e9\n',
+        revision: 'r1',
+        size: 6,
+        encoding: 'windows-1252',
+        lineEnding: 'crlf',
+        byteOrderMark: false,
+      }),
+      saveEditableFile: vi
+        .fn()
+        .mockResolvedValue({ revision: 'r2', size: 7, overwroteConflict: false }),
+    };
+    const controller = createFileEditorController({
+      client,
+      entry,
+      update: (state) => states.push(state),
+    });
+    await vi.waitFor(() => expect(states.at(-1)?.status).toBe('ready'));
+    expect(states.at(-1)).toMatchObject({ encoding: 'windows-1252', lineEnding: 'crlf' });
+    controller.setContent('caf\u00e9!\n');
+    await controller.save();
+    expect(client.saveEditableFile).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        encoding: 'windows-1252',
+        lineEnding: 'crlf',
+        byteOrderMark: false,
+      }),
+    );
+    await controller.saveAsUtf8();
+    expect(client.saveEditableFile).toHaveBeenLastCalledWith(
+      expect.objectContaining({ encoding: 'utf-8', lineEnding: 'crlf', byteOrderMark: false }),
+    );
+    expect(states.at(-1)).toMatchObject({ encoding: 'utf-8', byteOrderMark: false });
+    controller.dispose();
+  });
+
+  it('re-reads the file in a picked encoding, but only while nothing is unsaved', async () => {
+    const states: FileEditorState[] = [];
+    const client = {
+      loadEditableFile: vi.fn().mockResolvedValue({
+        content: 'x',
+        revision: 'r1',
+        size: 1,
+        encoding: 'utf-8',
+        lineEnding: 'lf',
+        byteOrderMark: false,
+      }),
+      saveEditableFile: vi.fn(),
+    };
+    const controller = createFileEditorController({
+      client,
+      entry,
+      update: (state) => states.push(state),
+    });
+    await vi.waitFor(() => expect(states.at(-1)?.status).toBe('ready'));
+    controller.setContent('edited');
+    await controller.setEncoding('shift_jis');
+    expect(client.loadEditableFile).toHaveBeenCalledTimes(1);
+    controller.dispose();
+  });
+
   it('toggles the GeoJSON map editor without touching the content or the dirty flag', async () => {
     const states: FileEditorState[] = [];
     const controller = createFileEditorController({

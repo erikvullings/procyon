@@ -360,7 +360,14 @@ describe('chat wiring', () => {
   it('attaches the contents of one selected file, read only on request', async () => {
     const client = {
       loadEditableFile: vi.fn(() =>
-        Promise.resolve({ content: 'buy milk\n', revision: 'r1', size: 10 }),
+        Promise.resolve({
+          content: 'buy milk\n',
+          revision: 'r1',
+          size: 10,
+          encoding: 'utf-8',
+          lineEnding: 'lf' as const,
+          byteOrderMark: false,
+        }),
       ),
     };
     const { shell, entry } = fakeShell(client);

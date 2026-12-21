@@ -975,6 +975,25 @@
   text-align: center;
 }
 
+.fm-file-viewer-text-status {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.25rem 0.75rem;
+  border-top: 1px solid var(--fm-border);
+  color: var(--fm-text-muted);
+  font-size: 0.8rem;
+}
+
+.fm-file-viewer-text-status input.fm-file-viewer-encoding {
+  width: 8.5rem;
+  height: 1.6rem;
+  margin: 0;
+  padding: 0 0.4rem;
+  box-sizing: border-box;
+  font-size: 0.8rem;
+}
+
 .fm-file-viewer-body-image {
   display: flex;
 }

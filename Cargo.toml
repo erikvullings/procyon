@@ -109,6 +109,7 @@ docling-pdf = {version = "=2.86.14", default-features = false}
 # file drags must advertise both copy and move so Finder/Explorer can negotiate modifiers.
 drag = {path = "third_party/drag-rs"}
 dunce = "1.0.5"
+chardetng = "1.0.0"
 encoding_rs = "0.8.35"
 ed25519-dalek = "3.0.0"
 flate2 = "1"

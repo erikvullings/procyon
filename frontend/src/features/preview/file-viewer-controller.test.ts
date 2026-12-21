@@ -162,6 +162,49 @@ describe('file viewer controller', () => {
     );
   });
 
+  it('decodes a UTF-16 log, shows its encoding, and searches and re-reads in the chosen one', async () => {
+    const context = setup();
+    const text = 'first line\r\nsecond line\r\n';
+    const bytes = new Uint8Array(2 + text.length * 2);
+    bytes.set([0xff, 0xfe]);
+    for (let index = 0; index < text.length; index += 1) {
+      bytes[2 + index * 2] = text.charCodeAt(index);
+    }
+    const location = { providerId: 'local', uri: 'file:///tmp/log.txt' };
+    vi.mocked(context.client.readFileRange).mockResolvedValue({
+      data: Array.from(bytes),
+      offset: 0,
+      length: bytes.length,
+      eof: true,
+      probablyBinary: false,
+    });
+    vi.mocked(context.client.searchInFile).mockResolvedValue({
+      matches: [{ lineNumber: 2, offset: 26, length: 12 }],
+      truncated: false,
+    });
+    const controller = createFileViewerController({
+      client: context.client,
+      entry: entry({ id: 'u16', location, name: 'log.txt', extension: 'txt' }),
+      update: (state) => context.states.push(state),
+    });
+    await vi.waitFor(() => expect(textOf(context.states.at(-1))).toBe(text));
+    expect(context.states.at(-1)).toMatchObject({
+      content: { encoding: 'utf-16le', lineEnding: 'crlf', byteOrderMark: true },
+    });
+    controller.setSearchOptions({ query: 'second' });
+    await controller.runSearch();
+    expect(context.client.searchInFile).toHaveBeenCalledWith(
+      expect.objectContaining({ query: 'second', encoding: 'utf-16le' }),
+      expect.any(AbortSignal),
+    );
+    controller.setTextEncoding('windows-1252');
+    await vi.waitFor(() =>
+      expect(context.states.at(-1)).toMatchObject({
+        content: { encoding: 'windows-1252', encodingPicked: true },
+      }),
+    );
+  });
+
   it('shows a .pem file as readable text, not hex/unsupported', async () => {
     const context = setup();
     const pem = ['-----BEGIN CERTIFICATE-----', 'MIIBhX', '-----END CERTIFICATE-----', ''].join(

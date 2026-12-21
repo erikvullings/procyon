@@ -15,6 +15,7 @@ mod location_validation;
 mod preview;
 mod provider;
 mod registry;
+mod text_encoding;
 mod transfer;
 mod types;
 mod upload;
@@ -24,7 +25,7 @@ pub use capabilities::ProviderCapabilities;
 pub use change_tracking::{CONSERVATIVE_POLL_INTERVAL, ChangeTracking};
 pub use content::{
     ContentMatch, ContentQuery, ContentQueryError, ContentSearchOutcome, looks_like_binary,
-    search_content,
+    search_content, search_content_in,
 };
 pub use copy_control::CopyControl;
 pub use error::VfsError;
@@ -32,6 +33,7 @@ pub use location_validation::validate_connection_location;
 pub use preview::{DEFAULT_PREVIEW_MAX_BYTES, MAX_PREVIEW_EDGE, PreviewRequest, ProviderPreview};
 pub use provider::FileSystemProvider;
 pub use registry::ProviderRegistry;
+pub use text_encoding::{DetectedEncoding, detect_text_encoding, is_utf16};
 pub use transfer::{StreamTuning, TransferCapabilities, TransferEndpoint};
 pub use types::{
     ChangeBatch, ChangedItem, CopyCommitOptions, DirectoryPage, EntryRef, EntryRevision,

@@ -80,7 +80,12 @@ import {
   type SqliteResultState,
   type SqliteSort,
 } from './sqlite-browser';
-import { decodeText, detectTextEncoding } from './text-encoding';
+import {
+  detectLineEnding,
+  detectTextEncoding,
+  type LineEnding,
+  type TextEncodingLabel,
+} from './text-encoding';
 import { windowEndAtBreak, windowStartAtBreak } from './text-windows';
 
 /** Client surface required to drive a Lister-style large-file viewer. `listDirectory` is only
@@ -157,6 +162,12 @@ export interface FileViewerTextContent {
    */
   readonly highlightOffset?: number;
   readonly highlightLength?: number;
+  /** The encoding this window was decoded in, and whether the person picked it (task 0503). */
+  readonly encoding?: TextEncodingLabel;
+  readonly encodingPicked?: boolean;
+  /** Line ending convention of the first window, and whether the file starts with a byte order mark. */
+  readonly lineEnding?: LineEnding;
+  readonly byteOrderMark?: boolean;
 }
 
 /** A bounded row page backed by a sparse-indexed structured-view session. */
@@ -500,6 +511,8 @@ export interface FileViewerController {
   loadMore(): Promise<void>;
   loadPrevious(): Promise<void>;
   loadTextPage(pageIndex: number): Promise<void>;
+  /** Re-reads the text file in the encoding the person picked (task 0503). */
+  setTextEncoding(label: TextEncodingLabel): void;
   loadStructuredRows(startRow: number): Promise<void>;
   setStructuredOptions(delimiter: string, headerMode: 'auto' | 'firstRow' | 'none'): Promise<void>;
   selectStructuredSheet(sheetName: string): Promise<void>;
@@ -729,6 +742,26 @@ export function createFileViewerController(
   }
 
   const textWindowCache = new Map<number, FileViewerTextContent>();
+  /** The encoding text windows are decoded in: detected from the first window, or picked (task 0503). */
+  let textEncoding: TextEncodingLabel = 'utf-8';
+  let textEncodingPicked = false;
+  let textLineEnding: LineEnding = 'none';
+  let bomOfFile = false;
+  function decodeWindow(bytes: Uint8Array): string {
+    return new TextDecoder(textEncoding).decode(bytes);
+  }
+  /** The encoding fields every text window carries, for the status bar. */
+  function textMeta(): Pick<
+    FileViewerTextContent,
+    'encoding' | 'encodingPicked' | 'lineEnding' | 'byteOrderMark'
+  > {
+    return {
+      encoding: textEncoding,
+      encodingPicked: textEncodingPicked,
+      lineEnding: textLineEnding,
+      byteOrderMark: bomOfFile,
+    };
+  }
   let markdownPageOffsets = [0];
   const isMarkdown = editableLanguageForExtension(entry.extension, entry.name) === 'markdown';
 
@@ -876,20 +909,27 @@ export function createFileViewerController(
       return;
     }
     const bytes = new Uint8Array(chunk.data);
-    const end = chunk.eof ? bytes.length : windowEndAtBreak(bytes, bytes.length >> 1, bytes.length);
+    // The first window decides the encoding unless the person picked one (task 0503).
+    if (!textEncodingPicked) textEncoding = detectTextEncoding(bytes, !chunk.eof).label;
+    bomOfFile = detectTextEncoding(bytes, !chunk.eof).bomLength > 0;
+    const end = chunk.eof
+      ? bytes.length
+      : windowEndAtBreak(bytes, bytes.length >> 1, bytes.length, textEncoding);
+    const text = decodeWindow(bytes.subarray(0, end));
+    textLineEnding = detectLineEnding(text);
     const content: FileViewerTextContent = {
       kind: 'text',
       page: 1,
       windowOffset: 0,
       windowEnd: end,
-      // A file that fits the first window is decoded in its own encoding (task 0503). A larger
-      // one is windowed on UTF-8 boundaries, so it keeps the UTF-8 decoding for now.
-      text: chunk.eof
-        ? decodeText(bytes, detectTextEncoding(bytes))
-        : new TextDecoder().decode(bytes.subarray(0, end)),
+      text,
       atStart: true,
       atEnd: chunk.eof,
       loadingMore: false,
+      encoding: textEncoding,
+      encodingPicked: textEncodingPicked,
+      lineEnding: textLineEnding,
+      byteOrderMark: bomOfFile,
     };
     rememberTextWindow(content);
     publish({
@@ -1824,15 +1864,16 @@ export function createFileViewerController(
       const bytes = chunk === undefined ? new Uint8Array() : new Uint8Array(chunk.data);
       const end =
         chunk?.eof === false
-          ? windowEndAtBreak(bytes, bytes.length >> 1, bytes.length)
+          ? windowEndAtBreak(bytes, bytes.length >> 1, bytes.length, textEncoding)
           : bytes.length;
       const next: FileViewerTextContent = cached ?? {
         kind: 'text',
         page: pageOf(content) + 1,
         windowOffset: nextOffset,
         windowEnd: nextOffset + end,
-        text: new TextDecoder().decode(bytes.subarray(0, end)),
+        text: decodeWindow(bytes.subarray(0, end)),
         atStart: nextOffset === 0,
+        ...textMeta(),
         atEnd: chunk?.eof ?? true,
         loadingMore: false,
       };
@@ -1869,13 +1910,14 @@ export function createFileViewerController(
       const bytes = new Uint8Array(chunk.data);
       // Starts at a break, so the page does not begin mid-word; the window still ends where the
       // current one begins.
-      const start = offset === 0 ? 0 : windowStartAtBreak(bytes, bytes.length >> 1);
+      const start = offset === 0 ? 0 : windowStartAtBreak(bytes, bytes.length >> 1, textEncoding);
       const previous: FileViewerTextContent = {
         kind: 'text',
         page: pageOf(content) - 1,
         windowOffset: offset + start,
         windowEnd: content.windowOffset,
-        text: new TextDecoder().decode(bytes.subarray(start)),
+        text: decodeWindow(bytes.subarray(start)),
+        ...textMeta(),
         atStart: offset + start === 0,
         atEnd: false,
         loadingMore: false,
@@ -1957,16 +1999,22 @@ export function createFileViewerController(
       if (!isCurrent(controller)) return;
       const bytes = new Uint8Array(chunk.data);
       // A jump lands on a page that starts and ends at breaks, like the sequential pages do.
-      const start = offset === 0 ? 0 : windowStartAtBreak(bytes, bytes.length >> 1);
+      const start = offset === 0 ? 0 : windowStartAtBreak(bytes, bytes.length >> 1, textEncoding);
       const end = chunk.eof
         ? bytes.length
-        : windowEndAtBreak(bytes, start + ((bytes.length - start) >> 1), bytes.length);
+        : windowEndAtBreak(
+            bytes,
+            start + ((bytes.length - start) >> 1),
+            bytes.length,
+            textEncoding,
+          );
       const page: FileViewerTextContent = {
         kind: 'text',
         page: Math.floor(pageIndex) + 1,
         windowOffset: offset + start,
         windowEnd: offset + end,
-        text: new TextDecoder().decode(bytes.subarray(start, end)),
+        text: decodeWindow(bytes.subarray(start, end)),
+        ...textMeta(),
         atStart: offset + start === 0,
         atEnd: chunk.eof,
         loadingMore: false,
@@ -2424,14 +2472,15 @@ export function createFileViewerController(
       // The window starts and ends at breaks, but still holds the whole match.
       const matchStartInChunk = match.offset - windowOffset;
       const matchEndInChunk = matchStartInChunk + match.length;
-      const start = windowOffset === 0 ? 0 : windowStartAtBreak(bytes, matchStartInChunk);
-      const end = chunk.eof ? bytes.length : windowEndAtBreak(bytes, matchEndInChunk, bytes.length);
+      const start =
+        windowOffset === 0 ? 0 : windowStartAtBreak(bytes, matchStartInChunk, textEncoding);
+      const end = chunk.eof
+        ? bytes.length
+        : windowEndAtBreak(bytes, matchEndInChunk, bytes.length, textEncoding);
       // Convert the match's byte offset/length (relative to this window) into character offsets by
       // decoding only the bytes before/within the match - see `FileViewerTextContent`'s doc comment.
-      const highlightOffset = new TextDecoder().decode(
-        bytes.subarray(start, matchStartInChunk),
-      ).length;
-      const highlightLength = new TextDecoder().decode(
+      const highlightOffset = decodeWindow(bytes.subarray(start, matchStartInChunk)).length;
+      const highlightLength = decodeWindow(
         bytes.subarray(matchStartInChunk, matchEndInChunk),
       ).length;
       publish({
@@ -2441,7 +2490,8 @@ export function createFileViewerController(
           kind: 'text',
           windowOffset: windowOffset + start,
           windowEnd: windowOffset + end,
-          text: new TextDecoder().decode(bytes.subarray(start, end)),
+          text: decodeWindow(bytes.subarray(start, end)),
+          ...textMeta(),
           atStart: windowOffset + start === 0,
           atEnd: chunk.eof,
           loadingMore: false,
@@ -2501,6 +2551,7 @@ export function createFileViewerController(
           regex: options_.regex,
           caseSensitive: options_.caseSensitive,
           wholeWord: options_.wholeWord,
+          ...(textEncoding === 'utf-8' ? {} : { encoding: textEncoding }),
         },
         controller.signal,
       );
@@ -3277,9 +3328,19 @@ export function createFileViewerController(
     goToEpubMatch(((current.epubSearch?.currentMatchIndex ?? 0) - 1 + count) % count);
   }
 
+  /** Decodes the file in another encoding (task 0503): the windows are read again from the start. */
+  function setTextEncoding(label: TextEncodingLabel): void {
+    textEncoding = label;
+    textEncodingPicked = true;
+    textWindowCache.clear();
+    if (search !== undefined) search = { ...search, matches: [], currentMatchIndex: undefined };
+    void load();
+  }
+
   void load();
 
   return {
+    setTextEncoding,
     reload: () => {
       void load();
     },

@@ -6,6 +6,7 @@
 //! the reader rather than tied to [`crate::FileSystemProvider`] so a future directory-wide content
 //! search (task 0089) can reuse it per matched file.
 
+use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE};
 use regex::bytes::Regex;
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio_util::sync::CancellationToken;
@@ -47,7 +48,7 @@ pub fn looks_like_binary(sample: &[u8]) -> bool {
     {
         return false;
     }
-    if looks_like_bomless_utf16(sample) {
+    if bomless_utf16(sample).is_some() {
         return false;
     }
     sample.contains(&0)
@@ -59,10 +60,10 @@ pub fn looks_like_binary(sample: &[u8]) -> bool {
 /// lone trailing byte.
 const MIN_UTF16_SAMPLE_BYTES: usize = 16;
 
-fn looks_like_bomless_utf16(sample: &[u8]) -> bool {
+pub(crate) fn bomless_utf16(sample: &[u8]) -> Option<&'static Encoding> {
     let window = &sample[..sample.len().min(4096) & !1];
     if window.len() < MIN_UTF16_SAMPLE_BYTES {
-        return false;
+        return None;
     }
     let (mut even_zeros, mut odd_zeros) = (0_usize, 0_usize);
     for pair in window.as_chunks::<2>().0 {
@@ -73,7 +74,15 @@ fn looks_like_bomless_utf16(sample: &[u8]) -> bool {
     // At least 30 % of the units have a zero high (or low) byte, and the other byte is rarely
     // zero: a binary file with scattered NULs does not have that shape.
     let (zeros, others) = (even_zeros.max(odd_zeros), even_zeros.min(odd_zeros));
-    zeros * 10 >= units * 3 && others * 20 <= units
+    if zeros * 10 < units * 3 || others * 20 > units {
+        return None;
+    }
+    // The zero high bytes of little endian text sit on odd offsets, of big endian on even ones.
+    Some(if even_zeros > odd_zeros {
+        UTF_16BE
+    } else {
+        UTF_16LE
+    })
 }
 
 /// A validated, ready-to-run content-search query.
@@ -223,7 +232,7 @@ pub struct ContentSearchOutcome {
 /// Stops early once `max_matches` matches are collected (`truncated` is then `true`), or when
 /// `cancellation` is triggered (returns [`VfsError::Cancelled`]).
 pub async fn search_content<R>(
-    mut reader: R,
+    reader: R,
     query: &ContentQuery,
     max_matches: usize,
     cancellation: &CancellationToken,
@@ -231,6 +240,23 @@ pub async fn search_content<R>(
 where
     R: AsyncRead + Unpin,
 {
+    search_content_in(reader, query, max_matches, cancellation, UTF_8).await
+}
+
+/// [`search_content`] for a file in `encoding` (task 0503). Lines are split on the encoding's own
+/// line feed (a 2-byte unit in UTF-16), each line is decoded before matching, and every match
+/// offset and length is still reported in bytes of the file, so a viewer can seek to it.
+pub async fn search_content_in<R>(
+    mut reader: R,
+    query: &ContentQuery,
+    max_matches: usize,
+    cancellation: &CancellationToken,
+    encoding: &'static Encoding,
+) -> Result<ContentSearchOutcome, VfsError>
+where
+    R: AsyncRead + Unpin,
+{
+    let layout = LineLayout::of(encoding);
     let mut matches = Vec::new();
     let mut truncated = false;
     let mut carry: Vec<u8> = Vec::new();
@@ -250,15 +276,16 @@ where
         carry.extend_from_slice(&read_buf[..read]);
 
         loop {
-            if let Some(pos) = carry.iter().position(|&byte| byte == b'\n') {
-                let mut line: Vec<u8> = carry.drain(..=pos).collect();
-                line.pop(); // drop the '\n' itself
-                if line.last() == Some(&b'\r') {
-                    line.pop();
+            if let Some(pos) = layout.find_line_feed(&carry) {
+                let mut line: Vec<u8> = carry.drain(..pos + layout.unit).collect();
+                line.truncate(pos);
+                if line.ends_with(&layout.carriage_return()) {
+                    line.truncate(line.len() - layout.unit);
                 }
-                let line_len_with_terminator = pos as u64 + 1;
+                let line_len_with_terminator = (pos + layout.unit) as u64;
                 scan_line(
                     &line,
+                    encoding,
                     file_offset,
                     line_number,
                     query,
@@ -272,10 +299,13 @@ where
                     break 'outer;
                 }
             } else if carry.len() >= MAX_LINE_BYTES {
-                let chunk_len = carry.len() as u64;
-                let chunk = std::mem::take(&mut carry);
+                // A synthetic split must not cut a code unit in half.
+                let cut = carry.len() - carry.len() % layout.unit;
+                let chunk: Vec<u8> = carry.drain(..cut).collect();
+                let chunk_len = chunk.len() as u64;
                 scan_line(
                     &chunk,
+                    encoding,
                     file_offset,
                     line_number,
                     query,
@@ -308,6 +338,7 @@ where
     if !truncated && !carry.is_empty() {
         scan_line(
             &carry,
+            encoding,
             file_offset,
             line_number,
             query,
@@ -320,9 +351,60 @@ where
     Ok(ContentSearchOutcome { matches, truncated })
 }
 
+/// How an encoding lays out line feeds: the width of a code unit and, for UTF-16, its byte order.
+struct LineLayout {
+    unit: usize,
+    big_endian: bool,
+}
+
+impl LineLayout {
+    fn of(encoding: &'static Encoding) -> Self {
+        if encoding == UTF_16LE {
+            Self {
+                unit: 2,
+                big_endian: false,
+            }
+        } else if encoding == UTF_16BE {
+            Self {
+                unit: 2,
+                big_endian: true,
+            }
+        } else {
+            // Every other supported encoding keeps `\n` as the single byte 0x0A, and never uses
+            // that byte inside a multi-byte character.
+            Self {
+                unit: 1,
+                big_endian: false,
+            }
+        }
+    }
+
+    fn code_unit(&self, value: u8) -> Vec<u8> {
+        match (self.unit, self.big_endian) {
+            (1, _) => vec![value],
+            (_, false) => vec![value, 0],
+            (_, true) => vec![0, value],
+        }
+    }
+
+    fn carriage_return(&self) -> Vec<u8> {
+        self.code_unit(b'\r')
+    }
+
+    /// Byte index of the first line feed code unit, aligned to the code unit width.
+    fn find_line_feed(&self, bytes: &[u8]) -> Option<usize> {
+        let line_feed = self.code_unit(b'\n');
+        bytes
+            .chunks_exact(self.unit)
+            .position(|unit| unit == line_feed.as_slice())
+            .map(|index| index * self.unit)
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn scan_line(
     line: &[u8],
+    encoding: &'static Encoding,
     line_start_offset: u64,
     line_number: u64,
     query: &ContentQuery,
@@ -330,7 +412,18 @@ fn scan_line(
     matches: &mut Vec<ContentMatch>,
     truncated: &mut bool,
 ) {
-    for (start, end) in query.find_all(line) {
+    let found = if encoding == UTF_8 {
+        query.find_all(line)
+    } else {
+        // Match on the decoded text and map each match back to the bytes it came from.
+        let decoded = DecodedLine::new(line, encoding);
+        query
+            .find_all(decoded.text.as_bytes())
+            .into_iter()
+            .map(|(start, end)| decoded.source_range(start, end))
+            .collect()
+    };
+    for (start, end) in found {
         if matches.len() >= max_matches {
             *truncated = true;
             return;
@@ -340,6 +433,60 @@ fn scan_line(
             match_start: line_start_offset + start as u64,
             match_len: (end - start) as u32,
         });
+    }
+}
+
+/// A line decoded to UTF-8 with, for every character, the source bytes it was decoded from.
+struct DecodedLine {
+    text: String,
+    /// UTF-8 byte offset of each character, plus the text length at the end.
+    text_starts: Vec<usize>,
+    /// Source byte offset where each character starts, plus the line length at the end.
+    source_starts: Vec<usize>,
+}
+
+impl DecodedLine {
+    /// Feeds the decoder one byte at a time, so each decoded character is tied to its bytes.
+    fn new(line: &[u8], encoding: &'static Encoding) -> Self {
+        let mut decoder = encoding.new_decoder_without_bom_handling();
+        let mut text = String::with_capacity(line.len());
+        let mut text_starts = Vec::with_capacity(line.len() + 1);
+        let mut source_starts = Vec::with_capacity(line.len() + 1);
+        let mut char_start = 0;
+        for (index, byte) in line.iter().enumerate() {
+            let before = text.len();
+            // `decode_to_string` writes only into spare capacity, so make room for one byte.
+            text.reserve(decoder.max_utf8_buffer_length(1).unwrap_or(16));
+            let _ = decoder.decode_to_string(&[*byte], &mut text, false);
+            for (offset, _) in text[before..].char_indices() {
+                text_starts.push(before + offset);
+                source_starts.push(char_start);
+            }
+            if text.len() > before {
+                char_start = index + 1;
+            }
+        }
+        let before = text.len();
+        text.reserve(decoder.max_utf8_buffer_length(0).unwrap_or(16));
+        let _ = decoder.decode_to_string(&[], &mut text, true);
+        for (offset, _) in text[before..].char_indices() {
+            text_starts.push(before + offset);
+            source_starts.push(char_start);
+        }
+        text_starts.push(text.len());
+        source_starts.push(line.len());
+        Self {
+            text,
+            text_starts,
+            source_starts,
+        }
+    }
+
+    /// The source byte range of the decoded range `start..end` (UTF-8 offsets into `text`).
+    fn source_range(&self, start: usize, end: usize) -> (usize, usize) {
+        let first = self.text_starts.partition_point(|&at| at < start);
+        let last = self.text_starts.partition_point(|&at| at < end);
+        (self.source_starts[first], self.source_starts[last])
     }
 }
 
@@ -572,5 +719,105 @@ mod tests {
             b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0\x03\0>\0"
         ));
         assert!(looks_like_binary(&[0_u8; 64]));
+    }
+
+    fn utf16(text: &str, big_endian: bool) -> Vec<u8> {
+        text.encode_utf16()
+            .flat_map(|unit| {
+                if big_endian {
+                    unit.to_be_bytes()
+                } else {
+                    unit.to_le_bytes()
+                }
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn utf16_lines_are_split_and_matched_in_bytes_of_the_file() {
+        for big_endian in [false, true] {
+            let content = utf16("alpha\r\nbeta fox\nthe fox", big_endian);
+            let outcome = search_content_in(
+                content.as_slice(),
+                &query("fox"),
+                100,
+                &CancellationToken::new(),
+                if big_endian { UTF_16BE } else { UTF_16LE },
+            )
+            .await
+            .expect("search must succeed");
+            let starts: Vec<(u64, u64, u32)> = outcome
+                .matches
+                .iter()
+                .map(|found| (found.line_number, found.match_start, found.match_len))
+                .collect();
+            // "alpha\r\n" is 14 bytes and "beta " 10 more; "beta fox\n" is 18 bytes and "the " 8.
+            assert_eq!(
+                starts,
+                vec![(2, 24, 6), (3, 14 + 18 + 8, 6)],
+                "big endian {big_endian}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_surrogate_pair_counts_four_bytes_and_a_legacy_character_its_own_bytes() {
+        let content = utf16("x\u{1F600}y", false);
+        let outcome = search_content_in(
+            content.as_slice(),
+            &query("y"),
+            10,
+            &CancellationToken::new(),
+            UTF_16LE,
+        )
+        .await
+        .expect("search must succeed");
+        assert_eq!(outcome.matches[0].match_start, 6);
+        let (bytes, _, _) = encoding_rs::SHIFT_JIS.encode("日本語 テキスト\n二行目 日本語\n");
+        let outcome = search_content_in(
+            &*bytes,
+            &query("日本"),
+            10,
+            &CancellationToken::new(),
+            encoding_rs::SHIFT_JIS,
+        )
+        .await
+        .expect("search must succeed");
+        let found: Vec<(u64, u64, u32)> = outcome
+            .matches
+            .iter()
+            .map(|found| (found.line_number, found.match_start, found.match_len))
+            .collect();
+        let second_line = (bytes.iter().position(|&b| b == b'\n').unwrap() + 1) as u64;
+        assert_eq!(found, vec![(1, 0, 4), (2, second_line + 7, 4)]);
+    }
+
+    /// 2 GB of UTF-16 text generated on the fly: the offsets stay exact past `u32::MAX`.
+    #[tokio::test]
+    #[ignore = "streams 2 GB; run with --ignored"]
+    async fn a_two_gigabyte_utf16_stream_reports_exact_offsets() {
+        let line = utf16("0123456789 abcdef\n", false);
+        let lines = 2_u64 * 1024 * 1024 * 1024 / line.len() as u64;
+        let (mut writer, reader) = tokio::io::duplex(1 << 20);
+        let feeder = tokio::spawn(async move {
+            use tokio::io::AsyncWriteExt;
+            let needle = utf16("needle\n", false);
+            for _ in 0..lines {
+                writer.write_all(&line).await.expect("write");
+            }
+            writer.write_all(&needle).await.expect("write");
+        });
+        let outcome = search_content_in(
+            reader,
+            &query("needle"),
+            10,
+            &CancellationToken::new(),
+            UTF_16LE,
+        )
+        .await
+        .expect("search must succeed");
+        feeder.await.expect("feeder");
+        assert_eq!(outcome.matches[0].match_start, lines * 36);
+        assert_eq!(outcome.matches[0].match_len, 12);
     }
 }

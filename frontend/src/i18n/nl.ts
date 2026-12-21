@@ -978,6 +978,8 @@ export const nl = {
     history: 'Geschiedenis',
     gitHistoryMeta: '{author} · {date} · {shortId}',
     loadingMore: 'Meer laden…',
+    textEncoding: 'Tekstcodering',
+    lineEndingMixed: 'gemengd',
     failedToRenderPage: 'Deze pagina kon niet worden weergegeven.',
     videoExternalOnly: 'Niet-ondersteunde video — alleen extern afspelen.',
     openVideoExternally: 'Openen in standaardspeler',
@@ -3184,6 +3186,8 @@ export const nl = {
     smallFiles: 'Kleine bestanden ({count})',
   },
   editor: {
+    textEncoding: 'Tekstcodering',
+    saveAsUtf8: 'Opslaan als UTF-8',
     loading: 'Laden…',
     editing: '{name} bewerken',
     close: 'Sluiten',

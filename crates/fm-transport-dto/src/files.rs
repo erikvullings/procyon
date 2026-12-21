@@ -87,18 +87,39 @@ pub struct ReadFileRangeResponseDto {
 pub struct LoadEditableFileRequestDto {
     /// File to load.
     pub location: LocationDto,
+    /// Decode the file in this WHATWG encoding instead of detecting one (task 0503).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encoding: Option<String>,
 }
 
-/// Complete UTF-8 content plus its optimistic revision token.
+/// A text file's line ending convention.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum TextLineEndingDto {
+    /// `\n`.
+    Lf,
+    /// `\r\n`.
+    Crlf,
+    /// `\r`.
+    Cr,
+}
+
+/// Complete text content (line endings normalised to `\n`) plus its optimistic revision token.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LoadEditableFileResponseDto {
-    /// Editable UTF-8 text.
+    /// Editable text, decoded from `encoding`, with every line ending as `\n`.
     pub content: String,
     /// Opaque token representing the exact bytes loaded.
     pub revision: String,
     /// Exact byte length at load time.
     pub size: u64,
+    /// The encoding the file was decoded in (a WHATWG label); send it back on save.
+    pub encoding: String,
+    /// The file's (dominant) line ending; send it back on save to keep it.
+    pub line_ending: TextLineEndingDto,
+    /// Whether the file starts with a byte order mark.
+    pub byte_order_mark: bool,
 }
 
 /// Atomically replaces a text file after an optimistic revision check.
@@ -110,8 +131,17 @@ pub struct SaveEditableFileRequestDto {
     /// Optional new destination used by explicit Save As conflict resolution.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub destination: Option<LocationDto>,
-    /// New UTF-8 content.
+    /// New text content, with line endings as `\n`.
     pub content: String,
+    /// Encode the content in this WHATWG encoding; UTF-8 when omitted (task 0503).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encoding: Option<String>,
+    /// Convert `\n` to this line ending when saving; left as `\n` when omitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_ending: Option<TextLineEndingDto>,
+    /// Write a byte order mark first (UTF-8 and UTF-16 only).
+    #[serde(default)]
+    pub byte_order_mark: bool,
     /// Revision returned by the last load/save.
     pub expected_revision: String,
     /// Explicitly permits replacing content that changed since load.
@@ -155,6 +185,10 @@ pub struct SearchInFileRequestDto {
     /// editor's "whole word" search toggle. Defaults to `false` for older clients that omit it.
     #[serde(default)]
     pub whole_word: bool,
+    /// The file's text encoding as a WHATWG label (`utf-16le`, `shift_jis`, ...); UTF-8 when
+    /// omitted. Offsets in the response are always bytes of the file (task 0503).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encoding: Option<String>,
 }
 
 /// One match found by a [`SearchInFileRequestDto`].
@@ -1055,6 +1089,7 @@ mod tests {
             regex: false,
             case_sensitive: false,
             whole_word: false,
+            encoding: None,
         };
         let json = serde_json::to_string(&request).expect("serialization must succeed");
         assert!(json.contains("\"query\""));

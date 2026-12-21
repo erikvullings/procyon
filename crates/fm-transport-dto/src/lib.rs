@@ -205,7 +205,8 @@ pub use files::{
     StructuredCellValueTypeDto, StructuredHeaderModeDto, StructuredRowDto, StructuredSheetDto,
     StructuredViewFormatDto, StructuredViewKindDto, StructuredViewSessionRequestDto,
     StructuredViewStatusDto, SwitchGitBranchRequestDto, SwitchGitBranchResponseDto,
-    UpdateStructuredViewRequestDto, ValidateRenameBatchRequestDto, ValidateRenameBatchResponseDto,
+    TextLineEndingDto, UpdateStructuredViewRequestDto, ValidateRenameBatchRequestDto,
+    ValidateRenameBatchResponseDto,
 };
 pub use finder_tags::{FinderTagColorDto, FinderTagDto, FinderTagsDto, SpotlightCommentDto};
 pub use geo::{

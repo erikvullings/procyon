@@ -1,3 +1,9 @@
+import {
+  decodeText,
+  detectLineEnding,
+  detectTextEncoding,
+  type TextEncodingLabel,
+} from '../../features/preview/text-encoding';
 import { errorText } from '../../i18n';
 import type {
   ArchiveCredentialRequest,
@@ -1222,10 +1228,20 @@ export class MockWorkspaceClient implements WorkspaceClient {
   loadEditableFile(request: LoadEditableFileRequest, signal?: AbortSignal): Promise<EditableFile> {
     return this.ctx.perform('readFileRange', signal, () => {
       const bytes = this.ctx.fileContentFor(request.location.uri);
+      const detected = detectTextEncoding(bytes);
+      const label = (request.encoding as TextEncodingLabel | undefined) ?? detected.label;
+      const decoded = decodeText(bytes, {
+        label,
+        bomLength: detected.label === label ? detected.bomLength : 0,
+      });
       return {
-        content: new TextDecoder().decode(bytes),
+        content: decoded.replace(/\r\n?/g, '\n'),
         revision: String(bytes.length),
         size: bytes.length,
+        encoding: label,
+        lineEnding:
+          ({ crlf: 'crlf', cr: 'cr' } as const)[detectLineEnding(decoded) as 'crlf' | 'cr'] ?? 'lf',
+        byteOrderMark: detected.bomLength > 0 && detected.label === label,
       };
     });
   }
@@ -1239,6 +1255,7 @@ export class MockWorkspaceClient implements WorkspaceClient {
       if (!request.overwriteConflict && request.expectedRevision !== String(existing.length)) {
         throw new MockClientError('fileRevisionConflict', 'The file changed after it was loaded.');
       }
+      // The mock stores UTF-8 whatever encoding was asked for.
       const bytes = new TextEncoder().encode(request.content);
       this.ctx.fileContents.set(request.destination?.uri ?? request.location.uri, bytes);
       return {

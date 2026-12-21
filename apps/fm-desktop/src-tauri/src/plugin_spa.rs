@@ -831,6 +831,9 @@ async fn save_svg(
         content: svg,
         expected_revision: revision.clone(),
         overwrite_conflict: false,
+        encoding: None,
+        line_ending: None,
+        byte_order_mark: false,
     });
     let result = tokio::select! {
         () = session.shutdown.cancelled() => return Err(PanelError::Unavailable),
@@ -1178,6 +1181,7 @@ pub(crate) async fn open_plugin_panel<R: Runtime>(
         .service
         .load_editable_file(LoadEditableFileRequestDto {
             location: location.clone(),
+            encoding: None,
         })
         .await
         .map_err(|error| PanelError::File(error.to_string()))?;
@@ -1702,6 +1706,7 @@ mod tests {
         let loaded = service
             .load_editable_file(LoadEditableFileRequestDto {
                 location: location.clone(),
+                encoding: None,
             })
             .await
             .unwrap();
@@ -1734,6 +1739,7 @@ mod tests {
         let loaded = tauri::async_runtime::block_on(service.load_editable_file(
             LoadEditableFileRequestDto {
                 location: location.clone(),
+                encoding: None,
             },
         ))
         .unwrap();
@@ -1747,6 +1753,9 @@ mod tests {
                     content: "<svg id=\"worker\"/>".into(),
                     expected_revision: loaded.revision,
                     overwrite_conflict: false,
+                    encoding: None,
+                    line_ending: None,
+                    byte_order_mark: false,
                 },
             ));
             if std::env::var_os("PROCYON_SVGO_LOCK_TEST_RACE").is_some() {
@@ -1827,6 +1836,7 @@ mod tests {
         let loaded = service
             .load_editable_file(LoadEditableFileRequestDto {
                 location: location.clone(),
+                encoding: None,
             })
             .await
             .unwrap();

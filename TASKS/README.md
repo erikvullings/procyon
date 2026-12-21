@@ -964,7 +964,7 @@ Thumbnails and viewers:
 - [ ] 0500 Thumbnail cache keyed by identity, with partial reads *(media, high — every hit reads the whole file; nothing above 25 MB gets a thumbnail)*
 - [ ] 0501 Thumbnails for HEIC, RAW, more video, rendered PDF and Office *(media, platform, medium — needs 0500)*
 - [ ] 0502 Viewer renditions for images the web view cannot show *(media, frontend, medium — needs 0501)*
-- [ ] 0503 Text viewer and editor: encodings beyond UTF-8 *(viewers, medium)*
+- [x] 0503 Text viewer and editor: encodings beyond UTF-8 *(viewers, medium)*
 
 Remote:
 

@@ -1,6 +1,6 @@
 # 0503 Text viewer and editor: encodings beyond UTF-8
 
-Status: in-progress
+Status: done
 Priority: medium
 Subsystem: frontend, backend, viewers
 Depends on: none
@@ -67,7 +67,18 @@ already uses `encoding_rs`/`chardetng` in `fm-semantic-conversion`.
     Big5: fatal decode must succeed and the text must hit that script's frequent characters; ≥8
     non-ASCII bytes). A statistical guess in JS, not `chardetng`; single-byte legacy sets (ISO-8859-2,
     KOI8-R) are still guessed as Windows-1252.
-  - **Not done:** `chardetng` proper; the status-bar label and picker; windows of larger files in
-    UTF-16 or CJK (cut on code units, not UTF-8 boundaries; they still decode as UTF-8); search in
-    the file's encoding; the editor keeping encoding and line endings and "save as UTF-8"; the 2 GB
-    fixture test. Node's `TextDecoder` maps windows-1252 to Latin-1 (no euro sign), browsers do not.
+  - 2026-12-21 (all of the rest): **done.** Status done.
+    - Backend `fm-vfs::detect_text_encoding` (BOM, BOM-less UTF-16, valid UTF-8, then `chardetng`) is
+      used by the editor; the viewer keeps its JS detection (no extra round trip per window).
+    - Viewer windows: `text-windows.ts` cuts on code units of the file's encoding (UTF-16 LE/BE at even
+      offsets, never inside a surrogate pair; multi-byte CJK on a whole character). A status strip under
+      the text shows the encoding (input with a datalist of the common list: type to search, any
+      label `TextDecoder` knows works), line ending and BOM; picking reloads (`setTextEncoding`).
+    - Search: `SearchInFileRequestDto.encoding`; `fm_vfs::search_content_in` splits lines on the
+      encoding's own line feed, decodes each line and maps matches back to byte offsets of the file
+      (tests for UTF-16 LE/BE, surrogates, Shift_JIS; a 2 GB UTF-16 stream test `#[ignore]`d).
+    - Editor: load returns `encoding`, `lineEnding`, `byteOrderMark` and content with `\n` only
+      (CodeMirror used to drop CRLF on save); save takes them back (UTF-16 encoded by hand, an
+      unmappable character is refused, never replaced); a status control picks another encoding
+      (clean editor only) and "Save as UTF-8" converts. Mixed line endings are saved as the dominant one.
+    - Markdown paging stays UTF-8 (its page index is built from UTF-8 lines).

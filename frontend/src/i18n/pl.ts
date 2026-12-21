@@ -975,6 +975,8 @@ export const pl = {
     history: 'Historia',
     gitHistoryMeta: '{author} · {date} · {shortId}',
     loadingMore: 'Wczytywanie kolejnych…',
+    textEncoding: 'Kodowanie tekstu',
+    lineEndingMixed: 'mieszane',
     failedToRenderPage: 'Nie można wyrenderować tej strony.',
     videoExternalOnly: 'Nieobsługiwany plik wideo — tylko odtwarzanie zewnętrzne.',
     openVideoExternally: 'Otwórz w domyślnym odtwarzaczu',
@@ -3182,6 +3184,8 @@ export const pl = {
     smallFiles: 'Małe pliki ({count})',
   },
   editor: {
+    textEncoding: 'Kodowanie tekstu',
+    saveAsUtf8: 'Zapisz jako UTF-8',
     loading: 'Wczytywanie…',
     editing: 'Edytowanie {name}',
     close: 'Zamknij',

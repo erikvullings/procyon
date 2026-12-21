@@ -11,6 +11,12 @@ import type { LocationDto } from './locationDto.ts';
 export interface SearchInFileRequestDto {
   /** Whether the match is case-sensitive. */
   caseSensitive: boolean;
+  /**
+     * The file's text encoding as a WHATWG label (`utf-16le`, `shift_jis`, ...); UTF-8 when
+     * omitted. Offsets in the response are always bytes of the file (task 0503).
+     * @nullable
+     */
+  encoding?: string | null;
   /** The file to search within. */
   location: LocationDto;
   /** The substring or regex pattern to search for. */

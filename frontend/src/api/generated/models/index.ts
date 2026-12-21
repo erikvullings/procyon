@@ -856,6 +856,7 @@ export * from './tagSummaryDto.ts';
 export * from './terminalAppDto.ts';
 export * from './terminalAssistFilesDto.ts';
 export * from './terminalShellIntegrationDto.ts';
+export * from './textLineEndingDto.ts';
 export * from './themeConceptDto.ts';
 export * from './themeDto.ts';
 export * from './themeExportLabelDto.ts';

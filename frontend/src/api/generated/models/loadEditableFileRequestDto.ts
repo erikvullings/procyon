@@ -8,6 +8,11 @@ import type { LocationDto } from './locationDto.ts';
  * Loads one complete, bounded text file for editing (task 0099).
  */
 export interface LoadEditableFileRequestDto {
+  /**
+     * Decode the file in this WHATWG encoding instead of detecting one (task 0503).
+     * @nullable
+     */
+  encoding?: string | null;
   /** File to load. */
   location: LocationDto;
 }

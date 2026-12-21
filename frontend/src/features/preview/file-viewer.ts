@@ -45,6 +45,7 @@ import type {
   FileViewerPdfSearchState,
   FileViewerSearchState,
   FileViewerState,
+  FileViewerTextContent,
 } from './file-viewer-controller';
 import {
   STRUCTURED_SORT_MAX_BYTES,
@@ -76,6 +77,7 @@ import {
   renderPdfSearchHighlights,
 } from './pdf-preview';
 import { SqliteBrowser, type SqliteBrowserActions, sqliteTablePicker } from './sqlite-view';
+import { COMMON_ENCODINGS, isDecodableLabel, type TextEncodingLabel } from './text-encoding';
 import './file-viewer.css';
 import { tickBox } from '../../components/tick-box';
 
@@ -91,6 +93,8 @@ export interface FileViewerAttrs {
   readonly onLoadMore: () => void;
   readonly onLoadPrevious: () => void;
   readonly onLoadTextPage: (pageIndex: number) => void;
+  /** Re-reads a text file in the encoding the person picked in the status bar (task 0503). */
+  readonly onSetTextEncoding?: (label: TextEncodingLabel) => void;
   readonly onLoadStructuredRows: (startRow: number) => void;
   readonly onStructuredOptionsChange: (
     delimiter: string,
@@ -732,6 +736,43 @@ function renderTextBody(
       onExternalLink,
     }),
     content.loadingMore ? m('.fm-file-viewer-loading-more', t('viewer', 'loadingMore')) : undefined,
+    renderTextStatus(attrs, content),
+  ]);
+}
+
+/** Encoding picker, line ending and byte order mark of a text file (task 0503). */
+function renderTextStatus(attrs: FileViewerAttrs, content: FileViewerTextContent): m.Children {
+  if (content.encoding === undefined || attrs.onSetTextEncoding === undefined) return undefined;
+  const onSetTextEncoding = attrs.onSetTextEncoding;
+  const lineEnding =
+    content.lineEnding === undefined || content.lineEnding === 'none'
+      ? undefined
+      : content.lineEnding === 'mixed'
+        ? t('viewer', 'lineEndingMixed')
+        : content.lineEnding.toUpperCase();
+  return m('.fm-file-viewer-text-status', [
+    m('input.fm-file-viewer-encoding', {
+      type: 'text',
+      list: 'fm-file-viewer-encodings',
+      value: content.encoding,
+      title: t('viewer', 'textEncoding'),
+      'aria-label': t('viewer', 'textEncoding'),
+      onfocus: (event: FocusEvent) => (event.target as HTMLInputElement).select(),
+      onchange: (event: Event) => {
+        const picked = (event.target as HTMLInputElement).value.trim().toLowerCase();
+        if (picked !== content.encoding && isDecodableLabel(picked)) {
+          onSetTextEncoding(picked as TextEncodingLabel);
+        } else {
+          (event.target as HTMLInputElement).value = content.encoding ?? '';
+        }
+      },
+    }),
+    m(
+      'datalist#fm-file-viewer-encodings',
+      COMMON_ENCODINGS.map((label) => m('option', { value: label })),
+    ),
+    lineEnding === undefined ? undefined : m('span.fm-file-viewer-line-ending', lineEnding),
+    content.byteOrderMark === true ? m('span.fm-file-viewer-bom', 'BOM') : undefined,
   ]);
 }
 

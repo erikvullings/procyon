@@ -25425,6 +25425,13 @@
           "location"
         ],
         "properties": {
+          "encoding": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Decode the file in this WHATWG encoding instead of detecting one (task 0503)."
+          },
           "location": {
             "$ref": "#/components/schemas/LocationDto",
             "description": "File to load."
@@ -25433,16 +25440,31 @@
       },
       "LoadEditableFileResponseDto": {
         "type": "object",
-        "description": "Complete UTF-8 content plus its optimistic revision token.",
+        "description": "Complete text content (line endings normalised to `\\n`) plus its optimistic revision token.",
         "required": [
           "content",
           "revision",
-          "size"
+          "size",
+          "encoding",
+          "lineEnding",
+          "byteOrderMark"
         ],
         "properties": {
+          "byteOrderMark": {
+            "type": "boolean",
+            "description": "Whether the file starts with a byte order mark."
+          },
           "content": {
             "type": "string",
-            "description": "Editable UTF-8 text."
+            "description": "Editable text, decoded from `encoding`, with every line ending as `\\n`."
+          },
+          "encoding": {
+            "type": "string",
+            "description": "The encoding the file was decoded in (a WHATWG label); send it back on save."
+          },
+          "lineEnding": {
+            "$ref": "#/components/schemas/TextLineEndingDto",
+            "description": "The file's (dominant) line ending; send it back on save to keep it."
           },
           "revision": {
             "type": "string",
@@ -32505,9 +32527,13 @@
           "expectedRevision"
         ],
         "properties": {
+          "byteOrderMark": {
+            "type": "boolean",
+            "description": "Write a byte order mark first (UTF-8 and UTF-16 only)."
+          },
           "content": {
             "type": "string",
-            "description": "New UTF-8 content."
+            "description": "New text content, with line endings as `\\n`."
           },
           "destination": {
             "oneOf": [
@@ -32520,9 +32546,27 @@
               }
             ]
           },
+          "encoding": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Encode the content in this WHATWG encoding; UTF-8 when omitted (task 0503)."
+          },
           "expectedRevision": {
             "type": "string",
             "description": "Revision returned by the last load/save."
+          },
+          "lineEnding": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TextLineEndingDto",
+                "description": "Convert `\\n` to this line ending when saving; left as `\\n` when omitted."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "location": {
             "$ref": "#/components/schemas/LocationDto",
@@ -33113,6 +33157,13 @@
           "caseSensitive": {
             "type": "boolean",
             "description": "Whether the match is case-sensitive."
+          },
+          "encoding": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file's text encoding as a WHATWG label (`utf-16le`, `shift_jis`, ...); UTF-8 when\nomitted. Offsets in the response are always bytes of the file (task 0503)."
           },
           "location": {
             "$ref": "#/components/schemas/LocationDto",
@@ -39107,6 +39158,15 @@
           "unset",
           "enabled",
           "disabled"
+        ]
+      },
+      "TextLineEndingDto": {
+        "type": "string",
+        "description": "A text file's line ending convention.",
+        "enum": [
+          "lf",
+          "crlf",
+          "cr"
         ]
       },
       "ThemeConceptDto": {

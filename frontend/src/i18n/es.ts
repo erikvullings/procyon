@@ -979,6 +979,8 @@ export const es = {
     history: 'Historial',
     gitHistoryMeta: '{author} · {date} · {shortId}',
     loadingMore: 'Cargando más…',
+    textEncoding: 'Codificación del texto',
+    lineEndingMixed: 'mixtos',
     failedToRenderPage: 'No se pudo representar esta página.',
     videoExternalOnly: 'Vídeo no compatible — solo reproducción externa.',
     openVideoExternally: 'Abrir en el reproductor predeterminado',
@@ -3194,6 +3196,8 @@ export const es = {
     smallFiles: 'Archivos pequeños ({count})',
   },
   editor: {
+    textEncoding: 'Codificación del texto',
+    saveAsUtf8: 'Guardar como UTF-8',
     loading: 'Cargando…',
     editing: 'Editando {name}',
     close: 'Cerrar',

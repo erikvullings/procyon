@@ -22,6 +22,8 @@ function controller(): FileEditorController {
     setContent: vi.fn(),
     save: vi.fn().mockResolvedValue(true),
     reload: vi.fn().mockResolvedValue(undefined),
+    setEncoding: vi.fn().mockResolvedValue(undefined),
+    saveAsUtf8: vi.fn().mockResolvedValue(true),
     formatJson: vi.fn(),
     togglePreview: vi.fn(),
     toggleLineWrap: vi.fn(),

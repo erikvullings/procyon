@@ -65,6 +65,7 @@ impl FileManagerService {
             .editor
             .load(fm_transport_dto::LoadEditableFileRequestDto {
                 location: location.clone().into(),
+                encoding: None,
             })
             .await?;
         Ok(fm_transport_dto::NoteDto {

@@ -9,6 +9,8 @@ license.workspace = true
 [dependencies]
 async-trait.workspace = true
 bitflags.workspace = true
+chardetng.workspace = true
+encoding_rs.workspace = true
 fm-domain.workspace = true
 futures.workspace = true
 regex.workspace = true

@@ -26,6 +26,82 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::error::ApplicationError;
+use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE};
+use fm_transport_dto::TextLineEndingDto;
+use fm_vfs::detect_text_encoding;
+
+fn encoding_for_label(label: &str) -> Result<&'static Encoding, ApplicationError> {
+    Encoding::for_label(label.as_bytes())
+        .ok_or_else(|| ApplicationError::InvalidRequest(format!("unknown text encoding `{label}`")))
+}
+
+/// The text with every line ending as `\n`, and the dominant convention it had (LF when it had
+/// no line ending at all).
+fn normalise_line_endings(text: &str) -> (String, TextLineEndingDto) {
+    let crlf = text.matches("\r\n").count();
+    let lf = text.matches('\n').count() - crlf;
+    let cr = text.matches('\r').count() - crlf;
+    let dominant = if crlf > lf && crlf >= cr {
+        TextLineEndingDto::Crlf
+    } else if cr > lf && cr > crlf {
+        TextLineEndingDto::Cr
+    } else {
+        TextLineEndingDto::Lf
+    };
+    if crlf == 0 && cr == 0 {
+        return (text.to_owned(), dominant);
+    }
+    (text.replace("\r\n", "\n").replace('\r', "\n"), dominant)
+}
+
+/// The bytes of `content` in `encoding` (UTF-8 when omitted), with the line ending and byte order
+/// mark asked for. A character the encoding cannot hold is an error, never a replacement.
+fn encode_text(
+    content: &str,
+    encoding: Option<&str>,
+    line_ending: Option<TextLineEndingDto>,
+    byte_order_mark: bool,
+) -> Result<Vec<u8>, ApplicationError> {
+    let encoding = match encoding {
+        Some(label) => encoding_for_label(label)?,
+        None => UTF_8,
+    };
+    let text = match line_ending {
+        Some(TextLineEndingDto::Crlf) => std::borrow::Cow::Owned(content.replace('\n', "\r\n")),
+        Some(TextLineEndingDto::Cr) => std::borrow::Cow::Owned(content.replace('\n', "\r")),
+        Some(TextLineEndingDto::Lf) | None => std::borrow::Cow::Borrowed(content),
+    };
+    // `encoding_rs` has no UTF-16 encoder (its output encoding is UTF-8), so write the units here.
+    if encoding == UTF_16LE || encoding == UTF_16BE {
+        let big_endian = encoding == UTF_16BE;
+        let unit = |value: u16| {
+            if big_endian {
+                value.to_be_bytes()
+            } else {
+                value.to_le_bytes()
+            }
+        };
+        let mut bytes = Vec::with_capacity(text.len() * 2 + 2);
+        if byte_order_mark {
+            bytes.extend_from_slice(&unit(0xFEFF));
+        }
+        bytes.extend(text.encode_utf16().flat_map(unit));
+        return Ok(bytes);
+    }
+    let (encoded, _, had_unmappable) = encoding.encode(&text);
+    if had_unmappable {
+        return Err(ApplicationError::InvalidRequest(format!(
+            "the text has characters {} cannot store; save it as UTF-8 instead",
+            encoding.name()
+        )));
+    }
+    let mut bytes = Vec::with_capacity(encoded.len() + 3);
+    if byte_order_mark && encoding == UTF_8 {
+        bytes.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
+    }
+    bytes.extend_from_slice(&encoded);
+    Ok(bytes)
+}
 
 /// Whole-file editor ceiling. Large files remain on the ranged-viewer path.
 pub(crate) const MAX_EDITABLE_FILE_BYTES: u64 = 3 * 1024 * 1024;
@@ -242,16 +318,38 @@ impl FileEditorService {
                 "binary files cannot be edited in-app; use the external editor",
             )));
         }
-        let content = String::from_utf8(bytes.clone()).map_err(|_| {
-            ApplicationError::from(Rejection::new(
-                reason::EDITOR_NOT_UTF8,
-                "the file is not valid UTF-8; use the external editor",
-            ))
-        })?;
+        let (encoding, bom_len) = match request.encoding.as_deref() {
+            Some(label) => {
+                let encoding = encoding_for_label(label)?;
+                let bom_len = Encoding::for_bom(&bytes)
+                    .filter(|(found, _)| *found == encoding)
+                    .map_or(0, |(_, len)| len);
+                (encoding, bom_len)
+            }
+            None => {
+                let detected = detect_text_encoding(&bytes, false);
+                (detected.encoding, detected.bom_len)
+            }
+        };
+        let decoded = encoding
+            .decode_without_bom_handling_and_without_replacement(&bytes[bom_len..])
+            .ok_or_else(|| {
+                ApplicationError::from(Rejection::new(
+                    reason::EDITOR_NOT_UTF8,
+                    format!(
+                        "the file is not valid {}; pick another encoding or use the external editor",
+                        encoding.name()
+                    ),
+                ))
+            })?;
+        let (content, line_ending) = normalise_line_endings(&decoded);
         Ok(LoadEditableFileResponseDto {
             content,
             revision: content_revision(&bytes),
             size,
+            encoding: encoding.name().to_ascii_lowercase(),
+            line_ending,
+            byte_order_mark: bom_len > 0,
         })
     }
 
@@ -329,7 +427,12 @@ impl FileEditorService {
                 actual_revision,
             });
         }
-        let bytes = request.content.into_bytes();
+        let bytes = encode_text(
+            &request.content,
+            request.encoding.as_deref(),
+            request.line_ending,
+            request.byte_order_mark,
+        )?;
         if bytes.len() as u64 > MAX_EDITABLE_FILE_BYTES {
             return Err(ApplicationError::from(
                 Rejection::new(
@@ -465,6 +568,7 @@ mod tests {
         let error = editor(&dir)
             .load(LoadEditableFileRequestDto {
                 location: location_dto_for(&target),
+                encoding: None,
             })
             .await
             .expect_err("binary file must be rejected");
@@ -487,6 +591,7 @@ mod tests {
         let error = editor(&dir)
             .load(LoadEditableFileRequestDto {
                 location: location_dto_for(&target),
+                encoding: None,
             })
             .await
             .expect_err("oversized file must be rejected");
@@ -506,6 +611,7 @@ mod tests {
         let result = editor(&dir)
             .load(LoadEditableFileRequestDto {
                 location: location_dto_for(&target),
+                encoding: None,
             })
             .await
             .expect("load must succeed");
@@ -526,6 +632,7 @@ mod tests {
         let loaded = editor
             .load(LoadEditableFileRequestDto {
                 location: location.clone(),
+                encoding: None,
             })
             .await
             .expect("load must succeed");
@@ -540,6 +647,9 @@ mod tests {
                 content: "editor content".to_owned(),
                 expected_revision: loaded.revision,
                 overwrite_conflict: false,
+                encoding: None,
+                line_ending: None,
+                byte_order_mark: false,
             })
             .await
             .expect_err("revision conflict must be detected");
@@ -566,6 +676,7 @@ mod tests {
         let loaded = editor
             .load(LoadEditableFileRequestDto {
                 location: location.clone(),
+                encoding: None,
             })
             .await
             .expect("load");
@@ -579,6 +690,9 @@ mod tests {
                 content: "three".to_owned(),
                 expected_revision: loaded.revision,
                 overwrite_conflict: true,
+                encoding: None,
+                line_ending: None,
+                byte_order_mark: false,
             })
             .await
             .expect("explicit overwrite");
@@ -604,6 +718,7 @@ mod tests {
         let loaded = editor
             .load(LoadEditableFileRequestDto {
                 location: location.clone(),
+                encoding: None,
             })
             .await
             .expect("load");
@@ -615,6 +730,9 @@ mod tests {
                 content: "copy content".to_owned(),
                 expected_revision: loaded.revision,
                 overwrite_conflict: false,
+                encoding: None,
+                line_ending: None,
+                byte_order_mark: false,
             })
             .await
             .expect("save as");
@@ -648,6 +766,7 @@ mod tests {
         let loaded = editor
             .load(LoadEditableFileRequestDto {
                 location: location.clone(),
+                encoding: None,
             })
             .await
             .expect("load second file");
@@ -659,6 +778,9 @@ mod tests {
                 content: "<svg id=\"second\"/>".into(),
                 expected_revision: loaded.revision,
                 overwrite_conflict: false,
+                encoding: None,
+                line_ending: None,
+                byte_order_mark: false,
             }),
         )
         .await
@@ -686,6 +808,7 @@ mod tests {
         let loaded = editor
             .load(LoadEditableFileRequestDto {
                 location: location.clone(),
+                encoding: None,
             })
             .await
             .expect("load");
@@ -697,6 +820,9 @@ mod tests {
                 content: "replacement".to_owned(),
                 expected_revision: loaded.revision,
                 overwrite_conflict: false,
+                encoding: None,
+                line_ending: None,
+                byte_order_mark: false,
             })
             .await
             .expect_err("save as cannot replace existing destination");
@@ -735,5 +861,148 @@ mod tests {
         })
         .await
         .expect("temporary file must be discarded");
+    }
+
+    async fn load_for(
+        dir: &tempfile::TempDir,
+        path: &std::path::Path,
+        encoding: Option<&str>,
+    ) -> Result<LoadEditableFileResponseDto, ApplicationError> {
+        editor(dir)
+            .load(LoadEditableFileRequestDto {
+                location: location_dto_for(path),
+                encoding: encoding.map(str::to_owned),
+            })
+            .await
+    }
+
+    async fn save_for(
+        dir: &tempfile::TempDir,
+        path: &std::path::Path,
+        loaded: &LoadEditableFileResponseDto,
+        content: &str,
+        encoding: Option<&str>,
+        byte_order_mark: bool,
+    ) -> Result<SaveEditableFileResponseDto, ApplicationError> {
+        editor(dir)
+            .save(SaveEditableFileRequestDto {
+                location: location_dto_for(path),
+                destination: None,
+                content: content.to_owned(),
+                encoding: encoding.map(str::to_owned),
+                line_ending: Some(loaded.line_ending),
+                byte_order_mark,
+                expected_revision: loaded.revision.clone(),
+                overwrite_conflict: false,
+            })
+            .await
+    }
+
+    #[tokio::test]
+    async fn a_utf16_file_with_crlf_keeps_its_encoding_endings_and_mark_through_an_edit() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let target = dir.path().join("log.txt");
+        let mut original = vec![0xFF, 0xFE];
+        original.extend("one\r\ntwo\r\n".encode_utf16().flat_map(u16::to_le_bytes));
+        std::fs::write(&target, &original).expect("write fixture");
+
+        let loaded = load_for(&dir, &target, None).await.expect("load");
+        assert_eq!(loaded.content, "one\ntwo\n");
+        assert_eq!(loaded.encoding, "utf-16le");
+        assert_eq!(loaded.line_ending, TextLineEndingDto::Crlf);
+        assert!(loaded.byte_order_mark);
+
+        save_for(
+            &dir,
+            &target,
+            &loaded,
+            "one\ntwo\nthree\n",
+            Some(&loaded.encoding),
+            true,
+        )
+        .await
+        .expect("save");
+        let mut expected = vec![0xFF, 0xFE];
+        expected.extend(
+            "one\r\ntwo\r\nthree\r\n"
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes),
+        );
+        assert_eq!(std::fs::read(&target).expect("read back"), expected);
+    }
+
+    #[tokio::test]
+    async fn a_windows_1252_file_is_edited_in_place_and_can_be_saved_as_utf8() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let target = dir.path().join("legacy.txt");
+        let (original, _, _) = encoding_rs::WINDOWS_1252
+            .encode("Café crème brûlée, très bien, à la carte, déjà vu, naïve façade\r");
+        std::fs::write(&target, &original).expect("write fixture");
+
+        let loaded = load_for(&dir, &target, None).await.expect("load");
+        assert_eq!(loaded.encoding, "windows-1252");
+        assert_eq!(loaded.line_ending, TextLineEndingDto::Cr);
+        let saved = save_for(
+            &dir,
+            &target,
+            &loaded,
+            &loaded.content,
+            Some("windows-1252"),
+            false,
+        )
+        .await
+        .expect("save");
+        assert_eq!(
+            std::fs::read(&target).expect("read back"),
+            original.to_vec()
+        );
+
+        let loaded = load_for(&dir, &target, None).await.expect("reload");
+        assert_eq!(saved.revision, loaded.revision);
+        save_for(
+            &dir,
+            &target,
+            &loaded,
+            &loaded.content,
+            Some("utf-8"),
+            false,
+        )
+        .await
+        .expect("save as UTF-8");
+        let text = std::fs::read_to_string(&target).expect("now UTF-8");
+        assert!(text.starts_with("Café crème"));
+    }
+
+    #[tokio::test]
+    async fn text_the_encoding_cannot_hold_is_refused_not_replaced() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let target = dir.path().join("note.txt");
+        std::fs::write(&target, b"plain").expect("write fixture");
+        let loaded = load_for(&dir, &target, None).await.expect("load");
+        let error = save_for(
+            &dir,
+            &target,
+            &loaded,
+            "snowman \u{2603}",
+            Some("windows-1252"),
+            false,
+        )
+        .await
+        .expect_err("a snowman is not Windows-1252");
+        assert!(matches!(error, ApplicationError::InvalidRequest(_)));
+        assert_eq!(std::fs::read(&target).expect("untouched"), b"plain");
+    }
+
+    #[tokio::test]
+    async fn a_picked_encoding_overrides_detection() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let target = dir.path().join("sjis.txt");
+        let (original, _, _) = encoding_rs::SHIFT_JIS.encode("日本語");
+        std::fs::write(&target, &original).expect("write fixture");
+        let loaded = load_for(&dir, &target, Some("shift_jis"))
+            .await
+            .expect("load");
+        assert_eq!(loaded.content, "日本語");
+        assert_eq!(loaded.encoding, "shift_jis");
     }
 }

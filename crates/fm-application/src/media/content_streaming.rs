@@ -157,9 +157,16 @@ pub(crate) async fn search_in_file(
         request.whole_word,
     )
     .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
-    let outcome = fm_vfs::search_content(reader, &query, MAX_SEARCH_MATCHES, &cancellation)
-        .await
-        .map_err(ApplicationError::from)?;
+    let encoding = match request.encoding.as_deref() {
+        None => encoding_rs::UTF_8,
+        Some(label) => encoding_rs::Encoding::for_label(label.as_bytes()).ok_or_else(|| {
+            ApplicationError::InvalidRequest(format!("unknown text encoding `{label}`"))
+        })?,
+    };
+    let outcome =
+        fm_vfs::search_content_in(reader, &query, MAX_SEARCH_MATCHES, &cancellation, encoding)
+            .await
+            .map_err(ApplicationError::from)?;
     Ok(SearchInFileResponseDto {
         matches: outcome
             .matches

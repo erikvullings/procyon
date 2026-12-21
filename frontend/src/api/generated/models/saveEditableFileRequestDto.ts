@@ -3,16 +3,25 @@
  * Run `pnpm api:generate` (or `pnpm api:check`) to regenerate.
  */
 import type { LocationDto } from './locationDto.ts';
+import type { TextLineEndingDto } from './textLineEndingDto.ts';
 
 /**
  * Atomically replaces a text file after an optimistic revision check.
  */
 export interface SaveEditableFileRequestDto {
-  /** New UTF-8 content. */
+  /** Write a byte order mark first (UTF-8 and UTF-16 only). */
+  byteOrderMark?: boolean;
+  /** New text content, with line endings as `\n`. */
   content: string;
   destination?: LocationDto | null;
+  /**
+     * Encode the content in this WHATWG encoding; UTF-8 when omitted (task 0503).
+     * @nullable
+     */
+  encoding?: string | null;
   /** Revision returned by the last load/save. */
   expectedRevision: string;
+  lineEnding?: TextLineEndingDto | null;
   /** File to replace. */
   location: LocationDto;
   /** Explicitly permits replacing content that changed since load. */

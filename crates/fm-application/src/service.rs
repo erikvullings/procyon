@@ -2000,6 +2000,7 @@ mod tests {
         let loaded = service
             .load_editable_file(LoadEditableFileRequestDto {
                 location: location.clone(),
+                encoding: None,
             })
             .await
             .expect("editable load must succeed");
@@ -2013,6 +2014,9 @@ mod tests {
                 content: "editor".to_owned(),
                 expected_revision: loaded.revision,
                 overwrite_conflict: false,
+                encoding: None,
+                line_ending: None,
+                byte_order_mark: false,
             })
             .await;
         assert!(matches!(
@@ -2034,6 +2038,7 @@ mod tests {
         let loaded = service
             .load_editable_file(LoadEditableFileRequestDto {
                 location: location.clone(),
+                encoding: None,
             })
             .await
             .expect("load");
@@ -2045,6 +2050,9 @@ mod tests {
                 content: "three".to_owned(),
                 expected_revision: loaded.revision,
                 overwrite_conflict: true,
+                encoding: None,
+                line_ending: None,
+                byte_order_mark: false,
             })
             .await
             .expect("explicit overwrite");
@@ -2066,7 +2074,8 @@ mod tests {
         assert!(
             service
                 .load_editable_file(LoadEditableFileRequestDto {
-                    location: location_dto_for(&binary)
+                    location: location_dto_for(&binary),
+                    encoding: None,
                 })
                 .await
                 .is_err()
@@ -2079,7 +2088,8 @@ mod tests {
         assert!(matches!(
             service
                 .load_editable_file(LoadEditableFileRequestDto {
-                    location: location_dto_for(&large)
+                    location: location_dto_for(&large),
+                    encoding: None,
                 })
                 .await,
             Err(ApplicationError::InvalidRequest(_) | ApplicationError::Rejected(_))
@@ -2096,6 +2106,7 @@ mod tests {
         let loaded = service
             .load_editable_file(LoadEditableFileRequestDto {
                 location: location.clone(),
+                encoding: None,
             })
             .await
             .expect("load");
@@ -2106,6 +2117,9 @@ mod tests {
                 content: "copy".to_owned(),
                 expected_revision: loaded.revision,
                 overwrite_conflict: false,
+                encoding: None,
+                line_ending: None,
+                byte_order_mark: false,
             })
             .await
             .expect("save as");
@@ -2133,6 +2147,7 @@ mod tests {
                 regex: false,
                 case_sensitive: false,
                 whole_word: false,
+                encoding: None,
             })
             .await
             .expect("search must succeed");
@@ -2156,6 +2171,7 @@ mod tests {
                 regex: false,
                 case_sensitive: false,
                 whole_word: true,
+                encoding: None,
             })
             .await
             .expect("search must succeed");
@@ -2178,6 +2194,7 @@ mod tests {
                     regex: true,
                     case_sensitive: false,
                     whole_word: false,
+                    encoding: None,
                 })
                 .await,
             Err(ApplicationError::InvalidRequest(_) | ApplicationError::Rejected(_))

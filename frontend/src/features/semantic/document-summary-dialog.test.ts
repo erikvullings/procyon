@@ -533,9 +533,14 @@ describe('DocumentSummaryDialog', () => {
       capabilities: ['chatCompletions'],
       redactFilenames: false,
     });
-    const load = vi
-      .spyOn(client, 'loadEditableFile')
-      .mockResolvedValue({ content: 'hello', revision: 'rev-1', size: 5 });
+    const load = vi.spyOn(client, 'loadEditableFile').mockResolvedValue({
+      content: 'hello',
+      revision: 'rev-1',
+      size: 5,
+      encoding: 'utf-8',
+      lineEnding: 'lf',
+      byteOrderMark: false,
+    });
     const save = vi
       .spyOn(client, 'saveEditableFile')
       .mockResolvedValue({ overwroteConflict: false, revision: 'rev-2', size: 9 });

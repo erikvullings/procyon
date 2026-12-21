@@ -16,6 +16,10 @@ export type FileEditorState =
       readonly content: string;
       readonly savedContent: string;
       readonly revision: string;
+      /** How the file is stored (task 0503): saved back the same way unless converted. */
+      readonly encoding?: string;
+      readonly lineEnding?: 'lf' | 'crlf' | 'cr';
+      readonly byteOrderMark?: boolean;
       readonly dirty: boolean;
       readonly saving: boolean;
       readonly previewHtml?: string;
@@ -35,6 +39,10 @@ export interface FileEditorController {
   setContent(content: string): void;
   save(overwrite?: boolean, destinationUri?: string): Promise<boolean>;
   reload(): Promise<void>;
+  /** Re-reads the file decoded in the encoding the person picked; discards no edits (needs a clean editor). */
+  setEncoding(label: string): Promise<void>;
+  /** Saves the text as UTF-8 without a byte order mark, keeping its line endings. */
+  saveAsUtf8(): Promise<boolean>;
   formatJson(): void;
   togglePreview(): void;
   /** Turns soft line wrapping on or off (remembered for the next editor). */
@@ -96,13 +104,13 @@ export function createFileEditorController(options: {
       options.initialLine === undefined ? undefined : lineRange(content, options.initialLine);
     return initialSelection === undefined ? {} : { initialSelection };
   };
-  const reload = async () => {
+  const reload = async (encoding?: string) => {
     request?.abort();
     request = new AbortController();
     publish({ status: 'loading', entry: options.entry });
     try {
       const loaded = await options.client.loadEditableFile(
-        { location: options.entry.location },
+        { location: options.entry.location, ...(encoding === undefined ? {} : { encoding }) },
         request.signal,
       );
       publish({
@@ -112,6 +120,9 @@ export function createFileEditorController(options: {
         content: loaded.content,
         savedContent: loaded.content,
         revision: loaded.revision,
+        encoding: loaded.encoding,
+        lineEnding: loaded.lineEnding,
+        byteOrderMark: loaded.byteOrderMark,
         dirty: false,
         saving: false,
         previewVisible: false,
@@ -135,7 +146,7 @@ export function createFileEditorController(options: {
     publish({ ...current, content, dirty: content !== state.savedContent });
     schedulePreview();
   };
-  const save = async (overwrite = false, destinationUri?: string) => {
+  const save = async (overwrite = false, destinationUri?: string, asUtf8 = false) => {
     if (state.status !== 'ready' || state.saving) return false;
     const snapshot = state;
     const { error: _error, ...current } = state;
@@ -147,11 +158,19 @@ export function createFileEditorController(options: {
           ? {}
           : { destination: { ...state.entry.location, uri: destinationUri } }),
         content: state.content,
+        ...(asUtf8
+          ? { encoding: 'utf-8', byteOrderMark: false }
+          : {
+              ...(state.encoding === undefined ? {} : { encoding: state.encoding }),
+              byteOrderMark: state.byteOrderMark === true,
+            }),
+        ...(state.lineEnding === undefined ? {} : { lineEnding: state.lineEnding }),
         expectedRevision: state.revision,
         overwriteConflict: overwrite,
       });
       publish({
         ...snapshot,
+        ...(asUtf8 ? { encoding: 'utf-8', byteOrderMark: false } : {}),
         revision: result.revision,
         savedContent: snapshot.content,
         dirty: false,
@@ -174,6 +193,11 @@ export function createFileEditorController(options: {
       return false;
     }
   };
+  const setEncoding = async (label: string) => {
+    if (state.status !== 'ready' || state.dirty) return;
+    await reload(label);
+  };
+  const saveAsUtf8 = () => save(false, undefined, true);
   const formatJson = () => {
     if (state.status !== 'ready') return;
     try {
@@ -206,7 +230,9 @@ export function createFileEditorController(options: {
   return {
     setContent,
     save,
-    reload,
+    reload: () => reload(),
+    setEncoding,
+    saveAsUtf8,
     formatJson,
     togglePreview,
     toggleLineWrap,

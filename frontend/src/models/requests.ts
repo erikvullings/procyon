@@ -276,12 +276,18 @@ export type ReadPptxPreviewPdfRequest = ReadPptxPreviewPdfRequestDto;
 
 export interface LoadEditableFileRequest {
   location: Location;
+  /** Decode in this WHATWG encoding instead of detecting one (task 0503). */
+  encoding?: string;
 }
 export type EditableFile = LoadEditableFileResponseDto;
 export interface SaveEditableFileRequest {
   location: Location;
   destination?: Location;
   content: string;
+  /** Encode in this WHATWG encoding; UTF-8 when omitted (task 0503). */
+  encoding?: string;
+  lineEnding?: 'lf' | 'crlf' | 'cr';
+  byteOrderMark?: boolean;
   expectedRevision: string;
   overwriteConflict: boolean;
 }
@@ -298,6 +304,8 @@ export interface SearchInFileRequest {
   regex: boolean;
   caseSensitive: boolean;
   wholeWord: boolean;
+  /** WHATWG label of the file's encoding; UTF-8 when omitted. Offsets stay bytes of the file. */
+  encoding?: string;
 }
 
 /** One match found by a {@link SearchInFileRequest}. */

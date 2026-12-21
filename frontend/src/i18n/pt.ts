@@ -979,6 +979,8 @@ export const pt = {
     history: 'Histórico',
     gitHistoryMeta: '{author} · {date} · {shortId}',
     loadingMore: 'A carregar mais…',
+    textEncoding: 'Codificação do texto',
+    lineEndingMixed: 'mistos',
     failedToRenderPage: 'Não foi possível apresentar esta página.',
     videoExternalOnly: 'Vídeo não suportado — apenas reprodução externa.',
     openVideoExternally: 'Abrir no leitor predefinido',
@@ -3200,6 +3202,8 @@ export const pt = {
     smallFiles: 'Ficheiros pequenos ({count})',
   },
   editor: {
+    textEncoding: 'Codificação do texto',
+    saveAsUtf8: 'Guardar como UTF-8',
     loading: 'A carregar…',
     editing: 'A editar {name}',
     close: 'Fechar',

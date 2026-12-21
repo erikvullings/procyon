@@ -33,6 +33,16 @@ export const COMMON_ENCODINGS: readonly TextEncodingLabel[] = [
   'koi8-r',
 ];
 
+/** Whether `TextDecoder` knows `label`, so a typed-in encoding name can be used. */
+export function isDecodableLabel(label: string): boolean {
+  try {
+    new TextDecoder(label);
+    return label !== '';
+  } catch {
+    return false;
+  }
+}
+
 export interface DetectedEncoding {
   label: TextEncodingLabel;
   /** Bytes of byte order mark at the start of the file, to skip when decoding. */

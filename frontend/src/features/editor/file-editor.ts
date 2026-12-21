@@ -9,6 +9,7 @@ import type { PaneId } from '../../models';
 import { looksLikeGeoJson } from '../geo/geo-document';
 import { GeoMapEditor, type GeoMapEditorAttrs } from '../geo-editor/geo-map-editor';
 import { newTabButton } from '../panes/tab-strip';
+import { COMMON_ENCODINGS, isDecodableLabel } from '../preview/text-encoding';
 import { jsonParseLinter, languageExtension } from './editor-language';
 import type { FileEditorController, FileEditorState } from './file-editor-controller';
 import type { EditorLinkHandlers } from './link-actions';
@@ -210,6 +211,43 @@ export const FileEditor: Component<FileEditorAttrs> = {
                 ),
               )
             : undefined,
+          // The file's encoding, line ending and mark, with a way to convert it (task 0503).
+          state.mapMode === true || state.encoding === undefined
+            ? undefined
+            : m('.fm-file-editor-encoding', [
+                m('input.fm-file-editor-encoding-input', {
+                  type: 'text',
+                  list: 'fm-file-editor-encodings',
+                  value: state.encoding,
+                  disabled: state.dirty || state.saving,
+                  title: t('editor', 'textEncoding'),
+                  'aria-label': t('editor', 'textEncoding'),
+                  onchange: (event: Event) => {
+                    const input = event.target as HTMLInputElement;
+                    const picked = input.value.trim().toLowerCase();
+                    if (picked !== state.encoding && isDecodableLabel(picked)) {
+                      void controller.setEncoding(picked);
+                    } else {
+                      input.value = state.encoding ?? '';
+                    }
+                  },
+                }),
+                m(
+                  'datalist#fm-file-editor-encodings',
+                  COMMON_ENCODINGS.map((label) => m('option', { value: label })),
+                ),
+                state.lineEnding === undefined
+                  ? undefined
+                  : m('span.fm-file-editor-line-ending', state.lineEnding.toUpperCase()),
+                state.byteOrderMark === true ? m('span.fm-file-editor-bom', 'BOM') : undefined,
+                state.encoding !== 'utf-8' || state.byteOrderMark === true
+                  ? m(FlatButton, {
+                      label: t('editor', 'saveAsUtf8'),
+                      disabled: state.saving,
+                      onclick: () => void controller.saveAsUtf8(),
+                    })
+                  : undefined,
+              ]),
           // Wrapping only applies to the text view.
           state.mapMode === true || (state.language === 'markdown' && state.previewVisible)
             ? undefined
