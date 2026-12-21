@@ -83,3 +83,9 @@ One PR per provider, then one PR for the copy change.
     times" option (the DTOs and UI are untouched, so it is always on); directory mtimes after their
     contents for cross-provider copies; local -> local xattrs, Finder tags, birth time, ACLs and
     alternate streams; a warning surfaced in the operation summary instead of a log line.
+- 2026-12-21 claude: **WebDAV done.** `set_modified_time` sends `PROPPATCH` of `getlastmodified`
+  (RFC 1123, whole seconds); 403/405/409/501 or a multistatus without a 200 propstat read as
+  "unsupported" (Apache `mod_dav` protects the property), so the copy keeps the destination's time.
+  The fixture stores and lists the date. Test: `a_copied_file_keeps_its_modification_time_through_proppatch`.
+  Nextcloud's `X-OC-Mtime` on PUT is not used (needs the time before upload). Still open: OneDrive
+  (`fileSystemInfo`), S3 (`x-amz-meta-mtime`), the per-operation option, directory mtimes, xattrs/ACLs.

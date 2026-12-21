@@ -227,6 +227,9 @@ const PROPFIND_BODY: &str =
 fn propfind_method() -> Method {
     Method::from_bytes(b"PROPFIND").expect("PROPFIND is a valid HTTP method token")
 }
+fn proppatch_method() -> Method {
+    Method::from_bytes(b"PROPPATCH").expect("PROPPATCH is a valid HTTP method token")
+}
 fn mkcol_method() -> Method {
     Method::from_bytes(b"MKCOL").expect("MKCOL is a valid HTTP method token")
 }
@@ -723,6 +726,54 @@ impl FileSystemProvider for WebDavFileSystemProvider {
             Ok(())
         } else {
             Err(map_status(response.status(), &entry_ref.location.uri))
+        }
+    }
+
+    async fn set_modified_time(
+        &self,
+        entry_ref: &EntryRef,
+        modified_unix_seconds: i64,
+        cancellation: CancellationToken,
+    ) -> Result<(), VfsError> {
+        cancelled(&cancellation)?;
+        let unsupported = || VfsError::UnsupportedCapability {
+            capability: ProviderCapabilities::SET_TIMESTAMPS,
+        };
+        let time =
+            chrono::DateTime::from_timestamp(modified_unix_seconds, 0).ok_or_else(unsupported)?;
+        let parsed = Parsed::parse(&entry_ref.location)?;
+        let parameters = self.resolve(&parsed).await?;
+        let url = self.url_for(&parsed, &parameters)?;
+        let body = format!(
+            r#"<?xml version="1.0" encoding="utf-8"?><D:propertyupdate xmlns:D="DAV:"><D:set><D:prop><D:getlastmodified>{}</D:getlastmodified></D:prop></D:set></D:propertyupdate>"#,
+            time.format("%a, %d %b %Y %H:%M:%S GMT")
+        );
+        let response = self
+            .request(
+                &parameters,
+                proppatch_method(),
+                url,
+                Some(("Content-Type", "application/xml; charset=utf-8")),
+                Some(body.into_bytes()),
+            )
+            .await?;
+        let status = response.status();
+        if status == StatusCode::MULTI_STATUS {
+            // The request is answered per property: a server that protects the property says so
+            // here and the copy keeps the time the destination gave it.
+            let text = response.text().await.unwrap_or_default();
+            return if text.contains(" 200 ") {
+                Ok(())
+            } else {
+                Err(unsupported())
+            };
+        }
+        if status.is_success() {
+            Ok(())
+        } else if matches!(status.as_u16(), 403 | 405 | 409 | 501) {
+            Err(unsupported())
+        } else {
+            Err(map_status(status, &entry_ref.location.uri))
         }
     }
 

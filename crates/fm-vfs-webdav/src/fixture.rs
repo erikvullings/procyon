@@ -61,6 +61,8 @@ enum StoredEntry {
 
 type Entries = Arc<Mutex<HashMap<String, StoredEntry>>>;
 type Locked = Arc<Mutex<std::collections::HashSet<String>>>;
+/// `getlastmodified` text set on a path by `PROPPATCH`.
+type Mtimes = Arc<Mutex<HashMap<String, String>>>;
 
 /// A running in-process WebDAV server.
 ///
@@ -73,6 +75,7 @@ pub struct WebDavFixture {
     pub base_url: String,
     entries: Entries,
     locked: Locked,
+    mtimes: Mtimes,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -95,12 +98,15 @@ impl WebDavFixture {
         let entries: Entries = Arc::new(Mutex::new(HashMap::new()));
         let locked: Locked = Arc::new(Mutex::new(std::collections::HashSet::new()));
         let served_entries = Arc::clone(&entries);
+        let mtimes: Mtimes = Arc::new(Mutex::new(HashMap::new()));
         let served_locked = Arc::clone(&locked);
+        let served_mtimes = Arc::clone(&mtimes);
         let task = tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 let entries = Arc::clone(&served_entries);
                 let locked = Arc::clone(&served_locked);
-                tokio::spawn(async move { serve(stream, entries, locked, auth).await });
+                let mtimes = Arc::clone(&served_mtimes);
+                tokio::spawn(async move { serve(stream, entries, locked, mtimes, auth).await });
             }
         });
         Self {
@@ -108,6 +114,7 @@ impl WebDavFixture {
             base_url: format!("http://{addr}/dav"),
             entries,
             locked,
+            mtimes,
             task,
         }
     }
@@ -138,15 +145,18 @@ impl WebDavFixture {
         let entries: Entries = Arc::new(Mutex::new(HashMap::new()));
         let locked: Locked = Arc::new(Mutex::new(std::collections::HashSet::new()));
         let served_entries = Arc::clone(&entries);
+        let mtimes: Mtimes = Arc::new(Mutex::new(HashMap::new()));
         let served_locked = Arc::clone(&locked);
+        let served_mtimes = Arc::clone(&mtimes);
         let task = tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 let entries = Arc::clone(&served_entries);
                 let locked = Arc::clone(&served_locked);
+                let mtimes = Arc::clone(&served_mtimes);
                 let acceptor = acceptor.clone();
                 tokio::spawn(async move {
                     if let Ok(tls_stream) = acceptor.accept(stream).await {
-                        serve(tls_stream, entries, locked, FixtureAuth::Basic).await;
+                        serve(tls_stream, entries, locked, mtimes, FixtureAuth::Basic).await;
                     }
                 });
             }
@@ -156,6 +166,7 @@ impl WebDavFixture {
             base_url: format!("https://{addr}/dav"),
             entries,
             locked,
+            mtimes,
             task,
         }
     }
@@ -188,6 +199,11 @@ impl WebDavFixture {
             Some(StoredEntry::File(body)) => Some(body.clone()),
             _ => None,
         }
+    }
+
+    /// The `getlastmodified` text a `PROPPATCH` stored for `path`, if any.
+    pub async fn modified_text(&self, path: &str) -> Option<String> {
+        self.mtimes.lock().await.get(path).cloned()
     }
 
     /// Returns every stored file path, sorted, for leftover-temporary
@@ -389,7 +405,17 @@ fn strip_dav_prefix(path: &str) -> String {
     path.strip_prefix("/dav").unwrap_or(path).to_owned()
 }
 
-fn propfind_response(entries: &HashMap<String, StoredEntry>, request_path: &str) -> String {
+fn propfind_response(
+    entries: &HashMap<String, StoredEntry>,
+    mtimes: &HashMap<String, String>,
+    request_path: &str,
+) -> String {
+    let modified = |path: &str| {
+        mtimes
+            .get(path)
+            .map(|text| format!("<D:getlastmodified>{text}</D:getlastmodified>"))
+            .unwrap_or_default()
+    };
     let base = format!("/dav{request_path}");
     let mut body =
         String::from(r#"<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:">"#);
@@ -402,8 +428,9 @@ fn propfind_response(entries: &HashMap<String, StoredEntry>, request_path: &str)
         ));
     } else if let Some(StoredEntry::File(bytes)) = entries.get(request_path) {
         body.push_str(&format!(
-            "<D:response><D:href>{base}</D:href><D:propstat><D:prop><D:resourcetype/><D:getcontentlength>{}</D:getcontentlength></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>",
-            bytes.len()
+            "<D:response><D:href>{base}</D:href><D:propstat><D:prop><D:resourcetype/><D:getcontentlength>{}</D:getcontentlength>{}</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>",
+            bytes.len(),
+            modified(request_path)
         ));
     }
     let prefix = if request_path.is_empty() {
@@ -424,8 +451,9 @@ fn propfind_response(entries: &HashMap<String, StoredEntry>, request_path: &str)
                 "<D:response><D:href>{child_base}/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"
             )),
             StoredEntry::File(bytes) => body.push_str(&format!(
-                "<D:response><D:href>{child_base}</D:href><D:propstat><D:prop><D:resourcetype/><D:getcontentlength>{}</D:getcontentlength></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>",
-                bytes.len()
+                "<D:response><D:href>{child_base}</D:href><D:propstat><D:prop><D:resourcetype/><D:getcontentlength>{}</D:getcontentlength>{}</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>",
+                bytes.len(),
+                modified(path)
             )),
         }
     }
@@ -481,7 +509,7 @@ async fn serve_range<W: AsyncWriteExt + Unpin>(write: &mut W, bytes: &[u8], rang
     }
 }
 
-async fn serve<S>(stream: S, entries: Entries, locked: Locked, auth: FixtureAuth)
+async fn serve<S>(stream: S, entries: Entries, locked: Locked, mtimes: Mtimes, auth: FixtureAuth)
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
@@ -516,6 +544,29 @@ where
         "OPTIONS" => {
             write_response(&mut write_half, "200 OK", "DAV: 1\r\n", b"").await;
         }
+        "PROPPATCH" => {
+            let text = String::from_utf8_lossy(&request.body).into_owned();
+            let value = text
+                .split_once("getlastmodified>")
+                .and_then(|(_, rest)| rest.split_once('<'))
+                .map(|(value, _)| value.to_owned());
+            let exists = entries.lock().await.contains_key(&path);
+            match (exists, value) {
+                (true, Some(value)) => {
+                    mtimes.lock().await.insert(path, value);
+                    let body = r#"<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:"><D:response><D:propstat><D:prop><D:getlastmodified/></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>"#;
+                    write_response(
+                        &mut write_half,
+                        "207 Multi-Status",
+                        "Content-Type: application/xml; charset=utf-8\r\n",
+                        body.as_bytes(),
+                    )
+                    .await;
+                }
+                (true, None) => write_response(&mut write_half, "400 Bad Request", "", b"").await,
+                (false, _) => write_response(&mut write_half, "404 Not Found", "", b"").await,
+            }
+        }
         "PROPFIND" => {
             let entries_guard = entries.lock().await;
             let exists = path.is_empty()
@@ -529,7 +580,7 @@ where
                 write_response(&mut write_half, "404 Not Found", "", b"").await;
                 return;
             }
-            let body = propfind_response(&entries_guard, &path);
+            let body = propfind_response(&entries_guard, &*mtimes.lock().await, &path);
             drop(entries_guard);
             write_response(
                 &mut write_half,

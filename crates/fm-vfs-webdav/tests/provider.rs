@@ -407,3 +407,45 @@ async fn read_range_of_a_missing_file_is_not_found() {
         .await;
     assert!(matches!(result, Err(VfsError::NotFound { .. })));
 }
+
+/// Task 0494: `PROPPATCH` of `getlastmodified` keeps a copied file's date, to the second (HTTP
+/// dates have no finer resolution), and a missing file is `NotFound`.
+#[tokio::test]
+async fn a_copied_file_keeps_its_modification_time_through_proppatch() {
+    let fixture = WebDavFixture::start(FixtureAuth::Basic).await;
+    fixture.put("/dated.txt", b"payload").await;
+    let provider = provider(&fixture.base_url, WebDavAuthScheme::Basic);
+    let entry = EntryRef {
+        id: EntryId::new(),
+        location: root().join("dated.txt").unwrap(),
+    };
+
+    provider
+        .set_modified_time(&entry, 1_700_000_000, CancellationToken::new())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        fixture.modified_text("/dated.txt").await.as_deref(),
+        Some("Tue, 14 Nov 2023 22:13:20 GMT")
+    );
+    let listed = provider
+        .inspect(&entry, CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(
+        listed.modified_at.map(|time| time.timestamp()),
+        Some(1_700_000_000)
+    );
+
+    let missing = EntryRef {
+        id: EntryId::new(),
+        location: root().join("missing.txt").unwrap(),
+    };
+    assert!(
+        provider
+            .set_modified_time(&missing, 1_700_000_000, CancellationToken::new())
+            .await
+            .is_err()
+    );
+}
