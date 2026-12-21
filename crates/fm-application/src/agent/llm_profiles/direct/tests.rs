@@ -152,3 +152,69 @@ async fn the_window_comes_from_the_settings_and_a_nameless_model_is_refused() {
     };
     assert!(EndpointGenerator::new(transport, &nameless, None).is_err());
 }
+
+/// An endpoint whose model writes everything as reasoning and leaves the content empty.
+struct ReasoningOnly;
+
+#[async_trait]
+impl LlmProbeTransport for ReasoningOnly {
+    async fn discover_models(
+        &self,
+        _: &LlmProbeRequest,
+        _: &CancellationToken,
+    ) -> Result<Option<Vec<String>>, LlmError> {
+        Ok(None)
+    }
+
+    async fn stream_chat(
+        &self,
+        _: &LlmProbeRequest,
+        _: &CancellationToken,
+    ) -> Result<LlmProbeResponse, LlmError> {
+        Err(LlmError::InvalidConfiguration)
+    }
+
+    async fn generate_chat(
+        &self,
+        _: &LlmProbeRequest,
+        _: &LlmChatGeneration,
+        _: &CancellationToken,
+    ) -> Result<String, LlmError> {
+        Err(LlmError::Transport)
+    }
+
+    async fn generate_chat_adaptive(
+        &self,
+        _: &LlmProbeRequest,
+        _: &LlmChatGeneration,
+        _: &CancellationToken,
+    ) -> Result<ChatOutcome, LlmError> {
+        Ok(ChatOutcome::Generated {
+            calls: Vec::new(),
+            reasoning: Some(sendril_agent::Reasoning {
+                text: "Let me list the folder.".into(),
+                provider_payload: None,
+            }),
+            finish: FinishReason::Stop,
+            text: String::new(),
+            reasoning_seen: true,
+            usage: None,
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_named_endpoint_whose_model_only_reasons_gets_its_reasoning_as_the_reply() {
+    let transport: Arc<dyn LlmProbeTransport> = Arc::new(ReasoningOnly);
+    let generator = EndpointGenerator::new(transport, &settings(false), None).unwrap();
+    let text = generator
+        .generate_for_role(
+            LlmRole::Chat,
+            generation(),
+            &CancellationToken::new(),
+            &mut |_| {},
+        )
+        .await
+        .unwrap();
+    assert_eq!(text, "Let me list the folder.");
+}

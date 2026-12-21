@@ -6,6 +6,14 @@ use sendril_agent::{FinishReason, ModelReply, TokenUsage};
 use super::*;
 
 /// The tighter of two optional token caps; `None` when neither is set.
+/// What a model that wrote only reasoning meant as its reply: the reasoning, when there is any.
+pub(super) fn reasoning_as_reply(reasoning: Option<&sendril_agent::Reasoning>) -> Option<String> {
+    reasoning
+        .map(|reasoning| reasoning.text.trim())
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
+}
+
 pub(super) fn tightest(a: Option<u32>, b: Option<u32>) -> Option<u32> {
     match (a, b) {
         (Some(a), Some(b)) => Some(a.min(b)),
@@ -263,9 +271,9 @@ impl LlmProfileService {
                 }
                 // A model that cannot stop reasoning writes everything there, its calls and
                 // answer too; what it reasoned is better than failing the turn.
-                match reasoning.as_ref().map(|reasoning| reasoning.text.trim()) {
-                    Some(text) if !text.is_empty() => answer = text.to_owned(),
-                    _ => return Err(LlmProfileError::MalformedResponse),
+                match reasoning_as_reply(reasoning.as_ref()) {
+                    Some(text) => answer = text,
+                    None => return Err(LlmProfileError::MalformedResponse),
                 }
             }
 

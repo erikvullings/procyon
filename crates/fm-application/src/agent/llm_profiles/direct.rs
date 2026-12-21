@@ -144,9 +144,19 @@ impl ChatGenerator for EndpointGenerator {
                 let answer = strip_reasoning(&text);
                 if answer.is_empty() && calls.is_empty() && finish == FinishReason::Length {
                     Err(LlmProfileError::ReplyCutOff)
-                } else if answer.is_empty() && calls.is_empty() {
+                } else if answer.is_empty()
+                    && calls.is_empty()
+                    && super::generation::reasoning_as_reply(reasoning.as_ref()).is_none()
+                {
                     Err(LlmProfileError::MalformedResponse)
                 } else {
+                    // A model that cannot stop reasoning writes its reply there; use it.
+                    let answer = if answer.is_empty() && calls.is_empty() {
+                        super::generation::reasoning_as_reply(reasoning.as_ref())
+                            .unwrap_or_default()
+                    } else {
+                        answer
+                    };
                     Ok((
                         ModelReply {
                             text: answer,
