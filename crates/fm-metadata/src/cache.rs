@@ -89,7 +89,14 @@ impl ThumbnailCache {
     /// Reads a previously cached thumbnail, or `None` on a cache miss (also
     /// used for any I/O error - a miss just re-triggers generation).
     pub fn get(&self, key: &str) -> Option<Vec<u8>> {
-        std::fs::read(self.path_for(key)).ok()
+        let path = self.path_for(key);
+        let bytes = std::fs::read(&path).ok()?;
+        // A hit counts as a use, so eviction (oldest modification time first) is least recently
+        // used, not least recently written (task 0500). Failing to touch only costs recency.
+        if let Ok(file) = std::fs::File::options().write(true).open(&path) {
+            let _ = file.set_modified(SystemTime::now());
+        }
+        Some(bytes)
     }
 
     /// Writes `bytes` under `key`, then evicts the oldest-written entries
@@ -226,6 +233,25 @@ mod tests {
             Some(b"original thumbnail".to_vec()),
             "the stale entry is merely unused, not corrupted"
         );
+    }
+
+    #[test]
+    fn reading_an_entry_protects_it_from_eviction() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let cache = ThumbnailCache::new(directory.path(), 25);
+
+        cache.put("first", &[0_u8; 10]).expect("put first");
+        sleep(Duration::from_millis(20));
+        cache.put("second", &[0_u8; 10]).expect("put second");
+        sleep(Duration::from_millis(20));
+        // `first` is the oldest written, but it was just used.
+        assert_eq!(cache.get("first"), Some(vec![0_u8; 10]));
+        sleep(Duration::from_millis(20));
+        cache.put("third", &[0_u8; 10]).expect("put third");
+
+        assert_eq!(cache.get("second"), None, "least recently used goes first");
+        assert_eq!(cache.get("first"), Some(vec![0_u8; 10]));
+        assert_eq!(cache.get("third"), Some(vec![0_u8; 10]));
     }
 
     #[test]

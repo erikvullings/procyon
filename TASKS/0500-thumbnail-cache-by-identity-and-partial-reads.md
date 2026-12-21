@@ -77,3 +77,7 @@ its bytes (`ThumbnailCache::cache_key(&source_bytes, size)`). So:
     settings `thumbnails.max_source_mb` and `thumbnails.cache_mb`, "Clear thumbnail cache"; true LRU
     (eviction is still oldest-written, not oldest-read); cancelling backend work for scrolled-out
     rows.
+- 2026-12-21 claude: **true LRU.** `ThumbnailCache::get` now refreshes the entry's modification time
+  on a hit, so eviction removes the least recently used entry, not the oldest written. Test:
+  `reading_an_entry_protects_it_from_eviction`. Still open: provider revision/ETag in the key,
+  partial reads, the two settings and "Clear thumbnail cache", cancelling work for scrolled-out rows.
