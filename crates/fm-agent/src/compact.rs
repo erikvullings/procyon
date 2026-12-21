@@ -418,7 +418,8 @@ impl TurnCompaction {
 /// from `reason` and the size of `messages` against `budget` bytes whether anything is to be done,
 /// and runs [`shrink_turn`]. The person's last message and the newest exchanges stay as they are,
 /// so the task and the results of the last step are never lost. The host stores the result
-/// ([`TurnCompaction::apply`]) and reports [`TurnCompaction::compacted`].
+/// ([`TurnCompaction::apply`]) and reports [`TurnCompaction::compacted`]. `None` also when the
+/// result would not be smaller.
 ///
 /// # Errors
 ///
@@ -447,14 +448,20 @@ pub async fn compact_turn(
         .chain(&shrink.tail)
         .cloned()
         .collect();
+    let compacted = Compacted {
+        before: crate::estimate_tokens(&render_text(messages)),
+        after: crate::estimate_tokens(&render_text(&after)),
+    };
+    // A summary no shorter than what it replaces (a window crowded by the instructions, not by
+    // the history) would only add a model call.
+    if compacted.after >= compacted.before {
+        return Ok(None);
+    }
     Ok(Some(TurnCompaction {
         pin,
         tail: shrink.tail,
         summarised: shrink.summarised,
-        compacted: Compacted {
-            before: crate::estimate_tokens(&render_text(messages)),
-            after: crate::estimate_tokens(&render_text(&after)),
-        },
+        compacted,
     }))
 }
 

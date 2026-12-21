@@ -2,6 +2,7 @@
 //! through `sendril-llm`, reading the reply as the harness wants it.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
 use sendril_agent::compact::compact_turn;
@@ -56,6 +57,10 @@ pub trait Notices: Send + Sync {
     fn compaction_failed(&self, reason: &str);
 }
 
+/// Messages (two exchanges) the conversation must grow by before a summary that saved nothing is
+/// tried again.
+const RETRY_AFTER_MESSAGES: usize = 4;
+
 /// What the conversation may take, so a long run is summarised before the endpoint refuses it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Room {
@@ -78,6 +83,9 @@ pub struct EndpointHost<T: LlmProbeTransport> {
     usage: Option<TokenUsage>,
     room: Option<Room>,
     compaction_failed: bool,
+    /// Messages the conversation must have before a summary is tried again after one that
+    /// saved nothing.
+    retry_at: usize,
 }
 
 impl<T: LlmProbeTransport> EndpointHost<T> {
@@ -103,6 +111,7 @@ impl<T: LlmProbeTransport> EndpointHost<T> {
             usage: None,
             room: setup.room,
             compaction_failed: false,
+            retry_at: 0,
         }
     }
 
@@ -192,6 +201,8 @@ struct EndpointSide<'a, T> {
     request: &'a LlmProbeRequest,
     cancellation: &'a CancellationToken,
     input_bytes: usize,
+    /// Summary calls made.
+    calls: AtomicUsize,
 }
 
 #[async_trait]
@@ -201,6 +212,7 @@ impl<T: LlmProbeTransport> SideModel for EndpointSide<'_, T> {
     }
 
     async fn complete(&self, system: &str, prompt: &str) -> Result<String, SideModelError> {
+        self.calls.fetch_add(1, Ordering::Relaxed);
         let generation = LlmChatGeneration {
             tools: Vec::new(),
             system_prompt: system.to_owned(),
@@ -304,7 +316,10 @@ impl<T: LlmProbeTransport> TurnHost for EndpointHost<T> {
     }
 
     async fn compact(&mut self, reason: CompactReason) -> Result<Option<Compacted>, ModelError> {
-        let Some(room) = self.room.filter(|_| !self.compaction_failed) else {
+        let Some(room) = self
+            .room
+            .filter(|_| !self.compaction_failed && self.conversation.len() >= self.retry_at)
+        else {
             return Ok(None);
         };
         let side = EndpointSide {
@@ -312,8 +327,15 @@ impl<T: LlmProbeTransport> TurnHost for EndpointHost<T> {
             request: &self.request,
             cancellation: &self.cancellation,
             input_bytes: room.side_input_bytes,
+            calls: AtomicUsize::new(0),
         };
-        match compact_turn(&self.conversation, room.conversation_bytes, reason, &side).await {
+        let result = compact_turn(&self.conversation, room.conversation_bytes, reason, &side).await;
+        if matches!(result, Ok(None)) && side.calls.load(Ordering::Relaxed) > 0 {
+            // The summary saved nothing (the instructions crowd the window, not the history):
+            // not worth a model call every round.
+            self.retry_at = self.conversation.len() + RETRY_AFTER_MESSAGES;
+        }
+        match result {
             Ok(Some(done)) => {
                 let (compacted, before) = (done.compacted, self.conversation.len());
                 done.apply(&mut self.conversation);
@@ -644,6 +666,32 @@ mod tests {
         assert!(
             !format!("{:?}", sent.followups).contains("\\\"0 xxx"),
             "oldest cut"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_summary_that_saves_nothing_is_not_asked_for_every_round() {
+        // The window is crowded by something else: the history is small.
+        let (mut host, asked, _) = crowded(1_000_000, Ok(&"w".repeat(50_000)), Vec::new());
+        work(&mut host, 4, 100);
+        let due = CompactReason::Window { input: 9_000 };
+        assert_eq!(host.compact(due).await, Ok(None));
+        assert_eq!(host.compact(due).await, Ok(None));
+        let calls = |asked: &Asked| {
+            asked
+                .lock()
+                .expect("asked")
+                .iter()
+                .filter(|call| call.system_prompt.contains("earlier steps"))
+                .count()
+        };
+        assert_eq!(calls(&asked), 1, "the second round did not ask again");
+        work(&mut host, 2, 100);
+        assert_eq!(host.compact(due).await, Ok(None));
+        assert_eq!(
+            calls(&asked),
+            2,
+            "after the conversation grew it is tried again"
         );
     }
 }

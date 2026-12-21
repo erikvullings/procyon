@@ -188,22 +188,18 @@ impl<G: ChatGenerator, S: ConversationStore> TurnHost for AgentTurnHost<'_, G, S
         }
         let raw = self.store.raw();
         let model = super::ModelSideCalls::new(self.generator, self.cancellation.clone()).await;
-        let done = match sendril_agent::compact::compact_turn(
-            &raw,
-            self.store.budget(),
-            reason,
-            &model,
-        )
-        .await
-        {
-            Ok(Some(done)) => done,
-            Ok(None) => return Ok(None),
-            Err(error) => {
-                tracing::warn!(error = %error.0, "the turn could not be made smaller");
-                self.compaction_failed = true;
-                return Ok(None);
-            }
-        };
+        let done =
+            match sendril_agent::compact::compact_turn(&raw, self.store.budget(), reason, &model)
+                .await
+            {
+                Ok(Some(done)) => done,
+                Ok(None) => return Ok(None),
+                Err(error) => {
+                    tracing::warn!(error = %error.0, "the turn could not be made smaller");
+                    self.compaction_failed = true;
+                    return Ok(None);
+                }
+            };
         let compacted = done.compacted;
         if !self.store.replace_tail(done.pin, raw.len(), done.tail) {
             return Ok(None);

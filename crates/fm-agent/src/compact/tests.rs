@@ -395,6 +395,30 @@ async fn compact_turn_by_size_waits_for_the_budget_and_by_window_does_not() {
     assert!(done.is_some_and(|done| done.summarised));
 }
 
+/// A model whose summary is longer than anything it is given.
+struct Wordy;
+
+#[async_trait]
+impl SideModel for Wordy {
+    fn input_bytes(&self) -> usize {
+        64 * 1024
+    }
+    async fn complete(&self, _: &str, _: &str) -> Result<String, SideModelError> {
+        Ok("w".repeat(50_000))
+    }
+}
+
+#[tokio::test]
+async fn compact_turn_does_not_replace_history_with_a_longer_summary() {
+    let messages = working(8, 3_000);
+    assert_eq!(
+        compact_turn(&messages, 20_000, CompactReason::Size, &Wordy)
+            .await
+            .unwrap(),
+        None
+    );
+}
+
 #[test]
 fn options_move_the_thresholds_and_default_to_the_constants() {
     let defaults = CompactionOptions::default();
