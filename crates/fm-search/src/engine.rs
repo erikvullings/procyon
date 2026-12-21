@@ -1464,6 +1464,10 @@ async fn run_search_vfs(
             && has_filename_filter
             && !has_content_query
             && filename_mode == MatchMode::Substring;
+        // A plain-text content query can be narrowed by the provider too (`grep -rlF` on a
+        // server, task 0506): only the files it names are read here.
+        let mut contents_supported = options.recurse
+            && matches!(&options.content_query, Some(ContentQuery::Substring { .. }));
         let mut flat_token: Option<String> = None;
         while let Some(location) = stack.pop() {
             if cancellation.is_cancelled() {
@@ -1495,6 +1499,23 @@ async fn run_search_vfs(
                         ctx.execution.record_warning();
                         continue;
                     }
+                }
+            }
+            if flat_entries.is_none()
+                && contents_supported
+                && let Some(ContentQuery::Substring {
+                    needle,
+                    case_sensitive,
+                    ..
+                }) = &options.content_query
+            {
+                match provider
+                    .search_contents(&location, needle, *case_sensitive, cancellation.clone())
+                    .await
+                {
+                    Ok(Some(page)) => flat_entries = Some(page.entries),
+                    // Not offered, or it failed: read the files while walking the folders.
+                    Ok(None) | Err(_) => contents_supported = false,
                 }
             }
             if flat_entries.is_none() && search_supported {
@@ -3624,6 +3645,8 @@ mod tests {
         flat_listing: Option<Vec<fm_domain::EntrySummary>>,
         /// When set, the provider answers a name search with these candidates, fuzzily.
         name_search: Option<Vec<fm_domain::EntrySummary>>,
+        /// When set, the provider answers a content search with these candidate files.
+        content_search: Option<Vec<fm_domain::EntrySummary>>,
     }
 
     impl MockVfsProvider {
@@ -3735,6 +3758,7 @@ mod tests {
                 uris_to_content: std::sync::Mutex::new(content),
                 flat_listing: None,
                 name_search: None,
+                content_search: None,
             }
         }
     }
@@ -3780,6 +3804,24 @@ mod tests {
         ) -> Result<Option<fm_vfs::DirectoryPage>, fm_vfs::VfsError> {
             Ok(self
                 .name_search
+                .clone()
+                .map(|entries| fm_vfs::DirectoryPage {
+                    entries,
+                    total_known_entries: None,
+                    has_more: false,
+                    continuation_token: None,
+                }))
+        }
+
+        async fn search_contents(
+            &self,
+            _location: &Location,
+            _needle: &str,
+            _case_sensitive: bool,
+            _cancellation: CancellationToken,
+        ) -> Result<Option<fm_vfs::DirectoryPage>, fm_vfs::VfsError> {
+            Ok(self
+                .content_search
                 .clone()
                 .map(|entries| fm_vfs::DirectoryPage {
                     entries,
@@ -4079,6 +4121,54 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, ["Q1 report.txt", "Reports"]);
+    }
+
+    #[tokio::test]
+    async fn a_provider_content_search_limits_which_files_are_read() {
+        let root_uri = "mock://grepped";
+        let provider_id = fm_domain::ProviderId::new("mock");
+        let mut provider = MockVfsProvider::with_root(root_uri);
+        // `a.txt` contains the needle too, but the provider's search does not name it: a walk
+        // would find it, so finding only `b.txt` proves the walk did not happen.
+        provider
+            .uris_to_content
+            .lock()
+            .unwrap()
+            .insert(format!("{root_uri}/a.txt"), b"a needle\n".to_vec());
+        let b_entry = provider
+            .uris_to_entries
+            .lock()
+            .unwrap()
+            .0
+            .values()
+            .flatten()
+            .find(|entry| entry.name == "b.txt")
+            .cloned()
+            .expect("b.txt entry");
+        provider.content_search = Some(vec![b_entry]);
+        let store = Arc::new(SearchResultsStore::new());
+        let events = EventBus::new(16);
+        let mut providers = ProviderRegistry::new();
+        providers.register(Arc::new(provider));
+        let engine = SearchEngine::new(store.clone(), events.clone(), providers);
+        let subscription = subscribe(&events);
+        let mut options = base_options("");
+        options.content_query = Some(ContentQuery::new("needle", false, false, false).unwrap());
+        let _ = engine.start(
+            Uuid::new_v4(),
+            vec![fm_domain::Location::new(provider_id, root_uri.to_owned())],
+            options,
+            EventAudience::Global,
+        );
+        let batches = tokio::time::timeout(Duration::from_secs(5), collect_batches(subscription))
+            .await
+            .expect("search completes");
+        let names: Vec<_> = batches
+            .iter()
+            .flat_map(|(entries, _, _)| entries.iter())
+            .map(|entry| entry.name.clone())
+            .collect();
+        assert_eq!(names, ["b.txt"]);
     }
 
     #[tokio::test]

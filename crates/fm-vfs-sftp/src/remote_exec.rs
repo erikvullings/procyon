@@ -90,6 +90,8 @@ pub enum RemoteCommand<'a> {
         root: &'a str,
         /// Fixed string to look for.
         needle: &'a str,
+        /// Whether upper and lower case are the same.
+        ignore_case: bool,
     },
     /// Disk usage in KiB of `root` and its folders down to `depth`.
     Du {
@@ -149,8 +151,13 @@ impl RemoteCommand<'_> {
                 shell_quote(&anchored(root)),
                 shell_quote(pattern)
             ),
-            Self::GrepFiles { root, needle } => format!(
-                "grep -rlF -e {} -- {}",
+            Self::GrepFiles {
+                root,
+                needle,
+                ignore_case,
+            } => format!(
+                "grep -rlF{} -e {} -- {}",
+                if *ignore_case { "i" } else { "" },
                 shell_quote(needle),
                 shell_quote(root)
             ),
@@ -170,6 +177,19 @@ fn anchored(path: &str) -> String {
     }
 }
 
+/// The KiB figure on the last line of `du -k -d 0` output (`<kib>\t<path>`).
+#[must_use]
+pub fn parse_du_total(output: &str) -> Option<u64> {
+    output
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()
+}
+
 /// The hash in `sha256sum`/`shasum` output (`<64 hex digits>  <path>`), lower-case.
 #[must_use]
 pub fn parse_sha256(output: &str) -> Option<String> {
@@ -181,6 +201,13 @@ pub fn parse_sha256(output: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn du_total_is_the_first_number_of_the_last_line() {
+        assert_eq!(parse_du_total("1234\t/srv/data\n"), Some(1234));
+        assert_eq!(parse_du_total("du: cannot read\n"), None);
+        assert_eq!(parse_du_total(""), None);
+    }
     #[cfg(unix)]
     use std::process::Command;
 

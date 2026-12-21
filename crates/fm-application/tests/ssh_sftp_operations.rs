@@ -355,6 +355,7 @@ async fn a_copy_within_the_server_runs_cp_there_when_the_connection_allows_comma
     let service = service(&root);
     let fixture = SshFixture::start().await;
     fixture.run_commands();
+    fixture.withhold_copy_data();
     let connection_id = register_connection(&service, &fixture, fixture.addr, true).await;
     fs::write(fixture.path("source.txt"), b"copied by the server").unwrap();
     fs::create_dir(fixture.path("nested")).unwrap();
@@ -389,6 +390,7 @@ async fn a_copy_within_the_server_streams_when_the_server_has_no_cp() {
     let fixture = SshFixture::start().await;
     fixture.run_commands();
     fixture.lack_command("cp");
+    fixture.withhold_copy_data();
     let connection_id = register_connection(&service, &fixture, fixture.addr, true).await;
     fs::write(fixture.path("source.txt"), b"streamed instead").unwrap();
     fs::create_dir(fixture.path("nested")).unwrap();

@@ -1,6 +1,6 @@
 # 0506 Server-side operations over SSH
 
-Status: in-progress (copy, SHA-256 and name search done; archives, du, copy-data open)
+Status: done (archives and pause blocked, see notes)
 Priority: medium
 Subsystem: backend, remote, operations
 Depends on: 0504
@@ -98,3 +98,22 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
     on the server (`TarExtract`/`Unzip` templates exist, no operation uses them), `du` (0516),
     `grep -rl` content search, pausing a running server copy (it can only be cancelled). **Human
     sign-off of the command templates and quoting is still required before release.**
+- 2026-12-22 claude: **copy-data, content search and du done.**
+  - `SshSession::sftp_copy_data`: the OpenSSH `copy-data` request on a raw SFTP channel (used when
+    the server advertises it; needs no command permission because it is SFTP, not a shell). The
+    provider tries it first, remembers a server without it, then `cp` when commands are allowed,
+    then streaming. Cancelling drops the channel. The fixture now answers `copy-data`
+    (`withhold_copy_data` plays an older OpenSSH).
+  - `FileSystemProvider::search_contents` (new, default none): SFTP runs `grep -rlF[i]`; a status 1
+    is "no match" (empty page), 2+ is a failure. `fm-search` uses it for a plain-substring content
+    query and then reads only the files it names (the regex query still walks). Test with the
+    mock provider proves the walk does not happen; fixture test covers case, glob/quote characters
+    in names and no-match.
+  - `FileSystemProvider::folder_size` (new, default none): SFTP runs `du -k -d 0`; 0516 can call it
+    for SFTP folders (its other steps are untouched).
+  - **Blocked, with the reason:** (1) archive extraction on the server: Procyon has no extract
+    operation at all (extracting is a copy out of the `archive://` provider), so there is no
+    operation to run `tar`/`unzip` for, and no conflict dialog for "target folder must be new or
+    empty"; the `TarExtract`/`Unzip` templates stay unused until an extract operation exists.
+    (2) Pausing a server copy: `cp` and `copy-data` cannot be paused (OpenSSH ignores SSH
+    signals); pause/cancel on such a copy only takes effect between files, cancel stops it.

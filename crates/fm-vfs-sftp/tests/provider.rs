@@ -999,6 +999,7 @@ mod server_side {
     #[tokio::test]
     async fn no_command_runs_when_the_connection_does_not_allow_them() {
         let (provider, fixture, _) = provider_with_commands(false).await;
+        fixture.withhold_copy_data();
         std::fs::write(fixture.path("hello.txt"), b"hello").expect("write");
         assert_eq!(
             provider
@@ -1032,6 +1033,7 @@ mod server_side {
     #[tokio::test]
     async fn a_missing_tool_makes_every_command_fall_back() {
         let (provider, fixture, _) = provider_with_commands(true).await;
+        fixture.withhold_copy_data();
         std::fs::write(fixture.path("hello.txt"), b"hello").expect("write");
         fixture.lack_command("sha256sum");
         fixture.lack_command("shasum");
@@ -1070,6 +1072,7 @@ mod server_side {
     #[tokio::test]
     async fn a_copy_within_the_server_runs_cp_and_keeps_hostile_names_inert() {
         let (provider, fixture, _) = provider_with_commands(true).await;
+        fixture.withhold_copy_data();
         std::fs::write(fixture.path("it's; touch pwned #.txt"), b"hello").expect("write");
         let copied = provider
             .server_side_copy(
@@ -1085,6 +1088,80 @@ mod server_side {
             b"hello"
         );
         assert!(!fixture.path("pwned").exists(), "a file name never runs");
+    }
+
+    #[tokio::test]
+    async fn copy_data_copies_without_any_command_permission() {
+        let (provider, fixture, _) = provider_with_commands(false).await;
+        std::fs::write(fixture.path("hello.txt"), b"hello").expect("write");
+        let copied = provider
+            .server_side_copy(
+                &entry_ref(location(&fixture, "hello.txt")),
+                &location(&fixture, "copy.txt"),
+                cancellation(),
+            )
+            .await
+            .expect("copy");
+        assert!(copied);
+        assert_eq!(
+            std::fs::read(fixture.path("copy.txt")).expect("copy"),
+            b"hello"
+        );
+        assert!(
+            fixture.last_exec_command.lock().unwrap().is_none(),
+            "no command ran"
+        );
+    }
+
+    #[tokio::test]
+    async fn grep_names_the_files_that_contain_the_text_and_du_sizes_a_folder() {
+        let (provider, fixture, _) = provider_with_commands(true).await;
+        std::fs::create_dir_all(fixture.path("a/b")).expect("dirs");
+        std::fs::write(fixture.path("a/b/one.txt"), b"find the NEEDLE here").expect("write");
+        std::fs::write(fixture.path("a/two.txt"), b"nothing").expect("write");
+        std::fs::write(fixture.path("a/it's [x].txt"), b"a needle").expect("write");
+        let root = root_location(&fixture);
+        let ask = |case_sensitive: bool| {
+            provider.search_contents(&root, "needle", case_sensitive, cancellation())
+        };
+        let mut found: Vec<_> = ask(false)
+            .await
+            .expect("grep")
+            .expect("ran")
+            .entries
+            .into_iter()
+            .map(|entry| entry.name)
+            .collect();
+        found.sort();
+        assert_eq!(found, ["it's [x].txt", "one.txt"]);
+        let exact: Vec<_> = ask(true)
+            .await
+            .expect("grep")
+            .expect("ran")
+            .entries
+            .into_iter()
+            .map(|entry| entry.name)
+            .collect();
+        assert_eq!(exact, ["it's [x].txt"]);
+        // Nothing matching is an answer (an empty page), not a failure.
+        let none = provider
+            .search_contents(
+                &root_location(&fixture),
+                "absent-text",
+                true,
+                cancellation(),
+            )
+            .await
+            .expect("grep")
+            .expect("ran");
+        assert!(none.entries.is_empty());
+
+        let size = provider
+            .folder_size(&location(&fixture, "a"), cancellation())
+            .await
+            .expect("du")
+            .expect("answer");
+        assert!(size >= 1024, "du reports whole KiB blocks, got {size}");
     }
 
     #[tokio::test]

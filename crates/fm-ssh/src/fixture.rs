@@ -76,6 +76,7 @@ pub struct ExecBehaviour {
     run: std::sync::atomic::AtomicBool,
     refuse: std::sync::atomic::AtomicBool,
     missing: std::sync::Mutex<Vec<String>>,
+    no_copy_data: std::sync::atomic::AtomicBool,
 }
 
 /// A running in-process SSH+SFTP fixture server.
@@ -180,6 +181,13 @@ impl SshFixture {
     pub fn run_commands(&self) {
         self.exec
             .run
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Stops the fixture advertising the SFTP `copy-data` extension, like an older OpenSSH.
+    pub fn withhold_copy_data(&self) {
+        self.exec
+            .no_copy_data
             .store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
@@ -403,7 +411,7 @@ impl ServerHandler for FixtureSshHandler {
         session.channel_success(channel_id)?;
         russh_sftp::server::run(
             channel.into_stream(),
-            FixtureSftpHandler::new(self.root.clone(), self.read_delay),
+            FixtureSftpHandler::new(self.root.clone(), self.read_delay, self.exec.clone()),
         )
         .await;
         Ok(())
@@ -522,11 +530,13 @@ struct FixtureSftpHandler {
     handles: HashMap<String, FixtureHandle>,
     next_handle_id: u64,
     read_delay: std::time::Duration,
+    exec: Arc<ExecBehaviour>,
 }
 
 impl FixtureSftpHandler {
-    fn new(root: PathBuf, read_delay: std::time::Duration) -> Self {
+    fn new(root: PathBuf, read_delay: std::time::Duration, exec: Arc<ExecBehaviour>) -> Self {
         Self {
+            exec,
             root,
             handles: HashMap::new(),
             next_handle_id: 0,
@@ -574,6 +584,66 @@ impl russh_sftp::server::Handler for FixtureSftpHandler {
 
     fn unimplemented(&self) -> Self::Error {
         StatusCode::OpUnsupported
+    }
+
+    async fn init(
+        &mut self,
+        _version: u32,
+        _extensions: HashMap<String, String>,
+    ) -> Result<russh_sftp::protocol::Version, Self::Error> {
+        let mut version = russh_sftp::protocol::Version::new();
+        if !self
+            .exec
+            .no_copy_data
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            version
+                .extensions
+                .insert("copy-data".to_owned(), "1".to_owned());
+        }
+        Ok(version)
+    }
+
+    /// `copy-data` (OpenSSH 9.0): copies a byte range between two open handles on the server.
+    async fn extended(
+        &mut self,
+        id: u32,
+        request: String,
+        data: Vec<u8>,
+    ) -> Result<russh_sftp::protocol::Packet, Self::Error> {
+        if request != "copy-data" {
+            return Err(StatusCode::OpUnsupported);
+        }
+        let (from, offset, length, to, to_offset) =
+            parse_copy_data(&data).ok_or(StatusCode::BadMessage)?;
+        let Some(FixtureHandle::File(mut source)) = self.handles.remove(&from) else {
+            return Err(StatusCode::Failure);
+        };
+        let mut bytes = Vec::new();
+        let read = async {
+            source.seek(SeekFrom::Start(offset)).await?;
+            if length == 0 {
+                source.read_to_end(&mut bytes).await?;
+            } else {
+                (&mut source).take(length).read_to_end(&mut bytes).await?;
+            }
+            Ok::<(), std::io::Error>(())
+        }
+        .await;
+        self.handles.insert(from, FixtureHandle::File(source));
+        read.map_err(|error| map_io_error(&error))?;
+        let Some(FixtureHandle::File(target)) = self.handles.get_mut(&to) else {
+            return Err(StatusCode::Failure);
+        };
+        target
+            .seek(SeekFrom::Start(to_offset))
+            .await
+            .map_err(|error| map_io_error(&error))?;
+        target
+            .write_all(&bytes)
+            .await
+            .map_err(|error| map_io_error(&error))?;
+        Ok(russh_sftp::protocol::Packet::Status(ok_status(id)))
     }
 
     async fn open(
@@ -876,4 +946,28 @@ async fn run_fixture_command(
         }
         Err(error) => (Vec::new(), error.to_string().into_bytes(), 126),
     }
+}
+
+/// The fields of a `copy-data` request: source handle, offset, length (0 = to the end), target
+/// handle and offset.
+fn parse_copy_data(data: &[u8]) -> Option<(String, u64, u64, String, u64)> {
+    fn take<'a>(data: &mut &'a [u8], length: usize) -> Option<&'a [u8]> {
+        let (head, rest) = data.split_at_checked(length)?;
+        *data = rest;
+        Some(head)
+    }
+    fn string(data: &mut &[u8]) -> Option<String> {
+        let length = u32::from_be_bytes(take(data, 4)?.try_into().ok()?) as usize;
+        String::from_utf8(take(data, length)?.to_vec()).ok()
+    }
+    fn number(data: &mut &[u8]) -> Option<u64> {
+        Some(u64::from_be_bytes(take(data, 8)?.try_into().ok()?))
+    }
+    let mut data = data;
+    let from = string(&mut data)?;
+    let offset = number(&mut data)?;
+    let length = number(&mut data)?;
+    let to = string(&mut data)?;
+    let to_offset = number(&mut data)?;
+    Some((from, offset, length, to, to_offset))
 }

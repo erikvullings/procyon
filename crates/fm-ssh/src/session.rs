@@ -266,6 +266,67 @@ impl SshSession {
         Ok((Arc::new(raw), max_read))
     }
 
+    /// Copies the file at `source` to `destination` inside the server with the SFTP `copy-data`
+    /// extension (OpenSSH 9.0 and later; task 0506), so no byte passes through this computer.
+    /// `Ok(false)` when the server does not advertise the extension; the destination is then
+    /// untouched. An existing destination is truncated.
+    pub async fn sftp_copy_data(&self, source: &str, destination: &str) -> Result<bool, SshError> {
+        use russh_sftp::protocol::{FileAttributes, OpenFlags, Packet, StatusCode};
+
+        let sftp_error =
+            |error: russh_sftp::client::error::Error| SshError::Sftp(error.to_string());
+        let channel = self
+            .handle
+            .channel_open_session()
+            .await
+            .map_err(|error| SshError::Session(error.to_string()))?;
+        channel
+            .request_subsystem(true, "sftp")
+            .await
+            .map_err(|error| SshError::Session(error.to_string()))?;
+        let raw = RawSftpSession::new(channel.into_stream());
+        let version = raw.init().await.map_err(sftp_error)?;
+        if !version.extensions.contains_key("copy-data") {
+            return Ok(false);
+        }
+        let from = raw
+            .open(source, OpenFlags::READ, FileAttributes::empty())
+            .await
+            .map_err(sftp_error)?
+            .handle;
+        let to = match raw
+            .open(
+                destination,
+                OpenFlags::CREATE | OpenFlags::TRUNCATE | OpenFlags::WRITE,
+                FileAttributes::empty(),
+            )
+            .await
+        {
+            Ok(handle) => handle.handle,
+            Err(error) => {
+                let _ = raw.close(from).await;
+                return Err(sftp_error(error));
+            }
+        };
+        // Source handle, offset 0, length 0 (to the end), target handle, offset 0.
+        let mut payload = Vec::new();
+        for (handle, numbers) in [(&from, 2), (&to, 1)] {
+            payload.extend_from_slice(&(handle.len() as u32).to_be_bytes());
+            payload.extend_from_slice(handle.as_bytes());
+            for _ in 0..numbers {
+                payload.extend_from_slice(&0_u64.to_be_bytes());
+            }
+        }
+        let result = raw.extended("copy-data", payload).await;
+        let _ = raw.close(from).await;
+        let _ = raw.close(to).await;
+        match result.map_err(sftp_error)? {
+            Packet::Status(status) if status.status_code == StatusCode::Ok => Ok(true),
+            Packet::Status(status) => Err(SshError::Sftp(status.error_message)),
+            _ => Err(SshError::Sftp("unexpected reply to copy-data".to_owned())),
+        }
+    }
+
     /// Starts `command` (one complete shell command line, built by the caller from fixed
     /// templates with quoted arguments) on a fresh exec channel and returns its output as it
     /// arrives. Dropping the stream closes the channel, which stops the process (task 0506).
@@ -1010,5 +1071,35 @@ mod tests {
                 .await
                 .is_err()
         );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn copy_data_copies_inside_the_server_and_reports_when_it_is_missing() {
+        let fixture = crate::fixture::SshFixture::start().await;
+        std::fs::write(fixture.path("a.bin"), vec![7_u8; 100_000]).expect("write");
+        let session = connected_session(&fixture).await;
+        assert!(
+            session
+                .sftp_copy_data("/a.bin", "/b.bin")
+                .await
+                .expect("copy-data")
+        );
+        assert_eq!(
+            std::fs::read(fixture.path("b.bin")).expect("copy"),
+            vec![7_u8; 100_000]
+        );
+
+        let old = crate::fixture::SshFixture::start().await;
+        old.withhold_copy_data();
+        std::fs::write(old.path("a.bin"), b"x").expect("write");
+        let session = connected_session(&old).await;
+        assert!(
+            !session
+                .sftp_copy_data("/a.bin", "/b.bin")
+                .await
+                .expect("answer")
+        );
+        assert!(!old.path("b.bin").exists());
     }
 }

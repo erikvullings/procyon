@@ -85,6 +85,8 @@ pub struct SftpFileSystemProvider {
     /// Tool flavour found by `uname` per connection (task 0506).
     pub(crate) flavours:
         std::sync::Mutex<std::collections::HashMap<String, crate::remote_exec::ToolFlavour>>,
+    /// Connections whose server does not advertise `copy-data` (asked once).
+    pub(crate) without_copy_data: std::sync::Mutex<std::collections::HashSet<String>>,
 }
 
 impl SftpFileSystemProvider {
@@ -100,6 +102,7 @@ impl SftpFileSystemProvider {
             connections,
             resolver,
             flavours: std::sync::Mutex::default(),
+            without_copy_data: std::sync::Mutex::default(),
         }
     }
 
@@ -513,6 +516,25 @@ impl FileSystemProvider for SftpFileSystemProvider {
         cancellation: CancellationToken,
     ) -> Result<Option<DirectoryPage>, VfsError> {
         self.server_find_names(location, query, &cancellation).await
+    }
+
+    async fn search_contents(
+        &self,
+        location: &Location,
+        needle: &str,
+        case_sensitive: bool,
+        cancellation: CancellationToken,
+    ) -> Result<Option<DirectoryPage>, VfsError> {
+        self.server_grep_files(location, needle, case_sensitive, &cancellation)
+            .await
+    }
+
+    async fn folder_size(
+        &self,
+        location: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<Option<u64>, VfsError> {
+        self.server_du(location, &cancellation).await
     }
 
     async fn available_space(

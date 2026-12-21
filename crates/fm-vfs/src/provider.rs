@@ -133,6 +133,31 @@ pub trait FileSystemProvider: Send + Sync {
         Ok(None)
     }
 
+    /// Asks the provider to find the files below `location` that contain the literal `needle`
+    /// (task 0506), for example `grep -rlF` on a server, so the caller reads only those instead
+    /// of every file. The answer is a superset the caller still verifies by reading each file.
+    ///
+    /// `Ok(None)` means the provider cannot (the default).
+    async fn search_contents(
+        &self,
+        _location: &Location,
+        _needle: &str,
+        _case_sensitive: bool,
+        _cancellation: CancellationToken,
+    ) -> Result<Option<DirectoryPage>, VfsError> {
+        Ok(None)
+    }
+
+    /// The total size in bytes of everything below `location`, when the provider can answer
+    /// without walking it (task 0506: `du` on a server). `Ok(None)` when it cannot.
+    async fn folder_size(
+        &self,
+        _location: &Location,
+        _cancellation: CancellationToken,
+    ) -> Result<Option<u64>, VfsError> {
+        Ok(None)
+    }
+
     /// Lists the provider-native revision of every entry of a directory (task 0425), for callers
     /// that detect change without comparing size and modification time.
     ///
