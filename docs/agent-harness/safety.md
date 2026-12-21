@@ -19,7 +19,12 @@ The model is untrusted, and so is everything it reads.
    classifier finds harmless in the sandbox may run without asking, when the person turned that on
    (`agentPermissions.sandboxedAuto`, off by default). Commands run sandboxed by default wherever a
    mechanism exists; `PROCYON_COMMAND_SANDBOX=off` turns that off. Without a runner `exec` does not exist.
-5. **Concurrency**: each call declares a `Footprint` (what it reads and changes). Calls whose
+5. **Deleting files**: `apply_patch` can delete (`*** Delete File:`) through `FileChanges::delete`.
+   The host decides which files: the reference host takes only small text files inside the
+   folder, never a link or a folder, and asks every time (no session grant, no learned rule; a
+   permission mode or rule may still pre-approve the call). The checkpoint keeps the text, so a
+   rewind brings the file back.
+6. **Concurrency**: each call declares a `Footprint` (what it reads and changes). Calls whose
    footprints conflict never run together, so two edits of one file cannot interleave.
 
 ## What the model sees
@@ -35,7 +40,7 @@ The model is untrusted, and so is everything it reads.
 `TrajectoryRecorder` writes JSON lines or an ATIF document: model calls with usage, tool calls with
 outcomes, approvals, changed files. Cassettes hold the exchange but no keys, headers or endpoints,
 and refuse to be written when `redact_secrets` would remove something. Checkpoints keep what each
-turn changed, so the person can rewind.
+turn changed, deletions included, so the person can rewind.
 
 ## Not covered
 

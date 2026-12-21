@@ -1,6 +1,6 @@
 # 0472 Missing agent tools: web search, patch, ask the person, image results
 
-Status: partial (gaps: a side-model description of images for text-only models, deleting files in `apply_patch`, rendered PDF pages and screenshots)
+Status: partial (gaps: a side-model description of images for text-only models, rendered PDF pages and screenshots)
 Priority: medium
 Subsystem: backend, agent, frontend
 Depends on: none
@@ -109,3 +109,23 @@ Four independent PRs, in this order.
   review, not a patch. **Side-model description of images** for text-only models: `SideModel` is
   text-only and there is no vision-capable side-model role (the image role generates pictures);
   it needs that role first. Both stay as the gaps in Status.
+- 2026-12-21 claude: **`*** Delete File:` in `apply_patch` is done** (also `+++ /dev/null` in a unified
+  diff). `FileChanges::delete` (default: refused) is the seam; `FolderChanges` is the host.
+  - Only a small UTF-8 text file inside the working folder: a folder, a symbolic link (the link itself,
+    even to a file inside the folder), a binary or large file, a document, a secret-looking name and
+    `.git` or shell-startup paths are refused with a text for the model (use the file operations).
+    The restriction is the design: a deletion must be undoable, and the checkpoint keeps the text.
+  - Removal, not trash: `RemoveOptions::default()`. The undo is the rewind (it writes the text back
+    byte for byte, not redacted, creating missing folders), and the file is re-read first, so a
+    file that changed after the diff was shown is not deleted.
+  - Approval: a new `ApprovalKind::Delete` / `FileApprovalKindDto::Delete` (API and eight languages);
+    the card shows "Delete path? −N" and has no "this session" button. A deletion is asked every
+    time, also after the person allowed edits or new files for the session; the permission policy
+    (`ctx.approved`, auto-approve) can still pre-approve it, like any edit. No rule is learned from
+    deletions (`generalize_call` returns none for the pseudo tool name `delete_file`).
+  - Checkpoint: `FileChange::deletion`, `FileSnapshot.deleted` (serde default, old logs still load).
+    A rewind restores the file; a file created at that path since is a conflict until forced.
+  - A path both deleted and changed in one patch is refused (`PatchError::Conflict`). `apply_patch`
+    stays an `Exclusive` edit-class tool, so `run_code` still refuses it.
+  - Tests: patch parsing and the host seam (fm-agent), checkpoint rewinds, the chat flow (asked, declined,
+    never granted for the session, refusals), rewind on disk, the card (vitest).

@@ -911,7 +911,7 @@ Agent harness (`fm-agent`, `fm-llm`, `agent_host`):
 - [x] 0469 Programmatic tool calling for read-only tools *(agent, low — needs 0411, 0476)* — done and off by default; the A/B on one local model is inside the noise
 - [x] 0470 Progressive MCP tool disclosure and protocol version negotiation *(agent, mcp, medium)*
 - [x] 0471 Decide "keep going" from structure, not phrases *(agent, low — needs 0463)*
-- [ ] 0472 Missing agent tools: web search, patch, ask the person, image results *(agent, frontend, medium)* — partial: no side-model image description, no delete in `apply_patch`
+- [ ] 0472 Missing agent tools: web search, patch, ask the person, image results *(agent, frontend, medium)* — partial: no side-model image description (`apply_patch` deletes files since 2026-12-21)
 - [x] 0473 One TurnHost for chat, terminal and headless *(agent, medium)*
 - [ ] 0474 Measured comparison with MiniMax Code and gptme *(agent, cli, docs, medium — needs 0411)* — partial: baseline on one local 14B model; hosted and ~30B models, repetitions and reruns open
 - [x] 0475 fm-agent public API hygiene *(agent, low)*
