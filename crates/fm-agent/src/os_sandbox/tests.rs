@@ -164,3 +164,10 @@ fn a_sandboxed_command_has_no_network_unless_the_profile_allows_it() {
     let (text, connected) = run_sandboxed(&offline, &line).unwrap();
     assert!(!connected, "the sandbox refuses the network: {text}");
 }
+
+#[test]
+fn a_refusal_by_the_sandbox_gets_a_hint_and_other_failures_do_not() {
+    assert!(refusal_hint("touch: /etc/x: Operation not permitted").contains("`unsandboxed`"));
+    assert!(refusal_hint("curl: Could not resolve host: x").contains("`network`"));
+    assert_eq!(refusal_hint("make: *** No rule to make target"), "");
+}

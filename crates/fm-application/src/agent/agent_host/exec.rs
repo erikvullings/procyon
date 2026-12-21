@@ -262,31 +262,6 @@ fn with_output(status: String, output: String) -> String {
     }
 }
 
-/// What the model is told when a sandboxed command failed in a way a sandbox causes.
-const SANDBOX_HINT: &str = "\nThe command ran in a sandbox: it can write only in the working \
-     folder and the temp folder, cannot read credential folders and has no network. If it was \
-     refused something it must do, call exec again with `network` (to download or call a server) \
-     or `unsandboxed` (to run as the person); say why in `explanation`, because the person is asked.";
-
-/// [`SANDBOX_HINT`] when `profile` is set and `output` looks like a refusal by the sandbox.
-fn sandbox_hint(profile: Option<&SandboxProfile>, output: &str) -> &'static str {
-    const REFUSALS: &[&str] = &[
-        "operation not permitted",
-        "permission denied",
-        "read-only file system",
-        "could not resolve host",
-        "network is unreachable",
-        "name or service not known",
-        "temporary failure in name resolution",
-    ];
-    let output = output.to_lowercase();
-    if profile.is_some() && REFUSALS.iter().any(|refusal| output.contains(refusal)) {
-        SANDBOX_HINT
-    } else {
-        ""
-    }
-}
-
 /// One background process.
 struct Background {
     owner: String,
@@ -392,10 +367,10 @@ impl<'a> ProcessRunner<'a> {
                 } else {
                     format!("{step} (failed)")
                 };
-                let hint = if status.success() {
-                    ""
+                let hint = if profile.is_some() && !status.success() {
+                    sendril_agent::os_sandbox::refusal_hint(&output)
                 } else {
-                    sandbox_hint(profile.as_ref(), &output)
+                    ""
                 };
                 return ToolOutput::new(step, format!("{}{hint}", ended(status, output)));
             }

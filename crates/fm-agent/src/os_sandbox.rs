@@ -54,11 +54,36 @@ fn detect() -> Mechanism {
     }
     if cfg!(target_os = "linux") {
         return match find_on_path("bwrap") {
-            Some(path) => Mechanism::Bubblewrap(path),
+            Some(path) if bubblewrap_works(&path) => Mechanism::Bubblewrap(path),
+            Some(_) => Mechanism::Unavailable(
+                "bubblewrap (bwrap) is installed but cannot start a sandbox here (are \
+                 unprivileged user namespaces disabled?)",
+            ),
             None => Mechanism::Unavailable("bubblewrap (bwrap) is not installed"),
         };
     }
     Mechanism::Unavailable("this system has no command sandbox yet")
+}
+
+/// Whether `bwrap` can set up the sandbox of this module: some systems install it but forbid the
+/// user namespaces it needs, and every command would then fail.
+fn bubblewrap_works(program: &Path) -> bool {
+    Command::new(program)
+        .args([
+            "--ro-bind",
+            "/",
+            "/",
+            "--dev",
+            "/dev",
+            "--unshare-net",
+            "--",
+            "true",
+        ])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 fn find_on_path(program: &str) -> Option<PathBuf> {
@@ -159,6 +184,33 @@ pub fn wrap(
             Ok(wrapped)
         }
         Mechanism::Unavailable(reason) => Err(reason),
+    }
+}
+
+/// What the model is told when a sandboxed command failed in a way a sandbox causes.
+const REFUSAL_HINT: &str = "\nThe command ran in a sandbox: it can write only in the working \
+     folder and the temp folder, cannot read credential folders and has no network. If it was \
+     refused something it must do, call exec again with `network` (to download or call a server) \
+     or `unsandboxed` (to run as the person); say why in `explanation`, because the person is asked.";
+
+/// The note to append to the output of a failed sandboxed command when `output` looks like a
+/// refusal by the sandbox (a denied write, no network), else the empty string. It tells the model
+/// the two ways out, both of which ask the person.
+pub fn refusal_hint(output: &str) -> &'static str {
+    const REFUSALS: &[&str] = &[
+        "operation not permitted",
+        "permission denied",
+        "read-only file system",
+        "could not resolve host",
+        "network is unreachable",
+        "name or service not known",
+        "temporary failure in name resolution",
+    ];
+    let output = output.to_lowercase();
+    if REFUSALS.iter().any(|refusal| output.contains(refusal)) {
+        REFUSAL_HINT
+    } else {
+        ""
     }
 }
 
