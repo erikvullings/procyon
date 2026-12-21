@@ -1,6 +1,7 @@
 //! The remote area of the application layer.
 
 pub(crate) mod connection_facade;
+pub mod discovery;
 pub(crate) mod ftp;
 pub(crate) mod onedrive;
 pub(crate) mod remote_terminal;

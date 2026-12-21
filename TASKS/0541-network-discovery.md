@@ -1,6 +1,6 @@
 # 0541 Discover servers on the local network
 
-Status: open
+Status: in-progress
 Priority: low
 Subsystem: backend, frontend, remote
 Depends on: none
@@ -52,3 +52,16 @@ Native SMB (0111) is open and frozen; SMB shares are reached through OS mounts t
 - 2026-12-20 claude: drafted from the feature suggestions.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-21 claude: **pure discovery model done; browsing and UI open.** Status in-progress.
+  - New `fm-application/src/remote/discovery.rs` (re-exported as `network_discovery`): `ServiceKind`
+    with the seven DNS-SD types and `from_service_type`; `DiscoveredService`; `group_by_host`
+    (one entry per host ignoring case and trailing dot, duplicates dropped, a port-less
+    WS-Discovery match completed by a later mDNS record); `parse_probe_match` (XAddrs of a
+    WS-Discovery answer, any namespace prefix, IPv4/IPv6); `connection_prefill` (SFTP/SSH and
+    WebDAV with the `path` TXT record, default ports); `os_mount_command` (macOS `open smb://`,
+    Windows `explorer \\host`, Linux `gio mount`, refusing host strings with odd characters).
+    8 tests.
+  - **Not done:** the actual browsing (`mdns-sd` is not a dependency yet, nothing is sent on the
+    network), the WS-Discovery probe socket, the `network.discovery_enabled` setting, the events
+    and Network section, the connection editor pre-fill, running the mount command, the
+    HTTP-host `--enable-discovery` switch, tests with a fake mDNS responder, manual NAS notes.
