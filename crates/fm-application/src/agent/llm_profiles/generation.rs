@@ -255,12 +255,18 @@ impl LlmProfileService {
                 return Err(LlmProfileError::ReplyCutOff);
             }
             // A reply of calls alone has no words.
+            let mut answer = answer;
             if answer.is_empty() && calls.is_empty() {
                 // Only reasoning came back: try the next, plainer way of asking.
                 if index + 1 < attempts {
                     continue;
                 }
-                return Err(LlmProfileError::MalformedResponse);
+                // A model that cannot stop reasoning writes everything there, its calls and
+                // answer too; what it reasoned is better than failing the turn.
+                match reasoning.as_ref().map(|reasoning| reasoning.text.trim()) {
+                    Some(text) if !text.is_empty() => answer = text.to_owned(),
+                    _ => return Err(LlmProfileError::MalformedResponse),
+                }
             }
 
             if learns_switch {

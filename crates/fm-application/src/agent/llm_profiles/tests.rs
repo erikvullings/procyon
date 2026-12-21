@@ -1397,6 +1397,81 @@ impl LlmProbeTransport for EffortTransport {
     }
 }
 
+/// A model that cannot stop reasoning: everything it writes arrives as reasoning, the content is
+/// empty.
+struct ReasoningOnlyTransport {
+    reasoning: &'static str,
+}
+
+#[async_trait]
+impl LlmProbeTransport for ReasoningOnlyTransport {
+    async fn discover_models(
+        &self,
+        _request: &LlmProbeRequest,
+        _cancellation: &CancellationToken,
+    ) -> Result<Option<Vec<String>>, sendril_llm::LlmError> {
+        Ok(None)
+    }
+
+    async fn stream_chat(
+        &self,
+        _request: &LlmProbeRequest,
+        _cancellation: &CancellationToken,
+    ) -> Result<LlmProbeResponse, sendril_llm::LlmError> {
+        Err(sendril_llm::LlmError::Transport)
+    }
+
+    async fn generate_chat(
+        &self,
+        _request: &LlmProbeRequest,
+        _generation: &LlmChatGeneration,
+        _cancellation: &CancellationToken,
+    ) -> Result<String, sendril_llm::LlmError> {
+        Err(sendril_llm::LlmError::Transport)
+    }
+
+    async fn generate_chat_adaptive(
+        &self,
+        _request: &LlmProbeRequest,
+        _generation: &LlmChatGeneration,
+        _cancellation: &CancellationToken,
+    ) -> Result<ChatOutcome, sendril_llm::LlmError> {
+        Ok(ChatOutcome::Generated {
+            calls: Vec::new(),
+            reasoning: Some(sendril_agent::Reasoning {
+                text: self.reasoning.into(),
+                provider_payload: None,
+            }),
+            finish: sendril_agent::FinishReason::Stop,
+            text: String::new(),
+            reasoning_seen: true,
+            usage: None,
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_reply_that_is_only_reasoning_is_read_as_the_reply_once_asking_plainer_does_not_help() {
+    let service = LlmProfileService::new(
+        SettingsStore::new(tempdir().unwrap().keep()),
+        Arc::new(InMemoryCredentialStore::new()),
+        Arc::new(ReasoningOnlyTransport {
+            reasoning: "We need to list the folder.",
+        }),
+        LlmHostPolicy::desktop(),
+    )
+    .unwrap();
+    let profile = service
+        .create(draft(LlmPreset::OpenAiCompatible, "http://127.0.0.1:8000"))
+        .await
+        .unwrap();
+    let reply = service
+        .generate(profile.id, tiny_generation(), &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(reply, "We need to list the folder.");
+}
+
 #[tokio::test]
 async fn an_effort_the_endpoint_refuses_falls_back_and_the_accepted_one_goes_first() {
     let transport = Arc::new(EffortTransport {
