@@ -916,3 +916,37 @@ async fn reading_an_empty_file_yields_nothing() {
         .expect("read");
     assert!(data.is_empty());
 }
+
+/// Known problem, not yet explained: against the in-process fixture (russh's SFTP server), a
+/// pipelined upload of about 1 MiB or more with writes of 64 KiB or more reaches the disk
+/// completely, but `flush`/`shutdown` never see all the acknowledgements, on a single-threaded
+/// runtime (and in the operation engine). `max_concurrent_writes: 1` avoids it, so does 32 KiB
+/// writes. Run by hand: `W=4x262144 cargo nextest run -p fm-vfs-sftp --run-ignored only
+/// --no-capture an_upload_of_a_mebibyte_in_large_writes_is_acknowledged` (count x bytes per write).
+#[tokio::test]
+#[ignore = "known problem against the fixture; see the doc comment"]
+async fn an_upload_of_a_mebibyte_in_large_writes_is_acknowledged() {
+    use tokio::io::AsyncWriteExt;
+    let (provider, fixture) = provider_and_fixture().await;
+    let (count, size): (usize, usize) = std::env::var("W")
+        .ok()
+        .and_then(|value| {
+            let (count, size) = value.split_once('x')?;
+            Some((count.parse().ok()?, size.parse().ok()?))
+        })
+        .unwrap_or((4, 256 * 1024));
+    let mut writer = provider
+        .open_write(
+            &location(&fixture, "up.bin"),
+            fm_vfs::WriteOptions { overwrite: false },
+            cancellation(),
+        )
+        .await
+        .expect("open_write");
+    for _ in 0..count {
+        writer.write_all(&vec![1_u8; size]).await.expect("write");
+    }
+    let flushed = tokio::time::timeout(std::time::Duration::from_secs(5), writer.flush()).await;
+    assert!(flushed.is_ok(), "the acknowledgements never all arrived");
+    writer.shutdown().await.expect("shutdown");
+}

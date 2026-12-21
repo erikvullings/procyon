@@ -37,13 +37,22 @@ async fn register_and_trust_connection(
     service: &FileManagerService,
     fixture: &SshFixture,
 ) -> uuid::Uuid {
+    register_and_trust_connection_at(service, fixture, fixture.addr).await
+}
+
+/// [`register_and_trust_connection`], reaching the fixture at `address` (a proxy in front of it).
+async fn register_and_trust_connection_at(
+    service: &FileManagerService,
+    fixture: &SshFixture,
+    address: std::net::SocketAddr,
+) -> uuid::Uuid {
     let created = service
         .create_connection(CreateConnectionRequestDto {
             name: "Fixture Server".to_owned(),
             kind: ConnectionKindDto::Ssh,
             configuration: ConnectionConfigurationDto::Ssh(SshConnectionConfigurationDto {
-                host: fixture.addr.ip().to_string(),
-                port: fixture.addr.port(),
+                host: address.ip().to_string(),
+                port: address.port(),
                 username: FIXTURE_USERNAME.to_owned(),
                 start_path: Some(format!("/home/{FIXTURE_USERNAME}")),
                 authentication: SshAuthenticationMethodDto::Password,
@@ -179,7 +188,7 @@ async fn run_transfer_keeping(
             None,
         )
         .expect("operation must be accepted");
-    for _ in 0..400 {
+    for _ in 0..30_000 {
         let current = service
             .get_operation(operation.id.into())
             .expect("operation must be queryable");
@@ -366,7 +375,7 @@ async fn same_connection_sftp_move_uses_the_shared_operation_engine_and_the_serv
         )
         .expect("operation must be accepted");
     let mut final_state = None;
-    for _ in 0..400 {
+    for _ in 0..30_000 {
         let current = service.get_operation(operation.id.into()).unwrap();
         if matches!(
             current.state,
@@ -867,4 +876,128 @@ async fn a_copied_folder_keeps_its_modification_time_across_providers() {
             .unwrap(),
         then
     );
+}
+
+/// Forwards TCP between a client and `target`, delaying every chunk by `one_way` in each
+/// direction: a stand-in for `tc netem` that works on every platform. Returns the proxy's address.
+async fn delaying_proxy(target: std::net::SocketAddr, one_way: Duration) -> std::net::SocketAddr {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+    use tokio::sync::mpsc;
+    use tokio::time::Instant;
+
+    async fn forward(
+        mut from: tokio::net::tcp::OwnedReadHalf,
+        mut to: tokio::net::tcp::OwnedWriteHalf,
+        one_way: Duration,
+    ) {
+        let (queue, mut delayed) = mpsc::unbounded_channel::<(Instant, Vec<u8>)>();
+        let writer = tokio::spawn(async move {
+            while let Some((due, bytes)) = delayed.recv().await {
+                tokio::time::sleep_until(due).await;
+                if to.write_all(&bytes).await.is_err() {
+                    break;
+                }
+            }
+            let _ = to.shutdown().await;
+        });
+        let mut buffer = vec![0_u8; 64 * 1024];
+        while let Ok(read) = from.read(&mut buffer).await {
+            if read == 0
+                || queue
+                    .send((Instant::now() + one_way, buffer[..read].to_vec()))
+                    .is_err()
+            {
+                break;
+            }
+        }
+        drop(queue);
+        let _ = writer.await;
+    }
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("proxy binds");
+    let address = listener.local_addr().expect("proxy address");
+    tokio::spawn(async move {
+        while let Ok((client, _)) = listener.accept().await {
+            let Ok(server) = TcpStream::connect(target).await else {
+                continue;
+            };
+            let (client_read, client_write) = client.into_split();
+            let (server_read, server_write) = server.into_split();
+            tokio::spawn(forward(client_read, server_write, one_way));
+            tokio::spawn(forward(server_read, client_write, one_way));
+        }
+    });
+    address
+}
+
+/// Task 0493 benchmark: how fast a streamed copy runs between an SFTP server that is 0, 30 and
+/// 100 ms away (round trip, a delaying proxy) and the disk. Run by hand and read the output:
+///
+/// `cargo nextest run -p fm-application --test ssh_sftp_operations --run-ignored only \
+///   --no-capture transfer_speed_over_latency`
+///
+/// `BENCH_BYTES` sets the size (default 16 MiB). Uploads are left out unless `BENCH_UPLOAD` is
+/// set: an upload of about 1 MiB or more does not finish against the fixture (see
+/// `an_upload_of_a_mebibyte_in_large_writes_is_acknowledged` in `fm-vfs-sftp`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "benchmark: run by hand"]
+async fn transfer_speed_over_latency() {
+    let size: usize = std::env::var("BENCH_BYTES")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(16 * 1024 * 1024);
+    let long_ago = std::time::UNIX_EPOCH + Duration::from_secs(1_577_934_245);
+    for round_trip_ms in [0_u64, 30, 100] {
+        let root = tempfile::tempdir().expect("temporary root");
+        let service = service(&root);
+        let fixture = SshFixture::start().await;
+        let proxy = if std::env::var_os("BENCH_DIRECT").is_some() {
+            fixture.addr
+        } else {
+            delaying_proxy(fixture.addr, Duration::from_millis(round_trip_ms / 2)).await
+        };
+        let connection_id = register_and_trust_connection_at(&service, &fixture, proxy).await;
+        // A file that was just written is waited for until it stops changing; age it.
+        fs::write(fixture.path("big.bin"), vec![0x5A; size]).unwrap();
+        set_modified(&fixture.path("big.bin"), long_ago);
+
+        let download_directory = root.path().join("down");
+        fs::create_dir(&download_directory).unwrap();
+        let started = std::time::Instant::now();
+        let down = run_copy(
+            &service,
+            sftp_location(connection_id, "big.bin"),
+            Location::from_native_path(&download_directory).unwrap(),
+        )
+        .await;
+        let download = started.elapsed();
+        assert_eq!(down.state, OperationStateDto::Completed);
+        let rate = |elapsed: Duration| size as f64 / 1_048_576.0 / elapsed.as_secs_f64();
+        let mut line = format!(
+            "round trip {round_trip_ms:>3} ms: download {:>6.1} MB/s ({:.2} s)",
+            rate(download),
+            download.as_secs_f64()
+        );
+        if std::env::var_os("BENCH_UPLOAD").is_some() {
+            let source = root.path().join("up.bin");
+            fs::write(&source, vec![0x5A; size]).unwrap();
+            set_modified(&source, long_ago);
+            let started = std::time::Instant::now();
+            let up = run_copy(
+                &service,
+                Location::from_native_path(&source).unwrap(),
+                sftp_location(connection_id, ""),
+            )
+            .await;
+            let upload = started.elapsed();
+            assert_eq!(up.state, OperationStateDto::Completed);
+            line.push_str(&format!(
+                ", upload {:>6.1} MB/s ({:.2} s)",
+                rate(upload),
+                upload.as_secs_f64()
+            ));
+        }
+        eprintln!("{line}");
+    }
 }

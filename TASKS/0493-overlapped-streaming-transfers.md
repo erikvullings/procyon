@@ -1,6 +1,6 @@
 # 0493 Overlap reading and writing in streamed transfers
 
-Status: in-progress
+Status: partial
 Priority: high
 Subsystem: backend, operations, remote
 Depends on: none
@@ -73,3 +73,22 @@ trip, that is about 4 MB/s regardless of bandwidth. The buffer size is fixed for
   - **Not done:** the adaptive depth ("adaptive to the measured rate"), the `tc netem` benchmark
     at 0/30/100 ms against an SFTP fixture and the 3x claim at 30 ms (no measurement exists, so
     the target is unverified), and the manual Linux CI job. SFTP's own request pipelining is 0504.
+- 2026-12-21 claude: **adaptive depth done, benchmark blocked by a fixture/engine stall.**
+  - Adaptive depth: the queue starts at 2 chunks and grows by one (up to `StreamTuning.in_flight`,
+    from the 256 MiB budget) after two starvations, i.e. when the writer found the queue empty
+    while the reader had been held back for a slot. Tests: it deepens when both sides take turns
+    being slow, and does not when one side is always the slow one.
+  - Benchmark harness: `transfer_speed_over_latency` (ignored, by hand) in
+    `fm-application/tests/ssh_sftp_operations.rs` copies through a TCP proxy that delays each chunk
+    (0/30/100 ms round trip; `tc netem` does not exist on macOS). Env: `BENCH_BYTES`,
+    `BENCH_DIRECT` (no proxy), `BENCH_UPLOAD`.
+  - **No numbers yet, the 3x claim is unverified.** Reproducible: an engine download from the
+    SFTP fixture ends with a 10 s `Timeout` of the last read request (offset of the final block),
+    after which the reader reconnects; the provider-level test `a_large_download_arrives_complete`
+    passes in 0.16 s, so the cause is on the engine/connection side, not the pump (the committed
+    pump behaves the same). Uploads of 1 MiB or more with 64 KiB+ writes never see all
+    acknowledgements on a single-threaded runtime (repro:
+    `an_upload_of_a_mebibyte_in_large_writes_is_acknowledged`, ignored).
+    `max_concurrent_writes: 1` or 32 KiB writes avoid it; cause unknown (russh-sftp client or
+    fixture server).
+  - The manual Linux CI job is not added.
