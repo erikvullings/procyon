@@ -191,6 +191,40 @@ mod through_the_provider {
         );
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_stored_entry_beyond_the_memory_limit_is_still_range_readable() {
+        let root = tempdir().expect("temporary root");
+        let path = root.path().join("huge.zip");
+        let mut writer = ZipWriter::new(std::fs::File::create(&path).expect("create"));
+        let stored =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        writer.start_file("huge.bin", stored).expect("start");
+        let block = vec![7_u8; 1024 * 1024];
+        for _ in 0..300 {
+            writer.write_all(&block).expect("write");
+        }
+        writer.write_all(b"TAIL").expect("tail");
+        writer.finish().expect("finish");
+        let archive_root =
+            remote_archive_root(&Location::from_native_path(&path).expect("location"));
+        let entry = EntryRef {
+            id: fm_domain::EntryId::from(uuid::Uuid::new_v4()),
+            location: Location::new(
+                archive_root.provider_id.clone(),
+                format!("{}huge.bin", archive_root.uri),
+            ),
+        };
+
+        let mut stream = provider()
+            .read_range(&entry, 300 * 1024 * 1024, Some(4), CancellationToken::new())
+            .await
+            .expect("range");
+        let mut tail = Vec::new();
+        stream.read_to_end(&mut tail).await.expect("read");
+
+        assert_eq!(tail, b"TAIL");
+    }
+
     #[tokio::test]
     async fn without_a_source_a_remote_location_is_unsupported() {
         let root = remote_archive_root(&Location::parse("sftp://host/a.zip").expect("uri"));

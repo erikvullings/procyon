@@ -80,4 +80,9 @@ provider here supports `read_range`.
     7z, RAR) which stay "not browsable remotely" instead of downloading; shared block cache
     between calls (each list/read builds a new reader); S3/SFTP fixture tests; a 1 GiB fixture;
     whether the provider's RANDOM_ACCESS check gives a friendly message for providers without it.
+- 2026-12-21 claude: **stored remote ZIP entries stream from the provider.** `open_read` and
+  `read_range` on a stored, unencrypted entry fetch the exact byte range from the remote provider
+  (no memory copy, no size cap; test: a 300 MiB stored entry's last 4 bytes). Compressed entries
+  are still inflated into memory (cap 256 MiB). Still open: 7z/ISO over ranges, shared block cache
+  between calls, S3/SFTP fixture tests, friendly message without RANDOM_ACCESS.
 

@@ -6,10 +6,10 @@
 mod operation_tar;
 mod range_reader;
 pub use operation_tar::{OperationTarReader, StagedLocalCopy};
-use range_reader::list_remote_zip_raw;
 pub use range_reader::{
     RangeReadStats, RangeReader, RemoteZipEntry, list_remote_zip, read_remote_zip_entry,
 };
+use range_reader::{list_remote_zip_raw, stored_span};
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -276,6 +276,53 @@ impl ArchiveFileSystemProvider {
         };
         let size = provider.file_size(&entry, cancellation.clone()).await?;
         RangeReader::new(provider, entry, size, cancellation)
+    }
+
+    /// A stream of `length` bytes from `offset` of one file of a remote ZIP. A stored entry is
+    /// fetched straight from the provider, so nothing is held in memory; any other entry is
+    /// inflated into memory first (bounded by [`REMOTE_ENTRY_LIMIT`]).
+    async fn remote_entry_stream(
+        &self,
+        remote: &Location,
+        inner: String,
+        offset: u64,
+        length: Option<u64>,
+        cancellation: CancellationToken,
+    ) -> Result<ProviderReadStream, VfsError> {
+        if inner.is_empty() {
+            return Err(VfsError::IsADirectory {
+                location: remote.uri.clone(),
+            });
+        }
+        let reader = self.remote_reader(remote, cancellation.clone()).await?;
+        let provider = reader.provider();
+        let entry = reader.entry().clone();
+        let name = inner.clone();
+        let span = tokio::task::spawn_blocking(move || stored_span(reader, &name))
+            .await
+            .map_err(join_error)??;
+        if let Some((start, size)) = span {
+            let available = size.saturating_sub(offset);
+            let wanted = length.map_or(available, |length| length.min(available));
+            return provider
+                .read_range(
+                    &entry,
+                    start.saturating_add(offset),
+                    Some(wanted),
+                    cancellation,
+                )
+                .await;
+        }
+        let bytes = self.read_remote_entry(remote, inner, cancellation).await?;
+        let begin = usize::try_from(offset)
+            .unwrap_or(usize::MAX)
+            .min(bytes.len());
+        let end = length
+            .and_then(|length| usize::try_from(length).ok())
+            .map_or(bytes.len(), |length| {
+                begin.saturating_add(length).min(bytes.len())
+            });
+        Ok(Box::pin(Cursor::new(bytes[begin..end].to_vec())))
     }
 
     /// Reads one file of a remote ZIP into memory, fetching only the blocks that hold it.
@@ -1207,10 +1254,9 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
         }
         let parsed = ParsedArchiveLocation::parse(&entry.location)?;
         if let Some(remote) = parsed.remote {
-            let bytes = self
-                .read_remote_entry(&remote, parsed.inner, cancellation)
-                .await?;
-            return Ok(Box::pin(Cursor::new(bytes)));
+            return self
+                .remote_entry_stream(&remote, parsed.inner, 0, None, cancellation)
+                .await;
         }
         let parsed = self.resolve(&entry.location).await?;
         if parsed.inner.is_empty() {
@@ -1263,18 +1309,9 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
         }
         let parsed = ParsedArchiveLocation::parse(&entry.location)?;
         if let Some(remote) = parsed.remote {
-            let bytes = self
-                .read_remote_entry(&remote, parsed.inner, cancellation)
-                .await?;
-            let start = usize::try_from(offset)
-                .unwrap_or(usize::MAX)
-                .min(bytes.len());
-            let end = length
-                .and_then(|length| usize::try_from(length).ok())
-                .map_or(bytes.len(), |length| {
-                    start.saturating_add(length).min(bytes.len())
-                });
-            return Ok(Box::pin(Cursor::new(bytes[start..end].to_vec())));
+            return self
+                .remote_entry_stream(&remote, parsed.inner, offset, length, cancellation)
+                .await;
         }
         let parsed = self.resolve(&entry.location).await?;
         if parsed.inner.is_empty() {

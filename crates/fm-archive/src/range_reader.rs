@@ -90,6 +90,16 @@ impl RangeReader {
         })
     }
 
+    /// The provider this reader fetches from.
+    pub(crate) fn provider(&self) -> Arc<dyn FileSystemProvider> {
+        Arc::clone(&self.provider)
+    }
+
+    /// The remote file this reader reads.
+    pub(crate) fn entry(&self) -> &EntryRef {
+        &self.entry
+    }
+
     /// What this reader has fetched so far.
     #[must_use]
     pub fn stats(&self) -> Arc<RangeReadStats> {
@@ -224,4 +234,16 @@ pub fn read_remote_zip_entry(
         message: error.to_string(),
     })?;
     Ok(bytes)
+}
+
+/// Where a file of a remote ZIP lies in the archive when it is stored without compression (or
+/// encryption): its bytes can then be fetched straight from the provider. `None` for any other
+/// entry, which has to be inflated through [`read_remote_zip_entry`]. Blocking.
+pub(crate) fn stored_span(reader: RangeReader, name: &str) -> Result<Option<(u64, u64)>, VfsError> {
+    let mut archive = zip::ZipArchive::new(reader).map_err(crate::zip_error)?;
+    let file = archive.by_name(name).map_err(crate::zip_error)?;
+    if file.compression() != zip::CompressionMethod::Stored || file.encrypted() {
+        return Ok(None);
+    }
+    Ok(file.data_start().map(|start| (start, file.size())))
 }
