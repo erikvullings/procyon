@@ -1,0 +1,518 @@
+//! Looking at files: `list_dir`, `read_file`, `grep` and `glob` over the workspace, on the local
+//! disk. Every path goes through [`Workspace`]; secret-looking names are neither listed, read nor
+//! searched.
+
+use std::fs;
+use std::io::{Read as _, Seek as _, SeekFrom};
+use std::path::Path;
+use std::time::SystemTime;
+
+use async_trait::async_trait;
+use globset::GlobBuilder;
+use ignore::WalkBuilder;
+use sendril_agent::paths::{is_credential_folder, is_secret_name};
+use sendril_agent::{FileTools, ToolOutput, redact_secrets};
+
+use crate::workspace::{Workspace, WorkspacePath};
+
+/// Most bytes of a file one `read_file` returns.
+pub const MAX_READ_BYTES: usize = 48 * 1024;
+/// Most entries a listing shows.
+const MAX_LISTED: usize = 500;
+/// Most matching lines a search shows.
+const MAX_MATCHES: usize = 200;
+/// Most paths a glob shows.
+const MAX_FOUND: usize = 200;
+/// Largest file a search reads.
+const MAX_SEARCHED_BYTES: u64 = 2 * 1024 * 1024;
+/// Longest matching line shown, in characters.
+const MAX_LINE_CHARS: usize = 300;
+/// How much of a file is looked at to decide that it is binary.
+const SNIFF_BYTES: usize = 8 * 1024;
+
+/// The file tools over a [`Workspace`].
+#[derive(Debug, Clone)]
+pub struct LocalFiles {
+    workspace: Workspace,
+}
+
+impl LocalFiles {
+    /// Tools over `workspace`.
+    pub fn new(workspace: Workspace) -> Self {
+        Self { workspace }
+    }
+}
+
+/// Whether a walk should skip an entry: version-control metadata, credential folders, secrets.
+fn skipped(name: &str, is_dir: bool) -> bool {
+    if is_dir {
+        name == ".git" || is_credential_folder(name)
+    } else {
+        is_secret_name(name)
+    }
+}
+
+/// A walk below `base` that honours ignore files, follows no links and skips what [`skipped`]
+/// names. Hidden files are included: dotfiles are often what the task is about.
+fn walker(base: &Path) -> ignore::Walk {
+    WalkBuilder::new(base)
+        .hidden(false)
+        .follow_links(false)
+        .require_git(false)
+        .filter_entry(|entry| {
+            let is_dir = entry.file_type().is_some_and(|kind| kind.is_dir());
+            !skipped(&entry.file_name().to_string_lossy(), is_dir)
+        })
+        .build()
+}
+
+/// Whether `bytes` look like text: no NUL byte.
+fn is_text(bytes: &[u8]) -> bool {
+    !bytes.contains(&0)
+}
+
+/// The longest prefix of `bytes` that is whole UTF-8 characters, as text; invalid bytes in the
+/// middle are replaced.
+fn text_prefix(bytes: &[u8]) -> (String, usize) {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => (text.to_owned(), bytes.len()),
+        Err(error) if error.error_len().is_none() => {
+            let valid = error.valid_up_to();
+            (String::from_utf8_lossy(&bytes[..valid]).into_owned(), valid)
+        }
+        Err(_) => (String::from_utf8_lossy(bytes).into_owned(), bytes.len()),
+    }
+}
+
+fn refusal(step: &str, error: impl std::fmt::Display) -> ToolOutput {
+    ToolOutput::error(step, error)
+}
+
+impl LocalFiles {
+    fn resolve(&self, step: &str, path: &str) -> Result<WorkspacePath, ToolOutput> {
+        self.workspace
+            .existing(path)
+            .map_err(|error| refusal(step, error))
+    }
+
+    fn list(&self, path: &str) -> ToolOutput {
+        const STEP: &str = "Listed a folder";
+        let target = match self.resolve(STEP, path) {
+            Ok(target) => target,
+            Err(output) => return output,
+        };
+        let entries = match fs::read_dir(target.absolute()) {
+            Ok(entries) => entries,
+            Err(error) => {
+                return refusal(
+                    STEP,
+                    format!("{} cannot be listed: {error}", target.display()),
+                );
+            }
+        };
+        let mut rows: Vec<(bool, String, u64)> = entries
+            .flatten()
+            .filter_map(|entry| {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                // A link is shown as what it leads to, when that is still inside.
+                let metadata = fs::metadata(entry.path()).ok()?;
+                let is_dir = metadata.is_dir();
+                (!skipped(&name, is_dir)).then_some((is_dir, name, metadata.len()))
+            })
+            .collect();
+        rows.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+        let total = rows.len();
+        let mut text = format!("{} ({total} entries)\n", target.display());
+        for (is_dir, name, size) in rows.iter().take(MAX_LISTED) {
+            if *is_dir {
+                text.push_str(&format!("{name}/\n"));
+            } else {
+                text.push_str(&format!("{name}  ({size} bytes)\n"));
+            }
+        }
+        if total > MAX_LISTED {
+            text.push_str(&format!("… {} more not shown.\n", total - MAX_LISTED));
+        }
+        ToolOutput::new(format!("Listed {}", target.display()), text)
+    }
+
+    fn read(&self, path: &str, offset: usize) -> ToolOutput {
+        const STEP: &str = "Read a file";
+        let target = match self.resolve(STEP, path) {
+            Ok(target) => target,
+            Err(output) => return output,
+        };
+        let step = format!("Read {}", target.display());
+        let read = || -> std::io::Result<(Vec<u8>, u64)> {
+            let mut file = fs::File::open(target.absolute())?;
+            let length = file.metadata()?.len();
+            file.seek(SeekFrom::Start(offset as u64))?;
+            let mut buffer = Vec::new();
+            file.take(MAX_READ_BYTES as u64).read_to_end(&mut buffer)?;
+            Ok((buffer, length))
+        };
+        if target.absolute().is_dir() {
+            return refusal(
+                &step,
+                format!("{} is a folder; use list_dir.", target.display()),
+            );
+        }
+        let (bytes, length) = match read() {
+            Ok(read) => read,
+            Err(error) => {
+                return refusal(
+                    &step,
+                    format!("{} cannot be read: {error}", target.display()),
+                );
+            }
+        };
+        if !is_text(&bytes[..bytes.len().min(SNIFF_BYTES)]) {
+            return refusal(
+                &step,
+                format!("{} is a binary file ({length} bytes).", target.display()),
+            );
+        }
+        let (text, used) = text_prefix(&bytes);
+        let next = offset + used;
+        let mut text = redact_secrets(&text);
+        if (next as u64) < length {
+            text.push_str(&format!(
+                "\n[Cut short: {length} bytes in all; read_file {} with offset {next} shows the \
+                 rest.]",
+                target.display()
+            ));
+        }
+        ToolOutput::new(step, text)
+    }
+
+    fn search(&self, pattern: &str, path: Option<&str>) -> ToolOutput {
+        const STEP: &str = "Searched files";
+        let base = match self.resolve(STEP, path.unwrap_or(".")) {
+            Ok(base) => base,
+            Err(output) => return output,
+        };
+        // Smart case: a pattern without capitals ignores case.
+        let fold = !pattern.chars().any(char::is_uppercase);
+        let needle = if fold {
+            pattern.to_lowercase()
+        } else {
+            pattern.to_owned()
+        };
+        let mut found = Vec::new();
+        let mut cut = false;
+        'files: for entry in walker(base.absolute()).flatten() {
+            if !entry.file_type().is_some_and(|kind| kind.is_file()) {
+                continue;
+            }
+            let Ok(metadata) = entry.metadata() else {
+                continue;
+            };
+            if metadata.len() > MAX_SEARCHED_BYTES {
+                continue;
+            }
+            let Ok(bytes) = fs::read(entry.path()) else {
+                continue;
+            };
+            if !is_text(&bytes[..bytes.len().min(SNIFF_BYTES)]) {
+                continue;
+            }
+            let text = String::from_utf8_lossy(&bytes);
+            let shown = self
+                .workspace
+                .relative_of(entry.path())
+                .or_else(|| {
+                    entry
+                        .path()
+                        .strip_prefix(base.absolute())
+                        .ok()
+                        .map(|rest| join(base.relative(), rest))
+                })
+                .unwrap_or_default();
+            for (index, line) in text.lines().enumerate() {
+                let hit = if fold {
+                    line.to_lowercase().contains(&needle)
+                } else {
+                    line.contains(&needle)
+                };
+                if hit {
+                    if found.len() == MAX_MATCHES {
+                        cut = true;
+                        break 'files;
+                    }
+                    let line: String = line.trim().chars().take(MAX_LINE_CHARS).collect();
+                    found.push(format!("{shown}:{}: {}", index + 1, redact_secrets(&line)));
+                }
+            }
+        }
+        let step = format!("Searched for {pattern:?}");
+        if found.is_empty() {
+            return ToolOutput::new(step, format!("No lines contain {pattern:?}."));
+        }
+        let mut text = found.join("\n");
+        if cut {
+            text.push_str(&format!(
+                "\n… only the first {MAX_MATCHES} matches are shown."
+            ));
+        }
+        ToolOutput::new(step, text)
+    }
+
+    fn find(&self, pattern: &str, path: Option<&str>) -> ToolOutput {
+        const STEP: &str = "Found files";
+        let base = match self.resolve(STEP, path.unwrap_or(".")) {
+            Ok(base) => base,
+            Err(output) => return output,
+        };
+        // A pattern without a slash matches at any depth, as in an ignore file.
+        let pattern = pattern.trim().trim_start_matches("./");
+        let anchored = if pattern.contains('/') {
+            pattern.to_owned()
+        } else {
+            format!("**/{pattern}")
+        };
+        let matcher = match GlobBuilder::new(&anchored).literal_separator(true).build() {
+            Ok(glob) => glob.compile_matcher(),
+            Err(error) => return refusal(STEP, format!("the glob is not valid: {error}")),
+        };
+        let mut hits: Vec<(SystemTime, String)> = Vec::new();
+        for entry in walker(base.absolute()).flatten() {
+            if !entry.file_type().is_some_and(|kind| kind.is_file()) {
+                continue;
+            }
+            let Ok(rest) = entry.path().strip_prefix(base.absolute()) else {
+                continue;
+            };
+            let inside = rest
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/");
+            if matcher.is_match(&inside) {
+                let modified = entry
+                    .metadata()
+                    .ok()
+                    .and_then(|metadata| metadata.modified().ok())
+                    .unwrap_or(SystemTime::UNIX_EPOCH);
+                hits.push((modified, join(base.relative(), rest)));
+            }
+        }
+        hits.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+        let step = format!("Found files matching {pattern}");
+        if hits.is_empty() {
+            return ToolOutput::new(step, format!("No file matches {pattern}."));
+        }
+        let total = hits.len();
+        let mut text: String = hits
+            .iter()
+            .take(MAX_FOUND)
+            .map(|(_, path)| path.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        if total > MAX_FOUND {
+            text.push_str(&format!("\n… {} more not shown.", total - MAX_FOUND));
+        }
+        ToolOutput::new(step, text)
+    }
+}
+
+/// `rest` below the folder `base` (`/`-separated, empty base is the workspace).
+fn join(base: &str, rest: &Path) -> String {
+    let rest = rest
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/");
+    match (base.is_empty(), rest.is_empty()) {
+        (true, _) => rest,
+        (false, true) => base.to_owned(),
+        (false, false) => format!("{base}/{rest}"),
+    }
+}
+
+#[async_trait]
+impl FileTools for LocalFiles {
+    async fn list_dir(&self, path: &str) -> ToolOutput {
+        let (files, path) = (self.clone(), path.to_owned());
+        blocking(move || files.list(&path)).await
+    }
+
+    async fn read_file(&self, path: &str, offset: usize) -> ToolOutput {
+        let (files, path) = (self.clone(), path.to_owned());
+        blocking(move || files.read(&path, offset)).await
+    }
+
+    async fn grep(&self, pattern: &str, path: Option<&str>) -> ToolOutput {
+        let (files, pattern, path) = (self.clone(), pattern.to_owned(), path.map(str::to_owned));
+        blocking(move || files.search(&pattern, path.as_deref())).await
+    }
+
+    async fn glob(&self, pattern: &str, path: Option<&str>) -> ToolOutput {
+        let (files, pattern, path) = (self.clone(), pattern.to_owned(), path.map(str::to_owned));
+        blocking(move || files.find(&pattern, path.as_deref())).await
+    }
+
+    async fn footprint_path(&self, path: &str) -> Result<String, String> {
+        match self.workspace.existing(path) {
+            Ok(path) => Ok(path.relative().to_owned()),
+            // A file about to be created has no real path yet: the lexical check decides.
+            Err(crate::workspace::PathError::Missing(_)) => {
+                sendril_agent::normalize_footprint_path(path)
+            }
+            Err(error) => Err(error.to_string()),
+        }
+    }
+}
+
+/// Runs disk work on a blocking thread.
+async fn blocking(work: impl FnOnce() -> ToolOutput + Send + 'static) -> ToolOutput {
+    tokio::task::spawn_blocking(work)
+        .await
+        .unwrap_or_else(|error| ToolOutput::error("File tool", format!("the tool failed: {error}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tools() -> (tempfile::TempDir, LocalFiles) {
+        let folder = tempfile::tempdir().expect("tempdir");
+        let root = folder.path();
+        fs::create_dir_all(root.join("src/deep")).expect("folders");
+        fs::write(
+            root.join("src/main.rs"),
+            "fn main() {\n    println!(\"Hello\");\n}\n",
+        )
+        .expect("file");
+        fs::write(root.join("src/deep/lib.rs"), "pub fn hello() {}\n").expect("file");
+        fs::write(root.join("README.md"), "# Title\nhello world\n").expect("file");
+        fs::write(root.join(".env"), "TOKEN=abc\nhello=1\n").expect("file");
+        fs::write(root.join("blob.bin"), [0u8, 1, 2, 3]).expect("file");
+        let workspace = Workspace::open(root).expect("workspace");
+        (folder, LocalFiles::new(workspace))
+    }
+
+    #[tokio::test]
+    async fn a_listing_shows_folders_first_and_hides_secrets() {
+        let (_folder, tools) = tools();
+        let output = tools.list_dir(".").await;
+        assert!(output.text.starts_with("."), "{}", output.text);
+        let folders = output.text.find("src/").expect("folder listed");
+        let files = output.text.find("README.md").expect("file listed");
+        assert!(folders < files);
+        assert!(!output.text.contains(".env"), "{}", output.text);
+    }
+
+    #[tokio::test]
+    async fn reading_refuses_secrets_binaries_folders_and_escapes() {
+        let (_folder, tools) = tools();
+        for path in [".env", "blob.bin", "src", "../x", "missing.txt"] {
+            let output = tools.read_file(path, 0).await;
+            assert!(
+                output.text.starts_with("Error: "),
+                "{path}: {}",
+                output.text
+            );
+        }
+        let ok = tools.read_file("src/main.rs", 0).await;
+        assert!(ok.text.contains("println!"), "{}", ok.text);
+    }
+
+    #[tokio::test]
+    async fn a_long_file_is_paged_by_offset() {
+        let (folder, tools) = tools();
+        let line = "0123456789abcdef\n";
+        let text = line.repeat(MAX_READ_BYTES / line.len() * 2);
+        fs::write(folder.path().join("long.txt"), &text).expect("file");
+        let first = tools.read_file("long.txt", 0).await;
+        assert!(first.text.contains("Cut short"), "tail of the page");
+        let marker = "with offset ";
+        let at = first.text.find(marker).expect("offset named") + marker.len();
+        let next: usize = first.text[at..]
+            .split(' ')
+            .next()
+            .expect("number")
+            .parse()
+            .expect("offset");
+        assert_eq!(
+            next, MAX_READ_BYTES,
+            "the page ends where the next one starts"
+        );
+        let second = tools.read_file("long.txt", next).await;
+        assert!(second.text.len() > 100, "the next page has text");
+    }
+
+    #[tokio::test]
+    async fn grep_ignores_case_without_capitals_and_skips_secrets_and_binaries() {
+        let (_folder, tools) = tools();
+        let output = tools.grep("hello", None).await;
+        assert!(
+            output.text.contains("README.md:2: hello world"),
+            "{}",
+            output.text
+        );
+        assert!(output.text.contains("src/main.rs:2:"), "{}", output.text);
+        assert!(
+            output.text.contains("src/deep/lib.rs:1:"),
+            "{}",
+            output.text
+        );
+        assert!(!output.text.contains(".env"), "{}", output.text);
+        let exact = tools.grep("Hello", Some("src")).await;
+        assert!(exact.text.contains("src/main.rs:2:") && !exact.text.contains("lib.rs"));
+        assert!(
+            tools
+                .grep("absent", None)
+                .await
+                .text
+                .starts_with("No lines")
+        );
+        assert!(
+            tools
+                .grep("x", Some(".."))
+                .await
+                .text
+                .starts_with("Error: ")
+        );
+    }
+
+    #[tokio::test]
+    async fn grep_respects_gitignore() {
+        let (folder, tools) = tools();
+        fs::write(folder.path().join(".gitignore"), "ignored/\n").expect("file");
+        fs::create_dir(folder.path().join("ignored")).expect("folder");
+        fs::write(folder.path().join("ignored/x.txt"), "hello again\n").expect("file");
+        let output = tools.grep("hello", None).await;
+        assert!(!output.text.contains("ignored/"), "{}", output.text);
+    }
+
+    #[tokio::test]
+    async fn glob_matches_at_any_depth_without_a_slash_and_by_path_with_one() {
+        let (_folder, tools) = tools();
+        let any = tools.glob("*.rs", None).await;
+        assert!(any.text.contains("src/main.rs") && any.text.contains("src/deep/lib.rs"));
+        let rooted = tools.glob("src/*.rs", None).await;
+        assert!(rooted.text.contains("src/main.rs") && !rooted.text.contains("deep"));
+        let below = tools.glob("**/*.rs", Some("src/deep")).await;
+        assert_eq!(below.text, "src/deep/lib.rs");
+        assert!(tools.glob("*.zzz", None).await.text.starts_with("No file"));
+        assert!(!tools.glob("*", None).await.text.contains(".env"));
+    }
+
+    #[tokio::test]
+    async fn the_footprint_path_resolves_and_refuses() {
+        let (_folder, tools) = tools();
+        assert_eq!(
+            tools
+                .footprint_path("./src/../src/main.rs")
+                .await
+                .as_deref(),
+            Ok("src/main.rs")
+        );
+        assert_eq!(
+            tools.footprint_path("new/file.txt").await.as_deref(),
+            Ok("new/file.txt")
+        );
+        assert!(tools.footprint_path("../x").await.is_err());
+        assert!(tools.footprint_path(".env").await.is_err());
+    }
+}

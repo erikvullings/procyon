@@ -1,0 +1,428 @@
+//! Where a run's settings come from: flags, the environment, a profile and the config file, in
+//! that order. The file holds the *name* of the variable with the key, never the key.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use serde::Deserialize;
+
+use crate::error::ConfigError;
+
+/// The environment variables `sendril` reads.
+pub mod vars {
+    /// Overrides the config file's location.
+    pub const CONFIG: &str = "SENDRIL_CONFIG";
+    /// The endpoint's base URL.
+    pub const BASE_URL: &str = "SENDRIL_BASE_URL";
+    /// The model.
+    pub const MODEL: &str = "SENDRIL_MODEL";
+    /// The name of the variable that holds the API key.
+    pub const API_KEY_ENV: &str = "SENDRIL_API_KEY_ENV";
+    /// `true` or `false`: native tool calls.
+    pub const NATIVE_TOOLS: &str = "SENDRIL_NATIVE_TOOLS";
+}
+
+/// Settings a table of the config file may hold.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Table {
+    /// The endpoint's base URL.
+    pub base_url: Option<String>,
+    /// The model.
+    pub model: Option<String>,
+    /// The variable that holds the key.
+    pub api_key_env: Option<String>,
+    /// Native tool calls instead of the text protocol.
+    pub native_tools: Option<bool>,
+    /// Seconds the whole run may take.
+    pub timeout: Option<u64>,
+}
+
+/// `config.toml`: the top-level keys are the defaults, `[profiles.NAME]` tables override them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConfigFile {
+    /// The profile used when `--profile` is not given.
+    pub default_profile: Option<String>,
+    /// Named tables.
+    #[serde(default)]
+    pub profiles: BTreeMap<String, Table>,
+    /// The endpoint's base URL.
+    pub base_url: Option<String>,
+    /// The model.
+    pub model: Option<String>,
+    /// The variable that holds the key.
+    pub api_key_env: Option<String>,
+    /// Native tool calls instead of the text protocol.
+    pub native_tools: Option<bool>,
+    /// Seconds the whole run may take.
+    pub timeout: Option<u64>,
+}
+
+impl ConfigFile {
+    /// The top-level keys as one table.
+    pub fn defaults(&self) -> Table {
+        Table {
+            base_url: self.base_url.clone(),
+            model: self.model.clone(),
+            api_key_env: self.api_key_env.clone(),
+            native_tools: self.native_tools,
+            timeout: self.timeout,
+        }
+    }
+
+    /// Parses the text of a config file; `path` names it in errors.
+    pub fn parse(text: &str, path: &Path) -> Result<Self, ConfigError> {
+        toml::from_str(text).map_err(|error| ConfigError::Invalid {
+            path: path.display().to_string(),
+            message: error.message().to_owned(),
+        })
+    }
+
+    /// Reads the file at `path`; a file that does not exist is an empty configuration.
+    pub fn load(path: &Path) -> Result<Self, ConfigError> {
+        match std::fs::read_to_string(path) {
+            Ok(text) => Self::parse(&text, path),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(error) => Err(ConfigError::Unreadable {
+                path: path.display().to_string(),
+                message: error.to_string(),
+            }),
+        }
+    }
+}
+
+/// What the flags of one run say about the model; `None` leaves the choice to the other sources.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ModelFlags {
+    /// `--base-url`.
+    pub base_url: Option<String>,
+    /// `--model`.
+    pub model: Option<String>,
+    /// `--api-key-env`.
+    pub api_key_env: Option<String>,
+    /// `--native-tools` (`Some(true)`) or `--text-tools` (`Some(false)`).
+    pub native_tools: Option<bool>,
+    /// `--timeout`, in seconds.
+    pub timeout: Option<u64>,
+    /// `--profile`.
+    pub profile: Option<String>,
+}
+
+/// The resolved settings of a run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Settings {
+    /// The endpoint's base URL, as given.
+    pub base_url: String,
+    /// The model.
+    pub model: String,
+    /// The variable that holds the key, when there is one.
+    pub api_key_env: Option<String>,
+    /// Native tool calls instead of the text protocol.
+    pub native_tools: bool,
+    /// How long the whole run may take; `None` is no limit.
+    pub timeout: Option<Duration>,
+}
+
+/// Where the environment is read from: `std::env::var` in the program, a map in tests.
+pub trait Environment {
+    /// The variable's value when it is set and not empty.
+    fn get(&self, name: &str) -> Option<String>;
+}
+
+/// The process environment.
+pub struct ProcessEnv;
+
+impl Environment for ProcessEnv {
+    fn get(&self, name: &str) -> Option<String> {
+        std::env::var(name)
+            .ok()
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+    }
+}
+
+/// The first of the options that is set.
+fn first<T>(options: impl IntoIterator<Item = Option<T>>) -> Option<T> {
+    options.into_iter().flatten().next()
+}
+
+/// Reads `SENDRIL_NATIVE_TOOLS`.
+fn env_bool(env: &dyn Environment) -> Result<Option<bool>, ConfigError> {
+    let Some(value) = env.get(vars::NATIVE_TOOLS) else {
+        return Ok(None);
+    };
+    match value.to_ascii_lowercase().as_str() {
+        "1" | "true" | "yes" | "on" => Ok(Some(true)),
+        "0" | "false" | "no" | "off" => Ok(Some(false)),
+        _ => Err(ConfigError::BadBool {
+            name: vars::NATIVE_TOOLS,
+            value,
+        }),
+    }
+}
+
+/// Settles the settings: flags, then the environment, then the profile, then the file's defaults.
+pub fn resolve(
+    flags: &ModelFlags,
+    env: &dyn Environment,
+    file: &ConfigFile,
+) -> Result<Settings, ConfigError> {
+    let chosen = flags
+        .profile
+        .clone()
+        .or_else(|| file.default_profile.clone());
+    let profile = match &chosen {
+        None => Table::default(),
+        Some(name) => {
+            file.profiles
+                .get(name)
+                .cloned()
+                .ok_or_else(|| ConfigError::UnknownProfile {
+                    name: name.clone(),
+                    known: file.profiles.keys().cloned().collect::<Vec<_>>().join(", "),
+                })?
+        }
+    };
+    let defaults = file.defaults();
+    let base_url = first([
+        flags.base_url.clone(),
+        env.get(vars::BASE_URL),
+        profile.base_url.clone(),
+        defaults.base_url.clone(),
+    ])
+    .ok_or(ConfigError::Missing {
+        setting: "endpoint",
+        hint: "--base-url, SENDRIL_BASE_URL or base_url in the config file",
+    })?;
+    let model = first([
+        flags.model.clone(),
+        env.get(vars::MODEL),
+        profile.model.clone(),
+        defaults.model.clone(),
+    ])
+    .ok_or(ConfigError::Missing {
+        setting: "model",
+        hint: "--model, SENDRIL_MODEL or model in the config file",
+    })?;
+    let timeout = first([flags.timeout, profile.timeout, defaults.timeout]);
+    Ok(Settings {
+        base_url,
+        model,
+        api_key_env: first([
+            flags.api_key_env.clone(),
+            env.get(vars::API_KEY_ENV),
+            profile.api_key_env.clone(),
+            defaults.api_key_env.clone(),
+        ]),
+        native_tools: first([
+            flags.native_tools,
+            env_bool(env)?,
+            profile.native_tools,
+            defaults.native_tools,
+        ])
+        .unwrap_or(false),
+        timeout: timeout
+            .filter(|seconds| *seconds > 0)
+            .map(Duration::from_secs),
+    })
+}
+
+/// Where the config file is: `SENDRIL_CONFIG`, else `$XDG_CONFIG_HOME/sendril/config.toml`, else
+/// `~/.config/sendril/config.toml` (the platform's config folder on Windows).
+pub fn config_path(env: &dyn Environment, home: Option<&Path>) -> Option<PathBuf> {
+    if let Some(path) = env.get(vars::CONFIG) {
+        return Some(PathBuf::from(path));
+    }
+    let base = if cfg!(windows) {
+        dirs::config_dir()
+    } else {
+        env.get("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| home.map(|home| home.join(".config")))
+    };
+    base.map(|base| base.join("sendril").join("config.toml"))
+}
+
+/// The API key the settings name, read from the environment; `None` when none is named.
+pub fn api_key(settings: &Settings, env: &dyn Environment) -> Result<Option<String>, ConfigError> {
+    let Some(name) = &settings.api_key_env else {
+        return Ok(None);
+    };
+    env.get(name)
+        .map(Some)
+        .ok_or_else(|| ConfigError::NoKey(name.clone()))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::*;
+
+    #[derive(Default)]
+    struct MapEnv(HashMap<&'static str, &'static str>);
+
+    impl Environment for MapEnv {
+        fn get(&self, name: &str) -> Option<String> {
+            self.0.get(name).map(|value| (*value).to_owned())
+        }
+    }
+
+    fn file(text: &str) -> ConfigFile {
+        ConfigFile::parse(text, Path::new("config.toml")).expect("a valid file")
+    }
+
+    fn flags() -> ModelFlags {
+        ModelFlags::default()
+    }
+
+    #[test]
+    fn flags_win_over_environment_profile_and_file() {
+        let file = file(
+            "base_url = \"http://file/v1\"\nmodel = \"file\"\n\
+             [profiles.p]\nmodel = \"profile\"\n",
+        );
+        let env = MapEnv(HashMap::from([(vars::MODEL, "env")]));
+        let mut asked = flags();
+        asked.profile = Some("p".into());
+        asked.model = Some("flag".into());
+        let settings = resolve(&asked, &env, &file).expect("settings");
+        assert_eq!(settings.model, "flag");
+        assert_eq!(settings.base_url, "http://file/v1");
+
+        asked.model = None;
+        assert_eq!(resolve(&asked, &env, &file).expect("settings").model, "env");
+        assert_eq!(
+            resolve(&asked, &MapEnv::default(), &file)
+                .expect("settings")
+                .model,
+            "profile"
+        );
+    }
+
+    #[test]
+    fn the_default_profile_applies_without_the_flag() {
+        let file = file(
+            "default_profile = \"omlx\"\n[profiles.omlx]\nbase_url = \"http://x/v1\"\n\
+             model = \"m\"\nnative_tools = true\ntimeout = 60\n",
+        );
+        let settings = resolve(&flags(), &MapEnv::default(), &file).expect("settings");
+        assert!(settings.native_tools);
+        assert_eq!(settings.timeout, Some(Duration::from_secs(60)));
+    }
+
+    #[test]
+    fn a_text_tools_flag_beats_a_native_profile() {
+        let file = file("native_tools = true\nbase_url = \"http://x\"\nmodel = \"m\"\n");
+        let mut asked = flags();
+        asked.native_tools = Some(false);
+        assert!(
+            !resolve(&asked, &MapEnv::default(), &file)
+                .expect("settings")
+                .native_tools
+        );
+    }
+
+    #[test]
+    fn missing_endpoint_and_model_are_named() {
+        let error = resolve(&flags(), &MapEnv::default(), &ConfigFile::default()).unwrap_err();
+        assert!(matches!(
+            error,
+            ConfigError::Missing {
+                setting: "endpoint",
+                ..
+            }
+        ));
+        let mut asked = flags();
+        asked.base_url = Some("http://x".into());
+        let error = resolve(&asked, &MapEnv::default(), &ConfigFile::default()).unwrap_err();
+        assert!(matches!(
+            error,
+            ConfigError::Missing {
+                setting: "model",
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn an_unknown_profile_lists_the_known_ones() {
+        let file = file("[profiles.a]\nmodel = \"m\"\n");
+        let mut asked = flags();
+        asked.profile = Some("b".into());
+        let error = resolve(&asked, &MapEnv::default(), &file).unwrap_err();
+        assert_eq!(
+            error,
+            ConfigError::UnknownProfile {
+                name: "b".into(),
+                known: "a".into()
+            }
+        );
+    }
+
+    #[test]
+    fn a_misspelt_key_in_the_file_is_an_error() {
+        assert!(matches!(
+            ConfigFile::parse("modle = \"x\"", Path::new("c.toml")),
+            Err(ConfigError::Invalid { .. })
+        ));
+    }
+
+    #[test]
+    fn a_missing_file_is_an_empty_configuration() {
+        let folder = tempfile::tempdir().expect("tempdir");
+        let loaded = ConfigFile::load(&folder.path().join("none.toml")).expect("empty");
+        assert_eq!(loaded, ConfigFile::default());
+    }
+
+    #[test]
+    fn the_native_tools_variable_must_be_a_boolean() {
+        let env = MapEnv(HashMap::from([(vars::NATIVE_TOOLS, "maybe")]));
+        let mut asked = flags();
+        asked.base_url = Some("http://x".into());
+        asked.model = Some("m".into());
+        assert!(matches!(
+            resolve(&asked, &env, &ConfigFile::default()),
+            Err(ConfigError::BadBool { .. })
+        ));
+    }
+
+    #[test]
+    fn the_key_is_read_from_the_named_variable_and_an_unset_one_is_an_error() {
+        let settings = Settings {
+            base_url: "http://x".into(),
+            model: "m".into(),
+            api_key_env: Some("MY_KEY".into()),
+            native_tools: false,
+            timeout: None,
+        };
+        let env = MapEnv(HashMap::from([("MY_KEY", "secret")]));
+        assert_eq!(api_key(&settings, &env), Ok(Some("secret".into())));
+        assert_eq!(
+            api_key(&settings, &MapEnv::default()),
+            Err(ConfigError::NoKey("MY_KEY".into()))
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_config_path_follows_the_override_then_xdg_then_home() {
+        let home = Path::new("/home/me");
+        let env = MapEnv(HashMap::from([(vars::CONFIG, "/etc/s.toml")]));
+        assert_eq!(
+            config_path(&env, Some(home)),
+            Some(PathBuf::from("/etc/s.toml"))
+        );
+        let env = MapEnv(HashMap::from([("XDG_CONFIG_HOME", "/xdg")]));
+        assert_eq!(
+            config_path(&env, Some(home)),
+            Some(PathBuf::from("/xdg/sendril/config.toml"))
+        );
+        assert_eq!(
+            config_path(&MapEnv::default(), Some(home)),
+            Some(PathBuf::from("/home/me/.config/sendril/config.toml"))
+        );
+    }
+}

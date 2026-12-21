@@ -1,0 +1,143 @@
+//! What can go wrong before, during and after a run, and the exit code each ends in.
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use thiserror::Error;
+
+use crate::model::ModelError;
+
+/// A failure `main` reports.
+#[derive(Debug, Error)]
+pub enum CliError {
+    /// The settings are missing or wrong: exit code 2.
+    #[error(transparent)]
+    Config(#[from] ConfigError),
+    /// The working folder cannot be used: exit code 2.
+    #[error("the workspace {path} cannot be used: {reason}")]
+    Workspace {
+        /// The folder as given.
+        path: PathBuf,
+        /// What is wrong with it.
+        reason: String,
+    },
+    /// A file the run was asked to write cannot be written: exit code 2.
+    #[error("cannot write {path}: {source}")]
+    Output {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        source: std::io::Error,
+    },
+    /// The task is empty: exit code 2.
+    #[error("the task is empty; give it as the argument of `sendril run`")]
+    EmptyTask,
+    /// The model endpoint failed: exit code 3.
+    #[error("the model endpoint failed: {0}")]
+    Model(#[from] ModelError),
+}
+
+/// Why the settings cannot be resolved.
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum ConfigError {
+    /// The config file exists but is not valid TOML of the expected shape.
+    #[error("{path}: {message}")]
+    Invalid {
+        /// The file.
+        path: String,
+        /// What the parser said.
+        message: String,
+    },
+    /// The config file cannot be read.
+    #[error("cannot read {path}: {message}")]
+    Unreadable {
+        /// The file.
+        path: String,
+        /// What the system said.
+        message: String,
+    },
+    /// A setting nothing provided.
+    #[error("no {setting}: give {hint}")]
+    Missing {
+        /// What is missing.
+        setting: &'static str,
+        /// How to give it.
+        hint: &'static str,
+    },
+    /// `--profile` named a table the file does not have.
+    #[error("no profile {name:?} in the config file (it has: {known})")]
+    UnknownProfile {
+        /// The name asked for.
+        name: String,
+        /// The names there are.
+        known: String,
+    },
+    /// The base URL is not an http(s) URL.
+    #[error("the base URL {0:?} is not an http:// or https:// address")]
+    BadUrl(String),
+    /// The environment variable named for the key is unset or empty.
+    #[error("the environment variable {0} holds no API key")]
+    NoKey(String),
+    /// A value of `SENDRIL_NATIVE_TOOLS` that is not a boolean.
+    #[error("{name} must be true or false, not {value:?}")]
+    BadBool {
+        /// The variable.
+        name: &'static str,
+        /// What it held.
+        value: String,
+    },
+}
+
+/// How a run ended, as the process reports it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exit {
+    /// The model answered.
+    Answered,
+    /// The turn ended without an answer (a limit, a loop, a stop, nothing said).
+    Unfinished,
+    /// The request was wrong.
+    Usage,
+    /// The endpoint failed.
+    Endpoint,
+}
+
+impl Exit {
+    /// The exit code the process ends with.
+    pub fn code(self) -> u8 {
+        match self {
+            Self::Answered => 0,
+            Self::Unfinished => 1,
+            Self::Usage => 2,
+            Self::Endpoint => 3,
+        }
+    }
+}
+
+impl From<Exit> for ExitCode {
+    fn from(exit: Exit) -> Self {
+        Self::from(exit.code())
+    }
+}
+
+impl CliError {
+    /// The exit that reports this error.
+    pub fn exit(&self) -> Exit {
+        match self {
+            Self::Model(_) => Exit::Endpoint,
+            _ => Exit::Usage,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_failure_has_its_own_exit_code() {
+        assert_eq!(Exit::Answered.code(), 0);
+        assert_eq!(Exit::Unfinished.code(), 1);
+        assert_eq!(CliError::EmptyTask.exit(), Exit::Usage);
+        assert_eq!(CliError::Model(ModelError::Rejected).exit(), Exit::Endpoint);
+    }
+}

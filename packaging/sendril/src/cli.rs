@@ -1,0 +1,237 @@
+//! The command line: flags and their conversion to the settings of a run.
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use clap::{Args, Parser, Subcommand};
+
+use crate::config::ModelFlags;
+use crate::session::RunOptions;
+
+/// The text `--help` ends with: what the program does not do yet.
+const AFTER_HELP: &str = "\
+SAFETY
+  Read-only by default: the agent can list, read and search files in the workspace, and nothing
+  else. --allow-edits lets it change files (each change is shown as a diff and asked about),
+  --allow-exec lets it run shell commands (each asked about). --auto-approve answers every
+  question with yes, except for commands that are plainly dangerous (sudo, deleting your home
+  folder, ...), which are refused.
+
+  There is NO operating-system sandbox yet. Commands run on this computer with your rights, in
+  the workspace as their working folder. Without a terminal and without --auto-approve every
+  question is declined, so a run never waits. Secret-looking files (.env, keys, ...) and
+  credential folders are never read or written, and nothing outside the workspace is touched by
+  the file tools.
+
+CONFIG
+  ~/.config/sendril/config.toml (SENDRIL_CONFIG overrides) may hold base_url, model, api_key_env,
+  native_tools and timeout, and [profiles.NAME] tables for --profile. Environment:
+  SENDRIL_BASE_URL, SENDRIL_MODEL, SENDRIL_API_KEY_ENV, SENDRIL_NATIVE_TOOLS. Flags win over
+  both. The file never holds a key, only the name of the variable that does.
+
+EXIT CODES
+  0 answered   1 ended without an answer   2 bad usage or settings   3 the endpoint failed";
+
+/// `sendril`: a command-line coding agent.
+#[derive(Debug, Parser)]
+#[command(name = "sendril", version, about, after_help = AFTER_HELP)]
+pub struct Cli {
+    /// What to do.
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+/// The commands.
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Run one task and print the answer
+    Run(RunArgs),
+}
+
+/// The flags of `sendril run`.
+#[derive(Debug, Clone, Args)]
+pub struct RunArgs {
+    /// The task, in one message
+    pub task: String,
+
+    /// OpenAI-compatible endpoint, with or without /v1 (e.g. http://127.0.0.1:11434/v1)
+    #[arg(long)]
+    pub base_url: Option<String>,
+
+    /// The model to ask
+    #[arg(long)]
+    pub model: Option<String>,
+
+    /// Environment variable that holds the API key (the key itself is never printed or saved)
+    #[arg(long, value_name = "VAR")]
+    pub api_key_env: Option<String>,
+
+    /// The endpoint takes native tool calls
+    #[arg(long, conflicts_with = "text_tools")]
+    pub native_tools: bool,
+
+    /// Describe the tools in the prompt instead (the default; weaker models do better with it)
+    #[arg(long)]
+    pub text_tools: bool,
+
+    /// Use the [profiles.NAME] table of the config file
+    #[arg(long, value_name = "NAME")]
+    pub profile: Option<String>,
+
+    /// The folder the agent works in
+    #[arg(long, value_name = "DIR", default_value = ".")]
+    pub workspace: PathBuf,
+
+    /// Let the agent create and change files
+    #[arg(long)]
+    pub allow_edits: bool,
+
+    /// Let the agent run shell commands (there is no sandbox yet)
+    #[arg(long)]
+    pub allow_exec: bool,
+
+    /// Answer every question with yes
+    #[arg(long)]
+    pub auto_approve: bool,
+
+    /// Stop after this many model calls that made tool calls (default: no limit)
+    #[arg(long, value_name = "N")]
+    pub max_steps: Option<usize>,
+
+    /// Stop the whole run after this many seconds
+    #[arg(long, value_name = "SECONDS")]
+    pub timeout: Option<u64>,
+
+    /// Print one JSON report on stdout instead of the answer
+    #[arg(long)]
+    pub json: bool,
+
+    /// Write what the run did as JSON lines
+    #[arg(long, value_name = "FILE")]
+    pub trajectory: Option<PathBuf>,
+
+    /// Write what the run did as a Harbor ATIF v1.8 document
+    #[arg(long, value_name = "FILE")]
+    pub atif: Option<PathBuf>,
+}
+
+impl RunArgs {
+    /// The model flags, for the settings to resolve.
+    pub fn model_flags(&self) -> ModelFlags {
+        ModelFlags {
+            base_url: self.base_url.clone(),
+            model: self.model.clone(),
+            api_key_env: self.api_key_env.clone(),
+            native_tools: match (self.native_tools, self.text_tools) {
+                (true, _) => Some(true),
+                (false, true) => Some(false),
+                (false, false) => None,
+            },
+            timeout: self.timeout,
+            profile: self.profile.clone(),
+        }
+    }
+
+    /// What the run may do; `timeout` is the resolved one (flag, profile or file).
+    pub fn run_options(&self, timeout: Option<Duration>) -> RunOptions {
+        RunOptions {
+            workspace: self.workspace.clone(),
+            allow_edits: self.allow_edits,
+            allow_exec: self.allow_exec,
+            auto_approve: self.auto_approve,
+            max_steps: self.max_steps,
+            timeout,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory as _;
+
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<RunArgs, clap::Error> {
+        let mut all = vec!["sendril", "run"];
+        all.extend_from_slice(args);
+        Cli::try_parse_from(all).map(|cli| match cli.command {
+            Command::Run(args) => args,
+        })
+    }
+
+    #[test]
+    fn the_definition_is_consistent() {
+        Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn a_task_alone_is_read_only_with_no_limits() {
+        let args = parse(&["list the files"]).expect("parsed");
+        assert_eq!(args.task, "list the files");
+        let options = args.run_options(None);
+        assert!(!options.allow_edits && !options.allow_exec && !options.auto_approve);
+        assert_eq!(options.max_steps, None, "no step limit by default");
+        assert_eq!(options.timeout, None);
+        assert_eq!(args.workspace, PathBuf::from("."));
+        assert_eq!(args.model_flags(), ModelFlags::default());
+    }
+
+    #[test]
+    fn every_flag_reaches_its_setting() {
+        let args = parse(&[
+            "task",
+            "--base-url",
+            "http://x/v1",
+            "--model",
+            "m",
+            "--api-key-env",
+            "KEY",
+            "--native-tools",
+            "--profile",
+            "p",
+            "--workspace",
+            "/w",
+            "--allow-edits",
+            "--allow-exec",
+            "--auto-approve",
+            "--max-steps",
+            "7",
+            "--timeout",
+            "90",
+            "--json",
+            "--trajectory",
+            "t.jsonl",
+            "--atif",
+            "t.json",
+        ])
+        .expect("parsed");
+        let flags = args.model_flags();
+        assert_eq!(flags.base_url.as_deref(), Some("http://x/v1"));
+        assert_eq!(flags.model.as_deref(), Some("m"));
+        assert_eq!(flags.api_key_env.as_deref(), Some("KEY"));
+        assert_eq!(flags.native_tools, Some(true));
+        assert_eq!(flags.timeout, Some(90));
+        assert_eq!(flags.profile.as_deref(), Some("p"));
+        let options = args.run_options(Some(Duration::from_secs(90)));
+        assert!(options.allow_edits && options.allow_exec && options.auto_approve);
+        assert_eq!(options.max_steps, Some(7));
+        assert_eq!(options.workspace, PathBuf::from("/w"));
+        assert!(args.json);
+        assert_eq!(args.trajectory, Some(PathBuf::from("t.jsonl")));
+        assert_eq!(args.atif, Some(PathBuf::from("t.json")));
+    }
+
+    #[test]
+    fn native_and_text_tools_exclude_each_other() {
+        assert!(parse(&["t", "--native-tools", "--text-tools"]).is_err());
+        let text = parse(&["t", "--text-tools"]).expect("parsed");
+        assert_eq!(text.model_flags().native_tools, Some(false));
+    }
+
+    #[test]
+    fn the_help_says_there_is_no_sandbox() {
+        let help = Cli::command().render_long_help().to_string();
+        assert!(help.contains("NO operating-system sandbox"), "{help}");
+        assert!(help.contains("Read-only by default"));
+    }
+}

@@ -1,25 +1,128 @@
-//! Placeholder for the `sendril` command-line agent. It does one thing: say what this is.
+//! `sendril`: a command-line coding agent on the `sendril-agent` harness.
+//!
+//! `sendril run "<task>"` asks a model, through any OpenAI-compatible endpoint, to do one task in
+//! a folder. It is read-only unless told otherwise; see `sendril --help` for the safety model.
 
-const MESSAGE: &str = "\
-sendril 0.0.1 is a placeholder release.
+mod approval;
+mod changes;
+mod cli;
+mod commands;
+mod config;
+mod endpoint;
+mod error;
+mod files;
+mod model;
+mod report;
+mod session;
+#[cfg(test)]
+mod testing;
+mod workspace;
 
-The command-line coding agent is planned on top of the sendril-agent, sendril-llm and
-sendril-mcp crates (the agent harness extracted from Procyon). It does not exist yet.
+use std::io::IsTerminal as _;
+use std::process::ExitCode;
+use std::sync::Arc;
 
-Project: https://github.com/erikvullings/procyon
-";
+use clap::Parser as _;
+use sendril_agent::ToolCalling;
+use sendril_llm::ReqwestLlmProbeTransport;
 
-fn main() {
-    print!("{MESSAGE}");
+use crate::approval::{Approver, AutoApprove, Decline, Terminal};
+use crate::cli::{Cli, Command, RunArgs};
+use crate::config::{ConfigFile, ProcessEnv};
+use crate::error::{CliError, Exit};
+use crate::report::Files;
+use crate::session::{Console, Services};
+
+/// Prints the answer on stdout and everything else on stderr.
+struct StdConsole {
+    json: bool,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::MESSAGE;
+impl Console for StdConsole {
+    fn answer(&self, line: &str) {
+        if !self.json {
+            println!("{line}");
+        }
+    }
 
-    #[test]
-    fn the_message_says_it_is_a_placeholder() {
-        assert!(MESSAGE.contains("placeholder"));
-        assert!(MESSAGE.contains("sendril-agent"));
+    fn info(&self, text: &str) {
+        eprintln!("· {text}");
+    }
+}
+
+/// Who answers the questions of a run.
+fn approver_for(args: &RunArgs) -> Arc<dyn Approver> {
+    if args.auto_approve {
+        Arc::new(AutoApprove)
+    } else if std::io::stdin().is_terminal() && std::io::stderr().is_terminal() {
+        Arc::new(Terminal::stdio())
+    } else {
+        Arc::new(Decline)
+    }
+}
+
+async fn run(args: RunArgs) -> Result<Exit, CliError> {
+    let env = ProcessEnv;
+    let home = dirs::home_dir();
+    let file = match config::config_path(&env, home.as_deref()) {
+        Some(path) => ConfigFile::load(&path)?,
+        None => ConfigFile::default(),
+    };
+    let settings = config::resolve(&args.model_flags(), &env, &file)?;
+    let key = config::api_key(&settings, &env)?;
+    let request = endpoint::request(&settings, key.as_deref())?;
+    let console = Arc::new(StdConsole { json: args.json });
+    let services = Services {
+        transport: ReqwestLlmProbeTransport::new(),
+        request,
+        calling: if settings.native_tools {
+            ToolCalling::Native
+        } else {
+            ToolCalling::Text
+        },
+        approver: approver_for(&args),
+        console,
+        home,
+    };
+    let options = args.run_options(settings.timeout);
+    let outcome = session::run(&options, services, &args.task, &settings.model).await?;
+    report::write_files(
+        &outcome,
+        &Files {
+            trajectory: args.trajectory.as_deref(),
+            atif: args.atif.as_deref(),
+        },
+    )?;
+    if args.json {
+        match serde_json::to_string(&outcome.report) {
+            Ok(json) => println!("{json}"),
+            Err(error) => eprintln!("sendril: the report cannot be written: {error}"),
+        }
+    } else if let Some(error) = &outcome.report.error {
+        eprintln!("sendril: {error}");
+    }
+    Ok(outcome.exit)
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let Command::Run(args) = cli.command;
+    let json = args.json;
+    match run(args).await {
+        Ok(exit) => exit.into(),
+        Err(error) => {
+            if json {
+                let report = report::RunReport {
+                    error: Some(error.to_string()),
+                    ..report::RunReport::default()
+                };
+                if let Ok(text) = serde_json::to_string(&report) {
+                    println!("{text}");
+                }
+            }
+            eprintln!("sendril: {error}");
+            error.exit().into()
+        }
     }
 }
