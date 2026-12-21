@@ -1,6 +1,6 @@
 # 0543 The `sendril` command-line coding agent
 
-Status: partial (slice 1 done: `sendril run`; MCP, sessions, chat/TUI open; the command sandbox is done; not published)
+Status: partial (slice 1 done: `sendril run`; history compaction and the command sandbox are done; MCP, sessions, chat/TUI open; not published)
 Priority: medium
 Subsystem: agent, cli, release
 Depends on: 0542 (crates published; names reserved)
@@ -38,6 +38,7 @@ Later: `sendril chat` (REPL), `sendril resume`, `sendril config`.
 | `--auto-approve` | answer every approval with yes |
 | `--max-steps N` | most model calls with tool calls; **default none** |
 | `--timeout S` | wall-clock limit of the whole run |
+| `--context-window TOKENS` | the model's window; history is summarised to stay inside it (default: the endpoint's report, else 32768) |
 | `--json` | print one JSON report on stdout instead of the streamed answer |
 | `--trajectory FILE` | write the run as JSON lines (the harness's `TrajectoryRecorder`) |
 | `--atif FILE` | write Harbor ATIF v1.8 |
@@ -51,6 +52,7 @@ model = "qwen3:14b"
 api_key_env = "OPENAI_API_KEY"
 native_tools = false
 timeout = 900            # seconds, whole run
+context_window = 32768   # tokens
 default_profile = "omlx"
 
 [profiles.omlx]
@@ -59,7 +61,7 @@ model = "Muse-Glimmer-30B-oQ4e"
 native_tools = true
 ```
 Precedence: flag > environment (`SENDRIL_BASE_URL`, `SENDRIL_MODEL`, `SENDRIL_API_KEY_ENV`,
-`SENDRIL_NATIVE_TOOLS`) > chosen profile > top-level keys. The file never holds a key, only the name
+`SENDRIL_NATIVE_TOOLS`, `SENDRIL_CONTEXT_WINDOW`) > chosen profile > top-level keys. The file never holds a key, only the name
 of the variable.
 
 ## Permission model
@@ -91,7 +93,8 @@ Maps onto `sendril_agent::Policy`/`PermissionMode`; nothing is invented here.
 | `cli.rs` | `Cli`, `Command`, `RunArgs` (clap derive) and their conversion to `RunSettings` |
 | `config.rs` | `ConfigFile` (serde/toml), `Settings` resolution (flags/env/profile), `ConfigError` |
 | `endpoint.rs` | URL normalisation, `LlmProbeRequest` construction, key from env |
-| `model.rs` | `EndpointHost: TurnHost` over `ReqwestLlmProbeTransport`, reasoning-only fallback, retry notices |
+| `model.rs` | `EndpointHost: TurnHost` over `ReqwestLlmProbeTransport`, reasoning-only fallback, retry notices, `compact` (summary through the same endpoint, `fit_messages` backstop) |
+| `window.rs` | `ContextWindow`: setting → endpoint report (`discover_model_limits`) → 32768; byte budgets |
 | `workspace.rs` | `Workspace` path confinement (the one place that resolves a model-supplied path) |
 | `files.rs` | `LocalFiles: FileTools` |
 | `changes.rs` | `LocalChanges: FileChanges` (edit, create, replace, delete, multi-edit), diff + approval |
@@ -123,9 +126,8 @@ Slice 1: one run, in memory. `--trajectory` writes JSONL, `--atif` ATIF. No save
 ## Deferred (not in slice 1)
 - MCP servers (`--mcp CONFIG`; `sendril-mcp` is a dependency-ready crate, wiring is a follow-up).
 - Sub-agents (`task`), plan mode / `exit_plan_mode`, `ask_person`, `todo` UI.
-- TUI, interactive `chat`, resume, compaction through a side model (the host has no `compact`;
-  conversations are bounded by `fit_messages`-style dropping only if added).
-- `web_fetch`/`web_search` (`--allow-web`), `summarize_file`, image reads, notes.
+- TUI, interactive `chat`, resume.
+- `web_fetch`/`web_search` (`--allow-web`), `summarize_file` (a side model exists now; still hidden), image reads, notes.
 - Lessons, hooks, cassette record/replay flags (the library has them; the CLI does not expose them).
 - Anthropic/Gemini/Responses wire protocols (`sendril-llm` has them; flags `--protocol` later).
 
@@ -187,3 +189,4 @@ host keeps its implementation; sharing code between the two is not attempted.
     endpoint refuses it), other wire protocols, saved sessions/resume, interactive `chat`, Windows
     run of the tests (written to avoid Unix paths; only macOS run locally, Linux in CI).
 - 2026-12-21 claude: command sandbox: `sendril_agent::os_sandbox` (moved from fm-application); `sendril run --allow-exec` is sandboxed by default, refuses without a mechanism unless `--unsandboxed`. Verified on macOS only (unit tests for profile/args, real runs: write outside denied, write inside ok, `.ssh` of a fake HOME unreadable, network blocked, `network`/`unsandboxed` refused under auto-approve, no-mechanism refusal). Linux runs in the CI `standalone-agent` job with bubblewrap installed (tests skip when user namespaces are restricted); Windows has no sandbox. The benchmark harness runs sandboxed.
+- 2026-12-21 claude: history compaction. `--context-window` / `context_window` / `SENDRIL_CONTEXT_WINDOW`, else `discover_model_limits` of `sendril-llm` (oMLX `max_model_len`, 5 s timeout), else 32768; the source is the second stderr line. `EndpointHost::compact` calls the new shared `sendril_agent::compact::compact_turn` (moved out of Procyon's `AgentTurnHost`, which now uses it too; additive, CHANGELOG Unreleased) with a side model that is the same endpoint (fresh context, no tools). Budget = 3 bytes/token of the window minus system prompt, tool specs and 1,024 tokens of answer room (never under a quarter); `TurnOptions::context_window` makes the loop ask once a call used >80% of the window (without usage counts: by bytes). Newest two exchanges and the task stay verbatim; summary that is not smaller is dropped and not retried for four messages; a failing summary is reported once, then `fit_messages` bounds the request (the task and newest step stay). Visible: stderr `compacted history: N -> M messages`, `compaction` trajectory/ATIF event, `compactions` in `--json`. Tests (+25): flag/env/profile precedence and bad values, default/endpoint/setting window, budgets, host compaction (kept/dropped, due by provider count, failure, futile summary), whole scripted runs in a 4096 window that complete with the task intact, roomy window never compacts. Smoke (oMLX Muse-Glimmer-30B-oQ4e, `--native-tools`, task 004, `--context-window 4096`, `scripts/smoke-sendril-compaction.sh`): passes, one compaction, check passes. Not done: recovery from a context-too-long error of the endpoint (`sendril-llm` has no error kind for it; such a refusal ends the run as an endpoint failure), the side model's token cost is not in the usage line, Ollama's `/v1` reports no window (set it), only macOS run by hand.

@@ -85,3 +85,4 @@ Budgets are in bytes (`MAX_PROMPT_BYTES`) even where the provider reported its t
   summary keeps the newest 2, failure is an error), `turn_host::tests` (host compaction, failure
   fallback). Not done: recording the side model's cost in the usage ledger (a text-only side call
   reports no usage); stubbing is by first line, not "lines a–b" (the tool result carries no range).
+- 2026-12-21 claude: the host half of `TurnHost::compact` moved into `sendril_agent::compact::compact_turn` (+ `TurnCompaction`), so the `sendril` CLI (0543) shares it; `AgentTurnHost::compact` only maps the result to the store and keeps its failure flag. Behaviour is the same except that a summary which would not be smaller than the history is not applied (returns `None`).

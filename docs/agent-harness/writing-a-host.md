@@ -23,6 +23,15 @@ Your model call (`generate`, returning a `ModelReply`) and your conversation
 (`push_assistant`, `push_result`, `push_note`). Optional: `calling` (native or text), `compact`,
 `take_steering` (messages the person sent mid-turn), `take_usage`.
 
+`compact` makes room before a call. Set `TurnOptions::context_window` (tokens) and the loop asks once
+the last call used more than `COMPACT_AT_PERCENT` of it (`CompactReason::Window`), or on every call
+without a window (`CompactReason::Size`; judge by bytes). A host with a side model implements it in
+three lines with `compact::compact_turn(&messages, budget_bytes, reason, &side_model)`: it keeps the
+task and the newest exchanges, cuts large old results, summarises the rest, and returns a
+`TurnCompaction` whose `apply` edits the host's messages and whose `compacted` is the event's token
+counts. On a side-model error keep the conversation as it is and bound it with `fit_messages`. The
+`sendril` CLI (`packaging/sendril/src/model.rs`) is the lean reference.
+
 ## 3. A `ToolContext`
 
 What the tools may use. Every capability is optional and a tool without its capability says so:

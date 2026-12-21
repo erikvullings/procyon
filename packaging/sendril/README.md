@@ -39,6 +39,7 @@ holds exactly one object (`ok`, `answer`, `steps`, `changes`, `usage`, `wall_ms`
 | `--allow-exec` | offer `exec` and background processes, run in the OS sandbox |
 | `--unsandboxed` | with `--allow-exec`: run commands with your own rights, outside the sandbox (needed where there is none) |
 | `--auto-approve` | answer every approval with yes |
+| `--context-window TOKENS` | the model's context window; older history is summarised to stay inside it (default: what the endpoint reports, else 32768) |
 | `--max-steps N` | stop after N model calls that made tool calls (**default: no limit**) |
 | `--timeout S` | stop the whole run after S seconds |
 | `--json` | print one JSON report instead of the answer |
@@ -49,6 +50,33 @@ usage or settings, `3` the model endpoint failed.
 
 A model that writes everything into its reasoning (oMLX's Muse-Glimmer does) is read as answering with
 that text, so a run does not fail on it.
+
+## Long runs: history compaction
+
+A run has no step limit by default, so its conversation would grow until the endpoint refuses it.
+`sendril` keeps it inside the model's context window:
+
+- **The window** is `--context-window` (or `SENDRIL_CONTEXT_WINDOW`, or `context_window` in the config
+  file); without one, the endpoint's own report is used (`max_model_len` / `context_length` of the
+  `/models` entry: oMLX, vLLM and LM Studio give it, Ollama's `/v1` does not, so set it there);
+  without that, a conservative 32768 tokens. The first stderr line of a run says which applies.
+- **When:** before a model call, once the last call used more than 80% of the window (or, when the
+  endpoint reports no token counts, the conversation takes more than 80% of the window in bytes).
+  At most once every four calls.
+- **What:** the model itself, through the same endpoint, summarises the older steps (commands run,
+  files changed, dead ends, facts still needed). The task, and the newest two steps with their
+  results, stay word for word; large old results are cut to one line first, and only if that is not
+  enough are the older steps summarised. A compaction that would not make the history smaller is
+  skipped.
+- **Visible:** a stderr line `compacted history: 14 -> 6 messages`, a `compaction` event in the
+  `--trajectory` and `--atif` files, and `"compactions": N` in the `--json` report.
+- **If the summary fails** (endpoint error), that is said once and the oldest steps are dropped
+  instead, as far as needed; the task and the newest step always stay.
+- A window smaller than the instructions and tool descriptions themselves (about 4,000 tokens with
+  all tools) cannot be satisfied; compaction then does what it can.
+
+Manual check against a running oMLX or Ollama (the script starts nothing):
+`scripts/smoke-sendril-compaction.sh` (a benchmark task with `--context-window 4096`).
 
 ## Config
 
@@ -61,6 +89,7 @@ model = "qwen3:14b"
 api_key_env = "OPENAI_API_KEY"   # the name of the variable, never the key
 native_tools = false
 timeout = 900                    # seconds for the whole run
+context_window = 32768           # tokens; default: the endpoint's report, else 32768
 default_profile = "omlx"
 
 [profiles.omlx]
@@ -70,7 +99,7 @@ native_tools = true
 ```
 
 Flags win over the environment (`SENDRIL_BASE_URL`, `SENDRIL_MODEL`, `SENDRIL_API_KEY_ENV`,
-`SENDRIL_NATIVE_TOOLS`), which wins over the chosen profile, which wins over the top-level keys.
+`SENDRIL_NATIVE_TOOLS`, `SENDRIL_CONTEXT_WINDOW`), which wins over the chosen profile, which wins over the top-level keys.
 
 ## Safety: read this
 
