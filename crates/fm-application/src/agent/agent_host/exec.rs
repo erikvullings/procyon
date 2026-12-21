@@ -99,6 +99,23 @@ fn read_into(mut stream: impl Read + Send + 'static, output: SharedOutput) {
     });
 }
 
+/// The profile commands in `root` run under on this computer, or `None` when there is no sandbox
+/// or the person turned it off with `PROCYON_COMMAND_SANDBOX=off` (for a system where it gets in
+/// the way; there is no setting for it yet).
+pub(super) fn default_sandbox_profile(root: &Path) -> Option<SandboxProfile> {
+    if std::env::var("PROCYON_COMMAND_SANDBOX").is_ok_and(|value| value.eq_ignore_ascii_case("off"))
+        || !sendril_agent::os_sandbox::mechanism().is_available()
+    {
+        return None;
+    }
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+    Some(SandboxProfile::for_workspace(
+        root,
+        &std::env::temp_dir(),
+        home.as_deref().map(Path::new),
+    ))
+}
+
 /// A started command: the process and what it prints.
 struct Running {
     child: Child,
@@ -113,8 +130,12 @@ impl Running {
     ) -> std::io::Result<Self> {
         let mut command = shell_command(command_line);
         if let Some(profile) = sandbox {
-            command = super::os_sandbox::wrap(profile, &command, super::os_sandbox::mechanism())
-                .map_err(std::io::Error::other)?;
+            command = sendril_agent::os_sandbox::wrap(
+                profile,
+                &command,
+                sendril_agent::os_sandbox::mechanism(),
+            )
+            .map_err(std::io::Error::other)?;
         }
         command
             .current_dir(root)

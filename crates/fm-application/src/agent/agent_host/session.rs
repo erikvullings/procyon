@@ -391,7 +391,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             .map(Path::to_path_buf);
         let sandbox = command_root
             .as_deref()
-            .and_then(super::os_sandbox::default_profile);
+            .and_then(super::exec::default_sandbox_profile);
         let commands = ProcessRunner::new(
             self.tooling.processes,
             scope.process_owner,

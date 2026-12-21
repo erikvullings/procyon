@@ -6,6 +6,9 @@
 //! unless the call asks for it. macOS uses Seatbelt (`sandbox-exec`), Linux bubblewrap (`bwrap`)
 //! when it is installed. Elsewhere there is no sandbox, and that is reported, not hidden.
 //!
+//! Hosts build a [`SandboxProfile`] (for example [`SandboxProfile::for_workspace`]), find the
+//! mechanism with [`mechanism`] and turn a command into a sandboxed one with [`wrap`].
+//!
 //! The profile text and the bubblewrap arguments are built by plain functions, so they are tested
 //! on every platform; running a command through them is tested where the mechanism exists.
 
@@ -14,11 +17,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
-use sendril_agent::SandboxProfile;
+use crate::SandboxProfile;
 
 /// How commands can be sandboxed on this computer.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Mechanism {
+#[non_exhaustive]
+pub enum Mechanism {
     /// `/usr/bin/sandbox-exec` with a Seatbelt profile.
     Seatbelt,
     /// `bwrap` at this path.
@@ -29,13 +33,13 @@ pub(crate) enum Mechanism {
 
 impl Mechanism {
     /// Whether commands can run sandboxed.
-    pub(crate) fn is_available(&self) -> bool {
+    pub fn is_available(&self) -> bool {
         !matches!(self, Self::Unavailable(_))
     }
 }
 
 /// What this computer offers, found once.
-pub(crate) fn mechanism() -> &'static Mechanism {
+pub fn mechanism() -> &'static Mechanism {
     static FOUND: OnceLock<Mechanism> = OnceLock::new();
     FOUND.get_or_init(detect)
 }
@@ -70,7 +74,7 @@ fn real(path: &Path) -> PathBuf {
 }
 
 /// The Seatbelt profile for `profile`. Later rules win, so the denials come last.
-pub(crate) fn seatbelt_profile(profile: &SandboxProfile) -> String {
+pub fn seatbelt_profile(profile: &SandboxProfile) -> String {
     let quoted = |path: &Path| {
         let text = real(path).to_string_lossy().into_owned();
         format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
@@ -111,7 +115,7 @@ pub(crate) fn seatbelt_profile(profile: &SandboxProfile) -> String {
 /// The arguments of `bwrap` that run `command` under `profile`: the whole file system read-only,
 /// the writable folders bound read-write, credential folders hidden behind empty ones, and the
 /// network namespace unshared unless the profile allows the network.
-pub(crate) fn bubblewrap_args(profile: &SandboxProfile, command: &Command) -> Vec<OsString> {
+pub fn bubblewrap_args(profile: &SandboxProfile, command: &Command) -> Vec<OsString> {
     let mut args: Vec<OsString> = ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
         .into_iter()
         .map(OsString::from)
@@ -134,7 +138,7 @@ pub(crate) fn bubblewrap_args(profile: &SandboxProfile, command: &Command) -> Ve
 }
 
 /// `command` wrapped so it runs under `profile`, or why it cannot be.
-pub(crate) fn wrap(
+pub fn wrap(
     profile: &SandboxProfile,
     command: &Command,
     mechanism: &Mechanism,
@@ -156,23 +160,6 @@ pub(crate) fn wrap(
         }
         Mechanism::Unavailable(reason) => Err(reason),
     }
-}
-
-/// The profile commands in `root` run under on this computer, or `None` when there is no sandbox
-/// or the person turned it off with `PROCYON_COMMAND_SANDBOX=off` (for a system where it gets in
-/// the way; there is no setting for it yet).
-pub(crate) fn default_profile(root: &Path) -> Option<SandboxProfile> {
-    if std::env::var("PROCYON_COMMAND_SANDBOX").is_ok_and(|value| value.eq_ignore_ascii_case("off"))
-        || !mechanism().is_available()
-    {
-        return None;
-    }
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
-    Some(SandboxProfile::for_workspace(
-        root,
-        &std::env::temp_dir(),
-        home.as_deref().map(Path::new),
-    ))
 }
 
 #[cfg(test)]

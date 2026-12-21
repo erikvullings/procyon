@@ -11,7 +11,7 @@
 //!    (bounds, the permission [`Policy`], hooks).
 //!
 //! The root holds this core. Larger self-contained parts live in their own public modules:
-//! [`lessons`], [`command_effects`], [`compact`], [`trajectory`], [`cassette`], [`checkpoint`],
+//! [`lessons`], [`os_sandbox`], [`command_effects`], [`compact`], [`trajectory`], [`cassette`], [`checkpoint`],
 //! [`instructions`], [`custom`], [`patch`], [`edit`], [`store`], [`output`], [`protocol`],
 //! [`paths`], [`schema_check`] and [`text`]; tuning constants stay beside the code they tune.
 //!
@@ -96,6 +96,7 @@ pub mod instructions;
 pub mod lessons;
 mod message;
 mod notes;
+pub mod os_sandbox;
 mod outcome;
 pub mod output;
 mod packs;

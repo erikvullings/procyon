@@ -198,7 +198,7 @@ fn long_output_keeps_its_start_and_end() {
 /// A runner that sandboxes where the system can, writing only in `folder`.
 #[cfg(unix)]
 fn sandboxed_runner<'a>(table: &'a ProcessTable, folder: &Path) -> Option<ProcessRunner<'a>> {
-    if !crate::agent::agent_host::os_sandbox::mechanism().is_available() {
+    if !sendril_agent::os_sandbox::mechanism().is_available() {
         eprintln!("no sandbox on this computer");
         return None;
     }

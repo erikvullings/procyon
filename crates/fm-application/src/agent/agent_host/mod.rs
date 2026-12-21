@@ -12,7 +12,6 @@ mod documents;
 mod edit;
 mod exec;
 mod ledger;
-mod os_sandbox;
 mod permissions;
 mod remote;
 mod rewind;

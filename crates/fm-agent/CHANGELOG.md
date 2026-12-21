@@ -6,6 +6,8 @@ workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain
 
 ## Unreleased
 
+- Added `os_sandbox`: the OS sandbox for commands (Seatbelt on macOS, bubblewrap on Linux, an honest `Unavailable` elsewhere): `mechanism`, `Mechanism`, `seatbelt_profile`, `bubblewrap_args` and `wrap`, which turns a `SandboxProfile` and a `Command` into a sandboxed one. Moved from Procyon.
+
 ## 0.1.1 - 2026-12-21
 
 - Fixed `store::join_path`: a base of only separators (the filesystem root) joined to a relative path gave a path without the leading `/`, which a local store read relative to the working directory. A CLI started in a repository then loaded that repository's `AGENTS.md`/`CLAUDE.md` as "instructions above the working folder". `join_path("/", "a")` is now `/a`; an empty base is still the store's root.
