@@ -63,8 +63,11 @@ already uses `encoding_rs`/`chardetng` in `fm-semantic-conversion`.
     viewer decodes a file that fits its first window in the detected encoding.
   - Tests: UTF-16 LE/BE with and without BOM, UTF-8 with and without BOM, Windows-1252, a cut
     character, Shift_JIS by label, line endings; a Rust test for BOM-less UTF-16 not being binary.
-  - **Not done:** `chardetng` (a legacy single-byte or CJK file is guessed as Windows-1252, the
-    person cannot yet pick another); the status-bar label and picker; windows of larger files in
+  - 2026-12-21: legacy double-byte detection added in `text-encoding.ts` (Shift_JIS, EUC-KR, GB18030,
+    Big5: fatal decode must succeed and the text must hit that script's frequent characters; ≥8
+    non-ASCII bytes). A statistical guess in JS, not `chardetng`; single-byte legacy sets (ISO-8859-2,
+    KOI8-R) are still guessed as Windows-1252.
+  - **Not done:** `chardetng` proper; the status-bar label and picker; windows of larger files in
     UTF-16 or CJK (cut on code units, not UTF-8 boundaries; they still decode as UTF-8); search in
     the file's encoding; the editor keeping encoding and line endings and "save as UTF-8"; the 2 GB
     fixture test. Node's `TextDecoder` maps windows-1252 to Latin-1 (no euro sign), browsers do not.

@@ -86,9 +86,47 @@ export function detectTextEncoding(bytes: Uint8Array, truncated = false): Detect
     if (back < 3 && end - back > 0 && ((bytes[end - back - 1] ?? 0) & 0xc0) === 0xc0) back += 1;
     end -= back;
   }
-  return isValidUtf8(bytes.subarray(0, end))
-    ? { label: 'utf-8', bomLength: 0 }
-    : { label: 'windows-1252', bomLength: 0 };
+  if (isValidUtf8(bytes.subarray(0, end))) return { label: 'utf-8', bomLength: 0 };
+  return { label: legacyMultiByte(bytes.subarray(0, end)) ?? 'windows-1252', bomLength: 0 };
+}
+
+function decodesCleanly(bytes: Uint8Array, label: TextEncodingLabel): string | undefined {
+  try {
+    return new TextDecoder(label, { fatal: true }).decode(bytes);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Frequent characters per script: the double-byte tables overlap, so the text must read as the script. */
+const COMMON: [TextEncodingLabel, RegExp][] = [
+  ['shift_jis', /[\u3040-\u309f\u30a0-\u30ff]/g],
+  ['euc-kr', /[의이는다에을를가하고은도로니지]/g],
+  ['gb18030', /[的是了在不我你他这中文们个国人有说]/g],
+  ['big5', /[的是了在不我你他這中文們個國人有說]/g],
+];
+
+/**
+ * A legacy double-byte encoding when the bytes decode without error as one and the result reads as
+ * that script (kana, frequent Hangul syllables, frequent simplified or traditional ideographs; the
+ * one with the most hits wins). Western single-byte text rarely forms valid pairs, so it falls
+ * through to Windows-1252. At least 8 non-ASCII bytes are needed to guess at all.
+ */
+function legacyMultiByte(bytes: Uint8Array): TextEncodingLabel | undefined {
+  let high = 0;
+  for (const byte of bytes) if (byte >= 0x80) high += 1;
+  if (high < 8) return undefined;
+  let best: TextEncodingLabel | undefined;
+  let bestHits = 0;
+  for (const [label, common] of COMMON) {
+    const text = decodesCleanly(bytes, label);
+    const hits = text?.match(common)?.length ?? 0;
+    if (hits > bestHits) {
+      best = label;
+      bestHits = hits;
+    }
+  }
+  return best;
 }
 
 /** Decodes `bytes` in `encoding`, skipping its byte order mark. */
