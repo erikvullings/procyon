@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::Mutex as StdMutex;
 
-use fm_agent::OnPrompt;
+use sendril_agent::OnPrompt;
 use serde_json::json;
 use tempfile::TempDir;
 

@@ -11,15 +11,15 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use fm_agent::checkpoint::CheckpointLog;
-use fm_agent::{
+use fm_vfs::ProviderRegistry;
+use sendril_agent::checkpoint::CheckpointLog;
+use sendril_agent::{
     CommandRunner, CompletePack, DisclosedSourcesPack, Disclosure, ExecPack, FileChanges,
     FileChangesPack, FilesPack, ModelProfile, NoteProposal, NotesAccess, NotesPack, PackPolicy,
     PlanBoard, PlanPack, Policy, RunCodePack, SkillIndex, SkillsPack, SourceRegistry,
     SubAgentsPack, ToolCalling, ToolContext, ToolPack, ToolRegistry, ToolSpec, TurnEnd, TurnEvent,
     TurnHost, TurnOptions, WebAccess, WebPack, compose_system_prompt, redact_secrets, run_turn,
 };
-use fm_vfs::ProviderRegistry;
 use tokio_util::sync::CancellationToken;
 
 use super::{
@@ -75,7 +75,7 @@ pub(crate) struct AgentTooling<'a> {
     pub(crate) ledger: &'a ConversationLedger,
     /// Capabilities beyond the built-in ones, for tools that read them from the context (task
     /// 0384).
-    pub(crate) extensions: Option<&'a fm_agent::Extensions>,
+    pub(crate) extensions: Option<&'a sendril_agent::Extensions>,
     /// Where the signals of each turn are counted (task 0408); `None` when the person turned the
     /// statistics off.
     pub(crate) friction: Option<&'a FrictionStats>,
@@ -311,7 +311,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
         }
         if self.source_tools > 0 {
             base.push_str("\n\n");
-            base.push_str(fm_agent::UNTRUSTED_RESULTS_NOTE);
+            base.push_str(sendril_agent::UNTRUSTED_RESULTS_NOTE);
         }
         if self.allow_commands {
             base.push_str(EXEC_NOTE);
@@ -418,7 +418,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
                 .then_some(
                     self.search
                         .as_ref()
-                        .map(|engine| engine as &dyn fm_agent::WebSearch),
+                        .map(|engine| engine as &dyn sendril_agent::WebSearch),
                 )
                 .flatten(),
             commands: self
@@ -446,15 +446,15 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             match &event {
                 TurnEvent::FileChanged(change) => log.record(change),
                 TurnEvent::Call(report) => {
-                    signals.extend(fm_agent::TurnSignal::of_call(report));
+                    signals.extend(sendril_agent::TurnSignal::of_call(report));
                     if lessons.is_some() {
                         calls.push(crate::agent::lessons::recovery_input(report));
                     }
                 }
                 TurnEvent::Nudge { kind, followed } => signals.push(if *followed {
-                    fm_agent::TurnSignal::NudgeFollowed { kind }
+                    sendril_agent::TurnSignal::NudgeFollowed { kind }
                 } else {
-                    fm_agent::TurnSignal::Nudged { kind }
+                    sendril_agent::TurnSignal::Nudged { kind }
                 }),
                 // Only a count the provider reported says how full the window is.
                 TurnEvent::Usage(report) if !report.estimated => {
@@ -477,19 +477,19 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
         hooks.extend(turn_lessons.as_ref().map(|turn| turn.hook()));
         let options = TurnOptions {
             profile: self.profile,
-            filter_result: Some(fm_agent::ResultFilter::new(redact_secrets)),
+            filter_result: Some(sendril_agent::ResultFilter::new(redact_secrets)),
             policy: Some(scope.policy),
             hooks,
             prompt: Some(scope.question.to_owned()),
             // An approved plan ends plan mode: the rest of the turn asks, as in the default mode.
-            after_plan_mode: Some(fm_agent::PermissionMode::Ask),
+            after_plan_mode: Some(sendril_agent::PermissionMode::Ask),
             max_steps: self.max_steps.unwrap_or(TurnOptions::default().max_steps),
             context_window: generator.context_window(LlmRole::Chat).await.map(u64::from),
             ..TurnOptions::default()
         };
         let end = run_turn(host, &self.registry, &ctx, &options, on_event).await;
         if let Ok(end) = &end {
-            signals.push(fm_agent::TurnSignal::TurnEnd { kind: end.kind() });
+            signals.push(sendril_agent::TurnSignal::TurnEnd { kind: end.kind() });
         }
         if let Some(friction) = self.tooling.friction {
             friction.record_turn(&self.model_label, &signals);

@@ -1,6 +1,6 @@
 use std::sync::atomic::AtomicBool;
 
-use fm_agent::SkillCatalogue;
+use sendril_agent::SkillCatalogue;
 
 use super::*;
 

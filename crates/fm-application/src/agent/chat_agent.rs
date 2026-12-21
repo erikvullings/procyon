@@ -7,13 +7,13 @@
 
 use std::sync::Arc;
 
-use fm_agent::text::truncate_to_bytes;
-use fm_agent::{
+use fm_transport_dto::{ChatFailureDto, ChatReplyEventDto, NoteProposalDto};
+use fm_vfs::ProviderRegistry;
+use sendril_agent::text::truncate_to_bytes;
+use sendril_agent::{
     Message, NotesAccess, Reasoning, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec,
     fit_messages,
 };
-use fm_transport_dto::{ChatFailureDto, ChatReplyEventDto, NoteProposalDto};
-use fm_vfs::ProviderRegistry;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -24,7 +24,7 @@ use crate::agent::agent_host::{
     approval_dto, line_counts, note_proposal_dto, request_policy,
 };
 use crate::agent::chat_generator::ChatGenerator;
-use fm_llm::{LlmImageAttachment, ThinkingRequest};
+use sendril_llm::{LlmImageAttachment, ThinkingRequest};
 
 /// Most bytes of tool exchanges kept while tools run; the oldest exchanges drop out first. The
 /// conversation itself (with the person's question) is bounded by the chat and always kept.
@@ -68,7 +68,7 @@ pub(crate) struct ChatTooling<'a> {
     /// What the person allowed for the file changes of each conversation.
     pub(crate) grants: &'a ConversationGrants,
     /// The tools of the running MCP servers (task 0370).
-    pub(crate) sources: &'a fm_agent::SourceRegistry,
+    pub(crate) sources: &'a sendril_agent::SourceRegistry,
     /// The person's permission rules and default mode (task 0391).
     pub(crate) permissions: fm_settings::AgentPermissionSettings,
     /// The background processes the assistants started (task 0392).
@@ -105,19 +105,19 @@ impl<'a> ChatTooling<'a> {
 /// Why a chat turn stopped for the person.
 pub(crate) enum ChatInterrupt {
     /// A note to review.
-    Note(fm_agent::NoteProposal),
+    Note(sendril_agent::NoteProposal),
     /// A question (`ask_person`, task 0472), shown as the reply.
-    Question(fm_agent::Question),
+    Question(sendril_agent::Question),
 }
 
-impl From<fm_agent::NoteProposal> for ChatInterrupt {
-    fn from(proposal: fm_agent::NoteProposal) -> Self {
+impl From<sendril_agent::NoteProposal> for ChatInterrupt {
+    fn from(proposal: sendril_agent::NoteProposal) -> Self {
         Self::Note(proposal)
     }
 }
 
-impl From<fm_agent::Question> for ChatInterrupt {
-    fn from(question: fm_agent::Question) -> Self {
+impl From<sendril_agent::Question> for ChatInterrupt {
+    fn from(question: sendril_agent::Question) -> Self {
         Self::Question(question)
     }
 }
@@ -127,7 +127,7 @@ pub(crate) enum AgentEnd {
     /// The model answered.
     Answer(String),
     /// The model asked a question (`ask_person`, task 0472); the answer is the next message.
-    Question(fm_agent::Question),
+    Question(sendril_agent::Question),
     /// The model drafted a note for the person to review.
     Proposal(NoteProposalDto),
 }
@@ -185,7 +185,7 @@ pub(crate) async fn run(
     let mut session = AgentSession::open(
         generator,
         tooling.agent(),
-        &[&fm_agent::AskPersonPack],
+        &[&sendril_agent::AskPersonPack],
         SessionSetup {
             folder: input.folder,
             question: input.question,
@@ -195,7 +195,7 @@ pub(crate) async fn run(
             run_code: tooling.permissions.run_code,
             web_search_url: &tooling.permissions.web_search_url,
             allow_file_changes: input.allow_file_writes,
-            plan_mode: policy.mode == fm_agent::PermissionMode::Plan,
+            plan_mode: policy.mode == sendril_agent::PermissionMode::Plan,
             board_key: &process_owner,
         },
     )
@@ -292,12 +292,12 @@ impl TurnSink for ChatSink<'_> {
     fn steered(&mut self, text: &str) {
         self.step(text);
     }
-    fn approval(&mut self, approval: &fm_agent::FileApproval) {
+    fn approval(&mut self, approval: &sendril_agent::FileApproval) {
         (self.0)(ChatReplyEventDto::Approval {
             approval: approval_dto(approval),
         });
     }
-    fn file_changed(&mut self, change: &fm_agent::FileChange) {
+    fn file_changed(&mut self, change: &sendril_agent::FileChange) {
         let (added, removed) = line_counts(change);
         (self.0)(ChatReplyEventDto::FileChanged {
             path: change.path.clone(),
@@ -398,7 +398,7 @@ impl ConversationStore for ChatStore {
         &mut self,
         call: &ToolCallRecord,
         text: &str,
-        images: Vec<fm_agent::ImagePart>,
+        images: Vec<sendril_agent::ImagePart>,
     ) {
         let text = truncate_to_bytes(text, MAX_TOOL_BYTES);
         self.exchanges
@@ -437,7 +437,7 @@ impl ConversationStore for ChatStore {
 
 #[cfg(test)]
 mod tests {
-    use fm_agent::{OMITTED_NOTE, render_text};
+    use sendril_agent::{OMITTED_NOTE, render_text};
     use serde_json::json;
 
     use super::*;

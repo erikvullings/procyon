@@ -5,7 +5,7 @@ A host picks one per model through `TurnHost::calling()`.
 ## Native
 
 The endpoint takes the tool list as structured specs (`ToolRegistry::specs_for`) and answers with
-structured calls. `fm-llm` keeps them as values end to end: `ChatOutcome::Generated.calls` holds
+structured calls. `sendril-llm` keeps them as values end to end: `ChatOutcome::Generated.calls` holds
 `NativeCall { id, name, arguments }`, the conversation holds `Message::Assistant { calls, .. }` and
 one `Message::ToolResult` per call id. A `TOOL` line a model writes in prose is **text**, never a
 call. Reasoning the provider returns travels in `Reasoning.provider_payload` and is replayed where
@@ -34,7 +34,7 @@ Tools, permissions, footprints, compaction and the repeat guard are the same. Re
 A reply that stops after announcing more work can be nudged (`ContinueNudge`); a reply cut off at
 its limit is retried once with a request to continue.
 
-## Wire protocols (`fm-llm`)
+## Wire protocols (`sendril-llm`)
 
 `WireProtocol` picks the dialect per endpoint: `OpenAiChat`, `Ollama`, `AnthropicMessages`,
 `OpenAiResponses`, `Gemini`. `WireProtocol::detect(url)` names the protocol for addresses that

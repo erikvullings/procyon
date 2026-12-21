@@ -2869,23 +2869,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fm-agent"
-version = "0.8.0-17"
-dependencies = [
- "async-trait",
- "futures",
- "regex",
- "rquickjs",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "similar",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
-]
-
-[[package]]
 name = "fm-application"
 version = "0.8.0-17"
 dependencies = [
@@ -2901,7 +2884,6 @@ dependencies = [
  "ed25519-dalek",
  "ferrodoc",
  "flate2",
- "fm-agent",
  "fm-application",
  "fm-archive",
  "fm-auth-oauth",
@@ -2913,8 +2895,6 @@ dependencies = [
  "fm-events",
  "fm-geo",
  "fm-knowledge",
- "fm-llm",
- "fm-mcp",
  "fm-metadata",
  "fm-operations",
  "fm-platform",
@@ -2961,6 +2941,9 @@ dependencies = [
  "rusqlite",
  "russh",
  "schemars 1.2.3",
+ "sendril-agent",
+ "sendril-llm",
+ "sendril-mcp",
  "serde",
  "serde_json",
  "sevenz-rust2",
@@ -3244,7 +3227,6 @@ dependencies = [
  "fm-domain",
  "fm-events",
  "fm-knowledge",
- "fm-llm",
  "fm-platform",
  "fm-semantic-components",
  "fm-semantic-conversion",
@@ -3261,6 +3243,7 @@ dependencies = [
  "lopdf 0.47.0",
  "percent-encoding",
  "quick-xml 0.42.0",
+ "sendril-llm",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -3272,45 +3255,6 @@ dependencies = [
  "url",
  "uuid",
  "zip 9.8.2",
-]
-
-[[package]]
-name = "fm-llm"
-version = "0.8.0-17"
-dependencies = [
- "async-trait",
- "base64 0.23.1",
- "chrono",
- "fm-agent",
- "futures",
- "minijinja",
- "minijinja-contrib",
- "reqwest",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tracing",
-]
-
-[[package]]
-name = "fm-mcp"
-version = "0.8.0-17"
-dependencies = [
- "async-trait",
- "base64 0.23.1",
- "fm-agent",
- "futures",
- "reqwest",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
 ]
 
 [[package]]
@@ -10127,6 +10071,62 @@ checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 dependencies = [
  "serde",
  "serde_core",
+]
+
+[[package]]
+name = "sendril-agent"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures",
+ "regex",
+ "rquickjs",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "similar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
+name = "sendril-llm"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "chrono",
+ "futures",
+ "minijinja",
+ "minijinja-contrib",
+ "reqwest",
+ "schemars 1.2.3",
+ "sendril-agent",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
+name = "sendril-mcp"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "futures",
+ "reqwest",
+ "sendril-agent",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

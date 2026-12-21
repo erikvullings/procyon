@@ -198,7 +198,7 @@ async fn plain_files_and_missing_documents_are_handled_apart() {
 
 #[tokio::test]
 async fn a_document_inside_a_skill_folder_is_read_as_text() {
-    use fm_agent::SkillDocuments as _;
+    use sendril_agent::SkillDocuments as _;
 
     let outer = tempfile::tempdir().unwrap();
     let skill = outer.path().join("skill");
@@ -207,7 +207,7 @@ async fn a_document_inside_a_skill_folder_is_read_as_text() {
     std::fs::write(skill.join("notes.txt"), "plain").unwrap();
     let documents = super::SkillFolderDocuments::new(&registry());
 
-    let local = fm_agent::store::StoreHandle::local();
+    let local = sendril_agent::store::StoreHandle::local();
     let path = |name: &str| skill.join(name).to_string_lossy().into_owned();
     let text = documents
         .read(&local, &path("guide.epub"), 0)
@@ -216,7 +216,7 @@ async fn a_document_inside_a_skill_folder_is_read_as_text() {
         .unwrap();
     assert!(text.contains("Paragraph number 0000"), "{text}");
     // Plain files are the skill reader's business. (The path itself was checked by the harness;
-    // fm-agent's tests cover that a path outside the skill never reaches the converter.)
+    // sendril-agent's tests cover that a path outside the skill never reaches the converter.)
     assert!(
         documents
             .read(&local, &path("notes.txt"), 0)

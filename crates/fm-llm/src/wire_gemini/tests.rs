@@ -1,4 +1,4 @@
-use fm_agent::{ImagePart, Message, ToolCallRecord, ToolSpec};
+use sendril_agent::{ImagePart, Message, ToolCallRecord, ToolSpec};
 use serde_json::json;
 
 use super::*;

@@ -6,17 +6,17 @@
 //! A real test would commit the cassette file; here it goes through a string.
 //!
 //! ```text
-//! cargo run -p fm-agent --example replay_cassette
+//! cargo run -p sendril-agent --example replay_cassette
 //! ```
 
 use async_trait::async_trait;
-use fm_agent::cassette::{Cassette, Recorder, ReplayHost};
-use fm_agent::{
+use schemars::JsonSchema;
+use sendril_agent::cassette::{Cassette, Recorder, ReplayHost};
+use sendril_agent::{
     Message, ModelReply, Reasoning, ReplySink, SkillCatalogue, ToolCallRecord, ToolContext,
     ToolEffect, ToolOutcome, ToolRegistry, TurnEnd, TurnHost, TurnOptions, Typed, TypedTool,
     run_turn,
 };
-use schemars::JsonSchema;
 use serde::Deserialize;
 
 #[derive(Deserialize, JsonSchema)]

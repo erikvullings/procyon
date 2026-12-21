@@ -4,7 +4,7 @@
 //! to look up the profile it was asked to answer with and to generate one bounded text reply.
 
 use async_trait::async_trait;
-use fm_llm::{EndpointLocality, LlmChatGeneration, LlmProfileError};
+use sendril_llm::{EndpointLocality, LlmChatGeneration, LlmProfileError};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 

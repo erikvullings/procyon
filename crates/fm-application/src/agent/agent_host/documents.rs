@@ -13,7 +13,7 @@ use super::sandbox::{
     FileCall, MAX_READ_BYTES, Sandbox, ToolError, ToolHost, ToolOutput, file_output,
 };
 use crate::document_conversion::DocumentConversionService;
-use fm_agent::redact_secrets;
+use sendril_agent::redact_secrets;
 
 /// File name extensions read as documents.
 /// HTML is among them so a saved web page reads as its words, not as markup, scripts and styles.
@@ -129,15 +129,15 @@ impl SkillFolderDocuments {
 }
 
 #[async_trait::async_trait]
-impl fm_agent::SkillDocuments for SkillFolderDocuments {
+impl sendril_agent::SkillDocuments for SkillFolderDocuments {
     async fn read(
         &self,
-        store: &fm_agent::store::StoreHandle,
+        store: &sendril_agent::store::StoreHandle,
         path: &str,
         offset: usize,
-    ) -> Option<Result<String, fm_agent::DocumentError>> {
+    ) -> Option<Result<String, sendril_agent::DocumentError>> {
         // Documents of skills on another machine are read as plain text (task 0342).
-        if store.id() != fm_agent::store::LOCAL_STORE_ID {
+        if store.id() != sendril_agent::store::LOCAL_STORE_ID {
             return None;
         }
         let path = std::path::Path::new(path);
@@ -153,7 +153,7 @@ impl fm_agent::SkillDocuments for SkillFolderDocuments {
             .ok()
             .flatten();
         let Some(sandbox) = sandbox else {
-            return Some(Err(fm_agent::DocumentError(
+            return Some(Err(sendril_agent::DocumentError(
                 "the skill's folder cannot be read.".to_owned(),
             )));
         };
@@ -162,7 +162,7 @@ impl fm_agent::SkillDocuments for SkillFolderDocuments {
             self.documents
                 .read(&host, &name, offset)
                 .await
-                .map_err(|error| fm_agent::DocumentError(error.to_string())),
+                .map_err(|error| sendril_agent::DocumentError(error.to_string())),
         )
     }
 }

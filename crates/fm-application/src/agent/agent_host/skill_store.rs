@@ -7,9 +7,9 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use async_trait::async_trait;
-use fm_agent::store::{SkillStore, StoreEntry, StoreEntryKind, StoreMetadata};
 use fm_domain::{EntryId, EntryKind, EntrySummary, Location};
 use fm_vfs::{EntryRef, FileSystemProvider, ListOptions, ProviderRegistry};
+use sendril_agent::store::{SkillStore, StoreEntry, StoreEntryKind, StoreMetadata};
 use tokio::io::AsyncReadExt as _;
 use tokio_util::sync::CancellationToken;
 
@@ -167,9 +167,9 @@ impl SkillStore for ProviderStore {
 
 #[cfg(test)]
 mod tests {
-    use fm_agent::store::StoreHandle;
-    use fm_agent::{SkillIndex, SkillRoots};
     use fm_vfs_local::LocalFileSystemProvider;
+    use sendril_agent::store::StoreHandle;
+    use sendril_agent::{SkillIndex, SkillRoots};
 
     use super::*;
     use crate::agent::agent_host::{ProjectContext, SkillScope, project_context};

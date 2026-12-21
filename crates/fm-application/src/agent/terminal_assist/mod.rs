@@ -15,10 +15,12 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 
-use fm_agent::{FileChange, Message, Reasoning, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec};
+use sendril_agent::{
+    FileChange, Message, Reasoning, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec,
+};
 
-pub(crate) use fm_agent::{NotesAccess, redact_secrets};
 pub(crate) use saved::STORE_DIRECTORY as SAVED_SESSIONS_DIRECTORY;
+pub(crate) use sendril_agent::{NotesAccess, redact_secrets};
 pub(crate) use session::Sessions;
 
 use fm_transport_dto::{
@@ -29,7 +31,7 @@ use fm_transport_dto::{
 use fm_vfs::ProviderRegistry;
 use tokio_util::sync::CancellationToken;
 
-use fm_agent::text::newest_bytes;
+use sendril_agent::text::newest_bytes;
 
 use crate::agent::agent_host::{
     AgentSession, AgentTooling, AgentTurnHost, ApprovalBroker, ApprovalOwner,
@@ -40,7 +42,7 @@ use crate::agent::agent_host::{
 };
 use crate::agent::chat_generator::ChatGenerator;
 use crate::agent::llm_profiles::LlmRole;
-use fm_llm::{LlmChatGeneration, ReplyFormat, ThinkingRequest};
+use sendril_llm::{LlmChatGeneration, ReplyFormat, ThinkingRequest};
 
 use self::agent_tools::TerminalInterrupt;
 use self::context::{AttachedFile, render_activity, render_context, state_sections};
@@ -120,7 +122,7 @@ pub(crate) struct TerminalHost<'a> {
     /// The file changes waiting for the person's answer (task 0371).
     pub(crate) approvals: &'a ApprovalBroker,
     /// The tools of the running MCP servers (task 0370).
-    pub(crate) sources: &'a fm_agent::SourceRegistry,
+    pub(crate) sources: &'a sendril_agent::SourceRegistry,
     /// The notes folder, when set up.
     pub(crate) notes: Option<&'a dyn NotesAccess>,
     /// The skill headers remembered between requests.
@@ -305,7 +307,7 @@ async fn generate_counted(
     tools: Vec<ToolSpec>,
     thinking: ThinkingRequest,
     on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-) -> Result<(String, Option<fm_agent::TokenUsage>), ChatFailureDto> {
+) -> Result<(String, Option<sendril_agent::TokenUsage>), ChatFailureDto> {
     let cancellation = CancellationToken::new();
     generator
         .generate_for_role_counted(
@@ -398,7 +400,10 @@ async fn ask_turn(
     let mut session = AgentSession::open(
         generator,
         terminal.agent(),
-        &[&fm_agent::RunCommandPack, &fm_agent::AskPersonPack],
+        &[
+            &sendril_agent::RunCommandPack,
+            &sendril_agent::AskPersonPack,
+        ],
         SessionSetup {
             folder,
             question: &skills_question,
@@ -408,7 +413,7 @@ async fn ask_turn(
             run_code: terminal.permissions.run_code,
             web_search_url: &terminal.permissions.web_search_url,
             allow_file_changes: request.allow_file_writes,
-            plan_mode: policy.mode == fm_agent::PermissionMode::Plan,
+            plan_mode: policy.mode == sendril_agent::PermissionMode::Plan,
             board_key: &id,
         },
     )
@@ -617,7 +622,7 @@ impl TurnSink for TerminalSink<'_> {
             text: text.to_owned(),
         });
     }
-    fn approval(&mut self, approval: &fm_agent::FileApproval) {
+    fn approval(&mut self, approval: &sendril_agent::FileApproval) {
         (self.0)(TerminalAssistEventDto::Approval {
             approval: approval_dto(approval),
         });
@@ -701,7 +706,7 @@ impl CompactableConversation for SessionCompaction<'_> {
         self.sessions.messages(self.id)
     }
 
-    async fn store(&mut self, compaction: &fm_agent::compact::Compaction) -> Option<usize> {
+    async fn store(&mut self, compaction: &sendril_agent::compact::Compaction) -> Option<usize> {
         let messages = self.history();
         self.sessions.replace_prefix(
             self.id,
@@ -712,7 +717,7 @@ impl CompactableConversation for SessionCompaction<'_> {
         if let Some(records) = self.records {
             records::record_session(records, self.sessions, self.id, &compaction.summary).await;
         }
-        Some(fm_agent::compact::visible_messages(
+        Some(sendril_agent::compact::visible_messages(
             &messages[..compaction.covered],
         ))
     }
@@ -724,7 +729,7 @@ async fn compact_session(
     records: Option<&crate::agent::notes::SessionRecords>,
     id: &str,
     plan: (usize, bool),
-    model: &dyn fm_agent::SideModel,
+    model: &dyn sendril_agent::SideModel,
     on_event: &mut (dyn FnMut(TerminalAssistEventDto) + Send),
     log: &mut StepLog,
 ) {
@@ -742,7 +747,7 @@ async fn compact_session(
         CompactionReport {
             progress: &mut || {
                 on_event(TerminalAssistEventDto::Progress {
-                    text: fm_agent::compact::COMPACTION_PROGRESS.to_owned(),
+                    text: sendril_agent::compact::COMPACTION_PROGRESS.to_owned(),
                 });
             },
             step: &mut |text| step_text = Some(text.to_owned()),
@@ -883,8 +888,8 @@ mod tests {
     use std::sync::Mutex as StdMutex;
 
     use async_trait::async_trait;
-    use fm_agent::{NoteProposal, NoteToolCall, ToolOutcome};
     use fm_transport_dto::{TerminalContextDto, TerminalToolResultDto};
+    use sendril_agent::{NoteProposal, NoteToolCall, ToolOutcome};
 
     use fm_transport_dto::FileApprovalDecisionDto;
 
@@ -896,9 +901,10 @@ mod tests {
         INDEX.get_or_init(|| Arc::new(SkillIndex::new()))
     }
 
-    fn sources() -> &'static fm_agent::SourceRegistry {
-        static SOURCES: std::sync::OnceLock<fm_agent::SourceRegistry> = std::sync::OnceLock::new();
-        SOURCES.get_or_init(fm_agent::SourceRegistry::new)
+    fn sources() -> &'static sendril_agent::SourceRegistry {
+        static SOURCES: std::sync::OnceLock<sendril_agent::SourceRegistry> =
+            std::sync::OnceLock::new();
+        SOURCES.get_or_init(sendril_agent::SourceRegistry::new)
     }
 
     fn approvals() -> &'static ApprovalBroker {
@@ -1637,7 +1643,7 @@ mod tests {
             ("rm -rf .", Some(WorkingFolder), false),
             ("sudo ls", Some(Privilege), false),
         ] {
-            let request = fm_agent::CommandRequest {
+            let request = sendril_agent::CommandRequest {
                 command: line.to_owned(),
                 explanation: "Does it.".to_owned(),
             };
@@ -1646,7 +1652,7 @@ mod tests {
             assert_eq!(details.assessment.read_only, read_only, "{line}");
         }
         // A folder on another machine is judged without this computer's home.
-        let request = fm_agent::CommandRequest {
+        let request = sendril_agent::CommandRequest {
             command: "rm -rf /home/ann".to_owned(),
             explanation: String::new(),
         };
@@ -1831,7 +1837,7 @@ mod tests {
             .map(|index| {
                 let path = format!("part-{index}");
                 std::fs::create_dir(dir.path().join(&path)).unwrap();
-                fm_agent::protocol::tool_call_line(
+                sendril_agent::protocol::tool_call_line(
                     None,
                     "list_dir",
                     &serde_json::json!({ "path": path }),
@@ -2833,10 +2839,10 @@ mod tests {
     }
 
     #[derive(Default)]
-    struct RuleSink(std::sync::Mutex<Vec<fm_agent::PermissionRule>>);
+    struct RuleSink(std::sync::Mutex<Vec<sendril_agent::PermissionRule>>);
 
     impl crate::agent::learned_rules::RuleSink for RuleSink {
-        fn accept(&self, rule: &fm_agent::PermissionRule) -> bool {
+        fn accept(&self, rule: &sendril_agent::PermissionRule) -> bool {
             self.0.lock().unwrap().push(rule.clone());
             true
         }
@@ -2968,7 +2974,7 @@ mod tests {
         commands: &[&str],
     ) -> (
         Vec<fm_transport_dto::FileApprovalDto>,
-        Vec<fm_agent::PermissionRule>,
+        Vec<sendril_agent::PermissionRule>,
     ) {
         let dir = tempfile::tempdir().unwrap();
         let store_dir = tempfile::tempdir().unwrap();
@@ -3551,8 +3557,8 @@ mod tests {
             }
         }
 
-        async fn skills(&self, _query: &str) -> Vec<fm_agent::NoteSkill> {
-            vec![fm_agent::NoteSkill {
+        async fn skills(&self, _query: &str) -> Vec<sendril_agent::NoteSkill> {
+            vec![sendril_agent::NoteSkill {
                 name: "nginx-cert".to_owned(),
                 description: "Use when replacing a certificate".to_owned(),
                 path: "ops/nginx.md".to_owned(),

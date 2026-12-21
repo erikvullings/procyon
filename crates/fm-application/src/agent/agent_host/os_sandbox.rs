@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
-use fm_agent::SandboxProfile;
+use sendril_agent::SandboxProfile;
 
 /// How commands can be sandboxed on this computer.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -7,8 +7,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use fm_agent::{FinishReason, ModelReply, TokenUsage};
-use fm_llm::{
+use sendril_agent::{FinishReason, ModelReply, TokenUsage};
+use sendril_llm::{
     ChatOutcome, LlmChatGeneration, LlmProbeRequest, LlmProbeTransport, OllamaThink,
     ReasoningSwitch, strip_reasoning,
 };
@@ -69,7 +69,7 @@ impl EndpointGenerator {
                 reasoning_effort: None,
                 ollama_think: OllamaThink::Off,
                 template_switch: None,
-                protocol: fm_llm::WireProtocol::default(),
+                protocol: sendril_llm::WireProtocol::default(),
             },
             native_tools: settings.native_tools,
             context_window: settings.context_window,

@@ -1,4 +1,4 @@
-use fm_agent::{ImagePart, Message, ToolCallRecord, ToolSpec};
+use sendril_agent::{ImagePart, Message, ToolCallRecord, ToolSpec};
 use serde_json::json;
 
 use super::*;
@@ -241,7 +241,7 @@ fn thinking_from_another_protocol_is_not_replayed_and_the_summary_is_cached() {
     let followups = vec![
         Message::Note(format!(
             "{} we did things",
-            fm_agent::compact::COMPACTED_INTRO
+            sendril_agent::compact::COMPACTED_INTRO
         )),
         Message::Assistant {
             text: "ok".into(),

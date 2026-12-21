@@ -1,19 +1,19 @@
 //! Embedding the harness in an app with a tool of your own.
 //!
 //! The "model" here is a script, so the example runs offline; a real host calls its model in
-//! `TurnHost::generate` (see `fm-llm`'s `local_model` example).
+//! `TurnHost::generate` (see `sendril-llm`'s `local_model` example).
 //!
 //! ```text
-//! cargo run -p fm-agent --example custom_tool
+//! cargo run -p sendril-agent --example custom_tool
 //! ```
 
 use async_trait::async_trait;
-use fm_agent::{
+use schemars::JsonSchema;
+use sendril_agent::{
     Message, ModelReply, NativeCall, Reasoning, ReplySink, SkillCatalogue, ToolCallRecord,
     ToolCalling, ToolContext, ToolEffect, ToolOutcome, ToolRegistry, TurnEnd, TurnEvent, TurnHost,
     TurnOptions, Typed, TypedTool, run_turn,
 };
-use schemars::JsonSchema;
 use serde::Deserialize;
 
 #[derive(Deserialize, JsonSchema)]

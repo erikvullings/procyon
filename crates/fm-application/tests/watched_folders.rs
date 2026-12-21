@@ -2,10 +2,10 @@
 
 #![allow(clippy::unwrap_used)]
 
-use fm_agent::{SideModel, SideModelError};
 use fm_application::FileManagerService;
 use fm_domain::Location;
 use fm_transport_dto::RuntimeKindDto;
+use sendril_agent::{SideModel, SideModelError};
 use tokio_util::sync::CancellationToken;
 
 struct CleanupModel;

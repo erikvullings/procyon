@@ -2,9 +2,9 @@
 //! other OpenAI-compatible endpoint.
 //!
 //! ```text
-//! MODEL=qwen3:30b cargo run -p fm-llm --example local_model -- "What time is it?"
+//! MODEL=qwen3:30b cargo run -p sendril-llm --example local_model -- "What time is it?"
 //! BASE_URL=http://127.0.0.1:8080/v1/chat/completions MODEL=any NATIVE_TOOLS=1 \
-//!     cargo run -p fm-llm --example local_model -- "What time is it?"
+//!     cargo run -p sendril-llm --example local_model -- "What time is it?"
 //! ```
 //!
 //! `BASE_URL` defaults to Ollama's OpenAI-compatible route. Without `NATIVE_TOOLS=1` the tools are
@@ -14,16 +14,16 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
-use fm_agent::{
+use schemars::JsonSchema;
+use sendril_agent::{
     Message, ModelReply, Reasoning, ReplySink, SkillCatalogue, ToolCallRecord, ToolCalling,
     ToolContext, ToolEffect, ToolOutcome, ToolRegistry, TurnEnd, TurnHost, TurnOptions, Typed,
     TypedTool, compose_system_prompt, run_turn,
 };
-use fm_llm::{
+use sendril_llm::{
     ChatOutcome, LlmChatGeneration, LlmProbeRequest, LlmProbeTransport, OllamaThink,
     ReasoningSwitch, ReplyFormat, ReqwestLlmProbeTransport, ThinkingRequest, WireProtocol,
 };
-use schemars::JsonSchema;
 use serde::Deserialize;
 use tokio_util::sync::CancellationToken;
 
@@ -62,7 +62,7 @@ struct Local {
     transport: ReqwestLlmProbeTransport,
     request: LlmProbeRequest,
     system_prompt: String,
-    tools: Vec<fm_agent::ToolSpec>,
+    tools: Vec<sendril_agent::ToolSpec>,
     native: bool,
     conversation: Vec<Message>,
 }

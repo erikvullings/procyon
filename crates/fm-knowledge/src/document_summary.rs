@@ -33,13 +33,13 @@ use crate::rejection::{Rejection, reason};
 use crate::semantic_library::{
     SemanticAccessContext, SemanticLibraryError, SemanticLibraryService,
 };
-use fm_llm::{EndpointLocality, LlmProfileError, LlmTestErrorCategory};
-use fm_llm::{LlmChatGeneration, LlmImageAttachment, ReplyFormat};
 use fm_transport_dto::document_summary::{SummaryAttributionDto, SummaryAttributionSourceDto};
 use fm_transport_dto::{
     DocumentSummaryDto, DocumentSummaryPreviewDto, DocumentSummarySelectionModeDto,
     SummaryKeyPassageDto, SummaryProfileDisclosureDto,
 };
+use sendril_llm::{EndpointLocality, LlmProfileError, LlmTestErrorCategory};
+use sendril_llm::{LlmChatGeneration, LlmImageAttachment, ReplyFormat};
 use std::io::Cursor;
 
 const SUMMARY_PROMPT_VERSION: &str = "document-summary/2";
@@ -686,7 +686,7 @@ impl DocumentSummaryCoordinator {
                             context_window: (profile.ollama).then_some(budget.context_window),
                             temperature: Some(profile.temperature),
                             reply: ReplyFormat::Json,
-                            thinking: fm_llm::ThinkingRequest::Background,
+                            thinking: sendril_llm::ThinkingRequest::Background,
                         },
                         cancellation,
                     )
@@ -799,7 +799,7 @@ async fn extract_attribution(
                 context_window: ollama.then_some(budget.context_window),
                 temperature: Some(0.0),
                 reply: ReplyFormat::Json,
-                thinking: fm_llm::ThinkingRequest::Background,
+                thinking: sendril_llm::ThinkingRequest::Background,
             },
             cancellation,
         )
@@ -1624,13 +1624,13 @@ mod tests {
     }
 
     #[async_trait]
-    impl fm_llm::LlmProbeTransport for RecordingSummaryTransport {
+    impl sendril_llm::LlmProbeTransport for RecordingSummaryTransport {
         async fn discover_model_limits(
             &self,
-            _request: &fm_llm::LlmProbeRequest,
+            _request: &sendril_llm::LlmProbeRequest,
             _cancellation: &CancellationToken,
-        ) -> Result<fm_llm::LlmModelLimits, fm_llm::LlmError> {
-            Ok(fm_llm::LlmModelLimits {
+        ) -> Result<sendril_llm::LlmModelLimits, sendril_llm::LlmError> {
+            Ok(sendril_llm::LlmModelLimits {
                 context_window: Some(4_096),
                 maximum_answer_tokens: None,
             })
@@ -1638,26 +1638,26 @@ mod tests {
 
         async fn discover_models(
             &self,
-            _request: &fm_llm::LlmProbeRequest,
+            _request: &sendril_llm::LlmProbeRequest,
             _cancellation: &CancellationToken,
-        ) -> Result<Option<Vec<String>>, fm_llm::LlmError> {
+        ) -> Result<Option<Vec<String>>, sendril_llm::LlmError> {
             Ok(None)
         }
 
         async fn stream_chat(
             &self,
-            _request: &fm_llm::LlmProbeRequest,
+            _request: &sendril_llm::LlmProbeRequest,
             _cancellation: &CancellationToken,
-        ) -> Result<fm_llm::LlmProbeResponse, fm_llm::LlmError> {
-            Err(fm_llm::LlmError::InvalidConfiguration)
+        ) -> Result<sendril_llm::LlmProbeResponse, sendril_llm::LlmError> {
+            Err(sendril_llm::LlmError::InvalidConfiguration)
         }
 
         async fn generate_chat(
             &self,
-            _request: &fm_llm::LlmProbeRequest,
+            _request: &sendril_llm::LlmProbeRequest,
             generation: &LlmChatGeneration,
             _cancellation: &CancellationToken,
-        ) -> Result<String, fm_llm::LlmError> {
+        ) -> Result<String, sendril_llm::LlmError> {
             let mut generations = self.generations.lock().unwrap();
             generations.push(generation.clone());
             if generations.len() == 1
@@ -2078,7 +2078,7 @@ mod tests {
             )
             .unwrap();
         let profiles = crate::test_llm::TransportLlm::new(std::sync::Arc::new(
-            fm_llm::ReqwestLlmProbeTransport::new(),
+            sendril_llm::ReqwestLlmProbeTransport::new(),
         ));
 
         let result = coordinator

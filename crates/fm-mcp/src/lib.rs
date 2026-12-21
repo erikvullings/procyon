@@ -1,7 +1,7 @@
 //! An MCP client (task 0370): connects to a Model Context Protocol server over stdio or streamable
 //! HTTP, lists its tools on connect and whenever it says the list changed, and calls them with a
 //! per-call timeout. [`spawn_source`] keeps one server connected, reconnects with a bounded
-//! backoff, and offers its tools to the agent harness as a [`fm_agent::ToolSource`].
+//! backoff, and offers its tools to the agent harness as a [`sendril_agent::ToolSource`].
 //!
 //! The client speaks the stateless revision 2026-07-28 ([`PROTOCOL_VERSION`]: no handshake, the
 //! version and capabilities in each request's `_meta`) and the handshake-based revisions of

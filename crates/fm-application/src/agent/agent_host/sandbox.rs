@@ -11,8 +11,8 @@ use thiserror::Error;
 
 use super::path_from_location;
 use super::remote::RemoteSandbox;
-use fm_agent::paths::{is_credential_folder, is_secret_name};
-use fm_agent::redact_secrets;
+use sendril_agent::paths::{is_credential_folder, is_secret_name};
+use sendril_agent::redact_secrets;
 
 /// Most bytes of one file returned.
 pub(crate) const MAX_READ_BYTES: usize = 32 * 1024;
@@ -85,7 +85,7 @@ pub(crate) fn file_output(step: String, result: Result<String, ToolError>) -> To
     }
 }
 
-pub(crate) use fm_agent::ToolOutput;
+pub(crate) use sendril_agent::ToolOutput;
 
 /// A working folder the tools may look into.
 #[derive(Debug, Clone)]
@@ -151,7 +151,7 @@ impl Sandbox {
     pub(crate) fn footprint_path(&self, relative: &str) -> Result<String, String> {
         // The lexical check refuses names and escapes; the disk decides what `..` after a symlink
         // means, exactly as it does for the tool's own `resolve`.
-        fm_agent::normalize_footprint_path(relative)?;
+        sendril_agent::normalize_footprint_path(relative)?;
         let outside = || format!("{relative} is outside the working folder.");
         let mut existing = self.root.join(relative.trim());
         let mut missing = Vec::new();
@@ -516,7 +516,7 @@ impl ToolHost {
     pub(crate) fn footprint_path(&self, relative: &str) -> Result<String, String> {
         match self {
             Self::Local(sandbox) => sandbox.footprint_path(relative),
-            Self::Remote(_) => fm_agent::normalize_footprint_path(relative),
+            Self::Remote(_) => sendril_agent::normalize_footprint_path(relative),
         }
     }
 

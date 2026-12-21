@@ -1,7 +1,7 @@
 //! Generating with a profile or a role: bounding the request by the profile, trying thinking
 //! variants in order, and retrying a model that is still loading.
 
-use fm_agent::{FinishReason, ModelReply, TokenUsage};
+use sendril_agent::{FinishReason, ModelReply, TokenUsage};
 
 use super::*;
 

@@ -4,16 +4,19 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { HARNESS_CRATES, repoRoot, standaloneManifest } from './check-standalone-agent.mjs';
+import { HARNESS, repoRoot, standaloneManifest } from './check-standalone-agent.mjs';
 
 const manifest = standaloneManifest(readFileSync(join(repoRoot, 'Cargo.toml'), 'utf8'));
 
 test('the standalone workspace has the three crates as members and as path dependencies', () => {
-  for (const name of HARNESS_CRATES) {
-    assert.match(manifest, new RegExp(`members = \\[[^\\]]*"crates/${name}"`));
-    assert.match(manifest, new RegExp(`^${name} = \\{ path = "crates/${name}" \\}$`, 'm'));
+  for (const { name, dir } of HARNESS) {
+    assert.match(manifest, new RegExp(`members = \\[[^\\]]*"crates/${dir}"`));
+    assert.match(
+      manifest,
+      new RegExp(`^${name} = \\{ path = "crates/${dir}", version = "0\\.1" \\}$`, 'm'),
+    );
   }
-  assert.equal(manifest.match(/^fm-agent\b/gm)?.length, 1, 'fm-agent is declared once');
+  assert.equal(manifest.match(/^sendril-agent\b/gm)?.length, 1, 'sendril-agent is declared once');
 });
 
 test('it carries the package defaults, the external dependencies and the lints', () => {
@@ -25,8 +28,10 @@ test('it carries the package defaults, the external dependencies and the lints',
 });
 
 test('every crate declares what crates.io needs', () => {
-  for (const name of HARNESS_CRATES) {
-    const toml = readFileSync(join(repoRoot, 'crates', name, 'Cargo.toml'), 'utf8');
+  for (const { name, dir } of HARNESS) {
+    const toml = readFileSync(join(repoRoot, 'crates', dir, 'Cargo.toml'), 'utf8');
+    assert.match(toml, new RegExp(`^name = "${name}"$`, 'm'));
+    assert.match(toml, /^version = "0\.1\.0"$/m);
     for (const key of [
       'description',
       'license.workspace',

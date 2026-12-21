@@ -7,7 +7,7 @@ impl FileManagerService {
     pub async fn preview_watched_folder_cleanup(
         &self,
         root: &Location,
-        model: &dyn fm_agent::SideModel,
+        model: &dyn sendril_agent::SideModel,
         cancellation: tokio_util::sync::CancellationToken,
     ) -> Result<crate::CleanupPreview, ApplicationError> {
         crate::files::watched_folders::preview_cleanup(

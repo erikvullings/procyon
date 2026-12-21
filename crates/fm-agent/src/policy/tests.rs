@@ -208,7 +208,7 @@ fn a_command_generalises_to_its_leading_words_before_the_first_flag_or_path() {
     let exec = |command: &str| candidate("exec", &[command]);
     let rule = |pattern: &str| Some(("exec".to_owned(), Some(pattern.to_owned())));
     assert_eq!(exec("git status --short"), rule("git status*"));
-    assert_eq!(exec("cargo test -p fm-agent"), rule("cargo test*"));
+    assert_eq!(exec("cargo test -p sendril-agent"), rule("cargo test*"));
     assert_eq!(exec("pnpm run lint"), rule("pnpm run*"));
     assert_eq!(exec("git status"), rule("git status*"));
     assert_eq!(exec("  ls -la src"), rule("ls*"));

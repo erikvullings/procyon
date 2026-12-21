@@ -230,7 +230,7 @@ impl LlmProfileService {
 mod tests {
     use super::*;
     use fm_credentials::InMemoryCredentialStore;
-    use fm_llm::ReqwestLlmProbeTransport;
+    use sendril_llm::ReqwestLlmProbeTransport;
     use std::net::Ipv4Addr;
     use tokio::{
         io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
@@ -257,27 +257,27 @@ mod tests {
 
         async fn discover_models(
             &self,
-            _: &fm_llm::LlmProbeRequest,
+            _: &sendril_llm::LlmProbeRequest,
             _: &CancellationToken,
-        ) -> Result<Option<Vec<String>>, fm_llm::LlmError> {
-            Err(fm_llm::LlmError::Transport)
+        ) -> Result<Option<Vec<String>>, sendril_llm::LlmError> {
+            Err(sendril_llm::LlmError::Transport)
         }
 
         async fn stream_chat(
             &self,
-            _: &fm_llm::LlmProbeRequest,
+            _: &sendril_llm::LlmProbeRequest,
             _: &CancellationToken,
-        ) -> Result<fm_llm::LlmProbeResponse, fm_llm::LlmError> {
-            Err(fm_llm::LlmError::Transport)
+        ) -> Result<sendril_llm::LlmProbeResponse, sendril_llm::LlmError> {
+            Err(sendril_llm::LlmError::Transport)
         }
 
         async fn generate_chat(
             &self,
-            _: &fm_llm::LlmProbeRequest,
-            _: &fm_llm::LlmChatGeneration,
+            _: &sendril_llm::LlmProbeRequest,
+            _: &sendril_llm::LlmChatGeneration,
             _: &CancellationToken,
-        ) -> Result<String, fm_llm::LlmError> {
-            Err(fm_llm::LlmError::Transport)
+        ) -> Result<String, sendril_llm::LlmError> {
+            Err(sendril_llm::LlmError::Transport)
         }
     }
 

@@ -1,4 +1,4 @@
-use fm_agent::{ImagePart, ToolCallRecord, ToolSpec};
+use sendril_agent::{ImagePart, ToolCallRecord, ToolSpec};
 
 use super::*;
 use crate::retry::FailureKind;

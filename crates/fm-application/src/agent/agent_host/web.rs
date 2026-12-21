@@ -13,9 +13,9 @@ use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use fm_agent::{FileTools, WebAccess, WebError, WebPage};
 use fm_vfs::ProviderRegistry;
 use futures::StreamExt as _;
+use sendril_agent::{FileTools, WebAccess, WebError, WebPage};
 use url::{Host, Url};
 
 use super::FolderTools;
@@ -382,7 +382,11 @@ impl WebReader {
 
     /// A downloaded PDF, read like a document in a folder: written to a folder of its own and
     /// converted by the folder tools.
-    async fn pdf_text(&self, bytes: &[u8], max: usize) -> Result<fm_agent::WholeText, WebError> {
+    async fn pdf_text(
+        &self,
+        bytes: &[u8],
+        max: usize,
+    ) -> Result<sendril_agent::WholeText, WebError> {
         let unreadable = || WebError::Unreadable("the PDF could not be read.".to_owned());
         let folder = tempfile::tempdir().map_err(|_| unreadable())?;
         tokio::fs::write(folder.path().join("page.pdf"), bytes)

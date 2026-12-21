@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::sync::{Mutex, MutexGuard};
 
-use fm_agent::{Message, ToolCallRecord, fit_messages, render_text};
 use fm_transport_dto::TerminalBlockDto;
+use sendril_agent::{Message, ToolCallRecord, fit_messages, render_text};
 
 use super::saved::{SavedSessions, SavedSummary};
 use crate::agent::agent_host::Grants;
@@ -423,7 +423,7 @@ impl Sessions {
         id: &str,
         text: &str,
         calls: &[ToolCallRecord],
-        reasoning: Option<fm_agent::Reasoning>,
+        reasoning: Option<sendril_agent::Reasoning>,
     ) {
         self.with(id, |session| {
             session.note_reply(text, calls);

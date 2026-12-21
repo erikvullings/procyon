@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use crate::agent::llm_profiles::{LlmProfileService, LlmRole};
 use crate::{ApplicationError, files::directory::list_all};
-use fm_llm::{LlmChatGeneration, ReplyFormat, ThinkingRequest};
+use sendril_llm::{LlmChatGeneration, ReplyFormat, ThinkingRequest};
 
 /// A proposed move from a watched folder into one of its immediate subdirectories.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -345,13 +345,15 @@ pub(crate) fn json_reply(response: &str) -> &str {
 pub(crate) fn excerpt_format(entry: &EntrySummary) -> Option<String> {
     if !cfg!(any(target_os = "linux", target_vendor = "apple", windows))
         || entry.location.provider_id.as_str() != "local"
-        || fm_agent::paths::is_secret_name(&entry.name)
+        || sendril_agent::paths::is_secret_name(&entry.name)
         || entry
             .location
             .to_native_path()
             .ok()?
             .components()
-            .any(|part| fm_agent::paths::is_credential_folder(&part.as_os_str().to_string_lossy()))
+            .any(|part| {
+                sendril_agent::paths::is_credential_folder(&part.as_os_str().to_string_lossy())
+            })
     {
         return None;
     }
@@ -440,7 +442,7 @@ pub(crate) async fn cleanup_excerpt(
                 .collect::<Vec<_>>()
                 .join(" ")
         };
-        let excerpt = fm_agent::redact_secrets(&text)
+        let excerpt = sendril_agent::redact_secrets(&text)
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ")

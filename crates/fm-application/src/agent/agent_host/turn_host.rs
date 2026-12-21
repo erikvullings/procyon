@@ -4,12 +4,12 @@
 //! itself lives in a [`ConversationStore`], the only part that differs between hosts.
 
 use async_trait::async_trait;
-use fm_agent::{
+use fm_transport_dto::ChatFailureDto;
+use sendril_agent::{
     CompactReason, Compacted, Message, ModelReply, Reasoning, ReplySink, TokenUsage,
     ToolCallRecord, ToolCalling, ToolSpec, TurnHost,
 };
-use fm_llm::{LlmChatGeneration, LlmImageAttachment, ReplyFormat, ThinkingRequest};
-use fm_transport_dto::ChatFailureDto;
+use sendril_llm::{LlmChatGeneration, LlmImageAttachment, ReplyFormat, ThinkingRequest};
 use tokio_util::sync::CancellationToken;
 
 use super::{chat_failure, generation_parts};
@@ -35,7 +35,7 @@ pub(crate) trait ConversationStore: Send {
         &mut self,
         call: &ToolCallRecord,
         text: &str,
-        images: Vec<fm_agent::ImagePart>,
+        images: Vec<sendril_agent::ImagePart>,
     ) {
         let _ = images;
         self.push_result(call, text);
@@ -126,7 +126,7 @@ impl<G: ChatGenerator, S: ConversationStore> TurnHost for AgentTurnHost<'_, G, S
         // Retries (task 0464) are reported by the call as it waits; a channel carries them out to
         // this task, where the sink can show them while the wait goes on.
         let (notices, mut retries) = tokio::sync::mpsc::unbounded_channel();
-        let observer: fm_llm::RetryObserver = std::sync::Arc::new(move |notice| {
+        let observer: sendril_llm::RetryObserver = std::sync::Arc::new(move |notice| {
             let _ = notices.send(notice);
         });
         let shared = std::sync::Mutex::new(&mut *sink);
@@ -135,7 +135,7 @@ impl<G: ChatGenerator, S: ConversationStore> TurnHost for AgentTurnHost<'_, G, S
                 sink.delta(fragment);
             }
         };
-        let call = fm_llm::observe_retries(
+        let call = sendril_llm::observe_retries(
             observer,
             self.generator.generate_reply_for_role(
                 LlmRole::Chat,
@@ -189,11 +189,11 @@ impl<G: ChatGenerator, S: ConversationStore> TurnHost for AgentTurnHost<'_, G, S
         let raw = self.store.raw();
         let budget = self.store.budget();
         let due = matches!(reason, CompactReason::Window { .. });
-        if !due && !fm_agent::compact::needs_compaction(&raw, budget) {
+        if !due && !sendril_agent::compact::needs_compaction(&raw, budget) {
             return Ok(None);
         }
         let model = super::ModelSideCalls::new(self.generator, self.cancellation.clone()).await;
-        let shrink = match fm_agent::compact::shrink_turn(&raw, budget, due, &model).await {
+        let shrink = match sendril_agent::compact::shrink_turn(&raw, budget, due, &model).await {
             Ok(Some(shrink)) => shrink,
             Ok(None) => return Ok(None),
             Err(error) => {
@@ -212,8 +212,8 @@ impl<G: ChatGenerator, S: ConversationStore> TurnHost for AgentTurnHost<'_, G, S
             return Ok(None);
         }
         Ok(Some(Compacted {
-            before: fm_agent::estimate_tokens(&fm_agent::render_text(&raw)),
-            after: fm_agent::estimate_tokens(&fm_agent::render_text(&self.store.raw())),
+            before: sendril_agent::estimate_tokens(&sendril_agent::render_text(&raw)),
+            after: sendril_agent::estimate_tokens(&sendril_agent::render_text(&self.store.raw())),
         }))
     }
 
@@ -242,7 +242,7 @@ impl<G: ChatGenerator, S: ConversationStore> TurnHost for AgentTurnHost<'_, G, S
         &mut self,
         call: &ToolCallRecord,
         text: &str,
-        images: Vec<fm_agent::ImagePart>,
+        images: Vec<sendril_agent::ImagePart>,
     ) {
         self.store.push_result_with_images(call, text, images);
     }
@@ -264,7 +264,7 @@ impl<G: ChatGenerator, S: ConversationStore> TurnHost for AgentTurnHost<'_, G, S
 mod tests {
     use std::time::Duration;
 
-    use fm_agent::RetryNotice;
+    use sendril_agent::RetryNotice;
 
     use super::*;
     use crate::agent::llm_profiles::LlmProfileError;
@@ -285,7 +285,7 @@ mod tests {
             on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
         ) -> Result<String, LlmProfileError> {
             on_delta("Half an");
-            fm_llm::notify_retry(RetryNotice {
+            sendril_llm::notify_retry(RetryNotice {
                 attempt: 2,
                 reason: "the reply stream broke".to_owned(),
                 wait: Duration::from_millis(1),

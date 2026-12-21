@@ -315,7 +315,7 @@ impl LlmProfileService {
         };
         let cancellation = CancellationToken::new();
         // A probe reports a failure; it does not wait one out.
-        let outcome = fm_llm::without_retries(self.transport.generate_chat_streamed(
+        let outcome = sendril_llm::without_retries(self.transport.generate_chat_streamed(
             &request,
             &probe,
             &cancellation,

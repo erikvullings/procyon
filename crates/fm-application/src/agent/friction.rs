@@ -13,11 +13,11 @@ use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use fm_agent::{Repair, TurnSignal};
 use fm_transport_dto::{
     AgentFrictionCategoryDto, AgentFrictionProfileDto, AgentFrictionReportDto,
     AgentToolFrictionDto, AgentTurnEndCountDto,
 };
+use sendril_agent::{Repair, TurnSignal};
 use serde::{Deserialize, Serialize};
 
 /// The file's name inside the folder it is kept in.

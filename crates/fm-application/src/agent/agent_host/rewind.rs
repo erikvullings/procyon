@@ -2,9 +2,9 @@
 //! applied to its working folder through the VFS, so a local and an SSH folder behave alike.
 
 use async_trait::async_trait;
-use fm_agent::checkpoint::{RewindFiles, RewindReport, rewind};
 use fm_domain::EntryId;
 use fm_vfs::{EntryRef, ProviderRegistry, RemoveOptions, WriteOptions};
+use sendril_agent::checkpoint::{RewindFiles, RewindReport, rewind};
 use tokio::io::AsyncWriteExt as _;
 use tokio_util::sync::CancellationToken;
 
@@ -91,7 +91,7 @@ pub(crate) async fn rewind_changes(
 
 #[cfg(test)]
 mod tests {
-    use fm_agent::FileChange;
+    use sendril_agent::FileChange;
 
     use super::*;
 

@@ -1,6 +1,6 @@
 //! Procyon's side of the agent harness (task 0339), shared by the terminal assistant and the chat:
 //! file tools over one working folder (local, or remote through its provider, with documents read
-//! as text), the skills of a request, and the mapping of harness results to wire DTOs. `fm-agent`
+//! as text), the skills of a request, and the mapping of harness results to wire DTOs. `sendril-agent`
 //! knows nothing of providers, settings or DTOs; this module is where they meet.
 
 mod approvals;
@@ -30,19 +30,19 @@ mod write;
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
-use fm_agent::custom::{CustomEntry, CustomKind, discover_custom};
-use fm_agent::instructions::{
+use fm_transport_dto::{ChatFailureDto, NoteDraftDto, NoteProposalDto};
+use fm_vfs::ProviderRegistry;
+use sendril_agent::custom::{CustomEntry, CustomKind, discover_custom};
+use sendril_agent::instructions::{
     InstructionSource, MAX_INSTRUCTION_BYTES, instruction_candidates, instructions_section,
     read_instructions,
 };
-use fm_agent::store::StoreHandle;
-use fm_agent::{
+use sendril_agent::store::StoreHandle;
+use sendril_agent::{
     FileTools, Message, NoteProposal, NoteToolCall, NotesAccess, SideModel, SideModelError,
     SkillCatalogue, SkillIndex, SkillLocation, SkillRoots, ToolCalling, ToolOutcome, ToolOutput,
     WholeText, redact_secrets, render_text,
 };
-use fm_transport_dto::{ChatFailureDto, NoteDraftDto, NoteProposalDto};
-use fm_vfs::ProviderRegistry;
 use tokio_util::sync::CancellationToken;
 
 pub(crate) use self::approvals::{ApprovalBroker, ApprovalOwner};
@@ -74,7 +74,7 @@ pub(crate) use self::write::MAX_FILES_PER_QUESTION;
 use crate::agent::chat_generator::ChatGenerator;
 use crate::agent::file_assistant::truncate_to_bytes;
 use crate::agent::llm_profiles::{LlmProfileError, LlmRole};
-use fm_llm::{LlmChatGeneration, ReplyFormat};
+use sendril_llm::{LlmChatGeneration, ReplyFormat};
 
 /// The local path of a `file:` location, or `None` for any other location.
 pub(crate) fn path_from_location(uri: &str) -> Option<PathBuf> {
@@ -163,7 +163,10 @@ impl FolderTools {
                 ),
             );
         }
-        match self.read_bytes(host, path, fm_agent::MAX_IMAGE_BYTES).await {
+        match self
+            .read_bytes(host, path, sendril_agent::MAX_IMAGE_BYTES)
+            .await
+        {
             Ok(bytes) => ToolOutput::new(
                 step,
                 format!(
@@ -241,7 +244,7 @@ impl FileTools for FolderTools {
     async fn footprint_path(&self, path: &str) -> Result<String, String> {
         match &self.host {
             Some(host) => host.footprint_path(path),
-            None => fm_agent::normalize_footprint_path(path),
+            None => sendril_agent::normalize_footprint_path(path),
         }
     }
 
@@ -349,7 +352,7 @@ impl<G: ChatGenerator> SideModel for ModelSideCalls<'_, G> {
                     context_window: None,
                     temperature: None,
                     reply: ReplyFormat::Text,
-                    thinking: fm_llm::ThinkingRequest::Background,
+                    thinking: sendril_llm::ThinkingRequest::Background,
                 },
                 &self.cancellation,
                 &mut |_| {},
@@ -720,8 +723,8 @@ fn home_instruction_candidates(local: &StoreHandle, home: &Path) -> Vec<Instruct
 /// help (task 0388).
 pub(crate) async fn tool_calling(
     generator: &impl ChatGenerator,
-) -> (ToolCalling, fm_agent::ModelProfile) {
-    let profile = fm_agent::ModelProfile::default();
+) -> (ToolCalling, sendril_agent::ModelProfile) {
+    let profile = sendril_agent::ModelProfile::default();
     (
         profile.calling(generator.native_tool_calling(LlmRole::Chat).await),
         profile,

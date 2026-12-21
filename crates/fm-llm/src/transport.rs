@@ -4,8 +4,8 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
-use fm_agent::FinishReason;
 use futures::StreamExt;
+use sendril_agent::FinishReason;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -106,7 +106,7 @@ pub trait LlmProbeTransport: Send + Sync {
                 // A transport that only has text (a test fake) wrote the calls it was offered as
                 // `TOOL` lines; they are the calls.
                 let (text, calls) = if native {
-                    fm_agent::protocol::split_native_text(&text)
+                    sendril_agent::protocol::split_native_text(&text)
                 } else {
                     (text, Vec::new())
                 };
@@ -114,7 +114,7 @@ pub trait LlmProbeTransport: Send + Sync {
                     text,
                     calls,
                     reasoning: None,
-                    finish: fm_agent::FinishReason::Stop,
+                    finish: sendril_agent::FinishReason::Stop,
                     reasoning_seen: false,
                     usage: None,
                 }

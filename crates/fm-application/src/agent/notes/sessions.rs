@@ -9,9 +9,9 @@
 //! touched; never file contents or command output. Everything is redacted before it is written.
 
 use chrono::{DateTime, SecondsFormat, Utc};
-use fm_agent::redact_secrets;
 use fm_domain::{EntryId, Location};
 use fm_vfs::{EntryRef, ProviderRegistry, RemoveOptions, WriteOptions};
+use sendril_agent::redact_secrets;
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt as _;
 use tokio_util::sync::CancellationToken;
@@ -40,7 +40,7 @@ const FILE_TOOLS: &[&str] = &["read_file", "summarize_file", "edit_file", "write
 
 /// The files the calls of a reply read or changed: the `path` of the file tools, paths only. Both
 /// assistants record files this way.
-pub(crate) fn touched_paths(calls: &[fm_agent::ToolCallRecord]) -> impl Iterator<Item = &str> {
+pub(crate) fn touched_paths(calls: &[sendril_agent::ToolCallRecord]) -> impl Iterator<Item = &str> {
     calls
         .iter()
         .filter(|call| FILE_TOOLS.contains(&call.name.as_str()))

@@ -3,8 +3,8 @@
 //! implements it; tests supply a fake.
 
 use async_trait::async_trait;
-use fm_agent::ModelReply;
-use fm_llm::LlmChatGeneration;
+use sendril_agent::ModelReply;
+use sendril_llm::LlmChatGeneration;
 use tokio_util::sync::CancellationToken;
 
 use crate::agent::llm_profiles::{LlmProfileError, LlmProfileService, LlmRole};
@@ -54,7 +54,7 @@ pub(crate) trait ChatGenerator: Send + Sync {
         generation: LlmChatGeneration,
         cancellation: &CancellationToken,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<(String, Option<fm_agent::TokenUsage>), LlmProfileError> {
+    ) -> Result<(String, Option<sendril_agent::TokenUsage>), LlmProfileError> {
         self.generate_for_role(role, generation, cancellation, on_delta)
             .await
             .map(|text| (text, None))
@@ -70,13 +70,13 @@ pub(crate) trait ChatGenerator: Send + Sync {
         generation: LlmChatGeneration,
         cancellation: &CancellationToken,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<(ModelReply, Option<fm_agent::TokenUsage>), LlmProfileError> {
+    ) -> Result<(ModelReply, Option<sendril_agent::TokenUsage>), LlmProfileError> {
         let native = !generation.tools.is_empty();
         let (text, usage) = self
             .generate_for_role_counted(role, generation, cancellation, on_delta)
             .await?;
         let reply = if native {
-            let (text, calls) = fm_agent::protocol::split_native_text(&text);
+            let (text, calls) = sendril_agent::protocol::split_native_text(&text);
             ModelReply {
                 text,
                 calls,
@@ -124,7 +124,7 @@ impl ChatGenerator for LlmProfileService {
         generation: LlmChatGeneration,
         cancellation: &CancellationToken,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<(String, Option<fm_agent::TokenUsage>), LlmProfileError> {
+    ) -> Result<(String, Option<sendril_agent::TokenUsage>), LlmProfileError> {
         self.generate_role_counted(role, generation, cancellation, on_delta)
             .await
     }
@@ -135,7 +135,7 @@ impl ChatGenerator for LlmProfileService {
         generation: LlmChatGeneration,
         cancellation: &CancellationToken,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<(ModelReply, Option<fm_agent::TokenUsage>), LlmProfileError> {
+    ) -> Result<(ModelReply, Option<sendril_agent::TokenUsage>), LlmProfileError> {
         self.generate_role_reply(role, generation, cancellation, on_delta)
             .await
     }

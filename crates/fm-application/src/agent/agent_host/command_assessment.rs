@@ -1,14 +1,14 @@
 //! The command classifier's verdicts as the wire carries them (task 0429), and the site a command
-//! is judged for. The classifier itself lives in `fm-agent`; the hosts only map.
+//! is judged for. The classifier itself lives in `sendril-agent`; the hosts only map.
 
 use std::path::Path;
 
-use fm_agent::command_effects::{
-    CommandAssessment, CommandEffects, CommandSite, DangerKind, ScriptEffects, ScriptLanguage,
-};
 use fm_transport_dto::{
     CommandAssessmentDto, CommandDangerKindDto, CommandEffectsDto, ScriptEffectsDto,
     ScriptLanguageDto,
+};
+use sendril_agent::command_effects::{
+    CommandAssessment, CommandEffects, CommandSite, DangerKind, ScriptEffects, ScriptLanguage,
 };
 
 fn danger_dto(kind: DangerKind) -> CommandDangerKindDto {

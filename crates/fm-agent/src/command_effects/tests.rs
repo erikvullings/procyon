@@ -534,7 +534,7 @@ mod standing_rules {
     fn an_ordinary_command_may_become_a_rule() {
         for line in [
             "git status --short",
-            "cargo test -p fm-agent",
+            "cargo test -p sendril-agent",
             "cp a.txt out/b.txt",
             "cp a.txt /work/app/out/b.txt",
             "cat src/main.rs",

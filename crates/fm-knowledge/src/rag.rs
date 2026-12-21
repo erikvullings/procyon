@@ -41,8 +41,6 @@ use crate::semantic::{
 use crate::semantic_library::{
     RagScopeSelection, SemanticAccessContext, SemanticLibraryError, SemanticLibraryService,
 };
-use fm_llm::{EndpointLocality, LlmProfileError};
-use fm_llm::{LlmChatGeneration, ReplyFormat};
 use fm_transport_dto::{
     DeleteRagConversationRequestDto, GenerateRagAnswerRequestDto, GenerateRagAnswerResponseDto,
     PreviewRagRequestDto, RagAnswerDto, RagAnswerEventDto, RagCitationDto, RagCoverageDto,
@@ -50,6 +48,8 @@ use fm_transport_dto::{
     RagScopeDto, RagScopeKindDto, SaveRagConversationRequestDto, SavedRagConversationDto,
     SavedRagTurnDto,
 };
+use sendril_llm::{EndpointLocality, LlmProfileError};
+use sendril_llm::{LlmChatGeneration, ReplyFormat};
 
 const PROMPT_VERSION: &str = "grounded-rag/2";
 const MAX_QUESTION_BYTES: usize = 8 * 1024;
@@ -1032,7 +1032,7 @@ impl RagCoordinator {
                     context_window: None,
                     temperature: Some(0.0),
                     reply: ReplyFormat::Json,
-                    thinking: fm_llm::ThinkingRequest::Background,
+                    thinking: sendril_llm::ThinkingRequest::Background,
                 },
                 cancellation,
             )
@@ -1116,7 +1116,7 @@ impl RagCoordinator {
                     context_window: None,
                     temperature: Some(0.2),
                     reply: ReplyFormat::Json,
-                    thinking: fm_llm::ThinkingRequest::Background,
+                    thinking: sendril_llm::ThinkingRequest::Background,
                 },
                 cancellation,
             )
@@ -1486,7 +1486,7 @@ pub enum RagError {
     /// The model provider failed in a way the user can act on (model not installed, endpoint
     /// unreachable, timeout, ...).
     #[error("grounded Ask generation failed at the model provider")]
-    Provider(fm_llm::LlmTestErrorCategory),
+    Provider(sendril_llm::LlmTestErrorCategory),
     /// Operation was cancelled.
     #[error("grounded Ask was cancelled")]
     Cancelled,
@@ -2028,7 +2028,7 @@ mod tests {
         DocumentId, DocumentIngestion, FakeSemanticCapability, SemanticCapability,
     };
     use crate::test_llm::{TestProfile, TransportLlm};
-    use fm_llm::{LlmProbeRequest, LlmProbeResponse, LlmProbeTransport};
+    use sendril_llm::{LlmProbeRequest, LlmProbeResponse, LlmProbeTransport};
 
     use super::*;
 
@@ -2073,7 +2073,7 @@ mod tests {
             &self,
             _request: &LlmProbeRequest,
             _cancellation: &CancellationToken,
-        ) -> Result<Option<Vec<String>>, fm_llm::LlmError> {
+        ) -> Result<Option<Vec<String>>, sendril_llm::LlmError> {
             Ok(None)
         }
 
@@ -2081,7 +2081,7 @@ mod tests {
             &self,
             _request: &LlmProbeRequest,
             _cancellation: &CancellationToken,
-        ) -> Result<LlmProbeResponse, fm_llm::LlmError> {
+        ) -> Result<LlmProbeResponse, sendril_llm::LlmError> {
             Ok(LlmProbeResponse {
                 status: 200,
                 body: Vec::new(),
@@ -2093,9 +2093,9 @@ mod tests {
             _request: &LlmProbeRequest,
             generation: &LlmChatGeneration,
             cancellation: &CancellationToken,
-        ) -> Result<String, fm_llm::LlmError> {
+        ) -> Result<String, sendril_llm::LlmError> {
             if cancellation.is_cancelled() {
-                return Err(fm_llm::LlmError::Cancelled);
+                return Err(sendril_llm::LlmError::Cancelled);
             }
             self.generations.lock().unwrap().push(generation.clone());
             Ok(r#"{"queries":["alpha evidence","beta evidence"]}"#.into())
@@ -2141,7 +2141,7 @@ mod tests {
             &self,
             _request: &LlmProbeRequest,
             _cancellation: &CancellationToken,
-        ) -> Result<Option<Vec<String>>, fm_llm::LlmError> {
+        ) -> Result<Option<Vec<String>>, sendril_llm::LlmError> {
             Ok(None)
         }
 
@@ -2149,7 +2149,7 @@ mod tests {
             &self,
             _request: &LlmProbeRequest,
             _cancellation: &CancellationToken,
-        ) -> Result<LlmProbeResponse, fm_llm::LlmError> {
+        ) -> Result<LlmProbeResponse, sendril_llm::LlmError> {
             Ok(LlmProbeResponse {
                 status: 200,
                 body: Vec::new(),
@@ -2161,7 +2161,7 @@ mod tests {
             _request: &LlmProbeRequest,
             _generation: &LlmChatGeneration,
             _cancellation: &CancellationToken,
-        ) -> Result<String, fm_llm::LlmError> {
+        ) -> Result<String, sendril_llm::LlmError> {
             Ok(r#"{"answer":"Compare the digits from left to right (C8, C12)."}"#.into())
         }
     }

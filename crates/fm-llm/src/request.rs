@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use fm_agent::{Message, ToolSpec};
+use sendril_agent::{Message, ToolSpec};
 
 use crate::thinking::*;
 
@@ -172,15 +172,15 @@ pub enum ChatOutcome {
         /// The answer's words; native tool calls are in `calls`, never lines of the text.
         text: String,
         /// The calls a native endpoint made, in order (task 0463).
-        calls: Vec<fm_agent::NativeCall>,
+        calls: Vec<sendril_agent::NativeCall>,
         /// The reasoning the endpoint sent, kept for providers that want it back.
-        reasoning: Option<fm_agent::Reasoning>,
+        reasoning: Option<sendril_agent::Reasoning>,
         /// Why the model stopped.
-        finish: fm_agent::FinishReason,
+        finish: sendril_agent::FinishReason,
         /// The model produced reasoning tokens although a switch was sent.
         reasoning_seen: bool,
         /// What the call used, when the endpoint reported it (task 0398).
-        usage: Option<fm_agent::TokenUsage>,
+        usage: Option<sendril_agent::TokenUsage>,
     },
     /// The server rejected the request because of the thinking-off parameters.
     Rejected,

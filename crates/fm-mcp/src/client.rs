@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use fm_agent::SourceTool;
+use sendril_agent::SourceTool;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -688,7 +688,7 @@ fn tool_def(tool: &Value) -> Option<ToolDef> {
         .unwrap_or_else(|| json!({"type": "object", "properties": {}}));
     Some(ToolDef {
         name,
-        description: fm_agent::text::truncate_to_bytes(description, MAX_DESCRIPTION_BYTES)
+        description: sendril_agent::text::truncate_to_bytes(description, MAX_DESCRIPTION_BYTES)
             .to_owned(),
         schema,
         read_only: tool

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-// Builds and tests the agent harness crates (`fm-agent`, `fm-llm`, `fm-mcp`) on their own, in an
-// empty workspace that holds nothing but them and crates.io dependencies (task 0542). A path
+// Builds and tests the agent harness crates (`sendril-agent`, `sendril-llm`, `sendril-mcp`) on
+// their own, in an empty workspace that holds nothing but them and crates.io dependencies (task 0542). A path
 // dependency on any other Procyon crate fails here, which is the point.
 //
 //   node scripts/check-standalone-agent.mjs [--offline] [--keep] [--manifest-only]
@@ -15,7 +15,13 @@ import { dirname, join, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-export const HARNESS_CRATES = ['fm-agent', 'fm-llm', 'fm-mcp'];
+/** The harness crates: the published name and the folder under `crates/` (kept from before the rename). */
+export const HARNESS = [
+  { name: 'sendril-agent', dir: 'fm-agent' },
+  { name: 'sendril-llm', dir: 'fm-llm' },
+  { name: 'sendril-mcp', dir: 'fm-mcp' },
+];
+export const HARNESS_CRATES = HARNESS.map(({ name }) => name);
 
 /** The text of the section `[name]` of a TOML file, without its header. */
 function section(toml, name) {
@@ -37,11 +43,13 @@ export function standaloneManifest(rootToml) {
         !HARNESS_CRATES.some((name) => line.startsWith(`${name} `) || line.startsWith(`${name}=`)),
     )
     .join('\n');
-  const internal = HARNESS_CRATES.map((name) => `${name} = { path = "crates/${name}" }`).join('\n');
+  const internal = HARNESS.map(
+    ({ name, dir }) => `${name} = { path = "crates/${dir}", version = "0.1" }`,
+  ).join('\n');
   return [
     '[workspace]',
     'resolver = "3"',
-    `members = [${HARNESS_CRATES.map((name) => `"crates/${name}"`).join(', ')}]`,
+    `members = [${HARNESS.map(({ dir }) => `"crates/${dir}"`).join(', ')}]`,
     '',
     '[workspace.package]',
     section(rootToml, 'workspace.package').trim(),
@@ -63,10 +71,10 @@ function main() {
   const args = new Set(process.argv.slice(2));
   const folder = mkdtempSync(join(tmpdir(), 'standalone-agent-'));
   try {
-    for (const name of HARNESS_CRATES) {
-      cpSync(join(repoRoot, 'crates', name), join(folder, 'crates', name), {
+    for (const { dir } of HARNESS) {
+      cpSync(join(repoRoot, 'crates', dir), join(folder, 'crates', dir), {
         recursive: true,
-        filter: (source) => !source.includes(`${sep}${name}${sep}target`),
+        filter: (source) => !source.includes(`${sep}${dir}${sep}target`),
       });
     }
     writeFileSync(

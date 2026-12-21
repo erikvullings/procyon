@@ -5,11 +5,11 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use fm_agent::{
+use sendril_agent::{
     FilesPack, Message, ModelProfile, ModelReply, PackPolicy, SkillsPack, SubAgents, ToolCalling,
     ToolPack, ToolRegistry, ToolSpec, TurnOptions, WebPack, redact_secrets,
 };
-use fm_llm::{LlmChatGeneration, ReplyFormat, ThinkingRequest};
+use sendril_llm::{LlmChatGeneration, ReplyFormat, ThinkingRequest};
 use tokio_util::sync::CancellationToken;
 
 use super::{READ_FILE_DESCRIPTION, generation_parts};
@@ -52,7 +52,7 @@ impl<G: ChatGenerator> SubAgents for SessionSubAgents<'_, G> {
     fn turn_options(&self) -> TurnOptions {
         TurnOptions {
             profile: self.profile,
-            filter_result: Some(fm_agent::ResultFilter::new(redact_secrets)),
+            filter_result: Some(sendril_agent::ResultFilter::new(redact_secrets)),
             ..TurnOptions::default()
         }
     }

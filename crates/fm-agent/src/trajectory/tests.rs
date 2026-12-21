@@ -502,7 +502,7 @@ fn the_ported_rules_catch_what_harbor_rejects() {
 }
 
 /// Checks a real export against the same rules:
-/// `ATIF_FILE=run.atif.json cargo test -p fm-agent --lib atif_file_from_the_environment -- --ignored`.
+/// `ATIF_FILE=run.atif.json cargo test -p sendril-agent --lib atif_file_from_the_environment -- --ignored`.
 #[test]
 #[ignore = "reads the file named by ATIF_FILE"]
 fn atif_file_from_the_environment_passes_harbors_rules() {

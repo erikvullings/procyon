@@ -9,7 +9,7 @@ use tokio_util::sync::CancellationToken;
 use super::*;
 use crate::agent::llm_profiles::{LlmProfileError, LlmRole};
 use crate::agent::notes::format::split_note;
-use fm_llm::LlmChatGeneration;
+use sendril_llm::LlmChatGeneration;
 
 struct Fake {
     answers: Mutex<VecDeque<Result<String, LlmProfileError>>>,

@@ -4,7 +4,7 @@
 //! stores only opaque credential references; secret values stay behind
 //! [`CredentialStore`] and are resolved only for a bounded request.
 //!
-//! Requests, the HTTP transport and thinking negotiation are `fm-llm`'s (task 0377); this module
+//! Requests, the HTTP transport and thinking negotiation are `sendril-llm`'s (task 0377); this module
 //! owns the saved profiles and what decides whether and how one may be used. The data model and
 //! [`LlmProfileService`]'s construction live here; the rest is split by concern, re-exported flat:
 //!
@@ -48,7 +48,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use fm_agent::{Message, ToolSpec, render_text};
 use fm_credentials::{CredentialRef, CredentialStore, SecretMaterial, StoreCredentialRequest};
 use fm_settings::{SettingsStore, VersionedDocument};
 use fm_transport_dto::{
@@ -58,20 +57,21 @@ use fm_transport_dto::{
     OrphanLlmCredentialDispositionDto, SaveLlmProfileRequestDto, SaveLlmRoleRequestDto,
     ThinkingEffortDto,
 };
+use sendril_agent::{Message, ToolSpec, render_text};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 use url::{Host, Url};
 use uuid::Uuid;
 
-use fm_llm::{
+use sendril_llm::{
     ChatOutcome, FIRST_REPLY_MIN_WAIT, LlmChatGeneration, LlmError, LlmModelCapabilities,
     LlmModelLimits, LlmPreset, LlmProbeRequest, LlmProbeTransport, MAX_GENERATION_CONTEXT_WINDOW,
     OllamaThink, ReasoningSwitch, ReplyFormat, TEST_PROMPT, ThinkingAttempt, ThinkingEffort,
     ThinkingEndpoint, ThinkingRequest, cap_model_limits, strip_reasoning,
     supports_reasoning_switch, thinking_attempts_with, validate_streaming_chat,
 };
-pub use fm_llm::{EndpointLocality, LlmProfileError, LlmTestErrorCategory};
+pub use sendril_llm::{EndpointLocality, LlmProfileError, LlmTestErrorCategory};
 
 use crate::agent::image_generation_transport::{ImageApiStyle, ImageEndpointRequest};
 
@@ -153,7 +153,7 @@ pub struct LlmProfile {
     pub redact_filenames: bool,
     /// The wire protocol of the endpoint (task 0466); profiles saved before it read as OpenAI chat.
     #[serde(default)]
-    pub protocol: fm_llm::WireProtocol,
+    pub protocol: sendril_llm::WireProtocol,
     /// The thinking-off variant this server and model accepted last time (learned, not user-set).
     #[serde(default)]
     pub reasoning_switch: Option<ReasoningSwitch>,
@@ -207,7 +207,7 @@ pub struct LlmProfileDraft {
     pub redact_filenames: bool,
     /// The protocol the person chose; `None` leaves it to the address (`api.anthropic.com` is
     /// Anthropic Messages), then to OpenAI-compatible chat. An explicit choice is never replaced.
-    pub protocol: Option<fm_llm::WireProtocol>,
+    pub protocol: Option<sendril_llm::WireProtocol>,
 }
 
 /// Explicit credential handling when deleting a profile.

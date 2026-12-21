@@ -12,8 +12,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tokio::time::Instant;
 
-use fm_agent::RetryNotice;
 use reqwest::header::HeaderMap;
+use sendril_agent::RetryNotice;
 use tokio_util::sync::CancellationToken;
 
 use crate::error::LlmError;

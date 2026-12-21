@@ -35,7 +35,7 @@ pub struct PackPolicy {
     /// The model says a multi-step task is done by calling `complete` (task 0471).
     pub complete_tool: bool,
     /// The model may write short scripts that call the read-only tools (`run_code`, task 0469).
-    /// Off by default; installs nothing unless `fm-agent` is built with the `run-code` feature.
+    /// Off by default; installs nothing unless `sendril-agent` is built with the `run-code` feature.
     pub run_code: bool,
 }
 
@@ -188,7 +188,7 @@ impl<I: Send + 'static> ToolPack<I> for CompletePack {
     }
 }
 
-/// `run_code`, only when [`PackPolicy::run_code`] and `fm-agent` is built with the `run-code`
+/// `run_code`, only when [`PackPolicy::run_code`] and `sendril-agent` is built with the `run-code`
 /// feature (task 0469). Install it **last**: the script may call the read-only tools registered
 /// before it, MCP tools included.
 #[derive(Debug, Clone, Copy, Default)]

@@ -9,10 +9,10 @@ use thiserror::Error;
 use tokio::io::AsyncWriteExt as _;
 use tokio_util::sync::CancellationToken;
 
-use fm_agent::paths::{is_credential_folder, is_secret_name};
+use sendril_agent::paths::{is_credential_folder, is_secret_name};
 
 use super::is_document;
-use fm_agent::redact_secrets;
+use sendril_agent::redact_secrets;
 
 /// Largest file the assistant creates.
 pub(crate) const MAX_FILE_BYTES: usize = 256 * 1024;

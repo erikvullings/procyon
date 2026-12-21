@@ -12,12 +12,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use fm_agent::cassette::CassetteError;
-use fm_agent::trajectory::{AgentInfo, Trajectory, TrajectoryEnd, TrajectoryRecorder};
-use fm_agent::{NoteProposal, TokenUsage, TurnEnd, TurnEvent, UsageTally};
-pub use fm_agent::{PermissionMode, Policy};
 use fm_transport_dto::{ChatFailureDto, FileApprovalDecisionDto};
 use fm_vfs::ProviderRegistry;
+use sendril_agent::cassette::CassetteError;
+use sendril_agent::trajectory::{AgentInfo, Trajectory, TrajectoryEnd, TrajectoryRecorder};
+use sendril_agent::{NoteProposal, TokenUsage, TurnEnd, TurnEvent, UsageTally};
+pub use sendril_agent::{PermissionMode, Policy};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -222,9 +222,9 @@ async fn run_session<G: ChatGenerator>(
     }
     let session_id = Uuid::new_v4();
     let key = session_id.to_string();
-    let skills = Arc::new(fm_agent::SkillIndex::new());
+    let skills = Arc::new(sendril_agent::SkillIndex::new());
     let broker = ApprovalBroker::default();
-    let sources = fm_agent::SourceRegistry::default();
+    let sources = sendril_agent::SourceRegistry::default();
     let processes = ProcessTable::default();
     let ledger = ConversationLedger::default();
     let grants = ConversationGrants::default();
@@ -246,7 +246,7 @@ async fn run_session<G: ChatGenerator>(
         // A headless run is reproducible: it is given no hints and learns no lessons (task 0410).
         lessons: None,
     };
-    let changing = request.policy.mode != fm_agent::PermissionMode::Plan;
+    let changing = request.policy.mode != sendril_agent::PermissionMode::Plan;
     let mut session = AgentSession::<NoteProposal>::open(
         generator,
         tooling,
@@ -262,7 +262,7 @@ async fn run_session<G: ChatGenerator>(
             run_code: false,
             web_search_url: "",
             allow_file_changes: changing,
-            plan_mode: request.policy.mode == fm_agent::PermissionMode::Plan,
+            plan_mode: request.policy.mode == sendril_agent::PermissionMode::Plan,
             board_key: &key,
         },
     )

@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use async_trait::async_trait;
-use fm_agent::cassette::{Cassette, CassetteError, Recorder};
-use fm_agent::edit::{EditFile, EditRequest, match_edit};
-use fm_agent::protocol::{repair_tool_arguments, tool_call_line};
-use fm_agent::{
+use sendril_agent::cassette::{Cassette, CassetteError, Recorder};
+use sendril_agent::edit::{EditFile, EditRequest, match_edit};
+use sendril_agent::protocol::{repair_tool_arguments, tool_call_line};
+use sendril_agent::{
     CallOutcome, FileChanges, FileTools, Message, ModelProfile, ModelReply, NoteProposal,
     Reasoning, ReplySink, SkillCatalogue, ToolCallRecord, ToolCalling, ToolContext, ToolOutput,
     TurnEnd, TurnEvent, TurnHost, TurnOptions, Typed, compose_system_prompt, read_only_registry,

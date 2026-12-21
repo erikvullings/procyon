@@ -15,7 +15,7 @@ use crate::agent::agent_host::{
 };
 use crate::agent::chat_generator::ChatGenerator;
 use crate::agent::llm_profiles::LlmRole;
-use fm_llm::{LlmChatGeneration, ReplyFormat};
+use sendril_llm::{LlmChatGeneration, ReplyFormat};
 
 /// Most paths listed under a root.
 const MAX_FILES: usize = 5000;
@@ -183,7 +183,7 @@ pub(crate) async fn compact(
                 context_window: None,
                 temperature: None,
                 reply: ReplyFormat::Text,
-                thinking: fm_llm::ThinkingRequest::Background,
+                thinking: sendril_llm::ThinkingRequest::Background,
             },
             &CancellationToken::new(),
             &mut |_| {},

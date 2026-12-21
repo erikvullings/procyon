@@ -7,10 +7,10 @@
 //! same. An edit is not an operation-engine job: like `write_file` it is one bounded write of a
 //! text file the person approved, and the diff they saw is its record.
 
-use fm_agent::edit::{EditMatch, EditRequest, MAX_EDITED_FILE_BYTES, try_edits};
-use fm_agent::{CallOutcome, FileChange, fingerprint};
 use fm_domain::{EntryId, Location};
 use fm_vfs::{EntryRef, ProviderRegistry, WriteOptions};
+use sendril_agent::edit::{EditMatch, EditRequest, MAX_EDITED_FILE_BYTES, try_edits};
+use sendril_agent::{CallOutcome, FileChange, fingerprint};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio_util::sync::CancellationToken;
 
@@ -50,8 +50,8 @@ impl PrepareError {
     }
 }
 
-impl From<fm_agent::edit::EditsError> for PrepareError {
-    fn from(error: fm_agent::edit::EditsError) -> Self {
+impl From<sendril_agent::edit::EditsError> for PrepareError {
+    fn from(error: sendril_agent::edit::EditsError) -> Self {
         Self {
             outcome: error.outcome(),
             message: error.to_string(),

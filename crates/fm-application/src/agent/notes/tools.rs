@@ -14,8 +14,10 @@ use super::search::{
 use super::store::NotesStore;
 use crate::agent::agent_host::note_proposal;
 use crate::agent::file_assistant::truncate_to_bytes;
-use fm_agent::NoteSkill;
-use fm_agent::{NoteKind, NoteProposal, NoteToolCall, NotesAccess, ToolOutcome, redact_secrets};
+use sendril_agent::NoteSkill;
+use sendril_agent::{
+    NoteKind, NoteProposal, NoteToolCall, NotesAccess, ToolOutcome, redact_secrets,
+};
 
 /// Most bytes of one note shown to the model.
 const MAX_NOTE_TEXT_BYTES: usize = 16 * 1024;

@@ -1,9 +1,9 @@
 //! The permission policy of one assistant request (task 0391): the person's rules from the
 //! settings and the mode of the conversation or terminal session.
 
-use fm_agent::{Permission, PermissionMode, PermissionRule, Policy};
 use fm_settings::{AgentPermission, AgentPermissionMode, AgentPermissionSettings};
 use fm_transport_dto::AgentPermissionModeDto;
+use sendril_agent::{Permission, PermissionMode, PermissionRule, Policy};
 
 /// The policy of a request: the mode it asks for, else the settings' default raised to accepting
 /// edits while the older auto-approve switch is on; and the settings' rules.

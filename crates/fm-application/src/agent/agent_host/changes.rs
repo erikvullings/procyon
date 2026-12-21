@@ -5,13 +5,13 @@
 //! [`ApprovalBroker`].
 
 use async_trait::async_trait;
-use fm_agent::edit::EditRequest;
-use fm_agent::{
+use fm_transport_dto::{FileApprovalDecisionDto, FileApprovalDto, FileApprovalKindDto};
+use fm_vfs::ProviderRegistry;
+use sendril_agent::edit::EditRequest;
+use sendril_agent::{
     ApprovalKind, CallOutcome, FileApproval, FileChange, FileChanges, ToolContext, ToolOutput,
     redact_secrets,
 };
-use fm_transport_dto::{FileApprovalDecisionDto, FileApprovalDto, FileApprovalKindDto};
-use fm_vfs::ProviderRegistry;
 
 use super::approver::{Answer, Approver};
 use super::command_assessment::assessment_dto;

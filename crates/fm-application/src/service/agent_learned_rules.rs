@@ -3,8 +3,8 @@
 //! [`crate::agent::learned_rules`]; an accepted rule is an ordinary, learned-marked `allow` rule in
 //! the person's permission settings.
 
-use fm_agent::{Permission, PermissionRule};
 use fm_settings::{AgentPermission, AgentPermissionRule};
+use sendril_agent::{Permission, PermissionRule};
 
 use super::*;
 use crate::agent::learned_rules::{LearningTooling, RuleSink};

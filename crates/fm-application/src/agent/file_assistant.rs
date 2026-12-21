@@ -15,7 +15,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::agent::llm_profiles::{LlmProfileError, LlmProfileService};
-use fm_llm::{LlmChatGeneration, ReplyFormat, strip_reasoning};
+use sendril_llm::{LlmChatGeneration, ReplyFormat, strip_reasoning};
 
 /// Most messages kept in one request, so a long chat cannot grow without bound.
 const MAX_MESSAGES: usize = 40;
@@ -141,7 +141,7 @@ impl FileAssistantService {
                     context_window: None,
                     temperature: Some(REPLY_TEMPERATURE),
                     reply: ReplyFormat::Text,
-                    thinking: fm_llm::ThinkingRequest::Background,
+                    thinking: sendril_llm::ThinkingRequest::Background,
                 },
                 &cancellation,
                 &mut |fragment: &str| visible.push(fragment),
@@ -292,7 +292,7 @@ fn unwrap_single_fence(text: &str) -> String {
     text.to_owned()
 }
 
-pub(crate) use fm_agent::text::truncate_to_bytes;
+pub(crate) use sendril_agent::text::truncate_to_bytes;
 
 #[cfg(test)]
 mod tests {

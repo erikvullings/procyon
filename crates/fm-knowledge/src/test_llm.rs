@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use fm_llm::{
+use sendril_llm::{
     EndpointLocality, LlmChatGeneration, LlmProbeRequest, LlmProbeTransport, LlmProfileError,
     OllamaThink, ReasoningSwitch,
 };
@@ -95,7 +95,7 @@ impl TransportLlm {
             reasoning_effort: None,
             ollama_think: OllamaThink::Off,
             template_switch: None,
-            protocol: fm_llm::WireProtocol::default(),
+            protocol: sendril_llm::WireProtocol::default(),
         }
     }
 }

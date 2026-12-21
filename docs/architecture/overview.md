@@ -127,7 +127,7 @@ and pure planner, emits at most eight stable source searches, and reports expans
 bounds. See
 [ADR 0012](../decisions/0012-structured-knowledge-search.md).
 
-Tools reach capabilities through `fm_agent::ToolContext`: a new capability is an `Extensions`
+Tools reach capabilities through `sendril_agent::ToolContext`: a new capability is an `Extensions`
 value, and a typed slot is only for what the loop or the permission policy must read before a call
 ([ADR 0013](../decisions/0013-tool-capability-injection.md)).
 

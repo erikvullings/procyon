@@ -332,10 +332,10 @@ pub(super) fn test_category_to_dto(value: LlmTestErrorCategory) -> LlmTestErrorC
 }
 
 pub(crate) fn protocol_to_dto(
-    protocol: fm_llm::WireProtocol,
+    protocol: sendril_llm::WireProtocol,
 ) -> fm_transport_dto::LlmWireProtocolDto {
-    use fm_llm::WireProtocol as P;
     use fm_transport_dto::LlmWireProtocolDto as D;
+    use sendril_llm::WireProtocol as P;
     match protocol {
         P::OpenAiChat => D::OpenAiChat,
         P::Ollama => D::Ollama,
@@ -347,9 +347,9 @@ pub(crate) fn protocol_to_dto(
 
 pub(crate) fn protocol_from_dto(
     protocol: fm_transport_dto::LlmWireProtocolDto,
-) -> fm_llm::WireProtocol {
-    use fm_llm::WireProtocol as P;
+) -> sendril_llm::WireProtocol {
     use fm_transport_dto::LlmWireProtocolDto as D;
+    use sendril_llm::WireProtocol as P;
     match protocol {
         D::OpenAiChat => P::OpenAiChat,
         D::Ollama => P::Ollama,

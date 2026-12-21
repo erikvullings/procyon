@@ -22,7 +22,7 @@
 //! registry, and arguments that do not fit get a uniform error back to the model.
 //!
 //! ```
-//! use fm_agent::{ToolContext, ToolEffect, ToolOutcome, ToolRegistry, Typed, TypedTool};
+//! use sendril_agent::{ToolContext, ToolEffect, ToolOutcome, ToolRegistry, Typed, TypedTool};
 //! use schemars::JsonSchema;
 //! use serde::Deserialize;
 //!
@@ -59,7 +59,7 @@
 //! missing one gives the model a clear error.
 //!
 //! ```
-//! use fm_agent::{Extensions, MissingCapability, SkillCatalogue, ToolContext, ToolOutcome};
+//! use sendril_agent::{Extensions, MissingCapability, SkillCatalogue, ToolContext, ToolOutcome};
 //!
 //! struct Git(&'static str);
 //!

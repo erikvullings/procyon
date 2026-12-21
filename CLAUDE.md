@@ -118,11 +118,11 @@ deep capability module under `crates/fm-application/src/`. Existing seams includ
 `DocxPreviewService` (bounded semantic conversion and retained package resources),
 `PptxPreviewService` (bounded conversion to retained PDF), `NotesService` (notes folder setting,
 session-to-runbook drafts, semantic-or-text note search; it never writes notes — only the opt-in
-`SessionRecords` writes assistant-session summaries to `sessions/*.md`, task 0358), the `fm-agent` crate (the agent harness, layer 0 with no workspace
+`SessionRecords` writes assistant-session summaries to `sessions/*.md`, task 0358), the `sendril-agent` crate (in `crates/fm-agent`, as are `sendril-llm` and `sendril-mcp`; the harness, layer 0 with no workspace
 dependencies so it stays reusable: typed tools whose schemas are derived with `schemars`, a
 `ToolRegistry<I>` that generates the text-protocol prompt or native tool specs, `run_turn` with
 `TurnOptions` (bounded, concurrent read-only calls), a permission `Policy` (mode plus allow/ask/deny
-rules, task 0391) decided before every call, `exec` through a host `CommandRunner` (opt-in, policy-gated, no OS sandbox; task 0392), host-defined interrupts `I` and host errors,
+rules, task 0391) decided before every call, `exec` through a host `CommandRunner` (opt-in, policy-gated, in an OS sandbox where the system has one; tasks 0392, 0476), host-defined interrupts `I` and host errors,
 `summarize_file`, which summarises a document in a fresh model call (`SideModel`) so only the
 summary enters the conversation,
 a provider-neutral conversation (`Message`, `fit_messages`) that native endpoints get as
@@ -131,11 +131,11 @@ skills, loaded on demand with `read_skill`/`read_skill_file`, and `AGENTS.md`/`C
 instructions, both read through a `SkillStore` (local disk, or a host-provided remote store);
 `fm-application`'s `agent_host` maps it to providers and DTOs; chat and terminal share one
 `agent_host::AgentSession`, task 0381),
-the `fm-llm` crate (layer 1, above `fm-agent`: provider-neutral LLM requests, the reqwest
+the `sendril-llm` crate (layer 1, above `sendril-agent`: provider-neutral LLM requests, the reqwest
 transport with bounded streaming, wire parsing and thinking-effort negotiation plus the
 `model_thinking` catalogue, task 0377; saved profiles, roles, consent and host policy stay in
 `fm-application`'s `llm_profiles`, which builds an `LlmProbeRequest` per call),
-`Lessons` (task 0410: opt-in one-line lessons learned from recoveries, stored as notes, injected as hints and retired when they don't help; pure logic in `fm-agent::lessons`), `ConnectionFacade`, `PluginManager`, `SemanticService`, `SemanticComponentService`, and
+`Lessons` (task 0410: opt-in one-line lessons learned from recoveries, stored as notes, injected as hints and retired when they don't help; pure logic in `sendril-agent::lessons`), `ConnectionFacade`, `PluginManager`, `SemanticService`, `SemanticComponentService`, and
 `SemanticLibraryService`. The photo
 annotation capability (`photos/`, task 0425: incremental job with OneDrive `/delta`, XMP import,
 per-field provenance, image vectors in the semantic index, text-to-photo search) is built lazily by

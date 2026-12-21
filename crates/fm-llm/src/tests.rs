@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use fm_agent::{Message, ToolSpec};
+use sendril_agent::{Message, ToolSpec};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -79,13 +79,13 @@ fn streamed_native_tool_calls_are_values_not_text() {
     assert_eq!(reply.text, "Let me look.");
     assert_eq!(
         reply.calls,
-        [fm_agent::NativeCall {
+        [sendril_agent::NativeCall {
             id: "c1".into(),
             name: "read_file".into(),
             arguments: "{\"path\":\"a.txt\"}".into(),
         }]
     );
-    assert_eq!(reply.finish, fm_agent::FinishReason::ToolCalls);
+    assert_eq!(reply.finish, sendril_agent::FinishReason::ToolCalls);
 }
 
 #[test]
@@ -116,19 +116,19 @@ fn streamed_reasoning_is_kept_with_its_field_and_the_stop_reason() {
         reasoning.provider_payload,
         Some(json!({"field": "reasoning_content"}))
     );
-    assert_eq!(reply.finish, fm_agent::FinishReason::Stop);
+    assert_eq!(reply.finish, sendril_agent::FinishReason::Stop);
     assert_eq!(reply.text, "Hi");
 }
 
 #[test]
 fn reasoning_goes_back_only_within_the_turn_that_produced_it() {
     let reasoning = |text: &str| {
-        Some(fm_agent::Reasoning {
+        Some(sendril_agent::Reasoning {
             text: text.into(),
             provider_payload: Some(json!({"field": "reasoning_content"})),
         })
     };
-    let call = fm_agent::ToolCallRecord {
+    let call = sendril_agent::ToolCallRecord {
         id: "c1".into(),
         name: "read_file".into(),
         arguments: json!({}),
@@ -180,7 +180,7 @@ fn probe_request_for_tests() -> LlmProbeRequest {
 }
 
 fn conversation_with_a_call() -> Vec<Message> {
-    let call = fm_agent::ToolCallRecord {
+    let call = sendril_agent::ToolCallRecord {
         id: "c1".into(),
         name: "read_file".into(),
         arguments: json!({"path": "a.txt"}),
@@ -249,7 +249,7 @@ fn ollama_bodies_carry_calls_and_results_by_tool_name() {
 
 #[test]
 fn a_native_call_with_only_calls_has_no_text_content() {
-    let call = fm_agent::ToolCallRecord {
+    let call = sendril_agent::ToolCallRecord {
         id: "c9".into(),
         name: "list_dir".into(),
         arguments: json!({}),
@@ -264,7 +264,7 @@ fn a_native_call_with_only_calls_has_no_text_content() {
 
 #[test]
 fn tool_result_images_follow_the_result_as_a_user_message_and_ride_along_for_ollama() {
-    let call = fm_agent::ToolCallRecord {
+    let call = sendril_agent::ToolCallRecord {
         id: "c1".into(),
         name: "read_file".into(),
         arguments: json!({}),
@@ -273,7 +273,7 @@ fn tool_result_images_follow_the_result_as_a_user_message_and_ride_along_for_oll
     assert!(result_images_message(&plain).is_none());
     assert!(ollama_message(&plain).get("images").is_none());
 
-    let with = Message::result(&call, "an image").with_images(vec![fm_agent::ImagePart {
+    let with = Message::result(&call, "an image").with_images(vec![sendril_agent::ImagePart {
         media_type: "image/png".into(),
         data: vec![1, 2, 3],
     }]);
@@ -481,7 +481,7 @@ fn no_cap_is_sent_unless_one_is_set() {
 
 #[test]
 fn the_token_counts_the_endpoint_reports_are_read() {
-    use fm_agent::TokenUsage;
+    use sendril_agent::TokenUsage;
     let stream = b"data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":120,\"completion_tokens\":5,\"prompt_tokens_details\":{\"cached_tokens\":100}}}\n\ndata: [DONE]\n\n";
     let reply = parse_streaming_chat_detailed(stream).unwrap();
     assert_eq!(reply.text, "Hi");

@@ -4,7 +4,7 @@
 //! back with the call, as the API requires for thinking models.
 
 use base64::Engine as _;
-use fm_agent::{FinishReason, Message, NativeCall, Reasoning, TokenUsage};
+use sendril_agent::{FinishReason, Message, NativeCall, Reasoning, TokenUsage};
 use serde_json::{Value, json};
 
 use crate::error::LlmError;

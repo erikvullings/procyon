@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use fm_agent::{SourceError, SourceRegistry, SourceTool, ToolSource};
+use sendril_agent::{SourceError, SourceRegistry, SourceTool, ToolSource};
 use serde_json::Value;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -293,14 +293,14 @@ async fn supervise(
 async fn refresh(
     client: &McpClient,
     name: &str,
-    generation: fm_agent::Generation,
+    generation: sendril_agent::Generation,
     registry: &SourceRegistry,
     status: &watch::Sender<SourceStatus>,
 ) {
     if let Ok(tools) = client.list_tools().await {
         let tools: Vec<SourceTool> = tools.into_iter().map(SourceTool::from).collect();
         let count = tools.len();
-        if registry.refresh(name, generation, tools) == fm_agent::Refresh::Applied {
+        if registry.refresh(name, generation, tools) == sendril_agent::Refresh::Applied {
             let _ = status.send(SourceStatus::Connected { tools: count });
         }
     }
@@ -311,7 +311,7 @@ async fn refresh(
 async fn follow(
     client: &McpClient,
     name: &str,
-    generation: fm_agent::Generation,
+    generation: sendril_agent::Generation,
     registry: &SourceRegistry,
     status: &watch::Sender<SourceStatus>,
 ) {

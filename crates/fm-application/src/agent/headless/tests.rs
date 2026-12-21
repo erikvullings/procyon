@@ -2,10 +2,10 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use fm_agent::edit::EditMatch;
-use fm_agent::trajectory::{TrajectoryEnd, TrajectoryEvent};
-use fm_agent::{CallOutcome, PermissionMode};
-use fm_llm::LlmChatGeneration;
+use sendril_agent::edit::EditMatch;
+use sendril_agent::trajectory::{TrajectoryEnd, TrajectoryEvent};
+use sendril_agent::{CallOutcome, PermissionMode};
+use sendril_llm::LlmChatGeneration;
 use tempfile::tempdir;
 
 use super::*;
@@ -428,7 +428,7 @@ async fn a_recorded_session_with_a_side_call_replays_without_a_model() {
     assert!(recorded.ok(), "{:?}", recorded.failure);
     assert_eq!(recorded.recording_error, None);
 
-    let cassette = fm_agent::cassette::Cassette::read(&first_file).unwrap();
+    let cassette = sendril_agent::cassette::Cassette::read(&first_file).unwrap();
     assert_eq!(cassette.exchanges.len(), 4, "side call included");
     assert!(
         cassette
@@ -476,7 +476,7 @@ async fn a_replay_of_a_changed_task_fails_loudly_with_where_it_differs() {
     run(&Scripted::new(&[READ, "Done."]), &recording)
         .await
         .unwrap();
-    let replay = ReplayGenerator::new(fm_agent::cassette::Cassette::read(&file).unwrap());
+    let replay = ReplayGenerator::new(sendril_agent::cassette::Cassette::read(&file).unwrap());
     let changed = HeadlessRequest {
         prompt: "Something else entirely".to_owned(),
         ..request(folder.path(), PermissionMode::Plan)

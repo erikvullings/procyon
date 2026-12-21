@@ -293,7 +293,7 @@ impl Trajectory {
             },
             steps,
             extra: json!({
-                "producer": "procyon fm-agent",
+                "producer": "procyon sendril-agent",
                 "wall_ms": self.wall_ms,
                 "model_calls": totals.model_calls,
                 "outcomes": totals.outcomes,

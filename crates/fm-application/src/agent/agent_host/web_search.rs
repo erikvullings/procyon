@@ -7,8 +7,8 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
-use fm_agent::{SearchHit, WebError, WebSearch};
 use reqwest::Url;
+use sendril_agent::{SearchHit, WebError, WebSearch};
 use serde_json::Value;
 
 /// Most bytes read from one answer.

@@ -30,7 +30,7 @@ impl FileManagerService {
             HeadlessModel::Endpoint(settings) => {
                 let key = api_key_of(settings)?;
                 let generator = crate::agent::llm_profiles::EndpointGenerator::new(
-                    Arc::new(fm_llm::ReqwestLlmProbeTransport::new()),
+                    Arc::new(sendril_llm::ReqwestLlmProbeTransport::new()),
                     settings,
                     key.as_deref(),
                 )
@@ -45,8 +45,8 @@ impl FileManagerService {
                 .await
             }
             HeadlessModel::Replay(path) => {
-                let cassette =
-                    fm_agent::cassette::Cassette::read(path).map_err(HeadlessError::Cassette)?;
+                let cassette = sendril_agent::cassette::Cassette::read(path)
+                    .map_err(HeadlessError::Cassette)?;
                 let generator = crate::agent::model_cassette::ReplayGenerator::new(cassette);
                 run_with(&self.providers, &generator, &request, "replay", on_step).await
             }

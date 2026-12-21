@@ -2,7 +2,7 @@
 //! interrupts that stop a turn for the person, and its registry. File changes run in the turn
 //! (see `agent_host::changes`) and are not interrupts.
 
-use fm_agent::{CommandRequest, NoteProposal};
+use sendril_agent::{CommandRequest, NoteProposal};
 
 /// Why an `ask` turn stopped for the person.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -12,11 +12,11 @@ pub(super) enum TerminalInterrupt {
     /// A command to approve and run in the terminal.
     Command(CommandRequest),
     /// A question for the person (`ask_person`, task 0472).
-    Question(fm_agent::Question),
+    Question(sendril_agent::Question),
 }
 
-impl From<fm_agent::Question> for TerminalInterrupt {
-    fn from(question: fm_agent::Question) -> Self {
+impl From<sendril_agent::Question> for TerminalInterrupt {
+    fn from(question: sendril_agent::Question) -> Self {
         Self::Question(question)
     }
 }
@@ -37,8 +37,10 @@ impl From<CommandRequest> for TerminalInterrupt {
 /// plus `run_command`. The writing tools are only described to the model when the person allows
 /// file changes; a call to one is still understood and answered when not.
 #[cfg(test)]
-pub(super) fn registry(describe_write_file: bool) -> fm_agent::ToolRegistry<TerminalInterrupt> {
-    use fm_agent::{
+pub(super) fn registry(
+    describe_write_file: bool,
+) -> sendril_agent::ToolRegistry<TerminalInterrupt> {
+    use sendril_agent::{
         FileChangesPack, FilesPack, NotesPack, PackPolicy, RunCommandPack, SkillsPack, ToolPack,
         ToolRegistry, WebPack,
     };

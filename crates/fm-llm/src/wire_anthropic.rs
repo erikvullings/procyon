@@ -4,7 +4,7 @@
 //! compaction summary carry cache breakpoints; usage includes cache reads and writes.
 
 use base64::Engine as _;
-use fm_agent::{FinishReason, Message, NativeCall, Reasoning, TokenUsage};
+use sendril_agent::{FinishReason, Message, NativeCall, Reasoning, TokenUsage};
 use serde_json::{Value, json};
 
 use crate::error::LlmError;
@@ -44,7 +44,7 @@ fn image_block(image: &LlmImageAttachment) -> Value {
     }})
 }
 
-fn part_block(image: &fm_agent::ImagePart) -> Value {
+fn part_block(image: &sendril_agent::ImagePart) -> Value {
     image_block(&LlmImageAttachment {
         media_type: image.media_type.clone(),
         data: image.data.clone(),
@@ -104,7 +104,7 @@ pub(crate) fn anthropic_generation_body(
                     "user",
                     vec![json!({"type": "text", "text": text})],
                 );
-                if text.starts_with(fm_agent::compact::COMPACTED_INTRO) {
+                if text.starts_with(sendril_agent::compact::COMPACTED_INTRO) {
                     summary_at = Some(messages.len() - 1);
                 }
             }

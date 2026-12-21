@@ -9,12 +9,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use fm_agent::{
+use fm_plugin_api::PluginManifest;
+use fm_plugin_runtime::{PluginCancellation, PluginRuntime};
+use sendril_agent::{
     AfterTool, BeforeTool, Hook, HookCall, HookError, OnPrompt, SourceError, SourceRegistry,
     SourceTool, ToolSource, TurnEndInfo,
 };
-use fm_plugin_api::PluginManifest;
-use fm_plugin_runtime::{PluginCancellation, PluginRuntime};
 use serde_json::Value;
 
 /// The source name of a plugin: its id with every character a tool name cannot hold replaced.
@@ -238,7 +238,7 @@ pub(crate) fn sync(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fm_agent::ToolRegistry;
+    use sendril_agent::ToolRegistry;
 
     const HOOKS: &str = r#"
 return {

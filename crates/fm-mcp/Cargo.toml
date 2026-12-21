@@ -1,7 +1,7 @@
 [package]
-name = "fm-mcp"
+name = "sendril-mcp"
 description = "MCP client (stdio and streamable HTTP) that offers a server's tools to the agent harness as a tool source."
-version.workspace = true
+version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -13,9 +13,9 @@ categories = ["development-tools"]
 [dependencies]
 async-trait.workspace = true
 base64.workspace = true
-fm-agent.workspace = true
 futures.workspace = true
 reqwest.workspace = true
+sendril-agent.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

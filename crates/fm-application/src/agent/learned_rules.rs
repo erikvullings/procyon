@@ -1,7 +1,7 @@
 //! Rules the assistants propose from repeated approvals (task 0409).
 //!
 //! Each approval of a call is counted under the rule that would have covered it
-//! ([`fm_agent::generalize_call`]). A denial of a call the rule covers resets the count. Once the
+//! ([`sendril_agent::generalize_call`]). A denial of a call the rule covers resets the count. Once the
 //! count reaches the threshold, the next approval prompt for a covered call carries the rule as a
 //! proposal; the person accepts it (it becomes an ordinary `allow` rule in their settings, marked
 //! learned), or asks not to be offered it again.
@@ -16,11 +16,11 @@ use std::fs::OpenOptions;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
-use fm_agent::command_effects::CommandSite;
-use fm_agent::{
+use fs2::FileExt;
+use sendril_agent::command_effects::CommandSite;
+use sendril_agent::{
     Permission, PermissionRule, RuleProposal, conflicts_with_rules, generalize_call, rule_key,
 };
-use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 
 /// The file's name inside the folder it is kept in.
@@ -191,7 +191,7 @@ impl LearnedRules {
     }
 }
 
-/// The rule a stored key names (see [`fm_agent::rule_key`]).
+/// The rule a stored key names (see [`sendril_agent::rule_key`]).
 fn rule_of_key(key: &str) -> Option<PermissionRule> {
     let (tool, pattern) = key.split_once('\u{1f}')?;
     Some(PermissionRule {

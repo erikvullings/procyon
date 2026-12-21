@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::error::LlmError;
 use crate::retry::Failure;
-use fm_agent::NativeCall;
+use sendril_agent::NativeCall;
 
 /// The JSON events of a streamed reply, in order. Lines that are not `data:` are skipped, and so is
 /// the `[DONE]` marker that gateways in front of these APIs may append like OpenAI's chat

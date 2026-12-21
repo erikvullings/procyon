@@ -13,8 +13,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use fm_agent::PlanBoard;
-use fm_agent::checkpoint::{Checkpoint, CheckpointLog};
+use sendril_agent::PlanBoard;
+use sendril_agent::checkpoint::{Checkpoint, CheckpointLog};
 
 /// Most entries kept per kind; the oldest requested go first, since a conversation that no one
 /// asks in any more needs none.
@@ -65,7 +65,7 @@ pub(crate) struct ConversationLedger {
     logs: Mutex<Keyed<CheckpointLog>>,
     counts: Mutex<Keyed<AtomicU64>>,
     /// The source tools a conversation loaded with `load_tools` (task 0470).
-    loaded: Mutex<Keyed<fm_agent::LoadedTools>>,
+    loaded: Mutex<Keyed<sendril_agent::LoadedTools>>,
     limits: Mutex<HashMap<String, Vec<String>>>,
     /// Where checkpoints are saved; without it they stay in memory, as in tests.
     checkpoint_directory: Option<PathBuf>,
@@ -73,8 +73,8 @@ pub(crate) struct ConversationLedger {
 
 impl ConversationLedger {
     /// The source tools loaded in conversation `key`; they stay in its prompt.
-    pub(crate) fn loaded_tools(&self, key: &str) -> fm_agent::LoadedTools {
-        fm_agent::LoadedTools::clone(&locked(&self.loaded).get(key, Default::default))
+    pub(crate) fn loaded_tools(&self, key: &str) -> sendril_agent::LoadedTools {
+        sendril_agent::LoadedTools::clone(&locked(&self.loaded).get(key, Default::default))
     }
 
     /// A ledger that keeps checkpoints in `directory` too, so a rewind still works after a
@@ -203,7 +203,7 @@ impl ConversationLedger {
     /// Whether the provider's count says the conversation `key` is too long for `window` tokens.
     pub(crate) fn outgrew_window(&self, key: &str, window: Option<u32>) -> bool {
         window.is_some_and(|window| {
-            fm_agent::needs_compaction_by_tokens(
+            sendril_agent::needs_compaction_by_tokens(
                 self.prompt_tokens(key).load(Ordering::Relaxed),
                 u64::from(window),
             )
@@ -221,7 +221,11 @@ mod tests {
         let ledger = ConversationLedger::persisting_in(directory.path().to_owned());
         let log = ledger.checkpoint_log("saved-chat");
         log.begin_turn("edit a");
-        log.record(&fm_agent::FileChange::between("a.txt", Some("old"), "new"));
+        log.record(&sendril_agent::FileChange::between(
+            "a.txt",
+            Some("old"),
+            "new",
+        ));
         ledger.save_checkpoints("saved-chat", &log);
         let path = ledger.checkpoint_file("saved-chat").unwrap();
         assert!(path.starts_with(directory.path()) && path.exists());
@@ -252,7 +256,11 @@ mod tests {
         let ledger = ConversationLedger::default();
         let log = ledger.checkpoint_log("memory-chat");
         log.begin_turn("edit");
-        log.record(&fm_agent::FileChange::between("a.txt", Some("old"), "new"));
+        log.record(&sendril_agent::FileChange::between(
+            "a.txt",
+            Some("old"),
+            "new",
+        ));
         ledger.save_checkpoints("memory-chat", &log);
         assert!(ledger.checkpoint_file("memory-chat").is_none());
         assert_eq!(ledger.changed_turns("memory-chat").len(), 1);
@@ -294,9 +302,9 @@ mod tests {
         let ledger = ConversationLedger::default();
         ledger
             .plan_board("conversation-a")
-            .set_todos(vec![fm_agent::TodoItem {
+            .set_todos(vec![sendril_agent::TodoItem {
                 content: "x".into(),
-                status: fm_agent::TodoStatus::Pending,
+                status: sendril_agent::TodoStatus::Pending,
             }]);
         assert_eq!(ledger.plan_board("conversation-a").todos().len(), 1);
         assert!(ledger.plan_board("conversation-b").todos().is_empty());

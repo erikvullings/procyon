@@ -5,7 +5,7 @@
 //!
 //! Saved profiles, roles, consent and host policy are the application's (`fm-application`'s
 //! `llm_profiles`); a host builds an [`LlmProbeRequest`] from a profile and hands it to an
-//! [`LlmProbeTransport`]. The conversation types (`Message`, `ToolSpec`) come from `fm-agent`,
+//! [`LlmProbeTransport`]. The conversation types (`Message`, `ToolSpec`) come from `sendril-agent`,
 //! which stays free of workspace dependencies.
 
 mod error;

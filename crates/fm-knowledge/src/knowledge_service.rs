@@ -1329,7 +1329,7 @@ mod answer_flow_tests {
         SemanticLibraryService,
     };
     use crate::test_llm::{TestProfile, TransportLlm};
-    use fm_llm::{LlmChatGeneration, LlmProbeRequest, LlmProbeResponse, LlmProbeTransport};
+    use sendril_llm::{LlmChatGeneration, LlmProbeRequest, LlmProbeResponse, LlmProbeTransport};
 
     struct AnswerTransport {
         generations: Mutex<Vec<LlmChatGeneration>>,
@@ -1358,7 +1358,7 @@ mod answer_flow_tests {
             &self,
             _request: &LlmProbeRequest,
             _cancellation: &CancellationToken,
-        ) -> Result<Option<Vec<String>>, fm_llm::LlmError> {
+        ) -> Result<Option<Vec<String>>, sendril_llm::LlmError> {
             Ok(None)
         }
 
@@ -1366,7 +1366,7 @@ mod answer_flow_tests {
             &self,
             _request: &LlmProbeRequest,
             _cancellation: &CancellationToken,
-        ) -> Result<LlmProbeResponse, fm_llm::LlmError> {
+        ) -> Result<LlmProbeResponse, sendril_llm::LlmError> {
             Ok(LlmProbeResponse {
                 status: 200,
                 body: Vec::new(),
@@ -1378,9 +1378,9 @@ mod answer_flow_tests {
             _request: &LlmProbeRequest,
             generation: &LlmChatGeneration,
             cancellation: &CancellationToken,
-        ) -> Result<String, fm_llm::LlmError> {
+        ) -> Result<String, sendril_llm::LlmError> {
             if cancellation.is_cancelled() {
-                return Err(fm_llm::LlmError::Cancelled);
+                return Err(sendril_llm::LlmError::Cancelled);
             }
             self.generations
                 .lock()

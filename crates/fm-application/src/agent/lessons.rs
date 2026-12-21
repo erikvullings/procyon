@@ -1,7 +1,7 @@
 //! Lessons the assistants learn (task 0410): one-line hints kept as Markdown notes in `lessons/` of
 //! the notes folder, given back to the model at turn start, and scored on the turns they were
 //! given to. The pure logic (the lesson model, trigger detection, argument filtering, the
-//! reflection prompt, duplicates, ranking and the scoring rules) is in [`fm_agent`]; this module
+//! reflection prompt, duplicates, ranking and the scoring rules) is in [`sendril_agent`]; this module
 //! is the host side: where lessons are stored, when they are learned, and how they reach a turn.
 //!
 //! # Opt-in
@@ -27,7 +27,7 @@
 //!
 //! [`LessonsHook`] is an `OnPrompt` hook: it ranks the active lessons by tool overlap with the
 //! session's registry and by relevance to the prompt, and hands the best few to the model as a note
-//! framed as hints. Relevance is the keyword overlap of [`fm_agent::lessons::select_lessons`]; the notes
+//! framed as hints. Relevance is the keyword overlap of [`sendril_agent::lessons::select_lessons`]; the notes
 //! semantic search is deliberately not asked, because scoring a handful of one-line lessons is not
 //! worth starting a semantic worker for a chat turn.
 //!
@@ -44,23 +44,23 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
-use fm_agent::lessons::{
-    Candidate, DEFAULT_MAX_ACTIVE, InjectionBudget, Lesson, LessonDraft, LessonSource,
-    LessonStatus, Recovery, RecoveryInput, RecoveryOutcome, ReflectionRequest, RetirementPolicy,
-    ToolBaseline, detect_recoveries, enforce_cap, find_duplicate, lesson_draft_schema, merge,
-    record_outcome, retire_if_worse, select_lessons, slug,
-};
-use fm_agent::output::extract_json_object;
-use fm_agent::{
-    CallOutcome, CallReport, Hook, HookError, OnPrompt, SideModel, SideModelError, TurnSignal,
-    redact_secrets,
-};
 use fm_domain::{EntryId, Location};
 use fm_settings::Settings;
 use fm_transport_dto::{
     AgentLessonDto, AgentLessonSourceDto, AgentLessonStatusDto, AgentLessonsDto,
 };
 use fm_vfs::{CopyCommitOptions, EntryRef, RemoveOptions, VfsError, WriteOptions};
+use sendril_agent::lessons::{
+    Candidate, DEFAULT_MAX_ACTIVE, InjectionBudget, Lesson, LessonDraft, LessonSource,
+    LessonStatus, Recovery, RecoveryInput, RecoveryOutcome, ReflectionRequest, RetirementPolicy,
+    ToolBaseline, detect_recoveries, enforce_cap, find_duplicate, lesson_draft_schema, merge,
+    record_outcome, retire_if_worse, select_lessons, slug,
+};
+use sendril_agent::output::extract_json_object;
+use sendril_agent::{
+    CallOutcome, CallReport, Hook, HookError, OnPrompt, SideModel, SideModelError, TurnSignal,
+    redact_secrets,
+};
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt as _;
 use tokio_util::sync::CancellationToken;

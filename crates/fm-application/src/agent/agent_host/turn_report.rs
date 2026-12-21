@@ -3,7 +3,7 @@
 //! reduced to what a host decides on. A host supplies a [`TurnSink`] that draws events in its own
 //! DTOs and matches [`TurnOutcome`]; it no longer matches [`TurnEvent`] or [`TurnEnd`] itself.
 
-use fm_agent::{FileApproval, FileChange, ToolCallRecord, TurnEnd, TurnEvent, TurnHost};
+use sendril_agent::{FileApproval, FileChange, ToolCallRecord, TurnEnd, TurnEvent, TurnHost};
 
 use super::{AgentSession, RunScope, STEP_LIMIT_ANSWER};
 use crate::agent::chat_generator::ChatGenerator;
@@ -46,9 +46,9 @@ impl StepLog {
     }
 
     fn keep(&mut self, text: &str) {
-        let kept = self
-            .limit
-            .map_or(text, |limit| fm_agent::text::truncate_to_bytes(text, limit));
+        let kept = self.limit.map_or(text, |limit| {
+            sendril_agent::text::truncate_to_bytes(text, limit)
+        });
         self.steps.push(kept.to_owned());
     }
 
@@ -104,7 +104,7 @@ impl<I> From<TurnEnd<I>> for TurnOutcome<I> {
     }
 }
 
-impl<'t, I: From<fm_agent::NoteProposal> + Send + 'static> AgentSession<'t, I> {
+impl<'t, I: From<sendril_agent::NoteProposal> + Send + 'static> AgentSession<'t, I> {
     /// Shows the notes on the tool sources the session opened with, and keeps them.
     pub(crate) fn announce_source_notes(&mut self, log: &mut StepLog, sink: &mut dyn TurnSink) {
         for note in self.take_source_notes() {
@@ -127,8 +127,8 @@ impl<'t, I: From<fm_agent::NoteProposal> + Send + 'static> AgentSession<'t, I> {
         G: ChatGenerator,
         H: TurnHost,
     {
-        let mut tally = fm_agent::UsageTally::default();
-        let mut calls = fm_agent::CallTally::default();
+        let mut tally = sendril_agent::UsageTally::default();
+        let mut calls = sendril_agent::CallTally::default();
         let end = self
             .run(generator, host, scope, &mut |event| {
                 sink.event(&event);

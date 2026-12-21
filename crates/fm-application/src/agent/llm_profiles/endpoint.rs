@@ -144,10 +144,14 @@ pub(super) fn chat_completions_url(
         ));
     }
     match profile.protocol {
-        fm_llm::WireProtocol::AnthropicMessages => return Ok(anthropic_messages_url(endpoint)),
-        fm_llm::WireProtocol::OpenAiResponses => return Ok(responses_url(endpoint)),
-        fm_llm::WireProtocol::Gemini => return Ok(gemini_stream_url(endpoint, &profile.model)),
-        fm_llm::WireProtocol::OpenAiChat | fm_llm::WireProtocol::Ollama => {}
+        sendril_llm::WireProtocol::AnthropicMessages => {
+            return Ok(anthropic_messages_url(endpoint));
+        }
+        sendril_llm::WireProtocol::OpenAiResponses => return Ok(responses_url(endpoint)),
+        sendril_llm::WireProtocol::Gemini => {
+            return Ok(gemini_stream_url(endpoint, &profile.model));
+        }
+        sendril_llm::WireProtocol::OpenAiChat | sendril_llm::WireProtocol::Ollama => {}
     }
     Ok(openai_chat_url(endpoint))
 }

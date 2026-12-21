@@ -100,3 +100,9 @@ Do not start until the dependencies listed above are `done`.
   Still open: the reference CLI crate (needs `agent_host` and `headless` decoupled from
   `fm-application`), `cargo publish --dry-run`, the release script setting the path-dependency
   versions together with the workspace version, and publishing.
+- 2026-12-21 claude: the rename is done: packages `sendril-agent`, `sendril-llm`, `sendril-mcp`
+  (Rust paths `sendril_*`), each `version = "0.1.0"` of its own, workspace path dependencies carry
+  `version = "0.1"`; the folders stay `crates/fm-*`. Updated: imports, the layering test in
+  `fm-test-support`, `scripts/check-standalone-agent.mjs` (crate name and folder are separate now),
+  CI comment, CLAUDE.md and docs, crate READMEs and CHANGELOGs. Task files before this one keep the
+  old names as history. Not done: reserving the names on crates.io (the maintainer's action).

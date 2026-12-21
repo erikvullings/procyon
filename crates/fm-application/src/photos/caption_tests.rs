@@ -7,8 +7,8 @@ use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
 use fm_knowledge::llm_gateway::{GenerationProfile, KnowledgeLlm};
-use fm_llm::{EndpointLocality, LlmChatGeneration, LlmProfileError};
 use fm_vfs_onedrive::fixture::GraphFixture;
+use sendril_llm::{EndpointLocality, LlmChatGeneration, LlmProfileError};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 

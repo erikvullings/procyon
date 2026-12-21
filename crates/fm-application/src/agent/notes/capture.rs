@@ -11,7 +11,7 @@ use crate::agent::chat_generator::ChatGenerator;
 use crate::agent::file_assistant::truncate_to_bytes;
 use crate::agent::llm_profiles::{LlmProfileError, LlmRole};
 use crate::agent::terminal_assist::redact_secrets;
-use fm_llm::{LlmChatGeneration, ReplyFormat};
+use sendril_llm::{LlmChatGeneration, ReplyFormat};
 
 /// Most prompt bytes of conversation and commands together.
 pub(crate) const MAX_PROMPT_BYTES: usize = 32 * 1024;
@@ -80,7 +80,7 @@ pub(crate) async fn draft_note(
                 context_window: None,
                 temperature: None,
                 reply: ReplyFormat::Text,
-                thinking: fm_llm::ThinkingRequest::Background,
+                thinking: sendril_llm::ThinkingRequest::Background,
             },
             &CancellationToken::new(),
             &mut |_: &str| {},

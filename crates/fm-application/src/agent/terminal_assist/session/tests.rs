@@ -1,5 +1,5 @@
-use fm_agent::{Message, ToolCallRecord};
 use fm_transport_dto::TerminalBlockDto;
+use sendril_agent::{Message, ToolCallRecord};
 
 use super::{MAX_RENDERED_BYTES, MAX_SESSIONS, MAX_TURNS, Sessions, conversation_budget};
 

@@ -166,7 +166,7 @@ use crate::settings::platform_mapping::{
 use crate::settings::plugin_manager::PluginManager;
 use crate::settings::settings_mapping::{settings_from_dto, settings_to_dto};
 use crate::workspace::{JsonFileWorkspaceRepository, WorkspaceService, WorkspaceSummary};
-use fm_llm::ReqwestLlmProbeTransport;
+use sendril_llm::ReqwestLlmProbeTransport;
 
 /// How often allowed OCR looks for newly reported scanned PDFs.
 const AUTOMATIC_OCR_INTERVAL: Duration = Duration::from_secs(30);
@@ -229,7 +229,7 @@ pub struct FileManagerService {
     /// The MCP servers of the agent and their tools (task 0370).
     mcp: Arc<crate::agent::mcp::McpManager>,
     /// Skill headers remembered between agent requests (task 0339).
-    skill_index: Arc<fm_agent::SkillIndex>,
+    skill_index: Arc<sendril_agent::SkillIndex>,
     notes: crate::agent::notes::NotesService,
     chat_conversations: crate::agent::chat_conversations::ChatConversationService,
     image_prompts: crate::agent::image_prompts::ImagePromptService,
@@ -456,7 +456,7 @@ impl FileManagerService {
             agent_lessons,
             chat_grants: crate::agent::agent_host::ConversationGrants::default(),
             mcp: Arc::new(crate::agent::mcp::McpManager::new(credentials.clone())),
-            skill_index: Arc::new(fm_agent::SkillIndex::new()),
+            skill_index: Arc::new(sendril_agent::SkillIndex::new()),
             chat_conversations: stores.chat_conversations,
             image_prompts: stores.image_prompts,
             toolbar_layout: stores.toolbar_layout,
@@ -723,7 +723,7 @@ mod tests {
     #[test]
     fn an_accepted_learned_rule_is_saved_as_a_marked_allow_rule_the_next_call_sees() {
         use crate::agent::learned_rules::RuleSink;
-        use fm_agent::{Permission, PermissionRule};
+        use sendril_agent::{Permission, PermissionRule};
 
         let (_root, service) = service();
         // The threshold ships at three approvals.

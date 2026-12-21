@@ -15,13 +15,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use chrono::{SecondsFormat, Utc};
-use fm_agent::Message;
+use sendril_agent::Message;
 
-use fm_llm::ThinkingEffort;
 use fm_settings::{SettingsStore, VersionedDocument};
 use fm_transport_dto::{
     ChatConversationDto, ChatConversationSummaryDto, ChatMessageDto, ChatRoleDto,
 };
+use sendril_llm::ThinkingEffort;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;

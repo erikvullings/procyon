@@ -4,8 +4,8 @@
 //! over every provider and in both hosts.
 
 use async_trait::async_trait;
-use fm_agent::NoteKind;
 use fm_domain::Location;
+use sendril_agent::NoteKind;
 use tokio_util::sync::CancellationToken;
 
 use super::format::{NoteMeta, note_title, split_note};

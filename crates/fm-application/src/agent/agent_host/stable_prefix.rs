@@ -10,7 +10,7 @@
 
 use std::sync::Mutex;
 
-use fm_agent::{Message, fit_messages};
+use sendril_agent::{Message, fit_messages};
 
 /// How much of the bound a new prefix leaves free, so the next change comes many steps later.
 const REFIT_TO_PERCENT: usize = 50;
@@ -71,7 +71,7 @@ impl StablePrefix {
 
 #[cfg(test)]
 mod tests {
-    use fm_agent::ToolCallRecord;
+    use sendril_agent::ToolCallRecord;
     use serde_json::json;
 
     use super::*;

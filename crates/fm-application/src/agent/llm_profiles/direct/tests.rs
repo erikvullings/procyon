@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
-use fm_agent::{Message, ToolCallRecord, ToolSpec};
-use fm_llm::{LlmError, LlmProbeResponse};
+use sendril_agent::{Message, ToolCallRecord, ToolSpec};
+use sendril_llm::{LlmError, LlmProbeResponse};
 use serde_json::json;
 
 use super::*;
@@ -81,8 +81,8 @@ fn generation() -> LlmChatGeneration {
         maximum_tokens: None,
         context_window: None,
         temperature: None,
-        reply: fm_llm::ReplyFormat::Text,
-        thinking: fm_llm::ThinkingRequest::Background,
+        reply: sendril_llm::ReplyFormat::Text,
+        thinking: sendril_llm::ThinkingRequest::Background,
     }
 }
 

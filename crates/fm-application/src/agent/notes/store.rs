@@ -12,7 +12,7 @@ use thiserror::Error;
 use tokio::io::AsyncReadExt as _;
 use tokio_util::sync::CancellationToken;
 
-use fm_agent::paths::{is_credential_folder, is_secret_name};
+use sendril_agent::paths::{is_credential_folder, is_secret_name};
 
 /// Largest note read, in bytes; the editor's limit.
 pub(crate) const MAX_NOTE_BYTES: u64 = crate::files::file_editor::MAX_EDITABLE_FILE_BYTES;

@@ -7,16 +7,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use fm_agent::SourceRegistry;
 use fm_credentials::{
     CredentialError, CredentialRef, CredentialStore, SecretMaterial, StoreCredentialRequest,
 };
-use fm_mcp::{
+use fm_settings::{McpSecretSetting, McpServerSettings, McpTransportSettings};
+use fm_transport_dto::{McpServerStateDto, McpServerStatusDto};
+use sendril_agent::SourceRegistry;
+use sendril_mcp::{
     ClientOptions, HttpConfig, HttpTransport, McpError, McpHandle, Policy, SourceStatus,
     StdioConfig, StdioTransport, Transport, TransportFactory, spawn_source,
 };
-use fm_settings::{McpSecretSetting, McpServerSettings, McpTransportSettings};
-use fm_transport_dto::{McpServerStateDto, McpServerStatusDto};
 use uuid::Uuid;
 
 struct Running {

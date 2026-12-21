@@ -192,7 +192,7 @@ pub(super) fn profile_from_draft(
     // (api.anthropic.com) decides, and OpenAI-compatible chat is the default.
     let protocol = draft
         .protocol
-        .or_else(|| fm_llm::WireProtocol::detect(&draft.base_url))
+        .or_else(|| sendril_llm::WireProtocol::detect(&draft.base_url))
         .unwrap_or_default();
     LlmProfile {
         id,

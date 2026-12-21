@@ -4,7 +4,7 @@
 //! the conversation is sent in full with `store: false`, so no server-side state is assumed.
 
 use base64::Engine as _;
-use fm_agent::{FinishReason, Message, NativeCall, Reasoning, TokenUsage};
+use sendril_agent::{FinishReason, Message, NativeCall, Reasoning, TokenUsage};
 use serde_json::{Value, json};
 
 use crate::error::LlmError;

@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use fm_agent::{SourceRegistry, ToolRegistry};
-use fm_mcp::{
+use sendril_agent::{SourceRegistry, ToolRegistry};
+use sendril_mcp::{
     ClientOptions, McpClient, McpError, Policy, ServerNotification, SourceStatus, Transport,
     TransportFactory, spawn_source,
 };
@@ -373,13 +373,13 @@ async fn shutting_a_source_down_retires_its_tools_and_closes_the_connection() {
 
 #[test]
 fn configs_never_print_their_secret_values() {
-    let stdio = fm_mcp::StdioConfig {
+    let stdio = sendril_mcp::StdioConfig {
         command: "srv".to_owned(),
         args: vec![],
         env: vec![("API_KEY".to_owned(), "hunter2".to_owned())],
         cwd: None,
     };
-    let http = fm_mcp::HttpConfig {
+    let http = sendril_mcp::HttpConfig {
         url: "https://example.com/mcp".to_owned(),
         headers: vec![("Authorization".to_owned(), "Bearer hunter2".to_owned())],
     };
@@ -390,7 +390,7 @@ fn configs_never_print_their_secret_values() {
 
 #[cfg(unix)]
 mod stdio {
-    use fm_mcp::{StdioConfig, StdioTransport};
+    use sendril_mcp::{StdioConfig, StdioTransport};
 
     use super::*;
 
@@ -575,7 +575,7 @@ exec sleep 60
 }
 
 mod http {
-    use fm_mcp::{HttpConfig, HttpTransport};
+    use sendril_mcp::{HttpConfig, HttpTransport};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
@@ -995,7 +995,7 @@ mod stateless {
 }
 
 mod stateless_http {
-    use fm_mcp::{HttpConfig, HttpTransport};
+    use sendril_mcp::{HttpConfig, HttpTransport};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
@@ -1149,11 +1149,11 @@ struct Elicited {
 }
 
 #[async_trait]
-impl fm_mcp::InputHandler for Elicited {
-    fn capabilities(&self) -> fm_mcp::InputCapabilities {
-        fm_mcp::InputCapabilities {
+impl sendril_mcp::InputHandler for Elicited {
+    fn capabilities(&self) -> sendril_mcp::InputCapabilities {
+        sendril_mcp::InputCapabilities {
             elicitation: true,
-            ..fm_mcp::InputCapabilities::default()
+            ..sendril_mcp::InputCapabilities::default()
         }
     }
     async fn handle(&self, method: &str, params: &Value) -> Option<Value> {
@@ -1172,9 +1172,9 @@ async fn connect_with_input(
     McpClient::connect_with(
         Arc::new(ScriptedTransport(Arc::clone(script))),
         ClientOptions::default(),
-        fm_mcp::Setup {
-            input: Some(Arc::clone(handler) as Arc<dyn fm_mcp::InputHandler>),
-            ..fm_mcp::Setup::default()
+        sendril_mcp::Setup {
+            input: Some(Arc::clone(handler) as Arc<dyn sendril_mcp::InputHandler>),
+            ..sendril_mcp::Setup::default()
         },
     )
     .await
@@ -1478,7 +1478,7 @@ mod tasks {
 
 mod era_and_subscription {
     use super::*;
-    use fm_mcp::{Era, Setup};
+    use sendril_mcp::{Era, Setup};
 
     #[tokio::test]
     async fn a_remembered_era_skips_the_probe() {
@@ -1679,7 +1679,7 @@ mod era_and_subscription {
 }
 
 mod pushed_list_changes {
-    use fm_mcp::{StdioConfig, StdioTransport};
+    use sendril_mcp::{StdioConfig, StdioTransport};
 
     use super::*;
 

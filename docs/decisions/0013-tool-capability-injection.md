@@ -4,7 +4,7 @@ Status: accepted
 
 ## Context
 
-A tool reaches what it needs (files, the web, a todo board) through `fm_agent::ToolContext`. Two
+A tool reaches what it needs (files, the web, a todo board) through `sendril_agent::ToolContext`. Two
 mechanisms exist: typed `Option<&dyn …>` slots on the context, and the typed `Extensions` map
 (task 0384). The slots grew from 8 to 16 as tasks 0391–0396 added gates, commands, sub-agents and
 the plan board, although `Extensions` was written for exactly "a new capability the harness does

@@ -192,7 +192,7 @@ impl FileManagerService {
     ) -> crate::agent::chat_agent::ChatTooling<'a> {
         crate::agent::chat_agent::ChatTooling {
             providers: &self.providers,
-            notes: Some(notes as &dyn fm_agent::NotesAccess),
+            notes: Some(notes as &dyn sendril_agent::NotesAccess),
             skill_scope: chat_skill_scope(access),
             skills: &self.skill_index,
             approvals: &self.file_approvals,

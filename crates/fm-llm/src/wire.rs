@@ -4,7 +4,7 @@
 use std::error::Error as _;
 use std::time::Duration;
 
-use fm_agent::{FinishReason, Message, NativeCall, Reasoning, ToolSpec};
+use sendril_agent::{FinishReason, Message, NativeCall, Reasoning, ToolSpec};
 use serde_json::{Value, json};
 
 use crate::error::LlmError;
@@ -507,7 +507,7 @@ pub(crate) struct ParsedReply {
     /// native call (a call's arguments may be incomplete).
     pub(crate) cut_off: bool,
     /// What the endpoint reported the call used (task 0398).
-    pub(crate) usage: Option<fm_agent::TokenUsage>,
+    pub(crate) usage: Option<sendril_agent::TokenUsage>,
     /// The native calls, in order; none when the reply was cut off (a call's arguments may be
     /// incomplete). They are values, never lines of `text` (task 0463).
     pub(crate) calls: Vec<NativeCall>,
@@ -519,11 +519,11 @@ pub(crate) struct ParsedReply {
 
 /// The usage block of an OpenAI-compatible chunk (`usage` with `prompt_tokens`,
 /// `completion_tokens` and, for a cache hit, `prompt_tokens_details.cached_tokens`).
-pub(crate) fn openai_usage(value: &Value) -> Option<fm_agent::TokenUsage> {
+pub(crate) fn openai_usage(value: &Value) -> Option<sendril_agent::TokenUsage> {
     let usage = value.get("usage").filter(|usage| !usage.is_null())?;
     let count = |value: Option<&Value>| value.and_then(Value::as_u64);
     let input = count(usage.get("prompt_tokens"))?;
-    Some(fm_agent::TokenUsage {
+    Some(sendril_agent::TokenUsage {
         input,
         output: count(usage.get("completion_tokens")).unwrap_or(0),
         cached: count(
@@ -536,9 +536,9 @@ pub(crate) fn openai_usage(value: &Value) -> Option<fm_agent::TokenUsage> {
 }
 
 /// The counters of Ollama's final message (`prompt_eval_count`, `eval_count`).
-pub(crate) fn ollama_usage(value: &Value) -> Option<fm_agent::TokenUsage> {
+pub(crate) fn ollama_usage(value: &Value) -> Option<sendril_agent::TokenUsage> {
     let input = value.get("prompt_eval_count").and_then(Value::as_u64)?;
-    Some(fm_agent::TokenUsage {
+    Some(sendril_agent::TokenUsage {
         input,
         output: value.get("eval_count").and_then(Value::as_u64).unwrap_or(0),
         cached: 0,
@@ -823,7 +823,7 @@ pub(crate) async fn refused_generation(
         }
     }
     body.truncate(MAX_LOGGED_REFUSAL);
-    let body = fm_agent::redact_secrets(&String::from_utf8_lossy(&body));
+    let body = sendril_agent::redact_secrets(&String::from_utf8_lossy(&body));
     tracing::warn!(status, body = %body, "the chat endpoint refused the request");
     Err(Failure::status(error, status, &headers))
 }

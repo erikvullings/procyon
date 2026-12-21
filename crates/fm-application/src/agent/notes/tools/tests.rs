@@ -3,7 +3,7 @@ use std::fs;
 use crate::agent::notes::format::split_note;
 use crate::agent::notes::store::NotesStore;
 use crate::agent::notes::store::tests::{location_of, registry};
-use fm_agent::{NoteProposal, NoteToolCall, NotesAccess, ToolOutcome};
+use sendril_agent::{NoteProposal, NoteToolCall, NotesAccess, ToolOutcome};
 
 use super::AssistantNotes;
 

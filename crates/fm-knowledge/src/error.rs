@@ -5,7 +5,7 @@
 use fm_vfs::VfsError;
 use thiserror::Error;
 
-use fm_llm::LlmProfileError;
+use sendril_llm::LlmProfileError;
 
 use crate::rejection::{Rejection, reason};
 

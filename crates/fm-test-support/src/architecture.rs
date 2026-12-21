@@ -29,10 +29,10 @@ use serde::Deserialize;
 const CRATE_LAYERS: &[(&str, u8)] = &[
     // Layer 0 - foundational models and wire contracts, dependent on nothing
     // else in the workspace.
-    // `fm-agent` is the agent harness (typed tool registry, turn loop, skills). It has no
+    // `sendril-agent` is the agent harness (typed tool registry, turn loop, skills). It has no
     // workspace dependencies, so it stays reusable outside Procyon: hosts map its results to
     // their own DTOs (see `fm-application`'s `agent_host`).
-    ("fm-agent", 0),
+    ("sendril-agent", 0),
     ("fm-domain", 0),
     // `fm-geo` parses GeoJSON/GPX/KML/CSV into one feature model and has no workspace
     // dependencies.
@@ -42,12 +42,12 @@ const CRATE_LAYERS: &[(&str, u8)] = &[
     ("fm-auth-oauth", 1),
     ("fm-credentials", 1),
     ("fm-events", 1),
-    // `fm-llm` is provider-neutral LLM access (requests, the HTTP transport, thinking
+    // `sendril-llm` is provider-neutral LLM access (requests, the HTTP transport, thinking
     // negotiation). It speaks the agent harness's conversation types, so it sits above
-    // `fm-agent`; `fm-agent` never depends on it.
-    ("fm-llm", 1),
-    // `fm-mcp` is the MCP client: it offers a server's tools to the agent harness (`fm-agent`).
-    ("fm-mcp", 1),
+    // `sendril-agent`; `sendril-agent` never depends on it.
+    ("sendril-llm", 1),
+    // `sendril-mcp` is the MCP client: it offers a server's tools to the agent harness (`sendril-agent`).
+    ("sendril-mcp", 1),
     ("fm-platform", 1),
     ("fm-plugin-api", 1),
     ("fm-search-acceleration", 1),

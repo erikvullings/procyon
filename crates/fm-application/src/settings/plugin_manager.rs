@@ -121,7 +121,7 @@ impl PluginManager {
     /// Makes `sources` hold the agent tools of the enabled plugins (task 0387): registers a
     /// source for each plugin that declares some, and retires the ones whose plugin was disabled,
     /// removed or changed. Cheap when nothing changed, so a request may call it every time.
-    pub(crate) fn sync_agent_tools(&self, sources: &fm_agent::SourceRegistry) {
+    pub(crate) fn sync_agent_tools(&self, sources: &sendril_agent::SourceRegistry) {
         let wanted: Vec<_> = self
             .enabled_plugin_manifests()
             .into_iter()

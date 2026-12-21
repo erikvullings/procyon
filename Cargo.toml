@@ -30,7 +30,7 @@ debug = "line-tables-only"
 
 # Internal crates, versioned together with the rest of the workspace.
 fm-application = {path = "crates/fm-application"}
-fm-agent = {path = "crates/fm-agent"}
+sendril-agent = {path = "crates/fm-agent", version = "0.1"}
 fm-archive = {path = "crates/fm-archive"}
 fm-auth-oauth = {path = "crates/fm-auth-oauth"}
 fm-checksum = {path = "crates/fm-checksum"}
@@ -43,8 +43,8 @@ fm-domain = {path = "crates/fm-domain"}
 fm-events = {path = "crates/fm-events"}
 fm-geo = {path = "crates/fm-geo"}
 fm-knowledge = {path = "crates/fm-knowledge"}
-fm-llm = {path = "crates/fm-llm"}
-fm-mcp = {path = "crates/fm-mcp"}
+sendril-llm = {path = "crates/fm-llm", version = "0.1"}
+sendril-mcp = {path = "crates/fm-mcp", version = "0.1"}
 fm-metadata = {path = "crates/fm-metadata"}
 fm-operations = {path = "crates/fm-operations"}
 fm-platform = {path = "crates/fm-platform"}

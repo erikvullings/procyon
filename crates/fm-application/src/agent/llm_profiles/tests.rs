@@ -4,11 +4,11 @@ use super::generation::tightest;
 use super::*;
 use async_trait::async_trait;
 use fm_credentials::InMemoryCredentialStore;
-use fm_llm::{LlmProbeResponse, models_url, parse_streaming_chat};
+use sendril_llm::{LlmProbeResponse, models_url, parse_streaming_chat};
 use tempfile::tempdir;
 
 fn conversation_with_a_call() -> Vec<Message> {
-    let call = fm_agent::ToolCallRecord {
+    let call = sendril_agent::ToolCallRecord {
         id: "c1".into(),
         name: "read_file".into(),
         arguments: json!({"path": "a.txt"}),
@@ -46,7 +46,7 @@ impl LlmProbeTransport for FakeTransport {
         &self,
         request: &LlmProbeRequest,
         _cancellation: &CancellationToken,
-    ) -> Result<LlmModelLimits, fm_llm::LlmError> {
+    ) -> Result<LlmModelLimits, sendril_llm::LlmError> {
         self.captured.lock().unwrap().push(request.clone());
         Ok(*self.limits.lock().unwrap())
     }
@@ -55,7 +55,7 @@ impl LlmProbeTransport for FakeTransport {
         &self,
         request: &LlmProbeRequest,
         _cancellation: &CancellationToken,
-    ) -> Result<Option<Vec<String>>, fm_llm::LlmError> {
+    ) -> Result<Option<Vec<String>>, sendril_llm::LlmError> {
         self.captured.lock().unwrap().push(request.clone());
         Ok(self.models.clone())
     }
@@ -64,9 +64,9 @@ impl LlmProbeTransport for FakeTransport {
         &self,
         request: &LlmProbeRequest,
         cancellation: &CancellationToken,
-    ) -> Result<LlmProbeResponse, fm_llm::LlmError> {
+    ) -> Result<LlmProbeResponse, sendril_llm::LlmError> {
         if cancellation.is_cancelled() {
-            return Err(fm_llm::LlmError::Cancelled);
+            return Err(sendril_llm::LlmError::Cancelled);
         }
         self.captured.lock().unwrap().push(request.clone());
         Ok(self.response.clone())
@@ -77,9 +77,9 @@ impl LlmProbeTransport for FakeTransport {
         request: &LlmProbeRequest,
         generation: &LlmChatGeneration,
         cancellation: &CancellationToken,
-    ) -> Result<String, fm_llm::LlmError> {
+    ) -> Result<String, sendril_llm::LlmError> {
         if cancellation.is_cancelled() {
-            return Err(fm_llm::LlmError::Cancelled);
+            return Err(sendril_llm::LlmError::Cancelled);
         }
         self.generated_tools
             .lock()
@@ -312,7 +312,7 @@ fn azure_uses_deployment_url_api_version_and_api_key_header() {
 #[test]
 fn vendor_protocols_get_their_own_urls_and_key_headers() {
     let mut anthropic = draft(LlmPreset::OpenAiCompatible, "https://api.anthropic.com");
-    anthropic.protocol = Some(fm_llm::WireProtocol::AnthropicMessages);
+    anthropic.protocol = Some(sendril_llm::WireProtocol::AnthropicMessages);
     let anthropic = profile_from_draft(Uuid::new_v4(), anthropic, None);
     let endpoint = normalize_endpoint(&anthropic.base_url).unwrap();
     assert_eq!(
@@ -322,7 +322,7 @@ fn vendor_protocols_get_their_own_urls_and_key_headers() {
     assert_eq!(api_key_header(&anthropic), "x-api-key");
 
     let mut responses = draft(LlmPreset::OpenAiCompatible, "https://api.openai.com/v1");
-    responses.protocol = Some(fm_llm::WireProtocol::OpenAiResponses);
+    responses.protocol = Some(sendril_llm::WireProtocol::OpenAiResponses);
     let responses = profile_from_draft(Uuid::new_v4(), responses, None);
     let endpoint = normalize_endpoint(&responses.base_url).unwrap();
     assert_eq!(
@@ -337,14 +337,14 @@ fn vendor_protocols_get_their_own_urls_and_key_headers() {
     );
     // Left to the address, it names the protocol; a choice the person made is kept.
     let mut chosen = gemini.clone();
-    chosen.protocol = Some(fm_llm::WireProtocol::OpenAiChat);
+    chosen.protocol = Some(sendril_llm::WireProtocol::OpenAiChat);
     assert_eq!(
         profile_from_draft(Uuid::new_v4(), chosen, None).protocol,
-        fm_llm::WireProtocol::OpenAiChat
+        sendril_llm::WireProtocol::OpenAiChat
     );
     gemini.protocol = None;
     let mut gemini = profile_from_draft(Uuid::new_v4(), gemini, None);
-    assert_eq!(gemini.protocol, fm_llm::WireProtocol::Gemini);
+    assert_eq!(gemini.protocol, sendril_llm::WireProtocol::Gemini);
     gemini.model = "gemini-2.5-pro".to_owned();
     let endpoint = normalize_endpoint(&gemini.base_url).unwrap();
     assert_eq!(
@@ -1173,7 +1173,7 @@ impl LlmProbeTransport for TemplateTransport {
         &self,
         _request: &LlmProbeRequest,
         _cancellation: &CancellationToken,
-    ) -> Result<Option<String>, fm_llm::LlmError> {
+    ) -> Result<Option<String>, sendril_llm::LlmError> {
         self.template_reads
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Ok(Some(self.template.lock().unwrap().clone()))
@@ -1183,7 +1183,7 @@ impl LlmProbeTransport for TemplateTransport {
         &self,
         _request: &LlmProbeRequest,
         _cancellation: &CancellationToken,
-    ) -> Result<Option<Vec<String>>, fm_llm::LlmError> {
+    ) -> Result<Option<Vec<String>>, sendril_llm::LlmError> {
         Ok(None)
     }
 
@@ -1191,8 +1191,8 @@ impl LlmProbeTransport for TemplateTransport {
         &self,
         _request: &LlmProbeRequest,
         _cancellation: &CancellationToken,
-    ) -> Result<LlmProbeResponse, fm_llm::LlmError> {
-        Err(fm_llm::LlmError::Transport)
+    ) -> Result<LlmProbeResponse, sendril_llm::LlmError> {
+        Err(sendril_llm::LlmError::Transport)
     }
 
     async fn generate_chat(
@@ -1200,8 +1200,8 @@ impl LlmProbeTransport for TemplateTransport {
         _request: &LlmProbeRequest,
         _generation: &LlmChatGeneration,
         _cancellation: &CancellationToken,
-    ) -> Result<String, fm_llm::LlmError> {
-        Err(fm_llm::LlmError::Transport)
+    ) -> Result<String, sendril_llm::LlmError> {
+        Err(sendril_llm::LlmError::Transport)
     }
 
     async fn generate_chat_adaptive(
@@ -1209,7 +1209,7 @@ impl LlmProbeTransport for TemplateTransport {
         request: &LlmProbeRequest,
         _generation: &LlmChatGeneration,
         _cancellation: &CancellationToken,
-    ) -> Result<ChatOutcome, fm_llm::LlmError> {
+    ) -> Result<ChatOutcome, sendril_llm::LlmError> {
         self.attempts
             .lock()
             .unwrap()
@@ -1217,7 +1217,7 @@ impl LlmProbeTransport for TemplateTransport {
         Ok(ChatOutcome::Generated {
             calls: Vec::new(),
             reasoning: None,
-            finish: fm_agent::FinishReason::Stop,
+            finish: sendril_agent::FinishReason::Stop,
             text: "fine".into(),
             reasoning_seen: false,
             usage: None,
@@ -1351,7 +1351,7 @@ impl LlmProbeTransport for EffortTransport {
         &self,
         _request: &LlmProbeRequest,
         _cancellation: &CancellationToken,
-    ) -> Result<Option<Vec<String>>, fm_llm::LlmError> {
+    ) -> Result<Option<Vec<String>>, sendril_llm::LlmError> {
         Ok(None)
     }
 
@@ -1359,8 +1359,8 @@ impl LlmProbeTransport for EffortTransport {
         &self,
         _request: &LlmProbeRequest,
         _cancellation: &CancellationToken,
-    ) -> Result<LlmProbeResponse, fm_llm::LlmError> {
-        Err(fm_llm::LlmError::Transport)
+    ) -> Result<LlmProbeResponse, sendril_llm::LlmError> {
+        Err(sendril_llm::LlmError::Transport)
     }
 
     async fn generate_chat(
@@ -1368,8 +1368,8 @@ impl LlmProbeTransport for EffortTransport {
         _request: &LlmProbeRequest,
         _generation: &LlmChatGeneration,
         _cancellation: &CancellationToken,
-    ) -> Result<String, fm_llm::LlmError> {
-        Err(fm_llm::LlmError::Transport)
+    ) -> Result<String, sendril_llm::LlmError> {
+        Err(sendril_llm::LlmError::Transport)
     }
 
     async fn generate_chat_adaptive(
@@ -1377,7 +1377,7 @@ impl LlmProbeTransport for EffortTransport {
         request: &LlmProbeRequest,
         _generation: &LlmChatGeneration,
         _cancellation: &CancellationToken,
-    ) -> Result<ChatOutcome, fm_llm::LlmError> {
+    ) -> Result<ChatOutcome, sendril_llm::LlmError> {
         self.attempts
             .lock()
             .unwrap()
@@ -1386,7 +1386,7 @@ impl LlmProbeTransport for EffortTransport {
             Ok(ChatOutcome::Generated {
                 calls: Vec::new(),
                 reasoning: None,
-                finish: fm_agent::FinishReason::Stop,
+                finish: sendril_agent::FinishReason::Stop,
                 text: "fine".into(),
                 reasoning_seen: false,
                 usage: None,
@@ -2239,7 +2239,7 @@ impl LlmProbeTransport for SwitchTransport {
         &self,
         _request: &LlmProbeRequest,
         _cancellation: &CancellationToken,
-    ) -> Result<Option<Vec<String>>, fm_llm::LlmError> {
+    ) -> Result<Option<Vec<String>>, sendril_llm::LlmError> {
         Ok(None)
     }
 
@@ -2247,8 +2247,8 @@ impl LlmProbeTransport for SwitchTransport {
         &self,
         _request: &LlmProbeRequest,
         _cancellation: &CancellationToken,
-    ) -> Result<LlmProbeResponse, fm_llm::LlmError> {
-        Err(fm_llm::LlmError::Transport)
+    ) -> Result<LlmProbeResponse, sendril_llm::LlmError> {
+        Err(sendril_llm::LlmError::Transport)
     }
 
     async fn generate_chat(
@@ -2256,8 +2256,8 @@ impl LlmProbeTransport for SwitchTransport {
         _request: &LlmProbeRequest,
         _generation: &LlmChatGeneration,
         _cancellation: &CancellationToken,
-    ) -> Result<String, fm_llm::LlmError> {
-        Err(fm_llm::LlmError::Transport)
+    ) -> Result<String, sendril_llm::LlmError> {
+        Err(sendril_llm::LlmError::Transport)
     }
 
     async fn generate_chat_adaptive(
@@ -2265,13 +2265,13 @@ impl LlmProbeTransport for SwitchTransport {
         request: &LlmProbeRequest,
         _generation: &LlmChatGeneration,
         _cancellation: &CancellationToken,
-    ) -> Result<ChatOutcome, fm_llm::LlmError> {
+    ) -> Result<ChatOutcome, sendril_llm::LlmError> {
         self.attempts.lock().unwrap().push(request.reasoning_switch);
         if self.accepted.contains(&request.reasoning_switch) {
             Ok(ChatOutcome::Generated {
                 calls: Vec::new(),
                 reasoning: None,
-                finish: fm_agent::FinishReason::Stop,
+                finish: sendril_agent::FinishReason::Stop,
                 text: "{}".into(),
                 reasoning_seen: self.reasons_anyway
                     && request.reasoning_switch != ReasoningSwitch::Plain,
