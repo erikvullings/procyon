@@ -1475,6 +1475,7 @@ fn operation_payload(operation: &Operation) -> OperationPayload {
         verification: (!operation.verification.is_empty()).then_some(
             fm_events::OperationVerificationPayload {
                 verified: operation.verification.verified,
+                verified_by_provider_hash: operation.verification.verified_by_provider_hash,
                 mismatched: operation.verification.mismatched,
                 not_verified: operation.verification.not_verified,
                 skipped: operation.verification.skipped,

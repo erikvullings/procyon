@@ -464,11 +464,18 @@ export const OperationCentre: Component<OperationCentreAttrs> = {
                               ? 'fm-operation-verification-mismatch'
                               : undefined,
                         },
-                        t('operation', 'verificationSummary', {
-                          verified: operation.verification.verified,
-                          mismatched: operation.verification.mismatched,
-                          notVerified: operation.verification.notVerified,
-                        }),
+                        [
+                          t('operation', 'verificationSummary', {
+                            verified: operation.verification.verified,
+                            mismatched: operation.verification.mismatched,
+                            notVerified: operation.verification.notVerified,
+                          }),
+                          (operation.verification.verifiedByProviderHash ?? 0) > 0
+                            ? ` ${t('operation', 'verificationByProviderHash', {
+                                count: operation.verification.verifiedByProviderHash ?? 0,
+                              })}`
+                            : undefined,
+                        ],
                       ),
                   operation.state !== 'completedWithWarnings' || warnings.length === 0
                     ? undefined

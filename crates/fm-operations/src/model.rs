@@ -80,6 +80,9 @@ pub enum VerificationOutcome {
     Verified,
     /// The copy differs from its source; it was not published.
     Mismatch,
+    /// The destination provider's own hash of the copy equals the hash of the streamed source, so
+    /// the copy was not read back (task 0495). Counts as verified.
+    VerifiedByProviderHash,
     /// Verification was requested but the providers cannot read the file back.
     NotVerified,
     /// The entry has no content to compare, such as a symbolic link.
@@ -92,6 +95,10 @@ pub enum VerificationOutcome {
 pub struct OperationVerification {
     /// Files confirmed identical to their source.
     pub verified: u64,
+    /// Of `verified`, the files settled by a hash the destination provider already held, without
+    /// reading the copy back (task 0495).
+    #[serde(default)]
+    pub verified_by_provider_hash: u64,
     /// Files that differed and were not published.
     pub mismatched: u64,
     /// Files the providers could not read back.
@@ -103,8 +110,13 @@ pub struct OperationVerification {
 impl OperationVerification {
     /// Counts one more outcome.
     pub fn record(&mut self, outcome: VerificationOutcome) {
+        if outcome == VerificationOutcome::VerifiedByProviderHash {
+            self.verified_by_provider_hash = self.verified_by_provider_hash.saturating_add(1);
+        }
         let counter = match outcome {
-            VerificationOutcome::Verified => &mut self.verified,
+            VerificationOutcome::Verified | VerificationOutcome::VerifiedByProviderHash => {
+                &mut self.verified
+            }
             VerificationOutcome::Mismatch => &mut self.mismatched,
             VerificationOutcome::NotVerified => &mut self.not_verified,
             VerificationOutcome::Skipped => &mut self.skipped,

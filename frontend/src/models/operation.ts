@@ -132,6 +132,8 @@ export interface Operation {
 /** Per-outcome counts of the files a transfer verified against their source. */
 export interface OperationVerification {
   verified: number;
+  /** Of `verified`, the files settled by the provider's own hash without reading back. */
+  verifiedByProviderHash?: number;
   mismatched: number;
   notVerified: number;
   skipped: number;

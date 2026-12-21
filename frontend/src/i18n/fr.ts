@@ -815,6 +815,8 @@ export const fr = {
       'Relit chaque copie et la compare à sa source avant de l’enregistrer. Plus lent, et indisponible pour certains emplacements.',
     verificationSummary:
       'Vérification : {verified} conformes, {mismatched} différents et non enregistrés, {notVerified} non vérifiables.',
+    verificationByProviderHash:
+      '{count} d’entre eux ont été vérifiés avec le hachage du fournisseur, sans relire la copie.',
     failureRecoveryLinkCycle:
       'Le lien pointerait vers lui-même ou vers son dossier parent. Choisissez une autre destination.',
     kindRename: 'Renommer',

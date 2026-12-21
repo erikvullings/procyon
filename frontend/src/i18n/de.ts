@@ -819,6 +819,8 @@ export const de = {
       'Liest jede Kopie zurück und vergleicht sie vor dem Speichern mit der Quelle. Langsamer und nicht für jeden Ort verfügbar.',
     verificationSummary:
       'Überprüfung: {verified} stimmten überein, {mismatched} wichen ab und wurden nicht gespeichert, {notVerified} konnten nicht geprüft werden.',
+    verificationByProviderHash:
+      '{count} davon wurden mit dem eigenen Hash des Anbieters geprüft, ohne die Kopie zurückzulesen.',
     failureRecoveryLinkCycle:
       'Die Verknüpfung würde auf sich selbst oder ihr eigenes übergeordnetes Verzeichnis zeigen. Wählen Sie ein anderes Ziel.',
     kindRename: 'Umbenennen',

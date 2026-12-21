@@ -811,6 +811,8 @@ export const nl = {
       'Leest elke kopie terug en vergelijkt die met de bron voordat ze wordt opgeslagen. Trager, en niet voor elke locatie beschikbaar.',
     verificationSummary:
       'Verificatie: {verified} kwamen overeen, {mismatched} weken af en zijn niet opgeslagen, {notVerified} konden niet worden gecontroleerd.',
+    verificationByProviderHash:
+      '{count} daarvan zijn gecontroleerd met de eigen hash van de aanbieder, zonder de kopie terug te lezen.',
     failureRecoveryLinkCycle:
       'De koppeling zou naar zichzelf of naar de eigen bovenliggende map verwijzen. Kies een andere bestemming.',
     kindRename: 'Hernoemen',

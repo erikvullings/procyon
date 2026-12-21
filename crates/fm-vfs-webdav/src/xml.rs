@@ -114,6 +114,38 @@ pub(crate) fn parse_multistatus(body: &[u8]) -> Result<Vec<DavEntry>, XmlError> 
     Ok(entries)
 }
 
+/// The checksums a Nextcloud/ownCloud `oc:checksums` property lists, as `(ALGORITHM, hex)` pairs
+/// (`SHA1:ab12 MD5:cd34 ADLER32:ef56`), algorithm names upper-cased (task 0495).
+pub(crate) fn parse_checksums(body: &[u8]) -> Result<Vec<(String, String)>, XmlError> {
+    let mut reader = Reader::from_reader(body);
+    reader.config_mut().trim_text(true);
+    let mut found = Vec::new();
+    let mut inside = false;
+    let mut buffer = Vec::new();
+    loop {
+        match reader
+            .read_event_into(&mut buffer)
+            .map_err(|error| XmlError(error.to_string()))?
+        {
+            Event::Eof => break,
+            Event::Start(tag) if local_name(tag.name()) == "checksum" => inside = true,
+            Event::End(tag) if local_name(tag.name()) == "checksum" => inside = false,
+            Event::Text(text) if inside => {
+                let value = quick_xml::escape::unescape(&text)
+                    .map_err(|error| XmlError(error.to_string()))?;
+                for token in value.split_whitespace() {
+                    if let Some((algorithm, hex)) = token.split_once(':') {
+                        found.push((algorithm.to_ascii_uppercase(), hex.to_ascii_lowercase()));
+                    }
+                }
+            }
+            _ => {}
+        }
+        buffer.clear();
+    }
+    Ok(found)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -168,5 +200,29 @@ mod tests {
         let entries = parse_multistatus(body).expect("must parse");
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].href, "/dav/x");
+    }
+
+    #[test]
+    fn reads_the_checksums_of_a_nextcloud_file() {
+        let body = br#"<d:multistatus xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:response><d:href>/f</d:href><d:propstat><d:prop><oc:checksums><oc:checksum>SHA1:2AAE6C35C94FCFB415DBE95F408B9CE91EE846ED MD5:5eb63bbbe01eeed093cb22bb8f5acdc3</oc:checksum></oc:checksums></d:prop></d:propstat></d:response></d:multistatus>"#;
+        let found = parse_checksums(body).expect("parses");
+        assert_eq!(
+            found,
+            vec![
+                (
+                    "SHA1".to_owned(),
+                    "2aae6c35c94fcfb415dbe95f408b9ce91ee846ed".to_owned()
+                ),
+                (
+                    "MD5".to_owned(),
+                    "5eb63bbbe01eeed093cb22bb8f5acdc3".to_owned()
+                ),
+            ]
+        );
+        assert!(
+            parse_checksums(b"<d:multistatus xmlns:d=\"DAV:\"/>")
+                .expect("parses")
+                .is_empty()
+        );
     }
 }

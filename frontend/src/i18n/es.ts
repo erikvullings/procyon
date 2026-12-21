@@ -811,6 +811,8 @@ export const es = {
       'Vuelve a leer cada copia y la compara con su origen antes de guardarla. Es más lento y no está disponible en todas las ubicaciones.',
     verificationSummary:
       'Verificación: {verified} coincidieron, {mismatched} diferían y no se guardaron, {notVerified} no se pudieron comprobar.',
+    verificationByProviderHash:
+      '{count} se comprobaron con el hash del propio proveedor, sin volver a leer la copia.',
     failureRecoveryLinkCycle:
       'El enlace apuntaría a sí mismo o a su carpeta superior. Elija otro destino.',
     kindRename: 'Renombrar',

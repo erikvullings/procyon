@@ -27,4 +27,9 @@ export interface OperationVerificationDto {
      * @minimum 0
      */
   verified: number;
+  /**
+     * Of `verified`, the files settled by the provider's own hash, without reading back.
+     * @minimum 0
+     */
+  verifiedByProviderHash?: number;
 }

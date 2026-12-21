@@ -27630,6 +27630,12 @@
             "format": "int64",
             "description": "Files confirmed identical to their source.",
             "minimum": 0
+          },
+          "verifiedByProviderHash": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of `verified`, the files settled by the provider's own hash, without reading back.",
+            "minimum": 0
           }
         }
       },

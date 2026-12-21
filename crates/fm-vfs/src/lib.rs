@@ -12,6 +12,7 @@ mod content;
 mod copy_control;
 mod error;
 mod location_validation;
+mod native_hash;
 mod preview;
 mod provider;
 mod registry;
@@ -30,6 +31,7 @@ pub use content::{
 pub use copy_control::CopyControl;
 pub use error::VfsError;
 pub use location_validation::validate_connection_location;
+pub use native_hash::{HashAlgorithm, NativeHash, decode_hex};
 pub use preview::{DEFAULT_PREVIEW_MAX_BYTES, MAX_PREVIEW_EDGE, PreviewRequest, ProviderPreview};
 pub use provider::FileSystemProvider;
 pub use registry::ProviderRegistry;

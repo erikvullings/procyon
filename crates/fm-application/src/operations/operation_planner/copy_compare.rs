@@ -66,7 +66,11 @@ pub(super) async fn check_copy_digest(
     pause: &PauseToken,
     cancellation: &CancellationToken,
 ) -> Result<DigestCheck, ExecutionError> {
-    let mut reader = match copy_provider.open_read(copy, cancellation.clone()).await {
+    // Read the copy back from the storage, not from the cache the write just filled.
+    let mut reader = match copy_provider
+        .open_read_for_verification(copy, cancellation.clone())
+        .await
+    {
         Ok(reader) => reader,
         Err(
             fm_vfs::VfsError::UnsupportedCapability { .. }
@@ -128,7 +132,10 @@ pub(super) async fn compare_copy(
         Err(error) if unreadable(&error) => return Ok(CopyComparison::Unreadable),
         Err(error) => return Err(error.into()),
     };
-    let mut right = match copy_provider.open_read(copy, cancellation.clone()).await {
+    let mut right = match copy_provider
+        .open_read_for_verification(copy, cancellation.clone())
+        .await
+    {
         Ok(reader) => reader,
         Err(error) if unreadable(&error) => return Ok(CopyComparison::Unreadable),
         Err(error) => return Err(error.into()),

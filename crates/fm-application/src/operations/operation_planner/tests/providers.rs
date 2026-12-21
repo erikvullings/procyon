@@ -832,6 +832,10 @@ pub(super) enum ReadBack {
     FlippedLastByte,
     /// Refuses to be read.
     Unsupported,
+    /// Cannot be read back but reports a true SHA-256 of what it stored (task 0495).
+    TrueHashOnly,
+    /// Reports a SHA-256 that is not the copy's and serves its bytes with the last one flipped.
+    WrongHashAndFlippedBytes,
 }
 
 /// A local destination whose read-back misbehaves, so verification of the copy (task 0495) can
@@ -911,10 +915,12 @@ impl FileSystemProvider for ReadBackDestinationProvider {
         cancellation: CancellationToken,
     ) -> Result<fm_vfs::ProviderReadStream, fm_vfs::VfsError> {
         match self.mode {
-            ReadBack::Unsupported => Err(fm_vfs::VfsError::UnsupportedCapability {
-                capability: ProviderCapabilities::READ,
-            }),
-            ReadBack::FlippedLastByte => {
+            ReadBack::Unsupported | ReadBack::TrueHashOnly => {
+                Err(fm_vfs::VfsError::UnsupportedCapability {
+                    capability: ProviderCapabilities::READ,
+                })
+            }
+            ReadBack::FlippedLastByte | ReadBack::WrongHashAndFlippedBytes => {
                 let path = entry.location.to_native_path().expect("native path");
                 let _ = cancellation;
                 let mut bytes =
@@ -929,6 +935,38 @@ impl FileSystemProvider for ReadBackDestinationProvider {
                 Ok(Box::pin(std::io::Cursor::new(bytes)))
             }
         }
+    }
+
+    fn native_hash_algorithms(&self) -> &'static [fm_vfs::HashAlgorithm] {
+        match self.mode {
+            ReadBack::TrueHashOnly | ReadBack::WrongHashAndFlippedBytes => {
+                &[fm_vfs::HashAlgorithm::Sha256]
+            }
+            ReadBack::FlippedLastByte | ReadBack::Unsupported => &[],
+        }
+    }
+
+    async fn native_hash(
+        &self,
+        file: &Location,
+        _cancellation: CancellationToken,
+    ) -> Result<Option<fm_vfs::NativeHash>, fm_vfs::VfsError> {
+        use sha2::Digest as _;
+        let path = file.to_native_path().expect("native path");
+        let mut bytes = tokio::fs::read(&path)
+            .await
+            .map_err(|error| fm_vfs::VfsError::Io {
+                message: error.to_string(),
+            })?;
+        match self.mode {
+            ReadBack::TrueHashOnly => {}
+            ReadBack::WrongHashAndFlippedBytes => bytes.push(0),
+            ReadBack::FlippedLastByte | ReadBack::Unsupported => return Ok(None),
+        }
+        Ok(Some(fm_vfs::NativeHash {
+            algorithm: fm_vfs::HashAlgorithm::Sha256,
+            value: sha2::Sha256::digest(&bytes).to_vec(),
+        }))
     }
 
     async fn open_write(

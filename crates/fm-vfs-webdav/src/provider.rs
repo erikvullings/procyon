@@ -18,7 +18,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::digest::{DigestChallenge, generate_client_nonce};
-use crate::xml::parse_multistatus;
+use crate::xml::{parse_checksums, parse_multistatus};
 
 /// How a WebDAV connection authenticates. Mirrors
 /// `fm_connections::WebDavAuthenticationScheme` (`fm-vfs-webdav` must not
@@ -223,6 +223,8 @@ impl WebDavFileSystemProvider {
 
 const PROPFIND_BODY: &str =
     r#"<?xml version="1.0" encoding="utf-8"?><D:propfind xmlns:D="DAV:"><D:allprop/></D:propfind>"#;
+
+const CHECKSUM_PROPFIND_BODY: &str = r#"<?xml version="1.0" encoding="utf-8"?><D:propfind xmlns:D="DAV:" xmlns:oc="http://owncloud.org/ns"><D:prop><oc:checksums/></D:prop></D:propfind>"#;
 
 fn propfind_method() -> Method {
     Method::from_bytes(b"PROPFIND").expect("PROPFIND is a valid HTTP method token")
@@ -601,6 +603,48 @@ impl FileSystemProvider for WebDavFileSystemProvider {
             .ok_or_else(|| VfsError::NotFound {
                 location: entry_ref.location.uri.clone(),
             })
+    }
+
+    fn native_hash_algorithms(&self) -> &'static [fm_vfs::HashAlgorithm] {
+        &[fm_vfs::HashAlgorithm::Sha1, fm_vfs::HashAlgorithm::Md5]
+    }
+
+    /// The checksum a Nextcloud/ownCloud server keeps for a file (`oc:checksums`), when it has
+    /// one. Other servers, and files uploaded without one, answer `None` (task 0495).
+    async fn native_hash(
+        &self,
+        file: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<Option<fm_vfs::NativeHash>, VfsError> {
+        cancelled(&cancellation)?;
+        let parsed = Parsed::parse(file)?;
+        let parameters = self.resolve(&parsed).await?;
+        let url = self.url_for(&parsed, &parameters)?;
+        let response = self
+            .request(
+                &parameters,
+                propfind_method(),
+                url,
+                Some(("Depth", "0")),
+                Some(CHECKSUM_PROPFIND_BODY.as_bytes().to_vec()),
+            )
+            .await?;
+        if !(response.status().is_success() || response.status() == StatusCode::MULTI_STATUS) {
+            return Ok(None);
+        }
+        let body = response.bytes().await.map_err(map_reqwest)?;
+        let found = parse_checksums(&body).map_err(|error| VfsError::Io {
+            message: error.to_string(),
+        })?;
+
+        Ok(found.iter().find_map(|(algorithm, hex)| {
+            let algorithm = match algorithm.as_str() {
+                "SHA1" => fm_vfs::HashAlgorithm::Sha1,
+                "MD5" => fm_vfs::HashAlgorithm::Md5,
+                _ => return None,
+            };
+            fm_vfs::decode_hex(hex).map(|value| fm_vfs::NativeHash { algorithm, value })
+        }))
     }
 
     async fn file_size(

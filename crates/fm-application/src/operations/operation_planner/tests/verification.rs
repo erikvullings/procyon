@@ -104,6 +104,52 @@ async fn verification_reads_the_source_only_once() {
     assert_eq!(source.opens.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
 
+/// Task 0495: a destination that reports a true hash of the copy settles verification without
+/// reading the copy back (this one refuses to be read).
+#[tokio::test]
+async fn a_true_provider_hash_verifies_without_reading_the_copy_back() {
+    let reporter = JournalingReporter::default();
+    let (result, destination) = verified_copy_to(
+        Arc::new(fm_vfs_local::LocalFileSystemProvider::new()),
+        Arc::new(ReadBackDestinationProvider {
+            inner: fm_vfs_local::LocalFileSystemProvider::new(),
+            mode: ReadBack::TrueHashOnly,
+        }),
+        b"hashed by the provider",
+        &reporter,
+    )
+    .await;
+    result.expect("copy succeeds");
+    assert_eq!(
+        *reporter.verifications.lock().unwrap(),
+        vec![fm_operations::VerificationOutcome::VerifiedByProviderHash]
+    );
+    assert!(destination.join("source.bin").exists());
+}
+
+/// Task 0495: a provider hash that is not the source's is not trusted: the copy is read back, the
+/// difference is found and the copy is not published.
+#[tokio::test]
+async fn a_provider_hash_that_differs_falls_back_to_the_read_back_and_catches_the_mismatch() {
+    let reporter = JournalingReporter::default();
+    let (result, destination) = verified_copy_to(
+        Arc::new(fm_vfs_local::LocalFileSystemProvider::new()),
+        Arc::new(ReadBackDestinationProvider {
+            inner: fm_vfs_local::LocalFileSystemProvider::new(),
+            mode: ReadBack::WrongHashAndFlippedBytes,
+        }),
+        b"abcdefghij",
+        &reporter,
+    )
+    .await;
+    assert!(result.is_err());
+    assert_eq!(
+        *reporter.verifications.lock().unwrap(),
+        vec![fm_operations::VerificationOutcome::Mismatch]
+    );
+    assert!(!destination.join("source.bin").exists());
+}
+
 /// Task 0302: a copy that differs from its source fails the item, is never published, keeps
 /// its evidence in the entry error and leaves no private partial behind.
 #[tokio::test]

@@ -808,6 +808,8 @@ export const pl = {
       'Odczytuje każdą kopię i porównuje ją ze źródłem przed zapisaniem. Wolniejsze i niedostępne dla każdej lokalizacji.',
     verificationSummary:
       'Weryfikacja: {verified} zgodnych, {mismatched} różniło się i nie zapisano, {notVerified} nie dało się sprawdzić.',
+    verificationByProviderHash:
+      '{count} sprawdzono własnym skrótem dostawcy, bez ponownego odczytu kopii.',
     failureRecoveryLinkCycle:
       'Łącze wskazywałoby na siebie lub na własny folder nadrzędny. Wybierz inne miejsce docelowe.',
     kindRename: 'Zmień nazwę',

@@ -360,6 +360,9 @@ pub struct OperationDto {
 pub struct OperationVerificationDto {
     /// Files confirmed identical to their source.
     pub verified: u64,
+    /// Of `verified`, the files settled by the provider's own hash, without reading back.
+    #[serde(default)]
+    pub verified_by_provider_hash: u64,
     /// Files that differed and were not published.
     pub mismatched: u64,
     /// Files the providers could not read back.

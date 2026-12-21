@@ -640,6 +640,7 @@ pub(crate) fn operation_dto(mut operation: Operation, queue_position: Option<u64
         undo_of: operation.undo_of.map(Into::into),
         verification: (!operation.verification.is_empty()).then_some(OperationVerificationDto {
             verified: operation.verification.verified,
+            verified_by_provider_hash: operation.verification.verified_by_provider_hash,
             mismatched: operation.verification.mismatched,
             not_verified: operation.verification.not_verified,
             skipped: operation.verification.skipped,

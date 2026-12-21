@@ -553,6 +553,27 @@ impl CopyExecutor {
         }
     }
 
+    /// Whether the destination provider holds a hash of `copy` that equals the one computed from
+    /// the streamed source (task 0495). Any doubt (no hash, another algorithm, an error) is
+    /// `false`, so the caller reads the copy back instead.
+    async fn provider_hash_matches(
+        &self,
+        copy: &Location,
+        computed: &[fm_vfs::NativeHash],
+        cancellation: &CancellationToken,
+    ) -> bool {
+        match self
+            .destination_provider
+            .native_hash(copy, cancellation.clone())
+            .await
+        {
+            Ok(Some(reported)) => computed
+                .iter()
+                .any(|hash| hash.algorithm == reported.algorithm && hash.value == reported.value),
+            _ => false,
+        }
+    }
+
     /// Opens the source after `resumed.offset` and the partial for appending at it, and counts
     /// the bytes that need not be sent again as already done.
     async fn open_resumed_streams(
@@ -717,7 +738,7 @@ impl CopyExecutor {
         };
         // The BLAKE3 digest and length of the bytes streamed from the source, when this copy
         // streamed all of them: verification then reads only the copy (task 0495).
-        let mut source_digest: Option<(blake3::Hash, u64)> = None;
+        let mut source_digest: Option<(super::source_digests::FinishedDigests, u64)> = None;
         if let Some(staged) = &staged {
             progress.report_bytes(staged.size);
         } else if !cloned {
@@ -791,7 +812,11 @@ impl CopyExecutor {
                     (reader, writer)
                 }
             };
-            let mut hasher = (verify && resumed.is_none()).then(blake3::Hasher::new);
+            let mut hasher = (verify && resumed.is_none()).then(|| {
+                super::source_digests::SourceDigests::new(
+                    self.destination_provider.native_hash_algorithms(),
+                )
+            });
             let transferred = super::stream_pipeline::pump(
                 &mut reader,
                 &mut writer,
@@ -816,7 +841,7 @@ impl CopyExecutor {
             drop(writer);
             shutdown.map_err(copy_stream_error)?;
             if let (Some(hasher), Ok(bytes)) = (hasher, transferred) {
-                source_digest = Some((hasher.finalize(), bytes));
+                source_digest = Some((hasher.finish(), bytes));
             }
         }
         pause.checkpoint().await;
@@ -833,12 +858,21 @@ impl CopyExecutor {
             };
             // With the digest of the streamed source, only the copy is read back; a mismatch
             // (rare) falls back to the full comparison, which also finds where they differ.
+            // A hash the destination already holds settles it without reading the copy back.
+            let by_provider_hash = match &source_digest {
+                Some((digests, _)) if !digests.native.is_empty() => {
+                    self.provider_hash_matches(&temporary, &digests.native, cancellation)
+                        .await
+                }
+                _ => false,
+            };
             let by_digest = match &source_digest {
-                Some((digest, bytes)) => {
+                Some(_) if by_provider_hash => DigestCheck::Matches,
+                Some((digests, bytes)) => {
                     check_copy_digest(
                         self.destination_provider.as_ref(),
                         &copy,
-                        digest,
+                        &digests.blake3,
                         *bytes,
                         pause,
                         cancellation,
@@ -867,7 +901,11 @@ impl CopyExecutor {
                 // Counted once the copy is published, so a retry after a failed publish does
                 // not count the same file twice.
                 CopyComparison::Identical => {
-                    verified_outcome = Some(fm_operations::VerificationOutcome::Verified);
+                    verified_outcome = Some(if by_provider_hash {
+                        fm_operations::VerificationOutcome::VerifiedByProviderHash
+                    } else {
+                        fm_operations::VerificationOutcome::Verified
+                    });
                 }
                 CopyComparison::Unreadable => {
                     verified_outcome = Some(fm_operations::VerificationOutcome::NotVerified);

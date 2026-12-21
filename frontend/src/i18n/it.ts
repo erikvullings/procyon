@@ -812,6 +812,8 @@ export const it = {
       'Rilegge ogni copia e la confronta con l’originale prima di salvarla. Più lento e non disponibile per ogni posizione.',
     verificationSummary:
       'Verifica: {verified} corrispondenti, {mismatched} diversi e non salvati, {notVerified} non verificabili.',
+    verificationByProviderHash:
+      '{count} sono stati verificati con l’hash del provider, senza rileggere la copia.',
     failureRecoveryLinkCycle:
       'Il collegamento punterebbe a se stesso o alla propria cartella superiore. Scegli un’altra destinazione.',
     kindRename: 'Rinomina',

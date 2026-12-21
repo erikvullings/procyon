@@ -610,6 +610,47 @@ impl FileSystemProvider for S3FileSystemProvider {
         self.read_range(entry, 0, None, cancellation).await
     }
 
+    fn native_hash_algorithms(&self) -> &'static [fm_vfs::HashAlgorithm] {
+        &[fm_vfs::HashAlgorithm::Md5]
+    }
+
+    /// The `ETag` of an object uploaded in one request is the MD5 of its content. A multipart
+    /// upload's (`<md5>-<parts>`) or an encrypted object's is not, so those answer `None` and the
+    /// caller reads the object back (task 0495).
+    async fn native_hash(
+        &self,
+        file: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<Option<fm_vfs::NativeHash>, VfsError> {
+        cancelled(&cancellation)?;
+        let parsed = Parsed::parse(file)?;
+        let (bucket, credentials) = self.bucket_and_credentials(&parsed.connection_id).await?;
+        let url = rusty_s3::actions::HeadObject::new(&bucket, Some(&credentials), &parsed.key)
+            .sign(SIGNED_URL_TTL);
+        let response = self.http.head(url).send().await.map_err(map_reqwest)?;
+        let response = ensure_success(response).await?;
+        let encrypted = response
+            .headers()
+            .contains_key("x-amz-server-side-encryption")
+            && response
+                .headers()
+                .get("x-amz-server-side-encryption")
+                .and_then(|value| value.to_str().ok())
+                != Some("AES256");
+        let etag = response
+            .headers()
+            .get(reqwest::header::ETAG)
+            .and_then(|value| value.to_str().ok())
+            .map(|value| value.trim_matches('"').to_owned());
+        Ok(match etag {
+            Some(etag) if !encrypted => md5_from_etag(&etag).map(|value| fm_vfs::NativeHash {
+                algorithm: fm_vfs::HashAlgorithm::Md5,
+                value,
+            }),
+            _ => None,
+        })
+    }
+
     async fn read_range(
         &self,
         entry: &EntryRef,
@@ -1377,6 +1418,15 @@ fn map_reqwest(error: reqwest::Error) -> VfsError {
     }
 }
 
+/// The 16 MD5 bytes an `ETag` spells as 32 hex digits; `None` for a multipart `ETag` or anything else.
+fn md5_from_etag(etag: &str) -> Option<Vec<u8>> {
+    if etag.len() == 32 {
+        fm_vfs::decode_hex(etag)
+    } else {
+        None
+    }
+}
+
 fn cancelled(cancellation: &CancellationToken) -> Result<(), VfsError> {
     if cancellation.is_cancelled() {
         Err(VfsError::Cancelled)
@@ -1774,5 +1824,23 @@ mod tests {
         assert_eq!(element_text(xml, "Missing"), None);
         let numeric = "<CopyPartResult><ETag>&#34;abc&#34;</ETag></CopyPartResult>";
         assert_eq!(element_text(numeric, "ETag").as_deref(), Some("\"abc\""));
+    }
+}
+
+#[cfg(test)]
+mod etag_tests {
+    use super::md5_from_etag;
+
+    #[test]
+    fn a_single_request_etag_is_an_md5_and_a_multipart_one_is_not() {
+        assert_eq!(
+            md5_from_etag("5eb63bbbe01eeed093cb22bb8f5acdc3"),
+            Some(vec![
+                0x5e, 0xb6, 0x3b, 0xbb, 0xe0, 0x1e, 0xee, 0xd0, 0x93, 0xcb, 0x22, 0xbb, 0x8f, 0x5a,
+                0xcd, 0xc3
+            ])
+        );
+        assert_eq!(md5_from_etag("5eb63bbbe01eeed093cb22bb8f5acdc3-4"), None);
+        assert_eq!(md5_from_etag("fixture"), None);
     }
 }

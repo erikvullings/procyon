@@ -433,6 +433,28 @@ impl FileSystemProvider for LocalFileSystemProvider {
         Ok(Box::pin(file))
     }
 
+    async fn open_read_for_verification(
+        &self,
+        entry: &EntryRef,
+        cancellation: CancellationToken,
+    ) -> Result<ProviderReadStream, VfsError> {
+        if cancellation.is_cancelled() {
+            return Err(VfsError::Cancelled);
+        }
+        let path = entry
+            .location
+            .to_native_path()
+            .map_err(|_| invalid_location(&entry.location))?;
+        let uri = entry.location.uri.clone();
+        let file = tokio::task::spawn_blocking(move || open_uncached(&path))
+            .await
+            .map_err(|error| VfsError::Io {
+                message: error.to_string(),
+            })?
+            .map_err(|error| map_io_error(error, &uri))?;
+        Ok(Box::pin(tokio::fs::File::from_std(file)))
+    }
+
     async fn read_range(
         &self,
         entry: &EntryRef,
@@ -1842,5 +1864,70 @@ mod listing_race_tests {
         assert_eq!(token, "4");
         let rest = list_directory_page_sync(root.path(), &parent, 4, 100).expect("page");
         assert_eq!(first.entries.len() + rest.entries.len(), 10);
+    }
+}
+
+/// Opens `path` so reading it comes from the disk and not from the page cache the write filled
+/// (task 0495). Best effort: a platform or filesystem that refuses the hint still reads the file.
+///
+/// - macOS: `F_NOCACHE` on the descriptor, after `fsync` so the data is on the disk to be read.
+/// - Linux: `fsync`, then `posix_fadvise(DONTNEED)` drops the now clean cached pages.
+/// - Elsewhere (Windows): only the `fsync`; `FILE_FLAG_NO_BUFFERING` needs sector-aligned buffers,
+///   which a generic reader cannot give.
+fn open_uncached(path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    let file = std::fs::File::open(path)?;
+    // Reading needs no write handle, but flushing does on some systems: a failed flush only
+    // means the cache is not bypassed.
+    if let Ok(writable) = std::fs::OpenOptions::new().write(true).open(path) {
+        let _ = writable.sync_all();
+    }
+    #[cfg(target_vendor = "apple")]
+    {
+        let _ = rustix::fs::fcntl_nocache(&file, true);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let _ = rustix::fs::fadvise(&file, 0, None, rustix::fs::Advice::DontNeed);
+    }
+    Ok(file)
+}
+
+#[cfg(test)]
+mod uncached_read_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn reading_a_copy_back_for_verification_returns_its_bytes() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let path = root.path().join("copy.bin");
+        let content: Vec<u8> = (0..300_000_u32).map(|n| (n % 251) as u8).collect();
+        std::fs::write(&path, &content).expect("fixture");
+        let provider = LocalFileSystemProvider::new();
+        let entry = EntryRef {
+            id: EntryId::new(),
+            location: Location::from_native_path(&path).expect("location"),
+        };
+        let mut reader = provider
+            .open_read_for_verification(&entry, CancellationToken::new())
+            .await
+            .expect("opens");
+        let mut read = Vec::new();
+        reader.read_to_end(&mut read).await.expect("reads");
+        assert_eq!(read, content);
+    }
+
+    #[tokio::test]
+    async fn a_missing_copy_is_not_found_when_read_back() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let entry = EntryRef {
+            id: EntryId::new(),
+            location: Location::from_native_path(&root.path().join("gone")).expect("location"),
+        };
+        let error = LocalFileSystemProvider::new()
+            .open_read_for_verification(&entry, CancellationToken::new())
+            .await
+            .err()
+            .expect("fails");
+        assert!(matches!(error, VfsError::NotFound { .. }));
     }
 }

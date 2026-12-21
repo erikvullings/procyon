@@ -280,6 +280,36 @@ pub trait FileSystemProvider: Send + Sync {
         cancellation: CancellationToken,
     ) -> Result<ProviderReadStream, VfsError>;
 
+    /// Opens an entry for reading back a copy that was just written, so what is read comes from
+    /// the storage and not from a cache the write filled (task 0495). Providers with such a cache
+    /// (the local disk) override it; the default is [`open_read`](Self::open_read).
+    async fn open_read_for_verification(
+        &self,
+        entry: &EntryRef,
+        cancellation: CancellationToken,
+    ) -> Result<ProviderReadStream, VfsError> {
+        self.open_read(entry, cancellation).await
+    }
+
+    /// The algorithms [`native_hash`](Self::native_hash) may answer in for this provider. A
+    /// verified copy hashes its source with these while streaming. Empty when the provider keeps
+    /// no hashes.
+    fn native_hash_algorithms(&self) -> &'static [crate::HashAlgorithm] {
+        &[]
+    }
+
+    /// A hash the provider holds for a stored file, without reading the file back (task 0495).
+    /// `Ok(None)` when there is none for this file (a multipart S3 upload, a server that does not
+    /// compute one); the caller then reads the copy back instead.
+    async fn native_hash(
+        &self,
+        file: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<Option<crate::NativeHash>, VfsError> {
+        let _ = (file, cancellation);
+        Ok(None)
+    }
+
     /// Opens a bounded byte range of an entry as a streaming reader (task 0088), for random-access
     /// consumers such as a large-file viewer that must not read from the start of the file to
     /// reach an arbitrary offset.

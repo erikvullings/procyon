@@ -533,6 +533,20 @@ pub(crate) struct FolderFacet {}
 pub(crate) struct FileFacet {
     #[serde(rename = "mimeType", default)]
     pub(crate) mime_type: Option<String>,
+    /// The hashes OneDrive computed for the content (task 0495).
+    #[serde(default)]
+    pub(crate) hashes: Option<FileHashes>,
+}
+
+/// The `hashes` facet: base64 for `quickXorHash`, hex for the others.
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct FileHashes {
+    #[serde(rename = "quickXorHash", default)]
+    pub(crate) quick_xor_hash: Option<String>,
+    #[serde(rename = "sha1Hash", default)]
+    pub(crate) sha1_hash: Option<String>,
+    #[serde(rename = "sha256Hash", default)]
+    pub(crate) sha256_hash: Option<String>,
 }
 
 /// Presence of this facet means the item was deleted (delta feeds only).
@@ -782,5 +796,57 @@ mod tests {
         };
         assert!(message.contains("502"));
         assert!(!message.contains(location));
+    }
+}
+
+/// The strongest hash in `hashes` as a [`fm_vfs::NativeHash`]; `None` when there is none or it
+/// does not decode.
+pub(crate) fn native_hash_of(hashes: &FileHashes) -> Option<fm_vfs::NativeHash> {
+    use base64::Engine as _;
+
+    if let Some(value) = hashes.sha256_hash.as_deref().and_then(fm_vfs::decode_hex) {
+        return Some(fm_vfs::NativeHash {
+            algorithm: fm_vfs::HashAlgorithm::Sha256,
+            value,
+        });
+    }
+    if let Some(value) = hashes.sha1_hash.as_deref().and_then(fm_vfs::decode_hex) {
+        return Some(fm_vfs::NativeHash {
+            algorithm: fm_vfs::HashAlgorithm::Sha1,
+            value,
+        });
+    }
+    let quick_xor = hashes.quick_xor_hash.as_deref()?;
+    let value = base64::engine::general_purpose::STANDARD
+        .decode(quick_xor)
+        .ok()?;
+    Some(fm_vfs::NativeHash {
+        algorithm: fm_vfs::HashAlgorithm::QuickXor,
+        value,
+    })
+}
+
+#[cfg(test)]
+mod hash_tests {
+    use super::*;
+
+    #[test]
+    fn the_strongest_reported_hash_is_decoded() {
+        let item: DriveItem = serde_json::from_str(
+            r#"{"id":"a","file":{"hashes":{"quickXorHash":"aCgDG9jwBhDc4Q1yawMZAAAAAAA=","sha1Hash":"2AAE6C35C94FCFB415DBE95F408B9CE91EE846ED"}}}"#,
+        )
+        .expect("parses");
+        let hash = native_hash_of(&item.file.expect("file").hashes.expect("hashes")).expect("hash");
+        assert_eq!(hash.algorithm, fm_vfs::HashAlgorithm::Sha1);
+        assert_eq!(hash.value[0], 0x2a);
+        let only_quick: DriveItem = serde_json::from_str(
+            r#"{"id":"a","file":{"hashes":{"quickXorHash":"aCgDG9jwBhDc4Q1yawMZAAAAAAA="}}}"#,
+        )
+        .expect("parses");
+        let hash =
+            native_hash_of(&only_quick.file.expect("file").hashes.expect("hashes")).expect("hash");
+        assert_eq!(hash.algorithm, fm_vfs::HashAlgorithm::QuickXor);
+        assert_eq!(&hash.value[..4], &[104, 40, 3, 27]);
+        assert_eq!(hash.value.len(), 20);
     }
 }

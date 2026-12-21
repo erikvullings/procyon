@@ -46,6 +46,7 @@ mod moves;
 mod plan;
 mod rename_plan;
 mod rename_validation;
+mod source_digests;
 mod stream_pipeline;
 mod transfer_plan;
 mod undo;

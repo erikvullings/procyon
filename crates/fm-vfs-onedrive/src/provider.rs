@@ -454,6 +454,30 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         Ok(true)
     }
 
+    fn native_hash_algorithms(&self) -> &'static [fm_vfs::HashAlgorithm] {
+        &[
+            fm_vfs::HashAlgorithm::QuickXor,
+            fm_vfs::HashAlgorithm::Sha1,
+            fm_vfs::HashAlgorithm::Sha256,
+        ]
+    }
+
+    /// The hash OneDrive computed for the content: `quickXorHash` (every account), else SHA-256 or
+    /// SHA-1 where the account has them. The hash appears a moment after an upload, so an item
+    /// without one yet answers `None` and the copy is read back (task 0495).
+    async fn native_hash(
+        &self,
+        file: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<Option<fm_vfs::NativeHash>, VfsError> {
+        cancelled(&cancellation)?;
+        let item = self.fetch_item(file, &cancellation).await?;
+        Ok(item
+            .file
+            .and_then(|facet| facet.hashes)
+            .and_then(|hashes| crate::graph::native_hash_of(&hashes)))
+    }
+
     async fn file_size(
         &self,
         entry: &EntryRef,

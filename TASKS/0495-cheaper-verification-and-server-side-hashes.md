@@ -65,7 +65,28 @@ today transfer the file to hash it (provider docs).
     unreadable destination is "not verified"; the digest covers every streamed byte. The two old
     tests that flipped the source on re-read now flip the destination's read-back instead, since
     the source is no longer re-read.
-  - **Not done:** native provider hashes (`native_hash` on the trait; S3, OneDrive, Nextcloud) and
-    the hashers they need; cache-bypassing read-back (`F_NOCACHE`, `fadvise`, `NO_BUFFERING`; the
-    workspace forbids `unsafe`, so macOS needs a safe wrapper crate); `sha256sum` over SSH (0506);
-    the per-file report of how a file was verified (DTO and UI change).
+- 2026-12-21 claude: **second part done: native provider hashes, uncached read-back, per-file
+  report.** Status stays in-progress only for the SFTP `sha256sum` criterion, which needs 0506's
+  exec channel (`fm-ssh` has no exec-and-collect yet; 0506 also wants a human sign-off first).
+  `RemoteCommand::Sha256` and `parse_sha256` exist; when 0506 lands, SFTP implements
+  `native_hash`/`native_hash_algorithms` like the other providers and nothing else changes.
+  - Trait: `FileSystemProvider::native_hash_algorithms()` (default none), `native_hash()` (default
+    `None`), `open_read_for_verification()` (default `open_read`); `fm_vfs::{HashAlgorithm,
+    NativeHash}`.
+  - The copy hashes the stream with BLAKE3 plus the destination's algorithms in one pass
+    (`SourceDigests`: MD5, SHA-1, SHA-256, QuickXor). If the destination reports an equal hash, the
+    copy is not read back (`VerifiedByProviderHash`); any doubt (none, other algorithm, error,
+    different value) reads the copy back, and a mismatch is still found there.
+  - S3: `HeadObject` `ETag` = MD5 for a single-request upload (multipart or encrypted: none).
+    OneDrive: `file.hashes` (SHA-256, SHA-1, else `quickXorHash`, base64). WebDAV: `oc:checksums`
+    (Nextcloud/ownCloud SHA1/MD5, when the server holds one; we cannot send `OC-Checksum` on a
+    streaming PUT, so it is often absent and the read-back is used).
+  - Local read-back bypasses the page cache: `fsync` then `F_NOCACHE` (macOS) or
+    `posix_fadvise(DONTNEED)` (Linux) through `rustix` (no `unsafe`). Windows only does the `fsync`:
+    `FILE_FLAG_NO_BUFFERING` needs sector-aligned buffers, which the generic reader cannot give.
+  - Report: `verifiedByProviderHash` (a subset of `verified`) in the operation DTO, event payload
+    and the operation centre line.
+  - Tests: digests against known vectors (QuickXor from the `quickxorhash` crate), a true provider
+    hash verifies without reading back (the destination refuses reads), a wrong hash falls back and
+    the mismatch is caught and not published, ETag, OneDrive hash and `oc:checksums` parsing, the
+    uncached read returns the bytes.

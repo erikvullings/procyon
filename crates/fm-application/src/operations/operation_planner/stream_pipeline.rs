@@ -22,6 +22,7 @@ use tokio::sync::{Semaphore, mpsc};
 use tokio_util::sync::CancellationToken;
 
 use super::errors::copy_stream_error;
+use super::source_digests::SourceDigests;
 
 /// Bytes all concurrent streamed copies may buffer together.
 pub(super) const BUDGET_BYTES: usize = 256 * 1024 * 1024;
@@ -47,7 +48,7 @@ pub(super) async fn pump<R, W>(
     pause: &PauseToken,
     cancellation: &CancellationToken,
     progress: &dyn OperationProgressReporter,
-    mut digest: Option<&mut blake3::Hasher>,
+    mut digest: Option<&mut SourceDigests>,
 ) -> Result<u64, ExecutionError>
 where
     R: AsyncRead + Unpin,
@@ -364,7 +365,7 @@ mod tests {
             delay: Duration::ZERO,
             timer: None,
         };
-        let mut hasher = blake3::Hasher::new();
+        let mut hasher = SourceDigests::new(&[]);
         pump(
             &mut reader,
             &mut writer,
@@ -377,6 +378,6 @@ mod tests {
         .await
         .expect("copied");
         // `SlowReader` yields 7s.
-        assert_eq!(hasher.finalize(), blake3::hash(&vec![7_u8; total]));
+        assert_eq!(hasher.finish().blake3, blake3::hash(&vec![7_u8; total]));
     }
 }

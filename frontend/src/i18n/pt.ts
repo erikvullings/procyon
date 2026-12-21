@@ -812,6 +812,8 @@ export const pt = {
       'Lê novamente cada cópia e compara-a com a origem antes de a guardar. Mais lento e não disponível em todas as localizações.',
     verificationSummary:
       'Verificação: {verified} coincidiram, {mismatched} diferiam e não foram guardados, {notVerified} não puderam ser verificados.',
+    verificationByProviderHash:
+      '{count} foram verificados com o hash do próprio fornecedor, sem reler a cópia.',
     failureRecoveryLinkCycle:
       'A ligação apontaria para si própria ou para a pasta ascendente. Escolha outro destino.',
     kindRename: 'Renomear',
