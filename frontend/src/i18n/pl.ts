@@ -504,6 +504,9 @@ export const pl = {
     compareTolerance: 'Czasy modyfikacji są równe w granicach (sekundy)',
     compareIgnoreHourShift: 'Traktuj różnicę równo jednej godziny jako równość (czas letni na FAT)',
     thumbnailMaxSource: 'Największy plik czytany w całości (MiB)',
+    remoteScanListingBudget: 'Listowań na skan lokalizacji zdalnej',
+    remoteScanListingBudgetHelp:
+      'Skan folderu serwera lub chmury listuje jeden folder na żądanie. Po wyczerpaniu tej liczby pozostałe foldery są pokazane jako nieskanowane.',
     thumbnailCacheSize: 'Rozmiar pamięci podręcznej miniatur (MiB)',
     thumbnailClearCache: 'Wyczyść pamięć podręczną miniatur',
     thumbnailMaxSourceHelp:
@@ -3242,6 +3245,7 @@ export const pl = {
     unreadableReason_otherVolume: 'Na innym woluminie (nie skanowano)',
     unreadableReason_cloudOnly: 'Tylko w chmurze (nie pobrano)',
     unreadableReason_unsupportedName: 'Zawiera nazwę, której ten system nie może przedstawić',
+    unreadableReason_scanLimit: 'Nieskanowane: osiągnięto limit listowań',
     unreadableMore: 'Nie pokazano {count} dodatkowych wpisów.',
     scanFailed: 'Skanowanie użycia dysku nie powiodło się.',
     rootRemoved: 'Przeanalizowany folder już nie istnieje.',

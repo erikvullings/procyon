@@ -73,6 +73,9 @@ pub enum DiskUsageUnreadableReasonDto {
     CloudOnly,
     /// An entry whose name this host cannot represent as a location; recorded against its parent.
     UnsupportedName,
+    /// A folder of a remote scan that was not listed because the listing budget or the scan depth
+    /// ran out; its bytes are missing from the totals.
+    ScanLimit,
 }
 
 /// One filesystem entry skipped during a disk-usage scan, with enough context to show the

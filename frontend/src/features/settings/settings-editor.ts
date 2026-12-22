@@ -581,6 +581,17 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                     ]),
                     m('.row', [
                       m(NumberInput, {
+                        className: 'col s12',
+                        label: t('settings', 'remoteScanListingBudget'),
+                        value: activeDraft.remoteScanListingBudget ?? 20000,
+                        min: 100,
+                        oninput: (value: number) =>
+                          update(current, { remoteScanListingBudget: Math.max(100, value || 100) }),
+                      }),
+                      m('.fm-field-help.col.s12', t('settings', 'remoteScanListingBudgetHelp')),
+                    ]),
+                    m('.row', [
+                      m(NumberInput, {
                         className: 'col s6',
                         label: t('settings', 'thumbnailMaxSource'),
                         value: activeDraft.thumbnailMaxSourceMib ?? 25,

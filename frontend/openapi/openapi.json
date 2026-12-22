@@ -18550,7 +18550,8 @@
           "ioError",
           "otherVolume",
           "cloudOnly",
-          "unsupportedName"
+          "unsupportedName",
+          "scanLimit"
         ]
       },
       "DocumentHubSettingsDto": {
@@ -37602,6 +37603,12 @@
           "rememberFolderViews": {
             "type": "boolean",
             "description": "Whether the view a user picks for a folder is remembered and restored on the next visit\n(task 0270). The remembered views themselves are backend-owned and not part of this DTO."
+          },
+          "remoteScanListingBudget": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Folder listings a disk-usage scan of a remote location may spend (task 0516).",
+            "minimum": 0
           },
           "rowHeight": {
             "type": "integer",

@@ -365,6 +365,8 @@ export interface Settings {
   readonly nameSortingLocale?: string;
   /** Largest file, in MiB, read whole to make a thumbnail (task 0500). */
   readonly thumbnailMaxSourceMib?: number;
+  /** Folder listings a disk-usage scan of a remote location may spend (task 0516). */
+  readonly remoteScanListingBudget?: number;
   /** Size of the thumbnail cache in MiB (task 0500). */
   readonly thumbnailCacheMib?: number;
   /** Whether a comparison pairs names that differ only in case (task 0514). */

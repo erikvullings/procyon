@@ -503,6 +503,9 @@ export const es = {
     compareIgnoreHourShift:
       'Tratar una diferencia de exactamente una hora como igual (horario de verano en FAT)',
     thumbnailMaxSource: 'Archivo más grande leído entero (MiB)',
+    remoteScanListingBudget: 'Listados por análisis de una ubicación remota',
+    remoteScanListingBudgetHelp:
+      'El análisis de una carpeta de servidor o nube lista una carpeta por petición. Al agotar este número, las carpetas restantes se muestran como no analizadas.',
     thumbnailCacheSize: 'Tamaño de la caché de miniaturas (MiB)',
     thumbnailClearCache: 'Vaciar la caché de miniaturas',
     thumbnailMaxSourceHelp:
@@ -3255,6 +3258,7 @@ export const es = {
     unreadableReason_otherVolume: 'En otro volumen (no analizado)',
     unreadableReason_cloudOnly: 'Solo en la nube (no descargado)',
     unreadableReason_unsupportedName: 'Contiene un nombre que este sistema no puede representar',
+    unreadableReason_scanLimit: 'No analizado: se alcanzó el límite de listados',
     unreadableMore: '{count} entradas adicionales no se muestran.',
     scanFailed: 'El análisis de uso de disco falló.',
     rootRemoved: 'La carpeta analizada ya no existe.',

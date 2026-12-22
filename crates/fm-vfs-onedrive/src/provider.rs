@@ -449,6 +449,18 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         Ok(to_entry_summary(entry.location.clone(), name, &item))
     }
 
+    async fn folder_size(
+        &self,
+        location: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<Option<u64>, VfsError> {
+        cancelled(&cancellation)?;
+        // Graph sums a folder's size itself, so a disk-usage scan reads one item instead of
+        // listing the whole tree (task 0516).
+        let item = self.fetch_item(location, &cancellation).await?;
+        Ok(item.folder.is_some().then_some(item.size).flatten())
+    }
+
     async fn photo_facet(
         &self,
         entry: &EntryRef,

@@ -27,7 +27,8 @@ use tokio_util::sync::CancellationToken;
 use crate::ApplicationError;
 use crate::files::disk_usage::{aggregate_excess_children, event_tree, fit_child_totals};
 
-/// Directory listings a remote scan may issue before the rest is reported unread.
+/// Directory listings the tests give a remote scan (the `remoteScanListingBudget` setting's default).
+#[cfg(test)]
 pub(crate) const DEFAULT_LISTING_BUDGET: usize = 20_000;
 /// Nesting kept in the response; deeper folders are summed and collapsed.
 const RESPONSE_DEPTH: u32 = 5;
@@ -203,7 +204,7 @@ fn walk_directory<'a>(
                     }
                     if unaffordable {
                         // Not listed: the folder stays in the tree with no bytes and is marked.
-                        walk.skip(&entry.location, DiskUsageUnreadableReasonDto::IoError);
+                        walk.skip(&entry.location, DiskUsageUnreadableReasonDto::ScanLimit);
                         children.push(unread_directory(entry.name, entry.location));
                         continue;
                     }
@@ -509,6 +510,14 @@ mod tests {
         assert_eq!(response.unreadable_entries, 2, "a and c were not listed");
         let a = child(&response.root, "a");
         assert!(a.collapsed && a.children.is_empty());
+        assert!(
+            response
+                .unreadable
+                .iter()
+                .all(|entry| entry.reason == DiskUsageUnreadableReasonDto::ScanLimit),
+            "the budget is named as the reason, not an I/O error: {:?}",
+            response.unreadable
+        );
     }
 
     #[tokio::test]

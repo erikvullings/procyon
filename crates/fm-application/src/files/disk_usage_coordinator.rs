@@ -51,6 +51,7 @@ impl DiskUsageCoordinator {
     pub(crate) async fn scan_disk_usage(
         &self,
         request: ScanDiskUsageRequestDto,
+        remote_listing_budget: usize,
     ) -> Result<ScanDiskUsageResponseDto, ApplicationError> {
         let scan_id = request.scan_id;
         let cancellation = CancellationToken::new();
@@ -80,6 +81,7 @@ impl DiskUsageCoordinator {
             &self.providers,
             request,
             cancellation,
+            remote_listing_budget,
         )
         .await
     }
@@ -149,7 +151,7 @@ mod tests {
 
         assert_eq!(coordinator.cancel_disk_usage(scan_id), Ok(()));
         assert_eq!(
-            coordinator.scan_disk_usage(request).await,
+            coordinator.scan_disk_usage(request, 20_000).await,
             Err(ApplicationError::OperationCancelled)
         );
     }
@@ -189,7 +191,7 @@ mod tests {
         let task = {
             let coordinator = std::sync::Arc::clone(&coordinator);
             let request = request.clone();
-            tokio::spawn(async move { coordinator.scan_disk_usage(request).await })
+            tokio::spawn(async move { coordinator.scan_disk_usage(request, 20_000).await })
         };
         // Give the spawned task a brief moment to actually start running (and register its
         // `scan_id`) before aborting it mid-flight.
@@ -207,7 +209,7 @@ mod tests {
                 .active
                 .contains_key(&scan_id)
         );
-        let rescan = coordinator.scan_disk_usage(request).await;
+        let rescan = coordinator.scan_disk_usage(request, 20_000).await;
         assert!(rescan.is_ok(), "expected a rescan to succeed: {rescan:?}");
     }
 }

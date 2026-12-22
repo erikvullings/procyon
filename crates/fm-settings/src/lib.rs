@@ -60,10 +60,16 @@ pub const CURRENT_SCHEMA_VERSION: u32 = 10;
 
 /// Default largest file, in MiB, read whole to make a thumbnail (task 0500).
 pub const DEFAULT_THUMBNAIL_MAX_SOURCE_MIB: u32 = 25;
+/// Default number of folder listings a scan of a remote location may spend (task 0516).
+pub const DEFAULT_REMOTE_SCAN_LISTING_BUDGET: u32 = 20_000;
 /// Default size of the thumbnail cache in MiB (task 0500).
 pub const DEFAULT_THUMBNAIL_CACHE_MIB: u32 = 1024;
 /// Default semantic indexing source-size limit in MiB.
 pub const DEFAULT_SEMANTIC_MAX_SOURCE_MIB: u32 = 64;
+const fn default_remote_scan_listing_budget() -> u32 {
+    DEFAULT_REMOTE_SCAN_LISTING_BUDGET
+}
+
 const fn default_thumbnail_max_source_mib() -> u32 {
     DEFAULT_THUMBNAIL_MAX_SOURCE_MIB
 }
@@ -1069,6 +1075,10 @@ pub struct Settings {
     /// read are not limited by it (task 0500).
     #[serde(default = "default_thumbnail_max_source_mib")]
     pub thumbnail_max_source_mib: u32,
+    /// Folder listings a disk-usage scan of a remote location may spend before it stops
+    /// descending and marks the rest (task 0516).
+    #[serde(default = "default_remote_scan_listing_budget")]
+    pub remote_scan_listing_budget: u32,
     /// Size of the on-disk thumbnail cache in MiB; the least recently used tiles go first.
     #[serde(default = "default_thumbnail_cache_mib")]
     pub thumbnail_cache_mib: u32,
@@ -1274,6 +1284,7 @@ impl Default for Settings {
             name_sorting: NameSorting::default(),
             name_sorting_locale: String::new(),
             thumbnail_max_source_mib: DEFAULT_THUMBNAIL_MAX_SOURCE_MIB,
+            remote_scan_listing_budget: DEFAULT_REMOTE_SCAN_LISTING_BUDGET,
             thumbnail_cache_mib: DEFAULT_THUMBNAIL_CACHE_MIB,
             compare_case: CompareCase::default(),
             compare_timestamp_tolerance_seconds: DEFAULT_COMPARE_TOLERANCE_SECONDS,
@@ -1878,6 +1889,7 @@ mod tests {
             name_sorting: NameSorting::default(),
             name_sorting_locale: String::new(),
             thumbnail_max_source_mib: DEFAULT_THUMBNAIL_MAX_SOURCE_MIB,
+            remote_scan_listing_budget: DEFAULT_REMOTE_SCAN_LISTING_BUDGET,
             thumbnail_cache_mib: DEFAULT_THUMBNAIL_CACHE_MIB,
             compare_case: CompareCase::default(),
             compare_timestamp_tolerance_seconds: DEFAULT_COMPARE_TOLERANCE_SECONDS,

@@ -505,6 +505,9 @@ export const it = {
     compareIgnoreHourShift:
       "Tratta una differenza di esattamente un'ora come uguale (ora legale su FAT)",
     thumbnailMaxSource: 'File più grande letto per intero (MiB)',
+    remoteScanListingBudget: 'Elenchi per scansione di una posizione remota',
+    remoteScanListingBudgetHelp:
+      'La scansione di una cartella su server o cloud elenca una cartella per richiesta. Esaurito questo numero, le cartelle restanti risultano non scansionate.',
     thumbnailCacheSize: 'Dimensione della cache delle miniature (MiB)',
     thumbnailClearCache: 'Svuota la cache delle miniature',
     thumbnailMaxSourceHelp:
@@ -3250,6 +3253,7 @@ export const it = {
     unreadableReason_otherVolume: 'Su un altro volume (non scansionato)',
     unreadableReason_cloudOnly: 'Solo nel cloud (non scaricato)',
     unreadableReason_unsupportedName: 'Contiene un nome che questo sistema non può rappresentare',
+    unreadableReason_scanLimit: 'Non scansionato: raggiunto il limite di elenchi',
     unreadableMore: '{count} voci aggiuntive non mostrate.',
     scanFailed: "La scansione dell'utilizzo disco non è riuscita.",
     rootRemoved: 'La cartella analizzata non esiste più.',

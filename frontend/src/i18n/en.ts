@@ -495,6 +495,9 @@ export const en = {
     compareTolerance: 'Modification times count as equal within (seconds)',
     compareIgnoreHourShift: 'Treat an exact one-hour difference as equal (daylight saving on FAT)',
     thumbnailMaxSource: 'Largest file to read whole (MiB)',
+    remoteScanListingBudget: 'Listings per scan of a remote location',
+    remoteScanListingBudgetHelp:
+      'A scan of a server or cloud folder lists one folder per request. When this many are spent, the remaining folders are shown as not scanned.',
     thumbnailCacheSize: 'Thumbnail cache size (MiB)',
     thumbnailClearCache: 'Clear thumbnail cache',
     thumbnailMaxSourceHelp:
@@ -3187,6 +3190,7 @@ export const en = {
     unreadableReason_otherVolume: 'On another volume (not scanned)',
     unreadableReason_cloudOnly: 'Stored only in the cloud (not downloaded)',
     unreadableReason_unsupportedName: "Contains a name this system can't represent",
+    unreadableReason_scanLimit: 'Not scanned: the listing limit was reached',
     unreadableMore: '{count} additional entries are not shown.',
     scanFailed: 'The disk-usage scan failed.',
     rootRemoved: 'The scanned folder no longer exists.',

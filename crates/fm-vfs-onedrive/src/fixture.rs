@@ -210,6 +210,22 @@ impl Store {
         self.version
     }
 
+    /// Bytes of every live file below `folder_key` (Graph's folder `size`).
+    fn tree_size(&self, folder_key: &str) -> u64 {
+        self.items
+            .values()
+            .filter(|item| !item.deleted && !item.is_folder)
+            .filter(|item| {
+                folder_key.is_empty()
+                    || item
+                        .path_key
+                        .strip_prefix(folder_key)
+                        .is_some_and(|rest| rest.starts_with('/'))
+            })
+            .map(|item| item.content.len() as u64)
+            .sum()
+    }
+
     fn child_keys(&self, parent_key: &str) -> Vec<String> {
         if let Some(order) = self.child_order.get(parent_key) {
             return order.clone();
@@ -1027,7 +1043,12 @@ fn route_graph(
     match (method, suffix.as_str()) {
         ("GET", "") => match store.items.get(&path_key) {
             Some(item) if !item.deleted => {
-                FixtureResponse::json(200, item_json(item, addrs.transfer))
+                let mut json = item_json(item, addrs.transfer);
+                if item.is_folder {
+                    // Graph reports a folder's recursive size on the item itself.
+                    json["size"] = serde_json::json!(store.tree_size(&item.path_key));
+                }
+                FixtureResponse::json(200, json)
             }
             _ => FixtureResponse::json(404, not_found_body()),
         },

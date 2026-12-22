@@ -507,6 +507,9 @@ export const fr = {
     compareIgnoreHourShift:
       "Traiter un écart d'exactement une heure comme égal (heure d'été sur FAT)",
     thumbnailMaxSource: 'Plus gros fichier lu en entier (Mio)',
+    remoteScanListingBudget: "Listages par analyse d'un emplacement distant",
+    remoteScanListingBudgetHelp:
+      "L'analyse d'un dossier serveur ou cloud liste un dossier par requête. Une fois ce nombre atteint, les autres dossiers sont signalés comme non analysés.",
     thumbnailCacheSize: 'Taille du cache des miniatures (Mio)',
     thumbnailClearCache: 'Vider le cache des miniatures',
     thumbnailMaxSourceHelp:
@@ -3275,6 +3278,7 @@ export const fr = {
     unreadableReason_otherVolume: 'Sur un autre volume (non analysé)',
     unreadableReason_cloudOnly: 'Stocké uniquement dans le cloud (non téléchargé)',
     unreadableReason_unsupportedName: 'Contient un nom que ce système ne peut pas représenter',
+    unreadableReason_scanLimit: 'Non analysé : limite de listages atteinte',
     unreadableMore: '{count} éléments supplémentaires ne sont pas affichés.',
     scanFailed: "L'analyse de l'utilisation du disque a échoué.",
     rootRemoved: "Le dossier analysé n'existe plus.",

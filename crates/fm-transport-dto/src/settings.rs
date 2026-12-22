@@ -488,6 +488,9 @@ pub struct SettingsDto {
     /// Largest file, in MiB, read whole to make a thumbnail; formats with a preview are not limited by it.
     #[serde(default = "default_thumbnail_max_source_mib")]
     pub thumbnail_max_source_mib: u32,
+    /// Folder listings a disk-usage scan of a remote location may spend (task 0516).
+    #[serde(default = "default_remote_scan_listing_budget")]
+    pub remote_scan_listing_budget: u32,
     /// Size of the thumbnail cache in MiB.
     #[serde(default = "default_thumbnail_cache_mib")]
     pub thumbnail_cache_mib: u32,
@@ -983,6 +986,10 @@ impl Default for PictureInfoSettingsDto {
             ]),
         }
     }
+}
+
+const fn default_remote_scan_listing_budget() -> u32 {
+    20_000
 }
 
 const fn default_thumbnail_max_source_mib() -> u32 {

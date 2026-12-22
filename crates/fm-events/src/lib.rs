@@ -103,6 +103,8 @@ pub enum DiskUsageUnreadableReasonPayload {
     CloudOnly,
     /// An entry whose name this host cannot represent as a location; recorded against its parent.
     UnsupportedName,
+    /// A remote folder left unlisted because the listing budget or scan depth ran out.
+    ScanLimit,
 }
 
 /// One filesystem entry skipped during a disk-usage scan.

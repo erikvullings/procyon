@@ -507,6 +507,9 @@ export const pt = {
     compareIgnoreHourShift:
       'Tratar uma diferença de exatamente uma hora como igual (hora de verão em FAT)',
     thumbnailMaxSource: 'Maior ficheiro lido por inteiro (MiB)',
+    remoteScanListingBudget: 'Listagens por análise de um local remoto',
+    remoteScanListingBudgetHelp:
+      'A análise de uma pasta de servidor ou nuvem lista uma pasta por pedido. Esgotado este número, as pastas restantes aparecem como não analisadas.',
     thumbnailCacheSize: 'Tamanho da cache de miniaturas (MiB)',
     thumbnailClearCache: 'Limpar a cache de miniaturas',
     thumbnailMaxSourceHelp:
@@ -3261,6 +3264,7 @@ export const pt = {
     unreadableReason_otherVolume: 'Noutro volume (não analisado)',
     unreadableReason_cloudOnly: 'Apenas na nuvem (não transferido)',
     unreadableReason_unsupportedName: 'Contém um nome que este sistema não consegue representar',
+    unreadableReason_scanLimit: 'Não analisado: limite de listagens atingido',
     unreadableMore: '{count} entradas adicionais não apresentadas.',
     scanFailed: 'A análise de utilização do disco falhou.',
     rootRemoved: 'A pasta analisada já não existe.',

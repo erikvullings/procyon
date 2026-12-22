@@ -713,6 +713,7 @@ pub(crate) async fn scan_disk_usage(
     registry: &fm_vfs::ProviderRegistry,
     request: ScanDiskUsageRequestDto,
     cancellation: CancellationToken,
+    remote_listing_budget: usize,
 ) -> Result<ScanDiskUsageResponseDto, ApplicationError> {
     let location: Location = request.location.clone().into();
     if location.provider_id.as_str() != "local" {
@@ -723,7 +724,7 @@ pub(crate) async fn scan_disk_usage(
             request,
             events,
             cancellation,
-            crate::files::disk_usage_remote::DEFAULT_LISTING_BUDGET,
+            remote_listing_budget,
         )
         .await;
     }
@@ -1163,6 +1164,7 @@ fn event_unreadable(entry: &DiskUsageUnreadableEntryDto) -> DiskUsageUnreadableE
             DiskUsageUnreadableReasonDto::UnsupportedName => {
                 DiskUsageUnreadableReasonPayload::UnsupportedName
             }
+            DiskUsageUnreadableReasonDto::ScanLimit => DiskUsageUnreadableReasonPayload::ScanLimit,
         },
     }
 }

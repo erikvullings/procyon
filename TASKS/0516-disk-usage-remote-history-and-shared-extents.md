@@ -89,3 +89,16 @@ once, cloud placeholders not downloaded, cushion treemap, cleanup candidates. Ga
     snapshot format first); shared extents. **Blocked, not just unfinished:** APFS
     `ATTR_CMNEXT_PRIVATESIZE` and Btrfs `FIEMAP` need `getattrlist`/`ioctl` FFI, which the
     workspace's `forbid(unsafe_code)` rules out without a safe wrapper crate.
+- 2026-12-22 claude: **OneDrive and S3 folder sizes, budget setting and reason.** Status in-progress.
+  - `fm-vfs-onedrive`: `folder_size` reads the folder item's Graph `size` (one request); the
+    fixture now reports a folder's recursive size on a single-item GET. Test counts requests.
+  - `fm-vfs-s3`: `folder_size` sums flat `ListObjectsV2` pages (1000 objects each, at most 200
+    pages, then `None` so the walk takes over with its own budget). Test on the S3 fixture.
+  - Budget is the `remoteScanListingBudget` setting (default 20 000, Settings -> Files area next
+    to thumbnails), passed from `FileManagerService::scan_disk_usage` into the remote walk.
+    Unlisted folders now carry the new `scanLimit` reason (DTO, event payload, 8 locales)
+    instead of `ioError`.
+  - **Still open:** saved scans and compare (needs DTO, storage and frontend; 0268's snapshot
+    format is not checked yet); cleanup candidates for remote scans; parallel listing.
+    **Blocked:** shared extents (APFS `getattrlist`, Btrfs `FIEMAP` need `unsafe` FFI, which the
+    workspace forbids).

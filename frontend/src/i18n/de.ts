@@ -512,6 +512,9 @@ export const de = {
     compareIgnoreHourShift:
       'Genau eine Stunde Unterschied als gleich behandeln (Sommerzeit bei FAT)',
     thumbnailMaxSource: 'Größte Datei, die ganz gelesen wird (MiB)',
+    remoteScanListingBudget: 'Auflistungen pro Scan eines entfernten Ortes',
+    remoteScanListingBudgetHelp:
+      'Ein Scan eines Servers oder Cloud-Ordners listet pro Anfrage einen Ordner auf. Ist die Zahl erreicht, gelten die übrigen Ordner als nicht gescannt.',
     thumbnailCacheSize: 'Größe des Vorschaubild-Caches (MiB)',
     thumbnailClearCache: 'Vorschaubild-Cache leeren',
     thumbnailMaxSourceHelp:
@@ -3276,6 +3279,7 @@ export const de = {
     unreadableReason_cloudOnly: 'Nur in der Cloud gespeichert (nicht heruntergeladen)',
     unreadableReason_unsupportedName:
       'Enthält einen Namen, den dieses System nicht darstellen kann',
+    unreadableReason_scanLimit: 'Nicht gescannt: Auflistungslimit erreicht',
     unreadableMore: '{count} weitere Einträge werden nicht angezeigt.',
     scanFailed: 'Der Speicherplatz-Scan ist fehlgeschlagen.',
     rootRemoved: 'Der gescannte Ordner existiert nicht mehr.',

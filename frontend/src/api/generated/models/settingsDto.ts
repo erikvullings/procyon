@@ -144,6 +144,11 @@ export interface SettingsDto {
      */
   rememberFolderViews?: boolean;
   /**
+     * Folder listings a disk-usage scan of a remote location may spend (task 0516).
+     * @minimum 0
+     */
+  remoteScanListingBudget?: number;
+  /**
      * Directory row height in CSS pixels.
      * @minimum 0
      */

@@ -59,6 +59,7 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
         },
         name_sorting_locale: settings.name_sorting_locale.clone(),
         thumbnail_max_source_mib: settings.thumbnail_max_source_mib,
+        remote_scan_listing_budget: settings.remote_scan_listing_budget,
         thumbnail_cache_mib: settings.thumbnail_cache_mib,
         compare_case: match settings.compare_case {
             CompareCase::Auto => CompareCaseDto::Auto,
@@ -474,6 +475,7 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
         },
         name_sorting_locale: settings.name_sorting_locale.clone(),
         thumbnail_max_source_mib: settings.thumbnail_max_source_mib,
+        remote_scan_listing_budget: settings.remote_scan_listing_budget,
         thumbnail_cache_mib: settings.thumbnail_cache_mib,
         compare_case: match settings.compare_case {
             CompareCaseDto::Auto => CompareCase::Auto,

@@ -500,6 +500,9 @@ export const nl = {
     compareIgnoreHourShift:
       'Een verschil van precies een uur als gelijk behandelen (zomertijd op FAT)',
     thumbnailMaxSource: 'Grootste bestand dat geheel wordt gelezen (MiB)',
+    remoteScanListingBudget: 'Lijsten per scan van een externe locatie',
+    remoteScanListingBudgetHelp:
+      'Een scan van een server of cloudmap leest één map per verzoek. Is dit aantal bereikt, dan staan de resterende mappen als niet gescand.',
     thumbnailCacheSize: 'Grootte van de miniatuurcache (MiB)',
     thumbnailClearCache: 'Miniatuurcache wissen',
     thumbnailMaxSourceHelp:
@@ -3245,6 +3248,7 @@ export const nl = {
     unreadableReason_otherVolume: 'Op een ander volume (niet gescand)',
     unreadableReason_cloudOnly: 'Alleen in de cloud (niet gedownload)',
     unreadableReason_unsupportedName: 'Bevat een naam die dit systeem niet kan weergeven',
+    unreadableReason_scanLimit: 'Niet gescand: de lijstlimiet is bereikt',
     unreadableMore: '{count} extra items worden niet getoond.',
     scanFailed: 'De schijfgebruikscan is mislukt.',
     rootRemoved: 'De gescande map bestaat niet meer.',

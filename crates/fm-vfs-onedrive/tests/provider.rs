@@ -366,6 +366,41 @@ async fn inspect_and_file_size_read_a_single_item_directly() {
     assert_eq!(size, 11);
 }
 
+/// Task 0516: Graph's recursive folder size answers a disk-usage scan with one request.
+#[tokio::test]
+async fn folder_size_is_read_from_the_folder_item_itself() {
+    let fixture = GraphFixture::start().await;
+    fixture.create_folder("", "photos").await;
+    fixture.create_folder("photos", "2026").await;
+    fixture.create_file("photos", "a.jpg", b"12345").await;
+    fixture
+        .create_file("photos/2026", "b.jpg", b"1234567")
+        .await;
+    fixture
+        .create_file("", "elsewhere.txt", b"not counted")
+        .await;
+    let provider = provider(&fixture).await;
+    fixture.clear_requests().await;
+
+    let size = provider
+        .folder_size(&root(CONNECTION_A).join("photos").unwrap(), cancel())
+        .await
+        .unwrap();
+    assert_eq!(size, Some(12));
+    assert_eq!(
+        fixture.requests().await.len(),
+        1,
+        "one Graph request, no listing"
+    );
+
+    // A file has no folder size to give.
+    let file = provider
+        .folder_size(&root(CONNECTION_A).join("elsewhere.txt").unwrap(), cancel())
+        .await
+        .unwrap();
+    assert_eq!(file, None);
+}
+
 #[tokio::test]
 async fn inspect_reports_not_found_for_a_missing_item() {
     let fixture = GraphFixture::start().await;

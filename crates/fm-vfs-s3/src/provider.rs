@@ -62,6 +62,9 @@ const MAX_COPY_PART_SIZE: u64 = 4 * 1024 * 1024 * 1024;
 
 /// Duration a presigned request stays valid for. Requests are signed and
 /// sent immediately, so this only needs to comfortably exceed one round trip.
+/// Pages of 1000 objects one `folder_size` call reads before giving up (200 000 objects).
+const FOLDER_SIZE_MAX_PAGES: usize = 200;
+
 const SIGNED_URL_TTL: std::time::Duration = std::time::Duration::from_secs(300);
 
 /// VFS provider for S3-compatible object storage (task 0146): AWS S3 and any
@@ -537,6 +540,44 @@ impl FileSystemProvider for S3FileSystemProvider {
             has_more: parsed_response.next_continuation_token.is_some(),
             continuation_token: parsed_response.next_continuation_token,
         }))
+    }
+
+    /// Sums the sizes of every object below the prefix with flat listings (task 0516): a
+    /// request per 1000 objects instead of one per folder. A prefix of more than
+    /// [`FOLDER_SIZE_MAX_PAGES`] pages returns `None`, and the caller walks it with its own
+    /// budget instead of this call running for minutes.
+    async fn folder_size(
+        &self,
+        location: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<Option<u64>, VfsError> {
+        let mut total = 0_u64;
+        let mut token = None;
+        for _ in 0..FOLDER_SIZE_MAX_PAGES {
+            let Some(page) = self
+                .list_flat(
+                    location,
+                    ListOptions {
+                        page_size: 1000,
+                        continuation_token: token.take(),
+                    },
+                    cancellation.clone(),
+                )
+                .await?
+            else {
+                return Ok(None);
+            };
+            total = page
+                .entries
+                .iter()
+                .filter_map(|entry| entry.size)
+                .fold(total, u64::saturating_add);
+            if !page.has_more {
+                return Ok(Some(total));
+            }
+            token = page.continuation_token;
+        }
+        Ok(None)
     }
 
     async fn metadata(

@@ -534,7 +534,14 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::ScanDiskUsageRequestDto,
     ) -> Result<fm_transport_dto::ScanDiskUsageResponseDto, ApplicationError> {
-        self.disk_usage.scan_disk_usage(request).await
+        let budget = self
+            .settings
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remote_scan_listing_budget;
+        self.disk_usage
+            .scan_disk_usage(request, usize::try_from(budget).unwrap_or(usize::MAX))
+            .await
     }
 
     /// Runs one event-driven disk-usage job. The host owns task spawning because Tauri and Axum

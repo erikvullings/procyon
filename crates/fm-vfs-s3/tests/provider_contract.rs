@@ -792,3 +792,31 @@ async fn a_flat_listing_returns_every_file_below_the_prefix_in_one_pass() {
         .expect("S3 lists flat");
     assert_eq!(inside.entries.len(), 2);
 }
+
+/// Task 0516: a bucket prefix is sized by flat listing, not by walking its folders.
+#[tokio::test]
+async fn folder_size_sums_every_object_below_the_prefix() {
+    let (_fixture, provider) = provider().await;
+    for (path, bytes) in [
+        ("top.txt", &b"123"[..]),
+        ("photos/2026.jpg", b"12345"),
+        ("photos/trips/rome.jpg", b"1234567"),
+    ] {
+        let mut location = root();
+        for segment in path.split('/') {
+            location = location.join(segment).unwrap();
+        }
+        write_all(&provider, &location, bytes, false).await;
+    }
+
+    let photos = provider
+        .folder_size(&root().join("photos").unwrap(), CancellationToken::new())
+        .await
+        .expect("folder_size must succeed");
+    assert_eq!(photos, Some(12));
+    let everything = provider
+        .folder_size(&root(), CancellationToken::new())
+        .await
+        .expect("folder_size must succeed");
+    assert_eq!(everything, Some(15));
+}

@@ -16,4 +16,5 @@ export const DiskUsageUnreadableReasonDto = {
   otherVolume: 'otherVolume',
   cloudOnly: 'cloudOnly',
   unsupportedName: 'unsupportedName',
+  scanLimit: 'scanLimit',
 } as const;
