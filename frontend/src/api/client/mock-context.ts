@@ -303,7 +303,7 @@ export class MockContext {
   activeLlmProfileId: string | undefined;
 
   /** Role bindings (task 0322); cleared when a bound profile is deleted, as the backend does. */
-  llmRoles: LlmRoles = { chat: null, embeddings: null, image: null };
+  llmRoles: LlmRoles = { chat: null, embeddings: null, image: null, vision: null };
 
   oneDriveAuthorizationSequence = 0;
 

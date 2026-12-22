@@ -206,6 +206,7 @@ pub enum LlmRoleDto {
     Chat,
     Embeddings,
     Image,
+    Vision,
 }
 
 /// How much a model should think before answering (task 0361). `auto` keeps thinking off on
@@ -292,6 +293,7 @@ pub struct LlmRolesDto {
     pub chat: Option<LlmRoleAssignmentDto>,
     pub embeddings: Option<LlmRoleAssignmentDto>,
     pub image: Option<LlmRoleAssignmentDto>,
+    pub vision: Option<LlmRoleAssignmentDto>,
 }
 
 /// Request to bind a role to an endpoint and model.

@@ -26,6 +26,7 @@ fn role_name(role: LlmRole) -> &'static str {
         LlmRole::Chat => "chat",
         LlmRole::Embeddings => "embeddings",
         LlmRole::Image => "image",
+        LlmRole::Vision => "vision",
     }
 }
 

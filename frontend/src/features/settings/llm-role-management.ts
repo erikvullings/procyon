@@ -86,6 +86,21 @@ export function thinkingLabel(effort: ThinkingEffort): string {
   }
 }
 
+const PURPOSE_KEYS = {
+  chat: 'chatPurpose',
+  embeddings: 'embeddingsPurpose',
+  image: 'imagePurpose',
+  vision: 'visionPurpose',
+} as const satisfies Record<LlmRole, string>;
+
+/** What the cloud permission of a role says; chat needs none. */
+const CLOUD_KEYS = {
+  chat: { allow: 'allowCloud', hint: 'cloudHint' },
+  embeddings: { allow: 'allowCloud', hint: 'cloudHint' },
+  image: { allow: 'allowCloudImage', hint: 'cloudHintImage' },
+  vision: { allow: 'allowCloudVision', hint: 'cloudHintVision' },
+} as const satisfies Record<LlmRole, { allow: string; hint: string }>;
+
 /** Only states the person must act on get a line; "ready" and "unassigned" are shown by the field. */
 type NoticeKey = 'statusMissingProfile' | 'statusCloudNotAllowed' | 'statusNeedsConsent';
 
@@ -134,16 +149,22 @@ function draftFrom(assignment: LlmRoleAssignment | null | undefined): RoleDraft 
  */
 export const LlmRoleManagement: FactoryComponent<LlmRoleManagementAttrs> = () => {
   let profiles: LlmProfile[] = [];
-  let roles: LlmRoles = { chat: null, embeddings: null, image: null };
+  let roles: LlmRoles = { chat: null, embeddings: null, image: null, vision: null };
   let drafts: Record<LlmRole, RoleDraft> = {
     chat: draftFrom(null),
     embeddings: draftFrom(null),
     image: draftFrom(null),
+    vision: draftFrom(null),
   };
   /** Models each profile offers, from discovery when the endpoint supports it. */
   let choices: Record<string, string[]> = {};
   /** Roles whose model is being typed rather than picked from what the endpoint reports. */
-  const typingModel: Record<LlmRole, boolean> = { chat: false, embeddings: false, image: false };
+  const typingModel: Record<LlmRole, boolean> = {
+    chat: false,
+    embeddings: false,
+    image: false,
+    vision: false,
+  };
   /** Provider presets the app knows, so the picture role can name a server it has no endpoint for. */
   let presets: LlmProfilePreset[] = [];
   let loading = true;
@@ -183,6 +204,7 @@ export const LlmRoleManagement: FactoryComponent<LlmRoleManagementAttrs> = () =>
         chat: draftFrom(roles.chat),
         embeddings: draftFrom(roles.embeddings),
         image: draftFrom(roles.image),
+        vision: draftFrom(roles.vision),
       };
       for (const role of LLM_ROLES) typingModel[role] = false;
       const assigned = LLM_ROLES.map((role) => drafts[role].profileId).filter(
@@ -223,17 +245,7 @@ export const LlmRoleManagement: FactoryComponent<LlmRoleManagementAttrs> = () =>
     return m('.fm-llm-role', { 'aria-label': t('llmRoles', role) }, [
       m('header.fm-llm-role-heading', [
         m('h5.fm-llm-role-title', t('llmRoles', role)),
-        m(
-          'p.fm-llm-role-notice',
-          t(
-            'llmRoles',
-            role === 'image'
-              ? 'imagePurpose'
-              : role === 'chat'
-                ? 'chatPurpose'
-                : 'embeddingsPurpose',
-          ),
-        ),
+        m('p.fm-llm-role-notice', t('llmRoles', PURPOSE_KEYS[role])),
       ]),
       m('.fm-llm-role-fields', [
         m(Select<string>, {
@@ -360,7 +372,7 @@ export const LlmRoleManagement: FactoryComponent<LlmRoleManagementAttrs> = () =>
         ? m(Switch, {
             // The embeddings switch speaks of indexing; a picture role sends the words typed into the
             // pane and gets the pictures back, so it says which of the two this permission covers.
-            label: t('llmRoles', role === 'image' ? 'allowCloudImage' : 'allowCloud'),
+            label: t('llmRoles', CLOUD_KEYS[role].allow),
             checked: draft.allowCloud,
             onchange: (checked: boolean) => {
               drafts = { ...drafts, [role]: { ...draft, allowCloud: checked } };
@@ -368,10 +380,7 @@ export const LlmRoleManagement: FactoryComponent<LlmRoleManagementAttrs> = () =>
           })
         : undefined,
       role !== 'chat' && selected !== undefined && selected.locality === 'cloud'
-        ? m(
-            'p.fm-llm-role-notice',
-            t('llmRoles', role === 'image' ? 'cloudHintImage' : 'cloudHint'),
-          )
+        ? m('p.fm-llm-role-notice', t('llmRoles', CLOUD_KEYS[role].hint))
         : undefined,
       notice === undefined ? undefined : m('p.fm-llm-role-notice', t('llmRoles', notice)),
       m('.fm-form-actions', [
@@ -435,7 +444,7 @@ export const LlmRoleManagement: FactoryComponent<LlmRoleManagementAttrs> = () =>
       if (loading) return m('p', t('llmProfiles', 'loading'));
       return m('.fm-llm-roles', { 'aria-label': t('llmRoles', 'title') }, [
         m('p.fm-llm-roles-intro', t('llmRoles', 'intro')),
-        ...(['chat', 'image'] as const).map((role) => roleBlock(attrs, role)),
+        ...(['chat', 'vision', 'image'] as const).map((role) => roleBlock(attrs, role)),
         m('section.fm-llm-role', { 'aria-label': t('llmRoles', 'embeddings') }, [
           m('h5.fm-llm-role-title', t('llmRoles', 'embeddings')),
           m('p.fm-llm-role-notice', t('llmRoles', 'embeddingExplanation')),

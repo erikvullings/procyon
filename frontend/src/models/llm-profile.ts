@@ -42,4 +42,4 @@ export function isThinkingEffort(value: string): value is ThinkingEffortDto {
 }
 
 /** A feature that uses a model: chat, semantic embeddings, or image generation (tasks 0322, 0325). */
-export type LlmRole = 'chat' | 'embeddings' | 'image';
+export type LlmRole = 'chat' | 'embeddings' | 'image' | 'vision';

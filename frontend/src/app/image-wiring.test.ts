@@ -1058,7 +1058,7 @@ describe('how hard the model works, and what it starts from', () => {
     expect(shell.appState?.capabilities.imageGenerationChecked).toBe(true);
 
     // Clearing the role takes the tool away again rather than leaving a pane that cannot work.
-    client.listLlmRoles = async () => ({ chat: null, embeddings: null, image: null });
+    client.listLlmRoles = async () => ({ chat: null, embeddings: null, image: null, vision: null });
     await wiring.refreshRoles(client as unknown as FileManagerClient);
     expect(wiring.imageRoleAvailable()).toBe(false);
 

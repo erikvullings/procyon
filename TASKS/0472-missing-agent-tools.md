@@ -136,3 +136,7 @@ Four independent PRs, in this order.
   text protocol got the description (Muse emits no tool call on the text protocol). Screenshots are
   images and covered. Open: a `vision` role for a chat model that cannot see, rendered PDF pages (no
   renderer in the backend).
+- 2026-12-22 claude: **`vision` model role** added (Settings → Models by task, "Image understanding"):
+  optional, only a profile with the vision capability, cloud use needs its own permission. It
+  describes images for a chat model that cannot; without it a chat model with vision does.
+  Open: rendered PDF pages.

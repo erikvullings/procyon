@@ -54,7 +54,7 @@ async fn roles_bind_gate_cloud_embeddings_and_clear_with_their_profile() {
         .unwrap();
     assert_eq!(
         empty,
-        json!({ "chat": null, "embeddings": null, "image": null })
+        json!({ "chat": null, "embeddings": null, "image": null, "vision": null })
     );
 
     // The image role is gated the same way: a cloud endpoint needs cloud use allowed for it.
@@ -156,7 +156,7 @@ async fn roles_bind_gate_cloud_embeddings_and_clear_with_their_profile() {
     // Deleting the endpoint cleared every binding it held, the image role included.
     assert_eq!(
         after,
-        json!({ "chat": null, "embeddings": null, "image": null })
+        json!({ "chat": null, "embeddings": null, "image": null, "vision": null })
     );
 }
 

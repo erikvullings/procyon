@@ -2585,6 +2585,11 @@ export const fr = {
       'Les mots que vous saisissez sont envoyés à ce point de terminaison cloud, et les images en reviennent. Ne activez cette option que si vous l’acceptez.',
     imageModelHint:
       'La plupart des modèles ne savent pas dessiner. Nommez celui qui le sait ; le modèle de discussion d’un point de terminaison ne le sait généralement pas.',
+    vision: 'Compréhension des images',
+    visionPurpose: 'Décrit les images pour un modèle de chat qui ne peut pas les voir.',
+    allowCloudVision: 'Autoriser le cloud pour la lecture d’images',
+    cloudHintVision:
+      'Les images de vos dossiers sont envoyées à ce point de terminaison cloud pour être décrites. N’activez ceci que si vous l’acceptez.',
   },
 
   llmDiscovery: {

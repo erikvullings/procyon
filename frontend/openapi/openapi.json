@@ -26353,6 +26353,16 @@
                 "type": "null"
               }
             ]
+          },
+          "vision": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LlmRoleAssignmentDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

@@ -817,7 +817,7 @@ Both waves are otherwise finished. None of this blocks wave 3.
 
 Finished apart from these:
 
-- 0472 A `vision` role for a chat model that cannot see images; rendered PDF pages.
+- 0472 Rendered PDF pages as images (the backend has no PDF renderer).
 - 0474 Hosted model, gptme and mcode reruns (three repetitions of fm-cli and sendril running).
 - 0476† First CI run that requires the Linux sandbox.
 

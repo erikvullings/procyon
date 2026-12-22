@@ -2572,6 +2572,11 @@ export const it = {
       'Le parole che digiti vengono inviate a questo endpoint cloud e le immagini tornano da esso. Attiva solo se accetti.',
     imageModelHint:
       'La maggior parte dei modelli non sa disegnare. Indica il modello che sa farlo; il modello di chat di un endpoint di solito non sa farlo.',
+    vision: 'Comprensione delle immagini',
+    visionPurpose: 'Descrive le immagini per un modello di chat che non può vederle.',
+    allowCloudVision: 'Consenti il cloud per leggere le immagini',
+    cloudHintVision:
+      'Le immagini delle tue cartelle vengono inviate a questo endpoint cloud per essere descritte. Attivalo solo se lo accetti.',
   },
 
   llmDiscovery: {

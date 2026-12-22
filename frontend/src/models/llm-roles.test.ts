@@ -92,3 +92,15 @@ describe('preferredProfile', () => {
     expect(preferredProfile([], chat('x'))).toBeUndefined();
   });
 });
+
+describe('the vision role', () => {
+  it('takes only a profile whose model looks at images, in the cloud only with permission', () => {
+    const profile = (locality: 'local' | 'cloud', capabilities: string[]) =>
+      ({ locality, capabilities }) as unknown as Parameters<typeof canAssignRole>[0];
+
+    expect(canAssignRole(profile('local', []), 'vision', false)).toBe(false);
+    expect(canAssignRole(profile('local', ['vision']), 'vision', false)).toBe(true);
+    expect(canAssignRole(profile('cloud', ['vision']), 'vision', false)).toBe(false);
+    expect(canAssignRole(profile('cloud', ['vision']), 'vision', true)).toBe(true);
+  });
+});

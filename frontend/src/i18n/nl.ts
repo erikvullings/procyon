@@ -3005,6 +3005,11 @@ export const nl = {
       'De woorden die je typt gaan naar dit cloud-eindpunt en de afbeeldingen komen ervan terug. Zet dit alleen aan als je dat accepteert.',
     imageModelHint:
       'De meeste modellen kunnen niet tekenen. Noem het model dat het kan; het chatmodel van een endpoint kan dat meestal niet.',
+    vision: 'Afbeeldingen begrijpen',
+    visionPurpose: 'Beschrijft afbeeldingen voor een chatmodel dat ze niet kan bekijken.',
+    allowCloudVision: 'Cloudgebruik toestaan voor het lezen van afbeeldingen',
+    cloudHintVision:
+      'Afbeeldingen uit je mappen worden naar dit cloudendpoint gestuurd om te worden beschreven. Zet dit alleen aan als je dat accepteert.',
   },
 
   llmDiscovery: {

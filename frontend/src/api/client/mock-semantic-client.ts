@@ -1951,7 +1951,7 @@ export class MockSemanticClient implements SemanticClient {
     return this.ctx.perform('deleteLlmProfile', signal, () => {
       this.ctx.requireLlmProfile(profileId);
       this.ctx.llmProfiles.delete(profileId);
-      for (const role of ['chat', 'embeddings'] as const) {
+      for (const role of ['chat', 'embeddings', 'image', 'vision'] as const) {
         if (this.ctx.llmRoles[role]?.profileId === profileId) {
           this.ctx.llmRoles = { ...this.ctx.llmRoles, [role]: null };
         }
@@ -2012,13 +2012,18 @@ export class MockSemanticClient implements SemanticClient {
       // Only chat may reach the cloud without the flag; embeddings and images need it (0322, 0325).
       if (profile.locality === 'cloud' && role !== 'chat' && !request.allowCloud) {
         throw new MockClientError('invalidRequest', 'Cloud use is not allowed for this role', {
-          reason: role === 'image' ? 'llmCloudImageNotAllowed' : 'llmCloudEmbeddingNotAllowed',
+          reason: role === 'embeddings' ? 'llmCloudEmbeddingNotAllowed' : 'llmCloudImageNotAllowed',
         });
       }
       // An endpoint that only speaks an images contract cannot answer the chat role, and the
       // backend refuses the binding rather than failing at the provider (0325).
       if (role === 'chat' && !profile.capabilities.includes('chatCompletions')) {
         throw new MockClientError('invalidRequest', 'This endpoint cannot serve the chat role', {
+          reason: 'llmProfileInvalid',
+        });
+      }
+      if (role === 'vision' && !profile.capabilities.includes('vision')) {
+        throw new MockClientError('invalidRequest', 'This endpoint cannot look at images', {
           reason: 'llmProfileInvalid',
         });
       }

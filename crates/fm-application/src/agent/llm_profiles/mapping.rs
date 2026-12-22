@@ -91,6 +91,7 @@ pub(crate) fn role_from_dto(role: LlmRoleDto) -> LlmRole {
         LlmRoleDto::Chat => LlmRole::Chat,
         LlmRoleDto::Embeddings => LlmRole::Embeddings,
         LlmRoleDto::Image => LlmRole::Image,
+        LlmRoleDto::Vision => LlmRole::Vision,
     }
 }
 

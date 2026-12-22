@@ -2952,6 +2952,11 @@ export const en = {
       'The words you type are sent to this cloud endpoint, and the pictures come back from it. Turn this on only if you accept that.',
     imageModelHint:
       'Most models cannot draw. Name the model that can; the chat model of an endpoint usually cannot.',
+    vision: 'Image understanding',
+    visionPurpose: 'Describes images for a chat model that cannot look at them.',
+    allowCloudVision: 'Allow cloud use for reading images',
+    cloudHintVision:
+      'Images from your folders are sent to this cloud endpoint to be described. Turn this on only if you accept that.',
   },
 
   llmDiscovery: {

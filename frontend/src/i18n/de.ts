@@ -2595,6 +2595,11 @@ export const de = {
       'Die von Ihnen eingegebenen Wörter werden an diesen Cloud-Endpunkt gesendet; die Bilder kommen von ihm zurück. Aktivieren Sie dies nur, wenn Sie damit einverstanden sind.',
     imageModelHint:
       'Die meisten Modelle können nicht zeichnen. Nennen Sie das Modell, das es kann; das Chatmodell eines Endpunkts kann das meist nicht.',
+    vision: 'Bilder verstehen',
+    visionPurpose: 'Beschreibt Bilder für ein Chatmodell, das sie nicht ansehen kann.',
+    allowCloudVision: 'Cloud-Nutzung zum Lesen von Bildern erlauben',
+    cloudHintVision:
+      'Bilder aus Ihren Ordnern werden zur Beschreibung an diesen Cloud-Endpunkt gesendet. Aktivieren Sie das nur, wenn Sie damit einverstanden sind.',
   },
 
   llmDiscovery: {

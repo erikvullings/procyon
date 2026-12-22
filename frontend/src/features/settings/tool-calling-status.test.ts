@@ -21,7 +21,7 @@ afterEach(() => {
 async function show(profile: unknown, chat: unknown): Promise<string> {
   const client = {
     listLlmProfiles: () => Promise.resolve(profile === null ? [] : [profile]),
-    listLlmRoles: () => Promise.resolve({ chat, embeddings: null, image: null }),
+    listLlmRoles: () => Promise.resolve({ chat, embeddings: null, image: null, vision: null }),
   } as unknown as SemanticClient;
   m.mount(root, { view: () => m(ToolCallingStatus, { client }) });
   await vi.waitFor(() => expect(root.textContent).toContain('Native tool calling'));

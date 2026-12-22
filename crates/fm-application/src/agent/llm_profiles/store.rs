@@ -62,6 +62,7 @@ impl LlmProfilesDocument {
             &mut self.roles.chat,
             &mut self.roles.embeddings,
             &mut self.roles.image,
+            &mut self.roles.vision,
         ] {
             if role
                 .as_ref()
@@ -151,9 +152,14 @@ impl VersionedDocument for LlmProfilesDocument {
         {
             return Err(LlmProfileError::InvalidConfiguration);
         }
-        for assignment in [&self.roles.chat, &self.roles.embeddings, &self.roles.image]
-            .into_iter()
-            .flatten()
+        for assignment in [
+            &self.roles.chat,
+            &self.roles.embeddings,
+            &self.roles.image,
+            &self.roles.vision,
+        ]
+        .into_iter()
+        .flatten()
         {
             // A dangling profile reference is pruned on load; only a blank model is invalid.
             if assignment.model.trim().is_empty() {
@@ -398,7 +404,12 @@ impl LlmProfileService {
                 document.active_profile_id = document.profiles.first().map(|profile| profile.id);
             }
             let roles = &mut document.roles;
-            for role in [&mut roles.chat, &mut roles.embeddings, &mut roles.image] {
+            for role in [
+                &mut roles.chat,
+                &mut roles.embeddings,
+                &mut roles.image,
+                &mut roles.vision,
+            ] {
                 if role
                     .as_ref()
                     .is_some_and(|binding| binding.profile_id == id)

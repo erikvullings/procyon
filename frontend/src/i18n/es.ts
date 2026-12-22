@@ -2573,6 +2573,11 @@ export const es = {
       'Las palabras que escribes se envían a este endpoint en la nube y las imágenes vuelven de él. Actívalo solo si te parece bien.',
     imageModelHint:
       'La mayoría de los modelos no pueden dibujar. Nombra el modelo que sí puede; el modelo de chat de un endpoint normalmente no puede.',
+    vision: 'Comprensión de imágenes',
+    visionPurpose: 'Describe imágenes para un modelo de chat que no puede verlas.',
+    allowCloudVision: 'Permitir la nube para leer imágenes',
+    cloudHintVision:
+      'Las imágenes de sus carpetas se envían a este endpoint en la nube para describirlas. Actívelo solo si lo acepta.',
   },
 
   llmDiscovery: {

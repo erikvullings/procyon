@@ -23,13 +23,15 @@ pub(super) struct SeeingFiles<'a, G> {
 }
 
 impl<G: ChatGenerator> SeeingFiles<'_, G> {
-    /// The role that can look at images: the chat model, when it has vision.
+    /// The role that can look at images: the `vision` role when one is assigned, else the chat
+    /// model when it has vision.
     async fn describer(&self) -> Option<LlmRole> {
-        self.generator
-            .accepts_images(LlmRole::Chat)
-            .await
-            .unwrap_or(false)
-            .then_some(LlmRole::Chat)
+        for role in [LlmRole::Vision, LlmRole::Chat] {
+            if self.generator.accepts_images(role).await.unwrap_or(false) {
+                return Some(role);
+            }
+        }
+        None
     }
 
     async fn describe(
@@ -133,16 +135,16 @@ mod tests {
     use super::*;
     use crate::agent::llm_profiles::LlmProfileError;
 
-    /// A model with or without vision that records the images it was sent.
+    /// Models of which only the `sighted` roles see, recording the images each was sent.
     struct Looking {
-        vision: bool,
+        sighted: &'static [LlmRole],
         seen: Mutex<Vec<(LlmRole, usize)>>,
     }
 
     #[async_trait]
     impl ChatGenerator for Looking {
-        async fn accepts_images(&self, _role: LlmRole) -> Result<bool, LlmProfileError> {
-            Ok(self.vision)
+        async fn accepts_images(&self, role: LlmRole) -> Result<bool, LlmProfileError> {
+            Ok(self.sighted.contains(&role))
         }
 
         async fn generate_for_role(
@@ -172,9 +174,14 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::write(dir.path().join("a.png"), [1, 2, 3]).expect("file");
         let files = folder(dir.path());
-        for (vision, described) in [(true, true), (false, false)] {
+        for (sighted, describer) in [
+            (&[LlmRole::Chat][..], Some(LlmRole::Chat)),
+            (&[LlmRole::Vision], Some(LlmRole::Vision)),
+            (&[LlmRole::Chat, LlmRole::Vision], Some(LlmRole::Vision)),
+            (&[], None),
+        ] {
             let model = Looking {
-                vision,
+                sighted,
                 seen: Mutex::new(Vec::new()),
             };
             let seeing = SeeingFiles {
@@ -183,17 +190,21 @@ mod tests {
                 cancellation: CancellationToken::new(),
             };
             let output = seeing.read_file("a.png", 0).await;
-            assert_eq!(output.text.contains("A red square."), described);
+            assert_eq!(output.text.contains("A red square."), describer.is_some());
             assert!(output.images.is_empty());
-            assert_eq!(
-                model.seen.lock().expect("seen").len(),
-                usize::from(described)
-            );
+            let asked: Vec<_> = model
+                .seen
+                .lock()
+                .expect("seen")
+                .iter()
+                .map(|seen| seen.0)
+                .collect();
+            assert_eq!(asked, describer.into_iter().collect::<Vec<_>>());
         }
         // A model that sees gets the image itself, with no extra call.
         let files = folder(dir.path()).with_vision(true);
         let model = Looking {
-            vision: true,
+            sighted: &[LlmRole::Chat],
             seen: Mutex::new(Vec::new()),
         };
         let seeing = SeeingFiles {

@@ -2562,6 +2562,11 @@ export const pl = {
       'Wpisane słowa trafiają do tego punktu końcowego w chmurze, a obrazy z niego wracają. Włącz tylko, jeśli to akceptujesz.',
     imageModelHint:
       'Większość modeli nie umie rysować. Podaj model, który umie; model czatu punktu końcowego zwykle nie umie.',
+    vision: 'Rozumienie obrazów',
+    visionPurpose: 'Opisuje obrazy dla modelu czatu, który nie może ich zobaczyć.',
+    allowCloudVision: 'Zezwól na chmurę przy odczycie obrazów',
+    cloudHintVision:
+      'Obrazy z Twoich folderów są wysyłane do tego punktu końcowego w chmurze w celu opisania. Włącz tylko, jeśli to akceptujesz.',
   },
 
   llmDiscovery: {

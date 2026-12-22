@@ -1627,6 +1627,7 @@ fn dangling_role_is_pruned_without_losing_the_profile_document() {
                 thinking: ThinkingEffort::Auto,
             }),
             embeddings: None,
+            vision: None,
         },
     };
 
@@ -2459,4 +2460,32 @@ async fn cloud_style_profiles_never_receive_thinking_parameters() {
         *transport.attempts.lock().unwrap(),
         [ReasoningSwitch::Plain]
     );
+}
+
+#[tokio::test]
+async fn the_vision_role_takes_only_a_profile_that_looks_at_images() {
+    let (service, _, _) = service(LlmHostPolicy::desktop());
+    let mut blind = draft(LlmPreset::Omlx, "http://127.0.0.1:8001/v1");
+    blind
+        .capabilities
+        .retain(|capability| *capability != LlmApiCapability::Vision);
+    let mut sighted = blind.clone();
+    sighted.name = "sighted".to_owned();
+    sighted.capabilities.extend([LlmApiCapability::Vision]);
+    let blind = service.create(blind).await.unwrap().id;
+    let sighted = service.create(sighted).await.unwrap().id;
+    let assign = |profile_id| {
+        service.set_role(
+            LlmRole::Vision,
+            Some(RoleAssignmentInput {
+                profile_id,
+                model: "model-a".to_owned(),
+                allow_cloud: false,
+                thinking: None,
+            }),
+        )
+    };
+    assert!(assign(blind).is_err());
+    assign(sighted).unwrap();
+    assert!(service.role_accepts_images(LlmRole::Vision).unwrap());
 }

@@ -13,6 +13,8 @@ pub enum LlmRole {
     /// Text-to-image generation (task 0325). Deliberately separate from `Chat`: a different
     /// endpoint class, a different request shape, and its own cloud permission.
     Image,
+    /// Looks at images for a chat model that cannot (task 0472).
+    Vision,
 }
 
 /// One role's binding: an endpoint profile, the model to use on it, and whether a cloud endpoint
@@ -41,6 +43,9 @@ pub struct LlmRoles {
     /// The text-to-image endpoint (task 0325). Absent until the person assigns one.
     #[serde(default)]
     pub image: Option<RoleAssignment>,
+    /// The model that describes images for a chat model without vision (task 0472).
+    #[serde(default)]
+    pub vision: Option<RoleAssignment>,
 }
 
 /// A role binding requested by the person.
@@ -66,7 +71,8 @@ pub struct LlmResolvedRole {
 pub(super) const fn cloud_role_denied(role: LlmRole) -> LlmProfileError {
     match role {
         LlmRole::Embeddings => LlmProfileError::CloudEmbeddingNotAllowed,
-        LlmRole::Image => LlmProfileError::CloudImageNotAllowed,
+        // The image refusal fits both: an image would go to a cloud endpoint.
+        LlmRole::Image | LlmRole::Vision => LlmProfileError::CloudImageNotAllowed,
         LlmRole::Chat => LlmProfileError::PolicyDenied,
     }
 }
@@ -108,6 +114,7 @@ impl LlmProfileService {
             chat: roles.chat.map(dto),
             embeddings: roles.embeddings.map(dto),
             image: roles.image.map(dto),
+            vision: roles.vision.map(dto),
         })
     }
 
@@ -166,10 +173,16 @@ impl LlmProfileService {
                     // provider, so it is refused where the person can still act on it.
                     return Err(LlmProfileError::InvalidConfiguration);
                 }
+                if role == LlmRole::Vision
+                    && !profile.capabilities.contains(&LlmApiCapability::Vision)
+                {
+                    return Err(LlmProfileError::InvalidConfiguration);
+                }
                 let current = match role {
                     LlmRole::Chat => document.roles.chat.as_ref(),
                     LlmRole::Embeddings => document.roles.embeddings.as_ref(),
                     LlmRole::Image => document.roles.image.as_ref(),
+                    LlmRole::Vision => document.roles.vision.as_ref(),
                 };
                 Some(RoleAssignment {
                     profile_id: input.profile_id,
@@ -187,6 +200,7 @@ impl LlmProfileService {
             LlmRole::Chat => document.roles.chat = next,
             LlmRole::Embeddings => document.roles.embeddings = next,
             LlmRole::Image => document.roles.image = next,
+            LlmRole::Vision => document.roles.vision = next,
         }
         if let Err(error) = self.persist(&document) {
             document.roles = previous;
@@ -204,6 +218,7 @@ impl LlmProfileService {
             LlmRole::Chat => document.roles.chat.as_ref(),
             LlmRole::Embeddings => document.roles.embeddings.as_ref(),
             LlmRole::Image => document.roles.image.as_ref(),
+            LlmRole::Vision => document.roles.vision.as_ref(),
         }
         .ok_or(LlmProfileError::RoleNotAssigned)?;
         let profile = document

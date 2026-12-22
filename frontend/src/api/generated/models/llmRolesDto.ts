@@ -11,4 +11,5 @@ export interface LlmRolesDto {
   chat?: LlmRoleAssignmentDto | null;
   embeddings?: LlmRoleAssignmentDto | null;
   image?: LlmRoleAssignmentDto | null;
+  vision?: LlmRoleAssignmentDto | null;
 }

@@ -1,7 +1,7 @@
 import type { LlmProfile, LlmRole, LlmRoleAssignment } from './llm-profile';
 
 /** Roles with a consumer today: chat (0324), embeddings, and image generation (0325). */
-export const LLM_ROLES: readonly LlmRole[] = ['chat', 'embeddings', 'image'];
+export const LLM_ROLES: readonly LlmRole[] = ['chat', 'embeddings', 'image', 'vision'];
 
 /** Why a role cannot currently use its endpoint, or `ready` when it can. */
 export type RoleStatus =
@@ -13,9 +13,11 @@ export type RoleStatus =
 
 /**
  * Whether a profile may be assigned to a role, before consent is considered. Only chat may go to the
- * cloud without the person turning the cloud permission on; embeddings and images must not.
+ * cloud without the person turning the cloud permission on; the other roles must not. The vision
+ * role takes only a profile whose model looks at images.
  */
 export function canAssignRole(profile: LlmProfile, role: LlmRole, allowCloud: boolean): boolean {
+  if (role === 'vision' && !profile.capabilities.includes('vision')) return false;
   if (profile.locality !== 'cloud') return true;
   return role === 'chat' || allowCloud;
 }
