@@ -34,6 +34,10 @@ struct Store {
     /// `x-amz-meta-mtime` of an object, when it has one.
     mtimes: HashMap<String, String>,
     uploads: HashMap<String, HashMap<u16, Vec<u8>>>,
+    /// Whether writes keep earlier versions, as a versioning-enabled bucket does.
+    versioning: bool,
+    /// Earlier and current content per key, oldest first, while versioning is on.
+    versions: HashMap<String, Vec<Vec<u8>>>,
     /// Source of unique upload ids (an id is never reused after a completion or abort).
     next_upload: u64,
 }
@@ -44,6 +48,7 @@ pub struct S3Fixture {
     /// [`crate::S3ConnectionParameters::endpoint`].
     pub endpoint: String,
     shutdown: watch::Sender<bool>,
+    store: Arc<Mutex<Store>>,
 }
 
 impl S3Fixture {
@@ -57,6 +62,7 @@ impl S3Fixture {
             .expect("a bound listener has a local address");
         let store = Arc::new(Mutex::new(Store::default()));
         let (shutdown, mut shutdown_rx) = watch::channel(false);
+        let kept_store = store.clone();
 
         tokio::spawn(async move {
             loop {
@@ -76,7 +82,16 @@ impl S3Fixture {
         Self {
             endpoint: format!("http://{addr}"),
             shutdown,
+            store: kept_store,
         }
+    }
+
+    /// Turns versioning on: later writes keep what they replace.
+    pub fn enable_versioning(&self) {
+        self.store
+            .lock()
+            .expect("fixture store mutex is never poisoned")
+            .versioning = true;
     }
 }
 
@@ -235,6 +250,10 @@ fn handle(request: &Request, store: &Arc<Mutex<Store>>) -> Response {
 
     match (request.method.as_str(), key.is_empty()) {
         ("GET", true) if request.query.contains_key("list-type") => list_objects(request, &store),
+        ("GET", true) if request.query.contains_key("versions") => list_versions(request, &store),
+        ("GET", false) if request.query.contains_key("versionId") => {
+            get_version(request, &key, &store)
+        }
         ("GET", false) if request.query.contains_key("uploadId") => list_parts(request, &store),
         ("GET", false) => get_object(request, &key, &store),
         ("HEAD", false) => head_object(&key, &store),
@@ -427,8 +446,74 @@ fn head_object(key: &str, store: &Store) -> Response {
     }
 }
 
+/// Writes an object and, with versioning on, keeps it as the newest version.
+fn store_object(store: &mut Store, key: &str, bytes: Vec<u8>) {
+    if store.versioning {
+        store
+            .versions
+            .entry(key.to_owned())
+            .or_default()
+            .push(bytes.clone());
+    }
+    store.objects.insert(key.to_owned(), bytes);
+}
+
+/// Version ids are `v1`, `v2`, ... per key, oldest first.
+fn version_bytes<'a>(store: &'a Store, key: &str, id: &str) -> Option<&'a Vec<u8>> {
+    let number: usize = id.strip_prefix('v')?.parse().ok()?;
+    store.versions.get(key)?.get(number.checked_sub(1)?)
+}
+
+fn get_version(request: &Request, key: &str, store: &Store) -> Response {
+    match version_bytes(store, key, &request.query["versionId"]) {
+        Some(bytes) => Response {
+            status: 200,
+            reason: "OK",
+            headers: Vec::new(),
+            body: bytes.clone(),
+        },
+        None => not_found(),
+    }
+}
+
+fn list_versions(request: &Request, store: &Store) -> Response {
+    let prefix = request.query.get("prefix").cloned().unwrap_or_default();
+    let mut keys: Vec<&String> = store
+        .objects
+        .keys()
+        .filter(|key| key.starts_with(&prefix))
+        .collect();
+    keys.sort();
+    let mut body = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListVersionsResult><IsTruncated>false</IsTruncated>",
+    );
+    for key in keys {
+        let kept = store.versions.get(key);
+        let count = kept.map_or(1, Vec::len);
+        for number in (1..=count).rev() {
+            let (id, size) = match kept {
+                Some(kept) => (format!("v{number}"), kept[number - 1].len()),
+                None => ("null".to_owned(), store.objects[key].len()),
+            };
+            body.push_str(&format!(
+                "<Version><Key>{}</Key><VersionId>{id}</VersionId><IsLatest>{}</IsLatest><LastModified>2026-01-{:02}T00:00:00.000Z</LastModified><Size>{size}</Size></Version>",
+                xml_escape(key),
+                number == count,
+                number.min(28),
+            ));
+        }
+    }
+    body.push_str("</ListVersionsResult>");
+    Response {
+        status: 200,
+        reason: "OK",
+        headers: vec![("Content-Type".to_owned(), "application/xml".to_owned())],
+        body: body.into_bytes(),
+    }
+}
+
 fn put_object(request: &Request, key: &str, store: &mut Store) -> Response {
-    store.objects.insert(key.to_owned(), request.body.clone());
+    store_object(store, key, request.body.clone());
     match request.headers.get("x-amz-meta-mtime") {
         Some(mtime) => store.mtimes.insert(key.to_owned(), mtime.clone()),
         None => store.mtimes.remove(key),
@@ -447,11 +532,19 @@ fn copy_object(request: &Request, destination_key: &str, store: &mut Store) -> R
         .get("x-amz-copy-source")
         .cloned()
         .unwrap_or_default();
-    let source_key = object_key(&percent_decode(&source_header));
-    let Some(bytes) = store.objects.get(&source_key).cloned() else {
+    let (path, version) = match source_header.split_once("?versionId=") {
+        Some((path, version)) => (path, Some(percent_decode(version))),
+        None => (source_header.as_str(), None),
+    };
+    let source_key = object_key(&percent_decode(path));
+    let bytes = match &version {
+        Some(version) => version_bytes(store, &source_key, version).cloned(),
+        None => store.objects.get(&source_key).cloned(),
+    };
+    let Some(bytes) = bytes else {
         return not_found();
     };
-    store.objects.insert(destination_key.to_owned(), bytes);
+    store_object(store, destination_key, bytes);
     // `REPLACE` takes the metadata from this request; `COPY` (the default) keeps the source's.
     let replaced = request
         .headers

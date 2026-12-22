@@ -4901,6 +4901,12 @@ export const es = {
     current: 'Versión actual',
     restored: 'Restaurada. La versión reemplazada queda en el historial.',
     savedCopy: 'Guardada como {name}.',
+    compare: 'Comparar',
+    restoredFromSnapshot: 'Restaurado. Lo anterior está en la papelera.',
+    source_timeMachine: 'Time Machine',
+    source_localSnapshot: 'Instantánea local',
+    source_shadowCopy: 'Copia sombra',
+    source_fileHistory: 'Historial de archivos',
     source_cloud: 'Historial de versiones en la nube',
   },
   fileDiff: {

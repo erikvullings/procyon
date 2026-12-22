@@ -4905,6 +4905,12 @@ export const pt = {
     current: 'Versão atual',
     restored: 'Restaurada. A versão substituída fica no histórico.',
     savedCopy: 'Guardada como {name}.',
+    compare: 'Comparar',
+    restoredFromSnapshot: 'Restaurado. O que existia está no lixo.',
+    source_timeMachine: 'Time Machine',
+    source_localSnapshot: 'Instantâneo local',
+    source_shadowCopy: 'Cópia sombra',
+    source_fileHistory: 'Histórico de ficheiros',
     source_cloud: 'Histórico de versões na nuvem',
   },
   fileDiff: {

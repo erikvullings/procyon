@@ -1,7 +1,9 @@
-import type { Location, PreviousVersionsResult } from '../../models';
+import type { KeyChord, Location, PreviousVersionsResult } from '../../models';
 
 /** Lists the earlier copies of the selected file or folder kept in storage snapshots (task 0534). */
 export const PREVIOUS_VERSIONS_ACTION_ID = 'client.previousVersions';
+
+export const PREVIOUS_VERSIONS_SHORTCUT: KeyChord = { key: 'V', alt: true, shift: true };
 
 /** What the dialog looks up. */
 export interface PreviousVersionsDialogRequest {

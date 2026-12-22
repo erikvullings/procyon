@@ -4865,6 +4865,12 @@ export const pl = {
     current: 'Bieżąca wersja',
     restored: 'Przywrócono. Zastąpiona wersja zostaje w historii.',
     savedCopy: 'Zapisano jako {name}.',
+    compare: 'Porównaj',
+    restoredFromSnapshot: 'Przywrócono. Poprzedni stan jest w koszu.',
+    source_timeMachine: 'Time Machine',
+    source_localSnapshot: 'Lokalna migawka',
+    source_shadowCopy: 'Kopia w tle',
+    source_fileHistory: 'Historia plików',
     source_cloud: 'Historia wersji w chmurze',
   },
   fileDiff: {

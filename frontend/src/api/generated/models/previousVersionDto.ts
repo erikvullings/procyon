@@ -43,7 +43,8 @@ export interface PreviousVersionDto {
   /** The mechanism that keeps the copy. */
   source: PreviousVersionSourceDto;
   /**
-     * The service's id of a [`PreviousVersionSourceDto::Cloud`] version; absent for a snapshot.
+     * Names this version for restoring it or saving a copy: the service's own id for a
+     * [`PreviousVersionSourceDto::Cloud`] version, the URI of the copy for any other.
      * @nullable
      */
   versionId?: string | null;

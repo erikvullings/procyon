@@ -771,6 +771,64 @@ impl FileSystemProvider for S3FileSystemProvider {
         .await
     }
 
+    async fn list_versions(
+        &self,
+        file: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<Option<Vec<fm_vfs::FileVersion>>, VfsError> {
+        cancelled(&cancellation)?;
+        let parsed = Parsed::parse(file)?;
+        let (bucket, credentials) = self.bucket_and_credentials(&parsed.connection_id).await?;
+        let versions = crate::versions::list(
+            &self.http,
+            &bucket,
+            &credentials,
+            &parsed.key,
+            SIGNED_URL_TTL,
+        )
+        .await?;
+        Ok((!versions.is_empty()).then_some(versions))
+    }
+
+    async fn open_version(
+        &self,
+        file: &Location,
+        version_id: &str,
+        cancellation: CancellationToken,
+    ) -> Result<Option<ProviderReadStream>, VfsError> {
+        cancelled(&cancellation)?;
+        let parsed = Parsed::parse(file)?;
+        let (bucket, credentials) = self.bucket_and_credentials(&parsed.connection_id).await?;
+        let mut action = GetObject::new(&bucket, Some(&credentials), &parsed.key);
+        action
+            .query_mut()
+            .insert("versionId", version_id.to_owned());
+        let url = action.sign(SIGNED_URL_TTL);
+        let response = self.http.get(url).send().await.map_err(map_reqwest)?;
+        let response = ensure_success(response).await?;
+        let stream = response.bytes_stream().map_err(std::io::Error::other);
+        Ok(Some(Box::pin(StreamReader::new(stream))))
+    }
+
+    /// Copies the version onto its own key, which makes it the newest version.
+    async fn restore_version(
+        &self,
+        file: &Location,
+        version_id: &str,
+        cancellation: CancellationToken,
+    ) -> Result<bool, VfsError> {
+        cancelled(&cancellation)?;
+        let parsed = Parsed::parse(file)?;
+        let (bucket, credentials) = self.bucket_and_credentials(&parsed.connection_id).await?;
+        let source = format!(
+            "{}?versionId={}",
+            encode_copy_source(&parsed.key),
+            percent_encode_segment(version_id)
+        );
+        copy_from_source(&self.http, &bucket, &credentials, &source, &parsed.key).await?;
+        Ok(true)
+    }
+
     async fn open_read(
         &self,
         entry: &EntryRef,
@@ -1464,8 +1522,20 @@ async fn copy_object(
     source_key: &str,
     destination_key: &str,
 ) -> Result<(), VfsError> {
+    let source = encode_copy_source(source_key);
+    copy_from_source(http, bucket, credentials, &source, destination_key).await
+}
+
+/// `source` is the percent-encoded key, with a `?versionId=` when it names a version.
+async fn copy_from_source(
+    http: &reqwest::Client,
+    bucket: &Bucket,
+    credentials: &Credentials,
+    source: &str,
+    destination_key: &str,
+) -> Result<(), VfsError> {
     let mut action = PutObject::new(bucket, Some(credentials), destination_key);
-    let copy_source = format!("/{}/{}", bucket.name(), encode_copy_source(source_key));
+    let copy_source = format!("/{}/{source}", bucket.name());
     action
         .headers_mut()
         .insert("x-amz-copy-source", copy_source.clone());
@@ -1560,7 +1630,9 @@ fn percent_encode_segment(segment: &str) -> String {
     encoded
 }
 
-async fn ensure_success(response: reqwest::Response) -> Result<reqwest::Response, VfsError> {
+pub(crate) async fn ensure_success(
+    response: reqwest::Response,
+) -> Result<reqwest::Response, VfsError> {
     let status = response.status();
     if status.is_success() {
         return Ok(response);
@@ -1581,7 +1653,7 @@ async fn ensure_success(response: reqwest::Response) -> Result<reqwest::Response
     })
 }
 
-fn map_reqwest(error: reqwest::Error) -> VfsError {
+pub(crate) fn map_reqwest(error: reqwest::Error) -> VfsError {
     VfsError::Io {
         message: error.to_string(),
     }

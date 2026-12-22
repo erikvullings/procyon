@@ -5,10 +5,10 @@
 import type { LocationDto } from './locationDto.ts';
 
 /**
- * Picks one cloud version of a file, for restoring it or saving a copy of it.
+ * Picks one earlier version of a file, for restoring it or saving a copy of it.
  */
 export interface PreviousVersionTargetDto {
-  /** The file whose history holds the version. */
+  /** The file or folder whose history holds the version. */
   location: LocationDto;
   /** The version, as `PreviousVersionDto::version_id` gave it. */
   versionId: string;

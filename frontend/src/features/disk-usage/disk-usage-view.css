@@ -457,9 +457,9 @@ button.fm-disk-usage-ancestor:hover {
 }
 
 .fm-disk-usage-item-delta--grew {
-  color: var(--fm-danger, #c64e42);
+  color: var(--fm-error);
 }
 
 .fm-disk-usage-item-delta--shrank {
-  color: var(--fm-success, #48965c);
+  color: var(--fm-success);
 }

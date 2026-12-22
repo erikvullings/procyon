@@ -1,6 +1,6 @@
 # 0534 Previous versions: Time Machine, shadow copies, ZFS/Btrfs snapshots
 
-Status: in-progress
+Status: needs-info
 Priority: medium
 Subsystem: backend, frontend, platform
 Depends on: none
@@ -93,3 +93,23 @@ One PR per source: ZFS/Btrfs (pure Rust, testable), S3 versions, macOS, Windows.
     versions; dedicated compare/copy-out/restore buttons (restore with current file to trash
     first); "browse as of" for a whole folder; a keyboard shortcut and context-menu entry; the
     `.zfs` dataset-boundary check; no frontend test of the dialog itself (only `showLocation`).
+- 2026-12-22 claude: **all sources and actions built; what is left needs hardware to verify.**
+  - S3: `ListObjectVersions` / `versionId` reads / restore by copy (`fm-vfs-s3/src/versions.rs`),
+    fixture with versioning. Restoring an object over 5 GB fails (no multipart copy).
+  - macOS (`fm-vfs-local/src/backups.rs`): local snapshots mounted read-only with `mount_apfs`,
+    no administrator rights; **checked against a real snapshot**. They stay mounted while Procyon
+    runs (a pane may be browsing one) and are unmounted by the next lookup after it exits.
+    Time Machine through `tmutil listbackups` (needs Full Disk Access on some systems).
+  - Windows: File History from `Config1.xml`; shadow copies through
+    `FSCTL_SRV_ENUMERATE_SNAPSHOTS` (`unsafe`, allowed by the owner) and `@GMT-` paths. Works for
+    network shares; a local drive goes through `\\localhost\C$`, so only when elevated.
+  - ZFS/Btrfs: snapshots of a parent dataset are skipped for a nested one (device check).
+  - Actions: restore (the current file or folder goes to the Trash, then the copy runs as an
+    operation), save copy, compare, show. Without a selection the action looks up the folder shown
+    ("browse as of"). Alt+Shift+V; the context menu lists it.
+  - Differences from the steps: snapshot mounts are not released when the dialog closes; cloud
+    versions can be restored or saved as a copy but not opened in the viewer directly.
+  - **Needs verifying:** Time Machine with a real destination (only the path mapping is tested),
+    File History and shadow copies on Windows (parsers are tested; the Windows code is
+    cross-compiled, never run).
+

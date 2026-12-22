@@ -471,8 +471,12 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::PreviousVersionsRequestDto,
     ) -> Result<fm_transport_dto::PreviousVersionsResponseDto, ApplicationError> {
-        crate::files::previous_versions::previous_versions(&self.providers, request.location.into())
-            .await
+        crate::files::previous_versions::previous_versions(
+            &self.providers,
+            request.location.into(),
+            fm_vfs_local::backups::all_versions,
+        )
+        .await
     }
 
     /// Creates a share link for a file or folder on a storage service (task 0507).
@@ -483,20 +487,26 @@ impl FileManagerService {
         crate::files::share_link::create_share_link(&self.providers, request).await
     }
 
-    /// Makes a cloud version of a file its content again (task 0507).
+    /// Puts an earlier version of a file or folder back (tasks 0507, 0534).
     pub async fn restore_previous_version(
         &self,
         request: fm_transport_dto::PreviousVersionTargetDto,
     ) -> Result<(), ApplicationError> {
-        crate::files::previous_versions::restore_version(
+        let copy_back = crate::files::previous_versions::restore_version(
             &self.providers,
+            &self.platform,
             request.location.into(),
             &request.version_id,
+            fm_vfs_local::backups::all_versions,
         )
-        .await
+        .await?;
+        if let Some(operation) = copy_back {
+            self.start_operation(operation, None)?;
+        }
+        Ok(())
     }
 
-    /// Saves a cloud version of a file as a new file beside it (task 0507).
+    /// Saves an earlier version of a file as a new file beside it (tasks 0507, 0534).
     pub async fn save_previous_version_copy(
         &self,
         request: fm_transport_dto::PreviousVersionTargetDto,
@@ -505,6 +515,7 @@ impl FileManagerService {
             &self.providers,
             request.location.into(),
             &request.version_id,
+            fm_vfs_local::backups::all_versions,
         )
         .await?;
         Ok(fm_transport_dto::SavedVersionCopyDto {

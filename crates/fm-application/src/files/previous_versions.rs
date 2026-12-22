@@ -1,34 +1,68 @@
-//! Earlier copies of a file that the storage layer keeps (task 0534): maps the snapshot lookup
-//! of the local provider to transport DTOs, and the version history a provider keeps (OneDrive,
-//! task 0507) for the other locations. The remaining sources (Time Machine, shadow copies) join
-//! this list as they land.
+//! Earlier copies of a file (task 0534): maps what the local provider finds in storage snapshots,
+//! backups and shadow copies to transport DTOs, together with the version history a provider keeps
+//! (OneDrive, S3) for the other locations, and puts one of them back.
 
 use crate::error::ApplicationError;
 use fm_domain::Location;
-use fm_transport_dto::{PreviousVersionDto, PreviousVersionSourceDto, PreviousVersionsResponseDto};
-use fm_vfs::{FileVersion, ProviderRegistry, WriteOptions};
-use fm_vfs_local::snapshots::{SnapshotKind, SnapshotVersion, snapshot_versions};
+use fm_platform::PlatformAdapter;
+use fm_transport_dto::{
+    OperationConflictPolicyDto, OperationKindDto, PreviousVersionDto, PreviousVersionSourceDto,
+    PreviousVersionsResponseDto, StartOperationRequestDto, SymlinkPolicyDto,
+};
+use fm_vfs::{EntryRef, FileVersion, ProviderReadStream, ProviderRegistry, WriteOptions};
+use fm_vfs_local::snapshots::{SnapshotKind, SnapshotVersion};
+use std::{path::Path, sync::Arc};
 use tokio_util::sync::CancellationToken;
 
-/// Lists the earlier copies of a file or folder, newest first: storage snapshots for a local
+/// How the copies of a local path are found; `fm_vfs_local::backups::all_versions` in the
+/// application, a narrower one where the machine's own backups must not be consulted.
+pub(crate) type VersionFinder = fn(&Path) -> std::io::Result<Vec<SnapshotVersion>>;
+
+/// Lists the earlier copies of a file or folder, newest first: snapshots and backups for a local
 /// location, the provider's own history for any other that keeps one.
 pub(crate) async fn previous_versions(
     providers: &ProviderRegistry,
     location: Location,
+    finder: VersionFinder,
 ) -> Result<PreviousVersionsResponseDto, ApplicationError> {
     if location.provider_id.as_str() != "local" {
         return cloud_versions(providers, location).await;
     }
-    let path = location
-        .to_native_path()
-        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
-    let found = tokio::task::spawn_blocking(move || snapshot_versions(&path))
-        .await
-        .map_err(|_| ApplicationError::Internal)?
-        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
+    let found = local_versions(&location, finder).await?;
     Ok(PreviousVersionsResponseDto {
         versions: found.into_iter().filter_map(version_dto).collect(),
     })
+}
+
+async fn local_versions(
+    location: &Location,
+    finder: VersionFinder,
+) -> Result<Vec<SnapshotVersion>, ApplicationError> {
+    let path = location
+        .to_native_path()
+        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
+    tokio::task::spawn_blocking(move || finder(&path))
+        .await
+        .map_err(|_| ApplicationError::Internal)?
+        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))
+}
+
+/// The copy of `location` that `version_id` names. Looking it up again keeps a caller from
+/// restoring an arbitrary file over another.
+async fn local_version(
+    location: &Location,
+    version_id: &str,
+    finder: VersionFinder,
+) -> Result<(Location, PreviousVersionDto), ApplicationError> {
+    local_versions(location, finder)
+        .await?
+        .into_iter()
+        .filter_map(version_dto)
+        .find(|version| version.version_id.as_deref() == Some(version_id))
+        .map(|version| (version.location.clone().into(), version))
+        .ok_or_else(|| {
+            ApplicationError::InvalidRequest("this version is no longer available".to_owned())
+        })
 }
 
 /// The provider's version history of `location`, empty when it keeps none.
@@ -68,67 +102,168 @@ fn cloud_version_dto(location: &Location, version: FileVersion) -> PreviousVersi
     }
 }
 
-/// Makes the cloud version `version_id` the content of `location` again.
+/// Puts the version `version_id` of `location` back.
+///
+/// For a local copy the current file or folder goes to the trash first, and the returned request
+/// copies the version into its place through the operation engine.
 pub(crate) async fn restore_version(
     providers: &ProviderRegistry,
+    platform: &Arc<dyn PlatformAdapter>,
     location: Location,
     version_id: &str,
-) -> Result<(), ApplicationError> {
+    finder: VersionFinder,
+) -> Result<Option<StartOperationRequestDto>, ApplicationError> {
     let provider = providers.resolve(&location)?;
-    if provider
-        .restore_version(&location, version_id, CancellationToken::new())
-        .await?
-    {
-        Ok(())
-    } else {
-        Err(ApplicationError::InvalidRequest(
-            "this location keeps no version history".to_owned(),
-        ))
+    if location.provider_id.as_str() != "local" {
+        return if provider
+            .restore_version(&location, version_id, CancellationToken::new())
+            .await?
+        {
+            Ok(None)
+        } else {
+            Err(no_history())
+        };
     }
+    let (copy, version) = local_version(&location, version_id, finder).await?;
+    let parent = parent_of(&location)?;
+    // The engine names a copy after its source; a File History copy carries its time instead.
+    let same_name = copy.name().ok() == location.name().ok();
+    let path = location
+        .to_native_path()
+        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
+    if tokio::fs::symlink_metadata(&path).await.is_ok() {
+        let platform = Arc::clone(platform);
+        tokio::task::spawn_blocking(move || platform.trash(&path))
+            .await
+            .map_err(|_| ApplicationError::Internal)?
+            .map_err(|error| ApplicationError::PlatformOperationFailed(error.to_string()))?;
+    }
+    if !same_name && !version.is_directory {
+        let reader = read_entry(providers, &copy).await?;
+        write_new(providers, reader, &location).await?;
+        return Ok(None);
+    }
+    Ok(Some(StartOperationRequestDto {
+        operation_type: OperationKindDto::Copy,
+        sources: vec![copy.into()],
+        destination: Some(parent.into()),
+        destinations: Vec::new(),
+        conflict_policy: OperationConflictPolicyDto::Ask,
+        name: None,
+        archive_format: None,
+        archive_compression_level: None,
+        archive_options: None,
+        create_intermediate_directories: false,
+        initial_content: None,
+        skip_space_check: false,
+        image_metadata_edit: None,
+        photo_write_back: None,
+        attribute_change: None,
+        split_file: None,
+        geo_transform: None,
+        symlink_policy: SymlinkPolicyDto::default(),
+        permanent_delete_confirmed: false,
+        override_read_only: false,
+        link: None,
+        verify_transfer: false,
+        keep_modified_times: None,
+        allow_partial: false,
+    }))
 }
 
-/// Saves the cloud version `version_id` of `location` as a new file beside it, named after the
-/// file and the version (`report (version 2.0).txt`), and returns the new file.
+/// Saves the version `version_id` of a file as a new file beside it, named after the file and the
+/// version (`report (version 2.0).txt`), and returns the new file.
 pub(crate) async fn save_version_copy(
     providers: &ProviderRegistry,
     location: Location,
     version_id: &str,
+    finder: VersionFinder,
 ) -> Result<Location, ApplicationError> {
-    let provider = providers.resolve(&location)?;
     let name = location
         .name()
         .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
-    let parent = location
-        .parent()
-        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?
-        .ok_or_else(|| ApplicationError::InvalidRequest("a root has no versions".to_owned()))?;
-    let copy = parent
-        .join(&version_copy_name(&name, version_id))
-        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
-    let cancellation = CancellationToken::new();
-    let Some(mut reader) = provider
-        .open_version(&location, version_id, cancellation.clone())
-        .await?
-    else {
-        return Err(ApplicationError::InvalidRequest(
-            "this location keeps no version history".to_owned(),
-        ));
+    let (label, reader) = if location.provider_id.as_str() == "local" {
+        let (copy, version) = local_version(&location, version_id, finder).await?;
+        (version.snapshot, read_entry(providers, &copy).await?)
+    } else {
+        let reader = providers
+            .resolve(&location)?
+            .open_version(&location, version_id, CancellationToken::new())
+            .await?
+            .ok_or_else(no_history)?;
+        (version_id.to_owned(), reader)
     };
-    let mut writer = provider
-        .open_write(&copy, WriteOptions { overwrite: false }, cancellation)
-        .await?;
-    tokio::io::copy(&mut reader, &mut writer)
-        .await
-        .map_err(|error| ApplicationError::PlatformOperationFailed(error.to_string()))?;
-    tokio::io::AsyncWriteExt::shutdown(&mut writer)
-        .await
-        .map_err(|error| ApplicationError::PlatformOperationFailed(error.to_string()))?;
+    let copy = parent_of(&location)?
+        .join(&version_copy_name(&name, &label))
+        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
+    write_new(providers, reader, &copy).await?;
     Ok(copy)
 }
 
-/// `report.txt` and version `2.0` give `report (version 2.0).txt`.
-fn version_copy_name(name: &str, version_id: &str) -> String {
-    let label = format!(" (version {version_id})");
+fn no_history() -> ApplicationError {
+    ApplicationError::InvalidRequest("this location keeps no version history".to_owned())
+}
+
+fn parent_of(location: &Location) -> Result<Location, ApplicationError> {
+    location
+        .parent()
+        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?
+        .ok_or_else(|| ApplicationError::InvalidRequest("a root has no versions".to_owned()))
+}
+
+async fn read_entry(
+    providers: &ProviderRegistry,
+    location: &Location,
+) -> Result<ProviderReadStream, ApplicationError> {
+    let entry = EntryRef {
+        id: fm_domain::EntryId::new(),
+        location: location.clone(),
+    };
+    Ok(providers
+        .resolve(location)?
+        .open_read(&entry, CancellationToken::new())
+        .await?)
+}
+
+/// Writes a file that must not exist yet.
+async fn write_new(
+    providers: &ProviderRegistry,
+    mut reader: ProviderReadStream,
+    target: &Location,
+) -> Result<(), ApplicationError> {
+    let failed =
+        |error: std::io::Error| ApplicationError::PlatformOperationFailed(error.to_string());
+    let mut writer = providers
+        .resolve(target)?
+        .open_write(
+            target,
+            WriteOptions { overwrite: false },
+            CancellationToken::new(),
+        )
+        .await?;
+    tokio::io::copy(&mut reader, &mut writer)
+        .await
+        .map_err(failed)?;
+    tokio::io::AsyncWriteExt::shutdown(&mut writer)
+        .await
+        .map_err(failed)
+}
+
+/// `report.txt` and version `2.0` give `report (version 2.0).txt`. Service ids can be long and
+/// snapshot names can hold `:`, which some systems refuse in a file name.
+fn version_copy_name(name: &str, label: &str) -> String {
+    let label: String = label
+        .chars()
+        .take(24)
+        .map(|c| {
+            if matches!(c, ':' | '/' | '\\') {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let label = format!(" (version {label})");
     match name.rsplit_once('.') {
         Some((stem, extension)) if !stem.is_empty() => format!("{stem}{label}.{extension}"),
         _ => format!("{name}{label}"),
@@ -142,14 +277,18 @@ fn version_dto(version: SnapshotVersion) -> Option<PreviousVersionDto> {
             SnapshotKind::Zfs => PreviousVersionSourceDto::Zfs,
             SnapshotKind::Snapper => PreviousVersionSourceDto::Snapper,
             SnapshotKind::Btrfs => PreviousVersionSourceDto::Btrfs,
+            SnapshotKind::TimeMachine => PreviousVersionSourceDto::TimeMachine,
+            SnapshotKind::LocalSnapshot => PreviousVersionSourceDto::LocalSnapshot,
+            SnapshotKind::ShadowCopy => PreviousVersionSourceDto::ShadowCopy,
+            SnapshotKind::FileHistory => PreviousVersionSourceDto::FileHistory,
         },
         snapshot: version.snapshot,
         snapshot_time: version.snapshot_time,
         modified: version.modified,
         size: version.size,
         is_directory: version.is_directory,
+        version_id: Some(location.uri.clone()),
         location: location.into(),
-        version_id: None,
         current: false,
         modified_by: None,
     })
@@ -158,6 +297,25 @@ fn version_dto(version: SnapshotVersion) -> Option<PreviousVersionDto> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fm_vfs_local::snapshots::snapshot_versions;
+
+    fn platform() -> Arc<dyn PlatformAdapter> {
+        Arc::new(fm_platform::FallbackPlatformAdapter)
+    }
+
+    fn zfs_file(root: &Path) -> Location {
+        let snapshot = root.join(".zfs/snapshot/daily-1");
+        std::fs::create_dir_all(&snapshot).expect("snapshot dir");
+        std::fs::write(snapshot.join("a.txt"), "then").expect("copy");
+        std::fs::write(root.join("a.txt"), "now").expect("file");
+        Location::from_native_path(&root.join("a.txt")).expect("location")
+    }
+
+    fn local_registry() -> ProviderRegistry {
+        let mut providers = ProviderRegistry::new();
+        providers.register(Arc::new(fm_vfs_local::LocalFileSystemProvider));
+        providers
+    }
 
     #[test]
     fn a_saved_copy_is_named_after_the_file_and_the_version() {
@@ -184,7 +342,7 @@ mod tests {
         std::fs::write(root.path().join("a.txt"), "now").expect("file");
         let location = Location::from_native_path(&root.path().join("a.txt")).expect("location");
 
-        let found = previous_versions(&ProviderRegistry::new(), location)
+        let found = previous_versions(&ProviderRegistry::new(), location, snapshot_versions)
             .await
             .expect("versions");
 
@@ -209,7 +367,7 @@ mod tests {
         let providers = registry(Some(&fixture));
         let file = onedrive("report.txt");
 
-        let found = previous_versions(&providers, file.clone())
+        let found = previous_versions(&providers, file.clone(), snapshot_versions)
             .await
             .expect("versions");
         let ids: Vec<_> = found
@@ -225,7 +383,7 @@ mod tests {
                 .all(|version| version.source == PreviousVersionSourceDto::Cloud)
         );
 
-        let copy = save_version_copy(&providers, file.clone(), "1.0")
+        let copy = save_version_copy(&providers, file.clone(), "1.0", snapshot_versions)
             .await
             .expect("a saved copy");
         assert!(
@@ -238,7 +396,7 @@ mod tests {
             Some(b"first".to_vec())
         );
 
-        restore_version(&providers, file, "1.0")
+        restore_version(&providers, &platform(), file, "1.0", snapshot_versions)
             .await
             .expect("restored");
         assert_eq!(
@@ -250,9 +408,74 @@ mod tests {
     #[tokio::test]
     async fn other_providers_have_no_versions_yet() {
         let location = Location::parse("sftp://host/a.txt").expect("location");
-        let found = previous_versions(&ProviderRegistry::new(), location)
+        let found = previous_versions(&ProviderRegistry::new(), location, snapshot_versions)
             .await
             .expect("versions");
         assert!(found.versions.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_snapshot_copy_is_saved_beside_the_file() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let file = zfs_file(root.path());
+        let providers = local_registry();
+        let listed = previous_versions(&providers, file.clone(), snapshot_versions)
+            .await
+            .expect("versions");
+        let id = listed.versions[0].version_id.clone().expect("an id");
+
+        save_version_copy(&providers, file, &id, snapshot_versions)
+            .await
+            .expect("saved");
+
+        let saved = std::fs::read_to_string(root.path().join("a (version daily-1).txt"));
+        assert_eq!(saved.expect("the copy"), "then");
+    }
+
+    #[tokio::test]
+    async fn only_a_listed_copy_can_be_restored() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let file = zfs_file(root.path());
+        std::fs::write(root.path().join("other.txt"), "other").expect("file");
+        let other = Location::from_native_path(&root.path().join("other.txt")).expect("location");
+
+        let refused = restore_version(
+            &local_registry(),
+            &platform(),
+            file,
+            &other.uri,
+            snapshot_versions,
+        )
+        .await;
+
+        assert!(refused.is_err());
+        let current = std::fs::read_to_string(root.path().join("a.txt"));
+        assert_eq!(current.expect("untouched"), "now");
+    }
+
+    #[tokio::test]
+    async fn a_deleted_file_is_copied_back_by_the_operation_engine() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let file = zfs_file(root.path());
+        std::fs::remove_file(root.path().join("a.txt")).expect("delete");
+        let providers = local_registry();
+        let listed = previous_versions(&providers, file.clone(), snapshot_versions)
+            .await
+            .expect("versions");
+        let id = listed.versions[0].version_id.clone().expect("an id");
+
+        let operation = restore_version(&providers, &platform(), file, &id, snapshot_versions)
+            .await
+            .expect("restore")
+            .expect("a copy operation");
+
+        assert_eq!(operation.operation_type, OperationKindDto::Copy);
+        assert_eq!(operation.sources[0].uri, id);
+        let folder = Location::from_native_path(root.path()).expect("folder");
+        let destination = operation.destination.expect("a destination");
+        assert_eq!(
+            destination.uri.trim_end_matches('/'),
+            folder.uri.trim_end_matches('/')
+        );
     }
 }

@@ -21,6 +21,7 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'action.lightbox': 'all',
   'previousVersions.snapshot': ['nl', 'de', 'it'],
   'previousVersions.source': ['fr'],
+  'previousVersions.source_timeMachine': 'all',
   'llmProfiles.wireProtocol_anthropic_messages': 'all',
   'llmProfiles.wireProtocol_open_ai_responses': 'all',
   'llmProfiles.wireProtocol_gemini': 'all',

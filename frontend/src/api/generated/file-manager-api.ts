@@ -5237,7 +5237,7 @@ export const getRestorePreviousVersionUrl = () => {
 }
 
 /**
- * @summary Makes a cloud version of a file its content again (task 0507).
+ * @summary Puts an earlier version of a file or folder back (tasks 0507, 0534).
  */
 export const restorePreviousVersion = async (previousVersionTargetDto: PreviousVersionTargetDto, options?: Parameters<typeof fetchMutator>[1]): Promise<restorePreviousVersionResponse> => {
 
@@ -5290,7 +5290,7 @@ export const getSavePreviousVersionCopyUrl = () => {
 }
 
 /**
- * @summary Saves a cloud version of a file as a new file beside it (task 0507).
+ * @summary Saves an earlier version of a file as a new file beside it (tasks 0507, 0534).
  */
 export const savePreviousVersionCopy = async (previousVersionTargetDto: PreviousVersionTargetDto, options?: Parameters<typeof fetchMutator>[1]): Promise<savePreviousVersionCopyResponse> => {
 

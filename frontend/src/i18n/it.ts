@@ -4897,6 +4897,12 @@ export const it = {
     current: 'Versione corrente',
     restored: 'Ripristinata. La versione sostituita resta nella cronologia.',
     savedCopy: 'Salvata come {name}.',
+    compare: 'Confronta',
+    restoredFromSnapshot: 'Ripristinato. La versione precedente è nel cestino.',
+    source_timeMachine: 'Time Machine',
+    source_localSnapshot: 'Istantanea locale',
+    source_shadowCopy: 'Copia shadow',
+    source_fileHistory: 'Cronologia file',
     source_cloud: 'Cronologia versioni nel cloud',
   },
   fileDiff: {

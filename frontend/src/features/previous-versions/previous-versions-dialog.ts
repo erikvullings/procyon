@@ -14,7 +14,12 @@ export interface PreviousVersionsDialogAttrs {
   >;
   /** Opens a folder in the active pane. */
   readonly onShow: (location: Location) => void;
-  /** A cloud version was restored or saved as a copy, so the folder listing is out of date. */
+  /** Compares an earlier copy of a file with the file as it is now. */
+  readonly onCompare: (
+    earlier: { location: Location; name: string },
+    current: { location: Location; name: string },
+  ) => void;
+  /** A version was restored or saved as a copy, so the folder listing is out of date. */
   readonly onChanged: () => void;
   readonly onClose: () => void;
 }
@@ -31,7 +36,7 @@ export const PreviousVersionsDialog: FactoryComponent<PreviousVersionsDialogAttr
   let loadedKey = '';
   let result: PreviousVersionsResult | undefined;
   let failure: string | undefined;
-  /** The cloud version being restored or saved, so its buttons wait. */
+  /** The version being restored or saved, so its buttons wait. */
   let busyVersion: string | undefined;
   let outcome: string | undefined;
 
@@ -83,59 +88,62 @@ export const PreviousVersionsDialog: FactoryComponent<PreviousVersionsDialogAttr
       .finally(() => m.redraw());
   }
 
-  function cloudActions(version: Version, attrs: PreviousVersionsDialogAttrs): m.Children {
+  function button(label: string, onclick: () => void, disabled = false): m.Vnode {
+    return m('button.btn-flat', { type: 'button', disabled, onclick }, label);
+  }
+
+  function versionActions(version: Version, attrs: PreviousVersionsDialogAttrs): m.Children {
     if (version.current === true) return m('em', t('previousVersions', 'current'));
+    const request = attrs.request;
+    const cloud = version.source === 'cloud';
     const busy = busyVersion !== undefined;
     return [
-      m(
-        'button.btn-flat',
-        {
-          type: 'button',
-          disabled: busy,
-          onclick: () =>
-            act(attrs, version, async (target) => {
-              await attrs.client.restorePreviousVersion(target);
-              return t('previousVersions', 'restored');
-            }),
-        },
+      cloud
+        ? undefined
+        : button(t('previousVersions', 'show'), () => attrs.onShow(showLocation(version))),
+      cloud || version.isDirectory || request === undefined
+        ? undefined
+        : button(t('previousVersions', 'compare'), () =>
+            attrs.onCompare(
+              { location: version.location, name: `${request.name} (${version.snapshot})` },
+              { location: request.location, name: request.name },
+            ),
+          ),
+      button(
         t('previousVersions', 'restore'),
+        () =>
+          act(attrs, version, async (target) => {
+            await attrs.client.restorePreviousVersion(target);
+            return t('previousVersions', cloud ? 'restored' : 'restoredFromSnapshot');
+          }),
+        busy,
       ),
-      m(
-        'button.btn-flat',
-        {
-          type: 'button',
-          disabled: busy,
-          onclick: () =>
-            act(attrs, version, async (target) => {
-              const saved = await attrs.client.savePreviousVersionCopy(target);
-              return t('previousVersions', 'savedCopy', {
-                name: decodeURIComponent(saved.location.uri.split('/').pop() ?? ''),
-              });
-            }),
-        },
-        t('previousVersions', 'saveCopy'),
-      ),
+      version.isDirectory
+        ? undefined
+        : button(
+            t('previousVersions', 'saveCopy'),
+            () =>
+              act(attrs, version, async (target) => {
+                const saved = await attrs.client.savePreviousVersionCopy(target);
+                return t('previousVersions', 'savedCopy', {
+                  name: decodeURIComponent(saved.location.uri.split('/').pop() ?? ''),
+                });
+              }),
+            busy,
+          ),
     ];
   }
 
   function row(version: Version, attrs: PreviousVersionsDialogAttrs): m.Vnode {
     const cloud = version.source === 'cloud';
-    return m('tr', { key: `${version.source}:${version.snapshot}` }, [
+    // Snapshot names repeat across sources and volumes; the version id does not.
+    return m('tr', { key: `${version.source}:${version.versionId ?? version.snapshot}` }, [
       m('td', t('previousVersions', `source_${version.source}`)),
       m('td', cloud ? (version.modifiedBy ?? version.snapshot) : version.snapshot),
       m('td', formatTime(version.snapshotTime)),
       m('td', formatTime(version.modified)),
       m('td.right-align', version.isDirectory ? '' : formatBytes(version.size)),
-      m(
-        'td',
-        cloud
-          ? cloudActions(version, attrs)
-          : m(
-              'button.btn-flat',
-              { type: 'button', onclick: () => attrs.onShow(showLocation(version)) },
-              t('previousVersions', 'show'),
-            ),
-      ),
+      m('td', versionActions(version, attrs)),
     ]);
   }
 

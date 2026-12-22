@@ -437,15 +437,19 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
 
   function beginPreviousVersions(invocation: ActionInvocationContext | undefined): void {
     const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
-    const [entry] =
-      paneId === undefined ? [] : selectedEntriesOf(paneId, invocation?.selectedEntryIds);
-    if (entry === undefined) {
+    if (paneId === undefined) return;
+    const [entry] = selectedEntriesOf(paneId, invocation?.selectedEntryIds);
+    const folder = shellState.directories.get(core.activeTabKey(paneId))?.location;
+    const target =
+      entry ?? (folder === undefined ? undefined : { location: folder, name: folder.uri });
+    if (target === undefined) {
       toast({ html: t('previousVersions', 'selectOne') });
       return;
     }
     setRequest(shellState, 'previousVersionsRequest', {
-      location: entry.location,
-      name: entry.name,
+      location: target.location,
+      name:
+        entry?.name ?? decodeURIComponent(target.name.replace(/\/+$/u, '').split('/').pop() ?? ''),
     });
     m.redraw();
   }

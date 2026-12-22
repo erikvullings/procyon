@@ -4345,7 +4345,7 @@
     },
     "/api/v1/files/previous-versions/restore": {
       "post": {
-        "summary": "Makes a cloud version of a file its content again (task 0507).",
+        "summary": "Puts an earlier version of a file or folder back (tasks 0507, 0534).",
         "operationId": "restorePreviousVersion",
         "requestBody": {
           "content": {
@@ -4359,10 +4359,10 @@
         },
         "responses": {
           "204": {
-            "description": "The version is the file's content again"
+            "description": "The version is restored, or being copied back by an operation"
           },
           "400": {
-            "description": "The location keeps no version history, or the request was invalid",
+            "description": "The version is not available, or the request was invalid",
             "content": {
               "application/json": {
                 "schema": {
@@ -4396,7 +4396,7 @@
     },
     "/api/v1/files/previous-versions/save-copy": {
       "post": {
-        "summary": "Saves a cloud version of a file as a new file beside it (task 0507).",
+        "summary": "Saves an earlier version of a file as a new file beside it (tasks 0507, 0534).",
         "operationId": "savePreviousVersionCopy",
         "requestBody": {
           "content": {
@@ -4420,7 +4420,7 @@
             }
           },
           "400": {
-            "description": "The location keeps no version history, or the request was invalid",
+            "description": "The version is not available, or the request was invalid",
             "content": {
               "application/json": {
                 "schema": {
@@ -31941,7 +31941,7 @@
               "string",
               "null"
             ],
-            "description": "The service's id of a [`PreviousVersionSourceDto::Cloud`] version; absent for a snapshot."
+            "description": "Names this version for restoring it or saving a copy: the service's own id for a\n[`PreviousVersionSourceDto::Cloud`] version, the URI of the copy for any other."
           }
         }
       },
@@ -31952,12 +31952,16 @@
           "zfs",
           "snapper",
           "btrfs",
-          "cloud"
+          "cloud",
+          "timeMachine",
+          "localSnapshot",
+          "shadowCopy",
+          "fileHistory"
         ]
       },
       "PreviousVersionTargetDto": {
         "type": "object",
-        "description": "Picks one cloud version of a file, for restoring it or saving a copy of it.",
+        "description": "Picks one earlier version of a file, for restoring it or saving a copy of it.",
         "required": [
           "location",
           "versionId"
@@ -31965,7 +31969,7 @@
         "properties": {
           "location": {
             "$ref": "#/components/schemas/LocationDto",
-            "description": "The file whose history holds the version."
+            "description": "The file or folder whose history holds the version."
           },
           "versionId": {
             "type": "string",

@@ -12,6 +12,7 @@
 pub mod fixture;
 mod provider;
 mod resolver;
+mod versions;
 
 pub use provider::{DEFAULT_MULTIPART_THRESHOLD, S3FileSystemProvider};
 pub use resolver::{S3ConnectionParameters, S3ConnectionResolver};

@@ -1012,15 +1012,15 @@ pub(crate) async fn create_share_link(
         .map_err(|error| ApiError::new(error, request_id))
 }
 
-/// Makes a cloud version of a file its content again (task 0507).
+/// Puts an earlier version of a file or folder back (tasks 0507, 0534).
 #[utoipa::path(
     post,
     path = "/api/v1/files/previous-versions/restore",
     operation_id = "restorePreviousVersion",
     request_body = PreviousVersionTargetDto,
     responses(
-        (status = 204, description = "The version is the file's content again"),
-        (status = 400, description = "The location keeps no version history, or the request was invalid", body = ApplicationErrorDto),
+        (status = 204, description = "The version is restored, or being copied back by an operation"),
+        (status = 400, description = "The version is not available, or the request was invalid", body = ApplicationErrorDto),
         (status = 403, description = "The location is outside the accessible roots", body = ApplicationErrorDto),
         (status = 404, description = "The file or version does not exist", body = ApplicationErrorDto),
     )
@@ -1040,7 +1040,7 @@ pub(crate) async fn restore_previous_version(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Saves a cloud version of a file as a new file beside it (task 0507).
+/// Saves an earlier version of a file as a new file beside it (tasks 0507, 0534).
 #[utoipa::path(
     post,
     path = "/api/v1/files/previous-versions/save-copy",
@@ -1048,7 +1048,7 @@ pub(crate) async fn restore_previous_version(
     request_body = PreviousVersionTargetDto,
     responses(
         (status = 200, description = "The new file", body = SavedVersionCopyDto),
-        (status = 400, description = "The location keeps no version history, or the request was invalid", body = ApplicationErrorDto),
+        (status = 400, description = "The version is not available, or the request was invalid", body = ApplicationErrorDto),
         (status = 403, description = "The location is outside the accessible roots", body = ApplicationErrorDto),
         (status = 404, description = "The file or version does not exist", body = ApplicationErrorDto),
     )

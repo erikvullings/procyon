@@ -985,7 +985,7 @@ From the 2026-12-20 review. Numbers 0511–0520.
 - [ ] 0513 File compare: merge, syntax colours, larger files, images and binary *(frontend, backend, comparison, medium — needs 0511)*
 - [ ] 0514 Folder compare: Unicode and case matching, DST shifts, moved files *(backend, comparison, medium — NFD vs NFC names pair as two files today; needs 0495)*
 - [ ] 0515 Terminal behaviour: line endings, scrollback, search, rendering, links *(frontend, desktop, terminal, medium — `convertEol` on a PTY; 1 000-line scrollback; needs 0511)*
-- [ ] 0516 Disk usage: remote locations, history, shared extents *(backend, frontend, medium)*
+- [x] 0516 Disk usage: remote locations, history, shared extents *(backend, frontend, medium)*
 - [ ] 0517 Directory tree: large folders, live updates, all roots *(frontend, low)*
 - [ ] 0518 Photo culling: ratings, flags, side-by-side compare, RAW+JPEG as one *(frontend, backend, photos, medium)*
 - [ ] 0519 Video playback beyond the web view's codecs, with subtitles *(backend, frontend, media, medium)*

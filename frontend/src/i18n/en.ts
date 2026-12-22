@@ -4773,6 +4773,12 @@ export const en = {
     current: 'Current version',
     restored: 'Restored. The version it replaced stays in the history.',
     savedCopy: 'Saved as {name}.',
+    compare: 'Compare',
+    restoredFromSnapshot: 'Restored. What was there before is in the Trash.',
+    source_timeMachine: 'Time Machine',
+    source_localSnapshot: 'Local snapshot',
+    source_shadowCopy: 'Shadow copy',
+    source_fileHistory: 'File History',
     source_cloud: 'Cloud version history',
   },
   fileDiff: {

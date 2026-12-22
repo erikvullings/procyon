@@ -3,8 +3,9 @@
 //! `.snapshots/<name>` layouts.
 //!
 //! This only reads the file system: it walks up from the file looking for a snapshot directory,
-//! and for each snapshot checks that the same relative path exists inside it. Time Machine,
-//! Windows shadow copies and cloud versions are other sources with their own APIs.
+//! and for each snapshot checks that the same relative path exists inside it. The sources the
+//! operating system keeps (Time Machine, local snapshots, shadow copies, File History) are in
+//! [`crate::backups`].
 
 use chrono::{DateTime, NaiveDateTime, Utc};
 use std::{
@@ -21,6 +22,14 @@ pub enum SnapshotKind {
     Snapper,
     /// A Btrfs snapshot subvolume placed directly under `.snapshots`.
     Btrfs,
+    /// A macOS Time Machine backup.
+    TimeMachine,
+    /// A local APFS snapshot that macOS keeps on the volume itself.
+    LocalSnapshot,
+    /// A Windows volume shadow copy, read through its `@GMT-...` path.
+    ShadowCopy,
+    /// A copy kept by Windows File History.
+    FileHistory,
 }
 
 /// One earlier copy of a file or folder.
@@ -47,6 +56,27 @@ pub struct SnapshotVersion {
 /// `path` must be absolute. A snapshot that does not contain the path (the file did not exist
 /// yet) is skipped, as is one that cannot be read.
 pub fn snapshot_versions(path: &Path) -> io::Result<Vec<SnapshotVersion>> {
+    versions_on_one_filesystem(path, filesystem_of)
+}
+
+/// The device a path is on. Each ZFS dataset and Btrfs subvolume has its own.
+#[cfg(unix)]
+fn filesystem_of(path: &Path) -> Option<u64> {
+    use std::os::unix::fs::MetadataExt;
+    fs::symlink_metadata(path)
+        .ok()
+        .map(|metadata| metadata.dev())
+}
+
+#[cfg(not(unix))]
+fn filesystem_of(_path: &Path) -> Option<u64> {
+    None
+}
+
+fn versions_on_one_filesystem(
+    path: &Path,
+    filesystem: impl Fn(&Path) -> Option<u64>,
+) -> io::Result<Vec<SnapshotVersion>> {
     if !path.is_absolute() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -54,7 +84,13 @@ pub fn snapshot_versions(path: &Path) -> io::Result<Vec<SnapshotVersion>> {
         ));
     }
     let mut versions = Vec::new();
+    // A deleted file has no device of its own; its folder's is the one that held it.
+    let own = filesystem(path).or_else(|| path.parent().and_then(&filesystem));
     for root in path.ancestors().skip(1) {
+        // The snapshots of a parent dataset only hold the empty mount point of a nested one.
+        if own.is_some() && filesystem(root) != own {
+            continue;
+        }
         let Ok(relative) = path.strip_prefix(root) else {
             continue;
         };
@@ -67,13 +103,41 @@ pub fn snapshot_versions(path: &Path) -> io::Result<Vec<SnapshotVersion>> {
             collect(&snapshots, relative, SnapshotKind::Snapper, &mut versions);
         }
     }
+    newest_first(&mut versions);
+    Ok(versions)
+}
+
+/// Orders copies by when their snapshot was taken, newest first.
+pub(crate) fn newest_first(versions: &mut [SnapshotVersion]) {
     versions.sort_by(|left, right| {
         right
             .snapshot_time
             .cmp(&left.snapshot_time)
             .then_with(|| right.snapshot.cmp(&left.snapshot))
     });
-    Ok(versions)
+}
+
+/// The copy of a file or folder at `candidate`, if the snapshot holds one.
+pub(crate) fn copy_at(
+    kind: SnapshotKind,
+    snapshot: String,
+    snapshot_time: Option<DateTime<Utc>>,
+    candidate: PathBuf,
+) -> Option<SnapshotVersion> {
+    let metadata = fs::symlink_metadata(&candidate).ok()?;
+    Some(SnapshotVersion {
+        kind,
+        snapshot,
+        snapshot_time,
+        modified: metadata.modified().ok().map(DateTime::<Utc>::from),
+        size: if metadata.is_file() {
+            metadata.len()
+        } else {
+            0
+        },
+        is_directory: metadata.is_dir(),
+        path: candidate,
+    })
 }
 
 fn collect(directory: &Path, relative: &Path, kind: SnapshotKind, out: &mut Vec<SnapshotVersion>) {
@@ -97,23 +161,12 @@ fn collect(directory: &Path, relative: &Path, kind: SnapshotKind, out: &mut Vec<
         } else {
             (kind, snapshot_dir.clone())
         };
-        let candidate = content_root.join(relative);
-        let Ok(metadata) = fs::symlink_metadata(&candidate) else {
-            continue;
-        };
-        out.push(SnapshotVersion {
+        out.extend(copy_at(
             kind,
-            snapshot: name,
-            snapshot_time: snapper_time(&snapshot_dir).or_else(|| modified(&snapshot_dir)),
-            modified: metadata.modified().ok().map(DateTime::<Utc>::from),
-            size: if metadata.is_file() {
-                metadata.len()
-            } else {
-                0
-            },
-            is_directory: metadata.is_dir(),
-            path: candidate,
-        });
+            name,
+            snapper_time(&snapshot_dir).or_else(|| modified(&snapshot_dir)),
+            content_root.join(relative),
+        ));
     }
 }
 
@@ -231,5 +284,22 @@ mod tests {
         assert!(versions[0].is_directory);
 
         assert!(snapshot_versions(Path::new("photos")).is_err());
+    }
+
+    #[test]
+    fn a_parent_datasets_snapshots_are_not_offered_for_a_nested_one() {
+        let pool = tempfile::tempdir().expect("pool");
+        write(&pool.path().join("child/a.txt"), "now");
+        write(&pool.path().join(".zfs/snapshot/p/child/a.txt"), "not it");
+        write(&pool.path().join("child/.zfs/snapshot/c/a.txt"), "then");
+        let child = pool.path().join("child");
+
+        let versions = versions_on_one_filesystem(&child.join("a.txt"), |path| {
+            Some(u64::from(path.starts_with(&child)))
+        })
+        .expect("lookup");
+
+        let names: Vec<_> = versions.iter().map(|v| v.snapshot.as_str()).collect();
+        assert_eq!(names, ["c"]);
     }
 }

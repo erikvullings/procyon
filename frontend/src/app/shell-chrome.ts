@@ -133,6 +133,11 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
             setRequest(shellState, 'previousVersionsRequest', undefined);
             m.redraw();
           },
+          onCompare: (earlier, current) => {
+            setRequest(shellState, 'previousVersionsRequest', undefined);
+            setRequest(shellState, 'fileDiffRequest', { left: earlier, right: current });
+            m.redraw();
+          },
           onClose: () => {
             setRequest(shellState, 'previousVersionsRequest', undefined);
             m.redraw();

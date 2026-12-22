@@ -4957,6 +4957,12 @@ export const de = {
     current: 'Aktuelle Version',
     restored: 'Wiederhergestellt. Die ersetzte Version bleibt im Verlauf.',
     savedCopy: 'Gespeichert als {name}.',
+    compare: 'Vergleichen',
+    restoredFromSnapshot: 'Wiederhergestellt. Der vorherige Stand liegt im Papierkorb.',
+    source_timeMachine: 'Time Machine',
+    source_localSnapshot: 'Lokaler Schnappschuss',
+    source_shadowCopy: 'Schattenkopie',
+    source_fileHistory: 'Dateiversionsverlauf',
     source_cloud: 'Cloud-Versionsverlauf',
   },
   fileDiff: {

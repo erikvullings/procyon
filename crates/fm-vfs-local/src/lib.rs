@@ -9,6 +9,7 @@
 
 mod attributes;
 mod availability;
+pub mod backups;
 #[cfg(target_os = "macos")]
 pub mod bulk_listing;
 mod extended_attributes;

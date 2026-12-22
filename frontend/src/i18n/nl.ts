@@ -4902,6 +4902,12 @@ export const nl = {
     current: 'Huidige versie',
     restored: 'Hersteld. De vervangen versie blijft in de geschiedenis.',
     savedCopy: 'Opgeslagen als {name}.',
+    compare: 'Vergelijken',
+    restoredFromSnapshot: 'Teruggezet. De vorige versie staat in de prullenbak.',
+    source_timeMachine: 'Time Machine',
+    source_localSnapshot: 'Lokale momentopname',
+    source_shadowCopy: 'Schaduwkopie',
+    source_fileHistory: 'Bestandsgeschiedenis',
     source_cloud: 'Versiegeschiedenis in de cloud',
   },
   fileDiff: {

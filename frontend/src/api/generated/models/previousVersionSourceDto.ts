@@ -14,4 +14,8 @@ export const PreviousVersionSourceDto = {
   snapper: 'snapper',
   btrfs: 'btrfs',
   cloud: 'cloud',
+  timeMachine: 'timeMachine',
+  localSnapshot: 'localSnapshot',
+  shadowCopy: 'shadowCopy',
+  fileHistory: 'fileHistory',
 } as const;

@@ -691,8 +691,16 @@ pub enum PreviousVersionSourceDto {
     Snapper,
     /// A Btrfs snapshot.
     Btrfs,
-    /// A version the storage service keeps of the file (OneDrive's version history).
+    /// A version the storage service keeps of the file (OneDrive, S3 object versions).
     Cloud,
+    /// A macOS Time Machine backup.
+    TimeMachine,
+    /// A macOS local APFS snapshot.
+    LocalSnapshot,
+    /// A Windows volume shadow copy.
+    ShadowCopy,
+    /// A copy kept by Windows File History.
+    FileHistory,
 }
 
 /// One earlier copy of a file or folder, readable at `location`.
@@ -714,7 +722,8 @@ pub struct PreviousVersionDto {
     /// Where the copy can be read (read-only). For a [`PreviousVersionSourceDto::Cloud`] version
     /// this is the file itself; the version is read through `version_id`.
     pub location: LocationDto,
-    /// The service's id of a [`PreviousVersionSourceDto::Cloud`] version; absent for a snapshot.
+    /// Names this version for restoring it or saving a copy: the service's own id for a
+    /// [`PreviousVersionSourceDto::Cloud`] version, the URI of the copy for any other.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version_id: Option<String>,
     /// Whether this is the version the file has now (a cloud history lists it first).
@@ -768,11 +777,11 @@ pub struct ShareLinkDto {
     pub url: String,
 }
 
-/// Picks one cloud version of a file, for restoring it or saving a copy of it.
+/// Picks one earlier version of a file, for restoring it or saving a copy of it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PreviousVersionTargetDto {
-    /// The file whose history holds the version.
+    /// The file or folder whose history holds the version.
     pub location: LocationDto,
     /// The version, as `PreviousVersionDto::version_id` gave it.
     pub version_id: String,

@@ -820,3 +820,78 @@ async fn folder_size_sums_every_object_below_the_prefix() {
         .expect("folder_size must succeed");
     assert_eq!(everything, Some(15));
 }
+
+/// Waits until the background upload has stored `contents`.
+async fn wait_for_content(provider: &S3FileSystemProvider, location: &Location, contents: &[u8]) {
+    tokio::time::timeout(std::time::Duration::from_secs(20), async {
+        loop {
+            if let Ok(mut reader) = provider
+                .open_read(&entry(location.clone()), CancellationToken::new())
+                .await
+            {
+                let mut found = Vec::new();
+                if reader.read_to_end(&mut found).await.is_ok() && found == contents {
+                    break;
+                }
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the upload must arrive");
+}
+
+#[tokio::test]
+async fn a_versioned_bucket_lists_reads_and_restores_earlier_versions() {
+    let (fixture, provider) = provider().await;
+    fixture.enable_versioning();
+    let file = root().join("docs & notes.txt").expect("child");
+    write_all(&provider, &file, b"first", false).await;
+    write_all(&provider, &file, b"second!", true).await;
+    wait_for_content(&provider, &file, b"second!").await;
+    // A longer key with the same prefix is not a version of this file.
+    let other = root().join("docs & notes.txt.bak").expect("child");
+    write_all(&provider, &other, b"other", false).await;
+
+    let versions = provider
+        .list_versions(&file, CancellationToken::new())
+        .await
+        .expect("list")
+        .expect("a history");
+    let seen: Vec<_> = versions
+        .iter()
+        .map(|version| (version.id.as_str(), version.size, version.current))
+        .collect();
+    assert_eq!(seen, [("v2", 7, true), ("v1", 5, false)]);
+
+    let mut reader = provider
+        .open_version(&file, "v1", CancellationToken::new())
+        .await
+        .expect("open")
+        .expect("a version");
+    let mut old = Vec::new();
+    reader.read_to_end(&mut old).await.expect("read");
+    assert_eq!(old, b"first");
+
+    assert!(
+        provider
+            .restore_version(&file, "v1", CancellationToken::new())
+            .await
+            .expect("restore")
+    );
+    wait_for_content(&provider, &file, b"first").await;
+}
+
+#[tokio::test]
+async fn a_bucket_without_versioning_has_no_history() {
+    let (_fixture, provider) = provider().await;
+    let file = root().join("a.txt").expect("child");
+    write_all(&provider, &file, b"only", false).await;
+
+    let versions = provider
+        .list_versions(&file, CancellationToken::new())
+        .await
+        .expect("list");
+
+    assert!(versions.is_none());
+}

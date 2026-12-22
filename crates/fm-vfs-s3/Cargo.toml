@@ -13,8 +13,10 @@ chrono.workspace = true
 fm-domain.workspace = true
 fm-vfs.workspace = true
 futures.workspace = true
+quick-xml = { workspace = true, features = ["serialize", "overlapped-lists"] }
 reqwest = { workspace = true, features = ["stream"] }
 rusty-s3.workspace = true
+serde.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "rt", "sync"] }
 tokio-util = { workspace = true, features = ["io"] }
 tracing.workspace = true

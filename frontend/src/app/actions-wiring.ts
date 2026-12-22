@@ -28,7 +28,10 @@ import {
   SAVE_PLAYLIST_ACTION_ID,
   SAVE_SNAPSHOT_ACTION_ID,
 } from '../features/player/player-actions';
-import { PREVIOUS_VERSIONS_ACTION_ID } from '../features/previous-versions/previous-versions-actions';
+import {
+  PREVIOUS_VERSIONS_ACTION_ID,
+  PREVIOUS_VERSIONS_SHORTCUT,
+} from '../features/previous-versions/previous-versions-actions';
 import { JSONL_INDEX_ACTION_ID } from '../features/semantic/jsonl-index';
 import { SKOS_IMPORT_ACTION_ID } from '../features/semantic/skos-import';
 import { SHARE_LINK_ACTION_ID } from '../features/share-link/share-link-actions';
@@ -110,9 +113,11 @@ export function createActionsWiring(shellState: ShellState) {
         }),
         defaultShortcuts: [COMPARE_FILES_SHORTCUT],
       },
-      descriptor(PREVIOUS_VERSIONS_ACTION_ID, t('previousVersions', 'action'), {
-        requiresSelection: true,
-      }),
+      {
+        // Without a selection it looks up the folder shown, to browse it as it was.
+        ...descriptor(PREVIOUS_VERSIONS_ACTION_ID, t('previousVersions', 'action'), {}),
+        defaultShortcuts: [PREVIOUS_VERSIONS_SHORTCUT],
+      },
       descriptor(SHARE_LINK_ACTION_ID, t('shareLink', 'action'), { requiresSelection: true }),
       descriptor(COMPARE_BY_CONTENT_ACTION_ID, t('fileDiff', 'compareByContentAction'), {}),
       descriptor(SYNC_PROFILES_ACTION_ID, t('syncProfiles', 'action'), {}),
