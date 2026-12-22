@@ -296,6 +296,8 @@ export const fr = {
     cloud: 'Cloud',
     openCloudTitle: '{status} — ouvrir {name}',
     network: 'Réseau',
+    networkMountFailed: 'Impossible d’ouvrir {host}.',
+    networkNoServers: 'Aucun serveur trouvé pour l’instant.',
     unavailableSuffix: '{name} (non disponible)',
     readOnlySuffix: '{name} (lecture seule)',
     systemLocationsUnavailable: 'Emplacements système non disponibles. ',
@@ -570,6 +572,9 @@ export const fr = {
     agentFrictionStats:
       'Compter le déroulement des appels d’outils des assistants (noms et nombres uniquement, sur cet appareil)',
     showFunctionKeys: 'Afficher la barre des touches de fonction (F1–F8)',
+    networkDiscovery: 'Rechercher les serveurs du réseau local',
+    networkDiscoveryHelp:
+      'Envoie des requêtes multicast (mDNS, WS-Discovery) tant que c’est activé. Les serveurs trouvés apparaissent sous Réseau ; rien n’est enregistré avant l’ajout d’une connexion.',
     terminalHideFunctionKeys:
       'Masquer la barre des touches de fonction quand le terminal est ouvert',
     toolCalling: 'Appel natif d’outils',

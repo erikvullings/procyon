@@ -7040,6 +7040,65 @@
         }
       }
     },
+    "/api/v1/network/hosts": {
+      "get": {
+        "summary": "Lists the servers found on the local network.",
+        "operationId": "getNetworkHosts",
+        "responses": {
+          "200": {
+            "description": "Discovered hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkHostsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/network/mount": {
+      "post": {
+        "summary": "Opens a discovered SMB host in the operating system's file browser.",
+        "operationId": "mountNetworkHost",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MountNetworkHostRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Opened"
+          },
+          "400": {
+            "description": "Unknown host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The operating system refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/notes/read": {
       "post": {
         "operationId": "readNote",
@@ -26409,6 +26468,19 @@
           }
         }
       },
+      "MountNetworkHostRequestDto": {
+        "type": "object",
+        "description": "Opens a discovered SMB host in the operating system's file browser (mounting it).",
+        "required": [
+          "host"
+        ],
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "A host name returned by the discovery list."
+          }
+        }
+      },
       "MoveSemanticDataRequestDto": {
         "type": "object",
         "description": "Moves the semantic-data root through pause-copy-verify-switch.",
@@ -26867,6 +26939,154 @@
           "back",
           "forward",
           "refresh"
+        ]
+      },
+      "NetworkConnectionPrefillDto": {
+        "type": "object",
+        "description": "The connection a service pre-fills in the connection editor.",
+        "required": [
+          "protocol",
+          "host",
+          "port",
+          "path",
+          "tls"
+        ],
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "Host to connect to."
+          },
+          "path": {
+            "type": "string",
+            "description": "WebDAV base path, else `/`."
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Port.",
+            "minimum": 0
+          },
+          "protocol": {
+            "type": "string",
+            "description": "`sftp` or `webdav`."
+          },
+          "tls": {
+            "type": "boolean",
+            "description": "Whether TLS is used."
+          }
+        }
+      },
+      "NetworkHostDto": {
+        "type": "object",
+        "description": "A host and everything it offers, listed once.",
+        "required": [
+          "host",
+          "name",
+          "services"
+        ],
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "Host name without a trailing dot."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name."
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NetworkServiceDto"
+            },
+            "description": "Services, ordered by kind then port."
+          }
+        }
+      },
+      "NetworkHostsDto": {
+        "type": "object",
+        "description": "The Network section's content.",
+        "required": [
+          "available",
+          "enabled",
+          "hosts"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "Whether this host may browse the network at all (desktop, or a server started with\n`--enable-discovery`)."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the person turned discovery on."
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NetworkHostDto"
+            },
+            "description": "Hosts found so far."
+          }
+        }
+      },
+      "NetworkServiceDto": {
+        "type": "object",
+        "description": "One service a host advertises.",
+        "required": [
+          "instance",
+          "kind"
+        ],
+        "properties": {
+          "instance": {
+            "type": "string",
+            "description": "Advertised instance name."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NetworkServiceKindDto",
+            "description": "What it offers."
+          },
+          "port": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Port; absent for hosts found only by WS-Discovery.",
+            "minimum": 0
+          },
+          "prefill": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NetworkConnectionPrefillDto",
+                "description": "The connection to pre-fill; absent for kinds the operating system mounts."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "txt": {
+            "type": "object",
+            "description": "DNS-SD TXT records.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "NetworkServiceKindDto": {
+        "type": "string",
+        "description": "What a discovered service offers.",
+        "enum": [
+          "smb",
+          "sftp",
+          "ssh",
+          "webDav",
+          "webDavTls",
+          "afp",
+          "nfs"
         ]
       },
       "NoThemeDto": {
@@ -37271,6 +37491,10 @@
           "nameSortingLocale": {
             "type": "string",
             "description": "BCP 47 language tag for `nameSorting: locale`; empty otherwise."
+          },
+          "networkDiscoveryEnabled": {
+            "type": "boolean",
+            "description": "Whether the Network section browses the local network (sends multicast)."
           },
           "operationConcurrency": {
             "type": "integer",

@@ -64,6 +64,8 @@ import type {
   EntrySummary,
   InterruptedTransfer,
   Location,
+  NetworkConnectionPrefill,
+  NetworkHosts,
   Operation,
   OperationConflict,
   OperationId,
@@ -246,6 +248,10 @@ export interface EnvironmentState {
   readonly systemLocationsError?: string | undefined;
   readonly volumes: readonly Volume[];
   readonly volumesError?: string | undefined;
+  /** Servers found on the local network (task 0541); `undefined` until the first answer. */
+  readonly networkHosts?: NetworkHosts | undefined;
+  /** A discovered server to pre-fill the next new connection with (task 0541). */
+  readonly connectionPrefill?: NetworkConnectionPrefill | undefined;
   /** Native home-directory path, for expanding a leading `~` typed into an address bar. */
   readonly homeDirectory?: string | undefined;
   readonly connections: readonly Connection[];

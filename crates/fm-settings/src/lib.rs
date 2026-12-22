@@ -1201,6 +1201,9 @@ pub struct Settings {
     pub terminal_hide_function_keys: bool,
     /// Whether the function-key bar (F1-F8) is shown at all.
     pub show_function_keys: bool,
+    /// Whether the Network section browses the local network (mDNS and WS-Discovery send
+    /// multicast, so it is off until the person turns it on, task 0541).
+    pub network_discovery_enabled: bool,
     /// Picture captions under grid tiles and hover tooltips (task 0347).
     pub picture_info: PictureInfoSettings,
     /// The lightbox (photo list view): captions, thumbnails and the slideshow pace.
@@ -1329,6 +1332,7 @@ impl Default for Settings {
             agent_lessons_auto_activate: false,
             terminal_hide_function_keys: true,
             show_function_keys: true,
+            network_discovery_enabled: false,
             picture_info: PictureInfoSettings::default(),
             lightbox: LightboxSettings::default(),
             mcp_servers: Vec::new(),

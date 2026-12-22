@@ -5,6 +5,7 @@ import type {
   FileTemplateEntry,
   FrontendDiagnostic,
   Location,
+  NetworkHosts,
   RuntimeCapabilities,
   Settings,
   SystemLocation,
@@ -129,6 +130,18 @@ export class MockConnectionClient implements ConnectionClient {
       { name: 'Macintosh HD', location: { providerId: 'file', uri: 'mock:///' } },
       { name: 'Empty Drive', location: { providerId: 'file', uri: 'mock:///Empty' } },
     ]);
+  }
+
+  getNetworkHosts(signal?: AbortSignal): Promise<NetworkHosts> {
+    return this.ctx.perform('getNetworkHosts', signal, () => ({
+      available: true,
+      enabled: false,
+      hosts: [],
+    }));
+  }
+
+  mountNetworkHost(_host: string, signal?: AbortSignal): Promise<void> {
+    return this.ctx.perform('mountNetworkHost', signal, () => undefined);
   }
 
   getHomeDirectory(signal?: AbortSignal): Promise<string | undefined> {

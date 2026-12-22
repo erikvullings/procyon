@@ -281,6 +281,7 @@ export class MockContext {
     agentLessonsAutoActivate: false,
     terminalHideFunctionKeys: true,
     showFunctionKeys: true,
+    networkDiscoveryEnabled: false,
     semanticMaxSourceMib: 64,
     semanticThemeRootIds: [],
     quickFilterMatchMode: 'fuzzy',

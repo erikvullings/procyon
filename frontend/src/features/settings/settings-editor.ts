@@ -676,6 +676,18 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                     m('.row', [
                       m(Switch, {
                         className: 'col s12 m6',
+                        label: t('settings', 'networkDiscovery'),
+                        checked: activeDraft.networkDiscoveryEnabled,
+                        left: t('settings', 'off'),
+                        right: t('settings', 'on'),
+                        onchange: (checked: boolean) =>
+                          update(current, { networkDiscoveryEnabled: checked }),
+                      }),
+                      m('.fm-field-help.col.s12', t('settings', 'networkDiscoveryHelp')),
+                    ]),
+                    m('.row', [
+                      m(Switch, {
+                        className: 'col s12 m6',
                         label: t('settings', 'toolbarLayout'),
                         checked: activeDraft.compactToolbar,
                         left: t('settings', 'toolbarFull'),

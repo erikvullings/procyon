@@ -116,6 +116,8 @@ export type MockClientMethod =
   | 'recordFrontendDiagnostic'
   | 'getSystemLocations'
   | 'getVolumes'
+  | 'getNetworkHosts'
+  | 'mountNetworkHost'
   | 'getHomeDirectory'
   | 'expandEnvironmentPath'
   | 'startNativeDrag'

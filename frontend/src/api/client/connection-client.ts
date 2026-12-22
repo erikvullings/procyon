@@ -7,6 +7,7 @@ import type {
   FileTemplateEntry,
   FrontendDiagnostic,
   Location,
+  NetworkHosts,
   RuntimeCapabilities,
   Settings,
   SystemLocation,
@@ -52,6 +53,12 @@ export interface ConnectionClient {
   getSystemLocations(signal?: AbortSignal): Promise<SystemLocation[]>;
 
   getVolumes(signal?: AbortSignal): Promise<Volume[]>;
+
+  /** Servers found on the local network; starts or stops the browse to match the setting (task 0541). */
+  getNetworkHosts(signal?: AbortSignal): Promise<NetworkHosts>;
+
+  /** Opens a discovered SMB host in the operating system's file browser (task 0541). */
+  mountNetworkHost(host: string, signal?: AbortSignal): Promise<void>;
 
   /** Downloads, verifies, installs, and restarts into the most recently checked update. */
   installAppUpdate(

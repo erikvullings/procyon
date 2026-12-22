@@ -121,6 +121,8 @@ export interface SettingsDto {
   nameSorting?: NameSortingDto;
   /** BCP 47 language tag for `nameSorting: locale`; empty otherwise. */
   nameSortingLocale?: string;
+  /** Whether the Network section browses the local network (sends multicast). */
+  networkDiscoveryEnabled?: boolean;
   /**
      * Maximum concurrent operations.
      * @minimum 0

@@ -10,12 +10,23 @@
 
 use std::{
     collections::BTreeMap,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
 };
 
 use mdns_sd::{ServiceDaemon, ServiceEvent, instance_name_unescaped};
 
 use super::discovery::{DiscoveredService, NetworkHost, ServiceKind, group_by_host};
+use super::ws_discovery;
+
+/// How long a WS-Discovery probe waits for answers, and how often it is repeated.
+const WSD_WAIT: Duration = Duration::from_secs(2);
+const WSD_INTERVAL: Duration = Duration::from_secs(30);
+/// Map-key prefix of WS-Discovery hosts, so a probe replaces only its own earlier answers.
+const WSD_PREFIX: &str = "wsd:";
 
 /// Why browsing could not start.
 #[derive(Debug, thiserror::Error)]
@@ -67,6 +78,8 @@ pub(crate) fn apply_event(services: &mut Services, event: ServiceEvent) {
 pub struct NetworkBrowser {
     daemon: ServiceDaemon,
     services: Arc<Mutex<Services>>,
+    /// Tells the WS-Discovery thread to stop.
+    stop: Arc<AtomicBool>,
 }
 
 impl NetworkBrowser {
@@ -96,7 +109,13 @@ impl NetworkBrowser {
                 })
                 .map_err(|error| NetworkBrowseError::Unavailable(error.to_string()))?;
         }
-        Ok(Self { daemon, services })
+        let stop = Arc::new(AtomicBool::new(false));
+        spawn_ws_discovery(Arc::clone(&services), Arc::clone(&stop))?;
+        Ok(Self {
+            daemon,
+            services,
+            stop,
+        })
     }
 
     /// The hosts found so far, one entry each.
@@ -107,8 +126,37 @@ impl NetworkBrowser {
     }
 }
 
+/// Probes for Windows hosts now and then until `stop` is set. A failed probe (no interface,
+/// a firewall) only means no Windows hosts are listed this round.
+fn spawn_ws_discovery(
+    services: Arc<Mutex<Services>>,
+    stop: Arc<AtomicBool>,
+) -> Result<(), NetworkBrowseError> {
+    std::thread::Builder::new()
+        .name("network-ws-discovery".to_owned())
+        .spawn(move || {
+            while !stop.load(Ordering::SeqCst) {
+                if let Ok(found) = ws_discovery::probe(ws_discovery::MULTICAST, WSD_WAIT) {
+                    let mut services = services.lock().unwrap_or_else(PoisonError::into_inner);
+                    services.retain(|key, _| !key.starts_with(WSD_PREFIX));
+                    for service in found {
+                        services.insert(format!("{WSD_PREFIX}{}", service.host), service);
+                    }
+                }
+                let mut waited = Duration::ZERO;
+                while waited < WSD_INTERVAL && !stop.load(Ordering::SeqCst) {
+                    std::thread::sleep(Duration::from_millis(250));
+                    waited += Duration::from_millis(250);
+                }
+            }
+        })
+        .map(|_| ())
+        .map_err(|error| NetworkBrowseError::Unavailable(error.to_string()))
+}
+
 impl Drop for NetworkBrowser {
     fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
         // Best effort: the daemon may already be gone.
         let _ = self.daemon.shutdown();
     }

@@ -621,6 +621,9 @@ pub struct SettingsDto {
     /// Whether the function-key bar (F1-F8) is shown.
     #[serde(default = "show_function_keys_default")]
     pub show_function_keys: bool,
+    /// Whether the Network section browses the local network (sends multicast).
+    #[serde(default)]
+    pub network_discovery_enabled: bool,
     /// Picture captions under grid tiles and hover tooltips (task 0347).
     #[serde(default)]
     pub picture_info: PictureInfoSettingsDto,

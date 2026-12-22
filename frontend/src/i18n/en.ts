@@ -293,6 +293,8 @@ export const en = {
     cloud: 'Cloud',
     openCloudTitle: '{status} — open {name}',
     network: 'Network',
+    networkMountFailed: 'Could not open {host}.',
+    networkNoServers: 'No servers found yet.',
     unavailableSuffix: '{name} (unavailable)',
     readOnlySuffix: '{name} (read-only)',
     systemLocationsUnavailable: 'System locations unavailable. ',
@@ -559,6 +561,9 @@ export const en = {
     agentFrictionStats:
       "Count how the assistants' tool calls go (names and counts only, on this device)",
     showFunctionKeys: 'Show the function-key bar (F1–F8)',
+    networkDiscovery: 'Discover servers on the local network',
+    networkDiscoveryHelp:
+      'Sends multicast queries (mDNS, WS-Discovery) while on. Found servers are listed under Network; nothing is saved until you add a connection.',
     terminalHideFunctionKeys: 'Hide the function-key bar while the terminal is open',
     toolCalling: 'Native tool calling',
     toolCalling_pending: 'not checked yet',

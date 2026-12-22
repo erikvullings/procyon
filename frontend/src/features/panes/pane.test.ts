@@ -11,6 +11,8 @@ import type {
   FavouriteLocation,
   LoadingState,
   Location,
+  NetworkConnectionPrefill,
+  NetworkHosts,
   PaneId,
   SavedSearch,
   SortDescriptor,
@@ -191,6 +193,9 @@ type FlatAttrsInput = Partial<{
   savedSearches: readonly SavedSearch[];
   volumes: readonly Volume[];
   volumesError: string;
+  networkHosts: NetworkHosts;
+  onOpenDiscoveredService: (prefill: NetworkConnectionPrefill) => void;
+  onMountDiscoveredHost: (host: string) => void;
   onRetryVolumes: () => void | Promise<void>;
   systemLocations: readonly SystemLocation[];
   systemLocationsError: string;
@@ -295,6 +300,9 @@ function attrs(input: FlatAttrsInput = {}): PaneAttrs {
       savedSearches: input.savedSearches,
       volumes: input.volumes,
       volumesError: input.volumesError,
+      networkHosts: input.networkHosts,
+      onOpenDiscoveredService: input.onOpenDiscoveredService,
+      onMountDiscoveredHost: input.onMountDiscoveredHost,
       onRetryVolumes: input.onRetryVolumes,
       systemLocations: input.systemLocations,
       systemLocationsError: input.systemLocationsError,
@@ -3801,6 +3809,70 @@ describe('Pane tab strip', () => {
     await Promise.resolve();
 
     expect(onNavigateLocation).toHaveBeenCalledWith(location);
+  });
+
+  describe('discovered network hosts (task 0541)', () => {
+    const nas = {
+      host: 'nas.local',
+      name: 'Living room NAS',
+      services: [
+        {
+          instance: 'Living room NAS',
+          kind: 'sftp' as const,
+          port: 2222,
+          txt: {},
+          prefill: {
+            protocol: 'sftp' as const,
+            host: 'nas.local',
+            port: 2222,
+            path: '/',
+            tls: false,
+          },
+        },
+        { instance: 'Living room NAS', kind: 'smb' as const, port: 445, txt: {} },
+      ],
+    };
+
+    function openFavourites(): void {
+      root.querySelector<HTMLButtonElement>('.fm-pane-tab-favourites')?.click();
+      m.redraw.sync();
+    }
+
+    it('lists each service of a host and starts a connection from an SFTP one', () => {
+      const onOpenDiscoveredService = vi.fn();
+      const onMountDiscoveredHost = vi.fn();
+      mount(
+        attrs({
+          networkHosts: { available: true, enabled: true, hosts: [nas] },
+          onOpenDiscoveredService,
+          onMountDiscoveredHost,
+        }),
+      );
+      openFavourites();
+      const buttons = [...root.querySelectorAll<HTMLButtonElement>('.fm-discovered-hosts button')];
+      expect(buttons.map((button) => button.textContent)).toEqual([
+        'Living room NAS · SFTP',
+        'Living room NAS · SMB',
+      ]);
+      buttons[0]?.click();
+      expect(onOpenDiscoveredService).toHaveBeenCalledWith(nas.services[0]?.prefill);
+      buttons[1]?.click();
+      expect(onMountDiscoveredHost).toHaveBeenCalledWith('nas.local');
+    });
+
+    it('says nothing is found yet while discovery is on, and shows nothing while it is off', () => {
+      mount(attrs({ networkHosts: { available: true, enabled: true, hosts: [] } }));
+      openFavourites();
+      expect(root.querySelector('.fm-discovered-hosts')?.textContent).toContain(
+        'No servers found yet.',
+      );
+      mount(attrs({ networkHosts: { available: true, enabled: false, hosts: [nas] } }));
+      openFavourites();
+      expect(root.querySelector('.fm-discovered-hosts')).toBeNull();
+      mount(attrs({ networkHosts: { available: false, enabled: true, hosts: [] } }));
+      openFavourites();
+      expect(root.querySelector('.fm-discovered-hosts')).toBeNull();
+    });
   });
 
   it('omits the Volumes section when there are no discovered volumes', () => {

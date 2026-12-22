@@ -295,6 +295,8 @@ export const pl = {
     cloud: 'Chmura',
     openCloudTitle: '{status} — otwórz {name}',
     network: 'Sieć',
+    networkMountFailed: 'Nie można otworzyć {host}.',
+    networkNoServers: 'Nie znaleziono jeszcze serwerów.',
     unavailableSuffix: '{name} (niedostępne)',
     readOnlySuffix: '{name} (tylko do odczytu)',
     systemLocationsUnavailable: 'Lokalizacje systemowe niedostępne. ',
@@ -567,6 +569,9 @@ export const pl = {
     agentFrictionStats:
       'Zliczaj, jak przebiegają wywołania narzędzi asystentów (tylko nazwy i liczby, na tym urządzeniu)',
     showFunctionKeys: 'Pokaż pasek klawiszy funkcyjnych (F1–F8)',
+    networkDiscovery: 'Wykrywaj serwery w sieci lokalnej',
+    networkDiscoveryHelp:
+      'Wysyła zapytania multicast (mDNS, WS-Discovery), gdy włączone. Znalezione serwery są w sekcji Sieć; nic nie jest zapisywane, dopóki nie dodasz połączenia.',
     terminalHideFunctionKeys: 'Ukryj pasek klawiszy funkcyjnych, gdy terminal jest otwarty',
     toolCalling: 'Natywne wywołania narzędzi',
     toolCalling_pending: 'jeszcze nie sprawdzono',

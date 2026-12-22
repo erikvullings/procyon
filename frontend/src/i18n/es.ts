@@ -292,6 +292,8 @@ export const es = {
     cloud: 'Nube',
     openCloudTitle: '{status} — abrir {name}',
     network: 'Red',
+    networkMountFailed: 'No se pudo abrir {host}.',
+    networkNoServers: 'Aún no se han encontrado servidores.',
     unavailableSuffix: '{name} (no disponible)',
     readOnlySuffix: '{name} (solo lectura)',
     systemLocationsUnavailable: 'Ubicaciones del sistema no disponibles. ',
@@ -567,6 +569,9 @@ export const es = {
     agentFrictionStats:
       'Contar cómo van las llamadas a herramientas de los asistentes (solo nombres y cifras, en este dispositivo)',
     showFunctionKeys: 'Mostrar la barra de teclas de función (F1–F8)',
+    networkDiscovery: 'Buscar servidores en la red local',
+    networkDiscoveryHelp:
+      'Envía consultas multicast (mDNS, WS-Discovery) mientras está activado. Los servidores encontrados aparecen en Red; no se guarda nada hasta añadir una conexión.',
     terminalHideFunctionKeys:
       'Ocultar la barra de teclas de función mientras el terminal está abierto',
     toolCalling: 'Llamada nativa a herramientas',

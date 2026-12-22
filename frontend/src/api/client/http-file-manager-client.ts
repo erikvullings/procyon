@@ -161,6 +161,7 @@ import type {
   MoveSemanticDataRequest,
   MusicDuplicatePage,
   NavigateRequest,
+  NetworkHosts,
   Note,
   NoteDraft,
   NotesSearchResult,
@@ -331,6 +332,7 @@ import {
 } from '../../models/checksum';
 import { syncPlanItemToDto } from '../../models/comparison';
 import { entryMetadataFromDto, entrySummaryFromDto } from '../../models/entry';
+import { networkHostsFromDto } from '../../models/network';
 import { photoHitFromDto, sourceFilterBody } from '../../models/photos';
 import { comparisonPageFromDto, syncPlanFromDto } from '../../models/requests';
 import { directorySnapshotFromDto } from '../../models/snapshot';
@@ -504,6 +506,8 @@ import {
   getMusicDuplicateScan as requestMusicDuplicateScanGet,
   startMusicDuplicateScan as requestMusicDuplicateScanStart,
   navigatePane as requestNavigation,
+  mountNetworkHost as requestNetworkHostMount,
+  getNetworkHosts as requestNetworkHosts,
   readNote as requestNoteRead,
   setNotesRoot as requestNotesRootSet,
   searchNotes as requestNotesSearch,
@@ -1237,6 +1241,16 @@ export class HttpFileManagerClient implements FileManagerClient {
       ...(item.share == null ? {} : { share: item.share }),
       ...(item.readOnly == null ? {} : { readOnly: item.readOnly }),
     }));
+  }
+
+  async getNetworkHosts(signal?: AbortSignal): Promise<NetworkHosts> {
+    return networkHostsFromDto(
+      await expectStatus('getNetworkHosts', 200, requestNetworkHosts(init(signal))),
+    );
+  }
+
+  async mountNetworkHost(host: string, signal?: AbortSignal): Promise<void> {
+    await expectStatus('mountNetworkHost', 204, requestNetworkHostMount({ host }, init(signal)));
   }
 
   async getVolumes(signal?: AbortSignal): Promise<Volume[]> {

@@ -235,6 +235,7 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
         agent_lessons_auto_activate: settings.agent_lessons_auto_activate,
         terminal_hide_function_keys: settings.terminal_hide_function_keys,
         show_function_keys: settings.show_function_keys,
+        network_discovery_enabled: settings.network_discovery_enabled,
         picture_info: PictureInfoSettingsDto {
             caption_fields: settings.picture_info.caption_fields,
             tooltip_enabled: settings.picture_info.tooltip_enabled,
@@ -652,6 +653,7 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
         agent_lessons_auto_activate: settings.agent_lessons_auto_activate,
         terminal_hide_function_keys: settings.terminal_hide_function_keys,
         show_function_keys: settings.show_function_keys,
+        network_discovery_enabled: settings.network_discovery_enabled,
         picture_info: PictureInfoSettings {
             caption_fields: settings.picture_info.caption_fields,
             tooltip_enabled: settings.picture_info.tooltip_enabled,

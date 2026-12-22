@@ -10,6 +10,7 @@ import type {
   EntrySummary,
   InterruptedTransfer,
   Location,
+  NetworkConnectionPrefill,
   OperationConflict,
   OperationId,
   PaneId,
@@ -107,6 +108,8 @@ export interface AppDialogsState {
   readonly sshPrompt: SshPromptRequest | undefined;
   readonly connections: readonly Connection[];
   readonly connectionsManagerOpen: boolean;
+  /** A discovered server the next new connection starts from (task 0541). */
+  readonly connectionPrefill: NetworkConnectionPrefill | undefined;
   readonly credentialStorage: CredentialStorage;
   readonly findFilesOpen: boolean;
   readonly findFilesRoot: Location | undefined;
@@ -151,6 +154,7 @@ export interface AppDialogsContext {
   setConnections(conns: readonly Connection[]): void;
   setCredentialStorage(storage: CredentialStorage): void;
   setConnectionsManagerOpen(open: boolean): void;
+  setConnectionPrefill(prefill: NetworkConnectionPrefill | undefined): void;
   setCloseTabConfirmation(conf?: { readonly paneId: PaneId; readonly tabId: TabId }): void;
   /** Resolves the pending confirmation: a conflict policy to proceed, `undefined` to cancel. */
   resolveOperationConfirmation(decision: OperationConfirmationDecision): void;
@@ -566,6 +570,7 @@ export function renderAppDialogs(
     }),
     m(ConnectionsManager, {
       open: ctx.state().connectionsManagerOpen,
+      prefill: ctx.state().connectionPrefill,
       connections: ctx.state().connections,
       credentialStorage: ctx.state().credentialStorage,
       onRefresh: async () => {
@@ -575,6 +580,7 @@ export function renderAppDialogs(
         if (runtime !== undefined) ctx.setCredentialStorage(runtime.credentialStorage);
       },
       onClose: () => {
+        ctx.setConnectionPrefill(undefined);
         ctx.setConnectionsManagerOpen(false);
         ctx.redraw();
       },

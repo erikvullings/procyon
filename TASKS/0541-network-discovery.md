@@ -1,6 +1,6 @@
 # 0541 Discover servers on the local network
 
-Status: in-progress
+Status: done
 Priority: low
 Subsystem: backend, frontend, remote
 Depends on: none
@@ -80,3 +80,30 @@ Native SMB (0111) is open and frozen; SMB shares are reached through OS mounts t
     hosts, live updates (a poll or an event), the Network section entries and icons, the
     connection-editor pre-fill, running the OS mount command, the HTTP-host `--enable-discovery`
     switch, the WS-Discovery probe socket, manual NAS notes for macOS/Windows/Linux.
+- 2026-12-22 claude: **0541 done.** Status done.
+  - Setting `networkDiscoveryEnabled` (default off; Settings switch with a multicast warning, 8
+    locales). `NetworkDiscoveryService` (`remote/network_service.rs`) starts the browser only when
+    the host is allowed AND the setting is on, and drops it (leaving the multicast group) as soon
+    as either turns off. Desktop is always allowed; the HTTP host only with `fm-server
+    --enable-discovery` (`FM_SERVER_ENABLE_DISCOVERY`).
+  - WS-Discovery: `remote/ws_discovery.rs` sends a `Probe` to 239.255.255.250:3702 every 30 s and
+    parses `ProbeMatches` into port-less SMB entries, merged with mDNS records per host.
+  - API: `GET /api/v1/network/hosts` (`available`, `enabled`, hosts with services and a
+    connection pre-fill for SFTP/SSH/WebDAV), `POST /api/v1/network/mount` (runs `open smb://`,
+    `explorer \\host` or `gio mount` for a host that is currently listed with an SMB service;
+    anything else is a 400). Tauri commands `get_network_hosts`, `mount_network_host`; http, tauri
+    and mock clients.
+  - UI: the Favourites sidebar's Network block lists discovered hosts under the OS-mounted
+    shares, one button per service (`NAS · SFTP`). SFTP/WebDAV open the connection editor on a new
+    connection filled from the host, port and WebDAV path; SMB mounts through the OS. The client
+    polls `getNetworkHosts` every 10 s with the volumes (and once at start), so a switched-off
+    setting closes the multicast socket within 10 s.
+  - Tests: browser event handling, in-process mDNS responder (skips where multicast is
+    unavailable), WS-Discovery against a loopback responder (deduplicated), service gating, route
+    gating and the refused mount, pane block, editor pre-fill (SFTP and WebDAV), polling.
+  - **Manual check still needed** on real hardware (not run here): a NAS advertising SMB/SFTP on
+    macOS (Bonjour), a Windows host on Windows (WS-Discovery; Windows may need "Network
+    discovery" enabled in its firewall profile), and a Linux machine with Avahi running (without
+    avahi-daemon nothing answers, and the app lists nothing). Known limits: AFP, NFS and plain
+    SSH are listed but not actionable; IPv6-only hosts are not probed by WS-Discovery; no
+    live push (poll interval 10 s); no per-interface selection.

@@ -1485,6 +1485,16 @@ pub(crate) async fn get_volumes(
 }
 
 service_command! {
+/// The servers found on the local network (task 0541).
+    [sync plain] get_network_hosts() -> fm_transport_dto::NetworkHostsDto = network_hosts();
+}
+
+service_command! {
+/// Opens a discovered SMB host in the operating system's file browser (task 0541).
+    [async result] mount_network_host(host: String) -> () = mount_network_host(&host);
+}
+
+service_command! {
 /// Returns the current user's home directory as a native path, for expanding a leading `~`
 /// typed into an address bar.
     [sync plain] get_home_directory() -> Option<String> = home_directory();

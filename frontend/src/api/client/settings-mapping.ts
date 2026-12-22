@@ -89,6 +89,7 @@ export function settingsFromDto(settings: SettingsDto): Settings {
     agentLessonsAutoActivate: settings.agentLessonsAutoActivate ?? false,
     terminalHideFunctionKeys: settings.terminalHideFunctionKeys ?? true,
     showFunctionKeys: settings.showFunctionKeys ?? true,
+    networkDiscoveryEnabled: settings.networkDiscoveryEnabled ?? false,
     mcpServers: (settings.mcpServers ?? []).map(mcpServerFromDto),
     agentPermissions: agentPermissionsFromDto(settings.agentPermissions),
     pictureInfo: settings.pictureInfo ?? DEFAULT_PICTURE_INFO_SETTINGS,

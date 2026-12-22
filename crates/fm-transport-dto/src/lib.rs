@@ -41,6 +41,7 @@ pub mod location;
 pub mod mcp;
 pub mod metadata_tokens;
 pub mod music_duplicates;
+pub mod network;
 pub mod notes;
 pub mod operation;
 pub mod photo_write_back;
@@ -273,6 +274,10 @@ pub use music_duplicates::{
     MusicDuplicateConfidenceDto, MusicDuplicateFileDto, MusicDuplicateGroupDto,
     MusicDuplicatePageDto, MusicDuplicateScanPhaseDto, StartMusicDuplicateScanRequestDto,
     StartMusicDuplicateScanResponseDto,
+};
+pub use network::{
+    MountNetworkHostRequestDto, NetworkConnectionPrefillDto, NetworkHostDto, NetworkHostsDto,
+    NetworkServiceDto, NetworkServiceKindDto,
 };
 pub use notes::{
     DraftNoteRequestDto, NoteDraftDto, NoteDto, NoteHitDto, NoteProposalDto, NotesSearchResultDto,

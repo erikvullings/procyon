@@ -9,13 +9,22 @@ function setup() {
   const shellState = createShellState(new MockFileManagerClient());
   shellState.appState = appStateWithWorkspace({ id: 'ws', activePaneId: 'left', panesById: {} });
   const refreshVolumes = vi.fn().mockResolvedValue(undefined);
+  const refreshNetworkHosts = vi.fn().mockResolvedValue(undefined);
   shellState.workspaceController = {
     refreshVolumes,
+    refreshNetworkHosts,
   } as unknown as typeof shellState.workspaceController;
   const refetchAffectedPanes = vi.fn();
   const activatePane = vi.fn().mockResolvedValue(undefined);
   const activity = createWindowActivity({ shellState, refetchAffectedPanes, activatePane });
-  return { shellState, refreshVolumes, refetchAffectedPanes, activatePane, activity };
+  return {
+    shellState,
+    refreshVolumes,
+    refreshNetworkHosts,
+    refetchAffectedPanes,
+    activatePane,
+    activity,
+  };
 }
 
 describe('window activity', () => {
@@ -79,11 +88,12 @@ describe('window activity', () => {
   });
 
   it('polls the volumes while visible and stops polling after stop()', () => {
-    const { refreshVolumes, activity } = setup();
+    const { refreshVolumes, refreshNetworkHosts, activity } = setup();
     activity.start();
 
     vi.advanceTimersByTime(10_000);
     expect(refreshVolumes).toHaveBeenCalledTimes(1);
+    expect(refreshNetworkHosts).toHaveBeenCalledTimes(1);
 
     activity.stop();
     vi.advanceTimersByTime(30_000);

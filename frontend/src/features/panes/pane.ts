@@ -1,4 +1,4 @@
-import m, { type FactoryComponent, type VnodeDOM } from 'mithril';
+import m, { type FactoryComponent, type Vnode, type VnodeDOM } from 'mithril';
 import { IconButton, toast } from 'mithril-materialized';
 import { technicalTextInputAttrs } from '../../a11y/technical-text-input';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
@@ -64,6 +64,9 @@ import type {
   FavouriteLocation,
   LoadingState,
   Location,
+  NetworkConnectionPrefill,
+  NetworkHosts,
+  NetworkServiceKind,
   PaneId,
   SavedSearch,
   SortDescriptor,
@@ -166,6 +169,9 @@ export interface FavouritesAttrs {
   readonly systemLocations?: readonly SystemLocation[] | undefined;
   readonly systemLocationsError?: string | undefined;
   readonly onRetrySystemLocations?: (() => void | Promise<void>) | undefined;
+  readonly networkHosts?: NetworkHosts | undefined;
+  readonly onOpenDiscoveredService?: ((prefill: NetworkConnectionPrefill) => void) | undefined;
+  readonly onMountDiscoveredHost?: ((host: string) => void) | undefined;
   readonly connections?: readonly Connection[] | undefined;
   readonly onManageConnections?: (() => void) | undefined;
   readonly onOpenSavedSearch?: ((saved: SavedSearch) => void) | undefined;
@@ -276,6 +282,53 @@ export interface PaneNavigationAttrs {
 export interface PaneRenameRequest {
   readonly revision: number;
   readonly entryIds: readonly EntryId[];
+}
+
+const SERVICE_LABELS: Readonly<Record<NetworkServiceKind, string>> = {
+  smb: 'SMB',
+  sftp: 'SFTP',
+  ssh: 'SSH',
+  webDav: 'WebDAV',
+  webDavTls: 'WebDAV (TLS)',
+  afp: 'AFP',
+  nfs: 'NFS',
+};
+
+/** The servers found on the local network (task 0541): SFTP and WebDAV start a new connection,
+ * SMB opens through the operating system; AFP, NFS and plain SSH are listed for information. */
+function renderDiscoveredHosts(favourites: FavouritesAttrs): Vnode | undefined {
+  const discovered = favourites.networkHosts;
+  if (discovered === undefined || !discovered.available || !discovered.enabled) return undefined;
+  return m('.fm-favourites-recents.fm-discovered-hosts', [
+    m('strong', t('pane', 'network')),
+    discovered.hosts.length === 0
+      ? m('.fm-field-help', t('pane', 'networkNoServers'))
+      : discovered.hosts.map((host) =>
+          m(
+            '.fm-discovered-host',
+            { key: host.host },
+            host.services.map((service) =>
+              m(
+                'button',
+                {
+                  type: 'button',
+                  role: 'menuitem',
+                  title: `${host.host}${service.port === undefined ? '' : `:${service.port}`}`,
+                  disabled: service.prefill === undefined && service.kind !== 'smb',
+                  onclick: () => {
+                    if (service.prefill !== undefined) {
+                      favourites.onOpenDiscoveredService?.(service.prefill);
+                    } else if (service.kind === 'smb') {
+                      favourites.onMountDiscoveredHost?.(host.host);
+                    }
+                  },
+                },
+                `${host.name} · ${SERVICE_LABELS[service.kind]}`,
+              ),
+            ),
+          ),
+        ),
+  ]);
 }
 
 export interface PaneAttrs {
@@ -1989,6 +2042,7 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                           ),
                         ),
                     ]),
+                  renderDiscoveredHosts(attrs.favourites),
                   attrs.favourites.systemLocationsError === undefined
                     ? undefined
                     : m('.fm-path-error.fm-cloud-locations-error', { role: 'status' }, [

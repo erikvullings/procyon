@@ -296,6 +296,8 @@ export const nl = {
     cloud: 'Cloud',
     openCloudTitle: '{status} — {name} openen',
     network: 'Netwerk',
+    networkMountFailed: 'Kon {host} niet openen.',
+    networkNoServers: 'Nog geen servers gevonden.',
     unavailableSuffix: '{name} (niet beschikbaar)',
     readOnlySuffix: '{name} (alleen-lezen)',
     systemLocationsUnavailable: 'Systeemlocaties niet beschikbaar. ',
@@ -564,6 +566,9 @@ export const nl = {
     agentFrictionStats:
       'Bijhouden hoe de toolaanroepen van de assistenten verlopen (alleen namen en aantallen, op dit apparaat)',
     showFunctionKeys: 'Functietoetsenbalk (F1–F8) tonen',
+    networkDiscovery: 'Servers op het lokale netwerk zoeken',
+    networkDiscoveryHelp:
+      'Verstuurt multicast-vragen (mDNS, WS-Discovery) zolang dit aan staat. Gevonden servers staan onder Netwerk; er wordt niets bewaard tot u een verbinding toevoegt.',
     terminalHideFunctionKeys: 'Functietoetsenbalk verbergen zolang de terminal open is',
     toolCalling: 'Native tool-aanroepen',
     toolCalling_pending: 'nog niet gecontroleerd',

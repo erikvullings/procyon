@@ -237,6 +237,8 @@ pub struct FileManagerService {
     image_generation: crate::agent::image_generation::ImageGenerationService,
     onedrive: crate::remote::onedrive::OneDriveAuthorizationService<JsonFileConnectionRepository>,
     remote_terminals: RemoteTerminalService,
+    /// Servers found on the local network (task 0541).
+    network: crate::remote::network_service::NetworkDiscoveryService,
     /// Questions SSH servers ask while logging in (keyboard-interactive, task 0505).
     ssh_prompts: Arc<crate::remote::ssh_prompts::SshPromptBroker>,
     directories: DirectoryService,
@@ -299,6 +301,42 @@ pub(crate) fn credential_storage_dto(kind: CredentialStorageKind) -> CredentialS
 }
 
 impl FileManagerService {
+    /// Lets a server host browse the network (`--enable-discovery`, task 0541); the desktop host
+    /// always may. Browsing still starts only when the person turns the setting on.
+    pub fn allow_network_discovery(&self) {
+        self.network.allow();
+    }
+
+    /// The servers found on the local network, starting or stopping the browse to match the
+    /// `networkDiscoveryEnabled` setting.
+    pub fn network_hosts(&self) -> fm_transport_dto::NetworkHostsDto {
+        let enabled = self
+            .settings
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .network_discovery_enabled;
+        self.network.hosts(enabled)
+    }
+
+    /// Opens a listed SMB host in the operating system's file browser, which mounts it.
+    pub async fn mount_network_host(&self, host: &str) -> Result<(), ApplicationError> {
+        let command = self
+            .network
+            .mount_command(host)
+            .ok_or_else(|| ApplicationError::InvalidRequest("unknown network host".to_owned()))?;
+        let status = tokio::process::Command::new(command.program)
+            .args(&command.args)
+            .status()
+            .await
+            .map_err(|_| ApplicationError::ProviderUnavailable)?;
+        // `explorer` exits 1 even when it opens the window.
+        if status.success() || cfg!(windows) {
+            Ok(())
+        } else {
+            Err(ApplicationError::ProviderUnavailable)
+        }
+    }
+
     /// Discovers OS-managed locations and maps their native paths to the existing local provider.
     pub async fn system_locations(
         &self,
@@ -467,6 +505,9 @@ impl FileManagerService {
             image_generation: crate::agent::image_generation::ImageGenerationService::new(),
             onedrive: connections.onedrive,
             remote_terminals,
+            network: crate::remote::network_service::NetworkDiscoveryService::new(
+                runtime != RuntimeKindDto::BrowserServer,
+            ),
             ssh_prompts: Arc::clone(&providers.ssh_prompts),
             directories: operations.directories.clone(),
             editor: FileEditorService::new(registry.clone(), operations.audit_log_path),

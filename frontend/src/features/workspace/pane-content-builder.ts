@@ -14,6 +14,8 @@ import type {
   ImagePrompt,
   KnowledgeEvidence,
   Location,
+  NetworkConnectionPrefill,
+  NetworkHosts,
   Operation,
   PaneId,
   PluginDescriptor,
@@ -167,6 +169,7 @@ export interface PaneContentState {
   readonly currentSettings: Settings | undefined;
   readonly systemLocations: readonly SystemLocation[];
   readonly systemLocationsError: string | undefined;
+  readonly networkHosts?: NetworkHosts | undefined;
   readonly volumes: readonly Volume[];
   readonly volumesError: string | undefined;
   readonly connections: readonly Connection[];
@@ -338,6 +341,10 @@ export interface PaneContentContext {
   // Scalar state setters
   setConnections(conns: readonly Connection[]): void;
   setConnectionsManagerOpen(open: boolean): void;
+  /** Opens the connection editor on a new connection pre-filled from a discovered server (task 0541). */
+  openConnectionFromDiscovery(prefill: NetworkConnectionPrefill): void;
+  /** Opens a discovered SMB host in the operating system's file browser (task 0541). */
+  mountNetworkHost(host: string): void;
   setAppState(state: AppState): void;
   setQuickFilterOpen(key: string, open: boolean): void;
   setDraggedLocations(locs: readonly Location[]): void;
@@ -726,6 +733,11 @@ export function createPaneContentBuilder(
       volumes: context.state().volumes,
       ...(volumesError === undefined ? {} : { volumesError }),
       onRetryVolumes: () => context.state().workspaceController.loadVolumes(),
+      ...(context.state().networkHosts === undefined
+        ? {}
+        : { networkHosts: context.state().networkHosts }),
+      onOpenDiscoveredService: (prefill) => context.openConnectionFromDiscovery(prefill),
+      onMountDiscoveredHost: (host) => context.mountNetworkHost(host),
       connections: context.state().connections,
       onManageConnections: () => {
         context.setConnectionsManagerOpen(true);

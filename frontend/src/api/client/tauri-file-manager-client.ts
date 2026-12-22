@@ -174,6 +174,7 @@ import type {
   MoveSemanticDataRequest,
   MusicDuplicatePage,
   NavigateRequest,
+  NetworkHosts,
   Note,
   NoteDraft,
   NotesSearchResult,
@@ -912,6 +913,14 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   async getSystemLocations(signal?: AbortSignal): Promise<SystemLocation[]> {
     return invoke<SystemLocation[]>('get_system_locations', undefined, signal);
+  }
+
+  async getNetworkHosts(signal?: AbortSignal): Promise<NetworkHosts> {
+    return invoke<NetworkHosts>('get_network_hosts', undefined, signal);
+  }
+
+  async mountNetworkHost(host: string, signal?: AbortSignal): Promise<void> {
+    return invoke<void>('mount_network_host', { host }, signal);
   }
 
   async getVolumes(signal?: AbortSignal): Promise<Volume[]> {

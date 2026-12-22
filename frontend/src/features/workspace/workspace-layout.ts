@@ -9,6 +9,8 @@ import type {
   FavouriteLocation,
   LoadingState,
   Location,
+  NetworkConnectionPrefill,
+  NetworkHosts,
   PaneId,
   SavedSearch,
   SortDescriptor,
@@ -124,6 +126,10 @@ export interface WorkspacePaneContent {
   readonly systemLocations?: readonly SystemLocation[];
   readonly systemLocationsError?: string;
   readonly onRetrySystemLocations?: () => void | Promise<void>;
+  /** Servers found on the local network (task 0541). */
+  readonly networkHosts?: NetworkHosts | undefined;
+  readonly onOpenDiscoveredService?: (prefill: NetworkConnectionPrefill) => void;
+  readonly onMountDiscoveredHost?: (host: string) => void;
   /** Currently mounted local/removable/disk-image volumes (task 0144). */
   readonly volumes?: readonly Volume[];
   readonly volumesError?: string;
@@ -697,6 +703,9 @@ export const WorkspaceLayoutView: FactoryComponent<WorkspaceLayoutViewAttrs> = (
             systemLocations: content.systemLocations,
             systemLocationsError: content.systemLocationsError,
             onRetrySystemLocations: content.onRetrySystemLocations,
+            networkHosts: content.networkHosts,
+            onOpenDiscoveredService: content.onOpenDiscoveredService,
+            onMountDiscoveredHost: content.onMountDiscoveredHost,
             volumes: content.volumes,
             volumesError: content.volumesError,
             onRetryVolumes: content.onRetryVolumes,

@@ -453,6 +453,8 @@ export interface Settings {
   readonly terminalHideFunctionKeys: boolean;
   /** Whether the function-key bar (F1-F8) is shown. */
   readonly showFunctionKeys: boolean;
+  /** Browse the local network for servers (sends multicast; task 0541). */
+  readonly networkDiscoveryEnabled: boolean;
   /** MCP servers whose tools the agent may use (task 0370). */
   readonly mcpServers: readonly McpServerSettings[];
   /** What the assistants may do without asking (task 0391). */

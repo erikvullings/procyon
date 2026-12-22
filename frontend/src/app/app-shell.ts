@@ -1421,6 +1421,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setVolumes: (vols) => {
       setEnvironment(shellState, 'volumes', vols);
     },
+    setNetworkHosts: (hosts) => {
+      setEnvironment(shellState, 'networkHosts', hosts);
+    },
     setVolumesError: (msg) => {
       setEnvironment(shellState, 'volumesError', msg);
     },
@@ -2103,6 +2106,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       systemLocationsError: environment(shellState).systemLocationsError,
       volumes: environment(shellState).volumes,
       volumesError: environment(shellState).volumesError,
+      networkHosts: environment(shellState).networkHosts,
       connections: environment(shellState).connections,
       unavailableLocations: environment(shellState).unavailableLocations,
       nativeIconLoader: shellState.nativeIconLoader,
@@ -2226,6 +2230,15 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     },
     setConnectionsManagerOpen: (open) => {
       setOverlay(shellState, 'connectionsManager', open);
+    },
+    openConnectionFromDiscovery: (prefill) => {
+      setEnvironment(shellState, 'connectionPrefill', prefill);
+      setOverlay(shellState, 'connectionsManager', true);
+    },
+    mountNetworkHost: (host) => {
+      void shellState.client.mountNetworkHost(host).catch(() => {
+        setRequest(shellState, 'clipboardMessage', t('pane', 'networkMountFailed', { host }));
+      });
     },
     setAppState: (state) => {
       shellState.appState = state;
@@ -2569,6 +2582,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       sshPrompt: requests(shellState).sshPrompt,
       connections: environment(shellState).connections,
       connectionsManagerOpen: isOverlayOpen(shellState, 'connectionsManager'),
+      connectionPrefill: environment(shellState).connectionPrefill,
       credentialStorage: capabilities(shellState).credentialStorage,
       findFilesOpen: panels(shellState).findFilesOpen,
       findFilesRoot: panels(shellState).findFilesRoot,
@@ -2626,6 +2640,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     },
     setConnectionsManagerOpen: (open) => {
       setOverlay(shellState, 'connectionsManager', open);
+    },
+    setConnectionPrefill: (prefill) => {
+      setEnvironment(shellState, 'connectionPrefill', prefill);
     },
     setCloseTabConfirmation: (conf) => {
       setRequest(shellState, 'closeTabConfirmation', conf);

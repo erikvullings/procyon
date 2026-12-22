@@ -192,10 +192,12 @@ import type {
   MediaTokenRequest,
   MediaTokenResponse,
   MergeFaceClustersRequestDto,
+  MountNetworkHostRequestDto,
   MoveSemanticDataRequestDto,
   MusicDuplicatePageDto,
   NameFaceClusterRequestDto,
   NavigateRequest,
+  NetworkHostsDto,
   NoteDto,
   NotesSearchResultDto,
   NotesSetupDto,
@@ -8036,6 +8038,90 @@ export const navigatePane = async (navigateRequest: NavigateRequest, options?: P
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(navigateRequest)
+  }
+);}
+
+
+
+export type getNetworkHostsResponse200 = {
+  data: NetworkHostsDto
+  status: 200
+}
+
+export type getNetworkHostsResponseSuccess = (getNetworkHostsResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getNetworkHostsResponse = (getNetworkHostsResponseSuccess)
+
+export const getGetNetworkHostsUrl = () => {
+
+
+
+
+  return `/api/v1/network/hosts`
+}
+
+/**
+ * @summary Lists the servers found on the local network.
+ */
+export const getNetworkHosts = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<getNetworkHostsResponse> => {
+
+  return fetchMutator<getNetworkHostsResponse>(getGetNetworkHostsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type mountNetworkHostResponse204 = {
+  data: void
+  status: 204
+}
+
+export type mountNetworkHostResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type mountNetworkHostResponse502 = {
+  data: ApplicationErrorDto
+  status: 502
+}
+
+export type mountNetworkHostResponseSuccess = (mountNetworkHostResponse204) & {
+  headers: Headers;
+};
+export type mountNetworkHostResponseError = (mountNetworkHostResponse400 | mountNetworkHostResponse502) & {
+  headers: Headers;
+};
+
+export type mountNetworkHostResponse = (mountNetworkHostResponseSuccess | mountNetworkHostResponseError)
+
+export const getMountNetworkHostUrl = () => {
+
+
+
+
+  return `/api/v1/network/mount`
+}
+
+/**
+ * @summary Opens a discovered SMB host in the operating system's file browser.
+ */
+export const mountNetworkHost = async (mountNetworkHostRequestDto: MountNetworkHostRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<mountNetworkHostResponse> => {
+
+  return fetchMutator<mountNetworkHostResponse>(getMountNetworkHostUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(mountNetworkHostRequestDto)
   }
 );}
 

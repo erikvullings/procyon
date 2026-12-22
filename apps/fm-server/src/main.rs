@@ -91,6 +91,10 @@ struct Cli {
         env = "FM_SERVER_SEMANTIC_DESKTOP_PROFILE"
     )]
     semantic_desktop_profile: Option<PathBuf>,
+    /// Let the Network section browse this server's local network (mDNS, WS-Discovery; sends
+    /// multicast once a person turns it on in Settings). Off by default (task 0541).
+    #[arg(long = "enable-discovery", env = "FM_SERVER_ENABLE_DISCOVERY")]
+    enable_discovery: bool,
 }
 
 /// `--credentials` values.
@@ -272,6 +276,9 @@ async fn main() {
     );
     config.device_store_path = Some(config.settings_directory.join("paired-devices.json"));
     let service = fm_server::build_service(&config);
+    if cli.enable_discovery {
+        service.allow_network_discovery();
+    }
     let sessions = std::sync::Arc::new(fm_server::auth::session_manager_for(&config));
     let router = fm_server::build_router_with_auth(
         &config,

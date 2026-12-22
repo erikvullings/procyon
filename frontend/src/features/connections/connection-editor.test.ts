@@ -327,3 +327,40 @@ describe('ConnectionsManager OneDrive drive picker', () => {
     );
   });
 });
+
+describe('a server found on the network (task 0541)', () => {
+  it('opens a new SFTP connection already filled in with its host and port', async () => {
+    mount(
+      attrs({
+        prefill: { protocol: 'sftp', host: 'nas.local', port: 2222, path: '/', tls: false },
+      }),
+    );
+    await flush();
+
+    const inputs = [...root.querySelectorAll<HTMLInputElement>('input')].map(
+      (input) => input.value,
+    );
+    expect(inputs).toContain('nas.local');
+    expect(inputs).toContain('2222');
+  });
+
+  it('opens a WebDAV one with its base URL, TLS and advertised path', async () => {
+    mount(
+      attrs({
+        prefill: { protocol: 'webdav', host: 'nas.local', port: 5006, path: '/dav', tls: true },
+      }),
+    );
+    await flush();
+
+    const inputs = [...root.querySelectorAll<HTMLInputElement>('input')].map(
+      (input) => input.value,
+    );
+    expect(inputs).toContain('https://nas.local:5006/dav');
+  });
+
+  it('starts on the connection list when nothing was discovered', async () => {
+    mount(attrs());
+    await flush();
+    expect(root.textContent).toContain('Work OneDrive');
+  });
+});

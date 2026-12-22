@@ -3,6 +3,7 @@ import { t } from '../../i18n';
 import type {
   Connection,
   Location,
+  NetworkHosts,
   RuntimeCapabilities,
   SystemLocation,
   Volume,
@@ -38,6 +39,7 @@ export interface WorkspaceControllerState {
   readonly runtimeCapabilities: RuntimeCapabilities | undefined;
   readonly systemLocations: readonly SystemLocation[];
   readonly volumes: readonly Volume[];
+  readonly networkHosts?: NetworkHosts | undefined;
   readonly connections: readonly Connection[];
   readonly nativeDropInProgress: boolean;
   readonly navigation: NavigationController;
@@ -72,6 +74,7 @@ export interface WorkspaceControllerContext {
   setSystemLocationsError(msg?: string): void;
   setVolumes(volumes: readonly Volume[]): void;
   setVolumesError(msg?: string): void;
+  setNetworkHosts(hosts: NetworkHosts | undefined): void;
   setHomeDirectory(path: string | undefined): void;
   setConnections(conns: readonly Connection[]): void;
   setDraggedLocations(locs: readonly Location[]): void;
@@ -92,6 +95,8 @@ export interface WorkspaceController {
   loadVolumes(signal?: AbortSignal): Promise<void>;
   /** Re-reads mounted volumes (a drive plugged in or ejected after startup); silent on failure and redraws only when the list changed. */
   refreshVolumes(): Promise<void>;
+  /** Asks the backend for the servers on the local network; starts/stops the browse with the setting (task 0541). */
+  refreshNetworkHosts(): Promise<void>;
   loadHomeDirectory(signal?: AbortSignal): Promise<void>;
   switchWorkspace(workspaceId: WorkspaceId): Promise<void>;
   refreshWorkspaceSummaries(): void;
@@ -207,6 +212,17 @@ export function createWorkspaceController(
     }
   }
 
+  async function refreshNetworkHosts(): Promise<void> {
+    try {
+      const next = await client.getNetworkHosts();
+      if (JSON.stringify(next) === JSON.stringify(context.state().networkHosts)) return;
+      context.setNetworkHosts(next);
+      context.redraw();
+    } catch {
+      // Keep the last known list: discovery is a convenience, never an error banner.
+    }
+  }
+
   async function loadHomeDirectory(signal?: AbortSignal): Promise<void> {
     try {
       context.setHomeDirectory(await client.getHomeDirectory(signal));
@@ -232,6 +248,7 @@ export function createWorkspaceController(
       context.setRuntimeCapabilities(capabilities);
       await loadSystemLocations(request.signal);
       await loadVolumes(request.signal);
+      void refreshNetworkHosts();
       await loadHomeDirectory(request.signal);
       await loadConnectionsList(request.signal);
       context.setPlatform(capabilities.platform);
@@ -407,6 +424,7 @@ export function createWorkspaceController(
     loadHomeDirectory,
     loadVolumes,
     refreshVolumes,
+    refreshNetworkHosts,
     switchWorkspace,
     refreshWorkspaceSummaries,
     revisionForWorkspace,

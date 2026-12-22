@@ -6151,6 +6151,7 @@ describe('AppShell', () => {
       agentLessonsAutoActivate: false,
       terminalHideFunctionKeys: true,
       showFunctionKeys: true,
+      networkDiscoveryEnabled: false,
       schemaVersion: 2,
       theme: 'auto',
       language: 'en',

@@ -25,6 +25,7 @@ import type {
   ConnectionSecretInput,
   HostKeyPolicy,
   HostKeyProbe,
+  NetworkConnectionPrefill,
   OneDriveAuthorizationAttempt,
   OneDriveAuthorizationErrorCode,
   OneDriveDriveOption,
@@ -56,6 +57,8 @@ const STORAGE_KEYS = {
 
 export interface ConnectionsManagerAttrs {
   readonly open: boolean;
+  /** A discovered server: opens straight on a new connection filled in from it (task 0541). */
+  readonly prefill?: NetworkConnectionPrefill | undefined;
   readonly connections: readonly Connection[];
   /** Where saved passwords and tokens are kept; "session" means they vanish at restart. */
   readonly credentialStorage: CredentialStorage;
@@ -662,6 +665,23 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
     form = emptyForm();
     error = undefined;
     success = undefined;
+  }
+
+  /** A new connection started from a server found on the network: only host, port and path. */
+  function openPrefilledForm(prefill: NetworkConnectionPrefill): void {
+    openCreateForm();
+    form.name = prefill.host;
+    const ssh = defaultSshConfiguration();
+    form.configuration =
+      prefill.protocol === 'sftp' && ssh.kind === 'ssh'
+        ? { ...ssh, host: prefill.host, port: prefill.port }
+        : {
+            kind: 'webDav',
+            baseUrl: `${prefill.tls ? 'https' : 'http'}://${prefill.host}:${prefill.port}${prefill.path}`,
+            username: '',
+            authentication: 'basic',
+            pathPrefix: null,
+          };
   }
 
   function openEditForm(connection: Connection): void {
@@ -1431,6 +1451,7 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
         hostKeyPrompt = undefined;
         hostKeyBusy = false;
         refreshConnections(attrs);
+        if (attrs.prefill !== undefined) openPrefilledForm(attrs.prefill);
       }
       wasOpen = attrs.open;
       return true;

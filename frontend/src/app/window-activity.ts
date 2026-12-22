@@ -118,6 +118,7 @@ export function createWindowActivity(deps: WindowActivityDeps): WindowActivity {
       volumePollTimer = window.setInterval(() => {
         if (document.visibilityState === 'visible') {
           void shellState.workspaceController.refreshVolumes();
+          void shellState.workspaceController.refreshNetworkHosts();
         }
       }, VOLUME_POLL_INTERVAL_MS);
       document.addEventListener('visibilitychange', handleVisibilityChange);
