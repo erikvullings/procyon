@@ -69,3 +69,25 @@ One PR for the bug, then one PR per format group.
     still detect as tar.
   - **Not done:** zstd, lz4, lzma, ISO 9660/UDF, CAB, ar/`.deb`, cpio/`.rpm`, `.dmg`; the tar
     listing cache for new compressions.
+- 2026-12-22 claude: **Most formats done; UDF and a few details open.** Status in-progress.
+  - Compressions: zstd (pure-Rust `ruzstd` decoder: keeps the worker closure C-free; decode only,
+    so a zstd stream of several frames reads only its first), lz4 (`lz4_flex` frame), legacy
+    `.lzma` (xz2 LZMA-alone; no magic, so the `.lzma` suffix plus a `0x5D` first byte decide). Each
+    works as single file and as tar (`tar.zst`, `tar.lz4`, `tar.lzma`); the tar listing cache covers
+    them (it keys on any non-plain tar compression).
+  - New `containers.rs`: ar (`.deb`, `.a`; GNU long names, BSD `#1/n`, symbol tables skipped), cpio
+    newc/crc, RPM (lead + signature + header skipped, payload gzip/bzip2/xz/zstd/lzma/plain cpio),
+    CAB (`cab` crate, MSZIP and LZX), ISO 9660 (Joliet > Rock Ridge `NM` > plain names, `;1`
+    stripped, loop and depth guard), and `.dmg` on macOS (`hdiutil attach -readonly -nobrowse`, one
+    attach per list/read, detached by a drop guard; symlinks and volume bookkeeping skipped; other
+    OSes: "disk images (.dmg) can only be opened on macOS"). Entry-count cap 1,000,000 and the
+    existing per-entry size limit apply; paths go through `safe_stored_path`; symlinks, devices
+    are never listed from cpio/RPM/dmg.
+  - Tests: `crates/fm-archive/tests/containers.rs` (hand-built ar/deb, cpio, three RPM payloads,
+    CAB, plain+Rock Ridge and Joliet ISO, ISO directory loop, size limit, real dmg on macOS), plus
+    `.zst/.lz4/.lzma` single files and tar variants in `archive_provider.rs`. 75 tests pass; clippy clean.
+  - **Not done:** UDF (no pure-Rust reader exists; ISO images with only UDF stay unsupported); a
+    `.deb`'s `data.tar.*` is listed as a member, not browsed as a folder; dmg listing attaches the
+    image on every call (seconds) and does not handle license-agreement or encrypted images; RPM
+    cpio variants other than newc are rejected; the expansion-ratio limit does not apply to the
+    new containers (they have no per-entry compressed size except CAB).

@@ -240,6 +240,9 @@ widestring = "1.2.1"
 windows-permissions = "0.2.4"
 xattr = "1.7.0"
 xz2 = {version = "0.1", features = ["static"]}
+ruzstd = "0.9"
+cab = { version = "0.6", default-features = false }
+lz4_flex = { version = "0.14", default-features = false, features = ["frame", "std"] }
 zeroize = "1.9.1"
 zip = {version = "9.5.1", default-features = false, features = [
   "aes-crypto",

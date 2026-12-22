@@ -111,6 +111,24 @@ async fn zip_comic_with_a_prepended_stub_is_detected_by_reader_fallback() {
     assert_eq!(page.entries[0].name, "001.jpg");
 }
 
+fn zstd_bytes(data: &[u8]) -> Vec<u8> {
+    ruzstd::encoding::compress_to_vec(data, ruzstd::encoding::CompressionLevel::Fastest)
+}
+
+fn lz4_bytes(data: &[u8]) -> Vec<u8> {
+    let mut encoder = lz4_flex::frame::FrameEncoder::new(Vec::new());
+    encoder.write_all(data).expect("write lz4 fixture");
+    encoder.finish().expect("finish lz4 fixture")
+}
+
+fn lzma_bytes(data: &[u8]) -> Vec<u8> {
+    let options = xz2::stream::LzmaOptions::new_preset(6).expect("lzma preset");
+    let stream = xz2::stream::Stream::new_lzma_encoder(&options).expect("lzma encoder");
+    let mut encoder = xz2::write::XzEncoder::new_stream(Vec::new(), stream);
+    encoder.write_all(data).expect("write lzma fixture");
+    encoder.finish().expect("finish lzma fixture")
+}
+
 fn tar_bytes() -> Vec<u8> {
     let mut bytes = Vec::new();
     {
@@ -145,6 +163,10 @@ async fn tar_family_is_detected_by_content_and_navigable_read_only() {
     let mut xz = xz2::write::XzEncoder::new(Vec::new(), 6);
     xz.write_all(&tar).expect("write xz fixture");
     fixtures.push(("xz.bin", xz.finish().expect("finish xz fixture")));
+
+    fixtures.push(("zstd.bin", zstd_bytes(&tar)));
+    fixtures.push(("lz4.bin", lz4_bytes(&tar)));
+    fixtures.push(("lzma.tar.lzma", lzma_bytes(&tar)));
 
     let provider = ArchiveFileSystemProvider::new();
     for (name, bytes) in fixtures {
@@ -203,6 +225,24 @@ async fn standalone_bzip2_and_xz_files_are_single_entries() {
     for (file, bytes, name, expected) in [
         ("notes.txt.bz2", bzip2, "notes.txt", &b"notes text"[..]),
         ("dump.sql.xz", xz, "dump.sql", &b"sql dump"[..]),
+        (
+            "app.log.zst",
+            zstd_bytes(b"log line"),
+            "app.log",
+            &b"log line"[..],
+        ),
+        (
+            "app.log.lz4",
+            lz4_bytes(b"log line"),
+            "app.log",
+            &b"log line"[..],
+        ),
+        (
+            "app.log.lzma",
+            lzma_bytes(b"log line"),
+            "app.log",
+            &b"log line"[..],
+        ),
     ] {
         let archive_path = root.path().join(file);
         std::fs::write(&archive_path, bytes).expect("write fixture");

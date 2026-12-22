@@ -26,6 +26,9 @@ uuid.workspace = true
 zip.workspace = true
 zeroize.workspace = true
 xz2.workspace = true
+ruzstd.workspace = true
+cab.workspace = true
+lz4_flex.workspace = true
 
 [lints]
 workspace = true

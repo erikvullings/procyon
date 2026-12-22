@@ -3,6 +3,7 @@
 //! Archive paths use `archive:///absolute/file.zip!/inner/path`. Codec work is delegated to
 //! permissively licensed libraries; this crate owns provider semantics and safety policy only.
 
+mod containers;
 mod operation_tar;
 mod range_reader;
 pub use operation_tar::{OperationTarReader, StagedLocalCopy};
@@ -44,6 +45,8 @@ const SEVEN_Z_MAGIC: &[u8] = b"7z\xBC\xAF\x27\x1C";
 const GZIP_MAGIC: &[u8] = b"\x1f\x8b";
 const BZIP2_MAGIC: &[u8] = b"BZh";
 const XZ_MAGIC: &[u8] = b"\xfd7zXZ\0";
+const ZSTD_MAGIC: &[u8] = b"\x28\xb5\x2f\xfd";
+const LZ4_MAGIC: &[u8] = b"\x04\x22\x4d\x18";
 const RAR4_MAGIC: &[u8] = b"Rar!\x1a\x07\0";
 const RAR5_MAGIC: &[u8] = b"Rar!\x1a\x07\x01\0";
 const CACHE_ROOT_NAME: &str = "procyon-archive-cache";
@@ -2504,6 +2507,8 @@ enum ArchiveFormat {
     Single(TarCompression),
     Tar(TarCompression),
     Rar,
+    /// A read-only container: ar/`.deb`, cpio, RPM, CAB or an ISO image.
+    Container(containers::ContainerKind),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -2512,6 +2517,12 @@ enum TarCompression {
     Gzip,
     Bzip2,
     Xz,
+    /// Zstandard, decoded by the pure-Rust `ruzstd`.
+    Zstd,
+    /// The LZ4 frame format.
+    Lz4,
+    /// The legacy `.lzma` (LZMA-alone) container.
+    Lzma,
 }
 
 /// A bzip2 or xz file is a tar when its first decompressed block holds the `ustar` header, else
@@ -2530,6 +2541,17 @@ fn compressed_format(
     } else {
         ArchiveFormat::Single(compression)
     })
+}
+
+/// `.lzma` files have no magic number: they start with a properties byte (`0x5D` for the usual
+/// settings), so the suffix decides and the header is only a sanity check.
+fn is_lzma_alone(archive_path: &Path, head: &[u8]) -> bool {
+    head.len() >= 13
+        && head[0] == 0x5D
+        && archive_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.to_ascii_lowercase().ends_with(".lzma"))
 }
 
 fn detect_format(archive_path: &Path) -> Result<ArchiveFormat, VfsError> {
@@ -2566,8 +2588,16 @@ fn detect_format(archive_path: &Path) -> Result<ArchiveFormat, VfsError> {
         compressed_format(archive_path, TarCompression::Bzip2)
     } else if magic[..count].starts_with(XZ_MAGIC) {
         compressed_format(archive_path, TarCompression::Xz)
+    } else if magic[..count].starts_with(ZSTD_MAGIC) {
+        compressed_format(archive_path, TarCompression::Zstd)
+    } else if magic[..count].starts_with(LZ4_MAGIC) {
+        compressed_format(archive_path, TarCompression::Lz4)
+    } else if is_lzma_alone(archive_path, &magic[..count]) {
+        compressed_format(archive_path, TarCompression::Lzma)
     } else if magic[..count].starts_with(RAR4_MAGIC) || magic[..count].starts_with(RAR5_MAGIC) {
         Ok(ArchiveFormat::Rar)
+    } else if let Some(kind) = containers::detect(archive_path, &magic[..count]) {
+        Ok(ArchiveFormat::Container(kind))
     } else if count >= 262 && &magic[257..262] == b"ustar" {
         Ok(ArchiveFormat::Tar(TarCompression::None))
     } else if File::open(archive_path)
@@ -2628,6 +2658,9 @@ fn summary_metadata_for_path(
             match compression {
                 TarCompression::Bzip2 => "bzip2",
                 TarCompression::Xz => "xz",
+                TarCompression::Zstd => "zstd",
+                TarCompression::Lz4 => "lz4",
+                TarCompression::Lzma => "lzma",
                 TarCompression::Gzip | TarCompression::None => "gzip",
             },
             Some(
@@ -2636,12 +2669,18 @@ fn summary_metadata_for_path(
                     .len(),
             ),
         ),
+        ArchiveFormat::Container(kind) => {
+            (containers::label(kind), Some(archive_size(archive_path)?))
+        }
         ArchiveFormat::Tar(TarCompression::None) => ("tar", None),
         ArchiveFormat::Tar(compression) => {
             let label = match compression {
                 TarCompression::Gzip => "tar.gz",
                 TarCompression::Bzip2 => "tar.bz2",
                 TarCompression::Xz => "tar.xz",
+                TarCompression::Zstd => "tar.zst",
+                TarCompression::Lz4 => "tar.lz4",
+                TarCompression::Lzma => "tar.lzma",
                 TarCompression::None => unreachable!("plain tar handled above"),
             };
             (label, Some(archive_size(archive_path)?))
@@ -2696,6 +2735,9 @@ fn list_archive(
         ArchiveFormat::Single(compression) => list_single(archive_path, requested, compression),
         ArchiveFormat::Tar(compression) => list_tar(archive_path, requested, compression),
         ArchiveFormat::Rar => list_rar(archive_path, requested, password),
+        ArchiveFormat::Container(kind) => {
+            collect_children(containers::scan(archive_path, kind)?, requested)
+        }
     }
 }
 
@@ -2704,6 +2746,9 @@ fn single_entry_name(archive_path: &Path, compression: TarCompression) -> Result
     let suffix = match compression {
         TarCompression::Bzip2 => ".bz2",
         TarCompression::Xz => ".xz",
+        TarCompression::Zstd => ".zst",
+        TarCompression::Lz4 => ".lz4",
+        TarCompression::Lzma => ".lzma",
         TarCompression::Gzip | TarCompression::None => ".gz",
     };
     let file_name = archive_path
@@ -2756,11 +2801,32 @@ fn list_single(
 fn tar_reader(archive_path: &Path, compression: TarCompression) -> Result<Box<dyn Read>, VfsError> {
     // A split tar (`.tar.gz.001`, ...) reads through the concatenated parts.
     let file = open_archive_input(archive_path, None)?;
+    decode_stream(file, compression)
+}
+
+/// Wraps `file` in the decoder of `compression`.
+fn decode_stream<R: Read + 'static>(
+    file: R,
+    compression: TarCompression,
+) -> Result<Box<dyn Read>, VfsError> {
     Ok(match compression {
         TarCompression::None => Box::new(file),
         TarCompression::Gzip => Box::new(flate2::read::GzDecoder::new(file)),
         TarCompression::Bzip2 => Box::new(bzip2::read::BzDecoder::new(file)),
         TarCompression::Xz => Box::new(xz2::read::XzDecoder::new(file)),
+        TarCompression::Zstd => Box::new(ruzstd::decoding::StreamingDecoder::new(file).map_err(
+            |error| VfsError::Io {
+                message: format!("invalid zstd stream: {error}"),
+            },
+        )?),
+        TarCompression::Lz4 => Box::new(lz4_flex::frame::FrameDecoder::new(file)),
+        TarCompression::Lzma => {
+            let stream =
+                xz2::stream::Stream::new_lzma_decoder(u64::MAX).map_err(|error| VfsError::Io {
+                    message: format!("cannot start the lzma decoder: {error}"),
+                })?;
+            Box::new(xz2::read::XzDecoder::new_stream(file, stream))
+        }
     })
 }
 
@@ -2917,6 +2983,12 @@ fn read_archive_entry(
         }
         ArchiveFormat::Tar(compression) => read_tar_entry(archive_path, inner, limits, compression),
         ArchiveFormat::Rar => read_rar_entry(archive_path, inner, limits, password),
+        ArchiveFormat::Container(kind) => containers::read(
+            archive_path,
+            kind,
+            inner,
+            limits.max_uncompressed_entry_bytes,
+        ),
     }
 }
 
