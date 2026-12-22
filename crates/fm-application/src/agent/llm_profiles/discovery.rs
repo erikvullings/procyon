@@ -3,108 +3,72 @@
 use super::*;
 use fm_transport_dto::{DetectedLlmServerDto, LlmDiscoveryChoiceDto, LlmDiscoveryStatusDto};
 
-const PROBE_TIMEOUT: Duration = Duration::from_millis(450);
+use sendril_llm::{LOCAL_SERVERS, LocalServer};
 
-#[derive(Clone, Copy)]
-struct DiscoveryPreset<'a> {
-    kind: LlmPreset,
-    name: &'a str,
-    base_url: &'a str,
-    path: &'a str,
-    os: Option<&'a str>,
-    list_field: &'a str,
-    model_field: &'a str,
+const PROBE_TIMEOUT: Duration = sendril_llm::LOCAL_PROBE_TIMEOUT;
+
+/// The servers of `sendril_llm::LOCAL_SERVERS` the app offers on first run.
+fn presets() -> Vec<LocalServer<'static>> {
+    LOCAL_SERVERS
+        .iter()
+        .filter(|server| {
+            matches!(
+                server.kind,
+                LlmPreset::Ollama | LlmPreset::LmStudio | LlmPreset::Omlx
+            )
+        })
+        .copied()
+        .collect()
 }
 
-const PRESETS: &[DiscoveryPreset<'static>] = &[
-    DiscoveryPreset {
-        kind: LlmPreset::Ollama,
-        name: "Ollama",
-        base_url: "http://127.0.0.1:11434",
-        path: "/api/tags",
-        os: None,
-        list_field: "models",
-        model_field: "name",
-    },
-    DiscoveryPreset {
-        kind: LlmPreset::LmStudio,
-        name: "LM Studio",
-        base_url: "http://127.0.0.1:1234",
-        path: "/v1/models",
-        os: None,
-        list_field: "data",
-        model_field: "id",
-    },
-    DiscoveryPreset {
-        kind: LlmPreset::Omlx,
-        name: "oMLX",
-        base_url: "http://127.0.0.1:8000",
-        path: "/v1/models",
-        os: Some("macos"),
-        list_field: "data",
-        model_field: "id",
-    },
-];
-
 pub(super) fn preset_defaults(kind: LlmPreset) -> Option<(LlmPreset, &'static str, &'static str)> {
-    PRESETS
-        .iter()
+    presets()
+        .into_iter()
         .find(|preset| preset.kind == kind)
         .map(|preset| (preset.kind, preset.name, preset.base_url))
 }
 
-impl DiscoveryPreset<'_> {
-    fn probe_url(self, os: &str, policy: &LlmHostPolicy) -> Option<Url> {
-        if self.os.is_some_and(|expected| expected != os) {
-            return None;
-        }
-        let endpoint = normalize_endpoint(self.base_url).ok()?;
-        let mut url = Url::parse(&endpoint.base_url).ok()?;
-        // Numeric loopback addresses avoid DNS and hosts-file resolution altogether.
-        if !matches!(url.host(), Some(Host::Ipv4(_) | Host::Ipv6(_)))
-            || !endpoint.loopback
-            || !policy.permits(&endpoint)
-            || !self.path.starts_with('/')
-        {
-            return None;
-        }
-        url.set_path(self.path);
-        Some(url)
+/// The address to ask, when the server runs here and the policy permits asking it.
+fn probe_url(preset: &LocalServer<'_>, os: &str, policy: &LlmHostPolicy) -> Option<Url> {
+    if !preset.runs_on(os) {
+        return None;
     }
+    let endpoint = normalize_endpoint(preset.base_url).ok()?;
+    let mut url = Url::parse(&endpoint.base_url).ok()?;
+    // Numeric loopback addresses avoid DNS and hosts-file resolution altogether.
+    if !matches!(url.host(), Some(Host::Ipv4(_) | Host::Ipv6(_)))
+        || !endpoint.loopback
+        || !policy.permits(&endpoint)
+        || !preset.path.starts_with('/')
+    {
+        return None;
+    }
+    url.set_path(preset.path);
+    Some(url)
+}
 
-    fn result(self, body: &[u8]) -> Option<DetectedLlmServerDto> {
-        let value: Value = serde_json::from_slice(body).ok()?;
-        let models = bounded_model_ids(
-            value
-                .get(self.list_field)?
-                .as_array()?
-                .iter()
-                .filter_map(|entry| entry.get(self.model_field)?.as_str())
-                .map(str::to_owned)
-                .collect(),
-        );
-        Some(DetectedLlmServerDto {
-            preset: preset_to_dto(self.kind),
-            name: self.name.to_owned(),
-            base_url: self.base_url.to_owned(),
-            models,
-        })
-    }
+fn result(preset: &LocalServer<'_>, body: &[u8]) -> Option<DetectedLlmServerDto> {
+    Some(DetectedLlmServerDto {
+        preset: preset_to_dto(preset.kind),
+        name: preset.name.to_owned(),
+        base_url: preset.base_url.to_owned(),
+        models: preset.models_in(body)?,
+    })
 }
 
 async fn detect(
-    presets: &[DiscoveryPreset<'_>],
+    presets: &[LocalServer<'_>],
     os: &str,
     policy: &LlmHostPolicy,
     transport: &dyn LlmProbeTransport,
 ) -> Vec<DetectedLlmServerDto> {
     let cancellation = CancellationToken::new();
     let results = futures::future::join_all(presets.iter().map(|preset| async {
-        let url = preset.probe_url(os, policy)?;
+        let url = probe_url(preset, os, policy)?;
         let body = transport
             .probe_local(url.as_str(), PROBE_TIMEOUT, &cancellation)
             .await?;
-        preset.result(&body)
+        result(preset, &body)
     }))
     .await;
     results.into_iter().flatten().collect()
@@ -135,7 +99,7 @@ impl LlmProfileService {
         &self,
     ) -> Result<Vec<DetectedLlmServerDto>, LlmProfileError> {
         Ok(detect(
-            PRESETS,
+            &presets(),
             std::env::consts::OS,
             &self.host_policy,
             self.transport.as_ref(),
@@ -169,14 +133,11 @@ impl LlmProfileService {
         kind: LlmPresetDto,
         model: String,
     ) -> Result<(), LlmProfileError> {
-        let preset = PRESETS
-            .iter()
+        let preset = presets()
+            .into_iter()
             .find(|preset| preset.kind == preset_from_dto(kind))
             .ok_or(LlmProfileError::InvalidConfiguration)?;
-        if preset
-            .probe_url(std::env::consts::OS, &self.host_policy)
-            .is_none()
-        {
+        if probe_url(&preset, std::env::consts::OS, &self.host_policy).is_none() {
             return Err(LlmProfileError::PolicyDenied);
         }
         if model.len() > 512 {
@@ -281,8 +242,8 @@ mod tests {
         }
     }
 
-    fn fixture<'a>(name: &'a str, base_url: &'a str) -> DiscoveryPreset<'a> {
-        DiscoveryPreset {
+    fn fixture<'a>(name: &'a str, base_url: &'a str) -> LocalServer<'a> {
+        LocalServer {
             kind: LlmPreset::Vllm,
             name,
             base_url,
@@ -301,9 +262,8 @@ mod tests {
             fixture("Garbled", "http://127.0.0.1:3"),
         );
         let policy = LlmHostPolicy::desktop();
-        let url = |preset: &DiscoveryPreset<'_>| {
-            preset.probe_url("test-os", &policy).unwrap().to_string()
-        };
+        let url =
+            |preset: &LocalServer<'_>| probe_url(preset, "test-os", &policy).unwrap().to_string();
         let transport = Answers(vec![
             (url(&up), br#"{"data":[{"id":"m1"},{"id":"m2"}]}"#.to_vec()),
             (url(&garbled), b"not json".to_vec()),
@@ -330,29 +290,25 @@ mod tests {
     fn built_in_presets_are_unique_and_only_numeric_loopback_is_eligible() {
         let policy = LlmHostPolicy::desktop();
         let mut kinds = BTreeSet::new();
-        for preset in PRESETS {
+        for preset in &presets() {
             assert!(kinds.insert(preset.kind));
-            assert!(preset.probe_url("macos", &policy).is_some());
+            assert!(probe_url(preset, "macos", &policy).is_some());
             assert_eq!(
-                preset.probe_url("linux", &policy).is_some(),
+                probe_url(preset, "linux", &policy).is_some(),
                 preset.kind != LlmPreset::Omlx
             );
-            assert!(
-                preset
-                    .probe_url("macos", &LlmHostPolicy::server([]))
-                    .is_none()
-            );
+            assert!(probe_url(preset, "macos", &LlmHostPolicy::server([])).is_none());
         }
         for base_url in [
             "https://example.com",
             "http://192.168.1.1",
             "http://localhost",
         ] {
-            let preset = DiscoveryPreset {
+            let preset = LocalServer {
                 base_url,
-                ..PRESETS[0]
+                ..presets()[0]
             };
-            assert!(preset.probe_url("macos", &policy).is_none());
+            assert!(probe_url(&preset, "macos", &policy).is_none());
         }
     }
 
@@ -360,7 +316,7 @@ mod tests {
     async fn detects_a_fixture_preset_by_its_declared_path_and_model_fields() {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
         let base_url = format!("http://{}", listener.local_addr().unwrap());
-        let fixture = DiscoveryPreset {
+        let fixture = LocalServer {
             kind: LlmPreset::Vllm,
             name: "Fixture AI",
             base_url: &base_url,
@@ -407,10 +363,9 @@ mod tests {
         assert_eq!(found[0].base_url, base_url);
         assert_eq!(found[0].preset, LlmPresetDto::Vllm);
         assert_eq!(found[0].models, ["fixture-model"]);
-        assert!(fixture.result(b"{}").is_none());
+        assert!(result(&fixture, b"{}").is_none());
         assert!(
-            fixture
-                .result(br#"{"catalogue":[]}"#)
+            result(&fixture, br#"{"catalogue":[]}"#)
                 .unwrap()
                 .models
                 .is_empty()

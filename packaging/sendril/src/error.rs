@@ -53,6 +53,25 @@ pub enum CliError {
 /// Why the settings cannot be resolved.
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum ConfigError {
+    /// A setting that acts on another one that is off.
+    #[error("{setting} needs {needs}")]
+    Needs {
+        /// What was asked.
+        setting: &'static str,
+        /// What it needs.
+        needs: &'static str,
+    },
+    /// The config file cannot be written.
+    #[error("cannot write {path}: {message}")]
+    Unwritable {
+        /// The file.
+        path: String,
+        /// What the system said.
+        message: String,
+    },
+    /// There is no home folder to keep a config file in.
+    #[error("no place for a config file; set SENDRIL_CONFIG")]
+    NoConfigPath,
     /// The config file exists but is not valid TOML of the expected shape.
     #[error("{path}: {message}")]
     Invalid {

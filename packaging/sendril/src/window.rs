@@ -132,6 +132,7 @@ mod tests {
                 timeout: None,
                 context_window: None,
                 search_url: None,
+                ..Default::default()
             },
             None,
         )

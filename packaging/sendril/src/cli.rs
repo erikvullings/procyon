@@ -1,11 +1,10 @@
 //! The command line: flags and their conversion to the settings of a run.
 
 use std::path::PathBuf;
-use std::time::Duration;
 
-use clap::{ArgGroup, Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 
-use crate::config::ModelFlags;
+use crate::config::{Choices, ModelFlags, Settings};
 use crate::session::RunOptions;
 
 /// The text `--help` ends with: what the program does not do yet.
@@ -31,8 +30,11 @@ SAFETY
   servers the file lists: they run with your rights, outside the sandbox; each call is asked about.
 
 CONFIG
-  ~/.config/sendril/config.toml (SENDRIL_CONFIG overrides) may hold base_url, model, api_key_env,
-  native_tools, timeout, context_window and search_url, and [profiles.NAME] tables for --profile. Environment:
+  ~/.config/sendril/config.toml (SENDRIL_CONFIG overrides) may hold every setting of run, at the
+  top and in [profiles.NAME] tables for --profile, so also what the agent may do; a --no-... flag
+  takes that back. A file in the workspace is never read. `sendril config refresh` fills it with
+  the models of the local servers and of [[endpoints]] entries; a first run without a file and
+  without an endpoint does the same. Environment:
   SENDRIL_BASE_URL, SENDRIL_MODEL, SENDRIL_API_KEY_ENV, SENDRIL_NATIVE_TOOLS,
   SENDRIL_CONTEXT_WINDOW, SENDRIL_SEARCH_URL. Flags win over both. The file never holds a key, only the name of the variable
   that does.
@@ -60,12 +62,24 @@ pub struct Cli {
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Run one task and print the answer
-    Run(RunArgs),
+    Run(Box<RunArgs>),
+    /// Create and refresh the config file
+    #[command(subcommand)]
+    Config(ConfigCommand),
+}
+
+/// The commands of `sendril config`.
+#[derive(Debug, Clone, Copy, Subcommand)]
+pub enum ConfigCommand {
+    /// Ask the local model servers for their models and write them, and any missing default, to
+    /// the config file; what is already there is never changed
+    Refresh,
+    /// Print where the config file is
+    Path,
 }
 
 /// The flags of `sendril run`.
 #[derive(Debug, Clone, Args)]
-#[command(group(ArgGroup::new("changing").multiple(true).args(["allow_edits", "allow_exec"])))]
 pub struct RunArgs {
     /// The task, in one message
     pub task: String,
@@ -98,41 +112,69 @@ pub struct RunArgs {
     #[arg(long, value_name = "DIR", default_value = ".")]
     pub workspace: PathBuf,
 
-    /// Let the agent create and change files
-    #[arg(long)]
+    /// Let the agent create, change, move, copy and delete files
+    #[arg(long, overrides_with = "no_allow_edits")]
     pub allow_edits: bool,
 
-    /// Let the agent run shell commands, in a sandbox that writes only in the workspace
+    /// Turn --allow-edits off when the config file has it on
     #[arg(long)]
+    pub no_allow_edits: bool,
+
+    /// Let the agent run shell commands, in a sandbox that writes only in the workspace
+    #[arg(long, overrides_with = "no_allow_exec")]
     pub allow_exec: bool,
 
+    /// Turn --allow-exec off when the config file has it on
+    #[arg(long)]
+    pub no_allow_exec: bool,
+
     /// Run commands with your own rights, outside the sandbox (needed where there is none)
-    #[arg(long, requires = "allow_exec")]
+    #[arg(long, overrides_with = "no_unsandboxed")]
     pub unsandboxed: bool,
 
-    /// Let the agent read public web pages
+    /// Turn --unsandboxed off when the config file has it on
     #[arg(long)]
+    pub no_unsandboxed: bool,
+
+    /// Let the agent read public web pages
+    #[arg(long, overrides_with = "no_web")]
     pub web: bool,
 
+    /// Turn --web off when the config file has it on
+    #[arg(long)]
+    pub no_web: bool,
+
     /// SearXNG instance for web searches (with --web)
-    #[arg(long, value_name = "URL", requires = "web")]
+    #[arg(long, value_name = "URL")]
     pub search_url: Option<String>,
 
     /// Let the agent hand research to sub-agents, which only read
-    #[arg(long)]
+    #[arg(long, overrides_with = "no_sub_agents")]
     pub sub_agents: bool,
+
+    /// Turn --sub-agents off when the config file has it on
+    #[arg(long)]
+    pub no_sub_agents: bool,
 
     /// Offer the tools of the MCP servers this file lists ({"mcpServers": {...}})
     #[arg(long, value_name = "FILE")]
     pub mcp: Option<PathBuf>,
 
     /// Plan first: the agent only reads until you approve its plan
-    #[arg(long, requires = "changing")]
+    #[arg(long, overrides_with = "no_plan")]
     pub plan: bool,
 
-    /// Answer every question with yes
+    /// Turn --plan off when the config file has it on
     #[arg(long)]
+    pub no_plan: bool,
+
+    /// Answer every question with yes
+    #[arg(long, overrides_with = "no_auto_approve")]
     pub auto_approve: bool,
+
+    /// Turn --auto-approve off when the config file has it on
+    #[arg(long)]
+    pub no_auto_approve: bool,
 
     /// Stop after this many model calls that made tool calls (default: no limit)
     #[arg(long, value_name = "N")]
@@ -176,31 +218,43 @@ impl RunArgs {
             profile: self.profile.clone(),
             context_window: self.context_window,
             search_url: self.search_url.clone(),
+            max_steps: self.max_steps,
+            mcp: self.mcp.clone(),
+            permissions: Choices {
+                allow_edits: choice(self.allow_edits, self.no_allow_edits),
+                allow_exec: choice(self.allow_exec, self.no_allow_exec),
+                unsandboxed: choice(self.unsandboxed, self.no_unsandboxed),
+                web: choice(self.web, self.no_web),
+                sub_agents: choice(self.sub_agents, self.no_sub_agents),
+                auto_approve: choice(self.auto_approve, self.no_auto_approve),
+                plan: choice(self.plan, self.no_plan),
+            },
         }
     }
 
-    /// What the run may do; `timeout` and `context_window` are the resolved ones (flag,
-    /// environment, profile or file).
-    pub fn run_options(
-        &self,
-        timeout: Option<Duration>,
-        context_window: Option<u64>,
-    ) -> RunOptions {
+    /// What the run may do, from the resolved settings (flag, environment, profile or file).
+    pub fn run_options(&self, settings: &Settings) -> RunOptions {
+        let permissions = settings.permissions;
         RunOptions {
             workspace: self.workspace.clone(),
-            allow_edits: self.allow_edits,
-            allow_exec: self.allow_exec,
-            unsandboxed: self.unsandboxed,
+            allow_edits: permissions.allow_edits,
+            allow_exec: permissions.allow_exec,
+            unsandboxed: permissions.unsandboxed,
             mechanism: None,
-            auto_approve: self.auto_approve,
-            plan: self.plan,
-            web: self.web,
-            sub_agents: self.sub_agents,
-            max_steps: self.max_steps,
-            timeout,
-            context_window,
+            auto_approve: permissions.auto_approve,
+            plan: permissions.plan,
+            web: permissions.web,
+            sub_agents: permissions.sub_agents,
+            max_steps: settings.max_steps,
+            timeout: settings.timeout,
+            context_window: settings.context_window,
         }
     }
+}
+
+/// What a flag and its opposite say: the one given, or nothing.
+fn choice(yes: bool, no: bool) -> Option<bool> {
+    (yes || no).then_some(yes)
 }
 
 #[cfg(test)]
@@ -213,7 +267,8 @@ mod tests {
         let mut all = vec!["sendril", "run"];
         all.extend_from_slice(args);
         Cli::try_parse_from(all).map(|cli| match cli.command {
-            Command::Run(args) => args,
+            Command::Run(args) => *args,
+            Command::Config(_) => panic!("run was asked for"),
         })
     }
 
@@ -223,16 +278,19 @@ mod tests {
     }
 
     #[test]
-    fn a_task_alone_is_read_only_with_no_limits() {
+    fn a_task_alone_names_nothing() {
         let args = parse(&["list the files"]).expect("parsed");
         assert_eq!(args.task, "list the files");
-        let options = args.run_options(None, None);
-        assert!(!options.allow_edits && !options.allow_exec && !options.auto_approve);
-        assert!(!options.unsandboxed);
-        assert_eq!(options.max_steps, None, "no step limit by default");
-        assert_eq!(options.timeout, None);
         assert_eq!(args.workspace, PathBuf::from("."));
         assert_eq!(args.model_flags(), ModelFlags::default());
+    }
+
+    #[test]
+    fn the_last_of_a_flag_and_its_opposite_wins() {
+        let off = parse(&["t", "--web", "--no-web"]).expect("parsed");
+        assert_eq!(off.model_flags().permissions.web, Some(false));
+        let on = parse(&["t", "--no-web", "--web"]).expect("parsed");
+        assert_eq!(on.model_flags().permissions.web, Some(true));
     }
 
     #[test]
@@ -275,7 +333,12 @@ mod tests {
         assert_eq!(flags.timeout, Some(90));
         assert_eq!(flags.context_window, Some(4096));
         assert_eq!(flags.profile.as_deref(), Some("p"));
-        let options = args.run_options(Some(Duration::from_secs(90)), Some(4096));
+        let mut file = crate::config::ConfigFile::default();
+        file.defaults.web = Some(false);
+        file.profiles
+            .insert("p".into(), crate::config::Table::default());
+        let settings = crate::config::resolve(&flags, &NoEnv, &file).expect("settings");
+        let options = args.run_options(&settings);
         assert!(options.allow_edits && options.allow_exec && options.auto_approve);
         assert!(options.unsandboxed);
         assert_eq!(options.max_steps, Some(7));
@@ -315,18 +378,11 @@ mod tests {
         assert!(help.contains("Read-only by default"));
     }
 
-    #[test]
-    fn a_plan_needs_something_to_change() {
-        assert!(parse(&["t", "--plan"]).is_err());
-        for allow in ["--allow-edits", "--allow-exec"] {
-            let args = parse(&["t", "--plan", allow]).expect("parsed");
-            assert!(args.run_options(None, None).plan);
-        }
-    }
+    struct NoEnv;
 
-    #[test]
-    fn unsandboxed_means_nothing_without_allow_exec() {
-        assert!(parse(&["t", "--unsandboxed"]).is_err());
-        assert!(parse(&["t", "--allow-exec", "--unsandboxed"]).is_ok());
+    impl crate::config::Environment for NoEnv {
+        fn get(&self, _: &str) -> Option<String> {
+            None
+        }
     }
 }

@@ -448,7 +448,7 @@ exec sleep 60
         assert!(gone, "the child was not killed");
     }
 
-    /// A server whose `echo` call takes 0.9 s, in steps of 0.3 s. With `progress` it says so
+    /// A server whose `echo` call takes 1.8 s, in steps of 0.6 s. With `progress` it says so
     /// after each step; the call is request 3 (initialize, tools/list, tools/call).
     fn slow_server(progress: bool, cancelled: &std::path::Path) -> String {
         let note = if progress {
@@ -463,9 +463,9 @@ read line; echo '{{"jsonrpc":"2.0","id":2,"result":{{"protocolVersion":"2025-06-
 read line
 read line; echo '{{"jsonrpc":"2.0","id":3,"result":{{"tools":[{{"name":"echo","inputSchema":{{"type":"object"}}}}]}}}}'
 read line
-sleep 0.3; {note}
-sleep 0.3; {note}
-sleep 0.3; echo '{{"jsonrpc":"2.0","id":4,"result":{{"content":[{{"type":"text","text":"done"}}]}}}}'
+sleep 0.6; {note}
+sleep 0.6; {note}
+sleep 0.6; echo '{{"jsonrpc":"2.0","id":4,"result":{{"content":[{{"type":"text","text":"done"}}]}}}}'
 read line; echo "$line" > '{}'
 exec sleep 60
 "#,
@@ -497,11 +497,17 @@ exec sleep 60
     async fn a_call_that_reports_progress_is_not_cut_off_however_long_it_takes() {
         let dir = tempfile::tempdir().unwrap();
         let transport = transport(slow_server(true, &dir.path().join("cancelled")));
-        let client = McpClient::connect(transport as Arc<dyn Transport>, short_calls())
+        // A loaded machine starts and runs the shell late: the limit leaves each silent stretch
+        // 0.9 s to spare.
+        let options = ClientOptions {
+            call_timeout: Duration::from_millis(1500),
+            ..short_calls()
+        };
+        let client = McpClient::connect(transport as Arc<dyn Transport>, options)
             .await
             .unwrap();
         client.list_tools().await.unwrap();
-        // 0.9 s in total against a 0.5 s limit: each silent stretch is only 0.3 s.
+        // 1.8 s in total against a 1.5 s limit: each silent stretch is only 0.6 s.
         let outcome = client.call_tool("echo", json!({})).await.unwrap();
         assert_eq!(outcome.text, "done");
         client.close().await;
@@ -516,14 +522,14 @@ exec sleep 60
             .await
             .unwrap();
         client.list_tools().await.unwrap();
-        // Silent for 0.9 s against a 0.5 s limit.
+        // Silent for 1.8 s against a 0.5 s limit.
         assert_eq!(
             client.call_tool("echo", json!({})).await,
             Err(McpError::Timeout)
         );
         // The server read the cancel notification after it finished its steps.
         let mut told = String::new();
-        for _ in 0..50 {
+        for _ in 0..150 {
             told = std::fs::read_to_string(&cancelled).unwrap_or_default();
             if !told.is_empty() {
                 break;

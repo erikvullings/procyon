@@ -13,11 +13,11 @@ use sendril_agent::os_sandbox::{self, Mechanism};
 use sendril_agent::store::StoreHandle;
 use sendril_agent::trajectory::{AgentInfo, TrajectoryEnd, TrajectoryRecorder};
 use sendril_agent::{
-    AskPersonPack, ExecPack, FileChangesPack, FilesPack, PackPolicy, PermissionMode, PlanBoard,
-    PlanPack, Policy, Question, ResultFilter, SkillIndex, SkillRoots, SkillsPack, SourceRegistry,
-    SubAgentsPack, ToolCalling, ToolContext, ToolPack, ToolRegistry, TurnEnd, TurnEvent,
-    TurnHost as _, TurnOptions, UNTRUSTED_RESULTS_NOTE, UsageTally, WebAccess, WebPack, WebSearch,
-    compose_system_prompt, redact_secrets, run_turn,
+    AskPersonPack, ExecPack, FileChangesPack, FileOpsPack, FilesPack, PackPolicy, PermissionMode,
+    PlanBoard, PlanPack, Policy, Question, ResultFilter, SkillIndex, SkillRoots, SkillsPack,
+    SourceRegistry, SubAgentsPack, ToolCalling, ToolContext, ToolPack, ToolRegistry, TurnEnd,
+    TurnEvent, TurnHost as _, TurnOptions, UNTRUSTED_RESULTS_NOTE, UsageTally, WebAccess, WebPack,
+    WebSearch, compose_system_prompt, redact_secrets, run_turn,
 };
 use sendril_llm::{LlmProbeRequest, LlmProbeTransport};
 use tokio_util::sync::CancellationToken;
@@ -134,7 +134,8 @@ const ATTENDED: &str = " Finish the task; ask with ask_person only when a wrong 
 fn capabilities(options: &RunOptions) -> String {
     let edits = if options.allow_edits {
         " You can create files with write_file (subfolders allowed) and change existing files \
-         with edit_file, multi_edit or apply_patch. If a change is declined, stop and say so."
+         with edit_file, multi_edit or apply_patch, and move, copy and delete them with move_file, copy_file \
+         and delete_file. If a change is declined, stop and say so."
     } else {
         " You cannot change files."
     };
@@ -202,6 +203,7 @@ fn registry_for(options: &RunOptions, attended: bool, outside: bool) -> ToolRegi
     // policy cannot be read-only, and it would ask the person about them; leave them out then.
     if options.allow_edits || !outside {
         packs.push(&FileChangesPack);
+        packs.push(&FileOpsPack);
     }
     if attended {
         packs.push(&AskPersonPack);

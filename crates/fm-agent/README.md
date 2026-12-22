@@ -13,7 +13,7 @@ dependency on any LLM client, web framework or UI.
   and early dispatch while a reply streams.
 - **Permissions.** Modes plus allow/ask/deny rules, a command classifier, and an operating-system
   sandbox for commands (Seatbelt on macOS, bubblewrap on Linux; none on Windows).
-- **Built-in tools:** read, search and change files (with `apply_patch`), run commands, fetch and
+- **Built-in tools:** read, search and change files (with `apply_patch`; move, copy and delete for hosts that can), run commands, fetch and
   search the web, todo list and plan mode, ask the person, sub-agents, skills (`SKILL.md`) and
   `AGENTS.md`/`CLAUDE.md`. Each needs a capability your host provides, so nothing touches the
   machine on its own.

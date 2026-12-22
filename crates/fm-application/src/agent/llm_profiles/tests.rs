@@ -4,6 +4,7 @@ use super::generation::tightest;
 use super::*;
 use async_trait::async_trait;
 use fm_credentials::InMemoryCredentialStore;
+use sendril_llm::bounded_model_ids;
 use sendril_llm::{LlmProbeResponse, models_url, parse_streaming_chat};
 use tempfile::tempdir;
 

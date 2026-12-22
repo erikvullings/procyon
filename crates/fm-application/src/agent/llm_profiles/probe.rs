@@ -2,6 +2,7 @@
 //! and limits, the native tool-calling probe, and image-endpoint requests.
 
 use super::*;
+use sendril_llm::bounded_model_ids;
 
 /// How long after a probe that recorded nothing the next one may start.
 pub(super) const TOOL_PROBE_RETRY: Duration = Duration::from_secs(10 * 60);
@@ -25,17 +26,6 @@ pub(super) fn test_result(
         available_models,
         capabilities: profile.capabilities.clone(),
     }
-}
-
-pub(super) fn bounded_model_ids(models: Vec<String>) -> Vec<String> {
-    let mut models = models
-        .into_iter()
-        .filter(|model| !model.trim().is_empty() && model.len() <= 512)
-        .collect::<Vec<_>>();
-    models.sort();
-    models.dedup();
-    models.truncate(256);
-    models
 }
 
 impl LlmProfileService {

@@ -13,6 +13,7 @@ mod error;
 mod files;
 mod mcp;
 mod model;
+mod refresh;
 mod report;
 mod session;
 mod subagents;
@@ -31,8 +32,8 @@ use sendril_agent::{ToolCalling, WebAccess, WebSearch};
 use sendril_llm::ReqwestLlmProbeTransport;
 
 use crate::approval::{Approver, AutoApprove, Decline, Terminal};
-use crate::cli::{Cli, Command, RunArgs};
-use crate::config::{ConfigFile, ProcessEnv};
+use crate::cli::{Cli, Command, ConfigCommand, RunArgs};
+use crate::config::{ConfigFile, Environment as _, ProcessEnv, Settings, vars};
 use crate::error::{CliError, Exit};
 use crate::mcp::Servers;
 use crate::report::Files;
@@ -57,8 +58,8 @@ impl Console for StdConsole {
 }
 
 /// Who answers the questions of a run.
-fn approver_for(args: &RunArgs) -> Arc<dyn Approver> {
-    if args.auto_approve {
+fn approver_for(settings: &Settings) -> Arc<dyn Approver> {
+    if settings.permissions.auto_approve {
         Arc::new(AutoApprove)
     } else if std::io::stdin().is_terminal() && std::io::stderr().is_terminal() {
         Arc::new(Terminal::stdio())
@@ -70,15 +71,42 @@ fn approver_for(args: &RunArgs) -> Arc<dyn Approver> {
 async fn run(args: RunArgs) -> Result<Exit, CliError> {
     let env = ProcessEnv;
     let home = dirs::home_dir();
-    let file = match config::config_path(&env, home.as_deref()) {
-        Some(path) => ConfigFile::load(&path)?,
+    let path = config::config_path(&env, home.as_deref());
+    let console = Arc::new(StdConsole { json: args.json });
+    // A first run that names no endpoint looks for the local servers and writes what it finds.
+    if let Some(path) = &path
+        && !path.exists()
+        && args.base_url.is_none()
+        && env.get(vars::BASE_URL).is_none()
+    {
+        console.info("no config file yet: asking the local model servers");
+        let transport = ReqwestLlmProbeTransport::new();
+        for line in refresh::refresh(path, &env, &transport).await? {
+            console.info(&line);
+        }
+    }
+    let file = match &path {
+        Some(path) => ConfigFile::load(path)?,
         None => ConfigFile::default(),
     };
     let settings = config::resolve(&args.model_flags(), &env, &file)?;
+    if !settings.from_file.is_empty() {
+        console.info(&format!(
+            "allowed by the config file: {}",
+            settings.from_file.join(", ")
+        ));
+    }
     let key = config::api_key(&settings, &env)?;
     let request = endpoint::request(&settings, key.as_deref())?;
-    let console = Arc::new(StdConsole { json: args.json });
-    let servers = match &args.mcp {
+    // A path the config file names is relative to that file; a flag's to where we are.
+    let listed_in = settings
+        .mcp
+        .as_ref()
+        .map(|listed| match (&args.mcp, &path) {
+            (None, Some(config)) => config.parent().unwrap_or(config).join(listed),
+            _ => listed.clone(),
+        });
+    let servers = match &listed_in {
         Some(path) => {
             let listed = mcp::load(path, &args.workspace, &env)?;
             let servers = Servers::connect(listed).await;
@@ -97,17 +125,24 @@ async fn run(args: RunArgs) -> Result<Exit, CliError> {
         } else {
             ToolCalling::Text
         },
-        approver: approver_for(&args),
+        approver: approver_for(&settings),
         console: console.clone(),
         home,
         sources: servers.as_ref().map(|servers| Arc::clone(&servers.sources)),
-        web: args.web.then(|| Arc::new(PublicWeb) as Arc<dyn WebAccess>),
-        search: match settings.search_url.as_deref().filter(|_| args.web) {
+        web: settings
+            .permissions
+            .web
+            .then(|| Arc::new(PublicWeb) as Arc<dyn WebAccess>),
+        search: match settings
+            .search_url
+            .as_deref()
+            .filter(|_| settings.permissions.web)
+        {
             Some(url) => Some(Arc::new(Searxng::new(url)?) as Arc<dyn WebSearch>),
             None => None,
         },
     };
-    let options = args.run_options(settings.timeout, settings.context_window);
+    let options = args.run_options(&settings);
     let outcome = session::run(&options, services, &args.task, &settings.model).await;
     if let Some(servers) = servers {
         servers.shutdown().await;
@@ -131,10 +166,38 @@ async fn run(args: RunArgs) -> Result<Exit, CliError> {
     Ok(outcome.exit)
 }
 
+/// `sendril config ...`.
+async fn configure(command: ConfigCommand) -> ExitCode {
+    let env = ProcessEnv;
+    let done = async {
+        let path = config::config_path(&env, dirs::home_dir().as_deref())
+            .ok_or(error::ConfigError::NoConfigPath)?;
+        match command {
+            ConfigCommand::Path => println!("{}", path.display()),
+            ConfigCommand::Refresh => {
+                let transport = ReqwestLlmProbeTransport::new();
+                for line in refresh::refresh(&path, &env, &transport).await? {
+                    println!("{line}");
+                }
+            }
+        }
+        Ok::<_, CliError>(())
+    };
+    match done.await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("sendril: {error}");
+            error.exit().into()
+        }
+    }
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
-    let cli = Cli::parse();
-    let Command::Run(args) = cli.command;
+    let args = match Cli::parse().command {
+        Command::Run(args) => *args,
+        Command::Config(command) => return configure(command).await,
+    };
     let json = args.json;
     match run(args).await {
         Ok(exit) => exit.into(),

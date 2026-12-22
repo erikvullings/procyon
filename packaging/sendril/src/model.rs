@@ -420,6 +420,7 @@ mod tests {
                 timeout: None,
                 context_window: None,
                 search_url: None,
+                ..Default::default()
             },
             None,
         )
@@ -563,6 +564,7 @@ mod tests {
             timeout: None,
             context_window: None,
             search_url: None,
+            ..Default::default()
         };
         let host = EndpointHost::new(
             Arc::new(Playback::new(outcomes, Arc::clone(&asked)).with_summary(summary)),

@@ -16,6 +16,9 @@ Provider-neutral LLM requests with streaming, for hosts of
 
 It stores nothing: endpoint, model and key arrive in an `LlmProbeRequest` per call.
 
+`find_local_servers(LOCAL_SERVERS, &transport, &cancellation)` tells which model servers answer on
+this machine and what they serve.
+
 ## Use
 
 Build an `LlmProbeRequest` and an `LlmChatGeneration`, then call `generate_chat_streamed` on a

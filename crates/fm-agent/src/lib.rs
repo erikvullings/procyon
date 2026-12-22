@@ -136,6 +136,7 @@ pub use self::exec::{
 };
 pub use self::file_changes::{
     ApprovalKind, FileApproval, FileChanges, RuleProposal, WriteFile, register_file_changes,
+    register_file_ops,
 };
 pub use self::footprint::{Footprint, Scope, normalize_footprint_path};
 pub use self::hooks::{AfterTool, BeforeTool, Hook, HookCall, HookError, OnPrompt, TurnEndInfo};
@@ -146,9 +147,9 @@ pub use self::message::{
 pub use self::notes::{NoteKind, NoteProposal, NoteToolCall, NotesAccess};
 pub use self::outcome::{CallOutcome, CallReport, CallTally};
 pub use self::packs::{
-    AskPersonPack, CompletePack, DisclosedSourcesPack, ExecPack, FileChangesPack, FilesPack,
-    NotesPack, PackPolicy, PlanPack, RunCodePack, RunCommandPack, SkillsPack, SourcesPack,
-    SubAgentsPack, ToolPack, WebPack,
+    AskPersonPack, CompletePack, DisclosedSourcesPack, ExecPack, FileChangesPack, FileOpsPack,
+    FilesPack, NotesPack, PackPolicy, PlanPack, RunCodePack, RunCommandPack, SkillsPack,
+    SourcesPack, SubAgentsPack, ToolPack, WebPack,
 };
 pub use self::plan::{PlanBoard, TodoItem, TodoStatus};
 pub use self::policy::{

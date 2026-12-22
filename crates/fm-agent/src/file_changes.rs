@@ -98,6 +98,22 @@ pub trait FileChanges: Send + Sync {
             "deleting files is not available here.",
         )
     }
+    /// Moves or renames the file or folder `from` to `to` (`move_file`), asking the person when
+    /// needed. Nothing is ever overwritten. Hosts that cannot keep the default refusal.
+    async fn move_path(&self, _ctx: &ToolContext<'_>, from: &str, _to: &str) -> ToolOutput {
+        ToolOutput::error(
+            format!("Could not move {from}"),
+            "moving files is not available here.",
+        )
+    }
+    /// Copies the file `from` to `to` (`copy_file`), asking the person when needed. Nothing is
+    /// ever overwritten. Hosts that cannot keep the default refusal.
+    async fn copy_file(&self, _ctx: &ToolContext<'_>, from: &str, _to: &str) -> ToolOutput {
+        ToolOutput::error(
+            format!("Could not copy {from}"),
+            "copying files is not available here.",
+        )
+    }
     /// Replaces the whole text of the file at `path`, or creates it (`write_file` with
     /// `overwrite`, task 0393). Hosts that cannot keep the default refusal.
     async fn replace(&self, _ctx: &ToolContext<'_>, path: &str, _content: &str) -> ToolOutput {
@@ -119,6 +135,199 @@ pub fn register_file_changes<I: Send + 'static>(registry: &mut ToolRegistry<I>, 
         .register(Typed(crate::patch::ApplyPatch));
     for name in ["write_file", "edit_file", "multi_edit", "apply_patch"] {
         registry.set_hidden(name, !allowed);
+    }
+}
+
+/// Adds `move_file`, `copy_file` and `delete_file`, for hosts whose [`FileChanges`] can do them.
+/// Like [`register_file_changes`], they are hidden unless `allowed`.
+pub fn register_file_ops<I: Send + 'static>(registry: &mut ToolRegistry<I>, allowed: bool) {
+    registry
+        .register(Typed(MoveFile))
+        .register(Typed(CopyFile))
+        .register(Typed(DeleteFile));
+    for name in ["move_file", "copy_file", "delete_file"] {
+        registry.set_hidden(name, !allowed);
+    }
+}
+
+/// The arguments of `move_file` and `copy_file`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub(crate) struct TransferArgs {
+    /// What to move or copy, relative to the working folder.
+    from: String,
+    /// Where it goes, including its name; missing folders are created. It must not exist.
+    to: String,
+}
+
+/// The arguments of `delete_file`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub(crate) struct DeleteArgs {
+    /// The file or empty folder, relative to the working folder.
+    path: String,
+}
+
+const TRANSFER_ALIASES: &[(&str, &[&str])] = &[
+    ("from", &["source", "src", "path"]),
+    ("to", &["destination", "dest", "target"]),
+];
+
+/// The two names of a transfer, or what is wrong with them.
+fn names_of(args: &TransferArgs) -> Result<(&str, &str), &'static str> {
+    let (from, to) = (name_of(&args.from), name_of(&args.to));
+    if from.is_empty() || to.is_empty() {
+        Err("from and to must not be empty.")
+    } else {
+        Ok((from, to))
+    }
+}
+
+/// Which of the two transfers a tool is.
+#[derive(Clone, Copy)]
+enum Transfer {
+    Move,
+    Copy,
+}
+
+impl Transfer {
+    async fn run<I>(self, ctx: &ToolContext<'_>, args: &TransferArgs) -> ToolOutcome<I> {
+        let step = match self {
+            Self::Move => "Move file",
+            Self::Copy => "Copy file",
+        };
+        let (from, to) = match names_of(args) {
+            Ok(names) => names,
+            Err(problem) => return ToolOutcome::error(step, problem),
+        };
+        let Some(changes) = ctx.changes else {
+            return ToolOutcome::error(step, "changing files is turned off.");
+        };
+        match self {
+            Self::Move => changes.move_path(ctx, from, to).await.into(),
+            Self::Copy => changes.copy_file(ctx, from, to).await.into(),
+        }
+    }
+}
+
+/// `move_file`.
+pub(crate) struct MoveFile;
+
+#[async_trait]
+impl<I: Send + 'static> TypedTool<I> for MoveFile {
+    type Args = TransferArgs;
+
+    fn argument_aliases(&self) -> &'static [(&'static str, &'static [&'static str])] {
+        TRANSFER_ALIASES
+    }
+
+    fn name(&self) -> &'static str {
+        "move_file"
+    }
+
+    fn description(&self) -> &'static str {
+        "Moves or renames a file or folder inside the working folder. It never overwrites: the \
+         destination must not exist. The host may ask for approval."
+    }
+
+    fn effect(&self) -> ToolEffect {
+        ToolEffect::Exclusive
+    }
+
+    fn class(&self) -> crate::policy::ToolClass {
+        crate::policy::ToolClass::Edit
+    }
+
+    fn asks_person(&self) -> bool {
+        true
+    }
+
+    async fn run_typed(&self, ctx: &ToolContext<'_>, args: TransferArgs) -> ToolOutcome<I> {
+        Transfer::Move.run(ctx, &args).await
+    }
+}
+
+/// `copy_file`.
+pub(crate) struct CopyFile;
+
+#[async_trait]
+impl<I: Send + 'static> TypedTool<I> for CopyFile {
+    type Args = TransferArgs;
+
+    fn argument_aliases(&self) -> &'static [(&'static str, &'static [&'static str])] {
+        TRANSFER_ALIASES
+    }
+
+    fn name(&self) -> &'static str {
+        "copy_file"
+    }
+
+    fn description(&self) -> &'static str {
+        "Copies one file, text or binary, inside the working folder. It never overwrites: the \
+         destination must not exist. The host may ask for approval."
+    }
+
+    fn effect(&self) -> ToolEffect {
+        ToolEffect::Exclusive
+    }
+
+    fn class(&self) -> crate::policy::ToolClass {
+        crate::policy::ToolClass::Edit
+    }
+
+    fn asks_person(&self) -> bool {
+        true
+    }
+
+    async fn run_typed(&self, ctx: &ToolContext<'_>, args: TransferArgs) -> ToolOutcome<I> {
+        Transfer::Copy.run(ctx, &args).await
+    }
+}
+
+/// `delete_file`.
+pub(crate) struct DeleteFile;
+
+#[async_trait]
+impl<I: Send + 'static> TypedTool<I> for DeleteFile {
+    type Args = DeleteArgs;
+
+    fn argument_aliases(&self) -> &'static [(&'static str, &'static [&'static str])] {
+        &[("path", &["file_path", "filename"])]
+    }
+
+    fn name(&self) -> &'static str {
+        "delete_file"
+    }
+
+    fn description(&self) -> &'static str {
+        "Deletes one file or one empty folder inside the working folder. Delete only what the \
+         person's task asks for. The host may ask for approval."
+    }
+
+    fn effect(&self) -> ToolEffect {
+        ToolEffect::Exclusive
+    }
+
+    fn class(&self) -> crate::policy::ToolClass {
+        crate::policy::ToolClass::Edit
+    }
+
+    fn asks_person(&self) -> bool {
+        true
+    }
+
+    fn footprint(&self, args: &DeleteArgs) -> Footprint {
+        Footprint::writing(name_of(&args.path))
+    }
+
+    async fn run_typed(&self, ctx: &ToolContext<'_>, args: DeleteArgs) -> ToolOutcome<I> {
+        let name = name_of(&args.path);
+        match ctx.changes {
+            _ if name.is_empty() => ToolOutcome::error("Delete file", "path must not be empty."),
+            Some(changes) => changes.delete(ctx, name).await.into(),
+            None => ToolOutcome::error(
+                format!("Could not delete {name}"),
+                "changing files is turned off.",
+            ),
+        }
     }
 }
 

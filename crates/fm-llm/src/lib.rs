@@ -9,6 +9,7 @@
 //! which stays free of workspace dependencies.
 
 mod error;
+mod local;
 pub mod model_thinking;
 mod preset;
 mod profile_error;
@@ -24,6 +25,10 @@ mod wire_gemini;
 mod wire_responses;
 
 pub use error::LlmError;
+pub use local::{
+    FoundServer, LOCAL_PROBE_TIMEOUT, LOCAL_SERVERS, LocalServer, bounded_model_ids,
+    find_local_servers,
+};
 pub use preset::LlmPreset;
 pub use profile_error::{EndpointLocality, LlmProfileError, LlmTestErrorCategory};
 pub use protocol::WireProtocol;

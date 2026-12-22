@@ -230,6 +230,120 @@ impl LocalChanges {
     }
 }
 
+impl LocalChanges {
+    /// Asks, unless the policy already allowed it; `None` means go on.
+    async fn declined(
+        &self,
+        ctx: &ToolContext<'_>,
+        kind: QuestionKind,
+        title: String,
+        body: String,
+    ) -> Option<ToolOutput> {
+        let question = Question {
+            kind,
+            title: title.clone(),
+            body,
+            danger: None,
+        };
+        (!ctx.approved && !self.approver.ask(&question).await).then(|| {
+            ToolOutput::error_of(
+                CallOutcome::Declined,
+                format!("Declined: {title}"),
+                "the person declined this. Do not try again. Stop and say that it was declined.",
+            )
+        })
+    }
+
+    /// The source and the free destination of a move or a copy.
+    async fn transfer(
+        &self,
+        from: &str,
+        to: &str,
+    ) -> Result<(WorkspacePath, WorkspacePath), String> {
+        let source = self
+            .workspace
+            .entry(from)
+            .map_err(|error| error.to_string())?;
+        let target = self
+            .workspace
+            .for_writing(to)
+            .map_err(|error| error.to_string())?;
+        if tokio::fs::symlink_metadata(target.absolute()).await.is_ok() {
+            return Err(format!(
+                "{} already exists and nothing is overwritten. Give a name that is free, \
+                 including the file name.",
+                target.display()
+            ));
+        }
+        if target.absolute().starts_with(source.absolute()) {
+            return Err("a folder cannot go into itself.".to_owned());
+        }
+        Ok((source, target))
+    }
+
+    /// Removes a binary file or an empty folder, which have no text to show.
+    async fn remove_without_text(
+        &self,
+        ctx: &ToolContext<'_>,
+        target: &WorkspacePath,
+    ) -> ToolOutput {
+        let name = target.display().to_owned();
+        let step = format!("Could not delete {name}");
+        let metadata = match tokio::fs::metadata(target.absolute()).await {
+            Ok(metadata) => metadata,
+            Err(error) => return ToolOutput::error(step, error.to_string()),
+        };
+        let folder = metadata.is_dir();
+        if folder
+            && std::fs::read_dir(target.absolute())
+                .map_or(true, |mut entries| entries.next().is_some())
+        {
+            return ToolOutput::error(
+                step,
+                format!("{name} is not an empty folder; delete what is in it first."),
+            );
+        }
+        let body = if folder {
+            "An empty folder.".to_owned()
+        } else {
+            format!(
+                "Not shown: {} bytes that are not a small text file.",
+                metadata.len()
+            )
+        };
+        if let Some(declined) = self
+            .declined(ctx, QuestionKind::Delete, format!("Delete {name}"), body)
+            .await
+        {
+            return declined;
+        }
+        let removed = if folder {
+            tokio::fs::remove_dir(target.absolute()).await
+        } else {
+            tokio::fs::remove_file(target.absolute()).await
+        };
+        match removed {
+            Ok(()) => ToolOutput::new(format!("Deleted {name}"), format!("Deleted {name}."))
+                .with_change(FileChange::deletion(&name, "")),
+            Err(error) => ToolOutput::error(step, error.to_string()),
+        }
+    }
+}
+
+/// Copies `from` to `to`, which must not exist.
+async fn copy_new(from: &WorkspacePath, to: &WorkspacePath) -> std::io::Result<u64> {
+    let mut source = tokio::fs::File::open(from.absolute()).await?;
+    let permissions = source.metadata().await?.permissions();
+    let mut target = tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(to.absolute())
+        .await?;
+    let bytes = tokio::io::copy(&mut source, &mut target).await?;
+    target.set_permissions(permissions).await?;
+    Ok(bytes)
+}
+
 /// Writes `text` to the file; a new file never replaces one that appeared meanwhile.
 async fn write_text(target: &WorkspacePath, text: &str, create_new: bool) -> std::io::Result<()> {
     use tokio::io::AsyncWriteExt as _;
@@ -292,9 +406,73 @@ impl FileChanges for LocalChanges {
         self.edit_file(ctx, path, &edits).await
     }
 
+    async fn move_path(&self, ctx: &ToolContext<'_>, from: &str, to: &str) -> ToolOutput {
+        let step = format!("Could not move {from}");
+        let (source, target) = match self.transfer(from, to).await {
+            Ok(paths) => paths,
+            Err(error) => return ToolOutput::error(step, error),
+        };
+        let (from, to) = (source.display().to_owned(), target.display().to_owned());
+        let title = format!("Move {from} to {to}");
+        if let Some(declined) = self
+            .declined(ctx, QuestionKind::Edit, title, String::new())
+            .await
+        {
+            return declined;
+        }
+        // Checked again: the person may have taken a while.
+        if tokio::fs::symlink_metadata(target.absolute()).await.is_ok() {
+            return ToolOutput::error(step, format!("{to} appeared meanwhile."));
+        }
+        let moved = match Workspace::create_parents(&target) {
+            Ok(()) => tokio::fs::rename(source.absolute(), target.absolute()).await,
+            Err(error) => Err(error),
+        };
+        match moved {
+            Ok(()) => ToolOutput::new(
+                format!("Moved {from} to {to}"),
+                format!("Moved {from} to {to}."),
+            )
+            .with_change(FileChange::deletion(&from, ""))
+            .with_change(FileChange::between(&to, None, "")),
+            Err(error) => ToolOutput::error(step, error.to_string()),
+        }
+    }
+
+    async fn copy_file(&self, ctx: &ToolContext<'_>, from: &str, to: &str) -> ToolOutput {
+        let step = format!("Could not copy {from}");
+        let (source, target) = match self.transfer(from, to).await {
+            Ok(paths) => paths,
+            Err(error) => return ToolOutput::error(step, error),
+        };
+        if !source.absolute().is_file() {
+            return ToolOutput::error(step, "only single files are copied.");
+        }
+        let (from, to) = (source.display().to_owned(), target.display().to_owned());
+        let title = format!("Copy {from} to {to}");
+        if let Some(declined) = self
+            .declined(ctx, QuestionKind::Create, title, String::new())
+            .await
+        {
+            return declined;
+        }
+        let copied = match Workspace::create_parents(&target) {
+            Ok(()) => copy_new(&source, &target).await,
+            Err(error) => Err(error),
+        };
+        match copied {
+            Ok(bytes) => ToolOutput::new(
+                format!("Copied {from} to {to}"),
+                format!("Copied {from} to {to}: {bytes} bytes."),
+            )
+            .with_change(FileChange::between(&to, None, "")),
+            Err(error) => ToolOutput::error(step, error.to_string()),
+        }
+    }
+
     async fn delete(&self, ctx: &ToolContext<'_>, path: &str) -> ToolOutput {
         let step = format!("Could not delete {path}");
-        let target = match self.workspace.existing(path) {
+        let target = match self.workspace.entry(path) {
             Ok(target) => target,
             Err(error) => return ToolOutput::error(step, error),
         };
@@ -303,7 +481,7 @@ impl FileChanges for LocalChanges {
                 self.commit(ctx, &target, Change::Delete { before }, None)
                     .await
             }
-            Err(error) => ToolOutput::error(step, error),
+            Err(_) => self.remove_without_text(ctx, &target).await,
         }
     }
 
@@ -567,5 +745,67 @@ mod tests {
             fs::read_to_string(&file).expect("file"),
             "someone else wrote this\n"
         );
+    }
+
+    #[tokio::test]
+    async fn files_are_moved_and_copied_without_overwriting_and_deleted_when_allowed() {
+        let (folder, changes) = setup(Arc::new(AutoApprove));
+        fs::write(folder.path().join("data.bin"), [0_u8, 159, 1]).expect("file");
+        let skills = SkillCatalogue::default();
+        let ctx = ToolContext::new(&skills);
+        let root = folder.path();
+
+        changes.copy_file(&ctx, "data.bin", "sub/copy.bin").await;
+        assert_eq!(
+            fs::read(root.join("sub/copy.bin")).expect("copy"),
+            [0, 159, 1]
+        );
+        let refused = changes.copy_file(&ctx, "a.txt", "sub/copy.bin").await;
+        assert!(refused.text.contains("already exists"), "{}", refused.text);
+
+        changes.move_path(&ctx, "sub", "moved").await;
+        assert!(root.join("moved/copy.bin").is_file() && !root.join("sub").exists());
+        let into_itself = changes.move_path(&ctx, "moved", "moved/again").await;
+        assert!(into_itself.text.contains("itself"), "{}", into_itself.text);
+        let outside = changes.move_path(&ctx, "a.txt", "../a.txt").await;
+        assert!(root.join("a.txt").exists(), "{}", outside.text);
+
+        let full = changes.delete(&ctx, "moved").await;
+        assert!(full.text.contains("not an empty folder"), "{}", full.text);
+        changes.delete(&ctx, "moved/copy.bin").await;
+        changes.delete(&ctx, "moved").await;
+        assert!(!root.join("moved").exists());
+    }
+
+    #[tokio::test]
+    async fn a_declined_move_copy_or_delete_changes_nothing() {
+        let (folder, changes) = setup(Arc::new(Decline));
+        let skills = SkillCatalogue::default();
+        let ctx = ToolContext::new(&skills);
+        changes.move_path(&ctx, "a.txt", "b.txt").await;
+        changes.copy_file(&ctx, "a.txt", "c.txt").await;
+        changes.delete(&ctx, "a.txt").await;
+        let names: Vec<_> = fs::read_dir(folder.path())
+            .expect("folder")
+            .map(|entry| entry.expect("entry").file_name())
+            .collect();
+        assert_eq!(names, ["a.txt"]);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_link_is_not_moved_or_deleted() {
+        let (folder, changes) = setup(Arc::new(AutoApprove));
+        std::os::unix::fs::symlink(folder.path().join("a.txt"), folder.path().join("link"))
+            .expect("link");
+        let skills = SkillCatalogue::default();
+        let ctx = ToolContext::new(&skills);
+        for output in [
+            changes.move_path(&ctx, "link", "other").await,
+            changes.delete(&ctx, "link").await,
+        ] {
+            assert!(output.text.contains("symbolic link"), "{}", output.text);
+        }
+        assert!(folder.path().join("a.txt").exists());
     }
 }

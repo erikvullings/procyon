@@ -113,6 +113,26 @@ impl Workspace {
         self.inside(path, absolute)
     }
 
+    /// The file or folder `path` names, itself: a symbolic link there is refused, so that a move
+    /// or a removal never acts on what it points to.
+    pub fn entry(&self, path: &str) -> Result<WorkspacePath, PathError> {
+        let relative = Self::normalized(path)?;
+        if relative.is_empty() {
+            return Err(PathError::Refused(
+                "that is the working folder itself.".to_owned(),
+            ));
+        }
+        if std::fs::symlink_metadata(self.root.join(&relative))
+            .is_ok_and(|metadata| metadata.file_type().is_symlink())
+        {
+            return Err(PathError::Refused(format!(
+                "{} is a symbolic link, which is not moved, copied or deleted here.",
+                path.trim()
+            )));
+        }
+        self.existing(path)
+    }
+
     /// Where a file the model wants to write goes: its folder must exist (the caller creates
     /// missing ones with [`Workspace::create_parents`]), the file may not exist yet. A link in
     /// the place of the file is refused: a write must not go through it.

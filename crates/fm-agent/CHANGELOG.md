@@ -6,6 +6,11 @@ workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain
 
 ## Unreleased
 
+## 0.1.3
+
+- `move_file`, `copy_file` and `delete_file` in the new `FileOpsPack` (`register_file_ops`), with
+  `FileChanges::move_path` and `copy_file`; both default to a refusal.
+
 ## 0.1.2 - 2026-12-21
 
 - Added `compact::compact_turn` and `TurnCompaction`: the whole of a host's `TurnHost::compact` (decide from the `CompactReason` and the byte budget, keep the person's last message and the newest exchanges, cut large old results to a line, summarise the rest with a `SideModel`), moved from Procyon's host so every host shares it.

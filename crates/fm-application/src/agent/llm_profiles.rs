@@ -38,7 +38,6 @@ pub(crate) use self::direct::EndpointGenerator;
 pub use self::direct::EndpointSettings;
 pub use self::endpoint::*;
 pub(crate) use self::mapping::*;
-use self::probe::*;
 pub use self::roles::*;
 use self::store::*;
 pub use self::thinking::*;

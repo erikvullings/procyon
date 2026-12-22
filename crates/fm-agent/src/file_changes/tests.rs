@@ -212,3 +212,30 @@ fn hidden_writing_tools_are_not_described_but_still_understood() {
     );
     assert_eq!(calls.len(), 1, "the call is still understood");
 }
+
+#[tokio::test]
+async fn the_file_operations_are_offered_only_when_allowed_and_say_what_a_host_cannot() {
+    let mut registry = ToolRegistry::<()>::new();
+    register_file_ops(&mut registry, false);
+    assert!(registry.contains("move_file"));
+    assert!(!registry.prompt_section().contains("move_file"));
+    register_file_ops(&mut registry, true);
+    let section = registry.prompt_section();
+    for name in ["move_file", "copy_file", "delete_file"] {
+        assert!(section.contains(name), "{section}");
+    }
+
+    let skills = crate::SkillCatalogue::default();
+    let ctx = ToolContext::new(&skills);
+    let moved = crate::Typed(MoveFile);
+    let outcome: ToolOutcome<()> = crate::AgentTool::run(
+        &moved,
+        &ctx,
+        serde_json::json!({"source": "a", "destination": "b"}),
+    )
+    .await;
+    let ToolOutcome::Output(output) = outcome else {
+        panic!("no interrupt");
+    };
+    assert!(output.text.contains("turned off"), "{}", output.text);
+}

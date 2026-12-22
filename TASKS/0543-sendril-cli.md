@@ -197,3 +197,12 @@ host keeps its implementation; sharing code between the two is not attempted.
   schema is sent). Interrupt type is now `sendril_agent::Question`. One smoke run against oMLX
   Muse-Glimmer used todo, an MCP tool, `web_fetch` and `task` successfully; `--plan`, `ask_person`
   and `web_search` are covered by tests only. The benchmark was not rerun with the added `todo` tool.
+
+## Config file and file operations (2026-12-22)
+
+- `move_file`, `copy_file`, `delete_file` (`sendril-agent` 0.1.3, `FileOpsPack`), offered with `--allow-edits`.
+- `config.toml` holds every `run` setting; `--no-*` flags override; `sendril config refresh|path`;
+  first run without a file refreshes. Refresh only adds (`toml_edit`).
+- Server discovery moved from Procyon to `sendril-llm` 0.1.1 (`LOCAL_SERVERS`, `find_local_servers`);
+  Procyon still offers Ollama, LM Studio and oMLX.
+- Not done: a server that wants a key and is not in `[[endpoints]]` looks like no server.

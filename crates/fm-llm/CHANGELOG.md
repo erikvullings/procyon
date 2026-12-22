@@ -4,6 +4,11 @@ All notable changes to this crate. Versions are the crate's own (`0.1.0` is the 
 0.x, so a minor version may change the public API. The minimum supported Rust version is the
 workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain.toml`.
 
+## 0.1.1
+
+- `LOCAL_SERVERS` and `find_local_servers`: the model servers that usually run on this machine
+  and which of them answer (moved from Procyon).
+
 ## Unreleased
 
 - Renamed from `fm-llm` to `sendril-llm` (the project name is sendril; the folder stays `crates/fm-llm`). Rust paths change from `fm_llm::` to `sendril_llm::`. Version starts at `0.1.0`.

@@ -1,7 +1,7 @@
 [package]
 name = "sendril-llm"
 description = "Provider-neutral LLM requests, the HTTP transport with streaming, and thinking-effort negotiation."
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

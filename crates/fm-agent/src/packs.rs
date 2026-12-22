@@ -5,7 +5,7 @@
 use std::borrow::Cow;
 
 use crate::exec::register_exec;
-use crate::file_changes::register_file_changes;
+use crate::file_changes::{register_file_changes, register_file_ops};
 use crate::registry::ToolRegistry;
 use crate::skill_tools::{ReadSkill, ReadSkillFile};
 use crate::source::{Installed, SourceRegistry};
@@ -143,6 +143,17 @@ pub struct FileChangesPack;
 impl<I: Send + 'static> ToolPack<I> for FileChangesPack {
     fn install(&self, registry: &mut ToolRegistry<I>, policy: &PackPolicy) -> Installed {
         register_file_changes(registry, policy.file_changes);
+        Installed::default()
+    }
+}
+
+/// `move_file`, `copy_file` and `delete_file`, for hosts whose `FileChanges` can do them.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FileOpsPack;
+
+impl<I: Send + 'static> ToolPack<I> for FileOpsPack {
+    fn install(&self, registry: &mut ToolRegistry<I>, policy: &PackPolicy) -> Installed {
+        register_file_ops(registry, policy.file_changes);
         Installed::default()
     }
 }

@@ -6,7 +6,7 @@ with native tool calls and with prompt-described tools, permissions, skills) and
 [`sendril-llm`](https://crates.io/crates/sendril-llm). It depends on those crates and on nothing else
 of [Procyon](https://github.com/erikvullings/procyon).
 
-> **Status: `0.2.0`.** One command (`sendril run`) works; see *Not yet* below.
+> **Status: `0.2.0`.** `sendril run` and `sendril config` work; see *Not yet* below.
 
 ## Use
 
@@ -34,7 +34,7 @@ holds exactly one object (`ok`, `answer`, `steps`, `changes`, `usage`, `wall_ms`
 | `--native-tools` / `--text-tools` | native tool calls, or tools described in the prompt (the default, which weaker models handle better) |
 | `--profile NAME` | a `[profiles.NAME]` table of the config file |
 | `--workspace DIR` | the folder the agent works in (default `.`) |
-| `--allow-edits` | offer `write_file`, `edit_file`, `multi_edit`, `apply_patch` |
+| `--allow-edits` | offer `write_file`, `edit_file`, `multi_edit`, `apply_patch`, `move_file`, `copy_file`, `delete_file` |
 | `--allow-exec` | offer `exec` and background processes, run in the OS sandbox |
 | `--unsandboxed` | with `--allow-exec`: run commands with your own rights, outside the sandbox (needed where there is none) |
 | `--web` | offer `web_fetch` (public pages only) |
@@ -47,6 +47,7 @@ holds exactly one object (`ok`, `answer`, `steps`, `changes`, `usage`, `wall_ms`
 | `--max-steps N` | stop after N model calls that made tool calls (**default: no limit**) |
 | `--timeout S` | stop the whole run after S seconds |
 | `--json` | print one JSON report instead of the answer |
+| `--no-allow-edits`, `--no-web`, ... | turn a switch off that the config file has on |
 | `--trajectory FILE`, `--atif FILE` | record the run as JSON lines, or as a Harbor ATIF v1.8 document |
 
 Exit codes: `0` answered, `1` ended without an answer (limit, loop, stopped, nothing said), `2` bad
@@ -110,30 +111,56 @@ Manual check against a running oMLX or Ollama (the script starts nothing):
 ## Config
 
 `~/.config/sendril/config.toml` (`$XDG_CONFIG_HOME/sendril/config.toml`, `SENDRIL_CONFIG` overrides,
-the platform's config folder on Windows). All keys are optional:
+the platform's config folder on Windows).
+
+```bash
+sendril config refresh   # create it, or add what it lacks
+sendril config path      # where it is
+```
+
+A first `sendril run` without a config file and without `--base-url` (or `SENDRIL_BASE_URL`) does a
+refresh by itself. A refresh asks the model servers on this machine for their models (model lists
+only, loopback only): Ollama (11434), LM Studio (1234), oMLX (8000, 8001), llama-server or
+`mlx_lm.server` (8080), mlx-serve (11234), Jan (1337), Unsloth Studio (8888), vLLM (8000) and SGLang
+(30000). It writes every switch with its default and one profile per chat model, named
+`server/model`. **It never changes or removes what is already in the file**; models that are gone are
+only reported. A new file starts on the first model that is not an Ollama `cloud` one; change
+`default_profile` to taste.
 
 ```toml
-base_url = "http://127.0.0.1:11434/v1"
-model = "qwen3:14b"
-api_key_env = "OPENAI_API_KEY"   # the name of the variable, never the key
+default_profile = "omlx/Muse-Glimmer-30B-oQ4e"
 native_tools = false
-timeout = 900                    # seconds for the whole run
-context_window = 32768           # tokens; default: the endpoint's report, else 32768
-default_profile = "omlx"
+allow_edits = false
+allow_exec = false
+unsandboxed = false
+web = false
+sub_agents = false
+auto_approve = false
+plan = false
+# base_url, model, api_key_env (the name of the variable, never the key), timeout, max_steps,
+# context_window, search_url and mcp (relative to this folder) have no default.
 
-[profiles.omlx]
+[profiles."omlx/Muse-Glimmer-30B-oQ4e"]
 base_url = "http://127.0.0.1:8001/v1"
 model = "Muse-Glimmer-30B-oQ4e"
-native_tools = true
+native_tools = true              # any setting may be set per profile
+
+# A server elsewhere, or one that needs a key (Unsloth Desktop does):
+[[endpoints]]
+base_url = "http://127.0.0.1:8888/v1"
+api_key_env = "UNSLOTH_API_KEY"
 ```
 
 Flags win over the environment (`SENDRIL_BASE_URL`, `SENDRIL_MODEL`, `SENDRIL_API_KEY_ENV`,
-`SENDRIL_NATIVE_TOOLS`, `SENDRIL_CONTEXT_WINDOW`), which wins over the chosen profile, which wins over the top-level keys.
+`SENDRIL_NATIVE_TOOLS`, `SENDRIL_CONTEXT_WINDOW`, `SENDRIL_SEARCH_URL`), which wins over the chosen
+profile, which wins over the top-level keys. A run says on stderr what the file allowed. Only your own
+config file is read, never one in the workspace.
 
 ## Safety: read this
 
-- **Read-only by default.** Without `--allow-edits` and `--allow-exec` the agent can only list, read and
-  search files in the workspace.
+- **Read-only by default.** Without `--allow-edits` and `--allow-exec` (or the same in your config file)
+  the agent can only list, read and search files in the workspace. `auto_approve = true` in the file
+  removes the questions from every run: put it in one profile rather than at the top.
 - **Commands run in an operating-system sandbox.** With `--allow-exec` a command runs under Seatbelt
   (macOS, `sandbox-exec`) or bubblewrap (Linux, `bwrap` must be installed): it can write only in the
   workspace and the temp folder, cannot read credential folders (`~/.ssh`, `~/.aws`, `~/.config/gh`, ...)
@@ -152,7 +179,8 @@ Flags win over the environment (`SENDRIL_BASE_URL`, `SENDRIL_MODEL`, `SENDRIL_AP
   refused; secret-looking names (`.env`, `*.pem`, `id_rsa`, `.git-credentials`, ...) and credential
   folders (`.ssh`, `.aws`, ...) are never listed, read, searched or written. Output is redacted for
   things that look like keys. The sandbox, not these checks, limits what a command you allowed can do.
-- A file changed after you were shown its diff is not overwritten.
+- A file changed after you were shown its diff is not overwritten. Moves and copies never overwrite;
+  `delete_file` removes one file or one empty folder, and links are left alone.
 - **The web is off unless `--web`.** It reads public `http`/`https` pages only, never this machine or
   your network, and refuses URLs that look like they carry a secret or a blob of data out. A model
   that can read files and the web can still leak through short requests: do not give it both in a

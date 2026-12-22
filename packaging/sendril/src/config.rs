@@ -44,57 +44,73 @@ pub struct Table {
     pub native_tools: Option<bool>,
     /// Seconds the whole run may take.
     pub timeout: Option<u64>,
+    /// Most model calls with tool calls.
+    pub max_steps: Option<usize>,
     /// The model's context window in tokens; history is compacted to stay inside it.
     pub context_window: Option<u64>,
     /// The SearXNG instance `web_search` asks.
     pub search_url: Option<String>,
+    /// The MCP server list; a relative path is taken from the config file's folder.
+    pub mcp: Option<PathBuf>,
+    /// `--allow-edits`.
+    pub allow_edits: Option<bool>,
+    /// `--allow-exec`.
+    pub allow_exec: Option<bool>,
+    /// `--unsandboxed`.
+    pub unsandboxed: Option<bool>,
+    /// `--web`.
+    pub web: Option<bool>,
+    /// `--sub-agents`.
+    pub sub_agents: Option<bool>,
+    /// `--auto-approve`.
+    pub auto_approve: Option<bool>,
+    /// `--plan`.
+    pub plan: Option<bool>,
+}
+
+/// An extra endpoint `config refresh` asks for its models.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Endpoint {
+    /// The base URL, with or without `/v1`.
+    pub base_url: String,
+    /// The variable that holds its key, when it asks for one.
+    pub api_key_env: Option<String>,
 }
 
 /// `config.toml`: the top-level keys are the defaults, `[profiles.NAME]` tables override them.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ConfigFile {
     /// The profile used when `--profile` is not given.
     pub default_profile: Option<String>,
     /// Named tables.
-    #[serde(default)]
     pub profiles: BTreeMap<String, Table>,
-    /// The endpoint's base URL.
-    pub base_url: Option<String>,
-    /// The model.
-    pub model: Option<String>,
-    /// The variable that holds the key.
-    pub api_key_env: Option<String>,
-    /// Native tool calls instead of the text protocol.
-    pub native_tools: Option<bool>,
-    /// Seconds the whole run may take.
-    pub timeout: Option<u64>,
-    /// The model's context window in tokens; history is compacted to stay inside it.
-    pub context_window: Option<u64>,
-    /// The SearXNG instance `web_search` asks.
-    pub search_url: Option<String>,
+    /// `[[endpoints]]`: servers to ask besides the known ones.
+    pub endpoints: Vec<Endpoint>,
+    /// The top-level settings.
+    pub defaults: Table,
 }
 
 impl ConfigFile {
-    /// The top-level keys as one table.
-    pub fn defaults(&self) -> Table {
-        Table {
-            base_url: self.base_url.clone(),
-            model: self.model.clone(),
-            api_key_env: self.api_key_env.clone(),
-            native_tools: self.native_tools,
-            timeout: self.timeout,
-            context_window: self.context_window,
-            search_url: self.search_url.clone(),
-        }
-    }
-
     /// Parses the text of a config file; `path` names it in errors.
     pub fn parse(text: &str, path: &Path) -> Result<Self, ConfigError> {
-        toml::from_str(text).map_err(|error| ConfigError::Invalid {
+        let invalid = |error: toml::de::Error| ConfigError::Invalid {
             path: path.display().to_string(),
             message: error.message().to_owned(),
-        })
+        };
+        let mut table: toml::Table = toml::from_str(text).map_err(invalid)?;
+        let mut file = Self::default();
+        if let Some(value) = table.remove("default_profile") {
+            file.default_profile = Some(value.try_into().map_err(invalid)?);
+        }
+        if let Some(value) = table.remove("profiles") {
+            file.profiles = value.try_into().map_err(invalid)?;
+        }
+        if let Some(value) = table.remove("endpoints") {
+            file.endpoints = value.try_into().map_err(invalid)?;
+        }
+        file.defaults = toml::Value::Table(table).try_into().map_err(invalid)?;
+        Ok(file)
     }
 
     /// Reads the file at `path`; a file that does not exist is an empty configuration.
@@ -129,10 +145,54 @@ pub struct ModelFlags {
     pub context_window: Option<u64>,
     /// `--search-url`.
     pub search_url: Option<String>,
+    /// `--max-steps`.
+    pub max_steps: Option<usize>,
+    /// `--mcp`.
+    pub mcp: Option<PathBuf>,
+    /// The yes-or-no flags; `None` leaves the choice to the config file.
+    pub permissions: Choices,
+}
+
+/// The yes-or-no settings as far as a source names them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Choices {
+    /// `--allow-edits` or `--no-allow-edits`.
+    pub allow_edits: Option<bool>,
+    /// `--allow-exec` or `--no-allow-exec`.
+    pub allow_exec: Option<bool>,
+    /// `--unsandboxed` or `--no-unsandboxed`.
+    pub unsandboxed: Option<bool>,
+    /// `--web` or `--no-web`.
+    pub web: Option<bool>,
+    /// `--sub-agents` or `--no-sub-agents`.
+    pub sub_agents: Option<bool>,
+    /// `--auto-approve` or `--no-auto-approve`.
+    pub auto_approve: Option<bool>,
+    /// `--plan` or `--no-plan`.
+    pub plan: Option<bool>,
+}
+
+/// What a run may do.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Permissions {
+    /// Change files.
+    pub allow_edits: bool,
+    /// Run commands.
+    pub allow_exec: bool,
+    /// Run them outside the sandbox.
+    pub unsandboxed: bool,
+    /// Read the web.
+    pub web: bool,
+    /// Hand research to sub-agents.
+    pub sub_agents: bool,
+    /// Answer every question with yes.
+    pub auto_approve: bool,
+    /// Plan first.
+    pub plan: bool,
 }
 
 /// The resolved settings of a run.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Settings {
     /// The endpoint's base URL, as given.
     pub base_url: String,
@@ -149,6 +209,14 @@ pub struct Settings {
     pub context_window: Option<u64>,
     /// The SearXNG instance `web_search` asks.
     pub search_url: Option<String>,
+    /// Most model calls with tool calls.
+    pub max_steps: Option<usize>,
+    /// The MCP server list.
+    pub mcp: Option<PathBuf>,
+    /// What the run may do.
+    pub permissions: Permissions,
+    /// The permissions that are on because the config file says so, by flag name.
+    pub from_file: Vec<&'static str>,
 }
 
 /// Where the environment is read from: `std::env::var` in the program, a map in tests.
@@ -226,7 +294,7 @@ pub fn resolve(
                 })?
         }
     };
-    let defaults = file.defaults();
+    let defaults = file.defaults.clone();
     let base_url = first([
         flags.base_url.clone(),
         env.get(vars::BASE_URL),
@@ -260,7 +328,72 @@ pub fn resolve(
             least: MIN_CONTEXT_WINDOW,
         });
     }
+    let mut from_file = Vec::new();
+    let mut choose =
+        |name: &'static str, flag: Option<bool>, profile: Option<bool>, default: Option<bool>| {
+            let configured = profile.or(default).unwrap_or(false);
+            if flag.is_none() && configured {
+                from_file.push(name);
+            }
+            flag.unwrap_or(configured)
+        };
+    let asked = flags.permissions;
+    let permissions = Permissions {
+        allow_edits: choose(
+            "allow-edits",
+            asked.allow_edits,
+            profile.allow_edits,
+            defaults.allow_edits,
+        ),
+        allow_exec: choose(
+            "allow-exec",
+            asked.allow_exec,
+            profile.allow_exec,
+            defaults.allow_exec,
+        ),
+        unsandboxed: choose(
+            "unsandboxed",
+            asked.unsandboxed,
+            profile.unsandboxed,
+            defaults.unsandboxed,
+        ),
+        web: choose("web", asked.web, profile.web, defaults.web),
+        sub_agents: choose(
+            "sub-agents",
+            asked.sub_agents,
+            profile.sub_agents,
+            defaults.sub_agents,
+        ),
+        auto_approve: choose(
+            "auto-approve",
+            asked.auto_approve,
+            profile.auto_approve,
+            defaults.auto_approve,
+        ),
+        plan: choose("plan", asked.plan, profile.plan, defaults.plan),
+    };
+    if asked.unsandboxed == Some(true) && !permissions.allow_exec {
+        return Err(ConfigError::Needs {
+            setting: "--unsandboxed",
+            needs: "--allow-exec",
+        });
+    }
+    if permissions.plan && !permissions.allow_edits && !permissions.allow_exec {
+        return Err(ConfigError::Needs {
+            setting: "plan",
+            needs: "--allow-edits or --allow-exec",
+        });
+    }
     Ok(Settings {
+        max_steps: first([flags.max_steps, profile.max_steps, defaults.max_steps])
+            .filter(|steps| *steps > 0),
+        mcp: flags
+            .mcp
+            .clone()
+            .or_else(|| profile.mcp.clone())
+            .or_else(|| defaults.mcp.clone()),
+        permissions,
+        from_file,
         base_url,
         model,
         api_key_env: first([
@@ -502,7 +635,7 @@ mod tests {
             native_tools: false,
             timeout: None,
             context_window: None,
-            search_url: None,
+            ..Settings::default()
         };
         let env = MapEnv(HashMap::from([("MY_KEY", "secret")]));
         assert_eq!(api_key(&settings, &env), Ok(Some("secret".into())));
@@ -530,5 +663,49 @@ mod tests {
             config_path(&MapEnv::default(), Some(home)),
             Some(PathBuf::from("/home/me/.config/sendril/config.toml"))
         );
+    }
+
+    #[test]
+    fn the_file_can_grant_and_a_flag_takes_it_back() {
+        let file = file(
+            "base_url = \"http://x\"\nmodel = \"m\"\nallow_edits = true\nweb = true\nmax_steps = 9\n\
+             [profiles.careful]\nallow_edits = false\n",
+        );
+        let mut asked = flags();
+        let settings = resolve(&asked, &MapEnv::default(), &file).expect("settings");
+        assert!(settings.permissions.allow_edits && settings.permissions.web);
+        assert!(!settings.permissions.allow_exec && !settings.permissions.auto_approve);
+        assert_eq!(settings.from_file, ["allow-edits", "web"]);
+        assert_eq!(settings.max_steps, Some(9));
+
+        asked.permissions.web = Some(false);
+        asked.profile = Some("careful".into());
+        let settings = resolve(&asked, &MapEnv::default(), &file).expect("settings");
+        assert_eq!(settings.permissions, Permissions::default());
+        assert!(settings.from_file.is_empty());
+    }
+
+    #[test]
+    fn a_plan_and_unsandboxed_need_what_they_act_on() {
+        let file = file("base_url = \"http://x\"\nmodel = \"m\"\n");
+        for (plan, unsandboxed) in [(Some(true), None), (None, Some(true))] {
+            let mut asked = flags();
+            asked.permissions.plan = plan;
+            asked.permissions.unsandboxed = unsandboxed;
+            assert!(matches!(
+                resolve(&asked, &MapEnv::default(), &file),
+                Err(ConfigError::Needs { .. })
+            ));
+            asked.permissions.allow_exec = Some(true);
+            resolve(&asked, &MapEnv::default(), &file).expect("settings");
+        }
+    }
+
+    #[test]
+    fn an_unknown_key_in_a_profile_is_an_error_too() {
+        assert!(matches!(
+            ConfigFile::parse("[profiles.a]\nallow_edit = true", Path::new("c.toml")),
+            Err(ConfigError::Invalid { .. })
+        ));
     }
 }
