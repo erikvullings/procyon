@@ -8,6 +8,7 @@ mod approver;
 mod changes;
 mod command_assessment;
 mod compaction;
+mod describe;
 mod documents;
 mod edit;
 mod exec;
@@ -176,6 +177,21 @@ impl FolderTools {
             .with_image(media_type, bytes),
             Err(error) => ToolOutput::error(format!("Could not read {path}"), error),
         }
+    }
+
+    /// Whether the turn's model is handed images itself.
+    fn sees_images(&self) -> bool {
+        self.vision
+    }
+
+    /// The bytes of the image at `path`, within the limit of a tool result.
+    async fn image_bytes(&self, path: &str) -> Result<Vec<u8>, String> {
+        let host = self
+            .host
+            .as_ref()
+            .ok_or("file tools are not available for this location.")?;
+        self.read_bytes(host, path, sendril_agent::MAX_IMAGE_BYTES)
+            .await
     }
 
     /// The folder, when it could be opened.

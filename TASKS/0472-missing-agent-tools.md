@@ -129,3 +129,10 @@ Four independent PRs, in this order.
     stays an `Exclusive` edit-class tool, so `run_code` still refuses it.
   - Tests: patch parsing and the host seam (fm-agent), checkpoint rewinds, the chat flow (asked, declined,
     never granted for the session, refusals), rewind on disk, the card (vitest).
+- 2026-12-22 claude: **images for models that cannot take them in a tool result** are done for a
+  chat model with vision: on the text protocol `read_file` asks that model to describe the image in
+  a call of its own (`agent_host/describe.rs`). `fm-cli agent --vision` says an `--endpoint` model
+  sees. Checked live on oMLX: Muse-Glimmer with native tools got the image itself; Qwen4-35B on the
+  text protocol got the description (Muse emits no tool call on the text protocol). Screenshots are
+  images and covered. Open: a `vision` role for a chat model that cannot see, rendered PDF pages (no
+  renderer in the backend).

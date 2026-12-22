@@ -392,6 +392,11 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
         let sandbox = command_root
             .as_deref()
             .and_then(super::exec::default_sandbox_profile);
+        let files = super::describe::SeeingFiles {
+            folder: &self.files,
+            generator,
+            cancellation: scope.cancellation.clone(),
+        };
         let commands = ProcessRunner::new(
             self.tooling.processes,
             scope.process_owner,
@@ -404,7 +409,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             sub_agents: Some(&sub_agents),
             plan: Some(&self.board),
             notes: self.tooling.notes,
-            files: Some(&self.files),
+            files: Some(&files),
             source_gate: Some(&source_approvals),
             permission_gate: Some(&permission_approvals),
             changes: scope

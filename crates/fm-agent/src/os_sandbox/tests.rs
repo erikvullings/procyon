@@ -88,6 +88,11 @@ fn without_a_mechanism_the_reason_comes_back() {
 fn run_sandboxed(profile: &SandboxProfile, line: &str) -> Option<(String, bool)> {
     let mechanism = mechanism();
     if !mechanism.is_available() {
+        // CI sets this where a sandbox must work, so that a skipped test cannot pass for a run.
+        assert!(
+            std::env::var_os("SENDRIL_REQUIRE_SANDBOX").is_none(),
+            "no sandbox on this computer: {mechanism:?}"
+        );
         eprintln!("no sandbox on this computer: {mechanism:?}");
         return None;
     }
@@ -140,7 +145,7 @@ fn a_sandboxed_command_cannot_read_a_credential_folder() {
     assert!(!text.contains("private"), "{text}");
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 #[test]
 fn a_sandboxed_command_has_no_network_unless_the_profile_allows_it() {
     let workspace = tempfile::tempdir().unwrap();
@@ -149,7 +154,8 @@ fn a_sandboxed_command_has_no_network_unless_the_profile_allows_it() {
     // Something is listening, so a connection that fails was refused by the sandbox.
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    let line = format!("/usr/bin/nc -z -w 2 127.0.0.1 {port}");
+    // `/dev/tcp` is bash's own, so no network tool has to be installed.
+    let line = format!("bash -c 'exec 3<>/dev/tcp/127.0.0.1/{port}'");
 
     let online = profile(workspace.path(), temp.path(), secret.path(), true);
     let Some((text, connected)) = run_sandboxed(&online, &line) else {
@@ -170,4 +176,10 @@ fn a_refusal_by_the_sandbox_gets_a_hint_and_other_failures_do_not() {
     assert!(refusal_hint("touch: /etc/x: Operation not permitted").contains("`unsandboxed`"));
     assert!(refusal_hint("curl: Could not resolve host: x").contains("`network`"));
     assert_eq!(refusal_hint("make: *** No rule to make target"), "");
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_says_it_has_no_sandbox() {
+    assert!(!mechanism().is_available(), "{:?}", mechanism());
 }

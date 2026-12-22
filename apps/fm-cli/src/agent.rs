@@ -51,6 +51,10 @@ pub(crate) struct AgentCommand {
     #[arg(long, requires = "endpoint")]
     pub text_tools: bool,
 
+    /// The model at --endpoint can look at images
+    #[arg(long, requires = "endpoint")]
+    pub vision: bool,
+
     /// Saved profile (name or id) to use as it is; the settings are not changed. Without
     /// --endpoint or --profile the app's chat role is used
     #[arg(long)]
@@ -117,6 +121,7 @@ impl AgentCommand {
                 model: self.model.clone().unwrap_or_default(),
                 api_key_env: self.api_key_env.clone(),
                 native_tools: self.native_tools,
+                vision: self.vision,
                 context_window: None,
                 timeout: Duration::from_secs(ENDPOINT_IDLE_SECONDS),
             }),

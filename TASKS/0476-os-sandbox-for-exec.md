@@ -115,3 +115,9 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   runs, Landlock, and the sign-off itself.
 - 2026-12-21 claude: the mechanism moved from `fm-application` into the published `sendril-agent` crate as the public module `sendril_agent::os_sandbox` (`Mechanism` (non-exhaustive), `mechanism()`, `seatbelt_profile`, `bubblewrap_args`, `wrap`, `refusal_hint`); Procyon keeps only `default_sandbox_profile` (the `PROCYON_COMMAND_SANDBOX` switch) and behaves as before. The standalone `sendril` CLI shares it (task 0543): sandboxed by default, `--unsandboxed` to opt out, refuses where no mechanism exists. Linux and Windows remain unverified locally.
 - 2026-12-21 claude: **sign-off given by the maintainer** (in chat): the sandbox is on by default, in Procyon (`PROCYON_COMMAND_SANDBOX=off` opts out) and in the `sendril` CLI (`--unsandboxed` opts out; no mechanism means `exec` is refused without it). The release-note line above may ship. Still open: Linux and Windows runs, Landlock.
+- 2026-12-22 claude: Linux is now proven by CI rather than assumed: the `standalone-agent` job sets
+  `SENDRIL_REQUIRE_SANDBOX=1`, so the real-run tests (write outside, credential read, and now
+  network off) fail instead of skipping when bubblewrap cannot start. Windows has a test that the
+  sandbox reports itself absent. **Landlock: not doing it.** It needs `unsafe` (`pre_exec`), which
+  these crates forbid, cannot hide a folder inside a readable tree (credential folders), and limits
+  only TCP; bubblewrap stays the Linux mechanism. Open: the first CI run with the requirement.

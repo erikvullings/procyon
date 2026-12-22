@@ -30,6 +30,8 @@ pub struct EndpointSettings {
     pub api_key_env: Option<String>,
     /// Whether the endpoint calls tools natively; otherwise tools travel in the text protocol.
     pub native_tools: bool,
+    /// Whether the model looks at images.
+    pub vision: bool,
     /// The model's context window in tokens, when the caller knows it.
     pub context_window: Option<u32>,
     /// How long the endpoint may stay silent.
@@ -38,6 +40,7 @@ pub struct EndpointSettings {
 
 /// Generates through one endpoint named by [`EndpointSettings`], for every role.
 pub(crate) struct EndpointGenerator {
+    vision: bool,
     transport: Arc<dyn LlmProbeTransport>,
     request: LlmProbeRequest,
     native_tools: bool,
@@ -72,6 +75,7 @@ impl EndpointGenerator {
                 protocol: sendril_llm::WireProtocol::default(),
             },
             native_tools: settings.native_tools,
+            vision: settings.vision,
             context_window: settings.context_window,
         })
     }
@@ -80,7 +84,7 @@ impl EndpointGenerator {
 #[async_trait]
 impl ChatGenerator for EndpointGenerator {
     async fn accepts_images(&self, _role: LlmRole) -> Result<bool, LlmProfileError> {
-        Ok(false)
+        Ok(self.vision)
     }
 
     async fn native_tool_calling(&self, _role: LlmRole) -> bool {

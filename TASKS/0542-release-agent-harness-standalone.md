@@ -1,6 +1,6 @@
 # 0542 Release the agent harness as standalone crates
 
-Status: partial (all crates and the `sendril` CLI published on crates.io; open: a release script that sets the path-dependency versions)
+Status: done (published on crates.io; `sendril` is task 0543)
 Priority: low
 Subsystem: agent, llm, mcp, docs, release
 Depends on: 0463, 0464, 0465, 0466, 0467, 0468, 0470, 0473, 0474, 0475, 0476
@@ -111,3 +111,6 @@ Do not start until the dependencies listed above are `done`.
   standalone check; MCP, a command sandbox, sessions and the TUI remain open there.
 - 2026-12-22 claude: published by the maintainer: `sendril-agent` 0.1.2, `sendril-llm` 0.1.0,
   `sendril-mcp` 0.1.0, `sendril` 0.1.0. Library READMEs written out; `fm-mcp` got an example.
+- 2026-12-22 claude: the release-script item is obsolete and closed: the crates version on their own
+  (decision of 2026-12-21), so the workspace release never changes them. A path dependency whose
+  `version` no longer matches its crate fails to resolve, so a forgotten bump cannot go unnoticed.

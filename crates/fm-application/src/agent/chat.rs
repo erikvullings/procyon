@@ -2380,19 +2380,30 @@ mod tests {
         );
     }
 
+    // The text protocol carries no image in a tool result, so a model that can see is asked to
+    // describe it in a call of its own.
     #[tokio::test]
-    async fn reading_an_image_without_a_native_vision_model_names_it_and_says_it_cannot_be_seen() {
+    async fn reading_an_image_on_the_text_protocol_hands_over_its_description() {
         let folder = tempdir().unwrap();
         std::fs::write(folder.path().join("shot.png"), [137, 80, 78, 71]).unwrap();
         let providers = local_providers();
-        let generator = scripted(&[r#"TOOL {"tool":"read_file","path":"shot.png"}"#, "I see."]);
+        let generator = scripted(&[
+            r#"TOOL {"tool":"read_file","path":"shot.png"}"#,
+            "A red square.",
+            "I see.",
+        ]);
         stream_changing(&generator, &providers, folder.path(), &[]).await;
-        let second = &generator.seen.lock().unwrap()[1].user_prompt;
-        assert!(
-            second.contains("shot.png is an image (image/png)"),
-            "{second}"
+        let seen = generator.seen.lock().unwrap();
+        assert_eq!(
+            seen[1].images.len(),
+            1,
+            "the describing call gets the image"
         );
-        assert!(second.contains("cannot look at images"), "{second}");
+        assert!(
+            seen[2].user_prompt.contains("A red square."),
+            "{}",
+            seen[2].user_prompt
+        );
     }
 
     #[tokio::test]

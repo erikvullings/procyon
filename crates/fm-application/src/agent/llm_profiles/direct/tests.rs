@@ -50,6 +50,7 @@ fn settings(native_tools: bool) -> EndpointSettings {
         model: "qwen".to_owned(),
         api_key_env: None,
         native_tools,
+        vision: false,
         context_window: Some(8192),
         timeout: Duration::from_secs(5),
     }

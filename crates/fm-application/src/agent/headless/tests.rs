@@ -394,6 +394,7 @@ fn the_api_key_comes_from_the_named_variable_and_a_missing_one_is_named() {
         model: "m".to_owned(),
         api_key_env: Some(name.to_owned()),
         native_tools: false,
+        vision: false,
         context_window: None,
         timeout: Duration::from_secs(5),
     };

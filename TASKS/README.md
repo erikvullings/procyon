@@ -814,21 +814,12 @@ Both waves are otherwise finished. None of this blocks wave 3.
 - 0524 Name rules of SMB and exFAT destinations.
 
 ### Track A — Agent harness (parallel with waves 2–7)
-1. 0473† One TurnHost for all hosts (do first; 0463 notes this).
-2. 0463† Typed model replies.
-3. 0464 Retries and stream recovery.
-4. 0465 Cache-stable prompt prefix.
-5. 0467 In-turn compaction (needs 0465).
-6. 0468 Early tool dispatch (needs 0463).
-7. 0471 Structural "keep going" signal (needs 0463).
-8. 0476† OS sandbox for commands.
-9. 0470 MCP tool search and version negotiation.
-10. 0472 Missing tools: patch, ask the person, web search, image results.
-11. 0466 Anthropic, Responses and Gemini protocols (needs 0463).
-12. 0474 Cross-harness benchmark (needs 0411).
-13. 0469 Programmatic tool calling (needs 0411, 0476; ship only if 0474/0411 show a gain).
-14. 0475 Public API hygiene.
-15. 0542 Release as standalone crates (last; needs the tasks listed in its Depends on).
+
+Finished apart from these:
+
+- 0472 A `vision` role for a chat model that cannot see images; rendered PDF pages.
+- 0474 Hosted model, gptme and mcode reruns (three repetitions of fm-cli and sendril running).
+- 0476† First CI run that requires the Linux sandbox.
 
 ### Track B — JSONL and SKOS analysis (parallel with waves 2–7)
 1. 0487 Split the largest modules, starting with `fm-semantic-worker` (enabler: fewer conflicts for
@@ -911,7 +902,7 @@ Agent harness (`fm-agent`, `fm-llm`, `agent_host`):
 - [ ] 0474 Measured comparison with MiniMax Code and gptme *(agent, cli, docs, medium — needs 0411)* — partial: baseline on one local 14B model; hosted and ~30B models, repetitions and reruns open
 - [x] 0475 fm-agent public API hygiene *(agent, low)*
 - [ ] 0476 OS sandbox for agent commands *(agent, desktop, medium)* — partial: untested on Linux and Windows, no Landlock, needs a person's sign-off before release
-- [ ] 0542 Release the agent harness as standalone crates (`sendril-*`) *(agent, docs, medium — needs 0474, 0475, 0476)* — partial: published on crates.io with READMEs, examples and a standalone-build check; open: the release script setting path-dependency versions
+- [x] 0542 Release the agent harness as standalone crates (`sendril-*`) *(agent, docs, medium — needs 0474, 0475, 0476)*
 - [ ] 0543 The `sendril` command-line coding agent *(agent, cli, release, medium — needs 0542)* — partial: slice 1 (`sendril run`, read-only by default, local-disk host, `0.1.0`) published and in the standalone CI check; history compaction, the command sandbox, MCP, web, todo/plan, ask and sub-agents done; sessions, chat/TUI open
 
 JSONL feeds and SKOS analysis:

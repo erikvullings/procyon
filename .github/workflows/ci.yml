@@ -175,6 +175,9 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       # sendril-agent, sendril-llm, sendril-mcp and the sendril CLI in an empty workspace with only crates.io dependencies (tasks 0542, 0543).
       - name: Build, test and document the harness crates and the sendril CLI alone
+        env:
+          # The sandbox tests fail here instead of skipping when bubblewrap cannot start.
+          SENDRIL_REQUIRE_SANDBOX: "1"
         run: node scripts/check-standalone-agent.mjs
 
   frontend:
