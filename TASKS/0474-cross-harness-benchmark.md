@@ -1,6 +1,6 @@
 # 0474 Measured comparison with MiniMax Code and gptme
 
-Status: partial (baseline measured on one local 14B model; hosted and ~30B models, 3 repetitions, all 22 tasks and the reruns after 0463/0465/0467/0468 open)
+Status: partial (open: hosted model; three repetitions of gptme and mcode; why sendril 0.2.0 makes more model calls)
 Priority: medium
 Subsystem: agent, cli, docs
 Depends on: 0411
@@ -73,3 +73,7 @@ that harnesses converge on quality but differ up to 3× in tokens per task.
   (hours of local GPU time per harness), and the reruns after 0463/0465/0467/0468 (those landed
   before any baseline existed, so there is nothing to compare with; use `--label` from the next
   change on).
+- 2026-12-22 claude: three repetitions of `fm-cli` and `sendril` 0.2.0 on Muse-Glimmer-30B, 66/66
+  each (`docs/evaluations/agent-bench-2026-12-22.md`). `sendril` 0.2.0 makes about 30 % more model
+  calls than `fm-cli` and its own earlier builds; not traced.
+

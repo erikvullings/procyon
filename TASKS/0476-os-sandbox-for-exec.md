@@ -1,6 +1,6 @@
 # 0476 OS sandbox for agent commands
 
-Status: partial (macOS and Linux sandbox, policy flag, setting, card line; sandbox on by default signed off 2026-12-21; untested on Linux and Windows, no Landlock)
+Status: partial (macOS and Linux sandbox, policy flag, setting, card line; sandbox on by default signed off 2026-12-21; Linux tests required and passing in CI 2026-12-22; Windows AppContainer added but not yet run, no Landlock)
 Priority: medium
 Subsystem: backend, agent, desktop
 Depends on: none
