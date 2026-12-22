@@ -48,6 +48,8 @@ async fn copy_file_routes_the_already_known_source_size_through_open_write_sized
         replaced_existing: AtomicBool::new(false),
         resumed_destinations: Mutex::new(Vec::new()),
         renamed_existing: Mutex::new(Vec::new()),
+        durable: false,
+        aliases: Default::default(),
         transfer: TransferPlan {
             strategy: TransferStrategy::DirectStream,
             move_strategy: MoveStrategy::CopyThenDelete,
@@ -148,6 +150,8 @@ async fn copy_file_uses_the_fresh_execution_time_size_not_a_stale_plan_time_size
         replaced_existing: AtomicBool::new(false),
         resumed_destinations: Mutex::new(Vec::new()),
         renamed_existing: Mutex::new(Vec::new()),
+        durable: false,
+        aliases: Default::default(),
         transfer: TransferPlan {
             strategy: TransferStrategy::DirectStream,
             move_strategy: MoveStrategy::CopyThenDelete,

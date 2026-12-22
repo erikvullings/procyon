@@ -30,6 +30,7 @@
 //! the lifetime of one operation; guards never span an `.await` (executor futures must be
 //! `Send`, which the compiler enforces). Each module's header names the locks it owns.
 
+mod alias;
 mod archive;
 mod archive_staging;
 mod capacity;

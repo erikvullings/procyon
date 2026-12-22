@@ -116,36 +116,41 @@ fn start_move_with(
     conflict_policy: OperationConflictPolicyDto,
 ) -> fm_transport_dto::OperationDto {
     service
-        .start_operation(
-            StartOperationRequestDto {
-                operation_type: OperationKindDto::Move,
-                sources: vec![Location::from_native_path(source).unwrap().into()],
-                destination: Some(Location::from_native_path(destination).unwrap().into()),
-                destinations: vec![],
-                conflict_policy,
-                name: None,
-                archive_format: None,
-                archive_compression_level: None,
-                archive_options: None,
-                create_intermediate_directories: false,
-                initial_content: None,
-                skip_space_check: false,
-                image_metadata_edit: None,
-                photo_write_back: None,
-                attribute_change: None,
-                split_file: None,
-                geo_transform: None,
-                symlink_policy: Default::default(),
-                permanent_delete_confirmed: false,
-                override_read_only: false,
-                link: None,
-                verify_transfer: false,
-                keep_modified_times: None,
-                allow_partial: false,
-            },
-            None,
-        )
+        .start_operation(move_request(source, destination, conflict_policy), None)
         .unwrap()
+}
+
+fn move_request(
+    source: &std::path::Path,
+    destination: &std::path::Path,
+    conflict_policy: OperationConflictPolicyDto,
+) -> StartOperationRequestDto {
+    StartOperationRequestDto {
+        operation_type: OperationKindDto::Move,
+        sources: vec![Location::from_native_path(source).unwrap().into()],
+        destination: Some(Location::from_native_path(destination).unwrap().into()),
+        destinations: vec![],
+        conflict_policy,
+        name: None,
+        archive_format: None,
+        archive_compression_level: None,
+        archive_options: None,
+        create_intermediate_directories: false,
+        initial_content: None,
+        skip_space_check: false,
+        image_metadata_edit: None,
+        photo_write_back: None,
+        attribute_change: None,
+        split_file: None,
+        geo_transform: None,
+        symlink_policy: Default::default(),
+        permanent_delete_confirmed: false,
+        override_read_only: false,
+        link: None,
+        verify_transfer: false,
+        keep_modified_times: None,
+        allow_partial: false,
+    }
 }
 
 #[tokio::test]
@@ -404,4 +409,98 @@ async fn fallback_move_keeps_a_child_the_person_skipped() {
         fs::read(destination.join("tree/moved.txt")).unwrap(),
         b"source-moved"
     );
+}
+
+/// `<root>/data` and `<root>/alias`, a symlink to it: two spellings of one folder.
+#[cfg(unix)]
+fn aliased_folder(root: &std::path::Path) -> (std::path::PathBuf, std::path::PathBuf) {
+    let data = root.join("data");
+    let alias = root.join("alias");
+    fs::create_dir(&data).unwrap();
+    std::os::unix::fs::symlink(&data, &alias).unwrap();
+    (data, alias)
+}
+
+#[cfg(unix)]
+fn service_in(root: &std::path::Path, cross_volume: bool) -> FileManagerService {
+    let service = FileManagerService::new(
+        RuntimeKindDto::BrowserServer,
+        root.join("workspaces"),
+        root.join("settings"),
+    );
+    service.force_cross_volume_moves_for_tests(cross_volume);
+    service
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn overwriting_through_a_folder_alias_never_deletes_the_file() {
+    for cross_volume in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (data, alias) = aliased_folder(root.path());
+        fs::write(data.join("a.txt"), b"only copy").unwrap();
+        let service = service_in(root.path(), cross_volume);
+
+        let started = start_move_with(
+            &service,
+            &data.join("a.txt"),
+            &alias,
+            OperationConflictPolicyDto::Overwrite,
+        );
+        let result = wait(&service, started.id).await;
+
+        assert_eq!(
+            fs::read(data.join("a.txt")).ok().as_deref(),
+            Some(b"only copy".as_slice()),
+            "cross_volume: {cross_volume}"
+        );
+        assert_ne!(result.state, OperationStateDto::Completed);
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn overwriting_a_folder_with_itself_through_an_alias_keeps_its_contents() {
+    for cross_volume in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (data, alias) = aliased_folder(root.path());
+        fs::create_dir(data.join("folder")).unwrap();
+        fs::write(data.join("folder/a.txt"), b"only copy").unwrap();
+        let service = service_in(root.path(), cross_volume);
+
+        let started = start_move_with(
+            &service,
+            &data.join("folder"),
+            &alias,
+            OperationConflictPolicyDto::Overwrite,
+        );
+        wait(&service, started.id).await;
+
+        assert_eq!(
+            fs::read(data.join("folder/a.txt")).ok().as_deref(),
+            Some(b"only copy".as_slice()),
+            "cross_volume: {cross_volume}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_cross_volume_move_never_deletes_what_a_link_points_to() {
+    let root = tempfile::tempdir().unwrap();
+    let [source, keep, destination] = ["source", "keep", "destination"].map(|name| {
+        let folder = root.path().join(name);
+        fs::create_dir(&folder).unwrap();
+        folder
+    });
+    fs::write(keep.join("important.txt"), b"not moved").unwrap();
+    std::os::unix::fs::symlink(&keep, source.join("link")).unwrap();
+    let service = service_in(root.path(), true);
+
+    let mut request = move_request(&source, &destination, OperationConflictPolicyDto::Ask);
+    request.symlink_policy = fm_transport_dto::SymlinkPolicyDto::CopyTarget;
+    let started = service.start_operation(request, None).unwrap();
+    wait(&service, started.id).await;
+
+    assert_eq!(fs::read(keep.join("important.txt")).unwrap(), b"not moved");
 }

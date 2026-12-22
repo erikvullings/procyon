@@ -906,6 +906,27 @@ impl FileSystemProvider for LocalFileSystemProvider {
         })?
     }
 
+    async fn make_durable(
+        &self,
+        location: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<(), VfsError> {
+        if cancellation.is_cancelled() {
+            return Err(VfsError::Cancelled);
+        }
+        let path = location
+            .to_native_path()
+            .map_err(|_| invalid_location(location))?;
+        let uri = location.uri.clone();
+        tokio::task::spawn_blocking(move || {
+            sync_to_disk(&path).map_err(|error| map_io_error(error, &uri))
+        })
+        .await
+        .map_err(|error| VfsError::Io {
+            message: error.to_string(),
+        })?
+    }
+
     async fn same_filesystem(
         &self,
         source: &EntryRef,
@@ -1080,6 +1101,30 @@ async fn preserve_copy_metadata(
 /// Windows, which the OS rejects with access-denied for directory paths (unlike Unix, where
 /// `open()` on a directory succeeds). Setting that flag lets us obtain a directory handle to
 /// read/set its metadata, matching the Unix behavior `preserve_entry_metadata` relies on.
+/// `fsync` of a published file and, on Unix, of the folder that names it. A link has no data of
+/// its own to flush.
+fn sync_to_disk(path: &Path) -> io::Result<()> {
+    let metadata = std::fs::symlink_metadata(path)?;
+    if metadata.is_file() {
+        // Windows flushes only through a handle that may write.
+        let synced = std::fs::OpenOptions::new()
+            .read(true)
+            .write(cfg!(windows))
+            .open(path);
+        match synced {
+            Ok(file) => file.sync_all()?,
+            // A read-only file cannot be opened for writing; it keeps the system's write-back.
+            Err(error) if cfg!(windows) && error.kind() == io::ErrorKind::PermissionDenied => {}
+            Err(error) => return Err(error),
+        }
+    }
+    #[cfg(unix)]
+    if let Some(parent) = path.parent() {
+        std::fs::File::open(parent)?.sync_all()?;
+    }
+    Ok(())
+}
+
 fn open_for_metadata(path: &Path) -> io::Result<std::fs::File> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);

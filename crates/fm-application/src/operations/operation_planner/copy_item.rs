@@ -175,8 +175,35 @@ impl CopyExecutor {
                     &destination,
                 )
             };
-            match effective_resolution(operation.conflict_policy, resolution) {
+            let effective = effective_resolution(operation.conflict_policy, resolution);
+            if matches!(
+                effective,
+                Some(
+                    ConflictResolution::Overwrite
+                        | ConflictResolution::RenameExisting
+                        | ConflictResolution::Resume
+                )
+            ) {
+                self.aliases
+                    .ensure_distinct(
+                        self.source_provider.as_ref(),
+                        &planned.source,
+                        self.destination_provider.as_ref(),
+                        &planned.destination,
+                        cancellation,
+                    )
+                    .await?;
+            }
+            match effective {
                 None => return Err(conflict_error(&source, &destination)),
+                // A skip-all policy skips existing files, not whole folders: their other
+                // contents still arrive, which also lets a restart finish a folder.
+                Some(ConflictResolution::Skip)
+                    if operation.conflict_policy == fm_operations::ConflictPolicy::Skip
+                        && source.kind == EntryKind::Directory =>
+                {
+                    reuse_destination_directory = true;
+                }
                 Some(ConflictResolution::Skip) => return Ok(ExecutionOutcome::Skipped),
                 Some(ConflictResolution::Overwrite) => {
                     self.replaced_existing.store(true, Ordering::Release);
@@ -1028,6 +1055,12 @@ impl CopyExecutor {
                 }
             }
         };
+        if self.durable {
+            // A failure keeps the source: the caller removes it only after success.
+            self.destination_provider
+                .make_durable(&published.location, cancellation.clone())
+                .await?;
+        }
         let time_warning = if !self.transfer.same_endpoint && keep_modified_times {
             self.keep_modified_time(&item.entry, &published, cancellation)
                 .await

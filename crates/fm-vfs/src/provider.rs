@@ -643,6 +643,18 @@ pub trait FileSystemProvider: Send + Sync {
         })
     }
 
+    /// Flushes a published file and its directory entry to stable storage, so that a move may
+    /// remove its source (task 0491). Providers whose writes are durable once acknowledged, or
+    /// that offer no way to ask, keep the default.
+    async fn make_durable(
+        &self,
+        location: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<(), VfsError> {
+        let _ = (location, cancellation);
+        Ok(())
+    }
+
     /// Sets an entry's modification (and access) time, in Unix seconds, so a copy that crossed
     /// providers keeps the source's date (task 0494). A provider that cannot (or whose server
     /// does not understand the request) answers [`VfsError::UnsupportedCapability`]; the copy

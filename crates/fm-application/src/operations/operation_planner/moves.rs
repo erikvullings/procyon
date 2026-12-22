@@ -13,6 +13,7 @@ use fm_operations::{
     OperationExecutor, OperationPlan, OperationProgressReporter, OperationUndo, PauseToken,
     PlanItem, UndoAction, UndoPlan,
 };
+use fm_transport_dto::SymlinkPolicyDto;
 use fm_vfs::{EntryRef, FileSystemProvider, ListOptions, ProviderCapabilities, RemoveOptions};
 use tokio_util::sync::CancellationToken;
 
@@ -120,6 +121,21 @@ impl MoveExecutor {
             return Ok(());
         }
         self.remove_source_entry(&item.entry, cancellation).await
+    }
+
+    /// Size and modification time of a source file, to notice a change during its copy. `None`
+    /// for anything else: a directory's time changes as its children are moved out.
+    async fn revision(
+        &self,
+        entry: &EntryRef,
+        cancellation: &CancellationToken,
+    ) -> Option<(Option<u64>, Option<chrono::DateTime<chrono::Utc>>)> {
+        self.source_provider
+            .inspect(entry, cancellation.clone())
+            .await
+            .ok()
+            .filter(|summary| summary.kind == EntryKind::File)
+            .map(|summary| (summary.size, summary.modified_at))
     }
 
     async fn remove_source_entry(
@@ -250,6 +266,13 @@ impl OperationExecutor for MoveExecutor {
             ));
         }
         *self.fallback.lock().unwrap_or_else(|e| e.into_inner()) = !same_filesystem;
+        // A followed link would plan files outside the moved tree, and a move removes what it
+        // copied (task 0491).
+        if !same_filesystem && self.copy.symlink_policy == SymlinkPolicyDto::CopyTarget {
+            return Err(ExecutionError::Failed(
+                "A move to another volume cannot follow symbolic links.".into(),
+            ));
+        }
         if same_filesystem {
             Ok(OperationPlan::new(vec![PlanItem::new(source, 0)]))
         } else {
@@ -268,6 +291,7 @@ impl OperationExecutor for MoveExecutor {
     ) -> Result<ExecutionOutcome, ExecutionError> {
         self.verify_filing(cancellation).await?;
         if *self.fallback.lock().unwrap_or_else(|e| e.into_inner()) {
+            let before = self.revision(&item.entry, cancellation).await;
             let outcome = self
                 .copy
                 .execute(operation, item, resolution, progress, pause, cancellation)
@@ -279,7 +303,14 @@ impl OperationExecutor for MoveExecutor {
                 ) => {
                     // The copy exists. A source that then cannot be removed stays as a
                     // duplicate, reported as a warning, not as a failed item.
-                    match self.remove_published_source(item, cancellation).await {
+                    let removed = if before == self.revision(&item.entry, cancellation).await {
+                        self.remove_published_source(item, cancellation).await
+                    } else {
+                        Err(ExecutionError::Failed(
+                            "the source changed while it was copied, so it was kept".into(),
+                        ))
+                    };
+                    match removed {
                         Ok(()) => Ok(outcome),
                         Err(error) => {
                             self.left_behind.store(true, Ordering::Release);
@@ -331,7 +362,23 @@ impl OperationExecutor for MoveExecutor {
             }
             let resolution =
                 resolution_by_comparison(operation.conflict_policy, resolution, &source, &existing);
-            match effective_resolution(operation.conflict_policy, resolution) {
+            let effective = effective_resolution(operation.conflict_policy, resolution);
+            if matches!(
+                effective,
+                Some(ConflictResolution::Overwrite | ConflictResolution::RenameExisting)
+            ) {
+                self.copy
+                    .aliases
+                    .ensure_distinct(
+                        self.source_provider.as_ref(),
+                        &item.entry,
+                        self.destination_provider.as_ref(),
+                        &destination,
+                        cancellation,
+                    )
+                    .await?;
+            }
+            match effective {
                 None => return Err(conflict_error(&source, &existing)),
                 Some(ConflictResolution::Skip) => return Ok(ExecutionOutcome::Skipped),
                 Some(ConflictResolution::Overwrite) => {

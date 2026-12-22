@@ -133,6 +133,8 @@ fn copy_only_executor(
         replaced_existing: AtomicBool::new(false),
         resumed_destinations: Mutex::new(Vec::new()),
         renamed_existing: Mutex::new(Vec::new()),
+        durable: false,
+        aliases: Default::default(),
         transfer: TransferPlan {
             strategy: TransferStrategy::DirectStream,
             move_strategy: MoveStrategy::CopyThenDelete,

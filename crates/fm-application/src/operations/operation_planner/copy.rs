@@ -54,6 +54,9 @@ pub(super) struct CopyExecutor {
     /// cutting them back.
     pub(super) resumed_destinations: Mutex<Vec<(Location, u64)>>,
     /// Files `RenameExisting` moved aside: where each was, and the name it was given (task 0510).
+    /// Set by a move: each published copy is flushed to disk before its source goes.
+    pub(super) durable: bool,
+    pub(super) aliases: super::alias::AliasCheck,
     pub(super) renamed_existing: Mutex<Vec<(Location, Location)>>,
     /// Strategy chosen by the planner for this source/destination pair
     /// (task 0108). Decided once, up front, from both sides' capabilities —

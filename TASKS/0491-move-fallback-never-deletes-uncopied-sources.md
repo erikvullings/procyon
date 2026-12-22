@@ -99,3 +99,9 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   an unpublished source, at worst leaves a published duplicate) and a summary line for the
   OneDrive trash case; skipped items are not listed as warnings. Needs human review before release.
 - 2026-12-20 claude: Review fixes: a published source that cannot be removed now yields a warning (copy kept, item not failed); directories are removed only after an emptiness check.
+- 2026-12-22 claude: security review (code review agent) found ways to lose data, fixed: replacing
+  an entry with itself through a symlinked folder, second mount or second connection is refused
+  (`alias.rs`: entry identity plus a marker-folder probe); a cross-volume move refuses
+  `copyTarget` links; copies made by a move are fsynced before the source goes; a source that
+  changed while it was copied stays; a skip-all policy merges folders, so a restarted folder move
+  finishes.
