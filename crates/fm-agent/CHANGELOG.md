@@ -4,6 +4,13 @@ All notable changes to this crate. Versions are the crate's own (`0.1.0` is the 
 0.x, so a minor version may change the public API. The minimum supported Rust version is the
 workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain.toml`.
 
+## 0.1.4
+
+- A command sandbox for Windows: `Mechanism::AppContainer`, set up by the host itself through
+  `run_helper`.
+- `image_media_type`, `ImageDescriber` and `described_image`: what `read_file`
+  does with an image, for a model that sees and one that does not (moved from Procyon).
+
 ## Unreleased
 
 ## 0.1.3

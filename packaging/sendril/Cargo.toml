@@ -1,6 +1,6 @@
 [package]
 name = "sendril"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.97"
 description = "Command-line coding agent built on the sendril-agent harness: works with local and hosted models, read-only unless told otherwise"
@@ -22,8 +22,8 @@ path = "src/main.rs"
 [dependencies]
 # Only the published harness crates; the paths serve development inside the Procyon repository and
 # are dropped on publishing (`cargo publish` uses the versions).
-sendril-agent = { version = "0.1.3", path = "../../crates/fm-agent" }
-sendril-llm = { version = "0.1.1", path = "../../crates/fm-llm" }
+sendril-agent = { version = "0.1.4", path = "../../crates/fm-agent" }
+sendril-llm = { version = "0.1.2", path = "../../crates/fm-llm" }
 sendril-mcp = { version = "0.1", path = "../../crates/fm-mcp" }
 async-trait = "0.1"
 clap = { version = "4", features = ["derive", "env"] }

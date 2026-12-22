@@ -180,6 +180,22 @@ jobs:
           SENDRIL_REQUIRE_SANDBOX: "1"
         run: node scripts/check-standalone-agent.mjs
 
+  windows-sandbox:
+    name: Agent sandbox and sendril CLI on Windows
+    needs: changes
+    if: needs.changes.outputs.reuse != 'true' && needs.changes.outputs.full == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      # The AppContainer sandbox of `exec`: the crate's own tests, and real runs through sendril,
+      # which is its own helper.
+      - name: Test the sandbox
+        run: cargo test -p sendril-agent --lib os_sandbox
+      - name: Test sendril
+        working-directory: packaging/sendril
+        run: cargo test
+
   frontend:
     name: Frontend
     needs: changes

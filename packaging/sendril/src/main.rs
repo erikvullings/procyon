@@ -5,6 +5,7 @@
 
 mod approval;
 mod changes;
+mod chat;
 mod cli;
 mod commands;
 mod config;
@@ -16,6 +17,7 @@ mod model;
 mod refresh;
 mod report;
 mod session;
+mod sessions;
 mod subagents;
 #[cfg(test)]
 mod testing;
@@ -28,16 +30,19 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::Parser as _;
+use sendril_agent::os_sandbox::Mechanism;
 use sendril_agent::{ToolCalling, WebAccess, WebSearch};
 use sendril_llm::ReqwestLlmProbeTransport;
 
 use crate::approval::{Approver, AutoApprove, Decline, Terminal};
+use crate::chat::Chat;
 use crate::cli::{Cli, Command, ConfigCommand, RunArgs};
 use crate::config::{ConfigFile, Environment as _, ProcessEnv, Settings, vars};
 use crate::error::{CliError, Exit};
 use crate::mcp::Servers;
 use crate::report::Files;
 use crate::session::{Console, Services};
+use crate::sessions::{Session, Sessions};
 use crate::web::{PublicWeb, Searxng};
 
 /// Prints the answer on stdout and everything else on stderr.
@@ -68,7 +73,16 @@ fn approver_for(settings: &Settings) -> Arc<dyn Approver> {
     }
 }
 
-async fn run(args: RunArgs) -> Result<Exit, CliError> {
+/// What to do with the model: one task, or a chat.
+enum Mode {
+    Run,
+    Chat { resume: Option<Option<String>> },
+}
+
+async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
+    if args.json && matches!(mode, Mode::Chat { .. }) {
+        return Err(CliError::ChatJson);
+    }
     let env = ProcessEnv;
     let home = dirs::home_dir();
     let path = config::config_path(&env, home.as_deref());
@@ -142,10 +156,36 @@ async fn run(args: RunArgs) -> Result<Exit, CliError> {
             None => None,
         },
     };
-    let options = args.run_options(&settings);
-    let outcome = session::run(&options, services, &args.task, &settings.model).await;
+    let mut options = args.run_options(&settings);
+    let chatting = matches!(mode, Mode::Chat { .. });
+    // Windows has no program that sandboxes another: this one does it itself.
+    if cfg!(windows)
+        && let Ok(program) = std::env::current_exe()
+    {
+        options.mechanism = Some(Mechanism::AppContainer(program));
+    }
+    let outcome = match mode {
+        Mode::Run => {
+            let task = args.task.as_deref().unwrap_or_default();
+            session::run(&options, services, task, &settings.model).await
+        }
+        Mode::Chat { resume } => {
+            // A time limit is for a run nobody watches.
+            options.timeout = None;
+            match chat_for(&args, resume, &settings.model, services.home.as_deref()) {
+                Ok(mut chat) => {
+                    session::converse(&options, services, &mut chat, &settings.model).await
+                }
+                Err(error) => Err(error),
+            }
+        }
+    };
     if let Some(servers) = servers {
         servers.shutdown().await;
+    }
+    // A chat left before its first message is no error.
+    if chatting && matches!(outcome, Err(CliError::EmptyTask)) {
+        return Ok(Exit::Answered);
     }
     let outcome = outcome?;
     report::write_files(
@@ -160,10 +200,60 @@ async fn run(args: RunArgs) -> Result<Exit, CliError> {
             Ok(json) => println!("{json}"),
             Err(error) => eprintln!("sendril: the report cannot be written: {error}"),
         }
-    } else if let Some(error) = &outcome.report.error {
+    } else if let Some(error) = &outcome.report.error
+        && !chatting
+    {
         eprintln!("sendril: {error}");
     }
     Ok(outcome.exit)
+}
+
+/// The chat to hold: a new session, or the one asked for.
+fn chat_for(
+    args: &RunArgs,
+    resume: Option<Option<String>>,
+    model: &str,
+    home: Option<&std::path::Path>,
+) -> Result<Chat, CliError> {
+    let sessions = Sessions::locate(&ProcessEnv, home)?;
+    let workspace = args
+        .workspace
+        .canonicalize()
+        .map_err(|error| CliError::Workspace {
+            path: args.workspace.clone(),
+            reason: error.to_string(),
+        })?;
+    let session = match resume {
+        Some(id) => sessions.resume(id.as_deref(), &workspace)?,
+        None => Session::new(&workspace, model),
+    };
+    Ok(Chat::new(
+        sessions,
+        session,
+        model.to_owned(),
+        args.task.clone(),
+    ))
+}
+
+/// `sendril sessions`.
+fn list_sessions() -> ExitCode {
+    match Sessions::locate(&ProcessEnv, dirs::home_dir().as_deref()) {
+        Ok(sessions) => {
+            for session in sessions.list() {
+                println!(
+                    "{}  {}  {}",
+                    session.id,
+                    session.workspace.display(),
+                    session.title
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("sendril: {error}");
+            CliError::from(error).exit().into()
+        }
+    }
 }
 
 /// `sendril config ...`.
@@ -192,14 +282,31 @@ async fn configure(command: ConfigCommand) -> ExitCode {
     }
 }
 
+fn main() -> ExitCode {
+    // Started as the Windows sandbox's helper: set it up and run the command, nothing else.
+    if let Some(code) = sendril_agent::os_sandbox::run_helper(std::env::args_os()) {
+        return ExitCode::from(code);
+    }
+    command()
+}
+
 #[tokio::main]
-async fn main() -> ExitCode {
-    let args = match Cli::parse().command {
-        Command::Run(args) => *args,
+async fn command() -> ExitCode {
+    let (args, mode) = match Cli::parse().command {
+        Command::Run(args) => (*args, Mode::Run),
+        Command::Chat(chat) => {
+            let resume = match (chat.resume, chat.resume_latest) {
+                (Some(id), _) => Some(Some(id)),
+                (None, true) => Some(None),
+                (None, false) => None,
+            };
+            (chat.run, Mode::Chat { resume })
+        }
+        Command::Sessions => return list_sessions(),
         Command::Config(command) => return configure(command).await,
     };
     let json = args.json;
-    match run(args).await {
+    match run(args, mode).await {
         Ok(exit) => exit.into(),
         Err(error) => {
             if json {

@@ -74,6 +74,7 @@ impl Sandbox {
         let name = match &self.mechanism {
             Mechanism::Seatbelt => "macOS Seatbelt".to_owned(),
             Mechanism::Bubblewrap(program) => format!("bubblewrap ({})", program.display()),
+            Mechanism::AppContainer(_) => "Windows AppContainer".to_owned(),
             _ => "an operating-system sandbox".to_owned(),
         };
         format!(
@@ -126,27 +127,47 @@ impl LocalCommands {
 
     /// The command that runs `line`, inside `profile` when there is one.
     fn shell(&self, line: &str, profile: Option<&SandboxProfile>) -> Result<Command, String> {
+        let sandbox = profile.zip(self.sandbox.as_ref());
         let mut shell = if cfg!(windows) {
             let mut command = std::process::Command::new("cmd");
-            command.arg("/C").arg(line);
+            // The sandbox's helper takes the line as one argument; cmd itself must get it
+            // untouched, since it does not read the quoting `arg` writes.
+            match sandbox {
+                Some(_) => {
+                    command.arg("/C").arg(line);
+                }
+                None => whole_line(&mut command, line),
+            }
             command
         } else {
             let mut command = std::process::Command::new("sh");
             command.arg("-c").arg(line);
             command
         };
-        if let (Some(profile), Some(sandbox)) = (profile, &self.sandbox) {
+        if let Some((profile, sandbox)) = sandbox {
             shell = os_sandbox::wrap(profile, &shell, &sandbox.mechanism).map_err(str::to_owned)?;
         }
         let mut command = Command::from(shell);
         command
-            .current_dir(self.workspace.root())
+            .current_dir(os_sandbox::plain_path(self.workspace.root()))
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
         Ok(command)
     }
+}
+
+/// Gives `cmd` the line as typed.
+#[cfg(windows)]
+fn whole_line(command: &mut std::process::Command, line: &str) {
+    use std::os::windows::process::CommandExt as _;
+    command.raw_arg(format!("/D /S /C \"{line}\""));
+}
+
+#[cfg(not(windows))]
+fn whole_line(command: &mut std::process::Command, line: &str) {
+    command.arg("/C").arg(line);
 }
 
 /// Reads a stream to its end, keeping its last [`MAX_OUTPUT_BYTES`]; returns the text and whether

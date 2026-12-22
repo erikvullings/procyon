@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use sendril_llm::{LlmProbeRequest, OllamaThink, ReasoningSwitch, WireProtocol};
+use sendril_llm::{
+    LlmProbeRequest, OllamaThink, ReasoningSwitch, WireProtocol, generation_url, ollama_chat_url,
+};
 
 use crate::config::Settings;
 use crate::error::ConfigError;
@@ -31,21 +33,34 @@ pub fn chat_url(base_url: &str) -> Result<String, ConfigError> {
     Ok(format!("{base}/v1/chat/completions"))
 }
 
-/// The request template for `settings`; `api_key` travels as a bearer token and is never logged.
+/// The request template for `settings`; `api_key` travels in the protocol's own header, else as a
+/// bearer token, and is never logged.
 pub fn request(settings: &Settings, api_key: Option<&str>) -> Result<LlmProbeRequest, ConfigError> {
+    let protocol = settings.protocol;
+    // Also checks that the address is one, whatever the protocol.
+    let chat = chat_url(&settings.base_url)?;
+    let (api_key_header, api_key) = match protocol.key_header() {
+        Some(header) => (header, api_key.map(str::to_owned)),
+        None => ("authorization", api_key.map(|key| format!("Bearer {key}"))),
+    };
     Ok(LlmProbeRequest {
-        url: chat_url(&settings.base_url)?,
-        ollama_generation_url: None,
+        url: match protocol {
+            // A compatible address may already be complete.
+            WireProtocol::OpenAiChat | WireProtocol::Ollama => chat,
+            _ => generation_url(protocol, settings.base_url.trim(), &settings.model),
+        },
+        ollama_generation_url: (protocol == WireProtocol::Ollama)
+            .then(|| ollama_chat_url(settings.base_url.trim().trim_end_matches('/'))),
         model: settings.model.clone(),
-        api_key: api_key.map(|key| format!("Bearer {key}")),
-        api_key_header: "authorization",
+        api_key,
+        api_key_header,
         headers: BTreeMap::new(),
         timeout: IDLE_TIMEOUT,
         reasoning_switch: ReasoningSwitch::Plain,
         reasoning_effort: None,
         ollama_think: OllamaThink::Off,
         template_switch: None,
-        protocol: WireProtocol::default(),
+        protocol,
     })
 }
 
@@ -107,5 +122,54 @@ mod tests {
         let with = request(&settings, Some("k")).expect("request");
         assert_eq!(with.api_key.as_deref(), Some("Bearer k"));
         assert!(request(&settings, None).expect("request").api_key.is_none());
+    }
+
+    #[test]
+    fn each_protocol_has_its_route_and_key_header() {
+        let routed = |protocol, base: &str| {
+            let settings = Settings {
+                base_url: base.into(),
+                model: "m".into(),
+                protocol,
+                ..Default::default()
+            };
+            request(&settings, None).expect("request").url
+        };
+        for (protocol, base, url) in [
+            (
+                WireProtocol::AnthropicMessages,
+                "https://api.anthropic.com",
+                "https://api.anthropic.com/v1/messages",
+            ),
+            (
+                WireProtocol::OpenAiResponses,
+                "https://api.openai.com/v1",
+                "https://api.openai.com/v1/responses",
+            ),
+            (
+                WireProtocol::Gemini,
+                "https://g.example/v1beta/",
+                "https://g.example/v1beta/models/m:streamGenerateContent?alt=sse",
+            ),
+        ] {
+            assert_eq!(routed(protocol, base), url);
+        }
+        let mut settings = Settings {
+            base_url: "http://x/v1".into(),
+            model: "m".into(),
+            protocol: WireProtocol::AnthropicMessages,
+            ..Default::default()
+        };
+        let sent = request(&settings, Some("k")).expect("request");
+        assert_eq!(
+            (sent.api_key_header, sent.api_key.as_deref()),
+            ("x-api-key", Some("k"))
+        );
+        settings.protocol = WireProtocol::Ollama;
+        let sent = request(&settings, None).expect("request");
+        assert_eq!(
+            sent.ollama_generation_url.as_deref(),
+            Some("http://x/api/chat")
+        );
     }
 }

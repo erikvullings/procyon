@@ -7,13 +7,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use async_trait::async_trait;
 use sendril_agent::compact::compact_turn;
 use sendril_agent::{
-    CompactReason, Compacted, FinishReason, Message, ModelReply, PlanBoard, Reasoning, ReplySink,
-    RetryNotice, SideModel, SideModelError, TokenUsage, ToolCallRecord, ToolCalling, ToolSpec,
-    TurnHost, fit_messages, render_text,
+    CompactReason, Compacted, FinishReason, ImageDescriber, ImagePart, Message, ModelReply,
+    PlanBoard, Reasoning, ReplySink, RetryNotice, SideModel, SideModelError, TokenUsage,
+    ToolCallRecord, ToolCalling, ToolSpec, TurnHost, fit_messages, render_text,
 };
 use sendril_llm::{
-    ChatOutcome, LlmChatGeneration, LlmError, LlmProbeRequest, LlmProbeTransport, ReplyFormat,
-    ThinkingRequest, observe_retries, strip_reasoning,
+    ChatOutcome, LlmChatGeneration, LlmError, LlmImageAttachment, LlmProbeRequest,
+    LlmProbeTransport, ReplyFormat, ThinkingRequest, observe_retries, strip_reasoning,
 };
 use thiserror::Error;
 use tokio_util::sync::CancellationToken;
@@ -56,6 +56,9 @@ pub trait Notices: Send + Sync {
     /// Making room in the conversation failed; the oldest steps are dropped instead.
     fn compaction_failed(&self, reason: &str);
 }
+
+/// Times one call is shortened and asked again after the endpoint refused it as too long.
+const SHORTENINGS: usize = 3;
 
 /// Messages (two exchanges) the conversation must grow by before a summary that saved nothing is
 /// tried again.
@@ -123,7 +126,23 @@ impl<T: LlmProbeTransport> EndpointHost<T> {
         self.board = Some(board);
     }
 
-    /// The person's next message: their answer to a question.
+    /// Goes on from `earlier`: it comes before the message the host was made with.
+    pub fn resume(&mut self, earlier: Vec<Message>) {
+        self.conversation.splice(0..0, earlier);
+    }
+
+    /// The conversation as it stands.
+    pub fn conversation(&self) -> &[Message] {
+        &self.conversation
+    }
+
+    /// Gives every call a result, as an endpoint demands before the next message: a turn that
+    /// stopped half way leaves some without.
+    pub fn settle(&mut self) {
+        self.conversation = fit_messages(&self.conversation, usize::MAX);
+    }
+
+    /// The person's next message, or their answer to a question.
     pub fn push_user(&mut self, text: String) {
         self.conversation.push(Message::User(text));
     }
@@ -137,6 +156,46 @@ impl<T: LlmProbeTransport> EndpointHost<T> {
             }
             _ => self.conversation.clone(),
         }
+    }
+}
+
+impl<T: LlmProbeTransport> EndpointHost<T> {
+    /// One call of the model with the conversation as it stands.
+    async fn ask(&mut self, sink: &mut dyn ReplySink) -> Result<ChatOutcome, LlmError> {
+        let generation = generation(
+            &self.system_prompt,
+            self.bounded(),
+            &self.tools,
+            self.calling,
+        );
+        let notices = Arc::clone(&self.notices);
+        let observer: sendril_llm::RetryObserver =
+            Arc::new(move |notice: RetryNotice| notices.retrying(&notice));
+        let mut on_delta = |fragment: &str| sink.delta(fragment);
+        observe_retries(
+            observer,
+            self.transport.generate_chat_streamed(
+                &self.request,
+                &generation,
+                &self.cancellation,
+                &mut on_delta,
+            ),
+        )
+        .await
+    }
+
+    /// Halves the room after the endpoint refused a request as too long, since its window is
+    /// smaller than was thought, and makes the conversation fit. False when nothing got shorter.
+    async fn shorten(&mut self) -> Result<bool, ModelError> {
+        let before = render_text(&self.bounded()).len();
+        let Some(room) = self.room.as_mut() else {
+            return Ok(false);
+        };
+        room.conversation_bytes = room.conversation_bytes.min(before) / 2;
+        room.side_input_bytes /= 2;
+        self.retry_at = 0;
+        self.compact(CompactReason::Size).await?;
+        Ok(render_text(&self.bounded()).len() < before)
     }
 }
 
@@ -162,6 +221,11 @@ pub fn generation(
     calling: ToolCalling,
 ) -> LlmChatGeneration {
     let native = calling == ToolCalling::Native;
+    // In one block of text a later message of the person must say whose it is.
+    let labelled = |message: &Message| match message {
+        Message::User(said) => Message::User(format!("User: {said}")),
+        other => other.clone(),
+    };
     let (first, rest) = match conversation.split_first() {
         Some((Message::User(task), rest)) => (task.clone(), rest.to_vec()),
         _ => (String::new(), conversation.clone()),
@@ -171,7 +235,10 @@ pub fn generation(
     } else {
         let separator = if first.is_empty() { "" } else { "\n\n" };
         (
-            format!("{first}{separator}{}", render_text(&rest)),
+            format!(
+                "{first}{separator}{}",
+                render_text(&rest.iter().map(labelled).collect::<Vec<_>>())
+            ),
             Vec::new(),
         )
     };
@@ -235,6 +302,44 @@ fn reading(
         .map(str::to_owned)
 }
 
+/// The endpoint's model, asked about an image in a call of its own.
+pub struct Looker<T> {
+    /// Sends the request.
+    pub transport: Arc<T>,
+    /// The endpoint and model.
+    pub request: LlmProbeRequest,
+    /// Stops the call with the run.
+    pub cancellation: CancellationToken,
+}
+
+#[async_trait]
+impl<T: LlmProbeTransport> ImageDescriber for Looker<T> {
+    async fn describe(
+        &self,
+        system: &str,
+        prompt: &str,
+        image: &ImagePart,
+    ) -> Result<String, String> {
+        let mut generation = generation(
+            system,
+            vec![Message::User(prompt.to_owned())],
+            &[],
+            ToolCalling::Text,
+        );
+        generation.images = vec![LlmImageAttachment {
+            media_type: image.media_type.clone(),
+            data: image.data.clone(),
+        }];
+        let outcome = self
+            .transport
+            .generate_chat_streamed(&self.request, &generation, &self.cancellation, &mut |_| {})
+            .await
+            .map_err(|error| describe(&error))?;
+        let (reply, _) = read_reply(outcome).map_err(|error| error.to_string())?;
+        Ok(reply.text)
+    }
+}
+
 /// The summary calls of a compaction: the same endpoint and model, a fresh context with no
 /// history and no tools.
 struct EndpointSide<'a, T> {
@@ -291,27 +396,17 @@ impl<T: LlmProbeTransport> TurnHost for EndpointHost<T> {
     }
 
     async fn generate(&mut self, sink: &mut dyn ReplySink) -> Result<ModelReply, ModelError> {
-        let generation = generation(
-            &self.system_prompt,
-            self.bounded(),
-            &self.tools,
-            self.calling,
-        );
-        let notices = Arc::clone(&self.notices);
-        let observer: sendril_llm::RetryObserver =
-            Arc::new(move |notice: RetryNotice| notices.retrying(&notice));
-        let mut on_delta = |fragment: &str| sink.delta(fragment);
-        let outcome = observe_retries(
-            observer,
-            self.transport.generate_chat_streamed(
-                &self.request,
-                &generation,
-                &self.cancellation,
-                &mut on_delta,
-            ),
-        )
-        .await
-        .map_err(ModelError::Llm)?;
+        let mut shortened = 0;
+        let outcome = loop {
+            match self.ask(sink).await {
+                Err(LlmError::ContextTooLong)
+                    if shortened < SHORTENINGS && self.shorten().await? =>
+                {
+                    shortened += 1;
+                }
+                outcome => break outcome.map_err(ModelError::Llm)?,
+            }
+        };
         // What was only reasoning was not streamed: report it as the words it now is.
         let only_reasoning = matches!(
             &outcome,
@@ -341,6 +436,19 @@ impl<T: LlmProbeTransport> TurnHost for EndpointHost<T> {
 
     fn push_result(&mut self, call: &ToolCallRecord, text: &str) {
         self.conversation.push(Message::result(call, text));
+    }
+
+    fn push_result_with_images(
+        &mut self,
+        call: &ToolCallRecord,
+        text: &str,
+        images: Vec<ImagePart>,
+    ) {
+        let mut message = Message::result(call, text);
+        if let Message::ToolResult { images: held, .. } = &mut message {
+            *held = images;
+        }
+        self.conversation.push(message);
     }
 
     fn push_note(&mut self, text: &str) {
@@ -416,6 +524,7 @@ mod tests {
                 base_url: "http://127.0.0.1:1".into(),
                 model: "m".into(),
                 api_key_env: None,
+                protocol: Default::default(),
                 native_tools: false,
                 timeout: None,
                 context_window: None,
@@ -560,6 +669,7 @@ mod tests {
             base_url: "http://127.0.0.1:1".into(),
             model: "m".into(),
             api_key_env: None,
+            protocol: Default::default(),
             native_tools: true,
             timeout: None,
             context_window: None,
@@ -753,5 +863,30 @@ mod tests {
             2,
             "after the conversation grew it is tried again"
         );
+    }
+
+    #[tokio::test]
+    async fn a_request_refused_as_too_long_is_shortened_and_asked_again() {
+        // Plain replies and notes leave nothing to summarise: the oldest are left out.
+        let (mut host, asked) = host(
+            ToolCalling::Text,
+            vec![
+                Err(LlmError::ContextTooLong),
+                Ok(generated("done", Vec::new(), None)),
+            ],
+        );
+        host.room = Some(Room {
+            conversation_bytes: 1 << 20,
+            side_input_bytes: 1 << 20,
+        });
+        for step in 0..6 {
+            host.push_assistant(&format!("step {step} {}", "x".repeat(2000)), &[], None);
+            host.push_note("note");
+        }
+        let reply = host.generate(&mut Collect::default()).await.expect("reply");
+        assert_eq!(reply.text, "done");
+        let asked = asked.lock().expect("asked");
+        let (first, last) = (&asked[0], &asked[asked.len() - 1]);
+        assert!(last.user_prompt.len() < first.user_prompt.len());
     }
 }

@@ -41,7 +41,7 @@ use sendril_agent::store::StoreHandle;
 use sendril_agent::{
     FileTools, Message, NoteProposal, NoteToolCall, NotesAccess, SideModel, SideModelError,
     SkillCatalogue, SkillIndex, SkillLocation, SkillRoots, ToolCalling, ToolOutcome, ToolOutput,
-    WholeText, redact_secrets, render_text,
+    WholeText, image_media_type, redact_secrets, render_text,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -88,18 +88,6 @@ pub(crate) struct FolderTools {
     providers: ProviderRegistry,
     /// Whether the model can look at an image `read_file` returns (task 0472).
     vision: bool,
-}
-
-/// The media type of an image `read_file` hands to the model, by its name.
-fn image_media_type(path: &str) -> Option<&'static str> {
-    let extension = path.rsplit('.').next()?.to_ascii_lowercase();
-    match extension.as_str() {
-        "png" => Some("image/png"),
-        "jpg" | "jpeg" => Some("image/jpeg"),
-        "webp" => Some("image/webp"),
-        "gif" => Some("image/gif"),
-        _ => None,
-    }
 }
 
 impl FolderTools {

@@ -4,7 +4,8 @@
 //! manipulated command and their files. The sandbox adds a second wall: the command may write only
 //! in the working folder and the temp folder, cannot see credential folders, and has no network
 //! unless the call asks for it. macOS uses Seatbelt (`sandbox-exec`), Linux bubblewrap (`bwrap`)
-//! when it is installed. Elsewhere there is no sandbox, and that is reported, not hidden.
+//! when it is installed. Windows uses an AppContainer, which the host turns on by being its own
+//! helper ([`run_helper`]). Elsewhere there is no sandbox, and that is reported, not hidden.
 //!
 //! Hosts build a [`SandboxProfile`] (for example [`SandboxProfile::for_workspace`]), find the
 //! mechanism with [`mechanism`] and turn a command into a sandboxed one with [`wrap`].
@@ -19,6 +20,9 @@ use std::sync::OnceLock;
 
 use crate::SandboxProfile;
 
+mod app_container;
+pub use app_container::{HELPER_ARG, NOT_SANDBOXED, plain_path, run_helper};
+
 /// How commands can be sandboxed on this computer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -27,6 +31,10 @@ pub enum Mechanism {
     Seatbelt,
     /// `bwrap` at this path.
     Bubblewrap(PathBuf),
+    /// A Windows AppContainer, set up by the helper at this path: a program that calls
+    /// [`run_helper`] first thing. [`mechanism`] never returns it, since only the host knows that
+    /// it does so.
+    AppContainer(PathBuf),
     /// Neither; the reason, for the person and the model.
     Unavailable(&'static str),
 }
@@ -183,6 +191,9 @@ pub fn wrap(
             wrapped.args(bubblewrap_args(profile, command));
             Ok(wrapped)
         }
+        Mechanism::AppContainer(helper) => {
+            Ok(app_container::helper_command(helper, profile, command))
+        }
         Mechanism::Unavailable(reason) => Err(reason),
     }
 }
@@ -201,6 +212,7 @@ pub fn refusal_hint(output: &str) -> &'static str {
         "operation not permitted",
         "permission denied",
         "read-only file system",
+        "access is denied",
         "could not resolve host",
         "network is unreachable",
         "name or service not known",

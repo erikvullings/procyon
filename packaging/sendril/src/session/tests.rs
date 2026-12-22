@@ -1,6 +1,9 @@
 use std::fs;
 use std::sync::Mutex;
 
+use async_trait::async_trait;
+use sendril_agent::Message;
+
 use serde_json::json;
 
 use super::*;
@@ -43,6 +46,7 @@ fn options(folder: &Path) -> RunOptions {
         timeout: None,
         context_window: None,
         plan: false,
+        vision: false,
         web: false,
         sub_agents: false,
     }
@@ -54,6 +58,7 @@ fn request() -> LlmProbeRequest {
             base_url: "http://127.0.0.1:1".into(),
             model: "scripted".into(),
             api_key_env: None,
+            protocol: Default::default(),
             native_tools: true,
             timeout: None,
             context_window: None,
@@ -1060,5 +1065,74 @@ async fn an_outside_tool_runs_only_when_the_person_allows_it() {
         assert!(offered(&run).contains(&"clock__set".to_owned()));
         let seen = last_request(&run);
         assert_eq!(seen.contains("noon"), called, "{seen}");
+    }
+}
+
+/// Says each of `messages` in turn and keeps what it is told.
+struct Script {
+    earlier: Vec<Message>,
+    messages: Vec<&'static str>,
+    kept: Vec<(Vec<Message>, Option<String>)>,
+}
+
+#[async_trait]
+impl Dialogue for Script {
+    fn earlier(&self) -> Vec<Message> {
+        self.earlier.clone()
+    }
+
+    async fn next(&mut self) -> Option<String> {
+        (!self.messages.is_empty()).then(|| self.messages.remove(0).to_owned())
+    }
+
+    fn turn_done(&mut self, messages: &[Message], problem: Option<&str>) {
+        self.kept
+            .push((messages.to_vec(), problem.map(str::to_owned)));
+    }
+}
+
+#[tokio::test]
+async fn a_conversation_goes_on_turn_by_turn_and_after_being_saved() {
+    for calling in [ToolCalling::Native, ToolCalling::Text] {
+        let folder = tempfile::tempdir().expect("tempdir");
+        let asked: Asked = Arc::new(Mutex::new(Vec::new()));
+        let outcomes = vec![
+            Ok(generated("first answer", Vec::new(), None)),
+            Err(sendril_llm::LlmError::Transport),
+            Ok(generated("third answer", Vec::new(), None)),
+        ];
+        let services = Services {
+            transport: Playback::new(outcomes, Arc::clone(&asked)),
+            request: request(),
+            calling,
+            approver: Arc::new(Decline),
+            console: Arc::new(Memory::default()),
+            home: None,
+            web: None,
+            search: None,
+            sources: None,
+        };
+        let mut dialogue = Script {
+            earlier: vec![
+                Message::User("an old question".into()),
+                Message::assistant("an old answer", Vec::new()),
+            ],
+            messages: vec!["one", "two", "three"],
+            kept: Vec::new(),
+        };
+        let outcome = converse(&options(folder.path()), services, &mut dialogue, "m")
+            .await
+            .expect("a chat");
+
+        assert_eq!(outcome.report.answer.as_deref(), Some("third answer"));
+        // Every turn was handed over, the failed one with its reason, and the chat went on.
+        let problems: Vec<bool> = dialogue.kept.iter().map(|k| k.1.is_some()).collect();
+        assert_eq!(problems, [false, true, false]);
+        assert_eq!(dialogue.kept[2].0.len(), 2 + 2 + 1 + 2);
+        let last = asked.lock().expect("asked").last().cloned().expect("asked");
+        let sent = format!("{} {:?}", last.user_prompt, last.followups);
+        for said in ["an old question", "an old answer", "first answer", "three"] {
+            assert!(sent.contains(said), "{calling:?}: {sent}");
+        }
     }
 }

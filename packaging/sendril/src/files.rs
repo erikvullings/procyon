@@ -5,13 +5,17 @@
 use std::fs;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use async_trait::async_trait;
 use globset::GlobBuilder;
 use ignore::WalkBuilder;
 use sendril_agent::paths::{is_credential_folder, is_secret_name};
-use sendril_agent::{FileTools, ToolOutput, redact_secrets};
+use sendril_agent::{
+    FileTools, ImageDescriber, ImagePart, MAX_IMAGE_BYTES, ToolOutput, described_image,
+    image_media_type, redact_secrets,
+};
 
 use crate::workspace::{Workspace, WorkspacePath};
 
@@ -30,16 +34,38 @@ const MAX_LINE_CHARS: usize = 300;
 /// How much of a file is looked at to decide that it is binary.
 const SNIFF_BYTES: usize = 8 * 1024;
 
+/// What `read_file` does with an image.
+#[derive(Clone, Default)]
+pub enum Images {
+    /// The model cannot look at images: it is told the file is one.
+    #[default]
+    Unseen,
+    /// The model sees: the image goes with the result.
+    Attached,
+    /// The model sees but its tool results are text: it is asked about the image on the side.
+    Described(Arc<dyn ImageDescriber>),
+}
+
 /// The file tools over a [`Workspace`].
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct LocalFiles {
     workspace: Workspace,
+    images: Images,
 }
 
 impl LocalFiles {
     /// Tools over `workspace`.
     pub fn new(workspace: Workspace) -> Self {
-        Self { workspace }
+        Self {
+            workspace,
+            images: Images::Unseen,
+        }
+    }
+
+    /// The same tools, treating images as `images` says.
+    pub fn with_images(mut self, images: Images) -> Self {
+        self.images = images;
+        self
     }
 }
 
@@ -89,6 +115,51 @@ fn refusal(step: &str, error: impl std::fmt::Display) -> ToolOutput {
 }
 
 impl LocalFiles {
+    /// An image file as a result.
+    async fn image(&self, path: &str, media_type: &str) -> ToolOutput {
+        let target = match self.resolve("Read a file", path) {
+            Ok(target) => target,
+            Err(output) => return output,
+        };
+        let name = target.display();
+        let step = format!("Read {name}");
+        if matches!(self.images, Images::Unseen) {
+            return ToolOutput::new(
+                step,
+                format!(
+                    "{name} is an image ({media_type}). The model in use cannot look at images, \
+                     so only its name and type are known."
+                ),
+            );
+        }
+        let mut data = Vec::new();
+        let read = fs::File::open(target.absolute())
+            .and_then(|file| file.take(MAX_IMAGE_BYTES as u64 + 1).read_to_end(&mut data));
+        if let Err(error) = read {
+            return refusal(&step, format!("{name} cannot be read: {error}"));
+        }
+        if data.len() > MAX_IMAGE_BYTES {
+            return refusal(
+                &step,
+                format!("{name} is larger than {} KiB.", MAX_IMAGE_BYTES / 1024),
+            );
+        }
+        match &self.images {
+            Images::Described(describer) => {
+                let image = ImagePart {
+                    media_type: media_type.to_owned(),
+                    data,
+                };
+                described_image(describer.as_ref(), name, &image).await
+            }
+            _ => ToolOutput::new(
+                step,
+                format!("{name} is an image ({media_type}), attached to this result."),
+            )
+            .with_image(media_type, data),
+        }
+    }
+
     fn resolve(&self, step: &str, path: &str) -> Result<WorkspacePath, ToolOutput> {
         self.workspace
             .existing(path)
@@ -337,6 +408,11 @@ impl FileTools for LocalFiles {
     }
 
     async fn read_file(&self, path: &str, offset: usize) -> ToolOutput {
+        if offset == 0
+            && let Some(media_type) = image_media_type(path)
+        {
+            return self.image(path, media_type).await;
+        }
         let (files, path) = (self.clone(), path.to_owned());
         blocking(move || files.read(&path, offset)).await
     }
@@ -389,6 +465,28 @@ mod tests {
         fs::write(root.join("blob.bin"), [0u8, 1, 2, 3]).expect("file");
         let workspace = Workspace::open(root).expect("workspace");
         (folder, LocalFiles::new(workspace))
+    }
+
+    struct Says;
+
+    #[async_trait]
+    impl ImageDescriber for Says {
+        async fn describe(&self, _: &str, _: &str, _: &ImagePart) -> Result<String, String> {
+            Ok("A square.".to_owned())
+        }
+    }
+
+    #[tokio::test]
+    async fn an_image_is_attached_described_or_only_named() {
+        let (folder, tools) = tools();
+        fs::write(folder.path().join("a.PNG"), [137, 80, 78, 71]).expect("image");
+        let unseen = tools.read_file("a.PNG", 0).await;
+        assert!(unseen.images.is_empty() && unseen.text.contains("cannot look"));
+        let seeing = tools.clone().with_images(Images::Attached);
+        assert_eq!(seeing.read_file("a.PNG", 0).await.images.len(), 1);
+        let described = tools.with_images(Images::Described(Arc::new(Says)));
+        let output = described.read_file("a.PNG", 0).await;
+        assert!(output.images.is_empty() && output.text.ends_with("A square."));
     }
 
     #[tokio::test]

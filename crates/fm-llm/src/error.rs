@@ -34,6 +34,10 @@ pub enum LlmError {
     #[error("LLM request was cancelled")]
     /// The caller cancelled the request.
     Cancelled,
+    /// The endpoint refused the request because it does not fit the model's context window, so it
+    /// must be made shorter before asking again.
+    #[error("the request is too long for the model's context window")]
+    ContextTooLong,
     #[error("LLM transport failed")]
     /// Any other connection or HTTP failure.
     Transport,

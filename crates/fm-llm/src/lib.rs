@@ -18,6 +18,7 @@ mod request;
 mod retry;
 mod thinking;
 mod transport;
+mod urls;
 mod vendor_stream;
 mod wire;
 mod wire_anthropic;
@@ -39,6 +40,7 @@ pub use retry::{
 };
 pub use thinking::*;
 pub use transport::*;
+pub use urls::{generation_url, ollama_chat_url, openai_chat_url};
 pub use wire::{
     cap_model_limits, map_reqwest, models_list_url, models_url, parse_streaming_chat,
     strip_reasoning, template_from_tokenizer_config, validate_streaming_chat,

@@ -4,6 +4,13 @@ All notable changes to this crate. Versions are the crate's own (`0.1.0` is the 
 0.x, so a minor version may change the public API. The minimum supported Rust version is the
 workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain.toml`.
 
+## 0.1.2
+
+- `generation_url`, `openai_chat_url`, `ollama_chat_url`: the route of each protocol (moved from
+  Procyon).
+- `LlmError::ContextTooLong`: a refusal because the request does not fit the context window is told
+  apart from a broken connection, so a host can shorten the conversation and ask again.
+
 ## 0.1.1
 
 - `LOCAL_SERVERS` and `find_local_servers`: the model servers that usually run on this machine

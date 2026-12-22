@@ -143,59 +143,16 @@ pub(super) fn chat_completions_url(
             percent_encoding::utf8_percent_encode(api_version, percent_encoding::NON_ALPHANUMERIC)
         ));
     }
-    match profile.protocol {
-        sendril_llm::WireProtocol::AnthropicMessages => {
-            return Ok(anthropic_messages_url(endpoint));
-        }
-        sendril_llm::WireProtocol::OpenAiResponses => return Ok(responses_url(endpoint)),
-        sendril_llm::WireProtocol::Gemini => {
-            return Ok(gemini_stream_url(endpoint, &profile.model));
-        }
-        sendril_llm::WireProtocol::OpenAiChat | sendril_llm::WireProtocol::Ollama => {}
-    }
-    Ok(openai_chat_url(endpoint))
+    Ok(sendril_llm::generation_url(
+        profile.protocol,
+        &endpoint.base_url,
+        &profile.model,
+    ))
 }
 
 /// The chat-completions URL of an OpenAI-compatible endpoint, whether its base URL ends in `/v1`.
 pub(super) fn openai_chat_url(endpoint: &NormalizedEndpoint) -> String {
-    let base = endpoint
-        .base_url
-        .strip_suffix("/v1")
-        .unwrap_or(&endpoint.base_url);
-    format!("{base}/v1/chat/completions")
-}
-
-/// The Messages URL of an Anthropic endpoint (task 0466).
-pub(super) fn anthropic_messages_url(endpoint: &NormalizedEndpoint) -> String {
-    let base = endpoint.base_url.trim_end_matches('/');
-    if base.ends_with("/messages") {
-        base.to_owned()
-    } else {
-        format!("{}/v1/messages", base.strip_suffix("/v1").unwrap_or(base))
-    }
-}
-
-/// The Responses URL of an OpenAI endpoint (task 0466).
-pub(super) fn responses_url(endpoint: &NormalizedEndpoint) -> String {
-    let base = endpoint.base_url.trim_end_matches('/');
-    format!("{}/v1/responses", base.strip_suffix("/v1").unwrap_or(base))
-}
-
-/// What a model id keeps unescaped in a URL path: its usual `-`, `.` and `_`.
-const MODEL_SEGMENT: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'.')
-    .remove(b'_');
-
-/// The streaming Gemini URL of a model (task 0466).
-pub(super) fn gemini_stream_url(endpoint: &NormalizedEndpoint, model: &str) -> String {
-    let base = endpoint.base_url.trim_end_matches('/');
-    let base = base.strip_suffix("/v1beta").unwrap_or(base);
-    let model = model.strip_prefix("models/").unwrap_or(model);
-    format!(
-        "{base}/v1beta/models/{}:streamGenerateContent?alt=sse",
-        percent_encoding::utf8_percent_encode(model, MODEL_SEGMENT)
-    )
+    sendril_llm::openai_chat_url(&endpoint.base_url)
 }
 
 /// The header a profile's key travels in, and whether it carries the bare key (`x-api-key`,
@@ -265,11 +222,7 @@ pub(super) fn model_studio_prefix(endpoint: &NormalizedEndpoint) -> String {
 }
 
 pub(super) fn ollama_chat_url(endpoint: &NormalizedEndpoint) -> String {
-    let base = endpoint
-        .base_url
-        .strip_suffix("/v1")
-        .unwrap_or(&endpoint.base_url);
-    format!("{base}/api/chat")
+    sendril_llm::ollama_chat_url(&endpoint.base_url)
 }
 
 impl LlmProfileService {

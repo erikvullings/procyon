@@ -6,6 +6,7 @@ use std::process::ExitCode;
 use thiserror::Error;
 
 use crate::model::ModelError;
+use crate::sessions::SessionError;
 
 /// A failure `main` reports.
 #[derive(Debug, Error)]
@@ -45,6 +46,12 @@ pub enum CliError {
     /// The task is empty: exit code 2.
     #[error("the task is empty; give it as the argument of `sendril run`")]
     EmptyTask,
+    /// A saved chat cannot be used: exit code 2.
+    #[error(transparent)]
+    Session(#[from] SessionError),
+    /// `--json` reports one run, not a conversation: exit code 2.
+    #[error("sendril chat prints as it goes; --json is for run")]
+    ChatJson,
     /// The model endpoint failed: exit code 3.
     #[error("the model endpoint failed: {0}")]
     Model(#[from] ModelError),
@@ -60,6 +67,14 @@ pub enum ConfigError {
         setting: &'static str,
         /// What it needs.
         needs: &'static str,
+    },
+    /// A protocol name `sendril` does not know.
+    #[error("{name} is {value:?}; use openai, responses, anthropic, gemini or ollama")]
+    BadProtocol {
+        /// The variable.
+        name: &'static str,
+        /// Its value.
+        value: String,
     },
     /// The config file cannot be written.
     #[error("cannot write {path}: {message}")]

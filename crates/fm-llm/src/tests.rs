@@ -947,3 +947,23 @@ fn model_lists_read_ids_or_gemini_names_that_can_generate() {
     );
     assert_eq!(crate::wire::model_list_ids(Gemini, &openai), None);
 }
+
+#[test]
+fn a_refusal_for_length_is_told_apart_from_other_refusals() {
+    use crate::wire::says_context_too_long;
+    for body in [
+        r#"{"error":{"code":"context_length_exceeded"}}"#,
+        "prompt is too long: 210000 tokens > 200000 maximum",
+        "The input token count (2) exceeds the maximum number of tokens allowed (1).",
+        "Prompt too long: 9000 tokens exceeds max context window of 8192",
+        "the request exceeds the available context size",
+    ] {
+        assert!(says_context_too_long(400, body), "{body}");
+        assert!(!says_context_too_long(500, body), "{body}");
+    }
+    assert!(!says_context_too_long(
+        400,
+        "unsupported parameter: temperature"
+    ));
+    assert!(says_context_too_long(413, ""));
+}

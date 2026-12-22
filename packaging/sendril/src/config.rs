@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use sendril_llm::WireProtocol;
 use serde::Deserialize;
 
 use crate::error::ConfigError;
@@ -23,12 +24,43 @@ pub mod vars {
     pub const NATIVE_TOOLS: &str = "SENDRIL_NATIVE_TOOLS";
     /// The model's context window, in tokens.
     pub const CONTEXT_WINDOW: &str = "SENDRIL_CONTEXT_WINDOW";
+    /// The wire protocol of the endpoint.
+    pub const PROTOCOL: &str = "SENDRIL_PROTOCOL";
     /// The SearXNG instance `web_search` asks.
     pub const SEARCH_URL: &str = "SENDRIL_SEARCH_URL";
 }
 
 /// The smallest context window accepted: below this not even the instructions fit.
 pub const MIN_CONTEXT_WINDOW: u64 = 1024;
+
+/// The wire protocol of an endpoint, as `--protocol` and the config file name it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, clap::ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum Protocol {
+    /// OpenAI-compatible chat completions.
+    Openai,
+    /// OpenAI Responses.
+    Responses,
+    /// Anthropic Messages.
+    Anthropic,
+    /// Google Gemini.
+    Gemini,
+    /// Ollama's native chat.
+    Ollama,
+}
+
+impl Protocol {
+    /// The protocol of `sendril-llm` this stands for.
+    pub fn wire(self) -> WireProtocol {
+        match self {
+            Self::Openai => WireProtocol::OpenAiChat,
+            Self::Responses => WireProtocol::OpenAiResponses,
+            Self::Anthropic => WireProtocol::AnthropicMessages,
+            Self::Gemini => WireProtocol::Gemini,
+            Self::Ollama => WireProtocol::Ollama,
+        }
+    }
+}
 
 /// Settings a table of the config file may hold.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -40,6 +72,8 @@ pub struct Table {
     pub model: Option<String>,
     /// The variable that holds the key.
     pub api_key_env: Option<String>,
+    /// The endpoint's wire protocol.
+    pub protocol: Option<Protocol>,
     /// Native tool calls instead of the text protocol.
     pub native_tools: Option<bool>,
     /// Seconds the whole run may take.
@@ -66,6 +100,8 @@ pub struct Table {
     pub auto_approve: Option<bool>,
     /// `--plan`.
     pub plan: Option<bool>,
+    /// `--vision`.
+    pub vision: Option<bool>,
 }
 
 /// An extra endpoint `config refresh` asks for its models.
@@ -135,6 +171,8 @@ pub struct ModelFlags {
     pub model: Option<String>,
     /// `--api-key-env`.
     pub api_key_env: Option<String>,
+    /// `--protocol`.
+    pub protocol: Option<Protocol>,
     /// `--native-tools` (`Some(true)`) or `--text-tools` (`Some(false)`).
     pub native_tools: Option<bool>,
     /// `--timeout`, in seconds.
@@ -170,6 +208,8 @@ pub struct Choices {
     pub auto_approve: Option<bool>,
     /// `--plan` or `--no-plan`.
     pub plan: Option<bool>,
+    /// `--vision` or `--no-vision`.
+    pub vision: Option<bool>,
 }
 
 /// What a run may do.
@@ -200,6 +240,10 @@ pub struct Settings {
     pub model: String,
     /// The variable that holds the key, when there is one.
     pub api_key_env: Option<String>,
+    /// The endpoint's wire protocol.
+    pub protocol: WireProtocol,
+    /// The model can look at images.
+    pub vision: bool,
     /// Native tool calls instead of the text protocol.
     pub native_tools: bool,
     /// How long the whole run may take; `None` is no limit.
@@ -255,6 +299,20 @@ fn env_bool(env: &dyn Environment) -> Result<Option<bool>, ConfigError> {
             value,
         }),
     }
+}
+
+/// Reads `SENDRIL_PROTOCOL`.
+fn env_protocol(env: &dyn Environment) -> Result<Option<Protocol>, ConfigError> {
+    env.get(vars::PROTOCOL)
+        .map(|value| {
+            <Protocol as clap::ValueEnum>::from_str(&value, true).map_err(|_| {
+                ConfigError::BadProtocol {
+                    name: vars::PROTOCOL,
+                    value,
+                }
+            })
+        })
+        .transpose()
 }
 
 /// Reads `SENDRIL_CONTEXT_WINDOW`.
@@ -384,7 +442,24 @@ pub fn resolve(
             needs: "--allow-edits or --allow-exec",
         });
     }
+    let protocol = first([
+        flags.protocol,
+        env_protocol(env)?,
+        profile.protocol,
+        defaults.protocol,
+    ])
+    .map(Protocol::wire)
+    .or_else(|| WireProtocol::detect(&base_url))
+    .unwrap_or_default();
+    // The hosted vendor protocols all have native tool calls; the compatible ones are mostly
+    // local models, which do better with tools described in the prompt.
+    let vendor = matches!(
+        protocol,
+        WireProtocol::AnthropicMessages | WireProtocol::Gemini | WireProtocol::OpenAiResponses
+    );
     Ok(Settings {
+        vision: first([asked.vision, profile.vision, defaults.vision]).unwrap_or(false),
+        protocol,
         max_steps: first([flags.max_steps, profile.max_steps, defaults.max_steps])
             .filter(|steps| *steps > 0),
         mcp: flags
@@ -408,7 +483,7 @@ pub fn resolve(
             profile.native_tools,
             defaults.native_tools,
         ])
-        .unwrap_or(false),
+        .unwrap_or(vendor),
         timeout: timeout
             .filter(|seconds| *seconds > 0)
             .map(Duration::from_secs),

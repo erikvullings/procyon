@@ -825,7 +825,37 @@ pub(crate) async fn refused_generation(
     body.truncate(MAX_LOGGED_REFUSAL);
     let body = sendril_agent::redact_secrets(&String::from_utf8_lossy(&body));
     tracing::warn!(status, body = %body, "the chat endpoint refused the request");
+    let error = if says_context_too_long(status, &body) {
+        LlmError::ContextTooLong
+    } else {
+        error
+    };
     Err(Failure::status(error, status, &headers))
+}
+
+/// Whether a refusal says the request does not fit the context window. Servers have no common
+/// code for it, so this reads the words of the known ones (OpenAI, Anthropic, Gemini, llama.cpp,
+/// vLLM, oMLX, LM Studio).
+pub(crate) fn says_context_too_long(status: u16, body: &str) -> bool {
+    const PHRASES: &[&str] = &[
+        "context_length_exceeded",
+        "maximum context length",
+        "max context length",
+        "context window",
+        "context size",
+        "prompt is too long",
+        "prompt too long",
+        "input is too long",
+        "exceeds the maximum number of tokens",
+    ];
+    if status == 413 {
+        return true;
+    }
+    if !matches!(status, 400 | 422) {
+        return false;
+    }
+    let body = body.to_ascii_lowercase();
+    PHRASES.iter().any(|phrase| body.contains(phrase))
 }
 
 pub(crate) fn classify_http_status(status: u16) -> Result<(), LlmError> {

@@ -1,6 +1,6 @@
 # 0543 The `sendril` command-line coding agent
 
-Status: partial (0.1.0 published; todo, plan mode, ask, web, sub-agents and MCP done for 0.2.0, unpublished; sessions, chat/TUI open)
+Status: partial (0.3.0 ready: chat, sessions, protocols, images, Windows sandbox; TUI open)
 Priority: medium
 Subsystem: agent, cli, release
 Depends on: 0542 (crates published; names reserved)
@@ -206,3 +206,13 @@ host keeps its implementation; sharing code between the two is not attempted.
 - Server discovery moved from Procyon to `sendril-llm` 0.1.1 (`LOCAL_SERVERS`, `find_local_servers`);
   Procyon still offers Ollama, LM Studio and oMLX.
 - Not done: a server that wants a key and is not in `[[endpoints]]` looks like no server.
+
+## 0.3.0 (2026-12-22)
+
+- `sendril chat` with saved sessions (`--continue`, `--resume`, `sessions`); `--protocol`
+  (Anthropic, Gemini, Responses, Ollama); shortening after a refusal for length
+  (`LlmError::ContextTooLong`, `sendril-llm` 0.1.2); `--vision`; Windows AppContainer sandbox
+  (`sendril-agent` 0.1.4). Endpoint routes and image description moved from Procyon into the crates.
+- Procyon's chat store was not moved: it is tied to the application's DTOs.
+- Not run on Windows yet: the sandbox is cross-checked from macOS; CI job `windows-sandbox` is its
+  first real run.

@@ -1,10 +1,11 @@
 //! One run: the tools, the permission policy, the prompt, the turn loop and its report.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use async_trait::async_trait;
 use sendril_agent::command_effects::CommandSite;
 use sendril_agent::instructions::{
     MAX_INSTRUCTION_BYTES, instruction_candidates, instructions_section, read_instructions,
@@ -13,11 +14,11 @@ use sendril_agent::os_sandbox::{self, Mechanism};
 use sendril_agent::store::StoreHandle;
 use sendril_agent::trajectory::{AgentInfo, TrajectoryEnd, TrajectoryRecorder};
 use sendril_agent::{
-    AskPersonPack, ExecPack, FileChangesPack, FileOpsPack, FilesPack, PackPolicy, PermissionMode,
-    PlanBoard, PlanPack, Policy, Question, ResultFilter, SkillIndex, SkillRoots, SkillsPack,
-    SourceRegistry, SubAgentsPack, ToolCalling, ToolContext, ToolPack, ToolRegistry, TurnEnd,
-    TurnEvent, TurnHost as _, TurnOptions, UNTRUSTED_RESULTS_NOTE, UsageTally, WebAccess, WebPack,
-    WebSearch, compose_system_prompt, redact_secrets, run_turn,
+    AskPersonPack, ExecPack, FileChangesPack, FileOpsPack, FilesPack, Message, PackPolicy,
+    PermissionMode, PlanBoard, PlanPack, Policy, Question, ResultFilter, SkillIndex, SkillRoots,
+    SkillsPack, SourceRegistry, SubAgentsPack, ToolCalling, ToolContext, ToolPack, ToolRegistry,
+    TurnEnd, TurnEvent, TurnHost as _, TurnOptions, UNTRUSTED_RESULTS_NOTE, UsageTally, WebAccess,
+    WebPack, WebSearch, compose_system_prompt, redact_secrets, run_turn,
 };
 use sendril_llm::{LlmProbeRequest, LlmProbeTransport};
 use tokio_util::sync::CancellationToken;
@@ -26,8 +27,8 @@ use crate::approval::{ApprovalGate, Approver};
 use crate::changes::LocalChanges;
 use crate::commands::{LocalCommands, Sandbox};
 use crate::error::{CliError, Exit};
-use crate::files::LocalFiles;
-use crate::model::{EndpointHost, ModelError, Notices, Room, Setup};
+use crate::files::{Images, LocalFiles};
+use crate::model::{EndpointHost, Looker, ModelError, Notices, Room, Setup};
 use crate::report::{RunOutcome, RunReport, Usage};
 use crate::subagents::Sidekicks;
 use crate::window::context_window;
@@ -54,6 +55,8 @@ pub struct RunOptions {
     pub web: bool,
     /// Offer `task`, which runs a read-only sub-agent.
     pub sub_agents: bool,
+    /// The model can look at images.
+    pub vision: bool,
     /// Most model calls with tool calls; `None` is no limit.
     pub max_steps: Option<usize>,
     /// Longest the whole run may take; `None` is no limit.
@@ -305,8 +308,31 @@ fn sandbox_for(
         .map_err(|reason| CliError::NoSandbox { reason })
 }
 
+/// Where the person's messages come from, and where the conversation goes.
+#[async_trait]
+pub trait Dialogue: Send {
+    /// The conversation so far, for one that goes on.
+    fn earlier(&self) -> Vec<Message> {
+        Vec::new()
+    }
+    /// The next message of the person; `None` ends the conversation.
+    async fn next(&mut self) -> Option<String>;
+    /// A turn ended: `messages` is the conversation now, `problem` why it ended without an answer.
+    fn turn_done(&mut self, _messages: &[Message], _problem: Option<&str>) {}
+}
+
+/// One task and no more.
+struct Once(Option<String>);
+
+#[async_trait]
+impl Dialogue for Once {
+    async fn next(&mut self) -> Option<String> {
+        self.0.take()
+    }
+}
+
 /// Runs `task` once.
-pub async fn run<T: LlmProbeTransport>(
+pub async fn run<T: LlmProbeTransport + 'static>(
     options: &RunOptions,
     services: Services<T>,
     task: &str,
@@ -315,6 +341,23 @@ pub async fn run<T: LlmProbeTransport>(
     if task.trim().is_empty() {
         return Err(CliError::EmptyTask);
     }
+    converse(
+        options,
+        services,
+        &mut Once(Some(task.to_owned())),
+        model_name,
+    )
+    .await
+}
+
+/// Runs one turn for each message of `dialogue`, in one conversation. The outcome's answer and
+/// exit are those of the last turn; its counts are of all of them.
+pub async fn converse<T: LlmProbeTransport + 'static>(
+    options: &RunOptions,
+    services: Services<T>,
+    dialogue: &mut dyn Dialogue,
+    model_name: &str,
+) -> Result<RunOutcome, CliError> {
     if options.plan && !options.allow_edits && !options.allow_exec {
         return Err(CliError::PlanWithoutChanges);
     }
@@ -410,6 +453,20 @@ pub async fn run<T: LlmProbeTransport>(
         cancellation.clone(),
         window.tokens,
     );
+    let images = match (options.vision, calling) {
+        (false, _) => Images::Unseen,
+        (true, ToolCalling::Native) => Images::Attached,
+        (true, _) => Images::Described(Arc::new(Looker {
+            transport: Arc::clone(&transport),
+            request: request.clone(),
+            cancellation: cancellation.clone(),
+        })),
+    };
+    // The first message is read once the run is ready for it.
+    let Some(first) = dialogue.next().await else {
+        return Err(CliError::EmptyTask);
+    };
+    let task = first.as_str();
     let mut host = EndpointHost::new(
         transport,
         request,
@@ -428,8 +485,9 @@ pub async fn run<T: LlmProbeTransport>(
     );
     let board = Arc::new(PlanBoard::new());
     host.remember(Arc::clone(&board));
+    host.resume(dialogue.earlier());
 
-    let files = LocalFiles::new(workspace.clone());
+    let files = LocalFiles::new(workspace.clone()).with_images(images);
     let changes = LocalChanges::new(workspace.clone(), Arc::clone(&approver));
     let site = CommandSite {
         cwd: Some(workspace.root().to_string_lossy().into_owned()),
@@ -462,7 +520,7 @@ pub async fn run<T: LlmProbeTransport>(
         web_search: search.as_deref(),
         ..ToolContext::new(&skills)
     };
-    let turn = TurnOptions {
+    let mut turn = TurnOptions {
         max_steps: options.max_steps.unwrap_or(usize::MAX),
         policy: Some(policy_for(options, sources.is_some())),
         after_plan_mode: options.plan.then(|| working_mode(options)),
@@ -486,8 +544,14 @@ pub async fn run<T: LlmProbeTransport>(
     let mut changed = Vec::new();
     let mut tally = UsageTally::default();
     let mut compactions = 0_usize;
-    let mut on_event = |event| {
-        recorder.observe(&event);
+    // The recorder also takes the person's messages between turns, so events are kept until a
+    // turn ends.
+    let events = Mutex::new(Vec::new());
+    let mut on_event = |event: TurnEvent| {
+        events
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(event.clone());
         match event {
             TurnEvent::Line(line) => console.answer(&line),
             TurnEvent::Step(text)
@@ -508,22 +572,81 @@ pub async fn run<T: LlmProbeTransport>(
             _ => {}
         }
     };
-    // A turn that stops at a question goes on once the person has answered it.
-    let result = loop {
-        let result = run_turn(&mut host, &registry, &ctx, &turn, &mut on_event).await;
-        let Ok(TurnEnd::Interrupted { call, interrupt }) = &result else {
-            break result;
+    let (end, answer, error, exit) = loop {
+        // A turn that stops at a question goes on once the person has answered it.
+        let result = loop {
+            let result = run_turn(&mut host, &registry, &ctx, &turn, &mut on_event).await;
+            let Ok(TurnEnd::Interrupted { call, interrupt }) = &result else {
+                break result;
+            };
+            host.push_result(call, &interrupt.result_text());
+            let prose = interrupt.as_prose();
+            let answer = tokio::select! {
+                answer = approver.answer(&prose) => answer,
+                () = cancellation.cancelled() => None,
+            };
+            let Some(answer) = answer else {
+                break result;
+            };
+            host.push_user(chosen(interrupt, answer));
         };
-        host.push_result(call, &interrupt.result_text());
-        let prose = interrupt.as_prose();
-        let answer = tokio::select! {
-            answer = approver.answer(&prose) => answer,
+        let seen = std::mem::take(&mut *events.lock().unwrap_or_else(PoisonError::into_inner));
+        for event in seen {
+            recorder.observe(&event);
+        }
+        let timed_out = timed_out.load(Ordering::SeqCst);
+        let ended = match result {
+            Ok(TurnEnd::Answer(text)) => (
+                TrajectoryEnd::Answer(text.clone()),
+                Some(text),
+                None,
+                Exit::Answered,
+            ),
+            Ok(end) => {
+                let reason = unfinished(&end, timed_out, options.timeout);
+                (
+                    TrajectoryEnd::of_turn(&end),
+                    None,
+                    Some(reason),
+                    Exit::Unfinished,
+                )
+            }
+            Err(ModelError::Llm(sendril_llm::LlmError::Cancelled)) if timed_out => {
+                let reason = unfinished(&TurnEnd::Cancelled, true, options.timeout);
+                (
+                    TrajectoryEnd::Cancelled,
+                    None,
+                    Some(reason),
+                    Exit::Unfinished,
+                )
+            }
+            Err(error) => {
+                let text = error.to_string();
+                (
+                    TrajectoryEnd::Failed(text.clone()),
+                    None,
+                    Some(text),
+                    Exit::Endpoint,
+                )
+            }
+        };
+        host.settle();
+        dialogue.turn_done(host.conversation(), ended.2.as_deref());
+        if cancellation.is_cancelled() {
+            break ended;
+        }
+        let next = tokio::select! {
+            message = dialogue.next() => message,
             () = cancellation.cancelled() => None,
         };
-        let Some(answer) = answer else {
-            break result;
+        let Some(message) = next else {
+            break ended;
         };
-        host.push_user(chosen(interrupt, answer));
+        // An approved plan covers the message it was given for, not those that follow.
+        board.begin_turn();
+        recorder.user_message(&message);
+        turn.prompt = Some(message.clone());
+        host.push_user(message);
     };
     if let Some(timer) = timer {
         timer.abort();
@@ -534,42 +657,6 @@ pub async fn run<T: LlmProbeTransport>(
         steps.push(line);
     }
 
-    let timed_out = timed_out.load(Ordering::SeqCst);
-    let (end, answer, error, exit) = match result {
-        Ok(TurnEnd::Answer(text)) => (
-            TrajectoryEnd::Answer(text.clone()),
-            Some(text),
-            None,
-            Exit::Answered,
-        ),
-        Ok(end) => {
-            let reason = unfinished(&end, timed_out, options.timeout);
-            (
-                TrajectoryEnd::of_turn(&end),
-                None,
-                Some(reason),
-                Exit::Unfinished,
-            )
-        }
-        Err(ModelError::Llm(sendril_llm::LlmError::Cancelled)) if timed_out => {
-            let reason = unfinished(&TurnEnd::Cancelled, true, options.timeout);
-            (
-                TrajectoryEnd::Cancelled,
-                None,
-                Some(reason),
-                Exit::Unfinished,
-            )
-        }
-        Err(error) => {
-            let text = error.to_string();
-            (
-                TrajectoryEnd::Failed(text.clone()),
-                None,
-                Some(text),
-                Exit::Endpoint,
-            )
-        }
-    };
     let trajectory = recorder.finish(end);
     let mut usage = trajectory.totals().usage;
     let spent = sidekicks.spent();

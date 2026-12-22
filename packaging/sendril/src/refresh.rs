@@ -24,6 +24,7 @@ const SWITCHES: &[&str] = &[
     "sub_agents",
     "auto_approve",
     "plan",
+    "vision",
 ];
 
 /// The start of a new file: what each setting does, the ones without a default commented out.

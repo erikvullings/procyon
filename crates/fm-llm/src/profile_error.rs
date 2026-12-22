@@ -135,7 +135,7 @@ impl From<LlmError> for LlmProfileError {
             LlmError::ReplyCutOff => Self::ReplyCutOff,
             LlmError::PromptBlocked => Self::PromptBlocked,
             LlmError::Cancelled => Self::Cancelled,
-            LlmError::Transport => Self::Transport,
+            LlmError::Transport | LlmError::ContextTooLong => Self::Transport,
         }
     }
 }

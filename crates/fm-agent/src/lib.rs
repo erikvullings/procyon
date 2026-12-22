@@ -92,6 +92,7 @@ mod file_changes;
 mod footprint;
 mod frontmatter;
 mod hooks;
+mod images;
 pub mod instructions;
 pub mod lessons;
 mod message;
@@ -188,6 +189,7 @@ pub use self::web::{
     MAX_PAGE_TEXT_BYTES, MAX_SEARCH_RESULTS, SearchHit, WebAccess, WebError, WebFetch, WebPage,
     WebSearch, WebSearchTool, url_problem,
 };
+pub use images::{ImageDescriber, described_image, image_media_type};
 
 /// The read-only tools: files (`list_dir`, `read_file`, `grep`, `glob`, and `summarize_file`, which
 /// summarises a document in a model call of its own), notes (`search_notes`,

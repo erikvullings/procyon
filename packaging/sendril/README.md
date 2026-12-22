@@ -6,7 +6,7 @@ with native tool calls and with prompt-described tools, permissions, skills) and
 [`sendril-llm`](https://crates.io/crates/sendril-llm). It depends on those crates and on nothing else
 of [Procyon](https://github.com/erikvullings/procyon).
 
-> **Status: `0.2.0`.** `sendril run` and `sendril config` work; see *Not yet* below.
+> **Status: `0.3.0`.** `sendril run`, `sendril chat` and `sendril config` work; see *Not yet* below.
 
 ## Use
 
@@ -24,6 +24,22 @@ sendril run "Fix the failing test in slug.js" --workspace ./project \
 sendril run "Rename the .jpeg files to .jpg" --allow-edits --allow-exec --auto-approve --json
 ```
 
+## Chat
+
+```bash
+sendril chat                      # talk, message by message
+sendril chat "Where is retry?"    # with a first message
+sendril chat --continue           # go on with the latest chat of this folder
+sendril sessions                  # list saved chats
+sendril chat --resume 1766412-4321
+```
+
+`chat` takes the flags of `run`. `/exit` or Ctrl-D ends it; Ctrl-C stops the running turn and ends
+it. The conversation is saved after every turn in `~/.local/state/sendril/sessions`
+(`$XDG_STATE_HOME`, `SENDRIL_STATE`; the local data folder on Windows), readable by you only. It
+holds what was said and what the tools returned, so treat it like the files it read. A chat is only
+resumed in the folder it was about.
+
 The answer streams to stdout; steps, questions and token counts go to stderr. With `--json` stdout
 holds exactly one object (`ok`, `answer`, `steps`, `changes`, `usage`, `wall_ms`, `error`).
 
@@ -31,7 +47,9 @@ holds exactly one object (`ok`, `answer`, `steps`, `changes`, `usage`, `wall_ms`
 |---|---|
 | `--base-url URL`, `--model NAME` | any OpenAI-compatible chat endpoint (Ollama, llama.cpp, LM Studio, oMLX, vLLM, hosted APIs); `/v1` is optional |
 | `--api-key-env VAR` | the variable that holds the key; the key is never printed or saved |
-| `--native-tools` / `--text-tools` | native tool calls, or tools described in the prompt (the default, which weaker models handle better) |
+| `--protocol NAME` | `openai` (default), `responses`, `anthropic`, `gemini` or `ollama`; `api.anthropic.com` and Google's address are recognised |
+| `--vision` | the model can look at images: `read_file` hands them over, or with text tools has the model describe them |
+| `--native-tools` / `--text-tools` | native tool calls, or tools described in the prompt (the default, which weaker models handle better; `anthropic`, `gemini` and `responses` default to native) |
 | `--profile NAME` | a `[profiles.NAME]` table of the config file |
 | `--workspace DIR` | the folder the agent works in (default `.`) |
 | `--allow-edits` | offer `write_file`, `edit_file`, `multi_edit`, `apply_patch`, `move_file`, `copy_file`, `delete_file` |
@@ -86,6 +104,8 @@ read, never one found in the workspace.
 A run has no step limit by default, so its conversation would grow until the endpoint refuses it.
 `sendril` keeps it inside the model's context window:
 
+- **A refusal for length** (the window was smaller than thought) halves the room, shortens the
+  history and asks again, up to three times.
 - **The window** is `--context-window` (or `SENDRIL_CONTEXT_WINDOW`, or `context_window` in the config
   file); without one, the endpoint's own report is used (`max_model_len` / `context_length` of the
   `/models` entry: oMLX, vLLM and LM Studio give it, Ollama's `/v1` does not, so set it there);
@@ -162,16 +182,22 @@ config file is read, never one in the workspace.
   the agent can only list, read and search files in the workspace. `auto_approve = true` in the file
   removes the questions from every run: put it in one profile rather than at the top.
 - **Commands run in an operating-system sandbox.** With `--allow-exec` a command runs under Seatbelt
-  (macOS, `sandbox-exec`) or bubblewrap (Linux, `bwrap` must be installed): it can write only in the
+  (macOS, `sandbox-exec`), bubblewrap (Linux, `bwrap` must be installed) or in an AppContainer
+  (Windows, see below): it can write only in the
   workspace and the temp folder, cannot read credential folders (`~/.ssh`, `~/.aws`, `~/.config/gh`, ...)
   and has no network. A command may ask for the network or to leave the sandbox; you are asked (the
   question says so), and under `--auto-approve` such a command is refused. The permission policy, your
   answer to each question and the harness's command classifier (which refuses `sudo`, deleting your home
   folder, piping a download into a shell, ... even under `--auto-approve`) still apply on top. Where there is no
-  sandbox (Windows, Linux without `bwrap`) `--allow-exec` refuses to start. `--unsandboxed` runs
+  sandbox (Linux without `bwrap`) `--allow-exec` refuses to start. `--unsandboxed` runs
   commands with your own rights instead, in the workspace as their working folder, where they can reach
   anything you can: use it only with models and endpoints you trust, ideally in a container or a
   throwaway account.
+- **On Windows** the command runs in an AppContainer: besides the workspace and a temp folder of its
+  own it reads only the system folders (`Windows`, `Program Files`), so **tools installed in your
+  profile (rustup, per-user Node or Python) cannot run** without `--unsandboxed`. An access entry
+  that names only this sandbox is added to the workspace folder and stays there. A workspace that
+  holds credential folders (your profile folder itself) is refused.
 - **Questions go to you.** On a terminal each change (as a unified diff) and each command is asked on
   stderr and answered on stdin (`y`, `n`, `a` = all further file changes). Without a terminal and without
   `--auto-approve` every question is declined, so a run never waits for nobody.
@@ -192,7 +218,7 @@ config file is read, never one in the workspace.
 
 ## Not yet
 
-A sandbox on Windows, an interactive `chat`, saved sessions and `resume`, other wire protocols (Anthropic, Gemini; `sendril-llm` has them). See
+A full-screen interface, images pasted into a chat, and PDF pages as images. See
 [task 0543](https://github.com/erikvullings/procyon/blob/main/TASKS/0543-sendril-cli.md).
 
 ## Build

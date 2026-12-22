@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand};
 
-use crate::config::{Choices, ModelFlags, Settings};
+use crate::config::{Choices, ModelFlags, Protocol, Settings};
 use crate::session::RunOptions;
 
 /// The text `--help` ends with: what the program does not do yet.
@@ -16,11 +16,13 @@ SAFETY
   question with yes, except for commands that are plainly dangerous (sudo, deleting your home
   folder, ...), which are refused.
 
-  Commands run in an operating-system sandbox (Seatbelt on macOS, bubblewrap on Linux): they can
-  write only in the workspace and the temp folder, cannot read credential folders (~/.ssh,
-  ~/.aws, ...) and have no network. A command may ask for the network or to leave the sandbox;
-  you are asked, and under --auto-approve such a command is refused. Where there is no sandbox
-  (Windows, Linux without bwrap) --allow-exec refuses to start unless you also give
+  Commands run in an operating-system sandbox (Seatbelt on macOS, bubblewrap on Linux, an
+  AppContainer on Windows): they can write only in the workspace and the temp folder, cannot
+  read credential folders (~/.ssh, ~/.aws, ...) and have no network. A command may ask for the network or to leave the sandbox;
+  you are asked, and under --auto-approve such a command is refused. On Windows the sandbox cannot read the rest of your
+  profile either, so tools installed there (rustup, per-user Node) need --unsandboxed, and an
+  access entry for it stays on the workspace folder. Where there is no sandbox
+  (Linux without bwrap) --allow-exec refuses to start unless you also give
   --unsandboxed, which runs commands with your own rights, in the workspace as their working
   folder. Without a terminal and without --auto-approve every question is declined, so a run
   never waits. Secret-looking files (.env, keys, ...) and credential folders are never read or
@@ -35,7 +37,7 @@ CONFIG
   takes that back. A file in the workspace is never read. `sendril config refresh` fills it with
   the models of the local servers and of [[endpoints]] entries; a first run without a file and
   without an endpoint does the same. Environment:
-  SENDRIL_BASE_URL, SENDRIL_MODEL, SENDRIL_API_KEY_ENV, SENDRIL_NATIVE_TOOLS,
+  SENDRIL_BASE_URL, SENDRIL_MODEL, SENDRIL_API_KEY_ENV, SENDRIL_PROTOCOL, SENDRIL_NATIVE_TOOLS,
   SENDRIL_CONTEXT_WINDOW, SENDRIL_SEARCH_URL. Flags win over both. The file never holds a key, only the name of the variable
   that does.
 
@@ -63,6 +65,10 @@ pub struct Cli {
 pub enum Command {
     /// Run one task and print the answer
     Run(Box<RunArgs>),
+    /// Talk with the agent, message by message; the conversation is saved
+    Chat(Box<ChatArgs>),
+    /// List the saved chats
+    Sessions,
     /// Create and refresh the config file
     #[command(subcommand)]
     Config(ConfigCommand),
@@ -78,11 +84,27 @@ pub enum ConfigCommand {
     Path,
 }
 
+/// The flags of `sendril chat`: those of `run`, the task being the optional first message.
+#[derive(Debug, Clone, Args)]
+pub struct ChatArgs {
+    /// Flags shared with `run`.
+    #[command(flatten)]
+    pub run: RunArgs,
+
+    /// Go on with the latest chat of this workspace
+    #[arg(long = "continue", conflicts_with = "resume")]
+    pub resume_latest: bool,
+
+    /// Go on with the chat of this id (see `sendril sessions`)
+    #[arg(long, value_name = "ID")]
+    pub resume: Option<String>,
+}
+
 /// The flags of `sendril run`.
 #[derive(Debug, Clone, Args)]
 pub struct RunArgs {
     /// The task, in one message
-    pub task: String,
+    pub task: Option<String>,
 
     /// OpenAI-compatible endpoint, with or without /v1 (e.g. http://127.0.0.1:11434/v1)
     #[arg(long)]
@@ -96,7 +118,11 @@ pub struct RunArgs {
     #[arg(long, value_name = "VAR")]
     pub api_key_env: Option<String>,
 
-    /// The endpoint takes native tool calls
+    /// The endpoint's wire protocol (default: anthropic or gemini by the address, else openai)
+    #[arg(long, value_name = "NAME")]
+    pub protocol: Option<Protocol>,
+
+    /// The endpoint takes native tool calls (the default for anthropic, gemini and responses)
     #[arg(long, conflicts_with = "text_tools")]
     pub native_tools: bool,
 
@@ -168,6 +194,14 @@ pub struct RunArgs {
     #[arg(long)]
     pub no_plan: bool,
 
+    /// The model can look at images (read_file then shows or describes them)
+    #[arg(long, overrides_with = "no_vision")]
+    pub vision: bool,
+
+    /// Turn --vision off when the config file has it on
+    #[arg(long)]
+    pub no_vision: bool,
+
     /// Answer every question with yes
     #[arg(long, overrides_with = "no_auto_approve")]
     pub auto_approve: bool,
@@ -209,6 +243,7 @@ impl RunArgs {
             base_url: self.base_url.clone(),
             model: self.model.clone(),
             api_key_env: self.api_key_env.clone(),
+            protocol: self.protocol,
             native_tools: match (self.native_tools, self.text_tools) {
                 (true, _) => Some(true),
                 (false, true) => Some(false),
@@ -228,6 +263,7 @@ impl RunArgs {
                 sub_agents: choice(self.sub_agents, self.no_sub_agents),
                 auto_approve: choice(self.auto_approve, self.no_auto_approve),
                 plan: choice(self.plan, self.no_plan),
+                vision: choice(self.vision, self.no_vision),
             },
         }
     }
@@ -245,6 +281,7 @@ impl RunArgs {
             plan: permissions.plan,
             web: permissions.web,
             sub_agents: permissions.sub_agents,
+            vision: settings.vision,
             max_steps: settings.max_steps,
             timeout: settings.timeout,
             context_window: settings.context_window,
@@ -268,7 +305,7 @@ mod tests {
         all.extend_from_slice(args);
         Cli::try_parse_from(all).map(|cli| match cli.command {
             Command::Run(args) => *args,
-            Command::Config(_) => panic!("run was asked for"),
+            _ => panic!("run was asked for"),
         })
     }
 
@@ -280,7 +317,7 @@ mod tests {
     #[test]
     fn a_task_alone_names_nothing() {
         let args = parse(&["list the files"]).expect("parsed");
-        assert_eq!(args.task, "list the files");
+        assert_eq!(args.task.as_deref(), Some("list the files"));
         assert_eq!(args.workspace, PathBuf::from("."));
         assert_eq!(args.model_flags(), ModelFlags::default());
     }
