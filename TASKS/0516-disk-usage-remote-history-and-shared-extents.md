@@ -77,3 +77,15 @@ once, cloud placeholders not downloaded, cushion treemap, cleanup candidates. Ga
     is sequential); tests against the OneDrive/S3/SFTP fixtures; saved scans and compare (check
     0268 snapshot format first); shared extents (APFS/Btrfs); cleanup candidates and trash
     for remote scans; any frontend change.
+- 2026-12-22 claude: **provider size hints used by the remote scan.** Status in-progress.
+  - The existing `FileSystemProvider::folder_size` hook (SFTP `du`, 0506) is now used by
+    `disk_usage_remote.rs`: a folder the response would collapse anyway (deeper than 5 levels) or
+    one the listing budget cannot afford is sized by the provider and shown as a collapsed node
+    with its real total, not as unread. Providers without a hint behave as before. Test:
+    `folders_the_budget_cannot_afford_use_the_providers_own_size` (stub provider).
+  - **Still open:** OneDrive Graph folder `size` (not exposed in the entry summary; needs a
+    `folder_size` impl in `fm-vfs-onedrive`); S3 flat prefix listing; budget as a setting and a
+    budget reason in the DTO; saved scans and compare (frontend + DTO + storage; check 0268's
+    snapshot format first); shared extents. **Blocked, not just unfinished:** APFS
+    `ATTR_CMNEXT_PRIVATESIZE` and Btrfs `FIEMAP` need `getattrlist`/`ioctl` FFI, which the
+    workspace's `forbid(unsafe_code)` rules out without a safe wrapper crate.

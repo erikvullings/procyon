@@ -64,6 +64,16 @@ impl Walk {
         }
     }
 
+    /// The provider's own total for a folder (task 0516, e.g. SFTP `du`), when it has one.
+    /// A failure here only means the walk goes on without the hint.
+    async fn hinted_size(&self, location: &Location) -> Option<u64> {
+        self.provider
+            .folder_size(location, self.cancellation.clone())
+            .await
+            .ok()
+            .flatten()
+    }
+
     fn publish_progress(&mut self) {
         if self.last_progress.elapsed() < PROGRESS_INTERVAL {
             return;
@@ -179,7 +189,19 @@ fn walk_directory<'a>(
             walk.scanned_entries += 1;
             match entry.kind {
                 EntryKind::Directory => {
-                    if depth + 1 >= SCAN_DEPTH || walk.listings_left == 0 {
+                    // A folder the response collapses anyway, or one the budget cannot afford,
+                    // is sized by the provider when it can answer without a walk (`du`).
+                    let collapsed_anyway = depth + 1 > RESPONSE_DEPTH;
+                    let unaffordable = depth + 1 >= SCAN_DEPTH || walk.listings_left == 0;
+                    if (collapsed_anyway || unaffordable)
+                        && let Some(bytes) = walk.hinted_size(&entry.location).await
+                    {
+                        walk.bytes_so_far += bytes;
+                        children.push(sized_directory(entry.name, entry.location, bytes));
+                        walk.publish_progress();
+                        continue;
+                    }
+                    if unaffordable {
                         // Not listed: the folder stays in the tree with no bytes and is marked.
                         walk.skip(&entry.location, DiskUsageUnreadableReasonDto::IoError);
                         children.push(unread_directory(entry.name, entry.location));
@@ -237,6 +259,15 @@ fn walk_directory<'a>(
         fit_child_totals(&mut node);
         Ok(Some(node))
     })
+}
+
+/// A folder known only by its total: collapsed, with no children.
+fn sized_directory(name: String, location: Location, bytes: u64) -> DiskUsageNodeDto {
+    DiskUsageNodeDto {
+        logical_bytes: bytes,
+        physical_bytes: bytes,
+        ..unread_directory(name, location)
+    }
 }
 
 fn unread_directory(name: String, location: Location) -> DiskUsageNodeDto {
@@ -325,6 +356,115 @@ mod tests {
             budget,
         )
         .await
+    }
+
+    /// Lists through the local provider, but answers `folder_size` for every folder.
+    struct DuProvider(u64);
+
+    #[async_trait::async_trait]
+    impl FileSystemProvider for DuProvider {
+        fn id(&self) -> fm_domain::ProviderId {
+            fm_domain::ProviderId::new("du-test-double")
+        }
+        fn capabilities(&self) -> fm_vfs::ProviderCapabilities {
+            fm_vfs::ProviderCapabilities::READ
+        }
+        async fn list(
+            &self,
+            location: &Location,
+            options: ListOptions,
+            cancellation: CancellationToken,
+        ) -> Result<fm_vfs::DirectoryPage, VfsError> {
+            LocalFileSystemProvider
+                .list(location, options, cancellation)
+                .await
+        }
+        async fn folder_size(
+            &self,
+            _location: &Location,
+            _cancellation: CancellationToken,
+        ) -> Result<Option<u64>, VfsError> {
+            Ok(Some(self.0))
+        }
+        async fn metadata(
+            &self,
+            _: &fm_vfs::EntryRef,
+            _: CancellationToken,
+        ) -> Result<fm_domain::EntryMetadata, VfsError> {
+            unreachable!()
+        }
+        async fn inspect(
+            &self,
+            _: &fm_vfs::EntryRef,
+            _: CancellationToken,
+        ) -> Result<fm_domain::EntrySummary, VfsError> {
+            unreachable!()
+        }
+        async fn create_directory(
+            &self,
+            _: &Location,
+            _: &str,
+            _: CancellationToken,
+        ) -> Result<fm_vfs::EntryRef, VfsError> {
+            unreachable!()
+        }
+        async fn rename(
+            &self,
+            _: &fm_vfs::EntryRef,
+            _: &Location,
+            _: CancellationToken,
+        ) -> Result<fm_vfs::EntryRef, VfsError> {
+            unreachable!()
+        }
+        async fn remove(
+            &self,
+            _: &fm_vfs::EntryRef,
+            _: fm_vfs::RemoveOptions,
+            _: CancellationToken,
+        ) -> Result<(), VfsError> {
+            unreachable!()
+        }
+        async fn open_read(
+            &self,
+            _: &fm_vfs::EntryRef,
+            _: CancellationToken,
+        ) -> Result<fm_vfs::ProviderReadStream, VfsError> {
+            unreachable!()
+        }
+        async fn open_write(
+            &self,
+            _: &Location,
+            _: fm_vfs::WriteOptions,
+            _: CancellationToken,
+        ) -> Result<fm_vfs::ProviderWriteStream, VfsError> {
+            unreachable!()
+        }
+        async fn watch(
+            &self,
+            _: &Location,
+            _: CancellationToken,
+        ) -> Result<fm_vfs::ProviderChangeStream, VfsError> {
+            unreachable!()
+        }
+    }
+
+    #[tokio::test]
+    async fn folders_the_budget_cannot_afford_use_the_providers_own_size() {
+        let root = fixture();
+        let response = scan_remote_tree(
+            Arc::new(DuProvider(7_777)),
+            request(root.path()),
+            EventBus::new(16),
+            CancellationToken::new(),
+            1,
+        )
+        .await
+        .expect("scan");
+        // The root is listed; `a` and `c` are sized by the provider instead of reported unread.
+        assert_eq!(response.unreadable_entries, 0);
+        assert_eq!(child(&response.root, "a").logical_bytes, 7_777);
+        assert!(child(&response.root, "a").collapsed);
+        assert_eq!(response.root.logical_bytes, 100 + 7_777 * 2);
     }
 
     fn child<'a>(node: &'a DiskUsageNodeDto, name: &str) -> &'a DiskUsageNodeDto {
