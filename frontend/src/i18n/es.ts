@@ -1389,6 +1389,12 @@ export const es = {
     oneDriveAccountHelp:
       'Guarde esta conexión y luego inicie sesión con una cuenta de Microsoft personal, profesional o educativa existente. Procyon nunca solicita su contraseña de Microsoft.',
     oneDriveSignIn: 'Iniciar sesión con Microsoft',
+    driveChoose: 'Unidad…',
+    driveMyFiles: 'Mis archivos',
+    driveHeading: 'Elija dónde empieza esta conexión',
+    driveLoading: 'Cargando unidades…',
+    driveListFailed: 'No se pudieron listar las unidades',
+    driveChosen: 'Unidad guardada.',
     oneDriveReauthorize: 'Iniciar sesión de nuevo',
     oneDriveCancelSignIn: 'Cancelar inicio de sesión',
     oneDriveOpeningBrowser: 'Abriendo el inicio de sesión de Microsoft…',

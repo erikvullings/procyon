@@ -12,6 +12,9 @@ import type { OneDriveAuthorizationAttemptDto } from '../api/generated/models/on
 import type { OneDriveAuthorizationErrorCodeDto } from '../api/generated/models/oneDriveAuthorizationErrorCodeDto';
 import type { OneDriveAuthorizationStatusDto } from '../api/generated/models/oneDriveAuthorizationStatusDto';
 import type { OneDriveConnectionConfigurationDto } from '../api/generated/models/oneDriveConnectionConfigurationDto';
+import type { OneDriveDriveOptionDto } from '../api/generated/models/oneDriveDriveOptionDto';
+import type { OneDriveDriveOptionsDto } from '../api/generated/models/oneDriveDriveOptionsDto';
+import type { OneDriveDriveSelectionDto } from '../api/generated/models/oneDriveDriveSelectionDto';
 import type { S3ConnectionConfigurationDto } from '../api/generated/models/s3ConnectionConfigurationDto';
 import type { SmbConnectionConfigurationDto } from '../api/generated/models/smbConnectionConfigurationDto';
 import type { SshAuthenticationMethodDto } from '../api/generated/models/sshAuthenticationMethodDto';
@@ -73,6 +76,15 @@ export type SshConnectionConfiguration = SshConnectionConfigurationDto;
 
 /** Minimal FTP/FTPS connection configuration. */
 export type FtpConnectionConfiguration = FtpConnectionConfigurationDto;
+
+/** A drive (or a folder of one) a OneDrive connection is rooted at (task 0507). */
+export type OneDriveDriveSelection = OneDriveDriveSelectionDto;
+
+/** One drive the account can pick. */
+export type OneDriveDriveOption = OneDriveDriveOptionDto;
+
+/** The drives the account can pick from. */
+export type OneDriveDriveOptions = OneDriveDriveOptionsDto;
 
 /** Minimal native OneDrive connection configuration. */
 export type OneDriveConnectionConfiguration = OneDriveConnectionConfigurationDto;

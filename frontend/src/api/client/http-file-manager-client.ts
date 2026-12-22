@@ -166,6 +166,7 @@ import type {
   NotesSearchResult,
   NotesSetup,
   OneDriveAuthorizationAttempt,
+  OneDriveDriveOptions,
   OpenDocxPreviewRequest,
   OpenPptxPreviewRequest,
   OpenSqliteViewRequest,
@@ -510,6 +511,7 @@ import {
   getOneDriveAuthorizationAttempt as requestOneDriveAuthorizationAttempt,
   beginOneDriveAuthorization as requestOneDriveAuthorizationBegin,
   cancelOneDriveAuthorization as requestOneDriveAuthorizationCancel,
+  listOneDriveDrives as requestOneDriveDrives,
   openSqliteView as requestOpenSqliteView,
   openStructuredView as requestOpenStructuredView,
   cancelOperation as requestOperationCancel,
@@ -3897,6 +3899,17 @@ export class HttpFileManagerClient implements FileManagerClient {
       authorizationWindow.close();
       throw error;
     }
+  }
+
+  async listOneDriveDrives(
+    connectionId: ConnectionId,
+    signal?: AbortSignal,
+  ): Promise<OneDriveDriveOptions> {
+    return expectStatus(
+      'listOneDriveDrives',
+      200,
+      requestOneDriveDrives(connectionId, init(signal)),
+    );
   }
 
   async getOneDriveAuthorizationAttempt(

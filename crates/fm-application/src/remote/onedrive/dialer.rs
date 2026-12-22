@@ -85,7 +85,7 @@ fn vfs_error_message(error: &VfsError) -> String {
     }
 }
 
-fn graph_error_message(error: &GraphVerifyError) -> String {
+pub(super) fn graph_error_message(error: &GraphVerifyError) -> String {
     match error {
         GraphVerifyError::ConditionalAccessRequired(_) => {
             "Microsoft requires additional verification (Conditional Access) before granting \

@@ -96,4 +96,24 @@ One PR each.
     selected OneDrive item) opens a dialog for type, scope and expiry day and copies the link.
     Tests: provider (type/scope/expiry in the request, refusal), application, dialog and helpers.
   - Not offered for other providers (the action says so); the link is not stored anywhere.
+- 2026-12-22 claude: **step 2 (drive picker) done; task 0507 complete** apart from the items named
+  below.
+  - `OneDriveConnectionConfiguration.drive` (`OneDriveDriveSelection{drive_id, item_id, label}`):
+    `None` is the account's own drive. The provider no longer hardcodes `me/drive`: the resolver
+    gains `drive_scope`, `Parsed` carries `drive` and `root` (`me/drive/root`, `drives/{id}/root`,
+    or `drives/{id}/items/{item}` for a shared folder), and every URL (children, content, search,
+    thumbnails, upload sessions, item-id PATCH/DELETE/copy, delta, changes feed, versions, share
+    links) derives from it. Signing in again keeps the saved drive.
+  - `GET /api/v1/connections/{id}/onedrive/drives` (Tauri `list_onedrive_drives`): own drive, folders
+    from `/me/drive/sharedWithMe` (files skipped, they have no tree), libraries of
+    `/me/followedSites` (at most 50 sites). A listing Graph refuses (403) is left out.
+  - Connections manager: a "Drive…" button on a signed-in OneDrive connection lists the options;
+    picking one saves the connection (the current one is ticked).
+  - Tests: provider (scoped library and shared folder, nested paths), application (options order,
+    shared file skipped, empty account, resolver scope), editor (list and save).
+  - Also: `RUST_MIN_STACK=8 MiB` in `.cargo/config.toml` - the fm-server router outgrew the 2 MiB
+    test-thread stack again (SIGABRT in tests that call `build_router` directly).
+  - **Still not done:** `conflictBehavior` for uploads, `percentageComplete` from the copy monitor,
+    and the shared-folder scope is only exercised against the fixture (real Graph's
+    `drives/{id}/items/{id}:/path:` addressing is documented but not run against a live tenant).
 

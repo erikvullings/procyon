@@ -1133,6 +1133,7 @@ mod tests {
                 email: Some("erik@example.test".to_owned()),
                 display_name: Some("Erik Vullings".to_owned()),
                 drive_type: Some(crate::configuration::OneDriveDriveType::Personal),
+                drive: None,
             },
         );
         let updated = service

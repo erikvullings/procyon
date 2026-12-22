@@ -11,7 +11,7 @@ use tokio_util::io::StreamReader;
 use tokio_util::sync::CancellationToken;
 
 use crate::graph::{
-    Parsed, RetryClass, bearer_header_value, build_url, invalid_location, map_status,
+    RetryClass, bearer_header_value, build_url, invalid_location, map_status,
     percent_encode_component, send_with_retry,
 };
 use crate::provider::OneDriveFileSystemProvider;
@@ -52,7 +52,7 @@ impl OneDriveFileSystemProvider {
         location: &Location,
         cancellation: &CancellationToken,
     ) -> Result<Vec<FileVersion>, VfsError> {
-        let parsed = Parsed::parse(location)?;
+        let parsed = self.parse(location).await?;
         if parsed.is_root() {
             return Err(invalid_location(location));
         }
@@ -92,7 +92,7 @@ impl OneDriveFileSystemProvider {
         version_id: &str,
         cancellation: &CancellationToken,
     ) -> Result<ProviderReadStream, VfsError> {
-        let parsed = Parsed::parse(location)?;
+        let parsed = self.parse(location).await?;
         let token = self.token_for(&parsed.connection_id).await?;
         let url = build_url(
             &self.config,
@@ -155,7 +155,7 @@ impl OneDriveFileSystemProvider {
         version_id: &str,
         cancellation: &CancellationToken,
     ) -> Result<(), VfsError> {
-        let parsed = Parsed::parse(location)?;
+        let parsed = self.parse(location).await?;
         let token = self.token_for(&parsed.connection_id).await?;
         let url = build_url(
             &self.config,
@@ -206,7 +206,7 @@ impl OneDriveFileSystemProvider {
         request: &ShareLinkRequest,
         cancellation: &CancellationToken,
     ) -> Result<String, VfsError> {
-        let parsed = Parsed::parse(location)?;
+        let parsed = self.parse(location).await?;
         if parsed.is_root() {
             return Err(invalid_location(location));
         }

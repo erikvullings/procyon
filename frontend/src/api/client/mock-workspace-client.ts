@@ -61,6 +61,7 @@ import type {
   Location,
   NavigateRequest,
   OneDriveAuthorizationAttempt,
+  OneDriveDriveOptions,
   OpenDocxPreviewRequest,
   OpenPptxPreviewRequest,
   OpenSqliteViewRequest,
@@ -1793,6 +1794,30 @@ export class MockWorkspaceClient implements WorkspaceClient {
       return {
         attemptId,
         authorizationUrl: `https://login.microsoftonline.com/common/oauth2/v2.0/authorize?state=${attemptId}`,
+      };
+    });
+  }
+
+  listOneDriveDrives(
+    connectionId: ConnectionId,
+    signal?: AbortSignal,
+  ): Promise<OneDriveDriveOptions> {
+    return this.ctx.perform('listOneDriveDrives', signal, () => {
+      this.ctx.requireConnection(connectionId);
+      return {
+        options: [
+          { label: 'My files', kind: 'myFiles' },
+          {
+            label: 'Budget',
+            kind: 'sharedWithMe',
+            selection: { driveId: 'mock-drive', itemId: 'mock-item', label: 'Budget' },
+          },
+          {
+            label: 'Team / Documents',
+            kind: 'siteLibrary',
+            selection: { driveId: 'mock-library', label: 'Team / Documents' },
+          },
+        ],
       };
     });
   }

@@ -28,7 +28,7 @@ use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use crate::graph::{
-    self, DeltaPage, DriveItem, GraphConfig, Parsed, RetryClass, bearer_header_value, build_url,
+    DeltaPage, DriveItem, GraphConfig, Parsed, RetryClass, bearer_header_value, build_url,
     map_status, same_origin_family, send_with_retry,
 };
 use crate::resolver::OneDriveConnectionResolver;
@@ -40,6 +40,9 @@ struct State {
     connection_id: String,
     location_text: String,
     parsed: Parsed,
+    /// Whether `parsed` already points at the connection's drive; the scope is looked up on the
+    /// first tick, since `watch()` does no I/O.
+    scope_applied: bool,
     /// The watched folder's real Graph item id, resolved once on the first
     /// tick for a non-root location (`watch()` itself never resolves it
     /// eagerly, matching the "no upfront I/O" shape of the `Poll` tracking
@@ -70,6 +73,7 @@ pub(crate) fn watch(
         connection_id: parsed.connection_id.clone(),
         location_text: location.uri.clone(),
         parsed,
+        scope_applied: false,
         resolved_item_id: None,
         cursor: None,
         cancellation,
@@ -84,6 +88,19 @@ async fn step(mut state: State) -> Option<(Result<ProviderChange, VfsError>, Sta
         }
 
         if state.cursor.is_none() {
+            if !state.scope_applied {
+                match state.resolver.drive_scope(&state.connection_id).await {
+                    Ok(scope) => {
+                        state.parsed = state.parsed.clone().scoped(&scope);
+                        state.scope_applied = true;
+                    }
+                    Err(error) => match classify_error(&state, error).await {
+                        ErrorAction::Cancelled => return None,
+                        ErrorAction::Retry => continue,
+                        ErrorAction::Permanent(error) => return Some((Err(error), state)),
+                    },
+                }
+            }
             if !state.parsed.is_root() && state.resolved_item_id.is_none() {
                 match resolve_item_id(&state).await {
                     Ok(id) => state.resolved_item_id = Some(id),
@@ -233,14 +250,10 @@ async fn resolve_item_id(state: &State) -> Result<String, VfsError> {
 /// link it hands back from here on, so the page size established here
 /// keeps flowing through without this provider ever touching a link again.
 fn delta_start_relative_path(state: &State) -> String {
-    let top = state.config.delta_page_size;
-    match &state.resolved_item_id {
-        Some(id) => format!(
-            "me/drive/items/{}/delta?token=latest&$top={top}",
-            graph::percent_encode_component(id)
-        ),
-        None => format!("me/drive/root/delta?token=latest&$top={top}"),
-    }
+    state.parsed.delta_relative_path(
+        state.resolved_item_id.as_deref(),
+        state.config.delta_page_size,
+    )
 }
 
 async fn seed(state: &State) -> Result<String, VfsError> {

@@ -1383,6 +1383,12 @@ export const pl = {
     oneDriveAccountHelp:
       'Zapisz to połączenie, a następnie zaloguj się przy użyciu istniejącego konta Microsoft osobistego, służbowego lub szkolnego. Procyon nigdy nie prosi o Twoje hasło Microsoft.',
     oneDriveSignIn: 'Zaloguj się przez Microsoft',
+    driveChoose: 'Dysk…',
+    driveMyFiles: 'Moje pliki',
+    driveHeading: 'Wybierz, od czego zaczyna się to połączenie',
+    driveLoading: 'Wczytywanie dysków…',
+    driveListFailed: 'Nie można wyświetlić listy dysków',
+    driveChosen: 'Zapisano dysk.',
     oneDriveReauthorize: 'Zaloguj się ponownie',
     oneDriveCancelSignIn: 'Anuluj logowanie',
     oneDriveOpeningBrowser: 'Otwieranie logowania Microsoft…',

@@ -602,6 +602,13 @@ pub(crate) fn connection_configuration_from_dto(
                 email: config.email,
                 display_name: config.display_name,
                 drive_type: config.drive_type.map(onedrive_drive_type_from_dto),
+                drive: config
+                    .drive
+                    .map(|drive| fm_connections::OneDriveDriveSelection {
+                        drive_id: drive.drive_id,
+                        item_id: drive.item_id,
+                        label: drive.label,
+                    }),
             })
         }
         ConnectionConfigurationDto::WebDav(config) => {
@@ -670,6 +677,13 @@ fn connection_configuration_to_dto(
                 email: config.email.clone(),
                 display_name: config.display_name.clone(),
                 drive_type: config.drive_type.map(onedrive_drive_type_to_dto),
+                drive: config.drive.as_ref().map(|drive| {
+                    fm_transport_dto::OneDriveDriveSelectionDto {
+                        drive_id: drive.drive_id.clone(),
+                        item_id: drive.item_id.clone(),
+                        label: drive.label.clone(),
+                    }
+                }),
             })
         }
         ConnectionConfiguration::WebDav(config) => {
@@ -796,6 +810,7 @@ mod connection_dto_tests {
             email: Some("erik@example.test".to_owned()),
             display_name: Some("Erik Vullings".to_owned()),
             drive_type: Some(fm_connections::OneDriveDriveType::Business),
+            drive: None,
         });
 
         let dto = connection_configuration_to_dto(&configuration);

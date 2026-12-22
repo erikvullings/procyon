@@ -49,13 +49,13 @@ use fm_transport_dto::{
     LlmEndpointLocalityDto, LlmModelLimitsDto, LlmProfileDto, LlmProfileExportDto,
     LlmProfilePresetDto, LlmProfileTestResultDto, LlmRoleDto, LlmRolesDto, LocationDto,
     MoveSemanticDataRequestDto, NavigateRequest, OneDriveAuthorizationAttemptDto,
-    OpenDocxPreviewRequestDto, OpenDocxPreviewResponseDto, OpenPptxPreviewRequestDto,
-    OpenPptxPreviewResponseDto, OpenStructuredViewRequestDto, OpenStructuredViewResponseDto,
-    OperationDto, OperationQueueStatusDto, PlanSemanticExclusionRequestDto,
-    PlanSemanticModelMigrationRequestDto, PluginDescriptorDto, PluginLogEntryDto, PluginStatusDto,
-    PptxPreviewSessionRequestDto, PreviewDocumentSummaryRequestDto,
-    PreviewSemanticEnrolmentRequestDto, PreviousVersionTargetDto, PreviousVersionsRequestDto,
-    PreviousVersionsResponseDto, ReadDocxPreviewResourceRequestDto,
+    OneDriveDriveOptionsDto, OpenDocxPreviewRequestDto, OpenDocxPreviewResponseDto,
+    OpenPptxPreviewRequestDto, OpenPptxPreviewResponseDto, OpenStructuredViewRequestDto,
+    OpenStructuredViewResponseDto, OperationDto, OperationQueueStatusDto,
+    PlanSemanticExclusionRequestDto, PlanSemanticModelMigrationRequestDto, PluginDescriptorDto,
+    PluginLogEntryDto, PluginStatusDto, PptxPreviewSessionRequestDto,
+    PreviewDocumentSummaryRequestDto, PreviewSemanticEnrolmentRequestDto, PreviousVersionTargetDto,
+    PreviousVersionsRequestDto, PreviousVersionsResponseDto, ReadDocxPreviewResourceRequestDto,
     ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto, ReadFileRangeResponseDto,
     ReadPptxPreviewPdfRequestDto, ReadStructuredJsonWindowRequestDto,
     ReadStructuredJsonWindowResponseDto, ReadStructuredRowsRequestDto,
@@ -3623,6 +3623,12 @@ service_command! {
 /// 0110). Returns the Microsoft authorization URL for the frontend/host to
 /// open in the system browser; this command never opens one itself.
     [async result] begin_onedrive_authorization(connection_id: Uuid) -> BeginOneDriveAuthorizationResponseDto;
+}
+
+service_command! {
+/// Lists the drives a OneDrive connection can be rooted at, identical in shape to
+/// `GET /api/v1/connections/{connectionId}/onedrive/drives` (task 0507).
+    [async result] list_onedrive_drives(connection_id: Uuid) -> OneDriveDriveOptionsDto = onedrive_drive_options(connection_id);
 }
 
 service_command! {

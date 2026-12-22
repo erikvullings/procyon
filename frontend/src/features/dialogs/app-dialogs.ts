@@ -602,6 +602,7 @@ export function renderAppDialogs(
       onAcceptHostKey: (id, fingerprint) => acceptSshHostKeyRequest(client, id, fingerprint),
       onPreviewSshConfig: () => client.previewSshConfigImport(),
       onImportSshConfig: (aliases) => client.importSshConfig(aliases),
+      onListOneDriveDrives: (id) => client.listOneDriveDrives(id),
       onBeginOneDriveAuthorization: (id) => beginOneDriveAuthorizationRequest(client, id),
       onGetOneDriveAuthorizationAttempt: (attemptId) =>
         getOneDriveAuthorizationAttemptRequest(client, attemptId),

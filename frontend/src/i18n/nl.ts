@@ -1824,6 +1824,12 @@ export const nl = {
     oneDriveAccountHelp:
       'Sla deze verbinding op en meld u daarna aan met een bestaand persoonlijk, werk- of schoolaccount van Microsoft. Procyon vraagt nooit om uw Microsoft-wachtwoord.',
     oneDriveSignIn: 'Aanmelden met Microsoft',
+    driveChoose: 'Station…',
+    driveMyFiles: 'Mijn bestanden',
+    driveHeading: 'Kies waar deze verbinding begint',
+    driveLoading: 'Stations laden…',
+    driveListFailed: 'De stations konden niet worden opgehaald',
+    driveChosen: 'Station opgeslagen.',
     oneDriveReauthorize: 'Opnieuw aanmelden',
     oneDriveCancelSignIn: 'Aanmelden annuleren',
     oneDriveOpeningBrowser: 'Microsoft-aanmelding openen…',

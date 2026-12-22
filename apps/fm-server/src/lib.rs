@@ -632,6 +632,9 @@ fn api_router() -> OpenApiRouter<AppState> {
             routes::knowledge::cancel_knowledge_answer
         ))
         .routes(utoipa_axum::routes!(
+            routes::onedrive_authorization::list_onedrive_drives
+        ))
+        .routes(utoipa_axum::routes!(
             routes::onedrive_authorization::begin_onedrive_authorization
         ))
         .routes(utoipa_axum::routes!(

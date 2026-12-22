@@ -106,7 +106,7 @@ pub(crate) async fn verify_drive_access(
     Ok(parse_drive_type(drive.drive_type.as_deref()))
 }
 
-async fn get_json<T: serde::de::DeserializeOwned + Default>(
+pub(super) async fn get_json<T: serde::de::DeserializeOwned + Default>(
     http: &reqwest::Client,
     graph_base_url: &Url,
     path: &str,

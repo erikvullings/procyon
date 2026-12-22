@@ -1400,6 +1400,12 @@ export const de = {
     oneDriveAccountHelp:
       'Speichern Sie diese Verbindung und melden Sie sich anschließend mit einem bestehenden privaten, geschäftlichen oder schulischen Microsoft-Konto an. Procyon fragt niemals nach Ihrem Microsoft-Passwort.',
     oneDriveSignIn: 'Mit Microsoft anmelden',
+    driveChoose: 'Laufwerk…',
+    driveMyFiles: 'Meine Dateien',
+    driveHeading: 'Wählen Sie, wo diese Verbindung beginnt',
+    driveLoading: 'Laufwerke werden geladen…',
+    driveListFailed: 'Die Laufwerke konnten nicht aufgelistet werden',
+    driveChosen: 'Laufwerk gespeichert.',
     oneDriveReauthorize: 'Erneut anmelden',
     oneDriveCancelSignIn: 'Anmeldung abbrechen',
     oneDriveOpeningBrowser: 'Microsoft-Anmeldung wird geöffnet…',

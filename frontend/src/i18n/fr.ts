@@ -1393,6 +1393,12 @@ export const fr = {
     oneDriveAccountHelp:
       'Enregistrez cette connexion, puis connectez-vous avec un compte Microsoft personnel, professionnel ou scolaire existant. Procyon ne demande jamais votre mot de passe Microsoft.',
     oneDriveSignIn: 'Se connecter avec Microsoft',
+    driveChoose: 'Lecteur…',
+    driveMyFiles: 'Mes fichiers',
+    driveHeading: 'Choisissez où cette connexion commence',
+    driveLoading: 'Chargement des lecteurs…',
+    driveListFailed: 'Impossible de lister les lecteurs',
+    driveChosen: 'Lecteur enregistré.',
     oneDriveReauthorize: 'Se reconnecter',
     oneDriveCancelSignIn: 'Annuler la connexion',
     oneDriveOpeningBrowser: 'Ouverture de la connexion Microsoft…',

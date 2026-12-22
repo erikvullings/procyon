@@ -1890,6 +1890,56 @@
         }
       }
     },
+    "/api/v1/connections/{connectionId}/onedrive/drives": {
+      "get": {
+        "summary": "Lists the drives the connection's account can root the connection at: its own drive, folders\nshared with it and the libraries of the SharePoint sites it follows (task 0507).",
+        "operationId": "listOneDriveDrives",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "description": "The authorized OneDrive connection",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The drives that can be picked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OneDriveDriveOptionsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The connection is not a OneDrive connection, or Graph refused the listing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No connection exists with this id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/connections/{connectionId}/test": {
       "post": {
         "summary": "Checks whether a connection's configuration and credential are currently\nusable, without changing its tracked status. See\n`fm_connections::ConnectionService`'s documentation for the honest scope\nof this operation before task 0104/0106 register a real protocol dialer.",
@@ -27141,6 +27191,17 @@
             ],
             "description": "The signed-in account's display name, present once authorization has\nsucceeded at least once."
           },
+          "drive": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OneDriveDriveSelectionDto",
+                "description": "The drive the connection is rooted at when it is not the account's own (task 0507)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "driveType": {
             "oneOf": [
               {
@@ -27158,6 +27219,85 @@
               "null"
             ],
             "description": "The signed-in account's email/`userPrincipalName`, present once\nauthorization has succeeded at least once."
+          }
+        }
+      },
+      "OneDriveDriveOptionDto": {
+        "type": "object",
+        "description": "One drive the account can use as a connection's root (task 0507).",
+        "required": [
+          "label",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/OneDriveDriveOptionKindDto",
+            "description": "Where it comes from."
+          },
+          "label": {
+            "type": "string",
+            "description": "What the option is called."
+          },
+          "selection": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OneDriveDriveSelectionDto",
+                "description": "The selection to save; absent for the account's own drive."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "OneDriveDriveOptionKindDto": {
+        "type": "string",
+        "description": "Where a pickable drive comes from.",
+        "enum": [
+          "myFiles",
+          "sharedWithMe",
+          "siteLibrary"
+        ]
+      },
+      "OneDriveDriveOptionsDto": {
+        "type": "object",
+        "description": "The drives the account can pick from (task 0507).",
+        "required": [
+          "options"
+        ],
+        "properties": {
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OneDriveDriveOptionDto"
+            },
+            "description": "The options, the account's own drive first."
+          }
+        }
+      },
+      "OneDriveDriveSelectionDto": {
+        "type": "object",
+        "description": "A drive (or a folder inside one) a OneDrive connection is rooted at (task 0507).",
+        "required": [
+          "driveId",
+          "label"
+        ],
+        "properties": {
+          "driveId": {
+            "type": "string",
+            "description": "The Microsoft Graph drive id."
+          },
+          "itemId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A folder inside that drive that acts as the root."
+          },
+          "label": {
+            "type": "string",
+            "description": "What the drive is called in the picker."
           }
         }
       },

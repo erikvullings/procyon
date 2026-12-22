@@ -163,6 +163,55 @@ pub struct OneDriveConnectionConfigurationDto {
     /// The default drive's `driveType`, present once authorization has
     /// succeeded at least once.
     pub drive_type: Option<OneDriveDriveTypeDto>,
+    /// The drive the connection is rooted at when it is not the account's own (task 0507).
+    #[serde(default)]
+    pub drive: Option<OneDriveDriveSelectionDto>,
+}
+
+/// A drive (or a folder inside one) a OneDrive connection is rooted at (task 0507).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OneDriveDriveSelectionDto {
+    /// The Microsoft Graph drive id.
+    pub drive_id: String,
+    /// A folder inside that drive that acts as the root.
+    #[serde(default)]
+    pub item_id: Option<String>,
+    /// What the drive is called in the picker.
+    pub label: String,
+}
+
+/// Where a pickable drive comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum OneDriveDriveOptionKindDto {
+    /// The account's own drive.
+    MyFiles,
+    /// A folder or file someone shared with the account.
+    SharedWithMe,
+    /// A document library of a followed SharePoint site.
+    SiteLibrary,
+}
+
+/// One drive the account can use as a connection's root (task 0507).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OneDriveDriveOptionDto {
+    /// What the option is called.
+    pub label: String,
+    /// Where it comes from.
+    pub kind: OneDriveDriveOptionKindDto,
+    /// The selection to save; absent for the account's own drive.
+    #[serde(default)]
+    pub selection: Option<OneDriveDriveSelectionDto>,
+}
+
+/// The drives the account can pick from (task 0507).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OneDriveDriveOptionsDto {
+    /// The options, the account's own drive first.
+    pub options: Vec<OneDriveDriveOptionDto>,
 }
 
 /// WebDAV authentication scheme (mirrors
@@ -925,6 +974,7 @@ mod tests {
             email: Some("erik@example.test".to_owned()),
             display_name: Some("Erik Vullings".to_owned()),
             drive_type: Some(OneDriveDriveTypeDto::Business),
+            drive: None,
         };
         let value = serde_json::to_value(&configuration).expect("serialization must succeed");
         assert_eq!(value["accountHint"], "erik@example.test");
@@ -945,6 +995,7 @@ mod tests {
                 email: None,
                 display_name: None,
                 drive_type: None,
+                drive: None,
             }
         );
     }

@@ -155,6 +155,15 @@ impl FileManagerService {
         self.onedrive.begin_authorization(connection_id).await
     }
 
+    /// The drives the OneDrive connection's account can root the connection at: its own drive,
+    /// folders shared with it and the libraries of the sites it follows (task 0507).
+    pub async fn onedrive_drive_options(
+        &self,
+        connection_id: Uuid,
+    ) -> Result<fm_transport_dto::OneDriveDriveOptionsDto, ApplicationError> {
+        self.onedrive.drive_options(connection_id).await
+    }
+
     /// Polls a OneDrive authorization attempt's current status (task 0110).
     pub async fn onedrive_authorization_attempt(
         &self,

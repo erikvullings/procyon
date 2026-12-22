@@ -47,11 +47,11 @@ pub(crate) async fn read_preview(
     http: &reqwest::Client,
     config: &GraphConfig,
     token: &OneDriveAccessToken,
+    parsed: &Parsed,
     location: &Location,
     request: PreviewRequest,
     cancellation: &CancellationToken,
 ) -> Result<Option<ProviderPreview>, VfsError> {
-    let parsed = Parsed::parse(location)?;
     if parsed.is_root() {
         return Err(VfsError::IsADirectory {
             location: location.uri.clone(),

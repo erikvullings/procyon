@@ -52,6 +52,9 @@ impl CapturedRequest {
     }
 }
 
+/// A followed SharePoint site: its id, display name and `(drive id, library name)` pairs.
+type FollowedSite = (String, String, Vec<(String, String)>);
+
 #[derive(Clone)]
 struct Item {
     id: String,
@@ -126,6 +129,10 @@ struct Store {
     versions: HashMap<String, Vec<VersionData>>,
     /// The tenant forbids anonymous share links: `createLink` answers `403` for that scope.
     anonymous_links_forbidden: bool,
+    /// What `GET /me/drive/sharedWithMe` answers (task 0507).
+    shared_with_me: Vec<serde_json::Value>,
+    /// Followed SharePoint sites: `(site id, display name, [(drive id, library name)])`.
+    followed_sites: Vec<FollowedSite>,
 }
 
 /// One earlier version of a file.
@@ -376,6 +383,37 @@ impl GraphFixture {
         );
         store.change_log.push(path_key);
         id
+    }
+
+    /// Adds an entry to `GET /me/drive/sharedWithMe`: a folder (or file) of another drive.
+    pub async fn share_with_me(&self, name: &str, drive_id: &str, item_id: &str, is_folder: bool) {
+        let mut remote = serde_json::json!({
+            "id": item_id,
+            "name": name,
+            "parentReference": { "driveId": drive_id },
+        });
+        remote[if is_folder { "folder" } else { "file" }] = serde_json::json!({});
+        self.store
+            .lock()
+            .await
+            .shared_with_me
+            .push(serde_json::json!({
+                "id": format!("shared-{item_id}"),
+                "name": name,
+                "remoteItem": remote,
+            }));
+    }
+
+    /// Adds a followed SharePoint site with its document libraries (`(drive id, name)`).
+    pub async fn follow_site(&self, site_id: &str, name: &str, libraries: &[(&str, &str)]) {
+        self.store.lock().await.followed_sites.push((
+            site_id.to_owned(),
+            name.to_owned(),
+            libraries
+                .iter()
+                .map(|(id, library)| ((*id).to_owned(), (*library).to_owned()))
+                .collect(),
+        ));
     }
 
     /// Makes `createLink` refuse anonymous links, like a tenant that disallows them.
@@ -880,6 +918,62 @@ async fn serve_graph(
     write_response(&mut stream, &response).await
 }
 
+/// Lets the one tree this fixture holds answer for any drive (task 0507): `drives/{id}/...` is
+/// the same tree as `me/drive/...`, and an item addressed by id (`items/{id}`, `items/{id}:/sub:`)
+/// becomes the path-addressed form the routes below understand. Delta feeds stay by id.
+fn normalise_drive_path(store: &Store, method: &str, path: &str) -> String {
+    let path = match path
+        .strip_prefix("/v1.0/drives/")
+        .and_then(|rest| rest.split_once('/'))
+    {
+        Some((_, rest)) => format!("/v1.0/me/drive/{rest}"),
+        None => path.to_owned(),
+    };
+    let Some(rest) = path.strip_prefix("/v1.0/me/drive/items/") else {
+        return path;
+    };
+    if method != "GET" || rest.ends_with("/delta") {
+        return path;
+    }
+    let (id, sub) = match rest.split_once(":/") {
+        Some((id, sub)) => (percent_decode(id), Some(sub)),
+        None => (percent_decode(rest.split('/').next().unwrap_or(rest)), None),
+    };
+    let Some(base) = store
+        .items
+        .values()
+        .find(|item| item.id == id && !item.deleted)
+        .map(|item| percent_encode(&item.path_key))
+    else {
+        return path;
+    };
+    match sub {
+        // `items/{id}:/sub:/suffix`
+        Some(sub) => {
+            let joined = if base.is_empty() {
+                sub.to_owned()
+            } else {
+                format!("{base}/{sub}")
+            };
+            format!("/v1.0/me/drive/root:/{joined}")
+        }
+        // `items/{id}` and `items/{id}/children`
+        None => {
+            let suffix = rest.split_once('/').map_or("", |(_, suffix)| suffix);
+            let suffix = if suffix.is_empty() {
+                String::new()
+            } else {
+                format!("/{suffix}")
+            };
+            if base.is_empty() {
+                format!("/v1.0/me/drive/root{suffix}")
+            } else {
+                format!("/v1.0/me/drive/root:/{base}:{suffix}")
+            }
+        }
+    }
+}
+
 fn route_graph(
     method: &str,
     path: &str,
@@ -888,6 +982,34 @@ fn route_graph(
     store: &mut Store,
     addrs: Addrs,
 ) -> FixtureResponse {
+    let normalised = normalise_drive_path(store, method, path);
+    let path = normalised.as_str();
+    if method == "GET" && path == "/v1.0/me/drive/sharedWithMe" {
+        return FixtureResponse::json(200, serde_json::json!({ "value": store.shared_with_me }));
+    }
+    if method == "GET" && path == "/v1.0/me/followedSites" {
+        let sites: Vec<_> = store
+            .followed_sites
+            .iter()
+            .map(|(id, name, _)| serde_json::json!({ "id": id, "displayName": name }))
+            .collect();
+        return FixtureResponse::json(200, serde_json::json!({ "value": sites }));
+    }
+    if let Some(site_id) = path
+        .strip_prefix("/v1.0/sites/")
+        .and_then(|rest| rest.strip_suffix("/drives"))
+    {
+        let libraries: Vec<_> = store
+            .followed_sites
+            .iter()
+            .filter(|(id, _, _)| id == site_id)
+            .flat_map(|(_, _, libraries)| libraries)
+            .map(|(id, name)| {
+                serde_json::json!({ "id": id, "name": name, "driveType": "documentLibrary" })
+            })
+            .collect();
+        return FixtureResponse::json(200, serde_json::json!({ "value": libraries }));
+    }
     if method == "GET" && path == "/v1.0/me/drive" {
         let drive_type = store.drive_type.as_deref().unwrap_or("personal");
         return FixtureResponse::json(

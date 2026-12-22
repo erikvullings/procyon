@@ -406,6 +406,32 @@ fn is_terminal_refresh_failure(error: &OAuthError) -> bool {
 
 #[async_trait]
 impl OneDriveConnectionResolver for OneDriveTokenResolver {
+    async fn drive_scope(
+        &self,
+        connection_id: &str,
+    ) -> Result<fm_vfs_onedrive::OneDriveDriveScope, VfsError> {
+        let id = ConnectionId::from_str(connection_id).map_err(|_| VfsError::InvalidLocation {
+            location: format!("onedrive://{connection_id}/"),
+        })?;
+        let profile = self
+            .repository
+            .load(id)
+            .await
+            .map_err(|_| VfsError::NotFound {
+                location: format!("onedrive://{connection_id}/"),
+            })?;
+        Ok(match profile.map(|profile| profile.configuration) {
+            Some(ConnectionConfiguration::OneDrive(configuration)) => configuration
+                .drive
+                .map(|drive| fm_vfs_onedrive::OneDriveDriveScope {
+                    drive_id: Some(drive.drive_id),
+                    item_id: drive.item_id,
+                })
+                .unwrap_or_default(),
+            _ => fm_vfs_onedrive::OneDriveDriveScope::default(),
+        })
+    }
+
     async fn resolve(&self, connection_id: &str) -> Result<OneDriveAccessToken, VfsError> {
         let id = ConnectionId::from_str(connection_id).map_err(|_| VfsError::InvalidLocation {
             location: format!("onedrive://{connection_id}/"),
@@ -484,6 +510,34 @@ mod tests {
             oauth_config(fixture),
             reqwest::Client::new(),
         )
+    }
+
+    #[tokio::test]
+    async fn the_drive_scope_follows_the_saved_selection() {
+        let fixture = TokenEndpointFixture::start().await;
+        let repository = Arc::new(InMemoryConnectionRepository::new());
+        let credentials = Arc::new(InMemoryCredentialStore::new());
+        let id = seed_connection(&repository, &credentials, "work", "stale", "refresh").await;
+        let resolver = resolver(repository.clone(), credentials, &fixture);
+
+        let own = resolver.drive_scope(&id.to_string()).await.expect("scope");
+        assert_eq!(own, fm_vfs_onedrive::OneDriveDriveScope::default());
+
+        let mut profile = repository.load(id).await.expect("load").expect("profile");
+        profile.configuration =
+            ConnectionConfiguration::OneDrive(OneDriveConnectionConfiguration {
+                drive: Some(fm_connections::OneDriveDriveSelection {
+                    drive_id: "b!lib".to_owned(),
+                    item_id: Some("item-1".to_owned()),
+                    label: "Team / Documents".to_owned(),
+                }),
+                ..OneDriveConnectionConfiguration::default()
+            });
+        repository.save(&profile).await.expect("save");
+
+        let scoped = resolver.drive_scope(&id.to_string()).await.expect("scope");
+        assert_eq!(scoped.drive_id.as_deref(), Some("b!lib"));
+        assert_eq!(scoped.item_id.as_deref(), Some("item-1"));
     }
 
     #[tokio::test]

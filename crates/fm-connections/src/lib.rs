@@ -30,9 +30,9 @@ mod status;
 
 pub use configuration::{
     ConnectionConfiguration, FtpConnectionConfiguration, HostKeyPolicy,
-    OneDriveConnectionConfiguration, OneDriveDriveType, S3ConnectionConfiguration,
-    SmbConnectionConfiguration, SshAuthenticationMethod, SshConnectionConfiguration,
-    WebDavAuthenticationScheme, WebDavConnectionConfiguration,
+    OneDriveConnectionConfiguration, OneDriveDriveSelection, OneDriveDriveType,
+    S3ConnectionConfiguration, SmbConnectionConfiguration, SshAuthenticationMethod,
+    SshConnectionConfiguration, WebDavAuthenticationScheme, WebDavConnectionConfiguration,
 };
 pub use dialer::ConnectionDialer;
 pub use error::{ConnectionError, ConnectionValidationError};

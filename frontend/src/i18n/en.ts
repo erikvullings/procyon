@@ -1793,6 +1793,12 @@ export const en = {
     oneDriveAccountHelp:
       'Save this connection, then sign in with an existing personal, work, or school Microsoft account. Procyon never asks for your Microsoft password.',
     oneDriveSignIn: 'Sign in with Microsoft',
+    driveChoose: 'Drive…',
+    driveMyFiles: 'My files',
+    driveHeading: 'Choose where this connection starts',
+    driveLoading: 'Loading drives…',
+    driveListFailed: 'Could not list the drives',
+    driveChosen: 'Drive saved.',
     oneDriveReauthorize: 'Sign in again',
     oneDriveCancelSignIn: 'Cancel sign-in',
     oneDriveOpeningBrowser: 'Opening Microsoft sign-in…',

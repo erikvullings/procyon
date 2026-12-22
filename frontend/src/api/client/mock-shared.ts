@@ -356,6 +356,7 @@ export type MockClientMethod =
   | 'previewSshConfigImport'
   | 'importSshConfig'
   | 'beginOneDriveAuthorization'
+  | 'listOneDriveDrives'
   | 'getOneDriveAuthorizationAttempt'
   | 'cancelOneDriveAuthorization';
 

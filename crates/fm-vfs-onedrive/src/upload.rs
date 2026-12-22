@@ -201,7 +201,7 @@ async fn run_unbounded_upload(
     destination: Location,
     cancellation: CancellationToken,
 ) -> Result<(), VfsError> {
-    let parsed = Parsed::parse(&destination)?;
+    let parsed = Parsed::resolve(&destination, resolver.as_ref()).await?;
     let mut buffer = Vec::new();
     let mut chunk = vec![0_u8; 64 * 1024];
     loop {
@@ -240,7 +240,7 @@ async fn run_simple_upload_sized(
     expected_size: u64,
     cancellation: CancellationToken,
 ) -> Result<(), VfsError> {
-    let parsed = Parsed::parse(&destination)?;
+    let parsed = Parsed::resolve(&destination, resolver.as_ref()).await?;
     let buffer = read_exact_bounded(&mut reader, expected_size, &cancellation).await?;
     put_simple_content(
         &http,
@@ -339,7 +339,7 @@ async fn run_session_upload(
     expected_size: u64,
     cancellation: CancellationToken,
 ) -> Result<(), VfsError> {
-    let parsed = Parsed::parse(&destination)?;
+    let parsed = Parsed::resolve(&destination, resolver.as_ref()).await?;
     let token = resolver.resolve(&parsed.connection_id).await?;
 
     let create_url = build_url(&config, &parsed.create_upload_session_relative_path())?;

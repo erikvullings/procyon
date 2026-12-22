@@ -27,6 +27,7 @@ const RENAMED: &[(&str, &str)] = &[
     ("image_generation_progress", "get_image_generation_progress"),
     ("list_chat_files", "chat_files"),
     ("list_chat_skills", "chat_skills"),
+    ("list_one_drive_drives", "list_onedrive_drives"),
 ];
 
 /// Operations that exist over HTTP only: browser transfer and pairing/auth (task 0527, 0521)

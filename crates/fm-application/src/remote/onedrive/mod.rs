@@ -45,6 +45,7 @@
 //! nothing else about beginning authorization differs.
 
 mod dialer;
+mod drives;
 mod graph;
 #[cfg(test)]
 mod test_support;
@@ -540,6 +541,38 @@ where
         })
     }
 
+    /// The drives the connection's account can root the connection at (task 0507).
+    pub(crate) async fn drive_options(
+        &self,
+        connection_id: Uuid,
+    ) -> Result<fm_transport_dto::OneDriveDriveOptionsDto, ApplicationError> {
+        let connection_id: ConnectionId = connection_id.into();
+        let profile = self.shared.connections.get(connection_id).await?;
+        if !matches!(profile.configuration, ConnectionConfiguration::OneDrive(_)) {
+            return Err(ApplicationError::from(Rejection::new(
+                reason::NOT_ONEDRIVE_CONNECTION,
+                "connection is not a OneDrive connection",
+            )));
+        }
+        let token = fm_vfs_onedrive::OneDriveConnectionResolver::resolve(
+            self.shared.token_resolver.as_ref(),
+            &connection_id.to_string(),
+        )
+        .await?;
+        drives::list_drive_options(
+            &self.shared.http,
+            &self.shared.graph_base_url,
+            token.as_str(),
+        )
+        .await
+        .map_err(|error| {
+            ApplicationError::InvalidRequest(format!(
+                "could not list the OneDrive drives: {}",
+                dialer::graph_error_message(&error)
+            ))
+        })
+    }
+
     /// Polls an authorization attempt's current status (task 0110).
     pub(crate) async fn attempt_status(
         &self,
@@ -789,11 +822,22 @@ async fn complete_attempt<R: ConnectionRepository + Send + Sync + 'static>(
         }
     };
 
+    // Signing in again must not forget which drive the connection is rooted at (task 0507).
+    let drive = match shared
+        .connections
+        .get(connection_id)
+        .await
+        .map(|p| p.configuration)
+    {
+        Ok(ConnectionConfiguration::OneDrive(existing)) => existing.drive,
+        _ => None,
+    };
     let configuration = ConnectionConfiguration::OneDrive(OneDriveConnectionConfiguration {
         account_hint: identity.email.clone(),
         email: identity.email,
         display_name: identity.display_name,
         drive_type: Some(identity.drive_type),
+        drive,
     });
     let secret = SecretMaterial::oauth_token(
         tokens.access_token.as_str(),

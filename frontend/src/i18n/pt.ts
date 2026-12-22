@@ -1388,6 +1388,12 @@ export const pt = {
     oneDriveAccountHelp:
       'Guarde esta ligação e depois inicie sessão com uma conta Microsoft pessoal, profissional ou escolar existente. O Procyon nunca pede a sua palavra-passe da Microsoft.',
     oneDriveSignIn: 'Iniciar sessão com a Microsoft',
+    driveChoose: 'Unidade…',
+    driveMyFiles: 'Os meus ficheiros',
+    driveHeading: 'Escolha onde esta ligação começa',
+    driveLoading: 'A carregar unidades…',
+    driveListFailed: 'Não foi possível listar as unidades',
+    driveChosen: 'Unidade guardada.',
     oneDriveReauthorize: 'Iniciar sessão novamente',
     oneDriveCancelSignIn: 'Cancelar início de sessão',
     oneDriveOpeningBrowser: 'A abrir o início de sessão da Microsoft…',

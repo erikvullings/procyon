@@ -200,6 +200,7 @@ import type {
   NotesSearchResultDto,
   NotesSetupDto,
   OneDriveAuthorizationAttemptDto,
+  OneDriveDriveOptionsDto,
   OpenDocxPreviewRequestDto,
   OpenDocxPreviewResponseDto,
   OpenPptxPreviewRequestDto,
@@ -2500,6 +2501,55 @@ export const beginOneDriveAuthorization = async (connectionId: string, options?:
   {
     ...options,
     method: 'POST'
+
+
+  }
+);}
+
+
+
+export type listOneDriveDrivesResponse200 = {
+  data: OneDriveDriveOptionsDto
+  status: 200
+}
+
+export type listOneDriveDrivesResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type listOneDriveDrivesResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type listOneDriveDrivesResponseSuccess = (listOneDriveDrivesResponse200) & {
+  headers: Headers;
+};
+export type listOneDriveDrivesResponseError = (listOneDriveDrivesResponse400 | listOneDriveDrivesResponse404) & {
+  headers: Headers;
+};
+
+export type listOneDriveDrivesResponse = (listOneDriveDrivesResponseSuccess | listOneDriveDrivesResponseError)
+
+export const getListOneDriveDrivesUrl = (connectionId: string,) => {
+
+
+
+
+  return `/api/v1/connections/${connectionId}/onedrive/drives`
+}
+
+/**
+ * @summary Lists the drives the connection's account can root the connection at: its own drive, folders
+shared with it and the libraries of the SharePoint sites it follows (task 0507).
+ */
+export const listOneDriveDrives = async (connectionId: string, options?: Parameters<typeof fetchMutator>[1]): Promise<listOneDriveDrivesResponse> => {
+
+  return fetchMutator<listOneDriveDrivesResponse>(getListOneDriveDrivesUrl(connectionId),
+  {
+    ...options,
+    method: 'GET'
 
 
   }

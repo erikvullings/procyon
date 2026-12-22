@@ -179,6 +179,7 @@ import type {
   NotesSearchResult,
   NotesSetup,
   OneDriveAuthorizationAttempt,
+  OneDriveDriveOptions,
   OpenDocxPreviewRequest,
   OpenPptxPreviewRequest,
   OpenSqliteViewRequest,
@@ -3078,6 +3079,13 @@ export class TauriFileManagerClient implements FileManagerClient {
     );
     await openUrl(trustedOneDriveAuthorizationUrl(response.authorizationUrl));
     return response;
+  }
+
+  listOneDriveDrives(
+    connectionId: ConnectionId,
+    signal?: AbortSignal,
+  ): Promise<OneDriveDriveOptions> {
+    return invoke<OneDriveDriveOptions>('list_onedrive_drives', { connectionId }, signal);
   }
 
   getOneDriveAuthorizationAttempt(

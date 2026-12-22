@@ -147,6 +147,22 @@ pub struct OneDriveConnectionConfiguration {
     /// `/me/drive` once authorization succeeds. `None` before the first
     /// successful authorization.
     pub drive_type: Option<OneDriveDriveType>,
+    /// The drive this connection shows as its root when it is not the account's own drive: a
+    /// SharePoint document library, another user's drive, or a folder shared with the account
+    /// (task 0507). `None` is the account's own drive.
+    pub drive: Option<OneDriveDriveSelection>,
+}
+
+/// A drive (or a folder inside one) a OneDrive connection is rooted at (task 0507).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OneDriveDriveSelection {
+    /// The Microsoft Graph drive id.
+    pub drive_id: String,
+    /// A folder inside that drive that acts as the root; `None` is the drive's own root.
+    pub item_id: Option<String>,
+    /// What the drive is called in the picker, kept so the editor can show it without asking
+    /// Graph again.
+    pub label: String,
 }
 
 /// How a WebDAV connection authenticates (task 0147). WebDAV has no single
@@ -543,6 +559,11 @@ mod tests {
             email: Some("erik@example.test".to_owned()),
             display_name: Some("Erik Vullings".to_owned()),
             drive_type: Some(OneDriveDriveType::Business),
+            drive: Some(OneDriveDriveSelection {
+                drive_id: "b!lib".to_owned(),
+                item_id: Some("item-1".to_owned()),
+                label: "Team / Documents".to_owned(),
+            }),
         });
 
         let json = serde_json::to_value(&config).expect("serialization must succeed");
@@ -566,6 +587,7 @@ mod tests {
             email: Some("erik@example.test".to_owned()),
             display_name: Some("Erik Vullings".to_owned()),
             drive_type: Some(OneDriveDriveType::Personal),
+            drive: None,
         };
         let json = serde_json::to_value(config).expect("serialization must succeed");
         let object = json

@@ -328,6 +328,7 @@ pub(crate) fn same_origin_family(candidate: &str, base: &Url) -> bool {
 }
 
 /// A parsed `onedrive://<connection-id>/<percent-encoded-path>` location.
+#[derive(Clone)]
 pub(crate) struct Parsed {
     pub(crate) connection_id: String,
     /// The path text exactly as it appears in the location's URI (already
@@ -336,6 +337,11 @@ pub(crate) struct Parsed {
     /// path-addressed URL segment without re-encoding. Empty for the drive
     /// root.
     pub(crate) encoded_path: String,
+    /// The Graph drive address (`me/drive` or `drives/<id>`) every item id is looked up under.
+    pub(crate) drive: String,
+    /// The Graph address of this connection's root: `me/drive/root`, `drives/<id>/root` or, for a
+    /// shared folder, `drives/<id>/items/<item>`.
+    root: String,
 }
 
 impl Parsed {
@@ -356,7 +362,45 @@ impl Parsed {
         Ok(Self {
             connection_id: connection_id.to_owned(),
             encoded_path: path.to_owned(),
+            drive: "me/drive".to_owned(),
+            root: "me/drive/root".to_owned(),
         })
+    }
+
+    /// Parses `location` and points it at the drive its connection is rooted at (task 0507).
+    pub(crate) async fn resolve(
+        location: &Location,
+        resolver: &dyn crate::resolver::OneDriveConnectionResolver,
+    ) -> Result<Self, VfsError> {
+        let parsed = Self::parse(location)?;
+        let scope = resolver.drive_scope(&parsed.connection_id).await?;
+        Ok(parsed.scoped(&scope))
+    }
+
+    /// Points the location at the drive (and folder) its connection is rooted at.
+    pub(crate) fn scoped(mut self, scope: &crate::resolver::OneDriveDriveScope) -> Self {
+        if let Some(drive) = &scope.drive_id {
+            self.drive = format!("drives/{}", percent_encode_component(drive));
+            self.root = format!("{}/root", self.drive);
+        }
+        if let Some(item) = &scope.item_id {
+            self.root = format!("{}/items/{}", self.drive, percent_encode_component(item));
+        }
+        self
+    }
+
+    /// Relative path of an item addressed by its id in this drive.
+    pub(crate) fn item_path(&self, item_id: &str) -> String {
+        format!("{}/items/{}", self.drive, percent_encode_component(item_id))
+    }
+
+    /// Relative path of the delta feed below the item with `item_id`, or below the connection's
+    /// root when `None`; `token=latest` asks for the feed from now on.
+    pub(crate) fn delta_relative_path(&self, item_id: Option<&str>, top: usize) -> String {
+        match item_id {
+            Some(id) => format!("{}/delta?token=latest&$top={top}", self.item_path(id)),
+            None => format!("{}/delta?token=latest&$top={top}", self.root),
+        }
     }
 
     pub(crate) fn is_root(&self) -> bool {
@@ -368,21 +412,21 @@ impl Parsed {
     /// `root:/<path>:` for a nested item.
     fn item_address(&self) -> String {
         if self.is_root() {
-            "root".to_owned()
+            self.root.clone()
         } else {
-            format!("root:/{}:", self.encoded_path)
+            format!("{}:/{}:", self.root, self.encoded_path)
         }
     }
 
     /// Relative path (no leading slash, no query string) for fetching this
     /// item's own metadata.
     pub(crate) fn metadata_relative_path(&self) -> String {
-        format!("me/drive/{}", self.item_address())
+        self.item_address()
     }
 
     /// Relative path for listing this item's children.
     pub(crate) fn children_relative_path(&self) -> String {
-        format!("me/drive/{}/children", self.item_address())
+        format!("{}/children", self.item_address())
     }
 
     /// Relative path for a simple upload/download of file content. Callers
@@ -390,14 +434,14 @@ impl Parsed {
     /// at the call site, where an `IsADirectory` error already carries the
     /// right location context.
     pub(crate) fn content_relative_path(&self) -> String {
-        format!("me/drive/{}/content", self.item_address())
+        format!("{}/content", self.item_address())
     }
 
     /// Relative path for the Graph name search below this item (task 0523). Apostrophes double
     /// inside the quoted query, as OData requires.
     pub(crate) fn search_relative_path(&self, query: &str) -> String {
         format!(
-            "me/drive/{}/search(q='{}')",
+            "{}/search(q='{}')",
             self.item_address(),
             percent_encode_component(&query.replace('\'', "''"))
         )
@@ -406,12 +450,12 @@ impl Parsed {
     /// Relative path for the item's thumbnail sets (task 0424). Callers must not invoke this for
     /// the drive root.
     pub(crate) fn thumbnails_relative_path(&self) -> String {
-        format!("me/drive/{}/thumbnails", self.item_address())
+        format!("{}/thumbnails", self.item_address())
     }
 
     /// Relative path for creating a resumable upload session.
     pub(crate) fn create_upload_session_relative_path(&self) -> String {
-        format!("me/drive/{}/createUploadSession", self.item_address())
+        format!("{}/createUploadSession", self.item_address())
     }
 }
 

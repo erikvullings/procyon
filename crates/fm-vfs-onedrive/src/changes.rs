@@ -13,8 +13,8 @@ use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use crate::graph::{
-    self, DeltaPage, Parsed, RetryClass, bearer_header_value, build_url, map_status,
-    same_origin_family, send_with_retry,
+    DeltaPage, Parsed, RetryClass, bearer_header_value, build_url, map_status, same_origin_family,
+    send_with_retry,
 };
 use crate::provider::OneDriveFileSystemProvider;
 
@@ -29,7 +29,7 @@ impl OneDriveFileSystemProvider {
         token: Option<&str>,
         cancellation: &CancellationToken,
     ) -> Result<ChangeBatch, VfsError> {
-        let parsed = Parsed::parse(location)?;
+        let parsed = self.parse(location).await?;
         let root_id = self.fetch_item(location, cancellation).await?.id;
         let Some(link) = token else {
             let token = self
@@ -108,15 +108,10 @@ impl OneDriveFileSystemProvider {
         location: &Location,
         cancellation: &CancellationToken,
     ) -> Result<String, VfsError> {
-        let top = self.config.delta_page_size;
-        let relative = if parsed.is_root() {
-            format!("me/drive/root/delta?token=latest&$top={top}")
-        } else {
-            format!(
-                "me/drive/items/{}/delta?token=latest&$top={top}",
-                graph::percent_encode_component(root_id)
-            )
-        };
+        let relative = parsed.delta_relative_path(
+            (!parsed.is_root()).then_some(root_id),
+            self.config.delta_page_size,
+        );
         let url = build_url(&self.config, &relative)?;
         let mut page = self
             .delta_page(url, &parsed.connection_id, &location.uri, cancellation)

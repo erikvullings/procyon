@@ -138,12 +138,17 @@ impl OneDriveFileSystemProvider {
     /// both [`Self::inspect`] and [`Self::rename`] (to learn a real Graph
     /// item id - task 0110: mutation APIs that require one resolve it fresh
     /// rather than ever caching it in a [`Location`] or [`EntryId`]).
+    /// Parses `location` and points it at the drive its connection is rooted at (task 0507).
+    pub(crate) async fn parse(&self, location: &Location) -> Result<Parsed, VfsError> {
+        Parsed::resolve(location, self.resolver.as_ref()).await
+    }
+
     pub(crate) async fn fetch_item(
         &self,
         location: &Location,
         cancellation: &CancellationToken,
     ) -> Result<DriveItem, VfsError> {
-        let parsed = Parsed::parse(location)?;
+        let parsed = self.parse(location).await?;
         let url = build_url(&self.config, &parsed.metadata_relative_path())?;
         self.get_json(url, &parsed.connection_id, &location.uri, cancellation)
             .await
@@ -224,7 +229,7 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         if options.page_size == 0 {
             return Err(invalid_location(location));
         }
-        let parsed = Parsed::parse(location)?;
+        let parsed = self.parse(location).await?;
 
         let url = if let Some(continuation) = &options.continuation_token {
             // Task 0110: an opaque continuation token is always called
@@ -291,7 +296,7 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         if options.page_size == 0 || query.is_empty() {
             return Err(invalid_location(location));
         }
-        let parsed = Parsed::parse(location)?;
+        let parsed = self.parse(location).await?;
         let url = if let Some(continuation) = &options.continuation_token {
             if !same_origin_family(continuation, &self.config.base_url) {
                 return Err(VfsError::Io {
@@ -363,7 +368,7 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         location: &Location,
         cancellation: CancellationToken,
     ) -> Result<Option<Vec<EntryRevision>>, VfsError> {
-        let parsed = Parsed::parse(location)?;
+        let parsed = self.parse(location).await?;
         let mut url = build_url(
             &self.config,
             &format!(
@@ -431,7 +436,7 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         cancellation: CancellationToken,
     ) -> Result<EntrySummary, VfsError> {
         cancelled(&cancellation)?;
-        let parsed = Parsed::parse(&entry.location)?;
+        let parsed = self.parse(&entry.location).await?;
         let item = self.fetch_item(&entry.location, &cancellation).await?;
         let name = if parsed.is_root() {
             String::new()
@@ -480,8 +485,8 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         cancellation: CancellationToken,
     ) -> Result<ItemDescriptionSupport, VfsError> {
         cancelled(&cancellation)?;
-        let parsed = Parsed::parse(location)?;
-        let url = build_url(&self.config, "me/drive")?;
+        let parsed = self.parse(location).await?;
+        let url = build_url(&self.config, &parsed.drive)?;
         let drive: crate::graph::DriveInfo = self
             .get_json(url, &parsed.connection_id, &location.uri, &cancellation)
             .await?;
@@ -506,7 +511,7 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
                 capability: ProviderCapabilities::WRITE,
             });
         }
-        let parsed = Parsed::parse(&entry.location)?;
+        let parsed = self.parse(&entry.location).await?;
         let item = self.fetch_item(&entry.location, &cancellation).await?;
         if item
             .description
@@ -516,13 +521,7 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
             return Ok(false);
         }
         let token = self.token_for(&parsed.connection_id).await?;
-        let url = build_url(
-            &self.config,
-            &format!(
-                "me/drive/items/{}",
-                crate::graph::percent_encode_component(&item.id)
-            ),
-        )?;
+        let url = build_url(&self.config, &parsed.item_path(&item.id))?;
         let body = serde_json::json!({ "description": description });
         // The body states the desired end value, so resending it is safe.
         let response = send_with_retry(
@@ -630,7 +629,7 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         cancellation: CancellationToken,
     ) -> Result<EntryRef, VfsError> {
         cancelled(&cancellation)?;
-        let parsed = Parsed::parse(location)?;
+        let parsed = self.parse(location).await?;
         let child_location = location
             .join(name)
             .map_err(|error| map_join_error(error, location))?;
@@ -679,8 +678,8 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         cancellation: CancellationToken,
     ) -> Result<EntryRef, VfsError> {
         cancelled(&cancellation)?;
-        let from = Parsed::parse(&source.location)?;
-        let to = Parsed::parse(destination)?;
+        let from = self.parse(&source.location).await?;
+        let to = self.parse(destination).await?;
         if from.connection_id != to.connection_id {
             return Err(invalid_location(destination));
         }
@@ -701,13 +700,7 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
             .name()
             .map_err(|error| map_join_error(error, destination))?;
 
-        let url = build_url(
-            &self.config,
-            &format!(
-                "me/drive/items/{}",
-                crate::graph::percent_encode_component(&source_item.id)
-            ),
-        )?;
+        let url = build_url(&self.config, &from.item_path(&source_item.id))?;
         let body = serde_json::json!({
             "name": new_name,
             "parentReference": { "id": destination_parent_item.id },
@@ -747,18 +740,12 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         cancellation: CancellationToken,
     ) -> Result<(), VfsError> {
         cancelled(&cancellation)?;
-        let parsed = Parsed::parse(&entry.location)?;
+        let parsed = self.parse(&entry.location).await?;
         let token = self.token_for(&parsed.connection_id).await?;
         let item = self.fetch_item(&entry.location, &cancellation).await?;
         let time = chrono::DateTime::from_timestamp(modified_unix_seconds, 0)
             .ok_or_else(|| invalid_location(&entry.location))?;
-        let url = build_url(
-            &self.config,
-            &format!(
-                "me/drive/items/{}",
-                crate::graph::percent_encode_component(&item.id)
-            ),
-        )?;
+        let url = build_url(&self.config, &parsed.item_path(&item.id))?;
         let body = serde_json::json!({
             "fileSystemInfo": { "lastModifiedDateTime": time.to_rfc3339_opts(chrono::SecondsFormat::Secs, true) },
         });
@@ -807,20 +794,14 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
                 capability: ProviderCapabilities::DELETE,
             });
         }
-        let parsed = Parsed::parse(&entry.location)?;
+        let parsed = self.parse(&entry.location).await?;
         let token = self.token_for(&parsed.connection_id).await?;
         let item = match self.fetch_item(&entry.location, &cancellation).await {
             Ok(item) => item,
             Err(VfsError::NotFound { .. }) => return Ok(()),
             Err(other) => return Err(other),
         };
-        let url = build_url(
-            &self.config,
-            &format!(
-                "me/drive/items/{}",
-                crate::graph::percent_encode_component(&item.id)
-            ),
-        )?;
+        let url = build_url(&self.config, &parsed.item_path(&item.id))?;
         let response = send_with_retry(
             || {
                 self.http
@@ -856,7 +837,7 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         cancellation: CancellationToken,
     ) -> Result<ProviderReadStream, VfsError> {
         cancelled(&cancellation)?;
-        let parsed = Parsed::parse(&entry.location)?;
+        let parsed = self.parse(&entry.location).await?;
         if parsed.is_root() {
             return Err(VfsError::IsADirectory {
                 location: entry.location.uri.clone(),
@@ -912,12 +893,13 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         cancellation: CancellationToken,
     ) -> Result<Option<ProviderPreview>, VfsError> {
         cancelled(&cancellation)?;
-        let parsed = Parsed::parse(&entry.location)?;
+        let parsed = self.parse(&entry.location).await?;
         let token = self.token_for(&parsed.connection_id).await?;
         crate::preview::read_preview(
             &self.http,
             &self.config,
             &token,
+            &parsed,
             &entry.location,
             request,
             &cancellation,
@@ -973,8 +955,8 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         cancellation: CancellationToken,
     ) -> Result<bool, VfsError> {
         cancelled(&cancellation)?;
-        let from = Parsed::parse(&source.location)?;
-        let to = Parsed::parse(temporary)?;
+        let from = self.parse(&source.location).await?;
+        let to = self.parse(temporary).await?;
         if from.connection_id != to.connection_id {
             return Ok(false);
         }
@@ -990,10 +972,7 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
             .map_err(|error| map_join_error(error, temporary))?;
         let url = build_url(
             &self.config,
-            &format!(
-                "me/drive/items/{}/copy",
-                crate::graph::percent_encode_component(&source_item.id)
-            ),
+            &format!("{}/copy", from.item_path(&source_item.id)),
         )?;
         let body = serde_json::json!({
             "name": name,
@@ -1113,8 +1092,8 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         cancellation: CancellationToken,
     ) -> Result<bool, VfsError> {
         cancelled(&cancellation)?;
-        let from = Parsed::parse(&source.location)?;
-        let to = Parsed::parse(destination_directory)?;
+        let from = self.parse(&source.location).await?;
+        let to = self.parse(destination_directory).await?;
         Ok(from.connection_id == to.connection_id)
     }
 

@@ -2373,3 +2373,89 @@ async fn share_links_carry_the_requested_type_scope_and_expiry() {
         "{refused:?}"
     );
 }
+
+/// A resolver that roots the connection at another drive, or at a folder inside it (task 0507).
+struct ScopedResolver(fm_vfs_onedrive::OneDriveDriveScope);
+
+#[async_trait::async_trait]
+impl OneDriveConnectionResolver for ScopedResolver {
+    async fn resolve(&self, _connection_id: &str) -> Result<OneDriveAccessToken, VfsError> {
+        Ok(OneDriveAccessToken::new("test-token"))
+    }
+
+    async fn drive_scope(
+        &self,
+        _connection_id: &str,
+    ) -> Result<fm_vfs_onedrive::OneDriveDriveScope, VfsError> {
+        Ok(self.0.clone())
+    }
+}
+
+/// Task 0507: a connection rooted at a SharePoint library addresses `drives/{id}/...`; one rooted
+/// at a shared folder addresses `drives/{id}/items/{item}` and keeps nested paths below it. The
+/// default drive keeps `me/drive`.
+#[tokio::test]
+async fn a_scoped_connection_addresses_its_own_drive_and_folder() {
+    let fixture = GraphFixture::start().await;
+    let shared_id = fixture.create_folder("", "shared").await;
+    fixture.create_folder("shared", "inner").await;
+    fixture
+        .create_file("shared/inner", "deep.txt", b"deep")
+        .await;
+    fixture.create_file("", "top.txt", b"top").await;
+
+    let library = |scope: fm_vfs_onedrive::OneDriveDriveScope| {
+        provider_with(&fixture, Arc::new(ScopedResolver(scope)))
+    };
+    let names = |page: fm_vfs::DirectoryPage| {
+        page.entries
+            .into_iter()
+            .map(|entry| entry.name)
+            .collect::<Vec<_>>()
+    };
+
+    // A document library: the whole tree, addressed under drives/{id}.
+    let provider = library(fm_vfs_onedrive::OneDriveDriveScope {
+        drive_id: Some("b!lib".to_owned()),
+        item_id: None,
+    });
+    fixture.clear_requests().await;
+    let listing = provider
+        .list(&root(CONNECTION_A), ListOptions::default(), cancel())
+        .await
+        .unwrap();
+    assert!(names(listing).contains(&"top.txt".to_owned()));
+    let paths: Vec<_> = fixture
+        .requests()
+        .await
+        .into_iter()
+        .map(|r| r.path)
+        .collect();
+    assert!(
+        paths.iter().any(
+            |path| path.contains("/drives/b!lib/root") || path.contains("/drives/b%21lib/root")
+        ),
+        "{paths:?}"
+    );
+    assert!(
+        !paths.iter().any(|path| path.contains("/me/drive")),
+        "{paths:?}"
+    );
+
+    // A shared folder: its children are the root, nested paths stay below it.
+    let provider = library(fm_vfs_onedrive::OneDriveDriveScope {
+        drive_id: Some("remote".to_owned()),
+        item_id: Some(shared_id),
+    });
+    let listing = provider
+        .list(&root(CONNECTION_A), ListOptions::default(), cancel())
+        .await
+        .unwrap();
+    assert_eq!(names(listing), vec!["inner".to_owned()]);
+    let inner = root(CONNECTION_A).join("inner").unwrap();
+    let listing = provider
+        .list(&inner, ListOptions::default(), cancel())
+        .await
+        .unwrap();
+    assert_eq!(names(listing), vec!["deep.txt".to_owned()]);
+}

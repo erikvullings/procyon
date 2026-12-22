@@ -55,6 +55,7 @@ import type {
   Location,
   NavigateRequest,
   OneDriveAuthorizationAttempt,
+  OneDriveDriveOptions,
   OpenDocxPreviewRequest,
   OpenPptxPreviewRequest,
   OpenSqliteViewRequest,
@@ -182,6 +183,12 @@ export interface WorkspaceClient {
     connectionId: ConnectionId,
     signal?: AbortSignal,
   ): Promise<BeginOneDriveAuthorizationResponse>;
+
+  /** The drives a signed-in OneDrive connection can be rooted at (task 0507). */
+  listOneDriveDrives(
+    connectionId: ConnectionId,
+    signal?: AbortSignal,
+  ): Promise<OneDriveDriveOptions>;
 
   cacheArchivePassword(request: ArchiveCredentialRequest, signal?: AbortSignal): Promise<void>;
 

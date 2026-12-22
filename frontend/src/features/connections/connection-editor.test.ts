@@ -42,6 +42,7 @@ function attrs(overrides: Partial<ConnectionsManagerAttrs> = {}): ConnectionsMan
     onAcceptHostKey: vi.fn(),
     onPreviewSshConfig: vi.fn(),
     onImportSshConfig: vi.fn(),
+    onListOneDriveDrives: vi.fn().mockResolvedValue({ options: [] }),
     onBeginOneDriveAuthorization: vi.fn().mockResolvedValue({
       attemptId: 'attempt-1',
       authorizationUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
@@ -275,4 +276,54 @@ describe('ConnectionsManager form editing', () => {
       expect(documentKeydown).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('ConnectionsManager OneDrive drive picker', () => {
+  it('lists the drives of a signed-in connection and saves the chosen one', async () => {
+    const connection = oneDriveConnection({
+      hasCredential: true,
+      status: 'connected',
+      configuration: { kind: 'oneDrive', email: 'a@example.test' },
+    });
+    const onListOneDriveDrives = vi.fn().mockResolvedValue({
+      options: [
+        { label: 'My files', kind: 'myFiles' },
+        {
+          label: 'Team / Documents',
+          kind: 'siteLibrary',
+          selection: { driveId: 'b!lib', label: 'Team / Documents' },
+        },
+      ],
+    });
+    const onSave = vi.fn().mockResolvedValue({ ok: true, connection });
+    mount(attrs({ connections: [connection], onListOneDriveDrives, onSave }));
+    await flush();
+    m.redraw.sync();
+
+    button('Drive…').click();
+    await flush();
+    m.redraw.sync();
+    expect(onListOneDriveDrives).toHaveBeenCalledWith(connection.id);
+
+    button('✓ My files').click();
+    expect(onSave).not.toHaveBeenCalled();
+
+    button('Drive…').click();
+    await flush();
+    m.redraw.sync();
+    button('Team / Documents').click();
+    await flush();
+    expect(onSave).toHaveBeenCalledWith(
+      {
+        name: 'Work OneDrive',
+        configuration: {
+          kind: 'oneDrive',
+          email: 'a@example.test',
+          drive: { driveId: 'b!lib', label: 'Team / Documents' },
+        },
+        secret: null,
+      },
+      connection.id,
+    );
+  });
 });

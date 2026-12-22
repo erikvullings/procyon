@@ -45,6 +45,16 @@ impl std::fmt::Debug for OneDriveAccessToken {
     }
 }
 
+/// Which drive (and, optionally, which folder of it) a connection shows as its root (task 0507).
+/// The default is the signed-in account's own drive (`/me/drive`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OneDriveDriveScope {
+    /// A drive other than the account's own: a SharePoint library or another user's drive.
+    pub drive_id: Option<String>,
+    /// A folder inside that drive that acts as the root (an item shared with the account).
+    pub item_id: Option<String>,
+}
+
 /// Resolves an opaque connection id (the text form of a saved connection's
 /// `ConnectionId`, as it appears in an `onedrive://<connection-id>/...`
 /// [`fm_domain::Location`]) to a currently valid Graph access token.
@@ -68,6 +78,12 @@ pub trait OneDriveConnectionResolver: Send + Sync {
     /// refresh failure) - the caller (this provider) surfaces that as an
     /// actionable authorization error rather than a generic I/O failure.
     async fn resolve(&self, connection_id: &str) -> Result<OneDriveAccessToken, VfsError>;
+
+    /// The drive this connection is rooted at. Defaults to the account's own drive.
+    async fn drive_scope(&self, connection_id: &str) -> Result<OneDriveDriveScope, VfsError> {
+        let _ = connection_id;
+        Ok(OneDriveDriveScope::default())
+    }
 }
 
 #[cfg(test)]

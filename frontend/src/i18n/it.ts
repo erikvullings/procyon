@@ -1385,6 +1385,12 @@ export const it = {
     oneDriveAccountHelp:
       "Salva questa connessione e poi accedi con un account Microsoft personale, aziendale o dell'istituto di istruzione esistente. Procyon non chiede mai la tua password Microsoft.",
     oneDriveSignIn: 'Accedi con Microsoft',
+    driveChoose: 'Unità…',
+    driveMyFiles: 'I miei file',
+    driveHeading: 'Scegli da dove parte questa connessione',
+    driveLoading: 'Caricamento unità…',
+    driveListFailed: 'Impossibile elencare le unità',
+    driveChosen: 'Unità salvata.',
     oneDriveReauthorize: 'Accedi di nuovo',
     oneDriveCancelSignIn: 'Annulla accesso',
     oneDriveOpeningBrowser: "Apertura dell'accesso Microsoft…",

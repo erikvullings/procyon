@@ -125,9 +125,10 @@ pub use connection::{
     ConnectionStatusDto, CreateConnectionRequestDto, FtpConnectionConfigurationDto, HostKeyHopDto,
     HostKeyPolicyDto, HostKeyProbeDto, ImportSshConfigRequestDto, OneDriveAuthorizationAttemptDto,
     OneDriveAuthorizationErrorCodeDto, OneDriveAuthorizationStatusDto,
-    OneDriveConnectionConfigurationDto, OneDriveDriveTypeDto, S3ConnectionConfigurationDto,
-    SmbConnectionConfigurationDto, SshAuthenticationMethodDto, SshConfigHostDto,
-    SshConfigImportResultDto, SshConfigPreviewDto, SshConnectionConfigurationDto,
+    OneDriveConnectionConfigurationDto, OneDriveDriveOptionDto, OneDriveDriveOptionKindDto,
+    OneDriveDriveOptionsDto, OneDriveDriveSelectionDto, OneDriveDriveTypeDto,
+    S3ConnectionConfigurationDto, SmbConnectionConfigurationDto, SshAuthenticationMethodDto,
+    SshConfigHostDto, SshConfigImportResultDto, SshConfigPreviewDto, SshConnectionConfigurationDto,
     UpdateConnectionRequestDto, WebDavAuthenticationSchemeDto, WebDavConnectionConfigurationDto,
 };
 pub use corpus_themes::{

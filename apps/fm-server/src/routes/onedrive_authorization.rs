@@ -11,6 +11,7 @@ use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
 use fm_transport_dto::{
     ApplicationErrorDto, BeginOneDriveAuthorizationResponseDto, OneDriveAuthorizationAttemptDto,
+    OneDriveDriveOptionsDto,
 };
 use tower_http::request_id::RequestId;
 use uuid::Uuid;
@@ -42,6 +43,33 @@ pub(crate) async fn begin_onedrive_authorization(
         .await
         .map_err(|error| ApiError::new(error, request_id))?;
     Ok((StatusCode::CREATED, Json(response)))
+}
+
+/// Lists the drives the connection's account can root the connection at: its own drive, folders
+/// shared with it and the libraries of the SharePoint sites it follows (task 0507).
+#[utoipa::path(
+    get,
+    path = "/api/v1/connections/{connectionId}/onedrive/drives",
+    operation_id = "listOneDriveDrives",
+    params(("connectionId" = Uuid, Path, description = "The authorized OneDrive connection")),
+    responses(
+        (status = 200, description = "The drives that can be picked", body = OneDriveDriveOptionsDto),
+        (status = 400, description = "The connection is not a OneDrive connection, or Graph refused the listing", body = ApplicationErrorDto),
+        (status = 404, description = "No connection exists with this id", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn list_onedrive_drives(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Path(connection_id): Path<Uuid>,
+) -> Result<Json<OneDriveDriveOptionsDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    state
+        .service
+        .onedrive_drive_options(connection_id)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
 }
 
 /// Polls a OneDrive authorization attempt's current status.

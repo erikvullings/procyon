@@ -9,6 +9,9 @@
 
 [env]
 MACOSX_DEPLOYMENT_TARGET = "26.0"
+# fm-server's router has so many routes that building it in a debug build needs more than a test
+# thread's default 2 MiB stack (SIGABRT in the tests that call `build_router` directly).
+RUST_MIN_STACK = "8388608"
 
 # Incremental artifacts bloated target/ to 500+ GB; a clean rebuild is cheaper than the disk.
 [build]

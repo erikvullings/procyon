@@ -53,5 +53,5 @@ pub use graph::{
     RetryPolicy,
 };
 pub use provider::OneDriveFileSystemProvider;
-pub use resolver::{OneDriveAccessToken, OneDriveConnectionResolver};
+pub use resolver::{OneDriveAccessToken, OneDriveConnectionResolver, OneDriveDriveScope};
 pub use upload::{SIMPLE_UPLOAD_THRESHOLD, UPLOAD_FRAGMENT_SIZE};

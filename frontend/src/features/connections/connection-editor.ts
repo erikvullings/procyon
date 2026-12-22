@@ -27,6 +27,9 @@ import type {
   HostKeyProbe,
   OneDriveAuthorizationAttempt,
   OneDriveAuthorizationErrorCode,
+  OneDriveDriveOption,
+  OneDriveDriveOptions,
+  OneDriveDriveSelection,
   SshAuthenticationMethod,
   SshConfigImportResult,
   SshConfigPreview,
@@ -75,6 +78,8 @@ export interface ConnectionsManagerAttrs {
   readonly onPreviewSshConfig: () => Promise<SshConfigPreview>;
   /** Imports the chosen hosts of `~/.ssh/config` as saved connections (task 0505). */
   readonly onImportSshConfig: (aliases: readonly string[]) => Promise<SshConfigImportResult>;
+  /** The drives a signed-in OneDrive connection can be rooted at (task 0507). */
+  readonly onListOneDriveDrives: (id: ConnectionId) => Promise<OneDriveDriveOptions>;
   readonly onBeginOneDriveAuthorization: (
     id: ConnectionId,
   ) => Promise<BeginOneDriveAuthorizationResponse>;
@@ -425,6 +430,113 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
           m.redraw();
         }
       },
+    );
+  }
+
+  /** The open drive picker of a OneDrive connection (task 0507). */
+  let drivePicker:
+    | {
+        readonly connectionId: ConnectionId;
+        readonly phase: 'loading' | 'ready' | 'failed';
+        readonly options: readonly OneDriveDriveOption[];
+        readonly message?: string;
+      }
+    | undefined;
+
+  function driveLabel(option: OneDriveDriveOption): string {
+    return option.kind === 'myFiles' ? t('connections', 'driveMyFiles') : option.label;
+  }
+
+  function isCurrentDrive(connection: Connection, option: OneDriveDriveOption): boolean {
+    const current =
+      connection.configuration.kind === 'oneDrive' ? connection.configuration.drive : undefined;
+    const wanted = option.selection;
+    if (current == null || wanted == null) return current == null && wanted == null;
+    return (
+      current.driveId === wanted.driveId && (current.itemId ?? null) === (wanted.itemId ?? null)
+    );
+  }
+
+  function toggleDrivePicker(attrs: ConnectionsManagerAttrs, connection: Connection): void {
+    if (drivePicker?.connectionId === connection.id) {
+      drivePicker = undefined;
+      return;
+    }
+    drivePicker = { connectionId: connection.id, phase: 'loading', options: [] };
+    attrs.onListOneDriveDrives(connection.id).then(
+      (listed) => {
+        if (drivePicker?.connectionId !== connection.id) return;
+        drivePicker = { connectionId: connection.id, phase: 'ready', options: listed.options };
+        m.redraw();
+      },
+      (caught: unknown) => {
+        if (drivePicker?.connectionId !== connection.id) return;
+        drivePicker = {
+          connectionId: connection.id,
+          phase: 'failed',
+          options: [],
+          message: errorMessage(caught, t('connections', 'driveListFailed')),
+        };
+        m.redraw();
+      },
+    );
+  }
+
+  function chooseDrive(
+    attrs: ConnectionsManagerAttrs,
+    connection: Connection,
+    selection: OneDriveDriveSelection | undefined,
+  ): void {
+    if (connection.configuration.kind !== 'oneDrive') return;
+    busy = true;
+    error = undefined;
+    attrs
+      .onSave(
+        {
+          name: connection.name,
+          configuration: { ...connection.configuration, drive: selection ?? null },
+          secret: null,
+        },
+        connection.id,
+      )
+      .then((result) => {
+        busy = false;
+        if (result.ok) {
+          drivePicker = undefined;
+          toast({ html: t('connections', 'driveChosen') });
+        } else {
+          error = result.message;
+        }
+        m.redraw();
+      });
+  }
+
+  function renderDrivePicker(attrs: ConnectionsManagerAttrs, connection: Connection): m.Children {
+    if (drivePicker?.connectionId !== connection.id) return undefined;
+    if (drivePicker.phase === 'loading')
+      return m('p.fm-onedrive-drives', t('connections', 'driveLoading'));
+    if (drivePicker.phase === 'failed') {
+      return m('p.fm-field-error', { role: 'alert' }, drivePicker.message);
+    }
+    return m(
+      'ul.fm-onedrive-drives',
+      { 'aria-label': t('connections', 'driveHeading') },
+      drivePicker.options.map((option) =>
+        m(
+          'li',
+          {
+            key: `${option.kind}:${option.selection?.driveId ?? ''}:${option.selection?.itemId ?? ''}`,
+          },
+          m(FlatButton, {
+            label: `${isCurrentDrive(connection, option) ? '✓ ' : ''}${driveLabel(option)}`,
+            disabled: busy,
+            onclick: () => {
+              if (isCurrentDrive(connection, option)) drivePicker = undefined;
+              else chooseDrive(attrs, connection, option.selection ?? undefined);
+            },
+          }),
+        ),
+      ),
     );
   }
 
@@ -798,6 +910,7 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
                       [
                         connection.configuration.displayName,
                         connection.configuration.email,
+                        connection.configuration.drive?.label,
                         connection.configuration.driveType === null ||
                         connection.configuration.driveType === undefined
                           ? undefined
@@ -837,6 +950,13 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
                         disabled: busy,
                         onclick: () => handleToggleConnection(attrs, connection),
                       }),
+                  connection.kind === 'oneDrive' && connection.hasCredential
+                    ? m(FlatButton, {
+                        label: t('connections', 'driveChoose'),
+                        disabled: busy,
+                        onclick: () => toggleDrivePicker(attrs, connection),
+                      })
+                    : undefined,
                   m(FlatButton, {
                     label: t('connections', 'test'),
                     disabled: busy,
@@ -874,6 +994,7 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
                       oneDriveAuthorizationMessage(oneDriveAuthorization.get(connection.id)),
                     )
                   : undefined,
+                connection.kind === 'oneDrive' ? renderDrivePicker(attrs, connection) : undefined,
                 renderHostKeyPrompt(attrs, connection),
               ]),
             ),
