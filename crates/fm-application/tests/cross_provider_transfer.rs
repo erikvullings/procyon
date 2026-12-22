@@ -59,6 +59,7 @@ async fn register_ftp(
                 port: fixture.addr.port(),
                 username: FTP_USERNAME.to_owned(),
                 start_path: Some("/".to_owned()),
+                implicit_tls: false,
             }),
             secret: Some(ConnectionSecretInputDto::Password {
                 password: FTP_PASSWORD.to_owned(),

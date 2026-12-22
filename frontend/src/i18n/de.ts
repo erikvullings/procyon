@@ -1447,6 +1447,9 @@ export const de = {
     name: 'Name',
     kind: 'Typ',
     ftpInsecureWarning: 'Unsicher: FTP sendet Anmeldedaten und Dateien unverschlüsselt.',
+    ftpsImplicit: 'Implizites FTPS (TLS ab dem ersten Byte)',
+    ftpsImplicitHelp:
+      'Für Server auf Port 990. Ohne diese Option beginnt TLS mit AUTH TLS auf dem normalen Port.',
     trustNewKey: 'Neuem Schlüssel trotzdem vertrauen',
     trustHostKey: 'Diesem Host-Schlüssel vertrauen',
     hostKeyChangedWarning:

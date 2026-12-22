@@ -1427,6 +1427,9 @@ export const pl = {
     kind: 'Typ',
     ftpInsecureWarning:
       'Niezabezpieczone: protokół FTP wysyła dane uwierzytelniające i pliki bez szyfrowania.',
+    ftpsImplicit: 'Niejawne FTPS (TLS od pierwszego bajtu)',
+    ftpsImplicitHelp:
+      'Dla serwerów na porcie 990. Bez tego TLS zaczyna się od AUTH TLS na zwykłym porcie.',
     trustNewKey: 'Zaufaj mimo to nowemu kluczowi',
     trustHostKey: 'Zaufaj temu kluczowi hosta',
     hostKeyChangedWarning:

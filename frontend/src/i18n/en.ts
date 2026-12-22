@@ -1835,6 +1835,9 @@ export const en = {
     name: 'Name',
     kind: 'Kind',
     ftpInsecureWarning: 'Insecure: FTP sends credentials and files without encryption.',
+    ftpsImplicit: 'Implicit FTPS (TLS from the first byte)',
+    ftpsImplicitHelp:
+      'Use this for servers on port 990. Without it, TLS starts with AUTH TLS on the normal port.',
     trustNewKey: 'Trust the new key anyway',
     trustHostKey: 'Trust this host key',
     hostKeyChangedWarning:

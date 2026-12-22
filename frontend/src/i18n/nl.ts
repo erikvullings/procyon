@@ -1867,6 +1867,9 @@ export const nl = {
     name: 'Naam',
     kind: 'Type',
     ftpInsecureWarning: 'Onveilig: FTP verzendt inloggegevens en bestanden zonder versleuteling.',
+    ftpsImplicit: 'Impliciet FTPS (TLS vanaf de eerste byte)',
+    ftpsImplicitHelp:
+      'Gebruik dit voor servers op poort 990. Zonder dit begint TLS met AUTH TLS op de gewone poort.',
     trustNewKey: 'Nieuwe sleutel toch vertrouwen',
     trustHostKey: 'Deze hostsleutel vertrouwen',
     hostKeyChangedWarning:

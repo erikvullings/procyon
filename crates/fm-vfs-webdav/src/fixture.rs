@@ -59,6 +59,35 @@ enum StoredEntry {
     Directory,
 }
 
+/// Where the fixture serves files (and, for a Nextcloud-style server, chunked uploads).
+#[derive(Clone)]
+struct Layout {
+    /// URL prefix of the files collection, e.g. `/dav` or `/remote.php/dav/files/user`.
+    files_prefix: String,
+    /// URL prefix of the chunked-upload collection, when the server has one.
+    uploads_prefix: Option<String>,
+}
+
+/// Where chunked uploads are kept inside the entry map.
+const UPLOADS_KEY: &str = "/.uploads";
+
+/// Everything one fixture's connections share.
+struct State {
+    entries: Entries,
+    locked: Locked,
+    mtimes: Mtimes,
+    auth: FixtureAuth,
+    layout: Layout,
+    /// `METHOD path` of every request, in order.
+    log: Mutex<Vec<String>>,
+    /// The `OC-Checksum` a chunked upload's final `MOVE` carried, by destination path.
+    checksums: Mutex<HashMap<String, String>>,
+    /// A chunk name (e.g. `00002`) whose next `PUT` is dropped without an answer.
+    drop_chunk_once: Mutex<Option<String>>,
+    /// Largest `PUT` body accepted; a bigger one is answered `413`.
+    max_put: Mutex<Option<usize>>,
+}
+
 type Entries = Arc<Mutex<HashMap<String, StoredEntry>>>;
 type Locked = Arc<Mutex<std::collections::HashSet<String>>>;
 /// `getlastmodified` text set on a path by `PROPPATCH`.
@@ -76,6 +105,7 @@ pub struct WebDavFixture {
     entries: Entries,
     locked: Locked,
     mtimes: Mtimes,
+    state: Arc<State>,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -89,34 +119,30 @@ impl WebDavFixture {
     /// Starts a plain-HTTP fixture on an ephemeral loopback port with an
     /// empty root, challenging requests with `auth`.
     pub async fn start(auth: FixtureAuth) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("the fixture must bind a loopback port");
-        let addr = listener
-            .local_addr()
-            .expect("a bound listener must report its address");
-        let entries: Entries = Arc::new(Mutex::new(HashMap::new()));
-        let locked: Locked = Arc::new(Mutex::new(std::collections::HashSet::new()));
-        let served_entries = Arc::clone(&entries);
-        let mtimes: Mtimes = Arc::new(Mutex::new(HashMap::new()));
-        let served_locked = Arc::clone(&locked);
-        let served_mtimes = Arc::clone(&mtimes);
-        let task = tokio::spawn(async move {
-            while let Ok((stream, _)) = listener.accept().await {
-                let entries = Arc::clone(&served_entries);
-                let locked = Arc::clone(&served_locked);
-                let mtimes = Arc::clone(&served_mtimes);
-                tokio::spawn(async move { serve(stream, entries, locked, mtimes, auth).await });
-            }
-        });
-        Self {
-            addr,
-            base_url: format!("http://{addr}/dav"),
-            entries,
-            locked,
-            mtimes,
-            task,
-        }
+        Self::start_with(
+            auth,
+            Layout {
+                files_prefix: "/dav".to_owned(),
+                uploads_prefix: None,
+            },
+            None,
+        )
+        .await
+    }
+
+    /// Starts a fixture that looks like a Nextcloud server (task 0508): files live under
+    /// `/remote.php/dav/files/user`, chunked uploads under `/remote.php/dav/uploads/user`, and
+    /// `/status.php` names the product. Basic authentication.
+    pub async fn start_nextcloud() -> Self {
+        Self::start_with(
+            FixtureAuth::Basic,
+            Layout {
+                files_prefix: format!("/remote.php/dav/files/{FIXTURE_USERNAME}"),
+                uploads_prefix: Some(format!("/remote.php/dav/uploads/{FIXTURE_USERNAME}")),
+            },
+            None,
+        )
+        .await
     }
 
     /// Starts a TLS fixture presenting `certificate_der`/`key_der`, for
@@ -134,41 +160,88 @@ impl WebDavFixture {
             .with_no_client_auth()
             .with_single_cert(vec![certificate], key)
             .expect("valid TLS server configuration");
-        let acceptor = TlsAcceptor::from(Arc::new(config));
+        Self::start_with(
+            FixtureAuth::Basic,
+            Layout {
+                files_prefix: "/dav".to_owned(),
+                uploads_prefix: None,
+            },
+            Some(TlsAcceptor::from(Arc::new(config))),
+        )
+        .await
+    }
 
+    async fn start_with(
+        auth: FixtureAuth,
+        layout: Layout,
+        tls: Option<tokio_rustls::TlsAcceptor>,
+    ) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
             .expect("the fixture must bind a loopback port");
         let addr = listener
             .local_addr()
             .expect("a bound listener must report its address");
-        let entries: Entries = Arc::new(Mutex::new(HashMap::new()));
-        let locked: Locked = Arc::new(Mutex::new(std::collections::HashSet::new()));
-        let served_entries = Arc::clone(&entries);
-        let mtimes: Mtimes = Arc::new(Mutex::new(HashMap::new()));
-        let served_locked = Arc::clone(&locked);
-        let served_mtimes = Arc::clone(&mtimes);
+        let state = Arc::new(State {
+            entries: Arc::new(Mutex::new(HashMap::new())),
+            locked: Arc::new(Mutex::new(std::collections::HashSet::new())),
+            mtimes: Arc::new(Mutex::new(HashMap::new())),
+            auth,
+            layout: layout.clone(),
+            log: Mutex::new(Vec::new()),
+            checksums: Mutex::new(HashMap::new()),
+            drop_chunk_once: Mutex::new(None),
+            max_put: Mutex::new(None),
+        });
+        let served = Arc::clone(&state);
+        let scheme = if tls.is_some() { "https" } else { "http" };
         let task = tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
-                let entries = Arc::clone(&served_entries);
-                let locked = Arc::clone(&served_locked);
-                let mtimes = Arc::clone(&served_mtimes);
-                let acceptor = acceptor.clone();
-                tokio::spawn(async move {
-                    if let Ok(tls_stream) = acceptor.accept(stream).await {
-                        serve(tls_stream, entries, locked, mtimes, FixtureAuth::Basic).await;
+                let state = Arc::clone(&served);
+                match tls.clone() {
+                    Some(acceptor) => {
+                        tokio::spawn(async move {
+                            if let Ok(tls_stream) = acceptor.accept(stream).await {
+                                serve(tls_stream, state).await;
+                            }
+                        });
                     }
-                });
+                    None => {
+                        tokio::spawn(async move { serve(stream, state).await });
+                    }
+                }
             }
         });
         Self {
             addr,
-            base_url: format!("https://{addr}/dav"),
-            entries,
-            locked,
-            mtimes,
+            base_url: format!("{scheme}://{addr}{}", layout.files_prefix),
+            entries: Arc::clone(&state.entries),
+            locked: Arc::clone(&state.locked),
+            mtimes: Arc::clone(&state.mtimes),
+            state,
             task,
         }
+    }
+
+    /// `METHOD path` of every request the server has seen, oldest first.
+    pub async fn requests(&self) -> Vec<String> {
+        self.state.log.lock().await.clone()
+    }
+
+    /// The `OC-Checksum` the chunked upload that produced `path` carried, if any.
+    pub async fn checksum_of(&self, path: &str) -> Option<String> {
+        self.state.checksums.lock().await.get(path).cloned()
+    }
+
+    /// Drops the next `PUT` of the chunk called `name` (e.g. `00002`) without answering, like a
+    /// connection that broke mid-upload.
+    pub async fn drop_chunk_once(&self, name: &str) {
+        *self.state.drop_chunk_once.lock().await = Some(name.to_owned());
+    }
+
+    /// Refuses a `PUT` body larger than `bytes` with `413`, like a proxy with a body limit.
+    pub async fn limit_put_size(&self, bytes: usize) {
+        *self.state.max_put.lock().await = Some(bytes);
     }
 
     /// Seeds a file at an absolute remote path, e.g. `/report.txt`.
@@ -393,21 +466,42 @@ fn challenge_header(auth: FixtureAuth) -> String {
     }
 }
 
-fn destination_path(request: &ParsedRequest) -> Option<String> {
+fn destination_path(request: &ParsedRequest, layout: &Layout) -> Option<String> {
     let raw = request.headers.get("destination")?;
-    let path = raw
-        .split_once("/dav")
-        .map(|(_, rest)| format!("/dav{rest}"))?;
-    Some(strip_dav_prefix(&path))
+    let (_, rest) = raw.split_once(layout.files_prefix.as_str())?;
+    Some(rest.to_owned())
 }
 
-fn strip_dav_prefix(path: &str) -> String {
-    path.strip_prefix("/dav").unwrap_or(path).to_owned()
+/// The key a request path is stored under: files keep their path below the files prefix, and
+/// chunked uploads live below [`UPLOADS_KEY`].
+fn to_key(layout: &Layout, raw: &str) -> String {
+    if let Some(rest) = layout
+        .uploads_prefix
+        .as_deref()
+        .and_then(|prefix| raw.strip_prefix(prefix))
+    {
+        return format!("{UPLOADS_KEY}{rest}");
+    }
+    raw.strip_prefix(layout.files_prefix.as_str())
+        .unwrap_or(raw)
+        .to_owned()
+}
+
+/// The URL path a stored key is served at (the inverse of [`to_key`]).
+fn href_for(layout: &Layout, key: &str) -> String {
+    match (
+        key.strip_prefix(UPLOADS_KEY),
+        layout.uploads_prefix.as_deref(),
+    ) {
+        (Some(rest), Some(prefix)) => format!("{prefix}{rest}"),
+        _ => format!("{}{key}", layout.files_prefix),
+    }
 }
 
 fn propfind_response(
     entries: &HashMap<String, StoredEntry>,
     mtimes: &HashMap<String, String>,
+    layout: &Layout,
     request_path: &str,
 ) -> String {
     let modified = |path: &str| {
@@ -416,7 +510,7 @@ fn propfind_response(
             .map(|text| format!("<D:getlastmodified>{text}</D:getlastmodified>"))
             .unwrap_or_default()
     };
-    let base = format!("/dav{request_path}");
+    let base = href_for(layout, request_path);
     let mut body =
         String::from(r#"<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:">"#);
     let is_self_dir = matches!(entries.get(request_path), Some(StoredEntry::Directory))
@@ -445,7 +539,7 @@ fn propfind_response(
         if rest.is_empty() || rest.contains('/') {
             continue;
         }
-        let child_base = format!("/dav{path}");
+        let child_base = href_for(layout, path);
         match entry {
             StoredEntry::Directory => body.push_str(&format!(
                 "<D:response><D:href>{child_base}/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"
@@ -509,15 +603,40 @@ async fn serve_range<W: AsyncWriteExt + Unpin>(write: &mut W, bytes: &[u8], rang
     }
 }
 
-async fn serve<S>(stream: S, entries: Entries, locked: Locked, mtimes: Mtimes, auth: FixtureAuth)
+async fn serve<S>(stream: S, state: Arc<State>)
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
+    let entries = &state.entries;
+    let locked = &state.locked;
+    let mtimes = &state.mtimes;
+    let auth = state.auth;
     let (read_half, mut write_half) = tokio::io::split(stream);
     let mut reader = BufReader::new(read_half);
     let Some(request) = read_request(&mut reader).await else {
         return;
     };
+
+    state
+        .log
+        .lock()
+        .await
+        .push(format!("{} {}", request.method, request.path));
+
+    if request.method == "GET" && request.path == "/status.php" {
+        let product = if state.layout.uploads_prefix.is_some() {
+            r#"{"installed":true,"maintenance":false,"version":"30.0.0.0","productname":"Nextcloud"}"#
+        } else {
+            return write_response(&mut write_half, "404 Not Found", "", b"").await;
+        };
+        return write_response(
+            &mut write_half,
+            "200 OK",
+            "Content-Type: application/json\r\n",
+            product.as_bytes(),
+        )
+        .await;
+    }
 
     if !authorized(&request, auth) {
         write_response(
@@ -530,8 +649,7 @@ where
         return;
     }
 
-    let path = strip_dav_prefix(&request.path);
-
+    let path = to_key(&state.layout, &request.path);
     if locked.lock().await.contains(&path) && request.method != "PROPFIND" {
         write_response(&mut write_half, "423 Locked", "", b"").await;
         return;
@@ -580,7 +698,8 @@ where
                 write_response(&mut write_half, "404 Not Found", "", b"").await;
                 return;
             }
-            let body = propfind_response(&entries_guard, &*mtimes.lock().await, &path);
+            let body =
+                propfind_response(&entries_guard, &*mtimes.lock().await, &state.layout, &path);
             drop(entries_guard);
             write_response(
                 &mut write_half,
@@ -612,6 +731,23 @@ where
             }
         }
         "PUT" => {
+            let chunk_name = path.rsplit('/').next().unwrap_or_default().to_owned();
+            if path.starts_with(UPLOADS_KEY) {
+                let mut dropped = state.drop_chunk_once.lock().await;
+                if dropped.as_deref() == Some(chunk_name.as_str()) {
+                    *dropped = None;
+                    // No answer at all: the connection just ends.
+                    return;
+                }
+            }
+            if state
+                .max_put
+                .lock()
+                .await
+                .is_some_and(|limit| request.body.len() > limit)
+            {
+                return write_response(&mut write_half, "413 Payload Too Large", "", b"").await;
+            }
             entries
                 .lock()
                 .await
@@ -619,7 +755,12 @@ where
             write_response(&mut write_half, "201 Created", "", b"").await;
         }
         "DELETE" => {
-            let removed = entries.lock().await.remove(&path).is_some();
+            // A folder goes with everything below it (a chunked upload's folder, say).
+            let below = format!("{path}/");
+            let mut entries_guard = entries.lock().await;
+            entries_guard.retain(|key, _| !key.starts_with(&below));
+            let removed = entries_guard.remove(&path).is_some();
+            drop(entries_guard);
             if removed {
                 write_response(&mut write_half, "204 No Content", "", b"").await;
             } else {
@@ -630,8 +771,47 @@ where
             entries.lock().await.insert(path, StoredEntry::Directory);
             write_response(&mut write_half, "201 Created", "", b"").await;
         }
+        "MOVE" if path.starts_with(UPLOADS_KEY) && path.ends_with("/.file") => {
+            // Joins the chunks of an upload folder, in name order, into the destination.
+            let Some(destination) = destination_path(&request, &state.layout) else {
+                return write_response(&mut write_half, "400 Bad Request", "", b"").await;
+            };
+            let folder = path.trim_end_matches("/.file").to_owned();
+            let prefix = format!("{folder}/");
+            let mut entries_guard = entries.lock().await;
+            let mut chunks: Vec<(String, Vec<u8>)> = entries_guard
+                .iter()
+                .filter_map(|(key, entry)| match (key.strip_prefix(&prefix), entry) {
+                    (Some(name), StoredEntry::File(bytes)) if !name.starts_with('.') => {
+                        Some((name.to_owned(), bytes.clone()))
+                    }
+                    _ => None,
+                })
+                .collect();
+            chunks.sort();
+            let joined: Vec<u8> = chunks.into_iter().flat_map(|(_, bytes)| bytes).collect();
+            let declared: Option<usize> = request
+                .headers
+                .get("oc-total-length")
+                .and_then(|value| value.parse().ok());
+            if declared.is_some_and(|total| total != joined.len()) {
+                drop(entries_guard);
+                return write_response(&mut write_half, "409 Conflict", "", b"").await;
+            }
+            entries_guard.retain(|key, _| !key.starts_with(&prefix) && key != &folder);
+            entries_guard.insert(destination.clone(), StoredEntry::File(joined));
+            drop(entries_guard);
+            if let Some(checksum) = request.headers.get("oc-checksum") {
+                state
+                    .checksums
+                    .lock()
+                    .await
+                    .insert(destination, checksum.clone());
+            }
+            write_response(&mut write_half, "201 Created", "", b"").await;
+        }
         "MOVE" => {
-            let Some(destination) = destination_path(&request) else {
+            let Some(destination) = destination_path(&request, &state.layout) else {
                 write_response(&mut write_half, "400 Bad Request", "", b"").await;
                 return;
             };
@@ -649,7 +829,7 @@ where
             }
         }
         "COPY" => {
-            let Some(destination) = destination_path(&request) else {
+            let Some(destination) = destination_path(&request, &state.layout) else {
                 write_response(&mut write_half, "400 Bad Request", "", b"").await;
                 return;
             };

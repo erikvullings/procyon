@@ -1434,6 +1434,9 @@ export const es = {
     name: 'Nombre',
     kind: 'Tipo',
     ftpInsecureWarning: 'Inseguro: FTP envía credenciales y archivos sin cifrado.',
+    ftpsImplicit: 'FTPS implícito (TLS desde el primer byte)',
+    ftpsImplicitHelp:
+      'Úselo con servidores en el puerto 990. Sin esto, TLS empieza con AUTH TLS en el puerto normal.',
     trustNewKey: 'Confiar en la nueva clave de todos modos',
     trustHostKey: 'Confiar en esta clave de host',
     hostKeyChangedWarning:

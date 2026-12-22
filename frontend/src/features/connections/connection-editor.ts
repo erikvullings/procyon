@@ -175,7 +175,14 @@ function defaultConfigurationFor(kind: ConnectionKind): ConnectionConfiguration 
     case 'ftp':
       return { kind: 'ftp', host: '', port: 21, username: '', startPath: null };
     case 'ftps':
-      return { kind: 'ftps', host: '', port: 21, username: '', startPath: null };
+      return {
+        kind: 'ftps',
+        host: '',
+        port: 21,
+        username: '',
+        startPath: null,
+        implicitTls: false,
+      };
     case 'oneDrive':
       return { kind: 'oneDrive', accountHint: null };
     case 'webDav':
@@ -1237,6 +1244,24 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
           }),
           configuration.kind === 'ftp'
             ? m('.fm-field-warning', { role: 'note' }, t('connections', 'ftpInsecureWarning'))
+            : undefined,
+          configuration.kind === 'ftps'
+            ? [
+                tickBox({
+                  id: 'ftps-implicit-tls',
+                  checked: configuration.implicitTls === true,
+                  onToggle: (checked) =>
+                    updateConfiguration({
+                      implicitTls: checked,
+                      // Implicit FTPS has its own well-known port.
+                      ...(checked && configuration.port === 21 ? { port: 990 } : {}),
+                      ...(!checked && configuration.port === 990 ? { port: 21 } : {}),
+                    }),
+                  label: t('connections', 'ftpsImplicit'),
+                  describedBy: 'ftps-implicit-tls-help',
+                }),
+                m('p.helper-text#ftps-implicit-tls-help', t('connections', 'ftpsImplicitHelp')),
+              ]
             : undefined,
         ]);
       case 'oneDrive':

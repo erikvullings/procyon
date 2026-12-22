@@ -9,6 +9,8 @@
 export interface FtpConnectionConfigurationDto {
   /** Hostname or IP address. */
   host: string;
+  /** For FTPS: TLS from the first byte (implicit FTPS, conventionally port 990). */
+  implicitTls?: boolean;
   /**
      * TCP port, conventionally 21.
      * @minimum 0

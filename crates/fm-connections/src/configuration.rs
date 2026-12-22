@@ -105,6 +105,10 @@ pub struct FtpConnectionConfiguration {
     pub username: String,
     /// Optional initial remote directory.
     pub start_path: Option<String>,
+    /// For FTPS: TLS from the first byte (implicit FTPS, conventionally port 990) instead of
+    /// `AUTH TLS` on the plain control port (task 0508). Ignored for plain FTP.
+    #[serde(default)]
+    pub implicit_tls: bool,
 }
 
 /// Which Microsoft Graph `driveType` a OneDrive connection's default drive
@@ -432,6 +436,7 @@ mod tests {
             port: 21,
             username: "erik".to_owned(),
             start_path: None,
+            implicit_tls: false,
         });
         assert_eq!(
             config.validate(),

@@ -127,6 +127,9 @@ pub struct FtpConnectionConfigurationDto {
     pub username: String,
     /// Optional initial remote directory.
     pub start_path: Option<String>,
+    /// For FTPS: TLS from the first byte (implicit FTPS, conventionally port 990).
+    #[serde(default)]
+    pub implicit_tls: bool,
 }
 
 /// Which Microsoft Graph `driveType` a OneDrive connection's default drive

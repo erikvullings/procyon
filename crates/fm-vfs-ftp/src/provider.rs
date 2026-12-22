@@ -2,9 +2,9 @@ use async_trait::async_trait;
 use fm_domain::{EntryId, EntryKind, EntryMetadata, EntrySummary, Location, ProviderId};
 use fm_vfs::{
     CONSERVATIVE_POLL_INTERVAL, ChangeTracking, CopyCommitOptions, DirectoryPage, EntryRef,
-    FileSystemProvider, ListOptions, ProviderCapabilities, ProviderChangeStream,
-    ProviderReadStream, ProviderWriteStream, RemoveOptions, TransferCapabilities, TransferEndpoint,
-    VfsError, WriteOptions,
+    FileSystemProvider, HashAlgorithm, ListOptions, NativeHash, ProviderCapabilities,
+    ProviderChangeStream, ProviderReadStream, ProviderWriteStream, RemoveOptions,
+    TransferCapabilities, TransferEndpoint, VfsError, WriteOptions,
 };
 use rustls_platform_verifier::ConfigVerifierExt;
 use std::{collections::BTreeMap, str::FromStr, sync::Arc};
@@ -27,8 +27,11 @@ pub struct FtpConnectionParameters {
     pub username: String,
     /// Login password.
     pub password: String,
-    /// Whether explicit TLS is required.
+    /// Whether explicit TLS (`AUTH TLS`) is required.
     pub explicit_tls: bool,
+    /// Whether the connection is TLS from the first byte (implicit FTPS, port 990). Takes the
+    /// place of `explicit_tls` when both are set.
+    pub implicit_tls: bool,
 }
 /// Resolves an opaque connection id to configuration and credentials.
 #[async_trait]
@@ -36,18 +39,70 @@ pub trait FtpConnectionResolver: Send + Sync {
     /// Resolve one saved connection.
     async fn resolve(&self, id: &str) -> Result<FtpConnectionParameters, VfsError>;
 }
-enum Client {
+enum Transport {
     Plain(AsyncFtpStream),
     Secure(AsyncRustlsFtpStream),
 }
+
+/// What the server said it can do in answer to `FEAT` (RFC 2389). A server that does not know
+/// `FEAT` leaves `known` false, and every optional command is then simply tried.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct FtpFeatures {
+    /// Whether `FEAT` was answered at all.
+    known: bool,
+    /// `MLST`/`MLSD` machine-readable listings.
+    mlst: bool,
+    /// `UTF8`.
+    utf8: bool,
+    /// `MFMT` modification times.
+    mfmt: bool,
+    /// Algorithms of the `HASH` command (RFC draft), upper case, e.g. `SHA-256`.
+    hash: Vec<String>,
+    /// Vendor `XSHA256`/`XSHA1`/`XMD5` commands that were advertised.
+    vendor_hash: Vec<String>,
+}
+
+impl FtpFeatures {
+    fn from_feat(listed: &suppaftp::types::Features) -> Self {
+        let has = |name: &str| listed.keys().any(|key| key.eq_ignore_ascii_case(name));
+        let hash = listed
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case("HASH"))
+            .and_then(|(_, value)| value.as_deref())
+            .map(|algorithms| {
+                algorithms
+                    .split(';')
+                    .map(|algorithm| algorithm.trim().trim_end_matches('*').to_ascii_uppercase())
+                    .filter(|algorithm| !algorithm.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let vendor_hash = ["XSHA256", "XSHA1", "XMD5"]
+            .into_iter()
+            .filter(|name| has(name))
+            .map(str::to_owned)
+            .collect();
+        Self {
+            known: true,
+            mlst: has("MLST"),
+            utf8: has("UTF8"),
+            mfmt: has("MFMT"),
+            hash,
+            vendor_hash,
+        }
+    }
+}
+
+struct Client {
+    transport: Transport,
+    features: FtpFeatures,
+}
+
 impl Client {
     async fn connect(p: &FtpConnectionParameters) -> Result<Self, VfsError> {
         let address = format!("{}:{}", p.host, p.port);
-        if p.explicit_tls {
+        let transport = if p.explicit_tls || p.implicit_tls {
             let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
-            let stream = AsyncRustlsFtpStream::connect(address)
-                .await
-                .map_err(map_ftp)?;
             let config =
                 tokio_rustls::rustls::ClientConfig::with_platform_verifier().map_err(|error| {
                     VfsError::Io {
@@ -56,18 +111,25 @@ impl Client {
                 })?;
             let connector =
                 AsyncRustlsConnector::from(tokio_rustls::TlsConnector::from(Arc::new(config)));
-            let mut stream = stream
-                .into_secure(connector, &p.host)
-                .await
-                .map_err(map_ftp)?;
+            let mut stream = if p.implicit_tls {
+                // Implicit FTPS (port 990): the TLS handshake comes before the greeting.
+                AsyncRustlsFtpStream::connect_secure_implicit(address, connector, &p.host)
+                    .await
+                    .map_err(map_ftp)?
+            } else {
+                AsyncRustlsFtpStream::connect(address)
+                    .await
+                    .map_err(map_ftp)?
+                    .into_secure(connector, &p.host)
+                    .await
+                    .map_err(map_ftp)?
+            };
             stream
                 .login(&p.username, &p.password)
                 .await
                 .map_err(map_ftp)?;
             stream.set_mode(Mode::Passive);
-            let mut client = Self::Secure(stream);
-            client.enable_utf8().await;
-            Ok(client)
+            Transport::Secure(stream)
         } else {
             let mut stream = AsyncFtpStream::connect(address).await.map_err(map_ftp)?;
             stream
@@ -75,15 +137,111 @@ impl Client {
                 .await
                 .map_err(map_ftp)?;
             stream.set_mode(Mode::Passive);
-            let mut client = Self::Plain(stream);
+            Transport::Plain(stream)
+        };
+        let mut client = Self {
+            transport,
+            features: FtpFeatures::default(),
+        };
+        client.features = client.discover_features().await;
+        if !client.features.known || client.features.utf8 {
             client.enable_utf8().await;
-            Ok(client)
+        }
+        Ok(client)
+    }
+    /// `FEAT`; a server that refuses it is treated as knowing nothing.
+    async fn discover_features(&mut self) -> FtpFeatures {
+        let listed = match &mut self.transport {
+            Transport::Plain(c) => c.feat().await,
+            Transport::Secure(c) => c.feat().await,
+        };
+        listed
+            .map(|listed| FtpFeatures::from_feat(&listed))
+            .unwrap_or_default()
+    }
+    /// Whether the control connection still answers, before a pooled one is reused.
+    async fn is_alive(&mut self) -> bool {
+        match &mut self.transport {
+            Transport::Plain(c) => c.noop().await,
+            Transport::Secure(c) => c.noop().await,
+        }
+        .is_ok()
+    }
+    /// `MLST` (RFC 3659): the facts of one entry, as an `MLSD` line. `Ok(None)` when the server
+    /// has no `MLST` or does not know this path.
+    async fn mlst(&mut self, path: &str) -> Result<Option<String>, VfsError> {
+        if self.features.known && !self.features.mlst {
+            return Ok(None);
+        }
+        let line = match &mut self.transport {
+            Transport::Plain(c) => c.mlst(Some(path)).await,
+            Transport::Secure(c) => c.mlst(Some(path)).await,
+        };
+        match line {
+            Ok(line) => Ok(Some(line)),
+            Err(suppaftp::FtpError::UnexpectedResponse(_) | suppaftp::FtpError::BadResponse) => {
+                Ok(None)
+            }
+            Err(error) => Err(map_ftp(error)),
         }
     }
+    /// A hash the server computed for `path` (task 0508): `HASH` with the strongest algorithm it
+    /// offers, else a vendor `XSHA256`/`XSHA1`/`XMD5`. `Ok(None)` when it has neither.
+    async fn hash(&mut self, path: &str) -> Result<Option<NativeHash>, VfsError> {
+        const HASH_ALGORITHMS: [(&str, HashAlgorithm); 3] = [
+            ("SHA-256", HashAlgorithm::Sha256),
+            ("SHA-1", HashAlgorithm::Sha1),
+            ("MD5", HashAlgorithm::Md5),
+        ];
+        const VENDOR: [(&str, HashAlgorithm); 3] = [
+            ("XSHA256", HashAlgorithm::Sha256),
+            ("XSHA1", HashAlgorithm::Sha1),
+            ("XMD5", HashAlgorithm::Md5),
+        ];
+        let features = self.features.clone();
+        if let Some((name, algorithm)) = HASH_ALGORITHMS
+            .into_iter()
+            .find(|(name, _)| features.hash.iter().any(|offered| offered == name))
+        {
+            self.command(&format!("OPTS HASH {name}"), &[Status::CommandOk])
+                .await?;
+            let reply = self
+                .command(&format!("HASH {path}"), &[Status::File])
+                .await?;
+            // `213 SHA-256 0-5 <hex> name`
+            let hex = reply.split_whitespace().nth(3);
+            return Ok(hex
+                .and_then(fm_vfs::decode_hex)
+                .map(|value| NativeHash { algorithm, value }));
+        }
+        if let Some((name, algorithm)) = VENDOR
+            .into_iter()
+            .find(|(name, _)| features.vendor_hash.iter().any(|offered| offered == name))
+        {
+            let reply = self
+                .command(&format!("{name} {path}"), &[Status::RequestedFileActionOk])
+                .await?;
+            return Ok(reply
+                .split_whitespace()
+                .next()
+                .and_then(fm_vfs::decode_hex)
+                .map(|value| NativeHash { algorithm, value }));
+        }
+        Ok(None)
+    }
+    /// One command, answered by one of `expected`; the reply text after the status code.
+    async fn command(&mut self, command: &str, expected: &[Status]) -> Result<String, VfsError> {
+        let reply = match &mut self.transport {
+            Transport::Plain(c) => c.custom_command(command, expected).await,
+            Transport::Secure(c) => c.custom_command(command, expected).await,
+        }
+        .map_err(map_ftp)?;
+        Ok(String::from_utf8_lossy(&reply.body).trim().to_owned())
+    }
     async fn list(&mut self, p: &str) -> Result<Vec<String>, VfsError> {
-        match self {
-            Self::Plain(c) => c.list(Some(p)).await,
-            Self::Secure(c) => c.list(Some(p)).await,
+        match &mut self.transport {
+            Transport::Plain(c) => c.list(Some(p)).await,
+            Transport::Secure(c) => c.list(Some(p)).await,
         }
         .map_err(map_ftp)
     }
@@ -91,9 +249,9 @@ impl Client {
     /// lists the folder itself (`cdir`) and its parent (`pdir`) too; those are dropped. `Ok(None)`
     /// when the server does not know the command, so the caller lists with `LIST`.
     async fn mlsd(&mut self, p: &str) -> Result<Option<Vec<String>>, VfsError> {
-        let lines = match self {
-            Self::Plain(c) => c.mlsd(Some(p)).await,
-            Self::Secure(c) => c.mlsd(Some(p)).await,
+        let lines = match &mut self.transport {
+            Transport::Plain(c) => c.mlsd(Some(p)).await,
+            Transport::Secure(c) => c.mlsd(Some(p)).await,
         };
         match lines {
             Ok(lines) => Ok(Some(
@@ -120,22 +278,22 @@ impl Client {
     /// or do not know the option, are left as they are.
     async fn enable_utf8(&mut self) {
         let command = "OPTS UTF8 ON";
-        let _ = match self {
-            Self::Plain(c) => c.custom_command(command, &[Status::CommandOk]).await,
-            Self::Secure(c) => c.custom_command(command, &[Status::CommandOk]).await,
+        let _ = match &mut self.transport {
+            Transport::Plain(c) => c.custom_command(command, &[Status::CommandOk]).await,
+            Transport::Secure(c) => c.custom_command(command, &[Status::CommandOk]).await,
         };
     }
     async fn mkdir(&mut self, p: &str) -> Result<(), VfsError> {
-        match self {
-            Self::Plain(c) => c.mkdir(p).await,
-            Self::Secure(c) => c.mkdir(p).await,
+        match &mut self.transport {
+            Transport::Plain(c) => c.mkdir(p).await,
+            Transport::Secure(c) => c.mkdir(p).await,
         }
         .map_err(map_ftp)
     }
     async fn rename(&mut self, a: &str, b: &str) -> Result<(), VfsError> {
-        match self {
-            Self::Plain(c) => c.rename(a, b).await,
-            Self::Secure(c) => c.rename(a, b).await,
+        match &mut self.transport {
+            Transport::Plain(c) => c.rename(a, b).await,
+            Transport::Secure(c) => c.rename(a, b).await,
         }
         .map_err(map_ftp)
     }
@@ -146,9 +304,9 @@ impl Client {
             return Ok(false);
         };
         let command = format!("MFMT {} {path}", at.format("%Y%m%d%H%M%S"));
-        let reply = match self {
-            Self::Plain(c) => c.custom_command(&command, &[Status::File]).await,
-            Self::Secure(c) => c.custom_command(&command, &[Status::File]).await,
+        let reply = match &mut self.transport {
+            Transport::Plain(c) => c.custom_command(&command, &[Status::File]).await,
+            Transport::Secure(c) => c.custom_command(&command, &[Status::File]).await,
         };
         match reply {
             Ok(_) => Ok(true),
@@ -168,33 +326,83 @@ impl Client {
         }
     }
     async fn rm(&mut self, p: &str) -> Result<(), VfsError> {
-        match self {
-            Self::Plain(c) => c.rm(p).await,
-            Self::Secure(c) => c.rm(p).await,
+        match &mut self.transport {
+            Transport::Plain(c) => c.rm(p).await,
+            Transport::Secure(c) => c.rm(p).await,
         }
         .map_err(map_ftp)
     }
     async fn rmdir(&mut self, p: &str) -> Result<(), VfsError> {
-        match self {
-            Self::Plain(c) => c.rmdir(p).await,
-            Self::Secure(c) => c.rmdir(p).await,
+        match &mut self.transport {
+            Transport::Plain(c) => c.rmdir(p).await,
+            Transport::Secure(c) => c.rmdir(p).await,
         }
         .map_err(map_ftp)
     }
     async fn size(&mut self, p: &str) -> Result<u64, VfsError> {
-        match self {
-            Self::Plain(c) => c.size(p).await,
-            Self::Secure(c) => c.size(p).await,
+        match &mut self.transport {
+            Transport::Plain(c) => c.size(p).await,
+            Transport::Secure(c) => c.size(p).await,
         }
         .map(|v| v as u64)
         .map_err(map_ftp)
     }
 }
-/// VFS provider for passive FTP and explicit FTPS.
+/// Idle control connections kept per saved connection (task 0508).
+const POOL_SIZE: usize = 2;
+/// How long an idle control connection is kept before it is dropped instead of reused.
+const POOL_IDLE: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// What makes two parameter sets the same server and login, so a pooled connection is only ever
+/// reused for the connection it was opened for.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct PoolKey {
+    id: String,
+    host: String,
+    port: u16,
+    username: String,
+    tls: (bool, bool),
+}
+
+impl PoolKey {
+    fn new(id: &str, p: &FtpConnectionParameters) -> Self {
+        Self {
+            id: id.to_owned(),
+            host: p.host.clone(),
+            port: p.port,
+            username: p.username.clone(),
+            tls: (p.explicit_tls, p.implicit_tls),
+        }
+    }
+}
+
+/// A control connection on loan from the pool. Give it back with [`FtpFileSystemProvider::release`]
+/// after a command-style call that left the connection in step; drop it otherwise.
+struct Lease {
+    client: Client,
+    key: PoolKey,
+}
+
+impl std::ops::Deref for Lease {
+    type Target = Client;
+    fn deref(&self) -> &Client {
+        &self.client
+    }
+}
+
+impl std::ops::DerefMut for Lease {
+    fn deref_mut(&mut self) -> &mut Client {
+        &mut self.client
+    }
+}
+
+/// VFS provider for passive FTP, explicit FTPS and implicit FTPS.
 pub struct FtpFileSystemProvider {
     resolver: Arc<dyn FtpConnectionResolver>,
     /// Connections whose server refused `MLSD`, so later listings go straight to `LIST`.
     without_mlsd: std::sync::Mutex<std::collections::HashSet<String>>,
+    /// Idle control connections, so a run of listings and stats logs in once.
+    idle: std::sync::Mutex<std::collections::HashMap<PoolKey, Vec<(Client, std::time::Instant)>>>,
 }
 impl FtpFileSystemProvider {
     /// Creates a provider.
@@ -203,29 +411,63 @@ impl FtpFileSystemProvider {
         Self {
             resolver,
             without_mlsd: std::sync::Mutex::default(),
+            idle: std::sync::Mutex::default(),
         }
     }
     /// Verifies transport security and login without retaining a session.
     pub async fn verify_connectivity(p: &FtpConnectionParameters) -> Result<(), VfsError> {
         Client::connect(p).await.map(|_| ())
     }
-    async fn client(&self, p: &Parsed) -> Result<Client, VfsError> {
+    /// A logged-in control connection: an idle one that still answers, else a new one.
+    async fn lease(&self, p: &Parsed) -> Result<Lease, VfsError> {
         let resolved = self.resolver.resolve(&p.id).await?;
-        if resolved.explicit_tls != p.secure {
+        if (resolved.explicit_tls || resolved.implicit_tls) != p.secure {
             return Err(invalid(&p.uri));
         }
-        Client::connect(&resolved).await
+        let key = PoolKey::new(&p.id, &resolved);
+        loop {
+            let candidate = {
+                let mut idle = self.idle.lock().unwrap_or_else(|error| error.into_inner());
+                idle.get_mut(&key).and_then(Vec::pop)
+            };
+            let Some((mut client, since)) = candidate else {
+                break;
+            };
+            if since.elapsed() < POOL_IDLE && client.is_alive().await {
+                return Ok(Lease { client, key });
+            }
+        }
+        Ok(Lease {
+            client: Client::connect(&resolved).await?,
+            key,
+        })
+    }
+    /// Gives a connection back after a call that left it in step.
+    fn release(&self, lease: Lease) {
+        let Lease { client, key } = lease;
+        let mut idle = self.idle.lock().unwrap_or_else(|error| error.into_inner());
+        let slot = idle.entry(key).or_default();
+        slot.retain(|(_, since)| since.elapsed() < POOL_IDLE);
+        if slot.len() < POOL_SIZE {
+            slot.push((client, std::time::Instant::now()));
+        }
+    }
+    /// A connection of its own, for a transfer that keeps it for as long as the data flows.
+    async fn client(&self, p: &Parsed) -> Result<Client, VfsError> {
+        Ok(self.lease(p).await?.client)
     }
     /// The listing of a folder as lines `File` parses: `MLSD` when the server has it, else `LIST`.
     async fn list_lines(&self, p: &Parsed) -> Result<Vec<String>, VfsError> {
-        let mut client = self.client(p).await?;
+        let mut client = self.lease(p).await?;
         let known_missing = self
             .without_mlsd
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .contains(&p.id);
+            .contains(&p.id)
+            || (client.features.known && !client.features.mlst);
         if !known_missing {
             if let Some(lines) = client.mlsd(&p.path).await? {
+                self.release(client);
                 return Ok(lines);
             }
             self.without_mlsd
@@ -233,7 +475,9 @@ impl FtpFileSystemProvider {
                 .unwrap_or_else(|error| error.into_inner())
                 .insert(p.id.clone());
         }
-        client.list(&p.path).await
+        let lines = client.list(&p.path).await?;
+        self.release(client);
+        Ok(lines)
     }
     /// Starts the background `STOR` (or `APPE`, when `append`) behind a writer. The writer's
     /// `shutdown` waits for the server's verdict, so a refused or truncated upload fails the
@@ -269,9 +513,9 @@ impl FtpFileSystemProvider {
                     }
                 }};
             }
-            let result = match &mut client {
-                Client::Plain(ftp) => upload!(ftp),
-                Client::Secure(ftp) => upload!(ftp),
+            let result = match &mut client.transport {
+                Transport::Plain(ftp) => upload!(ftp),
+                Transport::Secure(ftp) => upload!(ftp),
             };
             completion.finish(result);
         });
@@ -387,6 +631,16 @@ impl FileSystemProvider for FtpFileSystemProvider {
         })
     }
     async fn inspect(&self, e: &EntryRef, c: CancellationToken) -> Result<EntrySummary, VfsError> {
+        // `MLST` answers for one entry; a server without it is asked for the whole folder.
+        if let Ok(p) = Parsed::parse(&e.location) {
+            let mut client = self.lease(&p).await?;
+            if let Some(line) = client.mlst(&p.path).await? {
+                self.release(client);
+                if let Ok(file) = File::from_str(&line) {
+                    return Ok(summary(e.location.clone(), &file));
+                }
+            }
+        }
         let parent = e
             .location
             .parent()
@@ -402,10 +656,34 @@ impl FileSystemProvider for FtpFileSystemProvider {
                 location: e.location.uri.clone(),
             })
     }
+    fn native_hash_algorithms(&self) -> &'static [HashAlgorithm] {
+        &[
+            HashAlgorithm::Sha256,
+            HashAlgorithm::Sha1,
+            HashAlgorithm::Md5,
+        ]
+    }
+    /// The hash the server itself computes (`HASH`, `XSHA256`...) so a verified copy need not read
+    /// the file back; `Ok(None)` for a server without either (task 0508).
+    async fn native_hash(
+        &self,
+        file: &Location,
+        c: CancellationToken,
+    ) -> Result<Option<NativeHash>, VfsError> {
+        cancelled(&c)?;
+        let p = Parsed::parse(file)?;
+        let mut client = self.lease(&p).await?;
+        let hash = client.hash(&p.path).await?;
+        self.release(client);
+        Ok(hash)
+    }
     async fn file_size(&self, e: &EntryRef, c: CancellationToken) -> Result<u64, VfsError> {
         cancelled(&c)?;
         let p = Parsed::parse(&e.location)?;
-        self.client(&p).await?.size(&p.path).await
+        let mut client = self.lease(&p).await?;
+        let size = client.size(&p.path).await?;
+        self.release(client);
+        Ok(size)
     }
     async fn create_directory(
         &self,
@@ -416,7 +694,9 @@ impl FileSystemProvider for FtpFileSystemProvider {
         cancelled(&c)?;
         let d = l.join(n).map_err(|_| invalid(&l.uri))?;
         let p = Parsed::parse(&d)?;
-        self.client(&p).await?.mkdir(&p.path).await?;
+        let mut client = self.lease(&p).await?;
+        client.mkdir(&p.path).await?;
+        self.release(client);
         Ok(entry(d))
     }
     async fn rename(
@@ -431,7 +711,9 @@ impl FileSystemProvider for FtpFileSystemProvider {
         if a.id != b.id || a.secure != b.secure {
             return Err(invalid(&d.uri));
         }
-        self.client(&a).await?.rename(&a.path, &b.path).await?;
+        let mut client = self.lease(&a).await?;
+        client.rename(&a.path, &b.path).await?;
+        self.release(client);
         Ok(entry(d.clone()))
     }
     async fn set_modified_time(
@@ -442,12 +724,10 @@ impl FileSystemProvider for FtpFileSystemProvider {
     ) -> Result<(), VfsError> {
         cancelled(&c)?;
         let p = Parsed::parse(&e.location)?;
-        if self
-            .client(&p)
-            .await?
-            .set_modified(&p.path, modified_unix_seconds)
-            .await?
-        {
+        let mut client = self.lease(&p).await?;
+        let set = client.set_modified(&p.path, modified_unix_seconds).await?;
+        self.release(client);
+        if set {
             Ok(())
         } else {
             Err(VfsError::UnsupportedCapability {
@@ -468,12 +748,16 @@ impl FileSystemProvider for FtpFileSystemProvider {
             });
         }
         let p = Parsed::parse(&e.location)?;
-        let mut client = self.client(&p).await?;
-        if client.rm(&p.path).await.is_ok() {
+        let mut client = self.lease(&p).await?;
+        let removed = if client.rm(&p.path).await.is_ok() {
             Ok(())
         } else {
             client.rmdir(&p.path).await
+        };
+        if removed.is_ok() {
+            self.release(client);
         }
+        removed
     }
     async fn open_read(
         &self,
@@ -485,14 +769,14 @@ impl FileSystemProvider for FtpFileSystemProvider {
         let mut client = self.client(&p).await?;
         let (mut tx, rx) = tokio::io::duplex(65536);
         tokio::spawn(async move {
-            match &mut client {
-                Client::Plain(v) => {
+            match &mut client.transport {
+                Transport::Plain(v) => {
                     if let Ok(mut data) = v.retr_as_stream(p.path).await {
                         let _ = tokio::select! {r=tokio::io::copy(&mut data,&mut tx)=>r,_=c.cancelled()=>Ok(0)};
                         let _ = data.finish().await;
                     }
                 }
-                Client::Secure(v) => {
+                Transport::Secure(v) => {
                     if let Ok(mut data) = v.retr_as_stream(p.path).await {
                         let _ = tokio::select! {r=tokio::io::copy(&mut data,&mut tx)=>r,_=c.cancelled()=>Ok(0)};
                         let _ = data.finish().await;
@@ -622,6 +906,11 @@ impl Parsed {
         };
         let (id, path) = rest.split_once('/').ok_or_else(|| invalid(&l.uri))?;
         uuid::Uuid::parse_str(id).map_err(|_| invalid(&l.uri))?;
+        // A location holds its path percent-encoded; the server is given the real names, so a
+        // file called `my file é.txt` is found (task 0508).
+        let path = percent_encoding::percent_decode_str(path)
+            .decode_utf8()
+            .map_err(|_| invalid(&l.uri))?;
         Ok(Self {
             id: id.to_owned(),
             path: format!("/{path}"),

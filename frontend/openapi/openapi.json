@@ -20696,6 +20696,10 @@
             "type": "string",
             "description": "Hostname or IP address."
           },
+          "implicitTls": {
+            "type": "boolean",
+            "description": "For FTPS: TLS from the first byte (implicit FTPS, conventionally port 990)."
+          },
           "port": {
             "type": "integer",
             "format": "int32",

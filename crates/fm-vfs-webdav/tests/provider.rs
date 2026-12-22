@@ -449,3 +449,153 @@ async fn a_copied_file_keeps_its_modification_time_through_proppatch() {
             .is_err()
     );
 }
+
+/// A file of `length` bytes whose content depends on the position, so chunks assembled in the
+/// wrong order or with a gap cannot be mistaken for the original.
+fn patterned(length: usize) -> Vec<u8> {
+    (0..length)
+        .map(|index| u8::try_from((index * 7 + index / 251) % 256).unwrap())
+        .collect()
+}
+
+async fn write_sized(
+    provider: &WebDavFileSystemProvider,
+    name: &str,
+    body: &[u8],
+) -> Result<(), VfsError> {
+    let mut writer = provider
+        .open_write_sized(
+            &Location::parse(&format!("webdav://{CONNECTION_ID}/{name}")).unwrap(),
+            WriteOptions { overwrite: false },
+            body.len() as u64,
+            CancellationToken::new(),
+        )
+        .await?;
+    writer.write_all(body).await.map_err(|error| VfsError::Io {
+        message: error.to_string(),
+    })?;
+    writer.shutdown().await.map_err(|error| VfsError::Io {
+        message: error.to_string(),
+    })
+}
+
+/// Task 0508: on a Nextcloud, a file of 50 MiB or more goes up as numbered chunks that are
+/// assembled with one `MOVE`; no request carries the whole file and the checksum travels with it.
+#[tokio::test]
+async fn a_large_file_on_nextcloud_is_uploaded_in_chunks() {
+    let fixture = WebDavFixture::start_nextcloud().await;
+    let provider = provider(&fixture.base_url, WebDavAuthScheme::Basic);
+    let body = patterned(50 * 1024 * 1024 + 1);
+
+    write_sized(&provider, "big.bin", &body).await.unwrap();
+
+    assert_eq!(fixture.get("/big.bin").await.as_deref(), Some(&body[..]));
+    let requests = fixture.requests().await;
+    let chunk_puts = requests
+        .iter()
+        .filter(|request| request.starts_with("PUT /remote.php/dav/uploads/user/"))
+        .count();
+    assert_eq!(
+        chunk_puts, 6,
+        "five full chunks and the remainder: {requests:?}"
+    );
+    assert!(
+        !requests
+            .iter()
+            .any(|request| request == "PUT /remote.php/dav/files/user/big.bin"),
+        "the file itself is never sent in one request"
+    );
+    assert!(requests.iter().any(
+        |request| request.starts_with("MOVE /remote.php/dav/uploads/user/")
+            && request.ends_with("/.file")
+    ));
+    let checksum = fixture.checksum_of("/big.bin").await.expect("OC-Checksum");
+    assert!(checksum.starts_with("MD5:"), "{checksum}");
+    assert!(
+        fixture.paths().await.iter().all(|path| path == "/big.bin"),
+        "no chunk is left behind"
+    );
+}
+
+/// Task 0508: a chunk whose request is lost is sent again on its own; the finished file is whole.
+#[tokio::test]
+async fn a_dropped_chunk_is_sent_again_and_the_upload_still_completes() {
+    let fixture = WebDavFixture::start_nextcloud().await;
+    fixture.drop_chunk_once("00002").await;
+    let provider = provider(&fixture.base_url, WebDavAuthScheme::Basic);
+    let body = patterned(50 * 1024 * 1024 + 123);
+
+    write_sized(&provider, "big.bin", &body).await.unwrap();
+
+    assert_eq!(fixture.get("/big.bin").await.as_deref(), Some(&body[..]));
+    let requests = fixture.requests().await;
+    let second_chunk = requests
+        .iter()
+        .filter(|request| request.ends_with("/00002") && request.starts_with("PUT "))
+        .count();
+    assert_eq!(second_chunk, 2, "the lost chunk is sent a second time");
+    assert!(
+        requests
+            .iter()
+            .any(|request| request.starts_with("PROPFIND /remote.php/dav/uploads/user/")),
+        "the upload folder is listed before the retry"
+    );
+}
+
+/// Task 0508: a plain WebDAV server (no `status.php`) keeps the single streaming `PUT`, however
+/// large the file, and a small file on a Nextcloud does too.
+#[tokio::test]
+async fn other_servers_and_small_files_keep_the_single_put() {
+    let plain = WebDavFixture::start(FixtureAuth::Basic).await;
+    let provider_plain = provider(&plain.base_url, WebDavAuthScheme::Basic);
+    let body = patterned(51 * 1024 * 1024);
+    write_sized(&provider_plain, "big.bin", &body)
+        .await
+        .unwrap();
+    assert_eq!(plain.get("/big.bin").await.as_deref(), Some(&body[..]));
+    assert!(
+        !plain
+            .requests()
+            .await
+            .iter()
+            .any(|request| request.contains("uploads")),
+        "no chunked upload on a plain server"
+    );
+
+    let nextcloud = WebDavFixture::start_nextcloud().await;
+    let provider_nextcloud = provider(&nextcloud.base_url, WebDavAuthScheme::Basic);
+    write_sized(&provider_nextcloud, "small.txt", b"hello")
+        .await
+        .unwrap();
+    assert_eq!(
+        nextcloud.get("/small.txt").await.as_deref(),
+        Some(&b"hello"[..])
+    );
+    assert!(
+        nextcloud
+            .requests()
+            .await
+            .iter()
+            .any(|request| request == "PUT /remote.php/dav/files/user/small.txt")
+    );
+}
+
+/// Task 0508: a `413` from a server or proxy says that the size was the problem.
+#[tokio::test]
+async fn a_413_names_the_size_limit() {
+    let fixture = WebDavFixture::start(FixtureAuth::Basic).await;
+    fixture.limit_put_size(1024).await;
+    let provider = provider(&fixture.base_url, WebDavAuthScheme::Basic);
+
+    let error = write_sized(&provider, "big.bin", &patterned(4096))
+        .await
+        .expect_err("the server refuses the body");
+
+    match error {
+        VfsError::Io { message } => {
+            assert!(message.contains("refused a file of this size"), "{message}");
+            assert!(message.contains("413"), "{message}");
+        }
+        other => panic!("expected a size message, got {other:?}"),
+    }
+}

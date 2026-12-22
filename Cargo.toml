@@ -194,7 +194,7 @@ sevenz-rust2 = {version = "0.25.0", default-features = false, features = [
 ]}
 sha2 = "0.11.0"
 subtle = "2.6"
-suppaftp = {version = "12.2.1", default-features = false, features = ["tokio-rustls-ring"]}
+suppaftp = {version = "12.2.1", default-features = false, features = ["tokio-rustls-ring", "deprecated"]}
 tar = "0.4"
 tauri = "2"
 tauri-build = "2"

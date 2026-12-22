@@ -25,7 +25,8 @@ fn parameters(
         port: c.port,
         username: c.username.clone(),
         password: password.to_string(),
-        explicit_tls: tls,
+        explicit_tls: tls && !c.implicit_tls,
+        implicit_tls: tls && c.implicit_tls,
     })
 }
 pub(crate) struct FtpDialer;

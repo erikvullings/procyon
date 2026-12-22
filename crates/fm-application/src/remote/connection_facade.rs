@@ -586,6 +586,7 @@ pub(crate) fn connection_configuration_from_dto(
                 port: config.port,
                 username: config.username,
                 start_path: config.start_path,
+                implicit_tls: config.implicit_tls,
             })
         }
         ConnectionConfigurationDto::Ftps(config) => {
@@ -594,6 +595,7 @@ pub(crate) fn connection_configuration_from_dto(
                 port: config.port,
                 username: config.username,
                 start_path: config.start_path,
+                implicit_tls: config.implicit_tls,
             })
         }
         ConnectionConfigurationDto::OneDrive(config) => {
@@ -661,6 +663,7 @@ fn connection_configuration_to_dto(
                 port: config.port,
                 username: config.username.clone(),
                 start_path: config.start_path.clone(),
+                implicit_tls: config.implicit_tls,
             })
         }
         ConnectionConfiguration::Ftps(config) => {
@@ -669,6 +672,7 @@ fn connection_configuration_to_dto(
                 port: config.port,
                 username: config.username.clone(),
                 start_path: config.start_path.clone(),
+                implicit_tls: config.implicit_tls,
             })
         }
         ConnectionConfiguration::OneDrive(config) => {

@@ -18,6 +18,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::digest::{DigestChallenge, generate_client_nonce};
+use crate::nextcloud::{CHUNKED_THRESHOLD, ChunkedUpload, NextcloudLayout, is_nextcloud};
 use crate::xml::{parse_checksums, parse_multistatus};
 
 /// How a WebDAV connection authenticates. Mirrors
@@ -70,6 +71,8 @@ pub struct WebDavFileSystemProvider {
     client: reqwest::Client,
     digest_cache: RwLock<HashMap<String, Arc<CachedDigest>>>,
     range_support: RwLock<HashMap<String, bool>>,
+    /// Whether the server behind a connection is a Nextcloud/ownCloud, found once.
+    nextcloud: RwLock<HashMap<String, bool>>,
 }
 
 struct Parsed {
@@ -122,6 +125,7 @@ impl WebDavFileSystemProvider {
             client: reqwest::Client::new(),
             digest_cache: RwLock::new(HashMap::new()),
             range_support: RwLock::new(HashMap::new()),
+            nextcloud: RwLock::new(HashMap::new()),
         }
     }
 
@@ -189,6 +193,25 @@ impl WebDavFileSystemProvider {
             body,
         )
         .await
+    }
+
+    /// The Nextcloud layout of a connection whose server really is a Nextcloud/ownCloud
+    /// (`status.php` says so; asked once per connection).
+    async fn nextcloud_layout(
+        &self,
+        connection_id: &str,
+        parameters: &WebDavConnectionParameters,
+    ) -> Option<NextcloudLayout> {
+        let layout = NextcloudLayout::from_base_url(&parameters.base_url)?;
+        if let Some(known) = self.nextcloud.read().await.get(connection_id) {
+            return known.then_some(layout);
+        }
+        let found = is_nextcloud(&self.client, &layout).await;
+        self.nextcloud
+            .write()
+            .await
+            .insert(connection_id.to_owned(), found);
+        found.then_some(layout)
     }
 
     async fn probe_range_support(
@@ -341,14 +364,18 @@ async fn execute(
     }
 }
 
-fn map_reqwest(error: reqwest::Error) -> VfsError {
+pub(crate) fn map_reqwest(error: reqwest::Error) -> VfsError {
     VfsError::Io {
         message: error.to_string(),
     }
 }
 
-fn map_status(status: StatusCode, location: &str) -> VfsError {
+pub(crate) fn map_status(status: StatusCode, location: &str) -> VfsError {
     match status {
+        StatusCode::PAYLOAD_TOO_LARGE => VfsError::Io {
+            message: "the server or a proxy refused a file of this size (413 Payload Too Large)"
+                .to_owned(),
+        },
         StatusCode::NOT_FOUND => VfsError::NotFound {
             location: location.to_owned(),
         },
@@ -966,6 +993,63 @@ impl FileSystemProvider for WebDavFileSystemProvider {
                     message: error.to_string(),
                 }),
             };
+            completion.finish(verdict);
+        });
+        Ok(writer)
+    }
+
+    /// Large files on a Nextcloud/ownCloud go up in chunks (task 0508), so no request is bigger
+    /// than a proxy's body limit and a lost chunk is sent again alone. Every other server, and
+    /// every smaller file, keeps the single streaming `PUT`.
+    async fn open_write_sized(
+        &self,
+        destination: &Location,
+        options: WriteOptions,
+        expected_size: u64,
+        cancellation: CancellationToken,
+    ) -> Result<ProviderWriteStream, VfsError> {
+        if expected_size < CHUNKED_THRESHOLD {
+            return self.open_write(destination, options, cancellation).await;
+        }
+        cancelled(&cancellation)?;
+        let parsed = Parsed::parse(destination)?;
+        let parameters = self.resolve(&parsed).await?;
+        // Chunks are sent from a spawned task, which cannot replay a Digest challenge.
+        if parameters.auth_scheme != WebDavAuthScheme::Basic {
+            return self.open_write(destination, options, cancellation).await;
+        }
+        let Some(layout) = self
+            .nextcloud_layout(&parsed.connection_id, &parameters)
+            .await
+        else {
+            return self.open_write(destination, options, cancellation).await;
+        };
+        if !options.overwrite
+            && self
+                .inspect(&entry(destination.clone()), CancellationToken::new())
+                .await
+                .is_ok()
+        {
+            return Err(VfsError::AlreadyExists {
+                location: destination.uri.clone(),
+            });
+        }
+        let url = self.url_for(&parsed, &parameters)?;
+        let client = self.client.clone();
+        let (writer, reader, completion) = fm_vfs::upload_pipe(65536);
+        let uri = destination.uri.clone();
+        tokio::spawn(async move {
+            let verdict = ChunkedUpload {
+                client: &client,
+                parameters: &parameters,
+                layout: &layout,
+                destination: url,
+                destination_uri: &uri,
+                total: expected_size,
+                cancellation: &cancellation,
+            }
+            .run(reader)
+            .await;
             completion.finish(verdict);
         });
         Ok(writer)

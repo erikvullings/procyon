@@ -40,6 +40,7 @@ impl FtpConnectionResolver for RebexResolver {
             username: "demo".to_owned(),
             password: "password".to_owned(),
             explicit_tls: self.explicit_tls,
+            implicit_tls: false,
         })
     }
 }
@@ -53,6 +54,7 @@ impl FtpConnectionResolver for Resolver {
             username: "user".to_owned(),
             password: "secret".to_owned(),
             explicit_tls: self.secure,
+            implicit_tls: false,
         })
     }
 }
@@ -83,9 +85,22 @@ fn registry_routes_ftp_and_ftps_to_the_same_validating_provider() {
     ));
 }
 
+/// What the fixture server offers.
+#[derive(Clone, Copy)]
+struct Offer {
+    /// `MLSD`/`MLST`.
+    mlsd: bool,
+    /// Answers `FEAT` (a server without it says `502`).
+    feat: bool,
+    /// `HASH` and `XSHA256`.
+    hash: bool,
+}
+
 struct Fixture {
     addr: SocketAddr,
     files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    /// Every command the server received, in order, across all connections.
+    commands: Arc<Mutex<Vec<String>>>,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -97,15 +112,46 @@ impl Drop for Fixture {
 
 impl Fixture {
     async fn start() -> Self {
-        Self::start_with(true).await
+        Self::start_with(Offer {
+            mlsd: true,
+            feat: false,
+            hash: false,
+        })
+        .await
     }
 
     /// A server that does not know `MLSD`, so listings use `LIST`.
     async fn start_without_mlsd() -> Self {
-        Self::start_with(false).await
+        Self::start_with(Offer {
+            mlsd: false,
+            feat: false,
+            hash: false,
+        })
+        .await
     }
 
-    async fn start_with(mlsd: bool) -> Self {
+    /// A server that answers `FEAT`, with `MLST`, `UTF8` and `MFMT` (and the hash commands when
+    /// `hash`).
+    async fn start_with_feat(hash: bool) -> Self {
+        Self::start_with(Offer {
+            mlsd: true,
+            feat: true,
+            hash,
+        })
+        .await
+    }
+
+    /// A server that answers `FEAT` without `MLST`: it must be listed with `LIST` at once.
+    async fn start_feat_without_mlst() -> Self {
+        Self::start_with(Offer {
+            mlsd: false,
+            feat: true,
+            hash: false,
+        })
+        .await
+    }
+
+    async fn start_with(offer: Offer) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let files = Arc::new(Mutex::new(HashMap::from([(
@@ -114,16 +160,34 @@ impl Fixture {
         )])));
         let dirs = Arc::new(Mutex::new(HashSet::from(["/".to_owned()])));
         let shared_files = files.clone();
+        let commands = Arc::new(Mutex::new(Vec::new()));
+        let shared_commands = commands.clone();
         let task = tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 let files = shared_files.clone();
                 let dirs = dirs.clone();
+                let commands = shared_commands.clone();
                 tokio::spawn(async move {
-                    serve(stream, files, dirs, mlsd).await;
+                    serve(stream, files, dirs, offer, commands).await;
                 });
             }
         });
-        Self { addr, files, task }
+        Self {
+            addr,
+            files,
+            commands,
+            task,
+        }
+    }
+
+    /// How many times `command` reached the server.
+    async fn count(&self, command: &str) -> usize {
+        self.commands
+            .lock()
+            .await
+            .iter()
+            .filter(|seen| seen.eq_ignore_ascii_case(command))
+            .count()
     }
 
     async fn put(&self, path: &str, body: &[u8]) {
@@ -177,8 +241,10 @@ async fn serve(
     stream: TcpStream,
     files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
     dirs: Arc<Mutex<HashSet<String>>>,
-    mlsd: bool,
+    offer: Offer,
+    commands: Arc<Mutex<Vec<String>>>,
 ) {
+    let Offer { mlsd, feat, hash } = offer;
     let (read, mut write) = stream.into_split();
     let mut lines = BufReader::new(read).lines();
     let mut data_listener: Option<TcpListener> = None;
@@ -186,7 +252,55 @@ async fn serve(
     write.write_all(b"220 isolated fixture\r\n").await.unwrap();
     while let Ok(Some(line)) = lines.next_line().await {
         let (command, argument) = line.split_once(' ').unwrap_or((&line, ""));
+        commands.lock().await.push(command.to_ascii_uppercase());
         match command.to_ascii_uppercase().as_str() {
+            "FEAT" if feat => {
+                let mut reply = String::from("211-Features:\r\n UTF8\r\n MFMT\r\n");
+                if mlsd {
+                    reply.push_str(" MLST type*;size*;modify*;\r\n");
+                }
+                if hash {
+                    reply.push_str(" HASH SHA-256*;SHA-1\r\n XSHA256\r\n");
+                }
+                reply.push_str("211 End\r\n");
+                write.write_all(reply.as_bytes()).await.unwrap();
+            }
+            "OPTS" => write.write_all(b"200 ok\r\n").await.unwrap(),
+            "MLST" if mlsd => {
+                let files = files.lock().await;
+                match files.get(argument) {
+                    Some(body) => write
+                        .write_all(
+                            format!(
+                                "250-Listing {argument}\r\n type=file;size={};modify=20240102030405; {argument}\r\n250 End\r\n",
+                                body.len()
+                            )
+                            .as_bytes(),
+                        )
+                        .await
+                        .unwrap(),
+                    None => write.write_all(b"550 not found\r\n").await.unwrap(),
+                }
+            }
+            "HASH" | "XSHA256" if hash => {
+                use sha2::Digest as _;
+                let body = files.lock().await.get(argument).cloned();
+                match body {
+                    Some(body) => {
+                        let digest: String = sha2::Sha256::digest(&body)
+                            .iter()
+                            .map(|byte| format!("{byte:02x}"))
+                            .collect();
+                        let reply = if command.eq_ignore_ascii_case("HASH") {
+                            format!("213 SHA-256 0-{} {digest} {argument}\r\n", body.len())
+                        } else {
+                            format!("250 {digest}\r\n")
+                        };
+                        write.write_all(reply.as_bytes()).await.unwrap();
+                    }
+                    None => write.write_all(b"550 not found\r\n").await.unwrap(),
+                }
+            }
             "USER" => write.write_all(b"331 password required\r\n").await.unwrap(),
             "PASS" => write.write_all(b"230 logged in\r\n").await.unwrap(),
             "TYPE" | "NOOP" => write.write_all(b"200 ok\r\n").await.unwrap(),
@@ -460,6 +574,7 @@ async fn explicit_ftps_rejects_an_untrusted_server_certificate() {
         username: "user".to_owned(),
         password: "secret".to_owned(),
         explicit_tls: true,
+        implicit_tls: false,
     };
     let result = FtpFileSystemProvider::verify_connectivity(&parameters).await;
     task.abort();
@@ -740,4 +855,170 @@ async fn a_server_without_mlsd_is_listed_with_list() {
     assert_eq!(entries[0].name, "hello.txt");
     // And a second listing still works (the refusal is remembered, not repeated).
     assert_eq!(list_all(&provider).await.len(), 1);
+}
+
+/// Task 0508: `FEAT` is read once at login; a server that lists `MLST` gets `MLST` for a single
+/// entry, and the name comes from the location rather than from the reply.
+#[tokio::test]
+async fn feat_enables_mlst_for_a_single_entry() {
+    let fixture = Fixture::start_with_feat(false).await;
+    fixture.put("/my file é.txt", b"abc").await;
+    let provider = provider_at(false, fixture.addr.port());
+    let location = ftp_root().join("my file é.txt").unwrap();
+    let summary = provider
+        .inspect(
+            &EntryRef {
+                id: fm_domain::EntryId::from(uuid::Uuid::nil()),
+                location,
+            },
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(summary.size, Some(3));
+    assert_eq!(fixture.count("MLST").await, 1);
+    assert_eq!(
+        fixture.count("MLSD").await,
+        0,
+        "one entry must not list the folder"
+    );
+}
+
+/// Task 0508: a server whose `FEAT` has no `MLST` is listed with `LIST` without trying `MLSD`.
+#[tokio::test]
+async fn a_server_that_does_not_advertise_mlst_is_never_asked_for_mlsd() {
+    let fixture = Fixture::start_feat_without_mlst().await;
+    let provider = provider_at(false, fixture.addr.port());
+    assert_eq!(list_all(&provider).await.len(), 1);
+    assert_eq!(fixture.count("MLSD").await, 0);
+    assert_eq!(fixture.count("LIST").await, 1);
+}
+
+/// Task 0508: `HASH` (or the vendor `XSHA256`) gives the server's own digest of a stored file.
+#[tokio::test]
+async fn hash_returns_the_servers_own_digest() {
+    use sha2::Digest as _;
+    let fixture = Fixture::start_with_feat(true).await;
+    let provider = provider_at(false, fixture.addr.port());
+    let hash = provider
+        .native_hash(
+            &ftp_root().join("hello.txt").unwrap(),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap()
+        .expect("the server offers HASH");
+    assert_eq!(hash.algorithm, fm_vfs::HashAlgorithm::Sha256);
+    assert_eq!(hash.value, sha2::Sha256::digest(b"hello").to_vec());
+    assert_eq!(fixture.count("HASH").await, 1);
+
+    // A server without either command has none.
+    let plain = Fixture::start_with_feat(false).await;
+    let provider = provider_at(false, plain.addr.port());
+    assert!(
+        provider
+            .native_hash(
+                &ftp_root().join("hello.txt").unwrap(),
+                CancellationToken::new()
+            )
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+/// Task 0508: a run of command-style calls logs in once; the idle control connection is reused.
+#[tokio::test]
+async fn idle_control_connections_are_reused() {
+    let fixture = Fixture::start().await;
+    let provider = provider_at(false, fixture.addr.port());
+    for _ in 0..3 {
+        assert_eq!(list_all(&provider).await.len(), 1);
+    }
+    assert_eq!(
+        fixture.count("PASS").await,
+        1,
+        "three listings share one login"
+    );
+}
+
+/// Task 0508: implicit FTPS starts TLS before the server says anything, so the handshake is the
+/// very first thing the fixture sees (an untrusted certificate is then refused).
+#[tokio::test]
+async fn implicit_ftps_starts_the_tls_handshake_before_the_greeting() {
+    let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
+    let certificate = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).unwrap();
+    let config = tokio_rustls::rustls::ServerConfig::builder()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![certificate.cert.der().clone()],
+            tokio_rustls::rustls::pki_types::PrivateKeyDer::Pkcs8(
+                certificate.signing_key.serialize_der().into(),
+            ),
+        )
+        .unwrap();
+    let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (seen_tx, seen_rx) = tokio::sync::oneshot::channel();
+    let task = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        // Nothing is written first: a client that waited for `220` would hang here.
+        let accepted = acceptor.accept(stream).await;
+        let _ = seen_tx.send(accepted.is_ok());
+    });
+    let parameters = FtpConnectionParameters {
+        host: "localhost".to_owned(),
+        port: addr.port(),
+        username: "user".to_owned(),
+        password: "secret".to_owned(),
+        explicit_tls: false,
+        implicit_tls: true,
+    };
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        FtpFileSystemProvider::verify_connectivity(&parameters),
+    )
+    .await
+    .expect("the handshake must start without waiting for a greeting");
+    assert!(
+        matches!(result, Err(VfsError::Io { .. })),
+        "untrusted certificate"
+    );
+    assert_eq!(
+        tokio::time::timeout(std::time::Duration::from_secs(5), seen_rx)
+            .await
+            .unwrap(),
+        Ok(false),
+        "the client abandoned the handshake over the certificate"
+    );
+    task.abort();
+}
+
+/// Task 0508: a location holds its path percent-encoded; the server must be asked for the real
+/// name, so a file with a space and non-ASCII letters can be read and sized.
+#[tokio::test]
+async fn names_with_spaces_and_accents_reach_the_server_decoded() {
+    let fixture = Fixture::start().await;
+    fixture.put("/my file é.txt", b"abc").await;
+    let provider = provider_at(false, fixture.addr.port());
+    let location = ftp_root().join("my file é.txt").unwrap();
+    let entry = EntryRef {
+        id: fm_domain::EntryId::from(uuid::Uuid::nil()),
+        location,
+    };
+    assert_eq!(
+        provider
+            .file_size(&entry, CancellationToken::new())
+            .await
+            .unwrap(),
+        3
+    );
+    let mut stream = provider
+        .open_read(&entry, CancellationToken::new())
+        .await
+        .unwrap();
+    let mut body = Vec::new();
+    stream.read_to_end(&mut body).await.unwrap();
+    assert_eq!(body, b"abc");
 }

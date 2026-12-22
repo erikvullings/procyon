@@ -63,3 +63,25 @@ Depends on: 0494
     `HASH`/`XSHA256`; implicit FTPS; a connection pool (every call still opens a new control
     connection); all WebDAV work (Nextcloud detection, chunked upload v2, `X-OC-Mtime`,
     `OC-Checksum`, a clear 413 message).
+- 2026-12-22 claude: **Done except `X-OC-Mtime`.**
+  - FTP: `FEAT` is read once per connection (`MLST`, `UTF8`, `MFMT`, `HASH`); `MLSD` is skipped when
+    `FEAT` lacks `MLST`; `MLST` answers a single `inspect`; `OPTS UTF8 ON` only when advertised (or
+    `FEAT` unknown); `HASH`/`XSHA256`/`XSHA1`/`XMD5` give a native hash; implicit FTPS
+    (`implicitTls` on the ftps connection, tick box in the editor, port 990, `connect_secure_implicit`);
+    control connections are pooled (2, idle 30 s) and reused for small calls. Transfers keep their own
+    connection. Real bug fixed on the way: paths were sent percent-encoded (names with spaces or
+    accents failed on `MLST`/`RETR`); `Parsed::parse` now decodes.
+  - WebDAV: `status.php` detection (`nextcloud.rs`, asked once per connection); files >= 50 MiB on a
+    Nextcloud/ownCloud with Basic auth go through chunked upload v2 (`MKCOL`, 10 MiB chunks `00001…`,
+    `MOVE .file` with `OC-Total-Length` and `OC-Checksum: MD5:`); a failed chunk is retried up to 3
+    times after listing the upload folder (a chunk the server already holds is not resent); a failed
+    upload deletes its folder. 413 now says "the server or a proxy refused a file of this size".
+    `OC-Checksum` read already existed (0495). Fixture: `start_nextcloud`, request log,
+    `drop_chunk_once`, `limit_put_size`.
+  - Tests: FTP contract (FEAT/MLST, no MLSD without MLST, HASH, pool reuse, implicit TLS handshake,
+    decoded names); WebDAV (6 chunks assembled and checksum sent, dropped chunk retried, plain server
+    and small file keep single PUT, 413 message). nextest 2520 passed; clippy clean.
+  - **Not done:** `X-OC-Mtime` on upload (the copy engine does not pass the source time into
+    `open_write`; `set_modified_time` via PROPPATCH from 0494 sets it afterwards). Resume works within
+    one upload (retry), not across app restarts (upload id is not persisted). Digest-auth connections
+    and servers without `status.php` use the single `PUT`. No live Nextcloud test (no docker).

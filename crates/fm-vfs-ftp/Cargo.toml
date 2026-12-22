@@ -16,10 +16,12 @@ tokio = { workspace = true, features = ["io-util", "net", "rt", "sync"] }
 tokio-rustls.workspace = true
 tokio-util.workspace = true
 uuid.workspace = true
+percent-encoding.workspace = true
 rustls-platform-verifier.workspace = true
 
 [dev-dependencies]
 rcgen = "0.14.5"
+sha2.workspace = true
 
 [lints]
 workspace = true
