@@ -303,6 +303,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(
             routes::files::save_previous_version_copy
         ))
+        .routes(utoipa_axum::routes!(routes::files::open_previous_version))
         .routes(utoipa_axum::routes!(routes::files::validate_rename_batch))
         .routes(utoipa_axum::routes!(routes::files::scan_disk_usage))
         .routes(utoipa_axum::routes!(routes::files::cancel_disk_usage))
@@ -812,6 +813,20 @@ pub fn build_router_with_service_and_session(
     )
 }
 
+/// The configured roots plus, when access is restricted at all, the folder this server downloads
+/// earlier versions into, so that the viewer can read them.
+fn readable_roots(roots: &[std::path::PathBuf]) -> Vec<std::path::PathBuf> {
+    let mut readable = roots.to_vec();
+    if !readable.is_empty() {
+        let opened = fm_application::opened_versions_directory();
+        match std::fs::create_dir_all(&opened) {
+            Ok(()) => readable.push(opened),
+            Err(error) => tracing::warn!(%error, "earlier versions cannot be opened"),
+        }
+    }
+    readable
+}
+
 /// Builds a router around a session manager the caller keeps, so the host can print the pairing
 /// code of the very manager that serves the requests (task 0521).
 pub fn build_router_with_auth(
@@ -832,7 +847,7 @@ pub fn build_router_with_auth(
         error_buffer: fm_application::diagnostics::DiagnosticErrorBuffer::default(),
         connection_state: state::ConnectionState::new(),
         session_manager,
-        accessible_roots: Arc::from(config.roots.clone()),
+        accessible_roots: readable_roots(&config.roots).into(),
         mutation_limiter: rate_limit::build_limiter(config.max_mutations_per_second),
         uploads: Arc::new(uploads::UploadStaging::new(
             config.settings_directory.join("uploads"),
@@ -955,6 +970,24 @@ mod semantic_access_tests {
         assert_ne!(
             semantic_access_context(&unauthenticated),
             SemanticAccessContext::Host
+        );
+    }
+}
+
+#[cfg(test)]
+mod readable_roots_tests {
+    use super::readable_roots;
+
+    #[test]
+    fn opened_versions_are_readable_only_when_access_is_restricted() {
+        assert!(readable_roots(&[]).is_empty());
+
+        let root = std::env::temp_dir();
+        let readable = readable_roots(std::slice::from_ref(&root));
+
+        assert_eq!(
+            readable,
+            [root, fm_application::opened_versions_directory()]
         );
     }
 }

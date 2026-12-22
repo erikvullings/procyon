@@ -3,15 +3,20 @@ import type { WorkspaceClient } from '../../api/client/workspace-client';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { errorText, t } from '../../i18n';
 import { formatBytes, formatDateTime } from '../../i18n/format';
-import type { Location, PreviousVersionsResult } from '../../models';
+import type { EntrySummary, Location, PreviousVersionsResult } from '../../models';
 import { type PreviousVersionsDialogRequest, showLocation } from './previous-versions-actions';
 
 export interface PreviousVersionsDialogAttrs {
   readonly request: PreviousVersionsDialogRequest | undefined;
   readonly client: Pick<
     WorkspaceClient,
-    'previousVersions' | 'restorePreviousVersion' | 'savePreviousVersionCopy'
+    | 'previousVersions'
+    | 'restorePreviousVersion'
+    | 'savePreviousVersionCopy'
+    | 'openPreviousVersion'
   >;
+  /** Shows a downloaded version in the viewer. */
+  readonly onOpen: (entry: EntrySummary) => void;
   /** Opens a folder in the active pane. */
   readonly onShow: (location: Location) => void;
   /** Compares an earlier copy of a file with the file as it is now. */
@@ -88,6 +93,30 @@ export const PreviousVersionsDialog: FactoryComponent<PreviousVersionsDialogAttr
       .finally(() => m.redraw());
   }
 
+  /** Downloads a service's version, then hands the local copy on. */
+  function download(
+    attrs: PreviousVersionsDialogAttrs,
+    version: Version,
+    use: (entry: EntrySummary) => void,
+  ): void {
+    const request = attrs.request;
+    const { versionId } = version;
+    if (request === undefined || versionId === undefined || versionId === null) return;
+    busyVersion = versionId;
+    outcome = undefined;
+    failure = undefined;
+    attrs.client
+      .openPreviousVersion({ location: request.location, versionId })
+      .then(use)
+      .catch((error: unknown) => {
+        failure = t('previousVersions', 'failed', { message: errorText(error) });
+      })
+      .finally(() => {
+        busyVersion = undefined;
+        m.redraw();
+      });
+  }
+
   function button(label: string, onclick: () => void, disabled = false): m.Vnode {
     return m('button.btn-flat', { type: 'button', disabled, onclick }, label);
   }
@@ -99,15 +128,22 @@ export const PreviousVersionsDialog: FactoryComponent<PreviousVersionsDialogAttr
     const busy = busyVersion !== undefined;
     return [
       cloud
-        ? undefined
+        ? button(t('previousVersions', 'open'), () => download(attrs, version, attrs.onOpen), busy)
         : button(t('previousVersions', 'show'), () => attrs.onShow(showLocation(version))),
-      cloud || version.isDirectory || request === undefined
+      version.isDirectory || request === undefined
         ? undefined
-        : button(t('previousVersions', 'compare'), () =>
-            attrs.onCompare(
-              { location: version.location, name: `${request.name} (${version.snapshot})` },
-              { location: request.location, name: request.name },
-            ),
+        : button(
+            t('previousVersions', 'compare'),
+            () => {
+              const compare = (location: Location): void =>
+                attrs.onCompare(
+                  { location, name: `${request.name} (${version.snapshot})` },
+                  { location: request.location, name: request.name },
+                );
+              if (cloud) download(attrs, version, (entry) => compare(entry.location));
+              else compare(version.location);
+            },
+            busy,
           ),
       button(
         t('previousVersions', 'restore'),

@@ -5199,6 +5199,59 @@ export const previousVersions = async (previousVersionsRequestDto: PreviousVersi
 
 
 
+export type openPreviousVersionResponse200 = {
+  data: EntrySummaryDto
+  status: 200
+}
+
+export type openPreviousVersionResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type openPreviousVersionResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type openPreviousVersionResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type openPreviousVersionResponseSuccess = (openPreviousVersionResponse200) & {
+  headers: Headers;
+};
+export type openPreviousVersionResponseError = (openPreviousVersionResponse400 | openPreviousVersionResponse403 | openPreviousVersionResponse404) & {
+  headers: Headers;
+};
+
+export type openPreviousVersionResponse = (openPreviousVersionResponseSuccess | openPreviousVersionResponseError)
+
+export const getOpenPreviousVersionUrl = () => {
+
+
+
+
+  return `/api/v1/files/previous-versions/open`
+}
+
+/**
+ * @summary Downloads a service's version of a file so it can be viewed or compared (task 0534).
+ */
+export const openPreviousVersion = async (previousVersionTargetDto: PreviousVersionTargetDto, options?: Parameters<typeof fetchMutator>[1]): Promise<openPreviousVersionResponse> => {
+
+  return fetchMutator<openPreviousVersionResponse>(getOpenPreviousVersionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(previousVersionTargetDto)
+  }
+);}
+
+
+
 export type restorePreviousVersionResponse204 = {
   data: void
   status: 204

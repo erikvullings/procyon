@@ -11,7 +11,11 @@ use fm_transport_dto::{
 };
 use fm_vfs::{EntryRef, FileVersion, ProviderReadStream, ProviderRegistry, WriteOptions};
 use fm_vfs_local::snapshots::{SnapshotKind, SnapshotVersion};
-use std::{path::Path, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::{Duration, SystemTime},
+};
 use tokio_util::sync::CancellationToken;
 
 /// How the copies of a local path are found; `fm_vfs_local::backups::all_versions` in the
@@ -198,6 +202,77 @@ pub(crate) async fn save_version_copy(
         .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
     write_new(providers, reader, &copy).await?;
     Ok(copy)
+}
+
+/// Where this process puts the service versions opened for viewing or comparing.
+#[must_use]
+pub fn opened_versions_directory() -> PathBuf {
+    std::env::temp_dir()
+        .join("procyon-versions")
+        .join(std::process::id().to_string())
+}
+
+/// Removes what [`open_version_copy`] downloaded, on shutdown.
+pub(crate) fn discard_opened_versions(directory: &Path) {
+    if let Err(error) = std::fs::remove_dir_all(directory)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(%error, "opened versions could not be removed");
+    }
+}
+
+/// Downloads the version `version_id` of a file into `directory`, read-only and under the file's
+/// own name so that the viewer picks the right format, and returns the local file.
+pub(crate) async fn open_version_copy(
+    providers: &ProviderRegistry,
+    location: Location,
+    version_id: &str,
+    directory: &Path,
+) -> Result<Location, ApplicationError> {
+    let name = location
+        .name()
+        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
+    let reader = providers
+        .resolve(&location)?
+        .open_version(&location, version_id, CancellationToken::new())
+        .await?
+        .ok_or_else(no_history)?;
+    let failed =
+        |error: std::io::Error| ApplicationError::PlatformOperationFailed(error.to_string());
+    remove_older_runs(directory);
+    let folder = directory.join(uuid::Uuid::new_v4().to_string());
+    tokio::fs::create_dir_all(&folder).await.map_err(failed)?;
+    let path = folder.join(name);
+    let copy = Location::from_native_path(&path)
+        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
+    write_new(providers, reader, &copy).await?;
+    let mut permissions = tokio::fs::metadata(&path)
+        .await
+        .map_err(failed)?
+        .permissions();
+    permissions.set_readonly(true);
+    tokio::fs::set_permissions(&path, permissions)
+        .await
+        .map_err(failed)?;
+    Ok(copy)
+}
+
+/// A run that ended without shutting down leaves its downloads; drop them after a day.
+fn remove_older_runs(own: &Path) {
+    let Some(Ok(runs)) = own.parent().map(std::fs::read_dir) else {
+        return;
+    };
+    for run in runs.flatten() {
+        let old = run
+            .metadata()
+            .and_then(|metadata| metadata.modified())
+            .ok()
+            .and_then(|modified| SystemTime::now().duration_since(modified).ok())
+            .is_some_and(|age| age > Duration::from_secs(24 * 60 * 60));
+        if old && run.path() != own {
+            discard_opened_versions(&run.path());
+        }
+    }
 }
 
 fn no_history() -> ApplicationError {
@@ -477,5 +552,35 @@ mod tests {
             destination.uri.trim_end_matches('/'),
             folder.uri.trim_end_matches('/')
         );
+    }
+
+    #[tokio::test]
+    async fn a_service_version_is_opened_as_a_read_only_local_file() {
+        use crate::photos::test_support::{onedrive, registry};
+        use fm_vfs_onedrive::fixture::GraphFixture;
+
+        let fixture = GraphFixture::start().await;
+        fixture.create_file("", "report.txt", b"first").await;
+        fixture.update_file("report.txt", b"second").await;
+        let mut providers = registry(Some(&fixture));
+        providers.register(Arc::new(fm_vfs_local::LocalFileSystemProvider));
+        let downloads = tempfile::tempdir().expect("temp dir");
+        let directory = downloads.path().join("run");
+
+        let copy = open_version_copy(&providers, onedrive("report.txt"), "1.0", &directory)
+            .await
+            .expect("opened");
+
+        let path = copy.to_native_path().expect("a local file");
+        assert!(path.ends_with("report.txt"));
+        assert_eq!(std::fs::read(&path).expect("content"), b"first");
+        assert!(
+            std::fs::metadata(&path)
+                .expect("metadata")
+                .permissions()
+                .readonly()
+        );
+        discard_opened_versions(&directory);
+        assert!(!directory.exists());
     }
 }

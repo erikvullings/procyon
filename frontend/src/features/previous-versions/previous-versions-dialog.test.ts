@@ -56,6 +56,7 @@ describe('PreviousVersionsDialog cloud history', () => {
     const client = {
       previousVersions: vi.fn().mockResolvedValue(history),
       restorePreviousVersion: vi.fn().mockResolvedValue(undefined),
+      openPreviousVersion: vi.fn(),
       savePreviousVersionCopy: vi.fn().mockResolvedValue({
         location: { providerId: 'onedrive', uri: 'onedrive://c1/r%20(v).txt' },
       }),
@@ -67,6 +68,7 @@ describe('PreviousVersionsDialog cloud history', () => {
           request: { location: file, name: 'report.txt' },
           client,
           onCompare: () => undefined,
+          onOpen: () => undefined,
           onShow: vi.fn(),
           onChanged,
           onClose: vi.fn(),
@@ -120,6 +122,7 @@ describe('PreviousVersionsDialog snapshot copies', () => {
       } satisfies PreviousVersionsResult),
       restorePreviousVersion: vi.fn().mockResolvedValue(undefined),
       savePreviousVersionCopy: vi.fn(),
+      openPreviousVersion: vi.fn(),
     };
     const onCompare = vi.fn();
     const onShow = vi.fn();
@@ -129,6 +132,7 @@ describe('PreviousVersionsDialog snapshot copies', () => {
           request: { location: current, name: 'report.txt' },
           client,
           onCompare,
+          onOpen: vi.fn(),
           onShow,
           onChanged: vi.fn(),
           onClose: vi.fn(),
@@ -157,5 +161,47 @@ describe('PreviousVersionsDialog snapshot copies', () => {
       versionId: copy.uri,
     });
     expect(root.textContent).toContain('in the Trash');
+  });
+});
+
+describe('PreviousVersionsDialog service versions', () => {
+  it('downloads a version to open or compare it', async () => {
+    const local = { providerId: 'local', uri: 'file:///tmp/v/report.txt' };
+    const entry = { id: 'v', name: 'report.txt', location: local, kind: 'file' };
+    const client = {
+      previousVersions: vi.fn().mockResolvedValue(history),
+      restorePreviousVersion: vi.fn(),
+      savePreviousVersionCopy: vi.fn(),
+      openPreviousVersion: vi.fn().mockResolvedValue(entry),
+    };
+    const onOpen = vi.fn();
+    const onCompare = vi.fn();
+    m.mount(root, {
+      view: () =>
+        m(PreviousVersionsDialog, {
+          request: { location: file, name: 'report.txt' },
+          client,
+          onCompare,
+          onOpen,
+          onShow: vi.fn(),
+          onChanged: vi.fn(),
+          onClose: vi.fn(),
+        }),
+    });
+    m.redraw.sync();
+    await settle();
+    await settle();
+
+    click('Open');
+    await settle();
+    expect(client.openPreviousVersion).toHaveBeenCalledWith({ location: file, versionId: '1.0' });
+    expect(onOpen).toHaveBeenCalledWith(entry);
+
+    click('Compare');
+    await settle();
+    expect(onCompare).toHaveBeenCalledWith(
+      { location: local, name: 'report.txt (1.0)' },
+      { location: file, name: 'report.txt' },
+    );
   });
 });

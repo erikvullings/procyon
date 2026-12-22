@@ -5033,6 +5033,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               client: attrs.client,
               dialogWiring,
               paneFolderLocations,
+              openViewer: (paneId, entry) =>
+                previewWiring.openViewer(shellState.client, paneId, entry),
             }),
           ]),
           shellState.appState !== undefined && shellState.playerController !== undefined

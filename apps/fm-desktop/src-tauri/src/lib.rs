@@ -788,6 +788,7 @@ pub fn run() {
             commands::create_share_link,
             commands::restore_previous_version,
             commands::save_previous_version_copy,
+            commands::open_previous_version,
             commands::validate_rename_batch,
             commands::scan_disk_usage,
             commands::cancel_disk_usage,
@@ -1101,6 +1102,7 @@ pub fn run() {
                 tracing::info!("application exiting");
                 flush_logs();
                 let service = std::sync::Arc::clone(&app_handle.state::<AppState>().service);
+                service.release_version_resources();
                 tauri::async_runtime::block_on(async move { service.shutdown_mcp().await });
             }
             // Fires when macOS reactivates the app (Dock icon, `open -a`) while it has no
@@ -1425,6 +1427,7 @@ mod tests {
             commands::create_share_link,
             commands::restore_previous_version,
             commands::save_previous_version_copy,
+            commands::open_previous_version,
             commands::validate_rename_batch,
                 commands::scan_disk_usage,
                 commands::cancel_disk_usage,

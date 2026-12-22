@@ -1372,6 +1372,18 @@ export class MockWorkspaceClient implements WorkspaceClient {
     return this.ctx.perform('restorePreviousVersion', signal, () => undefined);
   }
 
+  openPreviousVersion(target: PreviousVersionTarget, signal?: AbortSignal): Promise<EntrySummary> {
+    return this.ctx.perform('openPreviousVersion', signal, () => ({
+      id: `version-${target.versionId}`,
+      name: decodeURIComponent(target.location.uri.split('/').pop() ?? ''),
+      location: target.location,
+      kind: 'file',
+      hidden: false,
+      readOnly: true,
+      metadataRevision: 0,
+    }));
+  }
+
   savePreviousVersionCopy(
     target: PreviousVersionTarget,
     signal?: AbortSignal,

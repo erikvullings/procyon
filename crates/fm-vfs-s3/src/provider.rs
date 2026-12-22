@@ -60,6 +60,9 @@ const UPLOAD_MARKER_SUFFIX: &str = ".fm-upload";
 /// Largest range one `UploadPartCopy` request may copy (S3 allows 5 GiB; stay well below it).
 const MAX_COPY_PART_SIZE: u64 = 4 * 1024 * 1024 * 1024;
 
+/// Largest object one `CopyObject` request copies; a larger one is copied in parts.
+const SINGLE_COPY_LIMIT: u64 = 5 * 1024 * 1024 * 1024;
+
 /// Duration a presigned request stays valid for. Requests are signed and
 /// sent immediately, so this only needs to comfortably exceed one round trip.
 /// Pages of 1000 objects one `folder_size` call reads before giving up (200 000 objects).
@@ -80,6 +83,8 @@ pub struct S3FileSystemProvider {
     resolver: Arc<dyn S3ConnectionResolver>,
     http: reqwest::Client,
     multipart_threshold: u64,
+    /// Objects above this are copied in parts.
+    single_copy_limit: u64,
 }
 
 impl S3FileSystemProvider {
@@ -103,7 +108,16 @@ impl S3FileSystemProvider {
             resolver,
             http: reqwest::Client::new(),
             multipart_threshold: multipart_threshold.max(MINIMUM_MULTIPART_PART_SIZE),
+            single_copy_limit: SINGLE_COPY_LIMIT,
         }
+    }
+
+    /// Lowers the size above which a server-side copy is made in parts of at most that size, so
+    /// a test can exercise it without a 5 GiB object.
+    #[must_use]
+    pub fn with_single_copy_limit(mut self, limit: u64) -> Self {
+        self.single_copy_limit = limit.clamp(1, SINGLE_COPY_LIMIT);
+        self
     }
 
     /// Verifies the bucket is reachable and the credentials are accepted,
@@ -728,7 +742,8 @@ impl FileSystemProvider for S3FileSystemProvider {
             return Err(invalid(&destination.uri));
         }
         let (bucket, credentials) = self.bucket_and_credentials(&from.connection_id).await?;
-        copy_object(&self.http, &bucket, &credentials, &from.key, &to.key).await?;
+        self.copy_key(&bucket, &credentials, &from.key, None, &to.key)
+            .await?;
         delete_object(&self.http, &bucket, &credentials, &from.key).await?;
         Ok(entry_ref(destination.clone()))
     }
@@ -820,12 +835,14 @@ impl FileSystemProvider for S3FileSystemProvider {
         cancelled(&cancellation)?;
         let parsed = Parsed::parse(file)?;
         let (bucket, credentials) = self.bucket_and_credentials(&parsed.connection_id).await?;
-        let source = format!(
-            "{}?versionId={}",
-            encode_copy_source(&parsed.key),
-            percent_encode_segment(version_id)
-        );
-        copy_from_source(&self.http, &bucket, &credentials, &source, &parsed.key).await?;
+        self.copy_key(
+            &bucket,
+            &credentials,
+            &parsed.key,
+            Some(version_id),
+            &parsed.key,
+        )
+        .await?;
         Ok(true)
     }
 
@@ -986,7 +1003,8 @@ impl FileSystemProvider for S3FileSystemProvider {
             _ => return Ok(false),
         };
         let (bucket, credentials) = self.bucket_and_credentials(&from.connection_id).await?;
-        copy_object(&self.http, &bucket, &credentials, &from.key, &to.key).await?;
+        self.copy_key(&bucket, &credentials, &from.key, None, &to.key)
+            .await?;
         Ok(true)
     }
 
@@ -1159,34 +1177,8 @@ impl MultipartUploadClient for ReqwestMultipartUploadClient<'_> {
         start: u64,
         end: u64,
     ) -> Result<String, VfsError> {
-        let mut action =
-            self.bucket
-                .upload_part(Some(self.credentials), self.key, part_number, upload_id);
         let source = format!("/{}/{}", self.bucket.name(), encode_copy_source(self.key));
-        let range = format!("bytes={start}-{end}");
-        // Signed header names must be lowercase (see `read_range`).
-        action
-            .headers_mut()
-            .insert("x-amz-copy-source", source.clone());
-        action
-            .headers_mut()
-            .insert("x-amz-copy-source-range", range.clone());
-        let response = self
-            .http
-            .put(action.sign(SIGNED_URL_TTL))
-            .header("x-amz-copy-source", source)
-            .header("x-amz-copy-source-range", range)
-            .send()
-            .await
-            .map_err(map_reqwest)?;
-        let body = ensure_success(response)
-            .await?
-            .text()
-            .await
-            .map_err(map_reqwest)?;
-        element_text(&body, "ETag").ok_or_else(|| VfsError::Io {
-            message: "UploadPartCopy response had no ETag".to_owned(),
-        })
+        upload_part_copy(self, upload_id, part_number, &source, start, end).await
     }
 
     async fn put_object(&self, body: Vec<u8>) -> Result<(), VfsError> {
@@ -1388,7 +1380,7 @@ where
     }
     let result = async {
         let mut etags = Vec::new();
-        for (start, end) in copy_ranges(prefix) {
+        for (start, end) in copy_ranges(prefix, MAX_COPY_PART_SIZE) {
             let part_number = u16::try_from(etags.len() + 1).map_err(|_| VfsError::Io {
                 message: "too many multipart parts".to_owned(),
             })?;
@@ -1421,17 +1413,16 @@ where
     }
 }
 
-/// Splits `0..prefix` into inclusive byte ranges for `UploadPartCopy`: as few as the 5 GiB
-/// request limit allows, all of similar size so none (they are never the last part) falls under
-/// S3's 5 MiB minimum.
-fn copy_ranges(prefix: u64) -> Vec<(u64, u64)> {
-    if prefix == 0 {
+/// Splits `0..length` into inclusive byte ranges for `UploadPartCopy`: as few as `largest` allows,
+/// all of similar size so that none but the last can fall under S3's 5 MiB minimum.
+fn copy_ranges(length: u64, largest: u64) -> Vec<(u64, u64)> {
+    if length == 0 {
         return Vec::new();
     }
-    let pieces = prefix.div_ceil(MAX_COPY_PART_SIZE);
-    let size = prefix.div_ceil(pieces);
+    let pieces = length.div_ceil(largest);
+    let size = length.div_ceil(pieces);
     (0..pieces)
-        .map(|index| (index * size, ((index + 1) * size).min(prefix) - 1))
+        .map(|index| (index * size, ((index + 1) * size).min(length) - 1))
         .collect()
 }
 
@@ -1515,40 +1506,165 @@ where
     unreachable!("the bounded retry loop always returns on its final attempt")
 }
 
-async fn copy_object(
-    http: &reqwest::Client,
-    bucket: &Bucket,
-    credentials: &Credentials,
-    source_key: &str,
-    destination_key: &str,
-) -> Result<(), VfsError> {
-    let source = encode_copy_source(source_key);
-    copy_from_source(http, bucket, credentials, &source, destination_key).await
-}
-
-/// `source` is the percent-encoded key, with a `?versionId=` when it names a version.
-async fn copy_from_source(
-    http: &reqwest::Client,
-    bucket: &Bucket,
-    credentials: &Credentials,
+/// `UploadPartCopy`: makes bytes `start..=end` of `source` (`/bucket/key`, encoded, with a
+/// `?versionId=` when it names a version) part `part_number` of the client's upload.
+async fn upload_part_copy(
+    client: &ReqwestMultipartUploadClient<'_>,
+    upload_id: &str,
+    part_number: u16,
     source: &str,
-    destination_key: &str,
-) -> Result<(), VfsError> {
-    let mut action = PutObject::new(bucket, Some(credentials), destination_key);
-    let copy_source = format!("/{}/{source}", bucket.name());
+    start: u64,
+    end: u64,
+) -> Result<String, VfsError> {
+    let mut action =
+        client
+            .bucket
+            .upload_part(Some(client.credentials), client.key, part_number, upload_id);
+    let range = format!("bytes={start}-{end}");
+    // Signed header names must be lowercase (see `read_range`).
     action
         .headers_mut()
-        .insert("x-amz-copy-source", copy_source.clone());
-    let url = action.sign(SIGNED_URL_TTL);
-    let response = http
-        .put(url)
-        .header("x-amz-copy-source", copy_source)
-        .body(Vec::new())
+        .insert("x-amz-copy-source", source.to_owned());
+    action
+        .headers_mut()
+        .insert("x-amz-copy-source-range", range.clone());
+    let response = client
+        .http
+        .put(action.sign(SIGNED_URL_TTL))
+        .header("x-amz-copy-source", source)
+        .header("x-amz-copy-source-range", range)
         .send()
         .await
         .map_err(map_reqwest)?;
-    ensure_success(response).await?;
-    Ok(())
+    let body = ensure_success(response)
+        .await?
+        .text()
+        .await
+        .map_err(map_reqwest)?;
+    element_text(&body, "ETag").ok_or_else(|| VfsError::Io {
+        message: "UploadPartCopy response had no ETag".to_owned(),
+    })
+}
+
+/// What a copy in parts has to carry over itself: `CreateMultipartUpload` copies no metadata.
+struct SourceObject {
+    length: u64,
+    headers: Vec<(&'static str, String)>,
+}
+
+impl S3FileSystemProvider {
+    /// Copies an object, or one version of it, within the bucket. S3 refuses `CopyObject` above
+    /// 5 GiB, so a larger one is assembled from `UploadPartCopy` ranges.
+    async fn copy_key(
+        &self,
+        bucket: &Bucket,
+        credentials: &Credentials,
+        source_key: &str,
+        version_id: Option<&str>,
+        destination_key: &str,
+    ) -> Result<(), VfsError> {
+        let mut source = format!("/{}/{}", bucket.name(), encode_copy_source(source_key));
+        if let Some(version_id) = version_id {
+            source.push_str("?versionId=");
+            source.push_str(&percent_encode_segment(version_id));
+        }
+        let object = self
+            .source_object(bucket, credentials, source_key, version_id)
+            .await?;
+        if object.length <= self.single_copy_limit {
+            let mut action = PutObject::new(bucket, Some(credentials), destination_key);
+            action
+                .headers_mut()
+                .insert("x-amz-copy-source", source.clone());
+            let response = self
+                .http
+                .put(action.sign(SIGNED_URL_TTL))
+                .header("x-amz-copy-source", source)
+                .body(Vec::new())
+                .send()
+                .await
+                .map_err(map_reqwest)?;
+            ensure_success(response).await?;
+            return Ok(());
+        }
+
+        let mut action = bucket.create_multipart_upload(Some(credentials), destination_key);
+        for (name, value) in &object.headers {
+            action.headers_mut().insert(*name, value.clone());
+        }
+        let mut request = self.http.post(action.sign(SIGNED_URL_TTL));
+        for (name, value) in &object.headers {
+            request = request.header(*name, value);
+        }
+        let response = ensure_success(request.send().await.map_err(map_reqwest)?).await?;
+        let body = response.text().await.map_err(map_reqwest)?;
+        let created =
+            CreateMultipartUpload::parse_response(&body).map_err(|error| VfsError::Io {
+                message: format!("invalid CreateMultipartUpload response: {error}"),
+            })?;
+        let upload_id = created.upload_id();
+        let client = ReqwestMultipartUploadClient {
+            http: &self.http,
+            bucket,
+            credentials,
+            key: destination_key,
+            resumable: false,
+        };
+        let copied = async {
+            let mut etags = Vec::new();
+            let ranges = copy_ranges(
+                object.length,
+                self.single_copy_limit.min(MAX_COPY_PART_SIZE),
+            );
+            for (part_number, (start, end)) in (1_u16..).zip(ranges) {
+                etags.push(
+                    upload_part_copy(&client, upload_id, part_number, &source, start, end).await?,
+                );
+            }
+            client.complete_multipart_upload(upload_id, &etags).await
+        }
+        .await;
+        if copied.is_err() {
+            let _ = client.abort_multipart_upload(upload_id).await;
+        }
+        copied
+    }
+
+    async fn source_object(
+        &self,
+        bucket: &Bucket,
+        credentials: &Credentials,
+        key: &str,
+        version_id: Option<&str>,
+    ) -> Result<SourceObject, VfsError> {
+        let mut action = rusty_s3::actions::HeadObject::new(bucket, Some(credentials), key);
+        if let Some(version_id) = version_id {
+            action
+                .query_mut()
+                .insert("versionId", version_id.to_owned());
+        }
+        let url = action.sign(SIGNED_URL_TTL);
+        let response =
+            ensure_success(self.http.head(url).send().await.map_err(map_reqwest)?).await?;
+        let header = |name: &str| {
+            response
+                .headers()
+                .get(name)
+                .and_then(|value| value.to_str().ok())
+                .map(ToOwned::to_owned)
+        };
+        // A response to HEAD has no body, so only the header tells the length.
+        let length = header("content-length")
+            .and_then(|value| value.parse().ok())
+            .ok_or_else(|| VfsError::Io {
+                message: "HeadObject response had no length".to_owned(),
+            })?;
+        let headers = ["content-type", "x-amz-meta-mtime"]
+            .into_iter()
+            .filter_map(|name| header(name).map(|value| (name, value)))
+            .collect();
+        Ok(SourceObject { length, headers })
+    }
 }
 
 async fn delete_object(
@@ -2039,10 +2155,10 @@ mod tests {
 
     #[test]
     fn copy_ranges_cover_the_prefix_exactly_in_similar_sized_pieces() {
-        assert!(copy_ranges(0).is_empty());
-        assert_eq!(copy_ranges(13), vec![(0, 12)]);
+        assert!(copy_ranges(0, MAX_COPY_PART_SIZE).is_empty());
+        assert_eq!(copy_ranges(13, MAX_COPY_PART_SIZE), vec![(0, 12)]);
         let prefix = MAX_COPY_PART_SIZE + 10 * 1024 * 1024;
-        let ranges = copy_ranges(prefix);
+        let ranges = copy_ranges(prefix, MAX_COPY_PART_SIZE);
         assert_eq!(ranges.len(), 2);
         assert_eq!(ranges[0].0, 0);
         assert_eq!(ranges[0].1 + 1, ranges[1].0);

@@ -112,4 +112,12 @@ One PR per source: ZFS/Btrfs (pure Rust, testable), S3 versions, macOS, Windows.
   - **Needs verifying:** Time Machine with a real destination (only the path mapping is tested),
     File History and shadow copies on Windows (parsers are tested; the Windows code is
     cross-compiled, never run).
+- 2026-12-22 claude: **the three fixable limits.**
+  - S3: objects over 5 GB are copied in parts, keeping content type and modification time. This
+    covers restore, rename and same-bucket copy.
+  - Service versions (OneDrive, S3) can be opened in the viewer and compared: they are downloaded
+    read-only into a per-process temporary folder, which a server with accessible roots also reads.
+  - macOS snapshot mounts are released on app or server shutdown and an hour after the last
+    lookup. A pane still showing one after that hour has to look the versions up again.
+  - Left as it is, by the owner's choice: shadow copies of local drives need an elevated process.
 

@@ -4343,6 +4343,64 @@
         }
       }
     },
+    "/api/v1/files/previous-versions/open": {
+      "post": {
+        "summary": "Downloads a service's version of a file so it can be viewed or compared (task 0534).",
+        "operationId": "openPreviousVersion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviousVersionTargetDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A read-only local copy of the version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntrySummaryDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The version is not available, or the request was invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The location is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The file or version does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/files/previous-versions/restore": {
       "post": {
         "summary": "Puts an earlier version of a file or folder back (tasks 0507, 0534).",

@@ -4905,6 +4905,7 @@ export const pt = {
     current: 'Versão atual',
     restored: 'Restaurada. A versão substituída fica no histórico.',
     savedCopy: 'Guardada como {name}.',
+    open: 'Abrir',
     compare: 'Comparar',
     restoredFromSnapshot: 'Restaurado. O que existia está no lixo.',
     source_timeMachine: 'Time Machine',

@@ -4957,6 +4957,7 @@ export const de = {
     current: 'Aktuelle Version',
     restored: 'Wiederhergestellt. Die ersetzte Version bleibt im Verlauf.',
     savedCopy: 'Gespeichert als {name}.',
+    open: 'Öffnen',
     compare: 'Vergleichen',
     restoredFromSnapshot: 'Wiederhergestellt. Der vorherige Stand liegt im Papierkorb.',
     source_timeMachine: 'Time Machine',

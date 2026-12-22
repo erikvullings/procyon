@@ -506,6 +506,32 @@ impl FileManagerService {
         Ok(())
     }
 
+    /// Removes what viewing earlier versions left behind: downloaded copies and mounted
+    /// snapshots. Hosts call it on shutdown.
+    pub fn release_version_resources(&self) {
+        crate::files::previous_versions::discard_opened_versions(
+            &crate::files::previous_versions::opened_versions_directory(),
+        );
+        fm_vfs_local::backups::release_mounted_snapshots();
+    }
+
+    /// Downloads a service's version of a file so it can be viewed or compared (task 0534).
+    pub async fn open_previous_version(
+        &self,
+        request: fm_transport_dto::PreviousVersionTargetDto,
+    ) -> Result<fm_transport_dto::EntrySummaryDto, ApplicationError> {
+        let copy = crate::files::previous_versions::open_version_copy(
+            &self.providers,
+            request.location.into(),
+            &request.version_id,
+            &crate::files::previous_versions::opened_versions_directory(),
+        )
+        .await?;
+        crate::files::link_operation::resolve_link_target(&self.providers, &copy)
+            .await
+            .map(fm_transport_dto::EntrySummaryDto::from)
+    }
+
     /// Saves an earlier version of a file as a new file beside it (tasks 0507, 0534).
     pub async fn save_previous_version_copy(
         &self,

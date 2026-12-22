@@ -569,6 +569,7 @@ import {
   previewGeoConversion as requestPreviewGeoConversion,
   previewGeoMinify as requestPreviewGeoMinify,
   savePreviousVersionCopy as requestPreviousVersionCopy,
+  openPreviousVersion as requestPreviousVersionOpen,
   restorePreviousVersion as requestPreviousVersionRestore,
   previousVersions as requestPreviousVersions,
   querySqliteView as requestQuerySqliteView,
@@ -2376,6 +2377,18 @@ export class HttpFileManagerClient implements FileManagerClient {
       204,
       requestPreviousVersionRestore(target, init(signal)),
     );
+  }
+
+  async openPreviousVersion(
+    target: PreviousVersionTarget,
+    signal?: AbortSignal,
+  ): Promise<EntrySummary> {
+    const data = await expectStatus(
+      'openPreviousVersion',
+      200,
+      requestPreviousVersionOpen(target, init(signal)),
+    );
+    return entrySummaryFromDto(data);
   }
 
   async savePreviousVersionCopy(

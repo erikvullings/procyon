@@ -4865,6 +4865,7 @@ export const pl = {
     current: 'Bieżąca wersja',
     restored: 'Przywrócono. Zastąpiona wersja zostaje w historii.',
     savedCopy: 'Zapisano jako {name}.',
+    open: 'Otwórz',
     compare: 'Porównaj',
     restoredFromSnapshot: 'Przywrócono. Poprzedni stan jest w koszu.',
     source_timeMachine: 'Time Machine',

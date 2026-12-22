@@ -1931,6 +1931,15 @@ export class TauriFileManagerClient implements FileManagerClient {
     await invoke('restore_previous_version', { request: target }, signal);
   }
 
+  async openPreviousVersion(
+    target: PreviousVersionTarget,
+    signal?: AbortSignal,
+  ): Promise<EntrySummary> {
+    return entrySummaryFromDto(
+      await invoke<EntrySummaryDto>('open_previous_version', { request: target }, signal),
+    );
+  }
+
   savePreviousVersionCopy(
     target: PreviousVersionTarget,
     signal?: AbortSignal,

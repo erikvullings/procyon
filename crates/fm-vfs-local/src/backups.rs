@@ -13,9 +13,17 @@ use chrono::{DateTime, Local, NaiveDateTime, TimeZone, Utc};
 
 use crate::snapshots::{SnapshotKind, SnapshotVersion, copy_at, newest_first, snapshot_versions};
 
+/// Unmounts the local snapshots this process mounted, on shutdown. A mounted snapshot cannot be
+/// purged, so none should outlive its use. One with a file still open stays mounted.
+pub fn release_mounted_snapshots() {
+    #[cfg(target_os = "macos")]
+    macos::release_own();
+}
+
 /// Every copy of `path` on this machine: snapshot folders plus what the system keeps.
 ///
-/// Looking up macOS local snapshots mounts them read-only, without administrator rights.
+/// Looking up macOS local snapshots mounts them read-only, without administrator rights. They are
+/// unmounted an hour after the last lookup, or by [`release_mounted_snapshots`].
 pub fn all_versions(path: &Path) -> io::Result<Vec<SnapshotVersion>> {
     let mut versions = snapshot_versions(path)?;
     versions.extend(system_versions(path));
@@ -172,7 +180,15 @@ mod macos {
         os::unix::fs::MetadataExt,
         path::{Path, PathBuf},
         process::Command,
+        sync::{Mutex, Once, PoisonError},
+        time::{Duration, Instant},
     };
+
+    /// How long a mounted snapshot is kept for browsing after the last lookup.
+    const IDLE_LIMIT: Duration = Duration::from_secs(60 * 60);
+    /// Held while mounting or unmounting, so the idle release cannot undo a running lookup.
+    static LAST_LOOKUP: Mutex<Option<Instant>> = Mutex::new(None);
+    static IDLE_RELEASE: Once = Once::new();
 
     use super::{backup_time, time_machine_versions};
     use crate::snapshots::{SnapshotKind, SnapshotVersion, copy_at};
@@ -215,9 +231,11 @@ mod macos {
         ) else {
             return Vec::new();
         };
-        let mounts = std::env::temp_dir().join("procyon-snapshots");
-        release_abandoned(&mounts);
-        let own = mounts.join(std::process::id().to_string());
+        let mut last_lookup = LAST_LOOKUP.lock().unwrap_or_else(PoisonError::into_inner);
+        *last_lookup = Some(Instant::now());
+        release_abandoned(&mounts_directory());
+        let own = own_mounts();
+        IDLE_RELEASE.call_once(release_when_idle);
         list.lines()
             .filter(|name| name.starts_with("com.apple.TimeMachine."))
             .filter_map(|name| {
@@ -232,6 +250,41 @@ mod macos {
                 )
             })
             .collect()
+    }
+
+    fn mounts_directory() -> PathBuf {
+        std::env::temp_dir().join("procyon-snapshots")
+    }
+
+    fn own_mounts() -> PathBuf {
+        mounts_directory().join(std::process::id().to_string())
+    }
+
+    pub(super) fn release_own() {
+        let _lookup = LAST_LOOKUP.lock().unwrap_or_else(PoisonError::into_inner);
+        release(&own_mounts());
+    }
+
+    fn release_when_idle() {
+        std::thread::spawn(|| {
+            loop {
+                std::thread::sleep(Duration::from_secs(5 * 60));
+                let mut last_lookup = LAST_LOOKUP.lock().unwrap_or_else(PoisonError::into_inner);
+                if last_lookup.is_some_and(|at| at.elapsed() >= IDLE_LIMIT) {
+                    release(&own_mounts());
+                    *last_lookup = None;
+                }
+            }
+        });
+    }
+
+    fn release(mounts: &Path) {
+        for snapshot in std::fs::read_dir(mounts).into_iter().flatten().flatten() {
+            let _ = Command::new("/sbin/umount").arg(snapshot.path()).status();
+            // Refused while still mounted, which leaves it for a later try.
+            let _ = std::fs::remove_dir(snapshot.path());
+        }
+        let _ = std::fs::remove_dir(mounts);
     }
 
     /// Mounts a snapshot read-only, or returns where this process already has it.
@@ -265,18 +318,9 @@ mod macos {
                 .stderr(std::process::Stdio::null())
                 .status()
                 .is_ok_and(|status| status.success());
-            if running {
-                continue;
+            if !running {
+                release(&owner.path());
             }
-            for snapshot in std::fs::read_dir(owner.path())
-                .into_iter()
-                .flatten()
-                .flatten()
-            {
-                let _ = Command::new("/sbin/umount").arg(snapshot.path()).status();
-                let _ = std::fs::remove_dir(snapshot.path());
-            }
-            let _ = std::fs::remove_dir(owner.path());
         }
     }
 
@@ -526,5 +570,14 @@ mod tests {
             );
         }
         assert!(!versions.is_empty());
+
+        release_mounted_snapshots();
+        assert!(
+            versions
+                .iter()
+                .filter(|version| version.kind == SnapshotKind::LocalSnapshot)
+                .all(|version| !version.path.exists()),
+            "still mounted"
+        );
     }
 }

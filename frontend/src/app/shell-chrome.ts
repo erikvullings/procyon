@@ -18,7 +18,7 @@ import { CombineFilesDialog } from '../features/split/combine-files-dialog';
 import { SplitFileDialog } from '../features/split/split-file-dialog';
 import { SyncProfilesDialog } from '../features/sync-profiles/sync-profiles-dialog';
 import { t } from '../i18n';
-import type { Location } from '../models';
+import type { EntrySummary, Location, PaneId } from '../models';
 import type { createDialogWiring } from './dialogs-wiring';
 import { isOverlayOpen, setOverlay } from './overlays';
 import { ui } from './panels';
@@ -46,6 +46,8 @@ export interface RequestDialogsContext {
   readonly client: FileManagerClient;
   readonly dialogWiring: ReturnType<typeof createDialogWiring>;
   readonly paneFolderLocations: () => { left?: Location; right?: Location };
+  /** Shows a file in the viewer of `paneId`. */
+  readonly openViewer: (paneId: PaneId, entry: EntrySummary) => void;
 }
 
 /**
@@ -54,7 +56,7 @@ export interface RequestDialogsContext {
  * by clearing its request.
  */
 export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog[] {
-  const { shellState, client, dialogWiring, paneFolderLocations } = ctx;
+  const { shellState, client, dialogWiring, paneFolderLocations, openViewer } = ctx;
   return [
     {
       id: 'SaveSnapshotDialog',
@@ -131,6 +133,12 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
             const paneId = ui(shellState).workspace?.activePaneId;
             if (paneId !== undefined) void shellState.navigation.navigate(paneId, location);
             setRequest(shellState, 'previousVersionsRequest', undefined);
+            m.redraw();
+          },
+          onOpen: (entry) => {
+            const paneId = ui(shellState).workspace?.activePaneId;
+            setRequest(shellState, 'previousVersionsRequest', undefined);
+            if (paneId !== undefined) openViewer(paneId, entry);
             m.redraw();
           },
           onCompare: (earlier, current) => {

@@ -895,3 +895,48 @@ async fn a_bucket_without_versioning_has_no_history() {
 
     assert!(versions.is_none());
 }
+
+#[tokio::test]
+async fn an_object_above_the_copy_limit_is_copied_in_parts_with_its_time() {
+    let (fixture, provider) = provider().await;
+    fixture.enable_versioning();
+    let provider = provider.with_single_copy_limit(4);
+    let file = root().join("big.bin").expect("child");
+    write_all(&provider, &file, b"0123456789", false).await;
+    provider
+        .set_modified_time(
+            &entry(file.clone()),
+            1_700_000_000,
+            CancellationToken::new(),
+        )
+        .await
+        .expect("set the time");
+
+    let renamed = root().join("moved.bin").expect("child");
+    provider
+        .rename(&entry(file.clone()), &renamed, CancellationToken::new())
+        .await
+        .expect("a copy in parts");
+
+    wait_for_content(&provider, &renamed, b"0123456789").await;
+    let metadata = provider
+        .inspect(&entry(renamed.clone()), CancellationToken::new())
+        .await
+        .expect("inspect");
+    assert_eq!(metadata.size, Some(10));
+    write_all(&provider, &renamed, b"short", true).await;
+    wait_for_content(&provider, &renamed, b"short").await;
+    let versions = provider
+        .list_versions(&renamed, CancellationToken::new())
+        .await
+        .expect("list")
+        .expect("a history");
+    let oldest = versions.last().expect("a first version");
+
+    provider
+        .restore_version(&renamed, &oldest.id, CancellationToken::new())
+        .await
+        .expect("restore in parts");
+
+    wait_for_content(&provider, &renamed, b"0123456789").await;
+}

@@ -1840,6 +1840,12 @@ service_command! {
 }
 
 service_command! {
+/// Downloads a service's version of a file for viewing, identical in shape to
+/// `POST /api/v1/files/previous-versions/open` (task 0534).
+    [async result] open_previous_version(request: PreviousVersionTargetDto) -> EntrySummaryDto;
+}
+
+service_command! {
 /// Computes an archive summary through the same application service as Axum.
     [async result] archive_summary(request: ArchiveSummaryRequestDto) -> ArchiveSummaryResponseDto;
 }

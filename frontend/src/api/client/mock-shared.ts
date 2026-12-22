@@ -184,6 +184,7 @@ export type MockClientMethod =
   | 'previousVersions'
   | 'createShareLink'
   | 'restorePreviousVersion'
+  | 'openPreviousVersion'
   | 'savePreviousVersionCopy'
   | 'validateRenameBatch'
   | 'scanDiskUsage'

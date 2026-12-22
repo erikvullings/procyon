@@ -9,24 +9,24 @@ use fm_transport_dto::{
     CalculateFolderSizeResponseDto, CompareDiskUsageScanRequestDto,
     CompareDiskUsageScanResponseDto, ConvertGeoTextRequestDto, ConvertGeoTextResponseDto,
     CreateFileTagRequestDto, CreateShareLinkRequestDto, DeleteFileTagRequestDto,
-    DeleteSavedDiskUsageScanRequestDto, DocxPreviewSessionRequestDto, FileTagDto, GeoDocumentDto,
-    GetFileGitHistoryRequestDto, GetFileGitHistoryResponseDto, GetFileTagsRequestDto,
-    GetFileTagsResponseDto, GetGitRepositoryRequestDto, GetGitRepositoryResponseDto,
-    ImageMetadataDto, ListFileTagsResponseDto, ListSavedDiskUsageScansRequestDto,
-    ListSavedDiskUsageScansResponseDto, LoadEditableFileRequestDto, LoadEditableFileResponseDto,
-    OpenDocxPreviewRequestDto, OpenDocxPreviewResponseDto, OpenPptxPreviewRequestDto,
-    OpenPptxPreviewResponseDto, OpenSqliteViewRequestDto, OpenSqliteViewResponseDto,
-    OpenStructuredViewRequestDto, OpenStructuredViewResponseDto, ParseGeoTextRequestDto,
-    PptxPreviewSessionRequestDto, PreviewGeoConversionRequestDto, PreviewGeoConversionResponseDto,
-    PreviewGeoMinifyRequestDto, PreviewGeoMinifyResponseDto, PreviousVersionTargetDto,
-    PreviousVersionsRequestDto, PreviousVersionsResponseDto, QuerySqliteViewRequestDto,
-    QuerySqliteViewResponseDto, ReadDocxPreviewResourceRequestDto,
-    ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto, ReadFileRangeResponseDto,
-    ReadGeoFileRequestDto, ReadImageGpsRequestDto, ReadImageGpsResponseDto,
-    ReadImageMetadataRequestDto, ReadImageSummariesRequestDto, ReadImageSummariesResponseDto,
-    ReadPptxPreviewPdfRequestDto, ReadStructuredJsonWindowRequestDto,
-    ReadStructuredJsonWindowResponseDto, ReadStructuredRowsRequestDto,
-    ReadStructuredRowsResponseDto, RememberedArchivePasswordDto,
+    DeleteSavedDiskUsageScanRequestDto, DocxPreviewSessionRequestDto, EntrySummaryDto, FileTagDto,
+    GeoDocumentDto, GetFileGitHistoryRequestDto, GetFileGitHistoryResponseDto,
+    GetFileTagsRequestDto, GetFileTagsResponseDto, GetGitRepositoryRequestDto,
+    GetGitRepositoryResponseDto, ImageMetadataDto, ListFileTagsResponseDto,
+    ListSavedDiskUsageScansRequestDto, ListSavedDiskUsageScansResponseDto,
+    LoadEditableFileRequestDto, LoadEditableFileResponseDto, OpenDocxPreviewRequestDto,
+    OpenDocxPreviewResponseDto, OpenPptxPreviewRequestDto, OpenPptxPreviewResponseDto,
+    OpenSqliteViewRequestDto, OpenSqliteViewResponseDto, OpenStructuredViewRequestDto,
+    OpenStructuredViewResponseDto, ParseGeoTextRequestDto, PptxPreviewSessionRequestDto,
+    PreviewGeoConversionRequestDto, PreviewGeoConversionResponseDto, PreviewGeoMinifyRequestDto,
+    PreviewGeoMinifyResponseDto, PreviousVersionTargetDto, PreviousVersionsRequestDto,
+    PreviousVersionsResponseDto, QuerySqliteViewRequestDto, QuerySqliteViewResponseDto,
+    ReadDocxPreviewResourceRequestDto, ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto,
+    ReadFileRangeResponseDto, ReadGeoFileRequestDto, ReadImageGpsRequestDto,
+    ReadImageGpsResponseDto, ReadImageMetadataRequestDto, ReadImageSummariesRequestDto,
+    ReadImageSummariesResponseDto, ReadPptxPreviewPdfRequestDto,
+    ReadStructuredJsonWindowRequestDto, ReadStructuredJsonWindowResponseDto,
+    ReadStructuredRowsRequestDto, ReadStructuredRowsResponseDto, RememberedArchivePasswordDto,
     RememberedArchivePasswordRequestDto, ResolveArchiveEditRequestDto,
     ResolveMetadataTokensRequestDto, ResolveMetadataTokensResponseDto, SaveDiskUsageScanRequestDto,
     SaveEditableFileRequestDto, SaveEditableFileResponseDto, SavedDiskUsageScanDto,
@@ -1038,6 +1038,34 @@ pub(crate) async fn restore_previous_version(
         .await
         .map_err(|error| ApiError::new(error, request_id))?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Downloads a service's version of a file so it can be viewed or compared (task 0534).
+#[utoipa::path(
+    post,
+    path = "/api/v1/files/previous-versions/open",
+    operation_id = "openPreviousVersion",
+    request_body = PreviousVersionTargetDto,
+    responses(
+        (status = 200, description = "A read-only local copy of the version", body = EntrySummaryDto),
+        (status = 400, description = "The version is not available, or the request was invalid", body = ApplicationErrorDto),
+        (status = 403, description = "The location is outside the accessible roots", body = ApplicationErrorDto),
+        (status = 404, description = "The file or version does not exist", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn open_previous_version(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<PreviousVersionTargetDto>,
+) -> Result<Json<EntrySummaryDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    crate::error::require_within_roots(&request.location, &state.accessible_roots, request_id)?;
+    state
+        .service
+        .open_previous_version(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
 }
 
 /// Saves an earlier version of a file as a new file beside it (tasks 0507, 0534).

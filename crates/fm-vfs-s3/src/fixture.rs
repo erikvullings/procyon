@@ -34,6 +34,8 @@ struct Store {
     /// `x-amz-meta-mtime` of an object, when it has one.
     mtimes: HashMap<String, String>,
     uploads: HashMap<String, HashMap<u16, Vec<u8>>>,
+    /// Metadata given when an upload was created, applied when it completes.
+    upload_mtimes: HashMap<String, String>,
     /// Whether writes keep earlier versions, as a versioning-enabled bucket does.
     versioning: bool,
     /// Earlier and current content per key, oldest first, while versioning is on.
@@ -256,7 +258,7 @@ fn handle(request: &Request, store: &Arc<Mutex<Store>>) -> Response {
         }
         ("GET", false) if request.query.contains_key("uploadId") => list_parts(request, &store),
         ("GET", false) => get_object(request, &key, &store),
-        ("HEAD", false) => head_object(&key, &store),
+        ("HEAD", false) => head_object(request, &key, &store),
         ("PUT", false)
             if request.query.contains_key("uploadId")
                 && request.headers.contains_key("x-amz-copy-source") =>
@@ -275,7 +277,7 @@ fn handle(request: &Request, store: &Arc<Mutex<Store>>) -> Response {
         }
         ("DELETE", false) => delete_object(&key, &mut store),
         ("POST", false) if request.query.contains_key("uploads") => {
-            create_multipart_upload(&key, &mut store)
+            create_multipart_upload(request, &key, &mut store)
         }
         ("POST", false) if request.query.contains_key("uploadId") => {
             complete_multipart_upload(request, &key, &mut store)
@@ -430,10 +432,15 @@ fn parse_range(header: &str, len: usize) -> Option<(usize, usize)> {
     Some((start, end))
 }
 
-fn head_object(key: &str, store: &Store) -> Response {
-    if !store.objects.contains_key(key) {
+/// The body only sizes the `Content-Length`; a client does not read it after `HEAD`.
+fn head_object(request: &Request, key: &str, store: &Store) -> Response {
+    let found = match request.query.get("versionId") {
+        Some(id) => version_bytes(store, key, id),
+        None => store.objects.get(key),
+    };
+    let Some(bytes) = found else {
         return not_found();
-    }
+    };
     let mut headers = vec![("ETag".to_owned(), "\"fixture\"".to_owned())];
     if let Some(mtime) = store.mtimes.get(key) {
         headers.push(("x-amz-meta-mtime".to_owned(), mtime.clone()));
@@ -442,7 +449,7 @@ fn head_object(key: &str, store: &Store) -> Response {
         status: 200,
         reason: "OK",
         headers,
-        body: Vec::new(),
+        body: bytes.clone(),
     }
 }
 
@@ -462,6 +469,18 @@ fn store_object(store: &mut Store, key: &str, bytes: Vec<u8>) {
 fn version_bytes<'a>(store: &'a Store, key: &str, id: &str) -> Option<&'a Vec<u8>> {
     let number: usize = id.strip_prefix('v')?.parse().ok()?;
     store.versions.get(key)?.get(number.checked_sub(1)?)
+}
+
+/// The bytes an `x-amz-copy-source` header names, with or without a `?versionId=`.
+fn copy_source<'a>(store: &'a Store, header: &str) -> Option<&'a Vec<u8>> {
+    match header.split_once("?versionId=") {
+        Some((path, version)) => version_bytes(
+            store,
+            &object_key(&percent_decode(path)),
+            &percent_decode(version),
+        ),
+        None => store.objects.get(&object_key(&percent_decode(header))),
+    }
 }
 
 fn get_version(request: &Request, key: &str, store: &Store) -> Response {
@@ -532,18 +551,14 @@ fn copy_object(request: &Request, destination_key: &str, store: &mut Store) -> R
         .get("x-amz-copy-source")
         .cloned()
         .unwrap_or_default();
-    let (path, version) = match source_header.split_once("?versionId=") {
-        Some((path, version)) => (path, Some(percent_decode(version))),
-        None => (source_header.as_str(), None),
-    };
-    let source_key = object_key(&percent_decode(path));
-    let bytes = match &version {
-        Some(version) => version_bytes(store, &source_key, version).cloned(),
-        None => store.objects.get(&source_key).cloned(),
-    };
-    let Some(bytes) = bytes else {
+    let Some(bytes) = copy_source(store, &source_header).cloned() else {
         return not_found();
     };
+    let source_key = object_key(&percent_decode(
+        source_header
+            .split_once("?versionId=")
+            .map_or(source_header.as_str(), |(path, _)| path),
+    ));
     store_object(store, destination_key, bytes);
     // `REPLACE` takes the metadata from this request; `COPY` (the default) keeps the source's.
     let replaced = request
@@ -578,9 +593,12 @@ fn delete_object(key: &str, store: &mut Store) -> Response {
     }
 }
 
-fn create_multipart_upload(key: &str, store: &mut Store) -> Response {
+fn create_multipart_upload(request: &Request, key: &str, store: &mut Store) -> Response {
     store.next_upload += 1;
     let upload_id = format!("upload-{}", store.next_upload);
+    if let Some(mtime) = request.headers.get("x-amz-meta-mtime") {
+        store.upload_mtimes.insert(upload_id.clone(), mtime.clone());
+    }
     store.uploads.insert(upload_id.clone(), HashMap::new());
     let body = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><InitiateMultipartUploadResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Bucket>{}</Bucket><Key>{}</Key><UploadId>{upload_id}</UploadId></InitiateMultipartUploadResult>",
@@ -634,10 +652,7 @@ fn upload_part_copy(request: &Request, store: &mut Store) -> Response {
         .get("x-amz-copy-source")
         .cloned()
         .unwrap_or_default();
-    let Some(source) = store
-        .objects
-        .get(&object_key(&percent_decode(&source_header)))
-    else {
+    let Some(source) = copy_source(store, &source_header) else {
         return not_found();
     };
     let slice = match request
@@ -708,7 +723,10 @@ fn complete_multipart_upload(request: &Request, key: &str, store: &mut Store) ->
     for number in numbers {
         assembled.extend_from_slice(&parts[&number]);
     }
-    store.objects.insert(key.to_owned(), assembled);
+    store_object(store, key, assembled);
+    if let Some(mtime) = store.upload_mtimes.remove(upload_id) {
+        store.mtimes.insert(key.to_owned(), mtime);
+    }
     let body = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><CompleteMultipartUploadResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Bucket>{}</Bucket><Key>{}</Key><ETag>&quot;fixture&quot;</ETag></CompleteMultipartUploadResult>",
         xml_escape(FIXTURE_BUCKET),

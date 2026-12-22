@@ -178,6 +178,8 @@ export interface WorkspaceClient {
   restorePreviousVersion(target: PreviousVersionTarget, signal?: AbortSignal): Promise<void>;
 
   /** Saves a cloud version of a file as a new file beside it (task 0507). */
+  /** Downloads a service's version of a file, as a read-only local file to view or compare. */
+  openPreviousVersion(target: PreviousVersionTarget, signal?: AbortSignal): Promise<EntrySummary>;
   savePreviousVersionCopy(
     target: PreviousVersionTarget,
     signal?: AbortSignal,

@@ -359,6 +359,7 @@ async fn main() {
         () = serve => {}
         () = shutdown_signal() => tracing::info!("shutting down"),
     }
+    service.release_version_resources();
     // Bounded, and a second Ctrl-C ends it at once: a server that will not stop must not keep the
     // process from exiting.
     tokio::select! {
