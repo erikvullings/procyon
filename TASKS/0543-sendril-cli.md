@@ -1,6 +1,6 @@
 # 0543 The `sendril` command-line coding agent
 
-Status: partial (slice 1 done: `sendril run`; history compaction and the command sandbox are done; MCP, sessions, chat/TUI open; not published)
+Status: partial (`sendril run`, history compaction and the command sandbox published as 0.1.0; MCP, sessions, chat/TUI open)
 Priority: medium
 Subsystem: agent, cli, release
 Depends on: 0542 (crates published; names reserved)

@@ -47,4 +47,4 @@ way, the variables are for headless runs and one-off overrides.
 Pre-1.0, named **sendril**. Each crate has its own version, starting at `0.1.0` (not the Procyon
 version); the folders keep their old names (`crates/fm-agent`, `crates/fm-llm`, `crates/fm-mcp`); the public API follows
 [task 0475](../../TASKS/0475-fm-agent-public-api-hygiene.md) (root = harness core, larger parts in
-public modules). Publishing to crates.io is a maintainer decision (names are not reserved).
+public modules). All three and the `sendril` CLI are on crates.io.

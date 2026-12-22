@@ -1,6 +1,6 @@
 # 0542 Release the agent harness as standalone crates
 
-Status: partial (everything that needs no outside decision; reference CLI and publishing open; name decided: sendril)
+Status: partial (all crates and the `sendril` CLI published on crates.io; open: a release script that sets the path-dependency versions)
 Priority: low
 Subsystem: agent, llm, mcp, docs, release
 Depends on: 0463, 0464, 0465, 0466, 0467, 0468, 0470, 0473, 0474, 0475, 0476
@@ -109,3 +109,5 @@ Do not start until the dependencies listed above are `done`.
 - 2026-12-21 claude: the reference CLI of Step 4 is its own task now: 0543 (`packaging/sendril`,
   binary `sendril`, depends only on the published harness crates). Slice 1 is built and in the
   standalone check; MCP, a command sandbox, sessions and the TUI remain open there.
+- 2026-12-22 claude: published by the maintainer: `sendril-agent` 0.1.2, `sendril-llm` 0.1.0,
+  `sendril-mcp` 0.1.0, `sendril` 0.1.0. Library READMEs written out; `fm-mcp` got an example.
