@@ -9,4 +9,10 @@
 export interface MediaTokenRequest {
   /** URL path prefix the token is bound to, such as `/api/v1/media`. */
   path: string;
+  /**
+     * The exact `location` or `locations` query value the URL will carry; required for media
+     * and download paths.
+     * @nullable
+     */
+  resource?: string | null;
 }

@@ -26,7 +26,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use thiserror::Error;
 use utoipa::ToSchema;
@@ -46,11 +46,16 @@ const PAIRING_CODE_SECONDS: u64 = 10 * 60;
 const PAIRING_MAX_ATTEMPTS: u8 = 5;
 const PAIRING_LOCKOUT_SECONDS: u64 = 60;
 
-/// Paths a media token may be bound to; media elements and map tiles cannot send headers.
-pub const MEDIA_PATH_PREFIXES: &[&str] =
-    &["/api/v1/media", "/api/v1/map/tiles", "/api/v1/download"];
-/// The server-sent-event stream, where a device token may travel as `?token=`.
-const EVENT_STREAM_PATH: &str = "/api/v1/events";
+/// Paths a media token may be bound to; media elements, map tiles and the event stream cannot
+/// send headers.
+pub const MEDIA_PATH_PREFIXES: &[&str] = &[
+    "/api/v1/media",
+    "/api/v1/map/tiles",
+    "/api/v1/download",
+    "/api/v1/events",
+];
+/// Media paths that name no file, so their tokens are bound to the path alone.
+const PATHS_WITHOUT_RESOURCE: &[&str] = &["/api/v1/map/tiles", "/api/v1/events"];
 
 /// A session token issued by this server.
 #[derive(Debug, Clone, Eq, PartialEq)]
@@ -163,6 +168,23 @@ pub fn session_manager_for(config: &crate::config::ServerConfig) -> SessionManag
     }
 }
 
+/// What a media token is signed for: the path, and for a file URL the exact `location` or
+/// `locations` value, so a leaked URL reaches that file only.
+fn media_scope(path: &str, resource: Option<&str>) -> String {
+    match resource {
+        Some(resource) => {
+            let digest = URL_SAFE_NO_PAD.encode(Sha256::digest(resource.as_bytes()));
+            format!("{path}#{digest}")
+        }
+        None => path.to_owned(),
+    }
+}
+
+/// The device a request authenticated as, for tokens issued on its behalf and for streams that
+/// must end when it is revoked. Absent in development mode.
+#[derive(Debug, Clone, Copy)]
+pub struct DeviceId(pub Uuid);
+
 /// Whether `path` is `prefix` or lies below it, on a `/` boundary (`/api/v1/mediaX` is not
 /// inside `/api/v1/media`).
 fn within(path: &str, prefix: &str) -> bool {
@@ -242,15 +264,16 @@ impl SessionManager {
     }
 
     /// Decides whether a request may proceed (task 0521): the bearer header must carry a device
-    /// token; `?token=` is accepted only for a device token on the event stream and for a media
-    /// token on a path inside its scope.
+    /// token; `?token=` is accepted only for a media token on a path inside its scope and, for a
+    /// file URL, with the `resource` it was issued for. Returns the device behind the token.
     pub fn authorize(
         &self,
         header_token: Option<&str>,
         query_token: Option<&str>,
         path: &str,
-    ) -> Result<(), SessionValidationError> {
-        self.authorize_at(header_token, query_token, path, now_unix())
+        resource: Option<&str>,
+    ) -> Result<Option<DeviceId>, SessionValidationError> {
+        self.authorize_at(header_token, query_token, path, resource, now_unix())
     }
 
     fn authorize_at(
@@ -258,28 +281,54 @@ impl SessionManager {
         header_token: Option<&str>,
         query_token: Option<&str>,
         path: &str,
+        resource: Option<&str>,
         now: u64,
-    ) -> Result<(), SessionValidationError> {
+    ) -> Result<Option<DeviceId>, SessionValidationError> {
         if self.dev_mode_disabled {
-            return Ok(());
+            return Ok(None);
         }
         if let Some(token) = header_token {
-            return self.verify_device(token, now);
+            let verified = self.verify(token, now)?;
+            if verified.kind != Kind::Device {
+                return Err(SessionValidationError::WrongScope);
+            }
+            self.check_device(&verified.id, now)?;
+            return Ok(verified.id.parse().ok().map(DeviceId));
         }
         let token = query_token.ok_or(SessionValidationError::MissingToken)?;
         let verified = self.verify(token, now)?;
-        match verified.kind {
-            Kind::Device if path == EVENT_STREAM_PATH => self.check_device(&verified.id, now),
-            Kind::Media
-                if MEDIA_PATH_PREFIXES
-                    .iter()
-                    .any(|prefix| within(path, prefix))
-                    && within(path, &verified.scope) =>
-            {
-                Ok(())
-            }
-            _ => Err(SessionValidationError::WrongScope),
+        if verified.kind != Kind::Media {
+            return Err(SessionValidationError::WrongScope);
         }
+        let (scope, _) = verified
+            .scope
+            .split_once('#')
+            .unwrap_or((verified.scope.as_str(), ""));
+        let resource = resource.filter(|_| {
+            !PATHS_WITHOUT_RESOURCE
+                .iter()
+                .any(|prefix| within(scope, prefix))
+        });
+        if !MEDIA_PATH_PREFIXES
+            .iter()
+            .any(|prefix| within(path, prefix))
+            || !within(path, scope)
+            || media_scope(scope, resource) != verified.scope
+        {
+            return Err(SessionValidationError::WrongScope);
+        }
+        // Revoking a device ends the tokens issued for it.
+        self.check_device(&verified.id, now)?;
+        Ok(verified.id.parse().ok().map(DeviceId))
+    }
+
+    /// Whether `device` has been revoked since it authenticated.
+    pub fn is_revoked(&self, device: DeviceId) -> bool {
+        self.devices
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .any(|record| record.id == device.0 && record.revoked)
     }
 
     fn verify_device(&self, token: &str, now: u64) -> Result<(), SessionValidationError> {
@@ -328,27 +377,42 @@ impl SessionManager {
         self.register_device("operator".to_owned(), now_unix()).1
     }
 
-    /// Issues a media token bound to `path` (a URL path prefix), valid for [`MEDIA_TOKEN_SECONDS`].
-    pub fn issue_media_token(&self, path: &str) -> Result<SessionToken, SessionValidationError> {
-        self.issue_media_token_at(path, now_unix())
+    /// Issues a media token bound to `path` (a URL path prefix) and, for a file URL, to the
+    /// exact `location`/`locations` value `resource`; valid for [`MEDIA_TOKEN_SECONDS`] and for
+    /// as long as `device` is not revoked.
+    pub fn issue_media_token(
+        &self,
+        path: &str,
+        resource: Option<&str>,
+        device: Option<DeviceId>,
+    ) -> Result<SessionToken, SessionValidationError> {
+        self.issue_media_token_at(path, resource, device, now_unix())
     }
 
     fn issue_media_token_at(
         &self,
         path: &str,
+        resource: Option<&str>,
+        device: Option<DeviceId>,
         now: u64,
     ) -> Result<SessionToken, SessionValidationError> {
+        let needs_resource = !PATHS_WITHOUT_RESOURCE
+            .iter()
+            .any(|prefix| within(path, prefix));
         if !MEDIA_PATH_PREFIXES
             .iter()
             .any(|prefix| within(path, prefix))
+            || path.contains('#')
+            || needs_resource != resource.is_some()
         {
             return Err(SessionValidationError::WrongScope);
         }
+        let id = device.map_or_else(Uuid::new_v4, |device| device.0);
         Ok(self.sign(
             Kind::Media,
-            &Uuid::new_v4().to_string(),
+            &id.to_string(),
             now + MEDIA_TOKEN_SECONDS,
-            path,
+            &media_scope(path, resource),
         ))
     }
 
@@ -559,6 +623,7 @@ pub async fn require_session(
     request: Request<Body>,
     next: Next,
 ) -> Result<Response, StatusCode> {
+    let mut request = request;
     let path = request.uri().path();
     if PUBLIC_PATHS.contains(&path) || PUBLIC_PATH_PREFIXES.iter().any(|p| path.starts_with(p)) {
         return Ok(next.run(request).await);
@@ -572,9 +637,18 @@ pub async fn require_session(
         .map(str::to_owned);
     let query_token = query_token(request.uri());
 
-    manager
-        .authorize(header_token.as_deref(), query_token.as_deref(), path)
+    let resource = query_resource(request.uri());
+    let device = manager
+        .authorize(
+            header_token.as_deref(),
+            query_token.as_deref(),
+            path,
+            resource.as_deref(),
+        )
         .map_err(|_| StatusCode::UNAUTHORIZED)?;
+    if let Some(device) = device {
+        request.extensions_mut().insert(device);
+    }
 
     Ok(next.run(request).await)
 }
@@ -586,6 +660,18 @@ fn query_token(uri: &axum::http::Uri) -> Option<String> {
         let (key, value) = pair.split_once('=')?;
         (key == "token").then(|| percent_decode(value))
     })
+}
+
+/// The file a media URL names: its single `location` or `locations` value, decoded as the
+/// route's query extractor decodes it. `None` when there is none or more than one.
+fn query_resource(uri: &axum::http::Uri) -> Option<String> {
+    let mut values = uri.query()?.split('&').filter_map(|pair| {
+        let (key, value) = pair.split_once('=')?;
+        matches!(percent_decode(key).as_str(), "location" | "locations")
+            .then(|| percent_decode(&value.replace('+', " ")))
+    });
+    let value = values.next()?;
+    values.next().is_none().then_some(value)
 }
 
 /// The request URI with every `token` query value replaced, safe to write to logs (task 0521).
@@ -699,13 +785,37 @@ mod tests {
     fn query_tokens_are_scoped() {
         let manager = manager();
         let device = manager.issue_token();
-        let media = manager.issue_media_token("/api/v1/media").unwrap();
+        let media = manager
+            .issue_media_token("/api/v1/media", Some("a.mp4"), None)
+            .unwrap();
+        let events = manager
+            .issue_media_token("/api/v1/events", None, None)
+            .unwrap();
         let now = now_unix();
         let query = |token: &SessionToken, path: &str| {
-            manager.authorize_at(None, Some(token.as_str()), path, now)
+            manager
+                .authorize_at(None, Some(token.as_str()), path, Some("a.mp4"), now)
+                .map(|_| ())
         };
-        // A device token as `?token=` works on the event stream only.
-        assert!(query(&device, "/api/v1/events").is_ok());
+        // A device token never travels in a URL.
+        assert_eq!(
+            query(&device, "/api/v1/events"),
+            Err(SessionValidationError::WrongScope)
+        );
+        assert!(query(&events, "/api/v1/events").is_ok());
+        // A file URL's token reaches that file only.
+        assert_eq!(
+            manager
+                .authorize_at(
+                    None,
+                    Some(media.as_str()),
+                    "/api/v1/media",
+                    Some("secret.key"),
+                    now
+                )
+                .map(|_| ()),
+            Err(SessionValidationError::WrongScope)
+        );
         assert_eq!(
             query(&device, "/api/v1/settings"),
             Err(SessionValidationError::WrongScope)
@@ -725,7 +835,9 @@ mod tests {
             Err(SessionValidationError::WrongScope)
         );
         assert_eq!(
-            manager.authorize_at(Some(media.as_str()), None, "/api/v1/media", now),
+            manager
+                .authorize_at(Some(media.as_str()), None, "/api/v1/media", None, now)
+                .map(|_| ()),
             Err(SessionValidationError::WrongScope)
         );
     }
@@ -733,13 +845,32 @@ mod tests {
     #[test]
     fn media_tokens_expire_after_ten_minutes_and_refuse_other_paths() {
         let manager = manager();
-        let media = manager.issue_media_token("/api/v1/media").unwrap();
+        let media = manager
+            .issue_media_token("/api/v1/media", Some("a"), None)
+            .unwrap();
         let after = now_unix() + MEDIA_TOKEN_SECONDS + 1;
         assert_eq!(
-            manager.authorize_at(None, Some(media.as_str()), "/api/v1/media", after),
+            manager
+                .authorize_at(
+                    None,
+                    Some(media.as_str()),
+                    "/api/v1/media",
+                    Some("a"),
+                    after
+                )
+                .map(|_| ()),
             Err(SessionValidationError::Expired)
         );
-        assert!(manager.issue_media_token("/api/v1/settings").is_err());
+        assert!(
+            manager
+                .issue_media_token("/api/v1/settings", Some("a"), None)
+                .is_err()
+        );
+        assert!(
+            manager
+                .issue_media_token("/api/v1/media", None, None)
+                .is_err()
+        );
     }
 
     #[test]
@@ -838,6 +969,10 @@ mod tests {
         assert!(within("/api/v1/map/tiles/1/2/3", "/api/v1/map/tiles"));
         assert!(!within("/api/v1/mediaX", "/api/v1/media"));
         let manager = manager();
-        assert!(manager.issue_media_token("/api/v1/mediaX").is_err());
+        assert!(
+            manager
+                .issue_media_token("/api/v1/mediaX", Some("a"), None)
+                .is_err()
+        );
     }
 }

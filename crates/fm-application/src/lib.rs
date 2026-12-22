@@ -17,6 +17,7 @@ pub use fm_knowledge::{
 pub use fm_knowledge::{knowledge_evaluation, semantic_evaluation, semantic_production_evaluation};
 mod error;
 /// MIME type of generated thumbnail bytes (PNG for icons, JPEG otherwise).
+pub use fm_archive::archive_container;
 pub use fm_metadata::thumbnail_content_type;
 pub use media::map_tiles::MapTile;
 pub use media::preview::{

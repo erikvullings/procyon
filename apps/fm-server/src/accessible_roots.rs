@@ -102,17 +102,23 @@ fn canonicalize_existing_or_pending(path: &Path) -> Result<PathBuf, AccessibleRo
 }
 
 /// Validates a wire-level [`LocationDto`] against the configured accessible
-/// roots. Non-local providers (archive, sftp, ftp, search) are skipped:
-/// their locations don't resolve to a native path on this machine, so
-/// accessible-roots enforcement doesn't apply to them (task 0064).
+/// roots. An archive is checked by the file it reads. Other non-local providers
+/// (sftp, ftp, search, ...) are skipped: their locations don't resolve to a native
+/// path on this machine, so accessible-roots enforcement doesn't apply to them
+/// (task 0064).
 pub fn validate_location(
     location: &LocationDto,
     roots: &[PathBuf],
 ) -> Result<(), AccessibleRootsError> {
-    if location.provider_id != "local" {
+    let mut domain_location: fm_domain::Location = location.clone().into();
+    if location.provider_id == "archive" && !roots.is_empty() {
+        domain_location = fm_application::archive_container(&domain_location).map_err(|e| {
+            AccessibleRootsError::ResolutionFailed(format!("invalid location: {e}"))
+        })?;
+    }
+    if domain_location.provider_id.as_str() != "local" {
         return Ok(());
     }
-    let domain_location: fm_domain::Location = location.clone().into();
     let path = domain_location
         .to_native_path()
         .map_err(|e| AccessibleRootsError::ResolutionFailed(format!("invalid location: {e}")))?;
@@ -241,5 +247,26 @@ mod tests {
 
         let result = validate_within_accessible_roots(&safe_path, std::slice::from_ref(&allowed));
         assert!(result.is_ok());
+    }
+
+    #[test]
+    fn an_archive_outside_the_roots_is_denied() {
+        let temp = TempDir::new().unwrap();
+        let allowed = temp.path().join("allowed");
+        std::fs::create_dir(&allowed).unwrap();
+        let location = |archive: &std::path::Path| {
+            let file = fm_domain::Location::from_native_path(archive).unwrap();
+            LocationDto {
+                provider_id: "archive".to_owned(),
+                uri: format!("archive://{}!/a.txt", &file.uri["file://".len()..]),
+            }
+        };
+        let roots = std::slice::from_ref(&allowed);
+
+        assert!(validate_location(&location(&allowed.join("in.zip")), roots).is_ok());
+        assert!(matches!(
+            validate_location(&location(&temp.path().join("out.zip")), roots),
+            Err(AccessibleRootsError::OutsideRoots { .. })
+        ));
     }
 }

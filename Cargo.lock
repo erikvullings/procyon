@@ -3595,6 +3595,7 @@ dependencies = [
  "fm-platform-windows",
  "fm-search-acceleration",
  "fm-transport-dto",
+ "fs2",
  "futures",
  "governor",
  "hmac",

@@ -7,8 +7,9 @@
 //! transit: it never publishes anything into the person's folders itself.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use fm_domain::Location;
 use thiserror::Error;
@@ -21,6 +22,8 @@ pub(crate) const CHUNK_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_UPLOAD_BYTES: u64 = 1 << 40;
 /// Uploads open at once, so abandoned sessions cannot fill the table.
 const MAX_OPEN_UPLOADS: usize = 64;
+/// An upload nothing touched for this long is abandoned and its bytes are deleted.
+const IDLE_LIMIT: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Why an upload call was refused.
 #[derive(Debug, Error)]
@@ -31,6 +34,8 @@ pub(crate) enum UploadError {
     TooLarge,
     #[error("too many uploads are open")]
     TooManyOpen,
+    #[error("there is not enough free space for the upload")]
+    NoSpace,
     #[error("no such upload")]
     Unknown,
     /// The chunk does not continue where the server stopped; the client resumes from `received`.
@@ -53,6 +58,9 @@ struct Session {
     received: u64,
     finished: bool,
     folder: PathBuf,
+    /// The move delivering a finished upload, once started.
+    delivery: Option<Uuid>,
+    touched: Instant,
 }
 
 impl Session {
@@ -108,11 +116,19 @@ impl UploadStaging {
         if sessions.len() >= MAX_OPEN_UPLOADS {
             return Err(UploadError::TooManyOpen);
         }
+        // Everything already announced will still arrive: it counts against the free space.
+        let mut announced = size;
+        for session in sessions.values() {
+            let session = session.lock().await;
+            announced = announced.saturating_add(session.size - session.received);
+        }
+        create_private_directory(&self.root).await?;
+        if fs2::available_space(&self.root).is_ok_and(|free| announced > free) {
+            return Err(UploadError::NoSpace);
+        }
         let id = Uuid::new_v4();
         let folder = self.root.join(id.to_string());
-        tokio::fs::create_dir_all(&folder)
-            .await
-            .map_err(|error| UploadError::Io(error.to_string()))?;
+        create_private_directory(&folder).await?;
         let session = Session {
             directory,
             name,
@@ -120,8 +136,15 @@ impl UploadStaging {
             received: 0,
             finished: false,
             folder,
+            delivery: None,
+            touched: Instant::now(),
         };
-        tokio::fs::File::create(session.file())
+        let mut options = tokio::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        options.mode(0o600);
+        options
+            .open(session.file())
             .await
             .map_err(|error| UploadError::Io(error.to_string()))?;
         sessions.insert(id, Arc::new(tokio::sync::Mutex::new(session)));
@@ -188,6 +211,7 @@ impl UploadStaging {
             .await
             .map_err(|error| UploadError::Io(error.to_string()))?;
         session.received += length;
+        session.touched = Instant::now();
         Ok(session.received)
     }
 
@@ -202,6 +226,7 @@ impl UploadStaging {
             return Err(UploadError::Incomplete);
         }
         session.finished = true;
+        session.touched = Instant::now();
         Ok(FinishedUpload {
             staged_file: session.file(),
             directory: session.directory.clone(),
@@ -229,13 +254,30 @@ impl UploadStaging {
         Ok(())
     }
 
-    /// Drops finished sessions whose staging folder the move consumed.
-    pub(crate) async fn sweep_finished(&self) {
+    /// Records the operation that delivers a finished upload.
+    pub(crate) async fn delivering(&self, id: Uuid, operation: Uuid) {
+        if let Ok(session) = self.session(id).await {
+            session.lock().await.delivery = Some(operation);
+        }
+    }
+
+    /// Drops sessions that are over: delivered, given up (`is_over` says so of the delivering
+    /// operation: completed with the file skipped, or cancelled) or idle for too long.
+    pub(crate) async fn sweep(&self, is_over: impl Fn(Uuid) -> bool) {
+        self.sweep_at(Instant::now(), is_over).await;
+    }
+
+    async fn sweep_at(&self, now: Instant, is_over: impl Fn(Uuid) -> bool) {
         let mut sessions = self.sessions.lock().await;
         let mut done = Vec::new();
         for (id, session) in sessions.iter() {
             let session = session.lock().await;
-            if session.finished && !session.file().exists() {
+            let delivered = session.finished && !session.file().exists();
+            let given_up = session.delivery.is_some_and(&is_over);
+            // A delivery may wait on a conflict question for as long as the person likes.
+            let idle =
+                session.delivery.is_none() && now.duration_since(session.touched) >= IDLE_LIMIT;
+            if delivered || given_up || idle {
                 done.push((*id, session.folder.clone()));
             }
         }
@@ -244,6 +286,18 @@ impl UploadStaging {
             let _ = tokio::fs::remove_dir_all(folder).await;
         }
     }
+}
+
+/// A staging folder only the server's account can read.
+async fn create_private_directory(path: &Path) -> Result<(), UploadError> {
+    let mut builder = tokio::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    builder.mode(0o700);
+    builder
+        .create(path)
+        .await
+        .map_err(|error| UploadError::Io(error.to_string()))
 }
 
 #[cfg(test)]
@@ -344,6 +398,44 @@ mod tests {
         assert!(matches!(
             staging.append(id, 1, b"b").await,
             Err(UploadError::AlreadyFinished)
+        ));
+    }
+
+    #[tokio::test]
+    async fn abandoned_and_given_up_uploads_free_their_bytes() {
+        let (directory, staging) = staging();
+        let idle = staging.create(target(), "idle".into(), 4).await.unwrap();
+        let skipped = staging.create(target(), "skipped".into(), 1).await.unwrap();
+        staging.append(skipped, 0, b"a").await.unwrap();
+        staging.finish(skipped).await.unwrap();
+        let operation = Uuid::new_v4();
+        staging.delivering(skipped, operation).await;
+
+        // A delivery still waiting on the person keeps its file, however long that takes.
+        staging
+            .sweep_at(Instant::now() + IDLE_LIMIT, |_| false)
+            .await;
+        assert!(staging.status(skipped).await.is_ok());
+        assert!(staging.status(idle).await.is_err());
+
+        staging.sweep(|id| id == operation).await;
+        assert!(staging.status(skipped).await.is_err());
+        assert_eq!(
+            std::fs::read_dir(directory.path().join("uploads"))
+                .unwrap()
+                .count(),
+            0
+        );
+    }
+
+    #[tokio::test]
+    async fn an_upload_that_cannot_fit_is_refused() {
+        let (_directory, staging) = staging();
+        assert!(matches!(
+            staging
+                .create(target(), "huge".into(), MAX_UPLOAD_BYTES)
+                .await,
+            Err(UploadError::NoSpace)
         ));
     }
 }

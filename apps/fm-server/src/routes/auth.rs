@@ -1,13 +1,13 @@
 //! Pairing, media tokens and device management (task 0521).
 
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::auth::{DeviceRecord, MEDIA_TOKEN_SECONDS};
+use crate::auth::{DeviceId, DeviceRecord, MEDIA_TOKEN_SECONDS};
 use crate::state::AppState;
 
 /// Exchanges the pairing code for a device token.
@@ -36,6 +36,10 @@ pub(crate) struct PairResponse {
 pub(crate) struct MediaTokenRequest {
     /// URL path prefix the token is bound to, such as `/api/v1/media`.
     path: String,
+    /// The exact `location` or `locations` query value the URL will carry; required for media
+    /// and download paths.
+    #[serde(default)]
+    resource: Option<String>,
 }
 
 /// A media token and how long it lives.
@@ -81,16 +85,21 @@ pub(crate) async fn pair_device(
     request_body = MediaTokenRequest,
     responses(
         (status = 200, description = "Media token", body = MediaTokenResponse),
-        (status = 400, description = "The path is not a media path"),
+        (status = 400, description = "The path is not a media path, or the file is missing"),
     )
 )]
 pub(crate) async fn issue_media_token(
     State(state): State<AppState>,
+    device: Option<Extension<DeviceId>>,
     Json(request): Json<MediaTokenRequest>,
 ) -> Result<Json<MediaTokenResponse>, StatusCode> {
     let token = state
         .session_manager
-        .issue_media_token(&request.path)
+        .issue_media_token(
+            &request.path,
+            request.resource.as_deref(),
+            device.map(|Extension(device)| device),
+        )
         .map_err(|_| StatusCode::BAD_REQUEST)?;
     Ok(Json(MediaTokenResponse {
         token: token.as_str().to_owned(),

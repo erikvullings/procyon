@@ -681,7 +681,7 @@ import {
 import { BrowserWindowHost, unsupportedTerminalClient } from './browser-window-host';
 import type { FileManagerClient, NativeFileDrop } from './file-manager-client';
 import { expectStatus, init } from './http-call';
-import { buildMediaUrl } from './media-url';
+import { buildMediaUrl, locationParameter } from './media-url';
 import { trustedOneDriveAuthorizationUrl } from './onedrive-authorization-url';
 import { operationFromDto } from './operation-mapping';
 import type { PhotoJobOptions } from './photos-client';
@@ -712,7 +712,11 @@ export class HttpFileManagerClient implements FileManagerClient {
       });
     opened.opener = null;
   }
-  private readonly eventStream = new SseEventStream({ tokenProvider: getSessionToken });
+  private readonly eventStream = new SseEventStream({
+    // The device token never travels in a URL.
+    tokenProvider: () =>
+      getSessionToken() === undefined ? undefined : mediaTokenFor('/api/v1/events'),
+  });
   readonly connection = this.eventStream.status;
 
   startNativeDrag(_locations: readonly FileLocation[], _signal?: AbortSignal): Promise<void> {
@@ -2181,7 +2185,8 @@ export class HttpFileManagerClient implements FileManagerClient {
   }
 
   async mediaUrl(location: FileLocation, _signal?: AbortSignal): Promise<string> {
-    return buildMediaUrl(resolveBaseUrl(), location, await mediaTokenFor('/api/v1/media'));
+    const token = await mediaTokenFor('/api/v1/media', locationParameter(location));
+    return buildMediaUrl(resolveBaseUrl(), location, token);
   }
 
   downloadUrl(location: FileLocation): Promise<string> {

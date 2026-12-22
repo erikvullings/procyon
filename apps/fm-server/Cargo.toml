@@ -22,6 +22,7 @@ base64.workspace = true
 futures.workspace = true
 hmac.workspace = true
 percent-encoding.workspace = true
+fs2.workspace = true
 dirs.workspace = true
 rand.workspace = true
 serde.workspace = true

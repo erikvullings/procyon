@@ -50,4 +50,22 @@ describe('mediaTokenFor', () => {
     expect(await mediaTokenFor('/api/v1/media')).not.toBe(first);
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
+
+  it('mints a separate token for each file', async () => {
+    setSessionToken('v2.d.device');
+    let minted = 0;
+    const fetchSpy = vi.fn().mockImplementation(() => {
+      minted += 1;
+      return Promise.resolve(jsonResponse(200, { token: `v2.m.${minted}`, expiresInSeconds: 600 }));
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    expect(await mediaTokenFor('/api/v1/media', 'a')).toBe('v2.m.1');
+    expect(await mediaTokenFor('/api/v1/media', 'b')).toBe('v2.m.2');
+    expect(await mediaTokenFor('/api/v1/media', 'a')).toBe('v2.m.1');
+    expect(JSON.parse(String((fetchSpy.mock.calls[1] as [string, RequestInit])[1].body))).toEqual({
+      path: '/api/v1/media',
+      resource: 'b',
+    });
+  });
 });

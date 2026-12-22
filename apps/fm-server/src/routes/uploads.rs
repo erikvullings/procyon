@@ -1,6 +1,8 @@
 //! Resumable browser uploads (task 0527). Chunks land in private staging; finishing starts a
 //! move operation, so conflicts, progress, pause and cancel are the operation engine's.
 
+use std::sync::Arc;
+
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Extension, Path, State};
@@ -9,7 +11,7 @@ use axum::response::{IntoResponse, Response};
 use fm_domain::Location;
 use fm_transport_dto::{
     ApplicationErrorDto, LocationDto, OperationConflictPolicyDto, OperationDto, OperationKindDto,
-    StartOperationRequestDto,
+    OperationStateDto, StartOperationRequestDto,
 };
 use serde::{Deserialize, Serialize};
 use tower_http::request_id::RequestId;
@@ -72,6 +74,7 @@ fn problem(error: UploadError) -> Response {
         UploadError::InvalidName => (StatusCode::BAD_REQUEST, "invalidName", None),
         UploadError::TooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "tooLarge", None),
         UploadError::TooManyOpen => (StatusCode::TOO_MANY_REQUESTS, "tooManyOpen", None),
+        UploadError::NoSpace => (StatusCode::INSUFFICIENT_STORAGE, "noSpace", None),
         UploadError::Unknown => (StatusCode::NOT_FOUND, "unknownUpload", None),
         UploadError::OutOfOrder { received } => {
             (StatusCode::CONFLICT, "outOfOrder", Some(*received))
@@ -130,7 +133,20 @@ pub(crate) async fn create_upload(
     {
         return error.into_response();
     }
-    state.uploads.sweep_finished().await;
+    let service = Arc::clone(&state.service);
+    state
+        .uploads
+        .sweep(|operation| {
+            service
+                .get_operation(operation.into())
+                .is_ok_and(|operation| {
+                    matches!(
+                        operation.state,
+                        OperationStateDto::Completed | OperationStateDto::Cancelled
+                    )
+                })
+        })
+        .await;
     let directory: Location = request.directory.into();
     match state
         .uploads
@@ -289,6 +305,7 @@ pub(crate) async fn finish_upload(
         None,
     ) {
         Ok(operation) => {
+            state.uploads.delivering(id, operation.id).await;
             AuditEvent::new(AuditOperation::Upload, audit_path, session_id.0).log();
             (StatusCode::CREATED, Json(operation)).into_response()
         }

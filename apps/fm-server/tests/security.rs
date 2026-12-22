@@ -372,14 +372,32 @@ mod http_security_tests {
     }
 
     #[tokio::test]
-    async fn sse_request_with_a_valid_query_token_is_accepted() {
+    async fn the_event_stream_takes_a_media_token_and_never_the_device_token() {
         let config = ServerConfig::default();
         let token = token_for(&config);
         let server = spawn(config).await;
 
-        let response = reqwest::get(format!("{}/api/v1/events?token={token}", server.base_url))
+        let device = reqwest::get(format!("{}/api/v1/events?token={token}", server.base_url))
             .await
             .expect("request must succeed");
+        assert_eq!(device.status(), reqwest::StatusCode::UNAUTHORIZED);
+        let minted: serde_json::Value = reqwest::Client::new()
+            .post(format!("{}/api/v1/auth/media-token", server.base_url))
+            .bearer_auth(&token)
+            .json(&json!({ "path": "/api/v1/events" }))
+            .send()
+            .await
+            .expect("request must succeed")
+            .json()
+            .await
+            .expect("json body");
+        let stream_token = minted["token"].as_str().expect("token");
+        let response = reqwest::get(format!(
+            "{}/api/v1/events?token={stream_token}",
+            server.base_url
+        ))
+        .await
+        .expect("request must succeed");
         assert_eq!(response.status(), reqwest::StatusCode::OK);
     }
 
@@ -572,7 +590,7 @@ mod http_security_tests {
         let minted = client
             .post(format!("{}/api/v1/auth/media-token", server.base_url))
             .bearer_auth(&token)
-            .json(&json!({ "path": "/api/v1/media" }))
+            .json(&json!({ "path": "/api/v1/media", "resource": "a b+c" }))
             .send()
             .await
             .expect("request must succeed");
@@ -581,8 +599,16 @@ mod http_security_tests {
         let media_token = media["token"].as_str().expect("token").to_owned();
         assert_eq!(media["expiresInSeconds"], 600);
 
+        let another_file = reqwest::get(format!(
+            "{}/api/v1/media?location=other&token={media_token}",
+            server.base_url
+        ))
+        .await
+        .expect("request must succeed");
+        assert_eq!(another_file.status(), reqwest::StatusCode::UNAUTHORIZED);
+        // Encoded as a browser's `URLSearchParams` does: a space as `+`, a plus as `%2B`.
         let on_media = reqwest::get(format!(
-            "{}/api/v1/media?token={media_token}",
+            "{}/api/v1/media?location=a+b%2Bc&token={media_token}",
             server.base_url
         ))
         .await

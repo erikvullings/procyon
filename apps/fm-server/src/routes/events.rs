@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use axum::extract::{Query, State};
+use axum::extract::{Extension, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::sse::Event;
 use axum::response::{IntoResponse, Response, Sse};
@@ -12,6 +12,7 @@ use fm_events::{
 use futures::stream;
 use serde::Deserialize;
 
+use crate::auth::DeviceId;
 use crate::state::AppState;
 
 const DEVELOPMENT_SESSION_ID: &str = "local-development-session";
@@ -32,6 +33,7 @@ pub(crate) struct EventStreamQuery {
 )]
 pub(crate) async fn get_events(
     State(state): State<AppState>,
+    device: Option<Extension<DeviceId>>,
     Query(query): Query<EventStreamQuery>,
     headers: HeaderMap,
 ) -> Response {
@@ -58,9 +60,23 @@ pub(crate) async fn get_events(
         KEEP_ALIVE_INTERVAL,
     );
     let connection_state = state.connection_state.clone();
+    // A revoked device loses its open stream at the next keep-alive.
+    let device = device.map(|Extension(device)| (state.session_manager.clone(), device));
     let events = stream::unfold(
-        (subscription, session_end, keep_alive, connection_state),
-        |(mut subscription, session_end, mut keep_alive, connection_state)| async move {
+        (
+            subscription,
+            session_end,
+            keep_alive,
+            connection_state,
+            device,
+        ),
+        |(mut subscription, session_end, mut keep_alive, connection_state, device)| async move {
+            if device
+                .as_ref()
+                .is_some_and(|(sessions, device)| sessions.is_revoked(*device))
+            {
+                return None;
+            }
             let item = tokio::select! {
                 () = session_end.cancelled() => return None,
                 _ = keep_alive.tick() => Ok(keep_alive_event()),
@@ -87,7 +103,13 @@ pub(crate) async fn get_events(
             };
             Some((
                 item,
-                (subscription, session_end, keep_alive, connection_state),
+                (
+                    subscription,
+                    session_end,
+                    keep_alive,
+                    connection_state,
+                    device,
+                ),
             ))
         },
     );

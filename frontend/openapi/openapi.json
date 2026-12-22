@@ -804,7 +804,7 @@
             }
           },
           "400": {
-            "description": "The path is not a media path"
+            "description": "The path is not a media path, or the file is missing"
           }
         }
       }
@@ -26820,6 +26820,13 @@
           "path": {
             "type": "string",
             "description": "URL path prefix the token is bound to, such as `/api/v1/media`."
+          },
+          "resource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The exact `location` or `locations` query value the URL will carry; required for media\nand download paths."
           }
         }
       },

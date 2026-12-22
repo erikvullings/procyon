@@ -2003,6 +2003,16 @@ pub fn remote_archive_root(remote: &Location) -> Location {
     )
 }
 
+/// The file an `archive://` location reads: the outermost archive, on this machine or on
+/// another provider. Hosts that restrict which folders are readable check this location.
+pub fn archive_container(location: &Location) -> Result<Location, VfsError> {
+    let parsed = ParsedArchiveLocation::parse(location)?;
+    match parsed.remote {
+        Some(remote) => Ok(remote),
+        None => Location::from_native_path(&parsed.archive_path).map_err(|_| invalid(location)),
+    }
+}
+
 /// Largest entry read through ranged requests into memory.
 const REMOTE_ENTRY_LIMIT: u64 = 256 * 1024 * 1024;
 

@@ -76,14 +76,12 @@ export interface SseEventStreamOptions {
   readonly staleTimeoutMs?: number;
   readonly requestFrame?: (callback: FrameRequestCallback) => number;
   /**
-   * Supplies the current session token, appended as `?token=` on every
-   * (re)connect. Browser `EventSource` connections can't set custom headers,
-   * so the token travels in the query string instead of `Authorization`
-   * (task 0064 backend, frontend follow-up). Read fresh on every connect
-   * attempt so a token entered after construction, or rotated between
-   * reconnects, is picked up.
+   * Supplies a short-lived stream token, appended as `?token=` on every
+   * (re)connect: browser `EventSource` connections can't set custom headers,
+   * and the device token never travels in a URL. Read fresh on every connect
+   * attempt, since it expires.
    */
-  readonly tokenProvider?: () => string | undefined;
+  readonly tokenProvider?: () => string | undefined | Promise<string | undefined>;
 }
 
 /** Returns exponential backoff with ±50% jitter, capped before jitter is applied. */
@@ -115,7 +113,9 @@ export class SseEventStream implements EventStream {
       | 'requestFrame'
     >
   >;
-  private readonly tokenProvider: (() => string | undefined) | undefined;
+  private readonly tokenProvider: SseEventStreamOptions['tokenProvider'];
+  /** Counts connect attempts, so a token that arrives late opens nothing. */
+  private generation = 0;
   private source: EventSourceLike | undefined;
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   private staleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -148,6 +148,7 @@ export class SseEventStream implements EventStream {
 
   close(): void {
     this.closed = true;
+    this.generation += 1;
     this.clearTimers();
     this.detachSource();
     this.source = undefined;
@@ -157,10 +158,24 @@ export class SseEventStream implements EventStream {
   }
 
   private openSource(): void {
+    const generation = ++this.generation;
+    const token = this.tokenProvider?.();
+    if (!(token instanceof Promise)) {
+      this.openWith(token);
+      return;
+    }
+    void token
+      // Without a token the server refuses the stream, which schedules the next attempt.
+      .catch(() => undefined)
+      .then((resolved) => {
+        if (generation === this.generation && !this.closed) this.openWith(resolved);
+      });
+  }
+
+  private openWith(token: string | undefined): void {
     const url = new URL(this.options.url, globalThis.location?.href ?? 'http://localhost');
     if (this.lastEventId !== undefined)
       url.searchParams.set('lastEventId', String(this.lastEventId));
-    const token = this.tokenProvider?.();
     if (token !== undefined && token.length > 0) url.searchParams.set('token', token);
     const source = new this.options.eventSource(url);
     this.source = source;

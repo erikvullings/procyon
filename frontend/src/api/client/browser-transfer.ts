@@ -11,6 +11,7 @@ import {
 import type { OperationConflictPolicyDto } from '../generated/models';
 import { mediaTokenFor } from '../media-token';
 import { expectStatus } from './http-call';
+import { locationParameter } from './media-url';
 import { operationFromDto } from './operation-mapping';
 
 /**
@@ -108,11 +109,9 @@ export async function downloadUrl(location: Location): Promise<string> {
     '/api/v1/download',
     resolveBaseUrl().length > 0 ? resolveBaseUrl() : 'http://placeholder.invalid',
   );
-  url.searchParams.set(
-    'location',
-    JSON.stringify({ providerId: location.providerId, uri: location.uri }),
-  );
-  return withToken(url);
+  const resource = locationParameter(location);
+  url.searchParams.set('location', resource);
+  return withToken(url, resource);
 }
 
 /** A URL that makes the browser save the selection as one ZIP, built on the fly by the server. */
@@ -121,15 +120,13 @@ export async function downloadZipUrl(locations: readonly Location[]): Promise<st
     '/api/v1/download/zip',
     resolveBaseUrl().length > 0 ? resolveBaseUrl() : 'http://placeholder.invalid',
   );
-  url.searchParams.set(
-    'locations',
-    JSON.stringify(locations.map((l) => ({ providerId: l.providerId, uri: l.uri }))),
-  );
-  return withToken(url);
+  const resource = JSON.stringify(locations.map((l) => ({ providerId: l.providerId, uri: l.uri })));
+  url.searchParams.set('locations', resource);
+  return withToken(url, resource);
 }
 
-async function withToken(url: URL): Promise<string> {
-  const token = await mediaTokenFor('/api/v1/download');
+async function withToken(url: URL, resource: string): Promise<string> {
+  const token = await mediaTokenFor('/api/v1/download', resource);
   if (token !== undefined && token.length > 0) url.searchParams.set('token', token);
   return resolveBaseUrl().length > 0 ? url.toString() : `${url.pathname}${url.search}`;
 }

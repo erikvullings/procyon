@@ -91,3 +91,8 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   for a new URL; (3) no settings UI for listing or revoking devices yet (API only); (4) the
   `public_hosts` check also gates `/health`. Needs human security review before release.
 - 2026-12-20 claude: Review fixes: OS randomness (`fm_credentials::random_bytes`), rejection-sampled pairing code, `percent-encoding`, media scope matches on a `/` boundary, wrong pairing guesses pause pairing 60 s instead of burning the code, persistent device list written atomically and fails closed (unlisted device refused, corrupt file kept as `.corrupt`), `/health` exempt from the Host check.
+- 2026-12-22 claude: security review (code review agent) findings fixed: media tokens are bound to
+  the exact `location`/`locations` value and to the device (revoking ends them); the device token
+  is no longer accepted in any URL (the event stream uses a media token and closes at the next
+  keep-alive after revocation); `archive://` locations are checked against the accessible roots by
+  the file they read.

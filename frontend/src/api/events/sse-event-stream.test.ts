@@ -169,4 +169,22 @@ describe('SseEventStream', () => {
     expect(gap).toHaveBeenCalledTimes(1);
     expect(stream.status.get()).toBe('closed');
   });
+
+  it('waits for a stream token, and opens nothing once closed', async () => {
+    const stream = new SseEventStream({
+      eventSource: FakeEventSource,
+      tokenProvider: () => Promise.resolve('v2.m.stream'),
+    });
+    await stream.connect();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(FakeEventSource.instances[0]?.url).toContain('token=v2.m.stream');
+    stream.close();
+
+    FakeEventSource.instances = [];
+    await stream.connect();
+    stream.close();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(FakeEventSource.instances).toHaveLength(0);
+  });
 });

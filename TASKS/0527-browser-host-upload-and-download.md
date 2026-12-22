@@ -134,3 +134,7 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   `browserTransferSupported` once at start-up, so drops were ignored (now a getter). Not covered:
   real OS drag with `webkitGetAsEntry` directories, tab and tree drops, Safari/Firefox, the save
   dialog itself, a ~1 GB confirmation, cancel mid-upload.
+- 2026-12-22 claude: security review (code review agent) findings fixed: an upload that cannot fit
+  the free space (counting what is already announced) is refused; idle, skipped and cancelled
+  uploads are deleted; staging is 0700/0600. `archive://` paths and per-file download tokens: see
+  0521.
