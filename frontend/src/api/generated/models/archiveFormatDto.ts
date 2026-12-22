@@ -12,4 +12,8 @@ export type ArchiveFormatDto = typeof ArchiveFormatDto[keyof typeof ArchiveForma
 export const ArchiveFormatDto = {
   zip: 'zip',
   sevenZip: 'sevenZip',
+  tar: 'tar',
+  tarGz: 'tarGz',
+  tarXz: 'tarXz',
+  tarZst: 'tarZst',
 } as const;

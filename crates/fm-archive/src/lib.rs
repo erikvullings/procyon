@@ -4,6 +4,10 @@
 //! permissively licensed libraries; this crate owns provider semantics and safety policy only.
 
 mod containers;
+mod create;
+pub use create::{
+    ArchiveCreateOptions, ArchiveKind, MIN_SPLIT_BYTES, TarCodec, create_archive, volume_path,
+};
 mod operation_tar;
 mod range_reader;
 pub use operation_tar::{OperationTarReader, StagedLocalCopy};
@@ -711,7 +715,7 @@ fn or_cancelled<T>(
     }
 }
 
-/// Creates a ZIP archive from local filesystem entries.
+/// Creates a ZIP archive from local filesystem entries (see [`create_archive`] for options).
 ///
 /// The archive is written to a sibling temporary file and renamed only after
 /// `finish` and `sync_all` succeed.  Callers retain ownership of the selected
@@ -723,68 +727,9 @@ pub fn create_zip_archive(
     progress: &dyn ArchiveProgress,
     cancellation: &CancellationToken,
 ) -> Result<(), VfsError> {
-    let result = create_zip_archive_inner(
-        destination,
-        sources,
-        compression_level,
-        progress,
-        cancellation,
-    );
-    or_cancelled(result, cancellation)
-}
-
-fn create_zip_archive_inner(
-    destination: &Path,
-    sources: &[PathBuf],
-    compression_level: Option<i64>,
-    progress: &dyn ArchiveProgress,
-    cancellation: &CancellationToken,
-) -> Result<(), VfsError> {
-    if destination.exists() {
-        return Err(VfsError::AlreadyExists {
-            location: destination.display().to_string(),
-        });
-    }
-    let parent = destination
-        .parent()
-        .ok_or_else(|| VfsError::InvalidLocation {
-            location: destination.display().to_string(),
-        })?;
-    let temporary = parent.join(format!(".fm-archive-create-{}.tmp", Uuid::new_v4()));
-    let mut guard = TemporaryFileGuard::new(temporary.clone());
-    let file = File::create(&temporary).map_err(|error| io_error(error, &temporary))?;
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated)
-        .compression_level(compression_level);
-    let mut writer = zip::ZipWriter::new(file);
-    for source in sources {
-        if cancellation.is_cancelled() {
-            return Err(VfsError::Cancelled);
-        }
-        let name = source
-            .file_name()
-            .and_then(|name| name.to_str())
-            .ok_or_else(|| VfsError::InvalidLocation {
-                location: source.display().to_string(),
-            })?;
-        append_zip_path(
-            &mut writer,
-            source,
-            Path::new(name),
-            options,
-            progress,
-            cancellation,
-        )?;
-    }
-    let file = writer.finish().map_err(zip_error)?;
-    file.sync_all()
-        .map_err(|error| io_error(error, &temporary))?;
-    if cancellation.is_cancelled() {
-        return Err(VfsError::Cancelled);
-    }
-    std::fs::rename(&temporary, destination).map_err(|error| io_error(error, destination))?;
-    guard.disarm();
-    Ok(())
+    let mut options = ArchiveCreateOptions::new(ArchiveKind::Zip);
+    options.level = compression_level;
+    create_archive(destination, sources, &options, progress, cancellation)
 }
 
 /// Creates a 7z archive from local filesystem entries using the maintained
@@ -795,143 +740,13 @@ pub fn create_7z_archive(
     progress: &dyn ArchiveProgress,
     cancellation: &CancellationToken,
 ) -> Result<(), VfsError> {
-    let result = create_7z_archive_inner(destination, sources, progress, cancellation);
-    or_cancelled(result, cancellation)
-}
-
-fn create_7z_archive_inner(
-    destination: &Path,
-    sources: &[PathBuf],
-    progress: &dyn ArchiveProgress,
-    cancellation: &CancellationToken,
-) -> Result<(), VfsError> {
-    if destination.exists() {
-        return Err(VfsError::AlreadyExists {
-            location: destination.display().to_string(),
-        });
-    }
-    let parent = destination
-        .parent()
-        .ok_or_else(|| VfsError::InvalidLocation {
-            location: destination.display().to_string(),
-        })?;
-    let temporary = parent.join(format!(".fm-archive-create-{}.tmp", Uuid::new_v4()));
-    let mut guard = TemporaryFileGuard::new(temporary.clone());
-    let mut writer = sevenz_rust2::ArchiveWriter::create(&temporary).map_err(seven_zip_error)?;
-    for source in sources {
-        let name = source
-            .file_name()
-            .and_then(|name| name.to_str())
-            .ok_or_else(|| VfsError::InvalidLocation {
-                location: source.display().to_string(),
-            })?;
-        append_7z_path(&mut writer, source, Path::new(name), progress, cancellation)?;
-    }
-    if cancellation.is_cancelled() {
-        return Err(VfsError::Cancelled);
-    }
-    let file = writer.finish().map_err(|error| VfsError::Io {
-        message: error.to_string(),
-    })?;
-    file.sync_all()
-        .map_err(|error| io_error(error, &temporary))?;
-    drop(file);
-    std::fs::rename(&temporary, destination).map_err(|error| io_error(error, destination))?;
-    guard.disarm();
-    Ok(())
-}
-
-fn append_7z_path(
-    writer: &mut sevenz_rust2::ArchiveWriter<File>,
-    source: &Path,
-    name: &Path,
-    progress: &dyn ArchiveProgress,
-    cancellation: &CancellationToken,
-) -> Result<(), VfsError> {
-    if cancellation.is_cancelled() {
-        return Err(VfsError::Cancelled);
-    }
-    let entry_name = name.to_string_lossy().replace('\\', "/");
-    let metadata = std::fs::symlink_metadata(source).map_err(|error| io_error(error, source))?;
-    if metadata.file_type().is_symlink() {
-        return Err(VfsError::Io {
-            message: format!("refusing to archive symbolic link {}", source.display()),
-        });
-    }
-    if metadata.is_dir() {
-        writer
-            .push_archive_entry(
-                sevenz_rust2::ArchiveEntry::new_directory(&entry_name),
-                None::<&[u8]>,
-            )
-            .map_err(seven_zip_error)?;
-        for child in std::fs::read_dir(source).map_err(|error| io_error(error, source))? {
-            let child = child.map_err(|error| io_error(error, source))?;
-            append_7z_path(
-                writer,
-                &child.path(),
-                &name.join(child.file_name()),
-                progress,
-                cancellation,
-            )?;
-        }
-    } else if metadata.is_file() {
-        let input = File::open(source).map_err(|error| io_error(error, source))?;
-        let reader = ProgressReader::new(input, progress, cancellation);
-        writer
-            .push_archive_entry(
-                sevenz_rust2::ArchiveEntry::new_file(&entry_name),
-                Some(reader),
-            )
-            .map_err(seven_zip_error)?;
-        progress.report_files(1);
-    }
-    Ok(())
-}
-
-fn append_zip_path(
-    writer: &mut zip::ZipWriter<File>,
-    source: &Path,
-    name: &Path,
-    options: zip::write::SimpleFileOptions,
-    progress: &dyn ArchiveProgress,
-    cancellation: &CancellationToken,
-) -> Result<(), VfsError> {
-    if cancellation.is_cancelled() {
-        return Err(VfsError::Cancelled);
-    }
-    let entry_name = name.to_string_lossy().replace('\\', "/");
-    let metadata = std::fs::symlink_metadata(source).map_err(|error| io_error(error, source))?;
-    if metadata.file_type().is_symlink() {
-        return Err(VfsError::Io {
-            message: format!("refusing to archive symbolic link {}", source.display()),
-        });
-    }
-    if metadata.is_dir() {
-        writer
-            .add_directory(format!("{entry_name}/"), options)
-            .map_err(zip_error)?;
-        for child in std::fs::read_dir(source).map_err(|error| io_error(error, source))? {
-            let child = child.map_err(|error| io_error(error, source))?;
-            append_zip_path(
-                writer,
-                &child.path(),
-                &name.join(child.file_name()),
-                options,
-                progress,
-                cancellation,
-            )?;
-        }
-    } else if metadata.is_file() {
-        writer.start_file(entry_name, options).map_err(zip_error)?;
-        let input = File::open(source).map_err(|error| io_error(error, source))?;
-        let mut reader = ProgressReader::new(input, progress, cancellation);
-        std::io::copy(&mut reader, writer).map_err(|error| VfsError::Io {
-            message: error.to_string(),
-        })?;
-        progress.report_files(1);
-    }
-    Ok(())
+    create_archive(
+        destination,
+        sources,
+        &ArchiveCreateOptions::new(ArchiveKind::SevenZip),
+        progress,
+        cancellation,
+    )
 }
 
 #[async_trait]

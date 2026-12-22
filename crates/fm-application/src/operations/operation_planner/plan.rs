@@ -119,27 +119,10 @@ impl OperationPlanner {
                     .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
                 let format =
                     ArchiveCreationFormat::from_request(&destination_path, request.archive_format)?;
-                let compression_level = match format {
-                    ArchiveCreationFormat::Zip => {
-                        let level = request.archive_compression_level.unwrap_or(6);
-                        if !(0..=9).contains(&level) {
-                            return Err(ApplicationError::from(Rejection::new(
-                                reason::ARCHIVE_LEVEL_RANGE,
-                                "archive compression level must be between 0 and 9",
-                            )));
-                        }
-                        level
-                    }
-                    ArchiveCreationFormat::SevenZip
-                        if request.archive_compression_level.is_some() =>
-                    {
-                        return Err(ApplicationError::from(Rejection::new(
-                            reason::SEVEN_ZIP_LEVEL_UNSUPPORTED,
-                            "7z compression level is not supported by this backend",
-                        )));
-                    }
-                    ArchiveCreationFormat::SevenZip => 6,
-                };
+                let options = format.options(
+                    request.archive_compression_level,
+                    request.archive_options.as_ref(),
+                )?;
                 let sources = request
                     .sources
                     .iter()
@@ -153,8 +136,7 @@ impl OperationPlanner {
                 Arc::new(CreateArchiveExecutor {
                     destination: destination_path,
                     sources,
-                    format,
-                    compression_level,
+                    options,
                     remove_sources: kind == OperationKindDto::MoveToArchive,
                 })
             }
@@ -647,6 +629,7 @@ impl OperationPlanner {
                 name: None,
                 archive_format: None,
                 archive_compression_level: None,
+                archive_options: None,
                 create_intermediate_directories: false,
                 initial_content: None,
                 skip_space_check: false,

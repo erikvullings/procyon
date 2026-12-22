@@ -47,6 +47,7 @@ async fn duplicates_files_and_directory_trees_with_collision_safe_names() {
                 name: None,
                 archive_format: None,
                 archive_compression_level: None,
+                archive_options: None,
                 create_intermediate_directories: false,
                 initial_content: None,
                 skip_space_check: false,

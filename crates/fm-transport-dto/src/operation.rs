@@ -33,9 +33,12 @@ pub struct StartOperationRequestDto {
     /// Archive format requested by a `createArchive` or `moveToArchive` operation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archive_format: Option<ArchiveFormatDto>,
-    /// ZIP compression level (0 through 9) requested for archive creation.
+    /// Compression level (0 through 9) requested for archive creation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archive_compression_level: Option<i64>,
+    /// Password, name encryption, volume size and store options for archive creation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archive_options: Option<ArchiveCreateOptionsDto>,
     /// Whether a multi-component create-directory name may create missing parents.
     #[serde(default)]
     pub create_intermediate_directories: bool,
@@ -259,6 +262,39 @@ pub enum OperationKindDto {
 pub enum ArchiveFormatDto {
     Zip,
     SevenZip,
+    Tar,
+    TarGz,
+    TarXz,
+    TarZst,
+}
+
+/// Options of a `createArchive` or `moveToArchive` operation beyond format and level (task 0498).
+#[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveCreateOptionsDto {
+    /// Encrypts the archive with AES-256 (ZIP and 7z). Write-only: never echoed, never logged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<String>,
+    /// Also encrypts the file names (7z with a password).
+    #[serde(default)]
+    pub encrypt_names: bool,
+    /// Splits the archive into volumes of this many MiB (`name.ext.001`, `.002`, …).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split_megabytes: Option<u32>,
+    /// Stores files that are already compressed (JPEG, MP4, ZIP, …) instead of compressing them.
+    #[serde(default)]
+    pub store_compressed: bool,
+}
+
+impl std::fmt::Debug for ArchiveCreateOptionsDto {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ArchiveCreateOptionsDto")
+            .field("password", &self.password.as_ref().map(|_| "<redacted>"))
+            .field("encrypt_names", &self.encrypt_names)
+            .field("split_megabytes", &self.split_megabytes)
+            .field("store_compressed", &self.store_compressed)
+            .finish()
+    }
 }
 
 /// Conflict policy carried by an operation request and snapshot.

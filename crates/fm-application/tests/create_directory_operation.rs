@@ -39,6 +39,7 @@ async fn create(
                 name: Some(name.to_owned()),
                 archive_format: None,
                 archive_compression_level: None,
+                archive_options: None,
                 create_intermediate_directories: create_intermediates,
                 initial_content: None,
                 skip_space_check: false,

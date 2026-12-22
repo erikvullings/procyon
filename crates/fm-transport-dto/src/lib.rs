@@ -280,13 +280,14 @@ pub use notes::{
     SetNotesRootRequestDto,
 };
 pub use operation::{
-    ArchiveFormatDto, ConflictResolutionDto, EntryRefDto, LinkKindDto, LinkKindOptionDto,
-    LinkOptionsDto, LinkOptionsRequestDto, LinkRequestDto, LinkRequirementDto, LinkTargetStyleDto,
-    OperationCompanionDto, OperationCompanionsRequestDto, OperationCompanionsResponseDto,
-    OperationConflictPolicyDto, OperationDto, OperationEntryErrorDto, OperationKindDto,
-    OperationPageDto, OperationProgressDto, OperationStateDto, OperationUndoDto,
-    OperationVerificationDto, ResolveLinkTargetRequestDto, ResolveOperationConflictRequestDto,
-    StartOperationRequestDto, SymlinkPolicyDto, TransferConflictsDto, TransferConflictsRequestDto,
+    ArchiveCreateOptionsDto, ArchiveFormatDto, ConflictResolutionDto, EntryRefDto, LinkKindDto,
+    LinkKindOptionDto, LinkOptionsDto, LinkOptionsRequestDto, LinkRequestDto, LinkRequirementDto,
+    LinkTargetStyleDto, OperationCompanionDto, OperationCompanionsRequestDto,
+    OperationCompanionsResponseDto, OperationConflictPolicyDto, OperationDto,
+    OperationEntryErrorDto, OperationKindDto, OperationPageDto, OperationProgressDto,
+    OperationStateDto, OperationUndoDto, OperationVerificationDto, ResolveLinkTargetRequestDto,
+    ResolveOperationConflictRequestDto, StartOperationRequestDto, SymlinkPolicyDto,
+    TransferConflictsDto, TransferConflictsRequestDto,
 };
 pub use photo_write_back::{
     PhotoSidecarNamingDto, PhotoWriteBackAdditionsDto, PhotoWriteBackFieldDto,

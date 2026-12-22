@@ -4,6 +4,7 @@ import type { FileManagerClient } from '../../api/client/file-manager-client';
 import type { WorkspaceClient } from '../../api/client/workspace-client';
 import { t } from '../../i18n';
 import type {
+  ArchiveCreateOptions,
   Connection,
   ConnectionId,
   EntrySummary,
@@ -416,7 +417,12 @@ export function renderAppDialogs(
         ds.archiveCreateRequest?.destinationDirectory,
       ),
       onCancel: () => dialogs.cancelArchiveCreate(),
-      onConfirm: (name: string, format: ArchiveFormat, compressionLevel?: number) => {
+      onConfirm: (
+        name: string,
+        format: ArchiveFormat,
+        compressionLevel?: number,
+        options?: ArchiveCreateOptions,
+      ) => {
         const request = ds.archiveCreateRequest;
         if (request === undefined) return;
         dialogs.cancelArchiveCreate();
@@ -429,6 +435,7 @@ export function renderAppDialogs(
           request.moveSources,
           format,
           compressionLevel,
+          options,
         );
       },
     }),

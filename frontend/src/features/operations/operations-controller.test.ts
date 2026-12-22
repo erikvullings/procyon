@@ -248,6 +248,7 @@ describe('OperationsController', () => {
         conflictPolicy: 'ask',
         archiveFormat: 'zip',
         archiveCompressionLevel: 5,
+        archiveOptions: undefined,
       },
       undefined,
     );
@@ -263,6 +264,7 @@ describe('OperationsController', () => {
         conflictPolicy: 'ask',
         archiveFormat: 'sevenZip',
         archiveCompressionLevel: undefined,
+        archiveOptions: undefined,
       },
       undefined,
     );

@@ -159,6 +159,20 @@ export interface ResolveArchiveEditRequest {
  * (operations land in tasks 0037+); fields mirror the domain `Operation`
  * struct until then.
  */
+export type ArchiveFormat = 'zip' | 'sevenZip' | 'tar' | 'tarGz' | 'tarXz' | 'tarZst';
+
+/** Options of a `createArchive` or `moveToArchive` operation beyond format and level. */
+export interface ArchiveCreateOptions {
+  /** AES-256 password (ZIP and 7z). Sent once, never stored. */
+  readonly password?: string;
+  /** Also encrypt the file names (7z with a password). */
+  readonly encryptNames?: boolean;
+  /** Split into volumes of this many MiB. */
+  readonly splitMegabytes?: number;
+  /** Store files that are already compressed. */
+  readonly storeCompressed?: boolean;
+}
+
 export interface StartOperationRequest {
   type: OperationKind;
   sources: readonly Location[];
@@ -171,8 +185,10 @@ export interface StartOperationRequest {
   destinations?: readonly Location[];
   conflictPolicy: ConflictPolicy;
   name?: string;
-  archiveFormat?: 'zip' | 'sevenZip';
+  archiveFormat?: ArchiveFormat;
   archiveCompressionLevel?: number | undefined;
+  /** Password, name encryption, volume size and store options (task 0498). */
+  archiveOptions?: ArchiveCreateOptions | undefined;
   createIntermediateDirectories?: boolean;
   /** UTF-8 text written into the file by a `createFile` operation (task 0264). */
   initialContent?: string;

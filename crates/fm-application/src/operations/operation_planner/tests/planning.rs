@@ -180,7 +180,7 @@ fn a_destination_that_cannot_clone_forces_streaming_even_on_one_backend() {
 fn archive_zip_format_inferred_from_extension() {
     assert_eq!(
         ArchiveCreationFormat::from_request(Path::new("/tmp/archive.zip"), None).ok(),
-        Some(ArchiveCreationFormat::Zip),
+        Some(ArchiveCreationFormat(fm_archive::ArchiveKind::Zip)),
     );
 }
 
@@ -188,7 +188,7 @@ fn archive_zip_format_inferred_from_extension() {
 fn archive_7z_format_inferred_from_extension() {
     assert_eq!(
         ArchiveCreationFormat::from_request(Path::new("/tmp/archive.7z"), None).ok(),
-        Some(ArchiveCreationFormat::SevenZip),
+        Some(ArchiveCreationFormat(fm_archive::ArchiveKind::SevenZip)),
     );
 }
 
@@ -203,8 +203,76 @@ fn archive_format_mismatch_is_rejected() {
 
 #[test]
 fn archive_unknown_extension_is_rejected() {
-    let result = ArchiveCreationFormat::from_request(Path::new("/tmp/archive.tar"), None);
+    let result = ArchiveCreationFormat::from_request(Path::new("/tmp/archive.rar"), None);
     assert!(result.is_err());
+}
+
+#[test]
+fn archive_tar_formats_are_inferred_longest_suffix_first() {
+    use fm_archive::{ArchiveKind, TarCodec};
+    for (name, kind) in [
+        ("a.tar", ArchiveKind::Tar(TarCodec::None)),
+        ("a.tar.gz", ArchiveKind::Tar(TarCodec::Gzip)),
+        ("A.TGZ", ArchiveKind::Tar(TarCodec::Gzip)),
+        ("a.tar.xz", ArchiveKind::Tar(TarCodec::Xz)),
+        ("a.tar.zst", ArchiveKind::Tar(TarCodec::Zstd)),
+    ] {
+        assert_eq!(
+            ArchiveCreationFormat::from_request(Path::new(name), None).ok(),
+            Some(ArchiveCreationFormat(kind)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn archive_options_reject_what_the_format_cannot_do() {
+    use fm_archive::{ArchiveKind, TarCodec};
+    use fm_transport_dto::ArchiveCreateOptionsDto;
+    let secret = ArchiveCreateOptionsDto {
+        password: Some("pw".into()),
+        ..ArchiveCreateOptionsDto::default()
+    };
+    let tar = ArchiveCreationFormat(ArchiveKind::Tar(TarCodec::Gzip));
+    let zip = ArchiveCreationFormat(ArchiveKind::Zip);
+    let seven = ArchiveCreationFormat(ArchiveKind::SevenZip);
+    assert!(
+        tar.options(None, Some(&secret)).is_err(),
+        "tar cannot be encrypted"
+    );
+    assert!(zip.options(Some(10), None).is_err(), "level out of range");
+    let names = ArchiveCreateOptionsDto {
+        encrypt_names: true,
+        ..secret.clone()
+    };
+    assert!(
+        zip.options(None, Some(&names)).is_err(),
+        "ZIP names stay visible"
+    );
+    assert!(seven.options(None, Some(&names)).is_ok());
+    let no_password = ArchiveCreateOptionsDto {
+        encrypt_names: true,
+        ..ArchiveCreateOptionsDto::default()
+    };
+    assert!(seven.options(None, Some(&no_password)).is_err());
+    let tiny = ArchiveCreateOptionsDto {
+        split_megabytes: Some(0),
+        ..ArchiveCreateOptionsDto::default()
+    };
+    assert!(zip.options(None, Some(&tiny)).is_err());
+    let volumes = ArchiveCreateOptionsDto {
+        split_megabytes: Some(100),
+        store_compressed: true,
+        ..ArchiveCreateOptionsDto::default()
+    };
+    let options = zip.options(Some(3), Some(&volumes)).expect("valid options");
+    assert_eq!(options.split_bytes, Some(100 * 1024 * 1024));
+    assert!(options.store_compressed);
+    assert_eq!(options.level, Some(3));
+    assert!(
+        !format!("{:?}", zip.options(None, Some(&secret)).expect("options")).contains("pw"),
+        "the password never reaches a debug print"
+    );
 }
 
 #[test]

@@ -39,6 +39,7 @@ fn start_copy(
                 name: None,
                 archive_format: None,
                 archive_compression_level: None,
+                archive_options: None,
                 create_intermediate_directories: false,
                 initial_content: None,
                 skip_space_check: false,

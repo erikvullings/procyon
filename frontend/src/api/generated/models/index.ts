@@ -38,6 +38,7 @@ export * from './applicationUninstallCandidateDto.ts';
 export * from './applySyncPlanRequestDto.ts';
 export * from './applySyncPlanResponseDto.ts';
 export * from './approvedMove.ts';
+export * from './archiveCreateOptionsDto.ts';
 export * from './archiveCredentialRequestDto.ts';
 export * from './archiveEditDto.ts';
 export * from './archiveFormatDto.ts';

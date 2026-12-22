@@ -42,6 +42,7 @@ async fn run(
                 name: None,
                 archive_format: None,
                 archive_compression_level: None,
+                archive_options: None,
                 create_intermediate_directories: false,
                 initial_content: None,
                 skip_space_check: false,
@@ -244,6 +245,7 @@ async fn archive_creation_validates_format_and_compression_options() {
             name: None,
             archive_format: Some(fm_transport_dto::ArchiveFormatDto::Zip),
             archive_compression_level: Some(9),
+            archive_options: None,
             create_intermediate_directories: false,
             initial_content: None,
             skip_space_check: false,
@@ -282,6 +284,7 @@ async fn archive_creation_validates_format_and_compression_options() {
             name: None,
             archive_format: Some(fm_transport_dto::ArchiveFormatDto::Zip),
             archive_compression_level: Some(10),
+            archive_options: None,
             create_intermediate_directories: false,
             initial_content: None,
             skip_space_check: false,
@@ -488,4 +491,156 @@ async fn compressed_tar_undo_checks_content_even_when_size_and_time_match() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     panic!("archive undo did not finish");
+}
+
+fn archive_request(
+    source: &std::path::Path,
+    destination: &std::path::Path,
+    format: fm_transport_dto::ArchiveFormatDto,
+    options: Option<fm_transport_dto::ArchiveCreateOptionsDto>,
+) -> StartOperationRequestDto {
+    StartOperationRequestDto {
+        operation_type: OperationKindDto::CreateArchive,
+        sources: vec![Location::from_native_path(source).expect("source").into()],
+        destination: Some(
+            Location::from_native_path(destination)
+                .expect("destination")
+                .into(),
+        ),
+        destinations: vec![],
+        conflict_policy: OperationConflictPolicyDto::Ask,
+        name: None,
+        archive_format: Some(format),
+        archive_compression_level: None,
+        archive_options: options,
+        create_intermediate_directories: false,
+        initial_content: None,
+        skip_space_check: false,
+        image_metadata_edit: None,
+        photo_write_back: None,
+        attribute_change: None,
+        split_file: None,
+        geo_transform: None,
+        symlink_policy: Default::default(),
+        permanent_delete_confirmed: false,
+        override_read_only: false,
+        link: None,
+        verify_transfer: false,
+        keep_modified_times: None,
+        allow_partial: false,
+    }
+}
+
+async fn finished(service: &FileManagerService, id: uuid::Uuid) -> fm_transport_dto::OperationDto {
+    for _ in 0..2_000 {
+        let operation = service.get_operation(id.into()).expect("operation exists");
+        if matches!(
+            operation.state,
+            OperationStateDto::Completed | OperationStateDto::Failed | OperationStateDto::Cancelled
+        ) {
+            return operation;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("archive operation did not finish")
+}
+
+/// Task 0498: the planned size is the bytes to read, and the operation reports them all.
+#[tokio::test]
+async fn archive_creation_plans_and_reports_the_bytes_it_reads() {
+    let root = tempfile::tempdir().expect("temporary root");
+    let source = root.path().join("tree");
+    fs::create_dir_all(source.join("sub")).expect("tree");
+    fs::write(source.join("a.bin"), vec![3_u8; 300_000]).expect("a");
+    fs::write(source.join("sub/b.bin"), vec![4_u8; 12_345]).expect("b");
+    let service = service(&root);
+    for (name, format) in [
+        ("out.tar.gz", fm_transport_dto::ArchiveFormatDto::TarGz),
+        ("out.zip", fm_transport_dto::ArchiveFormatDto::Zip),
+    ] {
+        let started = service
+            .start_operation(
+                archive_request(&source, &root.path().join(name), format, None),
+                None,
+            )
+            .expect("accepted");
+        let operation = finished(&service, started.id).await;
+        assert_eq!(
+            operation.state,
+            OperationStateDto::Completed,
+            "{name}: {operation:?}"
+        );
+        assert_eq!(operation.progress.total_bytes, Some(312_345), "{name}");
+        assert_eq!(operation.progress.completed_bytes, 312_345, "{name}");
+        assert!(root.path().join(name).exists(), "{name}");
+    }
+}
+
+/// Task 0498: a password, name encryption and volumes travel from the request to the archive.
+#[tokio::test]
+async fn archive_creation_applies_password_and_volume_options() {
+    let root = tempfile::tempdir().expect("temporary root");
+    let source = root.path().join("tree");
+    fs::create_dir_all(&source).expect("tree");
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    let noise: Vec<u8> = (0..2_500_000)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 32) as u8
+        })
+        .collect();
+    fs::write(source.join("noise.bin"), noise).expect("noise");
+    let service = service(&root);
+    let options = fm_transport_dto::ArchiveCreateOptionsDto {
+        password: Some("hunter2".into()),
+        encrypt_names: true,
+        split_megabytes: Some(1),
+        store_compressed: false,
+    };
+    let destination = root.path().join("secret.7z");
+    let started = service
+        .start_operation(
+            archive_request(
+                &source,
+                &destination,
+                fm_transport_dto::ArchiveFormatDto::SevenZip,
+                Some(options),
+            ),
+            None,
+        )
+        .expect("accepted");
+    let operation = finished(&service, started.id).await;
+    assert_eq!(
+        operation.state,
+        OperationStateDto::Completed,
+        "{operation:?}"
+    );
+    assert!(!destination.exists());
+    assert!(fm_archive::volume_path(&destination, 1).exists());
+    assert!(fm_archive::volume_path(&destination, 3).exists());
+
+    let provider = fm_archive::ArchiveFileSystemProvider::new();
+    let archive = archive_root(&fm_archive::volume_path(&destination, 1));
+    let hidden = provider
+        .list(
+            &archive,
+            Default::default(),
+            tokio_util::sync::CancellationToken::new(),
+        )
+        .await;
+    assert!(hidden.is_err(), "names are encrypted");
+    provider
+        .cache_password(&archive, "hunter2".to_owned())
+        .expect("cache password");
+    let listed = provider
+        .list(
+            &archive,
+            Default::default(),
+            tokio_util::sync::CancellationToken::new(),
+        )
+        .await
+        .expect("list after the password");
+    assert_eq!(listed.entries[0].name, "tree");
 }

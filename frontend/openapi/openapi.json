@@ -14599,6 +14599,36 @@
           }
         }
       },
+      "ArchiveCreateOptionsDto": {
+        "type": "object",
+        "description": "Options of a `createArchive` or `moveToArchive` operation beyond format and level (task 0498).",
+        "properties": {
+          "encryptNames": {
+            "type": "boolean",
+            "description": "Also encrypts the file names (7z with a password)."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Encrypts the archive with AES-256 (ZIP and 7z). Write-only: never echoed, never logged."
+          },
+          "splitMegabytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Splits the archive into volumes of this many MiB (`name.ext.001`, `.002`, …).",
+            "minimum": 0
+          },
+          "storeCompressed": {
+            "type": "boolean",
+            "description": "Stores files that are already compressed (JPEG, MP4, ZIP, …) instead of compressing them."
+          }
+        }
+      },
       "ArchiveCredentialRequestDto": {
         "type": "object",
         "description": "Supplies a password for one archive to the current backend session.",
@@ -14641,7 +14671,11 @@
         "description": "Supported formats for archive creation.",
         "enum": [
           "zip",
-          "sevenZip"
+          "sevenZip",
+          "tar",
+          "tarGz",
+          "tarXz",
+          "tarZst"
         ]
       },
       "ArchiveInfoDto": {
@@ -38656,13 +38690,24 @@
               "null"
             ],
             "format": "int64",
-            "description": "ZIP compression level (0 through 9) requested for archive creation."
+            "description": "Compression level (0 through 9) requested for archive creation."
           },
           "archiveFormat": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ArchiveFormatDto",
                 "description": "Archive format requested by a `createArchive` or `moveToArchive` operation."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "archiveOptions": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ArchiveCreateOptionsDto",
+                "description": "Password, name encryption, volume size and store options for archive creation."
               },
               {
                 "type": "null"

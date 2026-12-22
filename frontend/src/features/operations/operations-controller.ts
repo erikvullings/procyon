@@ -1,5 +1,7 @@
 import type { OperationClient } from '../../api/client/operation-client.ts';
 import type {
+  ArchiveCreateOptions,
+  ArchiveFormat,
   ChangeAttributes,
   ConflictPolicy,
   GeoTransform,
@@ -48,8 +50,9 @@ export interface OperationsController {
     sources: readonly Location[],
     destination: Location,
     moveSources: boolean,
-    format: 'zip' | 'sevenZip',
+    format: ArchiveFormat,
     compressionLevel?: number,
+    options?: ArchiveCreateOptions,
     signal?: AbortSignal,
   ): Promise<Operation>;
   createDirectory(
@@ -401,7 +404,7 @@ export function createOperationsController(
       );
     },
 
-    pack(sources, destination, moveSources, format, compressionLevel, signal) {
+    pack(sources, destination, moveSources, format, compressionLevel, options, signal) {
       return client.startOperation(
         {
           type: moveSources ? 'moveToArchive' : 'createArchive',
@@ -410,6 +413,7 @@ export function createOperationsController(
           conflictPolicy: 'ask',
           archiveFormat: format,
           archiveCompressionLevel: compressionLevel,
+          archiveOptions: options,
         },
         signal,
       );

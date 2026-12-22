@@ -34,6 +34,7 @@ async fn create_file(
                 name: Some(name.to_owned()),
                 archive_format: None,
                 archive_compression_level: None,
+                archive_options: None,
                 create_intermediate_directories: false,
                 initial_content: content.map(str::to_owned),
                 skip_space_check: false,

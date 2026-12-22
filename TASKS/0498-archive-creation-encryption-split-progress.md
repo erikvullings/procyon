@@ -79,3 +79,24 @@ session.
     AES-256 and 7z header encryption; split volumes; tar/tar.gz/tar.zst/tar.xz creation; dialog
     fields; remembering the password. The total for a determinate progress bar is not planned yet
     (the plan item still has size 0).
+- 2026-12-22 claude: **steps 1-8 done except any-provider sources/destination and "remember password".** Status in-progress.
+  - `fm-archive/src/create.rs`: one `create_archive(destination, sources, &ArchiveCreateOptions, progress, cancel)`
+    for ZIP, 7z and tar (none, gzip, xz, zstd); `create_zip_archive`/`create_7z_archive` delegate to it.
+    Options are validated before anything is written (level 0-9, no tar password, names only for a
+    password 7z, volumes >= 1 MiB). Temp file beside the destination, published by rename.
+  - ZIP AES-256 (never ZipCrypto); 7z AES-256 content, optional encrypted header (`encrypt_names`);
+    `store_compressed` stores listed already-compressed extensions in a ZIP; split writes
+    `name.ext.001...` after the archive is finished, no empty trailing volume, existing targets
+    refused, cancel removes volumes and temps. The set reopens through the 0448 reader.
+  - Planner: `ArchiveCreationFormat(ArchiveKind)` infers the format from the longest suffix
+    (.tar.gz, .tgz, .tar.xz, .txz, .tar.zst, .tzst, .tar, .zip, .7z), `options()` maps the new
+    `ArchiveCreateOptionsDto` (redacting `Debug`; password write-only). The plan item now carries
+    the bytes to read, so the progress bar is determinate (test in `archive_operations.rs`).
+  - Frontend: dialog has the four tar formats, password, hide-names, volume size and
+    store-compressed fields (8 locales); API regenerated. Tests: fm-archive 87, planner and
+    `archive_operations` integration, dialog vitest.
+  - **Limits:** tar.zst has one speed (`ruzstd` `Fastest`); no Zstd method inside ZIP (zip crate
+    lacks the feature without C); 7z cannot store per entry; ZIP cannot hide names; split is done
+    after the fact on the finished archive (needs the temp space).
+  - **Not done:** sources/destination on non-local providers (the executor only takes native paths;
+    needs a stream-in/stream-out variant), and "remember password" in the credential store.

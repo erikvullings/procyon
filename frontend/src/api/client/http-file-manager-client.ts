@@ -2388,7 +2388,7 @@ export class HttpFileManagerClient implements FileManagerClient {
   }
 
   async startOperation(request: StartOperationRequest, signal?: AbortSignal): Promise<Operation> {
-    const { destinations, archiveCompressionLevel, ...rest } = request;
+    const { destinations, archiveCompressionLevel, archiveOptions, ...rest } = request;
     const data = await expectStatus(
       'startOperation',
       201,
@@ -2398,6 +2398,7 @@ export class HttpFileManagerClient implements FileManagerClient {
           sources: [...rest.sources],
           ...(destinations === undefined ? {} : { destinations: [...destinations] }),
           ...(archiveCompressionLevel === undefined ? {} : { archiveCompressionLevel }),
+          ...(archiveOptions === undefined ? {} : { archiveOptions }),
         },
         init(signal),
       ),
