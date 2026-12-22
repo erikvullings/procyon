@@ -86,3 +86,27 @@ provider here supports `read_range`.
   are still inflated into memory (cap 256 MiB). Still open: 7z/ISO over ranges, shared block cache
   between calls, S3/SFTP fixture tests, friendly message without RANDOM_ACCESS.
 
+- 2026-12-22 claude: **7z, ISO and tar over ranges, shared cache, S3 and SFTP tests done; progress UI open.**
+  - `RangeReader` now reads through a shared, bounded `BlockCache` (128 blocks = 32 MiB, keyed by
+    URI + size, entries trusted for 60 s); the archive provider owns one, so a listing and the
+    following entry read (or several folders of the same archive) don't fetch twice. Test: a second
+    reader on the same cache makes 0 requests.
+  - Format sniffing (`detect_remote_format`: 7z, ZIP, ISO `CD001` at sector 16, tar plain or
+    gz/bz2/xz/zstd/lz4 with `ustar` after decompression). 7z lists from its end header (unencrypted
+    header; an encrypted header gives the usual credential error), ISO from its directory records
+    (`containers::list_iso` is now generic over `Read + Seek`), tar streams through the file once
+    without storing it (cancellable; a full pass, not a seek). Entry reads fetch what their format
+    needs; ZIP stored entries still stream straight from the provider. Anything else says "cannot
+    be browsed on the server; copy it to a local folder first". Frontend: remote Enter works for
+    zip/cbz/epub/7z/iso/tar(.gz/.bz2/.xz/.zst/.lz4).
+  - SFTP now advertises `RANDOM_ACCESS` (its `read_range` seeks; was under-advertised on purpose
+    until a test needed it).
+  - Tests: counting reader on 7z (16 MiB, listing < 1 MiB), ISO (32 MiB, < 1 MiB), tar.gz list/read/
+    cancel; `fm-application/tests/remote_archive_s3.rs` lists a 24 MiB ZIP and 7z on the S3 fixture
+    and a ZIP on the SFTP fixture reading < 1 MiB each, and reads one entry. 1 GiB fixture not used
+    (24-64 MiB keeps tests fast; the byte count is what is asserted).
+  - **Not done:** the "Downloading x of y" progress with cancel for tar.gz and RAR (tar streams
+    with cancel but shows no progress; RAR and solid-7z-entry reads are not browsable remotely /
+    read the folder streamingly); a remote entry from a compressed ZIP/7z/tar is still read whole
+    into memory (cap 256 MiB); 7z entries in a solid folder decode everything before the entry;
+    OneDrive/WebDAV fixtures not exercised (same `read_range` contract).

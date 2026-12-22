@@ -8,16 +8,20 @@
 //! The reader blocks the calling thread and must run on a blocking thread (`spawn_blocking`),
 //! never directly on an async worker.
 
-use crate::{RawEntry, list_zip_entries};
+use crate::{
+    ArchiveLimits, RawEntry, TarCompression, collect_children, decode_stream, list_zip_entries,
+    safe_stored_path, scan_tar_reader, seven_zip_error,
+};
 use fm_domain::EntryKind;
 use fm_vfs::{EntryRef, FileSystemProvider, ProviderCapabilities, VfsError};
 use std::{
     collections::VecDeque,
     io::{self, Read, Seek, SeekFrom},
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
+    time::{Duration, Instant},
 };
 use tokio::{io::AsyncReadExt, runtime::Handle};
 use tokio_util::sync::CancellationToken;
@@ -26,6 +30,57 @@ use tokio_util::sync::CancellationToken;
 const BLOCK_SIZE: u64 = 256 * 1024;
 /// Blocks kept (16 MiB in all).
 const CACHED_BLOCKS: usize = 64;
+
+/// How long a cached block is trusted: a remote file may change under a long-lived cache.
+const BLOCK_TTL: Duration = Duration::from_secs(60);
+
+type BlockKey = (String, u64, u64);
+type CachedBlock = (BlockKey, Instant, Arc<Vec<u8>>);
+
+/// A bounded block cache shared by every reader of a provider, so listing a remote archive and
+/// then opening one of its entries (or another archive nested the same way) does not fetch the
+/// same bytes twice. Blocks expire after a minute and are keyed by URI and size.
+#[derive(Debug)]
+pub struct BlockCache {
+    capacity: usize,
+    blocks: Mutex<VecDeque<CachedBlock>>,
+}
+
+impl BlockCache {
+    /// A cache holding at most `capacity` blocks of 256 KiB.
+    #[must_use]
+    pub fn new(capacity: usize) -> Self {
+        Self {
+            capacity: capacity.max(1),
+            blocks: Mutex::new(VecDeque::new()),
+        }
+    }
+
+    fn get(&self, key: &BlockKey) -> Option<Arc<Vec<u8>>> {
+        let mut blocks = self
+            .blocks
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        blocks.retain(|(_, stored, _)| stored.elapsed() < BLOCK_TTL);
+        let at = blocks.iter().position(|(cached, _, _)| cached == key)?;
+        let hit = blocks.remove(at)?;
+        let bytes = Arc::clone(&hit.2);
+        blocks.push_back(hit);
+        Some(bytes)
+    }
+
+    fn insert(&self, key: BlockKey, bytes: Arc<Vec<u8>>) {
+        let mut blocks = self
+            .blocks
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        blocks.retain(|(cached, _, _)| cached != &key);
+        if blocks.len() >= self.capacity {
+            blocks.pop_front();
+        }
+        blocks.push_back((key, Instant::now(), bytes));
+    }
+}
 
 /// Counts what a reader asked the provider for, so callers (and tests) can see that a listing
 /// did not download the archive.
@@ -55,8 +110,7 @@ pub struct RangeReader {
     entry: EntryRef,
     size: u64,
     position: u64,
-    /// Most recently used last.
-    blocks: VecDeque<(u64, Arc<Vec<u8>>)>,
+    cache: Arc<BlockCache>,
     runtime: Handle,
     cancellation: CancellationToken,
     stats: Arc<RangeReadStats>,
@@ -83,11 +137,32 @@ impl RangeReader {
             entry,
             size,
             position: 0,
-            blocks: VecDeque::new(),
+            cache: Arc::new(BlockCache::new(CACHED_BLOCKS)),
             runtime: Handle::current(),
             cancellation,
             stats: Arc::new(RangeReadStats::default()),
         })
+    }
+
+    /// Reads through `cache`, which several readers (and calls) share.
+    #[must_use]
+    pub fn with_cache(mut self, cache: Arc<BlockCache>) -> Self {
+        self.cache = cache;
+        self
+    }
+
+    /// Another reader over the same file, sharing this one's cache and statistics.
+    pub(crate) fn duplicate(&self) -> Self {
+        Self {
+            provider: Arc::clone(&self.provider),
+            entry: self.entry.clone(),
+            size: self.size,
+            position: 0,
+            cache: Arc::clone(&self.cache),
+            runtime: self.runtime.clone(),
+            cancellation: self.cancellation.clone(),
+            stats: Arc::clone(&self.stats),
+        }
     }
 
     /// The provider this reader fetches from.
@@ -107,10 +182,8 @@ impl RangeReader {
     }
 
     fn block(&mut self, index: u64) -> io::Result<Arc<Vec<u8>>> {
-        if let Some(at) = self.blocks.iter().position(|(cached, _)| *cached == index) {
-            let hit = self.blocks.remove(at).expect("position is in range");
-            let bytes = Arc::clone(&hit.1);
-            self.blocks.push_back(hit);
+        let key = (self.entry.location.uri.clone(), self.size, index);
+        if let Some(bytes) = self.cache.get(&key) {
             return Ok(bytes);
         }
         let offset = index * BLOCK_SIZE;
@@ -132,10 +205,7 @@ impl RangeReader {
             .bytes
             .fetch_add(bytes.len() as u64, Ordering::Relaxed);
         let bytes = Arc::new(bytes);
-        if self.blocks.len() >= CACHED_BLOCKS {
-            self.blocks.pop_front();
-        }
-        self.blocks.push_back((index, Arc::clone(&bytes)));
+        self.cache.insert(key, Arc::clone(&bytes));
         Ok(bytes)
     }
 }
@@ -246,4 +316,205 @@ pub(crate) fn stored_span(reader: RangeReader, name: &str) -> Result<Option<(u64
         return Ok(None);
     }
     Ok(file.data_start().map(|start| (start, file.size())))
+}
+
+/// What kind of archive a remote file is, as far as it can be browsed without downloading it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum RemoteFormat {
+    /// Directory at the end: a few blocks list it.
+    Zip,
+    /// Header at the end (unencrypted header only).
+    SevenZip,
+    /// Directory records near the start of the image.
+    Iso,
+    /// A tar, plain or compressed: listed by streaming through the whole file without storing it.
+    Tar(TarCompression),
+}
+
+const SEVEN_Z_MAGIC: &[u8] = b"7z\xBC\xAF\x27\x1C";
+
+fn read_at(reader: &mut RangeReader, offset: u64, length: usize) -> io::Result<Vec<u8>> {
+    reader.seek(SeekFrom::Start(offset))?;
+    let mut bytes = Vec::with_capacity(length);
+    reader
+        .by_ref()
+        .take(length as u64)
+        .read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+fn browse_unsupported() -> VfsError {
+    VfsError::Io {
+        message: "this archive format cannot be browsed on the server; copy it to a local folder \
+                  first"
+            .into(),
+    }
+}
+
+/// Works out what `reader` holds from its first block (plus, for compressed files, the start of
+/// the decompressed stream).
+pub(crate) fn detect_remote_format(reader: &mut RangeReader) -> Result<RemoteFormat, VfsError> {
+    let format = sniff_remote_format(reader);
+    // Whoever reads next starts at the beginning, as with a freshly opened file.
+    reader.position = 0;
+    format
+}
+
+fn sniff_remote_format(reader: &mut RangeReader) -> Result<RemoteFormat, VfsError> {
+    let io = |error: io::Error| VfsError::Io {
+        message: error.to_string(),
+    };
+    let head = read_at(reader, 0, 512).map_err(io)?;
+    if head.starts_with(SEVEN_Z_MAGIC) {
+        return Ok(RemoteFormat::SevenZip);
+    }
+    if head.starts_with(b"PK") {
+        return Ok(RemoteFormat::Zip);
+    }
+    if reader.size > 32_774 && read_at(reader, 32_769, 5).map_err(io)? == b"CD001" {
+        return Ok(RemoteFormat::Iso);
+    }
+    let compression = if head.starts_with(b"\x1f\x8b") {
+        Some(TarCompression::Gzip)
+    } else if head.starts_with(b"BZh") {
+        Some(TarCompression::Bzip2)
+    } else if head.starts_with(b"\xfd7zXZ\0") {
+        Some(TarCompression::Xz)
+    } else if head.starts_with(b"\x28\xb5\x2f\xfd") {
+        Some(TarCompression::Zstd)
+    } else if head.starts_with(b"\x04\x22\x4d\x18") {
+        Some(TarCompression::Lz4)
+    } else if head.len() >= 262 && &head[257..262] == b"ustar" {
+        return Ok(RemoteFormat::Tar(TarCompression::None));
+    } else {
+        None
+    };
+    let Some(compression) = compression else {
+        return Err(browse_unsupported());
+    };
+    let mut start = Vec::with_capacity(262);
+    decode_stream(reader.duplicate(), compression)?
+        .take(262)
+        .read_to_end(&mut start)
+        .map_err(io)?;
+    if start.len() >= 262 && &start[257..262] == b"ustar" {
+        Ok(RemoteFormat::Tar(compression))
+    } else {
+        Err(browse_unsupported())
+    }
+}
+
+/// Lists the children of `requested` of whatever archive `reader` holds. Blocking.
+pub(crate) fn list_remote(reader: RangeReader, requested: &str) -> Result<Vec<RawEntry>, VfsError> {
+    let mut reader = reader;
+    match detect_remote_format(&mut reader)? {
+        RemoteFormat::Zip => list_remote_zip_raw(reader, requested),
+        RemoteFormat::SevenZip => {
+            let archive = sevenz_rust2::ArchiveReader::new(reader, sevenz_rust2::Password::empty())
+                .map_err(seven_zip_error)?;
+            let entries = archive
+                .archive()
+                .files
+                .iter()
+                .map(|entry| {
+                    Ok((
+                        safe_stored_path(&entry.name, entry.is_directory)?,
+                        entry.is_directory,
+                        entry.size,
+                        None,
+                    ))
+                })
+                .collect::<Result<Vec<_>, VfsError>>()?;
+            collect_children(entries, requested)
+        }
+        RemoteFormat::Iso => collect_children(crate::containers::list_iso(&mut reader)?, requested),
+        RemoteFormat::Tar(compression) => {
+            let stream = decode_stream(reader, compression)?;
+            collect_children(
+                scan_tar_reader(stream, std::path::Path::new("remote archive"))?,
+                requested,
+            )
+        }
+    }
+}
+
+/// Reads one file of whatever archive `reader` holds into memory, refusing more than
+/// `limits.max_uncompressed_entry_bytes`. Blocking.
+pub(crate) fn read_remote(
+    reader: RangeReader,
+    inner: &str,
+    limits: ArchiveLimits,
+) -> Result<Vec<u8>, VfsError> {
+    let mut reader = reader;
+    let limit = limits.max_uncompressed_entry_bytes;
+    match detect_remote_format(&mut reader)? {
+        RemoteFormat::Zip => read_remote_zip_entry(reader, inner, limit),
+        RemoteFormat::SevenZip => {
+            let mut archive =
+                sevenz_rust2::ArchiveReader::new(reader, sevenz_rust2::Password::empty())
+                    .map_err(seven_zip_error)?;
+            let size = archive
+                .archive()
+                .files
+                .iter()
+                .find(|entry| entry.name == inner)
+                .map(|entry| entry.size)
+                .ok_or_else(|| VfsError::NotFound {
+                    location: inner.to_owned(),
+                })?;
+            if size > limit {
+                return Err(VfsError::ArchiveResourceLimit {
+                    kind: "uncompressedEntryBytes",
+                });
+            }
+            archive.read_file(inner).map_err(seven_zip_error)
+        }
+        RemoteFormat::Iso => crate::containers::read_iso(
+            &mut reader,
+            inner,
+            limit,
+            std::path::Path::new("remote archive"),
+        ),
+        RemoteFormat::Tar(compression) => {
+            let stream = decode_stream(reader, compression)?;
+            crate::read_tar_entry_from(
+                stream,
+                std::path::Path::new("remote archive"),
+                inner,
+                limits,
+            )
+        }
+    }
+}
+
+/// One child of a folder inside a remote archive, whatever its format.
+pub fn list_remote_archive(
+    reader: RangeReader,
+    requested: &str,
+) -> Result<Vec<RemoteZipEntry>, VfsError> {
+    Ok(list_remote(reader, requested)?
+        .into_iter()
+        .map(
+            |RawEntry {
+                 name, kind, size, ..
+             }| RemoteZipEntry { name, kind, size },
+        )
+        .collect())
+}
+
+/// Reads one file of a remote archive (ZIP, 7z, ISO or tar, plain or compressed) into memory,
+/// refusing more than `limit` bytes. Blocking: call from `spawn_blocking`.
+pub fn read_remote_archive(
+    reader: RangeReader,
+    inner: &str,
+    limit: u64,
+) -> Result<Vec<u8>, VfsError> {
+    read_remote(
+        reader,
+        inner,
+        ArchiveLimits {
+            max_uncompressed_entry_bytes: limit,
+            ..ArchiveLimits::default()
+        },
+    )
 }

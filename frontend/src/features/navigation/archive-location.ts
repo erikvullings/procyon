@@ -39,11 +39,29 @@ export function hasArchiveSuffix(name: string): boolean {
   return ARCHIVE_SUFFIXES.some((suffix) => lowerName.endsWith(suffix));
 }
 
-const ZIP_FAMILY_SUFFIXES = ['.zip', '.cbz', '.epub'] as const;
+/** Archives the backend lists on another provider through ranged reads: ZIP, 7z and ISO read
+ * only their directory structures, tar (plain or compressed) streams through the file once. */
+const REMOTE_BROWSABLE_SUFFIXES = [
+  '.zip',
+  '.cbz',
+  '.epub',
+  '.7z',
+  '.iso',
+  '.tar',
+  '.tar.gz',
+  '.tgz',
+  '.tar.bz2',
+  '.tbz2',
+  '.tbz',
+  '.tar.xz',
+  '.txz',
+  '.tar.zst',
+  '.tar.lz4',
+] as const;
 
-function isZipFamily(name: string): boolean {
+function isRemoteBrowsable(name: string): boolean {
   const lowerName = name.toLocaleLowerCase('en-US');
-  return ZIP_FAMILY_SUFFIXES.some((suffix) => lowerName.endsWith(suffix));
+  return REMOTE_BROWSABLE_SUFFIXES.some((suffix) => lowerName.endsWith(suffix));
 }
 
 /** Percent-encodes everything but unreserved characters, as the backend's `remote_archive_root`. */
@@ -63,8 +81,8 @@ export function archiveRootForEntry(entry: EntrySummary): Location | undefined {
   if (providerId === 'local' && uri.startsWith('file://')) {
     return { providerId: 'archive', uri: `archive://${uri.slice('file://'.length)}!/` };
   }
-  if (providerId !== 'archive' && providerId !== 'local' && isZipFamily(entry.name)) {
-    // A ZIP on another provider is browsed through ranged reads, with its URI as the first layer.
+  if (providerId !== 'archive' && providerId !== 'local' && isRemoteBrowsable(entry.name)) {
+    // An archive on another provider is browsed through ranged reads, with its URI as the first layer.
     return { providerId: 'archive', uri: `archive://${encodeRemoteUri(uri)}!/` };
   }
   if (providerId === 'archive' && uri.startsWith('archive://') && !uri.endsWith('!')) {

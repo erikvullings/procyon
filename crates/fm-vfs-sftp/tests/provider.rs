@@ -144,6 +144,7 @@ async fn id_and_capabilities_are_reported_accurately() {
         ProviderCapabilities::RENAME,
         ProviderCapabilities::MOVE,
         ProviderCapabilities::DELETE,
+        ProviderCapabilities::RANDOM_ACCESS,
     ] {
         assert!(capabilities.contains(expected), "missing {expected:?}");
     }
@@ -151,7 +152,6 @@ async fn id_and_capabilities_are_reported_accurately() {
         ProviderCapabilities::SERVER_SIDE_COPY,
         ProviderCapabilities::TRASH,
         ProviderCapabilities::WATCH,
-        ProviderCapabilities::RANDOM_ACCESS,
     ] {
         assert!(
             !capabilities.contains(unexpected),

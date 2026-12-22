@@ -549,6 +549,49 @@ fn is_iso(path: &Path) -> bool {
         && &descriptor[1..6] == b"CD001"
 }
 
+fn io_failure(error: io::Error) -> VfsError {
+    VfsError::Io {
+        message: error.to_string(),
+    }
+}
+
+/// Lists an ISO image read through any seekable source (a local file or a ranged remote reader).
+pub(crate) fn list_iso<R: Read + Seek>(source: &mut R) -> Result<Vec<Listed>, VfsError> {
+    Ok(iso_entries_from(source)?
+        .into_iter()
+        .map(|entry| (entry.name, entry.is_dir, entry.size, entry.modified))
+        .collect())
+}
+
+/// Reads one file of an ISO image, refusing more than `max_bytes`.
+pub(crate) fn read_iso<R: Read + Seek>(
+    source: &mut R,
+    inner: &str,
+    max_bytes: u64,
+    path: &Path,
+) -> Result<Vec<u8>, VfsError> {
+    let entry = iso_entries_from(source)?
+        .into_iter()
+        .find(|entry| entry.name == inner)
+        .ok_or_else(|| VfsError::NotFound {
+            location: inner.to_owned(),
+        })?;
+    if entry.is_dir {
+        return Err(VfsError::IsADirectory {
+            location: inner.to_owned(),
+        });
+    }
+    source
+        .seek(SeekFrom::Start(entry.lba * ISO_SECTOR))
+        .map_err(io_failure)?;
+    read_limited(source, entry.size, max_bytes, path)
+}
+
+fn iso_entries(path: &Path) -> Result<Vec<IsoEntry>, VfsError> {
+    let mut file = File::open(path).map_err(|error| io_error(error, path))?;
+    iso_entries_from(&mut file)
+}
+
 struct IsoEntry {
     name: String,
     is_dir: bool,
@@ -559,14 +602,13 @@ struct IsoEntry {
 
 /// Every file and directory of the image. Joliet names win over Rock Ridge, which wins over the
 /// plain ISO names.
-fn iso_entries(path: &Path) -> Result<Vec<IsoEntry>, VfsError> {
-    let mut file = File::open(path).map_err(|error| io_error(error, path))?;
+fn iso_entries_from<R: Read + Seek>(file: &mut R) -> Result<Vec<IsoEntry>, VfsError> {
     let mut primary: Option<[u8; 34]> = None;
     let mut joliet: Option<[u8; 34]> = None;
     for sector in 16..16 + 64_u64 {
         let mut descriptor = [0_u8; 2048];
         file.seek(SeekFrom::Start(sector * ISO_SECTOR))
-            .map_err(|error| io_error(error, path))?;
+            .map_err(io_failure)?;
         if file.read_exact(&mut descriptor).is_err() || &descriptor[1..6] != b"CD001" {
             break;
         }
@@ -592,8 +634,7 @@ fn iso_entries(path: &Path) -> Result<Vec<IsoEntry>, VfsError> {
     let root_lba = u64::from(u32::from_le_bytes([root[2], root[3], root[4], root[5]]));
     let root_size = u64::from(u32::from_le_bytes([root[10], root[11], root[12], root[13]]));
     walk_iso_directory(
-        &mut file,
-        path,
+        file,
         (root_lba, root_size),
         "",
         is_joliet,
@@ -605,9 +646,8 @@ fn iso_entries(path: &Path) -> Result<Vec<IsoEntry>, VfsError> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn walk_iso_directory(
-    file: &mut File,
-    path: &Path,
+fn walk_iso_directory<R: Read + Seek>(
+    file: &mut R,
     (lba, size): (u64, u64),
     prefix: &str,
     is_joliet: bool,
@@ -626,9 +666,8 @@ fn walk_iso_directory(
     }
     let mut data = vec![0_u8; usize::try_from(size).map_err(|_| entry_limit())?];
     file.seek(SeekFrom::Start(lba * ISO_SECTOR))
-        .map_err(|error| io_error(error, path))?;
-    file.read_exact(&mut data)
-        .map_err(|error| io_error(error, path))?;
+        .map_err(io_failure)?;
+    file.read_exact(&mut data).map_err(io_failure)?;
 
     let mut offset = 0_usize;
     while offset < data.len() {
@@ -692,7 +731,6 @@ fn walk_iso_directory(
         if is_dir {
             walk_iso_directory(
                 file,
-                path,
                 (entry_lba, entry_size),
                 &format!("{stored}/"),
                 is_joliet,

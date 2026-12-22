@@ -15,13 +15,12 @@
 //! service polls this provider's `list` conservatively rather than treating
 //! it as untracked (task 0109). `SET_PERMISSIONS` is implemented through
 //! SFTPv3 `SETSTAT` (permission bits and numeric uid/gid; task 0258) and is
-//! exercised against the `fm-ssh` fixture. `RANDOM_ACCESS` and
-//! `SET_TIMESTAMPS` are left unset: SFTPv3 technically supports
-//! seeking/`fsetstat`, but nothing in the acceptance criteria needs them, and
-//! advertising a capability this provider hasn't actually exercised against a
-//! real server would be a worse failure mode (a caller trusting a claim that
-//! was never verified) than honestly under-advertising - a documented,
-//! explicit gap rather than a silent one.
+//! exercised against the `fm-ssh` fixture. `RANDOM_ACCESS` is
+//! advertised since task 0499 (ranged reads back remote archive browsing and are tested against
+//! the fixture). `SET_TIMESTAMPS` is left unset: nothing needs it, and advertising a capability
+//! this provider hasn't actually exercised against a real server would be a worse failure mode
+//! (a caller trusting a claim that was never verified) than honestly under-advertising - a
+//! documented, explicit gap rather than a silent one.
 //!
 //! ## Temporary files during transfers (spec §6.7 "do not require temporary
 //! local files")
@@ -325,6 +324,9 @@ impl FileSystemProvider for SftpFileSystemProvider {
             | ProviderCapabilities::CHECKSUM
             // SFTPv3 `SETSTAT` carries permission bits and numeric uid/gid (task 0258).
             | ProviderCapabilities::SET_PERMISSIONS
+            // `read_range` seeks the remote file (or reads it pipelined from an offset); remote
+            // archives are listed through it (task 0499, tested against the fixture).
+            | ProviderCapabilities::RANDOM_ACCESS
     }
 
     fn attribute_support(&self, location: &Location) -> Result<AttributeSupport, VfsError> {

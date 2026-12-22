@@ -66,9 +66,15 @@ describe('archiveRootForEntry on another provider', () => {
     });
   });
 
+  it('browses 7z, ISO and tar archives the same way', () => {
+    for (const name of ['a.7z', 'a.iso', 'a.tar.gz', 'a.tgz', 'a.tar.zst']) {
+      expect(archiveRootForEntry(remote(name))?.uri).toMatch(/^archive:\/\/sftp%3A.*!\/$/);
+    }
+  });
+
   it('leaves formats that need a download alone', () => {
-    expect(archiveRootForEntry(remote('a.7z'))).toBeUndefined();
-    expect(archiveRootForEntry(remote('a.tar.gz'))).toBeUndefined();
+    expect(archiveRootForEntry(remote('a.rar'))).toBeUndefined();
+    expect(archiveRootForEntry(remote('notes.txt.gz'))).toBeUndefined();
   });
 });
 

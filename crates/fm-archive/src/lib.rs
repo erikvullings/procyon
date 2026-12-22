@@ -7,10 +7,11 @@ mod containers;
 mod operation_tar;
 mod range_reader;
 pub use operation_tar::{OperationTarReader, StagedLocalCopy};
+pub use range_reader::{BlockCache, list_remote_archive, read_remote_archive};
 pub use range_reader::{
     RangeReadStats, RangeReader, RemoteZipEntry, list_remote_zip, read_remote_zip_entry,
 };
-use range_reader::{list_remote_zip_raw, stored_span};
+use range_reader::{RemoteFormat, detect_remote_format, list_remote, read_remote, stored_span};
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -153,6 +154,8 @@ pub struct ArchiveFileSystemProvider {
     edit_directory: Option<tempfile::TempDir>,
     limits: ArchiveLimits,
     remote_source: RemoteArchiveSource,
+    /// Blocks of remote archives, shared by every list and read of this provider (task 0499).
+    block_cache: Arc<BlockCache>,
 }
 
 /// An editable temporary copy of a ZIP stored inside another ZIP. Changes accumulate here and
@@ -255,6 +258,7 @@ impl ArchiveFileSystemProvider {
                 .ok(),
             limits,
             remote_source: RemoteArchiveSource::default(),
+            block_cache: Arc::new(BlockCache::new(128)),
         }
     }
 
@@ -278,7 +282,8 @@ impl ArchiveFileSystemProvider {
             location: remote.clone(),
         };
         let size = provider.file_size(&entry, cancellation.clone()).await?;
-        RangeReader::new(provider, entry, size, cancellation)
+        Ok(RangeReader::new(provider, entry, size, cancellation)?
+            .with_cache(Arc::clone(&self.block_cache)))
     }
 
     /// A stream of `length` bytes from `offset` of one file of a remote ZIP. A stored entry is
@@ -301,9 +306,16 @@ impl ArchiveFileSystemProvider {
         let provider = reader.provider();
         let entry = reader.entry().clone();
         let name = inner.clone();
-        let span = tokio::task::spawn_blocking(move || stored_span(reader, &name))
-            .await
-            .map_err(join_error)??;
+        let span = tokio::task::spawn_blocking(move || {
+            let mut reader = reader;
+            if detect_remote_format(&mut reader)? == RemoteFormat::Zip {
+                stored_span(reader, &name)
+            } else {
+                Ok(None)
+            }
+        })
+        .await
+        .map_err(join_error)??;
         if let Some((start, size)) = span {
             let available = size.saturating_sub(offset);
             let wanted = length.map_or(available, |length| length.min(available));
@@ -341,11 +353,16 @@ impl ArchiveFileSystemProvider {
             });
         }
         let reader = self.remote_reader(remote, cancellation).await?;
-        tokio::task::spawn_blocking(move || {
-            read_remote_zip_entry(reader, &inner, REMOTE_ENTRY_LIMIT)
-        })
-        .await
-        .map_err(join_error)?
+        let limits = ArchiveLimits {
+            max_uncompressed_entry_bytes: self
+                .limits
+                .max_uncompressed_entry_bytes
+                .min(REMOTE_ENTRY_LIMIT),
+            ..self.limits
+        };
+        tokio::task::spawn_blocking(move || read_remote(reader, &inner, limits))
+            .await
+            .map_err(join_error)?
     }
 
     /// Caches an archive password in owned, zeroizing memory for this provider session.
@@ -971,10 +988,9 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
         if let Some(remote) = ParsedArchiveLocation::parse(location)?.remote {
             let requested = ParsedArchiveLocation::parse(location)?.inner;
             let reader = self.remote_reader(&remote, cancellation.clone()).await?;
-            let entries =
-                tokio::task::spawn_blocking(move || list_remote_zip_raw(reader, &requested))
-                    .await
-                    .map_err(join_error)??;
+            let entries = tokio::task::spawn_blocking(move || list_remote(reader, &requested))
+                .await
+                .map_err(join_error)??;
             return paginate(entries, options, location, false);
         }
         let parsed = self.resolve(location).await?;
@@ -2847,7 +2863,12 @@ fn list_tar(
 }
 
 fn scan_tar(archive_path: &Path, compression: TarCompression) -> Result<Vec<TarEntry>, VfsError> {
-    let mut archive = tar::Archive::new(tar_reader(archive_path, compression)?);
+    scan_tar_reader(tar_reader(archive_path, compression)?, archive_path)
+}
+
+/// Lists every entry of a tar stream; `archive_path` only names it in errors.
+fn scan_tar_reader(reader: Box<dyn Read>, archive_path: &Path) -> Result<Vec<TarEntry>, VfsError> {
+    let mut archive = tar::Archive::new(reader);
     archive
         .entries()
         .map_err(|error| io_error(error, archive_path))?
@@ -3098,7 +3119,22 @@ fn read_tar_entry(
     limits: ArchiveLimits,
     compression: TarCompression,
 ) -> Result<Vec<u8>, VfsError> {
-    let mut archive = tar::Archive::new(tar_reader(archive_path, compression)?);
+    read_tar_entry_from(
+        tar_reader(archive_path, compression)?,
+        archive_path,
+        inner,
+        limits,
+    )
+}
+
+/// Reads one file of a tar stream; `archive_path` only names it in errors.
+fn read_tar_entry_from(
+    reader: Box<dyn Read>,
+    archive_path: &Path,
+    inner: &str,
+    limits: ArchiveLimits,
+) -> Result<Vec<u8>, VfsError> {
+    let mut archive = tar::Archive::new(reader);
     for entry in archive
         .entries()
         .map_err(|error| io_error(error, archive_path))?
