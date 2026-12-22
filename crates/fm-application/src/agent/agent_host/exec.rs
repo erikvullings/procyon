@@ -180,27 +180,7 @@ impl Running {
 
     /// Stops the process and everything it started.
     fn kill(&mut self) {
-        #[cfg(unix)]
-        {
-            // A negative pid names the process group the child leads (`process_group(0)`).
-            let _ = Command::new("kill")
-                .args(["-KILL", "--", &format!("-{}", self.child.id())])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            let _ = Command::new("taskkill")
-                .args(["/T", "/F", "/PID", &self.child.id().to_string()])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .creation_flags(0x0800_0000)
-                .status();
-        }
+        sendril_agent::kill_process_tree(self.child.id());
         let _ = self.child.kill();
         let _ = self.child.wait();
     }

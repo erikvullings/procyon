@@ -163,7 +163,13 @@ pub fn bubblewrap_args(profile: &SandboxProfile, command: &Command) -> Vec<OsStr
     if !profile.network {
         args.push("--unshare-net".into());
     }
-    args.extend(["--die-with-parent".into(), "--new-session".into()]);
+    // With a process namespace of its own, killing `bwrap` ends everything the command started,
+    // which its new session would otherwise keep out of reach.
+    args.extend([
+        "--die-with-parent".into(),
+        "--new-session".into(),
+        "--unshare-pid".into(),
+    ]);
     args.push("--".into());
     args.push(command.get_program().to_owned());
     args.extend(command.get_args().map(ToOwned::to_owned));

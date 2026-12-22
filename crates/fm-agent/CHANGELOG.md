@@ -6,6 +6,8 @@ workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain
 
 ## 0.1.4
 
+- `kill_process_tree` (moved from Procyon); the bubblewrap sandbox has its own process namespace,
+  so a command that is stopped leaves nothing running.
 - A command sandbox for Windows: `Mechanism::AppContainer`, set up by the host itself through
   `run_helper`.
 - `image_media_type`, `ImageDescriber` and `described_image`: what `read_file`

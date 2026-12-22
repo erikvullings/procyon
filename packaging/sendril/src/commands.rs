@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use sendril_agent::command_effects::CommandSite;
+use sendril_agent::kill_process_tree;
 use sendril_agent::os_sandbox::{self, Mechanism};
 use sendril_agent::text::newest_bytes;
 use sendril_agent::{
@@ -39,6 +40,8 @@ const BACKGROUND_SETTLE: Duration = Duration::from_millis(400);
 
 /// A process the model started in the background.
 struct Background {
+    /// Ends the process and what it started when the run is over.
+    _tree: Tree,
     child: Child,
     output: Arc<Mutex<Vec<u8>>>,
     read: usize,
@@ -81,6 +84,25 @@ impl Sandbox {
             "commands run in a sandbox ({name}): they write only in the workspace and the temp \
              folder, cannot read credential folders and have no network"
         )
+    }
+}
+
+/// A running command: ends it, and what it started, when dropped before it has finished (a
+/// timeout, a stopped run).
+struct Tree(Option<u32>);
+
+impl Tree {
+    /// The command finished by itself.
+    fn leave(mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for Tree {
+    fn drop(&mut self) {
+        if let Some(pid) = self.0 {
+            kill_process_tree(pid);
+        }
     }
 }
 
@@ -154,6 +176,9 @@ impl LocalCommands {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
+        // Its own process group, so stopping it stops what it started too.
+        #[cfg(unix)]
+        command.process_group(0);
         Ok(command)
     }
 }
@@ -280,14 +305,28 @@ impl CommandRunner for LocalCommands {
                 .keep_in_background(step, request, child, stdout, stderr)
                 .await;
         }
-        let (out, err) = (tokio::spawn(collect(stdout)), tokio::spawn(collect(stderr)));
+        let tree = Tree(child.id());
+        let (mut out, mut err) = (tokio::spawn(collect(stdout)), tokio::spawn(collect(stderr)));
         let limit = Duration::from_secs(u64::from(request.timeout_secs));
-        let status = tokio::time::timeout(limit, child.wait()).await;
-        let timed_out = status.is_err();
-        if timed_out {
-            let _ = child.kill().await;
-        }
-        let (out, err) = (out.await.unwrap_or_default(), err.await.unwrap_or_default());
+        // The limit covers the output too: something the command left behind holds the pipes.
+        let finished = tokio::time::timeout(limit, async {
+            let status = child.wait().await;
+            (status, (&mut out).await, (&mut err).await)
+        })
+        .await;
+        let timed_out = finished.is_err();
+        let (status, out, err) = match finished {
+            Ok((status, out, err)) => {
+                tree.leave();
+                (Ok(status), out, err)
+            }
+            Err(elapsed) => {
+                drop(tree);
+                let _ = child.kill().await;
+                (Err(elapsed), out.await, err.await)
+            }
+        };
+        let (out, err) = (out.unwrap_or_default(), err.unwrap_or_default());
         let header = match status {
             Err(_) => format!("Timed out after {} s and was killed.", request.timeout_secs),
             Ok(Ok(status)) => match status.code() {
@@ -349,6 +388,7 @@ impl CommandRunner for LocalCommands {
         let mut processes = self.processes.lock().await;
         match processes.remove(id) {
             Some(mut process) => {
+                drop(Tree(process.child.id()));
                 let _ = process.child.kill().await;
                 ToolOutput::new(format!("Stopped {id}"), format!("Stopped process {id}."))
             }
@@ -374,6 +414,7 @@ impl LocalCommands {
         self.processes.lock().await.insert(
             id.clone(),
             Background {
+                _tree: Tree(child.id()),
                 child,
                 output,
                 read: 0,
@@ -523,7 +564,7 @@ mod tests {
     #[tokio::test]
     async fn a_slow_command_is_killed_at_the_timeout() {
         let (_folder, runner) = runner(Arc::new(Decline));
-        let mut slow = request("sleep 20");
+        let mut slow = request("sleep 20; true");
         slow.timeout_secs = 1;
         let started = std::time::Instant::now();
         let output = run(&runner, slow).await;
@@ -532,6 +573,17 @@ mod tests {
             "{}",
             output.text
         );
+        assert!(started.elapsed() < Duration::from_secs(10));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn what_a_command_leaves_behind_does_not_outlast_the_timeout() {
+        let (_folder, runner) = runner(Arc::new(Decline));
+        let mut leaves = request("sleep 20 &");
+        leaves.timeout_secs = 1;
+        let started = std::time::Instant::now();
+        run(&runner, leaves).await;
         assert!(started.elapsed() < Duration::from_secs(10));
     }
 

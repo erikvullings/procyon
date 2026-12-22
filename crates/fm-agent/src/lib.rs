@@ -105,6 +105,7 @@ pub mod patch;
 pub mod paths;
 mod plan;
 mod policy;
+mod process;
 pub mod protocol;
 mod redact;
 mod registry;
@@ -157,6 +158,7 @@ pub use self::policy::{
     CallFacts, Permission, PermissionGate, PermissionMode, PermissionRequest, PermissionRule,
     Policy, ToolClass, Verdict, conflicts_with_rules, generalize_call, glob_matches, rule_key,
 };
+pub use self::process::kill_process_tree;
 pub use self::redact::redact_secrets;
 pub use self::registry::{ParsedCall, ToolCalling, ToolRegistry, ToolSpec, compose_system_prompt};
 pub use self::reply::{FinishReason, ModelReply, NativeCall, Reasoning, RetryNotice};

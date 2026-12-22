@@ -387,7 +387,9 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
     }
 
     let store = StoreHandle::local();
-    let roots = SkillRoots::standard(Some(workspace.root()), home.as_deref(), &[]);
+    // Windows' canonical `\\?\` form does not take the `/` these paths are joined with.
+    let root = os_sandbox::plain_path(workspace.root());
+    let roots = SkillRoots::standard(Some(&root), home.as_deref(), &[]);
     let skills = SkillIndex::new().discover(&store, &roots).await;
     let attended = approver.interactive();
     let mut registry = registry_for(options, attended, sources.is_some());
@@ -412,7 +414,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         system_prompt.push_str("\n\n");
         system_prompt.push_str(UNTRUSTED_RESULTS_NOTE);
     }
-    let instructions = instructions_for(&store, workspace.root(), home.as_deref()).await;
+    let instructions = instructions_for(&store, &root, home.as_deref()).await;
     if !instructions.is_empty() {
         system_prompt.push_str("\n\n");
         system_prompt.push_str(&instructions);
