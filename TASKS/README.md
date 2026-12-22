@@ -787,7 +787,7 @@ these tasks repeats this in its own **Model guidance** section.
 
 ## Implementation order for 0463–0542
 
-Work in waves. Within a wave, follow the numbered order; tasks in different **tracks** can run in
+Work in waves (waves 1 and 2 are finished apart from the leftovers below). Within a wave, follow the numbered order; tasks in different **tracks** can run in
 parallel (the agent and semantic tracks touch different crates from the file-manager waves). Never
 start a task before everything in its `Depends on` line is `done`; the order below already respects
 those lines and the ordering notes inside the tasks' Steps. Tasks marked † need a stronger model or
@@ -796,27 +796,22 @@ human review (see Model guidance above).
 **Open prerequisites from earlier tasks:** 0411 (needed by 0469, 0474), 0167 (by 0533), 0453 (by
 0539), and the in-progress 0062 (by 0528) and 0066 (by 0530).
 
-### Wave 1 — Data safety and security (first, in this order)
-1. 0491† Move fallback must not delete uncopied sources — possible data loss.
-2. 0521† Server session tokens — fm-server's only credential.
-3. 0522† Persistent credentials on Linux and fm-server — saved passwords are lost today.
-4. 0527† Browser-host upload/download — uses 0521's scoped tokens; essential for server mode.
-5. 0496 Linux platform adapter — Linux has no trash, so every delete is permanent.
+### Left over from waves 1 and 2
 
-### Wave 2 — Core file operations, performance and correctness
-1. 0488 One command table for HTTP and Tauri (enabler: later waves add many endpoints).
-2. 0492 Local copy progress, pause and cancel.
-3. 0493 Overlapped streaming transfers.
-4. 0504† SFTP throughput (needs 0493).
-5. 0495 Cheaper verification and native hashes (needs 0493).
-6. 0494 Keep modification times across providers.
-7. 0500 Thumbnail cache by identity.
-8. 0524† Batch rename chains, swaps and rollback.
-9. 0514 Folder compare: Unicode, case, DST, moves (needs 0495).
-10. 0523 Search ignore rules and parallel walk.
-11. 0503 Text encodings beyond UTF-8.
-12. 0529 Locale-aware sorting and formatting.
-13. 0510 More conflict choices.
+Both waves are otherwise finished. None of this blocks wave 3.
+
+- 0491†, 0521†, 0522†, 0527† Security review by a code review agent (in progress).
+- 0493 SFTP uploads of 1 MiB or more in large writes never see all acknowledgements from the test
+  fixture (test ignored); the latency benchmark has no numbers.
+- 0494 Birth time, macOS and Windows ACLs, Windows alternate data streams (need `unsafe`).
+- 0492, 0495 Windows kernel copy offload and unbuffered read-back (need `unsafe`).
+- 0496 "Open with…", USB eject, file-type icons, a Trash view; Linux CI test (in progress).
+- 0500 Provider revision in the cache key, partial video and PDF reads, TIFF/RAW previews,
+  cancelling server work.
+- 0514 Provider hashes in hash mode; per-provider case sensitivity.
+- 0522 No file lock on Windows; key-reference file not written atomically.
+- 0523 Content search over SSH still streams files instead of running `grep`.
+- 0524 Name rules of SMB and exFAT destinations.
 
 ### Track A — Agent harness (parallel with waves 2–7)
 1. 0473† One TurnHost for all hosts (do first; 0463 notes this).
@@ -935,7 +930,7 @@ JSONL feeds and SKOS analysis:
 General architecture:
 
 - [ ] 0487 Split the largest backend modules *(backend, semantic, medium — needs 0288)*
-- [ ] 0488 One command table for HTTP routes and Tauri commands *(backend, desktop, medium)*
+- [x] 0488 One command table for HTTP routes and Tauri commands *(backend, desktop, medium)*
 - [ ] 0489 Typed protobuf messages and streamed responses for theme IPC *(semantic, medium)*
 - [ ] 0490 Load only the active locale *(frontend, low)*
 
@@ -947,7 +942,7 @@ Numbers 0491–0510.
 Copy, move, delete:
 
 - [ ] 0491 A move that falls back to copy-then-delete never deletes what it did not copy *(operations, high — skipped, mismatched or failed children are removed with the source tree today; prove with a test first)*
-- [ ] 0492 Local copies: progress, pause and cancel inside a file *(operations, platform, high — `tokio::fs::copy` path reports nothing and cannot be cancelled; drop `cp -c`)*
+- [x] 0492 Local copies: progress, pause and cancel inside a file *(operations, platform, high — `tokio::fs::copy` path reports nothing and cannot be cancelled; drop `cp -c`)*
 - [ ] 0493 Overlap reading and writing in streamed transfers *(operations, remote, high)*
 - [ ] 0494 Keep modification times and metadata when copying between providers *(operations, remote, medium)*
 - [ ] 0495 Cheaper copy verification and server-side hashes *(operations, remote, medium — needs 0493)*
@@ -969,7 +964,7 @@ Thumbnails and viewers:
 
 Remote:
 
-- [ ] 0504 SFTP throughput: pipelined requests and parallel channels *(remote, high — needs 0493)*
+- [x] 0504 SFTP throughput: pipelined requests and parallel channels *(remote, high — needs 0493)*
 - [x] 0505 SSH: keyboard-interactive, jump hosts, ~/.ssh/config, certificates *(remote, frontend, medium)*
 - [ ] 0506 Server-side operations over SSH *(remote, operations, medium — needs 0504)*
 - [x] 0507 OneDrive: server-side copy, shared files, other drives, links, versions *(remote, frontend, medium)*
@@ -997,8 +992,8 @@ From the 2026-12-20 review. Numbers 0521–0526.
 
 - [ ] 0521 fm-server session tokens: HMAC, constant-time check, no tokens in logs *(server, security, high — `==` comparison; `?token=` on every route and logged by `TraceLayer`; tokens never expire)*
 - [ ] 0522 Persistent, protected credentials on Linux and in fm-server *(desktop, server, security, high — in-memory today, lost on restart)*
-- [ ] 0523 Search: ignore rules on request, parallel walk, more archives, remote search *(backend, search, medium — gitignored files are never found today)*
-- [ ] 0524 Batch rename: chains, swaps, case-only renames, all or nothing *(operations, medium)*
+- [x] 0523 Search: ignore rules on request, parallel walk, more archives, remote search *(backend, search, medium — gitignored files are never found today)*
+- [x] 0524 Batch rename: chains, swaps, case-only renames, all or nothing *(operations, medium)*
 - [ ] 0525 Settings export, import, backups and portable mode *(settings, low)*
 - [ ] 0526 Git actions on files: diff, stage, discard, commit, history *(git, low — needs 0513)*
 
@@ -1008,7 +1003,7 @@ From the 2026-12-20 review. Numbers 0527–0532. Workspace restore is covered by
 
 - [ ] 0527 Browser host: upload from and download to the person's computer *(frontend, server, high — server mode has no upload or download today)*
 - [ ] 0528 Drag and drop: spring-loaded folders, auto-scroll, more targets, text and links *(frontend, desktop, low — needs 0062)*
-- [ ] 0529 Sort names and format numbers and dates in the person's language *(frontend, i18n, medium — collator fixed to `en`)*
+- [x] 0529 Sort names and format numbers and dates in the person's language *(frontend, i18n, medium — collator fixed to `en`)*
 - [ ] 0530 Accessibility: operation announcements, visual views, screen-reader pass *(frontend, accessibility, medium — needs 0066)*
 - [ ] 0531 Notes: backlinks, daily note, quick capture, pasted images *(notes, low — needs 0512)*
 - [ ] 0532 Maps: GeoPackage, Shapefile, FlatGeobuf, and place search *(geo, low)*

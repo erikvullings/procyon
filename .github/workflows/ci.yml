@@ -145,6 +145,18 @@ jobs:
             echo -n "ci" | gnome-keyring-daemon --unlock --components=secrets >/dev/null
             cargo nextest run -p fm-credentials --test secret_service
           '
+      - name: Linux desktop integration (trash, volumes, reveal, open)
+        # The adapter against gio, trash-cli and xdg-open, with a second volume standing in for a
+        # USB stick (task 0496).
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get install -y gvfs-daemons gvfs-backends libglib2.0-bin trash-cli xdg-utils python3-gi dbus-x11
+          truncate -s 64M "$RUNNER_TEMP/usb.img"
+          mkfs.ext4 -q "$RUNNER_TEMP/usb.img"
+          sudo mkdir -p /media/procyon-usb
+          sudo mount -o loop "$RUNNER_TEMP/usb.img" /media/procyon-usb
+          sudo chown "$(id -u)" /media/procyon-usb
+          scripts/test-linux-desktop.sh /media/procyon-usb
 
   standalone-agent:
     name: Agent harness crates and sendril CLI on their own

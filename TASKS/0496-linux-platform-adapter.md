@@ -115,3 +115,10 @@ One PR per capability, trash first.
     5. Reveal in file manager selects the file. 6. Open with default application opens the
     registered app. 7. Open terminal here opens in the folder. 8. Volumes list shows the USB stick
     with free space and not `/proc`, `/sys`, snaps.
+- 2026-12-22 claude: the manual checklist is now a CI step (`scripts/test-linux-desktop.sh`,
+  `fm-platform-linux/tests/desktop_session.rs`): gio and trash-cli read and restore what Procyon
+  trashes, duplicates survive, a second volume gets its own `.Trash-$uid`, the volume list, reveal
+  (a stand-in `FileManager1` service checks the D-Bus call, not the on-screen selection), open and
+  terminal. trash-cli stands in for Dolphin; no KDE or GNOME session runs. In a local Ubuntu
+  container all pass except the second volume (a bind mount there, which gio refuses); CI mounts
+  an image and has not run it yet.
