@@ -111,7 +111,7 @@ describe('windows in UTF-16 and CJK encodings (task 0503)', () => {
   it('finds the exact break past 2 GB offsets (windows are plain byte arrays)', () => {
     // Offsets are added by the caller; the helpers only see window-relative indices, so a window
     // read at 2 GB behaves like one at 0 as long as its offset is even.
-    const bytes = utf16('x'.repeat(100) + '\n' + 'y'.repeat(100), false);
+    const bytes = utf16(`${'x'.repeat(100)}\n${'y'.repeat(100)}`, false);
     expect(windowEndAtBreak(bytes, 0, bytes.length, 'utf-16le')).toBe(202);
   });
 });
