@@ -13,7 +13,8 @@ use fm_connections::{
 };
 use fm_ssh::{HostKeyVerification, SshConnectTarget};
 use fm_transport_dto::{
-    ConnectionDto, CreateConnectionRequestDto, HostKeyProbeDto, UpdateConnectionRequestDto,
+    ConnectionDto, CreateConnectionRequestDto, HostKeyHopDto, HostKeyProbeDto,
+    UpdateConnectionRequestDto,
 };
 use uuid::Uuid;
 
@@ -36,17 +37,50 @@ use std::time::Duration;
 pub(crate) struct ConnectionFacade {
     connections: Arc<ConnectionService<JsonFileConnectionRepository>>,
     ssh_connections: Arc<fm_ssh::SshConnectionManager>,
+    /// Resolves a connection's jump chain for the host-key probe (task 0505).
+    ssh_resolver: Arc<super::ssh::SshResolver>,
 }
 
 impl ConnectionFacade {
     pub(crate) fn new(
         connections: Arc<ConnectionService<JsonFileConnectionRepository>>,
         ssh_connections: Arc<fm_ssh::SshConnectionManager>,
+        ssh_resolver: Arc<super::ssh::SshResolver>,
     ) -> Self {
         Self {
             connections,
             ssh_connections,
+            ssh_resolver,
         }
+    }
+
+    /// Probes the host key of the first hop in `profile`'s chain that is not trusted yet, else
+    /// the connection's own host. Also gives the profile the key belongs to.
+    async fn probe_chain(
+        &self,
+        profile: &ConnectionProfile,
+    ) -> Result<(fm_ssh::ProbedHostKey, ConnectionProfile), ApplicationError> {
+        let configuration = ssh_configuration_of(profile)?;
+        let target = ssh_target_of(profile)?;
+        let jump = self
+            .ssh_resolver
+            .jump_for(profile.id, configuration)
+            .await
+            .map_err(|error| ApplicationError::PlatformOperationFailed(error.to_string()))?;
+        let probed = self
+            .ssh_connections
+            .probe_host_key_chain(&profile.id.to_string(), &target, jump.as_deref())
+            .await
+            .map_err(|error| ApplicationError::PlatformOperationFailed(error.to_string()))?;
+        let owner = if probed.known_hosts_key == profile.id.to_string() {
+            profile.clone()
+        } else {
+            let hop: ConnectionId = probed.known_hosts_key.parse().map_err(|_| {
+                ApplicationError::PlatformOperationFailed(probed.known_hosts_key.clone())
+            })?;
+            self.connections.get(hop).await?
+        };
+        Ok((probed, owner))
     }
 
     /// Lists every stored connection profile with its current runtime status.
@@ -148,13 +182,136 @@ impl ConnectionFacade {
     ) -> Result<fm_transport_dto::HostKeyProbeDto, ApplicationError> {
         let connection_id: ConnectionId = id.into();
         let profile = self.connections.get(connection_id).await?;
-        let target = ssh_target_of(&profile)?;
-        let verification = self
-            .ssh_connections
-            .probe_host_key(&connection_id.to_string(), &target)
-            .await
-            .map_err(|error| ApplicationError::PlatformOperationFailed(error.to_string()))?;
-        Ok(host_key_probe_dto(verification))
+        let (probed, owner) = self.probe_chain(&profile).await?;
+        let hop = (owner.id != profile.id).then(|| HostKeyHopDto {
+            connection_id: owner.id.into(),
+            name: owner.name.clone(),
+        });
+        Ok(host_key_probe_dto(probed.verification, hop))
+    }
+
+    /// What importing the hosts of the config file at `path` would do (task 0505).
+    pub(crate) async fn preview_ssh_config_import(
+        &self,
+        path: std::path::PathBuf,
+    ) -> Result<fm_transport_dto::SshConfigPreviewDto, ApplicationError> {
+        use super::ssh_config_import as import;
+        let connections = self.list_connections().await?;
+        let source = path.display().to_string();
+        let hosts = tokio::task::spawn_blocking({
+            let path = path.clone();
+            move || import::read_hosts(&path)
+        })
+        .await
+        .map_err(|error| ApplicationError::PlatformOperationFailed(error.to_string()))?;
+        Ok(import::preview(
+            source,
+            hosts.is_some(),
+            hosts.as_deref().unwrap_or_default(),
+            &connections,
+        ))
+    }
+
+    /// Creates or updates a saved connection for each wanted alias of the config at `path`.
+    /// An existing connection of that name keeps its authentication and secret.
+    pub(crate) async fn import_ssh_config(
+        &self,
+        path: std::path::PathBuf,
+        aliases: Vec<String>,
+    ) -> Result<fm_transport_dto::SshConfigImportResultDto, ApplicationError> {
+        use super::ssh_config_import as import;
+        let preview = self.preview_ssh_config_import(path).await?;
+        let (planned, missing) = import::plan(preview, &aliases);
+        let existing = self.list_connections().await?;
+        let mut ids: std::collections::HashMap<String, Uuid> = existing
+            .iter()
+            .filter(|connection| import::is_ssh(connection))
+            .map(|connection| (connection.name.clone(), connection.id))
+            .collect();
+        let (mut created, mut updated) = (0_u32, 0_u32);
+
+        // First every host without its jump host, so each alias has an id; then the jumps.
+        for planned_host in &planned {
+            let host = &planned_host.host;
+            let id = match existing_of(&existing, host.existing_connection_id) {
+                Some(current) => {
+                    let ConnectionConfigurationDto::Ssh(mut ssh) = current.configuration.clone()
+                    else {
+                        continue;
+                    };
+                    apply_host(&mut ssh, host);
+                    self.update_connection(
+                        current.id,
+                        UpdateConnectionRequestDto {
+                            name: current.name.clone(),
+                            kind: current.kind,
+                            configuration: ConnectionConfigurationDto::Ssh(ssh),
+                            secret: None,
+                        },
+                    )
+                    .await?;
+                    updated += 1;
+                    current.id
+                }
+                None => {
+                    let mut ssh = new_ssh_configuration();
+                    apply_host(&mut ssh, host);
+                    let secret = host.identity_file.as_ref().map(|path| {
+                        ConnectionSecretInputDto::PrivateKeyPath {
+                            path: path.clone(),
+                            passphrase: None,
+                        }
+                    });
+                    if secret.is_some() {
+                        ssh.authentication = SshAuthenticationMethodDto::PrivateKey;
+                    }
+                    let connection = self
+                        .create_connection(CreateConnectionRequestDto {
+                            name: host.alias.clone(),
+                            kind: ConnectionKindDto::Ssh,
+                            configuration: ConnectionConfigurationDto::Ssh(ssh),
+                            secret,
+                        })
+                        .await?;
+                    created += 1;
+                    connection.id
+                }
+            };
+            ids.insert(host.alias.clone(), id);
+        }
+        for planned_host in &planned {
+            let host = &planned_host.host;
+            let Some(jump_alias) = &host.jump else {
+                continue;
+            };
+            let (Some(&id), Some(&jump_id)) = (ids.get(&host.alias), ids.get(jump_alias)) else {
+                continue;
+            };
+            let current = self.get_connection(id).await?;
+            let ConnectionConfigurationDto::Ssh(mut ssh) = current.configuration.clone() else {
+                continue;
+            };
+            let jump = Some(jump_id.to_string());
+            if ssh.jump == jump {
+                continue;
+            }
+            ssh.jump = jump;
+            self.update_connection(
+                id,
+                UpdateConnectionRequestDto {
+                    name: current.name,
+                    kind: current.kind,
+                    configuration: ConnectionConfigurationDto::Ssh(ssh),
+                    secret: None,
+                },
+            )
+            .await?;
+        }
+        Ok(fm_transport_dto::SshConfigImportResultDto {
+            created,
+            updated,
+            missing,
+        })
     }
 
     /// Accepts (persists) a host-key fingerprint for an SSH connection after
@@ -166,13 +323,8 @@ impl ConnectionFacade {
     ) -> Result<(), ApplicationError> {
         let connection_id: ConnectionId = id.into();
         let profile = self.connections.get(connection_id).await?;
-        let target = ssh_target_of(&profile)?;
-        let key = connection_id.to_string();
-        let verification = self
-            .ssh_connections
-            .probe_host_key(&key, &target)
-            .await
-            .map_err(|error| ApplicationError::PlatformOperationFailed(error.to_string()))?;
+        let (probed, owner) = self.probe_chain(&profile).await?;
+        let (key, verification) = (probed.known_hosts_key, probed.verification);
         let presented = host_key_verification_fingerprint(&verification);
         if presented != fingerprint {
             return Err(ApplicationError::from(Rejection::new(
@@ -182,7 +334,7 @@ impl ConnectionFacade {
         }
         if matches!(verification, HostKeyVerification::Unverified { .. })
             && matches!(
-                ssh_configuration_of(&profile)?.host_key_policy,
+                ssh_configuration_of(&owner)?.host_key_policy,
                 HostKeyPolicy::RequireKnownHost
             )
         {
@@ -218,6 +370,36 @@ fn connection_draft_from_update(request: &UpdateConnectionRequestDto) -> Connect
     }
 }
 
+fn existing_of(connections: &[ConnectionDto], id: Option<Uuid>) -> Option<&ConnectionDto> {
+    connections
+        .iter()
+        .find(|connection| Some(connection.id) == id)
+}
+
+/// A fresh SSH configuration for an imported host: the agent logs in unless a key is named.
+fn new_ssh_configuration() -> SshConnectionConfigurationDto {
+    SshConnectionConfigurationDto {
+        host: String::new(),
+        port: 22,
+        username: String::new(),
+        start_path: None,
+        authentication: SshAuthenticationMethodDto::Agent,
+        host_key_policy: HostKeyPolicyDto::PromptOnFirstUse,
+        keepalive_seconds: None,
+        jump: None,
+        certificate_file: None,
+        allow_server_commands: false,
+    }
+}
+
+/// What a re-import takes from the config file; everything else stays as the person set it.
+fn apply_host(ssh: &mut SshConnectionConfigurationDto, host: &fm_transport_dto::SshConfigHostDto) {
+    ssh.host = host.host.clone();
+    ssh.port = host.port;
+    ssh.username = host.user.clone();
+    ssh.certificate_file = host.certificate_file.clone();
+}
+
 fn ssh_configuration_of(
     profile: &ConnectionProfile,
 ) -> Result<&SshConnectionConfiguration, ApplicationError> {
@@ -247,11 +429,16 @@ fn host_key_verification_fingerprint(verification: &HostKeyVerification) -> Stri
     }
 }
 
-fn host_key_probe_dto(verification: HostKeyVerification) -> HostKeyProbeDto {
+fn host_key_probe_dto(
+    verification: HostKeyVerification,
+    hop: Option<HostKeyHopDto>,
+) -> HostKeyProbeDto {
     match verification {
-        HostKeyVerification::Trusted { fingerprint } => HostKeyProbeDto::Trusted { fingerprint },
+        HostKeyVerification::Trusted { fingerprint } => {
+            HostKeyProbeDto::Trusted { fingerprint, hop }
+        }
         HostKeyVerification::Unverified { fingerprint } => {
-            HostKeyProbeDto::Unverified { fingerprint }
+            HostKeyProbeDto::Unverified { fingerprint, hop }
         }
         HostKeyVerification::Mismatch {
             fingerprint,
@@ -259,6 +446,7 @@ fn host_key_probe_dto(verification: HostKeyVerification) -> HostKeyProbeDto {
         } => HostKeyProbeDto::Mismatch {
             fingerprint,
             expected_fingerprint,
+            hop,
         },
     }
 }
@@ -307,6 +495,9 @@ fn ssh_authentication_from_dto(method: SshAuthenticationMethodDto) -> SshAuthent
         SshAuthenticationMethodDto::Password => SshAuthenticationMethod::Password,
         SshAuthenticationMethodDto::PrivateKey => SshAuthenticationMethod::PrivateKey,
         SshAuthenticationMethodDto::Agent => SshAuthenticationMethod::Agent,
+        SshAuthenticationMethodDto::KeyboardInteractive => {
+            SshAuthenticationMethod::KeyboardInteractive
+        }
     }
 }
 
@@ -315,6 +506,9 @@ fn ssh_authentication_to_dto(method: SshAuthenticationMethod) -> SshAuthenticati
         SshAuthenticationMethod::Password => SshAuthenticationMethodDto::Password,
         SshAuthenticationMethod::PrivateKey => SshAuthenticationMethodDto::PrivateKey,
         SshAuthenticationMethod::Agent => SshAuthenticationMethodDto::Agent,
+        SshAuthenticationMethod::KeyboardInteractive => {
+            SshAuthenticationMethodDto::KeyboardInteractive
+        }
     }
 }
 

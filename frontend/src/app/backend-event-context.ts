@@ -12,7 +12,7 @@ import { isFailureAcknowledged } from './acknowledged-failures';
 import type { createOperationsWiring } from './operations-wiring';
 import { setOverlay } from './overlays';
 import { environment, panels, setEnvironment, setPanel, ui } from './panels';
-import { setRequest } from './requests';
+import { requests, setRequest } from './requests';
 import type { createSettingsWiring } from './settings-wiring';
 import type { ShellState } from './shell-state';
 
@@ -72,6 +72,14 @@ export function createBackendEventContext(deps: BackendEventContextDeps): Backen
     getWorkspace: (id) => shellState.client.getWorkspace(id),
     setPendingConflict: (conflict) => {
       setRequest(shellState, 'pendingConflict', conflict);
+    },
+    setSshPrompt: (prompt) => {
+      setRequest(shellState, 'sshPrompt', prompt);
+    },
+    closeSshPrompt: (promptId) => {
+      if (requests(shellState).sshPrompt?.promptId === promptId) {
+        setRequest(shellState, 'sshPrompt', undefined);
+      }
     },
     pushPendingOperationEvent: (event) => {
       shellState.pendingOperationEvents.push(event);

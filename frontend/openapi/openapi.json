@@ -12003,6 +12003,95 @@
         }
       }
     },
+    "/api/v1/sshConfig": {
+      "get": {
+        "summary": "Lists the hosts of the server machine's `~/.ssh/config` and what importing each would do\n(task 0505). The file is read on the host running the backend.",
+        "operationId": "previewSshConfigImport",
+        "responses": {
+          "200": {
+            "description": "The hosts of ~/.ssh/config, with the saved connection each would update",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SshConfigPreviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sshConfig/import": {
+      "post": {
+        "summary": "Creates or updates a saved connection for each requested host of `~/.ssh/config` (task 0505).",
+        "operationId": "importSshConfig",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportSshConfigRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "How many connections were created and updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SshConfigImportResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sshPrompts/{promptId}/answer": {
+      "post": {
+        "summary": "Answers a round of SSH login questions (keyboard-interactive, task 0505), or cancels it with\n`null` answers.",
+        "operationId": "answerSshPrompt",
+        "parameters": [
+          {
+            "name": "promptId",
+            "in": "path",
+            "description": "The round of questions, from the `connection.sshPrompt` event",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerSshPromptRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The answers were delivered to the waiting login"
+          },
+          "404": {
+            "description": "No such round is waiting (answered, cancelled or timed out), or the number of answers does not match the questions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system-locations": {
       "get": {
         "summary": "Lists currently reachable OS-managed filesystem locations.",
@@ -14113,6 +14202,22 @@
           "vocabularyId": {
             "type": "string",
             "description": "Device vocabulary whose concept annotations are read."
+          }
+        }
+      },
+      "AnswerSshPromptRequestDto": {
+        "type": "object",
+        "description": "Request body for `POST /api/v1/sshPrompts/{promptId}/answer`: the person's answers to a\nkeyboard-interactive round, or a cancel.",
+        "properties": {
+          "answers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "One answer per prompt, in order; `null` cancels the login."
           }
         }
       },
@@ -21686,6 +21791,25 @@
           "ok"
         ]
       },
+      "HostKeyHopDto": {
+        "type": "object",
+        "description": "The jump host a probed host key belongs to (task 0505): the first hop of a connection's chain\nwhose key is not trusted yet.",
+        "required": [
+          "connectionId",
+          "name"
+        ],
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The jump host's connection."
+          },
+          "name": {
+            "type": "string",
+            "description": "The jump host's name, for the confirmation dialog."
+          }
+        }
+      },
       "HostKeyPolicyDto": {
         "type": "string",
         "description": "SSH host-key verification policy (mirrors `fm_connections::HostKeyPolicy`).",
@@ -21708,6 +21832,17 @@
                 "type": "string",
                 "description": "`SHA256:<base64>` fingerprint the host presented."
               },
+              "hop": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/HostKeyHopDto",
+                    "description": "The jump host this key belongs to; absent for the connection's own host."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "status": {
                 "type": "string",
                 "enum": [
@@ -21727,6 +21862,17 @@
               "fingerprint": {
                 "type": "string",
                 "description": "`SHA256:<base64>` fingerprint the host presented."
+              },
+              "hop": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/HostKeyHopDto",
+                    "description": "The jump host this key belongs to; absent for the connection's own host."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "status": {
                 "type": "string",
@@ -21752,6 +21898,17 @@
               "fingerprint": {
                 "type": "string",
                 "description": "`SHA256:<base64>` fingerprint the host presented this time."
+              },
+              "hop": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/HostKeyHopDto",
+                    "description": "The jump host this key belongs to; absent for the connection's own host."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "status": {
                 "type": "string",
@@ -22643,6 +22800,22 @@
         "properties": {
           "skosJson": {
             "type": "string"
+          }
+        }
+      },
+      "ImportSshConfigRequestDto": {
+        "type": "object",
+        "description": "Request body for `POST /api/v1/connections/sshConfig/import`.",
+        "required": [
+          "aliases"
+        ],
+        "properties": {
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The aliases to import; a connection with that name is updated, else one is created."
           }
         }
       },
@@ -37572,8 +37745,129 @@
         "enum": [
           "password",
           "privateKey",
-          "agent"
+          "agent",
+          "keyboardInteractive"
         ]
+      },
+      "SshConfigHostDto": {
+        "type": "object",
+        "description": "One host of the backend machine's `~/.ssh/config`, as the import preview lists it (task 0505).",
+        "required": [
+          "alias",
+          "host",
+          "port",
+          "user",
+          "jumpUnresolved"
+        ],
+        "properties": {
+          "alias": {
+            "type": "string",
+            "description": "The `Host` alias; becomes the connection's name and is what a re-import matches on."
+          },
+          "certificateFile": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first `CertificateFile`, unexpanded."
+          },
+          "existingConnectionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The saved connection with this name that an import would update; absent when it would be\ncreated."
+          },
+          "host": {
+            "type": "string",
+            "description": "`HostName`, or the alias when the config gives none."
+          },
+          "identityFile": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first `IdentityFile`, unexpanded."
+          },
+          "jump": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Alias of the host this one is reached through (`ProxyJump`), when it names a host that\nthe file or the saved connections know."
+          },
+          "jumpUnresolved": {
+            "type": "boolean",
+            "description": "A `ProxyJump` that names a host the file and the saved connections do not know; it is\nleft out of the import."
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "description": "`Port`, 22 when absent.",
+            "minimum": 0
+          },
+          "user": {
+            "type": "string",
+            "description": "`User`, empty when absent."
+          }
+        }
+      },
+      "SshConfigImportResultDto": {
+        "type": "object",
+        "description": "What an import of `~/.ssh/config` did (task 0505).",
+        "required": [
+          "created",
+          "updated",
+          "missing"
+        ],
+        "properties": {
+          "created": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Connections created.",
+            "minimum": 0
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Aliases asked for that the file no longer has."
+          },
+          "updated": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Existing connections updated.",
+            "minimum": 0
+          }
+        }
+      },
+      "SshConfigPreviewDto": {
+        "type": "object",
+        "description": "What importing the backend machine's `~/.ssh/config` would do (task 0505).",
+        "required": [
+          "source",
+          "found",
+          "hosts"
+        ],
+        "properties": {
+          "found": {
+            "type": "boolean",
+            "description": "Whether that file exists and could be read."
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SshConfigHostDto"
+            },
+            "description": "Every concrete host in it, in file order."
+          },
+          "source": {
+            "type": "string",
+            "description": "The config file that was read, `~/.ssh/config` spelled out."
+          }
+        }
       },
       "SshConnectionConfigurationDto": {
         "type": "object",

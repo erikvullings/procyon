@@ -47,6 +47,58 @@ impl FileManagerService {
         self.connections.connect_connection(id).await
     }
 
+    /// What importing the backend machine's `~/.ssh/config` would do (task 0505): every concrete
+    /// host with whether a saved connection of that name would be updated.
+    pub async fn preview_ssh_config_import(
+        &self,
+    ) -> Result<fm_transport_dto::SshConfigPreviewDto, ApplicationError> {
+        let path = crate::remote::ssh_config_import::default_config_path()
+            .unwrap_or_else(|| std::path::PathBuf::from(".ssh/config"));
+        self.connections.preview_ssh_config_import(path).await
+    }
+
+    /// [`Self::preview_ssh_config_import`] for the config file at `path`.
+    pub async fn preview_ssh_config_import_from(
+        &self,
+        path: std::path::PathBuf,
+    ) -> Result<fm_transport_dto::SshConfigPreviewDto, ApplicationError> {
+        self.connections.preview_ssh_config_import(path).await
+    }
+
+    /// Creates or updates a saved connection for each alias of `~/.ssh/config` (task 0505).
+    pub async fn import_ssh_config(
+        &self,
+        aliases: Vec<String>,
+    ) -> Result<fm_transport_dto::SshConfigImportResultDto, ApplicationError> {
+        let path = crate::remote::ssh_config_import::default_config_path()
+            .unwrap_or_else(|| std::path::PathBuf::from(".ssh/config"));
+        self.connections.import_ssh_config(path, aliases).await
+    }
+
+    /// [`Self::import_ssh_config`] for the config file at `path`.
+    pub async fn import_ssh_config_from(
+        &self,
+        path: std::path::PathBuf,
+        aliases: Vec<String>,
+    ) -> Result<fm_transport_dto::SshConfigImportResultDto, ApplicationError> {
+        self.connections.import_ssh_config(path, aliases).await
+    }
+
+    /// Delivers the person's answers to a round of SSH login questions, or cancels it with
+    /// `None` (keyboard-interactive, task 0505). `NotFound` when no such round is waiting (it
+    /// timed out or was answered) or the number of answers does not match the questions.
+    pub fn answer_ssh_prompt(
+        &self,
+        prompt_id: Uuid,
+        answers: Option<Vec<String>>,
+    ) -> Result<(), ApplicationError> {
+        if self.ssh_prompts.answer(prompt_id, answers) {
+            Ok(())
+        } else {
+            Err(ApplicationError::NotFound)
+        }
+    }
+
     /// Marks a connection as disconnected (spec §16
     /// `POST /api/v1/connections/{connectionId}/disconnect`, task 0103).
     pub async fn disconnect_connection(&self, id: Uuid) -> Result<ConnectionDto, ApplicationError> {

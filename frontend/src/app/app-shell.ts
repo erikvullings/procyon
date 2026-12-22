@@ -2566,6 +2566,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       operations: panels(shellState).operations,
       backgroundJobs: [...browserTransferWiring.jobs(), ...photoJobCards()],
       pendingConflict: requests(shellState).pendingConflict,
+      sshPrompt: requests(shellState).sshPrompt,
       connections: environment(shellState).connections,
       connectionsManagerOpen: isOverlayOpen(shellState, 'connectionsManager'),
       credentialStorage: capabilities(shellState).credentialStorage,
@@ -2613,6 +2614,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     },
     setPendingConflict: (conflict) => {
       setRequest(shellState, 'pendingConflict', conflict);
+    },
+    setSshPrompt: (prompt) => {
+      setRequest(shellState, 'sshPrompt', prompt);
     },
     setConnections: (conns) => {
       setEnvironment(shellState, 'connections', conns);

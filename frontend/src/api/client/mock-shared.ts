@@ -349,6 +349,9 @@ export type MockClientMethod =
   | 'testConnection'
   | 'probeSshHostKey'
   | 'acceptSshHostKey'
+  | 'answerSshPrompt'
+  | 'previewSshConfigImport'
+  | 'importSshConfig'
   | 'beginOneDriveAuthorization'
   | 'getOneDriveAuthorizationAttempt'
   | 'cancelOneDriveAuthorization';

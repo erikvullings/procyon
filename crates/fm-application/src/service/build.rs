@@ -15,6 +15,8 @@ pub(super) struct Providers {
     /// provider (browsing) and the remote terminal, so a successful connect/test and a later
     /// browse reuse the same pooled session instead of dialing twice.
     pub(super) ssh_connections: Arc<fm_ssh::SshConnectionManager>,
+    /// Asks the person the questions an SSH server puts while logging in (task 0505).
+    pub(super) ssh_prompts: Arc<crate::remote::ssh_prompts::SshPromptBroker>,
     pub(super) onedrive_config: crate::remote::onedrive::OneDriveAuthorizationServiceConfig,
     /// One token cache and one per-connection refresh serialization, shared between the OneDrive
     /// provider (browsing), its dialer (connect/test) and the authorization service (re-verifying
@@ -27,7 +29,11 @@ pub(super) struct Providers {
 pub(super) fn build_providers(
     settings_directory: &Path,
     credentials: &Arc<dyn CredentialStore>,
+    events: &EventBus,
 ) -> Providers {
+    let ssh_prompts = Arc::new(crate::remote::ssh_prompts::SshPromptBroker::new(
+        events.clone(),
+    ));
     let connections = || JsonFileConnectionRepository::new(settings_directory.join("connections"));
     let mut registry = ProviderRegistry::new();
     registry.register(Arc::new(LocalFileSystemProvider));
@@ -41,10 +47,10 @@ pub(super) fn build_providers(
     let ssh_connections = Arc::new(fm_ssh::SshConnectionManager::new(known_hosts));
     registry.register(Arc::new(fm_vfs_sftp::SftpFileSystemProvider::new(
         ssh_connections.clone(),
-        Arc::new(crate::remote::ssh::SshResolver::new(
-            connections(),
-            credentials.clone(),
-        )),
+        Arc::new(
+            crate::remote::ssh::SshResolver::new(connections(), credentials.clone())
+                .with_prompts(ssh_prompts.clone()),
+        ),
     )));
     registry.register(Arc::new(fm_vfs_ftp::FtpFileSystemProvider::new(Arc::new(
         crate::remote::ftp::FtpResolver::new(connections(), credentials.clone()),
@@ -80,6 +86,7 @@ pub(super) fn build_providers(
         archive,
         search_store,
         ssh_connections,
+        ssh_prompts,
         onedrive_config,
         onedrive_tokens,
     }
@@ -90,15 +97,19 @@ pub(super) fn build_providers(
 /// with no in-memory cache to desynchronize.
 pub(super) fn build_remote_terminals(
     ssh_connections: &Arc<fm_ssh::SshConnectionManager>,
+    ssh_prompts: &Arc<crate::remote::ssh_prompts::SshPromptBroker>,
     settings_directory: &Path,
     credentials: &Arc<dyn CredentialStore>,
 ) -> RemoteTerminalService {
     RemoteTerminalService::new(
         ssh_connections.clone(),
-        Arc::new(crate::remote::ssh::SshResolver::new(
-            JsonFileConnectionRepository::new(settings_directory.join("connections")),
-            credentials.clone(),
-        )),
+        Arc::new(
+            crate::remote::ssh::SshResolver::new(
+                JsonFileConnectionRepository::new(settings_directory.join("connections")),
+                credentials.clone(),
+            )
+            .with_prompts(ssh_prompts.clone()),
+        ),
     )
 }
 
@@ -108,6 +119,8 @@ pub(super) struct ConnectionServices {
     pub(super) service: Arc<ConnectionService<JsonFileConnectionRepository>>,
     pub(super) onedrive:
         crate::remote::onedrive::OneDriveAuthorizationService<JsonFileConnectionRepository>,
+    /// Resolves SSH connections with their jump chains, for the host-key probe (task 0505).
+    pub(super) ssh_resolver: Arc<crate::remote::ssh::SshResolver>,
 }
 
 pub(super) fn build_connections(
@@ -117,7 +130,13 @@ pub(super) fn build_connections(
     events: &EventBus,
 ) -> ConnectionServices {
     use fm_connections::ConnectionKind;
-    let jump_credentials = credentials.clone();
+    let ssh_resolver = Arc::new(
+        crate::remote::ssh::SshResolver::new(
+            JsonFileConnectionRepository::new(settings_directory.join("connections")),
+            credentials.clone(),
+        )
+        .with_prompts(providers.ssh_prompts.clone()),
+    );
     let service = Arc::new(
         ConnectionService::new(
             JsonFileConnectionRepository::new(settings_directory.join("connections")),
@@ -128,10 +147,7 @@ pub(super) fn build_connections(
             ConnectionKind::Ssh,
             Arc::new(crate::remote::ssh::SshDialer::new(
                 providers.ssh_connections.clone(),
-                Arc::new(crate::remote::ssh::SshResolver::new(
-                    JsonFileConnectionRepository::new(settings_directory.join("connections")),
-                    jump_credentials,
-                )),
+                ssh_resolver.clone(),
             )),
         )
         .with_dialer(ConnectionKind::Ftp, Arc::new(crate::remote::ftp::FtpDialer))
@@ -158,7 +174,11 @@ pub(super) fn build_connections(
         Arc::clone(&providers.onedrive_tokens),
         providers.onedrive_config.clone(),
     );
-    ConnectionServices { service, onedrive }
+    ConnectionServices {
+        service,
+        onedrive,
+        ssh_resolver,
+    }
 }
 
 /// Which AI endpoints this host may reach. A server keeps its own machine out of reach unless

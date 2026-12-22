@@ -15,10 +15,14 @@ import type { OneDriveConnectionConfigurationDto } from '../api/generated/models
 import type { S3ConnectionConfigurationDto } from '../api/generated/models/s3ConnectionConfigurationDto';
 import type { SmbConnectionConfigurationDto } from '../api/generated/models/smbConnectionConfigurationDto';
 import type { SshAuthenticationMethodDto } from '../api/generated/models/sshAuthenticationMethodDto';
+import type { SshConfigHostDto } from '../api/generated/models/sshConfigHostDto';
+import type { SshConfigImportResultDto } from '../api/generated/models/sshConfigImportResultDto';
+import type { SshConfigPreviewDto } from '../api/generated/models/sshConfigPreviewDto';
 import type { SshConnectionConfigurationDto } from '../api/generated/models/sshConnectionConfigurationDto';
 import type { UpdateConnectionRequestDto } from '../api/generated/models/updateConnectionRequestDto';
 import type { WebDavAuthenticationSchemeDto } from '../api/generated/models/webDavAuthenticationSchemeDto';
 import type { WebDavConnectionConfigurationDto } from '../api/generated/models/webDavConnectionConfigurationDto';
+import type { ConnectionId } from './ids';
 
 // Re-exported as plain aliases (spec §5.2, task 0103): the backend DTOs are
 // already the shape the frontend wants for these flat/tagged-union types, so
@@ -35,6 +39,18 @@ export type ConnectionStatus = ConnectionStatusDto;
 /** How an SSH connection authenticates (spec §6.3). */
 export type SshAuthenticationMethod = SshAuthenticationMethodDto;
 
+/** One round of questions an SSH server asks while logging in (keyboard-interactive, task 0505). */
+export interface SshPromptRequest {
+  readonly promptId: string;
+  readonly connectionId: ConnectionId;
+  /** Title the server gave the round; often empty. */
+  readonly name: string;
+  /** Instructions the server gave; often empty. */
+  readonly instructions: string;
+  /** The questions in order; `echo` false marks a secret to hide while typing. */
+  readonly prompts: readonly { readonly text: string; readonly echo: boolean }[];
+}
+
 /** SSH host-key verification policy (spec §6.4). */
 export type HostKeyPolicy = HostKeyPolicyDto;
 
@@ -44,6 +60,13 @@ export type HostKeyPolicy = HostKeyPolicyDto;
  * never been seen before, or has changed since it was last accepted.
  */
 export type HostKeyProbe = HostKeyProbeDto;
+
+/** A host of the backend machine's `~/.ssh/config` (task 0505). */
+export type SshConfigHost = SshConfigHostDto;
+/** What importing `~/.ssh/config` would do. */
+export type SshConfigPreview = SshConfigPreviewDto;
+/** What an import of `~/.ssh/config` did. */
+export type SshConfigImportResult = SshConfigImportResultDto;
 
 /** SSH connection configuration (spec §6.3). */
 export type SshConnectionConfiguration = SshConnectionConfigurationDto;

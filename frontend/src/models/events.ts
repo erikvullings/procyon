@@ -174,6 +174,15 @@ export type BackendEventPayload =
   | { type: 'connection.created'; connectionId: ConnectionId }
   | { type: 'connection.updated'; connectionId: ConnectionId }
   | { type: 'connection.statusChanged'; connectionId: ConnectionId; status: ConnectionStatus }
+  | {
+      type: 'connection.sshPrompt';
+      connectionId: ConnectionId;
+      promptId: string;
+      name: string;
+      instructions: string;
+      prompts: readonly { readonly text: string; readonly echo: boolean }[];
+    }
+  | { type: 'connection.sshPromptClosed'; promptId: string }
   | { type: 'connection.deleted'; connectionId: ConnectionId };
 
 /** A backend event delivered identically over SSE and Tauri. */

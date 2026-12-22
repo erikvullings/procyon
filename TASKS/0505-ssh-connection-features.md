@@ -1,6 +1,6 @@
 # 0505 SSH: keyboard-interactive, jump hosts, ~/.ssh/config, certificates
 
-Status: open
+Status: done (agent certificates not done, see notes)
 Priority: medium
 Subsystem: backend, remote, frontend
 Depends on: none
@@ -93,3 +93,31 @@ One PR each: keyboard-interactive, jump hosts, config import, certificates.
     the three runtime adapters); the `~/.ssh/config` import (preview dialog, reading the file on
     the backend host, update-by-alias on re-import); naming the hop in host-key messages; host
     probe of a connection that needs a jump host (the probe still dials directly).
+- 2026-12-22 claude: **keyboard-interactive, jump-aware host probe and the `~/.ssh/config`
+  import done.**
+  - Keyboard-interactive: method `keyboardInteractive` in the configuration, DTO, editor and 8
+    locales. `SshPromptBroker` (`fm-application/src/remote/ssh_prompts.rs`) publishes
+    `connection.sshPrompt` (id, name, instructions, prompts with `echo`) and waits up to 5 minutes
+    for `POST /api/v1/sshPrompts/{promptId}/answer` (Tauri `answer_ssh_prompt`; `null` cancels);
+    `connection.sshPromptClosed` closes the dialog. A wrong answer count or unknown id is a 404.
+    Frontend: `answerSshPrompt` in the four clients, `requests.sshPrompt` slice, `SshPromptDialog`
+    (hidden input unless `echo`; Enter submits). Tests: two-round login, cancel (Rust), dialog and
+    event handler (vitest). Nothing is stored.
+  - Host probe through jump hosts: `SshSession::probe_chain` probes the first hop whose key is not
+    trusted (logging in to trusted hops to reach the next); `HostKeyProbeDto` carries `hop`
+    (connection id + name); accepting trusts the key under that hop's known-hosts key and its own
+    policy. The editor names the hop. A connect that fails on a hop's key ends in the same
+    host-key status, so the probe then names it; the raw `SshError` text still does not name the
+    hop (the error enum has no hop field; the dialog does).
+  - `~/.ssh/config` import: `GET /api/v1/sshConfig` (preview) and `POST /api/v1/sshConfig/import`
+    (Tauri `preview_ssh_config_import`/`import_ssh_config`) read the file on the backend host
+    (1 MiB cap, `Include` globs relative to `~/.ssh`). Hosts are matched to saved SSH connections by
+    name = alias: new ones are created (key file as a `privateKeyPath` secret, else the agent),
+    existing ones get host, port, user, certificate and jump updated and keep their login and
+    secret (a passphrase cannot be read back). `ProxyJump` uses the nearest hop when it is a host
+    in the file or a saved connection; an unknown hop is flagged and left out. Panel in the
+    connections dialog with a tick box per host. Tests: planner unit tests, an end-to-end import and
+    re-import, panel tests.
+  - **Not done:** the SSH agent offering certificates (not attempted; the task only asks for key
+    files with a `-cert.pub`); `ProxyJump` chains longer than one hop only link the nearest hop (the
+    outer hops keep whatever their own connection says).

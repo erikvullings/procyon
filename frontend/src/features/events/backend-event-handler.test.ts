@@ -106,6 +106,8 @@ function makeContext(overrides: ContextOverrides = {}): BackendEventContext {
     listWorkspaces: vi.fn(() => Promise.resolve([])),
     getWorkspace: vi.fn(() => Promise.resolve({} as WorkspaceProjection)),
     setPendingConflict: vi.fn(),
+    setSshPrompt: vi.fn(),
+    closeSshPrompt: vi.fn(),
     pushPendingOperationEvent: vi.fn(),
     clearPendingOperationEvents: vi.fn(() => []),
     setOperationFrame: vi.fn(),
@@ -431,6 +433,38 @@ describe('createBackendEventHandler', () => {
       expect(ctx.setConnections).toHaveBeenCalledWith(
         expect.not.arrayContaining([expect.objectContaining({ id: 'conn-1' })]),
       );
+      expect(ctx.redraw).toHaveBeenCalled();
+    });
+  });
+
+  describe('ssh login questions', () => {
+    it('opens the dialog for a round and closes it when the round closes', () => {
+      const ctx = makeContext();
+      const handler = createBackendEventHandler(ctx);
+
+      handler(
+        makeEvent(
+          {
+            type: 'connection.sshPrompt',
+            connectionId: 'conn-1' as ConnectionId,
+            promptId: 'p1',
+            name: 'Second factor',
+            instructions: '',
+            prompts: [{ text: 'Code: ', echo: true }],
+          },
+          WS_ID,
+        ),
+      );
+      expect(ctx.setSshPrompt).toHaveBeenCalledWith({
+        promptId: 'p1',
+        connectionId: 'conn-1',
+        name: 'Second factor',
+        instructions: '',
+        prompts: [{ text: 'Code: ', echo: true }],
+      });
+
+      handler(makeEvent({ type: 'connection.sshPromptClosed', promptId: 'p1' }, WS_ID));
+      expect(ctx.closeSshPrompt).toHaveBeenCalledWith('p1');
       expect(ctx.redraw).toHaveBeenCalled();
     });
   });

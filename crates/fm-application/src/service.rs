@@ -237,6 +237,8 @@ pub struct FileManagerService {
     image_generation: crate::agent::image_generation::ImageGenerationService,
     onedrive: crate::remote::onedrive::OneDriveAuthorizationService<JsonFileConnectionRepository>,
     remote_terminals: RemoteTerminalService,
+    /// Questions SSH servers ask while logging in (keyboard-interactive, task 0505).
+    ssh_prompts: Arc<crate::remote::ssh_prompts::SshPromptBroker>,
     directories: DirectoryService,
     editor: FileEditorService,
     file_diff: FileDiffService,
@@ -381,7 +383,7 @@ impl FileManagerService {
         let settings_store = SettingsStore::new(&settings_directory);
         let settings = Arc::new(Mutex::new(build::load_settings(&settings_store, &events)));
 
-        let providers = build::build_providers(&settings_directory, &credentials);
+        let providers = build::build_providers(&settings_directory, &credentials, &events);
         let connections = build::build_connections(
             &providers,
             &settings_directory,
@@ -390,6 +392,7 @@ impl FileManagerService {
         );
         let remote_terminals = build::build_remote_terminals(
             &providers.ssh_connections,
+            &providers.ssh_prompts,
             &settings_directory,
             &credentials,
         );
@@ -439,6 +442,7 @@ impl FileManagerService {
             connections: ConnectionFacade::new(
                 connections.service,
                 providers.ssh_connections.clone(),
+                connections.ssh_resolver,
             ),
             llm_profiles: llm_profiles.clone(),
             file_assistant: crate::agent::file_assistant::FileAssistantService::default(),
@@ -463,6 +467,7 @@ impl FileManagerService {
             image_generation: crate::agent::image_generation::ImageGenerationService::new(),
             onedrive: connections.onedrive,
             remote_terminals,
+            ssh_prompts: Arc::clone(&providers.ssh_prompts),
             directories: operations.directories.clone(),
             editor: FileEditorService::new(registry.clone(), operations.audit_log_path),
             file_diff: FileDiffService::new(registry.clone()),

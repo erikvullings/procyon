@@ -970,7 +970,7 @@ Thumbnails and viewers:
 Remote:
 
 - [ ] 0504 SFTP throughput: pipelined requests and parallel channels *(remote, high — needs 0493)*
-- [ ] 0505 SSH: keyboard-interactive, jump hosts, ~/.ssh/config, certificates *(remote, frontend, medium)*
+- [x] 0505 SSH: keyboard-interactive, jump hosts, ~/.ssh/config, certificates *(remote, frontend, medium)*
 - [ ] 0506 Server-side operations over SSH *(remote, operations, medium — needs 0504)*
 - [ ] 0507 OneDrive: server-side copy, shared files, other drives, links, versions *(remote, frontend, medium)*
 - [ ] 0508 FTP and WebDAV: exact listings, implicit FTPS, large uploads *(remote, medium — needs 0494)*

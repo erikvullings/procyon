@@ -464,6 +464,11 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(
             routes::connection::accept_ssh_host_key
         ))
+        .routes(utoipa_axum::routes!(routes::connection::answer_ssh_prompt))
+        .routes(utoipa_axum::routes!(
+            routes::connection::preview_ssh_config_import
+        ))
+        .routes(utoipa_axum::routes!(routes::connection::import_ssh_config))
         .routes(utoipa_axum::routes!(
             routes::llm_profile::list_llm_profile_presets
         ))

@@ -91,6 +91,8 @@ import type {
   SqliteQueryResult,
   SqliteView,
   SqliteViewSessionRequest,
+  SshConfigImportResult,
+  SshConfigPreview,
   StructuredJsonWindow,
   StructuredRowSearch,
   StructuredRows,
@@ -1851,5 +1853,32 @@ export class MockWorkspaceClient implements WorkspaceClient {
     return this.ctx.perform('acceptSshHostKey', signal, () => {
       this.ctx.requireConnection(connectionId);
     });
+  }
+
+  previewSshConfigImport(signal?: AbortSignal): Promise<SshConfigPreview> {
+    return this.ctx.perform('previewSshConfigImport', signal, () => ({
+      source: '~/.ssh/config',
+      found: true,
+      hosts: [],
+    }));
+  }
+
+  importSshConfig(
+    _aliases: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<SshConfigImportResult> {
+    return this.ctx.perform('importSshConfig', signal, () => ({
+      created: 0,
+      updated: 0,
+      missing: [],
+    }));
+  }
+
+  answerSshPrompt(
+    _promptId: string,
+    _answers: readonly string[] | null,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    return this.ctx.perform('answerSshPrompt', signal, () => undefined);
   }
 }

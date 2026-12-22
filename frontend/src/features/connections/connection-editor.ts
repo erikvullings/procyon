@@ -10,6 +10,7 @@ import {
 } from 'mithril-materialized';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { tickBox } from '../../components/tick-box';
+import { SshConfigImport } from './ssh-config-import';
 
 import './connection-editor.css';
 
@@ -27,6 +28,8 @@ import type {
   OneDriveAuthorizationAttempt,
   OneDriveAuthorizationErrorCode,
   SshAuthenticationMethod,
+  SshConfigImportResult,
+  SshConfigPreview,
   WebDavAuthenticationScheme,
 } from '../../models';
 import { defaultSshConfiguration } from '../../models/connection';
@@ -68,6 +71,10 @@ export interface ConnectionsManagerAttrs {
   readonly onProbeHostKey: (id: ConnectionId) => Promise<HostKeyProbe>;
   /** Accepts and persists a host-key fingerprint the user has just confirmed. */
   readonly onAcceptHostKey: (id: ConnectionId, fingerprint: string) => Promise<void>;
+  /** Lists the hosts of `~/.ssh/config` on the backend machine (task 0505). */
+  readonly onPreviewSshConfig: () => Promise<SshConfigPreview>;
+  /** Imports the chosen hosts of `~/.ssh/config` as saved connections (task 0505). */
+  readonly onImportSshConfig: (aliases: readonly string[]) => Promise<SshConfigImportResult>;
   readonly onBeginOneDriveAuthorization: (
     id: ConnectionId,
   ) => Promise<BeginOneDriveAuthorizationResponse>;
@@ -138,6 +145,7 @@ function authenticationOptions(): { id: SshAuthenticationMethod; label: string }
     { id: 'password', label: t('connections', 'authPassword') },
     { id: 'privateKey', label: t('connections', 'authPrivateKey') },
     { id: 'agent', label: t('connections', 'authAgent') },
+    { id: 'keyboardInteractive', label: t('connections', 'authKeyboardInteractive') },
   ];
 }
 
@@ -263,6 +271,7 @@ function secretInputFrom(form: FormState): ConnectionSecretInput | undefined {
             passphrase: form.secretPassphrase.length === 0 ? null : form.secretPassphrase,
           };
     case 'agent':
+    case 'keyboardInteractive':
       return undefined;
     default:
       return undefined;
@@ -724,13 +733,18 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
       return undefined;
     const { probe } = hostKeyPrompt;
     const isMismatch = probe.status === 'mismatch';
+    // A jump host in the chain is confirmed first; its name replaces the connection's (task 0505).
+    const hostName = probe.hop?.name ?? connection.name;
     return m('.fm-hostkey-prompt', { role: 'alertdialog' }, [
       isMismatch
-        ? m(
-            'p.fm-hostkey-warning',
-            t('connections', 'hostKeyChangedWarning', { name: connection.name }),
-          )
-        : m('p', t('connections', 'hostKeyFirstWarning', { name: connection.name })),
+        ? m('p.fm-hostkey-warning', t('connections', 'hostKeyChangedWarning', { name: hostName }))
+        : m('p', t('connections', 'hostKeyFirstWarning', { name: hostName })),
+      probe.hop === undefined || probe.hop === null
+        ? undefined
+        : m(
+            'p.fm-hostkey-hop',
+            t('connections', 'hostKeyJumpHop', { name: probe.hop.name, via: connection.name }),
+          ),
       m('p.fm-hostkey-fingerprint', [t('connections', 'presented'), m('code', probe.fingerprint)]),
       isMismatch
         ? m('p.fm-hostkey-fingerprint', [
@@ -868,6 +882,13 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
         className: 'fm-connections-add',
         label: t('connections', 'newConnection'),
         onclick: openCreateForm,
+      }),
+      m(SshConfigImport, {
+        onPreview: attrs.onPreviewSshConfig,
+        onImport: attrs.onImportSshConfig,
+        onImported: () => {
+          void attrs.onRefresh().then(() => m.redraw());
+        },
       }),
       success === undefined ? undefined : m('.fm-field-success.fm-connections-success', success),
       error === undefined ? undefined : m('.fm-field-error', error),

@@ -34,6 +34,9 @@ pub enum SshAuthenticationMethod {
     PrivateKey,
     /// Delegates to a running SSH agent; no stored secret is needed.
     Agent,
+    /// The server asks questions (password, one-time code, ...) while logging in and the person
+    /// answers them in a dialog; nothing is stored (task 0505).
+    KeyboardInteractive,
 }
 
 impl SshAuthenticationMethod {

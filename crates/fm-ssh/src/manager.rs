@@ -85,6 +85,17 @@ impl SshConnectionManager {
             .map(|_| ())
     }
 
+    /// Probes the host key of `target` reached through `jump` (task 0505): the first hop whose
+    /// key is not yet trusted, else the target's own. See [`SshSession::probe_chain`].
+    pub async fn probe_host_key_chain(
+        &self,
+        key: &str,
+        target: &SshConnectTarget,
+        jump: Option<&crate::types::SshJump>,
+    ) -> Result<crate::session::ProbedHostKey, SshError> {
+        SshSession::probe_chain(target, jump, self.known_hosts.clone(), key).await
+    }
+
     /// Probes `target`'s host key under `key` without authenticating (spec
     /// §6.4's explicit host-key confirmation flow) - see
     /// [`SshSession::probe_host_key`].

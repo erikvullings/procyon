@@ -71,6 +71,7 @@ import type {
   PluginId,
   RuntimeCapabilities,
   Settings,
+  SshPromptRequest,
   SystemLocation,
   TabId,
   TabProjection,
@@ -217,6 +218,8 @@ export interface RequestsState {
     readonly location: Location;
   };
   readonly pendingConflict?: OperationConflict;
+  /** The SSH login questions waiting for the person (keyboard-interactive, task 0505). */
+  readonly sshPrompt?: SshPromptRequest;
   readonly closeTabConfirmation?: { readonly paneId: PaneId; readonly tabId: TabId };
   readonly contextMenu?: {
     readonly paneId: PaneId;

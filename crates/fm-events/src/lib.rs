@@ -922,6 +922,16 @@ pub mod notification_codes {
 
 /// A connection's runtime state (task 0103, spec §5.4).
 ///
+/// One question of an SSH keyboard-interactive round.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SshAuthPromptItem {
+    /// The text to show, for example `Verification code: `.
+    pub text: String,
+    /// Whether what is typed may be shown (`false` for secrets).
+    pub echo: bool,
+}
+
 /// Mirrors `fm_connections::ConnectionStatus`; defined here rather than
 /// depended on directly so `fm-events` never needs a dependency on the
 /// connections feature crate (matching how `search.resultsBatch` above
@@ -1349,6 +1359,28 @@ pub enum BackendEventPayload {
         /// The connection's new status.
         status: ConnectionStatusPayload,
     },
+    /// An SSH server asked questions while logging in (keyboard-interactive, task 0505); the
+    /// person answers through `POST /api/v1/sshPrompts/{promptId}/answer`.
+    #[serde(rename = "connection.sshPrompt")]
+    SshAuthPrompt {
+        /// The connection being logged in to.
+        connection_id: Uuid,
+        /// Identifies this round of questions when answering.
+        prompt_id: Uuid,
+        /// Title the server gave the round (often empty).
+        name: String,
+        /// Instructions the server gave (often empty).
+        instructions: String,
+        /// The questions, in order.
+        prompts: Vec<SshAuthPromptItem>,
+    },
+    /// A round of SSH questions is no longer waiting (answered, cancelled or timed out), so any
+    /// dialog showing it can close.
+    #[serde(rename = "connection.sshPromptClosed")]
+    SshAuthPromptClosed {
+        /// The round that closed.
+        prompt_id: Uuid,
+    },
     /// A connection profile was deleted.
     #[serde(rename = "connection.deleted")]
     ConnectionDeleted {
@@ -1399,6 +1431,8 @@ impl BackendEventPayload {
             Self::ConnectionUpdated { .. } => "connection.updated",
             Self::ConnectionStatusChanged { .. } => "connection.statusChanged",
             Self::ConnectionDeleted { .. } => "connection.deleted",
+            Self::SshAuthPrompt { .. } => "connection.sshPrompt",
+            Self::SshAuthPromptClosed { .. } => "connection.sshPromptClosed",
         }
     }
 

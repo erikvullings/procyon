@@ -71,6 +71,8 @@ pub enum SshAuthenticationMethodDto {
     PrivateKey,
     /// Delegates to a running SSH agent.
     Agent,
+    /// The server asks questions while logging in; the person answers them in a dialog.
+    KeyboardInteractive,
 }
 
 /// SSH host-key verification policy (mirrors `fm_connections::HostKeyPolicy`).
@@ -402,6 +404,9 @@ pub enum HostKeyProbeDto {
     Trusted {
         /// `SHA256:<base64>` fingerprint the host presented.
         fingerprint: String,
+        /// The jump host this key belongs to; absent for the connection's own host.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hop: Option<HostKeyHopDto>,
     },
     /// No fingerprint is stored for this connection yet; the caller may
     /// explicitly accept it via `POST .../hostKey/accept`.
@@ -409,6 +414,9 @@ pub enum HostKeyProbeDto {
     Unverified {
         /// `SHA256:<base64>` fingerprint the host presented.
         fingerprint: String,
+        /// The jump host this key belongs to; absent for the connection's own host.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hop: Option<HostKeyHopDto>,
     },
     /// A fingerprint is stored, but it does not match what the host just
     /// presented; never silently accepted.
@@ -418,7 +426,89 @@ pub enum HostKeyProbeDto {
         fingerprint: String,
         /// `SHA256:<base64>` fingerprint previously accepted and stored.
         expected_fingerprint: String,
+        /// The jump host this key belongs to; absent for the connection's own host.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hop: Option<HostKeyHopDto>,
     },
+}
+
+/// The jump host a probed host key belongs to (task 0505): the first hop of a connection's chain
+/// whose key is not trusted yet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HostKeyHopDto {
+    /// The jump host's connection.
+    pub connection_id: Uuid,
+    /// The jump host's name, for the confirmation dialog.
+    pub name: String,
+}
+
+/// One host of the backend machine's `~/.ssh/config`, as the import preview lists it (task 0505).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SshConfigHostDto {
+    /// The `Host` alias; becomes the connection's name and is what a re-import matches on.
+    pub alias: String,
+    /// `HostName`, or the alias when the config gives none.
+    pub host: String,
+    /// `Port`, 22 when absent.
+    pub port: u16,
+    /// `User`, empty when absent.
+    pub user: String,
+    /// The first `IdentityFile`, unexpanded.
+    pub identity_file: Option<String>,
+    /// The first `CertificateFile`, unexpanded.
+    pub certificate_file: Option<String>,
+    /// Alias of the host this one is reached through (`ProxyJump`), when it names a host that
+    /// the file or the saved connections know.
+    pub jump: Option<String>,
+    /// A `ProxyJump` that names a host the file and the saved connections do not know; it is
+    /// left out of the import.
+    pub jump_unresolved: bool,
+    /// The saved connection with this name that an import would update; absent when it would be
+    /// created.
+    pub existing_connection_id: Option<Uuid>,
+}
+
+/// What importing the backend machine's `~/.ssh/config` would do (task 0505).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SshConfigPreviewDto {
+    /// The config file that was read, `~/.ssh/config` spelled out.
+    pub source: String,
+    /// Whether that file exists and could be read.
+    pub found: bool,
+    /// Every concrete host in it, in file order.
+    pub hosts: Vec<SshConfigHostDto>,
+}
+
+/// Request body for `POST /api/v1/connections/sshConfig/import`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportSshConfigRequestDto {
+    /// The aliases to import; a connection with that name is updated, else one is created.
+    pub aliases: Vec<String>,
+}
+
+/// What an import of `~/.ssh/config` did (task 0505).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SshConfigImportResultDto {
+    /// Connections created.
+    pub created: u32,
+    /// Existing connections updated.
+    pub updated: u32,
+    /// Aliases asked for that the file no longer has.
+    pub missing: Vec<String>,
+}
+
+/// Request body for `POST /api/v1/sshPrompts/{promptId}/answer`: the person's answers to a
+/// keyboard-interactive round, or a cancel.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AnswerSshPromptRequestDto {
+    /// One answer per prompt, in order; `null` cancels the login.
+    pub answers: Option<Vec<String>>,
 }
 
 /// Request body for `POST /api/v1/connections/{connectionId}/hostKey/accept`.
@@ -773,6 +863,7 @@ mod tests {
     fn host_key_probe_dto_serializes_with_a_status_tag_and_camel_case_fields() {
         let trusted = HostKeyProbeDto::Trusted {
             fingerprint: "SHA256:abc".to_owned(),
+            hop: None,
         };
         let value = serde_json::to_value(&trusted).expect("serialization must succeed");
         assert_eq!(value["status"], "trusted");
@@ -781,6 +872,7 @@ mod tests {
         let mismatch = HostKeyProbeDto::Mismatch {
             fingerprint: "SHA256:new".to_owned(),
             expected_fingerprint: "SHA256:old".to_owned(),
+            hop: None,
         };
         let value = serde_json::to_value(&mismatch).expect("serialization must succeed");
         assert_eq!(value["status"], "mismatch");
@@ -793,13 +885,19 @@ mod tests {
         for probe in [
             HostKeyProbeDto::Trusted {
                 fingerprint: "SHA256:abc".to_owned(),
+                hop: None,
             },
             HostKeyProbeDto::Unverified {
                 fingerprint: "SHA256:def".to_owned(),
+                hop: Some(HostKeyHopDto {
+                    connection_id: Uuid::nil(),
+                    name: "Bastion".to_owned(),
+                }),
             },
             HostKeyProbeDto::Mismatch {
                 fingerprint: "SHA256:new".to_owned(),
                 expected_fingerprint: "SHA256:old".to_owned(),
+                hop: None,
             },
         ] {
             let json = serde_json::to_string(&probe).expect("serialization must succeed");

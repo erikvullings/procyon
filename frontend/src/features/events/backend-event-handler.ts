@@ -13,6 +13,7 @@ import type {
   PluginDescriptor,
   ScanDiskUsageResult,
   SearchExecutionMode,
+  SshPromptRequest,
   WorkspaceId,
   WorkspaceProjection,
   WorkspaceSummary,
@@ -111,6 +112,11 @@ export interface BackendEventContext {
 
   // Conflict
   setPendingConflict(conflict: OperationConflict): void;
+
+  // SSH login questions (keyboard-interactive, task 0505)
+  setSshPrompt(prompt: SshPromptRequest): void;
+  /** Closes the dialog showing `promptId`, if it is the one open. */
+  closeSshPrompt(promptId: string): void;
 
   pushPendingOperationEvent(event: BackendEvent): void;
   /** Returns and atomically empties the pending event queue. */
@@ -397,6 +403,24 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
           ctx.redraw();
         })
         .catch(() => undefined);
+      return;
+    }
+
+    if (payload.type === 'connection.sshPrompt') {
+      ctx.setSshPrompt({
+        promptId: payload.promptId,
+        connectionId: payload.connectionId,
+        name: payload.name,
+        instructions: payload.instructions,
+        prompts: payload.prompts,
+      });
+      ctx.redraw();
+      return;
+    }
+
+    if (payload.type === 'connection.sshPromptClosed') {
+      ctx.closeSshPrompt(payload.promptId);
+      ctx.redraw();
       return;
     }
 

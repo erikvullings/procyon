@@ -117,8 +117,13 @@ impl TestServer {
     ) -> Self {
         let event_bus = service.event_bus().clone();
         let session = fm_server::DevelopmentSession::new();
-        let router =
-            fm_server::build_router_with_service_and_session(&config, service, session.clone());
+        // Composing the router is one large synchronous call, which a debug build's default 2 MiB
+        // test stack no longer holds once the routes passed a few hundred.
+        let router = build_with_room({
+            let config = config.clone();
+            let session = session.clone();
+            move || fm_server::build_router_with_service_and_session(&config, service, session)
+        });
 
         let listener = std::net::TcpListener::bind((config.bind_address, config.port))
             .expect("failed to bind an ephemeral port");

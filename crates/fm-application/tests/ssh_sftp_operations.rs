@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use fm_application::FileManagerService;
 use fm_domain::Location;
-use fm_ssh::fixture::{FIXTURE_PASSWORD, FIXTURE_USERNAME, SshFixture};
+use fm_ssh::fixture::{FIXTURE_ONE_TIME_CODE, FIXTURE_PASSWORD, FIXTURE_USERNAME, SshFixture};
 use fm_transport_dto::{
     ConnectionConfigurationDto, ConnectionKindDto, ConnectionSecretInputDto, ConnectionStatusDto,
     CreateConnectionRequestDto, HostKeyPolicyDto, HostKeyProbeDto, OperationConflictPolicyDto,
@@ -100,7 +100,8 @@ async fn register_connection(
     assert_eq!(
         probe,
         HostKeyProbeDto::Unverified {
-            fingerprint: fixture.host_key_fingerprint.clone()
+            fingerprint: fixture.host_key_fingerprint.clone(),
+            hop: None,
         }
     );
 
@@ -117,7 +118,8 @@ async fn register_connection(
     assert_eq!(
         probe,
         HostKeyProbeDto::Trusted {
-            fingerprint: fixture.host_key_fingerprint.clone()
+            fingerprint: fixture.host_key_fingerprint.clone(),
+            hop: None,
         }
     );
 
@@ -407,6 +409,128 @@ async fn a_copy_within_the_server_streams_when_the_server_has_no_cp() {
         fs::read(fixture.path("nested/source.txt")).unwrap(),
         b"streamed instead"
     );
+}
+
+/// Creates a keyboard-interactive connection (nothing stored) and trusts the fixture's host key.
+async fn register_keyboard_interactive(
+    service: &FileManagerService,
+    fixture: &SshFixture,
+) -> uuid::Uuid {
+    let created = service
+        .create_connection(CreateConnectionRequestDto {
+            name: "Two factor".to_owned(),
+            kind: ConnectionKindDto::Ssh,
+            configuration: ConnectionConfigurationDto::Ssh(SshConnectionConfigurationDto {
+                host: fixture.addr.ip().to_string(),
+                port: fixture.addr.port(),
+                username: FIXTURE_USERNAME.to_owned(),
+                start_path: None,
+                authentication: SshAuthenticationMethodDto::KeyboardInteractive,
+                host_key_policy: HostKeyPolicyDto::PromptOnFirstUse,
+                keepalive_seconds: None,
+                jump: None,
+                certificate_file: None,
+                allow_server_commands: false,
+            }),
+            secret: None,
+        })
+        .await
+        .expect("create_connection must succeed");
+    let first = service
+        .connect_connection(created.id)
+        .await
+        .expect("connect reports a status");
+    assert_eq!(first.status, ConnectionStatusDto::HostKeyUnverified);
+    service
+        .accept_ssh_host_key(created.id, fixture.host_key_fingerprint.clone())
+        .await
+        .expect("accept");
+    created.id
+}
+
+/// The questions of each round an [`answer_prompts`] task has seen.
+type SeenRounds = std::sync::Arc<std::sync::Mutex<Vec<Vec<String>>>>;
+
+/// Answers every round of SSH login questions through `answer`, until the task is aborted.
+fn answer_prompts(
+    service: &std::sync::Arc<FileManagerService>,
+    answer: impl Fn(&[fm_events::SshAuthPromptItem]) -> Option<Vec<String>> + Send + 'static,
+) -> (tokio::task::JoinHandle<()>, SeenRounds) {
+    let mut subscription = service
+        .event_bus()
+        .subscribe_all_workspaces(fm_events::SessionId::new("answerer"), None);
+    let service = service.clone();
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen_by_task = seen.clone();
+    let task = tokio::spawn(async move {
+        while let Ok(event) = subscription.recv().await {
+            if let fm_events::SubscriptionEvent::Event(envelope) = event
+                && let fm_events::BackendEventPayload::SshAuthPrompt {
+                    prompt_id, prompts, ..
+                } = envelope.payload
+            {
+                seen_by_task
+                    .lock()
+                    .expect("the recorder is not poisoned")
+                    .push(prompts.iter().map(|prompt| prompt.text.clone()).collect());
+                service
+                    .answer_ssh_prompt(prompt_id, answer(&prompts))
+                    .expect("the round is waiting");
+            }
+        }
+    });
+    (task, seen)
+}
+
+#[tokio::test]
+async fn a_keyboard_interactive_login_asks_each_round_and_connects() {
+    let root = tempfile::tempdir().expect("temporary root");
+    let service = std::sync::Arc::new(service(&root));
+    let fixture = SshFixture::start().await;
+    let id = register_keyboard_interactive(&service, &fixture).await;
+    let (answering, seen) = answer_prompts(&service, |prompts| {
+        Some(
+            prompts
+                .iter()
+                .map(|prompt| {
+                    if prompt.echo {
+                        FIXTURE_ONE_TIME_CODE.to_owned()
+                    } else {
+                        FIXTURE_PASSWORD.to_owned()
+                    }
+                })
+                .collect(),
+        )
+    });
+
+    let connected = service.connect_connection(id).await.expect("connect");
+    answering.abort();
+
+    assert_eq!(connected.status, ConnectionStatusDto::Connected);
+    assert_eq!(
+        *seen.lock().unwrap(),
+        vec![
+            vec!["Password: ".to_owned()],
+            vec!["Verification code: ".to_owned()]
+        ]
+    );
+}
+
+#[tokio::test]
+async fn cancelling_a_keyboard_interactive_prompt_fails_the_login() {
+    let root = tempfile::tempdir().expect("temporary root");
+    let service = std::sync::Arc::new(service(&root));
+    let fixture = SshFixture::start().await;
+    let id = register_keyboard_interactive(&service, &fixture).await;
+    let (answering, _) = answer_prompts(&service, |_| None);
+
+    let attempt = service
+        .connect_connection(id)
+        .await
+        .expect("connect reports a status");
+    answering.abort();
+
+    assert_ne!(attempt.status, ConnectionStatusDto::Connected);
 }
 
 #[tokio::test]
@@ -835,6 +959,173 @@ async fn a_connection_reaches_its_server_through_a_saved_jump_host() {
         .await
         .expect("connect reports a status");
     assert_ne!(attempt.status, ConnectionStatusDto::Connected);
+}
+
+/// Task 0505: probing a connection behind an untrusted jump host names that hop, and accepting
+/// trusts the hop's key (not the target's); once the hop is trusted the target's key is next.
+#[tokio::test]
+async fn probing_a_connection_behind_a_jump_host_names_the_hop_that_needs_confirming() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let service = service(&root);
+    let jump_server = SshFixture::start().await;
+    let target_server = SshFixture::start().await;
+    let ssh = |server: &SshFixture, name: &str, jump: Option<String>| CreateConnectionRequestDto {
+        name: name.to_owned(),
+        kind: ConnectionKindDto::Ssh,
+        configuration: ConnectionConfigurationDto::Ssh(SshConnectionConfigurationDto {
+            host: server.addr.ip().to_string(),
+            port: server.addr.port(),
+            username: FIXTURE_USERNAME.to_owned(),
+            start_path: None,
+            authentication: SshAuthenticationMethodDto::Password,
+            host_key_policy: HostKeyPolicyDto::PromptOnFirstUse,
+            keepalive_seconds: None,
+            jump,
+            certificate_file: None,
+            allow_server_commands: false,
+        }),
+        secret: Some(ConnectionSecretInputDto::Password {
+            password: FIXTURE_PASSWORD.to_owned(),
+        }),
+    };
+    let jump = service
+        .create_connection(ssh(&jump_server, "Bastion", None))
+        .await
+        .expect("create the jump host");
+    let target = service
+        .create_connection(ssh(&target_server, "Inner", Some(jump.id.to_string())))
+        .await
+        .expect("create the target");
+
+    let probe = service
+        .probe_ssh_host_key(target.id)
+        .await
+        .expect("probe through the chain");
+    let HostKeyProbeDto::Unverified { fingerprint, hop } = probe else {
+        panic!("the jump host is not trusted yet: {probe:?}");
+    };
+    assert_eq!(fingerprint, jump_server.host_key_fingerprint);
+    let hop = hop.expect("the hop is named");
+    assert_eq!((hop.connection_id, hop.name.as_str()), (jump.id, "Bastion"));
+
+    // Accepting through the target trusts the jump host's key.
+    service
+        .accept_ssh_host_key(target.id, fingerprint)
+        .await
+        .expect("accept the hop");
+    let probe = service
+        .probe_ssh_host_key(target.id)
+        .await
+        .expect("probe again");
+    assert_eq!(
+        probe,
+        HostKeyProbeDto::Unverified {
+            fingerprint: target_server.host_key_fingerprint.clone(),
+            hop: None,
+        }
+    );
+}
+
+/// Task 0505: importing `~/.ssh/config` creates a connection per alias, wires `ProxyJump`
+/// between them, and a second import updates by alias without duplicating or touching the key.
+#[tokio::test]
+async fn importing_an_ssh_config_creates_then_updates_connections_by_alias() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let service = service(&root);
+    let config = root.path().join("ssh_config");
+    fs::write(
+        &config,
+        "Host bastion\n  HostName bastion.example.org\n  User ops\n  IdentityFile ~/.ssh/bastion\n\n\
+         Host inner\n  HostName 10.0.0.5\n  Port 2200\n  User deploy\n  ProxyJump bastion\n\n\
+         Host *\n  User fallback\n",
+    )
+    .expect("write config");
+
+    let preview = service
+        .preview_ssh_config_import_from(config.clone())
+        .await
+        .expect("preview");
+    assert!(preview.found);
+    let aliases: Vec<_> = preview
+        .hosts
+        .iter()
+        .map(|host| host.alias.as_str())
+        .collect();
+    assert_eq!(aliases, ["bastion", "inner"]);
+    assert_eq!(preview.hosts[1].jump.as_deref(), Some("bastion"));
+    assert!(
+        preview
+            .hosts
+            .iter()
+            .all(|host| host.existing_connection_id.is_none())
+    );
+
+    let result = service
+        .import_ssh_config_from(
+            config.clone(),
+            vec!["bastion".to_owned(), "inner".to_owned(), "gone".to_owned()],
+        )
+        .await
+        .expect("import");
+    assert_eq!((result.created, result.updated), (2, 0));
+    assert_eq!(result.missing, ["gone"]);
+
+    let connections = service.list_connections().await.expect("list");
+    let find = |name: &str| {
+        connections
+            .iter()
+            .find(|connection| connection.name == name)
+            .unwrap_or_else(|| panic!("{name} was imported"))
+    };
+    let (bastion, inner) = (find("bastion"), find("inner"));
+    let ConnectionConfigurationDto::Ssh(inner_ssh) = &inner.configuration else {
+        panic!("an SSH connection");
+    };
+    assert_eq!(
+        (
+            inner_ssh.host.as_str(),
+            inner_ssh.port,
+            inner_ssh.username.as_str()
+        ),
+        ("10.0.0.5", 2200, "deploy")
+    );
+    assert_eq!(
+        inner_ssh.jump.as_deref(),
+        Some(bastion.id.to_string().as_str())
+    );
+    let ConnectionConfigurationDto::Ssh(bastion_ssh) = &bastion.configuration else {
+        panic!("an SSH connection");
+    };
+    assert_eq!(
+        bastion_ssh.authentication,
+        SshAuthenticationMethodDto::PrivateKey
+    );
+    assert_eq!(bastion_ssh.username, "ops");
+    assert!(bastion.has_credential);
+
+    // The server moved: a re-import updates, keeps the key and does not duplicate.
+    fs::write(
+        &config,
+        "Host bastion\n  HostName moved.example.org\n  User ops\n  IdentityFile ~/.ssh/other\n",
+    )
+    .expect("rewrite config");
+    let result = service
+        .import_ssh_config_from(config, vec!["bastion".to_owned()])
+        .await
+        .expect("re-import");
+    assert_eq!((result.created, result.updated), (0, 1));
+    let connections = service.list_connections().await.expect("list");
+    assert_eq!(connections.len(), 2);
+    let bastion = connections
+        .iter()
+        .find(|connection| connection.name == "bastion")
+        .expect("still there");
+    let ConnectionConfigurationDto::Ssh(ssh) = &bastion.configuration else {
+        panic!("an SSH connection");
+    };
+    assert_eq!(ssh.host, "moved.example.org");
+    assert_eq!(ssh.authentication, SshAuthenticationMethodDto::PrivateKey);
+    assert!(bastion.has_credential);
 }
 
 /// Task 0494: a copy that crosses providers keeps the source's modification time, in both

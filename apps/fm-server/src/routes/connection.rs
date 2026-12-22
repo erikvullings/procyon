@@ -6,8 +6,9 @@ use axum::Json;
 use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
 use fm_transport_dto::{
-    AcceptSshHostKeyRequestDto, ApplicationErrorDto, ConnectionDto, CreateConnectionRequestDto,
-    HostKeyProbeDto, UpdateConnectionRequestDto,
+    AcceptSshHostKeyRequestDto, AnswerSshPromptRequestDto, ApplicationErrorDto, ConnectionDto,
+    CreateConnectionRequestDto, HostKeyProbeDto, ImportSshConfigRequestDto,
+    SshConfigImportResultDto, SshConfigPreviewDto, UpdateConnectionRequestDto,
 };
 use tower_http::request_id::RequestId;
 use uuid::Uuid;
@@ -279,4 +280,74 @@ pub(crate) async fn accept_ssh_host_key(
         .await
         .map_err(|error| ApiError::new(error, request_id))?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Answers a round of SSH login questions (keyboard-interactive, task 0505), or cancels it with
+/// `null` answers.
+#[utoipa::path(
+    post,
+    path = "/api/v1/sshPrompts/{promptId}/answer",
+    operation_id = "answerSshPrompt",
+    params(("promptId" = Uuid, Path, description = "The round of questions, from the `connection.sshPrompt` event")),
+    request_body = AnswerSshPromptRequestDto,
+    responses(
+        (status = 204, description = "The answers were delivered to the waiting login"),
+        (status = 404, description = "No such round is waiting (answered, cancelled or timed out), or the number of answers does not match the questions", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn answer_ssh_prompt(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Path(prompt_id): Path<Uuid>,
+    Json(request): Json<AnswerSshPromptRequestDto>,
+) -> Result<StatusCode, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    state
+        .service
+        .answer_ssh_prompt(prompt_id, request.answers)
+        .map_err(|error| ApiError::new(error, request_id))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Lists the hosts of the server machine's `~/.ssh/config` and what importing each would do
+/// (task 0505). The file is read on the host running the backend.
+#[utoipa::path(
+    get,
+    path = "/api/v1/sshConfig",
+    operation_id = "previewSshConfigImport",
+    responses((status = 200, description = "The hosts of ~/.ssh/config, with the saved connection each would update", body = SshConfigPreviewDto))
+)]
+pub(crate) async fn preview_ssh_config_import(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+) -> Result<Json<SshConfigPreviewDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    let preview = state
+        .service
+        .preview_ssh_config_import()
+        .await
+        .map_err(|error| ApiError::new(error, request_id))?;
+    Ok(Json(preview))
+}
+
+/// Creates or updates a saved connection for each requested host of `~/.ssh/config` (task 0505).
+#[utoipa::path(
+    post,
+    path = "/api/v1/sshConfig/import",
+    operation_id = "importSshConfig",
+    request_body = ImportSshConfigRequestDto,
+    responses((status = 200, description = "How many connections were created and updated", body = SshConfigImportResultDto))
+)]
+pub(crate) async fn import_ssh_config(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<ImportSshConfigRequestDto>,
+) -> Result<Json<SshConfigImportResultDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    let result = state
+        .service
+        .import_ssh_config(request.aliases)
+        .await
+        .map_err(|error| ApiError::new(error, request_id))?;
+    Ok(Json(result))
 }

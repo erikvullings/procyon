@@ -83,6 +83,8 @@ import type {
   SqliteQueryResult,
   SqliteView,
   SqliteViewSessionRequest,
+  SshConfigImportResult,
+  SshConfigPreview,
   StructuredJsonWindow,
   StructuredRowSearch,
   StructuredRows,
@@ -119,6 +121,22 @@ export interface WorkspaceClient {
   acceptSshHostKey(
     connectionId: ConnectionId,
     fingerprint: string,
+    signal?: AbortSignal,
+  ): Promise<void>;
+
+  /** Lists the hosts of the backend machine's `~/.ssh/config` and what importing each would do. */
+  previewSshConfigImport(signal?: AbortSignal): Promise<SshConfigPreview>;
+
+  /** Creates or updates a saved connection for each of `aliases` from `~/.ssh/config`. */
+  importSshConfig(aliases: readonly string[], signal?: AbortSignal): Promise<SshConfigImportResult>;
+
+  /**
+   * Answers a round of SSH login questions announced by a `connection.sshPrompt` event, one answer
+   * per question in order, or cancels the login with `null` (keyboard-interactive, task 0505).
+   */
+  answerSshPrompt(
+    promptId: string,
+    answers: readonly string[] | null,
     signal?: AbortSignal,
   ): Promise<void>;
 

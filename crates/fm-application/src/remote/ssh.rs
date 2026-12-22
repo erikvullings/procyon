@@ -63,9 +63,16 @@ async fn ssh_connection_parameters(
     configuration: &SshConnectionConfiguration,
     credential: Option<&ResolvedCredential>,
     jump: Option<Box<SshJump>>,
+    prompter: Option<Arc<dyn fm_ssh::KeyboardInteractiveResponder>>,
 ) -> Result<SshConnectionParameters, String> {
     let ssh_credential = match configuration.authentication {
         SshAuthenticationMethod::Agent => SshCredential::Agent,
+        SshAuthenticationMethod::KeyboardInteractive => match prompter {
+            Some(responder) => SshCredential::KeyboardInteractive(responder),
+            None => {
+                return Err("this host cannot ask for keyboard-interactive answers".to_owned());
+            }
+        },
         SshAuthenticationMethod::Password => match credential.map(|resolved| &resolved.secret) {
             Some(SecretMaterial::Password { password }) => {
                 SshCredential::Password(password.clone())
@@ -224,9 +231,14 @@ impl ConnectionDialer for SshDialer {
             .jump_for(profile.id, configuration)
             .await
             .map_err(|error| ConnectionError::DialFailed(error.to_string()))?;
-        let params = ssh_connection_parameters(configuration, credential, jump)
-            .await
-            .map_err(ConnectionError::DialFailed)?;
+        let params = ssh_connection_parameters(
+            configuration,
+            credential,
+            jump,
+            self.jumps.prompter_for(profile.id),
+        )
+        .await
+        .map_err(ConnectionError::DialFailed)?;
         self.connections
             .verify_connectivity(&profile.id.to_string(), &params)
             .await
@@ -245,6 +257,8 @@ impl ConnectionDialer for SshDialer {
 pub(crate) struct SshResolver {
     repository: JsonFileConnectionRepository,
     credential_store: Arc<dyn CredentialStore>,
+    /// Asks the person for keyboard-interactive answers (task 0505).
+    prompts: Option<Arc<super::ssh_prompts::SshPromptBroker>>,
 }
 
 impl SshResolver {
@@ -255,7 +269,26 @@ impl SshResolver {
         Self {
             repository,
             credential_store,
+            prompts: None,
         }
+    }
+
+    /// Lets connections that log in with keyboard-interactive ask the person through `prompts`.
+    pub(crate) fn with_prompts(
+        mut self,
+        prompts: Arc<super::ssh_prompts::SshPromptBroker>,
+    ) -> Self {
+        self.prompts = Some(prompts);
+        self
+    }
+
+    fn prompter_for(
+        &self,
+        id: ConnectionId,
+    ) -> Option<Arc<dyn fm_ssh::KeyboardInteractiveResponder>> {
+        self.prompts
+            .as_ref()
+            .map(|broker| broker.responder(id.into_inner()))
     }
 }
 
@@ -298,9 +331,14 @@ impl SshResolver {
             let mut seen = chain.to_vec();
             seen.push(id);
             let jump = self.jump_in_chain(configuration, &seen).await?;
-            ssh_connection_parameters(configuration, credential.as_ref(), jump)
-                .await
-                .map_err(|message| VfsError::Io { message })
+            ssh_connection_parameters(
+                configuration,
+                credential.as_ref(),
+                jump,
+                self.prompter_for(id),
+            )
+            .await
+            .map_err(|message| VfsError::Io { message })
         })
     }
 

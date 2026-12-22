@@ -40,6 +40,8 @@ function attrs(overrides: Partial<ConnectionsManagerAttrs> = {}): ConnectionsMan
     onTest: vi.fn(),
     onProbeHostKey: vi.fn(),
     onAcceptHostKey: vi.fn(),
+    onPreviewSshConfig: vi.fn(),
+    onImportSshConfig: vi.fn(),
     onBeginOneDriveAuthorization: vi.fn().mockResolvedValue({
       attemptId: 'attempt-1',
       authorizationUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',

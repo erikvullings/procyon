@@ -33,6 +33,16 @@ pub(crate) const TRANSFER_CHANNELS: usize = 3;
 /// before it is treated as failed (spec §6.8 "timeouts").
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
+/// A host key found by a probe and the known-hosts entry it was checked against: the connection's
+/// own key, or a jump host's when that hop is the first one not yet trusted (task 0505).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProbedHostKey {
+    /// The known-hosts key the verification belongs to (a connection id's text).
+    pub known_hosts_key: String,
+    /// What the host presented compared with what is stored.
+    pub verification: HostKeyVerification,
+}
+
 /// An authenticated SSH session, with a lazily-opened, cached SFTP
 /// subsystem.
 pub struct SshSession {
@@ -141,7 +151,63 @@ impl SshSession {
         known_hosts: Arc<dyn KnownHostsStore>,
         known_hosts_key: &str,
     ) -> Result<HostKeyVerification, SshError> {
-        match establish_transport(target, None, known_hosts, known_hosts_key, None).await {
+        Self::probe_chain(target, None, known_hosts, known_hosts_key)
+            .await
+            .map(|probed| probed.verification)
+    }
+
+    /// Probes the host key of `target` reached through `jump` (task 0505), after probing every
+    /// hop in front of it: the first hop whose key is not yet trusted is the answer, named by
+    /// its known-hosts key, because only that key can be confirmed next. A trusted hop is logged
+    /// in to (the next hop can only be reached through it) before the following key is probed.
+    pub fn probe_chain<'a>(
+        target: &'a SshConnectTarget,
+        jump: Option<&'a crate::types::SshJump>,
+        known_hosts: Arc<dyn KnownHostsStore>,
+        known_hosts_key: &'a str,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<ProbedHostKey, SshError>> + Send + 'a>,
+    > {
+        Box::pin(async move {
+            let via = match jump {
+                None => None,
+                Some(jump) => {
+                    let hop = Self::probe_chain(
+                        &jump.parameters.target,
+                        jump.parameters.jump.as_deref(),
+                        known_hosts.clone(),
+                        &jump.known_hosts_key,
+                    )
+                    .await?;
+                    if !matches!(hop.verification, HostKeyVerification::Trusted { .. }) {
+                        return Ok(hop);
+                    }
+                    Some(Arc::new(
+                        Self::connect_at_depth(
+                            &jump.parameters,
+                            known_hosts.clone(),
+                            &jump.known_hosts_key,
+                            1,
+                        )
+                        .await?,
+                    ))
+                }
+            };
+            Self::probe_transport(target, via.as_deref(), known_hosts, known_hosts_key).await
+        })
+    }
+
+    async fn probe_transport(
+        target: &SshConnectTarget,
+        via: Option<&SshSession>,
+        known_hosts: Arc<dyn KnownHostsStore>,
+        known_hosts_key: &str,
+    ) -> Result<ProbedHostKey, SshError> {
+        let probed = |verification| ProbedHostKey {
+            known_hosts_key: known_hosts_key.to_owned(),
+            verification,
+        };
+        match establish_transport(target, None, known_hosts, known_hosts_key, via).await {
             Ok(established) => {
                 let _ = established
                     .handle
@@ -151,18 +217,18 @@ impl SshSession {
                         "en",
                     )
                     .await;
-                Ok(established.verification)
+                Ok(probed(established.verification))
             }
             Err(SshError::HostKeyUnverified { fingerprint }) => {
-                Ok(HostKeyVerification::Unverified { fingerprint })
+                Ok(probed(HostKeyVerification::Unverified { fingerprint }))
             }
             Err(SshError::HostKeyMismatch {
                 fingerprint,
                 expected_fingerprint,
-            }) => Ok(HostKeyVerification::Mismatch {
+            }) => Ok(probed(HostKeyVerification::Mismatch {
                 fingerprint,
                 expected_fingerprint,
-            }),
+            })),
             Err(other) => Err(other),
         }
     }

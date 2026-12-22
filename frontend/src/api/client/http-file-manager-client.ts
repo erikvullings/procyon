@@ -271,6 +271,8 @@ import type {
   SqliteQueryResult,
   SqliteView,
   SqliteViewSessionRequest,
+  SshConfigImportResult,
+  SshConfigPreview,
   StartChecksumRequest,
   StartChecksumResult,
   StartComparisonRequest,
@@ -604,8 +606,11 @@ import {
   startSnapshotJob as requestSnapshotJobStart,
   getSpotlightComment as requestSpotlightComment,
   setSpotlightComment as requestSpotlightCommentUpdate,
+  importSshConfig as requestSshConfigImport,
+  previewSshConfigImport as requestSshConfigPreview,
   acceptSshHostKey as requestSshHostKeyAcceptance,
   probeSshHostKey as requestSshHostKeyProbe,
+  answerSshPrompt as requestSshPromptAnswer,
   readStructuredJsonWindow as requestStructuredJsonWindow,
   searchStructuredRows as requestStructuredRowSearch,
   readStructuredRows as requestStructuredRows,
@@ -3899,6 +3904,37 @@ export class HttpFileManagerClient implements FileManagerClient {
       'acceptSshHostKey',
       204,
       requestSshHostKeyAcceptance(connectionId, { fingerprint }, init(signal)),
+    );
+  }
+
+  async previewSshConfigImport(signal?: AbortSignal): Promise<SshConfigPreview> {
+    return expectStatus('previewSshConfigImport', 200, requestSshConfigPreview(init(signal)));
+  }
+
+  async importSshConfig(
+    aliases: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<SshConfigImportResult> {
+    return expectStatus(
+      'importSshConfig',
+      200,
+      requestSshConfigImport({ aliases: [...aliases] }, init(signal)),
+    );
+  }
+
+  async answerSshPrompt(
+    promptId: string,
+    answers: readonly string[] | null,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await expectStatus(
+      'answerSshPrompt',
+      204,
+      requestSshPromptAnswer(
+        promptId,
+        { answers: answers === null ? null : [...answers] },
+        init(signal),
+      ),
     );
   }
 }

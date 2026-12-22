@@ -280,3 +280,59 @@ async fn a_key_with_a_certificate_authenticates() {
     .expect("certificate login");
     assert!(!session.is_closed());
 }
+
+#[tokio::test]
+async fn a_probe_names_the_first_hop_that_is_not_trusted_yet() {
+    use fm_ssh::{HostKeyVerification, SshConnectionManager};
+
+    let first = SshFixture::start().await;
+    let second = SshFixture::start().await;
+    let target = SshFixture::start().await;
+    let store = Arc::new(InMemoryKnownHostsStore::new());
+    let manager = SshConnectionManager::new(store.clone());
+    let target_params = params(
+        &target,
+        SshCredential::Password(FIXTURE_PASSWORD.to_owned().into()),
+    );
+    // target <- second <- first
+    let jump = via(&second, "second", Some(via(&first, "first", None)));
+
+    // Nothing trusted: the outermost hop is the one to confirm.
+    let probed = manager
+        .probe_host_key_chain("target", &target_params.target, Some(&jump))
+        .await
+        .expect("probe");
+    assert_eq!(probed.known_hosts_key, "first");
+    assert_eq!(
+        probed.verification,
+        HostKeyVerification::Unverified {
+            fingerprint: first.host_key_fingerprint.clone()
+        }
+    );
+
+    // Trust it: the next hop is named, reached through the first.
+    trust(&store, "first", &first).await;
+    let probed = manager
+        .probe_host_key_chain("target", &target_params.target, Some(&jump))
+        .await
+        .expect("probe");
+    assert_eq!(probed.known_hosts_key, "second");
+    assert!(matches!(
+        probed.verification,
+        HostKeyVerification::Unverified { .. }
+    ));
+
+    // Trust both hops: the target's own key is next.
+    trust(&store, "second", &second).await;
+    let probed = manager
+        .probe_host_key_chain("target", &target_params.target, Some(&jump))
+        .await
+        .expect("probe");
+    assert_eq!(probed.known_hosts_key, "target");
+    assert_eq!(
+        probed.verification,
+        HostKeyVerification::Unverified {
+            fingerprint: target.host_key_fingerprint.clone()
+        }
+    );
+}

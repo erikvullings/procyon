@@ -283,6 +283,8 @@ import type {
   SqliteQueryResult,
   SqliteView,
   SqliteViewSessionRequest,
+  SshConfigImportResult,
+  SshConfigPreview,
   StartChecksumRequest,
   StartChecksumResult,
   StartComparisonRequest,
@@ -3093,5 +3095,32 @@ export class TauriFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<void> {
     await invoke('accept_ssh_host_key', { connectionId, request: { fingerprint } }, signal);
+  }
+
+  previewSshConfigImport(signal?: AbortSignal): Promise<SshConfigPreview> {
+    return invoke<SshConfigPreview>('preview_ssh_config_import', {}, signal);
+  }
+
+  importSshConfig(
+    aliases: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<SshConfigImportResult> {
+    return invoke<SshConfigImportResult>(
+      'import_ssh_config',
+      { request: { aliases: [...aliases] } },
+      signal,
+    );
+  }
+
+  async answerSshPrompt(
+    promptId: string,
+    answers: readonly string[] | null,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await invoke(
+      'answer_ssh_prompt',
+      { promptId, request: { answers: answers === null ? null : [...answers] } },
+      signal,
+    );
   }
 }

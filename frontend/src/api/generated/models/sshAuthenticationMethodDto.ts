@@ -14,4 +14,5 @@ export const SshAuthenticationMethodDto = {
   password: 'password',
   privateKey: 'privateKey',
   agent: 'agent',
+  keyboardInteractive: 'keyboardInteractive',
 } as const;

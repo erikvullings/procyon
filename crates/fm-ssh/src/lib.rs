@@ -34,7 +34,7 @@ pub use known_hosts::{
     StoredHostKey, verify_host_key,
 };
 pub use manager::SshConnectionManager;
-pub use session::SshSession;
+pub use session::{ProbedHostKey, SshSession};
 pub use shell::{RemoteShellChannel, RemoteShellEvent, RemoteShellReader, RemoteShellWriter};
 pub use ssh_config::{IncludeLoader, SshConfigHost, SshJumpHop, parse_ssh_config, proxy_jump_hops};
 pub use types::{

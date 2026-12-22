@@ -120,14 +120,15 @@ pub use comparison::{
     SyncPlanItemDto,
 };
 pub use connection::{
-    AcceptSshHostKeyRequestDto, BeginOneDriveAuthorizationResponseDto, ConnectionConfigurationDto,
-    ConnectionDto, ConnectionKindDto, ConnectionSecretInputDto, ConnectionStatusDto,
-    CreateConnectionRequestDto, FtpConnectionConfigurationDto, HostKeyPolicyDto, HostKeyProbeDto,
-    OneDriveAuthorizationAttemptDto, OneDriveAuthorizationErrorCodeDto,
-    OneDriveAuthorizationStatusDto, OneDriveConnectionConfigurationDto, OneDriveDriveTypeDto,
-    S3ConnectionConfigurationDto, SmbConnectionConfigurationDto, SshAuthenticationMethodDto,
-    SshConnectionConfigurationDto, UpdateConnectionRequestDto, WebDavAuthenticationSchemeDto,
-    WebDavConnectionConfigurationDto,
+    AcceptSshHostKeyRequestDto, AnswerSshPromptRequestDto, BeginOneDriveAuthorizationResponseDto,
+    ConnectionConfigurationDto, ConnectionDto, ConnectionKindDto, ConnectionSecretInputDto,
+    ConnectionStatusDto, CreateConnectionRequestDto, FtpConnectionConfigurationDto, HostKeyHopDto,
+    HostKeyPolicyDto, HostKeyProbeDto, ImportSshConfigRequestDto, OneDriveAuthorizationAttemptDto,
+    OneDriveAuthorizationErrorCodeDto, OneDriveAuthorizationStatusDto,
+    OneDriveConnectionConfigurationDto, OneDriveDriveTypeDto, S3ConnectionConfigurationDto,
+    SmbConnectionConfigurationDto, SshAuthenticationMethodDto, SshConfigHostDto,
+    SshConfigImportResultDto, SshConfigPreviewDto, SshConnectionConfigurationDto,
+    UpdateConnectionRequestDto, WebDavAuthenticationSchemeDto, WebDavConnectionConfigurationDto,
 };
 pub use corpus_themes::{
     AnalyzeCorpusThemesRequestDto, AnalyzeVocabularyThemesRequestDto, CorpusThemeDto,

@@ -22,9 +22,9 @@ use fm_application::semantic_ocr_mapping::{
 use fm_domain::OperationId;
 use fm_transport_dto::{
     AcceptSemanticInstallationOfferRequestDto, AcceptSshHostKeyRequestDto, ActionDescriptorDto,
-    ActionResultDto, ApplicationErrorDto, ApplySyncPlanRequestDto, ApplySyncPlanResponseDto,
-    ArchiveCredentialRequestDto, ArchiveEditDto, ArchiveSummaryRequestDto,
-    ArchiveSummaryResponseDto, AttachSemanticVocabularyRequestDto,
+    ActionResultDto, AnswerSshPromptRequestDto, ApplicationErrorDto, ApplySyncPlanRequestDto,
+    ApplySyncPlanResponseDto, ArchiveCredentialRequestDto, ArchiveEditDto,
+    ArchiveSummaryRequestDto, ArchiveSummaryResponseDto, AttachSemanticVocabularyRequestDto,
     BeginOneDriveAuthorizationResponseDto, CalculateFolderSizeRequestDto,
     CalculateFolderSizeResponseDto, CancelSemanticOcrRemediationRequestDto,
     CheckpointSemanticModelMigrationRequestDto, ChecksumFileDto, ChecksumPageDto,
@@ -43,8 +43,9 @@ use fm_transport_dto::{
     GetFileGitHistoryRequestDto, GetFileGitHistoryResponseDto, GetGitRepositoryRequestDto,
     GetGitRepositoryResponseDto, GetSemanticFolderStatusRequestDto, HostKeyProbeDto,
     ImportSemanticLocalModelRequestDto, ImportSemanticVocabularyRequestDto,
-    InspectSemanticJsonlRequestDto, InstallSemanticWorkerPatchRequestDto, InvokeActionRequestDto,
-    LinkOptionsDto, LinkOptionsRequestDto, ListDirectoryChildrenRequest, ListDirectoryRequest,
+    ImportSshConfigRequestDto, InspectSemanticJsonlRequestDto,
+    InstallSemanticWorkerPatchRequestDto, InvokeActionRequestDto, LinkOptionsDto,
+    LinkOptionsRequestDto, ListDirectoryChildrenRequest, ListDirectoryRequest,
     LlmEndpointLocalityDto, LlmModelLimitsDto, LlmProfileDto, LlmProfileExportDto,
     LlmProfilePresetDto, LlmProfileTestResultDto, LlmRoleDto, LlmRolesDto, LocationDto,
     MoveSemanticDataRequestDto, NavigateRequest, OneDriveAuthorizationAttemptDto,
@@ -74,12 +75,13 @@ use fm_transport_dto::{
     SemanticOcrStatusDto, SemanticUninstallReceiptDto, SemanticVocabularyDto,
     SemanticWorkerPatchResponseDto, SetPaneActivityRequest, SetSemanticOcrConsentRequestDto,
     SetSemanticOcrReplaceOriginalRequestDto, SettingsDto, SpotlightCommentDto,
-    StartChecksumRequestDto, StartChecksumResponseDto, StartComparisonRequestDto,
-    StartComparisonResponseDto, StartDuplicateScanRequestDto, StartDuplicateScanResponseDto,
-    StartOperationRequestDto, StartSearchRequestDto, StartSearchResponseDto,
-    StartSemanticOcrRemediationRequestDto, StructuredViewSessionRequestDto,
-    StructuredViewStatusDto, SwitchGitBranchRequestDto, SwitchGitBranchResponseDto, SyncPlanDto,
-    UninstallSemanticComponentsRequestDto, UpdateConnectionRequestDto, UpdateGemmaMediaRequestDto,
+    SshConfigImportResultDto, SshConfigPreviewDto, StartChecksumRequestDto,
+    StartChecksumResponseDto, StartComparisonRequestDto, StartComparisonResponseDto,
+    StartDuplicateScanRequestDto, StartDuplicateScanResponseDto, StartOperationRequestDto,
+    StartSearchRequestDto, StartSearchResponseDto, StartSemanticOcrRemediationRequestDto,
+    StructuredViewSessionRequestDto, StructuredViewStatusDto, SwitchGitBranchRequestDto,
+    SwitchGitBranchResponseDto, SyncPlanDto, UninstallSemanticComponentsRequestDto,
+    UpdateConnectionRequestDto, UpdateGemmaMediaRequestDto,
     UpdateSemanticEligibilityOverridesRequestDto, UpdateSemanticRootWorkspacesRequestDto,
     UpdateStructuredViewRequestDto, ValidateRenameBatchRequestDto, ValidateRenameBatchResponseDto,
     VerificationReportDto, VerifyChecksumFileRequestDto, VocabularyIdRequestDto,
@@ -3575,6 +3577,24 @@ service_command! {
 /// `POST /api/v1/connections/{connectionId}/hostKey/accept` (task 0104,
 /// spec §6.4).
     [async result] accept_ssh_host_key(connection_id: Uuid, request: AcceptSshHostKeyRequestDto) -> () = accept_ssh_host_key(connection_id, request.fingerprint);
+}
+
+service_command! {
+/// Lists the hosts of `~/.ssh/config` and what importing each would do, identical in shape to
+/// `GET /api/v1/sshConfig` (task 0505).
+    [async result] preview_ssh_config_import() -> SshConfigPreviewDto;
+}
+
+service_command! {
+/// Creates or updates a saved connection per requested host of `~/.ssh/config`, identical in
+/// shape to `POST /api/v1/sshConfig/import` (task 0505).
+    [async result] import_ssh_config(request: ImportSshConfigRequestDto) -> SshConfigImportResultDto = import_ssh_config(request.aliases);
+}
+
+service_command! {
+/// Delivers the person's answers to a round of SSH login questions, or cancels it, identical in
+/// shape to `POST /api/v1/sshPrompts/{promptId}/answer` (task 0505).
+    [sync result] answer_ssh_prompt(prompt_id: Uuid, request: AnswerSshPromptRequestDto) -> () = answer_ssh_prompt(prompt_id, request.answers);
 }
 
 service_command! {

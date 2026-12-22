@@ -17,6 +17,7 @@ import type {
   RuntimeCapabilities,
   SavedSearch,
   Settings,
+  SshPromptRequest,
   TabId,
 } from '../../models';
 import type { CredentialStorage } from '../../models/runtime-capabilities';
@@ -41,6 +42,7 @@ import {
   upsertConnection,
   withoutConnection,
 } from '../connections/connections-model';
+import { SshPromptDialog } from '../connections/ssh-prompt-dialog';
 import type { DialogUIController } from '../dialogs/dialog-ui-controller';
 import type { FinderTagsLoader } from '../directory-table/finder-tags-loader';
 import type { EntryFormatSettings } from '../entry-formatting/entry-formatting';
@@ -100,6 +102,8 @@ export interface AppDialogsState {
   /** Long jobs shown as cards in the operation centre, such as photo annotation. */
   readonly backgroundJobs: readonly BackgroundJob[];
   readonly pendingConflict: OperationConflict | undefined;
+  /** SSH login questions waiting for an answer (keyboard-interactive, task 0505). */
+  readonly sshPrompt: SshPromptRequest | undefined;
   readonly connections: readonly Connection[];
   readonly connectionsManagerOpen: boolean;
   readonly credentialStorage: CredentialStorage;
@@ -142,6 +146,7 @@ export interface AppDialogsContext {
   toggleOperationCentre(): void;
   setOperations(next: OperationCentreState): void;
   setPendingConflict(conflict: OperationConflict | undefined): void;
+  setSshPrompt(prompt: SshPromptRequest | undefined): void;
   setConnections(conns: readonly Connection[]): void;
   setCredentialStorage(storage: CredentialStorage): void;
   setConnectionsManagerOpen(open: boolean): void;
@@ -595,6 +600,8 @@ export function renderAppDialogs(
       },
       onProbeHostKey: (id) => probeSshHostKeyRequest(client, id),
       onAcceptHostKey: (id, fingerprint) => acceptSshHostKeyRequest(client, id, fingerprint),
+      onPreviewSshConfig: () => client.previewSshConfigImport(),
+      onImportSshConfig: (aliases) => client.importSshConfig(aliases),
       onBeginOneDriveAuthorization: (id) => beginOneDriveAuthorizationRequest(client, id),
       onGetOneDriveAuthorizationAttempt: (attemptId) =>
         getOneDriveAuthorizationAttemptRequest(client, attemptId),
@@ -759,6 +766,25 @@ export function renderAppDialogs(
               ctx.redraw();
             }
           });
+      },
+    }),
+    m(SshPromptDialog, {
+      request: ctx.state().sshPrompt,
+      connectionName: ctx
+        .state()
+        .connections.find((connection) => connection.id === ctx.state().sshPrompt?.connectionId)
+        ?.name,
+      onAnswer: (answers) => {
+        const request = ctx.state().sshPrompt;
+        if (request === undefined) return;
+        ctx.setSshPrompt(undefined);
+        void client.answerSshPrompt(request.promptId, answers).catch(() => undefined);
+      },
+      onCancel: () => {
+        const request = ctx.state().sshPrompt;
+        if (request === undefined) return;
+        ctx.setSshPrompt(undefined);
+        void client.answerSshPrompt(request.promptId, null).catch(() => undefined);
       },
     }),
     m(CloseLastTabDialog, {

@@ -15,6 +15,7 @@ import type {
   AgentRewindReportDto,
   AnalyzeCorpusThemesRequestDto,
   AnalyzeVocabularyThemesRequestDto,
+  AnswerSshPromptRequestDto,
   ApplicationErrorDto,
   ApplySyncPlanRequestDto,
   ApplySyncPlanResponseDto,
@@ -145,6 +146,7 @@ import type {
   ImagePromptDto,
   ImportSemanticLocalModelRequestDto,
   ImportSemanticVocabularyRequestDto,
+  ImportSshConfigRequestDto,
   InspectAttributesRequestDto,
   InspectAttributesResponseDto,
   InspectSemanticJsonlRequestDto,
@@ -350,6 +352,8 @@ import type {
   SplitFaceClusterResponseDto,
   SpotlightCommentDto,
   SqliteViewSessionRequestDto,
+  SshConfigImportResultDto,
+  SshConfigPreviewDto,
   StartChecksumRequestDto,
   StartChecksumResponseDto,
   StartComparisonRequestDto,
@@ -13066,6 +13070,124 @@ export const setSpotlightComment = async (spotlightCommentDto: SpotlightCommentD
     method: 'PUT',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(spotlightCommentDto)
+  }
+);}
+
+
+
+export type previewSshConfigImportResponse200 = {
+  data: SshConfigPreviewDto
+  status: 200
+}
+
+export type previewSshConfigImportResponseSuccess = (previewSshConfigImportResponse200) & {
+  headers: Headers;
+};
+;
+
+export type previewSshConfigImportResponse = (previewSshConfigImportResponseSuccess)
+
+export const getPreviewSshConfigImportUrl = () => {
+
+
+
+
+  return `/api/v1/sshConfig`
+}
+
+/**
+ * @summary Lists the hosts of the server machine's `~/.ssh/config` and what importing each would do
+(task 0505). The file is read on the host running the backend.
+ */
+export const previewSshConfigImport = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<previewSshConfigImportResponse> => {
+
+  return fetchMutator<previewSshConfigImportResponse>(getPreviewSshConfigImportUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type importSshConfigResponse200 = {
+  data: SshConfigImportResultDto
+  status: 200
+}
+
+export type importSshConfigResponseSuccess = (importSshConfigResponse200) & {
+  headers: Headers;
+};
+;
+
+export type importSshConfigResponse = (importSshConfigResponseSuccess)
+
+export const getImportSshConfigUrl = () => {
+
+
+
+
+  return `/api/v1/sshConfig/import`
+}
+
+/**
+ * @summary Creates or updates a saved connection for each requested host of `~/.ssh/config` (task 0505).
+ */
+export const importSshConfig = async (importSshConfigRequestDto: ImportSshConfigRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<importSshConfigResponse> => {
+
+  return fetchMutator<importSshConfigResponse>(getImportSshConfigUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(importSshConfigRequestDto)
+  }
+);}
+
+
+
+export type answerSshPromptResponse204 = {
+  data: void
+  status: 204
+}
+
+export type answerSshPromptResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type answerSshPromptResponseSuccess = (answerSshPromptResponse204) & {
+  headers: Headers;
+};
+export type answerSshPromptResponseError = (answerSshPromptResponse404) & {
+  headers: Headers;
+};
+
+export type answerSshPromptResponse = (answerSshPromptResponseSuccess | answerSshPromptResponseError)
+
+export const getAnswerSshPromptUrl = (promptId: string,) => {
+
+
+
+
+  return `/api/v1/sshPrompts/${promptId}/answer`
+}
+
+/**
+ * @summary Answers a round of SSH login questions (keyboard-interactive, task 0505), or cancels it with
+`null` answers.
+ */
+export const answerSshPrompt = async (promptId: string,
+    answerSshPromptRequestDto: AnswerSshPromptRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<answerSshPromptResponse> => {
+
+  return fetchMutator<answerSshPromptResponse>(getAnswerSshPromptUrl(promptId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(answerSshPromptRequestDto)
   }
 );}
 
