@@ -16,6 +16,26 @@ pub struct ArchiveCredentialRequestDto {
     /// Password to cache in backend memory. Transport adapters must not log request bodies.
     #[schema(value_type = String, format = Password)]
     pub password: String,
+    /// Also keep the password in the credential store (Keychain and the like), for this exact
+    /// archive file. Off unless the person ticked "remember".
+    #[serde(default)]
+    pub remember: bool,
+}
+
+/// Asks the backend to use the password remembered for an archive, if there is one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RememberedArchivePasswordRequestDto {
+    /// Any location within the target archive.
+    pub location: LocationDto,
+}
+
+/// Whether a remembered password was found and handed to the archive.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RememberedArchivePasswordDto {
+    /// `true` when the archive can now be opened without asking.
+    pub applied: bool,
 }
 
 /// A nested archive with changes that are not yet written back to its containing archive.

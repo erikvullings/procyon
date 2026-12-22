@@ -1132,6 +1132,7 @@ export const en = {
     invalidTitle: 'Incorrect archive password',
     requiredTitle: 'Archive password required',
     unlock: 'Unlock',
+    remember: 'Remember this password (stored in the system credential store)',
   },
   archiveEdit: {
     title: 'Save changes to {name}?',

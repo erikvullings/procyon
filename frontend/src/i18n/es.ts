@@ -1148,6 +1148,7 @@ export const es = {
     invalidTitle: 'Contraseña de archivo comprimido incorrecta',
     requiredTitle: 'Se requiere contraseña de archivo comprimido',
     unlock: 'Desbloquear',
+    remember: 'Recordar esta contraseña (en el almacén de credenciales del sistema)',
   },
   archiveEdit: {
     title: '¿Guardar los cambios de {name}?',

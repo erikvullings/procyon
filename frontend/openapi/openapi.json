@@ -487,6 +487,44 @@
         }
       }
     },
+    "/api/v1/archives/credential/remembered": {
+      "post": {
+        "summary": "Uses the archive password the person asked Procyon to remember, if there is one.",
+        "operationId": "useRememberedArchivePassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RememberedArchivePasswordRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Whether a remembered password was applied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RememberedArchivePasswordDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The archive location was invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/archives/edits": {
       "get": {
         "summary": "Lists nested archives whose changes are not yet written back to their containing archive.",
@@ -14704,6 +14742,10 @@
             "type": "string",
             "format": "password",
             "description": "Password to cache in backend memory. Transport adapters must not log request bodies."
+          },
+          "remember": {
+            "type": "boolean",
+            "description": "Also keep the password in the credential store (Keychain and the like), for this exact\narchive file. Off unless the person ticked \"remember\"."
           }
         }
       },
@@ -32682,6 +32724,32 @@
           "words": {
             "type": "string",
             "description": "What the person wants remembered, in their words; not empty."
+          }
+        }
+      },
+      "RememberedArchivePasswordDto": {
+        "type": "object",
+        "description": "Whether a remembered password was found and handed to the archive.",
+        "required": [
+          "applied"
+        ],
+        "properties": {
+          "applied": {
+            "type": "boolean",
+            "description": "`true` when the archive can now be opened without asking."
+          }
+        }
+      },
+      "RememberedArchivePasswordRequestDto": {
+        "type": "object",
+        "description": "Asks the backend to use the password remembered for an archive, if there is one.",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "Any location within the target archive."
           }
         }
       },

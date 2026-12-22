@@ -1374,3 +1374,150 @@ async fn transfer_speed_over_latency() {
         eprintln!("{line}");
     }
 }
+
+async fn run_archive(
+    service: &FileManagerService,
+    operation_type: OperationKindDto,
+    sources: Vec<Location>,
+    destination: Location,
+    options: Option<fm_transport_dto::ArchiveCreateOptionsDto>,
+) -> fm_transport_dto::OperationDto {
+    let operation = service
+        .start_operation(
+            StartOperationRequestDto {
+                operation_type,
+                sources: sources.into_iter().map(Into::into).collect(),
+                destination: Some(destination.into()),
+                destinations: vec![],
+                conflict_policy: OperationConflictPolicyDto::Ask,
+                name: None,
+                archive_format: None,
+                archive_compression_level: None,
+                archive_options: options,
+                create_intermediate_directories: false,
+                initial_content: None,
+                skip_space_check: false,
+                image_metadata_edit: None,
+                photo_write_back: None,
+                attribute_change: None,
+                split_file: None,
+                geo_transform: None,
+                symlink_policy: Default::default(),
+                permanent_delete_confirmed: false,
+                override_read_only: false,
+                link: None,
+                verify_transfer: false,
+                keep_modified_times: None,
+                allow_partial: false,
+            },
+            None,
+        )
+        .expect("operation must be accepted");
+    for _ in 0..30_000 {
+        let current = service
+            .get_operation(operation.id.into())
+            .expect("operation must be queryable");
+        if matches!(
+            current.state,
+            OperationStateDto::Completed
+                | OperationStateDto::CompletedWithWarnings
+                | OperationStateDto::Failed
+        ) {
+            return current;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("archive operation did not finish")
+}
+
+/// Task 0498: the archive of a local folder is created straight on an SFTP server.
+#[tokio::test]
+async fn a_local_folder_is_archived_onto_an_sftp_server() {
+    let root = tempfile::tempdir().expect("temporary root");
+    let service = service(&root);
+    let fixture = SshFixture::start().await;
+    let connection_id = register_and_trust_connection(&service, &fixture).await;
+    let folder = root.path().join("project");
+    fs::create_dir_all(folder.join("src")).unwrap();
+    fs::write(folder.join("src/main.rs"), b"fn main() {}").unwrap();
+
+    let operation = run_archive(
+        &service,
+        OperationKindDto::CreateArchive,
+        vec![Location::from_native_path(&folder).unwrap()],
+        sftp_location(connection_id, "project.zip"),
+        None,
+    )
+    .await;
+
+    assert_eq!(
+        operation.state,
+        OperationStateDto::Completed,
+        "{operation:?}"
+    );
+    let mut archive =
+        zip::ZipArchive::new(fs::File::open(fixture.path("project.zip")).unwrap()).unwrap();
+    let mut text = String::new();
+    std::io::Read::read_to_string(
+        &mut archive.by_name("project/src/main.rs").unwrap(),
+        &mut text,
+    )
+    .unwrap();
+    assert_eq!(text, "fn main() {}");
+    assert!(folder.exists(), "createArchive keeps the sources");
+}
+
+/// Task 0498: a folder on an SFTP server is packed into a local archive, and "move to archive"
+/// removes it from the server only once the archive exists.
+#[tokio::test]
+async fn an_sftp_folder_is_archived_locally_and_moved() {
+    let root = tempfile::tempdir().expect("temporary root");
+    let service = service(&root);
+    let fixture = SshFixture::start().await;
+    let connection_id = register_and_trust_connection(&service, &fixture).await;
+    fs::create_dir_all(fixture.path("logs/old")).unwrap();
+    fs::write(fixture.path("logs/today.log"), b"fresh").unwrap();
+    fs::write(fixture.path("logs/old/last.log"), b"stale").unwrap();
+    let archive_path = root.path().join("logs.tar.gz");
+
+    let operation = run_archive(
+        &service,
+        OperationKindDto::MoveToArchive,
+        vec![sftp_location(connection_id, "logs")],
+        Location::from_native_path(&archive_path).unwrap(),
+        None,
+    )
+    .await;
+
+    assert_eq!(
+        operation.state,
+        OperationStateDto::Completed,
+        "{operation:?}"
+    );
+    assert!(
+        !fixture.path("logs").exists(),
+        "the server copy is moved away"
+    );
+    let decoder = flate2::read::GzDecoder::new(fs::File::open(&archive_path).unwrap());
+    let mut tar = tar::Archive::new(decoder);
+    let names: Vec<String> = tar
+        .entries()
+        .unwrap()
+        .map(|entry| {
+            entry
+                .unwrap()
+                .path()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert!(
+        names.iter().any(|name| name.ends_with("logs/old/last.log")),
+        "{names:?}"
+    );
+    assert!(
+        names.iter().any(|name| name.ends_with("logs/today.log")),
+        "{names:?}"
+    );
+}

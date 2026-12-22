@@ -71,6 +71,7 @@ import type {
   ReadPptxPreviewPdfRequest,
   ReadStructuredJsonWindowRequest,
   ReadStructuredRowsRequest,
+  RememberedArchivePasswordRequest,
   RemoveApplicationDockIconRequest,
   RemoveApplicationDockIconResult,
   ResolveArchiveEditRequest,
@@ -191,6 +192,12 @@ export interface WorkspaceClient {
   ): Promise<OneDriveDriveOptions>;
 
   cacheArchivePassword(request: ArchiveCredentialRequest, signal?: AbortSignal): Promise<void>;
+
+  /** Uses the password remembered for an archive; `true` when one was applied (task 0498). */
+  useRememberedArchivePassword(
+    request: RememberedArchivePasswordRequest,
+    signal?: AbortSignal,
+  ): Promise<boolean>;
 
   /** Nested archives whose edits are waiting to be written back into their container. */
   listArchiveEdits(signal?: AbortSignal): Promise<ArchiveEdit[]>;

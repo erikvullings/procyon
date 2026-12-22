@@ -217,6 +217,7 @@ import type {
   ReadStructuredRowsRequest,
   RejectFacesResult,
   RememberAgentLessonRequest,
+  RememberedArchivePasswordRequest,
   RemoveApplicationDockIconRequest,
   RemoveApplicationDockIconResult,
   RemoveFacesResult,
@@ -568,6 +569,7 @@ import {
   generateRagAnswer as requestRagGeneration,
   previewRag as requestRagPreview,
   readFileRange as requestReadFileRange,
+  useRememberedArchivePassword as requestRememberedArchivePassword,
   resolveLinkTarget as requestResolveLinkTarget,
   getRuntimeCapabilities as requestRuntimeCapabilities,
   saveEditableFile as requestSaveEditableFile,
@@ -750,9 +752,25 @@ export class HttpFileManagerClient implements FileManagerClient {
     await expectStatus(
       'cacheArchivePassword',
       204,
-      requestArchivePasswordCache(request, init(signal)),
+      requestArchivePasswordCache(
+        { ...request, remember: request.remember ?? false },
+        init(signal),
+      ),
     );
   }
+
+  async useRememberedArchivePassword(
+    request: RememberedArchivePasswordRequest,
+    signal?: AbortSignal,
+  ): Promise<boolean> {
+    const data = await expectStatus(
+      'useRememberedArchivePassword',
+      200,
+      requestRememberedArchivePassword(request, init(signal)),
+    );
+    return (data as { applied: boolean }).applied;
+  }
+
   async listArchiveEdits(signal?: AbortSignal): Promise<ArchiveEdit[]> {
     const data = await expectStatus('listArchiveEdits', 200, requestArchiveEdits(init(signal)));
     return data as ArchiveEdit[];

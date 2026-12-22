@@ -36,6 +36,31 @@ describe('ArchivePasswordDialog', () => {
     input.dispatchEvent(new InputEvent('input', { bubbles: true }));
     expect(root.textContent).not.toContain('top-secret');
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    expect(confirm).toHaveBeenCalledWith('top-secret');
+    expect(confirm).toHaveBeenCalledWith('top-secret', false);
+  });
+
+  it('reports "remember" only when the box was ticked', () => {
+    const confirm = vi.fn();
+    m.mount(root, {
+      view: () =>
+        m(ArchivePasswordDialog, {
+          open: true,
+          invalid: false,
+          archiveLabel: 'secret.zip',
+          onConfirm: confirm,
+          onCancel: vi.fn(),
+        }),
+    });
+    m.redraw.sync();
+    const input = root.querySelector<HTMLInputElement>('#archive-password');
+    const box = root.querySelector<HTMLInputElement>('#archive-password-remember');
+    if (!input || !box) throw new Error('fields missing');
+    expect(box.checked).toBe(false);
+    box.checked = true;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    input.value = 'kept';
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(confirm).toHaveBeenCalledWith('kept', true);
   });
 });

@@ -138,6 +138,13 @@ export interface SetPaneActivityRequest {
 export interface ArchiveCredentialRequest {
   location: Location;
   password: string;
+  /** Also keep the password in the credential store, for this exact archive file. */
+  remember?: boolean | undefined;
+}
+
+/** Asks the backend to use the password remembered for an archive. */
+export interface RememberedArchivePasswordRequest {
+  location: Location;
 }
 
 /** A nested archive with changes that are not yet written back to its containing archive. */

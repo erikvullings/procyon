@@ -5,7 +5,7 @@
 
 use crate::rejection::{Rejection, reason};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -114,11 +114,13 @@ impl OperationPlanner {
                         "createArchive requires an archive destination".into(),
                     )
                 })?;
-                let destination_path = destination
-                    .to_native_path()
+                let destination_name = destination
+                    .name()
                     .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
-                let format =
-                    ArchiveCreationFormat::from_request(&destination_path, request.archive_format)?;
+                let format = ArchiveCreationFormat::from_request(
+                    Path::new(&destination_name),
+                    request.archive_format,
+                )?;
                 let options = format.options(
                     request.archive_compression_level,
                     request.archive_options.as_ref(),
@@ -126,15 +128,22 @@ impl OperationPlanner {
                 let sources = request
                     .sources
                     .iter()
-                    .map(|source| {
-                        let source: Location = source.clone().into();
-                        source
-                            .to_native_path()
-                            .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
+                    .map(|source| Location::from(source.clone()))
+                    .collect::<Vec<_>>();
+                // Every location must be served by a registered provider; a local destination or
+                // source must also be a real path, and a remote destination must be writable.
+                for source in &sources {
+                    self.providers.resolve(source)?;
+                }
+                let destination_provider = self.providers.resolve(&destination)?;
+                if destination.provider_id.as_str() != "local" {
+                    destination_provider
+                        .capabilities_for(&destination)?
+                        .require(ProviderCapabilities::WRITE)?;
+                }
                 Arc::new(CreateArchiveExecutor {
-                    destination: destination_path,
+                    providers: self.providers.clone(),
+                    destination,
                     sources,
                     options,
                     remove_sources: kind == OperationKindDto::MoveToArchive,

@@ -237,6 +237,8 @@ pub struct FileManagerService {
     image_generation: crate::agent::image_generation::ImageGenerationService,
     onedrive: crate::remote::onedrive::OneDriveAuthorizationService<JsonFileConnectionRepository>,
     remote_terminals: RemoteTerminalService,
+    /// Archive passwords kept in the credential store on request (task 0498).
+    archive_passwords: crate::files::archive_passwords::RememberedArchivePasswords,
     /// Servers found on the local network (task 0541).
     network: crate::remote::network_service::NetworkDiscoveryService,
     /// Questions SSH servers ask while logging in (keyboard-interactive, task 0505).
@@ -505,6 +507,10 @@ impl FileManagerService {
             image_generation: crate::agent::image_generation::ImageGenerationService::new(),
             onedrive: connections.onedrive,
             remote_terminals,
+            archive_passwords: crate::files::archive_passwords::RememberedArchivePasswords::new(
+                credentials.clone(),
+                &settings_directory,
+            ),
             network: crate::remote::network_service::NetworkDiscoveryService::new(
                 runtime != RuntimeKindDto::BrowserServer,
             ),

@@ -1146,6 +1146,7 @@ export const it = {
     invalidTitle: "Password dell'archivio errata",
     requiredTitle: "È richiesta la password dell'archivio",
     unlock: 'Sblocca',
+    remember: 'Ricorda questa password (nel deposito credenziali del sistema)',
   },
   archiveEdit: {
     title: 'Salvare le modifiche a {name}?',

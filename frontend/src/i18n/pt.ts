@@ -1149,6 +1149,7 @@ export const pt = {
     invalidTitle: 'Palavra-passe do arquivo incorreta',
     requiredTitle: 'É necessária a palavra-passe do arquivo',
     unlock: 'Desbloquear',
+    remember: 'Lembrar esta senha (no cofre de credenciais do sistema)',
   },
   archiveEdit: {
     title: 'Guardar as alterações em {name}?',

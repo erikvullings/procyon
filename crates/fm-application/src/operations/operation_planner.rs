@@ -31,6 +31,7 @@
 //! `Send`, which the compiler enforces). Each module's header names the locks it owns.
 
 mod archive;
+mod archive_staging;
 mod capacity;
 mod companion_executor;
 mod conflicts;

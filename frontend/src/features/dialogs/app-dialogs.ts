@@ -540,11 +540,11 @@ export function renderAppDialogs(
         dialogs.clearArchiveCredential();
         pending?.resolve(false);
       },
-      onConfirm: (password: string) => {
+      onConfirm: (password: string, remember: boolean) => {
         const pending = ds.pendingArchiveCredential;
         if (pending === undefined) return;
         void client
-          .cacheArchivePassword({ location: pending.location, password })
+          .cacheArchivePassword({ location: pending.location, password, remember })
           .then(() => {
             if (ds.pendingArchiveCredential === pending) {
               dialogs.clearArchiveCredential();

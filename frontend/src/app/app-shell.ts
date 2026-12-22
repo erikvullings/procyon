@@ -564,10 +564,18 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   function requestArchivePassword(location: Location, invalid: boolean): Promise<boolean> {
     shellState.dialogs.getState().pendingArchiveCredential?.resolve(false);
     shellState.dialogs.clearArchiveCredential();
-    return new Promise<boolean>((resolve) => {
-      shellState.dialogs.setPendingArchiveCredential({ location, invalid, resolve });
-      m.redraw();
-    });
+    const prompt = (): Promise<boolean> =>
+      new Promise<boolean>((resolve) => {
+        shellState.dialogs.setPendingArchiveCredential({ location, invalid, resolve });
+        m.redraw();
+      });
+    // A password the person asked to remember is tried once before asking; a wrong one
+    // (`invalid`) goes straight to the prompt so it cannot loop.
+    if (invalid) return prompt();
+    return vnode.attrs.client
+      .useRememberedArchivePassword({ location })
+      .catch(() => false)
+      .then((applied) => (applied ? true : prompt()));
   }
 
   /** Archive roots whose pending changes the user postponed; asked again once they are reopened. */

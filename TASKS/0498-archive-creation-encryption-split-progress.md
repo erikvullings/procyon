@@ -1,6 +1,6 @@
 # 0498 Archive creation: encryption, split volumes, formats, progress, any location
 
-Status: in-progress
+Status: done
 Priority: medium
 Subsystem: backend, frontend, archives
 Depends on: none
@@ -100,3 +100,18 @@ session.
     after the fact on the finished archive (needs the temp space).
   - **Not done:** sources/destination on non-local providers (the executor only takes native paths;
     needs a stream-in/stream-out variant), and "remember password" in the credential store.
+- 2026-12-22 claude: **any-provider sources/destination and remembered passwords done.** Status done.
+  - `archive_staging.rs`: remote sources are downloaded into a temp folder (symlinks refused, pause
+    and cancel honoured), the archive is built locally and uploaded with `open_write_sized`
+    (never overwriting; split volumes are uploaded one by one, partial uploads removed on failure);
+    "move to archive" removes sources only after the upload succeeded. Progress counts a remote
+    source twice (download + pack); the upload is not counted. Tests: local folder -> SFTP zip,
+    SFTP folder -> local tar.gz with move (`ssh_sftp_operations.rs`).
+  - **Weak spot:** a split-volume upload test is missing. The in-process SSH fixture stalls on any
+    transfer above roughly 700 KB (plain `local -> SFTP` copy of 1 MiB hangs the same way, so it is
+    the fixture/russh-sftp flow control, not archive code); writes are 128 KiB.
+  - Remembered password: the dialog's "remember" box (off by default) sends `remember: true`; the
+    password goes to the credential store, `archive-passwords.json` keeps only archive identity
+    (path, size, mtime) -> opaque reference, so a changed archive asks again. Applied before the
+    prompt via `POST /api/v1/archives/credential/remembered` / `use_remembered_archive_password`.
+    Local archives only. Unit tests for the store; dialog test. No UI to forget one yet.

@@ -1143,6 +1143,7 @@ export const pl = {
     invalidTitle: 'Nieprawidłowe hasło archiwum',
     requiredTitle: 'Wymagane jest hasło archiwum',
     unlock: 'Odblokuj',
+    remember: 'Zapamiętaj to hasło (w magazynie poświadczeń systemu)',
   },
   archiveEdit: {
     title: 'Zapisać zmiany w {name}?',

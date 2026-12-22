@@ -12,4 +12,9 @@ export interface ArchiveCredentialRequestDto {
   location: LocationDto;
   /** Password to cache in backend memory. Transport adapters must not log request bodies. */
   password: string;
+  /**
+     * Also keep the password in the credential store (Keychain and the like), for this exact
+     * archive file. Off unless the person ticked "remember".
+     */
+  remember?: boolean;
 }

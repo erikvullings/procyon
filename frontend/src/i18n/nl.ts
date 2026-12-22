@@ -1146,6 +1146,7 @@ export const nl = {
     invalidTitle: 'Onjuist archiefwachtwoord',
     requiredTitle: 'Archiefwachtwoord vereist',
     unlock: 'Ontgrendelen',
+    remember: 'Wachtwoord onthouden (in de beveiligde opslag van het systeem)',
   },
   archiveEdit: {
     title: 'Wijzigingen in {name} opslaan?',

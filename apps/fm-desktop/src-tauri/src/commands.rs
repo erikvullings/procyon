@@ -726,7 +726,12 @@ pub(crate) async fn read_os_clipboard_files(
 
 service_command! {
 /// Caches an archive password for the lifetime of this desktop backend session.
-    [sync result] cache_archive_password(request: ArchiveCredentialRequestDto) -> ();
+    [async result] cache_archive_password(request: ArchiveCredentialRequestDto) -> ();
+}
+
+service_command! {
+/// Applies the archive password the person asked to remember, if there is one (task 0498).
+    [async result] use_remembered_archive_password(request: fm_transport_dto::RememberedArchivePasswordRequestDto) -> fm_transport_dto::RememberedArchivePasswordDto;
 }
 
 service_command! {

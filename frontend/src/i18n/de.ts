@@ -1155,6 +1155,7 @@ export const de = {
     invalidTitle: 'Falsches Archivpasswort',
     requiredTitle: 'Archivpasswort erforderlich',
     unlock: 'Entsperren',
+    remember: 'Passwort merken (im Anmeldedatenspeicher des Systems)',
   },
   archiveEdit: {
     title: 'Änderungen an {name} speichern?',

@@ -89,13 +89,47 @@ impl FileManagerService {
     ///
     /// The secret is passed directly to the provider and is never added to operation history or
     /// an event payload.
-    pub fn cache_archive_password(
+    pub async fn cache_archive_password(
         &self,
         request: fm_transport_dto::ArchiveCredentialRequestDto,
     ) -> Result<(), ApplicationError> {
+        let location = Location::from(request.location);
         self.archive_provider
-            .cache_password(&Location::from(request.location), request.password)
-            .map_err(ApplicationError::from)
+            .cache_password(&location, request.password.clone())
+            .map_err(ApplicationError::from)?;
+        if request.remember {
+            let archive =
+                ArchiveFileSystemProvider::local_archive_file(&location).ok_or_else(|| {
+                    ApplicationError::InvalidRequest(
+                        "only an archive on this computer can have its password remembered"
+                            .to_owned(),
+                    )
+                })?;
+            self.archive_passwords
+                .remember(&archive, &request.password)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Hands the password remembered for an archive (task 0498) to the archive provider, so a
+    /// challenge for it can be answered without asking. `applied` is false when nothing is
+    /// remembered, the archive changed since, or it is not a local file.
+    pub async fn use_remembered_archive_password(
+        &self,
+        request: fm_transport_dto::RememberedArchivePasswordRequestDto,
+    ) -> Result<fm_transport_dto::RememberedArchivePasswordDto, ApplicationError> {
+        let location = Location::from(request.location);
+        let Some(archive) = ArchiveFileSystemProvider::local_archive_file(&location) else {
+            return Ok(fm_transport_dto::RememberedArchivePasswordDto { applied: false });
+        };
+        let Some(password) = self.archive_passwords.recall(&archive).await else {
+            return Ok(fm_transport_dto::RememberedArchivePasswordDto { applied: false });
+        };
+        self.archive_provider
+            .cache_password(&location, password.to_string())
+            .map_err(ApplicationError::from)?;
+        Ok(fm_transport_dto::RememberedArchivePasswordDto { applied: true })
     }
 
     /// Nested archives with changes that still have to be written back to their container.

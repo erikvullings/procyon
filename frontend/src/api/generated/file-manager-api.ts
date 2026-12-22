@@ -287,6 +287,8 @@ import type {
   RejectFacesRequestDto,
   RejectFacesResponseDto,
   RememberAgentLessonRequestDto,
+  RememberedArchivePasswordDto,
+  RememberedArchivePasswordRequestDto,
   RemoveApplicationDockIconRequestDto,
   RemoveApplicationDockIconResponseDto,
   RemoveFacesResponseDto,
@@ -974,6 +976,49 @@ export const cacheArchivePassword = async (archiveCredentialRequestDto: ArchiveC
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(archiveCredentialRequestDto)
+  }
+);}
+
+
+
+export type useRememberedArchivePasswordResponse200 = {
+  data: RememberedArchivePasswordDto
+  status: 200
+}
+
+export type useRememberedArchivePasswordResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type useRememberedArchivePasswordResponseSuccess = (useRememberedArchivePasswordResponse200) & {
+  headers: Headers;
+};
+export type useRememberedArchivePasswordResponseError = (useRememberedArchivePasswordResponse400) & {
+  headers: Headers;
+};
+
+export type useRememberedArchivePasswordResponse = (useRememberedArchivePasswordResponseSuccess | useRememberedArchivePasswordResponseError)
+
+export const getUseRememberedArchivePasswordUrl = () => {
+
+
+
+
+  return `/api/v1/archives/credential/remembered`
+}
+
+/**
+ * @summary Uses the archive password the person asked Procyon to remember, if there is one.
+ */
+export const useRememberedArchivePassword = async (rememberedArchivePasswordRequestDto: RememberedArchivePasswordRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<useRememberedArchivePasswordResponse> => {
+
+  return fetchMutator<useRememberedArchivePasswordResponse>(getUseRememberedArchivePasswordUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rememberedArchivePasswordRequestDto)
   }
 );}
 

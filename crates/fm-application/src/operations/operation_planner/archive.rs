@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use async_trait::async_trait;
 use fm_archive::{
     ArchiveCreateOptions, ArchiveKind, ArchiveProgress, MIN_SPLIT_BYTES, TarCodec, create_archive,
+    volume_path,
 };
 use fm_domain::{EntryId, Location};
 use fm_operations::{
@@ -15,7 +16,11 @@ use fm_operations::{
     OperationPlan, OperationProgressReporter, PauseToken, PlanItem,
 };
 use fm_transport_dto::{ArchiveCreateOptionsDto, ArchiveFormatDto};
-use fm_vfs::EntryRef;
+use fm_vfs::{EntryRef, ProviderRegistry};
+
+use super::archive_staging::{
+    is_local, remote_size, remove_remote, remove_uploaded, stage_source, upload,
+};
 use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
@@ -25,8 +30,11 @@ use crate::error::ApplicationError;
 /// `fm-archive`; this adapter only gives it normal operation lifecycle and
 /// cancellation semantics.
 pub(super) struct CreateArchiveExecutor {
-    pub(super) destination: PathBuf,
-    pub(super) sources: Vec<PathBuf>,
+    pub(super) providers: ProviderRegistry,
+    /// Where the archive goes: a local path, or any provider that can be written to.
+    pub(super) destination: Location,
+    /// What goes in: local paths are read in place, other providers are staged first.
+    pub(super) sources: Vec<Location>,
     pub(super) options: ArchiveCreateOptions,
     pub(super) remove_sources: bool,
 }
@@ -135,20 +143,27 @@ impl OperationExecutor for CreateArchiveExecutor {
     async fn plan(
         &self,
         _operation: &Operation,
-        _cancellation: &CancellationToken,
+        cancellation: &CancellationToken,
     ) -> Result<OperationPlan, ExecutionError> {
-        // The planned size is the bytes to read, so the progress bar is determinate.
-        let sources = self.sources.clone();
-        let total = tokio::task::spawn_blocking(move || {
-            sources.iter().map(|source| tree_size(source)).sum::<u64>()
-        })
-        .await
-        .map_err(|error| ExecutionError::Failed(error.to_string()))?;
+        // The planned size is the bytes to read, so the progress bar is determinate. A source on
+        // another provider is read twice (downloaded, then packed), so it counts twice.
+        let mut total = 0_u64;
+        for source in &self.sources {
+            if is_local(source) {
+                let path = source
+                    .to_native_path()
+                    .map_err(|error| ExecutionError::Failed(error.to_string()))?;
+                total += tokio::task::spawn_blocking(move || tree_size(&path))
+                    .await
+                    .map_err(|error| ExecutionError::Failed(error.to_string()))?;
+            } else {
+                total += 2 * remote_size(&self.providers, source, cancellation).await?;
+            }
+        }
         Ok(OperationPlan::new(vec![PlanItem::new(
             EntryRef {
                 id: EntryId::new(),
-                location: Location::from_native_path(&self.destination)
-                    .map_err(|error| ExecutionError::Failed(error.to_string()))?,
+                location: self.destination.clone(),
             },
             total,
         )]))
@@ -163,13 +178,53 @@ impl OperationExecutor for CreateArchiveExecutor {
         pause: &PauseToken,
         cancellation: &CancellationToken,
     ) -> Result<ExecutionOutcome, ExecutionError> {
-        let destination = self.destination.clone();
-        let sources = self.sources.clone();
-        let sources_for_archive = sources.clone();
+        // Staged downloads and the archive of a remote destination live here until the job ends,
+        // however it ends.
+        let staging =
+            tempfile::tempdir().map_err(|error| ExecutionError::Failed(error.to_string()))?;
+        let mut local_sources = Vec::with_capacity(self.sources.len());
+        for (index, source) in self.sources.iter().enumerate() {
+            if is_local(source) {
+                local_sources.push(
+                    source
+                        .to_native_path()
+                        .map_err(|error| ExecutionError::Failed(error.to_string()))?,
+                );
+            } else {
+                local_sources.push(
+                    stage_source(
+                        &self.providers,
+                        source,
+                        index,
+                        staging.path(),
+                        cancellation,
+                        pause,
+                        |bytes| progress.report_bytes(bytes),
+                    )
+                    .await?,
+                );
+            }
+        }
+        let remote_destination = !is_local(&self.destination);
+        let target = if remote_destination {
+            let name = self
+                .destination
+                .name()
+                .map_err(|error| ExecutionError::Failed(error.to_string()))?;
+            let folder = staging.path().join("out");
+            std::fs::create_dir_all(&folder)
+                .map_err(|error| ExecutionError::Failed(error.to_string()))?;
+            folder.join(name)
+        } else {
+            self.destination
+                .to_native_path()
+                .map_err(|error| ExecutionError::Failed(error.to_string()))?
+        };
         let options = self.options.clone();
-        let remove_sources = self.remove_sources;
-        let cancellation = cancellation.clone();
-        let archive_cancellation = cancellation.clone();
+        let split = options.split_bytes.is_some();
+        let cancellation_for_codec = cancellation.clone();
+        let sources_for_codec = local_sources;
+        let target_for_codec = target.clone();
         // The codec runs on a blocking thread: progress travels back over a channel and the
         // pause gate is awaited from that thread.
         let (updates, mut received) = tokio::sync::mpsc::unbounded_channel();
@@ -180,11 +235,11 @@ impl OperationExecutor for CreateArchiveExecutor {
         };
         let task = tokio::task::spawn_blocking(move || {
             create_archive(
-                &destination,
-                &sources_for_archive,
+                &target_for_codec,
+                &sources_for_codec,
                 &options,
                 &bridge,
-                &archive_cancellation,
+                &cancellation_for_codec,
             )
         });
         // The channel closes when the codec returns and drops its bridge.
@@ -196,25 +251,83 @@ impl OperationExecutor for CreateArchiveExecutor {
         }
         task.await
             .map_err(|error| ExecutionError::Failed(error.to_string()))??;
-        if remove_sources {
-            for source in sources {
+        if remote_destination {
+            self.upload_result(&target, split, cancellation, pause)
+                .await?;
+        }
+        if self.remove_sources {
+            for source in &self.sources {
                 if cancellation.is_cancelled() {
                     return Err(fm_vfs::VfsError::Cancelled.into());
                 }
-                let metadata = std::fs::symlink_metadata(&source)
+                if is_local(source) {
+                    let path = source
+                        .to_native_path()
+                        .map_err(|error| ExecutionError::Failed(error.to_string()))?;
+                    let metadata = std::fs::symlink_metadata(&path)
+                        .map_err(|error| ExecutionError::Failed(error.to_string()))?;
+                    if metadata.is_dir() {
+                        std::fs::remove_dir_all(&path)
+                    } else {
+                        std::fs::remove_file(&path)
+                    }
                     .map_err(|error| ExecutionError::Failed(error.to_string()))?;
-                if metadata.is_dir() {
-                    std::fs::remove_dir_all(&source)
                 } else {
-                    std::fs::remove_file(&source)
+                    remove_remote(&self.providers, source, cancellation).await?;
                 }
-                .map_err(|error| ExecutionError::Failed(error.to_string()))?;
             }
         }
         Ok(ExecutionOutcome::Completed)
     }
 
     async fn cleanup_partial(&self, _operation: &Operation) -> Result<(), ExecutionError> {
+        Ok(())
+    }
+}
+
+impl CreateArchiveExecutor {
+    /// Uploads the finished archive (or every volume of it) beside the destination name. When one
+    /// upload fails, the ones already done are removed so no half set stays behind.
+    async fn upload_result(
+        &self,
+        target: &Path,
+        split: bool,
+        cancellation: &CancellationToken,
+        pause: &PauseToken,
+    ) -> Result<(), ExecutionError> {
+        let files: Vec<PathBuf> = if split {
+            (1..)
+                .map(|number| volume_path(target, number))
+                .take_while(|volume| volume.exists())
+                .collect()
+        } else {
+            vec![target.to_path_buf()]
+        };
+        let folder = self
+            .destination
+            .parent()
+            .map_err(|error| ExecutionError::Failed(error.to_string()))?
+            .ok_or_else(|| {
+                ExecutionError::Failed("the archive destination has no folder".into())
+            })?;
+        let mut uploaded = Vec::new();
+        for file in files {
+            let name = file
+                .file_name()
+                .and_then(|name| name.to_str())
+                .ok_or_else(|| ExecutionError::Failed("archive file name is not UTF-8".into()))?;
+            let location = folder
+                .join(name)
+                .map_err(|error| ExecutionError::Failed(error.to_string()))?;
+            if let Err(error) = upload(&self.providers, &file, &location, cancellation, pause).await
+            {
+                // The file that failed may be partial too.
+                uploaded.push(location);
+                remove_uploaded(&self.providers, &uploaded).await;
+                return Err(error);
+            }
+            uploaded.push(location);
+        }
         Ok(())
     }
 }

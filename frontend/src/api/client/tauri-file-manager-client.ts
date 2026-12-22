@@ -229,6 +229,7 @@ import type {
   ReadStructuredRowsRequest,
   RejectFacesResult,
   RememberAgentLessonRequest,
+  RememberedArchivePasswordRequest,
   RemoveApplicationDockIconRequest,
   RemoveApplicationDockIconResult,
   RemoveFacesResult,
@@ -500,6 +501,18 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   cacheArchivePassword(request: ArchiveCredentialRequest, signal?: AbortSignal): Promise<void> {
     return invoke<void>('cache_archive_password', { request }, signal);
+  }
+
+  async useRememberedArchivePassword(
+    request: RememberedArchivePasswordRequest,
+    signal?: AbortSignal,
+  ): Promise<boolean> {
+    const result = await invoke<{ applied: boolean }>(
+      'use_remembered_archive_password',
+      { request },
+      signal,
+    );
+    return result.applied;
   }
 
   listArchiveEdits(signal?: AbortSignal): Promise<ArchiveEdit[]> {

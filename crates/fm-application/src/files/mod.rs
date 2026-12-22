@@ -2,6 +2,7 @@
 
 #[cfg(test)]
 pub(crate) mod appendable_test_provider;
+pub(crate) mod archive_passwords;
 #[cfg(test)]
 pub(crate) mod cloud_placeholder_test_provider;
 pub(crate) mod directory;

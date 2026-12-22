@@ -7,7 +7,7 @@ export interface ArchivePasswordDialogAttrs {
   readonly invalid: boolean;
   readonly archiveLabel: string;
   readonly error?: string;
-  readonly onConfirm: (password: string) => void;
+  readonly onConfirm: (password: string, remember: boolean) => void;
   readonly onCancel: () => void;
 }
 
@@ -19,6 +19,7 @@ function blurActive(): void {
 /** Session-only password prompt shown when an archive provider raises a credential challenge. */
 export const ArchivePasswordDialog: FactoryComponent<ArchivePasswordDialogAttrs> = () => {
   let password = '';
+  let remember = false;
   let wasOpen = false;
   let wasInvalid = false;
 
@@ -27,7 +28,9 @@ export const ArchivePasswordDialog: FactoryComponent<ArchivePasswordDialogAttrs>
     const submitted = password;
     password = '';
     blurActive();
-    attrs.onConfirm(submitted);
+    const keep = remember;
+    remember = false;
+    attrs.onConfirm(submitted, keep);
   }
 
   function cancel(attrs: ArchivePasswordDialogAttrs): void {
@@ -39,6 +42,7 @@ export const ArchivePasswordDialog: FactoryComponent<ArchivePasswordDialogAttrs>
     onupdate: ({ attrs }) => {
       if (attrs.open && !wasOpen) {
         password = '';
+        remember = false;
         document.getElementById('archive-password')?.focus();
       }
       if (attrs.open && attrs.invalid && !wasInvalid) password = '';
@@ -51,27 +55,39 @@ export const ArchivePasswordDialog: FactoryComponent<ArchivePasswordDialogAttrs>
           ? t('archivePassword', 'invalidTitle')
           : t('archivePassword', 'requiredTitle'),
         className: 'fm-dense-modal',
-        description: m('label.fm-archive-password-field', [
-          m('span', attrs.archiveLabel),
-          m('input#archive-password', {
-            type: 'password',
-            value: password,
-            required: true,
-            autocomplete: 'current-password',
-            oninput: (event: InputEvent) => {
-              password = (event.currentTarget as HTMLInputElement).value;
-            },
-            onkeydown: (event: KeyboardEvent) => {
-              if (event.key === 'Escape') {
-                event.stopPropagation();
-                cancel(attrs);
-              } else if (event.key === 'Enter') {
-                event.preventDefault();
-                event.stopPropagation();
-                confirm(attrs);
-              }
-            },
-          }),
+        description: m('div.fm-archive-password', [
+          m('label.fm-archive-password-field', [
+            m('span', attrs.archiveLabel),
+            m('input#archive-password', {
+              type: 'password',
+              value: password,
+              required: true,
+              autocomplete: 'current-password',
+              oninput: (event: InputEvent) => {
+                password = (event.currentTarget as HTMLInputElement).value;
+              },
+              onkeydown: (event: KeyboardEvent) => {
+                if (event.key === 'Escape') {
+                  event.stopPropagation();
+                  cancel(attrs);
+                } else if (event.key === 'Enter') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  confirm(attrs);
+                }
+              },
+            }),
+          ]),
+          m('label.fm-archive-password-remember', [
+            m('input#archive-password-remember', {
+              type: 'checkbox',
+              checked: remember,
+              onchange: (event: Event) => {
+                remember = (event.currentTarget as HTMLInputElement).checked;
+              },
+            }),
+            m('span', t('archivePassword', 'remember')),
+          ]),
           attrs.error === undefined ? undefined : m('.fm-field-error', attrs.error),
         ]),
         isOpen: attrs.open,

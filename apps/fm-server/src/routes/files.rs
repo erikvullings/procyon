@@ -24,13 +24,15 @@ use fm_transport_dto::{
     ReadImageMetadataRequestDto, ReadImageSummariesRequestDto, ReadImageSummariesResponseDto,
     ReadPptxPreviewPdfRequestDto, ReadStructuredJsonWindowRequestDto,
     ReadStructuredJsonWindowResponseDto, ReadStructuredRowsRequestDto,
-    ReadStructuredRowsResponseDto, ResolveArchiveEditRequestDto, ResolveMetadataTokensRequestDto,
-    ResolveMetadataTokensResponseDto, SaveEditableFileRequestDto, SaveEditableFileResponseDto,
-    SavedVersionCopyDto, ScanDiskUsageRequestDto, SearchInFileRequestDto, SearchInFileResponseDto,
-    SearchStructuredRowsRequestDto, SearchStructuredRowsResponseDto, ShareLinkDto,
-    SqliteViewSessionRequestDto, StructuredViewSessionRequestDto, StructuredViewStatusDto,
-    SwitchGitBranchRequestDto, SwitchGitBranchResponseDto, UpdateFileTagRequestDto,
-    UpdateStructuredViewRequestDto, ValidateRenameBatchRequestDto, ValidateRenameBatchResponseDto,
+    ReadStructuredRowsResponseDto, RememberedArchivePasswordDto,
+    RememberedArchivePasswordRequestDto, ResolveArchiveEditRequestDto,
+    ResolveMetadataTokensRequestDto, ResolveMetadataTokensResponseDto, SaveEditableFileRequestDto,
+    SaveEditableFileResponseDto, SavedVersionCopyDto, ScanDiskUsageRequestDto,
+    SearchInFileRequestDto, SearchInFileResponseDto, SearchStructuredRowsRequestDto,
+    SearchStructuredRowsResponseDto, ShareLinkDto, SqliteViewSessionRequestDto,
+    StructuredViewSessionRequestDto, StructuredViewStatusDto, SwitchGitBranchRequestDto,
+    SwitchGitBranchResponseDto, UpdateFileTagRequestDto, UpdateStructuredViewRequestDto,
+    ValidateRenameBatchRequestDto, ValidateRenameBatchResponseDto,
 };
 use tower_http::request_id::RequestId;
 use uuid::Uuid;
@@ -59,7 +61,34 @@ pub(crate) async fn cache_archive_password(
     state
         .service
         .cache_archive_password(request)
+        .await
         .map(|()| StatusCode::NO_CONTENT)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+/// Uses the archive password the person asked Procyon to remember, if there is one.
+#[utoipa::path(
+    post,
+    path = "/api/v1/archives/credential/remembered",
+    operation_id = "useRememberedArchivePassword",
+    request_body = RememberedArchivePasswordRequestDto,
+    responses(
+        (status = 200, description = "Whether a remembered password was applied", body = RememberedArchivePasswordDto),
+        (status = 400, description = "The archive location was invalid", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn use_remembered_archive_password(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<RememberedArchivePasswordRequestDto>,
+) -> Result<Json<RememberedArchivePasswordDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    crate::error::require_within_roots(&request.location, &state.accessible_roots, request_id)?;
+    state
+        .service
+        .use_remembered_archive_password(request)
+        .await
+        .map(Json)
         .map_err(|error| ApiError::new(error, request_id))
 }
 

@@ -369,6 +369,14 @@ impl ArchiveFileSystemProvider {
             .map_err(join_error)?
     }
 
+    /// The local file of the archive `location` points into, or `None` for an archive on
+    /// another provider (which has no local identity to remember a password against).
+    #[must_use]
+    pub fn local_archive_file(location: &Location) -> Option<PathBuf> {
+        let parsed = ParsedArchiveLocation::parse(location).ok()?;
+        parsed.remote.is_none().then_some(parsed.archive_path)
+    }
+
     /// Caches an archive password in owned, zeroizing memory for this provider session.
     pub fn cache_password(&self, location: &Location, password: String) -> Result<(), VfsError> {
         let archive_path = ParsedArchiveLocation::parse(location)?.archive_path;

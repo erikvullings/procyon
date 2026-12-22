@@ -316,6 +316,9 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::files::update_file_tag))
         .routes(utoipa_axum::routes!(routes::files::delete_file_tag))
         .routes(utoipa_axum::routes!(routes::files::cache_archive_password))
+        .routes(utoipa_axum::routes!(
+            routes::files::use_remembered_archive_password
+        ))
         .routes(utoipa_axum::routes!(routes::files::list_archive_edits))
         .routes(utoipa_axum::routes!(routes::files::resolve_archive_edit))
         .routes(utoipa_axum::routes!(

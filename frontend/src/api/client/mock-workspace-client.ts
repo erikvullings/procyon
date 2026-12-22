@@ -77,6 +77,7 @@ import type {
   ReadPptxPreviewPdfRequest,
   ReadStructuredJsonWindowRequest,
   ReadStructuredRowsRequest,
+  RememberedArchivePasswordRequest,
   RemoveApplicationDockIconRequest,
   RemoveApplicationDockIconResult,
   ResolveArchiveEditRequest,
@@ -144,6 +145,13 @@ export class MockWorkspaceClient implements WorkspaceClient {
 
   cacheArchivePassword(_request: ArchiveCredentialRequest, signal?: AbortSignal): Promise<void> {
     return this.ctx.perform('cacheArchivePassword', signal, () => undefined);
+  }
+
+  useRememberedArchivePassword(
+    _request: RememberedArchivePasswordRequest,
+    signal?: AbortSignal,
+  ): Promise<boolean> {
+    return this.ctx.perform('useRememberedArchivePassword', signal, () => false);
   }
 
   listArchiveEdits(signal?: AbortSignal): Promise<ArchiveEdit[]> {

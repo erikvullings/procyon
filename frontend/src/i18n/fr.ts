@@ -1151,6 +1151,7 @@ export const fr = {
     invalidTitle: "Mot de passe d'archive incorrect",
     requiredTitle: "Mot de passe d'archive requis",
     unlock: 'Déverrouiller',
+    remember: 'Mémoriser ce mot de passe (dans le trousseau du système)',
   },
   archiveEdit: {
     title: 'Enregistrer les modifications de {name} ?',

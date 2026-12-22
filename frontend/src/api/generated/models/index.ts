@@ -634,6 +634,8 @@ export * from './readStructuredRowsResponseDto.ts';
 export * from './rejectFacesRequestDto.ts';
 export * from './rejectFacesResponseDto.ts';
 export * from './rememberAgentLessonRequestDto.ts';
+export * from './rememberedArchivePasswordDto.ts';
+export * from './rememberedArchivePasswordRequestDto.ts';
 export * from './removeApplicationDockIconRequestDto.ts';
 export * from './removeApplicationDockIconResponseDto.ts';
 export * from './removeFacesResponseDto.ts';

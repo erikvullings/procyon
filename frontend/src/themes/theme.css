@@ -5940,6 +5940,14 @@ input[type="text"].fm-shortcuts-help-capture-input {
 }
 
 /* Uses the same input-styling approach as `.fm-create-directory-field` above. */
+.fm-archive-password-remember {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  font-size: var(--fm-type-label);
+}
+
 .fm-archive-password-field {
   display: flex;
   flex-direction: column;
