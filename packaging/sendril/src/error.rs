@@ -39,6 +39,9 @@ pub enum CliError {
         /// Why there is none.
         reason: &'static str,
     },
+    /// `--plan` without anything a plan could change: exit code 2.
+    #[error("--plan needs --allow-edits or --allow-exec: without them there is nothing to plan")]
+    PlanWithoutChanges,
     /// The task is empty: exit code 2.
     #[error("the task is empty; give it as the argument of `sendril run`")]
     EmptyTask,
@@ -85,6 +88,9 @@ pub enum ConfigError {
     /// The base URL is not an http(s) URL.
     #[error("the base URL {0:?} is not an http:// or https:// address")]
     BadUrl(String),
+    /// A `${NAME}` of the MCP file names a variable that is not set.
+    #[error("the environment variable {0} is not set")]
+    NoVariable(String),
     /// The environment variable named for the key is unset or empty.
     #[error("the environment variable {0} holds no API key")]
     NoKey(String),

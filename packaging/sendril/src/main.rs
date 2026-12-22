@@ -11,11 +11,14 @@ mod config;
 mod endpoint;
 mod error;
 mod files;
+mod mcp;
 mod model;
 mod report;
 mod session;
+mod subagents;
 #[cfg(test)]
 mod testing;
+mod web;
 mod window;
 mod workspace;
 
@@ -24,15 +27,17 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::Parser as _;
-use sendril_agent::ToolCalling;
+use sendril_agent::{ToolCalling, WebAccess, WebSearch};
 use sendril_llm::ReqwestLlmProbeTransport;
 
 use crate::approval::{Approver, AutoApprove, Decline, Terminal};
 use crate::cli::{Cli, Command, RunArgs};
 use crate::config::{ConfigFile, ProcessEnv};
 use crate::error::{CliError, Exit};
+use crate::mcp::Servers;
 use crate::report::Files;
 use crate::session::{Console, Services};
+use crate::web::{PublicWeb, Searxng};
 
 /// Prints the answer on stdout and everything else on stderr.
 struct StdConsole {
@@ -73,6 +78,17 @@ async fn run(args: RunArgs) -> Result<Exit, CliError> {
     let key = config::api_key(&settings, &env)?;
     let request = endpoint::request(&settings, key.as_deref())?;
     let console = Arc::new(StdConsole { json: args.json });
+    let servers = match &args.mcp {
+        Some(path) => {
+            let listed = mcp::load(path, &args.workspace, &env)?;
+            let servers = Servers::connect(listed).await;
+            for line in &servers.report {
+                console.info(line);
+            }
+            Some(servers)
+        }
+        None => None,
+    };
     let services = Services {
         transport: ReqwestLlmProbeTransport::new(),
         request,
@@ -82,11 +98,21 @@ async fn run(args: RunArgs) -> Result<Exit, CliError> {
             ToolCalling::Text
         },
         approver: approver_for(&args),
-        console,
+        console: console.clone(),
         home,
+        sources: servers.as_ref().map(|servers| Arc::clone(&servers.sources)),
+        web: args.web.then(|| Arc::new(PublicWeb) as Arc<dyn WebAccess>),
+        search: match settings.search_url.as_deref().filter(|_| args.web) {
+            Some(url) => Some(Arc::new(Searxng::new(url)?) as Arc<dyn WebSearch>),
+            None => None,
+        },
     };
     let options = args.run_options(settings.timeout, settings.context_window);
-    let outcome = session::run(&options, services, &args.task, &settings.model).await?;
+    let outcome = session::run(&options, services, &args.task, &settings.model).await;
+    if let Some(servers) = servers {
+        servers.shutdown().await;
+    }
+    let outcome = outcome?;
     report::write_files(
         &outcome,
         &Files {

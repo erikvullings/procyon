@@ -23,6 +23,8 @@ pub mod vars {
     pub const NATIVE_TOOLS: &str = "SENDRIL_NATIVE_TOOLS";
     /// The model's context window, in tokens.
     pub const CONTEXT_WINDOW: &str = "SENDRIL_CONTEXT_WINDOW";
+    /// The SearXNG instance `web_search` asks.
+    pub const SEARCH_URL: &str = "SENDRIL_SEARCH_URL";
 }
 
 /// The smallest context window accepted: below this not even the instructions fit.
@@ -44,6 +46,8 @@ pub struct Table {
     pub timeout: Option<u64>,
     /// The model's context window in tokens; history is compacted to stay inside it.
     pub context_window: Option<u64>,
+    /// The SearXNG instance `web_search` asks.
+    pub search_url: Option<String>,
 }
 
 /// `config.toml`: the top-level keys are the defaults, `[profiles.NAME]` tables override them.
@@ -67,6 +71,8 @@ pub struct ConfigFile {
     pub timeout: Option<u64>,
     /// The model's context window in tokens; history is compacted to stay inside it.
     pub context_window: Option<u64>,
+    /// The SearXNG instance `web_search` asks.
+    pub search_url: Option<String>,
 }
 
 impl ConfigFile {
@@ -79,6 +85,7 @@ impl ConfigFile {
             native_tools: self.native_tools,
             timeout: self.timeout,
             context_window: self.context_window,
+            search_url: self.search_url.clone(),
         }
     }
 
@@ -120,6 +127,8 @@ pub struct ModelFlags {
     pub profile: Option<String>,
     /// `--context-window`, in tokens.
     pub context_window: Option<u64>,
+    /// `--search-url`.
+    pub search_url: Option<String>,
 }
 
 /// The resolved settings of a run.
@@ -138,6 +147,8 @@ pub struct Settings {
     /// The context window in tokens when the person gave one; `None` asks the endpoint (see
     /// `window`).
     pub context_window: Option<u64>,
+    /// The SearXNG instance `web_search` asks.
+    pub search_url: Option<String>,
 }
 
 /// Where the environment is read from: `std::env::var` in the program, a map in tests.
@@ -269,6 +280,12 @@ pub fn resolve(
             .filter(|seconds| *seconds > 0)
             .map(Duration::from_secs),
         context_window,
+        search_url: first([
+            flags.search_url.clone(),
+            env.get(vars::SEARCH_URL),
+            profile.search_url.clone(),
+            defaults.search_url.clone(),
+        ]),
     })
 }
 
@@ -485,6 +502,7 @@ mod tests {
             native_tools: false,
             timeout: None,
             context_window: None,
+            search_url: None,
         };
         let env = MapEnv(HashMap::from([("MY_KEY", "secret")]));
         assert_eq!(api_key(&settings, &env), Ok(Some("secret".into())));

@@ -15,8 +15,8 @@ testing aids that need no model. They have no dependency on Axum, Tauri or the r
 - [writing-a-host.md](writing-a-host.md): the traits to implement and the order to wire them.
 - [`packaging/sendril`](../../packaging/sendril/README.md): `sendril`, a command-line coding agent that
   is a complete small host (local-disk file tools, file changes with diff approval, `exec` behind the
-  policy, skills, `AGENTS.md`, trajectories) built on `sendril-agent` and `sendril-llm` alone: the
-  worked example of this page's host (task 0543; `0.1.0`: sandboxed commands, history compaction).
+  policy, skills, `AGENTS.md`, trajectories) built on the three crates alone: the
+  worked example of this page's host (task 0543: sandboxed commands, history compaction, MCP, web, sub-agents).
 
 Runnable examples: `cargo run -p sendril-agent --example custom_tool`, `cargo run -p sendril-agent --example
 replay_cassette`, `cargo run -p sendril-llm --example local_model -- "question"`.

@@ -917,7 +917,7 @@ Agent harness (`fm-agent`, `fm-llm`, `agent_host`):
 - [x] 0475 fm-agent public API hygiene *(agent, low)*
 - [ ] 0476 OS sandbox for agent commands *(agent, desktop, medium)* — partial: untested on Linux and Windows, no Landlock, needs a person's sign-off before release
 - [ ] 0542 Release the agent harness as standalone crates (`sendril-*`) *(agent, docs, medium — needs 0474, 0475, 0476)* — partial: published on crates.io with READMEs, examples and a standalone-build check; open: the release script setting path-dependency versions
-- [ ] 0543 The `sendril` command-line coding agent *(agent, cli, release, medium — needs 0542)* — partial: slice 1 (`sendril run`, read-only by default, local-disk host, `0.1.0`) published and in the standalone CI check; history compaction and the command sandbox done; MCP, sessions, chat/TUI open
+- [ ] 0543 The `sendril` command-line coding agent *(agent, cli, release, medium — needs 0542)* — partial: slice 1 (`sendril run`, read-only by default, local-disk host, `0.1.0`) published and in the standalone CI check; history compaction, the command sandbox, MCP, web, todo/plan, ask and sub-agents done; sessions, chat/TUI open
 
 JSONL feeds and SKOS analysis:
 

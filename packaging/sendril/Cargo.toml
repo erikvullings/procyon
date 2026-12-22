@@ -1,6 +1,6 @@
 [package]
 name = "sendril"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.97"
 description = "Command-line coding agent built on the sendril-agent harness: works with local and hosted models, read-only unless told otherwise"
@@ -24,11 +24,16 @@ path = "src/main.rs"
 # are dropped on publishing (`cargo publish` uses the versions).
 sendril-agent = { version = "0.1.2", path = "../../crates/fm-agent" }
 sendril-llm = { version = "0.1", path = "../../crates/fm-llm" }
+sendril-mcp = { version = "0.1", path = "../../crates/fm-mcp" }
 async-trait = "0.1"
 clap = { version = "4", features = ["derive", "env"] }
 dirs = "7"
+dom_query = "0.30"
+dom_smoothie = "0.20"
 globset = "0.4"
 ignore = "0.4"
+# The TLS setup `sendril-llm` already uses.
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

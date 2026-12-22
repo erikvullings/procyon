@@ -42,6 +42,9 @@ fn options(folder: &Path) -> RunOptions {
         max_steps: None,
         timeout: None,
         context_window: None,
+        plan: false,
+        web: false,
+        sub_agents: false,
     }
 }
 
@@ -54,6 +57,7 @@ fn request() -> LlmProbeRequest {
             native_tools: true,
             timeout: None,
             context_window: None,
+            search_url: None,
         },
         None,
     )
@@ -62,6 +66,17 @@ fn request() -> LlmProbeRequest {
 
 /// Runs `task` in a fresh folder holding `a.txt`, with the model answering as scripted.
 async fn run_scripted(
+    configure: impl FnOnce(&mut RunOptions),
+    approver: Arc<dyn Approver>,
+    calling: ToolCalling,
+    outcomes: Vec<Result<sendril_llm::ChatOutcome, sendril_llm::LlmError>>,
+) -> Run {
+    run_with(None, configure, approver, calling, outcomes).await
+}
+
+/// [`run_scripted`] with the tools of outside servers.
+async fn run_with(
+    sources: Option<Arc<sendril_agent::SourceRegistry>>,
     configure: impl FnOnce(&mut RunOptions),
     approver: Arc<dyn Approver>,
     calling: ToolCalling,
@@ -80,6 +95,9 @@ async fn run_scripted(
         approver,
         console: Arc::clone(&console) as Arc<dyn Console>,
         home: None,
+        web: Some(Arc::new(FakeWeb)),
+        search: None,
+        sources,
     };
     let outcome = run(&options, services, "do the task", "scripted")
         .await
@@ -402,6 +420,9 @@ async fn project_instructions_and_skills_reach_the_prompt() {
         approver: Arc::new(Decline),
         console: Arc::new(Memory::default()),
         home: None,
+        web: Some(Arc::new(FakeWeb)),
+        search: None,
+        sources: None,
     };
     run(&options(folder.path()), services, "hi", "scripted")
         .await
@@ -422,6 +443,9 @@ async fn an_empty_task_and_a_bad_workspace_are_usage_errors() {
         approver: Arc::new(Decline) as Arc<dyn Approver>,
         console: Arc::new(Memory::default()) as Arc<dyn Console>,
         home: None,
+        web: Some(Arc::new(FakeWeb)),
+        search: None,
+        sources: None,
     };
     let asked: Asked = Arc::new(Mutex::new(Vec::new()));
     let empty = run(
@@ -482,19 +506,19 @@ fn flags_map_to_the_policy() {
         ..base.clone()
     };
     assert_eq!(
-        policy_for(&with(false, false, true)).mode,
+        policy_for(&with(false, false, true), false).mode,
         PermissionMode::Plan
     );
     assert_eq!(
-        policy_for(&with(true, false, false)).mode,
+        policy_for(&with(true, false, false), false).mode,
         PermissionMode::Ask
     );
     assert_eq!(
-        policy_for(&with(false, true, false)).mode,
+        policy_for(&with(false, true, false), false).mode,
         PermissionMode::Ask
     );
     assert_eq!(
-        policy_for(&with(true, true, true)).mode,
+        policy_for(&with(true, true, true), false).mode,
         PermissionMode::Auto
     );
 }
@@ -520,6 +544,9 @@ async fn start(options: &RunOptions) -> Result<RunOutcome, CliError> {
         approver: Arc::new(Decline),
         console: Arc::new(Memory::default()) as Arc<dyn Console>,
         home: None,
+        web: Some(Arc::new(FakeWeb)),
+        search: None,
+        sources: None,
     };
     run(options, services, "do the task", "scripted").await
 }
@@ -570,6 +597,9 @@ async fn run_long(
         approver: Arc::new(Decline),
         console: Arc::clone(&console) as Arc<dyn Console>,
         home: None,
+        web: Some(Arc::new(FakeWeb)),
+        search: None,
+        sources: None,
     };
     let outcome = run(&options, services, "do the task", "scripted")
         .await
@@ -741,4 +771,293 @@ async fn a_failing_summary_does_not_end_the_run() {
         "the history was cut down instead: {sent} bytes"
     );
     assert_eq!(last.user_prompt, "do the task");
+}
+
+/// Answers `ask_person` with `reply` and allows what it is asked to.
+struct Answering(Option<&'static str>);
+
+#[async_trait::async_trait]
+impl Approver for Answering {
+    async fn ask(&self, _: &crate::approval::Question) -> bool {
+        true
+    }
+
+    fn interactive(&self) -> bool {
+        true
+    }
+
+    async fn answer(&self, _: &str) -> Option<String> {
+        self.0.map(str::to_owned)
+    }
+}
+
+fn says(text: &str) -> Result<sendril_llm::ChatOutcome, sendril_llm::LlmError> {
+    Ok(generated(text, Vec::new(), None))
+}
+
+fn does(
+    tool: &str,
+    arguments: serde_json::Value,
+) -> Result<sendril_llm::ChatOutcome, sendril_llm::LlmError> {
+    Ok(generated("", call("c", tool, arguments), None))
+}
+
+fn offered(run: &Run) -> Vec<String> {
+    run.asked.lock().expect("asked")[0]
+        .tools
+        .iter()
+        .map(|tool| tool.name.to_string())
+        .collect()
+}
+
+#[tokio::test]
+async fn the_todo_list_is_kept_and_shown() {
+    let todos = json!({"todos": [{"content": "Read it", "status": "completed"}]});
+    let run = run_scripted(
+        |_| {},
+        Arc::new(Decline),
+        ToolCalling::Native,
+        vec![does("todo", todos), says("Done.")],
+    )
+    .await;
+    let info = run.console.info.lock().expect("info").join("\n");
+    assert!(info.contains("[x] Read it"), "{info}");
+}
+
+#[tokio::test]
+async fn a_question_is_put_to_the_person_and_the_run_goes_on_with_the_answer() {
+    let run = run_scripted(
+        |_| {},
+        Arc::new(Answering(Some("2"))),
+        ToolCalling::Native,
+        vec![
+            does(
+                "ask_person",
+                json!({"question": "Which?", "options": ["a.txt", "b.txt"]}),
+            ),
+            says("You chose b."),
+        ],
+    )
+    .await;
+    assert_eq!(run.outcome.exit, Exit::Answered);
+    assert!(
+        last_request(&run).contains("b.txt"),
+        "{}",
+        last_request(&run)
+    );
+}
+
+#[tokio::test]
+async fn an_unanswered_question_ends_the_run_and_nobody_to_ask_hides_the_tool() {
+    let run = run_scripted(
+        |_| {},
+        Arc::new(Answering(None)),
+        ToolCalling::Native,
+        vec![does("ask_person", json!({"question": "Which?"}))],
+    )
+    .await;
+    assert_eq!(run.outcome.exit, Exit::Unfinished);
+    let error = run.outcome.report.error.clone().unwrap_or_default();
+    assert!(error.contains("Which?"), "{error}");
+
+    let run = run_scripted(
+        |_| {},
+        Arc::new(Decline),
+        ToolCalling::Native,
+        vec![says("ok")],
+    )
+    .await;
+    assert!(!offered(&run).contains(&"ask_person".to_owned()));
+}
+
+#[tokio::test]
+async fn in_plan_mode_nothing_changes_until_the_plan_is_approved() {
+    let write = || does("write_file", json!({"path": "new.txt", "content": "x\n"}));
+    for (approve, written) in [(true, true), (false, false)] {
+        let approver: Arc<dyn Approver> = if approve {
+            Arc::new(AutoApprove)
+        } else {
+            Arc::new(Decline)
+        };
+        let run = run_scripted(
+            |options| {
+                options.plan = true;
+                options.allow_edits = true;
+                options.auto_approve = true;
+            },
+            approver,
+            ToolCalling::Native,
+            vec![
+                write(),
+                does("exit_plan_mode", json!({"plan": "Write new.txt"})),
+                write(),
+                says("Done."),
+            ],
+        )
+        .await;
+        assert_eq!(run.folder.path().join("new.txt").exists(), written);
+    }
+}
+
+#[tokio::test]
+async fn a_plan_without_anything_to_change_is_refused() {
+    let folder = tempfile::tempdir().expect("tempdir");
+    let mut options = options(folder.path());
+    options.plan = true;
+    let services = Services {
+        transport: Playback::new(Vec::new(), Asked::default()),
+        request: request(),
+        calling: ToolCalling::Native,
+        approver: Arc::new(Decline),
+        console: Arc::new(Memory::default()),
+        home: None,
+        web: Some(Arc::new(FakeWeb)),
+        search: None,
+        sources: None,
+    };
+    let refused = run(&options, services, "do the task", "scripted").await;
+    assert!(matches!(refused, Err(CliError::PlanWithoutChanges)));
+}
+
+struct FakeWeb;
+
+#[async_trait::async_trait]
+impl sendril_agent::WebAccess for FakeWeb {
+    async fn fetch(
+        &self,
+        url: &str,
+        _: usize,
+    ) -> Result<sendril_agent::WebPage, sendril_agent::WebError> {
+        Ok(sendril_agent::WebPage {
+            url: url.to_owned(),
+            title: None,
+            text: "the page text".to_owned(),
+            truncated: false,
+        })
+    }
+}
+
+#[tokio::test]
+async fn the_web_is_read_only_when_asked_for() {
+    let fetch = || does("web_fetch", json!({"url": "https://example.com/a"}));
+    let run = run_scripted(
+        |options| options.web = true,
+        Arc::new(Decline),
+        ToolCalling::Native,
+        vec![fetch(), says("Read it.")],
+    )
+    .await;
+    assert!(
+        last_request(&run).contains("the page text"),
+        "{}",
+        last_request(&run)
+    );
+    assert!(offered(&run).contains(&"web_fetch".to_owned()));
+    assert!(!offered(&run).contains(&"web_search".to_owned()));
+
+    let run = run_scripted(
+        |_| {},
+        Arc::new(Decline),
+        ToolCalling::Native,
+        vec![fetch(), says("No.")],
+    )
+    .await;
+    assert!(!last_request(&run).contains("the page text"));
+    assert!(!offered(&run).contains(&"web_fetch".to_owned()));
+}
+
+#[tokio::test]
+async fn a_sub_agent_reads_for_the_parent_and_only_its_answer_comes_back() {
+    let run = run_scripted(
+        |options| options.sub_agents = true,
+        Arc::new(Decline),
+        ToolCalling::Native,
+        vec![
+            does(
+                "task",
+                json!({"description": "count", "prompt": "Count the lines of a.txt"}),
+            ),
+            does("read_file", json!({"path": "a.txt"})),
+            says("It has two lines."),
+            says("Two."),
+        ],
+    )
+    .await;
+    assert_eq!(run.outcome.exit, Exit::Answered);
+    let seen = last_request(&run);
+    assert!(seen.contains("It has two lines."), "{seen}");
+    assert!(!seen.contains("one\\ntwo"), "{seen}");
+    let asked = run.asked.lock().expect("asked");
+    let nested: Vec<_> = asked[1]
+        .tools
+        .iter()
+        .map(|tool| tool.name.to_string())
+        .collect();
+    assert!(nested.contains(&"read_file".to_owned()), "{nested:?}");
+    assert!(!nested.contains(&"task".to_owned()), "{nested:?}");
+    assert!(
+        run.outcome
+            .report
+            .steps
+            .iter()
+            .any(|step| step.starts_with("Sub-agents: 2"))
+    );
+}
+
+/// One server, `clock`, with a tool that changes something.
+struct Clock;
+
+#[async_trait::async_trait]
+impl sendril_agent::ToolSource for Clock {
+    fn name(&self) -> &str {
+        "clock"
+    }
+
+    fn trusted(&self) -> bool {
+        false
+    }
+
+    async fn call(
+        &self,
+        _: &str,
+        _: serde_json::Value,
+    ) -> Result<String, sendril_agent::SourceError> {
+        Ok("noon".to_owned())
+    }
+}
+
+fn outside_tools() -> Arc<sendril_agent::SourceRegistry> {
+    let sources = sendril_agent::SourceRegistry::new();
+    let tool = sendril_agent::SourceTool {
+        name: "set".to_owned(),
+        description: "Sets the clock.".to_owned(),
+        schema: json!({"type": "object"}),
+        read_only_hint: false,
+    };
+    sources
+        .register(Arc::new(Clock), vec![tool])
+        .expect("registered");
+    Arc::new(sources)
+}
+
+#[tokio::test]
+async fn an_outside_tool_runs_only_when_the_person_allows_it() {
+    for (approve, called) in [(true, true), (false, false)] {
+        let approver: Arc<dyn Approver> = if approve {
+            Arc::new(AutoApprove)
+        } else {
+            Arc::new(Decline)
+        };
+        let run = run_with(
+            Some(outside_tools()),
+            |_| {},
+            approver,
+            ToolCalling::Native,
+            vec![does("clock__set", json!({})), says("Done.")],
+        )
+        .await;
+        assert!(offered(&run).contains(&"clock__set".to_owned()));
+        let seen = last_request(&run);
+        assert_eq!(seen.contains("noon"), called, "{seen}");
+    }
 }

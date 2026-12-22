@@ -1,6 +1,6 @@
 # 0543 The `sendril` command-line coding agent
 
-Status: partial (`sendril run`, history compaction and the command sandbox published as 0.1.0; MCP, sessions, chat/TUI open)
+Status: partial (0.1.0 published; todo, plan mode, ask, web, sub-agents and MCP done for 0.2.0, unpublished; sessions, chat/TUI open)
 Priority: medium
 Subsystem: agent, cli, release
 Depends on: 0542 (crates published; names reserved)
@@ -190,3 +190,10 @@ host keeps its implementation; sharing code between the two is not attempted.
     run of the tests (written to avoid Unix paths; only macOS run locally, Linux in CI).
 - 2026-12-21 claude: command sandbox: `sendril_agent::os_sandbox` (moved from fm-application); `sendril run --allow-exec` is sandboxed by default, refuses without a mechanism unless `--unsandboxed`. Verified on macOS only (unit tests for profile/args, real runs: write outside denied, write inside ok, `.ssh` of a fake HOME unreadable, network blocked, `network`/`unsandboxed` refused under auto-approve, no-mechanism refusal). Linux runs in the CI `standalone-agent` job with bubblewrap installed (tests skip when user namespaces are restricted); Windows has no sandbox. The benchmark harness runs sandboxed.
 - 2026-12-21 claude: history compaction. `--context-window` / `context_window` / `SENDRIL_CONTEXT_WINDOW`, else `discover_model_limits` of `sendril-llm` (oMLX `max_model_len`, 5 s timeout), else 32768; the source is the second stderr line. `EndpointHost::compact` calls the new shared `sendril_agent::compact::compact_turn` (moved out of Procyon's `AgentTurnHost`, which now uses it too; additive, CHANGELOG Unreleased) with a side model that is the same endpoint (fresh context, no tools). Budget = 3 bytes/token of the window minus system prompt, tool specs and 1,024 tokens of answer room (never under a quarter); `TurnOptions::context_window` makes the loop ask once a call used >80% of the window (without usage counts: by bytes). Newest two exchanges and the task stay verbatim; summary that is not smaller is dropped and not retried for four messages; a failing summary is reported once, then `fit_messages` bounds the request (the task and newest step stay). Visible: stderr `compacted history: N -> M messages`, `compaction` trajectory/ATIF event, `compactions` in `--json`. Tests (+25): flag/env/profile precedence and bad values, default/endpoint/setting window, budgets, host compaction (kept/dropped, due by provider count, failure, futile summary), whole scripted runs in a 4096 window that complete with the task intact, roomy window never compacts. Smoke (oMLX Muse-Glimmer-30B-oQ4e, `--native-tools`, task 004, `--context-window 4096`, `scripts/smoke-sendril-compaction.sh`): passes, one compaction, check passes. Not done: recovery from a context-too-long error of the endpoint (`sendril-llm` has no error kind for it; such a refusal ends the run as an endpoint failure), the side model's token cost is not in the usage line, Ollama's `/v1` reports no window (set it), only macOS run by hand.
+- 2026-12-22 claude: 0.2.0 (not published): `todo` (always), `ask_person` (only with a person at the
+  terminal), `--plan`, `--web`/`--search-url` (`web.rs`: public addresses only, no named local
+  hosts, no PDF, no summarising of long pages), `--sub-agents` (`subagents.rs`; their tokens are added
+  to the report, not the trajectory), `--mcp` (`mcp.rs`, `sendril-mcp`; no tool search, so every
+  schema is sent). Interrupt type is now `sendril_agent::Question`. One smoke run against oMLX
+  Muse-Glimmer used todo, an MCP tool, `web_fetch` and `task` successfully; `--plan`, `ask_person`
+  and `web_search` are covered by tests only. The benchmark was not rerun with the added `todo` tool.

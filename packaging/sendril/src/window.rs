@@ -131,6 +131,7 @@ mod tests {
                 native_tools: false,
                 timeout: None,
                 context_window: None,
+                search_url: None,
             },
             None,
         )

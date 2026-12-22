@@ -6,8 +6,7 @@ with native tool calls and with prompt-described tools, permissions, skills) and
 [`sendril-llm`](https://crates.io/crates/sendril-llm). It depends on those crates and on nothing else
 of [Procyon](https://github.com/erikvullings/procyon).
 
-> **Status: `0.1.0`.** One command (`sendril run`) works; see *Not yet* below. The crates.io release
-> `0.0.1` is a placeholder that this version replaces.
+> **Status: `0.2.0`.** One command (`sendril run`) works; see *Not yet* below.
 
 ## Use
 
@@ -38,6 +37,11 @@ holds exactly one object (`ok`, `answer`, `steps`, `changes`, `usage`, `wall_ms`
 | `--allow-edits` | offer `write_file`, `edit_file`, `multi_edit`, `apply_patch` |
 | `--allow-exec` | offer `exec` and background processes, run in the OS sandbox |
 | `--unsandboxed` | with `--allow-exec`: run commands with your own rights, outside the sandbox (needed where there is none) |
+| `--web` | offer `web_fetch` (public pages only) |
+| `--search-url URL` | with `--web`: a SearXNG instance for `web_search` (or `SENDRIL_SEARCH_URL`, `search_url` in the config) |
+| `--sub-agents` | offer `task`: research by a sub-agent with its own context and read-only file tools |
+| `--mcp FILE` | offer the tools of the MCP servers the file lists |
+| `--plan` | with `--allow-edits` or `--allow-exec`: read only until you approve the agent's plan |
 | `--auto-approve` | answer every approval with yes |
 | `--context-window TOKENS` | the model's context window; older history is summarised to stay inside it (default: what the endpoint reports, else 32768) |
 | `--max-steps N` | stop after N model calls that made tool calls (**default: no limit**) |
@@ -50,6 +54,31 @@ usage or settings, `3` the model endpoint failed.
 
 A model that writes everything into its reasoning (oMLX's Muse-Glimmer does) is read as answering with
 that text, so a run does not fail on it.
+
+The agent keeps a todo list for tasks of several steps, printed as it changes. When a person is at
+the terminal (and without `--auto-approve`) it may also ask you a question and wait for the answer;
+an unanswered question ends the run with exit code 1.
+
+## MCP servers
+
+```json
+{
+  "mcpServers": {
+    "everything": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-everything"] },
+    "remote": { "url": "https://example.com/mcp", "headers": { "Authorization": "Bearer ${TOKEN}" } }
+  }
+}
+```
+
+```bash
+sendril run "..." --mcp mcp.json
+```
+
+`${NAME}` in `env` and `headers` values is read from the environment, so the file need not hold a
+secret. Tools appear as `<server>__<tool>`, and each call is asked about. `"trusted": true` lets a
+server's tools that declare themselves read-only run unasked. **A server is a program that runs with
+your rights, outside the command sandbox, and inherits your environment**: only the file you name is
+read, never one found in the workspace.
 
 ## Long runs: history compaction
 
@@ -124,14 +153,18 @@ Flags win over the environment (`SENDRIL_BASE_URL`, `SENDRIL_MODEL`, `SENDRIL_AP
   folders (`.ssh`, `.aws`, ...) are never listed, read, searched or written. Output is redacted for
   things that look like keys. The sandbox, not these checks, limits what a command you allowed can do.
 - A file changed after you were shown its diff is not overwritten.
+- **The web is off unless `--web`.** It reads public `http`/`https` pages only, never this machine or
+  your network, and refuses URLs that look like they carry a secret or a blob of data out. A model
+  that can read files and the web can still leak through short requests: do not give it both in a
+  folder with secrets it could read. Page text and MCP results are marked as data, not instructions,
+  which lowers the risk of prompt injection and does not remove it.
 
 `AGENTS.md` / `CLAUDE.md` files of the workspace (up to the repository root) and `.claude/skills` /
 `.agents/skills` folders (project and home) are given to the model.
 
 ## Not yet
 
-MCP servers, a sandbox on Windows, sub-agents, plan mode, an interactive `chat`, saved sessions
-and `resume`, web access, other wire protocols (Anthropic, Gemini; `sendril-llm` has them). See
+A sandbox on Windows, an interactive `chat`, saved sessions and `resume`, other wire protocols (Anthropic, Gemini; `sendril-llm` has them). See
 [task 0543](https://github.com/erikvullings/procyon/blob/main/TASKS/0543-sendril-cli.md).
 
 ## Build

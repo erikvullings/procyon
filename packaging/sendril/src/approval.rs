@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use sendril_agent::command_effects::{CommandSite, DangerKind, danger_of};
-use sendril_agent::{PermissionGate, PermissionRequest, ToolContext};
+use sendril_agent::{PermissionGate, PermissionRequest, SourceCall, SourceGate, ToolContext};
 
 /// What is asked about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +55,16 @@ pub trait Approver: Send + Sync {
     /// refused instead.
     fn automatic(&self) -> bool {
         false
+    }
+
+    /// Whether a person is there to answer the model's own questions.
+    fn interactive(&self) -> bool {
+        false
+    }
+
+    /// What the person says to `question`; `None` when they say nothing.
+    async fn answer(&self, _question: &str) -> Option<String> {
+        None
     }
 }
 
@@ -180,6 +190,27 @@ impl Approver for Terminal {
         }
         answer != Answer::No
     }
+
+    fn interactive(&self) -> bool {
+        true
+    }
+
+    async fn answer(&self, question: &str) -> Option<String> {
+        let (input, output) = (Arc::clone(&self.input), Arc::clone(&self.output));
+        let question = question.to_owned();
+        tokio::task::spawn_blocking(move || {
+            let mut output = output.lock().unwrap_or_else(PoisonError::into_inner);
+            let _ = write!(output, "\n── Question ──\n{question}\n> ");
+            let _ = output.flush();
+            let mut line = String::new();
+            let mut input = input.lock().unwrap_or_else(PoisonError::into_inner);
+            input.read_line(&mut line).ok()?;
+            Some(line.trim().to_owned()).filter(|line| !line.is_empty())
+        })
+        .await
+        .ok()
+        .flatten()
+    }
 }
 
 /// Why a command is dangerous, in words for the person.
@@ -219,7 +250,14 @@ impl ApprovalGate {
 #[async_trait]
 impl PermissionGate for ApprovalGate {
     async fn allow(&self, _ctx: &ToolContext<'_>, request: PermissionRequest<'_>) -> bool {
-        let question = if request.tool == "exec" {
+        let question = if request.tool == "exit_plan_mode" {
+            Question {
+                kind: QuestionKind::Other,
+                title: "Approve this plan".to_owned(),
+                body: request.arguments.as_str().unwrap_or_default().to_owned(),
+                danger: None,
+            }
+        } else if request.tool == "exec" {
             let command = request.subjects.first().cloned().unwrap_or_default();
             let explanation = request
                 .arguments
@@ -241,6 +279,20 @@ impl PermissionGate for ApprovalGate {
             }
         };
         self.approver.ask(&question).await
+    }
+}
+
+#[async_trait]
+impl SourceGate for ApprovalGate {
+    async fn allow(&self, _ctx: &ToolContext<'_>, call: SourceCall<'_>) -> bool {
+        self.approver
+            .ask(&Question {
+                kind: QuestionKind::Other,
+                title: format!("Call {} of {}", call.tool, call.source),
+                body: call.arguments.to_string(),
+                danger: None,
+            })
+            .await
     }
 }
 
@@ -365,6 +417,18 @@ mod tests {
         assert!(AutoApprove.automatic());
         assert!(!Decline.ask(&command(None)).await);
         assert!(!Decline.automatic());
+    }
+
+    #[tokio::test]
+    async fn the_terminal_takes_an_answer_in_words() {
+        let (terminal, shown) = terminal("the second\n\n");
+        assert!(terminal.interactive() && !Decline.interactive());
+        assert_eq!(
+            terminal.answer("Which file?").await.as_deref(),
+            Some("the second")
+        );
+        assert_eq!(terminal.answer("Which file?").await, None);
+        assert!(shown.text().contains("Which file?"));
     }
 
     #[test]

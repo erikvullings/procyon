@@ -101,6 +101,7 @@ mod tests {
             native_tools: false,
             timeout: None,
             context_window: None,
+            search_url: None,
         };
         let with = request(&settings, Some("k")).expect("request");
         assert_eq!(with.api_key.as_deref(), Some("Bearer k"));

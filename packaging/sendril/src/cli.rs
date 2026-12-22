@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{ArgGroup, Args, Parser, Subcommand};
 
 use crate::config::ModelFlags;
 use crate::session::RunOptions;
@@ -27,11 +27,14 @@ SAFETY
   never waits. Secret-looking files (.env, keys, ...) and credential folders are never read or
   written, and nothing outside the workspace is touched by the file tools.
 
+  --web lets it read public web pages (never this machine or your network). --mcp FILE starts the
+  servers the file lists: they run with your rights, outside the sandbox; each call is asked about.
+
 CONFIG
   ~/.config/sendril/config.toml (SENDRIL_CONFIG overrides) may hold base_url, model, api_key_env,
-  native_tools, timeout and context_window, and [profiles.NAME] tables for --profile. Environment:
+  native_tools, timeout, context_window and search_url, and [profiles.NAME] tables for --profile. Environment:
   SENDRIL_BASE_URL, SENDRIL_MODEL, SENDRIL_API_KEY_ENV, SENDRIL_NATIVE_TOOLS,
-  SENDRIL_CONTEXT_WINDOW. Flags win over both. The file never holds a key, only the name of the variable
+  SENDRIL_CONTEXT_WINDOW, SENDRIL_SEARCH_URL. Flags win over both. The file never holds a key, only the name of the variable
   that does.
 
 LONG RUNS
@@ -62,6 +65,7 @@ pub enum Command {
 
 /// The flags of `sendril run`.
 #[derive(Debug, Clone, Args)]
+#[command(group(ArgGroup::new("changing").multiple(true).args(["allow_edits", "allow_exec"])))]
 pub struct RunArgs {
     /// The task, in one message
     pub task: String,
@@ -105,6 +109,26 @@ pub struct RunArgs {
     /// Run commands with your own rights, outside the sandbox (needed where there is none)
     #[arg(long, requires = "allow_exec")]
     pub unsandboxed: bool,
+
+    /// Let the agent read public web pages
+    #[arg(long)]
+    pub web: bool,
+
+    /// SearXNG instance for web searches (with --web)
+    #[arg(long, value_name = "URL", requires = "web")]
+    pub search_url: Option<String>,
+
+    /// Let the agent hand research to sub-agents, which only read
+    #[arg(long)]
+    pub sub_agents: bool,
+
+    /// Offer the tools of the MCP servers this file lists ({"mcpServers": {...}})
+    #[arg(long, value_name = "FILE")]
+    pub mcp: Option<PathBuf>,
+
+    /// Plan first: the agent only reads until you approve its plan
+    #[arg(long, requires = "changing")]
+    pub plan: bool,
 
     /// Answer every question with yes
     #[arg(long)]
@@ -151,6 +175,7 @@ impl RunArgs {
             timeout: self.timeout,
             profile: self.profile.clone(),
             context_window: self.context_window,
+            search_url: self.search_url.clone(),
         }
     }
 
@@ -168,6 +193,9 @@ impl RunArgs {
             unsandboxed: self.unsandboxed,
             mechanism: None,
             auto_approve: self.auto_approve,
+            plan: self.plan,
+            web: self.web,
+            sub_agents: self.sub_agents,
             max_steps: self.max_steps,
             timeout,
             context_window,
@@ -285,6 +313,15 @@ mod tests {
         assert!(!help.contains("NO operating-system sandbox"), "{help}");
         assert!(help.contains("--unsandboxed"), "{help}");
         assert!(help.contains("Read-only by default"));
+    }
+
+    #[test]
+    fn a_plan_needs_something_to_change() {
+        assert!(parse(&["t", "--plan"]).is_err());
+        for allow in ["--allow-edits", "--allow-exec"] {
+            let args = parse(&["t", "--plan", allow]).expect("parsed");
+            assert!(args.run_options(None, None).plan);
+        }
     }
 
     #[test]

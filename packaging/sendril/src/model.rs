@@ -7,9 +7,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use async_trait::async_trait;
 use sendril_agent::compact::compact_turn;
 use sendril_agent::{
-    CompactReason, Compacted, FinishReason, Message, ModelReply, Reasoning, ReplySink, RetryNotice,
-    SideModel, SideModelError, TokenUsage, ToolCallRecord, ToolCalling, ToolSpec, TurnHost,
-    fit_messages, render_text,
+    CompactReason, Compacted, FinishReason, Message, ModelReply, PlanBoard, Reasoning, ReplySink,
+    RetryNotice, SideModel, SideModelError, TokenUsage, ToolCallRecord, ToolCalling, ToolSpec,
+    TurnHost, fit_messages, render_text,
 };
 use sendril_llm::{
     ChatOutcome, LlmChatGeneration, LlmError, LlmProbeRequest, LlmProbeTransport, ReplyFormat,
@@ -72,7 +72,7 @@ pub struct Room {
 
 /// The model and the conversation of one run.
 pub struct EndpointHost<T: LlmProbeTransport> {
-    transport: T,
+    transport: Arc<T>,
     request: LlmProbeRequest,
     system_prompt: String,
     tools: Vec<ToolSpec>,
@@ -86,13 +86,15 @@ pub struct EndpointHost<T: LlmProbeTransport> {
     /// Messages the conversation must have before a summary is tried again after one that
     /// saved nothing.
     retry_at: usize,
+    /// The todo list, repeated after a compaction so that it is not summarised away.
+    board: Option<Arc<PlanBoard>>,
 }
 
 impl<T: LlmProbeTransport> EndpointHost<T> {
     /// A host that asks `request`'s endpoint through `transport`, starting from the person's
     /// `task`.
     pub fn new(
-        transport: T,
+        transport: Arc<T>,
         request: LlmProbeRequest,
         setup: Setup,
         task: &str,
@@ -112,7 +114,18 @@ impl<T: LlmProbeTransport> EndpointHost<T> {
             room: setup.room,
             compaction_failed: false,
             retry_at: 0,
+            board: None,
         }
+    }
+
+    /// Keeps `board`'s todo list and approved plan in the conversation across compactions.
+    pub fn remember(&mut self, board: Arc<PlanBoard>) {
+        self.board = Some(board);
+    }
+
+    /// The person's next message: their answer to a question.
+    pub fn push_user(&mut self, text: String) {
+        self.conversation.push(Message::User(text));
     }
 
     /// The conversation, cut down to the room it has when compaction could not (or did not yet)
@@ -123,43 +136,6 @@ impl<T: LlmProbeTransport> EndpointHost<T> {
                 fit_messages(&self.conversation, room.conversation_bytes)
             }
             _ => self.conversation.clone(),
-        }
-    }
-
-    /// The conversation as the endpoint is sent it: native endpoints get structured messages and
-    /// the tool specs; for the text protocol the exchange after the task is folded into the task's
-    /// text, since a plain chat endpoint knows no tool messages.
-    fn generation(&self) -> LlmChatGeneration {
-        let native = self.calling == ToolCalling::Native;
-        let conversation = self.bounded();
-        let (first, rest) = match conversation.split_first() {
-            Some((Message::User(task), rest)) => (task.clone(), rest.to_vec()),
-            _ => (String::new(), conversation.clone()),
-        };
-        let (user_prompt, followups) = if native || rest.is_empty() {
-            (first, rest)
-        } else {
-            let separator = if first.is_empty() { "" } else { "\n\n" };
-            (
-                format!("{first}{separator}{}", render_text(&rest)),
-                Vec::new(),
-            )
-        };
-        LlmChatGeneration {
-            tools: if native {
-                self.tools.clone()
-            } else {
-                Vec::new()
-            },
-            system_prompt: self.system_prompt.clone(),
-            user_prompt,
-            followups,
-            images: Vec::new(),
-            maximum_tokens: None,
-            context_window: None,
-            temperature: None,
-            reply: ReplyFormat::Text,
-            thinking: ThinkingRequest::Background,
         }
     }
 }
@@ -174,6 +150,71 @@ pub struct Setup {
     pub calling: ToolCalling,
     /// What the conversation may take; `None` lets it grow without bound.
     pub room: Option<Room>,
+}
+
+/// The request for `conversation` as the endpoint is sent it: native endpoints get structured
+/// messages and the tool specs; for the text protocol the exchange after the task is folded into
+/// the task's text, since a plain chat endpoint knows no tool messages.
+pub fn generation(
+    system_prompt: &str,
+    conversation: Vec<Message>,
+    tools: &[ToolSpec],
+    calling: ToolCalling,
+) -> LlmChatGeneration {
+    let native = calling == ToolCalling::Native;
+    let (first, rest) = match conversation.split_first() {
+        Some((Message::User(task), rest)) => (task.clone(), rest.to_vec()),
+        _ => (String::new(), conversation.clone()),
+    };
+    let (user_prompt, followups) = if native || rest.is_empty() {
+        (first, rest)
+    } else {
+        let separator = if first.is_empty() { "" } else { "\n\n" };
+        (
+            format!("{first}{separator}{}", render_text(&rest)),
+            Vec::new(),
+        )
+    };
+    LlmChatGeneration {
+        tools: if native { tools.to_vec() } else { Vec::new() },
+        system_prompt: system_prompt.to_owned(),
+        user_prompt,
+        followups,
+        images: Vec::new(),
+        maximum_tokens: None,
+        context_window: None,
+        temperature: None,
+        reply: ReplyFormat::Text,
+        thinking: ThinkingRequest::Background,
+    }
+}
+
+/// The reply of one call and its token counts, or why there is none.
+pub fn read_reply(outcome: ChatOutcome) -> Result<(ModelReply, Option<TokenUsage>), ModelError> {
+    let ChatOutcome::Generated {
+        text,
+        calls,
+        reasoning,
+        finish,
+        usage,
+        ..
+    } = outcome
+    else {
+        return Err(ModelError::Rejected);
+    };
+    let answer = reading(&text, &calls, reasoning.as_ref()).ok_or(ModelError::Empty)?;
+    if answer.is_empty() && calls.is_empty() && finish == FinishReason::Length {
+        return Err(ModelError::Llm(LlmError::ReplyCutOff));
+    }
+    Ok((
+        ModelReply {
+            text: answer,
+            calls,
+            reasoning,
+            finish,
+        },
+        usage,
+    ))
 }
 
 /// A reply as the loop should read it: a model that cannot stop reasoning (oMLX Muse-Glimmer
@@ -250,7 +291,12 @@ impl<T: LlmProbeTransport> TurnHost for EndpointHost<T> {
     }
 
     async fn generate(&mut self, sink: &mut dyn ReplySink) -> Result<ModelReply, ModelError> {
-        let generation = self.generation();
+        let generation = generation(
+            &self.system_prompt,
+            self.bounded(),
+            &self.tools,
+            self.calling,
+        );
         let notices = Arc::clone(&self.notices);
         let observer: sendril_llm::RetryObserver =
             Arc::new(move |notice: RetryNotice| notices.retrying(&notice));
@@ -266,32 +312,18 @@ impl<T: LlmProbeTransport> TurnHost for EndpointHost<T> {
         )
         .await
         .map_err(ModelError::Llm)?;
-        let ChatOutcome::Generated {
-            text,
-            calls,
-            reasoning,
-            finish,
-            usage,
-            ..
-        } = outcome
-        else {
-            return Err(ModelError::Rejected);
-        };
-        self.usage = usage;
-        let answer = reading(&text, &calls, reasoning.as_ref()).ok_or(ModelError::Empty)?;
-        if answer.is_empty() && calls.is_empty() && finish == FinishReason::Length {
-            return Err(ModelError::Llm(LlmError::ReplyCutOff));
-        }
         // What was only reasoning was not streamed: report it as the words it now is.
-        if text.trim().is_empty() && calls.is_empty() {
-            sink.delta(&answer);
+        let only_reasoning = matches!(
+            &outcome,
+            ChatOutcome::Generated { text, calls, .. }
+                if text.trim().is_empty() && calls.is_empty()
+        );
+        let (reply, usage) = read_reply(outcome)?;
+        self.usage = usage;
+        if only_reasoning {
+            sink.delta(&reply.text);
         }
-        Ok(ModelReply {
-            text: answer,
-            calls,
-            reasoning,
-            finish,
-        })
+        Ok(reply)
     }
 
     fn push_assistant(
@@ -323,7 +355,7 @@ impl<T: LlmProbeTransport> TurnHost for EndpointHost<T> {
             return Ok(None);
         };
         let side = EndpointSide {
-            transport: &self.transport,
+            transport: &*self.transport,
             request: &self.request,
             cancellation: &self.cancellation,
             input_bytes: room.side_input_bytes,
@@ -340,6 +372,10 @@ impl<T: LlmProbeTransport> TurnHost for EndpointHost<T> {
                 let (compacted, before) = (done.compacted, self.conversation.len());
                 done.apply(&mut self.conversation);
                 self.notices.compacted(before, self.conversation.len());
+                let kept = self.board.as_deref().map(PlanBoard::prompt_section);
+                if let Some(kept) = kept.filter(|kept| !kept.is_empty()) {
+                    self.conversation.push(Message::Note(kept));
+                }
                 Ok(Some(compacted))
             }
             Ok(None) => Ok(None),
@@ -364,7 +400,7 @@ impl<T: LlmProbeTransport> TurnHost for EndpointHost<T> {
 mod tests {
     use std::sync::Mutex;
 
-    use sendril_agent::NativeCall;
+    use sendril_agent::{NativeCall, TodoItem, TodoStatus};
     use serde_json::json;
 
     use super::*;
@@ -383,12 +419,13 @@ mod tests {
                 native_tools: false,
                 timeout: None,
                 context_window: None,
+                search_url: None,
             },
             None,
         )
         .expect("request");
         let host = EndpointHost::new(
-            Playback::new(outcomes, Arc::clone(&asked)),
+            Arc::new(Playback::new(outcomes, Arc::clone(&asked))),
             request,
             Setup {
                 system_prompt: "system".into(),
@@ -525,9 +562,10 @@ mod tests {
             native_tools: true,
             timeout: None,
             context_window: None,
+            search_url: None,
         };
         let host = EndpointHost::new(
-            Playback::new(outcomes, Arc::clone(&asked)).with_summary(summary),
+            Arc::new(Playback::new(outcomes, Arc::clone(&asked)).with_summary(summary)),
             crate::endpoint::request(&settings, None).expect("request"),
             Setup {
                 system_prompt: "system".into(),
@@ -600,6 +638,26 @@ mod tests {
             "the newest two steps with their results stay as they were"
         );
         assert!(failures.0.lock().expect("failures").is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_todo_list_outlives_a_compaction() {
+        let (mut host, _, _) = crowded(10_000, Ok("Read some files."), Vec::new());
+        let board = Arc::new(PlanBoard::new());
+        board.set_todos(vec![TodoItem {
+            content: "Check f9".into(),
+            status: TodoStatus::Pending,
+        }]);
+        host.remember(Arc::clone(&board));
+        work(&mut host, 8, 2_000);
+        host.compact(CompactReason::Size)
+            .await
+            .expect("no error")
+            .expect("compacted");
+        assert!(matches!(
+            host.conversation.last(),
+            Some(Message::Note(note)) if note.contains("Check f9")
+        ));
     }
 
     #[tokio::test]
