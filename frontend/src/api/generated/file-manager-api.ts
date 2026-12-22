@@ -1305,10 +1305,15 @@ export type revokePairedDeviceResponse404 = {
   status: 404
 }
 
+export type revokePairedDeviceResponse500 = {
+  data: void
+  status: 500
+}
+
 export type revokePairedDeviceResponseSuccess = (revokePairedDeviceResponse204) & {
   headers: Headers;
 };
-export type revokePairedDeviceResponseError = (revokePairedDeviceResponse404) & {
+export type revokePairedDeviceResponseError = (revokePairedDeviceResponse404 | revokePairedDeviceResponse500) & {
   headers: Headers;
 };
 

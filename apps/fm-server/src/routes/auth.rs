@@ -127,15 +127,16 @@ pub(crate) async fn list_devices(State(state): State<AppState>) -> Json<Vec<Devi
     responses(
         (status = 204, description = "Device revoked"),
         (status = 404, description = "No such device"),
+        (status = 500, description = "Refused now, but the list could not be saved"),
     )
 )]
 pub(crate) async fn revoke_device(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> StatusCode {
-    if state.session_manager.revoke_device(id) {
-        StatusCode::NO_CONTENT
-    } else {
-        StatusCode::NOT_FOUND
+    match state.session_manager.revoke_device(id) {
+        Ok(true) => StatusCode::NO_CONTENT,
+        Ok(false) => StatusCode::NOT_FOUND,
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR,
     }
 }

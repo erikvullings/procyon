@@ -774,6 +774,9 @@
           },
           "404": {
             "description": "No such device"
+          },
+          "500": {
+            "description": "Refused now, but the list could not be saved"
           }
         }
       }

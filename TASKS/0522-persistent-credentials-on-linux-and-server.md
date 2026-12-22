@@ -103,3 +103,7 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   (two first starts could create two keyring items); no lock on Windows; `restore` leaves recreated
   parent folders after a failed NOREPLACE rename; `credential_storage_dto` could live in
   `platform_mapping.rs`; the UI shows the intended kind until the first credential use.
+- 2026-12-22 claude: security review (code review agent) signed off encryption at rest. Fixed: the
+  key reference is published atomically and never over another start's; the file lock works on
+  Windows too. Open: agent `exec` children inherit `FM_CREDENTIALS_PASSPHRASE` (strip it in
+  `agent_host/exec.rs`; use a key file meanwhile).

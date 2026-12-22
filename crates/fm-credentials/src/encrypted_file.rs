@@ -75,7 +75,7 @@ pub struct EncryptedFileCredentialStore {
     cipher: XChaCha20Poly1305,
     document: Mutex<Document>,
     /// Held for the store's lifetime so a second process cannot overwrite this one's writes.
-    _lock: Option<std::fs::File>,
+    _lock: std::fs::File,
 }
 
 fn backend(message: &str) -> CredentialError {
@@ -85,9 +85,7 @@ fn backend(message: &str) -> CredentialError {
 /// Takes an exclusive advisory lock beside the credential file, so two processes sharing a data
 /// folder cannot silently overwrite each other's records (the whole file is rewritten on every
 /// change). A second opener gets an error naming the cause.
-#[cfg(unix)]
-fn lock_exclusively(path: &Path) -> Result<Option<std::fs::File>, CredentialError> {
-    use rustix::fs::{FlockOperation, flock};
+fn lock_exclusively(path: &Path) -> Result<std::fs::File, CredentialError> {
     let mut lock_path = path.as_os_str().to_owned();
     lock_path.push(".lock");
     let file = std::fs::OpenOptions::new()
@@ -96,17 +94,12 @@ fn lock_exclusively(path: &Path) -> Result<Option<std::fs::File>, CredentialErro
         .write(true)
         .open(&lock_path)
         .map_err(|_| backend("the credentials lock file could not be created"))?;
-    flock(&file, FlockOperation::NonBlockingLockExclusive).map_err(|_| {
+    file.try_lock().map_err(|_| {
         backend(
             "another process is using this credentials file; stop it or use another data folder",
         )
     })?;
-    Ok(Some(file))
-}
-
-#[cfg(not(unix))]
-fn lock_exclusively(_path: &Path) -> Result<Option<std::fs::File>, CredentialError> {
-    Ok(None)
+    Ok(file)
 }
 
 impl EncryptedFileCredentialStore {

@@ -366,7 +366,8 @@ impl SessionManager {
                 .is_none_or(|seen| now.saturating_sub(seen) >= 60)
             {
                 device.last_seen_unix = Some(now);
-                self.persist(&devices);
+                // Logged by `persist`; nothing to tell the caller.
+                let _ = self.persist(&devices);
             }
         }
         Ok(())
@@ -432,7 +433,8 @@ impl SessionManager {
         );
         let mut devices = self.devices.lock().unwrap_or_else(|e| e.into_inner());
         devices.push(record.clone());
-        self.persist(&devices);
+        // Logged by `persist`; nothing to tell the caller.
+        let _ = self.persist(&devices);
         (record, token)
     }
 
@@ -445,14 +447,16 @@ impl SessionManager {
     }
 
     /// Revokes a device; its token stops working at once. Returns whether it existed.
-    pub fn revoke_device(&self, id: Uuid) -> bool {
+    /// `Ok(false)` when there is no such device. An error means the device is refused from now on
+    /// but the list could not be saved, so it would be accepted again after a restart.
+    pub fn revoke_device(&self, id: Uuid) -> std::io::Result<bool> {
         let mut devices = self.devices.lock().unwrap_or_else(|e| e.into_inner());
         let Some(device) = devices.iter_mut().find(|device| device.id == id) else {
-            return false;
+            return Ok(false);
         };
         device.revoked = true;
-        self.persist(&devices);
-        true
+        self.persist(&devices)?;
+        Ok(true)
     }
 
     /// Starts a pairing window and returns its one-time six-digit code, valid for ten minutes.
@@ -575,16 +579,13 @@ impl SessionManager {
         })
     }
 
-    fn persist(&self, devices: &[DeviceRecord]) {
+    fn persist(&self, devices: &[DeviceRecord]) -> std::io::Result<()> {
         let Some(path) = &self.devices_path else {
-            return;
+            return Ok(());
         };
-        if let Err(error) = write_private(
-            path,
-            &serde_json::to_vec_pretty(devices).unwrap_or_default(),
-        ) {
-            tracing::warn!(%error, "the paired-device list could not be saved");
-        }
+        write_private(path, &serde_json::to_vec_pretty(devices)?).inspect_err(
+            |error| tracing::warn!(%error, "the paired-device list could not be saved"),
+        )
     }
 }
 
@@ -774,7 +775,7 @@ mod tests {
         let manager = manager();
         let (record, token) = manager.register_device("laptop".into(), now_unix());
         assert!(manager.validate_token(Some(token.as_str())).is_ok());
-        assert!(manager.revoke_device(record.id));
+        assert!(manager.revoke_device(record.id).unwrap());
         assert_eq!(
             manager.validate_token(Some(token.as_str())),
             Err(SessionValidationError::Revoked)
@@ -922,7 +923,7 @@ mod tests {
         let secret = SessionSecret::random();
         let first = SessionManager::new(secret.clone(), false).with_device_store(path.clone());
         let (record, token) = first.register_device("phone".into(), now_unix());
-        first.revoke_device(record.id);
+        first.revoke_device(record.id).unwrap();
         let second = SessionManager::new(secret, false).with_device_store(path.clone());
         assert_eq!(second.devices(), first.devices());
         assert_eq!(
