@@ -11,8 +11,8 @@
 //! crate of its own.
 
 use crate::rejection::{Rejection, reason};
-use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::{Arc, Mutex};
 
 use fm_events::EventBus;
 use fm_transport_dto::{ScanDiskUsageRequestDto, ScanDiskUsageResponseDto};
@@ -25,7 +25,13 @@ pub(crate) struct DiskUsageCoordinator {
     events: EventBus,
     providers: fm_vfs::ProviderRegistry,
     registry: Mutex<ScanRegistry>,
+    /// The latest finished scans, oldest first, so a result can be saved or compared without the
+    /// client sending it back.
+    finished: Mutex<VecDeque<(Uuid, Arc<ScanDiskUsageResponseDto>)>>,
 }
+
+/// Finished scans kept for saving and comparing.
+const FINISHED_SCANS_KEPT: usize = 4;
 
 #[derive(Default)]
 struct ScanRegistry {
@@ -39,7 +45,34 @@ impl DiskUsageCoordinator {
             events,
             providers,
             registry: Mutex::new(ScanRegistry::default()),
+            finished: Mutex::new(VecDeque::new()),
         }
+    }
+
+    /// The result of a recently finished scan.
+    pub(crate) fn finished(
+        &self,
+        scan_id: Uuid,
+    ) -> Result<Arc<ScanDiskUsageResponseDto>, ApplicationError> {
+        self.finished
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .iter()
+            .find(|(id, _)| *id == scan_id)
+            .map(|(_, result)| Arc::clone(result))
+            .ok_or(ApplicationError::NotFound)
+    }
+
+    fn keep(&self, scan_id: Uuid, result: &ScanDiskUsageResponseDto) {
+        let mut finished = self
+            .finished
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        finished.retain(|(id, _)| *id != scan_id);
+        if finished.len() == FINISHED_SCANS_KEPT {
+            finished.pop_front();
+        }
+        finished.push_back((scan_id, Arc::new(result.clone())));
     }
 
     /// Runs a disk-usage scan, registering a fresh cancellation token under `request.scan_id` for
@@ -76,14 +109,16 @@ impl DiskUsageCoordinator {
             scan_id,
             cancellation: cancellation.clone(),
         };
-        crate::files::disk_usage::scan_disk_usage(
+        let result = crate::files::disk_usage::scan_disk_usage(
             self.events.clone(),
             &self.providers,
             request,
             cancellation,
             remote_listing_budget,
         )
-        .await
+        .await?;
+        self.keep(scan_id, &result);
+        Ok(result)
     }
 
     /// Cancels a running scan. Cancellation is idempotent and is retained briefly for an unknown
@@ -154,6 +189,36 @@ mod tests {
             coordinator.scan_disk_usage(request, 20_000).await,
             Err(ApplicationError::OperationCancelled)
         );
+    }
+
+    #[tokio::test]
+    async fn only_the_latest_finished_scans_are_kept() {
+        let coordinator =
+            DiskUsageCoordinator::new(EventBus::new(16), fm_vfs::ProviderRegistry::new());
+        let root = tempfile::tempdir().expect("root");
+        let mut ids = Vec::new();
+        for _ in 0..=FINISHED_SCANS_KEPT {
+            let scan_id = Uuid::new_v4();
+            ids.push(scan_id);
+            let request = ScanDiskUsageRequestDto {
+                workspace_id: Uuid::new_v4(),
+                scan_id,
+                location: fm_domain::Location::from_native_path(root.path())
+                    .expect("location")
+                    .into(),
+                expand_root: false,
+            };
+            coordinator
+                .scan_disk_usage(request, 100)
+                .await
+                .expect("scan");
+        }
+
+        assert_eq!(
+            coordinator.finished(ids[0]),
+            Err(ApplicationError::NotFound)
+        );
+        assert!(coordinator.finished(ids[1]).is_ok());
     }
 
     /// Dropping the scan future before it resolves must still cancel the underlying blocking

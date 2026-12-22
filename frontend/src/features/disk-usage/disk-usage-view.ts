@@ -5,6 +5,7 @@ import { tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
 import type {
   DiskUsageCleanupCandidate,
+  DiskUsageComparison,
   DiskUsageNode,
   Location,
   ScanDiskUsageResult,
@@ -15,6 +16,8 @@ import {
   paintTreemap,
   type TreemapScene,
 } from './cushion-treemap';
+import { type ComparisonIndex, growthColour, indexComparison } from './disk-usage-compare';
+import { DiskUsageHistory, type DiskUsageHistoryClient } from './disk-usage-history';
 import {
   DEFAULT_TREEMAP_COLOURS,
   nodeColour,
@@ -48,6 +51,11 @@ export interface DiskUsageViewAttrs {
   /** Moves a clean-up candidate to the Trash through the confirmed operation flow; resolves
    * `true` once the operation was started. Omitted when the host cannot trash. */
   readonly onTrashFolder?: (location: Location) => Promise<boolean>;
+  /** Saving and comparing finished scans; omitted when the tab has no scan to refer to. */
+  readonly history?: {
+    readonly client: DiskUsageHistoryClient;
+    readonly scanId: string;
+  };
 }
 
 const VIEW_BOUNDS: TreemapBounds = { x: 0, y: 0, width: 1000, height: 600 };
@@ -69,6 +77,15 @@ function formatBytes(value: number): string {
   }
   return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: unit === 0 ? 0 : 1 }).format(size)} ${units[unit]}`;
 }
+
+/** A signed size such as `+1.2 MB`, or nothing for no change. */
+function formatDelta(delta: number): string {
+  if (delta === 0) return '';
+  return `${delta > 0 ? '+' : '−'}${formatBytes(Math.abs(delta))}`;
+}
+
+/** Providers whose removal goes to a trash, so a suggestion can be acted on safely. */
+const TRASH_PROVIDERS: ReadonlySet<string> = new Set(['local', 'file', 'onedrive']);
 
 function formatShare(part: number, whole: number): string {
   return new Intl.NumberFormat(undefined, {
@@ -226,8 +243,10 @@ export const DiskUsageView: FactoryComponent<DiskUsageViewAttrs> = () => {
         readonly height: number;
         readonly scale: number;
         readonly palette: string;
+        readonly comparison: ComparisonIndex | undefined;
       }
     | undefined;
+  let comparison: ComparisonIndex | undefined;
   let paintedScene: TreemapScene | undefined;
   let palette: TreemapPalette = DEFAULT_TREEMAP_COLOURS;
 
@@ -261,15 +280,25 @@ export const DiskUsageView: FactoryComponent<DiskUsageViewAttrs> = () => {
       sceneKey.width !== viewBounds.width ||
       sceneKey.height !== viewBounds.height ||
       sceneKey.scale !== scale ||
-      sceneKey.palette !== paletteKey
+      sceneKey.palette !== paletteKey ||
+      sceneKey.comparison !== comparison
     ) {
-      scene = buildTreemapScene(node, viewBounds.width, viewBounds.height, scale, palette);
+      const index = comparison;
+      scene = buildTreemapScene(
+        node,
+        viewBounds.width,
+        viewBounds.height,
+        scale,
+        palette,
+        index === undefined ? undefined : (tile) => growthColour(index, tile),
+      );
       sceneKey = {
         node,
         width: viewBounds.width,
         height: viewBounds.height,
         scale,
         palette: paletteKey,
+        comparison,
       };
     }
     return scene;
@@ -328,7 +357,23 @@ export const DiskUsageView: FactoryComponent<DiskUsageViewAttrs> = () => {
   }
 
   function canTrash(location: Location): boolean {
-    return location.providerId === 'local' || location.providerId === 'file';
+    return TRASH_PROVIDERS.has(location.providerId);
+  }
+
+  /** The listed entries: largest first, or largest change first while comparing. */
+  function listedItems(current: DiskUsageNode): readonly DiskUsageNode[] {
+    const sized = visibleTreemapChildren(current.children, current.physicalBytes);
+    const index = comparison;
+    if (index === undefined) return sized.slice(0, MAX_LISTED_ITEMS);
+    return [...sized, ...index.removedFrom(current)]
+      .sort((left, right) => Math.abs(index.delta(right)) - Math.abs(index.delta(left)))
+      .slice(0, MAX_LISTED_ITEMS);
+  }
+
+  function setComparison(next: DiskUsageComparison | undefined): void {
+    comparison = next === undefined ? undefined : indexComparison(next);
+    clearHover();
+    m.redraw();
   }
 
   function trashCandidate(location: Location, attrs: DiskUsageViewAttrs): void {
@@ -486,10 +531,7 @@ export const DiskUsageView: FactoryComponent<DiskUsageViewAttrs> = () => {
     colours: TreemapPalette,
     attrs: DiskUsageViewAttrs,
   ): m.Children {
-    const items = visibleTreemapChildren(current.children, current.physicalBytes).slice(
-      0,
-      MAX_LISTED_ITEMS,
-    );
+    const items = listedItems(current);
     return m(
       'ul.fm-disk-usage-items',
       { 'aria-label': t('diskUsage', 'itemsLabel', { name: current.name }) },
@@ -531,6 +573,18 @@ export const DiskUsageView: FactoryComponent<DiskUsageViewAttrs> = () => {
                   'aria-hidden': 'true',
                 }),
                 m('span.fm-disk-usage-item-name', node.name),
+                comparison === undefined
+                  ? undefined
+                  : m(
+                      'span.fm-disk-usage-item-delta',
+                      {
+                        class:
+                          comparison.delta(node) > 0
+                            ? 'fm-disk-usage-item-delta--grew'
+                            : 'fm-disk-usage-item-delta--shrank',
+                      },
+                      formatDelta(comparison.delta(node)),
+                    ),
                 m('span.fm-disk-usage-item-size', size),
                 m(
                   'span.fm-disk-usage-item-share',
@@ -659,6 +713,7 @@ export const DiskUsageView: FactoryComponent<DiskUsageViewAttrs> = () => {
     },
     view: ({ attrs }) => {
       updateProgressTimer(attrs.state);
+      if (attrs.state.type !== 'loaded') comparison = undefined;
       if (attrs.state.type === 'loading') {
         return m('.fm-disk-usage-status', [
           m('.fm-disk-usage-spinner', { 'aria-hidden': 'true' }),
@@ -691,7 +746,8 @@ export const DiskUsageView: FactoryComponent<DiskUsageViewAttrs> = () => {
         0,
       );
       const scannedEntries = result.scannedEntries ?? 0;
-      const hasContent = visibleTreemapChildren(current.children, current.physicalBytes).length > 0;
+      const hasContent = listedItems(current).length > 0;
+      const measured = result.sharedExtentsMeasured === true;
       return m(
         '.fm-disk-usage-view',
         {
@@ -805,6 +861,22 @@ export const DiskUsageView: FactoryComponent<DiskUsageViewAttrs> = () => {
                   })
                 : formatBytes(result.root.physicalBytes),
             ),
+            (current.sharedBytes ?? 0) > 0
+              ? m(
+                  'span.fm-disk-usage-freed',
+                  t('diskUsage', 'freedIfDeleted', {
+                    size: formatBytes(current.physicalBytes - (current.sharedBytes ?? 0)),
+                  }),
+                )
+              : undefined,
+            attrs.history === undefined || attrs.state.scanning === true
+              ? undefined
+              : m(DiskUsageHistory, {
+                  client: attrs.history.client,
+                  scanId: attrs.history.scanId,
+                  location: result.root.location,
+                  onComparison: setComparison,
+                }),
             attrs.state.scanning === true
               ? m('.fm-disk-usage-progress', [
                   m('.fm-disk-usage-spinner.fm-disk-usage-spinner--compact', {
@@ -873,6 +945,23 @@ export const DiskUsageView: FactoryComponent<DiskUsageViewAttrs> = () => {
                     'span',
                     `${t('diskUsage', 'logical')}: ${formatBytes(hovered.logicalBytes)} · ${t('diskUsage', 'physical')}: ${formatBytes(hovered.physicalBytes)} · ${formatShare(hovered.physicalBytes, current.physicalBytes)}`,
                   ),
+                  m(
+                    'span',
+                    measured
+                      ? t('diskUsage', 'freedIfDeleted', {
+                          size: formatBytes(hovered.physicalBytes - (hovered.sharedBytes ?? 0)),
+                        })
+                      : t('diskUsage', 'freedUnknown'),
+                  ),
+                  comparison === undefined
+                    ? undefined
+                    : m(
+                        'span',
+                        t('diskUsage', 'changedSince', {
+                          before: formatBytes(comparison.previousBytes(hovered)),
+                          delta: formatDelta(comparison.delta(hovered)) || formatBytes(0),
+                        }),
+                      ),
                 ],
               )
             : undefined,

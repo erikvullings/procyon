@@ -23,6 +23,8 @@ mod remove_tree;
 pub use filing::{open_for_filing, rename_for_filing};
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod settle;
+#[cfg(target_os = "linux")]
+pub mod shared_extents;
 pub mod snapshots;
 
 use std::{

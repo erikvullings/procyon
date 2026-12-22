@@ -35,7 +35,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::ApplicationError;
 use crate::files::disk_usage_cleanup::{
-    CleanupCandidate, CleanupKind, CleanupTreeNode, MIN_CLEANUP_BYTES, find_cleanup_candidates,
+    CleanupTreeNode, MIN_CLEANUP_BYTES, cleanup_candidate_dto, find_cleanup_candidates,
 };
 
 const MAX_SCAN_DEPTH: u64 = 12;
@@ -109,6 +109,10 @@ enum ScannedEntryKind {
 struct DiskUsageSize {
     logical_bytes: u64,
     physical_bytes: u64,
+    /// Part of `physical_bytes` that other files also reference.
+    shared_bytes: u64,
+    /// Whether `shared_bytes` was actually determined.
+    shared_known: bool,
     kind: ScannedEntryKind,
 }
 
@@ -119,6 +123,8 @@ impl Add for DiskUsageSize {
         Self {
             logical_bytes: self.logical_bytes + rhs.logical_bytes,
             physical_bytes: self.physical_bytes + rhs.physical_bytes,
+            shared_bytes: self.shared_bytes + rhs.shared_bytes,
+            shared_known: self.shared_known || rhs.shared_known,
             kind: self.kind,
         }
     }
@@ -128,6 +134,8 @@ impl AddAssign for DiskUsageSize {
     fn add_assign(&mut self, rhs: Self) {
         self.logical_bytes += rhs.logical_bytes;
         self.physical_bytes += rhs.physical_bytes;
+        self.shared_bytes += rhs.shared_bytes;
+        self.shared_known |= rhs.shared_known;
     }
 }
 
@@ -138,6 +146,8 @@ impl Sub for DiskUsageSize {
         Self {
             logical_bytes: self.logical_bytes - rhs.logical_bytes,
             physical_bytes: self.physical_bytes - rhs.physical_bytes,
+            shared_bytes: self.shared_bytes.saturating_sub(rhs.shared_bytes),
+            shared_known: self.shared_known,
             kind: self.kind,
         }
     }
@@ -147,6 +157,7 @@ impl SubAssign for DiskUsageSize {
     fn sub_assign(&mut self, rhs: Self) {
         self.logical_bytes -= rhs.logical_bytes;
         self.physical_bytes -= rhs.physical_bytes;
+        self.shared_bytes = self.shared_bytes.saturating_sub(rhs.shared_bytes);
     }
 }
 
@@ -167,6 +178,8 @@ macro_rules! implement_size_multiplication {
                     Self {
                         logical_bytes: self.logical_bytes * rhs,
                         physical_bytes: self.physical_bytes * rhs,
+                        shared_bytes: self.shared_bytes * rhs,
+                        shared_known: self.shared_known,
                         kind: self.kind,
                     }
                 }
@@ -177,6 +190,7 @@ macro_rules! implement_size_multiplication {
                     let rhs = u64::from(rhs);
                     self.logical_bytes *= rhs;
                     self.physical_bytes *= rhs;
+                    self.shared_bytes *= rhs;
                 }
             }
         )+
@@ -193,6 +207,8 @@ impl Mul<usize> for DiskUsageSize {
         Self {
             logical_bytes: self.logical_bytes * rhs,
             physical_bytes: self.physical_bytes * rhs,
+            shared_bytes: self.shared_bytes * rhs,
+            shared_known: self.shared_known,
             kind: self.kind,
         }
     }
@@ -203,6 +219,7 @@ impl MulAssign<usize> for DiskUsageSize {
         let rhs = u64::try_from(rhs).expect("usize fits into u64 on supported platforms");
         self.logical_bytes *= rhs;
         self.physical_bytes *= rhs;
+        self.shared_bytes *= rhs;
     }
 }
 
@@ -213,6 +230,8 @@ impl Mul for DiskUsageSize {
         Self {
             logical_bytes: self.logical_bytes * rhs.logical_bytes,
             physical_bytes: self.physical_bytes * rhs.physical_bytes,
+            shared_bytes: self.shared_bytes * rhs.shared_bytes,
+            shared_known: self.shared_known || rhs.shared_known,
             kind: self.kind,
         }
     }
@@ -241,6 +260,8 @@ impl GetSize for GetDiskUsageSize {
         DiskUsageSize {
             logical_bytes: metadata.len(),
             physical_bytes: physical_bytes(metadata),
+            shared_bytes: 0,
+            shared_known: false,
             kind: if metadata.file_type().is_symlink() {
                 ScannedEntryKind::Symlink
             } else if metadata.is_dir() {
@@ -399,12 +420,18 @@ const SF_DATALESS: u32 = 0x4000_0000;
 struct ScanBoundary {
     /// Device of the scan root; directories on any other device are not descended.
     root_device: Option<u64>,
+    /// Whether each file's shared extents are read separately (Linux Btrfs/XFS; macOS gets them
+    /// from the directory listing).
+    #[cfg(target_os = "linux")]
+    measure_shared: bool,
 }
 
 impl ScanBoundary {
     fn for_root(metadata: &fs::Metadata) -> Self {
         Self {
             root_device: device_of(metadata),
+            #[cfg(target_os = "linux")]
+            measure_shared: false,
         }
     }
 
@@ -459,6 +486,11 @@ impl EntryInfo {
             size: DiskUsageSize {
                 logical_bytes: attributes.logical_bytes,
                 physical_bytes: attributes.physical_bytes,
+                shared_bytes: attributes
+                    .shared_bytes
+                    .unwrap_or(0)
+                    .min(attributes.physical_bytes),
+                shared_known: attributes.shared_bytes.is_some(),
                 kind,
             },
             device: Some(attributes.device),
@@ -633,6 +665,14 @@ fn build_tree_parallel(
     };
     scanned_entries.fetch_add(1, Ordering::Relaxed);
     let mut size = info.size;
+    #[cfg(target_os = "linux")]
+    if boundary.measure_shared
+        && size.kind == ScannedEntryKind::File
+        && let Ok(shared) = fm_vfs_local::shared_extents::shared_bytes(path)
+    {
+        size.shared_bytes = shared.min(size.physical_bytes);
+        size.shared_known = true;
+    }
     // Deduplicate while the inode identity is already available. The dependency's tree-wide
     // post-pass filters every hardlink path at every retained node, which becomes pathological
     // for multi-million-entry trees.
@@ -644,6 +684,7 @@ fn build_tree_parallel(
     {
         size.logical_bytes = 0;
         size.physical_bytes = 0;
+        size.shared_bytes = 0;
     }
     #[cfg(not(unix))]
     {
@@ -755,7 +796,12 @@ fn scan_local_tree(
     let root_metadata = fs::symlink_metadata(&root).map_err(map_io_error)?;
     let root_info = EntryInfo::from_metadata(&root_metadata);
     let root_size = root_info.size;
-    let boundary = ScanBoundary::for_root(&root_metadata);
+    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+    let mut boundary = ScanBoundary::for_root(&root_metadata);
+    #[cfg(target_os = "linux")]
+    {
+        boundary.measure_shared = fm_vfs_local::shared_extents::reports_shared_extents(&root);
+    }
     let lister = DirectoryLister::native();
     // The root is on its own device by definition; only its cloud-only state can stop the scan.
     let mut child_entries = if boundary.skip_reason(&root_info).is_some() {
@@ -895,6 +941,7 @@ fn scan_local_tree(
         unreadable: unreadable.details(),
         scanned_entries: scanned_entries.load(Ordering::Relaxed),
         cleanup_candidates,
+        shared_extents_measured: tree.size().shared_known,
     };
     publish_progress(&events, audience, request.scan_id, &response, true);
     Ok(response)
@@ -1034,6 +1081,10 @@ fn snapshot_response(
         .physical_bytes
         .saturating_add(unsupported.physical_bytes)
         .saturating_add(children.iter().map(|child| child.physical_bytes).sum());
+    let shared_bytes = unsupported
+        .shared_bytes
+        .saturating_add(children.iter().map(|child| child.shared_bytes).sum())
+        .min(physical_bytes);
     let name = root
         .file_name()
         .unwrap_or(root.as_os_str())
@@ -1048,18 +1099,31 @@ fn snapshot_response(
         kind: DiskUsageNodeKindDto::Directory,
         logical_bytes,
         physical_bytes,
+        shared_bytes,
         collapsed,
         children: if collapsed { Vec::new() } else { children },
     };
     fit_child_totals(&mut root_node);
     aggregate_excess_children(&mut root_node, cancellation)?;
+    let measured = trees.iter().flatten().any(|tree| tree.size().shared_known);
     Ok(ScanDiskUsageResponseDto {
         root: root_node,
         unreadable_entries: unreadable.count(),
         unreadable: unreadable.details(),
         scanned_entries: scanned_entries.load(Ordering::Relaxed),
         cleanup_candidates: Vec::new(),
+        shared_extents_measured: measured,
     })
+}
+
+/// Publishes a finished scan as its last progress event.
+pub(super) fn publish_complete(
+    events: &EventBus,
+    audience: EventAudience,
+    scan_id: uuid::Uuid,
+    response: &ScanDiskUsageResponseDto,
+) {
+    publish_progress(events, audience, scan_id, response, true);
 }
 
 fn publish_progress(
@@ -1082,30 +1146,10 @@ fn publish_progress(
                 .iter()
                 .map(event_cleanup_candidate)
                 .collect(),
+            shared_extents_measured: response.shared_extents_measured,
             is_complete,
         },
     );
-}
-
-/// `None` for a candidate this host cannot represent as a location; it is simply not suggested.
-fn cleanup_candidate_dto(candidate: &CleanupCandidate) -> Option<DiskUsageCleanupCandidateDto> {
-    Some(DiskUsageCleanupCandidateDto {
-        location: Location::from_native_path(&candidate.path).ok()?.into(),
-        kind: match candidate.kind {
-            CleanupKind::NodeModules => DiskUsageCleanupKindDto::NodeModules,
-            CleanupKind::PythonVirtualEnvironment => {
-                DiskUsageCleanupKindDto::PythonVirtualEnvironment
-            }
-            CleanupKind::RustBuildOutput => DiskUsageCleanupKindDto::RustBuildOutput,
-            CleanupKind::NextBuildOutput => DiskUsageCleanupKindDto::NextBuildOutput,
-            CleanupKind::XcodeDerivedData => DiskUsageCleanupKindDto::XcodeDerivedData,
-            CleanupKind::XcodeDeviceSupport => DiskUsageCleanupKindDto::XcodeDeviceSupport,
-            CleanupKind::ApplicationCaches => DiskUsageCleanupKindDto::ApplicationCaches,
-            CleanupKind::ToolCache => DiskUsageCleanupKindDto::ToolCache,
-        },
-        logical_bytes: candidate.logical_bytes,
-        physical_bytes: candidate.physical_bytes,
-    })
 }
 
 fn event_cleanup_candidate(
@@ -1179,6 +1223,7 @@ pub(crate) fn event_tree(root: &DiskUsageNodeDto) -> DiskUsageTreePayload {
         flags: tree.flags,
         logical_bytes: tree.logical_bytes,
         physical_bytes: tree.physical_bytes,
+        shared_bytes: tree.shared_bytes,
         uri_overrides: tree.uri_overrides,
     }
 }
@@ -1194,6 +1239,7 @@ pub(crate) fn node_from_event_tree(tree: DiskUsageTreePayload) -> DiskUsageNodeD
         flags: tree.flags,
         logical_bytes: tree.logical_bytes,
         physical_bytes: tree.physical_bytes,
+        shared_bytes: tree.shared_bytes,
         uri_overrides: tree.uri_overrides,
     }
     .to_root()
@@ -1256,6 +1302,7 @@ fn map_node(
             kind,
             logical_bytes,
             physical_bytes,
+            shared_bytes: tree.size().shared_bytes.min(physical_bytes),
             collapsed: true,
             children: Vec::new(),
         }));
@@ -1322,6 +1369,7 @@ fn map_node(
         kind,
         logical_bytes,
         physical_bytes,
+        shared_bytes: tree.size().shared_bytes.min(physical_bytes),
         collapsed,
         children,
     };
@@ -1489,6 +1537,7 @@ pub(super) fn aggregate_excess_children(
         kind: DiskUsageNodeKindDto::File,
         logical_bytes: omitted.iter().map(|child| child.logical_bytes).sum(),
         physical_bytes: omitted.iter().map(|child| child.physical_bytes).sum(),
+        shared_bytes: omitted.iter().map(|child| child.shared_bytes).sum(),
         collapsed: false,
         children: Vec::new(),
     });
@@ -1508,6 +1557,7 @@ fn map_io_error(error: std::io::Error) -> ApplicationError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::files::disk_usage_cleanup::CleanupKind;
 
     #[test]
     fn disk_usage_pool_has_a_fixed_worker_cap() {
@@ -1709,6 +1759,41 @@ mod tests {
         (flat, unreadable)
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_cloned_file_is_reported_as_shared_bytes_of_its_folder() {
+        let root = tempfile::tempdir().expect("create fixture root");
+        let folder = root.path().join("folder");
+        fs::create_dir(&folder).expect("dir");
+        let original = folder.join("original.bin");
+        fs::write(&original, vec![5_u8; 1 << 20]).expect("original");
+        let status = std::process::Command::new("/bin/cp")
+            .arg("-c")
+            .args([&original, &folder.join("clone.bin")])
+            .status()
+            .expect("run cp");
+        assert!(status.success(), "cp -c needs APFS");
+        fs::File::open(&original)
+            .and_then(|file| file.sync_all())
+            .expect("sync");
+
+        let (flat, _) = scan_with(root.path(), DirectoryLister::Bulk);
+        let size = |name: &str| {
+            flat.iter()
+                .find(|(path, _)| path.ends_with(name))
+                .map(|(_, size)| *size)
+                .expect("scanned")
+        };
+
+        let clone = size("/clone.bin");
+        assert!(clone.shared_known);
+        assert_eq!(clone.shared_bytes, clone.physical_bytes);
+        assert_eq!(
+            size("/folder").shared_bytes,
+            clone.physical_bytes + size("/original.bin").physical_bytes
+        );
+    }
+
     /// The `getattrlistbulk` lister must produce exactly the tree the portable
     /// `read_dir` + `lstat` lister does: same entries, kinds, logical and physical bytes,
     /// hardlinks counted once, and the same unreadable count.
@@ -1744,7 +1829,13 @@ mod tests {
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).expect("chmod 000");
 
         let portable = normalise_hardlinks(scan_with(base, DirectoryLister::Portable));
-        let bulk = normalise_hardlinks(scan_with(base, DirectoryLister::Bulk));
+        let mut bulk = normalise_hardlinks(scan_with(base, DirectoryLister::Bulk));
+        // Only the bulk listing reads shared extents; nothing here is a clone (a resource fork
+        // must not count as one).
+        for (path, size) in &mut bulk.0 {
+            assert_eq!(size.shared_bytes, 0, "{path}");
+            size.shared_known = false;
+        }
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).expect("restore mode");
 
         assert_eq!(bulk, portable);
@@ -1954,6 +2045,8 @@ mod tests {
                 DiskUsageSize {
                     logical_bytes: bytes,
                     physical_bytes: bytes,
+                    shared_bytes: 0,
+                    shared_known: false,
                     kind: ScannedEntryKind::File,
                 },
             )
@@ -2010,6 +2103,8 @@ mod tests {
             DiskUsageSize {
                 logical_bytes: 4_096,
                 physical_bytes: 4_096,
+                shared_bytes: 0,
+                shared_known: false,
                 kind: ScannedEntryKind::Directory,
             },
             vec![DataTree::file(
@@ -2017,6 +2112,8 @@ mod tests {
                 DiskUsageSize {
                     logical_bytes: 4_096,
                     physical_bytes: 4_096,
+                    shared_bytes: 0,
+                    shared_known: false,
                     kind: ScannedEntryKind::File,
                 },
             )],
@@ -2053,6 +2150,8 @@ mod tests {
         let file_size = DiskUsageSize {
             logical_bytes: 17,
             physical_bytes: 17,
+            shared_bytes: 0,
+            shared_known: false,
             kind: ScannedEntryKind::File,
         };
         let tree = DataTree::dir(
@@ -2060,6 +2159,8 @@ mod tests {
             DiskUsageSize {
                 logical_bytes: 0,
                 physical_bytes: 0,
+                shared_bytes: 0,
+                shared_known: false,
                 kind: ScannedEntryKind::Directory,
             },
             vec![

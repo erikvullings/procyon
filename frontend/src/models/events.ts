@@ -140,6 +140,7 @@ export type BackendEventPayload =
       unreadable: NonNullable<ScanDiskUsageResult['unreadable']>;
       scannedEntries: number;
       cleanupCandidates?: NonNullable<ScanDiskUsageResult['cleanupCandidates']>;
+      sharedExtentsMeasured?: boolean;
       isComplete: boolean;
     }
   | {

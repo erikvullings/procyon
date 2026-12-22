@@ -3279,6 +3279,13 @@ export const de = {
     unreadableReason_cloudOnly: 'Nur in der Cloud gespeichert (nicht heruntergeladen)',
     unreadableReason_unsupportedName:
       'Enthält einen Namen, den dieses System nicht darstellen kann',
+    saveScan: 'Scan speichern',
+    compareWith: 'Vergleichen mit…',
+    deleteSavedScan: 'Gespeicherten Scan löschen',
+    historyFailed: 'Gespeicherte Scans sind nicht verfügbar',
+    freedIfDeleted: 'Löschen gibt mindestens {size} frei',
+    freedUnknown: 'Freigabe beim Löschen: unbekannt',
+    changedSince: 'Damals {before}, Änderung {delta}',
     unreadableReason_scanLimit: 'Nicht gescannt: Auflistungslimit erreicht',
     unreadableMore: '{count} weitere Einträge werden nicht angezeigt.',
     scanFailed: 'Der Speicherplatz-Scan ist fehlgeschlagen.',

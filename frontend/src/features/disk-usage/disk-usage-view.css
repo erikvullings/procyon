@@ -436,3 +436,30 @@ button.fm-disk-usage-ancestor:hover {
 .fm-disk-usage-tooltip span:first-of-type {
   color: var(--fm-text-muted);
 }
+
+.fm-disk-usage-history {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.fm-disk-usage-history select.fm-disk-usage-compare {
+  width: auto;
+  height: 1.75rem;
+  margin: 0;
+  padding: 0 0.25rem;
+  font-size: inherit;
+}
+
+.fm-disk-usage-item-delta {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fm-disk-usage-item-delta--grew {
+  color: var(--fm-danger, #c64e42);
+}
+
+.fm-disk-usage-item-delta--shrank {
+  color: var(--fm-success, #48965c);
+}

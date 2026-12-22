@@ -8,6 +8,10 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use fm_domain::Location;
+use fm_transport_dto::{
+    DiskUsageCleanupCandidateDto, DiskUsageCleanupKindDto, DiskUsageNodeDto, DiskUsageNodeKindDto,
+};
 use tokio_util::sync::CancellationToken;
 
 use crate::ApplicationError;
@@ -132,6 +136,83 @@ pub(crate) fn find_cleanup_candidates<T: CleanupTreeNode>(
     });
     candidates.truncate(MAX_CLEANUP_CANDIDATES);
     Ok(candidates)
+}
+
+/// `None` for a candidate this host cannot represent as a location; it is simply not suggested.
+pub(crate) fn cleanup_candidate_dto(
+    candidate: &CleanupCandidate,
+) -> Option<DiskUsageCleanupCandidateDto> {
+    Some(DiskUsageCleanupCandidateDto {
+        location: Location::from_native_path(&candidate.path).ok()?.into(),
+        kind: kind_dto(candidate.kind),
+        logical_bytes: candidate.logical_bytes,
+        physical_bytes: candidate.physical_bytes,
+    })
+}
+
+fn kind_dto(kind: CleanupKind) -> DiskUsageCleanupKindDto {
+    match kind {
+        CleanupKind::NodeModules => DiskUsageCleanupKindDto::NodeModules,
+        CleanupKind::PythonVirtualEnvironment => DiskUsageCleanupKindDto::PythonVirtualEnvironment,
+        CleanupKind::RustBuildOutput => DiskUsageCleanupKindDto::RustBuildOutput,
+        CleanupKind::NextBuildOutput => DiskUsageCleanupKindDto::NextBuildOutput,
+        CleanupKind::XcodeDerivedData => DiskUsageCleanupKindDto::XcodeDerivedData,
+        CleanupKind::XcodeDeviceSupport => DiskUsageCleanupKindDto::XcodeDeviceSupport,
+        CleanupKind::ApplicationCaches => DiskUsageCleanupKindDto::ApplicationCaches,
+        CleanupKind::ToolCache => DiskUsageCleanupKindDto::ToolCache,
+    }
+}
+
+impl CleanupTreeNode for DiskUsageNodeDto {
+    fn entry_name(&self) -> &OsStr {
+        OsStr::new(&self.name)
+    }
+    fn is_directory(&self) -> bool {
+        self.kind == DiskUsageNodeKindDto::Directory
+    }
+    fn logical_bytes(&self) -> u64 {
+        self.logical_bytes
+    }
+    fn physical_bytes(&self) -> u64 {
+        self.physical_bytes
+    }
+    fn child_nodes(&self) -> &[Self] {
+        &self.children
+    }
+}
+
+/// The candidates of a finished scan of a folder that has no native path (a remote provider).
+pub(crate) fn cleanup_candidates(
+    root: &DiskUsageNodeDto,
+    cancellation: &CancellationToken,
+) -> Result<Vec<DiskUsageCleanupCandidateDto>, ApplicationError> {
+    // The rules look at parent and grandparent names, so keep the root's own path segments.
+    let root_path = PathBuf::from(format!(
+        "/{}",
+        root.location.uri.splitn(4, '/').nth(3).unwrap_or_default()
+    ));
+    Ok(
+        find_cleanup_candidates(root, &root_path, MIN_CLEANUP_BYTES, cancellation)?
+            .into_iter()
+            .filter_map(|candidate| {
+                // Follow the names back to the node: its location is the provider's own, which
+                // a joined path need not reproduce.
+                let mut node = root;
+                for name in candidate.path.strip_prefix(&root_path).ok()? {
+                    node = node
+                        .children
+                        .iter()
+                        .find(|child| OsStr::new(&child.name) == name)?;
+                }
+                Some(DiskUsageCleanupCandidateDto {
+                    location: node.location.clone(),
+                    kind: kind_dto(candidate.kind),
+                    logical_bytes: candidate.logical_bytes,
+                    physical_bytes: candidate.physical_bytes,
+                })
+            })
+            .collect(),
+    )
 }
 
 #[cfg(test)]

@@ -36,6 +36,7 @@ import type {
   ChecksumAlgorithm,
   ChecksumFile,
   ChecksumPage,
+  CompareDiskUsageScanRequest,
   ComparisonPage,
   CompleteSemanticModelMigrationRequest,
   ConfirmSemanticEnrolmentRequest,
@@ -57,12 +58,14 @@ import type {
   DeleteFileTagRequest,
   DeleteLlmProfileRequest,
   DeleteRagConversationRequest,
+  DeleteSavedDiskUsageScanRequest,
   DeleteSemanticVocabularyImpact,
   DetectedLlmServer,
   DiagnosticsResult,
   DirectorySnapshot,
   DiscoverApplicationUninstallCandidatesRequest,
   DiscoverApplicationUninstallCandidatesResult,
+  DiskUsageComparison,
   DocumentSummary,
   DocumentSummaryPreview,
   DocxPreview,
@@ -145,6 +148,8 @@ import type {
   ListDirectoryRequest,
   ListFileTagsResult,
   ListKnowledgeRootsRequest,
+  ListSavedDiskUsageScansRequest,
+  ListSavedDiskUsageScansResult,
   LlmDiscoveryChoice,
   LlmDiscoveryStatus,
   LlmEndpointLocality,
@@ -233,7 +238,9 @@ import type {
   RewindAgentFilesRequest,
   RuntimeCapabilities,
   SaveChecksumFileRequest,
+  SaveDiskUsageScanRequest,
   SavedChecksumFile,
+  SavedDiskUsageScan,
   SavedRagConversation,
   SavedVersionCopy,
   SaveEditableFileRequest,
@@ -407,6 +414,9 @@ import {
   listDirectoryChildren as requestDirectoryChildren,
   cancelDiskUsage as requestDiskUsageCancel,
   scanDiskUsage as requestDiskUsageScan,
+  compareDiskUsageScan as requestDiskUsageScanCompare,
+  deleteSavedDiskUsageScan as requestDiskUsageScanDelete,
+  saveDiskUsageScan as requestDiskUsageScanSave,
   generateDocumentSummary as requestDocumentSummaryGeneration,
   getDocumentSummary as requestDocumentSummaryGet,
   previewDocumentSummary as requestDocumentSummaryPreview,
@@ -572,6 +582,7 @@ import {
   useRememberedArchivePassword as requestRememberedArchivePassword,
   resolveLinkTarget as requestResolveLinkTarget,
   getRuntimeCapabilities as requestRuntimeCapabilities,
+  listSavedDiskUsageScans as requestSavedDiskUsageScans,
   saveEditableFile as requestSaveEditableFile,
   cancelSearch as requestSearchCancel,
   searchInFile as requestSearchInFile,
@@ -1228,6 +1239,46 @@ export class HttpFileManagerClient implements FileManagerClient {
 
   async cancelDiskUsage(scanId: string, signal?: AbortSignal): Promise<void> {
     await expectStatus('cancelDiskUsage', 204, requestDiskUsageCancel(scanId, init(signal)));
+  }
+
+  async saveDiskUsageScan(
+    request: SaveDiskUsageScanRequest,
+    signal?: AbortSignal,
+  ): Promise<SavedDiskUsageScan> {
+    return expectStatus('saveDiskUsageScan', 200, requestDiskUsageScanSave(request, init(signal)));
+  }
+
+  async listSavedDiskUsageScans(
+    request: ListSavedDiskUsageScansRequest,
+    signal?: AbortSignal,
+  ): Promise<ListSavedDiskUsageScansResult> {
+    return expectStatus(
+      'listSavedDiskUsageScans',
+      200,
+      requestSavedDiskUsageScans(request, init(signal)),
+    );
+  }
+
+  async deleteSavedDiskUsageScan(
+    request: DeleteSavedDiskUsageScanRequest,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await expectStatus(
+      'deleteSavedDiskUsageScan',
+      204,
+      requestDiskUsageScanDelete(request, init(signal)),
+    );
+  }
+
+  async compareDiskUsageScan(
+    request: CompareDiskUsageScanRequest,
+    signal?: AbortSignal,
+  ): Promise<DiskUsageComparison> {
+    return expectStatus(
+      'compareDiskUsageScan',
+      200,
+      requestDiskUsageScanCompare(request, init(signal)),
+    );
   }
 
   async getDiagnostics(signal?: AbortSignal): Promise<DiagnosticsResult> {

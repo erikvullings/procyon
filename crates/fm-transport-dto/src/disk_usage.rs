@@ -49,6 +49,10 @@ pub struct DiskUsageNodeDto {
     pub logical_bytes: u64,
     /// Allocated bytes on Unix; equal to logical bytes on platforms without allocated-size data.
     pub physical_bytes: u64,
+    /// Allocated bytes that other files also reference (APFS clones, Btrfs/XFS reflinks), so
+    /// deleting this entry alone would not free them.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub shared_bytes: u64,
     /// Whether descendants were intentionally omitted from the response.
     #[serde(default)]
     pub collapsed: bool,
@@ -153,6 +157,9 @@ pub struct DiskUsageTreeDto {
     pub logical_bytes: Vec<u64>,
     /// Allocated byte length of each node.
     pub physical_bytes: Vec<u64>,
+    /// Shared byte length of each node; empty when no node shares any.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shared_bytes: Vec<u64>,
     /// Explicit URIs keyed by decimal node index, for nodes whose URI is not derivable.
     #[serde(default)]
     pub uri_overrides: BTreeMap<String, String>,
@@ -180,6 +187,7 @@ impl DiskUsageTreeDto {
             flags: Vec::new(),
             logical_bytes: Vec::new(),
             physical_bytes: Vec::new(),
+            shared_bytes: Vec::new(),
             uri_overrides: BTreeMap::new(),
         };
         // (node, parent index, parent URI) — an explicit stack keeps deep trees off the call stack.
@@ -206,10 +214,14 @@ impl DiskUsageTreeDto {
             });
             tree.logical_bytes.push(node.logical_bytes);
             tree.physical_bytes.push(node.physical_bytes);
+            tree.shared_bytes.push(node.shared_bytes);
             let index = u32::try_from(index).unwrap_or(u32::MAX);
             for child in node.children.iter().rev() {
                 stack.push((child, index, Some(node.location.uri.as_str())));
             }
+        }
+        if tree.shared_bytes.iter().all(|bytes| *bytes == 0) {
+            tree.shared_bytes.clear();
         }
         tree
     }
@@ -223,6 +235,7 @@ impl DiskUsageTreeDto {
             || self.flags.len() != count
             || self.logical_bytes.len() != count
             || self.physical_bytes.len() != count
+            || !(self.shared_bytes.is_empty() || self.shared_bytes.len() == count)
         {
             return None;
         }
@@ -267,12 +280,98 @@ impl DiskUsageTreeDto {
                 kind,
                 logical_bytes: self.logical_bytes[index],
                 physical_bytes: self.physical_bytes[index],
+                shared_bytes: self.shared_bytes.get(index).copied().unwrap_or(0),
                 collapsed: self.flags[index] & DISK_USAGE_FLAG_COLLAPSED != 0,
                 children: node_children,
             });
         }
         built[0].take()
     }
+}
+
+/// Keeps the result of a finished scan for later comparison.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveDiskUsageScanRequestDto {
+    /// The scan to save.
+    pub scan_id: Uuid,
+}
+
+/// One saved scan.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedDiskUsageScanDto {
+    /// Identifier of the saved scan.
+    pub id: Uuid,
+    /// When it was saved.
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    /// The folder that was scanned.
+    pub location: LocationDto,
+    /// Apparent size of the whole folder then.
+    pub logical_bytes: u64,
+    /// Allocated size of the whole folder then.
+    pub physical_bytes: u64,
+}
+
+/// Lists the scans saved for one folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ListSavedDiskUsageScansRequestDto {
+    /// The scanned folder.
+    pub location: LocationDto,
+}
+
+/// The scans saved for a folder, newest first.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ListSavedDiskUsageScansResponseDto {
+    /// Saved scans, newest first.
+    pub scans: Vec<SavedDiskUsageScanDto>,
+}
+
+/// Removes one saved scan.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteSavedDiskUsageScanRequestDto {
+    /// The saved scan.
+    pub id: Uuid,
+}
+
+/// Compares a finished scan with a saved one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CompareDiskUsageScanRequestDto {
+    /// The finished scan.
+    pub scan_id: Uuid,
+    /// The saved scan of the same folder.
+    pub saved_id: Uuid,
+}
+
+/// How the allocated size of one entry changed between two scans.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DiskUsageChangeDto {
+    /// The entry.
+    pub location: LocationDto,
+    /// Its display name.
+    pub name: String,
+    /// Its kind.
+    pub kind: DiskUsageNodeKindDto,
+    /// Allocated bytes in the saved scan; `0` when the entry is new.
+    pub previous_bytes: u64,
+    /// Allocated bytes now; `0` when the entry is gone.
+    pub current_bytes: u64,
+}
+
+/// The entries whose size differs, largest change first. Entries below a folder that either scan
+/// did not open are summed into that folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CompareDiskUsageScanResponseDto {
+    /// The saved scan compared against.
+    pub saved: SavedDiskUsageScanDto,
+    /// Changed entries, the whole folder included.
+    pub changes: Vec<DiskUsageChangeDto>,
 }
 
 /// Completed hierarchical disk-usage scan.
@@ -295,6 +394,15 @@ pub struct ScanDiskUsageResponseDto {
     /// populated once traversal has finished.
     #[serde(default)]
     pub cleanup_candidates: Vec<DiskUsageCleanupCandidateDto>,
+    /// Whether the scan could tell which bytes are shared, so that `shared_bytes == 0` means
+    /// "none" rather than "unknown".
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shared_extents_measured: bool,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // the signature `skip_serializing_if` requires
+fn is_zero(value: &u64) -> bool {
+    *value == 0
 }
 
 #[cfg(test)]
@@ -318,6 +426,7 @@ mod tests {
             kind,
             logical_bytes: bytes,
             physical_bytes: bytes + 1,
+            shared_bytes: 0,
             collapsed: false,
             children,
         }
@@ -476,6 +585,7 @@ mod tests {
                 kind: DiskUsageNodeKindDto::Directory,
                 logical_bytes: 12,
                 physical_bytes: 4096,
+                shared_bytes: 0,
                 collapsed: false,
                 children: Vec::new(),
             },
@@ -497,6 +607,7 @@ mod tests {
                 logical_bytes: 10,
                 physical_bytes: 20,
             }],
+            shared_extents_measured: false,
         };
 
         let json = serde_json::to_string(&response).expect("serialization must succeed");

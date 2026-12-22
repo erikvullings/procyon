@@ -42,6 +42,8 @@ import type {
   ChecksumFileDto,
   ChecksumPageDto,
   ClassifyLlmEndpointRequestDto,
+  CompareDiskUsageScanRequestDto,
+  CompareDiskUsageScanResponseDto,
   ComparisonPageDto,
   CompleteSemanticModelMigrationRequestDto,
   ConfirmSemanticEnrolmentRequestDto,
@@ -64,6 +66,7 @@ import type {
   DeleteFileTagRequestDto,
   DeleteLlmProfileRequestDto,
   DeleteRagConversationRequestDto,
+  DeleteSavedDiskUsageScanRequestDto,
   DeleteSemanticVocabularyImpactDto,
   DeleteSemanticVocabularyRequestDto,
   DeleteWorkspaceParams,
@@ -175,6 +178,8 @@ import type {
   ListFileTagsResponseDto,
   ListKnowledgeRootsRequestDto,
   ListOperationsParams,
+  ListSavedDiskUsageScansRequestDto,
+  ListSavedDiskUsageScansResponseDto,
   ListSavedRagConversationsRequestDto,
   LlmDiscoveryChoiceDto,
   LlmDiscoveryStatusDto,
@@ -311,6 +316,7 @@ import type {
   RuntimeCapabilitiesDto,
   SaveChecksumFileRequestDto,
   SaveChecksumFileResponseDto,
+  SaveDiskUsageScanRequestDto,
   SaveEditableFileRequestDto,
   SaveEditableFileResponseDto,
   SaveGeneratedImageRequestDto,
@@ -318,6 +324,7 @@ import type {
   SaveLlmProfileRequestDto,
   SaveLlmRoleRequestDto,
   SaveRagConversationRequestDto,
+  SavedDiskUsageScanDto,
   SavedRagConversationDto,
   SavedVersionCopyDto,
   ScanDiskUsageRequestDto,
@@ -3074,6 +3081,198 @@ export const calculateFolderSize = async (calculateFolderSizeRequestDto: Calcula
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(calculateFolderSizeRequestDto)
+  }
+);}
+
+
+
+export type saveDiskUsageScanResponse200 = {
+  data: SavedDiskUsageScanDto
+  status: 200
+}
+
+export type saveDiskUsageScanResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type saveDiskUsageScanResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type saveDiskUsageScanResponseSuccess = (saveDiskUsageScanResponse200) & {
+  headers: Headers;
+};
+export type saveDiskUsageScanResponseError = (saveDiskUsageScanResponse400 | saveDiskUsageScanResponse404) & {
+  headers: Headers;
+};
+
+export type saveDiskUsageScanResponse = (saveDiskUsageScanResponseSuccess | saveDiskUsageScanResponseError)
+
+export const getSaveDiskUsageScanUrl = () => {
+
+
+
+
+  return `/api/v1/disk-usage/scans`
+}
+
+/**
+ * @summary Keeps a finished disk-usage scan (task 0516).
+ */
+export const saveDiskUsageScan = async (saveDiskUsageScanRequestDto: SaveDiskUsageScanRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<saveDiskUsageScanResponse> => {
+
+  return fetchMutator<saveDiskUsageScanResponse>(getSaveDiskUsageScanUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(saveDiskUsageScanRequestDto)
+  }
+);}
+
+
+
+export type compareDiskUsageScanResponse200 = {
+  data: CompareDiskUsageScanResponseDto
+  status: 200
+}
+
+export type compareDiskUsageScanResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type compareDiskUsageScanResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type compareDiskUsageScanResponseSuccess = (compareDiskUsageScanResponse200) & {
+  headers: Headers;
+};
+export type compareDiskUsageScanResponseError = (compareDiskUsageScanResponse400 | compareDiskUsageScanResponse404) & {
+  headers: Headers;
+};
+
+export type compareDiskUsageScanResponse = (compareDiskUsageScanResponseSuccess | compareDiskUsageScanResponseError)
+
+export const getCompareDiskUsageScanUrl = () => {
+
+
+
+
+  return `/api/v1/disk-usage/scans/compare`
+}
+
+/**
+ * @summary Compares a finished scan with a saved one (task 0516).
+ */
+export const compareDiskUsageScan = async (compareDiskUsageScanRequestDto: CompareDiskUsageScanRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<compareDiskUsageScanResponse> => {
+
+  return fetchMutator<compareDiskUsageScanResponse>(getCompareDiskUsageScanUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(compareDiskUsageScanRequestDto)
+  }
+);}
+
+
+
+export type deleteSavedDiskUsageScanResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteSavedDiskUsageScanResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type deleteSavedDiskUsageScanResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type deleteSavedDiskUsageScanResponseSuccess = (deleteSavedDiskUsageScanResponse204) & {
+  headers: Headers;
+};
+export type deleteSavedDiskUsageScanResponseError = (deleteSavedDiskUsageScanResponse400 | deleteSavedDiskUsageScanResponse404) & {
+  headers: Headers;
+};
+
+export type deleteSavedDiskUsageScanResponse = (deleteSavedDiskUsageScanResponseSuccess | deleteSavedDiskUsageScanResponseError)
+
+export const getDeleteSavedDiskUsageScanUrl = () => {
+
+
+
+
+  return `/api/v1/disk-usage/scans/delete`
+}
+
+/**
+ * @summary Removes a saved disk-usage scan (task 0516).
+ */
+export const deleteSavedDiskUsageScan = async (deleteSavedDiskUsageScanRequestDto: DeleteSavedDiskUsageScanRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<deleteSavedDiskUsageScanResponse> => {
+
+  return fetchMutator<deleteSavedDiskUsageScanResponse>(getDeleteSavedDiskUsageScanUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(deleteSavedDiskUsageScanRequestDto)
+  }
+);}
+
+
+
+export type listSavedDiskUsageScansResponse200 = {
+  data: ListSavedDiskUsageScansResponseDto
+  status: 200
+}
+
+export type listSavedDiskUsageScansResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type listSavedDiskUsageScansResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type listSavedDiskUsageScansResponseSuccess = (listSavedDiskUsageScansResponse200) & {
+  headers: Headers;
+};
+export type listSavedDiskUsageScansResponseError = (listSavedDiskUsageScansResponse400 | listSavedDiskUsageScansResponse404) & {
+  headers: Headers;
+};
+
+export type listSavedDiskUsageScansResponse = (listSavedDiskUsageScansResponseSuccess | listSavedDiskUsageScansResponseError)
+
+export const getListSavedDiskUsageScansUrl = () => {
+
+
+
+
+  return `/api/v1/disk-usage/scans/list`
+}
+
+/**
+ * @summary Lists the scans saved for a folder (task 0516).
+ */
+export const listSavedDiskUsageScans = async (listSavedDiskUsageScansRequestDto: ListSavedDiskUsageScansRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<listSavedDiskUsageScansResponse> => {
+
+  return fetchMutator<listSavedDiskUsageScansResponse>(getListSavedDiskUsageScansUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(listSavedDiskUsageScansRequestDto)
   }
 );}
 

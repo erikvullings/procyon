@@ -9,6 +9,7 @@ import type {
   BeginOneDriveAuthorizationResponse,
   CalculateFolderSizeRequest,
   CalculateFolderSizeResult,
+  CompareDiskUsageScanRequest,
   Connection,
   ConnectionId,
   CreateConnectionRequest,
@@ -17,9 +18,11 @@ import type {
   CreateWorkspaceRequest,
   CsvGeoOptions,
   DeleteFileTagRequest,
+  DeleteSavedDiskUsageScanRequest,
   DirectorySnapshot,
   DiscoverApplicationUninstallCandidatesRequest,
   DiscoverApplicationUninstallCandidatesResult,
+  DiskUsageComparison,
   DocxPreview,
   DocxPreviewResource,
   DocxPreviewSessionRequest,
@@ -51,6 +54,8 @@ import type {
   InspectSplitSetResult,
   ListDirectoryRequest,
   ListFileTagsResult,
+  ListSavedDiskUsageScansRequest,
+  ListSavedDiskUsageScansResult,
   LoadEditableFileRequest,
   Location,
   NavigateRequest,
@@ -77,6 +82,8 @@ import type {
   ResolveArchiveEditRequest,
   ResolveMetadataTokensRequest,
   ResolveMetadataTokensResult,
+  SaveDiskUsageScanRequest,
+  SavedDiskUsageScan,
   SavedVersionCopy,
   SaveEditableFileRequest,
   ScanDiskUsageRequest,
@@ -562,6 +569,30 @@ export interface WorkspaceClient {
   /** Starts an event-driven disk-usage scan. Progress, completion, and failure arrive through the
    * backend event stream, so this promise only covers request acceptance. */
   scanDiskUsage(request: ScanDiskUsageRequest, signal?: AbortSignal): Promise<void>;
+
+  /** Keeps a finished disk-usage scan (task 0516). */
+  saveDiskUsageScan(
+    request: SaveDiskUsageScanRequest,
+    signal?: AbortSignal,
+  ): Promise<SavedDiskUsageScan>;
+
+  /** Lists the scans saved for a folder, newest first. */
+  listSavedDiskUsageScans(
+    request: ListSavedDiskUsageScansRequest,
+    signal?: AbortSignal,
+  ): Promise<ListSavedDiskUsageScansResult>;
+
+  /** Removes one saved scan. */
+  deleteSavedDiskUsageScan(
+    request: DeleteSavedDiskUsageScanRequest,
+    signal?: AbortSignal,
+  ): Promise<void>;
+
+  /** Compares a finished scan with a saved one. */
+  compareDiskUsageScan(
+    request: CompareDiskUsageScanRequest,
+    signal?: AbortSignal,
+  ): Promise<DiskUsageComparison>;
 
   /** Searches a single file's content, for the in-app large file viewer (task 0088). */
   searchInFile(request: SearchInFileRequest, signal?: AbortSignal): Promise<SearchInFileResult>;

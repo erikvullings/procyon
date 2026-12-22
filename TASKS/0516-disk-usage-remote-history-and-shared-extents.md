@@ -1,6 +1,6 @@
 # 0516 Disk usage: remote locations, history, shared extents
 
-Status: in-progress
+Status: done
 Priority: medium
 Subsystem: backend, frontend, disk-usage
 Depends on: none
@@ -102,3 +102,20 @@ once, cloud placeholders not downloaded, cushion treemap, cleanup candidates. Ga
     format is not checked yet); cleanup candidates for remote scans; parallel listing.
     **Blocked:** shared extents (APFS `getattrlist`, Btrfs `FIEMAP` need `unsafe` FFI, which the
     workspace forbids).
+- 2026-12-22 claude: **the remaining parts.** Status done.
+  - Shared extents. The earlier "blocked" note was wrong: the workspace lint is
+    `unsafe_code = "deny"`, not `forbid`, and the owner allowed `unsafe` here. macOS asks the
+    existing `getattrlistbulk` listing for `ATTR_CMNEXT_PRIVATESIZE` and the data fork's
+    allocation; Linux reads `FIEMAP` (`fm-vfs-local/src/shared_extents.rs`) on Btrfs and XFS
+    only. `sharedBytes` per node, `sharedExtentsMeasured` per scan; the view shows "Deleting frees
+    at least X" (a lower bound: files that only share with each other inside one folder are not
+    netted out) or "unknown". APFS is tested with `cp -c`; **the FIEMAP ioctl has not run against
+    a real Btrfs or XFS volume** (parsing and mount detection are unit-tested; it cross-compiles).
+    Cost on macOS: listing 20 000 cached files went from about 30 ms to 100 ms.
+  - Saved scans: `disk_usage_saved.rs`, gzip files under `<settings>/disk-usage-scans`. 0268's
+    snapshot format was not reused (per-file, with checksums; a usage tree is depth-capped).
+    Save, list, delete and compare endpoints and Tauri commands; the coordinator keeps the last 4
+    results. Compare colours the treemap by growth and sorts the list by change, removed entries
+    included. Folders either scan did not open are compared as a whole.
+  - Remote scans list up to 8 folders at once, suggest clean-up candidates, and offer "Move to
+    Trash" where the provider has one (local, OneDrive).

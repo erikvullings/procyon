@@ -45,6 +45,12 @@ mod sys {
     pub(super) const ATTR_FILE_LINKCOUNT: AttrGroup = 0x0000_0001;
     pub(super) const ATTR_FILE_ALLOCSIZE: AttrGroup = 0x0000_0004;
     pub(super) const ATTR_FILE_DATALENGTH: AttrGroup = 0x0000_0200;
+    pub(super) const ATTR_FILE_DATAALLOCSIZE: AttrGroup = 0x0000_0400;
+    pub(super) const ATTR_CMNEXT_PRIVATESIZE: AttrGroup = 0x0000_0008;
+    /// Makes `forkattr` select the extended common attributes (`ATTR_CMNEXT_*`).
+    pub(super) const FSOPT_ATTR_CMN_EXTENDED: u64 = 0x0000_0020;
+    pub(super) const EINVAL: c_int = 22;
+    pub(super) const ENOTSUP: c_int = 45;
     pub(super) const DIR_MNTSTATUS_MNTPOINT: u32 = 0x1;
     pub(super) const O_NOFOLLOW: c_int = 0x0000_0100;
     pub(super) const O_DIRECTORY: c_int = 0x0010_0000;
@@ -81,6 +87,8 @@ const DIRECTORY_ATTRIBUTES: u32 =
     sys::ATTR_DIR_MOUNTSTATUS | sys::ATTR_DIR_ALLOCSIZE | sys::ATTR_DIR_DATALENGTH;
 const FILE_ATTRIBUTES: u32 =
     sys::ATTR_FILE_LINKCOUNT | sys::ATTR_FILE_ALLOCSIZE | sys::ATTR_FILE_DATALENGTH;
+/// Requested for files but not required: only used to work out shared bytes.
+const REQUESTED_FILE_ATTRIBUTES: u32 = FILE_ATTRIBUTES | sys::ATTR_FILE_DATAALLOCSIZE;
 
 thread_local! {
     // `u64` words keep the kernel buffer 8-byte aligned.
@@ -118,6 +126,9 @@ pub struct BulkAttributes {
     /// Whether a filesystem is mounted on this directory; its attributes then describe the
     /// covered directory rather than the mounted volume's root.
     pub mount_point: bool,
+    /// Bytes of the data fork that other files also reference (APFS clones), so deleting this
+    /// file would not free them. `None` for directories and on filesystems that do not report it.
+    pub shared_bytes: Option<u64>,
 }
 
 /// One entry of a bulk listing.
@@ -157,9 +168,10 @@ pub fn list_directory_bulk(path: &Path) -> io::Result<BulkListing> {
         commonattr: COMMON_ATTRIBUTES,
         volattr: 0,
         dirattr: DIRECTORY_ATTRIBUTES,
-        fileattr: FILE_ATTRIBUTES,
-        forkattr: 0,
+        fileattr: REQUESTED_FILE_ATTRIBUTES,
+        forkattr: sys::ATTR_CMNEXT_PRIVATESIZE,
     };
+    let mut options = sys::FSOPT_ATTR_CMN_EXTENDED;
     let mut listing = BulkListing::default();
     BUFFER.with_borrow_mut(|buffer| {
         loop {
@@ -174,7 +186,7 @@ pub fn list_directory_bulk(path: &Path) -> io::Result<BulkListing> {
                     (&raw mut request).cast(),
                     buffer.as_mut_ptr().cast(),
                     byte_len,
-                    0,
+                    options,
                 )
             };
             if count == 0 {
@@ -183,6 +195,15 @@ pub fn list_directory_bulk(path: &Path) -> io::Result<BulkListing> {
             if count < 0 {
                 let error = io::Error::last_os_error();
                 if error.kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
+                // A filesystem that rejects the extended attribute is listed without it.
+                if options != 0
+                    && listing.entries.is_empty()
+                    && matches!(error.raw_os_error(), Some(sys::EINVAL | sys::ENOTSUP))
+                {
+                    options = 0;
+                    request.forkattr = 0;
                     continue;
                 }
                 listing.failures.push(error.kind());
@@ -228,13 +249,14 @@ enum ParsedEntry {
 }
 
 /// Attributes appear in a fixed order: the returned set, the error, the common attributes by
-/// bit, then directory attributes (directories only) and file attributes (non-directories
-/// only). Each is present only when its bit is set in the returned set.
+/// bit, then directory attributes (directories only), file attributes (non-directories only) and
+/// the extended common attributes. Each is present only when its bit is set in the returned set.
 fn parse_entry(entry: &[u8]) -> Option<ParsedEntry> {
     let mut offset = 4;
     let common = read_u32(entry, offset)?;
     let directory = read_u32(entry, offset + 8)?;
     let file = read_u32(entry, offset + 12)?;
+    let extended = read_u32(entry, offset + 16)?;
     offset += ATTRIBUTE_SET_LEN;
 
     let mut error = 0;
@@ -299,6 +321,7 @@ fn parse_entry(entry: &[u8]) -> Option<ParsedEntry> {
     let mut link_count = 1;
     let mut logical_bytes = 0;
     let mut physical_bytes = 0;
+    let mut data_allocated = None;
     let complete_sizes = if kind == BulkEntryKind::Directory {
         if directory & sys::ATTR_DIR_MOUNTSTATUS != 0 {
             mount_point = read_u32(entry, offset)? & sys::DIR_MNTSTATUS_MNTPOINT != 0;
@@ -310,6 +333,7 @@ fn parse_entry(entry: &[u8]) -> Option<ParsedEntry> {
         }
         if directory & sys::ATTR_DIR_DATALENGTH != 0 {
             logical_bytes = read_off_t(entry, offset)?;
+            offset += 8;
         }
         directory & DIRECTORY_ATTRIBUTES == DIRECTORY_ATTRIBUTES
     } else {
@@ -324,8 +348,21 @@ fn parse_entry(entry: &[u8]) -> Option<ParsedEntry> {
         // Data fork only, like `st_size`; `ATTR_FILE_TOTALSIZE` would add resource forks.
         if file & sys::ATTR_FILE_DATALENGTH != 0 {
             logical_bytes = read_off_t(entry, offset)?;
+            offset += 8;
+        }
+        if file & sys::ATTR_FILE_DATAALLOCSIZE != 0 {
+            data_allocated = Some(read_off_t(entry, offset)?);
+            offset += 8;
         }
         file & FILE_ATTRIBUTES == FILE_ATTRIBUTES
+    };
+
+    // The private size covers the data fork, so compare it with that fork's allocation.
+    let shared_bytes = match data_allocated {
+        Some(allocated) if extended & sys::ATTR_CMNEXT_PRIVATESIZE != 0 => {
+            Some(allocated.saturating_sub(read_off_t(entry, offset)?))
+        }
+        _ => None,
     };
 
     Some(ParsedEntry::Named(BulkEntry {
@@ -339,6 +376,7 @@ fn parse_entry(entry: &[u8]) -> Option<ParsedEntry> {
             logical_bytes,
             physical_bytes,
             mount_point,
+            shared_bytes,
         }),
     }))
 }
@@ -454,6 +492,7 @@ mod tests {
                         logical_bytes: 13,
                         physical_bytes: 4096,
                         mount_point: false,
+                        shared_bytes: None,
                     }),
                 },
                 BulkEntry {
@@ -467,6 +506,7 @@ mod tests {
                         logical_bytes: 96,
                         physical_bytes: 0,
                         mount_point: true,
+                        shared_bytes: None,
                     }),
                 },
             ]
@@ -563,6 +603,41 @@ mod tests {
                 }
             );
         }
+    }
+
+    #[test]
+    fn a_clone_shares_its_bytes_and_a_plain_file_does_not() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let original = root.path().join("original.bin");
+        let data = (0..1_048_576_u32)
+            .flat_map(|index| index.wrapping_mul(2_654_435_761).to_le_bytes())
+            .collect::<Vec<_>>();
+        std::fs::write(&original, &data).expect("write original");
+        std::fs::write(root.path().join("solo.bin"), &data).expect("write solo");
+        let cloned = std::process::Command::new("/bin/cp")
+            .arg("-c")
+            .args([&original, &root.path().join("clone.bin")])
+            .status()
+            .expect("run cp");
+        assert!(cloned.success(), "cp -c needs APFS");
+        std::fs::File::open(&original)
+            .and_then(|file| file.sync_all())
+            .expect("sync");
+
+        let listing = list_directory_bulk(root.path()).expect("list temp dir");
+        let attributes = |name: &str| {
+            listing
+                .entries
+                .iter()
+                .find(|entry| entry.name == name)
+                .and_then(|entry| entry.attributes)
+                .expect("attributes")
+        };
+
+        let clone = attributes("clone.bin");
+        assert_eq!(clone.shared_bytes, Some(clone.physical_bytes), "{clone:?}");
+        let solo = attributes("solo.bin");
+        assert_eq!(solo.shared_bytes, Some(0), "{solo:?}");
     }
 
     trait FlagsCompat {

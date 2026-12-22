@@ -534,6 +534,7 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
           unreadable: payload.unreadable,
           scannedEntries: payload.scannedEntries,
           cleanupCandidates: payload.cleanupCandidates ?? [],
+          ...(payload.sharedExtentsMeasured === true ? { sharedExtentsMeasured: true } : {}),
         },
         payload.isComplete,
       );

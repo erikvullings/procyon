@@ -39,6 +39,11 @@ export interface DiskUsageTreeDto {
   providerId: string;
   /** URI of the root node. */
   rootUri: string;
+  /**
+     * Shared byte length of each node; empty when no node shares any.
+     * @items.minimum 0
+     */
+  sharedBytes?: number[];
   /** Explicit URIs keyed by decimal node index, for nodes whose URI is not derivable. */
   uriOverrides?: DiskUsageTreeDtoUriOverrides;
 }

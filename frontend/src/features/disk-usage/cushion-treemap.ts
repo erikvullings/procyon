@@ -132,6 +132,8 @@ export function buildTreemapScene(
   cssHeight: number,
   scale: number,
   palette: TreemapPalette,
+  /** Colours a tile; file type colours unless the view shows something else, such as growth. */
+  colourOf: (node: DiskUsageNode) => Rgb = (node) => nodeColour(node, palette),
 ): TreemapScene {
   const width = Math.max(0, Math.round(cssWidth * scale));
   const height = Math.max(0, Math.round(cssHeight * scale));
@@ -171,7 +173,7 @@ export function buildTreemapScene(
     if (depth > 0) tiles.push({ node, bounds: toCss(rect), depth, trail });
     const expandable = node.kind === 'directory' && !node.collapsed && node.children.length > 0;
     if (!expandable) {
-      shade(rect, nodeColour(node, palette), own);
+      shade(rect, colourOf(node), own);
       return;
     }
 

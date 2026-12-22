@@ -231,7 +231,7 @@ export interface PaneContentState {
     }
   >;
   readonly pluginByPane: Map<PaneId, PluginPaneState>;
-  readonly diskUsageByTab: Map<string, { state: DiskUsageViewState }>;
+  readonly diskUsageByTab: Map<string, { state: DiskUsageViewState; scanId?: string | undefined }>;
   readonly knowledgeSearchByTab: Map<string, KnowledgeSearchTabState>;
   readonly themesByTab: Map<string, ThemesTabState>;
   readonly knowledgeAnswerRevision: number;
@@ -1563,6 +1563,9 @@ export function createPaneContentBuilder(
                         ? undefined
                         : m(DiskUsageView, {
                             state: diskUsage.state,
+                            ...(diskUsage.scanId === undefined
+                              ? {}
+                              : { history: { client, scanId: diskUsage.scanId } }),
                             onOpenFolder: (location, preferredCursorName) =>
                               context.openDiskUsageFolder(paneId, location, preferredCursorName),
                             onExpandFolder: (location) =>

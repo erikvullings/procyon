@@ -82,6 +82,9 @@ pub struct DiskUsageTreePayload {
     pub logical_bytes: Vec<u64>,
     /// Allocated byte length of each node.
     pub physical_bytes: Vec<u64>,
+    /// Shared byte length of each node; empty when no node shares any.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shared_bytes: Vec<u64>,
     /// Explicit URIs keyed by decimal node index.
     #[serde(default)]
     pub uri_overrides: std::collections::BTreeMap<String, String>,
@@ -1210,6 +1213,9 @@ pub enum BackendEventPayload {
         /// Largest regenerable folders, populated once traversal has finished.
         #[serde(default)]
         cleanup_candidates: Vec<DiskUsageCleanupCandidatePayload>,
+        /// Whether shared bytes could be determined.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        shared_extents_measured: bool,
         /// Whether no further snapshots will be emitted.
         is_complete: bool,
     },
@@ -1755,6 +1761,7 @@ mod tests {
                 flags: vec![0, 4],
                 logical_bytes: vec![12, 12],
                 physical_bytes: vec![4096, 4096],
+                shared_bytes: Vec::new(),
                 uri_overrides: std::collections::BTreeMap::new(),
             },
             unreadable_entries: 2,
@@ -1775,6 +1782,7 @@ mod tests {
                 logical_bytes: 12,
                 physical_bytes: 4096,
             }],
+            shared_extents_measured: false,
             is_complete: false,
         };
 
@@ -1998,6 +2006,7 @@ mod tests {
                         flags: vec![0, 1],
                         logical_bytes: vec![12, 12],
                         physical_bytes: vec![4096, 4096],
+                        shared_bytes: Vec::new(),
                         uri_overrides: std::collections::BTreeMap::new(),
                     },
                     unreadable_entries: 1,
@@ -2007,6 +2016,7 @@ mod tests {
                     }],
                     scanned_entries: 2,
                     cleanup_candidates: Vec::new(),
+                    shared_extents_measured: false,
                     is_complete: false,
                 },
                 Self::DiskUsageFinalizing {

@@ -147,9 +147,12 @@ pub use diagnostics::{
     PluginStatusDto,
 };
 pub use disk_usage::{
-    DISK_USAGE_FLAG_COLLAPSED, DISK_USAGE_FLAG_KIND_MASK, DiskUsageCleanupCandidateDto,
-    DiskUsageCleanupKindDto, DiskUsageNodeDto, DiskUsageNodeKindDto, DiskUsageTreeDto,
-    DiskUsageUnreadableEntryDto, DiskUsageUnreadableReasonDto, ScanDiskUsageRequestDto,
+    CompareDiskUsageScanRequestDto, CompareDiskUsageScanResponseDto, DISK_USAGE_FLAG_COLLAPSED,
+    DISK_USAGE_FLAG_KIND_MASK, DeleteSavedDiskUsageScanRequestDto, DiskUsageChangeDto,
+    DiskUsageCleanupCandidateDto, DiskUsageCleanupKindDto, DiskUsageNodeDto, DiskUsageNodeKindDto,
+    DiskUsageTreeDto, DiskUsageUnreadableEntryDto, DiskUsageUnreadableReasonDto,
+    ListSavedDiskUsageScansRequestDto, ListSavedDiskUsageScansResponseDto,
+    SaveDiskUsageScanRequestDto, SavedDiskUsageScanDto, ScanDiskUsageRequestDto,
     ScanDiskUsageResponseDto, join_disk_usage_uri,
 };
 pub use document_summary::{

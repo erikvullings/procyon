@@ -24,6 +24,11 @@ export interface ScanDiskUsageResponseDto {
      */
   scannedEntries?: number;
   /**
+     * Whether the scan could tell which bytes are shared, so that `shared_bytes == 0` means
+     * "none" rather than "unknown".
+     */
+  sharedExtentsMeasured?: boolean;
+  /**
      * Bounded detail list (capped) for entries counted in `unreadable_entries`, stable-sorted
      * by location.
      */

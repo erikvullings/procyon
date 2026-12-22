@@ -49,6 +49,7 @@ import type {
   ChecksumAlgorithm,
   ChecksumFile,
   ChecksumPage,
+  CompareDiskUsageScanRequest,
   ComparisonPage,
   CompleteSemanticModelMigrationRequest,
   ConfirmSemanticEnrolmentRequest,
@@ -70,12 +71,14 @@ import type {
   DeleteFileTagRequest,
   DeleteLlmProfileRequest,
   DeleteRagConversationRequest,
+  DeleteSavedDiskUsageScanRequest,
   DeleteSemanticVocabularyImpact,
   DetectedLlmServer,
   DiagnosticsResult,
   DirectorySnapshot,
   DiscoverApplicationUninstallCandidatesRequest,
   DiscoverApplicationUninstallCandidatesResult,
+  DiskUsageComparison,
   DocumentSummary,
   DocumentSummaryPreview,
   DocxPreview,
@@ -158,6 +161,8 @@ import type {
   ListDirectoryRequest,
   ListFileTagsResult,
   ListKnowledgeRootsRequest,
+  ListSavedDiskUsageScansRequest,
+  ListSavedDiskUsageScansResult,
   LlmDiscoveryChoice,
   LlmDiscoveryStatus,
   LlmEndpointLocality,
@@ -245,7 +250,9 @@ import type {
   RewindAgentFilesRequest,
   RuntimeCapabilities,
   SaveChecksumFileRequest,
+  SaveDiskUsageScanRequest,
   SavedChecksumFile,
+  SavedDiskUsageScan,
   SavedRagConversation,
   SavedVersionCopy,
   SaveEditableFileRequest,
@@ -1951,6 +1958,38 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   async cancelDiskUsage(scanId: string, signal?: AbortSignal): Promise<void> {
     await invoke('cancel_disk_usage', { scanId }, signal);
+  }
+
+  async saveDiskUsageScan(
+    request: SaveDiskUsageScanRequest,
+    signal?: AbortSignal,
+  ): Promise<SavedDiskUsageScan> {
+    return invoke<SavedDiskUsageScan>('save_disk_usage_scan', { request }, signal);
+  }
+
+  async listSavedDiskUsageScans(
+    request: ListSavedDiskUsageScansRequest,
+    signal?: AbortSignal,
+  ): Promise<ListSavedDiskUsageScansResult> {
+    return invoke<ListSavedDiskUsageScansResult>(
+      'list_saved_disk_usage_scans',
+      { request },
+      signal,
+    );
+  }
+
+  async deleteSavedDiskUsageScan(
+    request: DeleteSavedDiskUsageScanRequest,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await invoke('delete_saved_disk_usage_scan', { request }, signal);
+  }
+
+  async compareDiskUsageScan(
+    request: CompareDiskUsageScanRequest,
+    signal?: AbortSignal,
+  ): Promise<DiskUsageComparison> {
+    return invoke<DiskUsageComparison>('compare_disk_usage_scan', { request }, signal);
   }
 
   discoverApplicationUninstallCandidates(

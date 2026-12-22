@@ -6,12 +6,14 @@ use axum::{Json, http::StatusCode};
 use fm_transport_dto::{
     ApplicationErrorDto, ArchiveCredentialRequestDto, ArchiveEditDto, ArchiveSummaryRequestDto,
     ArchiveSummaryResponseDto, AssignFileTagRequestDto, CalculateFolderSizeRequestDto,
-    CalculateFolderSizeResponseDto, ConvertGeoTextRequestDto, ConvertGeoTextResponseDto,
+    CalculateFolderSizeResponseDto, CompareDiskUsageScanRequestDto,
+    CompareDiskUsageScanResponseDto, ConvertGeoTextRequestDto, ConvertGeoTextResponseDto,
     CreateFileTagRequestDto, CreateShareLinkRequestDto, DeleteFileTagRequestDto,
-    DocxPreviewSessionRequestDto, FileTagDto, GeoDocumentDto, GetFileGitHistoryRequestDto,
-    GetFileGitHistoryResponseDto, GetFileTagsRequestDto, GetFileTagsResponseDto,
-    GetGitRepositoryRequestDto, GetGitRepositoryResponseDto, ImageMetadataDto,
-    ListFileTagsResponseDto, LoadEditableFileRequestDto, LoadEditableFileResponseDto,
+    DeleteSavedDiskUsageScanRequestDto, DocxPreviewSessionRequestDto, FileTagDto, GeoDocumentDto,
+    GetFileGitHistoryRequestDto, GetFileGitHistoryResponseDto, GetFileTagsRequestDto,
+    GetFileTagsResponseDto, GetGitRepositoryRequestDto, GetGitRepositoryResponseDto,
+    ImageMetadataDto, ListFileTagsResponseDto, ListSavedDiskUsageScansRequestDto,
+    ListSavedDiskUsageScansResponseDto, LoadEditableFileRequestDto, LoadEditableFileResponseDto,
     OpenDocxPreviewRequestDto, OpenDocxPreviewResponseDto, OpenPptxPreviewRequestDto,
     OpenPptxPreviewResponseDto, OpenSqliteViewRequestDto, OpenSqliteViewResponseDto,
     OpenStructuredViewRequestDto, OpenStructuredViewResponseDto, ParseGeoTextRequestDto,
@@ -26,13 +28,13 @@ use fm_transport_dto::{
     ReadStructuredJsonWindowResponseDto, ReadStructuredRowsRequestDto,
     ReadStructuredRowsResponseDto, RememberedArchivePasswordDto,
     RememberedArchivePasswordRequestDto, ResolveArchiveEditRequestDto,
-    ResolveMetadataTokensRequestDto, ResolveMetadataTokensResponseDto, SaveEditableFileRequestDto,
-    SaveEditableFileResponseDto, SavedVersionCopyDto, ScanDiskUsageRequestDto,
-    SearchInFileRequestDto, SearchInFileResponseDto, SearchStructuredRowsRequestDto,
-    SearchStructuredRowsResponseDto, ShareLinkDto, SqliteViewSessionRequestDto,
-    StructuredViewSessionRequestDto, StructuredViewStatusDto, SwitchGitBranchRequestDto,
-    SwitchGitBranchResponseDto, UpdateFileTagRequestDto, UpdateStructuredViewRequestDto,
-    ValidateRenameBatchRequestDto, ValidateRenameBatchResponseDto,
+    ResolveMetadataTokensRequestDto, ResolveMetadataTokensResponseDto, SaveDiskUsageScanRequestDto,
+    SaveEditableFileRequestDto, SaveEditableFileResponseDto, SavedDiskUsageScanDto,
+    SavedVersionCopyDto, ScanDiskUsageRequestDto, SearchInFileRequestDto, SearchInFileResponseDto,
+    SearchStructuredRowsRequestDto, SearchStructuredRowsResponseDto, ShareLinkDto,
+    SqliteViewSessionRequestDto, StructuredViewSessionRequestDto, StructuredViewStatusDto,
+    SwitchGitBranchRequestDto, SwitchGitBranchResponseDto, UpdateFileTagRequestDto,
+    UpdateStructuredViewRequestDto, ValidateRenameBatchRequestDto, ValidateRenameBatchResponseDto,
 };
 use tower_http::request_id::RequestId;
 use uuid::Uuid;
@@ -845,6 +847,111 @@ pub(crate) async fn validate_rename_batch(
     state
         .service
         .validate_rename_batch(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+/// Keeps a finished disk-usage scan (task 0516).
+#[utoipa::path(
+    post,
+    path = "/api/v1/disk-usage/scans",
+    operation_id = "saveDiskUsageScan",
+    request_body = SaveDiskUsageScanRequestDto,
+    responses(
+        (status = 200, description = "Done", body = SavedDiskUsageScanDto),
+        (status = 400, description = "The request was invalid", body = ApplicationErrorDto),
+        (status = 404, description = "No such scan", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn save_disk_usage_scan(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<SaveDiskUsageScanRequestDto>,
+) -> Result<Json<SavedDiskUsageScanDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    state
+        .service
+        .save_disk_usage_scan(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+/// Lists the scans saved for a folder (task 0516).
+#[utoipa::path(
+    post,
+    path = "/api/v1/disk-usage/scans/list",
+    operation_id = "listSavedDiskUsageScans",
+    request_body = ListSavedDiskUsageScansRequestDto,
+    responses(
+        (status = 200, description = "Done", body = ListSavedDiskUsageScansResponseDto),
+        (status = 400, description = "The request was invalid", body = ApplicationErrorDto),
+        (status = 404, description = "No such scan", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn list_saved_disk_usage_scans(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<ListSavedDiskUsageScansRequestDto>,
+) -> Result<Json<ListSavedDiskUsageScansResponseDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    crate::error::require_within_roots(&request.location, &state.accessible_roots, request_id)?;
+    state
+        .service
+        .list_saved_disk_usage_scans(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+/// Removes a saved disk-usage scan (task 0516).
+#[utoipa::path(
+    post,
+    path = "/api/v1/disk-usage/scans/delete",
+    operation_id = "deleteSavedDiskUsageScan",
+    request_body = DeleteSavedDiskUsageScanRequestDto,
+    responses(
+        (status = 204, description = "Done"),
+        (status = 400, description = "The request was invalid", body = ApplicationErrorDto),
+        (status = 404, description = "No such scan", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn delete_saved_disk_usage_scan(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<DeleteSavedDiskUsageScanRequestDto>,
+) -> Result<StatusCode, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    state
+        .service
+        .delete_saved_disk_usage_scan(request)
+        .await
+        .map(|()| StatusCode::NO_CONTENT)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+/// Compares a finished scan with a saved one (task 0516).
+#[utoipa::path(
+    post,
+    path = "/api/v1/disk-usage/scans/compare",
+    operation_id = "compareDiskUsageScan",
+    request_body = CompareDiskUsageScanRequestDto,
+    responses(
+        (status = 200, description = "Done", body = CompareDiskUsageScanResponseDto),
+        (status = 400, description = "The request was invalid", body = ApplicationErrorDto),
+        (status = 404, description = "No such scan", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn compare_disk_usage_scan(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<CompareDiskUsageScanRequestDto>,
+) -> Result<Json<CompareDiskUsageScanResponseDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    state
+        .service
+        .compare_disk_usage_scan(request)
         .await
         .map(Json)
         .map_err(|error| ApiError::new(error, request_id))

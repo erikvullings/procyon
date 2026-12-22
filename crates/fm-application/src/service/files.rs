@@ -573,6 +573,53 @@ impl FileManagerService {
         self.disk_usage.cancel_disk_usage(scan_id)
     }
 
+    /// Keeps a finished disk-usage scan for later comparison (task 0516).
+    pub async fn save_disk_usage_scan(
+        &self,
+        request: fm_transport_dto::SaveDiskUsageScanRequestDto,
+    ) -> Result<fm_transport_dto::SavedDiskUsageScanDto, ApplicationError> {
+        let result = self.disk_usage.finished(request.scan_id)?;
+        let scans = self.saved_scans.clone();
+        tokio::task::spawn_blocking(move || scans.save(&result))
+            .await
+            .map_err(|_| ApplicationError::Internal)?
+    }
+
+    /// The scans saved for a folder, newest first (task 0516).
+    pub async fn list_saved_disk_usage_scans(
+        &self,
+        request: fm_transport_dto::ListSavedDiskUsageScansRequestDto,
+    ) -> Result<fm_transport_dto::ListSavedDiskUsageScansResponseDto, ApplicationError> {
+        let scans = self.saved_scans.clone();
+        tokio::task::spawn_blocking(move || scans.list(&request.location))
+            .await
+            .map_err(|_| ApplicationError::Internal)?
+            .map(|scans| fm_transport_dto::ListSavedDiskUsageScansResponseDto { scans })
+    }
+
+    /// Removes one saved scan (task 0516).
+    pub async fn delete_saved_disk_usage_scan(
+        &self,
+        request: fm_transport_dto::DeleteSavedDiskUsageScanRequestDto,
+    ) -> Result<(), ApplicationError> {
+        let scans = self.saved_scans.clone();
+        tokio::task::spawn_blocking(move || scans.delete(request.id))
+            .await
+            .map_err(|_| ApplicationError::Internal)?
+    }
+
+    /// Compares a finished scan with a saved one (task 0516).
+    pub async fn compare_disk_usage_scan(
+        &self,
+        request: fm_transport_dto::CompareDiskUsageScanRequestDto,
+    ) -> Result<fm_transport_dto::CompareDiskUsageScanResponseDto, ApplicationError> {
+        let result = self.disk_usage.finished(request.scan_id)?;
+        let scans = self.saved_scans.clone();
+        tokio::task::spawn_blocking(move || scans.compare(request.saved_id, &result))
+            .await
+            .map_err(|_| ApplicationError::Internal)?
+    }
+
     /// Scans a `.app` bundle's well-known related-file locations (task 0148:
     /// `Application Support`, `Caches`, `Preferences`, `Saved Application
     /// State`, `LaunchAgents`, `Logs`), for the user to review before

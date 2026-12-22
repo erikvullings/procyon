@@ -16,6 +16,7 @@ import type {
   BeginOneDriveAuthorizationResponse,
   CalculateFolderSizeRequest,
   CalculateFolderSizeResult,
+  CompareDiskUsageScanRequest,
   Connection,
   ConnectionId,
   CreateConnectionRequest,
@@ -23,9 +24,11 @@ import type {
   CreateShareLinkRequest,
   CreateWorkspaceRequest,
   DeleteFileTagRequest,
+  DeleteSavedDiskUsageScanRequest,
   DirectorySnapshot,
   DiscoverApplicationUninstallCandidatesRequest,
   DiscoverApplicationUninstallCandidatesResult,
+  DiskUsageComparison,
   DocxPreview,
   DocxPreviewResource,
   DocxPreviewSessionRequest,
@@ -57,6 +60,8 @@ import type {
   InspectSplitSetResult,
   ListDirectoryRequest,
   ListFileTagsResult,
+  ListSavedDiskUsageScansRequest,
+  ListSavedDiskUsageScansResult,
   LoadEditableFileRequest,
   Location,
   NavigateRequest,
@@ -83,6 +88,8 @@ import type {
   ResolveArchiveEditRequest,
   ResolveMetadataTokensRequest,
   ResolveMetadataTokensResult,
+  SaveDiskUsageScanRequest,
+  SavedDiskUsageScan,
   SavedVersionCopy,
   SaveEditableFileRequest,
   ScanDiskUsageRequest,
@@ -138,6 +145,8 @@ const tagKey = (location: Location): string => `${location.providerId}\0${locati
 
 export class MockWorkspaceClient implements WorkspaceClient {
   /** In-memory colour tags (task 0330), keyed by provider and URI. */
+  private readonly finishedDiskUsageScans = new Map<string, ScanDiskUsageResult['root']>();
+  private readonly savedDiskUsageScans: SavedDiskUsageScan[] = [];
   private readonly tags = new Map<string, { location: Location; ids: Set<string> }>();
   private readonly tagDefs = new Map<string, FileTag>();
 
@@ -1473,6 +1482,7 @@ export class MockWorkspaceClient implements WorkspaceClient {
         request.location.uri.replace(/\/+$/u, '').split('/').at(-1) ?? '/',
       );
       const root = build(request.location.uri, name, true);
+      this.finishedDiskUsageScans.set(request.scanId, root);
       // Mirrors the backend's clean-up heuristics for the one rule the fixtures can exercise; the
       // backend's 50 MB threshold is ignored because fixture sizes are tiny.
       const cleanupCandidates: NonNullable<ScanDiskUsageResult['cleanupCandidates']> = [];
@@ -1544,6 +1554,56 @@ export class MockWorkspaceClient implements WorkspaceClient {
 
   cancelDiskUsage(_scanId: string, signal?: AbortSignal): Promise<void> {
     return this.ctx.perform('cancelDiskUsage', signal, () => undefined);
+  }
+
+  saveDiskUsageScan(
+    request: SaveDiskUsageScanRequest,
+    signal?: AbortSignal,
+  ): Promise<SavedDiskUsageScan> {
+    return this.ctx.perform('saveDiskUsageScan', signal, () => {
+      const root = this.finishedDiskUsageScans.get(request.scanId);
+      if (root === undefined) throw new MockClientError('notFound', 'No finished scan to save');
+      const saved: SavedDiskUsageScan = {
+        id: crypto.randomUUID(),
+        createdAt: new Date().toISOString(),
+        location: root.location,
+        logicalBytes: root.logicalBytes,
+        physicalBytes: root.physicalBytes,
+      };
+      this.savedDiskUsageScans.unshift(saved);
+      return saved;
+    });
+  }
+
+  listSavedDiskUsageScans(
+    request: ListSavedDiskUsageScansRequest,
+    signal?: AbortSignal,
+  ): Promise<ListSavedDiskUsageScansResult> {
+    return this.ctx.perform('listSavedDiskUsageScans', signal, () => ({
+      scans: this.savedDiskUsageScans.filter((scan) => scan.location.uri === request.location.uri),
+    }));
+  }
+
+  deleteSavedDiskUsageScan(
+    request: DeleteSavedDiskUsageScanRequest,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    return this.ctx.perform('deleteSavedDiskUsageScan', signal, () => {
+      const index = this.savedDiskUsageScans.findIndex((scan) => scan.id === request.id);
+      if (index >= 0) this.savedDiskUsageScans.splice(index, 1);
+    });
+  }
+
+  compareDiskUsageScan(
+    request: CompareDiskUsageScanRequest,
+    signal?: AbortSignal,
+  ): Promise<DiskUsageComparison> {
+    return this.ctx.perform('compareDiskUsageScan', signal, () => {
+      const saved = this.savedDiskUsageScans.find((scan) => scan.id === request.savedId);
+      if (saved === undefined) throw new MockClientError('notFound', 'No such saved scan');
+      // The fixtures never change between scans, so nothing differs.
+      return { saved, changes: [] };
+    });
   }
 
   discoverApplicationUninstallCandidates(

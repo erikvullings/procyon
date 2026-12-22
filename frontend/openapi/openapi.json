@@ -2407,6 +2407,191 @@
         }
       }
     },
+    "/api/v1/disk-usage/scans": {
+      "post": {
+        "summary": "Keeps a finished disk-usage scan (task 0516).",
+        "operationId": "saveDiskUsageScan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveDiskUsageScanRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedDiskUsageScanDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such scan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/disk-usage/scans/compare": {
+      "post": {
+        "summary": "Compares a finished scan with a saved one (task 0516).",
+        "operationId": "compareDiskUsageScan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompareDiskUsageScanRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompareDiskUsageScanResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such scan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/disk-usage/scans/delete": {
+      "post": {
+        "summary": "Removes a saved disk-usage scan (task 0516).",
+        "operationId": "deleteSavedDiskUsageScan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteSavedDiskUsageScanRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "The request was invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such scan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/disk-usage/scans/list": {
+      "post": {
+        "summary": "Lists the scans saved for a folder (task 0516).",
+        "operationId": "listSavedDiskUsageScans",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListSavedDiskUsageScansRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListSavedDiskUsageScansResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such scan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/download": {
       "get": {
         "summary": "Streams one file to the browser as a download, honouring `Range`, with\n`Content-Disposition: attachment` and a generic content type so the browser saves it rather\nthan rendering it (task 0527).",
@@ -16159,6 +16344,47 @@
           "match"
         ]
       },
+      "CompareDiskUsageScanRequestDto": {
+        "type": "object",
+        "description": "Compares a finished scan with a saved one.",
+        "required": [
+          "scanId",
+          "savedId"
+        ],
+        "properties": {
+          "savedId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The saved scan of the same folder."
+          },
+          "scanId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The finished scan."
+          }
+        }
+      },
+      "CompareDiskUsageScanResponseDto": {
+        "type": "object",
+        "description": "The entries whose size differs, largest change first. Entries below a folder that either scan\ndid not open are summed into that folder.",
+        "required": [
+          "saved",
+          "changes"
+        ],
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiskUsageChangeDto"
+            },
+            "description": "Changed entries, the whole folder included."
+          },
+          "saved": {
+            "$ref": "#/components/schemas/SavedDiskUsageScanDto",
+            "description": "The saved scan compared against."
+          }
+        }
+      },
       "ComparisonCriteriaDto": {
         "type": "string",
         "description": "How two directory trees are compared.",
@@ -17596,6 +17822,20 @@
           }
         }
       },
+      "DeleteSavedDiskUsageScanRequestDto": {
+        "type": "object",
+        "description": "Removes one saved scan.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The saved scan."
+          }
+        }
+      },
       "DeleteSemanticVocabularyImpactDto": {
         "type": "object",
         "required": [
@@ -18343,6 +18583,43 @@
           }
         }
       },
+      "DiskUsageChangeDto": {
+        "type": "object",
+        "description": "How the allocated size of one entry changed between two scans.",
+        "required": [
+          "location",
+          "name",
+          "kind",
+          "previousBytes",
+          "currentBytes"
+        ],
+        "properties": {
+          "currentBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Allocated bytes now; `0` when the entry is gone.",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DiskUsageNodeKindDto",
+            "description": "Its kind."
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The entry."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its display name."
+          },
+          "previousBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Allocated bytes in the saved scan; `0` when the entry is new.",
+            "minimum": 0
+          }
+        }
+      },
       "DiskUsageCleanupCandidateDto": {
         "type": "object",
         "description": "A large folder that can usually be regenerated, found by structural heuristics only.",
@@ -18435,6 +18712,12 @@
             "format": "int64",
             "description": "Allocated bytes on Unix; equal to logical bytes on platforms without allocated-size data.",
             "minimum": 0
+          },
+          "sharedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Allocated bytes that other files also reference (APFS clones, Btrfs/XFS reflinks), so\ndeleting this entry alone would not free them.",
+            "minimum": 0
           }
         }
       },
@@ -18510,6 +18793,15 @@
           "rootUri": {
             "type": "string",
             "description": "URI of the root node."
+          },
+          "sharedBytes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "Shared byte length of each node; empty when no node shares any."
           },
           "uriOverrides": {
             "type": "object",
@@ -25400,6 +25692,35 @@
             "type": "string",
             "format": "uuid",
             "description": "Workspace through which roots are authorized."
+          }
+        }
+      },
+      "ListSavedDiskUsageScansRequestDto": {
+        "type": "object",
+        "description": "Lists the scans saved for one folder.",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The scanned folder."
+          }
+        }
+      },
+      "ListSavedDiskUsageScansResponseDto": {
+        "type": "object",
+        "description": "The scans saved for a folder, newest first.",
+        "required": [
+          "scans"
+        ],
+        "properties": {
+          "scans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedDiskUsageScanDto"
+            },
+            "description": "Saved scans, newest first."
           }
         }
       },
@@ -33427,6 +33748,20 @@
           }
         }
       },
+      "SaveDiskUsageScanRequestDto": {
+        "type": "object",
+        "description": "Keeps the result of a finished scan for later comparison.",
+        "required": [
+          "scanId"
+        ],
+        "properties": {
+          "scanId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The scan to save."
+          }
+        }
+      },
       "SaveEditableFileRequestDto": {
         "type": "object",
         "description": "Atomically replaces a text file after an optimistic revision check.",
@@ -33691,6 +34026,45 @@
           }
         }
       },
+      "SavedDiskUsageScanDto": {
+        "type": "object",
+        "description": "One saved scan.",
+        "required": [
+          "id",
+          "createdAt",
+          "location",
+          "logicalBytes",
+          "physicalBytes"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was saved."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identifier of the saved scan."
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The folder that was scanned."
+          },
+          "logicalBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Apparent size of the whole folder then.",
+            "minimum": 0
+          },
+          "physicalBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Allocated size of the whole folder then.",
+            "minimum": 0
+          }
+        }
+      },
       "SavedRagConversationDto": {
         "type": "object",
         "description": "Saved conversation summary without duplicated source chunks.",
@@ -33850,6 +34224,10 @@
             "format": "int64",
             "description": "Filesystem entries visited so far, so progress can advance visibly even while no\ntop-level subtree has finished.",
             "minimum": 0
+          },
+          "sharedExtentsMeasured": {
+            "type": "boolean",
+            "description": "Whether the scan could tell which bytes are shared, so that `shared_bytes == 0` means\n\"none\" rather than \"unknown\"."
           },
           "unreadable": {
             "type": "array",

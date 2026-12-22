@@ -4,14 +4,17 @@
 //! provider only offers listings. This walk sums the listed file sizes, under a listing budget so
 //! a huge bucket cannot run for hours: directories that would exceed it are reported unread
 //! rather than silently counted as empty. Remote bytes have no allocation figure, so physical
-//! bytes equal logical bytes.
+//! bytes equal logical bytes. Folders are listed concurrently, at most `PARALLEL_LISTINGS` at once.
 //!
-//! Owns no locks.
+//! The one lock guards the running totals and is never held across an await.
 
 use std::{
     future::Future,
     pin::Pin,
-    sync::Arc,
+    sync::{
+        Arc, Mutex, MutexGuard,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -22,10 +25,14 @@ use fm_transport_dto::{
     DiskUsageUnreadableReasonDto, ScanDiskUsageRequestDto, ScanDiskUsageResponseDto,
 };
 use fm_vfs::{FileSystemProvider, ListOptions, VfsError};
+use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 
 use crate::ApplicationError;
-use crate::files::disk_usage::{aggregate_excess_children, event_tree, fit_child_totals};
+use crate::files::disk_usage::{
+    aggregate_excess_children, event_tree, fit_child_totals, publish_complete,
+};
+use crate::files::disk_usage_cleanup::cleanup_candidates;
 
 /// Directory listings the tests give a remote scan (the `remoteScanListingBudget` setting's default).
 #[cfg(test)]
@@ -39,35 +46,63 @@ const PROGRESS_INTERVAL: Duration = Duration::from_millis(500);
 /// Unreadable entries listed individually; the count stays exact.
 const MAX_UNREADABLE_DETAILS: usize = 500;
 
-struct Walk {
-    provider: Arc<dyn FileSystemProvider>,
-    cancellation: CancellationToken,
-    listings_left: usize,
+/// Listings in flight at once: enough to hide round trips without tripping provider throttling.
+const PARALLEL_LISTINGS: usize = 8;
+
+/// Totals the concurrent folder walks add to.
+struct Progress {
     scanned_entries: u64,
     bytes_so_far: u64,
     unreadable: u64,
     unreadable_details: Vec<DiskUsageUnreadableEntryDto>,
+    last_published: Instant,
+}
+
+struct Walk {
+    provider: Arc<dyn FileSystemProvider>,
+    cancellation: CancellationToken,
+    listings_left: AtomicUsize,
+    in_flight: Semaphore,
+    progress: Mutex<Progress>,
     events: EventBus,
     audience: EventAudience,
     scan_id: uuid::Uuid,
     root: Location,
-    last_progress: Instant,
 }
 
 impl Walk {
-    fn skip(&mut self, location: &Location, reason: DiskUsageUnreadableReasonDto) {
-        self.unreadable += 1;
-        if self.unreadable_details.len() < MAX_UNREADABLE_DETAILS {
-            self.unreadable_details.push(DiskUsageUnreadableEntryDto {
-                location: location.clone().into(),
-                reason,
-            });
+    fn progress(&self) -> MutexGuard<'_, Progress> {
+        self.progress
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+    }
+
+    fn skip(&self, location: &Location, reason: DiskUsageUnreadableReasonDto) {
+        let mut progress = self.progress();
+        progress.unreadable += 1;
+        if progress.unreadable_details.len() < MAX_UNREADABLE_DETAILS {
+            progress
+                .unreadable_details
+                .push(DiskUsageUnreadableEntryDto {
+                    location: location.clone().into(),
+                    reason,
+                });
         }
+    }
+
+    /// Takes one listing out of the budget; `false` when none is left.
+    fn reserve_listing(&self) -> bool {
+        self.listings_left
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |left| {
+                left.checked_sub(1)
+            })
+            .is_ok()
     }
 
     /// The provider's own total for a folder (task 0516, e.g. SFTP `du`), when it has one.
     /// A failure here only means the walk goes on without the hint.
     async fn hinted_size(&self, location: &Location) -> Option<u64> {
+        let _permit = self.in_flight.acquire().await.ok()?;
         self.provider
             .folder_size(location, self.cancellation.clone())
             .await
@@ -75,29 +110,30 @@ impl Walk {
             .flatten()
     }
 
-    fn publish_progress(&mut self) {
-        if self.last_progress.elapsed() < PROGRESS_INTERVAL {
-            return;
-        }
-        self.last_progress = Instant::now();
-        let root = DiskUsageNodeDto {
-            name: location_name(&self.root),
-            location: self.root.clone().into(),
-            kind: DiskUsageNodeKindDto::Directory,
-            logical_bytes: self.bytes_so_far,
-            physical_bytes: self.bytes_so_far,
-            collapsed: true,
-            children: Vec::new(),
+    fn publish_progress(&self) {
+        let (bytes, unreadable, scanned_entries) = {
+            let mut progress = self.progress();
+            if progress.last_published.elapsed() < PROGRESS_INTERVAL {
+                return;
+            }
+            progress.last_published = Instant::now();
+            (
+                progress.bytes_so_far,
+                progress.unreadable,
+                progress.scanned_entries,
+            )
         };
+        let root = sized_directory(location_name(&self.root), self.root.clone(), bytes);
         self.events.publish(
             self.audience.clone(),
             BackendEventPayload::DiskUsageProgress {
                 scan_id: self.scan_id,
                 tree: event_tree(&root),
-                unreadable_entries: self.unreadable,
+                unreadable_entries: unreadable,
                 unreadable: Vec::new(),
-                scanned_entries: self.scanned_entries,
+                scanned_entries,
                 cleanup_candidates: Vec::new(),
+                shared_extents_measured: false,
                 is_complete: false,
             },
         );
@@ -114,47 +150,50 @@ pub(crate) async fn scan_remote_tree(
 ) -> Result<ScanDiskUsageResponseDto, ApplicationError> {
     let root: Location = request.location.clone().into();
     let audience = EventAudience::Workspace(request.workspace_id.into());
-    let mut walk = Walk {
+    let walk = Walk {
         provider,
         cancellation,
-        listings_left: listing_budget,
-        scanned_entries: 0,
-        bytes_so_far: 0,
-        unreadable: 0,
-        unreadable_details: Vec::new(),
+        listings_left: AtomicUsize::new(listing_budget),
+        in_flight: Semaphore::new(PARALLEL_LISTINGS),
+        progress: Mutex::new(Progress {
+            scanned_entries: 0,
+            bytes_so_far: 0,
+            unreadable: 0,
+            unreadable_details: Vec::new(),
+            last_published: Instant::now(),
+        }),
         events: events.clone(),
         audience: audience.clone(),
         scan_id: request.scan_id,
         root: root.clone(),
-        last_progress: Instant::now(),
     };
-    // An unlistable root is the caller's error; a folder deeper down is only skipped.
-    let mut root_node = walk_directory(&mut walk, root, 0, true)
+    // The root is always listed. An unlistable root is the caller's error; a folder deeper down
+    // is only skipped.
+    walk.reserve_listing();
+    let mut root_node = walk_directory(&walk, root, 0, true)
         .await?
         .ok_or(ApplicationError::Internal)?;
     if walk.cancellation.is_cancelled() {
         return Err(ApplicationError::OperationCancelled);
     }
+    let cleanup_candidates = cleanup_candidates(&root_node, &walk.cancellation)?;
     aggregate_excess_children(&mut root_node, &walk.cancellation)?;
+    let mut progress = walk
+        .progress
+        .into_inner()
+        .unwrap_or_else(|error| error.into_inner());
+    progress
+        .unreadable_details
+        .sort_by(|left, right| left.location.uri.cmp(&right.location.uri));
     let response = ScanDiskUsageResponseDto {
         root: root_node,
-        unreadable_entries: walk.unreadable,
-        unreadable: walk.unreadable_details,
-        scanned_entries: walk.scanned_entries,
-        cleanup_candidates: Vec::new(),
+        unreadable_entries: progress.unreadable,
+        unreadable: progress.unreadable_details,
+        scanned_entries: progress.scanned_entries,
+        cleanup_candidates,
+        shared_extents_measured: false,
     };
-    events.publish(
-        audience,
-        BackendEventPayload::DiskUsageProgress {
-            scan_id: request.scan_id,
-            tree: event_tree(&response.root),
-            unreadable_entries: response.unreadable_entries,
-            unreadable: Vec::new(),
-            scanned_entries: response.scanned_entries,
-            cleanup_candidates: Vec::new(),
-            is_complete: true,
-        },
-    );
+    publish_complete(&events, audience, request.scan_id, &response);
     Ok(response)
 }
 
@@ -165,20 +204,16 @@ fn location_name(location: &Location) -> String {
 type WalkFuture<'a> =
     Pin<Box<dyn Future<Output = Result<Option<DiskUsageNodeDto>, ApplicationError>> + Send + 'a>>;
 
-/// Sums one folder. `Ok(None)` when it could not be listed and `is_root` is false (the walk
-/// records why and carries on).
-fn walk_directory<'a>(
-    walk: &'a mut Walk,
-    location: Location,
-    depth: u32,
-    is_root: bool,
-) -> WalkFuture<'a> {
+/// Sums one folder, whose listing the caller already reserved. `Ok(None)` when it could not be
+/// listed and `is_root` is false (the walk records why and carries on).
+fn walk_directory(walk: &Walk, location: Location, depth: u32, is_root: bool) -> WalkFuture<'_> {
     Box::pin(async move {
         if walk.cancellation.is_cancelled() {
             return Err(ApplicationError::OperationCancelled);
         }
         let entries = match list_all(walk, &location).await {
             Ok(entries) => entries,
+            Err(VfsError::Cancelled) => return Err(ApplicationError::OperationCancelled),
             Err(error) if is_root => return Err(error.into()),
             Err(error) => {
                 walk.skip(&location, unreadable_reason(&error));
@@ -186,59 +221,30 @@ fn walk_directory<'a>(
             }
         };
         let mut children = Vec::with_capacity(entries.len());
+        let mut folders = Vec::new();
         for entry in entries {
-            walk.scanned_entries += 1;
+            walk.progress().scanned_entries += 1;
             match entry.kind {
                 EntryKind::Directory => {
-                    // A folder the response collapses anyway, or one the budget cannot afford,
-                    // is sized by the provider when it can answer without a walk (`du`).
-                    let collapsed_anyway = depth + 1 > RESPONSE_DEPTH;
-                    let unaffordable = depth + 1 >= SCAN_DEPTH || walk.listings_left == 0;
-                    if (collapsed_anyway || unaffordable)
-                        && let Some(bytes) = walk.hinted_size(&entry.location).await
-                    {
-                        walk.bytes_so_far += bytes;
-                        children.push(sized_directory(entry.name, entry.location, bytes));
-                        walk.publish_progress();
-                        continue;
-                    }
-                    if unaffordable {
-                        // Not listed: the folder stays in the tree with no bytes and is marked.
-                        walk.skip(&entry.location, DiskUsageUnreadableReasonDto::ScanLimit);
-                        children.push(unread_directory(entry.name, entry.location));
-                        continue;
-                    }
-                    let node =
-                        walk_directory(walk, entry.location.clone(), depth + 1, false).await?;
-                    match node {
-                        Some(node) => children.push(node),
-                        None => children.push(unread_directory(entry.name, entry.location)),
-                    }
+                    folders.push(walk_child(walk, entry.name, entry.location, depth + 1));
                 }
                 EntryKind::File | EntryKind::Symlink => {
-                    let bytes = if entry.kind == EntryKind::File {
-                        entry.size.unwrap_or(0)
+                    let (kind, bytes) = if entry.kind == EntryKind::File {
+                        (DiskUsageNodeKindDto::File, entry.size.unwrap_or(0))
                     } else {
-                        0
+                        (DiskUsageNodeKindDto::Symlink, 0)
                     };
-                    walk.bytes_so_far += bytes;
+                    walk.progress().bytes_so_far += bytes;
                     children.push(DiskUsageNodeDto {
-                        name: entry.name,
-                        location: entry.location.into(),
-                        kind: if entry.kind == EntryKind::File {
-                            DiskUsageNodeKindDto::File
-                        } else {
-                            DiskUsageNodeKindDto::Symlink
-                        },
-                        logical_bytes: bytes,
-                        physical_bytes: bytes,
+                        kind,
                         collapsed: false,
-                        children: Vec::new(),
+                        ..sized_directory(entry.name, entry.location, bytes)
                     });
                 }
             }
             walk.publish_progress();
         }
+        children.extend(futures::future::try_join_all(folders).await?);
         children.sort_unstable_by(|left, right| left.name.cmp(&right.name));
         let total = children
             .iter()
@@ -249,35 +255,50 @@ fn walk_directory<'a>(
             children.clear();
         }
         let mut node = DiskUsageNodeDto {
-            name: location_name(&location),
-            location: location.into(),
-            kind: DiskUsageNodeKindDto::Directory,
-            logical_bytes: total,
-            physical_bytes: total,
             collapsed,
             children,
+            ..sized_directory(location_name(&location), location, total)
         };
         fit_child_totals(&mut node);
         Ok(Some(node))
     })
 }
 
-/// A folder known only by its total: collapsed, with no children.
-fn sized_directory(name: String, location: Location, bytes: u64) -> DiskUsageNodeDto {
-    DiskUsageNodeDto {
-        logical_bytes: bytes,
-        physical_bytes: bytes,
-        ..unread_directory(name, location)
+/// The node of one sub-folder: walked, sized by the provider, or marked unread.
+async fn walk_child(
+    walk: &Walk,
+    name: String,
+    location: Location,
+    depth: u32,
+) -> Result<DiskUsageNodeDto, ApplicationError> {
+    // A folder the response collapses anyway, or one the budget cannot afford, is sized by the
+    // provider when it can answer without a walk (`du`).
+    let too_deep = depth >= SCAN_DEPTH;
+    let wants_hint =
+        depth > RESPONSE_DEPTH || too_deep || walk.listings_left.load(Ordering::Relaxed) == 0;
+    if wants_hint && let Some(bytes) = walk.hinted_size(&location).await {
+        walk.progress().bytes_so_far += bytes;
+        walk.publish_progress();
+        return Ok(sized_directory(name, location, bytes));
     }
+    if too_deep || !walk.reserve_listing() {
+        // Not listed: the folder stays in the tree with no bytes and is marked.
+        walk.skip(&location, DiskUsageUnreadableReasonDto::ScanLimit);
+        return Ok(sized_directory(name, location, 0));
+    }
+    let node = walk_directory(walk, location.clone(), depth, false).await?;
+    Ok(node.unwrap_or_else(|| sized_directory(name, location, 0)))
 }
 
-fn unread_directory(name: String, location: Location) -> DiskUsageNodeDto {
+/// A folder known only by its total: collapsed, with no children.
+fn sized_directory(name: String, location: Location, bytes: u64) -> DiskUsageNodeDto {
     DiskUsageNodeDto {
         name,
         location: location.into(),
         kind: DiskUsageNodeKindDto::Directory,
-        logical_bytes: 0,
-        physical_bytes: 0,
+        logical_bytes: bytes,
+        physical_bytes: bytes,
+        shared_bytes: 0,
         collapsed: true,
         children: Vec::new(),
     }
@@ -292,10 +313,14 @@ fn unreadable_reason(error: &VfsError) -> DiskUsageUnreadableReasonDto {
 }
 
 async fn list_all(
-    walk: &mut Walk,
+    walk: &Walk,
     location: &Location,
 ) -> Result<Vec<fm_domain::EntrySummary>, VfsError> {
-    walk.listings_left = walk.listings_left.saturating_sub(1);
+    let _permit = walk
+        .in_flight
+        .acquire()
+        .await
+        .map_err(|_| VfsError::Cancelled)?;
     let mut entries = Vec::new();
     let mut token = None;
     loop {
@@ -518,6 +543,33 @@ mod tests {
             "the budget is named as the reason, not an I/O error: {:?}",
             response.unreadable
         );
+    }
+
+    #[tokio::test]
+    async fn regenerable_folders_are_suggested_on_any_provider() {
+        let root = fixture();
+        let modules = root.path().join("a/node_modules");
+        std::fs::create_dir(&modules).expect("dirs");
+        std::fs::File::create(modules.join("big"))
+            .and_then(|file| file.set_len(60 * 1024 * 1024))
+            .expect("sparse file");
+
+        let response = scan(
+            root.path(),
+            DEFAULT_LISTING_BUDGET,
+            CancellationToken::new(),
+        )
+        .await
+        .expect("scan");
+
+        let [candidate] = response.cleanup_candidates.as_slice() else {
+            panic!("one candidate: {:?}", response.cleanup_candidates);
+        };
+        assert_eq!(
+            candidate.location,
+            child(child(&response.root, "a"), "node_modules").location
+        );
+        assert_eq!(candidate.logical_bytes, 60 * 1024 * 1024);
     }
 
     #[tokio::test]

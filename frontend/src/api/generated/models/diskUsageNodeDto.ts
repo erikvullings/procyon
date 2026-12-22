@@ -29,4 +29,10 @@ export interface DiskUsageNodeDto {
      * @minimum 0
      */
   physicalBytes: number;
+  /**
+     * Allocated bytes that other files also reference (APFS clones, Btrfs/XFS reflinks), so
+     * deleting this entry alone would not free them.
+     * @minimum 0
+     */
+  sharedBytes?: number;
 }

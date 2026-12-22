@@ -28,14 +28,15 @@ use fm_transport_dto::{
     BeginOneDriveAuthorizationResponseDto, CalculateFolderSizeRequestDto,
     CalculateFolderSizeResponseDto, CancelSemanticOcrRemediationRequestDto,
     CheckpointSemanticModelMigrationRequestDto, ChecksumFileDto, ChecksumPageDto,
-    ComparisonPageDto, CompleteSemanticModelMigrationRequestDto,
-    ConfirmSemanticEnrolmentRequestDto, ConfirmSemanticExclusionRequestDto,
-    ConfirmSemanticIndexRemovalRequestDto, ConfirmSemanticModelMigrationRequestDto, ConnectionDto,
-    ConnectionStateDto, CreateConnectionRequestDto, CreateSemanticIndexRemovalPlanRequestDto,
+    CompareDiskUsageScanRequestDto, CompareDiskUsageScanResponseDto, ComparisonPageDto,
+    CompleteSemanticModelMigrationRequestDto, ConfirmSemanticEnrolmentRequestDto,
+    ConfirmSemanticExclusionRequestDto, ConfirmSemanticIndexRemovalRequestDto,
+    ConfirmSemanticModelMigrationRequestDto, ConnectionDto, ConnectionStateDto,
+    CreateConnectionRequestDto, CreateSemanticIndexRemovalPlanRequestDto,
     CreateSemanticInstallationOfferRequestDto, CreateShareLinkRequestDto,
-    CreateWorkspaceRequestDto, DeleteLlmProfileRequestDto, DeleteSemanticVocabularyImpactDto,
-    DeleteSemanticVocabularyRequestDto, DiagnosticErrorDto, DiagnosticsDto, DirectorySnapshotDto,
-    DiscoverApplicationUninstallCandidatesRequestDto,
+    CreateWorkspaceRequestDto, DeleteLlmProfileRequestDto, DeleteSavedDiskUsageScanRequestDto,
+    DeleteSemanticVocabularyImpactDto, DeleteSemanticVocabularyRequestDto, DiagnosticErrorDto,
+    DiagnosticsDto, DirectorySnapshotDto, DiscoverApplicationUninstallCandidatesRequestDto,
     DiscoverApplicationUninstallCandidatesResponseDto, DocumentSummaryDto,
     DocumentSummaryPreviewDto, DocxPreviewSessionRequestDto, DuplicatePageDto, EntryMetadataDto,
     EntryMetadataRequest, EntrySummaryDto, ExportSemanticVocabularyResponseDto, FinderTagsDto,
@@ -46,16 +47,17 @@ use fm_transport_dto::{
     ImportSshConfigRequestDto, InspectSemanticJsonlRequestDto,
     InstallSemanticWorkerPatchRequestDto, InvokeActionRequestDto, LinkOptionsDto,
     LinkOptionsRequestDto, ListDirectoryChildrenRequest, ListDirectoryRequest,
-    LlmEndpointLocalityDto, LlmModelLimitsDto, LlmProfileDto, LlmProfileExportDto,
-    LlmProfilePresetDto, LlmProfileTestResultDto, LlmRoleDto, LlmRolesDto, LocationDto,
-    MoveSemanticDataRequestDto, NavigateRequest, OneDriveAuthorizationAttemptDto,
-    OneDriveDriveOptionsDto, OpenDocxPreviewRequestDto, OpenDocxPreviewResponseDto,
-    OpenPptxPreviewRequestDto, OpenPptxPreviewResponseDto, OpenStructuredViewRequestDto,
-    OpenStructuredViewResponseDto, OperationDto, OperationQueueStatusDto,
-    PlanSemanticExclusionRequestDto, PlanSemanticModelMigrationRequestDto, PluginDescriptorDto,
-    PluginLogEntryDto, PluginStatusDto, PptxPreviewSessionRequestDto,
-    PreviewDocumentSummaryRequestDto, PreviewSemanticEnrolmentRequestDto, PreviousVersionTargetDto,
-    PreviousVersionsRequestDto, PreviousVersionsResponseDto, ReadDocxPreviewResourceRequestDto,
+    ListSavedDiskUsageScansRequestDto, ListSavedDiskUsageScansResponseDto, LlmEndpointLocalityDto,
+    LlmModelLimitsDto, LlmProfileDto, LlmProfileExportDto, LlmProfilePresetDto,
+    LlmProfileTestResultDto, LlmRoleDto, LlmRolesDto, LocationDto, MoveSemanticDataRequestDto,
+    NavigateRequest, OneDriveAuthorizationAttemptDto, OneDriveDriveOptionsDto,
+    OpenDocxPreviewRequestDto, OpenDocxPreviewResponseDto, OpenPptxPreviewRequestDto,
+    OpenPptxPreviewResponseDto, OpenStructuredViewRequestDto, OpenStructuredViewResponseDto,
+    OperationDto, OperationQueueStatusDto, PlanSemanticExclusionRequestDto,
+    PlanSemanticModelMigrationRequestDto, PluginDescriptorDto, PluginLogEntryDto, PluginStatusDto,
+    PptxPreviewSessionRequestDto, PreviewDocumentSummaryRequestDto,
+    PreviewSemanticEnrolmentRequestDto, PreviousVersionTargetDto, PreviousVersionsRequestDto,
+    PreviousVersionsResponseDto, ReadDocxPreviewResourceRequestDto,
     ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto, ReadFileRangeResponseDto,
     ReadPptxPreviewPdfRequestDto, ReadStructuredJsonWindowRequestDto,
     ReadStructuredJsonWindowResponseDto, ReadStructuredRowsRequestDto,
@@ -63,9 +65,10 @@ use fm_transport_dto::{
     RemoveApplicationDockIconResponseDto, RenderChecksumFileRequestDto,
     ResolveArchiveEditRequestDto, ResolveOperationConflictRequestDto,
     ResumeSemanticCleanupRequestDto, ReviewConceptCandidateRequestDto, RuntimeCapabilitiesDto,
-    SaveChecksumFileRequestDto, SaveChecksumFileResponseDto, SaveLlmProfileRequestDto,
-    SaveLlmRoleRequestDto, SavedVersionCopyDto, ScanDiskUsageRequestDto, SearchInFileRequestDto,
-    SearchInFileResponseDto, SearchStructuredRowsRequestDto, SearchStructuredRowsResponseDto,
+    SaveChecksumFileRequestDto, SaveChecksumFileResponseDto, SaveDiskUsageScanRequestDto,
+    SaveLlmProfileRequestDto, SaveLlmRoleRequestDto, SavedDiskUsageScanDto, SavedVersionCopyDto,
+    ScanDiskUsageRequestDto, SearchInFileRequestDto, SearchInFileResponseDto,
+    SearchStructuredRowsRequestDto, SearchStructuredRowsResponseDto,
     SemanticComponentCapabilitiesDto, SemanticComponentErrorDto, SemanticComponentStatusDto,
     SemanticDataMoveReceiptDto, SemanticEnrolmentPreviewDto, SemanticExclusionPlanDto,
     SemanticFolderStatusDto, SemanticIndexRemovalPlanDto, SemanticIndexRemovalReceiptDto,
@@ -1791,6 +1794,26 @@ service_command! {
 service_command! {
 /// Checks a batch rename before it runs (task 0524).
     [async result] validate_rename_batch(request: ValidateRenameBatchRequestDto) -> ValidateRenameBatchResponseDto;
+}
+
+service_command! {
+/// Keeps a finished disk-usage scan (task 0516).
+    [async result] save_disk_usage_scan(request: SaveDiskUsageScanRequestDto) -> SavedDiskUsageScanDto;
+}
+
+service_command! {
+/// Lists the scans saved for a folder (task 0516).
+    [async result] list_saved_disk_usage_scans(request: ListSavedDiskUsageScansRequestDto) -> ListSavedDiskUsageScansResponseDto;
+}
+
+service_command! {
+/// Removes a saved disk-usage scan (task 0516).
+    [async result] delete_saved_disk_usage_scan(request: DeleteSavedDiskUsageScanRequestDto) -> ();
+}
+
+service_command! {
+/// Compares a finished scan with a saved one (task 0516).
+    [async result] compare_disk_usage_scan(request: CompareDiskUsageScanRequestDto) -> CompareDiskUsageScanResponseDto;
 }
 
 service_command! {

@@ -306,6 +306,14 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::files::validate_rename_batch))
         .routes(utoipa_axum::routes!(routes::files::scan_disk_usage))
         .routes(utoipa_axum::routes!(routes::files::cancel_disk_usage))
+        .routes(utoipa_axum::routes!(routes::files::save_disk_usage_scan))
+        .routes(utoipa_axum::routes!(
+            routes::files::list_saved_disk_usage_scans
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::files::delete_saved_disk_usage_scan
+        ))
+        .routes(utoipa_axum::routes!(routes::files::compare_disk_usage_scan))
         .routes(utoipa_axum::routes!(routes::files::get_file_git_history))
         .routes(utoipa_axum::routes!(routes::files::get_git_repository))
         .routes(utoipa_axum::routes!(routes::files::switch_git_branch))
