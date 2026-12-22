@@ -3720,7 +3720,21 @@ dependencies = [
 name = "fm-vfs-dropbox"
 version = "0.8.0-17"
 dependencies = [
+ "async-trait",
+ "chrono",
+ "fm-domain",
+ "fm-vfs",
+ "futures",
+ "percent-encoding",
+ "reqwest",
+ "serde",
+ "serde_json",
  "sha2 0.11.1",
+ "tokio",
+ "tokio-util",
+ "url",
+ "uuid",
+ "zeroize",
 ]
 
 [[package]]

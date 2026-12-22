@@ -81,3 +81,16 @@ downloading them (the same reason 0454 exists for OneDrive).
     OAuth client id, which is a decision for the owner), registration in `build.rs`, the
     connection form, `server_side_copy` (`files.copy`), the `changes` feed for watching, shortcuts,
     a path-to-id cache, and Dropbox.
+- 2026-12-22 claude: **Dropbox provider written and tested at crate level; not connected to the app yet.** Status in-progress.
+  - `fm-vfs-dropbox`: `DropboxFileSystemProvider` (API v2) with `DropboxConnectionResolver`, an
+    in-process fixture (`fixture::DropboxFixture`) and 14 contract tests next to the existing
+    `ContentHasher` tests. Done: listing with `list_folder` and `/continue` cursors; metadata;
+    whole and ranged downloads (`Dropbox-API-Arg` escaped to ASCII, so Unicode names work);
+    `create_folder_v2`; `move_v2` for rename and move (folder trees included); `delete_v2` (kept
+    recoverable by Dropbox, so a permanent delete is refused like OneDrive); server-side copy
+    (`copy_v2`) with `commit_copy`/`discard_copy`; uploads as one request or an upload session
+    (`start`, `append_v2`, `finish`, 8 MiB pieces, known or unknown size), size check, and the
+    returned `content_hash` compared with `ContentHasher` over the bytes written; 429/503 retry.
+  - **Not done:** connection kind and sign-in (needs a Dropbox app key from the owner),
+    registration in `build.rs`, connection form, `list_folder/longpoll` watching, `native_hash`
+    (no Dropbox variant in `fm_vfs::HashAlgorithm` yet), team/shared-folder namespaces.
