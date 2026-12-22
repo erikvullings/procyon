@@ -63,3 +63,21 @@ downloading them (the same reason 0454 exists for OneDrive).
     resumable/session uploads, mkdir/rename/move/trash, server copy, change feeds/long-poll,
     shared drives and Shared with me, connection kinds in `fm-connections`, registration in
     `build.rs`, conformance tests, UI.
+- 2026-12-22 claude: **Google Drive provider written and tested at crate level; not connected to the app yet.** Status in-progress.
+  - `fm-vfs-gdrive`: `GoogleDriveFileSystemProvider` (Drive API v3) with `DriveConnectionResolver`
+    (token seam), an in-process fixture (`fixture::DriveFixture`: list/paging, get/media with
+    Range, export, create, patch (rename/move/trash), delete, drives, shared-with-me, resumable
+    sessions) and 27 contract tests. Done: root with My Drive, Shared with me and shared drives;
+    listing across pages; duplicate names numbered; Google Docs/Sheets/Slides shown as
+    docx/xlsx/pptx or pdf (setting via the resolver) and exported on read, read-only; whole and
+    ranged downloads; mkdir; rename and move (`addParents`/`removeParents`); trash and permanent
+    delete; resumable upload in 8 MiB pieces with known or unknown size, replace in place, size
+    check and `md5Checksum` verification; `native_hash` (MD5); `commit_copy`/`discard_copy` so the
+    shared copy engine works; 429/503 retry; the token only goes to the API host.
+  - **Deviation from the task text:** locations hold display names (the numbering is stable by
+    creation time then id), not file ids, so `Location::name()`, parents and sorting keep working
+    everywhere. Cost: a path of depth n lists n folders, with no cache yet.
+  - **Not done:** connection kind and sign-in (OAuth through `fm-auth-oauth` needs a Google Cloud
+    OAuth client id, which is a decision for the owner), registration in `build.rs`, the
+    connection form, `server_side_copy` (`files.copy`), the `changes` feed for watching, shortcuts,
+    a path-to-id cache, and Dropbox.
