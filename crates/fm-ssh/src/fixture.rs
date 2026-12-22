@@ -77,6 +77,7 @@ pub struct ExecBehaviour {
     refuse: std::sync::atomic::AtomicBool,
     missing: std::sync::Mutex<Vec<String>>,
     no_copy_data: std::sync::atomic::AtomicBool,
+    stall: std::sync::Mutex<Option<(u64, std::time::Duration)>>,
 }
 
 /// A running in-process SSH+SFTP fixture server.
@@ -189,6 +190,12 @@ impl SshFixture {
         self.exec
             .no_copy_data
             .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Holds back the reply to the first SFTP read at or past `offset`, once. A wait longer than
+    /// the client's request timeout makes it give up on the link and reconnect.
+    pub fn stall_read_once(&self, offset: u64, wait: std::time::Duration) {
+        *self.exec.stall.lock().expect("fixture stall lock poisoned") = Some((offset, wait));
     }
 
     /// Makes the fixture refuse every `exec` request, like a server that disallows commands.
@@ -688,6 +695,15 @@ impl russh_sftp::server::Handler for FixtureSftpHandler {
     ) -> Result<Data, Self::Error> {
         if !self.read_delay.is_zero() {
             tokio::time::sleep(self.read_delay).await;
+        }
+        let stall = self
+            .exec
+            .stall
+            .lock()
+            .expect("fixture stall lock poisoned")
+            .take_if(|(from, _)| offset >= *from);
+        if let Some((_, wait)) = stall {
+            tokio::time::sleep(wait).await;
         }
         let Some(FixtureHandle::File(file)) = self.handles.get_mut(&handle) else {
             return Err(StatusCode::Failure);

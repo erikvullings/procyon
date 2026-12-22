@@ -704,6 +704,30 @@ async fn a_dropped_session_reconnects_transparently_for_a_subsequent_operation()
         .expect("a subsequent list must transparently reconnect and succeed");
 }
 
+/// Task 0504: a download that stalls past the request timeout continues on a new connection.
+#[tokio::test]
+async fn a_stalled_download_continues_with_the_right_bytes() {
+    let (provider, fixture) = provider_and_fixture().await;
+    let payload: Vec<u8> = (0..3 * 1024 * 1024 + 4099_u32)
+        .map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8)
+        .collect();
+    std::fs::write(fixture.path("large.bin"), &payload).unwrap();
+    fixture.stall_read_once(1024 * 1024, std::time::Duration::from_secs(11));
+    let mut reader = provider
+        .open_read(&entry_ref(location(&fixture, "large.bin")), cancellation())
+        .await
+        .expect("open_read");
+    let mut whole = Vec::new();
+    reader.read_to_end(&mut whole).await.expect("read");
+
+    let first_difference = whole.iter().zip(&payload).position(|(a, b)| a != b);
+    assert_eq!(
+        (whole.len(), first_difference),
+        (payload.len(), None),
+        "the whole file matches"
+    );
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn permissions_and_ownership_are_read_and_changed_through_setstat() {
@@ -898,7 +922,12 @@ async fn a_large_download_arrives_complete_and_in_order() {
         .read_to_end(&mut whole)
         .await
         .expect("read");
-    assert!(whole == payload, "the whole file matches");
+    let first_difference = whole.iter().zip(&payload).position(|(a, b)| a != b);
+    assert_eq!(
+        (whole.len(), first_difference),
+        (payload.len(), None),
+        "the whole file matches"
+    );
 
     let start = 1_000_003_u64;
     let mut slice = Vec::new();
