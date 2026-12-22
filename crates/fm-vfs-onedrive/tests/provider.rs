@@ -2148,6 +2148,28 @@ async fn server_side_copy_copies_a_file_and_a_folder_through_the_graph_monitor()
     );
 }
 
+/// Task 0507: the monitor's `percentageComplete` is reported as copied bytes.
+#[tokio::test]
+async fn server_side_copy_reports_the_monitors_progress() {
+    let fixture = GraphFixture::start().await;
+    fixture.create_file("", "single.txt", b"0123456789").await;
+    let provider = provider(&fixture).await;
+    let control = std::sync::Arc::new(fm_vfs::CopyControl::default());
+
+    let copied = provider
+        .server_side_copy_controlled(
+            &entry(root(CONNECTION_A).join("single.txt").unwrap()),
+            &root(CONNECTION_A).join(".procyon-copy-1").unwrap(),
+            cancel(),
+            control.clone(),
+        )
+        .await
+        .unwrap();
+
+    assert!(copied);
+    assert_eq!(control.take_new_bytes(), 10);
+}
+
 /// Task 0507: a copy Graph reports as failed leaves nothing behind and asks for the streaming
 /// fallback.
 #[tokio::test]

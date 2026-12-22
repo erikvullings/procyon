@@ -30,10 +30,11 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use fm_domain::{EntryId, EntryMetadata, EntrySummary, Location, ProviderId};
 use fm_vfs::{
-    ChangeTracking, CopyCommitOptions, DirectoryPage, EntryRef, EntryRevision, FileSystemProvider,
-    ItemDescriptionSupport, ListOptions, PhotoFacet, PreviewRequest, ProviderCapabilities,
-    ProviderChangeStream, ProviderPreview, ProviderReadStream, ProviderWriteStream, RemoveOptions,
-    TransferCapabilities, TransferEndpoint, VfsError, WriteOptions,
+    ChangeTracking, CopyCommitOptions, CopyControl, DirectoryPage, EntryRef, EntryRevision,
+    FileSystemProvider, ItemDescriptionSupport, ListOptions, PhotoFacet, PreviewRequest,
+    ProviderCapabilities, ProviderChangeStream, ProviderPreview, ProviderReadStream,
+    ProviderWriteStream, RemoveOptions, TransferCapabilities, TransferEndpoint, VfsError,
+    WriteOptions,
 };
 use reqwest::header::AUTHORIZATION;
 use tokio_util::io::StreamReader;
@@ -966,6 +967,18 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         temporary: &Location,
         cancellation: CancellationToken,
     ) -> Result<bool, VfsError> {
+        self.server_side_copy_controlled(source, temporary, cancellation, Arc::default())
+            .await
+    }
+
+    /// A cloud copy cannot be paused; its monitor's percentage is reported as bytes.
+    async fn server_side_copy_controlled(
+        &self,
+        source: &EntryRef,
+        temporary: &Location,
+        cancellation: CancellationToken,
+        control: Arc<CopyControl>,
+    ) -> Result<bool, VfsError> {
         cancelled(&cancellation)?;
         let from = self.parse(&source.location).await?;
         let to = self.parse(temporary).await?;
@@ -1015,7 +1028,11 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         else {
             return Ok(false);
         };
-        if self.wait_for_copy(&monitor, &cancellation).await? {
+        let size = source_item.size.unwrap_or(0);
+        if self
+            .wait_for_copy(&monitor, size, &control, &cancellation)
+            .await?
+        {
             return Ok(true);
         }
         // Whatever a failed copy left behind must not block the streaming fallback.
@@ -1145,12 +1162,22 @@ impl OneDriveFileSystemProvider {
     async fn wait_for_copy(
         &self,
         monitor: &Url,
+        size: u64,
+        control: &CopyControl,
         cancellation: &CancellationToken,
     ) -> Result<bool, VfsError> {
         #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
         struct Monitor {
             status: String,
+            #[serde(default)]
+            percentage_complete: f64,
         }
+        let mut reported = 0;
+        let mut report = |copied: u64| {
+            control.add_written(copied.saturating_sub(reported));
+            reported = reported.max(copied);
+        };
         for _ in 0..COPY_MAX_POLLS {
             sleep_cancellably(COPY_POLL_INTERVAL, cancellation).await?;
             let response = send_with_retry(
@@ -1166,8 +1193,19 @@ impl OneDriveFileSystemProvider {
             let Ok(state) = response.json::<Monitor>().await else {
                 return Ok(false);
             };
+            let fraction = (state.percentage_complete / 100.0).clamp(0.0, 1.0);
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                clippy::cast_precision_loss,
+                reason = "a progress estimate between zero and the size"
+            )]
+            report((size as f64 * fraction) as u64);
             match state.status.as_str() {
-                "completed" => return Ok(true),
+                "completed" => {
+                    report(size);
+                    return Ok(true);
+                }
                 "failed" => return Ok(false),
                 _ => {}
             }

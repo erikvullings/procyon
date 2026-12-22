@@ -800,16 +800,16 @@ human review (see Model guidance above).
 
 Both waves are otherwise finished. None of this blocks wave 3.
 
-- 0491†, 0521†, 0522†, 0527† Security review by a code review agent (in progress).
+- 0522† Agent `exec` children inherit `FM_CREDENTIALS_PASSPHRASE`. (The rest of the security review
+  of 0491, 0521, 0522 and 0527 is fixed.)
 - 0493 SFTP uploads of 1 MiB or more in large writes never see all acknowledgements from the test
   fixture (test ignored); the latency benchmark has no numbers.
 - 0494 Birth time, macOS and Windows ACLs, Windows alternate data streams (need `unsafe`).
 - 0492, 0495 Windows kernel copy offload and unbuffered read-back (need `unsafe`).
-- 0496 "Open with…", USB eject, file-type icons, a Trash view; Linux CI test (in progress).
+- 0496 "Open with…", USB eject, file-type icons, a Trash view; first CI run of the Linux desktop test.
 - 0500 Provider revision in the cache key, partial video and PDF reads, TIFF/RAW previews,
   cancelling server work.
 - 0514 Provider hashes in hash mode; per-provider case sensitivity.
-- 0522 No file lock on Windows; key-reference file not written atomically.
 - 0523 Content search over SSH still streams files instead of running `grep`.
 - 0524 Name rules of SMB and exFAT destinations.
 

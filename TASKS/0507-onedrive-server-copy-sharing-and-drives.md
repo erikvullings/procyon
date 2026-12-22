@@ -1,6 +1,6 @@
 # 0507 OneDrive: server-side copy, shared files, other drives, links, versions
 
-Status: in-progress
+Status: done
 Priority: medium
 Subsystem: backend, remote, frontend
 Depends on: none
@@ -116,4 +116,7 @@ One PR each.
   - **Still not done:** `conflictBehavior` for uploads, `percentageComplete` from the copy monitor,
     and the shared-folder scope is only exercised against the fixture (real Graph's
     `drives/{id}/items/{id}:/path:` addressing is documented but not run against a live tenant).
-
+- 2026-12-22 claude: a cloud copy now reports the monitor's `percentageComplete` as copied bytes
+  (it cannot be paused). Done: the acceptance criteria are met against the Graph fixture.
+  `conflictBehavior` is not needed (copies go to a private temporary name); the shared-folder
+  addressing is not tried against a live tenant.
