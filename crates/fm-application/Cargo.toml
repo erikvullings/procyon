@@ -110,9 +110,11 @@ workspace = true
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 fm-platform-macos.workspace = true
 
+[target.'cfg(unix)'.dev-dependencies]
+xattr.workspace = true
+
 [dev-dependencies]
 ed25519-dalek.workspace = true
-xattr.workspace = true
 fm-ssh.workspace = true
 git2.workspace = true
 lofty.workspace = true
