@@ -65,3 +65,18 @@ Native SMB (0111) is open and frozen; SMB shares are reached through OS mounts t
     network), the WS-Discovery probe socket, the `network.discovery_enabled` setting, the events
     and Network section, the connection editor pre-fill, running the mount command, the
     HTTP-host `--enable-discovery` switch, tests with a fake mDNS responder, manual NAS notes.
+- 2026-12-22 claude: **live mDNS browsing done; app wiring open.** Status in-progress.
+  - New `fm-application/src/remote/network_browser.rs` (re-exported as `network_browser`) on
+    `mdns-sd` 0.23: `NetworkBrowser::start()` browses the seven `ServiceKind::BROWSED` types on
+    one daemon (one reader thread per type), `hosts()` returns `group_by_host` of the live map,
+    drop shuts the daemon down. `apply_event` (pure) turns `ServiceResolved`/`ServiceRemoved`
+    into map changes keyed by full name. Only `start()` sends multicast.
+  - Tests: resolved service recorded/removed, two services of one host grouped once, unknown
+    types ignored, and an in-process responder found by the browser over real multicast. That
+    last test returns early (passes) when the machine has no multicast loopback, so it proves the
+    path only where multicast works.
+  - **Not done:** the `network.discovery_enabled` setting (and its settings UI text), starting and
+    stopping the browser from it, the DTO/endpoint/Tauri command/three client adapters to list
+    hosts, live updates (a poll or an event), the Network section entries and icons, the
+    connection-editor pre-fill, running the OS mount command, the HTTP-host `--enable-discovery`
+    switch, the WS-Discovery probe socket, manual NAS notes for macOS/Windows/Linux.

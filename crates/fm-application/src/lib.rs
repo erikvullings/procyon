@@ -97,6 +97,7 @@ pub use photos::vectors::{
     PhotoVectorService, SemanticPhotoVectors, fuse_photo_hits,
 };
 pub use remote::discovery as network_discovery;
+pub use remote::network_browser;
 pub use semantic_host::semantic_component_mapping;
 pub use semantic_host::semantic_indexing_policy::SemanticIndexingPolicy;
 pub use semantic_host::semantic_library_mapping;

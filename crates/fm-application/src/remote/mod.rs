@@ -3,6 +3,7 @@
 pub(crate) mod connection_facade;
 pub mod discovery;
 pub(crate) mod ftp;
+pub mod network_browser;
 pub(crate) mod onedrive;
 pub(crate) mod remote_terminal;
 pub(crate) mod s3;
