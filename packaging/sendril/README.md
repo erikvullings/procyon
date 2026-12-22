@@ -24,6 +24,13 @@ sendril run "Fix the failing test in slug.js" --workspace ./project \
 sendril run "Rename the .jpeg files to .jpg" --allow-edits --allow-exec --auto-approve --json
 ```
 
+## Other APIs
+
+```bash
+# The key stays in its variable. Anthropic and Gemini are recognised by their address.
+sendril run "..." --base-url https://api.anthropic.com --model MODEL --api-key-env ANTHROPIC_API_KEY
+```
+
 ## Chat
 
 ```bash
@@ -45,7 +52,7 @@ holds exactly one object (`ok`, `answer`, `steps`, `changes`, `usage`, `wall_ms`
 
 | Flag | |
 |---|---|
-| `--base-url URL`, `--model NAME` | any OpenAI-compatible chat endpoint (Ollama, llama.cpp, LM Studio, oMLX, vLLM, hosted APIs); `/v1` is optional |
+| `--base-url URL`, `--model NAME` | the endpoint and model: any OpenAI-compatible chat endpoint (Ollama, llama.cpp, LM Studio, oMLX, vLLM, hosted APIs), or another with `--protocol`; `/v1` is optional |
 | `--api-key-env VAR` | the variable that holds the key; the key is never printed or saved |
 | `--protocol NAME` | `openai` (default), `responses`, `anthropic`, `gemini` or `ollama`; `api.anthropic.com` and Google's address are recognised |
 | `--vision` | the model can look at images: `read_file` hands them over, or with text tools has the model describe them |
@@ -157,8 +164,9 @@ web = false
 sub_agents = false
 auto_approve = false
 plan = false
+vision = false
 # base_url, model, api_key_env (the name of the variable, never the key), timeout, max_steps,
-# context_window, search_url and mcp (relative to this folder) have no default.
+# protocol, context_window, search_url and mcp (relative to this folder) have no default.
 
 [profiles."omlx/Muse-Glimmer-30B-oQ4e"]
 base_url = "http://127.0.0.1:8001/v1"
@@ -172,7 +180,8 @@ api_key_env = "UNSLOTH_API_KEY"
 ```
 
 Flags win over the environment (`SENDRIL_BASE_URL`, `SENDRIL_MODEL`, `SENDRIL_API_KEY_ENV`,
-`SENDRIL_NATIVE_TOOLS`, `SENDRIL_CONTEXT_WINDOW`, `SENDRIL_SEARCH_URL`), which wins over the chosen
+`SENDRIL_PROTOCOL`, `SENDRIL_NATIVE_TOOLS`,
+`SENDRIL_CONTEXT_WINDOW`, `SENDRIL_SEARCH_URL`), which wins over the chosen
 profile, which wins over the top-level keys. A run says on stderr what the file allowed. Only your own
 config file is read, never one in the workspace.
 
