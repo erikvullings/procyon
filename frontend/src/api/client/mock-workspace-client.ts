@@ -68,6 +68,7 @@ import type {
   PptxPreviewSessionRequest,
   PreviousVersionsRequest,
   PreviousVersionsResult,
+  PreviousVersionTarget,
   QuerySqliteViewRequest,
   ReadDocxPreviewResourceRequest,
   ReadFileRangeRequest,
@@ -79,6 +80,7 @@ import type {
   ResolveArchiveEditRequest,
   ResolveMetadataTokensRequest,
   ResolveMetadataTokensResult,
+  SavedVersionCopy,
   SaveEditableFileRequest,
   ScanDiskUsageRequest,
   ScanDiskUsageResult,
@@ -1338,6 +1340,19 @@ export class MockWorkspaceClient implements WorkspaceClient {
     signal?: AbortSignal,
   ): Promise<ValidateRenameBatchResult> {
     return this.ctx.perform('validateRenameBatch', signal, () => ({ problems: [] }));
+  }
+
+  restorePreviousVersion(_target: PreviousVersionTarget, signal?: AbortSignal): Promise<void> {
+    return this.ctx.perform('restorePreviousVersion', signal, () => undefined);
+  }
+
+  savePreviousVersionCopy(
+    target: PreviousVersionTarget,
+    signal?: AbortSignal,
+  ): Promise<SavedVersionCopy> {
+    return this.ctx.perform('savePreviousVersionCopy', signal, () => ({
+      location: target.location,
+    }));
   }
 
   previousVersions(

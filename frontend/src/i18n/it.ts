@@ -4837,6 +4837,12 @@ export const it = {
     source_zfs: 'Snapshot ZFS',
     source_snapper: 'Snapshot Snapper',
     source_btrfs: 'Snapshot Btrfs',
+    restore: 'Ripristina',
+    saveCopy: 'Salva copia',
+    current: 'Versione corrente',
+    restored: 'Ripristinata. La versione sostituita resta nella cronologia.',
+    savedCopy: 'Salvata come {name}.',
+    source_cloud: 'Cronologia versioni nel cloud',
   },
   fileDiff: {
     title: 'Confronta file',

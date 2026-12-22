@@ -16,20 +16,21 @@ use fm_transport_dto::{
     OpenSqliteViewRequestDto, OpenSqliteViewResponseDto, OpenStructuredViewRequestDto,
     OpenStructuredViewResponseDto, ParseGeoTextRequestDto, PptxPreviewSessionRequestDto,
     PreviewGeoConversionRequestDto, PreviewGeoConversionResponseDto, PreviewGeoMinifyRequestDto,
-    PreviewGeoMinifyResponseDto, PreviousVersionsRequestDto, PreviousVersionsResponseDto,
-    QuerySqliteViewRequestDto, QuerySqliteViewResponseDto, ReadDocxPreviewResourceRequestDto,
-    ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto, ReadFileRangeResponseDto,
-    ReadGeoFileRequestDto, ReadImageGpsRequestDto, ReadImageGpsResponseDto,
-    ReadImageMetadataRequestDto, ReadImageSummariesRequestDto, ReadImageSummariesResponseDto,
-    ReadPptxPreviewPdfRequestDto, ReadStructuredJsonWindowRequestDto,
-    ReadStructuredJsonWindowResponseDto, ReadStructuredRowsRequestDto,
-    ReadStructuredRowsResponseDto, ResolveArchiveEditRequestDto, ResolveMetadataTokensRequestDto,
-    ResolveMetadataTokensResponseDto, SaveEditableFileRequestDto, SaveEditableFileResponseDto,
-    ScanDiskUsageRequestDto, SearchInFileRequestDto, SearchInFileResponseDto,
-    SearchStructuredRowsRequestDto, SearchStructuredRowsResponseDto, SqliteViewSessionRequestDto,
-    StructuredViewSessionRequestDto, StructuredViewStatusDto, SwitchGitBranchRequestDto,
-    SwitchGitBranchResponseDto, UpdateFileTagRequestDto, UpdateStructuredViewRequestDto,
-    ValidateRenameBatchRequestDto, ValidateRenameBatchResponseDto,
+    PreviewGeoMinifyResponseDto, PreviousVersionTargetDto, PreviousVersionsRequestDto,
+    PreviousVersionsResponseDto, QuerySqliteViewRequestDto, QuerySqliteViewResponseDto,
+    ReadDocxPreviewResourceRequestDto, ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto,
+    ReadFileRangeResponseDto, ReadGeoFileRequestDto, ReadImageGpsRequestDto,
+    ReadImageGpsResponseDto, ReadImageMetadataRequestDto, ReadImageSummariesRequestDto,
+    ReadImageSummariesResponseDto, ReadPptxPreviewPdfRequestDto,
+    ReadStructuredJsonWindowRequestDto, ReadStructuredJsonWindowResponseDto,
+    ReadStructuredRowsRequestDto, ReadStructuredRowsResponseDto, ResolveArchiveEditRequestDto,
+    ResolveMetadataTokensRequestDto, ResolveMetadataTokensResponseDto, SaveEditableFileRequestDto,
+    SaveEditableFileResponseDto, SavedVersionCopyDto, ScanDiskUsageRequestDto,
+    SearchInFileRequestDto, SearchInFileResponseDto, SearchStructuredRowsRequestDto,
+    SearchStructuredRowsResponseDto, SqliteViewSessionRequestDto, StructuredViewSessionRequestDto,
+    StructuredViewStatusDto, SwitchGitBranchRequestDto, SwitchGitBranchResponseDto,
+    UpdateFileTagRequestDto, UpdateStructuredViewRequestDto, ValidateRenameBatchRequestDto,
+    ValidateRenameBatchResponseDto,
 };
 use tower_http::request_id::RequestId;
 use uuid::Uuid;
@@ -842,6 +843,62 @@ pub(crate) async fn previous_versions(
     state
         .service
         .previous_versions(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+/// Makes a cloud version of a file its content again (task 0507).
+#[utoipa::path(
+    post,
+    path = "/api/v1/files/previous-versions/restore",
+    operation_id = "restorePreviousVersion",
+    request_body = PreviousVersionTargetDto,
+    responses(
+        (status = 204, description = "The version is the file's content again"),
+        (status = 400, description = "The location keeps no version history, or the request was invalid", body = ApplicationErrorDto),
+        (status = 403, description = "The location is outside the accessible roots", body = ApplicationErrorDto),
+        (status = 404, description = "The file or version does not exist", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn restore_previous_version(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<PreviousVersionTargetDto>,
+) -> Result<StatusCode, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    crate::error::require_within_roots(&request.location, &state.accessible_roots, request_id)?;
+    state
+        .service
+        .restore_previous_version(request)
+        .await
+        .map_err(|error| ApiError::new(error, request_id))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Saves a cloud version of a file as a new file beside it (task 0507).
+#[utoipa::path(
+    post,
+    path = "/api/v1/files/previous-versions/save-copy",
+    operation_id = "savePreviousVersionCopy",
+    request_body = PreviousVersionTargetDto,
+    responses(
+        (status = 200, description = "The new file", body = SavedVersionCopyDto),
+        (status = 400, description = "The location keeps no version history, or the request was invalid", body = ApplicationErrorDto),
+        (status = 403, description = "The location is outside the accessible roots", body = ApplicationErrorDto),
+        (status = 404, description = "The file or version does not exist", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn save_previous_version_copy(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<PreviousVersionTargetDto>,
+) -> Result<Json<SavedVersionCopyDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    crate::error::require_within_roots(&request.location, &state.accessible_roots, request_id)?;
+    state
+        .service
+        .save_previous_version_copy(request)
         .await
         .map(Json)
         .map_err(|error| ApiError::new(error, request_id))

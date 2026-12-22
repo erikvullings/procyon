@@ -13,4 +13,5 @@ export const PreviousVersionSourceDto = {
   zfs: 'zfs',
   snapper: 'snapper',
   btrfs: 'btrfs',
+  cloud: 'cloud',
 } as const;

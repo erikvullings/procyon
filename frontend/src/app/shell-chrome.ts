@@ -107,6 +107,10 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
         m(PreviousVersionsDialog, {
           request: requests(shellState).previousVersionsRequest,
           client: client,
+          onChanged: () => {
+            const paneId = ui(shellState).workspace?.activePaneId;
+            if (paneId !== undefined) void shellState.navigation.load(paneId);
+          },
           onShow: (location) => {
             const paneId = ui(shellState).workspace?.activePaneId;
             if (paneId !== undefined) void shellState.navigation.navigate(paneId, location);

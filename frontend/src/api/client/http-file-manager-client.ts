@@ -204,6 +204,7 @@ import type {
   PreviewSemanticEnrolmentRequest,
   PreviousVersionsRequest,
   PreviousVersionsResult,
+  PreviousVersionTarget,
   QuerySqliteViewRequest,
   RagPreview,
   ReadDocxPreviewResourceRequest,
@@ -230,6 +231,7 @@ import type {
   SaveChecksumFileRequest,
   SavedChecksumFile,
   SavedRagConversation,
+  SavedVersionCopy,
   SaveEditableFileRequest,
   SaveGeneratedImageRequest,
   SaveGeneratedImageResponse,
@@ -547,6 +549,8 @@ import {
   previewAttributeChange as requestPreviewAttributeChange,
   previewGeoConversion as requestPreviewGeoConversion,
   previewGeoMinify as requestPreviewGeoMinify,
+  savePreviousVersionCopy as requestPreviousVersionCopy,
+  restorePreviousVersion as requestPreviousVersionRestore,
   previousVersions as requestPreviousVersions,
   querySqliteView as requestQuerySqliteView,
   resolveRagCitation as requestRagCitationResolution,
@@ -2271,6 +2275,25 @@ export class HttpFileManagerClient implements FileManagerClient {
       'validateRenameBatch',
       200,
       requestValidateRenameBatch(request, init(signal)),
+    );
+  }
+
+  async restorePreviousVersion(target: PreviousVersionTarget, signal?: AbortSignal): Promise<void> {
+    await expectStatus(
+      'restorePreviousVersion',
+      204,
+      requestPreviousVersionRestore(target, init(signal)),
+    );
+  }
+
+  async savePreviousVersionCopy(
+    target: PreviousVersionTarget,
+    signal?: AbortSignal,
+  ): Promise<SavedVersionCopy> {
+    return expectStatus(
+      'savePreviousVersionCopy',
+      200,
+      requestPreviousVersionCopy(target, init(signal)),
     );
   }
 

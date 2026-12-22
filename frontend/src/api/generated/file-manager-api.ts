@@ -258,6 +258,7 @@ import type {
   PreviewGeoMinifyResponseDto,
   PreviewRagRequestDto,
   PreviewSemanticEnrolmentRequestDto,
+  PreviousVersionTargetDto,
   PreviousVersionsRequestDto,
   PreviousVersionsResponseDto,
   QuerySqliteViewRequestDto,
@@ -312,6 +313,7 @@ import type {
   SaveLlmRoleRequestDto,
   SaveRagConversationRequestDto,
   SavedRagConversationDto,
+  SavedVersionCopyDto,
   ScanDiskUsageRequestDto,
   SearchInFileRequestDto,
   SearchInFileResponseDto,
@@ -4894,6 +4896,112 @@ export const previousVersions = async (previousVersionsRequestDto: PreviousVersi
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(previousVersionsRequestDto)
+  }
+);}
+
+
+
+export type restorePreviousVersionResponse204 = {
+  data: void
+  status: 204
+}
+
+export type restorePreviousVersionResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type restorePreviousVersionResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type restorePreviousVersionResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type restorePreviousVersionResponseSuccess = (restorePreviousVersionResponse204) & {
+  headers: Headers;
+};
+export type restorePreviousVersionResponseError = (restorePreviousVersionResponse400 | restorePreviousVersionResponse403 | restorePreviousVersionResponse404) & {
+  headers: Headers;
+};
+
+export type restorePreviousVersionResponse = (restorePreviousVersionResponseSuccess | restorePreviousVersionResponseError)
+
+export const getRestorePreviousVersionUrl = () => {
+
+
+
+
+  return `/api/v1/files/previous-versions/restore`
+}
+
+/**
+ * @summary Makes a cloud version of a file its content again (task 0507).
+ */
+export const restorePreviousVersion = async (previousVersionTargetDto: PreviousVersionTargetDto, options?: Parameters<typeof fetchMutator>[1]): Promise<restorePreviousVersionResponse> => {
+
+  return fetchMutator<restorePreviousVersionResponse>(getRestorePreviousVersionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(previousVersionTargetDto)
+  }
+);}
+
+
+
+export type savePreviousVersionCopyResponse200 = {
+  data: SavedVersionCopyDto
+  status: 200
+}
+
+export type savePreviousVersionCopyResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type savePreviousVersionCopyResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type savePreviousVersionCopyResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type savePreviousVersionCopyResponseSuccess = (savePreviousVersionCopyResponse200) & {
+  headers: Headers;
+};
+export type savePreviousVersionCopyResponseError = (savePreviousVersionCopyResponse400 | savePreviousVersionCopyResponse403 | savePreviousVersionCopyResponse404) & {
+  headers: Headers;
+};
+
+export type savePreviousVersionCopyResponse = (savePreviousVersionCopyResponseSuccess | savePreviousVersionCopyResponseError)
+
+export const getSavePreviousVersionCopyUrl = () => {
+
+
+
+
+  return `/api/v1/files/previous-versions/save-copy`
+}
+
+/**
+ * @summary Saves a cloud version of a file as a new file beside it (task 0507).
+ */
+export const savePreviousVersionCopy = async (previousVersionTargetDto: PreviousVersionTargetDto, options?: Parameters<typeof fetchMutator>[1]): Promise<savePreviousVersionCopyResponse> => {
+
+  return fetchMutator<savePreviousVersionCopyResponse>(getSavePreviousVersionCopyUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(previousVersionTargetDto)
   }
 );}
 

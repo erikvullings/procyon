@@ -54,16 +54,17 @@ use fm_transport_dto::{
     OperationDto, OperationQueueStatusDto, PlanSemanticExclusionRequestDto,
     PlanSemanticModelMigrationRequestDto, PluginDescriptorDto, PluginLogEntryDto, PluginStatusDto,
     PptxPreviewSessionRequestDto, PreviewDocumentSummaryRequestDto,
-    PreviewSemanticEnrolmentRequestDto, PreviousVersionsRequestDto, PreviousVersionsResponseDto,
-    ReadDocxPreviewResourceRequestDto, ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto,
-    ReadFileRangeResponseDto, ReadPptxPreviewPdfRequestDto, ReadStructuredJsonWindowRequestDto,
+    PreviewSemanticEnrolmentRequestDto, PreviousVersionTargetDto, PreviousVersionsRequestDto,
+    PreviousVersionsResponseDto, ReadDocxPreviewResourceRequestDto,
+    ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto, ReadFileRangeResponseDto,
+    ReadPptxPreviewPdfRequestDto, ReadStructuredJsonWindowRequestDto,
     ReadStructuredJsonWindowResponseDto, ReadStructuredRowsRequestDto,
     ReadStructuredRowsResponseDto, RemoveApplicationDockIconRequestDto,
     RemoveApplicationDockIconResponseDto, RenderChecksumFileRequestDto,
     ResolveArchiveEditRequestDto, ResolveOperationConflictRequestDto,
     ResumeSemanticCleanupRequestDto, ReviewConceptCandidateRequestDto, RuntimeCapabilitiesDto,
     SaveChecksumFileRequestDto, SaveChecksumFileResponseDto, SaveLlmProfileRequestDto,
-    SaveLlmRoleRequestDto, ScanDiskUsageRequestDto, SearchInFileRequestDto,
+    SaveLlmRoleRequestDto, SavedVersionCopyDto, ScanDiskUsageRequestDto, SearchInFileRequestDto,
     SearchInFileResponseDto, SearchStructuredRowsRequestDto, SearchStructuredRowsResponseDto,
     SemanticComponentCapabilitiesDto, SemanticComponentErrorDto, SemanticComponentStatusDto,
     SemanticDataMoveReceiptDto, SemanticEnrolmentPreviewDto, SemanticExclusionPlanDto,
@@ -1780,6 +1781,18 @@ service_command! {
 service_command! {
 /// Lists the earlier copies of a file kept in storage snapshots (task 0534).
     [async result] previous_versions(request: PreviousVersionsRequestDto) -> PreviousVersionsResponseDto;
+}
+
+service_command! {
+/// Makes a cloud version of a file its content again, identical in shape to
+/// `POST /api/v1/files/previous-versions/restore` (task 0507).
+    [async result] restore_previous_version(request: PreviousVersionTargetDto) -> ();
+}
+
+service_command! {
+/// Saves a cloud version of a file as a new file beside it, identical in shape to
+/// `POST /api/v1/files/previous-versions/save-copy` (task 0507).
+    [async result] save_previous_version_copy(request: PreviousVersionTargetDto) -> SavedVersionCopyDto;
 }
 
 service_command! {

@@ -93,6 +93,18 @@ impl OneDriveFileSystemProvider {
         self.resolver.resolve(connection_id).await
     }
 
+    /// [`Self::get_json`] for the sibling modules.
+    pub(crate) async fn get_json_at<T: serde::de::DeserializeOwned>(
+        &self,
+        url: Url,
+        connection_id: &str,
+        location_text: &str,
+        cancellation: &CancellationToken,
+    ) -> Result<T, VfsError> {
+        self.get_json(url, connection_id, location_text, cancellation)
+            .await
+    }
+
     /// Fetches and JSON-decodes one authenticated Graph resource.
     async fn get_json<T: serde::de::DeserializeOwned>(
         &self,
@@ -529,6 +541,38 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         if !status.is_success() {
             return Err(map_status(status, &entry.location.uri));
         }
+        Ok(true)
+    }
+
+    async fn list_versions(
+        &self,
+        file: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<Option<Vec<fm_vfs::FileVersion>>, VfsError> {
+        cancelled(&cancellation)?;
+        self.versions_of(file, &cancellation).await.map(Some)
+    }
+
+    async fn open_version(
+        &self,
+        file: &Location,
+        version_id: &str,
+        cancellation: CancellationToken,
+    ) -> Result<Option<ProviderReadStream>, VfsError> {
+        cancelled(&cancellation)?;
+        self.open_version_stream(file, version_id, &cancellation)
+            .await
+            .map(Some)
+    }
+
+    async fn restore_version(
+        &self,
+        file: &Location,
+        version_id: &str,
+        cancellation: CancellationToken,
+    ) -> Result<bool, VfsError> {
+        cancelled(&cancellation)?;
+        self.restore(file, version_id, &cancellation).await?;
         Ok(true)
     }
 

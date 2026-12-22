@@ -9,15 +9,25 @@ import type { PreviousVersionSourceDto } from './previousVersionSourceDto.ts';
  * One earlier copy of a file or folder, readable at `location`.
  */
 export interface PreviousVersionDto {
+  /** Whether this is the version the file has now (a cloud history lists it first). */
+  current?: boolean;
   /** Whether the copy is a folder. */
   isDirectory: boolean;
-  /** Where the copy can be read (read-only). */
+  /**
+     * Where the copy can be read (read-only). For a [`PreviousVersionSourceDto::Cloud`] version
+     * this is the file itself; the version is read through `version_id`.
+     */
   location: LocationDto;
   /**
      * Modification time of the copy.
      * @nullable
      */
   modified?: string | null;
+  /**
+     * Who saved a cloud version, when the service says.
+     * @nullable
+     */
+  modifiedBy?: string | null;
   /**
      * Size in bytes (0 for a folder).
      * @minimum 0
@@ -32,4 +42,9 @@ export interface PreviousVersionDto {
   snapshotTime?: string | null;
   /** The mechanism that keeps the copy. */
   source: PreviousVersionSourceDto;
+  /**
+     * The service's id of a [`PreviousVersionSourceDto::Cloud`] version; absent for a snapshot.
+     * @nullable
+     */
+  versionId?: string | null;
 }

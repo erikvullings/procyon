@@ -4805,6 +4805,12 @@ export const pl = {
     source_zfs: 'Migawka ZFS',
     source_snapper: 'Migawka Snapper',
     source_btrfs: 'Migawka Btrfs',
+    restore: 'Przywróć',
+    saveCopy: 'Zapisz kopię',
+    current: 'Bieżąca wersja',
+    restored: 'Przywrócono. Zastąpiona wersja zostaje w historii.',
+    savedCopy: 'Zapisano jako {name}.',
+    source_cloud: 'Historia wersji w chmurze',
   },
   fileDiff: {
     title: 'Porównaj pliki',

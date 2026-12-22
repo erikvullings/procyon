@@ -8,9 +8,14 @@ import { type PreviousVersionsDialogRequest, showLocation } from './previous-ver
 
 export interface PreviousVersionsDialogAttrs {
   readonly request: PreviousVersionsDialogRequest | undefined;
-  readonly client: Pick<WorkspaceClient, 'previousVersions'>;
+  readonly client: Pick<
+    WorkspaceClient,
+    'previousVersions' | 'restorePreviousVersion' | 'savePreviousVersionCopy'
+  >;
   /** Opens a folder in the active pane. */
   readonly onShow: (location: Location) => void;
+  /** A cloud version was restored or saved as a copy, so the folder listing is out of date. */
+  readonly onChanged: () => void;
   readonly onClose: () => void;
 }
 
@@ -26,6 +31,36 @@ export const PreviousVersionsDialog: FactoryComponent<PreviousVersionsDialogAttr
   let loadedKey = '';
   let result: PreviousVersionsResult | undefined;
   let failure: string | undefined;
+  /** The cloud version being restored or saved, so its buttons wait. */
+  let busyVersion: string | undefined;
+  let outcome: string | undefined;
+
+  function act(
+    attrs: PreviousVersionsDialogAttrs,
+    version: Version,
+    run: (target: { location: Location; versionId: string }) => Promise<string>,
+  ): void {
+    const request = attrs.request;
+    if (request === undefined || version.versionId === undefined || version.versionId === null) {
+      return;
+    }
+    busyVersion = version.versionId;
+    outcome = undefined;
+    failure = undefined;
+    run({ location: request.location, versionId: version.versionId })
+      .then((message) => {
+        outcome = message;
+        attrs.onChanged();
+        load(attrs);
+      })
+      .catch((error: unknown) => {
+        failure = t('previousVersions', 'failed', { message: errorText(error) });
+      })
+      .finally(() => {
+        busyVersion = undefined;
+        m.redraw();
+      });
+  }
 
   function load(attrs: PreviousVersionsDialogAttrs): void {
     const request = attrs.request;
@@ -48,47 +83,89 @@ export const PreviousVersionsDialog: FactoryComponent<PreviousVersionsDialogAttr
       .finally(() => m.redraw());
   }
 
+  function cloudActions(version: Version, attrs: PreviousVersionsDialogAttrs): m.Children {
+    if (version.current === true) return m('em', t('previousVersions', 'current'));
+    const busy = busyVersion !== undefined;
+    return [
+      m(
+        'button.btn-flat',
+        {
+          type: 'button',
+          disabled: busy,
+          onclick: () =>
+            act(attrs, version, async (target) => {
+              await attrs.client.restorePreviousVersion(target);
+              return t('previousVersions', 'restored');
+            }),
+        },
+        t('previousVersions', 'restore'),
+      ),
+      m(
+        'button.btn-flat',
+        {
+          type: 'button',
+          disabled: busy,
+          onclick: () =>
+            act(attrs, version, async (target) => {
+              const saved = await attrs.client.savePreviousVersionCopy(target);
+              return t('previousVersions', 'savedCopy', {
+                name: decodeURIComponent(saved.location.uri.split('/').pop() ?? ''),
+              });
+            }),
+        },
+        t('previousVersions', 'saveCopy'),
+      ),
+    ];
+  }
+
   function row(version: Version, attrs: PreviousVersionsDialogAttrs): m.Vnode {
+    const cloud = version.source === 'cloud';
     return m('tr', { key: `${version.source}:${version.snapshot}` }, [
       m('td', t('previousVersions', `source_${version.source}`)),
-      m('td', version.snapshot),
+      m('td', cloud ? (version.modifiedBy ?? version.snapshot) : version.snapshot),
       m('td', formatTime(version.snapshotTime)),
       m('td', formatTime(version.modified)),
       m('td.right-align', version.isDirectory ? '' : formatBytes(version.size)),
       m(
         'td',
-        m(
-          'button.btn-flat',
-          { type: 'button', onclick: () => attrs.onShow(showLocation(version)) },
-          t('previousVersions', 'show'),
-        ),
+        cloud
+          ? cloudActions(version, attrs)
+          : m(
+              'button.btn-flat',
+              { type: 'button', onclick: () => attrs.onShow(showLocation(version)) },
+              t('previousVersions', 'show'),
+            ),
       ),
     ]);
   }
 
   function body(attrs: PreviousVersionsDialogAttrs): m.Children {
     if (failure !== undefined) return m('p.fm-error', { role: 'alert' }, failure);
+    const message = outcome === undefined ? undefined : m('p', { role: 'status' }, outcome);
     if (result === undefined) return m('p', { role: 'status' }, t('previousVersions', 'loading'));
     if (result.versions.length === 0) {
       return m('p', { role: 'status' }, t('previousVersions', 'none'));
     }
-    return m('table.fm-previous-versions', [
-      m(
-        'thead',
-        m('tr', [
-          m('th', t('previousVersions', 'source')),
-          m('th', t('previousVersions', 'snapshot')),
-          m('th', t('previousVersions', 'snapshotTime')),
-          m('th', t('previousVersions', 'modified')),
-          m('th.right-align', t('previousVersions', 'size')),
-          m('th'),
-        ]),
-      ),
-      m(
-        'tbody',
-        result.versions.map((version) => row(version, attrs)),
-      ),
-    ]);
+    return [
+      message,
+      m('table.fm-previous-versions', [
+        m(
+          'thead',
+          m('tr', [
+            m('th', t('previousVersions', 'source')),
+            m('th', t('previousVersions', 'snapshot')),
+            m('th', t('previousVersions', 'snapshotTime')),
+            m('th', t('previousVersions', 'modified')),
+            m('th.right-align', t('previousVersions', 'size')),
+            m('th'),
+          ]),
+        ),
+        m(
+          'tbody',
+          result.versions.map((version) => row(version, attrs)),
+        ),
+      ]),
+    ];
   }
 
   return {
@@ -102,6 +179,7 @@ export const PreviousVersionsDialog: FactoryComponent<PreviousVersionsDialogAttr
         abort?.abort();
         result = undefined;
         failure = undefined;
+        outcome = undefined;
         loadedKey = '';
       }
     },

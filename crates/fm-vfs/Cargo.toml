@@ -10,6 +10,7 @@ license.workspace = true
 async-trait.workspace = true
 bitflags.workspace = true
 chardetng.workspace = true
+chrono.workspace = true
 encoding_rs.workspace = true
 fm-domain.workspace = true
 futures.workspace = true

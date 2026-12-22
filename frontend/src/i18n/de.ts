@@ -4897,6 +4897,12 @@ export const de = {
     source_zfs: 'ZFS-Snapshot',
     source_snapper: 'Snapper-Snapshot',
     source_btrfs: 'Btrfs-Snapshot',
+    restore: 'Wiederherstellen',
+    saveCopy: 'Kopie speichern',
+    current: 'Aktuelle Version',
+    restored: 'Wiederhergestellt. Die ersetzte Version bleibt im Verlauf.',
+    savedCopy: 'Gespeichert als {name}.',
+    source_cloud: 'Cloud-Versionsverlauf',
   },
   fileDiff: {
     title: 'Dateien vergleichen',

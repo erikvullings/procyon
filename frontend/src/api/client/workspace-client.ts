@@ -62,6 +62,7 @@ import type {
   PptxPreviewSessionRequest,
   PreviousVersionsRequest,
   PreviousVersionsResult,
+  PreviousVersionTarget,
   QuerySqliteViewRequest,
   ReadDocxPreviewResourceRequest,
   ReadFileRangeRequest,
@@ -73,6 +74,7 @@ import type {
   ResolveArchiveEditRequest,
   ResolveMetadataTokensRequest,
   ResolveMetadataTokensResult,
+  SavedVersionCopy,
   SaveEditableFileRequest,
   ScanDiskUsageRequest,
   SearchInFileRequest,
@@ -157,6 +159,15 @@ export interface WorkspaceClient {
     request: PreviousVersionsRequest,
     signal?: AbortSignal,
   ): Promise<PreviousVersionsResult>;
+
+  /** Makes a cloud version of a file its content again (task 0507). */
+  restorePreviousVersion(target: PreviousVersionTarget, signal?: AbortSignal): Promise<void>;
+
+  /** Saves a cloud version of a file as a new file beside it (task 0507). */
+  savePreviousVersionCopy(
+    target: PreviousVersionTarget,
+    signal?: AbortSignal,
+  ): Promise<SavedVersionCopy>;
 
   /**
    * Starts OneDrive authorization and opens the returned Microsoft URL in the

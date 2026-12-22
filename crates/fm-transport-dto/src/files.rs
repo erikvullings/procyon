@@ -671,6 +671,8 @@ pub enum PreviousVersionSourceDto {
     Snapper,
     /// A Btrfs snapshot.
     Btrfs,
+    /// A version the storage service keeps of the file (OneDrive's version history).
+    Cloud,
 }
 
 /// One earlier copy of a file or folder, readable at `location`.
@@ -689,7 +691,35 @@ pub struct PreviousVersionDto {
     pub size: u64,
     /// Whether the copy is a folder.
     pub is_directory: bool,
-    /// Where the copy can be read (read-only).
+    /// Where the copy can be read (read-only). For a [`PreviousVersionSourceDto::Cloud`] version
+    /// this is the file itself; the version is read through `version_id`.
+    pub location: LocationDto,
+    /// The service's id of a [`PreviousVersionSourceDto::Cloud`] version; absent for a snapshot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version_id: Option<String>,
+    /// Whether this is the version the file has now (a cloud history lists it first).
+    #[serde(default)]
+    pub current: bool,
+    /// Who saved a cloud version, when the service says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modified_by: Option<String>,
+}
+
+/// Picks one cloud version of a file, for restoring it or saving a copy of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviousVersionTargetDto {
+    /// The file whose history holds the version.
+    pub location: LocationDto,
+    /// The version, as `PreviousVersionDto::version_id` gave it.
+    pub version_id: String,
+}
+
+/// Where a saved copy of a cloud version landed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedVersionCopyDto {
+    /// The new file, beside the original.
     pub location: LocationDto,
 }
 

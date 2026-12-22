@@ -2244,3 +2244,71 @@ async fn a_name_search_returns_items_at_any_depth_with_their_own_locations() {
         .expect("OneDrive searches by name");
     assert!(inside.entries.is_empty());
 }
+
+/// Task 0507: the version history lists the current version first, an earlier one reads back its
+/// own bytes (through the redirect, without the bearer token) and a restore brings it back.
+#[tokio::test]
+async fn versions_are_listed_read_and_restored() {
+    let fixture = GraphFixture::start().await;
+    fixture.create_file("", "report.txt", b"first").await;
+    fixture.update_file("report.txt", b"second").await;
+    fixture.update_file("report.txt", b"third").await;
+    let provider = provider(&fixture).await;
+    let file = root(CONNECTION_A).join("report.txt").unwrap();
+
+    let versions = provider
+        .list_versions(&file, cancel())
+        .await
+        .unwrap()
+        .expect("OneDrive keeps a history");
+    let ids: Vec<_> = versions.iter().map(|version| version.id.as_str()).collect();
+    assert_eq!(ids, ["3.0", "2.0", "1.0"]);
+    assert!(versions[0].current && !versions[1].current);
+    assert_eq!(
+        versions
+            .iter()
+            .map(|version| version.size)
+            .collect::<Vec<_>>(),
+        [5, 6, 5]
+    );
+    assert_eq!(versions[0].modified_by.as_deref(), Some("Fixture User"));
+
+    fixture.clear_requests().await;
+    let mut stream = provider
+        .open_version(&file, "1.0", cancel())
+        .await
+        .unwrap()
+        .expect("a version opens");
+    let mut bytes = Vec::new();
+    stream.read_to_end(&mut bytes).await.unwrap();
+    assert_eq!(bytes, b"first");
+    assert!(
+        fixture
+            .transfer_requests()
+            .await
+            .iter()
+            .all(|request| !request.has_authorization_header()),
+        "the redirect target is fetched without the bearer token"
+    );
+
+    assert!(
+        provider
+            .restore_version(&file, "1.0", cancel())
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        fixture.file_content("report.txt").await,
+        Some(b"first".to_vec())
+    );
+    // What the restore replaced stays in the history.
+    let after = provider
+        .list_versions(&file, cancel())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(after.len(), 4);
+
+    let missing = provider.restore_version(&file, "9.0", cancel()).await;
+    assert!(matches!(missing, Err(VfsError::NotFound { .. })));
+}

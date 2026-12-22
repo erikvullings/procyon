@@ -437,7 +437,37 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::PreviousVersionsRequestDto,
     ) -> Result<fm_transport_dto::PreviousVersionsResponseDto, ApplicationError> {
-        crate::files::previous_versions::previous_versions(request.location.into()).await
+        crate::files::previous_versions::previous_versions(&self.providers, request.location.into())
+            .await
+    }
+
+    /// Makes a cloud version of a file its content again (task 0507).
+    pub async fn restore_previous_version(
+        &self,
+        request: fm_transport_dto::PreviousVersionTargetDto,
+    ) -> Result<(), ApplicationError> {
+        crate::files::previous_versions::restore_version(
+            &self.providers,
+            request.location.into(),
+            &request.version_id,
+        )
+        .await
+    }
+
+    /// Saves a cloud version of a file as a new file beside it (task 0507).
+    pub async fn save_previous_version_copy(
+        &self,
+        request: fm_transport_dto::PreviousVersionTargetDto,
+    ) -> Result<fm_transport_dto::SavedVersionCopyDto, ApplicationError> {
+        let copy = crate::files::previous_versions::save_version_copy(
+            &self.providers,
+            request.location.into(),
+            &request.version_id,
+        )
+        .await?;
+        Ok(fm_transport_dto::SavedVersionCopyDto {
+            location: copy.into(),
+        })
     }
 
     /// Summarizes an archive through its virtual root, reusing the provider-neutral directory

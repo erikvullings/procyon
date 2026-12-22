@@ -346,6 +346,40 @@ pub trait FileSystemProvider: Send + Sync {
         self.open_read(entry, cancellation).await
     }
 
+    /// The versions the service keeps of a file, newest first with the current one at the top
+    /// (task 0507). `Ok(None)` when the provider keeps no history.
+    async fn list_versions(
+        &self,
+        file: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<Option<Vec<crate::FileVersion>>, VfsError> {
+        let _ = (file, cancellation);
+        Ok(None)
+    }
+
+    /// Opens one version of a file for reading. `Ok(None)` when the provider keeps no history.
+    async fn open_version(
+        &self,
+        file: &Location,
+        version_id: &str,
+        cancellation: CancellationToken,
+    ) -> Result<Option<ProviderReadStream>, VfsError> {
+        let _ = (file, version_id, cancellation);
+        Ok(None)
+    }
+
+    /// Makes an earlier version the file's content again; the version it replaces stays in the
+    /// history. `Ok(false)` when the provider keeps no history.
+    async fn restore_version(
+        &self,
+        file: &Location,
+        version_id: &str,
+        cancellation: CancellationToken,
+    ) -> Result<bool, VfsError> {
+        let _ = (file, version_id, cancellation);
+        Ok(false)
+    }
+
     /// The algorithms [`native_hash`](Self::native_hash) may answer in for this provider. A
     /// verified copy hashes its source with these while streaming. Empty when the provider keeps
     /// no hashes.

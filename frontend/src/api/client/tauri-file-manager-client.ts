@@ -216,6 +216,7 @@ import type {
   PreviewSemanticEnrolmentRequest,
   PreviousVersionsRequest,
   PreviousVersionsResult,
+  PreviousVersionTarget,
   QuerySqliteViewRequest,
   RagPreview,
   ReadDocxPreviewResourceRequest,
@@ -242,6 +243,7 @@ import type {
   SaveChecksumFileRequest,
   SavedChecksumFile,
   SavedRagConversation,
+  SavedVersionCopy,
   SaveEditableFileRequest,
   SaveGeneratedImageRequest,
   SaveGeneratedImageResponse,
@@ -1887,6 +1889,17 @@ export class TauriFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<ValidateRenameBatchResult> {
     return invoke<ValidateRenameBatchResult>('validate_rename_batch', { request }, signal);
+  }
+
+  async restorePreviousVersion(target: PreviousVersionTarget, signal?: AbortSignal): Promise<void> {
+    await invoke('restore_previous_version', { request: target }, signal);
+  }
+
+  savePreviousVersionCopy(
+    target: PreviousVersionTarget,
+    signal?: AbortSignal,
+  ): Promise<SavedVersionCopy> {
+    return invoke<SavedVersionCopy>('save_previous_version_copy', { request: target }, signal);
   }
 
   previousVersions(

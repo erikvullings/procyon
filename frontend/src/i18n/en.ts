@@ -4713,6 +4713,12 @@ export const en = {
     source_zfs: 'ZFS snapshot',
     source_snapper: 'Snapper snapshot',
     source_btrfs: 'Btrfs snapshot',
+    restore: 'Restore',
+    saveCopy: 'Save copy',
+    current: 'Current version',
+    restored: 'Restored. The version it replaced stays in the history.',
+    savedCopy: 'Saved as {name}.',
+    source_cloud: 'Cloud version history',
   },
   fileDiff: {
     title: 'Compare files',

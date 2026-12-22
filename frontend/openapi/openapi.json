@@ -4070,6 +4070,115 @@
         }
       }
     },
+    "/api/v1/files/previous-versions/restore": {
+      "post": {
+        "summary": "Makes a cloud version of a file its content again (task 0507).",
+        "operationId": "restorePreviousVersion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviousVersionTargetDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The version is the file's content again"
+          },
+          "400": {
+            "description": "The location keeps no version history, or the request was invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The location is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The file or version does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/files/previous-versions/save-copy": {
+      "post": {
+        "summary": "Saves a cloud version of a file as a new file beside it (task 0507).",
+        "operationId": "savePreviousVersionCopy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviousVersionTargetDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The new file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedVersionCopyDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The location keeps no version history, or the request was invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The location is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The file or version does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/files/range": {
       "post": {
         "summary": "Reads one bounded byte range from a single file.",
@@ -30927,13 +31036,17 @@
           "location"
         ],
         "properties": {
+          "current": {
+            "type": "boolean",
+            "description": "Whether this is the version the file has now (a cloud history lists it first)."
+          },
           "isDirectory": {
             "type": "boolean",
             "description": "Whether the copy is a folder."
           },
           "location": {
             "$ref": "#/components/schemas/LocationDto",
-            "description": "Where the copy can be read (read-only)."
+            "description": "Where the copy can be read (read-only). For a [`PreviousVersionSourceDto::Cloud`] version\nthis is the file itself; the version is read through `version_id`."
           },
           "modified": {
             "type": [
@@ -30942,6 +31055,13 @@
             ],
             "format": "date-time",
             "description": "Modification time of the copy."
+          },
+          "modifiedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who saved a cloud version, when the service says."
           },
           "size": {
             "type": "integer",
@@ -30964,6 +31084,13 @@
           "source": {
             "$ref": "#/components/schemas/PreviousVersionSourceDto",
             "description": "The mechanism that keeps the copy."
+          },
+          "versionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The service's id of a [`PreviousVersionSourceDto::Cloud`] version; absent for a snapshot."
           }
         }
       },
@@ -30973,8 +31100,27 @@
         "enum": [
           "zfs",
           "snapper",
-          "btrfs"
+          "btrfs",
+          "cloud"
         ]
+      },
+      "PreviousVersionTargetDto": {
+        "type": "object",
+        "description": "Picks one cloud version of a file, for restoring it or saving a copy of it.",
+        "required": [
+          "location",
+          "versionId"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The file whose history holds the version."
+          },
+          "versionId": {
+            "type": "string",
+            "description": "The version, as `PreviousVersionDto::version_id` gave it."
+          }
+        }
       },
       "PreviousVersionsRequestDto": {
         "type": "object",
@@ -33079,6 +33225,19 @@
           },
           "query": {
             "$ref": "#/components/schemas/SearchQueryDto"
+          }
+        }
+      },
+      "SavedVersionCopyDto": {
+        "type": "object",
+        "description": "Where a saved copy of a cloud version landed.",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The new file, beside the original."
           }
         }
       },

@@ -4884,6 +4884,12 @@ export const fr = {
     source_zfs: 'Instantané ZFS',
     source_snapper: 'Instantané Snapper',
     source_btrfs: 'Instantané Btrfs',
+    restore: 'Restaurer',
+    saveCopy: 'Enregistrer une copie',
+    current: 'Version actuelle',
+    restored: 'Restaurée. La version remplacée reste dans l’historique.',
+    savedCopy: 'Enregistrée sous {name}.',
+    source_cloud: 'Historique des versions du cloud',
   },
   fileDiff: {
     title: 'Comparer les fichiers',

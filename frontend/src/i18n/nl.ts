@@ -4842,6 +4842,12 @@ export const nl = {
     source_zfs: 'ZFS-snapshot',
     source_snapper: 'Snapper-snapshot',
     source_btrfs: 'Btrfs-snapshot',
+    restore: 'Herstellen',
+    saveCopy: 'Kopie opslaan',
+    current: 'Huidige versie',
+    restored: 'Hersteld. De vervangen versie blijft in de geschiedenis.',
+    savedCopy: 'Opgeslagen als {name}.',
+    source_cloud: 'Versiegeschiedenis in de cloud',
   },
   fileDiff: {
     title: 'Bestanden vergelijken',

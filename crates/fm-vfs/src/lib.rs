@@ -20,6 +20,7 @@ mod text_encoding;
 mod transfer;
 mod types;
 mod upload;
+mod versions;
 
 pub use attributes::{AttributeChange, AttributeSnapshot, AttributeSupport, EDITABLE_MODE_MASK};
 pub use capabilities::ProviderCapabilities;
@@ -44,3 +45,4 @@ pub use types::{
     RemoveReport, WriteOptions,
 };
 pub use upload::{UploadCompletion, upload_pipe};
+pub use versions::FileVersion;

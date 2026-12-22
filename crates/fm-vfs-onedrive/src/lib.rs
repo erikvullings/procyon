@@ -46,6 +46,7 @@ mod preview;
 mod provider;
 mod resolver;
 mod upload;
+mod versions;
 
 pub use graph::{
     DEFAULT_DELTA_PAGE_SIZE, DEFAULT_DELTA_POLL_INTERVAL, GraphConfig, PRODUCTION_GRAPH_BASE_URL,

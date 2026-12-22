@@ -71,3 +71,21 @@ One PR each.
     (no bytes are reported while the cloud copies); the drive picker, share links, versions and
     `quickXorHash` verification (steps 2-5). The copy goes through `me/drive` only, so it stays
     inside one drive.
+- 2026-12-22 claude: **step 4 (versions) and step 5 (quickXorHash) done; steps 2 (drives) and 3
+  (share links) open.**
+  - Step 5 was already delivered by 0495: `native_hash` answers `quickXorHash` (else SHA-256/SHA-1)
+    and a verified upload compares it instead of reading the copy back.
+  - Versions: `FileSystemProvider::list_versions`/`open_version`/`restore_version` (default: no
+    history). OneDrive: `GET .../versions` (current first, with the saver's name), a version's
+    `/content` (302 to a preauthenticated URL fetched without the bearer), `POST
+    .../restoreVersion` (the replaced version stays in the history). Application: the existing
+    "Previous versions" action now lists `source: cloud` rows for any provider with a history
+    (`versionId`, `current`, `modifiedBy` on `PreviousVersionDto`); `POST
+    /api/v1/files/previous-versions/restore` and `.../save-copy` (Tauri `restore_previous_version`,
+    `save_previous_version_copy`; save-copy writes `name (version 2.0).ext` beside the original).
+    Dialog: Restore and Save copy per cloud row, "Current version" for the first. Fixture keeps the
+    content each overwrite replaced. Tests: provider (list, read through the redirect without
+    bearer, restore, unknown id), application (list, save copy, restore), dialog.
+  - **Not done:** drive picker (My files, Shared with me, other drives, followed sites), share links.
+    A cloud version opens by saving a copy; there is no in-place viewer of an old version.
+

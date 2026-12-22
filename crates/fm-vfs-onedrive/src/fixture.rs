@@ -121,6 +121,39 @@ struct Store {
     next_monitor_id: u64,
     /// The next copy ends as `failed` instead of `completed`.
     fail_next_copy: bool,
+    /// Earlier contents of an item by its id, oldest first (task 0507): every overwrite of a
+    /// file's content keeps what it replaced, like OneDrive's version history.
+    versions: HashMap<String, Vec<VersionData>>,
+}
+
+/// One earlier version of a file.
+#[derive(Clone)]
+struct VersionData {
+    modified: DateTime<Utc>,
+    content: Vec<u8>,
+}
+
+impl Store {
+    /// The Graph version id of the earlier version at `index` (`1.0`, `2.0`, ...).
+    fn version_id(index: usize) -> String {
+        format!("{}.0", index + 1)
+    }
+
+    /// Keeps what `path_key`'s file holds now as an earlier version.
+    fn keep_version(&mut self, path_key: &str) {
+        let Some(item) = self
+            .items
+            .get(path_key)
+            .filter(|item| !item.is_folder && !item.deleted)
+        else {
+            return;
+        };
+        let kept = VersionData {
+            modified: item.modified,
+            content: item.content.clone(),
+        };
+        self.versions.entry(item.id.clone()).or_default().push(kept);
+    }
 }
 
 /// A copy in progress: it reports `inProgress` until it was polled [`COPY_POLLS`] times.
@@ -348,7 +381,15 @@ impl GraphFixture {
     pub async fn update_file(&self, path: &str, content: &[u8]) -> bool {
         let mut store = self.store.lock().await;
         let version = store.bump_version();
-        let Some(item) = store.items.get_mut(path).filter(|item| !item.is_folder) else {
+        if !store
+            .items
+            .get(path)
+            .is_some_and(|item| !item.is_folder && !item.deleted)
+        {
+            return false;
+        }
+        store.keep_version(path);
+        let Some(item) = store.items.get_mut(path) else {
             return false;
         };
         item.content = content.to_vec();
@@ -647,6 +688,7 @@ fn reason_phrase(status: u16) -> &'static str {
         201 => "Created",
         202 => "Accepted",
         204 => "No Content",
+        302 => "Found",
         206 => "Partial Content",
         400 => "Bad Request",
         401 => "Unauthorized",
@@ -883,12 +925,110 @@ fn route_graph(
         ("PUT", "/content") => put_content(store, &path_key, body, addrs.transfer),
         ("POST", "/createUploadSession") => create_upload_session(store, &path_key, addrs.transfer),
         ("GET", "/delta") => delta_response(store, &path_key, query, addrs),
+        ("GET", "/versions") => versions_response(store, &path_key),
+        ("GET", suffix) if suffix.starts_with("/versions/") && suffix.ends_with("/content") => {
+            let id = &suffix["/versions/".len()..suffix.len() - "/content".len()];
+            version_content_redirect(store, &path_key, id, addrs.transfer)
+        }
+        ("POST", suffix)
+            if suffix.starts_with("/versions/") && suffix.ends_with("/restoreVersion") =>
+        {
+            let id = &suffix["/versions/".len()..suffix.len() - "/restoreVersion".len()];
+            restore_version(store, &path_key, id)
+        }
         ("GET", "/thumbnails") => thumbnails_response(store, &path_key, query, addrs.transfer),
         ("GET", suffix) if suffix.starts_with("/search(q='") => {
             search_response(store, &path_key, suffix, query, addrs)
         }
         _ => FixtureResponse::empty(400),
     }
+}
+
+/// `GET .../versions`: the file's versions, the current one first, like Graph (task 0507).
+fn versions_response(store: &Store, path_key: &str) -> FixtureResponse {
+    let Some(item) = store
+        .items
+        .get(path_key)
+        .filter(|item| !item.deleted && !item.is_folder)
+    else {
+        return FixtureResponse::json(404, not_found_body());
+    };
+    let earlier = store.versions.get(&item.id).map_or(&[][..], Vec::as_slice);
+    let mut value = vec![serde_json::json!({
+        "id": Store::version_id(earlier.len()),
+        "lastModifiedDateTime": item.modified.to_rfc3339(),
+        "size": item.content.len(),
+        "lastModifiedBy": { "user": { "displayName": "Fixture User" } },
+    })];
+    for (index, version) in earlier.iter().enumerate().rev() {
+        value.push(serde_json::json!({
+            "id": Store::version_id(index),
+            "lastModifiedDateTime": version.modified.to_rfc3339(),
+            "size": version.content.len(),
+        }));
+    }
+    FixtureResponse::json(200, serde_json::json!({ "value": value }))
+}
+
+/// `GET .../versions/{id}/content`: Graph answers `302` with a preauthenticated URL.
+fn version_content_redirect(
+    store: &Store,
+    path_key: &str,
+    version_id: &str,
+    transfer_addr: SocketAddr,
+) -> FixtureResponse {
+    let Some(item) = store
+        .items
+        .get(path_key)
+        .filter(|item| !item.deleted && !item.is_folder)
+    else {
+        return FixtureResponse::json(404, not_found_body());
+    };
+    let earlier = store.versions.get(&item.id).map_or(0, Vec::len);
+    let known = version_id == Store::version_id(earlier)
+        || (0..earlier).any(|index| version_id == Store::version_id(index));
+    if !known {
+        return FixtureResponse::json(404, not_found_body());
+    }
+    let mut response = FixtureResponse::empty(302);
+    response.headers.push((
+        "Location".to_owned(),
+        format!(
+            "http://{transfer_addr}/version/{}/{}",
+            percent_encode(&item.id),
+            percent_encode(version_id)
+        ),
+    ));
+    response
+}
+
+/// `POST .../versions/{id}/restoreVersion`: the chosen earlier version becomes the content again
+/// (as a new current version; what it replaces stays in the history).
+fn restore_version(store: &mut Store, path_key: &str, version_id: &str) -> FixtureResponse {
+    let Some(item_id) = store
+        .items
+        .get(path_key)
+        .filter(|item| !item.deleted && !item.is_folder)
+        .map(|item| item.id.clone())
+    else {
+        return FixtureResponse::json(404, not_found_body());
+    };
+    let earlier = store.versions.get(&item_id).cloned().unwrap_or_default();
+    let Some(chosen) = (0..earlier.len())
+        .find(|index| version_id == Store::version_id(*index))
+        .map(|index| earlier[index].clone())
+    else {
+        return FixtureResponse::json(404, not_found_body());
+    };
+    store.keep_version(path_key);
+    let version = store.bump_version();
+    if let Some(item) = store.items.get_mut(path_key) {
+        item.content = chosen.content;
+        item.modified = Utc::now();
+        item.version = version;
+    }
+    store.change_log.push(path_key.to_owned());
+    FixtureResponse::empty(204)
 }
 
 /// `GET .../thumbnails?select=<size>`: one thumbnail set whose single size points at the transfer
@@ -1254,6 +1394,7 @@ fn upsert_file(
     transfer_addr: SocketAddr,
 ) -> FixtureResponse {
     let path_key = join_path(parent_key, name);
+    store.keep_version(&path_key);
     let version = store.bump_version();
     let existing_id = store.items.get(&path_key).map(|item| item.id.clone());
     let id = existing_id.unwrap_or_else(|| store.next_item_id());
@@ -1556,6 +1697,8 @@ async fn serve_transfer(
                 FixtureResponse::bytes(200, &thumbnail.content_type, thumbnail.bytes.clone())
             },
         )
+    } else if let Some(rest) = path_only.strip_prefix("/version/") {
+        version_download_response(&store_guard, rest)
     } else if let Some(monitor) = path_only.strip_prefix("/monitor/") {
         monitor_response(&mut store_guard, monitor)
     } else if let Some(session_id) = path_only.strip_prefix("/upload-sessions/") {
@@ -1565,6 +1708,37 @@ async fn serve_transfer(
     };
     drop(store_guard);
     write_response(&mut stream, &response).await
+}
+
+/// `/version/{item id}/{version id}`: the bytes of one version.
+fn version_download_response(store: &Store, rest: &str) -> FixtureResponse {
+    let Some((item_id, version_id)) = rest.split_once('/') else {
+        return FixtureResponse::empty(404);
+    };
+    let (item_id, version_id) = (percent_decode(item_id), percent_decode(version_id));
+    let Some(item) = store
+        .items
+        .values()
+        .find(|item| item.id == item_id && !item.deleted && !item.is_folder)
+    else {
+        return FixtureResponse::empty(404);
+    };
+    let earlier = store.versions.get(&item.id).map_or(&[][..], Vec::as_slice);
+    if version_id == Store::version_id(earlier.len()) {
+        return FixtureResponse::bytes(200, "application/octet-stream", item.content.clone());
+    }
+    (0..earlier.len())
+        .find(|index| version_id == Store::version_id(*index))
+        .map_or_else(
+            || FixtureResponse::empty(404),
+            |index| {
+                FixtureResponse::bytes(
+                    200,
+                    "application/octet-stream",
+                    earlier[index].content.clone(),
+                )
+            },
+        )
 }
 
 fn download_response(store: &Store, item_id: &str, range: Option<&String>) -> FixtureResponse {

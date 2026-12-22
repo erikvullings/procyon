@@ -21,6 +21,7 @@ import type { OpenStructuredViewRequestDto } from '../api/generated/models/openS
 import type { OpenStructuredViewResponseDto } from '../api/generated/models/openStructuredViewResponseDto';
 import type { PptxPreviewSessionRequestDto } from '../api/generated/models/pptxPreviewSessionRequestDto';
 import type { PreviousVersionsResponseDto } from '../api/generated/models/previousVersionsResponseDto';
+import type { PreviousVersionTargetDto } from '../api/generated/models/previousVersionTargetDto';
 import type { QuerySqliteViewRequestDto } from '../api/generated/models/querySqliteViewRequestDto';
 import type { QuerySqliteViewResponseDto } from '../api/generated/models/querySqliteViewResponseDto';
 import type { ReadDocxPreviewResourceRequestDto } from '../api/generated/models/readDocxPreviewResourceRequestDto';
@@ -32,6 +33,7 @@ import type { ReadStructuredJsonWindowResponseDto } from '../api/generated/model
 import type { ReadStructuredRowsRequestDto } from '../api/generated/models/readStructuredRowsRequestDto';
 import type { ReadStructuredRowsResponseDto } from '../api/generated/models/readStructuredRowsResponseDto';
 import type { RemoveApplicationDockIconResponseDto } from '../api/generated/models/removeApplicationDockIconResponseDto';
+import type { SavedVersionCopyDto } from '../api/generated/models/savedVersionCopyDto';
 import type { SaveEditableFileResponseDto } from '../api/generated/models/saveEditableFileResponseDto';
 import type { SearchInFileMatchDto } from '../api/generated/models/searchInFileMatchDto';
 import type { SearchInFileResponseDto } from '../api/generated/models/searchInFileResponseDto';
@@ -373,6 +375,12 @@ export interface PreviousVersionsRequest {
 
 /** The earlier copies found, newest snapshot first. */
 export type PreviousVersionsResult = PreviousVersionsResponseDto;
+
+/** One cloud version of a file, to restore or to save as a copy (task 0507). */
+export type PreviousVersionTarget = PreviousVersionTargetDto;
+
+/** The file a saved copy of a cloud version landed in. */
+export type SavedVersionCopy = SavedVersionCopyDto;
 
 /** Requests a recursively computed summary for a local archive file. */
 export interface ArchiveSummaryRequest {
