@@ -64,6 +64,7 @@ import type {
   CreateFileTagRequest,
   CreateSemanticIndexRemovalPlanRequest,
   CreateSemanticInstallationOfferRequest,
+  CreateShareLinkRequest,
   CreateWorkspaceRequest,
   CsvGeoOptions,
   DeleteFileTagRequest,
@@ -280,6 +281,7 @@ import type {
   SemanticWorkerPatchResponse,
   SetPaneActivityRequest,
   Settings,
+  ShareLink,
   SnapshotJobPage,
   SpotlightComment,
   SqliteQueryResult,
@@ -1889,6 +1891,10 @@ export class TauriFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<ValidateRenameBatchResult> {
     return invoke<ValidateRenameBatchResult>('validate_rename_batch', { request }, signal);
+  }
+
+  createShareLink(request: CreateShareLinkRequest, signal?: AbortSignal): Promise<ShareLink> {
+    return invoke<ShareLink>('create_share_link', { request }, signal);
   }
 
   async restorePreviousVersion(target: PreviousVersionTarget, signal?: AbortSignal): Promise<void> {

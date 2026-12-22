@@ -43,6 +43,7 @@ import type { PreviousVersionsDialogRequest } from '../features/previous-version
 import type { SelectionPlatform } from '../features/selection/keybindings';
 import type { JsonlIndexRequest } from '../features/semantic/jsonl-index-dialog';
 import type { SettingsSection } from '../features/settings/settings-editor';
+import type { ShareLinkDialogRequest } from '../features/share-link/share-link-actions';
 import type { SaveSnapshotRequest } from '../features/snapshots/save-snapshot-dialog';
 import {
   INITIAL_SNAPSHOT_PANEL_STATE,
@@ -209,6 +210,7 @@ export interface RequestsState {
   readonly splitFileRequest?: SplitFileRequest;
   readonly fileDiffRequest?: FileDiffRequest;
   readonly previousVersionsRequest?: PreviousVersionsDialogRequest;
+  readonly shareLinkRequest?: ShareLinkDialogRequest;
   readonly combineFilesRequest?: CombineFilesRequest;
   readonly minifyGeoRequest?: MinifyGeoRequest;
   readonly saveSnapshotRequest?: SaveSnapshotRequest;

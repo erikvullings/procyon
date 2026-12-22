@@ -58,6 +58,7 @@ import type {
   CreateFileTagRequestDto,
   CreateSemanticIndexRemovalPlanRequestDto,
   CreateSemanticInstallationOfferRequestDto,
+  CreateShareLinkRequestDto,
   CreateUploadRequest,
   CreateWorkspaceRequestDto,
   DeleteFileTagRequestDto,
@@ -349,6 +350,7 @@ import type {
   SetPaneActivityRequest,
   SetSpotlightCommentParams,
   SettingsDto,
+  ShareLinkDto,
   SnapshotJobPageDto,
   SplitFaceClusterRequestDto,
   SplitFaceClusterResponseDto,
@@ -5156,6 +5158,59 @@ export const searchInFile = async (searchInFileRequestDto: SearchInFileRequestDt
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(searchInFileRequestDto)
+  }
+);}
+
+
+
+export type createShareLinkResponse200 = {
+  data: ShareLinkDto
+  status: 200
+}
+
+export type createShareLinkResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type createShareLinkResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type createShareLinkResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type createShareLinkResponseSuccess = (createShareLinkResponse200) & {
+  headers: Headers;
+};
+export type createShareLinkResponseError = (createShareLinkResponse400 | createShareLinkResponse403 | createShareLinkResponse404) & {
+  headers: Headers;
+};
+
+export type createShareLinkResponse = (createShareLinkResponseSuccess | createShareLinkResponseError)
+
+export const getCreateShareLinkUrl = () => {
+
+
+
+
+  return `/api/v1/files/share-link`
+}
+
+/**
+ * @summary Creates a share link for a file or folder on a storage service (task 0507).
+ */
+export const createShareLink = async (createShareLinkRequestDto: CreateShareLinkRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<createShareLinkResponse> => {
+
+  return fetchMutator<createShareLinkResponse>(getCreateShareLinkUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createShareLinkRequestDto)
   }
 );}
 

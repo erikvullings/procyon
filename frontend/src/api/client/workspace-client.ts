@@ -13,6 +13,7 @@ import type {
   ConnectionId,
   CreateConnectionRequest,
   CreateFileTagRequest,
+  CreateShareLinkRequest,
   CreateWorkspaceRequest,
   CsvGeoOptions,
   DeleteFileTagRequest,
@@ -81,6 +82,7 @@ import type {
   SearchInFileResult,
   SearchStructuredRowsRequest,
   SetPaneActivityRequest,
+  ShareLink,
   SpotlightComment,
   SqliteQueryResult,
   SqliteView,
@@ -159,6 +161,9 @@ export interface WorkspaceClient {
     request: PreviousVersionsRequest,
     signal?: AbortSignal,
   ): Promise<PreviousVersionsResult>;
+
+  /** Creates a link that others can open a file or folder on a storage service through. */
+  createShareLink(request: CreateShareLinkRequest, signal?: AbortSignal): Promise<ShareLink>;
 
   /** Makes a cloud version of a file its content again (task 0507). */
   restorePreviousVersion(target: PreviousVersionTarget, signal?: AbortSignal): Promise<void>;

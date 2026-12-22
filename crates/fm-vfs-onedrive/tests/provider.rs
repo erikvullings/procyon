@@ -2312,3 +2312,64 @@ async fn versions_are_listed_read_and_restored() {
     let missing = provider.restore_version(&file, "9.0", cancel()).await;
     assert!(matches!(missing, Err(VfsError::NotFound { .. })));
 }
+
+/// Task 0507: a share link carries the type, scope and expiry asked for and comes back as the
+/// item's `webUrl`; a tenant that forbids anonymous links reports a permission error.
+#[tokio::test]
+async fn share_links_carry_the_requested_type_scope_and_expiry() {
+    use fm_vfs::{ShareLinkKind, ShareLinkRequest, ShareLinkScope};
+
+    let fixture = GraphFixture::start().await;
+    fixture.create_file("", "report.txt", b"x").await;
+    let provider = provider(&fixture).await;
+    let file = root(CONNECTION_A).join("report.txt").unwrap();
+    let expires = chrono::DateTime::parse_from_rfc3339("2027-01-02T03:04:05Z")
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    fixture.clear_requests().await;
+
+    let url = provider
+        .create_share_link(
+            &file,
+            &ShareLinkRequest {
+                kind: ShareLinkKind::Edit,
+                scope: ShareLinkScope::Organization,
+                expires: Some(expires),
+            },
+            cancel(),
+        )
+        .await
+        .unwrap()
+        .expect("OneDrive has share links");
+    assert!(
+        url.starts_with("https://1drv.fixture.test/organization/edit/"),
+        "{url}"
+    );
+    let sent = fixture
+        .requests()
+        .await
+        .into_iter()
+        .find(|request| request.path.ends_with("/createLink"))
+        .expect("a createLink request");
+    let body: serde_json::Value = serde_json::from_slice(&sent.body).unwrap();
+    assert_eq!(body["type"], "edit");
+    assert_eq!(body["scope"], "organization");
+    assert_eq!(body["expirationDateTime"], "2027-01-02T03:04:05+00:00");
+
+    fixture.forbid_anonymous_links().await;
+    let refused = provider
+        .create_share_link(
+            &file,
+            &ShareLinkRequest {
+                kind: ShareLinkKind::View,
+                scope: ShareLinkScope::Anonymous,
+                expires: None,
+            },
+            cancel(),
+        )
+        .await;
+    assert!(
+        matches!(refused, Err(VfsError::PermissionDenied { .. })),
+        "{refused:?}"
+    );
+}

@@ -45,4 +45,4 @@ pub use types::{
     RemoveReport, WriteOptions,
 };
 pub use upload::{UploadCompletion, upload_pipe};
-pub use versions::FileVersion;
+pub use versions::{FileVersion, ShareLinkKind, ShareLinkRequest, ShareLinkScope};

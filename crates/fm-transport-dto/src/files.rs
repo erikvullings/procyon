@@ -705,6 +705,49 @@ pub struct PreviousVersionDto {
     pub modified_by: Option<String>,
 }
 
+/// What a share link lets people do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum ShareLinkKindDto {
+    /// Read the item.
+    View,
+    /// Read and change the item.
+    Edit,
+}
+
+/// Who may use a share link.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum ShareLinkScopeDto {
+    /// Anyone in the account's organisation.
+    Organization,
+    /// Anyone who has the link; a tenant may forbid it.
+    Anonymous,
+}
+
+/// Asks for a link that others can open a file or folder through (task 0507).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateShareLinkRequestDto {
+    /// The file or folder to share.
+    pub location: LocationDto,
+    /// What the link allows.
+    pub kind: ShareLinkKindDto,
+    /// Who may use it.
+    pub scope: ShareLinkScopeDto,
+    /// When the link stops working; absent keeps it until revoked.
+    #[serde(default)]
+    pub expires_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+/// A share link.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareLinkDto {
+    /// The address people open.
+    pub url: String,
+}
+
 /// Picks one cloud version of a file, for restoring it or saving a copy of it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

@@ -20,6 +20,7 @@ import type {
   ConnectionId,
   CreateConnectionRequest,
   CreateFileTagRequest,
+  CreateShareLinkRequest,
   CreateWorkspaceRequest,
   DeleteFileTagRequest,
   DirectorySnapshot,
@@ -89,6 +90,7 @@ import type {
   SearchInFileResult,
   SearchStructuredRowsRequest,
   SetPaneActivityRequest,
+  ShareLink,
   SpotlightComment,
   SqliteQueryResult,
   SqliteView,
@@ -1340,6 +1342,12 @@ export class MockWorkspaceClient implements WorkspaceClient {
     signal?: AbortSignal,
   ): Promise<ValidateRenameBatchResult> {
     return this.ctx.perform('validateRenameBatch', signal, () => ({ problems: [] }));
+  }
+
+  createShareLink(_request: CreateShareLinkRequest, signal?: AbortSignal): Promise<ShareLink> {
+    return this.ctx.perform('createShareLink', signal, () => ({
+      url: 'https://share.example.test/mock-link',
+    }));
   }
 
   restorePreviousVersion(_target: PreviousVersionTarget, signal?: AbortSignal): Promise<void> {

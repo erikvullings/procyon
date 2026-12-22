@@ -7,30 +7,30 @@ use fm_transport_dto::{
     ApplicationErrorDto, ArchiveCredentialRequestDto, ArchiveEditDto, ArchiveSummaryRequestDto,
     ArchiveSummaryResponseDto, AssignFileTagRequestDto, CalculateFolderSizeRequestDto,
     CalculateFolderSizeResponseDto, ConvertGeoTextRequestDto, ConvertGeoTextResponseDto,
-    CreateFileTagRequestDto, DeleteFileTagRequestDto, DocxPreviewSessionRequestDto, FileTagDto,
-    GeoDocumentDto, GetFileGitHistoryRequestDto, GetFileGitHistoryResponseDto,
-    GetFileTagsRequestDto, GetFileTagsResponseDto, GetGitRepositoryRequestDto,
-    GetGitRepositoryResponseDto, ImageMetadataDto, ListFileTagsResponseDto,
-    LoadEditableFileRequestDto, LoadEditableFileResponseDto, OpenDocxPreviewRequestDto,
-    OpenDocxPreviewResponseDto, OpenPptxPreviewRequestDto, OpenPptxPreviewResponseDto,
-    OpenSqliteViewRequestDto, OpenSqliteViewResponseDto, OpenStructuredViewRequestDto,
-    OpenStructuredViewResponseDto, ParseGeoTextRequestDto, PptxPreviewSessionRequestDto,
-    PreviewGeoConversionRequestDto, PreviewGeoConversionResponseDto, PreviewGeoMinifyRequestDto,
-    PreviewGeoMinifyResponseDto, PreviousVersionTargetDto, PreviousVersionsRequestDto,
-    PreviousVersionsResponseDto, QuerySqliteViewRequestDto, QuerySqliteViewResponseDto,
-    ReadDocxPreviewResourceRequestDto, ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto,
-    ReadFileRangeResponseDto, ReadGeoFileRequestDto, ReadImageGpsRequestDto,
-    ReadImageGpsResponseDto, ReadImageMetadataRequestDto, ReadImageSummariesRequestDto,
-    ReadImageSummariesResponseDto, ReadPptxPreviewPdfRequestDto,
-    ReadStructuredJsonWindowRequestDto, ReadStructuredJsonWindowResponseDto,
-    ReadStructuredRowsRequestDto, ReadStructuredRowsResponseDto, ResolveArchiveEditRequestDto,
-    ResolveMetadataTokensRequestDto, ResolveMetadataTokensResponseDto, SaveEditableFileRequestDto,
-    SaveEditableFileResponseDto, SavedVersionCopyDto, ScanDiskUsageRequestDto,
-    SearchInFileRequestDto, SearchInFileResponseDto, SearchStructuredRowsRequestDto,
-    SearchStructuredRowsResponseDto, SqliteViewSessionRequestDto, StructuredViewSessionRequestDto,
-    StructuredViewStatusDto, SwitchGitBranchRequestDto, SwitchGitBranchResponseDto,
-    UpdateFileTagRequestDto, UpdateStructuredViewRequestDto, ValidateRenameBatchRequestDto,
-    ValidateRenameBatchResponseDto,
+    CreateFileTagRequestDto, CreateShareLinkRequestDto, DeleteFileTagRequestDto,
+    DocxPreviewSessionRequestDto, FileTagDto, GeoDocumentDto, GetFileGitHistoryRequestDto,
+    GetFileGitHistoryResponseDto, GetFileTagsRequestDto, GetFileTagsResponseDto,
+    GetGitRepositoryRequestDto, GetGitRepositoryResponseDto, ImageMetadataDto,
+    ListFileTagsResponseDto, LoadEditableFileRequestDto, LoadEditableFileResponseDto,
+    OpenDocxPreviewRequestDto, OpenDocxPreviewResponseDto, OpenPptxPreviewRequestDto,
+    OpenPptxPreviewResponseDto, OpenSqliteViewRequestDto, OpenSqliteViewResponseDto,
+    OpenStructuredViewRequestDto, OpenStructuredViewResponseDto, ParseGeoTextRequestDto,
+    PptxPreviewSessionRequestDto, PreviewGeoConversionRequestDto, PreviewGeoConversionResponseDto,
+    PreviewGeoMinifyRequestDto, PreviewGeoMinifyResponseDto, PreviousVersionTargetDto,
+    PreviousVersionsRequestDto, PreviousVersionsResponseDto, QuerySqliteViewRequestDto,
+    QuerySqliteViewResponseDto, ReadDocxPreviewResourceRequestDto,
+    ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto, ReadFileRangeResponseDto,
+    ReadGeoFileRequestDto, ReadImageGpsRequestDto, ReadImageGpsResponseDto,
+    ReadImageMetadataRequestDto, ReadImageSummariesRequestDto, ReadImageSummariesResponseDto,
+    ReadPptxPreviewPdfRequestDto, ReadStructuredJsonWindowRequestDto,
+    ReadStructuredJsonWindowResponseDto, ReadStructuredRowsRequestDto,
+    ReadStructuredRowsResponseDto, ResolveArchiveEditRequestDto, ResolveMetadataTokensRequestDto,
+    ResolveMetadataTokensResponseDto, SaveEditableFileRequestDto, SaveEditableFileResponseDto,
+    SavedVersionCopyDto, ScanDiskUsageRequestDto, SearchInFileRequestDto, SearchInFileResponseDto,
+    SearchStructuredRowsRequestDto, SearchStructuredRowsResponseDto, ShareLinkDto,
+    SqliteViewSessionRequestDto, StructuredViewSessionRequestDto, StructuredViewStatusDto,
+    SwitchGitBranchRequestDto, SwitchGitBranchResponseDto, UpdateFileTagRequestDto,
+    UpdateStructuredViewRequestDto, ValidateRenameBatchRequestDto, ValidateRenameBatchResponseDto,
 };
 use tower_http::request_id::RequestId;
 use uuid::Uuid;
@@ -843,6 +843,34 @@ pub(crate) async fn previous_versions(
     state
         .service
         .previous_versions(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+/// Creates a share link for a file or folder on a storage service (task 0507).
+#[utoipa::path(
+    post,
+    path = "/api/v1/files/share-link",
+    operation_id = "createShareLink",
+    request_body = CreateShareLinkRequestDto,
+    responses(
+        (status = 200, description = "The link", body = ShareLinkDto),
+        (status = 400, description = "The location has no share links, or the request was invalid", body = ApplicationErrorDto),
+        (status = 403, description = "The service refuses this kind of link, or the location is outside the accessible roots", body = ApplicationErrorDto),
+        (status = 404, description = "The item does not exist", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn create_share_link(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<CreateShareLinkRequestDto>,
+) -> Result<Json<ShareLinkDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    crate::error::require_within_roots(&request.location, &state.accessible_roots, request_id)?;
+    state
+        .service
+        .create_share_link(request)
         .await
         .map(Json)
         .map_err(|error| ApiError::new(error, request_id))

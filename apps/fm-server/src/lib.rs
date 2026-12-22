@@ -294,6 +294,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::files::calculate_folder_size))
         .routes(utoipa_axum::routes!(routes::files::archive_summary))
         .routes(utoipa_axum::routes!(routes::files::previous_versions))
+        .routes(utoipa_axum::routes!(routes::files::create_share_link))
         .routes(utoipa_axum::routes!(
             routes::files::restore_previous_version
         ))

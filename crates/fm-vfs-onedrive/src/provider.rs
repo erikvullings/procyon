@@ -544,6 +544,18 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         Ok(true)
     }
 
+    async fn create_share_link(
+        &self,
+        item: &Location,
+        request: &fm_vfs::ShareLinkRequest,
+        cancellation: CancellationToken,
+    ) -> Result<Option<String>, VfsError> {
+        cancelled(&cancellation)?;
+        self.share_link(item, request, &cancellation)
+            .await
+            .map(Some)
+    }
+
     async fn list_versions(
         &self,
         file: &Location,

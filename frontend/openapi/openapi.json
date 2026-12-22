@@ -4343,6 +4343,64 @@
         }
       }
     },
+    "/api/v1/files/share-link": {
+      "post": {
+        "summary": "Creates a share link for a file or folder on a storage service (task 0507).",
+        "operationId": "createShareLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateShareLinkRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareLinkDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The location has no share links, or the request was invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The service refuses this kind of link, or the location is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The item does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/files/sqlite/close": {
       "post": {
         "summary": "Closes a SQLite viewer session.",
@@ -17098,6 +17156,37 @@
           }
         },
         "additionalProperties": false
+      },
+      "CreateShareLinkRequestDto": {
+        "type": "object",
+        "description": "Asks for a link that others can open a file or folder through (task 0507).",
+        "required": [
+          "location",
+          "kind",
+          "scope"
+        ],
+        "properties": {
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the link stops working; absent keeps it until revoked."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ShareLinkKindDto",
+            "description": "What the link allows."
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The file or folder to share."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ShareLinkScopeDto",
+            "description": "Who may use it."
+          }
+        }
       },
       "CreateUploadRequest": {
         "type": "object",
@@ -37161,6 +37250,35 @@
             "description": "Whether F3 opens the viewer in its own window instead of a tab in the active pane."
           }
         }
+      },
+      "ShareLinkDto": {
+        "type": "object",
+        "description": "A share link.",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The address people open."
+          }
+        }
+      },
+      "ShareLinkKindDto": {
+        "type": "string",
+        "description": "What a share link lets people do.",
+        "enum": [
+          "view",
+          "edit"
+        ]
+      },
+      "ShareLinkScopeDto": {
+        "type": "string",
+        "description": "Who may use a share link.",
+        "enum": [
+          "organization",
+          "anonymous"
+        ]
       },
       "SizeFormatDto": {
         "type": "string",

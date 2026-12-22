@@ -31,6 +31,7 @@ import {
 import { PREVIOUS_VERSIONS_ACTION_ID } from '../features/previous-versions/previous-versions-actions';
 import { JSONL_INDEX_ACTION_ID } from '../features/semantic/jsonl-index';
 import { SKOS_IMPORT_ACTION_ID } from '../features/semantic/skos-import';
+import { SHARE_LINK_ACTION_ID } from '../features/share-link/share-link-actions';
 import { COMBINE_FILES_ACTION_ID, SPLIT_FILE_ACTION_ID } from '../features/split/split-actions';
 import { SYNC_PROFILES_ACTION_ID } from '../features/sync-profiles/sync-profile-actions';
 import { actionTitle, t } from '../i18n';
@@ -112,6 +113,7 @@ export function createActionsWiring(shellState: ShellState) {
       descriptor(PREVIOUS_VERSIONS_ACTION_ID, t('previousVersions', 'action'), {
         requiresSelection: true,
       }),
+      descriptor(SHARE_LINK_ACTION_ID, t('shareLink', 'action'), { requiresSelection: true }),
       descriptor(COMPARE_BY_CONTENT_ACTION_ID, t('fileDiff', 'compareByContentAction'), {}),
       descriptor(SYNC_PROFILES_ACTION_ID, t('syncProfiles', 'action'), {}),
       descriptor(SPLIT_FILE_ACTION_ID, t('splitCombine', 'splitAction'), {

@@ -2,6 +2,7 @@ import type { ApplicationUninstallCandidateDto } from '../api/generated/models/a
 import type { ArchiveSummaryResponseDto } from '../api/generated/models/archiveSummaryResponseDto';
 import type { CalculateFolderSizeResponseDto } from '../api/generated/models/calculateFolderSizeResponseDto';
 import type { ComparisonPageDto } from '../api/generated/models/comparisonPageDto';
+import type { CreateShareLinkRequestDto } from '../api/generated/models/createShareLinkRequestDto';
 import type { DiagnosticsDto } from '../api/generated/models/diagnosticsDto';
 import type { DiscoverApplicationUninstallCandidatesResponseDto } from '../api/generated/models/discoverApplicationUninstallCandidatesResponseDto';
 import type { DocxPreviewSessionRequestDto } from '../api/generated/models/docxPreviewSessionRequestDto';
@@ -41,6 +42,7 @@ import type { SearchStructuredRowsRequestDto } from '../api/generated/models/sea
 import type { SearchStructuredRowsResponseDto } from '../api/generated/models/searchStructuredRowsResponseDto';
 import type { SemanticSearchCoverageDto } from '../api/generated/models/semanticSearchCoverageDto';
 import type { SemanticSearchResultDto } from '../api/generated/models/semanticSearchResultDto';
+import type { ShareLinkDto } from '../api/generated/models/shareLinkDto';
 import type { SortDescriptorDto } from '../api/generated/models/sortDescriptorDto';
 import type { SqliteCellDto } from '../api/generated/models/sqliteCellDto';
 import type { SqliteColumnFilterDto } from '../api/generated/models/sqliteColumnFilterDto';
@@ -378,6 +380,12 @@ export type PreviousVersionsResult = PreviousVersionsResponseDto;
 
 /** One cloud version of a file, to restore or to save as a copy (task 0507). */
 export type PreviousVersionTarget = PreviousVersionTargetDto;
+
+/** Asks a storage service for a link others can open an item through (task 0507). */
+export type CreateShareLinkRequest = CreateShareLinkRequestDto;
+
+/** A share link. */
+export type ShareLink = ShareLinkDto;
 
 /** The file a saved copy of a cloud version landed in. */
 export type SavedVersionCopy = SavedVersionCopyDto;

@@ -441,6 +441,14 @@ impl FileManagerService {
             .await
     }
 
+    /// Creates a share link for a file or folder on a storage service (task 0507).
+    pub async fn create_share_link(
+        &self,
+        request: fm_transport_dto::CreateShareLinkRequestDto,
+    ) -> Result<fm_transport_dto::ShareLinkDto, ApplicationError> {
+        crate::files::share_link::create_share_link(&self.providers, request).await
+    }
+
     /// Makes a cloud version of a file its content again (task 0507).
     pub async fn restore_previous_version(
         &self,

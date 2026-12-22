@@ -88,4 +88,12 @@ One PR each.
     bearer, restore, unknown id), application (list, save copy, restore), dialog.
   - **Not done:** drive picker (My files, Shared with me, other drives, followed sites), share links.
     A cloud version opens by saving a copy; there is no in-place viewer of an old version.
+- 2026-12-22 claude: **step 3 (share links) done; step 2 (drives) open.**
+  - `FileSystemProvider::create_share_link` (default: none). OneDrive: `POST .../createLink` with
+    `type` view|edit, `scope` organization|anonymous and an optional `expirationDateTime`; a tenant
+    that forbids anonymous links answers 403, which reaches the dialog as a permission error.
+    `POST /api/v1/files/share-link` (Tauri `create_share_link`). Action "Copy share link..." (any
+    selected OneDrive item) opens a dialog for type, scope and expiry day and copies the link.
+    Tests: provider (type/scope/expiry in the request, refusal), application, dialog and helpers.
+  - Not offered for other providers (the action says so); the link is not stored anywhere.
 

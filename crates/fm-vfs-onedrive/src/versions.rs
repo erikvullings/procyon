@@ -1,8 +1,10 @@
-//! OneDrive's version history (task 0507): `GET .../versions`, a version's `/content` and
-//! `POST .../versions/{id}/restoreVersion`.
+//! OneDrive's version history and share links (task 0507): `GET .../versions`, a version's
+//! `/content`, `POST .../versions/{id}/restoreVersion` and `POST .../createLink`.
 
 use fm_domain::Location;
-use fm_vfs::{FileVersion, ProviderReadStream, VfsError};
+use fm_vfs::{
+    FileVersion, ProviderReadStream, ShareLinkKind, ShareLinkRequest, ShareLinkScope, VfsError,
+};
 use reqwest::header::{AUTHORIZATION, LOCATION};
 use serde::Deserialize;
 use tokio_util::io::StreamReader;
@@ -181,5 +183,70 @@ impl OneDriveFileSystemProvider {
         } else {
             Err(map_status(status, &location.uri))
         }
+    }
+}
+
+#[derive(Deserialize)]
+struct LinkResponse {
+    link: LinkJson,
+}
+
+#[derive(Deserialize)]
+struct LinkJson {
+    #[serde(rename = "webUrl")]
+    web_url: String,
+}
+
+impl OneDriveFileSystemProvider {
+    /// `POST .../createLink`: Graph returns the existing link when one with the same type and
+    /// scope exists, so asking twice is safe.
+    pub(crate) async fn share_link(
+        &self,
+        location: &Location,
+        request: &ShareLinkRequest,
+        cancellation: &CancellationToken,
+    ) -> Result<String, VfsError> {
+        let parsed = Parsed::parse(location)?;
+        if parsed.is_root() {
+            return Err(invalid_location(location));
+        }
+        let token = self.token_for(&parsed.connection_id).await?;
+        let url = build_url(
+            &self.config,
+            &format!("{}/createLink", parsed.metadata_relative_path()),
+        )?;
+        let mut body = serde_json::json!({
+            "type": match request.kind {
+                ShareLinkKind::View => "view",
+                ShareLinkKind::Edit => "edit",
+            },
+            "scope": match request.scope {
+                ShareLinkScope::Organization => "organization",
+                ShareLinkScope::Anonymous => "anonymous",
+            },
+        });
+        if let Some(expires) = request.expires {
+            body["expirationDateTime"] = serde_json::json!(expires.to_rfc3339());
+        }
+        let response = send_with_retry(
+            || {
+                self.http
+                    .post(url.clone())
+                    .header(AUTHORIZATION, bearer_header_value(&token))
+                    .json(&body)
+            },
+            RetryClass::Idempotent,
+            &self.config.retry,
+            cancellation,
+        )
+        .await?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(map_status(status, &location.uri));
+        }
+        let created: LinkResponse = response.json().await.map_err(|_| VfsError::Io {
+            message: "OneDrive answered a share link request with an unreadable body".to_owned(),
+        })?;
+        Ok(created.link.web_url)
     }
 }

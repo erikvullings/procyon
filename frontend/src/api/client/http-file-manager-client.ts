@@ -51,6 +51,7 @@ import type {
   CreateFileTagRequest,
   CreateSemanticIndexRemovalPlanRequest,
   CreateSemanticInstallationOfferRequest,
+  CreateShareLinkRequest,
   CreateWorkspaceRequest,
   CsvGeoOptions,
   DeleteFileTagRequest,
@@ -268,6 +269,7 @@ import type {
   SemanticWorkerPatchResponse,
   SetPaneActivityRequest,
   Settings,
+  ShareLink,
   SnapshotJobPage,
   SpotlightComment,
   SqliteQueryResult,
@@ -605,6 +607,7 @@ import {
   reviewSemanticConceptCandidate as requestSemanticVocabularyReview,
   getSettings as requestSettings,
   updateSettings as requestSettingsUpdate,
+  createShareLink as requestShareLink,
   cancelSnapshotJob as requestSnapshotJobCancel,
   getSnapshotJob as requestSnapshotJobGet,
   startSnapshotJob as requestSnapshotJobStart,
@@ -2276,6 +2279,10 @@ export class HttpFileManagerClient implements FileManagerClient {
       200,
       requestValidateRenameBatch(request, init(signal)),
     );
+  }
+
+  async createShareLink(request: CreateShareLinkRequest, signal?: AbortSignal): Promise<ShareLink> {
+    return expectStatus('createShareLink', 200, requestShareLink(request, init(signal)));
   }
 
   async restorePreviousVersion(target: PreviousVersionTarget, signal?: AbortSignal): Promise<void> {

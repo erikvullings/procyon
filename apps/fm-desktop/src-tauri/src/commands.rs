@@ -32,8 +32,8 @@ use fm_transport_dto::{
     ConfirmSemanticEnrolmentRequestDto, ConfirmSemanticExclusionRequestDto,
     ConfirmSemanticIndexRemovalRequestDto, ConfirmSemanticModelMigrationRequestDto, ConnectionDto,
     ConnectionStateDto, CreateConnectionRequestDto, CreateSemanticIndexRemovalPlanRequestDto,
-    CreateSemanticInstallationOfferRequestDto, CreateWorkspaceRequestDto,
-    DeleteLlmProfileRequestDto, DeleteSemanticVocabularyImpactDto,
+    CreateSemanticInstallationOfferRequestDto, CreateShareLinkRequestDto,
+    CreateWorkspaceRequestDto, DeleteLlmProfileRequestDto, DeleteSemanticVocabularyImpactDto,
     DeleteSemanticVocabularyRequestDto, DiagnosticErrorDto, DiagnosticsDto, DirectorySnapshotDto,
     DiscoverApplicationUninstallCandidatesRequestDto,
     DiscoverApplicationUninstallCandidatesResponseDto, DocumentSummaryDto,
@@ -75,7 +75,7 @@ use fm_transport_dto::{
     SemanticModelProfileDto, SemanticModelSelectionDto, SemanticOcrErrorDto, SemanticOcrJobDto,
     SemanticOcrStatusDto, SemanticUninstallReceiptDto, SemanticVocabularyDto,
     SemanticWorkerPatchResponseDto, SetPaneActivityRequest, SetSemanticOcrConsentRequestDto,
-    SetSemanticOcrReplaceOriginalRequestDto, SettingsDto, SpotlightCommentDto,
+    SetSemanticOcrReplaceOriginalRequestDto, SettingsDto, ShareLinkDto, SpotlightCommentDto,
     SshConfigImportResultDto, SshConfigPreviewDto, StartChecksumRequestDto,
     StartChecksumResponseDto, StartComparisonRequestDto, StartComparisonResponseDto,
     StartDuplicateScanRequestDto, StartDuplicateScanResponseDto, StartOperationRequestDto,
@@ -1781,6 +1781,12 @@ service_command! {
 service_command! {
 /// Lists the earlier copies of a file kept in storage snapshots (task 0534).
     [async result] previous_versions(request: PreviousVersionsRequestDto) -> PreviousVersionsResponseDto;
+}
+
+service_command! {
+/// Creates a share link for a file or folder on a storage service, identical in shape to
+/// `POST /api/v1/files/share-link` (task 0507).
+    [async result] create_share_link(request: CreateShareLinkRequestDto) -> ShareLinkDto;
 }
 
 service_command! {

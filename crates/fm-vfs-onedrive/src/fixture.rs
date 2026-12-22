@@ -124,6 +124,8 @@ struct Store {
     /// Earlier contents of an item by its id, oldest first (task 0507): every overwrite of a
     /// file's content keeps what it replaced, like OneDrive's version history.
     versions: HashMap<String, Vec<VersionData>>,
+    /// The tenant forbids anonymous share links: `createLink` answers `403` for that scope.
+    anonymous_links_forbidden: bool,
 }
 
 /// One earlier version of a file.
@@ -374,6 +376,11 @@ impl GraphFixture {
         );
         store.change_log.push(path_key);
         id
+    }
+
+    /// Makes `createLink` refuse anonymous links, like a tenant that disallows them.
+    pub async fn forbid_anonymous_links(&self) {
+        self.store.lock().await.anonymous_links_forbidden = true;
     }
 
     /// Replaces the content of an existing file, keeping its item id and bumping its `cTag`
@@ -926,6 +933,7 @@ fn route_graph(
         ("POST", "/createUploadSession") => create_upload_session(store, &path_key, addrs.transfer),
         ("GET", "/delta") => delta_response(store, &path_key, query, addrs),
         ("GET", "/versions") => versions_response(store, &path_key),
+        ("POST", "/createLink") => create_link_response(store, &path_key, body),
         ("GET", suffix) if suffix.starts_with("/versions/") && suffix.ends_with("/content") => {
             let id = &suffix["/versions/".len()..suffix.len() - "/content".len()];
             version_content_redirect(store, &path_key, id, addrs.transfer)
@@ -942,6 +950,42 @@ fn route_graph(
         }
         _ => FixtureResponse::empty(400),
     }
+}
+
+/// `POST .../createLink`: answers a stable fake link for the type and scope asked for (task 0507),
+/// or `403` for an anonymous link when the tenant forbids them.
+fn create_link_response(store: &Store, path_key: &str, body: &[u8]) -> FixtureResponse {
+    let Some(item) = store.items.get(path_key).filter(|item| !item.deleted) else {
+        return FixtureResponse::json(404, not_found_body());
+    };
+    let Ok(json) = serde_json::from_slice::<serde_json::Value>(body) else {
+        return FixtureResponse::empty(400);
+    };
+    let kind = json
+        .get("type")
+        .and_then(|value| value.as_str())
+        .unwrap_or("view");
+    let scope = json
+        .get("scope")
+        .and_then(|value| value.as_str())
+        .unwrap_or("anonymous");
+    if scope == "anonymous" && store.anonymous_links_forbidden {
+        return FixtureResponse::json(
+            403,
+            serde_json::json!({ "error": { "code": "accessDenied" } }),
+        );
+    }
+    FixtureResponse::json(
+        201,
+        serde_json::json!({
+            "id": format!("link-{}", item.id),
+            "link": {
+                "type": kind,
+                "scope": scope,
+                "webUrl": format!("https://1drv.fixture.test/{scope}/{kind}/{}", percent_encode(&item.id)),
+            },
+        }),
+    )
 }
 
 /// `GET .../versions`: the file's versions, the current one first, like Graph (task 0507).

@@ -179,6 +179,7 @@ export type MockClientMethod =
   | 'calculateFolderSize'
   | 'archiveSummary'
   | 'previousVersions'
+  | 'createShareLink'
   | 'restorePreviousVersion'
   | 'savePreviousVersionCopy'
   | 'validateRenameBatch'

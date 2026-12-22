@@ -53,6 +53,7 @@ import {
   isSkosCandidate,
   SKOS_IMPORT_ACTION_ID,
 } from '../features/semantic/skos-import';
+import { canShare, SHARE_LINK_ACTION_ID } from '../features/share-link/share-link-actions';
 import { defaultSnapshotName, isSnapshotFileName } from '../features/snapshots/snapshot-state';
 import {
   COMBINE_FILES_ACTION_ID,
@@ -449,6 +450,22 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     m.redraw();
   }
 
+  function beginShareLink(invocation: ActionInvocationContext | undefined): void {
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
+    const [entry] =
+      paneId === undefined ? [] : selectedEntriesOf(paneId, invocation?.selectedEntryIds);
+    if (entry === undefined) {
+      toast({ html: t('shareLink', 'selectOne') });
+      return;
+    }
+    if (!canShare(entry.location)) {
+      toast({ html: t('shareLink', 'unsupported') });
+      return;
+    }
+    setRequest(shellState, 'shareLinkRequest', { location: entry.location, name: entry.name });
+    m.redraw();
+  }
+
   function beginIndexJsonl(invocation: ActionInvocationContext | undefined): void {
     const context = selectionWithOtherFolder(invocation);
     const file = (context?.selected ?? []).find(isJsonlFile);
@@ -820,6 +837,10 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     }
     if (actionId === PREVIOUS_VERSIONS_ACTION_ID) {
       beginPreviousVersions(invocation);
+      return true;
+    }
+    if (actionId === SHARE_LINK_ACTION_ID) {
+      beginShareLink(invocation);
       return true;
     }
     if (actionId === COMPARE_FILES_ACTION_ID) {

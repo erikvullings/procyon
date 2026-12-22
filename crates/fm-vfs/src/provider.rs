@@ -380,6 +380,18 @@ pub trait FileSystemProvider: Send + Sync {
         Ok(false)
     }
 
+    /// Creates a link that others can open the item through (task 0507). `Ok(None)` when the
+    /// provider has no share links.
+    async fn create_share_link(
+        &self,
+        item: &Location,
+        request: &crate::ShareLinkRequest,
+        cancellation: CancellationToken,
+    ) -> Result<Option<String>, VfsError> {
+        let _ = (item, request, cancellation);
+        Ok(None)
+    }
+
     /// The algorithms [`native_hash`](Self::native_hash) may answer in for this provider. A
     /// verified copy hashes its source with these while streaming. Empty when the provider keeps
     /// no hashes.

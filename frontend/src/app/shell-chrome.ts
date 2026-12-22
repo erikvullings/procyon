@@ -11,6 +11,7 @@ import { EditImageMetadataDialog } from '../features/image-metadata/edit-image-m
 import { SavePlaylistDialog } from '../features/playlist/save-playlist-dialog';
 import { PreviousVersionsDialog } from '../features/previous-versions/previous-versions-dialog';
 import { JsonlIndexDialog } from '../features/semantic/jsonl-index-dialog';
+import { ShareLinkDialog } from '../features/share-link/share-link-dialog';
 import { SaveSnapshotDialog } from '../features/snapshots/save-snapshot-dialog';
 import { childLocation } from '../features/snapshots/snapshot-state';
 import { CombineFilesDialog } from '../features/split/combine-files-dialog';
@@ -97,6 +98,21 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
           client: client,
           onClose: () => {
             setRequest(shellState, 'fileDiffRequest', undefined);
+            m.redraw();
+          },
+        }),
+    },
+    {
+      id: 'ShareLinkDialog',
+      render: () =>
+        m(ShareLinkDialog, {
+          request: requests(shellState).shareLinkRequest,
+          client: client,
+          onCopy: (url) => {
+            void navigator.clipboard?.writeText(url).catch(() => undefined);
+          },
+          onClose: () => {
+            setRequest(shellState, 'shareLinkRequest', undefined);
             m.redraw();
           },
         }),
