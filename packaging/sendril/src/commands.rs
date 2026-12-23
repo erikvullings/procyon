@@ -23,13 +23,13 @@ use sendril_agent::os_sandbox::{self, Mechanism};
 use sendril_agent::paths::is_secret_name;
 use sendril_agent::text::newest_bytes;
 use sendril_agent::{
-    CallOutcome, CommandRunner, ExecRequest, SandboxProfile, ToolContext, ToolOutput,
-    redact_secrets,
+    CallOutcome, CommandRunner, ExecRequest, Permission, PermissionRule, SandboxProfile,
+    ToolContext, ToolOutput, redact_secrets,
 };
 use tokio::io::{AsyncRead, AsyncReadExt as _};
 use tokio::process::{Child, Command};
 
-use crate::approval::{Approver, danger_text};
+use crate::approval::{Approver, Question, QuestionKind, danger_text};
 use crate::workspace::Workspace;
 
 /// Most bytes of output of one stream the model sees: the end of it.
@@ -129,6 +129,7 @@ pub struct LocalCommands {
     sandbox: Option<Sandbox>,
     keeps_secrets: bool,
     withheld: Option<String>,
+    rules: Vec<PermissionRule>,
     processes: tokio::sync::Mutex<HashMap<String, Background>>,
     started: AtomicUsize,
 }
@@ -149,6 +150,7 @@ impl LocalCommands {
             sandbox,
             keeps_secrets: false,
             withheld: None,
+            rules: Vec::new(),
             processes: tokio::sync::Mutex::new(HashMap::new()),
             started: AtomicUsize::new(0),
         }
@@ -161,6 +163,38 @@ impl LocalCommands {
         self.keeps_secrets = true;
         self.withheld = api_key_env;
         self
+    }
+
+    /// The permission rules of the run: a line an `allow` rule lets through unasked is still
+    /// asked about when it is dangerous or leaves the sandbox.
+    #[must_use]
+    pub fn with_rules(mut self, rules: Vec<PermissionRule>) -> Self {
+        self.rules = rules;
+        self
+    }
+
+    /// The question a person must still answer for a line that a rule allows.
+    fn still_to_ask(&self, request: &ExecRequest) -> Option<Question> {
+        let line = std::slice::from_ref(&request.command);
+        let covered = |permission| {
+            self.rules
+                .iter()
+                .any(|rule| rule.permission == permission && rule.matches("exec", line))
+        };
+        // With an `ask` rule the person was asked already.
+        if self.approver.automatic() || !covered(Permission::Allow) || covered(Permission::Ask) {
+            return None;
+        }
+        let danger = danger_text(&request.command, &self.site).or_else(|| {
+            (self.sandbox.is_some() && (request.unsandboxed || request.network))
+                .then(|| "it leaves the sandbox or uses the network".to_owned())
+        })?;
+        Some(Question {
+            kind: QuestionKind::Command,
+            title: "Run a command".to_owned(),
+            body: format!("$ {}", request.command),
+            danger: Some(danger),
+        })
     }
 
     /// The existing secret file `line` names, when nothing else would keep the command from it.
@@ -335,6 +369,15 @@ impl CommandRunner for LocalCommands {
                  without a person to ask may not allow that. Do not try again; the person can \
                  start the run with --unsandboxed."
                     .to_owned(),
+            );
+        }
+        if let Some(question) = self.still_to_ask(&request)
+            && !self.approver.ask(&question).await
+        {
+            return ToolOutput::error_of(
+                CallOutcome::Declined,
+                format!("Not run: {}", request.command),
+                "the person did not allow this command.".to_owned(),
             );
         }
         let profile = self.profile_for(&request);
@@ -761,6 +804,20 @@ mod tests {
         }
         let output = run(&sandboxed.runner, request("cat .env.example && ls -a")).await;
         assert!(output.text.contains("shared-template"), "{}", output.text);
+        assert!(output.text.starts_with("Exit status 0."), "{}", output.text);
+    }
+
+    #[tokio::test]
+    async fn a_dangerous_line_a_rule_allows_is_still_asked_about() {
+        let (_folder, runner) = runner(Arc::new(Decline));
+        let runner = runner.with_rules(vec![PermissionRule {
+            tool: "exec".to_owned(),
+            pattern: None,
+            permission: Permission::Allow,
+        }]);
+        let output = run(&runner, request("sudo true")).await;
+        assert_eq!(output.kind, CallOutcome::Declined, "{}", output.text);
+        let output = run(&runner, request("echo fine")).await;
         assert!(output.text.starts_with("Exit status 0."), "{}", output.text);
     }
 

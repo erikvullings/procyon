@@ -20,6 +20,7 @@ use sendril_agent::{
     TurnEnd, TurnEvent, TurnHost as _, TurnOptions, UNTRUSTED_RESULTS_NOTE, UsageTally, WebAccess,
     WebPack, WebSearch, compose_system_prompt, redact_secrets, run_turn,
 };
+use sendril_agent::{Permission, PermissionRule};
 use sendril_llm::{LlmProbeRequest, LlmProbeTransport};
 
 use crate::approval::{ApprovalGate, Approver};
@@ -51,6 +52,8 @@ pub struct RunOptions {
     pub allow_secrets: bool,
     /// The variable that holds the API key, which commands are not given.
     pub api_key_env: Option<String>,
+    /// Rules for single calls.
+    pub rules: Vec<PermissionRule>,
     /// The sandbox mechanism to use instead of the one this computer offers (for tests).
     pub mechanism: Option<Mechanism>,
     /// Answer every approval with yes.
@@ -172,13 +175,20 @@ fn capabilities(options: &RunOptions) -> String {
 /// The policy a run's flags stand for: read-only unless something is allowed; with
 /// `--auto-approve` the allowed things run unasked.
 pub fn policy_for(options: &RunOptions, outside_tools: bool) -> Policy {
-    Policy::with_mode(
-        if options.plan || (!options.allow_edits && !options.allow_exec && !outside_tools) {
-            PermissionMode::Plan
-        } else {
-            working_mode(options)
-        },
-    )
+    let read_only = options.plan || (!options.allow_edits && !options.allow_exec && !outside_tools);
+    let mut policy = Policy::with_mode(if read_only {
+        PermissionMode::Plan
+    } else {
+        working_mode(options)
+    });
+    // A rule may narrow a run that only reads or plans, never widen it.
+    policy.rules = options
+        .rules
+        .iter()
+        .filter(|rule| !(read_only && rule.permission == Permission::Allow))
+        .cloned()
+        .collect();
+    policy
 }
 
 /// How the allowed things run.
@@ -444,6 +454,12 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         stop,
     } = services;
     let sandbox = sandbox_for(options, &workspace, home.as_deref())?;
+    if !options.rules.is_empty() {
+        console.info(&format!(
+            "{} permission rules from the config file",
+            options.rules.len()
+        ));
+    }
     if options.allow_exec {
         console.info(&match &sandbox {
             Some(sandbox) => sandbox.describe(),
@@ -520,7 +536,8 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         endpoint.clone(),
         calling,
         stop.clone(),
-    );
+    )
+    .with_policy(policy_for(options, false));
     let images = match (options.vision, calling) {
         (false, _) => Images::Unseen,
         (true, ToolCalling::Native) => Images::Attached,
@@ -585,6 +602,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
     } else {
         commands.keeping_secrets(options.api_key_env.clone())
     };
+    let commands = commands.with_rules(options.rules.clone());
     let gate = ApprovalGate::new(Arc::clone(&approver), site);
     let ctx = ToolContext {
         files: Some(&files),

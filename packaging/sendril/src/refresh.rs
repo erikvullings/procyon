@@ -48,6 +48,12 @@ const TEMPLATE: &str = "\
 # base_url = \"http://127.0.0.1:8888/v1\"
 # api_key_env = \"UNSLOTH_API_KEY\"
 #
+# Rules for single calls (also in a profile): deny wins over ask, ask over allow.
+# [[permissions]]
+# tool = \"exec\"                   # a tool name; * matches any text
+# pattern = \"git status*\"         # a path, command line or URL; without one, every call
+# permission = \"allow\"            # allow, ask or deny
+#
 # What the agent may do. Any of these may also be set in a profile.
 ";
 

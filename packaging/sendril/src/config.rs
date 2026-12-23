@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use sendril_agent::{Permission, PermissionRule};
 use sendril_llm::WireProtocol;
 use serde::Deserialize;
 
@@ -104,6 +105,32 @@ pub struct Table {
     pub plan: Option<bool>,
     /// `--vision`.
     pub vision: Option<bool>,
+    /// `[[permissions]]`: rules for single calls.
+    #[serde(default)]
+    pub permissions: Vec<Rule>,
+}
+
+/// One `[[permissions]]` table. A table of its own, so that a misspelt `pattern` is an error
+/// rather than a rule for every call of the tool.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rule {
+    /// The tool names the rule covers (`exec`, `edit_file`, `github__*`, `*`).
+    pub tool: String,
+    /// The paths, command lines or URLs it covers; without one, every call of the tool.
+    pub pattern: Option<String>,
+    /// `allow`, `ask` or `deny`.
+    pub permission: Permission,
+}
+
+impl Rule {
+    fn harness(&self) -> PermissionRule {
+        PermissionRule {
+            tool: self.tool.clone(),
+            pattern: self.pattern.clone(),
+            permission: self.permission,
+        }
+    }
 }
 
 /// An extra endpoint `config refresh` asks for its models.
@@ -259,6 +286,8 @@ pub struct Settings {
     pub context_window: Option<u64>,
     /// The SearXNG instance `web_search` asks.
     pub search_url: Option<String>,
+    /// The permission rules of the file: the top-level ones, then the profile's.
+    pub rules: Vec<PermissionRule>,
     /// Most model calls with tool calls.
     pub max_steps: Option<usize>,
     /// The MCP server list.
@@ -480,6 +509,12 @@ pub fn resolve(
             .or_else(|| profile.mcp.clone())
             .or_else(|| defaults.mcp.clone()),
         permissions,
+        rules: defaults
+            .permissions
+            .iter()
+            .chain(&profile.permissions)
+            .map(Rule::harness)
+            .collect(),
         from_file,
         base_url,
         model,
@@ -794,5 +829,33 @@ mod tests {
             ConfigFile::parse("[profiles.a]\nallow_edit = true", Path::new("c.toml")),
             Err(ConfigError::Invalid { .. })
         ));
+    }
+
+    #[test]
+    fn permission_rules_of_the_top_and_the_profile_both_apply_and_typos_are_errors() {
+        let file = ConfigFile::parse(
+            "default_profile = \"p\"\n\
+             [[permissions]]\ntool = \"exec\"\npattern = \"rm*\"\npermission = \"deny\"\n\
+             [profiles.p]\nbase_url = \"http://h\"\nmodel = \"m\"\n\
+             [[profiles.p.permissions]]\ntool = \"*\"\npermission = \"ask\"\n",
+            Path::new("c.toml"),
+        )
+        .expect("a file");
+        let settings = resolve(&flags(), &MapEnv::default(), &file).expect("ok");
+        let rules: Vec<_> = settings
+            .rules
+            .iter()
+            .map(|rule| (rule.tool.as_str(), rule.permission))
+            .collect();
+        assert_eq!(rules, [("exec", Permission::Deny), ("*", Permission::Ask)]);
+        for wrong in [
+            "[[permissions]]\ntool = \"exec\"\npatern = \"ls\"\npermission = \"allow\"\n",
+            "[[permissions]]\ntool = \"exec\"\npermission = \"always\"\n",
+        ] {
+            assert!(
+                ConfigFile::parse(wrong, Path::new("c.toml")).is_err(),
+                "{wrong}"
+            );
+        }
     }
 }

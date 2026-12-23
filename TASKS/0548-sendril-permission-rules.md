@@ -1,6 +1,6 @@
 # 0548 sendril: allow, ask and deny rules in the config file
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: agent, cli
 Depends on: none
@@ -19,3 +19,5 @@ The harness has ordered permission rules (task 0391); `sendril` offers only the 
 
 ## Agent Notes
 - 2026-12-23 claude: created; part of `sendril` 0.3.0.
+- 2026-12-23 claude: done (`config::Rule`, `policy_for`, `LocalCommands::with_rules`). `allow` rules
+  stay off after a plan is approved too.

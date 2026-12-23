@@ -43,6 +43,7 @@ fn options(folder: &Path) -> RunOptions {
         unsandboxed: false,
         allow_secrets: false,
         api_key_env: None,
+        rules: Vec::new(),
         mechanism: None,
         auto_approve: false,
         max_steps: None,
@@ -1301,4 +1302,63 @@ async fn a_chat_can_be_cleared_summarised_and_switched_to_another_model() {
         models.lock().expect("models").last().map(String::as_str),
         Some("other")
     );
+}
+
+fn rule(
+    tool: &str,
+    pattern: &str,
+    permission: sendril_agent::Permission,
+) -> sendril_agent::PermissionRule {
+    sendril_agent::PermissionRule {
+        tool: tool.to_owned(),
+        pattern: Some(pattern.to_owned()),
+        permission,
+    }
+}
+
+#[tokio::test]
+async fn a_deny_rule_holds_under_auto_approve_and_an_allow_rule_cannot_widen_reading() {
+    use sendril_agent::Permission;
+    let write = || {
+        vec![
+            does("write_file", json!({"path": "b.txt", "content": "x"})),
+            says("Done."),
+        ]
+    };
+    let denied = run_with(
+        None,
+        |options| {
+            options.allow_edits = true;
+            options.auto_approve = true;
+            options.rules = vec![rule("write_file", "b.*", Permission::Deny)];
+        },
+        Arc::new(AutoApprove),
+        ToolCalling::Native,
+        write(),
+    )
+    .await;
+    assert!(!denied.folder.path().join("b.txt").exists());
+
+    let allowed = run_with(
+        None,
+        |options| {
+            options.allow_edits = true;
+            options.rules = vec![rule("write_file", "b.*", Permission::Allow)];
+        },
+        Arc::new(Decline),
+        ToolCalling::Native,
+        write(),
+    )
+    .await;
+    assert!(allowed.folder.path().join("b.txt").exists());
+
+    let reading = run_with(
+        None,
+        |options| options.rules = vec![rule("write_file", "b.*", Permission::Allow)],
+        Arc::new(Decline),
+        ToolCalling::Native,
+        write(),
+    )
+    .await;
+    assert!(!reading.folder.path().join("b.txt").exists());
 }

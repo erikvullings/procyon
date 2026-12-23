@@ -900,7 +900,7 @@ Agent harness (`fm-agent`, `fm-llm`, `agent_host`):
 - [x] 0545 `sendril chat`: line editing, history and Ctrl-C *(cli, high)*
 - [x] 0546 `sendril chat`: slash commands, custom commands and skills *(cli, medium — needs 0545)*
 - [x] 0547 `sendril run`: piped input *(cli, medium)*
-- [ ] 0548 `sendril`: permission rules in the config file *(cli, medium)*
+- [x] 0548 `sendril`: permission rules in the config file *(cli, medium)*
 - [ ] 0549 `sendril`: sub-agents on other machines *(agent, cli, medium)*
 
 JSONL feeds and SKOS analysis:

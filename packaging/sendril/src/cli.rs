@@ -287,6 +287,7 @@ impl RunArgs {
             unsandboxed: permissions.unsandboxed,
             allow_secrets: permissions.allow_secrets,
             api_key_env: settings.api_key_env.clone(),
+            rules: settings.rules.clone(),
             mechanism: None,
             auto_approve: permissions.auto_approve,
             plan: permissions.plan,

@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use sendril_agent::{
-    FilesPack, Message, ModelReply, PackPolicy, ResultFilter, SubAgents, TokenUsage, ToolCalling,
-    ToolPack, ToolRegistry, ToolSpec, TurnOptions, redact_secrets,
+    FilesPack, Message, ModelReply, PackPolicy, Policy, ResultFilter, SubAgents, TokenUsage,
+    ToolCalling, ToolPack, ToolRegistry, ToolSpec, TurnOptions, redact_secrets,
 };
 use sendril_llm::LlmProbeTransport;
 
@@ -34,6 +34,7 @@ pub struct Sidekicks<T: LlmProbeTransport> {
     calling: ToolCalling,
     stop: Stop,
     spent: Mutex<Spent>,
+    policy: Option<Policy>,
 }
 
 impl<T: LlmProbeTransport> Sidekicks<T> {
@@ -45,7 +46,15 @@ impl<T: LlmProbeTransport> Sidekicks<T> {
             calling,
             stop,
             spent: Mutex::default(),
+            policy: None,
         }
+    }
+
+    /// Holds the sub-agents to the run's `deny` rules too.
+    #[must_use]
+    pub fn with_policy(mut self, policy: Policy) -> Self {
+        self.policy = Some(policy);
+        self
     }
 
     /// What the sub-agents have used so far.
@@ -76,6 +85,7 @@ impl<T: LlmProbeTransport> SubAgents for Sidekicks<T> {
         TurnOptions {
             context_window: Some(self.endpoint.window()),
             filter_result: Some(ResultFilter::new(redact_secrets)),
+            policy: self.policy.clone(),
             ..TurnOptions::default()
         }
     }

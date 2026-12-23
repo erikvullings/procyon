@@ -213,6 +213,28 @@ Flags win over the environment (`SENDRIL_BASE_URL`, `SENDRIL_MODEL`, `SENDRIL_AP
 profile, which wins over the top-level keys. A run says on stderr what the file allowed. Only your own
 config file is read, never one in the workspace.
 
+## Permission rules
+
+Rules in the config file decide single calls, at the top or in a profile (both apply):
+
+```toml
+[[permissions]]
+tool = "exec"              # a tool name; * matches any text
+pattern = "git status*"    # a path, command line or URL; without one, every call of the tool
+permission = "allow"       # allow, ask or deny
+
+[[permissions]]
+tool = "*"
+pattern = "secrets/*"
+permission = "deny"
+```
+
+`deny` wins over `ask`, `ask` over `allow`, and `deny` holds under `--auto-approve` and for
+sub-agents. A rule offers no tool: `--allow-edits` and `--allow-exec` still decide that, and `allow`
+rules are ignored in a run that only reads or plans. An `allow` pattern covers one plain command
+only, and a dangerous line, or one that leaves the sandbox, is still asked about. Rules match what a
+call names, as the model wrote it: they are a convenience, not a wall. The sandbox is the wall.
+
 ## Safety: read this
 
 - **Read-only by default.** Without `--allow-edits` and `--allow-exec` (or the same in your config file)
