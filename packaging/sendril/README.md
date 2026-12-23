@@ -24,6 +24,19 @@ sendril run "Fix the failing test in slug.js" --workspace ./project \
 sendril run "Rename the .jpeg files to .jpg" --allow-edits --allow-exec --auto-approve --json
 ```
 
+## Piped input
+
+```bash
+cargo build 2>&1 | sendril run "Why does this fail?"
+```
+
+What is piped or redirected into `run` goes with the task, marked as data, at most 64 KiB (the start
+and the end of a longer input). Without a task argument it is what the model is asked about. Only a
+pipe or a file is read: not a terminal, `/dev/null`, or a socket that a program which started
+`sendril` leaves open (on Windows: anything that is not a terminal). With piped input there is
+nobody to answer questions, so use the allow flags with `--auto-approve` for work that changes
+things.
+
 ## Other APIs
 
 ```bash

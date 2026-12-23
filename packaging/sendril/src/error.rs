@@ -44,7 +44,7 @@ pub enum CliError {
     #[error("--plan needs --allow-edits or --allow-exec: without them there is nothing to plan")]
     PlanWithoutChanges,
     /// The task is empty: exit code 2.
-    #[error("the task is empty; give it as the argument of `sendril run`")]
+    #[error("the task is empty; give it as the argument of `sendril run`, or pipe it in")]
     EmptyTask,
     /// A saved chat cannot be used: exit code 2.
     #[error(transparent)]

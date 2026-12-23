@@ -15,6 +15,7 @@ mod files;
 mod input;
 mod mcp;
 mod model;
+mod piped;
 mod refresh;
 mod report;
 mod session;
@@ -191,8 +192,12 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
     }
     let outcome = match mode {
         Mode::Run => {
-            let task = args.task.as_deref().unwrap_or_default();
-            session::run(&options, services, task, &settings.model).await
+            let mut task = args.task.clone().unwrap_or_default();
+            if let Some(input) = piped::read_piped() {
+                eprintln!("· with {} bytes from standard input", input.len());
+                task = piped::with_input(&task, &input);
+            }
+            session::run(&options, services, &task, &settings.model).await
         }
         Mode::Chat { resume } => {
             // A time limit is for a run nobody watches.

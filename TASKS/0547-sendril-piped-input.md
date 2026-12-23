@@ -1,6 +1,6 @@
 # 0547 sendril run: piped input
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: agent, cli
 Depends on: none
@@ -18,3 +18,5 @@ Depends on: none
 
 ## Agent Notes
 - 2026-12-23 claude: created; part of `sendril` 0.3.0.
+- 2026-12-23 claude: done (`piped.rs`, 64 KiB). Tried on macOS with a shell pipe and `</dev/null`.
+  `chat` reads its messages from standard input as before. Windows not tried.
