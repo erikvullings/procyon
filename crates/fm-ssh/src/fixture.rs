@@ -252,7 +252,7 @@ impl ServerTrait for FixtureServer {
             last_exec_command: self.last_exec_command.clone(),
             read_delay: self.read_delay,
             keyboard_round: 0,
-            tunnel_channels: std::collections::HashSet::new(),
+            unechoed_channels: std::collections::HashSet::new(),
             forwarded_connections: self.forwarded_connections.clone(),
         }
     }
@@ -266,8 +266,8 @@ struct FixtureSshHandler {
     last_exec_command: Arc<std::sync::Mutex<Option<Vec<u8>>>>,
     read_delay: std::time::Duration,
     keyboard_round: u8,
-    /// Channels that carry a tunnel: their data goes to the target, never back as an echo.
-    tunnel_channels: std::collections::HashSet<ChannelId>,
+    /// Tunnel and SFTP channels: their data is protocol, so it is never echoed back.
+    unechoed_channels: std::collections::HashSet<ChannelId>,
     forwarded_connections: Arc<std::sync::atomic::AtomicUsize>,
 }
 
@@ -363,7 +363,7 @@ impl ServerHandler for FixtureSshHandler {
         let Ok(mut target) = tokio::net::TcpStream::connect((host_to_connect, port)).await else {
             return Ok(());
         };
-        self.tunnel_channels.insert(channel.id());
+        self.unechoed_channels.insert(channel.id());
         reply.accept().await;
         tokio::spawn(async move {
             let (mut channel_read, mut channel_write) = tokio::io::split(channel.into_stream());
@@ -415,6 +415,8 @@ impl ServerHandler for FixtureSshHandler {
             session.channel_failure(channel_id)?;
             return Ok(());
         };
+        // Its input is protocol, not shell typing: an echo would land among the SFTP replies.
+        self.unechoed_channels.insert(channel_id);
         session.channel_success(channel_id)?;
         russh_sftp::server::run(
             channel.into_stream(),
@@ -517,7 +519,7 @@ impl ServerHandler for FixtureSshHandler {
         data: &[u8],
         session: &mut russh::server::Session,
     ) -> Result<(), Self::Error> {
-        if !self.tunnel_channels.contains(&channel) {
+        if !self.unechoed_channels.contains(&channel) {
             session.data(channel, data.to_vec())?;
         }
         Ok(())

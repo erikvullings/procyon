@@ -982,6 +982,36 @@ mod tests {
             .expect("connecting to the trusted fixture must succeed")
     }
 
+    /// The fixture echoes shell input; on an SFTP channel an echo lands among the replies, and
+    /// inside one when flow control splits it, which looks like a corrupted download.
+    #[tokio::test]
+    async fn the_fixture_answers_an_sftp_request_without_echoing_it() {
+        let fixture = SshFixture::start().await;
+        let session = connected_session(&fixture).await;
+        let mut channel = session
+            .handle
+            .channel_open_session()
+            .await
+            .expect("channel");
+        channel
+            .request_subsystem(true, "sftp")
+            .await
+            .expect("subsystem");
+        // SSH_FXP_INIT, version 3.
+        channel
+            .data_bytes(vec![0, 0, 0, 5, 1, 0, 0, 0, 3])
+            .await
+            .expect("init");
+
+        let first = loop {
+            match channel.wait().await.expect("a reply") {
+                russh::ChannelMsg::Data { data } => break data,
+                _ => continue,
+            }
+        };
+        assert_eq!(first.get(4), Some(&2), "SSH_FXP_VERSION, got {first:?}");
+    }
+
     #[tokio::test]
     async fn open_shell_without_a_cwd_requests_a_plain_shell_and_echoes_written_data() {
         let fixture = SshFixture::start().await;
