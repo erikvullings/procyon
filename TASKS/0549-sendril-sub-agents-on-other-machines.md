@@ -3,7 +3,7 @@
 Status: open
 Priority: medium
 Subsystem: agent, cli
-Depends on: none
+Depends on: 0554
 
 ## Context
 The maintainer has an M4 Max and four DGX Sparks and wants one model to coordinate while sub-agents
@@ -12,13 +12,10 @@ harness already runs up to four of a reply's calls at once, and a config profile
 endpoint and model.
 
 ## Acceptance Criteria
-- `sub_agent_profiles = [..]` (config) / `--sub-agent-profile NAME` (repeatable): each `task` call
-  goes to a free one of these; without it, behaviour is as now.
-- Each worker uses its own endpoint, model, tool-calling style and context window.
-- A worker that cannot be reached is said so, and the call goes to another or the coordinator.
-- Token counts are reported per worker.
+Which machine runs what is set by the team (0554); this task lets members change things.
 - With `--allow-edits` or `--allow-exec`, sub-agents can change files and run commands under the
-  same permissions as the coordinator.
+  same permissions as the coordinator, several at once on different endpoints.
+- Their changes reach the workspace through the coordinator, and overlaps are reported.
 
 ## Implementation Notes
 - `packaging/sendril/src/subagents.rs` (`Sidekicks` holds one request), `config.rs` profiles.
@@ -35,3 +32,4 @@ endpoint and model.
 ## Agent Notes
 - 2026-12-23 claude: asked for by the maintainer; not yet decided whether it is part of 0.3.0.
 - 2026-12-23 claude: roles for these workers are 0552.
+- 2026-12-23 claude: `sub_agent_profiles` dropped: team members (0554) say which profiles they use.

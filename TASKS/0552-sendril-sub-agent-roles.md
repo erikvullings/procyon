@@ -3,11 +3,11 @@
 Status: open
 Priority: medium
 Subsystem: agent, cli
-Depends on: 0549, 0551
+Depends on: 0549, 0554
 
 ## Context
 The maintainer wants sub-agents with roles. A role is an agent file (0551): prompt and tools, plus
-a model profile and a workspace.
+a workspace. Which model runs it is the team's choice (0554), not the file's.
 
 | Role | Writes | Workspace | Model |
 |---|---|---|---|
@@ -19,9 +19,6 @@ a model profile and a workspace.
 Coordinator and planner are one role (maintainer, 2026-12-23): each handoff loses context.
 
 ## Acceptance Criteria
-- `task` takes an optional `agent` naming an agent file: its prompt, tool limit and profile apply.
-- Profile per agent in the config (or front matter `profile:`); unset means as without roles. A
-  project file cannot point at an endpoint the person's config does not define.
 - Built-in `executor`, `reviewer` and `tester` defaults that a file of the same name replaces.
 - A reviewer cannot write. A tester sees the executor's unmerged changes and waits for them.
 - A role never has more permission than the run.
