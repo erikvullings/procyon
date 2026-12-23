@@ -1332,6 +1332,10 @@ export const nl = {
     mapHeading: 'Themakaart',
     mapLabel:
       'Tweedimensionale kaart van passages, gekleurd per thema. De themalijst biedt dezelfde informatie. Beweeg over een punt om de passage te lezen. Klik om de bron te openen.',
+    mapLabelSampled:
+      'Een steekproef van {points} passages: tweedimensionale kaart gekleurd per thema. Beweeg over een punt om de passage te lezen. Klik om de bron te openen.',
+    responseTruncated:
+      'Sommige resultaten zijn weggelaten omdat het antwoord de transportlimiet overschreed. De zichtbare resultaten zijn gedeeltelijk.',
     openSource: 'Bron openen',
     openSourceFailed: 'De bron kon niet worden geopend.',
     atLine: 'Regel {line}',

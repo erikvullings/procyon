@@ -50,3 +50,42 @@ results, and blocks 0478 (more vectors per concept) and 0481 (larger aggregation
 - 2026-12-19 claude: drafted from the general architecture review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-23 review fixes (Status remains open pending release preflight): added a distinct
+  `ClientFrame.typed_corpus_themes` RPC path and kept legacy JSON on `CorpusThemes`; the worker sends
+  header -> live progress -> pages -> end, and the client assembles incrementally with ordered,
+  bounded progress validation. Typed failure pages are accepted as the terminal alternative to the
+  request kind. Non-sampleable omissions are rejected; map-only omissions return explicit
+  `responseTruncated`/`mapPointsTruncated` metadata through worker, host DTO and frontend notices,
+  never by overloading sampled/source flags. Nested entries, scalar/base pages, and label/failure
+  responses are not split or silently dropped; oversized entries are errors. Host progress-aware
+  semantic/coordinator APIs forward labelling callbacks, while old JSON and non-progress callers
+  retain compatibility. The existing unary HTTP/Tauri request remains spinner-only; operation-centre
+  background-job progress is the separate 0485 scope, not a hidden UI change in this task.
+- Regeneration and tests: `PATH="$HOME/.cargo/bin:$PATH" cargo check -p fm-semantic-protocol` runs
+  the existing `build.rs` prost-build/vendored-protoc generation into `OUT_DIR`; no generated protobuf
+  file was hand-edited. Final tests: `cargo nextest run -p fm-semantic-worker --no-fail-fast` =
+  266 passed, 1 skipped; `cargo nextest run -p fm-semantic-protocol --no-fail-fast` = 17 passed;
+  `cargo nextest run -p fm-knowledge --no-fail-fast` = 312 passed; application `semantic_indexing` =
+  35 passed, 1 skipped; affected frontend tests = 271 passed. `pnpm run lint` passes (workspace
+  rustfmt/clippy and Biome). `pnpm api:export` and `pnpm api:generate` completed; `pnpm api:check`
+  regenerates successfully but exits 1 because the intended OpenAPI/Orval changes are uncommitted
+  (`git diff --exit-code`), not because generation is stale.
+- Preflight blocker (release-process gate, not an implementation blocker): `pnpm run release:preflight
+  --no-gh` exits 1 because tag `v0.8.0-17` already exists, HEAD is not on `origin/main`, and the signed
+  opt-in candidate `semantic-v0.7.17-auto.176` (source `37679852`) reports worker build inputs changed,
+  including `Cargo.lock`, `Cargo.toml`, `fm-metadata`, and many existing worker files. Preflight compares
+  committed revisions and cannot see these uncommitted task files; once committed, the new
+  protocol/worker closure also requires requalification. The prescribed separate release step is
+  `node scripts/resign-gemma-candidate.mjs`, followed by the normal main/CI release flow. It was not
+  run because this task explicitly prohibits commits, pushes, tagging and requalification. Task status
+  and the README checkbox therefore remain open; all changes are intentionally uncommitted.
+- 2026-12-23 final concurrency review and verification (Status remains open for the release gate above):
+  independent review approved the bounded 16-item progress channel/backpressure, cancellation and
+  receiver cleanup on every failed send, safe backend cleanup, and ordered draining. Regression tests
+  cover a blocked backend after progress-send failure and a slow writer with complete ordered progress.
+  `cargo nextest run -p fm-semantic-worker --no-fail-fast` = 268 passed, 1 skipped;
+  `cargo nextest run --workspace --no-fail-fast` = 5,838 passed, 34 skipped; `pnpm run lint` passed.
+  Non-blocking suggestion recorded: direct writer-failure tests for drain/page/end paths could be added
+  later; current tests cover progress budget failure and slow-writer ordering. The feature-branch commit
+  is intentionally allowed with this release-preflight note open; no tag, push, or requalification.
+  `pnpm api:check` should be rerun after committing the generated OpenAPI/Orval artifacts.

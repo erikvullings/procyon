@@ -37,7 +37,7 @@ pub const STREAM_DEADLINE: Duration = Duration::from_secs(5 * 60);
 pub const SHUTDOWN_DEADLINE: Duration = Duration::from_secs(15);
 
 /// Protocol version one protobuf DTOs.
-#[allow(missing_docs)]
+#[allow(missing_docs, clippy::large_enum_variant)]
 pub mod v1 {
     include!(concat!(env!("OUT_DIR"), "/procyon.semantic.v1.rs"));
 }

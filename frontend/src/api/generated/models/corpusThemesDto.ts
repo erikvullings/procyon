@@ -36,6 +36,8 @@ export interface CorpusThemesDto {
   indexRevision: string;
   /** Deterministic 2D projection of a bounded sample of chunks. */
   mapPoints: ThemeMapPointDto[];
+  /** Whether map-point pages were omitted by a transport bound. */
+  mapPointsTruncated?: boolean;
   /** Whether the map shows a sample rather than every chunk. */
   mapSampled: boolean;
   /** Whether further document mixtures were left out. */
@@ -44,6 +46,11 @@ export interface CorpusThemesDto {
   modelId: string;
   /** Chunks that fit no theme. */
   noTheme: NoThemeDto;
+  /**
+     * Whether any response content was omitted by a transport bound. This is
+     * independent of the analysis's own sampling and field-specific flags.
+     */
+  responseTruncated?: boolean;
   /** Whether the clustering used a sample of the chunks. */
   sampled: boolean;
   /** Themes, largest first. */

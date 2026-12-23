@@ -148,6 +148,8 @@ export const mockCorpusThemes = (): CorpusThemes => ({
   mixturesTruncated: false,
   mapPoints: mockMapPoints(),
   mapSampled: false,
+  responseTruncated: false,
+  mapPointsTruncated: false,
 });
 
 export const mockCorpusThemeStatus = (): CorpusThemeStatus => ({
@@ -248,5 +250,7 @@ export const mockVocabularyThemes = (vocabularyId: string): VocabularyThemes => 
       })),
     ],
     mapSampled: false,
+    responseTruncated: false,
+    mapPointsTruncated: false,
   };
 };

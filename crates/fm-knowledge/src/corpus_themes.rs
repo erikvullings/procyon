@@ -107,6 +107,22 @@ pub trait CorpusThemeCapability: Send + Sync {
     ) -> Result<LabellingOutcome, CorpusThemeCapabilityError> {
         Err(CorpusThemeCapabilityError::Unavailable)
     }
+
+    /// Labels with live worker progress. The default preserves the existing
+    /// capability contract for in-process fakes and other non-IPC backends.
+    async fn label_vocabulary_with_progress(
+        &self,
+        scope: CorpusScope,
+        vocabulary_id: String,
+        request_digest: String,
+        concepts: Vec<ConceptTexts>,
+        cancellation: &CancellationToken,
+        progress: &mut (dyn FnMut(u64, u64) + Send),
+    ) -> Result<LabellingOutcome, CorpusThemeCapabilityError> {
+        let _ = progress;
+        self.label_vocabulary(scope, vocabulary_id, request_digest, concepts, cancellation)
+            .await
+    }
 }
 
 /// The words that describe one concept: what its embedding is made from.
@@ -235,12 +251,48 @@ impl SemanticCorpusThemeCapability {
         request: ThemeRequest,
         cancellation: Option<&CancellationToken>,
     ) -> Result<ThemeResponse, CorpusThemeCapabilityError> {
+        self.call_inner(request, cancellation, None).await
+    }
+
+    async fn call_with_progress(
+        &self,
+        request: ThemeRequest,
+        cancellation: Option<&CancellationToken>,
+        progress: &mut (dyn FnMut(u64, u64) + Send),
+    ) -> Result<ThemeResponse, CorpusThemeCapabilityError> {
+        self.call_inner(request, cancellation, Some(progress)).await
+    }
+
+    async fn call_inner(
+        &self,
+        request: ThemeRequest,
+        cancellation: Option<&CancellationToken>,
+        progress: Option<&mut (dyn FnMut(u64, u64) + Send)>,
+    ) -> Result<ThemeResponse, CorpusThemeCapabilityError> {
         if cancellation.is_some_and(CancellationToken::is_cancelled) {
             return Err(CorpusThemeError::Cancelled.into());
         }
         let request_id =
             crate::semantic::SemanticOperationId::new(uuid::Uuid::new_v4().to_string());
-        let execution = self.semantic.corpus_themes(request_id.clone(), request);
+        let execution_request_id = request_id.clone();
+        let execution = async move {
+            match progress {
+                Some(progress) => {
+                    self.semantic
+                        .corpus_themes_with_progress(
+                            execution_request_id.clone(),
+                            request,
+                            progress,
+                        )
+                        .await
+                }
+                None => {
+                    self.semantic
+                        .corpus_themes(execution_request_id, request)
+                        .await
+                }
+            }
+        };
         let outcome = match cancellation {
             Some(token) => tokio::select! {
                 result = execution => result,
@@ -353,6 +405,26 @@ impl CorpusThemeCapability for SemanticCorpusThemeCapability {
         concepts: Vec<ConceptTexts>,
         cancellation: &CancellationToken,
     ) -> Result<LabellingOutcome, CorpusThemeCapabilityError> {
+        self.label_vocabulary_with_progress(
+            scope,
+            vocabulary_id,
+            request_digest,
+            concepts,
+            cancellation,
+            &mut |_, _| {},
+        )
+        .await
+    }
+
+    async fn label_vocabulary_with_progress(
+        &self,
+        scope: CorpusScope,
+        vocabulary_id: String,
+        request_digest: String,
+        concepts: Vec<ConceptTexts>,
+        cancellation: &CancellationToken,
+        progress: &mut (dyn FnMut(u64, u64) + Send),
+    ) -> Result<LabellingOutcome, CorpusThemeCapabilityError> {
         let model = self
             .semantic
             .text_embedding_model()
@@ -360,7 +432,7 @@ impl CorpusThemeCapability for SemanticCorpusThemeCapability {
             .map_err(embedding_error)?;
         let vectors = self.embed_concepts(&model, &concepts, cancellation).await?;
         match self
-            .call(
+            .call_with_progress(
                 ThemeRequest::LabelConcepts {
                     scope,
                     vocabulary_id,
@@ -369,6 +441,7 @@ impl CorpusThemeCapability for SemanticCorpusThemeCapability {
                     config: LabellingConfig::default(),
                 },
                 Some(cancellation),
+                progress,
             )
             .await?
         {
@@ -623,6 +696,48 @@ impl CorpusThemeCoordinator {
         titles: &HashMap<String, String>,
         cancellation: &CancellationToken,
     ) -> Result<VocabularyThemesResponseDto, KnowledgeError> {
+        self.analyze_vocabulary_inner(
+            scope,
+            vocabulary,
+            min_confidence,
+            titles,
+            cancellation,
+            None,
+        )
+        .await
+    }
+
+    /// Groups an authorized scope while forwarding live labelling progress to
+    /// the host caller.
+    pub async fn analyze_vocabulary_with_progress(
+        &self,
+        scope: CorpusScope,
+        vocabulary: &Vocabulary,
+        min_confidence: Option<f32>,
+        titles: &HashMap<String, String>,
+        cancellation: &CancellationToken,
+        progress: &mut (dyn FnMut(u64, u64) + Send),
+    ) -> Result<VocabularyThemesResponseDto, KnowledgeError> {
+        self.analyze_vocabulary_inner(
+            scope,
+            vocabulary,
+            min_confidence,
+            titles,
+            cancellation,
+            Some(progress),
+        )
+        .await
+    }
+
+    async fn analyze_vocabulary_inner(
+        &self,
+        scope: CorpusScope,
+        vocabulary: &Vocabulary,
+        min_confidence: Option<f32>,
+        titles: &HashMap<String, String>,
+        cancellation: &CancellationToken,
+        progress: Option<&mut (dyn FnMut(u64, u64) + Send)>,
+    ) -> Result<VocabularyThemesResponseDto, KnowledgeError> {
         let mut config = VocabularyThemeConfig::default();
         if let Some(min_confidence) = min_confidence {
             if !(0.0..=1.0).contains(&min_confidence) {
@@ -646,7 +761,7 @@ impl CorpusThemeCoordinator {
             })
             .collect::<Vec<_>>();
         match self
-            .label_vocabulary(&scope, vocabulary, cancellation)
+            .label_vocabulary_inner(&scope, vocabulary, cancellation, progress)
             .await
         {
             Ok(()) => {}
@@ -689,11 +804,12 @@ impl CorpusThemeCoordinator {
     ///
     /// The worker keeps the existing labelling when neither the vocabulary's texts nor the
     /// indexed documents changed, so calling this before every analysis costs one cheap request.
-    async fn label_vocabulary(
+    async fn label_vocabulary_inner(
         &self,
         scope: &CorpusScope,
         vocabulary: &Vocabulary,
         cancellation: &CancellationToken,
+        progress: Option<&mut (dyn FnMut(u64, u64) + Send)>,
     ) -> Result<(), CorpusThemeCapabilityError> {
         let concepts = concept_texts(vocabulary);
         if concepts.len() > MAX_LABEL_CONCEPTS {
@@ -702,16 +818,32 @@ impl CorpusThemeCoordinator {
             ));
         }
         let digest = labelling_digest(vocabulary.id.as_str(), &concepts);
-        self.capability
-            .label_vocabulary(
-                scope.clone(),
-                vocabulary.id.as_str().to_owned(),
-                digest,
-                concepts,
-                cancellation,
-            )
-            .await
-            .map(|_| ())
+        match progress {
+            Some(progress) => {
+                self.capability
+                    .label_vocabulary_with_progress(
+                        scope.clone(),
+                        vocabulary.id.as_str().to_owned(),
+                        digest,
+                        concepts,
+                        cancellation,
+                        progress,
+                    )
+                    .await
+            }
+            None => {
+                self.capability
+                    .label_vocabulary(
+                        scope.clone(),
+                        vocabulary.id.as_str().to_owned(),
+                        digest,
+                        concepts,
+                        cancellation,
+                    )
+                    .await
+            }
+        }
+        .map(|_| ())
     }
 
     /// Re-authorizes a visible scope into the exact sources the worker may read.
@@ -886,6 +1018,8 @@ fn themes_to_dto(
             })
             .collect(),
         map_sampled: themes.map_sampled,
+        response_truncated: themes.response_truncated,
+        map_points_truncated: themes.map_points_truncated,
     }
 }
 
@@ -963,6 +1097,8 @@ fn vocabulary_themes_to_dto(
             })
             .collect(),
         map_sampled: themes.map_sampled,
+        response_truncated: themes.response_truncated,
+        map_points_truncated: themes.map_points_truncated,
     }
 }
 
@@ -1100,6 +1236,8 @@ mod tests {
                 passage: passage("source-a"),
             }],
             map_sampled: true,
+            response_truncated: false,
+            map_points_truncated: false,
             centroids_recomputed: 0,
             centroids_reused: 0,
             from_cache: false,
@@ -1164,6 +1302,8 @@ mod tests {
                 concepts: Vec::new(),
                 map_points: Vec::new(),
                 map_sampled: false,
+                response_truncated: false,
+                map_points_truncated: false,
             }
         }
 
@@ -1228,6 +1368,26 @@ mod tests {
                     matched_concepts: 0,
                 })
             }
+
+            async fn label_vocabulary_with_progress(
+                &self,
+                _: CorpusScope,
+                _: String,
+                _: String,
+                _: Vec<ConceptTexts>,
+                _: &CancellationToken,
+                progress: &mut (dyn FnMut(u64, u64) + Send),
+            ) -> Result<LabellingOutcome, CorpusThemeCapabilityError> {
+                progress(1, 2);
+                progress(2, 2);
+                Ok(LabellingOutcome {
+                    generation: 1,
+                    unchanged: false,
+                    chunks: 2,
+                    annotations: 0,
+                    matched_concepts: 0,
+                })
+            }
         }
 
         fn scope() -> CorpusScope {
@@ -1273,6 +1433,25 @@ mod tests {
                 ]
             );
             assert_eq!(concepts[1].texts, ["Haat"]);
+        }
+
+        #[tokio::test]
+        async fn host_analysis_forwards_live_labelling_progress() {
+            let fake = Arc::new(Fake::default());
+            let vocabulary = import_skos_json(VOCABULARY).unwrap();
+            let mut observed = Vec::new();
+            CorpusThemeCoordinator::new(fake)
+                .analyze_vocabulary_with_progress(
+                    scope(),
+                    &vocabulary,
+                    None,
+                    &HashMap::new(),
+                    &CancellationToken::new(),
+                    &mut |done, total| observed.push((done, total)),
+                )
+                .await
+                .unwrap();
+            assert_eq!(observed, vec![(1, 2), (2, 2)]);
         }
 
         #[tokio::test]

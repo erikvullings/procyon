@@ -164,6 +164,37 @@ impl CorpusThemeService {
         config: &LabellingConfig,
         cancellation: &CancellationToken,
     ) -> Result<LabellingOutcome, CorpusThemeError> {
+        self.label_vocabulary_with_progress(
+            scope,
+            vocabulary_id,
+            request_digest,
+            concepts,
+            config,
+            cancellation,
+            &|_, _| {},
+        )
+    }
+
+    /// Labels a vocabulary while reporting ordered chunk progress. The existing
+    /// `label_vocabulary` API remains the no-progress compatibility wrapper.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same typed failures as [`Self::label_vocabulary`].
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the existing labelling inputs plus the progress callback are one operation"
+    )]
+    pub fn label_vocabulary_with_progress(
+        &self,
+        scope: &CorpusScope,
+        vocabulary_id: &str,
+        request_digest: &str,
+        concepts: &[ConceptVector],
+        config: &LabellingConfig,
+        cancellation: &CancellationToken,
+        progress: &dyn Fn(u64, u64),
+    ) -> Result<LabellingOutcome, CorpusThemeError> {
         config.validate()?;
         let units = normalise(concepts)?;
         if cancellation.is_cancelled() {
@@ -177,6 +208,7 @@ impl CorpusThemeService {
             .iter()
             .map(|document| u64::from(document.chunk_count))
             .sum::<u64>();
+        progress(0, chunk_total);
         let wanted = LabelledState {
             request_digest: request_digest.to_owned(),
             documents_revision: documents_revision(&documents),
@@ -190,6 +222,7 @@ impl CorpusThemeService {
         if let Some((_, generation)) = active
             && self.labelling.is_current(&key, &wanted)
         {
+            progress(chunk_total, chunk_total);
             return Ok(LabellingOutcome {
                 generation,
                 unchanged: true,
@@ -201,8 +234,15 @@ impl CorpusThemeService {
 
         let thresholds =
             self.background_thresholds(scope, &units, chunk_total, config, cancellation)?;
-        let (annotations, chunks) =
-            self.match_chunks(scope, &units, &thresholds, config, cancellation)?;
+        let (annotations, chunks) = self.match_chunks(
+            scope,
+            &units,
+            &thresholds,
+            config,
+            cancellation,
+            progress,
+            chunk_total,
+        )?;
         let matched_concepts = u32::try_from(
             annotations
                 .iter()
@@ -235,6 +275,7 @@ impl CorpusThemeService {
             generation,
         )?;
         self.labelling.remember(key, wanted);
+        progress(chunk_total, chunk_total);
         Ok(LabellingOutcome {
             generation,
             unchanged: false,
@@ -287,6 +328,10 @@ impl CorpusThemeService {
     }
 
     /// Compares every chunk with every concept and keeps the strongest few per chunk.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the matching inputs and ordered progress callback belong to one scan"
+    )]
     fn match_chunks(
         &self,
         scope: &CorpusScope,
@@ -294,6 +339,8 @@ impl CorpusThemeService {
         thresholds: &[f32],
         config: &LabellingConfig,
         cancellation: &CancellationToken,
+        progress: &dyn Fn(u64, u64),
+        chunk_total: u64,
     ) -> Result<(Vec<ConceptAnnotation>, u64), CorpusThemeError> {
         let mut annotations = Vec::new();
         let (mut chunks, mut failure) = (0_u64, None);
@@ -328,6 +375,12 @@ impl CorpusThemeService {
                     confidence: score.clamp(0.0, 1.0),
                     supporting_chunk_ids: Vec::new(),
                 });
+            }
+            if chunks.is_multiple_of(CANCELLATION_STRIDE) {
+                // Report only after this chunk's annotations have been built;
+                // consumers can treat the update as completed work, not as a
+                // promise that the chunk is about to be processed.
+                progress(chunks.min(chunk_total), chunk_total);
             }
             true
         })?;

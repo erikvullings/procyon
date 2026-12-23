@@ -233,6 +233,28 @@ describe('ThemesView', () => {
     );
   });
 
+  it('shows a truncation notice for an empty partial result', async () => {
+    const client = new MockFileManagerClient();
+    vi.spyOn(client, 'analyzeCorpusThemes').mockResolvedValue({
+      outcome: 'ready',
+      modelId: 'mock-embedding-model',
+      themes: {
+        ...mockCorpusThemes(),
+        themes: [],
+        documentMixtures: [],
+        mapPoints: [],
+        responseTruncated: true,
+        mapPointsTruncated: true,
+      },
+    });
+    mount(client);
+    await vi.waitFor(() =>
+      expect(root.textContent).toContain('Some results were omitted because the response'),
+    );
+    expect(root.querySelector('.fm-themes-notice')?.textContent).toContain('partial');
+    expect(root.querySelector('.fm-themes-map')?.textContent).toContain('A sample of 0 passages');
+  });
+
   it('offers no folder scope when the folder is outside every enrolled root', async () => {
     const client = new MockFileManagerClient();
     mount(client, {
@@ -259,6 +281,7 @@ describe('ThemesView', () => {
     });
     await vi.waitFor(() => expect(root.querySelector('.fm-themes-row')).not.toBeNull());
     expect(root.textContent).toMatch(/\d+ documents · 24 passages · 24 displayed/);
+    expect(root.querySelector('.fm-themes-map')?.textContent).toContain('A sample of 24 passages');
 
     await openDialog('folders');
     const radios = [

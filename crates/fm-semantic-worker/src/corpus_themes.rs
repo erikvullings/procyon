@@ -260,6 +260,14 @@ pub struct CorpusThemes {
     pub map_points: Vec<MapPoint>,
     /// Whether the map shows a sample rather than every chunk.
     pub map_sampled: bool,
+    /// Whether the transport omitted a non-sampleable response section. Such a
+    /// response is rejected by the typed host rather than returned as complete.
+    #[serde(default)]
+    pub response_truncated: bool,
+    /// Whether stream bounds omitted map-point pages. Unlike `map_sampled`,
+    /// this describes transport truncation, not the analysis sampling policy.
+    #[serde(default)]
+    pub map_points_truncated: bool,
     /// Centroids recomputed during this run.
     pub centroids_recomputed: u32,
     /// Centroids reused unchanged during this run.
@@ -1332,6 +1340,8 @@ impl ThemeAccumulator {
                 mixtures_truncated,
                 map_points,
                 map_sampled,
+                response_truncated: false,
+                map_points_truncated: false,
                 centroids_recomputed: 0,
                 centroids_reused: 0,
                 from_cache: false,

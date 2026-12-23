@@ -156,6 +156,14 @@ pub struct VocabularyThemes {
     /// Whether the map shows a sample rather than every chunk.
     #[serde(default)]
     pub map_sampled: bool,
+    /// Whether the transport omitted a non-sampleable response section. Such a
+    /// response is rejected by the typed host rather than returned as complete.
+    #[serde(default)]
+    pub response_truncated: bool,
+    /// Whether stream bounds omitted map-point pages. This is deliberately
+    /// separate from the analysis's `map_sampled` policy flag.
+    #[serde(default)]
+    pub map_points_truncated: bool,
 }
 
 /// One annotation joined to its chunk, in document order.
@@ -579,6 +587,8 @@ impl CorpusThemeService {
             concepts,
             map_points,
             map_sampled,
+            response_truncated: false,
+            map_points_truncated: false,
         })
     }
 

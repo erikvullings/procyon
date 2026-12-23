@@ -2832,6 +2832,10 @@ export const it = {
     mapHeading: 'Mappa dei temi',
     mapLabel:
       'Mappa bidimensionale dei passaggi, colorata per tema. L’elenco dei temi offre le stesse informazioni. Passa sopra un punto per leggere il passaggio. Fai clic per aprire la fonte.',
+    mapLabelSampled:
+      'Un campione di {points} passaggi: mappa bidimensionale colorata per tema. Passa sopra un punto per leggere il passaggio. Fai clic per aprire la fonte.',
+    responseTruncated:
+      'Alcuni risultati sono stati omessi perché la risposta ha superato il limite di trasporto. I risultati visibili sono parziali.',
     openSource: 'Apri origine',
     openSourceFailed: 'Impossibile aprire l’origine.',
     atLine: 'Riga {line}',

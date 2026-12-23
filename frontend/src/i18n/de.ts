@@ -2857,6 +2857,10 @@ export const de = {
     mapHeading: 'Themenkarte',
     mapLabel:
       'Zweidimensionale Karte der Passagen, nach Thema eingefärbt. Die Themenliste enthält dieselben Informationen. Mit der Maus über einen Punkt fahren, um die Passage zu lesen. Klicken öffnet die Quelle.',
+    mapLabelSampled:
+      'Eine Stichprobe von {points} Passagen: zweidimensionale Karte nach Thema eingefärbt. Mit der Maus über einen Punkt fahren, um die Passage zu lesen. Klicken öffnet die Quelle.',
+    responseTruncated:
+      'Einige Ergebnisse wurden weggelassen, weil die Antwort das Transportlimit überschritten hat. Die sichtbaren Ergebnisse sind unvollständig.',
     openSource: 'Quelle öffnen',
     openSourceFailed: 'Die Quelle konnte nicht geöffnet werden.',
     atLine: 'Zeile {line}',

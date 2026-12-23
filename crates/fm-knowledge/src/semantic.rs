@@ -615,6 +615,19 @@ pub trait SemanticCapability: Send + Sync {
         Err(SemanticError::Unavailable)
     }
 
+    /// Executes one corpus-theme operation and forwards live `(done, total)`
+    /// progress. The default delegates to `corpus_themes` and drops only the
+    /// callback, so existing implementations need no changes.
+    async fn corpus_themes_with_progress(
+        &self,
+        request_id: SemanticOperationId,
+        request: fm_semantic_worker::corpus_theme_ipc::ThemeRequest,
+        progress: &mut (dyn FnMut(u64, u64) + Send),
+    ) -> Result<fm_semantic_worker::corpus_theme_ipc::ThemeResponse, SemanticError> {
+        let _ = progress;
+        self.corpus_themes(request_id, request).await
+    }
+
     /// Requests cancellation of an opaque operation.
     async fn cancel(&self, operation_id: SemanticOperationId) -> Result<bool, SemanticError>;
 
@@ -1629,6 +1642,19 @@ impl SemanticCapability for IpcSemanticCapability {
         self.adapt_result(result).await
     }
 
+    async fn corpus_themes_with_progress(
+        &self,
+        request_id: SemanticOperationId,
+        request: fm_semantic_worker::corpus_theme_ipc::ThemeRequest,
+        progress: &mut (dyn FnMut(u64, u64) + Send),
+    ) -> Result<fm_semantic_worker::corpus_theme_ipc::ThemeResponse, SemanticError> {
+        let client = self.worker_client().await?;
+        let result = client
+            .corpus_themes_with_progress(request_id.as_str(), &request, progress)
+            .await;
+        self.adapt_result(result).await
+    }
+
     async fn ingestion_job(
         &self,
         scope: SemanticScope,
@@ -1874,6 +1900,21 @@ impl SemanticService {
     ) -> Result<fm_semantic_worker::corpus_theme_ipc::ThemeResponse, SemanticError> {
         self.record_search_activity();
         self.capability.corpus_themes(request_id, request).await
+    }
+
+    /// Runs a corpus-theme request and forwards live worker progress to the
+    /// caller. The default capability implementation delegates to the existing
+    /// `corpus_themes` method, so non-IPC capabilities keep their behavior.
+    pub async fn corpus_themes_with_progress(
+        &self,
+        request_id: SemanticOperationId,
+        request: fm_semantic_worker::corpus_theme_ipc::ThemeRequest,
+        progress: &mut (dyn FnMut(u64, u64) + Send),
+    ) -> Result<fm_semantic_worker::corpus_theme_ipc::ThemeResponse, SemanticError> {
+        self.record_search_activity();
+        self.capability
+            .corpus_themes_with_progress(request_id, request, progress)
+            .await
     }
 
     /// Reads the state of an ingestion job.

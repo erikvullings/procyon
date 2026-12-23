@@ -2849,6 +2849,10 @@ export const fr = {
     mapHeading: 'Carte des thèmes',
     mapLabel:
       'Carte bidimensionnelle des passages, colorée par thème. La liste des thèmes offre les mêmes informations. Survolez un point pour lire son passage. Cliquez pour ouvrir la source.',
+    mapLabelSampled:
+      'Un échantillon de {points} passages : carte bidimensionnelle colorée par thème. Survolez un point pour lire son passage. Cliquez pour ouvrir la source.',
+    responseTruncated:
+      'Certains résultats ont été omis car la réponse a dépassé la limite de transport. Les résultats visibles sont partiels.',
     openSource: 'Ouvrir la source',
     openSourceFailed: 'La source n’a pas pu être ouverte.',
     atLine: 'Ligne {line}',

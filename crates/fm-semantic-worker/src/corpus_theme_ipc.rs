@@ -152,6 +152,9 @@ pub enum ThemeWireError {
         /// Deterministic budget.
         maximum: usize,
     },
+    /// The typed response could not be assembled within the stream budget.
+    #[error("typed corpus theme response was truncated by the stream bound")]
+    ResponseTruncated,
     /// The operation was cancelled.
     #[error("corpus theme operation was cancelled")]
     Cancelled,
@@ -217,6 +220,8 @@ pub fn encode_response_bounded(
                     kept
                 };
                 themes.map_sampled = true;
+                themes.response_truncated = true;
+                themes.map_points_truncated = true;
             }
             ThemeResponse::Concepts(themes) => {
                 // Thin the map first, then drop the longest per-concept lists: sources, then
@@ -230,16 +235,20 @@ pub fn encode_response_bounded(
                         .collect::<Vec<_>>();
                     themes.map_points = kept;
                     themes.map_sampled = true;
+                    themes.response_truncated = true;
+                    themes.map_points_truncated = true;
                     continue;
                 }
                 let sources = themes.concepts.iter().map(|c| c.source_ids.len()).max();
                 let passages = themes.concepts.iter().map(|c| c.passages.len()).max();
                 if sources.is_some_and(|longest| longest > 0) {
+                    themes.response_truncated = true;
                     for concept in &mut themes.concepts {
                         concept.source_ids.truncate(concept.source_ids.len() / 2);
                         concept.sources_truncated = true;
                     }
                 } else if passages.is_some_and(|longest| longest > 0) {
+                    themes.response_truncated = true;
                     for concept in &mut themes.concepts {
                         concept.passages.truncate(concept.passages.len() / 2);
                     }
@@ -264,6 +273,18 @@ pub trait WorkerCorpusThemeBackend: Send + Sync {
         request: ThemeRequest,
         cancellation: &CancellationToken,
     ) -> Result<ThemeResponse, CorpusThemeError>;
+
+    /// Executes one operation while reporting ordered `(done, total)` progress.
+    /// Backends without incremental progress retain the original `handle` behavior.
+    fn handle_with_progress(
+        &self,
+        request: ThemeRequest,
+        cancellation: &CancellationToken,
+        progress: &dyn Fn(u64, u64),
+    ) -> Result<ThemeResponse, CorpusThemeError> {
+        let _ = progress;
+        self.handle(request, cancellation)
+    }
 }
 
 impl WorkerCorpusThemeBackend for CorpusThemeService {
@@ -309,6 +330,34 @@ impl WorkerCorpusThemeBackend for CorpusThemeService {
                     cancellation,
                 )
                 .map(ThemeResponse::Labelled),
+        }
+    }
+
+    fn handle_with_progress(
+        &self,
+        request: ThemeRequest,
+        cancellation: &CancellationToken,
+        progress: &dyn Fn(u64, u64),
+    ) -> Result<ThemeResponse, CorpusThemeError> {
+        match request {
+            ThemeRequest::LabelConcepts {
+                scope,
+                vocabulary_id,
+                request_digest,
+                concepts,
+                config,
+            } => self
+                .label_vocabulary_with_progress(
+                    &scope,
+                    &vocabulary_id,
+                    &request_digest,
+                    &concepts,
+                    &config,
+                    cancellation,
+                    progress,
+                )
+                .map(ThemeResponse::Labelled),
+            other => self.handle(other, cancellation),
         }
     }
 }

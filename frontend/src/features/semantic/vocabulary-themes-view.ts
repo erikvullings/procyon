@@ -225,9 +225,13 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
       ),
       m(
         'p.fm-themes-muted',
-        t('themes', current.mapSampled ? 'vocabularyMapLabelSampled' : 'vocabularyMapLabel', {
-          points: placed.points.length,
-        }),
+        t(
+          'themes',
+          current.mapSampled || current.mapPointsTruncated
+            ? 'vocabularyMapLabelSampled'
+            : 'vocabularyMapLabel',
+          { points: placed.points.length },
+        ),
       ),
     ]);
   }
@@ -327,9 +331,12 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
                   chunks: result.matchedChunkCount,
                 }),
               ),
+              result.responseTruncated === true
+                ? m('p.fm-themes-notice', { role: 'status' }, t('themes', 'responseTruncated'))
+                : undefined,
               !result.labelled
                 ? m('p.fm-themes-notice', { role: 'status' }, t('themes', 'vocabularyUnlabelled'))
-                : !hasMatches(result.concepts)
+                : !hasMatches(result.concepts) && result.responseTruncated !== true
                   ? m('p.fm-themes-notice', { role: 'status' }, t('themes', 'vocabularyNoMatches'))
                   : undefined,
               map === undefined || map.points.length === 0 || !result.labelled

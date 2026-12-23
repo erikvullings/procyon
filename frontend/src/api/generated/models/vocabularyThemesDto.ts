@@ -30,6 +30,8 @@ export interface VocabularyThemesDto {
   labelled: boolean;
   /** A 2D map of the matched chunks (thinned) among a grey sample of the others. */
   mapPoints: VocabularyMapPointDto[];
+  /** Whether map-point pages were omitted by a transport bound. */
+  mapPointsTruncated?: boolean;
   /** Whether the map shows a sample rather than every chunk. */
   mapSampled: boolean;
   /**
@@ -42,6 +44,8 @@ export interface VocabularyThemesDto {
      * @minimum 0
      */
   matchedDocumentCount: number;
+  /** Whether any response content was omitted by a transport bound. */
+  responseTruncated?: boolean;
   /**
      * Chunks carrying no concept of the vocabulary.
      * @minimum 0

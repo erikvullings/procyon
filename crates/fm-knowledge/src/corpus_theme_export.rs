@@ -929,6 +929,8 @@ mod tests {
             mixtures_truncated: false,
             map_points: Vec::new(),
             map_sampled: false,
+            response_truncated: false,
+            map_points_truncated: false,
         }
     }
 

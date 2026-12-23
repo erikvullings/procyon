@@ -1316,6 +1316,10 @@ export const en = {
     mapHeading: 'Theme map',
     mapLabel:
       'Two-dimensional map of passages, coloured by theme. The theme list offers the same information. Hover a point to read its passage. Click it to open the source.',
+    mapLabelSampled:
+      'A sample of {points} passages: two-dimensional map coloured by theme. Hover a point to read its passage. Click it to open the source.',
+    responseTruncated:
+      'Some results were omitted because the response exceeded the transport limit. The visible results are partial.',
     openSource: 'Open source',
     openSourceFailed: 'The source could not be opened.',
     atLine: 'Line {line}',

@@ -4146,6 +4146,8 @@ fn ready_analysis() -> fm_semantic_worker::corpus_themes::CorpusThemes {
         mixtures_truncated: false,
         map_points: Vec::new(),
         map_sampled: false,
+        response_truncated: false,
+        map_points_truncated: false,
         centroids_recomputed: 0,
         centroids_reused: 0,
         from_cache: false,

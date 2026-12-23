@@ -187,6 +187,74 @@ fn concept_queries_are_bounded_and_do_not_require_text() {
 }
 
 #[test]
+fn typed_theme_requests_and_stream_events_round_trip() {
+    let request = v1::CorpusThemesRequest {
+        session: Some(session()),
+        request_id: "theme-1".to_owned(),
+        analyze: Some(v1::ThemeAnalyzeRequest {
+            scope: Some(v1::ThemeScope {
+                tenant_id: "tenant-1".to_owned(),
+                library_id: "library-1".to_owned(),
+                source_ids: vec!["source-1".to_owned()],
+            }),
+            config: Some(v1::CorpusThemeConfig {
+                max_map_points: 5_000,
+                ..Default::default()
+            }),
+        }),
+        ..Default::default()
+    };
+    let decoded = v1::CorpusThemesRequest::decode(request.encode_to_vec().as_slice()).unwrap();
+    assert_eq!(decoded.request_id, "theme-1");
+    assert_eq!(
+        decoded
+            .analyze
+            .and_then(|request| request.config)
+            .map(|config| config.max_map_points),
+        Some(5_000)
+    );
+    let frame = v1::ClientFrame {
+        correlation_id: 42,
+        payload: Some(v1::client_frame::Payload::TypedCorpusThemes(request)),
+    };
+    let decoded = v1::ClientFrame::decode(frame.encode_to_vec().as_slice()).unwrap();
+    assert!(matches!(
+        decoded.payload,
+        Some(v1::client_frame::Payload::TypedCorpusThemes(_))
+    ));
+
+    for event in [
+        v1::theme_event::Payload::Header(v1::ThemeResponseHeader {
+            kind: v1::ThemeResponseKind::Analyze as i32,
+        }),
+        v1::theme_event::Payload::Page(v1::ThemeResponsePage {
+            payload: Some(v1::theme_response_page::Payload::Analyze(
+                v1::ThemeAnalyzeResponse::default(),
+            )),
+        }),
+        v1::theme_event::Payload::Progress(v1::ThemeProgress { done: 1, total: 2 }),
+        v1::theme_event::Payload::End(v1::ThemeResponseEnd {
+            truncated: true,
+            page_count: 2,
+            non_sampleable_truncated: false,
+            map_points_truncated: true,
+        }),
+    ] {
+        let frame = v1::ServerFrame {
+            correlation_id: 42,
+            payload: Some(v1::server_frame::Payload::ThemeEvent(v1::ThemeEvent {
+                payload: Some(event),
+            })),
+        };
+        let decoded = v1::ServerFrame::decode(frame.encode_to_vec().as_slice()).unwrap();
+        assert!(matches!(
+            decoded.payload,
+            Some(v1::server_frame::Payload::ThemeEvent(_))
+        ));
+    }
+}
+
+#[test]
 fn contract_exposes_health_jobs_results_events_cancellation_and_shutdown() {
     let lengths = [
         encoded_len(&v1::HealthRequest {

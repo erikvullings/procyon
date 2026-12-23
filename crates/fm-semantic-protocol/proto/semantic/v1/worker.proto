@@ -393,6 +393,8 @@ enum Capability {
   CAPABILITY_TEXT_EMBEDDINGS = 8;
   // Photo vectors in a dedicated collection: embed, delete and search by opaque id.
   CAPABILITY_PHOTO_VECTORS = 9;
+  // Typed, streamed corpus-theme requests and responses (task 0489).
+  CAPABILITY_TYPED_CORPUS_THEMES = 10;
 }
 
 // An authenticated batch for the active local model. An empty batch reports its identity.
@@ -850,6 +852,289 @@ message KnowledgeSearchResponse {
   KnowledgeRetrievalTrace trace = 6;
 }
 
+// Exact sources authorized for one corpus-theme operation. This is the protobuf
+// counterpart of the legacy JSON CorpusScope; no filesystem paths cross IPC.
+message ThemeScope {
+  string tenant_id = 1;
+  string library_id = 2;
+  repeated string source_ids = 3;
+}
+
+// Tunable, bounded clustering parameters (task 0489).
+message CorpusThemeConfig {
+  uint64 seed = 1;
+  uint64 min_themes = 2;
+  uint64 max_themes = 3;
+  uint64 max_iterations = 4;
+  uint64 min_chunks = 5;
+  uint64 max_fit_chunks = 6;
+  uint64 min_theme_chunks = 7;
+  float outlier_sigma = 8;
+  uint64 keywords_per_theme = 9;
+  uint64 passages_per_theme = 10;
+  uint64 max_document_mixtures = 11;
+  uint64 max_map_points = 12;
+  float incremental_max_change = 13;
+}
+
+message ThemeAnalyzeRequest {
+  ThemeScope scope = 1;
+  CorpusThemeConfig config = 2;
+}
+
+message ThemeKeyword {
+  string term = 1;
+  float score = 2;
+}
+
+message ThemePassage {
+  string chunk_id = 1;
+  string document_id = 2;
+  string source_id = 3;
+  uint32 source_position = 4;
+  repeated string section_path = 5;
+  string provenance = 6;
+  string excerpt = 7;
+  float distance = 8;
+}
+
+message ThemeConcept {
+  string concept_id = 1;
+  uint64 chunk_count = 2;
+}
+
+message Theme {
+  uint32 id = 1;
+  uint64 chunk_count = 2;
+  uint32 document_count = 3;
+  float share = 4;
+  repeated ThemeKeyword keywords = 5;
+  repeated ThemePassage passages = 6;
+  repeated ThemeConcept concepts = 7;
+}
+
+message NoTheme {
+  uint64 chunk_count = 1;
+  uint32 document_count = 2;
+  float share = 3;
+  repeated ThemePassage passages = 4;
+}
+
+message ThemeShare {
+  optional uint32 theme = 1;
+  uint32 chunk_count = 2;
+  float share = 3;
+}
+
+message DocumentThemeMixture {
+  string document_id = 1;
+  string source_id = 2;
+  uint32 chunk_count = 3;
+  repeated ThemeShare shares = 4;
+}
+
+message ThemeMapPoint {
+  float x = 1;
+  float y = 2;
+  optional uint32 theme = 3;
+  ThemePassage passage = 4;
+}
+
+// Typed counterpart of CorpusThemes. Pages contain fragments of this message;
+// the host concatenates repeated fields in stream order.
+message ThemeAnalyzeResponse {
+  string algorithm_version = 1;
+  string model_tag = 2;
+  string index_revision = 3;
+  string fingerprint = 4;
+  uint64 chunk_count = 5;
+  uint32 document_count = 6;
+  bool sampled = 7;
+  uint32 fitted_chunks = 8;
+  repeated Theme themes = 9;
+  NoTheme no_theme = 10;
+  repeated DocumentThemeMixture document_mixtures = 11;
+  bool mixtures_truncated = 12;
+  repeated ThemeMapPoint map_points = 13;
+  bool map_sampled = 14;
+  uint32 centroids_recomputed = 15;
+  uint32 centroids_reused = 16;
+  bool from_cache = 17;
+  bool incremental = 18;
+}
+
+message VocabularyConceptNode {
+  string uri = 1;
+  repeated string broader = 2;
+}
+
+message VocabularyThemeConfig {
+  float min_confidence = 1;
+  uint64 passages_per_concept = 2;
+  uint64 sources_per_concept = 3;
+}
+
+message ConceptThemesRequest {
+  ThemeScope scope = 1;
+  string vocabulary_id = 2;
+  repeated VocabularyConceptNode hierarchy = 3;
+  VocabularyThemeConfig config = 4;
+}
+
+message ConceptPassage {
+  float confidence = 1;
+  ThemePassage passage = 2;
+}
+
+message ConceptTheme {
+  string concept_uri = 1;
+  uint64 chunk_count = 2;
+  uint32 document_count = 3;
+  uint64 own_chunk_count = 4;
+  uint32 own_document_count = 5;
+  float share = 6;
+  float max_confidence = 7;
+  repeated ConceptPassage passages = 8;
+  repeated string source_ids = 9;
+  bool sources_truncated = 10;
+}
+
+message ConceptMapPoint {
+  float x = 1;
+  float y = 2;
+  optional string concept_uri = 3;
+  ThemePassage passage = 4;
+}
+
+// Typed counterpart of VocabularyThemes. Repeated fields may be split over
+// pages without changing their order or dropping entries.
+message ConceptThemesResponse {
+  string vocabulary_id = 1;
+  string index_revision = 2;
+  uint64 chunk_count = 3;
+  uint32 document_count = 4;
+  uint64 matched_chunk_count = 5;
+  uint32 matched_document_count = 6;
+  uint64 unmatched_chunk_count = 7;
+  bool labelled = 8;
+  repeated ConceptTheme concepts = 9;
+  repeated ConceptMapPoint map_points = 10;
+  bool map_sampled = 11;
+}
+
+message ConceptVector {
+  string uri = 1;
+  repeated float vector = 2;
+}
+
+message LabellingConfig {
+  float spread_factor = 1;
+  float min_score = 2;
+  uint64 max_concepts_per_chunk = 3;
+}
+
+message LabelConceptsRequest {
+  ThemeScope scope = 1;
+  string vocabulary_id = 2;
+  string request_digest = 3;
+  repeated ConceptVector concepts = 4;
+  LabellingConfig config = 5;
+}
+
+message LabelConceptsResponse {
+  uint64 generation = 1;
+  bool unchanged = 2;
+  uint64 chunks = 3;
+  uint64 annotations = 4;
+  uint32 matched_concepts = 5;
+}
+
+message ThemeProfileTooWeak {
+  string model_id = 1;
+}
+
+message ThemeInsufficientContent {
+  uint64 chunks = 1;
+}
+
+// Marker used for failure variants that have no additional fields.
+message ThemeFailureMarker {}
+
+// Typed failure counterpart of the legacy JSON ThemeFailure enum.
+message ThemeFailure {
+  oneof kind {
+    ThemeProfileTooWeak profile_too_weak = 1;
+    ThemeFailureMarker profile_mismatch = 2;
+    ThemeFailureMarker empty_scope = 3;
+    ThemeInsufficientContent insufficient_content = 4;
+    ThemeFailureMarker invalid_configuration = 5;
+    ThemeFailureMarker invalid_embeddings = 6;
+    ThemeFailureMarker themes_stale = 7;
+    ThemeFailureMarker corrupt_run = 8;
+    ThemeFailureMarker index_not_built = 9;
+    ThemeFailureMarker other = 10;
+  }
+}
+
+enum ThemeResponseKind {
+  THEME_RESPONSE_KIND_UNSPECIFIED = 0;
+  THEME_RESPONSE_KIND_ANALYZE = 1;
+  THEME_RESPONSE_KIND_CONCEPT_THEMES = 2;
+  THEME_RESPONSE_KIND_LABEL_CONCEPTS = 3;
+  THEME_RESPONSE_KIND_FAILURE = 4;
+}
+
+// First item on a typed theme response stream. The header is sent before the
+// operation starts so progress can be delivered live; the end frame carries the
+// final page count once the response has been bounded.
+message ThemeResponseHeader {
+  ThemeResponseKind kind = 1;
+}
+
+// One typed response fragment. The first page carries the response's scalar
+// fields; later pages carry ordered repeated-field fragments. A single nested
+// entry (theme, mixture, concept, or map point) is never split: if it cannot fit
+// the message budget, the worker rejects the response. The scalar/base page and
+// label/failure responses are non-sampleable and must also be complete.
+message ThemeResponsePage {
+  oneof payload {
+    ThemeAnalyzeResponse analyze = 1;
+    ConceptThemesResponse concept_themes = 2;
+    LabelConceptsResponse label_concepts = 3;
+    ThemeFailure failure = 4;
+  }
+}
+
+// Terminal item for a typed theme response stream.
+message ThemeResponseEnd {
+  // True when the worker stream bound prevented one or more pages arriving.
+  bool truncated = 1;
+  // Total pages generated before stream-bound truncation.
+  uint64 page_count = 2;
+  // A non-map page was omitted. The host must reject the incomplete result
+  // rather than presenting it as a complete themes/concepts response.
+  bool non_sampleable_truncated = 3;
+  // Only map-point pages were omitted; the remaining response is a bounded
+  // partial result and the host must expose this fact to the UI.
+  bool map_points_truncated = 4;
+}
+
+// Ordered progress for a long theme operation, especially labelling (0485).
+message ThemeProgress {
+  uint64 done = 1;
+  uint64 total = 2;
+}
+
+// One item on the typed corpus-theme response stream.
+message ThemeEvent {
+  oneof payload {
+    ThemeResponseHeader header = 1;
+    ThemeResponsePage page = 2;
+    ThemeResponseEnd end = 3;
+    ThemeProgress progress = 4;
+  }
+}
+
 // One multiplexed request frame on the local transport.
 message ClientFrame {
   // Connection-local identifier shared by every item in one RPC stream.
@@ -870,6 +1155,9 @@ message ClientFrame {
     CorpusThemesRequest corpus_themes = 13;
     TextEmbeddingRequest text_embeddings = 14;
     PhotoVectorRequest photo_vectors = 15;
+    // Typed, streamed theme operation (task 0489). Legacy JSON continues to use
+    // corpus_themes above.
+    CorpusThemesRequest typed_corpus_themes = 16;
   }
 }
 
@@ -879,8 +1167,12 @@ message CorpusThemesRequest {
   SessionContext session = 1;
   // Host-chosen opaque identifier used to cancel the operation.
   string request_id = 2;
-  // Versioned JSON-encoded operation; vectors never travel on this channel.
+  // Legacy JSON operation, retained for one compatibility release.
   bytes payload = 3;
+  // New typed operations. Exactly one typed field or legacy payload is set.
+  ThemeAnalyzeRequest analyze = 4;
+  ConceptThemesRequest concept_themes = 5;
+  LabelConceptsRequest label_concepts = 6;
 }
 
 // Typed result of a corpus-theme operation.
@@ -914,6 +1206,7 @@ message ServerFrame {
     CorpusThemesResponse corpus_themes = 15;
     TextEmbeddingResponse text_embeddings = 16;
     PhotoVectorResponse photo_vectors = 17;
+    ThemeEvent theme_event = 18;
   }
 }
 
@@ -941,8 +1234,12 @@ service SemanticWorker {
   rpc KnowledgeSearch(KnowledgeSearchRequest) returns (KnowledgeSearchResponse);
   // Reports full-text and query-embedding availability independently.
   rpc GetKnowledgeCapabilities(KnowledgeCapabilitiesRequest) returns (KnowledgeCapabilities);
-  // Computes or reads corpus themes over indexed chunk embeddings.
+  // Computes or reads corpus themes over indexed chunk embeddings using the
+  // legacy JSON envelope (retained for compatibility).
   rpc CorpusThemes(CorpusThemesRequest) returns (CorpusThemesResponse);
+  // Typed theme operations use header/page/end events and ordered progress on
+  // the same multiplexed stream.
+  rpc TypedCorpusThemes(CorpusThemesRequest) returns (stream ThemeEvent);
   // Embeds a bounded batch without ingesting or searching any documents.
   rpc TextEmbeddings(TextEmbeddingRequest) returns (TextEmbeddingResponse);
   // Embeds, deletes and searches photo vectors by opaque id.

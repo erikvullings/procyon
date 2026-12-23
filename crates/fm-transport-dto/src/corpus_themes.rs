@@ -231,6 +231,13 @@ pub struct CorpusThemesDto {
     pub map_points: Vec<ThemeMapPointDto>,
     /// Whether the map shows a sample rather than every chunk.
     pub map_sampled: bool,
+    /// Whether any response content was omitted by a transport bound. This is
+    /// independent of the analysis's own sampling and field-specific flags.
+    #[serde(default)]
+    pub response_truncated: bool,
+    /// Whether map-point pages were omitted by a transport bound.
+    #[serde(default)]
+    pub map_points_truncated: bool,
 }
 
 /// Themes of a scope, or the typed reason there are none.
@@ -341,6 +348,12 @@ pub struct VocabularyThemesDto {
     pub map_points: Vec<VocabularyMapPointDto>,
     /// Whether the map shows a sample rather than every chunk.
     pub map_sampled: bool,
+    /// Whether any response content was omitted by a transport bound.
+    #[serde(default)]
+    pub response_truncated: bool,
+    /// Whether map-point pages were omitted by a transport bound.
+    #[serde(default)]
+    pub map_points_truncated: bool,
 }
 
 /// Concept themes of a scope, or the typed reason there are none.

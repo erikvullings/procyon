@@ -97,6 +97,8 @@ fn themes_with_points(points: usize) -> CorpusThemes {
             })
             .collect(),
         map_sampled: false,
+        response_truncated: false,
+        map_points_truncated: false,
         centroids_recomputed: 0,
         centroids_reused: 0,
         from_cache: false,
@@ -146,7 +148,7 @@ impl WorkerCorpusThemeBackend for StubBackend {
 }
 
 #[tokio::test]
-async fn corpus_themes_round_trip_typed_results_failures_and_bound_the_map() {
+async fn corpus_themes_round_trip_typed_results_failures_and_preserve_the_map() {
     let directory = test_directory();
     let endpoint = Endpoint::for_runtime_directory(&directory);
     let secret = LaunchSecret::from_bytes([53; 32]);
@@ -233,10 +235,10 @@ async fn corpus_themes_round_trip_typed_results_failures_and_bound_the_map() {
         panic!("expected themes");
     };
     assert!(
-        themes.map_sampled,
-        "an oversized map is thinned and flagged"
+        !themes.map_sampled,
+        "the typed path preserves the complete map"
     );
-    assert!(!themes.map_points.is_empty() && themes.map_points.len() < 4_000);
+    assert_eq!(themes.map_points.len(), 4_000);
 
     drop(client);
     task.abort();

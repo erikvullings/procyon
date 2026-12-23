@@ -2834,6 +2834,10 @@ export const es = {
     mapHeading: 'Mapa de temas',
     mapLabel:
       'Mapa bidimensional de pasajes, coloreado por tema. La lista de temas ofrece la misma información. Pase el cursor sobre un punto para leer su pasaje. Haga clic para abrir la fuente.',
+    mapLabelSampled:
+      'Una muestra de {points} pasajes: mapa bidimensional coloreado por tema. Pase el cursor sobre un punto para leer su pasaje. Haga clic para abrir la fuente.',
+    responseTruncated:
+      'Se omitieron algunos resultados porque la respuesta superó el límite de transporte. Los resultados visibles son parciales.',
     openSource: 'Abrir origen',
     openSourceFailed: 'No se pudo abrir el origen.',
     atLine: 'Línea {line}',

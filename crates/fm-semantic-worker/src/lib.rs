@@ -6,6 +6,7 @@
 pub mod advanced;
 mod corpus_projection;
 pub mod corpus_theme_ipc;
+mod corpus_theme_proto;
 pub mod corpus_theme_storage;
 pub mod corpus_themes;
 #[cfg(feature = "semantic-runtime")]
@@ -81,6 +82,7 @@ mod server_scans;
 mod server_util;
 #[cfg(test)]
 mod tests;
+mod theme_dispatch;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;

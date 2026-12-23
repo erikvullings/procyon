@@ -500,10 +500,12 @@ pub(crate) async fn serve_connection(
                         None => RequestRegistration::Duplicate,
                     }
                 }
-                Some(v1::client_frame::Payload::CorpusThemes(request))
-                    if session_matches(&connection, request.session.as_ref())
-                        && !connection.disconnected.is_cancelled()
-                        && !request.request_id.is_empty() =>
+                Some(
+                    v1::client_frame::Payload::CorpusThemes(request)
+                    | v1::client_frame::Payload::TypedCorpusThemes(request),
+                ) if session_matches(&connection, request.session.as_ref())
+                    && !connection.disconnected.is_cancelled()
+                    && !request.request_id.is_empty() =>
                 {
                     match register_cancellation(&connection, &request.request_id) {
                         Some(cancellation) => RequestRegistration::Registered(cancellation),

@@ -964,6 +964,9 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
                   message === undefined
                     ? undefined
                     : m('p.fm-themes-notice', { role: 'status' }, message),
+                  themes?.responseTruncated === true
+                    ? m('p.fm-themes-notice', { role: 'status' }, t('themes', 'responseTruncated'))
+                    : undefined,
                   stale
                     ? m('.fm-themes-notice.fm-themes-stale', { role: 'status' }, [
                         m('span', t('themes', 'stale')),
@@ -1004,7 +1007,16 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
                                 );
                               },
                             }),
-                            m('p.fm-themes-muted', t('themes', 'mapLabel')),
+                            m(
+                              'p.fm-themes-muted',
+                              t(
+                                'themes',
+                                themes.mapSampled || themes.mapPointsTruncated
+                                  ? 'mapLabelSampled'
+                                  : 'mapLabel',
+                                { points: themes.mapPoints.length },
+                              ),
+                            ),
                           ]),
                           m('.fm-themes-listing', [
                             m('h4', t('themes', 'listHeading')),

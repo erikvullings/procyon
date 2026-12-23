@@ -1,6 +1,6 @@
 import m from 'mithril';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
+import { mockVocabularyThemes } from '../../api/client/mock-corpus-themes';
 import { MockFileManagerClient } from '../../api/client/mock-file-manager-client';
 import { setLocale } from '../../i18n';
 import type { RagScope } from '../../models';
@@ -90,5 +90,70 @@ describe('VocabularyThemesPanel', () => {
     await vi.waitFor(() => expect(root.textContent).toContain('Radicalisering'));
     for (let repaint = 0; repaint < 3; repaint += 1) m.redraw.sync();
     expect(analyse).toHaveBeenCalledOnce();
+  });
+
+  it('shows a partial-result notice instead of no matches for an empty truncated result', async () => {
+    const client = new MockFileManagerClient();
+    vi.spyOn(client, 'listSemanticVocabularies').mockResolvedValue([
+      { id: 'v1', name: 'Subversief' } as never,
+    ]);
+    vi.spyOn(client, 'analyzeVocabularyThemes').mockResolvedValue({
+      outcome: 'ready',
+      themes: {
+        ...mockVocabularyThemes('v1'),
+        concepts: [],
+        mapPoints: [],
+        responseTruncated: true,
+        mapPointsTruncated: true,
+      },
+    });
+    m.mount(root, {
+      view: () =>
+        m(VocabularyThemesPanel, {
+          client,
+          scope: SCOPE,
+          renderPassage: () => m('li'),
+          onSearchSources: vi.fn(),
+        }),
+    });
+    await vi.waitFor(() =>
+      expect(root.textContent).toContain('Some results were omitted because the response'),
+    );
+    expect(root.textContent).not.toContain('None of the vocabulary concepts matched');
+  });
+
+  it('keeps the genuine no-matches message for a complete empty result', async () => {
+    const client = new MockFileManagerClient();
+    vi.spyOn(client, 'listSemanticVocabularies').mockResolvedValue([
+      { id: 'v1', name: 'Subversief' } as never,
+    ]);
+    const themes = mockVocabularyThemes('v1');
+    vi.spyOn(client, 'analyzeVocabularyThemes').mockResolvedValue({
+      outcome: 'ready',
+      themes: {
+        ...themes,
+        concepts: themes.concepts.map((concept) => ({
+          ...concept,
+          chunkCount: 0,
+          documentCount: 0,
+          ownChunkCount: 0,
+          ownDocumentCount: 0,
+        })),
+        mapPoints: [],
+      },
+    });
+    m.mount(root, {
+      view: () =>
+        m(VocabularyThemesPanel, {
+          client,
+          scope: SCOPE,
+          renderPassage: () => m('li'),
+          onSearchSources: vi.fn(),
+        }),
+    });
+    await vi.waitFor(() =>
+      expect(root.textContent).toContain('None of the vocabulary concepts matched'),
+    );
+    expect(root.textContent).not.toContain('Some results were omitted because the response');
   });
 });

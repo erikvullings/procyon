@@ -1,4 +1,17 @@
 use super::*;
+use crate::corpus_theme_proto;
+
+fn theme_wire_error(error: corpus_theme_ipc::ThemeWireError) -> ClientError {
+    let code = match &error {
+        corpus_theme_ipc::ThemeWireError::ResponseTooLarge { .. }
+        | corpus_theme_ipc::ThemeWireError::ResponseTruncated => v1::ErrorCode::LimitExceeded,
+        _ => v1::ErrorCode::InvalidRequest,
+    };
+    ClientError::Remote {
+        code,
+        message: error.to_string(),
+    }
+}
 
 impl WorkerClient {
     /// Connects, negotiates version one, and authenticates a reusable session.
@@ -363,6 +376,44 @@ impl WorkerClient {
         request_id: &str,
         request: &corpus_theme_ipc::ThemeRequest,
     ) -> Result<corpus_theme_ipc::ThemeResponse, ClientError> {
+        self.corpus_themes_with_progress(request_id, request, |_, _| {})
+            .await
+    }
+
+    /// Executes a corpus-theme operation and receives ordered progress updates.
+    /// Typed workers use streamed protobuf responses; older workers retain the
+    /// legacy JSON request/response path.
+    ///
+    /// # Errors
+    ///
+    /// Returns a typed transport, authentication, capability, or protocol failure.
+    pub async fn corpus_themes_with_progress(
+        &self,
+        request_id: &str,
+        request: &corpus_theme_ipc::ThemeRequest,
+        mut progress: impl FnMut(u64, u64),
+    ) -> Result<corpus_theme_ipc::ThemeResponse, ClientError> {
+        let typed_wire = corpus_theme_proto::request_to_wire(
+            request,
+            self.session.clone(),
+            request_id.to_owned(),
+        );
+        if self.supports(v1::Capability::TypedCorpusThemes)
+            && let Some(wire) = typed_wire
+        {
+            let mut assembler = corpus_theme_proto::ThemeResponseAssembler::default();
+            self.request_stream(
+                v1::client_frame::Payload::TypedCorpusThemes(wire),
+                DeadlineKind::Stream,
+                |payload| {
+                    assembler
+                        .push(payload, &mut progress)
+                        .map_err(theme_wire_error)
+                },
+            )
+            .await?;
+            return assembler.finish().map_err(theme_wire_error);
+        }
         if !self.supports(v1::Capability::CorpusThemes) {
             return Err(ClientError::CapabilityUnavailable {
                 capability: v1::Capability::CorpusThemes,
@@ -376,6 +427,7 @@ impl WorkerClient {
                     session: Some(self.session.clone()),
                     request_id: request_id.to_owned(),
                     payload,
+                    ..Default::default()
                 }),
                 DeadlineKind::Stream,
             )
@@ -950,29 +1002,7 @@ impl WorkerClient {
     ) -> Result<Vec<v1::server_frame::Payload>, ClientError> {
         let deadline = deadline_after(self.inner.limits().deadline(deadline_kind));
         let correlation_id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
-        let cancellation = match &payload {
-            v1::client_frame::Payload::Query(request) => Some(PendingCancellation {
-                session: self.session.clone(),
-                request_id: request.request_id.clone(),
-            }),
-            v1::client_frame::Payload::KnowledgeSearch(request) => Some(PendingCancellation {
-                session: self.session.clone(),
-                request_id: request.request_id.clone(),
-            }),
-            v1::client_frame::Payload::CorpusThemes(request) => Some(PendingCancellation {
-                session: self.session.clone(),
-                request_id: request.request_id.clone(),
-            }),
-            v1::client_frame::Payload::TextEmbeddings(request) => Some(PendingCancellation {
-                session: self.session.clone(),
-                request_id: request.request_id.clone(),
-            }),
-            v1::client_frame::Payload::PhotoVectors(request) => Some(PendingCancellation {
-                session: self.session.clone(),
-                request_id: request.request_id.clone(),
-            }),
-            _ => None,
-        };
+        let cancellation = self.cancellation_for(&payload);
         let (mut receiver, mut pending_request) = self.register(correlation_id, cancellation);
         self.send(correlation_id, payload, deadline).await?;
         self.collect(
@@ -980,6 +1010,46 @@ impl WorkerClient {
             &mut receiver,
             deadline,
             &mut pending_request,
+        )
+        .await
+    }
+
+    fn cancellation_for(&self, payload: &v1::client_frame::Payload) -> Option<PendingCancellation> {
+        let request_id = match payload {
+            v1::client_frame::Payload::Query(request) => &request.request_id,
+            v1::client_frame::Payload::KnowledgeSearch(request) => &request.request_id,
+            v1::client_frame::Payload::CorpusThemes(request)
+            | v1::client_frame::Payload::TypedCorpusThemes(request) => &request.request_id,
+            v1::client_frame::Payload::TextEmbeddings(request) => &request.request_id,
+            v1::client_frame::Payload::PhotoVectors(request) => &request.request_id,
+            _ => return None,
+        };
+        Some(PendingCancellation {
+            session: self.session.clone(),
+            request_id: request_id.clone(),
+        })
+    }
+
+    /// Sends one request and invokes `on_payload` for each response frame as it
+    /// arrives. Terminal stream frames retain the existing error/completion
+    /// behavior of `request`.
+    pub(crate) async fn request_stream(
+        &self,
+        payload: v1::client_frame::Payload,
+        deadline_kind: DeadlineKind,
+        on_payload: impl FnMut(v1::server_frame::Payload) -> Result<(), ClientError>,
+    ) -> Result<(), ClientError> {
+        let deadline = deadline_after(self.inner.limits().deadline(deadline_kind));
+        let correlation_id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
+        let cancellation = self.cancellation_for(&payload);
+        let (mut receiver, mut pending_request) = self.register(correlation_id, cancellation);
+        self.send(correlation_id, payload, deadline).await?;
+        self.collect_stream(
+            correlation_id,
+            &mut receiver,
+            deadline,
+            &mut pending_request,
+            on_payload,
         )
         .await
     }
@@ -1079,6 +1149,28 @@ impl WorkerClient {
         pending_request: &mut PendingRequest,
     ) -> Result<Vec<v1::server_frame::Payload>, ClientError> {
         let mut payloads = Vec::new();
+        self.collect_stream(
+            correlation_id,
+            receiver,
+            deadline,
+            pending_request,
+            |payload| {
+                payloads.push(payload);
+                Ok(())
+            },
+        )
+        .await?;
+        Ok(payloads)
+    }
+
+    async fn collect_stream(
+        &self,
+        correlation_id: u64,
+        receiver: &mut mpsc::Receiver<v1::ServerFrame>,
+        deadline: tokio::time::Instant,
+        pending_request: &mut PendingRequest,
+        mut on_payload: impl FnMut(v1::server_frame::Payload) -> Result<(), ClientError>,
+    ) -> Result<(), ClientError> {
         let mut budget = StreamBudget::new(self.inner.limits().max_stream_bytes());
         loop {
             let frame = tokio::select! {
@@ -1116,14 +1208,19 @@ impl WorkerClient {
                 Some(v1::server_frame::Payload::StreamEnd(_)) => {
                     self.remove_pending(correlation_id);
                     pending_request.completed();
-                    return Ok(payloads);
+                    return Ok(());
                 }
                 Some(v1::server_frame::Payload::Error(error)) => {
                     self.remove_pending(correlation_id);
                     pending_request.completed();
                     return Err(map_remote_error(error));
                 }
-                Some(payload) => payloads.push(payload),
+                Some(payload) => {
+                    if let Err(error) = on_payload(payload) {
+                        self.remove_pending(correlation_id);
+                        return Err(error);
+                    }
+                }
                 None => {}
             }
         }
@@ -1203,6 +1300,7 @@ pub(crate) fn all_capabilities() -> Vec<i32> {
         v1::Capability::GracefulShutdown,
         v1::Capability::KnowledgeSearch,
         v1::Capability::CorpusThemes,
+        v1::Capability::TypedCorpusThemes,
         v1::Capability::TextEmbeddings,
         v1::Capability::PhotoVectors,
     ]

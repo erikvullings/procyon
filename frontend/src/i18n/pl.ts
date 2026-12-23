@@ -2821,6 +2821,10 @@ export const pl = {
     mapHeading: 'Mapa tematów',
     mapLabel:
       'Dwuwymiarowa mapa fragmentów, pokolorowana według tematu. Lista tematów zawiera te same informacje. Najedź na punkt, aby przeczytać fragment. Kliknij, aby otworzyć źródło.',
+    mapLabelSampled:
+      'Próbka {points} fragmentów: dwuwymiarowa mapa pokolorowana według tematu. Najedź na punkt, aby przeczytać fragment. Kliknij, aby otworzyć źródło.',
+    responseTruncated:
+      'Pominięto niektóre wyniki, ponieważ odpowiedź przekroczyła limit transportu. Widoczne wyniki są niekompletne.',
     openSource: 'Otwórz źródło',
     openSourceFailed: 'Nie udało się otworzyć źródła.',
     atLine: 'Wiersz {line}',

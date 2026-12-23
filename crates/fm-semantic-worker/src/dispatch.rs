@@ -30,6 +30,7 @@ pub(crate) async fn handle_frame(
             }
             if state.corpus_theme_backend.is_some() {
                 capabilities.push(v1::Capability::CorpusThemes);
+                capabilities.push(v1::Capability::TypedCorpusThemes);
             }
             if state.photo_backend.is_some() {
                 capabilities.push(v1::Capability::PhotoVectors);
@@ -1217,131 +1218,30 @@ pub(crate) async fn handle_frame(
             }
         }
         Some(v1::client_frame::Payload::CorpusThemes(request)) => {
-            let registration_guard =
-                matches!(&request_registration, RequestRegistration::Registered(_)).then(|| {
-                    RequestRegistrationGuard {
-                        connection: Arc::clone(&connection),
-                        request_id: request.request_id.clone(),
-                    }
-                });
-            if !session_matches(&connection, request.session.as_ref()) {
-                send_error(
-                    &writer,
-                    correlation_id,
-                    protocol_error(v1::ErrorCode::Unauthenticated, "session rejected"),
-                    state.config.limits,
-                )
-                .await;
-                return;
-            }
-            let Some(backend) = state.corpus_theme_backend.clone() else {
-                send_error(
-                    &writer,
-                    correlation_id,
-                    protocol_error(v1::ErrorCode::Unavailable, "corpus themes are unavailable"),
-                    state.config.limits,
-                )
-                .await;
-                return;
-            };
-            let Ok(theme_request) = corpus_theme_ipc::decode_request(&request.payload) else {
-                send_error(
-                    &writer,
-                    correlation_id,
-                    protocol_error(
-                        v1::ErrorCode::InvalidRequest,
-                        "corpus theme request is malformed",
-                    ),
-                    state.config.limits,
-                )
-                .await;
-                return;
-            };
-            let (cancellation, _registration_guard) = match request_registration {
-                RequestRegistration::Registered(cancellation) => (cancellation, registration_guard),
-                RequestRegistration::Duplicate | RequestRegistration::Unregistered => {
-                    send_error(
-                        &writer,
-                        correlation_id,
-                        protocol_error(
-                            v1::ErrorCode::InvalidRequest,
-                            "request identifier is missing or already active",
-                        ),
-                        state.config.limits,
-                    )
-                    .await;
-                    return;
-                }
-            };
-            if cancellation.is_cancelled() {
-                send_error(
-                    &writer,
-                    correlation_id,
-                    protocol_error(v1::ErrorCode::Cancelled, "corpus theme operation cancelled"),
-                    state.config.limits,
-                )
-                .await;
-                return;
-            }
-            let disconnected = connection.disconnected.clone();
-            let task_cancellation = cancellation.clone();
-            let executed = tokio::task::spawn_blocking(move || {
-                backend.handle(theme_request, &task_cancellation)
-            });
-            let result = tokio::select! {
-                result = executed => result,
-                () = disconnected.cancelled() => {
-                    cancellation.cancel();
-                    return;
-                }
-            };
-            let response = match result {
-                Ok(Ok(response)) => response,
-                Ok(Err(error)) => match corpus_theme_ipc::failure_of(error) {
-                    Ok(failure) => corpus_theme_ipc::ThemeResponse::Failure(failure),
-                    Err(_) => {
-                        send_error(
-                            &writer,
-                            correlation_id,
-                            protocol_error(
-                                v1::ErrorCode::Cancelled,
-                                "corpus theme operation cancelled",
-                            ),
-                            state.config.limits,
-                        )
-                        .await;
-                        return;
-                    }
-                },
-                Err(_) => {
-                    send_error(
-                        &writer,
-                        correlation_id,
-                        protocol_error(v1::ErrorCode::Internal, "corpus theme operation failed"),
-                        state.config.limits,
-                    )
-                    .await;
-                    return;
-                }
-            };
-            match corpus_theme_ipc::encode_response_bounded(
-                response,
-                knowledge_response_budget(state.config.limits),
-            ) {
-                Ok(payload) => {
-                    v1::server_frame::Payload::CorpusThemes(v1::CorpusThemesResponse { payload })
-                }
-                Err(error) => {
-                    send_error(
-                        &writer,
-                        correlation_id,
-                        protocol_error(v1::ErrorCode::LimitExceeded, error.to_string()),
-                        state.config.limits,
-                    )
-                    .await;
-                    return;
-                }
-            }
+            crate::theme_dispatch::handle_corpus_themes(
+                request,
+                correlation_id,
+                state,
+                connection,
+                writer,
+                request_registration,
+                false,
+            )
+            .await;
+            return;
+        }
+        Some(v1::client_frame::Payload::TypedCorpusThemes(request)) => {
+            crate::theme_dispatch::handle_corpus_themes(
+                request,
+                correlation_id,
+                state,
+                connection,
+                writer,
+                request_registration,
+                true,
+            )
+            .await;
+            return;
         }
         Some(v1::client_frame::Payload::Cancel(request)) => {
             if !session_matches(&connection, request.session.as_ref()) {
