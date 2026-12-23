@@ -3,7 +3,7 @@
 //! catalogue (name and description); the body is loaded on demand. Everything here is read-only:
 //! scripts in a skill are never run by the harness.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::SystemTime;
@@ -82,6 +82,9 @@ pub struct Skill {
     pub source: SkillSource,
     /// Where its text is read from.
     pub location: SkillLocation,
+    /// Whether the model may find and load it; `false` for a skill only the person names
+    /// (`disable-model-invocation: true`).
+    pub model_invocable: bool,
 }
 
 /// A note offered as a skill.
@@ -183,6 +186,8 @@ pub struct SkillCatalogue {
     skills: Vec<Skill>,
     /// Lower-case name to position in `skills`.
     by_name: HashMap<String, usize>,
+    /// Set when the prompt names no skill and leaves them to `find_skill`.
+    unlisted: bool,
 }
 
 impl SkillCatalogue {
@@ -233,6 +238,7 @@ impl SkillCatalogue {
                 description: note.description,
                 source: SkillSource::Note,
                 location: SkillLocation::Note(note.path),
+                model_invocable: true,
             });
         }
     }
@@ -256,6 +262,26 @@ impl SkillCatalogue {
     pub fn find(&self, name: &str) -> Option<&Skill> {
         let index = *self.by_name.get(&name.trim().to_lowercase())?;
         self.skills.get(index)
+    }
+
+    /// Leaves the skills out of the prompt, which only says there are some.
+    pub fn set_unlisted(&mut self) {
+        self.unlisted = true;
+    }
+
+    /// The skills the model may find and load.
+    fn offered(&self) -> impl Iterator<Item = &Skill> {
+        self.skills.iter().filter(|skill| skill.model_invocable)
+    }
+
+    /// The names of the skills the model may load, in precedence order.
+    pub(crate) fn offered_names(&self) -> impl Iterator<Item = &str> {
+        self.offered().map(|skill| skill.name.as_str())
+    }
+
+    /// Whether the prompt leaves some skills out, so that the model needs `find_skill`.
+    pub fn is_cut(&self) -> bool {
+        self.listing().1 < self.offered().count()
     }
 
     /// Adds a skill unless its name is taken (the earlier one has precedence).
@@ -293,6 +319,7 @@ impl SkillCatalogue {
                 self.push(Skill {
                     name: header.name,
                     description: header.description,
+                    model_invocable: header.model_invocable,
                     source,
                     location: SkillLocation::Folder {
                         store: store.clone(),
@@ -309,72 +336,119 @@ impl SkillCatalogue {
     /// server can reuse the prompt it has already read (task 0465). The skills a request matches
     /// are named by [`ranked_hint`](Self::ranked_hint) instead.
     pub fn catalog_section(&self) -> String {
-        if self.skills.is_empty() {
-            return String::new();
+        self.listing().0
+    }
+
+    /// The prompt section and how many skills it names.
+    fn listing(&self) -> (String, usize) {
+        let mut ordered: Vec<&Skill> = self.offered().collect();
+        let total = ordered.len();
+        if total == 0 {
+            return (String::new(), 0);
         }
-        let mut ordered: Vec<&Skill> = self.skills.iter().collect();
+        if self.unlisted {
+            let text = format!(
+                "There are {total} skills. Search them with the find_skill tool and load one with \
+                 read_skill."
+            );
+            return (text, 0);
+        }
         // Stable: equal sources keep the precedence order.
         ordered.sort_by_key(|skill| skill.source != SkillSource::Note);
         let mut text = String::from(
             "Skills (load one with the read_skill tool when the request matches its description):",
         );
-        let header = text.len();
+        let mut named = 0;
         for skill in ordered.into_iter().take(MAX_PROMPT_SKILLS) {
-            let line = format!(
-                "\n- {}: {} [{}]",
-                skill.name,
-                bounded_description(&skill.description),
-                skill.source.label()
-            );
+            let line = skill_line(skill);
             if text.len() + line.len() > MAX_CATALOGUE_BYTES {
                 break;
             }
             text.push_str(&line);
+            named += 1;
         }
-        if text.len() == header {
-            return String::new();
+        if named < total {
+            text.push_str(&format!(
+                "\n({} more: the find_skill tool searches them.)",
+                total - named
+            ));
         }
-        text
+        (text, named)
     }
 
-    /// The skills whose name or description match the words of `request`, best first, as a line
-    /// for the conversation after the history (not the system prompt, which must not change per
-    /// request). `None` when none match.
-    pub fn ranked_hint(&self, request: &str) -> Option<String> {
-        let terms: Vec<String> = request
-            .split(|c: char| !c.is_alphanumeric())
-            .filter(|term| term.chars().count() > 2)
-            .map(str::to_lowercase)
-            .collect();
+    /// The skills that share words with `request`, best first; all of them for an empty one.
+    pub(crate) fn matching(&self, request: &str) -> Vec<&Skill> {
+        let terms = words(request);
         if terms.is_empty() {
-            return None;
+            return if request.trim().is_empty() {
+                self.offered().collect()
+            } else {
+                Vec::new()
+            };
         }
         let mut ranked: Vec<(usize, &Skill)> = self
-            .skills
-            .iter()
+            .offered()
             .filter_map(|skill| {
-                let text = format!("{} {}", skill.name, skill.description).to_lowercase();
-                let hits = terms
-                    .iter()
-                    .filter(|term| text.contains(term.as_str()))
-                    .count();
+                let text = words(&format!("{} {}", skill.name, skill.description));
+                let hits = terms.intersection(&text).count();
                 (hits > 0).then_some((hits, skill))
             })
             .collect();
-        if ranked.is_empty() {
+        ranked.sort_by_key(|(hits, _)| std::cmp::Reverse(*hits));
+        ranked.into_iter().map(|(_, skill)| skill).collect()
+    }
+
+    /// The skills whose name or description share words with `request`, best first, as a line
+    /// for the conversation after the history (not the system prompt, which must not change per
+    /// request). `None` when none do.
+    pub fn ranked_hint(&self, request: &str) -> Option<String> {
+        if request.trim().is_empty() {
             return None;
         }
-        ranked.sort_by_key(|(hits, _)| std::cmp::Reverse(*hits));
-        let names: Vec<&str> = ranked
+        let names: Vec<&str> = self
+            .matching(request)
             .into_iter()
             .take(MAX_HINT_SKILLS)
-            .map(|(_, skill)| skill.name.as_str())
+            .map(|skill| skill.name.as_str())
             .collect();
-        Some(format!(
-            "Skills that may match this request (load with read_skill): {}.",
-            names.join(", ")
-        ))
+        (!names.is_empty()).then(|| {
+            format!(
+                "Skills that may match this request (load with read_skill): {}.",
+                names.join(", ")
+            )
+        })
     }
+}
+
+/// One skill as the model is told about it.
+pub(crate) fn skill_line(skill: &Skill) -> String {
+    format!(
+        "\n- {}: {} [{}]",
+        skill.name,
+        bounded_description(&skill.description),
+        skill.source.label()
+    )
+}
+
+/// Words too common to say what a request or a skill is about.
+const COMMON_WORDS: &[&str] = &[
+    "about", "all", "also", "and", "any", "are", "but", "can", "could", "does", "file", "files",
+    "for", "from", "get", "has", "have", "how", "into", "its", "make", "need", "not", "our",
+    "please", "should", "some", "that", "the", "their", "then", "there", "these", "this", "use",
+    "used", "user", "using", "was", "want", "what", "when", "where", "which", "will", "with",
+    "would", "you", "your",
+];
+
+/// The telling words of `text`: lower case, without a plural `s`.
+fn words(text: &str) -> HashSet<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .map(str::to_lowercase)
+        .filter(|word| word.chars().count() > 2 && !COMMON_WORDS.contains(&word.as_str()))
+        .map(|word| match word.strip_suffix('s') {
+            Some(singular) if singular.chars().count() > 2 => singular.to_owned(),
+            _ => word,
+        })
+        .collect()
 }
 
 /// The name and description of a skill folder.
@@ -382,6 +456,7 @@ impl SkillCatalogue {
 struct SkillHeader {
     name: String,
     description: String,
+    model_invocable: bool,
 }
 
 /// Remembers the headers of `SKILL.md` files between requests: a header is read again only when
@@ -466,7 +541,15 @@ async fn read_skill_header(store: &StoreHandle, folder: &str) -> Option<SkillHea
         .map(str::to_owned)
         .or_else(|| first_paragraph(body))
         .unwrap_or_default();
-    Some(SkillHeader { name, description })
+    let model_invocable = front
+        .as_ref()
+        .and_then(|front| front.get("disable-model-invocation"))
+        .is_none_or(|value| !value.trim().eq_ignore_ascii_case("true"));
+    Some(SkillHeader {
+        name,
+        description,
+        model_invocable,
+    })
 }
 
 pub(crate) fn is_valid_name(name: &str) -> bool {
@@ -652,3 +735,60 @@ fn text_from(mut buffer: Vec<u8>, name: &str, offset: usize) -> Result<String, S
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod discovery_tests {
+    use super::*;
+
+    fn skill(name: &str, description: &str, model_invocable: bool) -> Skill {
+        Skill {
+            name: name.to_owned(),
+            description: description.to_owned(),
+            source: SkillSource::User,
+            location: SkillLocation::Note(name.to_owned()),
+            model_invocable,
+        }
+    }
+
+    #[test]
+    fn matching_is_by_telling_words_only() {
+        let mut catalogue = SkillCatalogue::default();
+        catalogue.push(skill(
+            "deploy",
+            "Use this to ship the site and its tests",
+            true,
+        ));
+        assert_eq!(
+            catalogue.ranked_hint("what is the use of this and that"),
+            None
+        );
+        assert_eq!(catalogue.ranked_hint("a contest of shipping"), None);
+        assert!(catalogue.ranked_hint("run a test").is_some());
+    }
+
+    #[test]
+    fn a_cut_or_unlisted_catalogue_can_be_searched() {
+        let mut catalogue = SkillCatalogue::default();
+        for number in 0..MAX_PROMPT_SKILLS {
+            catalogue.push(skill(&format!("s{number:03}"), "thing", true));
+        }
+        catalogue.push(skill("hidden", "kubernetes", false));
+        assert!(!catalogue.is_cut());
+        catalogue.push(skill("zebra", "kubernetes", true));
+        assert!(catalogue.is_cut());
+        assert!(
+            catalogue
+                .catalog_section()
+                .contains("(1 more: the find_skill tool")
+        );
+        let found: Vec<&str> = catalogue
+            .matching("kubernetes")
+            .iter()
+            .map(|skill| skill.name.as_str())
+            .collect();
+        assert_eq!(found, ["zebra"]);
+        catalogue.set_unlisted();
+        assert!(catalogue.is_cut());
+        assert!(!catalogue.catalog_section().contains("zebra"));
+    }
+}

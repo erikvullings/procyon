@@ -153,7 +153,7 @@ pub use self::outcome::{CallOutcome, CallReport, CallTally};
 pub use self::packs::{
     AskPersonPack, CompletePack, DisclosedSourcesPack, ExecPack, FileChangesPack, FileOpsPack,
     FilesPack, NotesPack, PackPolicy, PlanPack, RunCodePack, RunCommandPack, SkillsPack,
-    SourcesPack, SubAgentsPack, ToolPack, WebPack,
+    SourcesPack, SubAgentsPack, ToolPack, WebPack, offer_skill_search,
 };
 pub use self::plan::{PlanBoard, TodoItem, TodoStatus};
 pub use self::policy::{

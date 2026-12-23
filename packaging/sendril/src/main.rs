@@ -199,6 +199,10 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
             }
             session::run(&options, services, &task, &settings.model).await
         }
+        Mode::Chat { .. } if args.agent.is_some() => Err(CliError::Agent {
+            name: args.agent.clone().unwrap_or_default(),
+            reason: "--agent is for `sendril run`; in a chat, type /NAME".to_owned(),
+        }),
         Mode::Chat { resume } => {
             // A time limit is for a run nobody watches.
             options.timeout = None;

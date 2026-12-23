@@ -1,6 +1,6 @@
 # 0550 Skill discovery: hint, matching, find_skill, slash-only skills
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: agent, cli
 Depends on: none
@@ -27,3 +27,7 @@ a substring, so "the" or "and" match nearly every description.
 - Decided: do not list only matched skills; word matching misses synonyms.
 
 ## Agent Notes
+- 2026-12-23 claude: done (`skills.rs`, `skill_tools.rs`, `find_skill` hidden unless the catalogue
+  is cut; sendril `skill_list`). `read_skill_file` still reads a slash-only skill's files, so that
+  one the person invoked works. Matching is whole words with a trailing `s` dropped, English stop
+  words only.

@@ -8,7 +8,7 @@ use serde::Deserialize;
 
 use crate::notes::NoteToolCall;
 use crate::redact::redact_secrets;
-use crate::skills::{Skill, SkillLocation};
+use crate::skills::{Skill, SkillLocation, skill_line};
 use crate::tool::{ToolContext, ToolEffect, ToolOutcome, ToolOutput, TypedTool};
 
 /// Names listed when a skill is not found.
@@ -45,6 +45,11 @@ impl<I: Send + 'static> TypedTool<I> for ReadSkill {
         let Some(skill) = ctx.skills.find(name) else {
             return ToolOutcome::output(step, not_found(ctx, name));
         };
+        if !skill.model_invocable {
+            let text =
+                format!("Error: the skill {name} is loaded only by the person, with /{name}.");
+            return ToolOutcome::output(step, text);
+        }
         let output = match &skill.location {
             SkillLocation::Note(path) => read_note_skill(ctx, path, step).await,
             SkillLocation::Folder { .. } => read_folder_skill(skill, step).await,
@@ -89,13 +94,7 @@ async fn read_note_skill(ctx: &ToolContext<'_>, path: &str, step: String) -> Too
 }
 
 fn not_found(ctx: &ToolContext<'_>, name: &str) -> String {
-    let names: Vec<&str> = ctx
-        .skills
-        .skills()
-        .iter()
-        .take(SUGGESTED_NAMES)
-        .map(|skill| skill.name.as_str())
-        .collect();
+    let names: Vec<&str> = ctx.skills.offered_names().take(SUGGESTED_NAMES).collect();
     if names.is_empty() {
         format!("Error: there is no skill called {name}. No skills are available.")
     } else {
@@ -162,5 +161,48 @@ impl<I: Send + 'static> TypedTool<I> for ReadSkillFile {
             Ok(text) => ToolOutcome::output(step, redact_secrets(&text)),
             Err(error) => ToolOutcome::error(step, error),
         }
+    }
+}
+
+/// Most skills one search returns.
+const MAX_FOUND_SKILLS: usize = 40;
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub(crate) struct FindSkillArgs {
+    /// Words about what the skill should do; leave out to list them.
+    query: Option<String>,
+}
+
+pub(crate) struct FindSkill;
+
+#[async_trait]
+impl<I: Send + 'static> TypedTool<I> for FindSkill {
+    type Args = FindSkillArgs;
+
+    fn name(&self) -> &'static str {
+        "find_skill"
+    }
+
+    fn description(&self) -> &'static str {
+        "Searches all skills, including those the prompt does not list, by words of their name \
+         and description. Load a found one with read_skill."
+    }
+
+    fn effect(&self) -> ToolEffect {
+        ToolEffect::ReadOnly
+    }
+
+    async fn run_typed(&self, ctx: &ToolContext<'_>, args: FindSkillArgs) -> ToolOutcome<I> {
+        let query = args.query.as_deref().unwrap_or_default().trim();
+        let step = format!("Searched skills {query}").trim_end().to_owned();
+        let found = ctx.skills.matching(query);
+        if found.is_empty() {
+            return ToolOutcome::output(step, "No skill matches.");
+        }
+        let mut text = format!("{} skills match:", found.len());
+        for skill in found.iter().take(MAX_FOUND_SKILLS) {
+            text.push_str(&skill_line(skill));
+        }
+        ToolOutcome::output(step, text)
     }
 }

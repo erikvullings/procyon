@@ -13,12 +13,14 @@ use std::sync::Arc;
 
 use fm_vfs::ProviderRegistry;
 use sendril_agent::checkpoint::CheckpointLog;
+use sendril_agent::custom::canonical_tool;
 use sendril_agent::{
     CommandRunner, CompletePack, DisclosedSourcesPack, Disclosure, ExecPack, FileChanges,
     FileChangesPack, FilesPack, ModelProfile, NoteProposal, NotesAccess, NotesPack, PackPolicy,
     PlanBoard, PlanPack, Policy, RunCodePack, SkillIndex, SkillsPack, SourceRegistry,
     SubAgentsPack, ToolCalling, ToolContext, ToolPack, ToolRegistry, ToolSpec, TurnEnd, TurnEvent,
-    TurnHost, TurnOptions, WebAccess, WebPack, compose_system_prompt, redact_secrets, run_turn,
+    TurnHost, TurnOptions, WebAccess, WebPack, compose_system_prompt, offer_skill_search,
+    redact_secrets, run_turn,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -223,6 +225,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             setup.skill_scope,
         )
         .await;
+        offer_skill_search(&mut registry, &project.skills);
         let (calling, profile) = tool_calling(generator).await;
         // An image reaches the model only in a native tool message; the text protocol has none.
         let vision = calling == ToolCalling::Native
@@ -267,7 +270,11 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
         let drop: Vec<String> = self
             .registry
             .names()
-            .filter(|name| !allowed.iter().any(|tool| tool.eq_ignore_ascii_case(name)))
+            .filter(|name| {
+                !allowed
+                    .iter()
+                    .any(|tool| canonical_tool(tool).eq_ignore_ascii_case(name))
+            })
             .map(str::to_owned)
             .collect();
         for name in drop {

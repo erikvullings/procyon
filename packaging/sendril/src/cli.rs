@@ -106,6 +106,10 @@ pub struct RunArgs {
     /// The task, in one message
     pub task: Option<String>,
 
+    /// Do the task as this agent of the workspace (`agents/NAME.md`); in a chat, type /NAME
+    #[arg(long, value_name = "NAME")]
+    pub agent: Option<String>,
+
     /// OpenAI-compatible endpoint, with or without /v1 (e.g. http://127.0.0.1:11434/v1)
     #[arg(long)]
     pub base_url: Option<String>,
@@ -281,6 +285,8 @@ impl RunArgs {
     pub fn run_options(&self, settings: &Settings) -> RunOptions {
         let permissions = settings.permissions;
         RunOptions {
+            agent: self.agent.clone(),
+            skill_list: settings.skill_list.unwrap_or(true),
             workspace: self.workspace.clone(),
             allow_edits: permissions.allow_edits,
             allow_exec: permissions.allow_exec,

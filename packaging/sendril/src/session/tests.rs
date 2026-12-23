@@ -38,6 +38,8 @@ struct Run {
 fn options(folder: &Path) -> RunOptions {
     RunOptions {
         workspace: folder.to_path_buf(),
+        agent: None,
+        skill_list: true,
         allow_edits: false,
         allow_exec: false,
         unsandboxed: false,
@@ -1447,4 +1449,93 @@ async fn ctrl_c_during_compact_does_not_end_the_chat() {
         .await
         .expect("a chat");
     assert_eq!(chat.answered, 1);
+}
+
+fn put(folder: &std::path::Path, path: &str, text: &str) {
+    let path = folder.join(path);
+    std::fs::create_dir_all(path.parent().expect("a folder")).expect("folders");
+    std::fs::write(path, text).expect("a file");
+}
+
+/// One run in `folder` against a scripted model, and what the model was asked.
+async fn in_folder(
+    options: RunOptions,
+    task: &str,
+    script: Vec<Result<sendril_llm::ChatOutcome, sendril_llm::LlmError>>,
+) -> (Result<RunOutcome, CliError>, Asked) {
+    let asked = Asked::default();
+    let services = Services {
+        transport: Playback::new(script, asked.clone()),
+        request: request(),
+        calling: ToolCalling::Native,
+        approver: Arc::new(Decline),
+        console: Arc::new(Memory::default()),
+        home: None,
+        web: None,
+        search: None,
+        sources: None,
+        stop: Stop::default(),
+    };
+    (run(&options, services, task, "m").await, asked)
+}
+
+#[tokio::test]
+async fn a_matching_skill_is_hinted_and_a_slash_only_one_is_not() {
+    let folder = tempfile::tempdir().expect("tempdir");
+    put(
+        folder.path(),
+        ".claude/skills/release/SKILL.md",
+        "---\ndescription: Publishing crates\n---\nSteps.",
+    );
+    put(
+        folder.path(),
+        ".claude/skills/secretive/SKILL.md",
+        "---\ndescription: Publishing crates quietly\ndisable-model-invocation: true\n---\nSteps.",
+    );
+    let (outcome, asked) = in_folder(
+        options(folder.path()),
+        "how do I publish the crate, i.e. publishing?",
+        vec![says("so")],
+    )
+    .await;
+    outcome.expect("a run");
+    let asked = format!("{:?}", asked.lock().expect("asked"));
+    assert!(asked.contains("may match this request (load with read_skill): release."));
+    assert!(!asked.contains("secretive"), "{asked}");
+}
+
+#[tokio::test]
+async fn an_agent_holds_the_run_to_its_tools() {
+    let folder = tempfile::tempdir().expect("tempdir");
+    put(folder.path(), "a.txt", "two");
+    put(
+        folder.path(),
+        ".claude/agents/reader.md",
+        "---\ntools: Read, Nonsense\n---\nYou only read.",
+    );
+    put(
+        folder.path(),
+        ".claude/agents/none.md",
+        "---\ntools: Nonsense\n---\nNothing.",
+    );
+    let mut asking = options(folder.path());
+    asking.agent = Some("reader".to_owned());
+    asking.allow_edits = true;
+    asking.auto_approve = true;
+    let write = does("write_file", json!({"path": "b.txt", "content": "x"}));
+    let (outcome, asked) = in_folder(asking.clone(), "go", vec![write, says("done")]).await;
+    outcome.expect("a run");
+    assert!(!folder.path().join("b.txt").exists());
+    let asked = format!("{:?}", asked.lock().expect("asked"));
+    assert!(asked.contains("You only read."), "{asked}");
+    assert!(
+        asked.contains("You may call only: read_file, Nonsense."),
+        "{asked}"
+    );
+
+    for name in ["none", "missing"] {
+        asking.agent = Some(name.to_owned());
+        let (outcome, _) = in_folder(asking.clone(), "go", Vec::new()).await;
+        assert!(matches!(outcome, Err(CliError::Agent { .. })), "{name}");
+    }
 }

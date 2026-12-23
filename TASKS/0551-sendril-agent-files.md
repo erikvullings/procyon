@@ -1,6 +1,6 @@
 # 0551 sendril: agents from `agents/*.md` (moved from Procyon)
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: agent, cli
 Depends on: none
@@ -27,3 +27,6 @@ the body to the question and limits the turn to the listed tools (`only_tools`,
   no tool must not silently leave the agent with none or with all.
 
 ## Agent Notes
+- 2026-12-23 claude: done (`agent_prompt`, `canonical_tool`; sendril `agent_limit` adds deny rules
+  for the turn; `--agent`). Procyon now understands Claude Code tool names too (`Read` matched no
+  tool before). Sub-agents are denied under a tool limit, which would not reach them.

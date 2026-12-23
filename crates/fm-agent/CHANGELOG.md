@@ -6,6 +6,12 @@ workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain
 
 ## 0.1.4
 
+- `find_skill` searches skills the prompt does not list (`offer_skill_search` offers it when the
+  catalogue is cut); `SkillCatalogue::set_unlisted` lists none. A skill with
+  `disable-model-invocation: true` is only the person's to load (`Skill::model_invocable`).
+- `ranked_hint` matches whole words and ignores common ones; it named nearly every skill before.
+- `custom::agent_prompt` and `custom::canonical_tool`: an agent file's persona and tool names,
+  those of Claude Code (`Read`, `Bash`) included.
 - `deny` and `ask` rules cover every spelling of a path (and ignore case on macOS and Windows);
   `allow` rules are matched against the path meant, not as written.
 - The host's permission policy holds for sub-agents (`task` cleared it).

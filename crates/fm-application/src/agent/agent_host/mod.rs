@@ -33,7 +33,7 @@ use async_trait::async_trait;
 use fm_transport_dto::{ChatFailureDto, NoteDraftDto, NoteProposalDto};
 use fm_vfs::ProviderRegistry;
 use sendril_agent::custom::{
-    CustomEntry, CustomKind, command_prompt, discover_custom, skill_prompt,
+    CustomEntry, CustomKind, agent_prompt, command_prompt, discover_custom, skill_prompt,
 };
 use sendril_agent::instructions::{
     InstructionSource, MAX_INSTRUCTION_BYTES, instruction_candidates, instructions_section,
@@ -44,7 +44,7 @@ use sendril_agent::store::StoreHandle;
 use sendril_agent::{
     FileTools, Message, NoteProposal, NoteToolCall, NotesAccess, SideModel, SideModelError,
     SkillCatalogue, SkillIndex, SkillLocation, SkillRoots, ToolCalling, ToolOutcome, ToolOutput,
-    WholeText, image_media_type, redact_secrets, render_text,
+    WholeText, image_media_type, render_text,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -75,7 +75,6 @@ mod web_search;
 #[cfg(test)]
 pub(crate) use self::write::MAX_FILES_PER_QUESTION;
 use crate::agent::chat_generator::ChatGenerator;
-use crate::agent::file_assistant::truncate_to_bytes;
 use crate::agent::llm_profiles::{LlmProfileError, LlmRole};
 use sendril_llm::{LlmChatGeneration, ReplyFormat};
 
@@ -437,8 +436,6 @@ pub(crate) struct ProjectContext {
 
 /// Most notes searched for a skill invoked with `/name`, and offered for completion.
 pub(crate) const MAX_NOTE_SKILLS: usize = 200;
-/// Longest skill text sent with an invoked skill, in bytes.
-const MAX_SKILL_TEXT: usize = 16 * 1024;
 
 /// The folder whose skills a chat can use: the folder it follows; without one, on a desktop host,
 /// the person's home folder, which gives their own skills alone. `None` when neither applies.
@@ -576,26 +573,15 @@ pub(crate) struct Invoked {
 
 /// The text a custom command or agent adds to the question (task 0400).
 fn custom_invoked(entry: &CustomEntry, invocation: &Invocation<'_>) -> Invoked {
-    let body = redact_secrets(truncate_to_bytes(&entry.body, MAX_SKILL_TEXT));
     match entry.kind {
         CustomKind::Command => Invoked {
             text: command_prompt(entry, invocation.arguments),
             only_tools: None,
         },
-        CustomKind::Agent => {
-            let limit = if entry.tools.is_empty() {
-                String::new()
-            } else {
-                format!(" You may call only: {}.", entry.tools.join(", "))
-            };
-            Invoked {
-                text: format!(
-                    "The person invoked the agent `{}` for this question; act as that agent.{limit}\n{body}",
-                    entry.name
-                ),
-                only_tools: (!entry.tools.is_empty()).then(|| entry.tools.clone()),
-            }
-        }
+        CustomKind::Agent => Invoked {
+            text: agent_prompt(entry),
+            only_tools: (!entry.tools.is_empty()).then(|| entry.tools.clone()),
+        },
     }
 }
 

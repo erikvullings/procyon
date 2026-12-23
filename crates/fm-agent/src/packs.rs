@@ -7,7 +7,8 @@ use std::borrow::Cow;
 use crate::exec::register_exec;
 use crate::file_changes::{register_file_changes, register_file_ops};
 use crate::registry::ToolRegistry;
-use crate::skill_tools::{ReadSkill, ReadSkillFile};
+use crate::skill_tools::{FindSkill, ReadSkill, ReadSkillFile};
+use crate::skills::SkillCatalogue;
 use crate::source::{Installed, SourceRegistry};
 use crate::summarize::SummarizeFile;
 use crate::tool::Typed;
@@ -114,9 +115,17 @@ impl<I: Send + 'static> ToolPack<I> for SkillsPack {
     fn install(&self, registry: &mut ToolRegistry<I>, _: &PackPolicy) -> Installed {
         registry
             .register(Typed(ReadSkill))
-            .register(Typed(ReadSkillFile));
+            .register(Typed(ReadSkillFile))
+            .register(Typed(FindSkill));
+        // Offered by the host when the catalogue is cut (`offer_skill_search`).
+        registry.set_hidden("find_skill", true);
         Installed::default()
     }
+}
+
+/// Tells the model about `find_skill` when the catalogue in the prompt leaves skills out.
+pub fn offer_skill_search<I>(registry: &mut ToolRegistry<I>, skills: &SkillCatalogue) {
+    registry.set_hidden("find_skill", !skills.is_cut());
 }
 
 /// `web_fetch`, only when [`PackPolicy::web`].

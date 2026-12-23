@@ -46,6 +46,14 @@ pub enum CliError {
     /// The task is empty: exit code 2.
     #[error("the task is empty; give it as the argument of `sendril run`, or pipe it in")]
     EmptyTask,
+    /// `--agent` cannot be used: exit code 2.
+    #[error("agent {name}: {reason}")]
+    Agent {
+        /// The agent asked for.
+        name: String,
+        /// Why not.
+        reason: String,
+    },
     /// A saved chat cannot be used: exit code 2.
     #[error(transparent)]
     Session(#[from] SessionError),

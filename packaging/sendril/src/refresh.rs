@@ -42,6 +42,7 @@ const TEMPLATE: &str = "\
 # context_window = 32768           # default: what the endpoint reports
 # search_url = \"http://127.0.0.1:8888\"   # SearXNG, for web searches
 # mcp = \"mcp.json\"                 # MCP servers, relative to this folder
+# skill_list = false               # no skill names in the prompt; the model searches them
 #
 # More servers for `config refresh` to ask:
 # [[endpoints]]

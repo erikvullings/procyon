@@ -114,6 +114,50 @@ pub fn skill_prompt(name: &str, text: &str) -> String {
     )
 }
 
+/// What the request says when the person ran the agent `entry`: its body is who to act as.
+#[must_use]
+pub fn agent_prompt(entry: &CustomEntry) -> String {
+    let limit = if entry.tools.is_empty() {
+        String::new()
+    } else {
+        let tools: Vec<&str> = entry
+            .tools
+            .iter()
+            .map(|tool| canonical_tool(tool))
+            .collect();
+        format!(" You may call only: {}.", tools.join(", "))
+    };
+    format!(
+        "The person invoked the agent `{}` for this question; act as that agent.{limit}\n{}",
+        entry.name,
+        bounded(&entry.body)
+    )
+}
+
+/// The harness's name for a tool an agent file lists: files written for Claude Code say `Read`
+/// or `Bash`. Other names are returned as they are. A scoped form such as `Bash(git:*)` is not
+/// translated: allowing every command for it would widen what the file asks for.
+#[must_use]
+pub fn canonical_tool(name: &str) -> &str {
+    const ALIASES: [(&str, &str); 10] = [
+        ("read", "read_file"),
+        ("write", "write_file"),
+        ("edit", "edit_file"),
+        ("multiedit", "multi_edit"),
+        ("bash", "exec"),
+        ("ls", "list_dir"),
+        ("webfetch", "web_fetch"),
+        ("websearch", "web_search"),
+        ("todowrite", "todo"),
+        ("skill", "read_skill"),
+    ];
+    let name = name.trim();
+    ALIASES
+        .iter()
+        .find(|(alias, _)| alias.eq_ignore_ascii_case(name))
+        .map_or(name, |(_, tool)| tool)
+}
+
 fn bounded(text: &str) -> String {
     redact_secrets(truncate_to_bytes(text, MAX_INVOKED_BYTES))
 }
@@ -381,5 +425,18 @@ mod link_tests {
         let found = discover_custom(&StoreHandle::local(), &roots).await;
         let names: Vec<&str> = found.iter().map(|entry| entry.name.as_str()).collect();
         assert_eq!(names, ["near"]);
+    }
+}
+
+#[cfg(test)]
+mod tool_name_tests {
+    use super::*;
+
+    #[test]
+    fn claude_code_tool_names_stand_for_ours_and_scoped_ones_do_not() {
+        assert_eq!(canonical_tool("Read"), "read_file");
+        assert_eq!(canonical_tool(" bash "), "exec");
+        assert_eq!(canonical_tool("Grep"), "Grep");
+        assert_eq!(canonical_tool("Bash(git:*)"), "Bash(git:*)");
     }
 }

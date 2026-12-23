@@ -61,12 +61,13 @@ as do `/exit` and Ctrl-D.
 
 | Command | |
 |---|---|
-| `/help` | list the commands and skills |
+| `/help` | list the commands, agents and skills |
 | `/clear` | start a new chat (the old one stays saved) |
 | `/compact` | summarise the earlier messages now |
 | `/model NAME` | ask another model of the same endpoint; `/model` shows the current one |
 | `/<command> args` | a prompt of your own: `.claude/commands/<command>.md` or `.agents/commands/`, in the project or your home folder, with `$ARGUMENTS` or `$1`..`$9` |
 | `/<skill> args` | give the model that skill's instructions, with what you typed |
+| `/<agent> args` | have this turn done as that agent |
 
 The conversation is saved after every turn in `~/.local/state/sendril/sessions`
 (`$XDG_STATE_HOME`, `SENDRIL_STATE`; the local data folder on Windows), readable by you only. It
@@ -111,6 +112,32 @@ that text, so a run does not fail on it.
 When a person is at the terminal (and without `--auto-approve`), the agent keeps a todo list for
 work in several stages, printed as it changes, and may ask you a question and wait for the answer;
 an unanswered question ends the run with exit code 1.
+
+## Skills and agents
+
+Skills (`.claude/skills/<name>/SKILL.md` or `.agents/skills/`, in the project or your home folder)
+are listed to the model by name and description, at most 40; it loads one when it needs it, searches
+the rest with `find_skill`, and is told which may match your message. `skill_list = false` in the
+config lists none. A skill with `disable-model-invocation: true` is only yours to run, as `/<name>`.
+
+An agent (`.claude/agents/<name>.md` or `.agents/agents/`) is who to act as, for one turn:
+
+```markdown
+---
+description: Reviews changes
+tools: Read, Grep, Glob
+---
+You review code and never edit it.
+```
+
+```bash
+sendril run --agent reviewer "check src/"   # in a chat: /reviewer check src/
+```
+
+`tools` only narrows what the run already allows (`--allow-edits` and `--allow-exec` still decide),
+takes Claude Code's names or ours, and such an agent starts no sub-agents. Without `tools` it has
+what the run has. A scoped form like `Bash(git:*)` is not understood and gives nothing. When a
+command, an agent and a skill share a name, the command or agent wins, the project's before yours.
 
 ## MCP servers
 

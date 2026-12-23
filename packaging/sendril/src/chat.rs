@@ -4,7 +4,7 @@ use std::sync::{Arc, PoisonError};
 
 use async_trait::async_trait;
 use sendril_agent::Message;
-use sendril_agent::custom::{CustomEntry, command_prompt};
+use sendril_agent::custom::{CustomEntry, CustomKind, command_prompt};
 
 use crate::input::{SharedLines, Typed};
 use crate::session::{Dialogue, Input};
@@ -66,8 +66,9 @@ pub struct SkillName {
 /// What `/name` can stand for in this workspace.
 #[derive(Debug, Clone, Default)]
 pub struct Catalogue {
-    /// Prompt templates from `commands/<name>.md`.
-    pub commands: Vec<CustomEntry>,
+    /// Commands (`commands/<name>.md`) and agents (`agents/<name>.md`), the first of a name
+    /// winning.
+    pub custom: Vec<CustomEntry>,
     /// Skills from `skills/<name>/SKILL.md`.
     pub skills: Vec<SkillName>,
 }
@@ -75,7 +76,7 @@ pub struct Catalogue {
 impl Catalogue {
     /// Every word Tab completes.
     fn words(&self) -> Vec<String> {
-        let custom = self.commands.iter().map(|command| &command.name);
+        let custom = self.custom.iter().map(|entry| &entry.name);
         let mut words: Vec<String> = BUILTINS
             .iter()
             .map(|(name, _)| (*name).to_owned())
@@ -107,13 +108,21 @@ impl Catalogue {
             .filter(|(name, _)| *name != "/quit")
             .map(|(name, description)| entry(name, description))
             .collect();
-        if !self.commands.is_empty() {
-            lines.push("Your commands:".to_owned());
-            lines.extend(
-                self.commands
-                    .iter()
-                    .map(|command| entry(&format!("/{}", command.name), &command.description)),
-            );
+        for (kind, title) in [
+            (CustomKind::Command, "Your commands:"),
+            (CustomKind::Agent, "Agents:"),
+        ] {
+            let mut of_kind = self
+                .custom
+                .iter()
+                .filter(|found| found.kind == kind)
+                .peekable();
+            if of_kind.peek().is_some() {
+                lines.push(title.to_owned());
+                lines.extend(
+                    of_kind.map(|found| entry(&format!("/{}", found.name), &found.description)),
+                );
+            }
         }
         if !self.skills.is_empty() {
             lines.push("Skills:".to_owned());
@@ -163,8 +172,14 @@ fn meaning(line: &str, catalogue: &Catalogue, model: &str) -> Meaning {
         // A path, not a command.
         _ if name.contains(['/', '.']) => message(line.to_owned()),
         _ => {
-            if let Some(found) = catalogue.commands.iter().find(|entry| entry.name == name) {
-                message(command_prompt(found, arguments))
+            if let Some(found) = catalogue.custom.iter().find(|entry| entry.name == name) {
+                match found.kind {
+                    CustomKind::Command => message(command_prompt(found, arguments)),
+                    CustomKind::Agent => Meaning::Input(Input::Agent {
+                        name: name.to_owned(),
+                        arguments: arguments.to_owned(),
+                    }),
+                }
             } else if catalogue.skills.iter().any(|skill| skill.name == name) {
                 Meaning::Input(Input::Skill {
                     name: name.to_owned(),
@@ -241,7 +256,10 @@ impl Dialogue for Chat {
                             eprintln!("· new session {}", self.session.id);
                         }
                         Input::Model(name) => self.model.clone_from(name),
-                        Input::Message(_) | Input::Skill { .. } | Input::Compact => {}
+                        Input::Message(_)
+                        | Input::Agent { .. }
+                        | Input::Skill { .. }
+                        | Input::Compact => {}
                     }
                     return Some(input);
                 }
@@ -285,15 +303,26 @@ mod tests {
 
     fn catalogue() -> Catalogue {
         Catalogue {
-            commands: vec![CustomEntry {
-                name: "fix".to_owned(),
-                kind: CustomKind::Command,
-                description: "Fix an issue".to_owned(),
-                argument_hint: None,
-                tools: Vec::new(),
-                body: "Fix issue $1.".to_owned(),
-                source: SkillSource::Project,
-            }],
+            custom: vec![
+                CustomEntry {
+                    name: "fix".to_owned(),
+                    kind: CustomKind::Command,
+                    description: "Fix an issue".to_owned(),
+                    argument_hint: None,
+                    tools: Vec::new(),
+                    body: "Fix issue $1.".to_owned(),
+                    source: SkillSource::Project,
+                },
+                CustomEntry {
+                    name: "reviewer".to_owned(),
+                    kind: CustomKind::Agent,
+                    description: "Reviews".to_owned(),
+                    argument_hint: None,
+                    tools: Vec::new(),
+                    body: "Review.".to_owned(),
+                    source: SkillSource::Project,
+                },
+            ],
             skills: vec![SkillName {
                 name: "tdd".to_owned(),
                 description: "Test first".to_owned(),
@@ -314,6 +343,13 @@ mod tests {
         assert_eq!(said(" hello \n"), sent("hello"));
         assert_eq!(said("/quit"), Meaning::Exit);
         assert_eq!(said("\n"), Meaning::Nothing);
+        assert_eq!(
+            said("/reviewer the diff"),
+            Meaning::Input(Input::Agent {
+                name: "reviewer".to_owned(),
+                arguments: "the diff".to_owned()
+            })
+        );
         assert_eq!(said("/etc/hosts is a file"), sent("/etc/hosts is a file"));
         assert_eq!(said("/clear"), Meaning::Input(Input::Clear));
         assert_eq!(said("/compact"), Meaning::Input(Input::Compact));

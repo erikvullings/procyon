@@ -36,6 +36,7 @@ async fn folder_skill(dir: &Path) -> Skill {
             store,
             path: text(dir),
         },
+        model_invocable: header.model_invocable,
     }
 }
 

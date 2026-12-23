@@ -18,7 +18,7 @@ use sendril_agent::{
     PermissionMode, PlanBoard, PlanPack, Policy, Question, ResultFilter, SkillIndex, SkillRoots,
     SkillsPack, SourceRegistry, SubAgentsPack, ToolCalling, ToolContext, ToolPack, ToolRegistry,
     TurnEnd, TurnEvent, TurnHost as _, TurnOptions, UNTRUSTED_RESULTS_NOTE, UsageTally, WebAccess,
-    WebPack, WebSearch, compose_system_prompt, redact_secrets, run_turn,
+    WebPack, WebSearch, compose_system_prompt, offer_skill_search, redact_secrets, run_turn,
 };
 use sendril_agent::{Permission, PermissionRule};
 use sendril_llm::{LlmProbeRequest, LlmProbeTransport};
@@ -35,11 +35,17 @@ use crate::stop::Stop;
 use crate::subagents::Sidekicks;
 use crate::window::context_window;
 use crate::workspace::Workspace;
-use sendril_agent::custom::{CustomKind, discover_custom, skill_prompt};
+use sendril_agent::custom::{
+    CustomKind, agent_prompt, canonical_tool, discover_custom, skill_prompt,
+};
 
 /// What the person asked for, apart from the model.
 #[derive(Debug, Clone)]
 pub struct RunOptions {
+    /// The agent the task is for (`--agent`).
+    pub agent: Option<String>,
+    /// Whether the prompt lists the skills by name.
+    pub skill_list: bool,
     /// The folder the agent works in.
     pub workspace: PathBuf,
     /// Offer the tools that change files.
@@ -347,6 +353,13 @@ pub enum Input {
         /// The rest of the line.
         arguments: String,
     },
+    /// An agent of the workspace, and what the person asks of it.
+    Agent {
+        /// The agent's name.
+        name: String,
+        /// The rest of the line.
+        arguments: String,
+    },
     /// Forget the conversation.
     Clear,
     /// Summarise the earlier messages now.
@@ -397,13 +410,63 @@ async fn stoppable<E>(
     }
 }
 
+/// Tools an agent's `tools` list does not take away: they change nothing by themselves, and
+/// without them a plan could not end.
+const ALWAYS_OFFERED: [&str; 4] = ["ask_person", "exit_plan_mode", "tool_search", "load_tools"];
+
+/// The rules that hold a turn to the tools an agent lists, and the names that are no tool of this
+/// run. An agent only narrows: it is never given a tool the run does not have, and no sub-agents,
+/// which the limit would not reach.
+fn agent_limit(
+    listed: &[String],
+    registry: &ToolRegistry<Question>,
+) -> Result<(Vec<PermissionRule>, Vec<String>), String> {
+    if listed.is_empty() {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    let wanted = |tool: &str| {
+        listed
+            .iter()
+            .any(|name| canonical_tool(name).eq_ignore_ascii_case(tool))
+    };
+    let unknown: Vec<String> = listed
+        .iter()
+        .filter(|name| {
+            !registry
+                .names()
+                .any(|tool| tool.eq_ignore_ascii_case(canonical_tool(name)))
+        })
+        .cloned()
+        .collect();
+    if unknown.len() == listed.len() {
+        return Err(format!(
+            "none of its tools ({}) is in this run",
+            listed.join(", ")
+        ));
+    }
+    let denied = registry
+        .names()
+        .filter(|tool| {
+            // Following a background command goes with running commands.
+            let follows = tool.starts_with("process_") && wanted("exec");
+            *tool == "task" || !(follows || wanted(tool) || ALWAYS_OFFERED.contains(tool))
+        })
+        .map(|tool| PermissionRule {
+            tool: tool.to_owned(),
+            pattern: None,
+            permission: Permission::Deny,
+        })
+        .collect();
+    Ok((denied, unknown))
+}
+
 /// One task and no more.
-struct Once(Option<String>);
+struct Once(Option<Input>);
 
 #[async_trait]
 impl Dialogue for Once {
     async fn next(&mut self) -> Option<Input> {
-        self.0.take().map(Input::Message)
+        self.0.take()
     }
 }
 
@@ -417,13 +480,14 @@ pub async fn run<T: LlmProbeTransport + 'static>(
     if task.trim().is_empty() {
         return Err(CliError::EmptyTask);
     }
-    converse(
-        options,
-        services,
-        &mut Once(Some(task.to_owned())),
-        model_name,
-    )
-    .await
+    let input = match &options.agent {
+        Some(name) => Input::Agent {
+            name: name.clone(),
+            arguments: task.to_owned(),
+        },
+        None => Input::Message(task.to_owned()),
+    };
+    converse(options, services, &mut Once(Some(input)), model_name).await
 }
 
 /// Runs one turn for each message of `dialogue`, in one conversation. The outcome's answer and
@@ -473,7 +537,10 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
     // Windows' canonical `\\?\` form does not take the `/` these paths are joined with.
     let root = os_sandbox::plain_path(workspace.root());
     let roots = SkillRoots::standard(Some(&root), home.as_deref(), &[]);
-    let skills = SkillIndex::new().discover(&store, &roots).await;
+    let mut skills = SkillIndex::new().discover(&store, &roots).await;
+    if !options.skill_list {
+        skills.set_unlisted();
+    }
     let attended = approver.interactive();
     let mut registry = registry_for(options, attended, sources.is_some());
     registry.set_hidden("web_search", search.is_none());
@@ -483,6 +550,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
     for note in outside.iter().flat_map(|installed| &installed.notes) {
         console.info(note);
     }
+    offer_skill_search(&mut registry, &skills);
     let mut system_prompt = compose_system_prompt(
         &format!(
             "{INTRO}{}{}",
@@ -549,10 +617,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
     };
     let custom = discover_custom(&store, &roots).await;
     dialogue.offer(Catalogue {
-        commands: custom
-            .into_iter()
-            .filter(|entry| entry.kind == CustomKind::Command)
-            .collect(),
+        custom: custom.clone(),
         skills: skills
             .skills()
             .iter()
@@ -685,8 +750,47 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         let Some(input) = next else {
             break;
         };
+        // What the person said, for the skills it may match; the rules of an invoked agent.
+        let mut asked = None;
+        let mut limit = Vec::new();
         let message = match input {
-            Input::Message(message) => message,
+            Input::Message(message) => {
+                asked = Some(message.clone());
+                message
+            }
+            Input::Agent { name, arguments } => {
+                let agent = custom
+                    .iter()
+                    .find(|entry| entry.kind == CustomKind::Agent && entry.name == name);
+                let limited = match agent {
+                    Some(agent) => agent_limit(&agent.tools, &registry).map(|limit| (agent, limit)),
+                    None => Err("there is no such agent".to_owned()),
+                };
+                let (agent, (denied, unknown)) = match limited {
+                    Ok(found) => found,
+                    Err(reason) if dialogue.survives_stop() => {
+                        console.info(&format!("agent {name}: {reason}"));
+                        continue;
+                    }
+                    Err(reason) => return Err(CliError::Agent { name, reason }),
+                };
+                if !unknown.is_empty() {
+                    console.info(&format!(
+                        "agent {name}: not tools of this run: {}",
+                        unknown.join(", ")
+                    ));
+                }
+                if denied.is_empty() {
+                    asked = Some(arguments.clone());
+                }
+                limit = denied;
+                let mut message = agent_prompt(agent);
+                if !arguments.is_empty() {
+                    message.push_str("\n\n");
+                    message.push_str(&arguments);
+                }
+                message
+            }
             Input::Skill { name, arguments } => {
                 let body = match skills.find(&name) {
                     Some(skill) => skill.read_body().await,
@@ -743,7 +847,14 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         board.begin_turn();
         recorder.user_message(&message);
         turn.prompt = Some(message.clone());
+        let mut policy = policy_for(options, sources.is_some());
+        policy.rules.extend(limit);
+        turn.policy = Some(policy);
         host.push_user(message);
+        // After the history, so that the model server can still reuse what it has read of it.
+        if let Some(hint) = asked.and_then(|asked| skills.ranked_hint(&asked)) {
+            host.push_note(&hint);
+        }
         // A turn that stops at a question goes on once the person has answered it.
         let result = loop {
             let result = stoppable(

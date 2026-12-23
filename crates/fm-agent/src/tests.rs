@@ -285,6 +285,7 @@ fn the_registries_offer_the_documented_tools_with_their_effects() {
     assert_eq!(
         names,
         [
+            "find_skill",
             "glob",
             "grep",
             "list_dir",
