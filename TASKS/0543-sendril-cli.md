@@ -216,3 +216,4 @@ host keeps its implementation; sharing code between the two is not attempted.
 - Procyon's chat store was not moved: it is tied to the application's DTOs.
 - Not run on Windows yet: the sandbox is cross-checked from macOS; CI job `windows-sandbox` is its
   first real run.
+- 2026-12-23 claude: Windows sandbox and CLI tests passed in CI (`windows-sandbox`, `94227e69`).

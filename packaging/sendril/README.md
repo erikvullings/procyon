@@ -227,7 +227,7 @@ config file is read, never one in the workspace.
 
 ## Not yet
 
-A full-screen interface, images pasted into a chat, and PDF pages as images. See
+A full-screen interface and images pasted into a chat. See
 [task 0543](https://github.com/erikvullings/procyon/blob/main/TASKS/0543-sendril-cli.md).
 
 ## Build

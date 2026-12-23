@@ -1,6 +1,6 @@
 # 0474 Measured comparison with MiniMax Code and gptme
 
-Status: partial (open: hosted model; three repetitions of gptme and mcode)
+Status: done (hosted model skipped; gptme and mcode ran once each, not three times)
 Priority: medium
 Subsystem: agent, cli, docs
 Depends on: 0411
@@ -78,4 +78,5 @@ that harnesses converge on quality but differ up to 3× in tokens per task.
   calls than `fm-cli` and its own earlier builds; not traced.
 - 2026-12-23 claude: the extra calls were `todo` updates; offered only when someone follows the run
   now. 21/22 on one run per task, calls on a par with `fm-cli`.
-
+- 2026-12-23 claude: hosted model **skipped** by the maintainer's decision. Closed with that: gptme and
+  mcode ran once each on Muse, not three times.

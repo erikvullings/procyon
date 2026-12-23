@@ -813,12 +813,6 @@ Both waves are otherwise finished. None of this blocks wave 3.
 - 0523 Content search over SSH still streams files instead of running `grep`.
 - 0524 Name rules of SMB and exFAT destinations.
 
-### Track A — Agent harness (parallel with waves 2–7)
-
-Finished apart from these:
-
-- 0474 Hosted model; three repetitions of gptme and mcode.
-
 ### Track B — JSONL and SKOS analysis (parallel with waves 2–7)
 1. 0487 Split the largest modules, starting with `fm-semantic-worker` (enabler: fewer conflicts for
    the tasks below; the other files can follow later).
@@ -895,13 +889,13 @@ Agent harness (`fm-agent`, `fm-llm`, `agent_host`):
 - [x] 0469 Programmatic tool calling for read-only tools *(agent, low — needs 0411, 0476)* — done and off by default; the A/B on one local model is inside the noise
 - [x] 0470 Progressive MCP tool disclosure and protocol version negotiation *(agent, mcp, medium)*
 - [x] 0471 Decide "keep going" from structure, not phrases *(agent, low — needs 0463)*
-- [ ] 0472 Missing agent tools: web search, patch, ask the person, image results *(agent, frontend, medium)* — partial: no side-model image description (`apply_patch` deletes files since 2026-12-21)
+- [x] 0472 Missing agent tools: web search, patch, ask the person, image results *(agent, frontend, medium)*
 - [x] 0473 One TurnHost for chat, terminal and headless *(agent, medium)*
-- [ ] 0474 Measured comparison with MiniMax Code and gptme *(agent, cli, docs, medium — needs 0411)* — partial: baseline on one local 14B model; hosted and ~30B models, repetitions and reruns open
+- [x] 0474 Measured comparison with MiniMax Code and gptme *(agent, cli, docs, medium — needs 0411)* — done; hosted model skipped
 - [x] 0475 fm-agent public API hygiene *(agent, low)*
-- [ ] 0476 OS sandbox for agent commands *(agent, desktop, medium)* — partial: untested on Linux and Windows, no Landlock, needs a person's sign-off before release
+- [x] 0476 OS sandbox for agent commands *(agent, desktop, medium)* — done; no Landlock (bubblewrap on Linux)
 - [x] 0542 Release the agent harness as standalone crates (`sendril-*`) *(agent, docs, medium — needs 0474, 0475, 0476)*
-- [ ] 0543 The `sendril` command-line coding agent *(agent, cli, release, medium — needs 0542)* — partial: slice 1 (`sendril run`, read-only by default, local-disk host, `0.1.0`) published and in the standalone CI check; history compaction, the command sandbox, MCP, web, todo/plan, ask and sub-agents done; sessions, chat/TUI open
+- [ ] 0543 The `sendril` command-line coding agent *(agent, cli, release, medium — needs 0542)* — partial: `run`, `chat`, saved sessions and the sandbox done (0.3.0); TUI open
 
 JSONL feeds and SKOS analysis:
 
