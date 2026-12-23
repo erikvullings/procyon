@@ -4,8 +4,8 @@
 //!
 //! - a **command** is a prompt template: the body, with `$ARGUMENTS` (or `$1`..`$9`) replaced by
 //!   what the person typed after `/name`;
-//! - an **agent** is a persona: the body is its system prompt and `tools` (a comma-separated or
-//!   `[a, b]` list) limits the tools it may call.
+//! - an **agent** is a persona: the body is its system prompt and `tools` (a comma-separated,
+//!   `[a, b]` or block list) limits the tools it may call.
 //!
 //! They are read through the same [`StoreHandle`] as skills, so a project on another machine
 //! works too. Everything is read-only and bounded.
@@ -59,8 +59,8 @@ pub struct CustomEntry {
     pub description: String,
     /// A hint for the arguments, such as `[issue number]`.
     pub argument_hint: Option<String>,
-    /// For an agent, the tools it may call (empty: no limit given).
-    pub tools: Vec<String>,
+    /// For an agent, the tools it may call: `None` sets no limit, an empty list allows none.
+    pub tools: Option<Vec<String>>,
     /// The body: the template of a command, the system prompt of an agent.
     pub body: String,
     /// Project or user.
@@ -117,15 +117,13 @@ pub fn skill_prompt(name: &str, text: &str) -> String {
 /// What the request says when the person ran the agent `entry`: its body is who to act as.
 #[must_use]
 pub fn agent_prompt(entry: &CustomEntry) -> String {
-    let limit = if entry.tools.is_empty() {
-        String::new()
-    } else {
-        let tools: Vec<&str> = entry
-            .tools
-            .iter()
-            .map(|tool| canonical_tool(tool))
-            .collect();
-        format!(" You may call only: {}.", tools.join(", "))
+    let limit = match &entry.tools {
+        None => String::new(),
+        Some(listed) if listed.is_empty() => " You may call no tools.".to_owned(),
+        Some(listed) => {
+            let tools: Vec<&str> = listed.iter().map(|tool| canonical_tool(tool)).collect();
+            format!(" You may call only: {}.", tools.join(", "))
+        }
     };
     format!(
         "The person invoked the agent `{}` for this question; act as that agent.{limit}\n{}",
@@ -170,18 +168,6 @@ fn sibling(skills_root: &str, folder: &str) -> Option<String> {
     Some(join_path(parent, folder))
 }
 
-/// A list of names from front matter: `a, b`, `[a, b]` or `a b`.
-fn name_list(value: &str) -> Vec<String> {
-    value
-        .trim()
-        .trim_start_matches('[')
-        .trim_end_matches(']')
-        .split([',', ' ', '\n'])
-        .map(|name| name.trim().trim_matches(['"', '\'', '-']).trim().to_owned())
-        .filter(|name| !name.is_empty())
-        .collect()
-}
-
 async fn read_entry(
     store: &StoreHandle,
     path: &str,
@@ -194,7 +180,17 @@ async fn read_entry(
     }
     let bytes = store.read(path, 0, MAX_CUSTOM_BYTES + 1).await?;
     let text = String::from_utf8_lossy(&bytes[..bytes.len().min(MAX_CUSTOM_BYTES)]).into_owned();
-    let (front, body) = split_front_matter(&text);
+    parse_entry(stem, kind, source, &text)
+}
+
+/// The entry a file's text describes, `stem` naming it unless the front matter does.
+fn parse_entry(
+    stem: &str,
+    kind: CustomKind,
+    source: SkillSource,
+    text: &str,
+) -> Option<CustomEntry> {
+    let (front, body) = split_front_matter(text);
     let name = front
         .as_ref()
         .and_then(|front| front.get("name"))
@@ -214,10 +210,9 @@ async fn read_entry(
             .or_else(|| first_paragraph(body))
             .unwrap_or_default(),
         argument_hint: get("argument-hint").map(str::to_owned),
-        tools: get("tools")
-            .or_else(|| get("allowed-tools"))
-            .map(name_list)
-            .unwrap_or_default(),
+        tools: front
+            .as_ref()
+            .and_then(|front| front.list("tools").or_else(|| front.list("allowed-tools"))),
         body: body.trim().to_owned(),
         source,
     })
@@ -363,7 +358,10 @@ mod tests {
         assert_eq!(fix.argument_hint.as_deref(), Some("[issue]"));
         assert!(named("notes", CustomKind::Command).is_some());
         let reviewer = named("reviewer", CustomKind::Agent).unwrap();
-        assert_eq!(reviewer.tools, ["read_file", "grep"]);
+        assert_eq!(
+            reviewer.tools,
+            Some(vec!["read_file".to_owned(), "grep".to_owned()])
+        );
         assert_eq!(reviewer.body, "You review code.");
         assert_eq!(found.len(), 3, "{found:?}");
     }
@@ -375,7 +373,7 @@ mod tests {
             kind: CustomKind::Command,
             description: String::new(),
             argument_hint: None,
-            tools: Vec::new(),
+            tools: None,
             body: body.into(),
             source: SkillSource::Project,
         };
@@ -390,14 +388,6 @@ mod tests {
             "Plain\n\nArguments: extra words"
         );
         assert_eq!(entry("Plain").expand(""), "Plain");
-    }
-
-    #[test]
-    fn tool_lists_are_read_in_the_ways_yaml_writes_them() {
-        assert_eq!(name_list("read_file, grep"), ["read_file", "grep"]);
-        assert_eq!(name_list("[read_file, \"grep\"]"), ["read_file", "grep"]);
-        assert_eq!(name_list("read_file grep"), ["read_file", "grep"]);
-        assert!(name_list("").is_empty());
     }
 }
 
@@ -438,5 +428,34 @@ mod tool_name_tests {
         assert_eq!(canonical_tool(" bash "), "exec");
         assert_eq!(canonical_tool("Grep"), "Grep");
         assert_eq!(canonical_tool("Bash(git:*)"), "Bash(git:*)");
+    }
+}
+
+#[cfg(test)]
+mod tool_list_tests {
+    use super::*;
+
+    #[test]
+    fn every_way_of_writing_a_tool_list_limits_and_only_no_key_does_not() {
+        let tools = |front: &str| {
+            let text = format!("---\n{front}\n---\nBody.");
+            parse_entry("a", CustomKind::Agent, SkillSource::User, &text)
+                .expect("an entry")
+                .tools
+        };
+        let two = Some(vec!["Read".to_owned(), "Grep".to_owned()]);
+        for front in [
+            "tools: Read, Grep",
+            "tools: [\"Read\", 'Grep']",
+            "tools:\n  - Read\n  - Grep # search",
+            "tools:\n- Read\n- Grep",
+            "allowed-tools:\n  - Read\n  - Grep",
+        ] {
+            assert_eq!(tools(front), two, "{front}");
+        }
+        for front in ["tools: []", "tools:", "tools:\n  [Read]"] {
+            assert_eq!(tools(front), Some(Vec::new()), "{front}");
+        }
+        assert_eq!(tools("description: d"), None);
     }
 }

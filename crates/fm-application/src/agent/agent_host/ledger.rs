@@ -179,14 +179,9 @@ impl ConversationLedger {
     }
 
     /// Limits the next turn of `key` to `tools` (what an invoked agent may call, task 0400); an
-    /// empty list clears the limit.
+    /// empty list allows none.
     pub(crate) fn limit_tools_for_next_turn(&self, key: &str, tools: Vec<String>) {
-        let mut limits = locked(&self.limits);
-        if tools.is_empty() {
-            limits.remove(key);
-        } else {
-            limits.insert(key.to_owned(), tools);
-        }
+        locked(&self.limits).insert(key.to_owned(), tools);
     }
 
     /// The limit set for `key`, once: the turn that takes it is the one it was set for.
@@ -280,8 +275,8 @@ mod tests {
         ledger.limit_tools_for_next_turn("limit-b", Vec::new());
         assert_eq!(
             ledger.take_tool_limit("limit-b"),
-            None,
-            "an empty list clears it"
+            Some(Vec::new()),
+            "an empty list allows nothing"
         );
     }
 

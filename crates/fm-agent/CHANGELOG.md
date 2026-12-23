@@ -12,6 +12,9 @@ workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain
 - `ranked_hint` matches whole words and ignores common ones; it named nearly every skill before.
 - `custom::agent_prompt` and `custom::canonical_tool`: an agent file's persona and tool names,
   those of Claude Code (`Read`, `Bash`) included.
+- `CustomEntry::tools` is an `Option`: a block list is read now, and a key that names nothing
+  allows nothing. Both gave every tool before.
+- `SkillCatalogue::invoke`: the model reads a slash-only skill's files only after the person ran it.
 - `deny` and `ask` rules cover every spelling of a path (and ignore case on macOS and Windows);
   `allow` rules are matched against the path meant, not as written.
 - The host's permission policy holds for sub-agents (`task` cleared it).

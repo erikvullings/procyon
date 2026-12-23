@@ -7,6 +7,8 @@
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct FrontMatter {
     fields: Vec<(String, String)>,
+    /// The `- ` items of the keys written as a block list.
+    lists: Vec<(String, Vec<String>)>,
 }
 
 impl FrontMatter {
@@ -17,6 +19,45 @@ impl FrontMatter {
             .find(|(name, value)| name.eq_ignore_ascii_case(key) && !value.is_empty())
             .map(|(_, value)| value.as_str())
     }
+
+    /// The names a key lists, as `a, b`, `[a, b]` or a block list; `None` without the key. A key
+    /// that is there and names nothing gives an empty list, which is not the same as no key.
+    pub(crate) fn list(&self, key: &str) -> Option<Vec<String>> {
+        let matches = |name: &str| name.eq_ignore_ascii_case(key);
+        let (_, value) = self.fields.iter().find(|(name, _)| matches(name))?;
+        if value.is_empty() {
+            return Some(
+                self.lists
+                    .iter()
+                    .find(|(name, _)| matches(name))
+                    .map(|(_, items)| items.clone())
+                    .unwrap_or_default(),
+            );
+        }
+        let value = value.trim();
+        let inner = value
+            .strip_prefix('[')
+            .and_then(|rest| rest.strip_suffix(']'))
+            .unwrap_or(value);
+        let separator: &[char] = if inner.contains(',') {
+            &[',']
+        } else {
+            &[' ', '\n']
+        };
+        Some(
+            inner
+                .split(separator)
+                .map(unquoted)
+                .filter(|name| !name.is_empty())
+                .collect(),
+        )
+    }
+}
+
+/// A list item without its quotes and trailing comment.
+fn unquoted(item: &str) -> String {
+    let item = item.split(" #").next().unwrap_or_default();
+    item.trim().trim_matches(['"', '\'']).trim().to_owned()
 }
 
 /// Splits a file into its front matter and its body. Without front matter the whole text is the
@@ -47,6 +88,7 @@ fn parse(front: &str) -> FrontMatter {
         .map(|line| line.trim_end_matches('\r'))
         .collect();
     let mut fields = Vec::new();
+    let mut lists = Vec::new();
     let mut index = 0;
     while index < lines.len() {
         let line = lines[index];
@@ -72,9 +114,20 @@ fn parse(front: &str) -> FrontMatter {
             index += 1;
         }
         let continuation = &lines[start..index];
-        fields.push((key, value_of(rest, continuation)));
+        if rest.is_empty() || rest.starts_with('#') {
+            let items: Vec<String> = continuation
+                .iter()
+                .filter_map(|line| line.trim_start().strip_prefix("- "))
+                .map(unquoted)
+                .filter(|item| !item.is_empty())
+                .collect();
+            lists.push((key.clone(), items));
+            fields.push((key, String::new()));
+        } else {
+            fields.push((key, value_of(rest, continuation)));
+        }
     }
-    FrontMatter { fields }
+    FrontMatter { fields, lists }
 }
 
 fn value_of(rest: &str, continuation: &[&str]) -> String {

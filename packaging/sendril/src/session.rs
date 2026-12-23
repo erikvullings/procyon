@@ -418,12 +418,12 @@ const ALWAYS_OFFERED: [&str; 4] = ["ask_person", "exit_plan_mode", "tool_search"
 /// run. An agent only narrows: it is never given a tool the run does not have, and no sub-agents,
 /// which the limit would not reach.
 fn agent_limit(
-    listed: &[String],
+    listed: Option<&[String]>,
     registry: &ToolRegistry<Question>,
 ) -> Result<(Vec<PermissionRule>, Vec<String>), String> {
-    if listed.is_empty() {
+    let Some(listed) = listed else {
         return Ok((Vec::new(), Vec::new()));
-    }
+    };
     let wanted = |tool: &str| {
         listed
             .iter()
@@ -438,6 +438,9 @@ fn agent_limit(
         })
         .cloned()
         .collect();
+    if listed.is_empty() {
+        return Err("its tool list is empty".to_owned());
+    }
     if unknown.len() == listed.len() {
         return Err(format!(
             "none of its tools ({}) is in this run",
@@ -763,7 +766,9 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
                     .iter()
                     .find(|entry| entry.kind == CustomKind::Agent && entry.name == name);
                 let limited = match agent {
-                    Some(agent) => agent_limit(&agent.tools, &registry).map(|limit| (agent, limit)),
+                    Some(agent) => {
+                        agent_limit(agent.tools.as_deref(), &registry).map(|limit| (agent, limit))
+                    }
                     None => Err("there is no such agent".to_owned()),
                 };
                 let (agent, (denied, unknown)) = match limited {
@@ -800,6 +805,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
                     console.info(&format!("the skill {name} cannot be read"));
                     continue;
                 };
+                skills.invoke(&name);
                 let mut message = skill_prompt(&name, &body);
                 if !arguments.is_empty() {
                     message.push_str("\n\n");
@@ -850,11 +856,12 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         let mut policy = policy_for(options, sources.is_some());
         policy.rules.extend(limit);
         turn.policy = Some(policy);
-        host.push_user(message);
-        // After the history, so that the model server can still reuse what it has read of it.
-        if let Some(hint) = asked.and_then(|asked| skills.ranked_hint(&asked)) {
-            host.push_note(&hint);
-        }
+        // Part of the message rather than one of its own: some local chat templates refuse two
+        // messages of the person in a row. Being last, it leaves the history as it was read.
+        host.push_user(match asked.and_then(|asked| skills.ranked_hint(&asked)) {
+            Some(hint) => format!("{message}\n\n{hint}"),
+            None => message,
+        });
         // A turn that stops at a question goes on once the person has answered it.
         let result = loop {
             let result = stoppable(

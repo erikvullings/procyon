@@ -5,7 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use thiserror::Error;
@@ -188,6 +188,8 @@ pub struct SkillCatalogue {
     by_name: HashMap<String, usize>,
     /// Set when the prompt names no skill and leaves them to `find_skill`.
     unlisted: bool,
+    /// Lower-case names of the skills the person invoked, whose files the model may then read.
+    invoked: Arc<Mutex<HashSet<String>>>,
 }
 
 impl SkillCatalogue {
@@ -282,6 +284,21 @@ impl SkillCatalogue {
     /// Whether the prompt leaves some skills out, so that the model needs `find_skill`.
     pub fn is_cut(&self) -> bool {
         self.listing().1 < self.offered().count()
+    }
+
+    /// Records that the person invoked the skill, which lets the model read its files.
+    pub fn invoke(&self, name: &str) {
+        self.invoked
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(name.trim().to_lowercase());
+    }
+
+    pub(crate) fn was_invoked(&self, name: &str) -> bool {
+        self.invoked
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(&name.trim().to_lowercase())
     }
 
     /// Adds a skill unless its name is taken (the earlier one has precedence).
@@ -439,15 +456,31 @@ const COMMON_WORDS: &[&str] = &[
     "would", "you", "your",
 ];
 
+fn is_common(word: &str) -> bool {
+    COMMON_WORDS.contains(&word)
+}
+
+/// `word` without its plural ending, as far as English spelling tells: `tests`, `processes`.
+fn singular(word: &str) -> String {
+    let stem = ["sses", "xes", "ches", "shes"]
+        .iter()
+        .any(|ending| word.ends_with(ending))
+        .then(|| word.strip_suffix("es"))
+        .flatten()
+        .or_else(|| {
+            word.strip_suffix('s')
+                .filter(|stem| !stem.ends_with('s') && stem.chars().count() > 2)
+        });
+    stem.unwrap_or(word).to_owned()
+}
+
 /// The telling words of `text`: lower case, without a plural `s`.
 fn words(text: &str) -> HashSet<String> {
     text.split(|c: char| !c.is_alphanumeric())
         .map(str::to_lowercase)
-        .filter(|word| word.chars().count() > 2 && !COMMON_WORDS.contains(&word.as_str()))
-        .map(|word| match word.strip_suffix('s') {
-            Some(singular) if singular.chars().count() > 2 => singular.to_owned(),
-            _ => word,
-        })
+        .filter(|word| word.chars().count() > 2 && !is_common(word))
+        .map(|word| singular(&word))
+        .filter(|word| !is_common(word))
         .collect()
 }
 
@@ -764,6 +797,9 @@ mod discovery_tests {
         );
         assert_eq!(catalogue.ranked_hint("a contest of shipping"), None);
         assert!(catalogue.ranked_hint("run a test").is_some());
+        catalogue.push(skill("ps", "Watches a process and what uses it", true));
+        assert_eq!(catalogue.ranked_hint("who uses uses"), None);
+        assert!(catalogue.ranked_hint("list processes").is_some());
     }
 
     #[test]

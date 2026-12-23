@@ -31,3 +31,6 @@ a substring, so "the" or "and" match nearly every description.
   is cut; sendril `skill_list`). `read_skill_file` still reads a slash-only skill's files, so that
   one the person invoked works. Matching is whole words with a trailing `s` dropped, English stop
   words only.
+- 2026-12-23 claude: review by a second agent: `read_skill_file` returned a slash-only skill's body.
+  Now refused unless the person invoked the skill (`SkillCatalogue::invoke`), which replaces the
+  note above. Also fixed: matching of `-es` plurals, and the hint as a second user message.

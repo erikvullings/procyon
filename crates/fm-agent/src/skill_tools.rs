@@ -141,6 +141,13 @@ impl<I: Send + 'static> TypedTool<I> for ReadSkillFile {
         let Some(skill) = ctx.skills.find(&args.name) else {
             return ToolOutcome::output(step, not_found(ctx, &args.name));
         };
+        if !skill.model_invocable && !ctx.skills.was_invoked(&skill.name) {
+            let text = format!(
+                "Error: the skill {0} is loaded only by the person, with /{0}.",
+                skill.name
+            );
+            return ToolOutcome::output(step, text);
+        }
         let offset = args.offset.unwrap_or(0);
         // The sandbox runs first, for documents too: the host converter only sees checked paths.
         let path = match skill.resolve_file(&relative).await {

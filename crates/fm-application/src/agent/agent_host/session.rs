@@ -17,10 +17,10 @@ use sendril_agent::custom::canonical_tool;
 use sendril_agent::{
     CommandRunner, CompletePack, DisclosedSourcesPack, Disclosure, ExecPack, FileChanges,
     FileChangesPack, FilesPack, ModelProfile, NoteProposal, NotesAccess, NotesPack, PackPolicy,
-    PlanBoard, PlanPack, Policy, RunCodePack, SkillIndex, SkillsPack, SourceRegistry,
-    SubAgentsPack, ToolCalling, ToolContext, ToolPack, ToolRegistry, ToolSpec, TurnEnd, TurnEvent,
-    TurnHost, TurnOptions, WebAccess, WebPack, compose_system_prompt, offer_skill_search,
-    redact_secrets, run_turn,
+    PlanBoard, PlanPack, Policy, RunCodePack, SkillCatalogue, SkillIndex, SkillsPack,
+    SourceRegistry, SubAgentsPack, ToolCalling, ToolContext, ToolPack, ToolRegistry, ToolSpec,
+    TurnEnd, TurnEvent, TurnHost, TurnOptions, WebAccess, WebPack, compose_system_prompt,
+    offer_skill_search, redact_secrets, run_turn,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -280,6 +280,10 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
         for name in drop {
             self.registry.remove(&name);
         }
+        // Without the tool that loads them, the prompt and the hint would name skills in vain.
+        if !self.registry.contains("read_skill") {
+            self.project.skills = SkillCatalogue::default();
+        }
     }
 
     /// Bounds the model calls of every turn of this session (task 0413).
@@ -439,6 +443,11 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             extensions: self.tooling.extensions,
             ..ToolContext::new(&self.project.skills)
         };
+        // A skill the person named has files the model may then read, also a slash-only one.
+        if let Some(named) = scope.question.trim().strip_prefix('/') {
+            let name = named.split_whitespace().next().unwrap_or_default();
+            self.project.skills.invoke(name);
+        }
         // The skills this request matches go after the history, where a changed line does not
         // change what the model server has read of the prompt before it (task 0465).
         if let Some(hint) = self.project.skills.ranked_hint(scope.question) {

@@ -1518,6 +1518,11 @@ async fn an_agent_holds_the_run_to_its_tools() {
         ".claude/agents/none.md",
         "---\ntools: Nonsense\n---\nNothing.",
     );
+    put(
+        folder.path(),
+        ".claude/agents/empty.md",
+        "---\ntools: []\n---\nNothing.",
+    );
     let mut asking = options(folder.path());
     asking.agent = Some("reader".to_owned());
     asking.allow_edits = true;
@@ -1533,9 +1538,37 @@ async fn an_agent_holds_the_run_to_its_tools() {
         "{asked}"
     );
 
-    for name in ["none", "missing"] {
+    for name in ["none", "empty", "missing"] {
         asking.agent = Some(name.to_owned());
         let (outcome, _) = in_folder(asking.clone(), "go", Vec::new()).await;
         assert!(matches!(outcome, Err(CliError::Agent { .. })), "{name}");
     }
+}
+
+#[tokio::test]
+async fn a_slash_only_skill_cannot_be_read_by_the_model_on_its_own() {
+    let folder = tempfile::tempdir().expect("tempdir");
+    put(
+        folder.path(),
+        ".claude/skills/secretive/SKILL.md",
+        "---\ndisable-model-invocation: true\n---\nThe quiet steps.",
+    );
+    let read = |tool: &str, arguments| does(tool, arguments);
+    let (outcome, asked) = in_folder(
+        options(folder.path()),
+        "go",
+        vec![
+            read(
+                "read_skill_file",
+                json!({"name": "secretive", "path": "SKILL.md"}),
+            ),
+            read("read_skill", json!({"name": "secretive"})),
+            says("done"),
+        ],
+    )
+    .await;
+    outcome.expect("a run");
+    let asked = format!("{:?}", asked.lock().expect("asked"));
+    assert!(asked.contains("loaded only by the person"), "{asked}");
+    assert!(!asked.contains("The quiet steps."), "{asked}");
 }

@@ -92,7 +92,12 @@ impl Sandbox {
                         entry.file_name().to_str().is_some_and(is_secret_name)
                             && entry.file_type().is_ok_and(|kind| !kind.is_dir())
                     })
-                    .map(|entry| entry.path()),
+                    // What a link leads to is as secret as the link.
+                    .flat_map(|entry| {
+                        let path = entry.path();
+                        let target = std::fs::canonicalize(&path).ok();
+                        std::iter::once(path).chain(target)
+                    }),
             );
         }
         self
@@ -841,12 +846,18 @@ mod tests {
         }
         // A folder moved to the other writable place, and a secret at the top of the home folder.
         let temp = sandboxed._temp.path().display().to_string();
-        std::fs::write(sandboxed.home.path().join(".env"), "TOKEN=hunter2").expect("home");
+        // The secret file of the home folder is a link, as dotfile folders are set up.
+        let dotfiles = sandboxed.home.path().join("dotfiles");
+        std::fs::create_dir(&dotfiles).expect("folder");
+        std::fs::write(dotfiles.join("envfile"), "TOKEN=hunter2").expect("home");
+        std::os::unix::fs::symlink(dotfiles.join("envfile"), sandboxed.home.path().join(".env"))
+            .expect("link");
         std::fs::create_dir(folder.join("more")).expect("folder");
         std::fs::write(folder.join("more/.env"), "TOKEN=hunter2").expect("secret");
         for command in [
             format!("mv more '{temp}/more'; cat '{temp}/more/.env'"),
             format!("cat '{}'", sandboxed.home.path().join(".env").display()),
+            format!("cat '{}'", dotfiles.join("envfile").display()),
         ] {
             let output = run(&sandboxed.runner, request(&command)).await;
             assert!(

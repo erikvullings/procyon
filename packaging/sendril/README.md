@@ -136,7 +136,7 @@ sendril run --agent reviewer "check src/"   # in a chat: /reviewer check src/
 
 `tools` only narrows what the run already allows (`--allow-edits` and `--allow-exec` still decide),
 takes Claude Code's names or ours, and such an agent starts no sub-agents. Without `tools` it has
-what the run has. A scoped form like `Bash(git:*)` is not understood and gives nothing. When a
+what the run has; an empty list runs nothing. A scoped form like `Bash(git:*)` is not understood and gives nothing. When a
 command, an agent and a skill share a name, the command or agent wins, the project's before yours.
 
 ## MCP servers

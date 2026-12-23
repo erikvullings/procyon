@@ -580,7 +580,7 @@ fn custom_invoked(entry: &CustomEntry, invocation: &Invocation<'_>) -> Invoked {
         },
         CustomKind::Agent => Invoked {
             text: agent_prompt(entry),
-            only_tools: (!entry.tools.is_empty()).then(|| entry.tools.clone()),
+            only_tools: entry.tools.clone(),
         },
     }
 }

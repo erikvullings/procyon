@@ -30,3 +30,5 @@ the body to the question and limits the turn to the listed tools (`only_tools`,
 - 2026-12-23 claude: done (`agent_prompt`, `canonical_tool`; sendril `agent_limit` adds deny rules
   for the turn; `--agent`). Procyon now understands Claude Code tool names too (`Read` matched no
   tool before). Sub-agents are denied under a tool limit, which would not reach them.
+- 2026-12-23 claude: review by a second agent: a block or empty `tools` list gave every tool. Fixed,
+  in Procyon too (`CustomEntry::tools` is an `Option`).
