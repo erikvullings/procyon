@@ -129,6 +129,12 @@ impl Sessions {
             .ok_or(SessionError::NoFolder)
     }
 
+    /// The folder of the sub-agents' worktrees: beside the sessions, where no sandboxed command
+    /// writes, unlike the temp folder.
+    pub fn worktrees(&self) -> PathBuf {
+        self.0.with_file_name("worktrees")
+    }
+
     /// The file of the typed messages, beside the sessions.
     pub fn history_path(&self) -> PathBuf {
         self.0.join("history")

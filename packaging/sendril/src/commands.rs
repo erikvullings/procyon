@@ -81,26 +81,41 @@ impl Sandbox {
     /// top of the folders above it and of `home`.
     #[must_use]
     pub fn hiding_secrets(mut self, workspace: &Workspace, home: Option<&Path>) -> Self {
-        let root = workspace.root();
-        self.profile.secrets_in = vec![root.to_path_buf()];
-        let above = root.ancestors().skip(1).take(MAX_FOLDERS_ABOVE);
-        for folder in above.chain(home) {
-            let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
-            self.profile.denied.extend(
-                entries
-                    .filter(|entry| {
-                        entry.file_name().to_str().is_some_and(is_secret_name)
-                            && entry.file_type().is_ok_and(|kind| !kind.is_dir())
-                    })
-                    // What a link leads to is as secret as the link.
-                    .flat_map(|entry| {
-                        let path = entry.path();
-                        let target = std::fs::canonicalize(&path).ok();
-                        std::iter::once(path).chain(target)
-                    }),
-            );
+        self = self.hiding_secrets_of(workspace.root());
+        if let Some(folder) = home {
+            self.deny_secrets_in(folder);
         }
         self
+    }
+
+    /// Also hides the secrets of `root` and of the folders above it, as for a folder whose files
+    /// a sub-agent's worktree holds.
+    #[must_use]
+    pub fn hiding_secrets_of(mut self, root: &Path) -> Self {
+        self.profile.secrets_in.push(root.to_path_buf());
+        let above = root.ancestors().skip(1).take(MAX_FOLDERS_ABOVE);
+        for folder in above {
+            self.deny_secrets_in(folder);
+        }
+        self
+    }
+
+    /// Denies the secret files at the top of `folder`.
+    fn deny_secrets_in(&mut self, folder: &Path) {
+        let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+        self.profile.denied.extend(
+            entries
+                .filter(|entry| {
+                    entry.file_name().to_str().is_some_and(is_secret_name)
+                        && entry.file_type().is_ok_and(|kind| !kind.is_dir())
+                })
+                // What a link leads to is as secret as the link.
+                .flat_map(|entry| {
+                    let path = entry.path();
+                    let target = std::fs::canonicalize(&path).ok();
+                    std::iter::once(path).chain(target)
+                }),
+        );
     }
 
     /// A short description for the person: what the sandbox is and allows.

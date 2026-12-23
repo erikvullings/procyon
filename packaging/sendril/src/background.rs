@@ -202,6 +202,11 @@ impl Background {
         std::mem::take(&mut *locked(&self.finished))
     }
 
+    /// The reports not yet taken, which stay to be taken.
+    pub fn undelivered(&self) -> Vec<Finished> {
+        locked(&self.finished).clone()
+    }
+
     /// The next approval a task waits for, waiting for one.
     pub async fn question(&self) -> Ask {
         let mut asked = self.asked.lock().await;

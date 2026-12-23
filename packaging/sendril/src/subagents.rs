@@ -22,17 +22,17 @@ use sendril_agent::{
 use sendril_llm::{LlmError, LlmProbeRequest, LlmProbeTransport};
 use serde::{Deserialize, Serialize};
 
-use crate::approval::{ApprovalGate, Approver};
+use crate::approval::{ApprovalGate, Approver, Question};
 use crate::background::Background;
 use crate::changes::LocalChanges;
 use crate::commands::LocalCommands;
 use crate::error::CliError;
 use crate::files::LocalFiles;
-use crate::limit::Machines;
+use crate::limit::{Machines, machine};
 use crate::model::{Endpoint, generation, read_reply};
 use crate::report::{MemberUse, Usage};
 use crate::roles::{Access, Persona};
-use crate::session::{RunOptions, agent_limit, policy_for, sandbox_for};
+use crate::session::{Console, RunOptions, agent_limit, policy_for, sandbox_for};
 use crate::stop::Stop;
 use crate::team::{Seat, public_url};
 use crate::window::context_window;
@@ -62,6 +62,10 @@ pub struct Shop {
     pub key_envs: Vec<String>,
     /// Whether the plan of a plan-mode run is approved.
     pub board: Arc<PlanBoard>,
+    /// Where the person is told what is left on disk.
+    pub console: Arc<dyn Console>,
+    /// Where worktrees are made: a folder no sandboxed command of the run writes.
+    pub scratch: PathBuf,
 }
 
 /// A member of the run's team.
@@ -86,6 +90,72 @@ pub struct Job {
     pub max_steps: Option<u32>,
 }
 
+/// An approver whose questions say which sub-agent asks.
+struct Named {
+    inner: Arc<dyn Approver>,
+    who: String,
+}
+
+#[async_trait]
+impl Approver for Named {
+    async fn ask(&self, question: &Question) -> bool {
+        let mut question = question.clone();
+        question.title = format!("{}: {}", self.who, question.title);
+        self.inner.ask(&question).await
+    }
+
+    fn automatic(&self) -> bool {
+        self.inner.automatic()
+    }
+
+    fn interactive(&self) -> bool {
+        self.inner.interactive()
+    }
+}
+
+/// Keeps `worktree`, whose changes did not all reach the workspace, and tells the person.
+fn keep(worktree: Worktree, console: &dyn Console) -> PathBuf {
+    let place = worktree.keep();
+    console.info(&format!(
+        "changes of a sub-agent were not all merged; they are kept in {}",
+        place.display()
+    ));
+    place
+}
+
+/// The worktree of a job. A job dropped before its changes were merged (a stopped task that did
+/// not end in time) leaves a worktree that holds some.
+struct Held {
+    worktree: Option<Worktree>,
+    writes: bool,
+    console: Arc<dyn Console>,
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        let Some(worktree) = self.worktree.take() else {
+            return;
+        };
+        if self.writes && !worktree.changes().is_ok_and(|changes| changes.is_empty()) {
+            keep(worktree, &*self.console);
+        }
+    }
+}
+
+/// One job counted on a machine.
+struct Claim<'a> {
+    busy: &'a Mutex<BTreeMap<String, usize>>,
+    machine: String,
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        if let Some(jobs) = locked(self.busy).get_mut(&self.machine) {
+            *jobs = jobs.saturating_sub(1);
+        }
+    }
+}
+
 /// The sub-agents of a run.
 pub struct Crew<T: LlmProbeTransport> {
     transport: Arc<T>,
@@ -94,6 +164,8 @@ pub struct Crew<T: LlmProbeTransport> {
     shop: Shop,
     members: BTreeMap<String, Member>,
     machines: Option<Arc<Machines>>,
+    /// The jobs running on each machine.
+    busy: Mutex<BTreeMap<String, usize>>,
     spent: Mutex<BTreeMap<(String, String), MemberUse>>,
     /// The diffs sub-agents merged or made, for the reviewer.
     ledger: Mutex<Vec<String>>,
@@ -143,6 +215,7 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
             shop,
             members,
             machines,
+            busy: Mutex::default(),
             spent: Mutex::default(),
             ledger: Mutex::default(),
             writing: tokio::sync::RwLock::default(),
@@ -201,11 +274,29 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
                 self.members.keys().cloned().collect::<Vec<_>>().join(", ")
             )
         })?;
-        let mut seats = member.seats.clone();
-        if let Some(machines) = &self.machines {
-            seats.sort_by_key(|seat| !machines.is_free(&seat.request.url));
-        }
-        Ok((Some(member), seats))
+        Ok((Some(member), member.seats.clone()))
+    }
+
+    /// Takes the seat whose machine has the fewest jobs out of `seats`, and counts this one
+    /// there until the claim is dropped.
+    fn claim(&self, seats: &mut Vec<Seat>) -> Option<(Seat, Claim<'_>)> {
+        let mut busy = locked(&self.busy);
+        let index = (0..seats.len()).min_by_key(|index| {
+            let url = &seats[*index].request.url;
+            let waits = self
+                .machines
+                .as_ref()
+                .is_some_and(|machines| !machines.is_free(url));
+            (busy.get(&machine(url)).copied().unwrap_or(0), waits)
+        })?;
+        let seat = seats.remove(index);
+        let machine = machine(&seat.request.url);
+        *busy.entry(machine.clone()).or_default() += 1;
+        let claim = Claim {
+            busy: &self.busy,
+            machine,
+        };
+        Some((seat, claim))
     }
 
     /// Runs `job` and gives its report. `stop` ends it; `approver` answers its questions.
@@ -218,15 +309,23 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
     ) -> ToolOutput {
         let name = job.agent.as_deref().unwrap_or("sub-agent");
         let step = format!("{name}: {}", job.description.trim());
-        let (member, seats) = match self.seats(job) {
+        let (member, mut seats) = match self.seats(job) {
             Ok(found) => found,
             Err(reason) => return ToolOutput::error(step, reason),
         };
         let persona = member.map(|member| &member.persona);
+        let approver: Arc<dyn Approver> = Arc::new(Named {
+            inner: approver,
+            who: name.to_owned(),
+        });
         let access = self.access(persona);
         // A tester waits until nobody is changing files, and keeps it so while it tests; a
         // reviewer only waits.
         let waits = async {
+            // The executors named in the same reply start first, wherever they are listed.
+            if job.agent.is_some() && access != Access::Write {
+                tokio::task::yield_now().await;
+            }
             match persona.map(|persona| persona.access) {
                 Some(Access::Test) => (None, Some(self.writing.write().await)),
                 _ if job.agent.as_deref() == Some("reviewer") => {
@@ -246,12 +345,13 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
         let worktree = if access == Access::Read {
             None
         } else {
-            let (folder, secrets) = (
+            let (folder, secrets, under) = (
                 self.shop.workspace.root().to_path_buf(),
                 self.shop.options.allow_secrets,
+                self.shop.scratch.clone(),
             );
             let made = tokio::task::spawn_blocking(move || {
-                Worktree::create(&os_sandbox::plain_path(&folder), secrets)
+                Worktree::create(&os_sandbox::plain_path(&folder), secrets, &under)
             })
             .await;
             match made {
@@ -269,11 +369,22 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
         }
         let mut notes = String::new();
         let mut output = None;
-        let count = seats.len();
-        for (index, seat) in seats.into_iter().enumerate() {
+        let mut held = Held {
+            worktree,
+            writes: access == Access::Write,
+            console: Arc::clone(&self.shop.console),
+        };
+        while let Some((seat, _claim)) = self.claim(&mut seats) {
             let profile = seat.profile.clone();
             let worker = match self
-                .worker(seat, persona, access, worktree.as_ref(), stop, &approver)
+                .worker(
+                    seat,
+                    persona,
+                    access,
+                    held.worktree.as_ref(),
+                    stop,
+                    &approver,
+                )
                 .await
             {
                 Ok(worker) => worker,
@@ -289,7 +400,7 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
             if let ToolOutcome::Output(found) = outcome {
                 output = Some(found);
             }
-            if !unreachable || index + 1 == count {
+            if !unreachable {
                 break;
             }
         }
@@ -299,24 +410,29 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
         if !notes.is_empty() {
             output.text = format!("{notes}{}", output.text);
         }
-        match worktree {
-            Some(worktree) if access == Access::Write => {
-                self.bring_back(worktree, &mut output).await;
-            }
-            Some(_) => output.changes.clear(),
-            None => self.remember(&output.changes),
+        if held.worktree.is_none() {
+            self.remember(&output.changes);
+        } else if access == Access::Write {
+            self.bring_back(&mut held, &mut output).await;
+        } else {
+            output.changes.clear();
         }
         output
     }
 
     /// Merges what a sub-agent changed in its worktree into the workspace, when it finished.
-    async fn bring_back(&self, worktree: Worktree, output: &mut ToolOutput) {
+    async fn bring_back(&self, held: &mut Held, output: &mut ToolOutput) {
         // What it changed in its own folder is not yet changed in the workspace.
         output.changes.clear();
+        // Before the worktree is taken: a task dropped while it waits here keeps it.
+        let _one_at_a_time = self.merging.lock().await;
+        let Some(worktree) = held.worktree.take() else {
+            return;
+        };
         let changes = match worktree.changes() {
             Ok(changes) => changes,
             Err(error) => {
-                let place = worktree.keep();
+                let place = keep(worktree, &*self.shop.console);
                 output.text.push_str(&format!(
                     "\n\nIts changes cannot be read ({error}); they are in {}.",
                     place.display()
@@ -324,21 +440,24 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
                 return;
             }
         };
+        if !changes.ignored.is_empty() {
+            output.text.push_str(&format!(
+                "\n\nNot brought back, because git ignores it: {}.",
+                changes.ignored.join(", ")
+            ));
+        }
         if changes.is_empty() {
             return;
         }
         if output.kind != CallOutcome::Ok {
-            let place = worktree.keep();
+            let place = keep(worktree, &*self.shop.console);
             output.text.push_str(&format!(
                 "\n\nIt did not finish, so its changes were not merged; they are in {}.",
                 place.display()
             ));
             return;
         }
-        let merged = {
-            let _one_at_a_time = self.merging.lock().await;
-            merge(&self.shop.workspace, changes)
-        };
+        let merged = merge(&self.shop.workspace, &self.shop.scratch, changes.files);
         if !merged.applied.is_empty() {
             let names: Vec<&str> = merged.applied.iter().map(|c| c.path.as_str()).collect();
             output.text.push_str(&format!(
@@ -350,12 +469,12 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
                 .extend(merged.applied.iter().filter_map(file_change));
             self.remember(&output.changes);
         }
-        if merged.overlaps.is_empty() {
+        if merged.overlaps.is_empty() && changes.refused.is_empty() {
             return;
         }
         output.text.push_str(
-            "\n\nNOT merged, because they overlap with other changes. Read each file and make \
-             the change that is still wanted:",
+            "\n\nNOT merged, because they overlap with other changes or are no plain files. Read \
+             each and make the change that is still wanted:",
         );
         for (change, reason) in &merged.overlaps {
             let diff = file_change(change).map_or_else(String::new, |change| change.diff);
@@ -363,7 +482,10 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
                 .text
                 .push_str(&format!("\n- {}: {reason}\n{diff}", change.path));
         }
-        let place = worktree.keep();
+        for (path, reason) in &changes.refused {
+            output.text.push_str(&format!("\n- {path}: {reason}"));
+        }
+        let place = keep(worktree, &*self.shop.console);
         output
             .text
             .push_str(&format!("\nIts files are in {}.", place.display()));
@@ -449,8 +571,18 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
         };
         let folder = own.clone().unwrap_or_else(|| self.shop.workspace.clone());
         let commands = if exec {
-            let sandbox = sandbox_for(&narrowed, &folder, self.shop.home.as_deref())
+            let mut sandbox = sandbox_for(&narrowed, &folder, self.shop.home.as_deref())
                 .map_err(|error: CliError| error.to_string())?;
+            // The worktree holds no secrets, but the folders it was made of do.
+            if let Some(worktree) = worktree
+                && !options.allow_secrets
+            {
+                sandbox = sandbox.map(|sandbox| {
+                    sandbox
+                        .hiding_secrets_of(self.shop.workspace.root())
+                        .hiding_secrets_of(worktree.repository())
+                });
+            }
             let site = site(&folder, self.shop.home.as_deref());
             let commands = LocalCommands::new(folder.clone(), Arc::clone(approver), site, sandbox);
             let commands = if options.allow_secrets {
@@ -462,6 +594,7 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
         } else {
             None
         };
+        let shared = worktree.is_none();
         let window = match seat.context_window {
             Some(window) => window,
             None => {
@@ -495,7 +628,7 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
         let limit = persona.and_then(|persona| persona.tools.as_deref());
         let (denied, _) = agent_limit(limit, &worker.tools())?;
         worker.policy.rules.extend(denied);
-        worker.system = system(persona, access, &worker, &self.shop.instructions);
+        worker.system = system(persona, access, &worker, shared, &self.shop.instructions);
         Ok(worker)
     }
 }
@@ -512,6 +645,7 @@ fn system<T: LlmProbeTransport>(
     persona: Option<&Persona>,
     access: Access,
     worker: &Worker<T>,
+    shared: bool,
     instructions: &str,
 ) -> String {
     let mut system = persona
@@ -521,6 +655,9 @@ fn system<T: LlmProbeTransport>(
     system.push_str(match (worker.edits, worker.exec, access) {
         (true, true, _) => "You can change files and run commands.",
         (true, false, _) => "You can change files; you cannot run commands.",
+        (false, true, Access::Test) if shared => {
+            "You can run commands, in the person's own folder: change no files."
+        }
         (false, true, Access::Test) => {
             "You can run commands; whatever you change in the files is thrown away."
         }
@@ -812,4 +949,56 @@ pub fn lead_section(name: &str, members: &BTreeMap<String, Member>) -> String {
         section.push_str(&format!("\n- {member}: {}", persona.description));
     }
     section
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Quiet;
+
+    impl Console for Quiet {
+        fn answer(&self, _: &str) {}
+        fn info(&self, _: &str) {}
+    }
+
+    #[test]
+    fn a_job_dropped_midway_leaves_a_worktree_that_holds_changes() {
+        let repo = tempfile::tempdir().expect("repo");
+        for arguments in [
+            &["init", "-q"][..],
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.invalid",
+                "commit",
+                "-qm",
+                "start",
+                "--allow-empty",
+            ],
+        ] {
+            let done = std::process::Command::new("git")
+                .arg("-C")
+                .arg(repo.path())
+                .args(arguments)
+                .status()
+                .expect("git");
+            assert!(done.success());
+        }
+        let under = tempfile::tempdir().expect("under");
+        for writes in [false, true] {
+            let worktree = Worktree::create(repo.path(), false, under.path())
+                .expect("made")
+                .expect("in git");
+            let own = worktree.workspace();
+            std::fs::write(own.join("new.txt"), "x").expect("write");
+            drop(Held {
+                worktree: Some(worktree),
+                writes,
+                console: Arc::new(Quiet),
+            });
+            assert_eq!(own.join("new.txt").exists(), writes);
+        }
+    }
 }

@@ -28,11 +28,13 @@ use crate::background::{Background, Finished};
 use crate::changes::LocalChanges;
 use crate::chat::{Catalogue, SkillName};
 use crate::commands::{LocalCommands, Sandbox};
+use crate::config::ProcessEnv;
 use crate::error::{CliError, ConfigError, Exit};
 use crate::files::{Images, LocalFiles};
 use crate::limit::{Limited, Machines};
 use crate::model::{Endpoint, EndpointHost, Looker, ModelError, Notices, Room, Setup};
 use crate::report::{RunOutcome, RunReport, Usage};
+use crate::sessions::Sessions;
 use crate::stop::Stop;
 use crate::subagents::{Crew, Delegate, Job, Shop, lead_section, members};
 use crate::team::Team;
@@ -318,6 +320,14 @@ fn chosen(question: &Question, answer: String) -> String {
 
 /// The sandbox the commands of a run use: none when commands are not offered or the person asked
 /// for `--unsandboxed`; otherwise the mechanism of this computer, and a refusal when it has none.
+/// Where sub-agents get their worktrees: beside the saved sessions, out of the reach of
+/// sandboxed commands; the temp folder when there is no home.
+fn worktree_folder(home: Option<&Path>) -> PathBuf {
+    home.and_then(|home| Sessions::locate(&ProcessEnv, Some(home)).ok())
+        .map_or_else(std::env::temp_dir, |sessions| sessions.worktrees())
+}
+
+/// The sandbox of `workspace` for a run with these options, if it has one.
 pub(crate) fn sandbox_for(
     options: &RunOptions,
     workspace: &Workspace,
@@ -646,6 +656,8 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
                 instructions: instructions.clone(),
                 key_envs: key_envs.clone(),
                 board: Arc::clone(&board),
+                console: Arc::clone(&console),
+                scratch: worktree_folder(home.as_deref()),
             },
             staff,
             machines,
@@ -873,6 +885,8 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
                 let Some(crew) = &crew else {
                     continue;
                 };
+                // A plan approved for an earlier message does not cover this one.
+                board.begin_turn();
                 let asked = format!("/{name} {arguments}");
                 let reports = background
                     .as_ref()
@@ -1119,7 +1133,8 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
     // Leaving stops what still works.
     if let Some(board) = &background {
         board.stop_all().await;
-        for change in changed_by(&board.take_finished()) {
+        // A report not yet delivered stays for the run that follows `/team`.
+        for change in changed_by(&board.undelivered()) {
             on_event(TurnEvent::FileChanged(change));
         }
     }
@@ -1139,10 +1154,11 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
     let used = crew.as_ref().map(|crew| crew.spent()).unwrap_or_default();
     for member in &used {
         recorder.observe(&TurnEvent::Step(format!(
-            "{} on {} ({}): {} calls, {} tokens in, {} out",
+            "{} on {} ({} at {}): {} calls, {} tokens in, {} out",
             member.member,
             member.profile,
             member.model,
+            member.endpoint,
             member.calls,
             member.usage.input,
             member.usage.output

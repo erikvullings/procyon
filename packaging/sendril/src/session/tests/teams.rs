@@ -357,3 +357,37 @@ async fn a_background_task_lets_the_turn_end_and_reports_with_the_next_message()
     );
     assert!(users[1].contains("A design.") && users[1].ends_with("and?"));
 }
+
+#[tokio::test]
+async fn a_tester_listed_first_still_waits_for_the_executor_of_the_same_reply() {
+    let folder = folder();
+    commit(folder.path());
+    let both = generated(
+        "",
+        vec![
+            native_call(
+                "1",
+                "task",
+                json!({"agent": "tester", "description": "test", "prompt": "test"}),
+            ),
+            native_call(
+                "2",
+                "task",
+                json!({"agent": "executor", "description": "write", "prompt": "write"}),
+            ),
+        ],
+        None,
+    );
+    let run = crewed(
+        folder.path(),
+        |options| {
+            options.allow_edits = true;
+            options.allow_exec = true;
+            options.unsandboxed = true;
+        },
+        team(&[("executor", &["fast"]), ("tester", &["careful"])]),
+        vec![Ok(both), says("Written."), says("Passed."), says("Done.")],
+    )
+    .await;
+    assert_eq!(run.models(), ["scripted", "fast", "careful", "scripted"]);
+}

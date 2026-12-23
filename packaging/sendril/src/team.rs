@@ -37,6 +37,9 @@ impl Seat {
             profile: self.profile.clone(),
             model: self.request.model.clone(),
             endpoint: public_url(&self.request.url),
+            protocol: format!("{:?}", self.request.protocol),
+            native_tools: self.calling == ToolCalling::Native,
+            context_window: self.context_window,
         }
     }
 }
@@ -91,6 +94,15 @@ pub struct SeatRecord {
     pub model: String,
     /// The address it is asked at.
     pub endpoint: String,
+    /// The wire protocol.
+    #[serde(default)]
+    pub protocol: String,
+    /// Native tool calls rather than the text protocol.
+    #[serde(default)]
+    pub native_tools: bool,
+    /// The context window the config gives.
+    #[serde(default)]
+    pub context_window: Option<u64>,
 }
 
 /// A team as resolved, as a session keeps it.

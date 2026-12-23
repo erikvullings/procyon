@@ -61,14 +61,17 @@ impl Chat {
         background: Arc<Background>,
         approver: Arc<dyn Approver>,
     ) {
-        if let (Some(saved), Some(now)) = (&self.session.team, &team)
-            && saved.name == now.name
-            && saved != now
-        {
-            eprintln!(
+        match (&self.session.team, &team) {
+            (Some(saved), Some(now)) if saved.name == now.name && saved != now => eprintln!(
                 "· the team {} has changed in the config since this chat was saved",
                 now.name
-            );
+            ),
+            // A switch is asked for, so it needs no word.
+            (Some(saved), None) => eprintln!(
+                "· this chat was held with the team {}; it goes on without one (--team {0})",
+                saved.name
+            ),
+            _ => {}
         }
         self.session.team = team;
         self.model = model;

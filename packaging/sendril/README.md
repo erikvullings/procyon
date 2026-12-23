@@ -180,10 +180,12 @@ tools, not what it may do. Without a role's name, a file's member may do what th
   reads. Each change and command is asked about as yours are, naming who asks.
 - **Its own folder.** In a git repository a sub-agent that changes things works in a temporary
   `git worktree` holding your files as they are, uncommitted changes included. Secret files and
-  ignored files (build caches) are not copied, hooks of the repository do not run, and it cannot
-  write `.git`. When it finishes, its changes are merged into your folder; what overlaps with other
-  changes is **not** written but reported to the lead, and the worktree is kept. Outside git,
-  sub-agents share the folder.
+  ignored files (build caches) are not copied or brought back, links are not followed, hooks of the
+  repository do not run and git fetches nothing. Worktrees live beside the saved sessions, and
+  commands in one cannot read your folder's secret files either. When it finishes, its changes are merged into your folder; what overlaps with other
+  changes is **not** written but reported to the lead, and the worktree is kept. Outside git (or
+  before the first commit) sub-agents share your folder: what they write, a tester's included,
+  stays.
 - **Background.** In a chat the lead may start a task in the background: you go on talking, its
   report joins the conversation with your next message, and it asks for approvals when you press
   Enter. Leaving the chat stops it.

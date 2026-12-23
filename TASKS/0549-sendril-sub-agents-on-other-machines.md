@@ -39,3 +39,7 @@ Which machine runs what is set by the team (0554); this task lets members change
   sandbox. Merge is per file (`git merge-file`); overlaps are reported and the worktree kept, as is
   that of a job that did not finish. Harness: `run_sub_agent`, `SubAgents::workplace`,
   `starts_early` (sendril-agent 0.1.5).
+  Review fixes: git may fetch nothing (a partial-clone config ran its `uploadpack` command); the
+  worktree's git dir is recorded at creation, never read from its `.git`; worktrees live in the
+  state folder, not temp; links are refused; sub-agent commands hide the real workspace's secrets.
+  Outside git there is no isolation.

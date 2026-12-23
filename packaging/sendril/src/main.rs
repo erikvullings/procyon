@@ -157,6 +157,8 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
     let stop = Stop::default();
     let lines = lines_for(chatting, dirs::home_dir().as_deref());
     let mut chat = None;
+    // One for the whole chat, so that a report waiting at `/team` still arrives.
+    let tasks = chatting.then(|| Arc::new(Background::default()));
     let mut task = args.task.clone().unwrap_or_default();
     let resume = match mode {
         Mode::Run => {
@@ -190,7 +192,7 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
         };
         let key = config::api_key(&settings, &env)?;
         let request = endpoint::request(&settings, key.as_deref())?;
-        let background = chatting.then(|| Arc::new(Background::default()));
+        let background = tasks.clone();
         let approver = approver_for(&settings, &lines, &stop);
         let record = team.as_ref().map(team::Team::record);
         let services = Services {
