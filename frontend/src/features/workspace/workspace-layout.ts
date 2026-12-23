@@ -163,6 +163,7 @@ export interface WorkspacePaneContent {
   readonly onSearchKnowledge?: () => void;
   readonly onSelectionAction: (action: SelectionAction) => void;
   readonly onRetry: () => void | Promise<void>;
+  readonly onCancelLoading?: (() => void | Promise<void>) | undefined;
   readonly onLoadNextPage: () => void | Promise<void>;
   readonly onSortChange: (sort: readonly SortDescriptor[]) => void;
   /** Table vs. thumbnail grid, and grid tile size (task 0134). */
@@ -810,6 +811,7 @@ export const WorkspaceLayoutView: FactoryComponent<WorkspaceLayoutViewAttrs> = (
             : { onSearchKnowledge: content.onSearchKnowledge }),
           onSelectionAction: content.onSelectionAction,
           onRetry: content.onRetry,
+          onCancelLoading: content.onCancelLoading,
           onInsertEntryPath: content.onInsertEntryPath,
           onLoadNextPage: content.onLoadNextPage,
           onSortChange: content.onSortChange,

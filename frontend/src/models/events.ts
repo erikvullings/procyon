@@ -133,6 +133,12 @@ export type BackendEventPayload =
       warningsCount: number;
     }
   | {
+      type: 'archive.scanProgress';
+      location: Location;
+      bytesRead: number;
+      totalBytes: number;
+    }
+  | {
       type: 'diskUsage.progress';
       scanId: string;
       tree: DiskUsageTree;

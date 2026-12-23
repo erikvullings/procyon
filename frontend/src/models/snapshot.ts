@@ -9,7 +9,8 @@ import type { Location } from './location';
  */
 export type LoadingState =
   | { type: 'idle' }
-  | { type: 'loading' }
+  /** `scan` is set while a remote archive has to be read in full before it can be listed. */
+  | { type: 'loading'; scan?: { bytesRead: number; totalBytes: number } }
   | { type: 'loaded' }
   | { type: 'error'; message: string };
 

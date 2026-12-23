@@ -1072,6 +1072,7 @@ export const fr = {
     hiddenEntry: 'Élément caché',
     loading: 'Chargement…',
     loadingDirectory: 'Chargement du répertoire…',
+    downloadingArchive: 'Téléchargement de {read} sur {total} pour afficher cette archive',
     unableToLoad: 'Impossible de charger le répertoire.',
     unableToLoadNamed: 'Impossible de charger le répertoire « {name} ».',
     retry: "Relancer l'analyse",

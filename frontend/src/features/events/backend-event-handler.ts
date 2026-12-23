@@ -5,6 +5,7 @@ import type {
   ConnectionId,
   ContentMatchSummary,
   DirectoryDelta,
+  Location,
   Operation,
   OperationConflict,
   OperationFailure,
@@ -188,6 +189,9 @@ export interface BackendEventContext {
     mode: SearchExecutionMode,
     skippedByIgnoreRules?: number,
   ): void;
+
+  // Remote archive listings (task 0499)
+  applyArchiveScan(location: Location, bytesRead: number, totalBytes: number): void;
 
   // Disk usage
   applyDiskUsageProgress(scanId: string, result: ScanDiskUsageResult, isComplete: boolean): void;
@@ -516,6 +520,12 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
           payload.warningsCount,
         ),
       );
+      ctx.redraw();
+      return;
+    }
+
+    if (payload.type === 'archive.scanProgress') {
+      ctx.applyArchiveScan(payload.location, payload.bytesRead, payload.totalBytes);
       ctx.redraw();
       return;
     }

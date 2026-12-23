@@ -1070,6 +1070,7 @@ export const pt = {
     hiddenEntry: 'Entrada oculta',
     loading: 'A carregar…',
     loadingDirectory: 'A carregar pasta…',
+    downloadingArchive: 'A transferir {read} de {total} para listar este arquivo',
     unableToLoad: 'Não é possível carregar a pasta.',
     unableToLoadNamed: 'Não é possível carregar a pasta “{name}”.',
     retry: 'Reiniciar análise',

@@ -11,11 +11,13 @@ pub use create::{
 mod operation_tar;
 mod range_reader;
 pub use operation_tar::{OperationTarReader, StagedLocalCopy};
-pub use range_reader::{BlockCache, list_remote_archive, read_remote_archive};
+pub use range_reader::{BlockCache, ScanProgress, list_remote_archive, read_remote_archive};
 pub use range_reader::{
     RangeReadStats, RangeReader, RemoteZipEntry, list_remote_zip, read_remote_zip_entry,
 };
-use range_reader::{RemoteFormat, detect_remote_format, list_remote, read_remote, stored_span};
+use range_reader::{
+    RemoteFormat, RemoteTarListing, detect_remote_format, list_remote, read_remote, stored_span,
+};
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -160,6 +162,8 @@ pub struct ArchiveFileSystemProvider {
     remote_source: RemoteArchiveSource,
     /// Blocks of remote archives, shared by every list and read of this provider (task 0499).
     block_cache: Arc<BlockCache>,
+    remote_tar_listing: Arc<RemoteTarListing>,
+    scan_observer: ScanObserver,
 }
 
 /// An editable temporary copy of a ZIP stored inside another ZIP. Changes accumulate here and
@@ -263,6 +267,8 @@ impl ArchiveFileSystemProvider {
             limits,
             remote_source: RemoteArchiveSource::default(),
             block_cache: Arc::new(BlockCache::new(128)),
+            remote_tar_listing: Arc::default(),
+            scan_observer: ScanObserver::default(),
         }
     }
 
@@ -271,6 +277,17 @@ impl ArchiveFileSystemProvider {
     #[must_use]
     pub fn with_remote_source(mut self, source: RemoteArchiveSource) -> Self {
         self.remote_source = source;
+        self
+    }
+
+    /// Reports the progress of listings that have to read a whole remote archive: the listed
+    /// `archive://` location, the bytes read and the file's size.
+    #[must_use]
+    pub fn with_scan_observer(
+        mut self,
+        observer: impl Fn(&Location, u64, u64) + Send + Sync + 'static,
+    ) -> Self {
+        self.scan_observer = ScanObserver(Some(Arc::new(observer)));
         self
     }
 
@@ -810,10 +827,18 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
         check_request(location, options.page_size, &cancellation)?;
         if let Some(remote) = ParsedArchiveLocation::parse(location)?.remote {
             let requested = ParsedArchiveLocation::parse(location)?.inner;
-            let reader = self.remote_reader(&remote, cancellation.clone()).await?;
-            let entries = tokio::task::spawn_blocking(move || list_remote(reader, &requested))
-                .await
-                .map_err(join_error)??;
+            let mut reader = self.remote_reader(&remote, cancellation.clone()).await?;
+            if let Some(observer) = self.scan_observer.0.clone() {
+                let listed = location.clone();
+                reader = reader.with_progress(Arc::new(move |read, total| {
+                    observer(&listed, read, total);
+                }));
+            }
+            let tar_listing = Arc::clone(&self.remote_tar_listing);
+            let entries =
+                tokio::task::spawn_blocking(move || list_remote(reader, &requested, &tar_listing))
+                    .await
+                    .map_err(join_error)??;
             return paginate(entries, options, location, false);
         }
         let parsed = self.resolve(location).await?;
@@ -1951,6 +1976,17 @@ struct ParsedArchiveLocation {
 /// Finds the provider that holds a remote archive file.
 #[derive(Clone, Default)]
 pub struct RemoteArchiveSource(Option<ProviderResolver>);
+
+type ScanCallback = Arc<dyn Fn(&Location, u64, u64) + Send + Sync>;
+
+#[derive(Clone, Default)]
+struct ScanObserver(Option<ScanCallback>);
+
+impl std::fmt::Debug for ScanObserver {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("ScanObserver")
+    }
+}
 
 type ProviderResolver =
     Arc<dyn Fn(&Location) -> Result<Arc<dyn FileSystemProvider>, VfsError> + Send + Sync>;

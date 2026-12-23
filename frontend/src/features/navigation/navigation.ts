@@ -120,6 +120,10 @@ export interface NavigationController {
   applySnapshot(paneId: PaneId, snapshot: DirectorySnapshot): boolean;
   /** Cancels a specific tab's in-flight request, e.g. because it just became hidden. */
   abort(paneId: PaneId, tabId: TabId): void;
+  /** Shows how far a listing that reads a whole remote archive has come. */
+  applyArchiveScan(location: Location, bytesRead: number, totalBytes: number): void;
+  /** Gives up on the listing the pane's active tab is waiting for. */
+  cancelLoading(paneId: PaneId): Promise<void>;
   /** Re-keys a tab's cached directory view after it moves between panes. */
   moveTab(sourcePaneId: PaneId, targetPaneId: PaneId, tabId: TabId): void;
   dispose(): void;
@@ -132,6 +136,8 @@ interface ActiveRequest {
   readonly id: string;
   readonly controller: AbortController;
   readonly kind: RequestKind;
+  /** The location being listed, which the tab may not have arrived at yet. */
+  destination?: Location | undefined;
 }
 
 /** Tauri's `invoke` rejects with the serialized `ApplicationErrorDto` rather than an `Error`,
@@ -184,6 +190,15 @@ function activeTab(workspace: WorkspaceProjection, paneId: PaneId) {
   return pane?.tabsById[pane.activeTabId];
 }
 
+/** The archive file behind the percent-encoded outer part of a remote archive's location. */
+function remoteArchiveFile(outer: string): Location | undefined {
+  if (outer.startsWith('/')) return undefined;
+  const uri = decodeURIComponent(outer);
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(uri)?.[1];
+  if (scheme === undefined) return undefined;
+  return { providerId: scheme === 'ftps' ? 'ftp' : scheme, uri };
+}
+
 /** Returns a provider-preserving lexical parent; roots map to themselves. */
 export function parentLocation(location: Location): Location {
   try {
@@ -198,7 +213,11 @@ export function parentLocation(location: Location): Location {
           const prefix = [outer, ...layers.slice(0, last)].join('!');
           return { providerId: 'archive', uri: `archive://${prefix}!/${parentInner}` };
         }
-        if (last === 0) return parentLocation({ providerId: 'local', uri: `file://${outer}` });
+        if (last === 0) {
+          return parentLocation(
+            remoteArchiveFile(outer) ?? { providerId: 'local', uri: `file://${outer}` },
+          );
+        }
         // The root of a nested archive: step out to the folder holding the archive entry.
         const container = (layers[last - 1] ?? '').replace(/^\/+|\/+$/g, '');
         const containerSeparator = container.lastIndexOf('/');
@@ -231,6 +250,8 @@ export function lastPathSegment(location: Location): string | undefined {
         const inner = layer.replace(/^\/+|\/+$/g, '');
         if (inner.length > 0) return decodeURIComponent(inner.slice(inner.lastIndexOf('/') + 1));
       }
+      const file = remoteArchiveFile(outer);
+      if (file !== undefined) return lastPathSegment(file);
       return decodeURIComponent(outer.slice(outer.lastIndexOf('/') + 1));
     }
     const path = new URL(location.uri).pathname.replace(/\/+$/, '');
@@ -341,7 +362,12 @@ export function createNavigationController(
     }
   }
 
-  function begin(paneId: PaneId, tabId: TabId, kind: RequestKind): ActiveRequest {
+  function begin(
+    paneId: PaneId,
+    tabId: TabId,
+    kind: RequestKind,
+    destination?: Location,
+  ): ActiveRequest {
     const key = tabKey(paneId, tabId);
     activeRequests.get(key)?.controller.abort();
     clearBackgroundRetry(key);
@@ -349,6 +375,7 @@ export function createNavigationController(
       id: crypto.randomUUID(),
       controller: new AbortController(),
       kind,
+      destination,
     };
     activeRequests.set(key, request);
     return request;
@@ -565,7 +592,7 @@ export function createNavigationController(
         return;
       }
     }
-    const request = begin(paneId, tab.id, loadOptions?.allPages ? 'hydrate' : 'load');
+    const request = begin(paneId, tab.id, loadOptions?.allPages ? 'hydrate' : 'load', tab.location);
     const loadStarted = perfStart();
     if (!loadOptions?.background) {
       publish(paneId, tab.id, loadingView(paneId, tab.id, request, tab.location));
@@ -714,7 +741,7 @@ export function createNavigationController(
       return;
     }
     const previousView = paneViews.get(tabKey(paneId, tab.id));
-    const request = begin(paneId, tab.id, 'navigate');
+    const request = begin(paneId, tab.id, 'navigate', location);
     publish(paneId, tab.id, loadingView(paneId, tab.id, request, location ?? tab.location));
     const navigatePane = async (
       currentWorkspaceId: string,
@@ -792,6 +819,7 @@ export function createNavigationController(
       if (updatedTab === undefined) {
         return;
       }
+      request.destination = updatedTab.location;
       const snapshot =
         pendingSnapshot ??
         (await withArchiveCredential(updatedTab.location, () =>
@@ -940,7 +968,49 @@ export function createNavigationController(
     }
   }
 
+  function applyArchiveScan(location: Location, bytesRead: number, totalBytes: number): void {
+    for (const [key, request] of activeRequests) {
+      const destination = request.destination;
+      const view = paneViews.get(key);
+      if (
+        view?.state.type !== 'loading' ||
+        destination?.providerId !== location.providerId ||
+        destination.uri !== location.uri
+      ) {
+        continue;
+      }
+      const [paneId, tabId] = key.split(':') as [PaneId, TabId];
+      publish(paneId, tabId, {
+        ...view,
+        state: { type: 'loading', scan: { bytesRead, totalBytes } },
+      });
+    }
+  }
+
+  async function cancelLoading(paneId: PaneId): Promise<void> {
+    const workspace = options.getWorkspace();
+    const tab = workspace === undefined ? undefined : activeTab(workspace, paneId);
+    if (tab === undefined) return;
+    const request = activeRequests.get(tabKey(paneId, tab.id));
+    const destination = request?.destination ?? tab.location;
+    request?.controller.abort();
+    activeRequests.delete(tabKey(paneId, tab.id));
+    // Listing anything else for this pane is what stops the backend's read. When the tab already
+    // points at the cancelled folder, that has to be another folder: its parent.
+    if (
+      destination.uri === tab.location.uri &&
+      destination.providerId === tab.location.providerId
+    ) {
+      const parent = parentLocation(tab.location);
+      await navigateHistory(paneId, 'push', parent, lastPathSegment(tab.location));
+      return;
+    }
+    await load(paneId);
+  }
+
   return {
+    applyArchiveScan,
+    cancelLoading,
     load,
     navigate: (paneId, location, preferredCursorName, navigationOptions) =>
       navigateHistory(paneId, 'push', location, preferredCursorName, navigationOptions),

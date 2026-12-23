@@ -110,3 +110,17 @@ provider here supports `read_range`.
     read the folder streamingly); a remote entry from a compressed ZIP/7z/tar is still read whole
     into memory (cap 256 MiB); 7z entries in a solid folder decode everything before the entry;
     OneDrive/WebDAV fixtures not exercised (same `read_range` contract).
+- 2026-12-23 claude: **progress and cancel for remote tar listings.**
+  - A full pass publishes `archive.scanProgress` (bytes read, file size; one per MiB); the pane
+    shows "Downloading x of y to list this archive" with Cancel. Cancel lists another folder on the
+    same pane, which cancels the backend read (no new endpoint).
+  - The last remote tar listing is kept for 5 minutes (URI + size), so opening folders inside it
+    does not read the archive again.
+  - Fixed: `..` at the root of a remote archive did nothing (`parentLocation` treated the encoded
+    outer URI as a local path).
+  - Checked in the browser with `fm-server` and a slowed WebDAV server: banner, cancel (requests
+    stop), folders, leaving the archive. Not checked in the desktop app.
+  - **Still open:** a compressed entry is read whole into memory (cap 256 MiB); opening or copying
+    a tar entry is a full pass without progress; RAR is not browsable remotely; OneDrive fixture.
+  - Seen on the way, not changed: the breadcrumb of a remote archive root shows the connection id,
+    and the location editor does not accept a typed `webdav://` address.

@@ -1069,6 +1069,7 @@ export const it = {
     hiddenEntry: 'Voce nascosta',
     loading: 'Caricamento…',
     loadingDirectory: 'Caricamento cartella…',
+    downloadingArchive: 'Download di {read} su {total} per elencare questo archivio',
     unableToLoad: 'Impossibile caricare la cartella.',
     unableToLoadNamed: 'Impossibile caricare la cartella «{name}».',
     retry: 'Riavvia scansione',

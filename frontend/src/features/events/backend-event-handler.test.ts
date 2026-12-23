@@ -132,6 +132,7 @@ function makeContext(overrides: ContextOverrides = {}): BackendEventContext {
     loadPane: vi.fn(() => Promise.resolve()),
     reportSearchCompletion: vi.fn(),
     reportSearchWithoutResults: vi.fn(),
+    applyArchiveScan: vi.fn(),
     applyDiskUsageProgress: vi.fn(),
     applyDiskUsageFinalizing: vi.fn(),
     applyDiskUsageFailure: vi.fn(),

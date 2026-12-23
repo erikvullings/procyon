@@ -1125,6 +1125,7 @@ export function createPaneContentBuilder(
         m.redraw.sync();
       },
       onRetry: () => context.state().navigation.retry(paneId),
+      onCancelLoading: () => context.state().navigation.cancelLoading(paneId),
       onLoadNextPage: () => context.state().navigation.loadNextPage(paneId),
       onSortChange: (sort) => {
         const liveWorkspace = context.state().workspace;

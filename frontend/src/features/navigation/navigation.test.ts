@@ -1314,3 +1314,46 @@ describe('listingOptionsChanged (task 0270)', () => {
     expect(listingOptionsChanged(base, { ...base, foldersFirst: false })).toBe(true);
   });
 });
+
+describe('remote archive full pass (task 0499)', () => {
+  const root = 'archive://sftp%3A%2F%2Fhost%2Fdata%2Flogs.tar.gz!/';
+  const destination = { providerId: 'archive', uri: root };
+
+  it('leaves a remote archive root for the folder that holds the archive', () => {
+    expect(parentLocation(destination)).toEqual({
+      providerId: 'sftp',
+      uri: 'sftp://host/data',
+    });
+    expect(lastPathSegment(destination)).toBe('logs.tar.gz');
+  });
+
+  it('shows the scan on the waiting pane and gives up on request', async () => {
+    const { client, getWorkspace, replaceWorkspace, views } = setup();
+    const controller = createNavigationController({
+      client,
+      getWorkspace,
+      replaceWorkspace,
+      updatePane: (_paneId, _tabId, view) => views.push(view),
+    });
+    vi.mocked(client.navigatePane).mockReturnValue(deferred<DirectorySnapshot>().promise);
+    vi.mocked(client.listDirectory).mockReturnValue(deferred<DirectorySnapshot>().promise);
+    void controller.navigate('left', destination);
+    await Promise.resolve();
+
+    controller.applyArchiveScan({ providerId: 'archive', uri: 'archive:///other.tar!/' }, 1, 2);
+    controller.applyArchiveScan(destination, 5, 10);
+    expect(views.map((view) => view.state)).toEqual([
+      { type: 'loading' },
+      { type: 'loading', scan: { bytesRead: 5, totalBytes: 10 } },
+    ]);
+
+    const signal = vi.mocked(client.navigatePane).mock.calls[0]?.[1];
+    void controller.cancelLoading('left');
+    await Promise.resolve();
+    expect(signal?.aborted).toBe(true);
+    // Listing the folder the tab is still in stops the backend's read.
+    expect(vi.mocked(client.listDirectory).mock.calls[0]?.[0].location.uri).toBe(
+      'file:///home/erik',
+    );
+  });
+});

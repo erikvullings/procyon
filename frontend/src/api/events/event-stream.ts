@@ -109,6 +109,7 @@ const KNOWN_EVENT_TYPES = new Set([
   'notification.created',
   'search.resultsBatch',
   'comparison.resultsBatch',
+  'archive.scanProgress',
   'diskUsage.progress',
   'diskUsage.finalizing',
   'diskUsage.failed',

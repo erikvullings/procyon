@@ -1056,6 +1056,7 @@ export const en = {
     hiddenEntry: 'Hidden entry',
     loading: 'Loading…',
     loadingDirectory: 'Loading directory…',
+    downloadingArchive: 'Downloading {read} of {total} to list this archive',
     unableToLoad: 'Unable to load directory.',
     unableToLoadNamed: 'Unable to load directory “{name}”.',
     retry: 'Restart scan',

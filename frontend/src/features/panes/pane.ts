@@ -115,7 +115,7 @@ import type { GridPictureInfo } from '../directory-table/picture-info';
 import { pictureTooltip } from '../directory-table/picture-tooltip';
 import type { ThumbnailLoader, ThumbnailViewport } from '../directory-table/thumbnail-loader';
 import type { DropEventState, DropModifiers } from '../drag-drop/drag-drop';
-import type { EntryFormatSettings } from '../entry-formatting/entry-formatting';
+import { type EntryFormatSettings, formatEntrySize } from '../entry-formatting/entry-formatting';
 import { isRestorableRecentLocation, truncateLocationForDisplay } from '../favourites/favourites';
 import { GitBranchControl, type GitBranchControlAttrs } from '../git/git-branch-control';
 import { activeCriteriaIds } from '../quick-filter/advanced-filter';
@@ -389,6 +389,8 @@ export interface PaneAttrs {
   readonly onSearchKnowledge?: () => void;
   readonly onSelectionAction: (action: SelectionAction) => void;
   readonly onRetry: () => void | Promise<void>;
+  /** Gives up on a listing that is reading a whole remote archive. */
+  readonly onCancelLoading?: (() => void | Promise<void>) | undefined;
   readonly onLoadNextPage: () => void | Promise<void>;
   readonly onSortChange: (sort: readonly SortDescriptor[]) => void;
   readonly onRename: (entry: EntrySummary, name: string) => void | Promise<void>;
@@ -570,6 +572,28 @@ const SemanticMediaPreview: FactoryComponent<{
     },
   };
 };
+
+function archiveScanBanner(attrs: PaneAttrs): m.Children {
+  if (attrs.state.type !== 'loading' || attrs.state.scan === undefined) return undefined;
+  const size = (bytes: number) =>
+    formatEntrySize({ size: bytes, kind: 'file' }, attrs.tableConfig.formatSettings);
+  return m('.fm-archive-scan', { role: 'status' }, [
+    m(
+      'span',
+      t('table', 'downloadingArchive', {
+        read: size(attrs.state.scan.bytesRead),
+        total: size(attrs.state.scan.totalBytes),
+      }),
+    ),
+    attrs.onCancelLoading === undefined
+      ? undefined
+      : m(
+          'button',
+          { type: 'button', onclick: () => void attrs.onCancelLoading?.() },
+          t('button', 'cancel'),
+        ),
+  ]);
+}
 
 function semanticEvidencePanel(attrs: PaneAttrs): m.Children {
   const presentation = attrs.searchPresentation;
@@ -2513,6 +2537,7 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
               })
             : undefined,
           semanticEvidencePanel(attrs),
+          archiveScanBanner(attrs),
           (() => {
             const isGridView = attrs.tableConfig.viewMode === 'grid';
             const suppressedThumbnails = new Set(

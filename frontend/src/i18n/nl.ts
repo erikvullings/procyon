@@ -1068,6 +1068,7 @@ export const nl = {
     hiddenEntry: 'Verborgen bestand',
     loading: 'Laden…',
     loadingDirectory: 'Map laden…',
+    downloadingArchive: '{read} van {total} gedownload om dit archief te tonen',
     unableToLoad: 'Map laden mislukt.',
     unableToLoadNamed: 'Map ‘{name}’ laden mislukt.',
     retry: 'Scan opnieuw starten',

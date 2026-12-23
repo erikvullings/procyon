@@ -1076,6 +1076,7 @@ export const de = {
     hiddenEntry: 'Versteckter Eintrag',
     loading: 'Wird geladen…',
     loadingDirectory: 'Verzeichnis wird geladen…',
+    downloadingArchive: '{read} von {total} wird heruntergeladen, um dieses Archiv anzuzeigen',
     unableToLoad: 'Verzeichnis kann nicht geladen werden.',
     unableToLoadNamed: 'Verzeichnis „{name}“ kann nicht geladen werden.',
     retry: 'Scan neu starten',

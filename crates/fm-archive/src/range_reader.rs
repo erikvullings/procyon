@@ -9,8 +9,8 @@
 //! never directly on an async worker.
 
 use crate::{
-    ArchiveLimits, RawEntry, TarCompression, collect_children, decode_stream, list_zip_entries,
-    safe_stored_path, scan_tar_reader, seven_zip_error,
+    ArchiveLimits, RawEntry, TarCompression, TarEntry, collect_children, decode_stream,
+    list_zip_entries, safe_stored_path, scan_tar_reader, seven_zip_error,
 };
 use fm_domain::EntryKind;
 use fm_vfs::{EntryRef, FileSystemProvider, ProviderCapabilities, VfsError};
@@ -104,6 +104,28 @@ impl RangeReadStats {
     }
 }
 
+/// Called with the bytes read so far and the size of a remote file that has to be read in full.
+pub type ScanProgress = Arc<dyn Fn(u64, u64) + Send + Sync>;
+
+/// How far a full pass moves between two progress reports.
+const PROGRESS_STEP: u64 = 1024 * 1024;
+
+/// The whole listing of a remote tar, kept so that opening its folders does not read it again.
+pub(crate) type RemoteTarEntries = Arc<Vec<TarEntry>>;
+
+/// How long a remote tar listing is trusted.
+const TAR_LISTING_TTL: Duration = Duration::from_secs(300);
+
+/// The listing of the remote tar listed last, keyed by URI and size.
+#[derive(Default)]
+pub(crate) struct RemoteTarListing(Mutex<Option<(String, u64, Instant, RemoteTarEntries)>>);
+
+impl std::fmt::Debug for RemoteTarListing {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("RemoteTarListing")
+    }
+}
+
 /// A seekable reader over a remote file, fetched in cached blocks.
 pub struct RangeReader {
     provider: Arc<dyn FileSystemProvider>,
@@ -114,6 +136,10 @@ pub struct RangeReader {
     runtime: Handle,
     cancellation: CancellationToken,
     stats: Arc<RangeReadStats>,
+    progress: Option<ScanProgress>,
+    /// Set for a full pass; only then is progress reported.
+    scanning: bool,
+    reported: Option<u64>,
 }
 
 impl RangeReader {
@@ -141,7 +167,31 @@ impl RangeReader {
             runtime: Handle::current(),
             cancellation,
             stats: Arc::new(RangeReadStats::default()),
+            progress: None,
+            scanning: false,
+            reported: None,
         })
+    }
+
+    /// Reports how far a listing that has to read the whole file has come.
+    #[must_use]
+    pub fn with_progress(mut self, progress: ScanProgress) -> Self {
+        self.progress = Some(progress);
+        self
+    }
+
+    fn report_progress(&mut self) {
+        if !self.scanning {
+            return;
+        }
+        let due = self.reported.is_none_or(|reported| {
+            self.position >= reported.saturating_add(PROGRESS_STEP)
+                || (self.position >= self.size && reported < self.size)
+        });
+        if due && let Some(progress) = &self.progress {
+            progress(self.position.min(self.size), self.size);
+            self.reported = Some(self.position);
+        }
     }
 
     /// Reads through `cache`, which several readers (and calls) share.
@@ -162,6 +212,9 @@ impl RangeReader {
             runtime: self.runtime.clone(),
             cancellation: self.cancellation.clone(),
             stats: Arc::clone(&self.stats),
+            progress: self.progress.clone(),
+            scanning: false,
+            reported: None,
         }
     }
 
@@ -232,6 +285,7 @@ impl Read for RangeReader {
         }
         out[..count].copy_from_slice(&available[..count]);
         self.position += count as u64;
+        self.report_progress();
         Ok(count)
     }
 }
@@ -405,8 +459,25 @@ fn sniff_remote_format(reader: &mut RangeReader) -> Result<RemoteFormat, VfsErro
 }
 
 /// Lists the children of `requested` of whatever archive `reader` holds. Blocking.
-pub(crate) fn list_remote(reader: RangeReader, requested: &str) -> Result<Vec<RawEntry>, VfsError> {
+pub(crate) fn list_remote(
+    reader: RangeReader,
+    requested: &str,
+    tar_listing: &RemoteTarListing,
+) -> Result<Vec<RawEntry>, VfsError> {
     let mut reader = reader;
+    let key = (reader.entry.location.uri.clone(), reader.size);
+    let cached = tar_listing
+        .0
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_ref()
+        .filter(|(uri, size, at, _)| {
+            (uri, size) == (&key.0, &key.1) && at.elapsed() < TAR_LISTING_TTL
+        })
+        .map(|(.., entries)| Arc::clone(entries));
+    if let Some(entries) = cached {
+        return collect_children(entries.as_ref().clone(), requested);
+    }
     match detect_remote_format(&mut reader)? {
         RemoteFormat::Zip => list_remote_zip_raw(reader, requested),
         RemoteFormat::SevenZip => {
@@ -429,11 +500,18 @@ pub(crate) fn list_remote(reader: RangeReader, requested: &str) -> Result<Vec<Ra
         }
         RemoteFormat::Iso => collect_children(crate::containers::list_iso(&mut reader)?, requested),
         RemoteFormat::Tar(compression) => {
+            reader.scanning = true;
             let stream = decode_stream(reader, compression)?;
-            collect_children(
-                scan_tar_reader(stream, std::path::Path::new("remote archive"))?,
-                requested,
-            )
+            let entries = Arc::new(scan_tar_reader(
+                stream,
+                std::path::Path::new("remote archive"),
+            )?);
+            *tar_listing
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                Some((key.0, key.1, Instant::now(), Arc::clone(&entries)));
+            collect_children(entries.as_ref().clone(), requested)
         }
     }
 }
@@ -492,14 +570,16 @@ pub fn list_remote_archive(
     reader: RangeReader,
     requested: &str,
 ) -> Result<Vec<RemoteZipEntry>, VfsError> {
-    Ok(list_remote(reader, requested)?
-        .into_iter()
-        .map(
-            |RawEntry {
-                 name, kind, size, ..
-             }| RemoteZipEntry { name, kind, size },
-        )
-        .collect())
+    Ok(
+        list_remote(reader, requested, &RemoteTarListing::default())?
+            .into_iter()
+            .map(
+                |RawEntry {
+                     name, kind, size, ..
+                 }| RemoteZipEntry { name, kind, size },
+            )
+            .collect(),
+    )
 }
 
 /// Reads one file of a remote archive (ZIP, 7z, ISO or tar, plain or compressed) into memory,

@@ -77,9 +77,26 @@ pub(super) fn build_providers(
     // Archives on other providers are browsed through ranged reads (task 0499). The archive
     // provider sees a snapshot of the other providers, so it never holds itself.
     let archive_files = registry.clone();
-    let archive = Arc::new(ArchiveFileSystemProvider::new().with_remote_source(
-        fm_archive::RemoteArchiveSource::new(move |location| archive_files.resolve(location)),
-    ));
+    let archive_events = events.clone();
+    let archive = Arc::new(
+        ArchiveFileSystemProvider::new()
+            .with_remote_source(fm_archive::RemoteArchiveSource::new(move |location| {
+                archive_files.resolve(location)
+            }))
+            .with_scan_observer(move |location, bytes_read, total_bytes| {
+                archive_events.publish(
+                    fm_events::EventAudience::Global,
+                    fm_events::BackendEventPayload::ArchiveScanProgress {
+                        location: fm_events::LocationPayload {
+                            provider_id: location.provider_id.clone(),
+                            uri: location.uri.clone(),
+                        },
+                        bytes_read,
+                        total_bytes,
+                    },
+                );
+            }),
+    );
     registry.register(archive.clone());
     Providers {
         registry,

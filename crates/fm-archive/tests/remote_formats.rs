@@ -262,3 +262,67 @@ async fn a_shared_block_cache_serves_the_second_reader_without_requests() {
         "every block came from the cache"
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_remote_tar_reports_progress_once_and_keeps_its_listing() {
+    use fm_archive::{ArchiveFileSystemProvider, RemoteArchiveSource, remote_archive_root};
+    use fm_vfs::{FileSystemProvider, ListOptions};
+    use std::sync::Mutex;
+
+    let root = tempdir().expect("temporary root");
+    let path = root.path().join("big.tar");
+    {
+        let mut builder = tar::Builder::new(std::fs::File::create(&path).expect("create"));
+        let data = noise(3 * 1024 * 1024);
+        let mut header = tar::Header::new_gnu();
+        header.set_size(data.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder
+            .append_data(&mut header, "dir/blob.bin", data.as_slice())
+            .expect("append");
+        builder.finish().expect("finish");
+    }
+    let size = std::fs::metadata(&path).expect("metadata").len();
+    let reports = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&reports);
+    let provider = ArchiveFileSystemProvider::new()
+        .with_remote_source(RemoteArchiveSource::new(|_| {
+            Ok(Arc::new(LocalFileSystemProvider))
+        }))
+        .with_scan_observer(move |location, read, total| {
+            seen.lock()
+                .expect("reports")
+                .push((location.uri.clone(), read, total));
+        });
+    let archive = remote_archive_root(&Location::from_native_path(&path).expect("location"));
+    let options = || ListOptions {
+        page_size: 100,
+        continuation_token: None,
+    };
+    let top = provider
+        .list(&archive, options(), CancellationToken::new())
+        .await
+        .expect("list root");
+    assert_eq!(top.entries[0].name, "dir");
+    let first = reports.lock().expect("reports").clone();
+    assert!(first.len() >= 3, "one report per MiB: {first:?}");
+    assert!(first.windows(2).all(|pair| pair[0].1 < pair[1].1));
+    assert!(
+        first
+            .iter()
+            .all(|(uri, read, total)| *uri == archive.uri && *total == size && read <= total)
+    );
+
+    let folder = Location::new(archive.provider_id.clone(), format!("{}dir", archive.uri));
+    let inside = provider
+        .list(&folder, options(), CancellationToken::new())
+        .await
+        .expect("list folder");
+    assert_eq!(inside.entries[0].name, "blob.bin");
+    assert_eq!(
+        reports.lock().expect("reports").len(),
+        first.len(),
+        "the folder comes from the kept listing"
+    );
+}

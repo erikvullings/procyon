@@ -1194,6 +1194,16 @@ pub enum BackendEventPayload {
         /// Created notification.
         notification: NotificationPayload,
     },
+    /// Listing a remote archive needs the whole file read first (tar, plain or compressed).
+    #[serde(rename = "archive.scanProgress")]
+    ArchiveScanProgress {
+        /// The `archive://` location being listed.
+        location: LocationPayload,
+        /// Bytes of the archive read so far.
+        bytes_read: u64,
+        /// Size of the archive file.
+        total_bytes: u64,
+    },
     /// A complete snapshot of currently known disk-usage scan results.
     #[serde(rename = "diskUsage.progress")]
     DiskUsageProgress {
@@ -1426,6 +1436,7 @@ impl BackendEventPayload {
             Self::OperationFailed { .. } => "operation.failed",
             Self::PluginChanged { .. } => "plugin.changed",
             Self::NotificationCreated { .. } => "notification.created",
+            Self::ArchiveScanProgress { .. } => "archive.scanProgress",
             Self::DiskUsageProgress { .. } => "diskUsage.progress",
             Self::DiskUsageFinalizing { .. } => "diskUsage.finalizing",
             Self::DiskUsageFailed { .. } => "diskUsage.failed",
@@ -1452,6 +1463,7 @@ impl BackendEventPayload {
             self,
             Self::DirectoryDelta { .. }
                 | Self::OperationProgress { .. }
+                | Self::ArchiveScanProgress { .. }
                 | Self::DiskUsageProgress { .. }
                 | Self::SemanticIngestionProgress { .. }
                 | Self::SemanticCoverageChanged { .. }
