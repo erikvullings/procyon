@@ -34,3 +34,4 @@ endpoint and model.
 
 ## Agent Notes
 - 2026-12-23 claude: asked for by the maintainer; not yet decided whether it is part of 0.3.0.
+- 2026-12-23 claude: roles for these workers are 0552.
