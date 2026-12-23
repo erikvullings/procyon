@@ -6,7 +6,8 @@ workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain
 
 ## 0.1.4
 
-- `pdf::pdf_text` extracts the text of a PDF (feature `pdf`).
+- `pdf::pdf_text` extracts the text of a PDF (feature `pdf`), column by column where a page has
+  columns.
 - `.env.example` is no longer treated as a file that may hold secrets.
 - `read_file` takes a `page`: with the `pdf` feature (module `pdf`, rendered by `hayro`), a host
   can show a PDF page to a model that looks at images.

@@ -14,6 +14,7 @@ use hayro::hayro_interpret::{
 use hayro::hayro_syntax::Pdf;
 use hayro::kurbo::{Affine, BezPath, Point, Rect};
 
+use super::layout::{Segment, assemble};
 use super::{MAX_PDF_BYTES, PdfError};
 
 /// Most bytes of text taken from one file; pages after it are left out, with a note.
@@ -56,7 +57,7 @@ fn extracted(data: Vec<u8>) -> Result<PdfText, PdfError> {
         );
         let mut words = Words::default();
         interpret_page(page, &mut context, &mut words);
-        let found = words.text.trim();
+        let found = assemble(words.segments);
         if !found.is_empty() {
             let _ = write!(text, "--- page {} ---\n{found}\n\n", index + 1);
         }
@@ -69,31 +70,39 @@ fn extracted(data: Vec<u8>) -> Result<PdfText, PdfError> {
     Ok(PdfText { text, pages })
 }
 
-/// Collects the glyphs a page draws into lines and words.
+/// Collects the glyphs a page draws into segments of a line.
 #[derive(Default)]
 struct Words {
-    text: String,
-    /// Where the last glyph ended.
-    end: Option<Point>,
+    segments: Vec<Segment>,
 }
 
 impl Words {
     fn add(&mut self, unicode: &str, start: Point, end: Point, size: f64) {
-        if let Some(last) = self.end {
-            let down = (start.y - last.y).abs();
-            let across = start.x - last.x;
-            if down > size * 0.5 {
-                self.text
-                    .push_str(if down > size * 1.8 { "\n\n" } else { "\n" });
-            } else if (across > size * 0.15 || across < -size)
-                && !self.text.ends_with(char::is_whitespace)
-                && !unicode.starts_with(char::is_whitespace)
-            {
-                self.text.push(' ');
+        if let Some(last) = self.segments.last_mut() {
+            let across = start.x - last.right;
+            // A wide gap may be a gutter, so it ends the segment.
+            if (start.y - last.y).abs() <= size * 0.5 && across >= -size && across <= size {
+                if across > size * 0.15
+                    && !last.text.ends_with(char::is_whitespace)
+                    && !unicode.starts_with(char::is_whitespace)
+                {
+                    last.text.push(' ');
+                }
+                last.text.push_str(unicode);
+                last.right = last.right.max(end.x);
+                return;
             }
         }
-        self.text.push_str(unicode);
-        self.end = Some(end);
+        // A space on its own would widen nothing but the gutter it lies in.
+        if !unicode.trim().is_empty() {
+            self.segments.push(Segment {
+                left: start.x,
+                right: end.x,
+                y: start.y,
+                size,
+                text: unicode.to_owned(),
+            });
+        }
     }
 }
 
@@ -166,6 +175,50 @@ mod tests {
         assert_eq!(
             found.text,
             "--- page 1 ---\nNet sales\nrose.\n\nCosts fell."
+        );
+    }
+
+    fn at(x: u32, y: u32, words: &str) -> String {
+        format!("BT /F 12 Tf {x} {y} Td ({words}) Tj ET\n")
+    }
+
+    #[test]
+    fn columns_drawn_across_the_page_are_read_one_at_a_time_under_a_wide_title() {
+        let mut content = at(
+            20,
+            280,
+            "A title that runs across both of the columns below it",
+        );
+        for (row, (left, right)) in [
+            ("The left column starts", "The right column is"),
+            ("and goes on for a while", "about quite other things"),
+            ("until it ends just here.", "and it ends over here."),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let y = 250 - 14 * u32::try_from(row).expect("row");
+            content += &at(10, y, left);
+            content += &at(160, y, right);
+        }
+        assert_eq!(
+            pdf_text(page(&content)).expect("text").text,
+            "--- page 1 ---\nA title that runs across both of the columns below it\n\n\
+             The left column starts\nand goes on for a while\nuntil it ends just here.\n\n\
+             The right column is\nabout quite other things\nand it ends over here."
+        );
+    }
+
+    #[test]
+    fn a_table_keeps_its_rows() {
+        let content: String = [("Item", "EUR"), ("Rent", "900"), ("Food", "300")]
+            .into_iter()
+            .zip([250, 236, 222])
+            .map(|((name, sum), y)| at(20, y, name) + &at(200, y, sum))
+            .collect();
+        assert_eq!(
+            pdf_text(page(&content)).expect("text").text,
+            "--- page 1 ---\nItem EUR\nRent 900\nFood 300"
         );
     }
 

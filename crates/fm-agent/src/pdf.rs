@@ -1,6 +1,7 @@
 //! PDF files (feature `pdf`): their text, and a page as a picture for a model to look at, for
 //! the layout, figures or a scan that the text does not give.
 
+mod layout;
 mod text;
 
 pub use text::{PdfText, pdf_text};
