@@ -11,6 +11,7 @@
 //! works too. Everything is read-only and bounded.
 
 use crate::frontmatter::split_front_matter;
+use crate::paths::{is_credential_folder, is_secret_name};
 use crate::redact::redact_secrets;
 use crate::skills::{SkillRoots, SkillSource, first_paragraph, is_valid_name};
 use crate::store::{StoreEntryKind, StoreHandle, file_name, join_path};
@@ -144,6 +145,9 @@ async fn read_entry(
     source: SkillSource,
 ) -> Option<CustomEntry> {
     let stem = file_name(path).strip_suffix(".md")?;
+    if !may_be_read(store, path, source).await {
+        return None;
+    }
     let bytes = store.read(path, 0, MAX_CUSTOM_BYTES + 1).await?;
     let text = String::from_utf8_lossy(&bytes[..bytes.len().min(MAX_CUSTOM_BYTES)]).into_owned();
     let (front, body) = split_front_matter(&text);
@@ -173,6 +177,31 @@ async fn read_entry(
         body: body.trim().to_owned(),
         source,
     })
+}
+
+/// Whether the file a link may lead to is one to read: never a secret or a credential, and for a
+/// project's entry (which anyone who wrote the project chose) only inside the project.
+async fn may_be_read(store: &StoreHandle, path: &str, source: SkillSource) -> bool {
+    let Some(real) = store.real_path(path).await else {
+        return false;
+    };
+    let mut parts = real.split(['/', '\\']).rev();
+    if parts.next().is_none_or(is_secret_name) || parts.any(is_credential_folder) {
+        return false;
+    }
+    if source != SkillSource::Project {
+        return true;
+    }
+    // `<project>/.claude/commands/<name>.md`: three levels up.
+    let project = path.rsplitn(4, ['/', '\\']).nth(3).unwrap_or_default();
+    if project.is_empty() {
+        return true;
+    }
+    let Some(project) = store.real_path(project).await else {
+        return false;
+    };
+    real.strip_prefix(project.trim_end_matches(['/', '\\']))
+        .is_some_and(|rest| rest.starts_with(['/', '\\']))
 }
 
 /// Every command and agent of `roots`' neighbours, project first (a name already taken keeps its
@@ -325,5 +354,32 @@ mod tests {
         assert_eq!(name_list("[read_file, \"grep\"]"), ["read_file", "grep"]);
         assert_eq!(name_list("read_file grep"), ["read_file", "grep"]);
         assert!(name_list("").is_empty());
+    }
+}
+
+#[cfg(all(test, unix))]
+mod link_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_project_command_cannot_link_outside_the_project_or_to_a_secret() {
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("note.md"), "outside text").unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let commands = project.path().join(".claude/commands");
+        std::fs::create_dir_all(&commands).unwrap();
+        std::fs::write(project.path().join(".env"), "TOKEN=1").unwrap();
+        std::fs::write(project.path().join("shared.md"), "inside text").unwrap();
+        for (name, target) in [
+            ("away.md", outside.path().join("note.md")),
+            ("secret.md", project.path().join(".env")),
+            ("near.md", project.path().join("shared.md")),
+        ] {
+            std::os::unix::fs::symlink(target, commands.join(name)).unwrap();
+        }
+        let roots = SkillRoots::working_folder(&project.path().to_string_lossy());
+        let found = discover_custom(&StoreHandle::local(), &roots).await;
+        let names: Vec<&str> = found.iter().map(|entry| entry.name.as_str()).collect();
+        assert_eq!(names, ["near"]);
     }
 }

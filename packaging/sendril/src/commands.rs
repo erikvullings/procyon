@@ -32,6 +32,10 @@ use tokio::process::{Child, Command};
 use crate::approval::{Approver, Question, QuestionKind, danger_text};
 use crate::workspace::Workspace;
 
+/// Most folders above the workspace looked into for secret files.
+const MAX_FOLDERS_ABOVE: usize = 8;
+/// Shorter than this, a value is too common a text to take out of output.
+const MIN_KEY_BYTES: usize = 8;
 /// Most bytes of output of one stream the model sees: the end of it.
 const MAX_OUTPUT_BYTES: usize = 32 * 1024;
 /// Most bytes a background process keeps unread.
@@ -73,10 +77,24 @@ impl Sandbox {
         })
     }
 
-    /// Also hides the content of secret-named files of the workspace.
+    /// Also hides the content of secret-named files of the workspace, and the secret files at the
+    /// top of the folders above it and of `home`.
     #[must_use]
-    pub fn hiding_secrets(mut self, workspace: &Workspace) -> Self {
-        self.profile.secrets_in = vec![workspace.root().to_path_buf()];
+    pub fn hiding_secrets(mut self, workspace: &Workspace, home: Option<&Path>) -> Self {
+        let root = workspace.root();
+        self.profile.secrets_in = vec![root.to_path_buf()];
+        let above = root.ancestors().skip(1).take(MAX_FOLDERS_ABOVE);
+        for folder in above.chain(home) {
+            let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+            self.profile.denied.extend(
+                entries
+                    .filter(|entry| {
+                        entry.file_name().to_str().is_some_and(is_secret_name)
+                            && entry.file_type().is_ok_and(|kind| !kind.is_dir())
+                    })
+                    .map(|entry| entry.path()),
+            );
+        }
         self
     }
 
@@ -129,6 +147,7 @@ pub struct LocalCommands {
     sandbox: Option<Sandbox>,
     keeps_secrets: bool,
     withheld: Option<String>,
+    key: Option<String>,
     rules: Vec<PermissionRule>,
     processes: tokio::sync::Mutex<HashMap<String, Background>>,
     started: AtomicUsize,
@@ -150,6 +169,7 @@ impl LocalCommands {
             sandbox,
             keeps_secrets: false,
             withheld: None,
+            key: None,
             rules: Vec::new(),
             processes: tokio::sync::Mutex::new(HashMap::new()),
             started: AtomicUsize::new(0),
@@ -161,8 +181,22 @@ impl LocalCommands {
     #[must_use]
     pub fn keeping_secrets(mut self, api_key_env: Option<String>) -> Self {
         self.keeps_secrets = true;
+        // A command can still find the key in this process's memory (macOS shows it), so it is
+        // also taken out of what commands print.
+        self.key = api_key_env
+            .as_deref()
+            .and_then(|name| std::env::var(name).ok())
+            .filter(|key| key.len() >= MIN_KEY_BYTES);
         self.withheld = api_key_env;
         self
+    }
+
+    /// `text` without the API key.
+    fn scrubbed(&self, text: String) -> String {
+        match &self.key {
+            Some(key) => text.replace(key.as_str(), "[redacted]"),
+            None => text,
+        }
     }
 
     /// The permission rules of the run: a line an `allow` rule lets through unasked is still
@@ -442,8 +476,8 @@ impl CommandRunner for LocalCommands {
         };
         let text = format!(
             "{header}\n{}\n{}",
-            section("stdout", &out.0, out.1),
-            section("stderr", &err.0, err.1)
+            section("stdout", &self.scrubbed(out.0), out.1),
+            section("stderr", &self.scrubbed(err.0), err.1)
         );
         if timed_out || !header.starts_with("Exit status 0") {
             let hint = if profile.is_some() {
@@ -484,7 +518,10 @@ impl CommandRunner for LocalCommands {
         };
         ToolOutput::new(
             format!("Read the output of {id}"),
-            format!("Process {id} {state}.\n{}", section("output", &text, false)),
+            format!(
+                "Process {id} {state}.\n{}",
+                section("output", &self.scrubbed(text), false)
+            ),
         )
     }
 
@@ -781,7 +818,7 @@ mod tests {
             .runner
             .sandbox
             .take()
-            .map(|sandbox| sandbox.hiding_secrets(&workspace));
+            .map(|sandbox| sandbox.hiding_secrets(&workspace, Some(sandboxed.home.path())));
         let folder = sandboxed.folder.path();
         std::fs::create_dir(folder.join("app")).expect("folder");
         std::fs::write(folder.join("app/.env"), "TOKEN=hunter2").expect("secret");
@@ -796,6 +833,22 @@ mod tests {
             "ln -s app/.env soft; cat soft",
         ] {
             let output = run(&sandboxed.runner, request(command)).await;
+            assert!(
+                !output.text.contains("hunter2"),
+                "{command}: {}",
+                output.text
+            );
+        }
+        // A folder moved to the other writable place, and a secret at the top of the home folder.
+        let temp = sandboxed._temp.path().display().to_string();
+        std::fs::write(sandboxed.home.path().join(".env"), "TOKEN=hunter2").expect("home");
+        std::fs::create_dir(folder.join("more")).expect("folder");
+        std::fs::write(folder.join("more/.env"), "TOKEN=hunter2").expect("secret");
+        for command in [
+            format!("mv more '{temp}/more'; cat '{temp}/more/.env'"),
+            format!("cat '{}'", sandboxed.home.path().join(".env").display()),
+        ] {
+            let output = run(&sandboxed.runner, request(&command)).await;
             assert!(
                 !output.text.contains("hunter2"),
                 "{command}: {}",

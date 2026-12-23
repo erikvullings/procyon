@@ -99,7 +99,7 @@ impl PermissionRule {
                 None | Some("") => true,
                 Some(pattern) => subjects
                     .iter()
-                    .any(|subject| glob_matches(pattern, subject)),
+                    .any(|subject| matches_any_spelling(pattern, subject)),
             }
     }
 
@@ -117,7 +117,12 @@ impl PermissionRule {
             Some(pattern) => {
                 !call.subjects.is_empty()
                     && call.subjects.iter().all(|subject| {
-                        glob_matches(pattern, subject)
+                        let named = if call.class == ToolClass::Execute {
+                            subject.clone()
+                        } else {
+                            plain_subject(subject)
+                        };
+                        glob_matches(pattern, &named)
                             && !(call.class == ToolClass::Execute && !is_one_command(subject))
                     })
             }
@@ -131,6 +136,49 @@ impl PermissionRule {
             Some(pattern) => format!("rule for {} on {pattern}", self.tool),
         }
     }
+}
+
+/// Whether `pattern` covers `subject` as written, as the path it stands for (`./a//b/../c`), or
+/// as a folder (`secrets/*` covers `secrets`), ignoring case where file names do. For `deny` and
+/// `ask`, which must not be escaped by spelling.
+fn matches_any_spelling(pattern: &str, subject: &str) -> bool {
+    let plain = plain_subject(subject);
+    let folder = format!("{plain}/");
+    let fold = |text: &str| {
+        if cfg!(any(target_os = "macos", windows)) {
+            text.to_lowercase()
+        } else {
+            text.to_owned()
+        }
+    };
+    let pattern = fold(pattern);
+    [subject, &plain, &folder]
+        .iter()
+        .any(|spelling| glob_matches(&pattern, &fold(spelling)))
+}
+
+/// A path subject without `.`, `..` and doubled separators; a URL is left alone.
+fn plain_subject(subject: &str) -> String {
+    if subject.contains("://") {
+        return subject.to_owned();
+    }
+    let slashed = if cfg!(windows) {
+        subject.replace('\\', "/")
+    } else {
+        subject.to_owned()
+    };
+    let mut parts: Vec<&str> = Vec::new();
+    for part in slashed.split('/') {
+        match part {
+            "" | "." => {}
+            ".." if parts.last().is_some_and(|last| *last != "..") => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    let root = if slashed.starts_with('/') { "/" } else { "" };
+    format!("{root}{}", parts.join("/"))
 }
 
 /// A mode and rules: the whole policy of one request.
@@ -399,3 +447,54 @@ pub fn glob_matches(pattern: &str, text: &str) -> bool {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod spelling_tests {
+    use super::*;
+
+    fn rule(pattern: &str, permission: Permission) -> Policy {
+        Policy {
+            mode: PermissionMode::Ask,
+            rules: vec![PermissionRule {
+                tool: "*".to_owned(),
+                pattern: Some(pattern.to_owned()),
+                permission,
+            }],
+            sandboxed_auto: false,
+        }
+    }
+
+    fn verdict(policy: &Policy, subject: &str) -> Verdict {
+        policy.decide(CallFacts {
+            tool: "edit_file",
+            class: ToolClass::Edit,
+            effect: ToolEffect::Exclusive,
+            subjects: &[subject.to_owned()],
+            sandboxed: false,
+        })
+    }
+
+    #[test]
+    fn a_path_rule_cannot_be_escaped_by_spelling() {
+        let deny = rule("secrets/*", Permission::Deny);
+        for subject in [
+            "secrets/x",
+            "./secrets/x",
+            "src/../secrets//x",
+            "secrets",
+            "secrets/",
+        ] {
+            assert!(
+                matches!(verdict(&deny, subject), Verdict::Deny(_)),
+                "{subject}"
+            );
+        }
+        if cfg!(any(target_os = "macos", windows)) {
+            assert!(matches!(verdict(&deny, "Secrets/x"), Verdict::Deny(_)));
+        }
+        let allow = rule("src/*", Permission::Allow);
+        assert_eq!(verdict(&allow, "./src/a.rs"), Verdict::Allow);
+        assert_eq!(verdict(&allow, "src/../secrets/x"), Verdict::Ask);
+        assert_eq!(verdict(&allow, "../src/a.rs"), Verdict::Ask);
+    }
+}

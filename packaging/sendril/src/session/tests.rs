@@ -1362,3 +1362,89 @@ async fn a_deny_rule_holds_under_auto_approve_and_an_allow_rule_cannot_widen_rea
     .await;
     assert!(!reading.folder.path().join("b.txt").exists());
 }
+
+#[tokio::test]
+async fn a_deny_rule_holds_for_a_sub_agent() {
+    let run = run_with(
+        None,
+        |options| {
+            options.sub_agents = true;
+            options.rules = vec![rule("*", "a.*", sendril_agent::Permission::Deny)];
+        },
+        Arc::new(Decline),
+        ToolCalling::Native,
+        vec![
+            does(
+                "task",
+                json!({"description": "look", "prompt": "read a.txt"}),
+            ),
+            does("read_file", json!({"path": "a.txt"})),
+            says("done"),
+            says("done"),
+        ],
+    )
+    .await;
+    let asked = run.asked.lock().expect("asked");
+    let everything: String = asked
+        .iter()
+        .map(|call| format!("{:?}", call.followups))
+        .collect();
+    assert!(!everything.contains("two"), "{everything}");
+    assert!(everything.contains("do not allow"), "{everything}");
+}
+
+/// Presses Ctrl-C while the run is summarising.
+struct StopsBeforeCompact {
+    stop: Stop,
+    inputs: std::collections::VecDeque<Input>,
+    answered: usize,
+}
+
+#[async_trait]
+impl Dialogue for StopsBeforeCompact {
+    async fn next(&mut self) -> Option<Input> {
+        let input = self.inputs.pop_front()?;
+        if input == Input::Compact {
+            self.stop.stop();
+        }
+        Some(input)
+    }
+
+    fn survives_stop(&self) -> bool {
+        true
+    }
+
+    fn turn_done(&mut self, _messages: &[Message], problem: Option<&str>) {
+        self.answered += usize::from(problem.is_none());
+    }
+}
+
+#[tokio::test]
+async fn ctrl_c_during_compact_does_not_end_the_chat() {
+    let folder = tempfile::tempdir().expect("tempdir");
+    let stop = Stop::default();
+    let services = Services {
+        transport: Playback::new(
+            vec![Ok(generated("hi", Vec::new(), None))],
+            Asked::default(),
+        ),
+        request: request(),
+        calling: ToolCalling::Native,
+        approver: Arc::new(Decline),
+        console: Arc::new(Memory::default()),
+        home: None,
+        web: None,
+        search: None,
+        sources: None,
+        stop: stop.clone(),
+    };
+    let mut chat = StopsBeforeCompact {
+        stop,
+        inputs: [Input::Compact, Input::Message("hello".to_owned())].into(),
+        answered: 0,
+    };
+    converse(&options(folder.path()), services, &mut chat, "m")
+        .await
+        .expect("a chat");
+    assert_eq!(chat.answered, 1);
+}

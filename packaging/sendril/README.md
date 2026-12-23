@@ -233,7 +233,9 @@ permission = "deny"
 sub-agents. A rule offers no tool: `--allow-edits` and `--allow-exec` still decide that, and `allow`
 rules are ignored in a run that only reads or plans. An `allow` pattern covers one plain command
 only, and a dangerous line, or one that leaves the sandbox, is still asked about. Rules match what a
-call names, as the model wrote it: they are a convenience, not a wall. The sandbox is the wall.
+call names (a path however it is spelled, and ignoring case on macOS and Windows), not what it then
+touches: a `grep` over a folder above a denied one still reads it. They are a convenience, not a
+wall. The sandbox and the secret names are the walls.
 
 ## Safety: read this
 
@@ -253,9 +255,12 @@ call names, as the model wrote it: they are a convenience, not a wall. The sandb
   anything you can: use it only with models and endpoints you trust, ideally in a container or a
   throwaway account.
 - **Secret files** (`.env`, keys, `.git-credentials`, ... by name; `.env.example` is not one) cannot
-  be read or changed by a command in the macOS and Linux sandbox (on Linux: those that exist when it
-  starts, outside `.git`, `node_modules` and `target`), and commands are not given the
-  `--api-key-env` variable. Under `--unsandboxed` and on Windows only a line that names an existing
+  be read or changed by a command in the macOS and Linux sandbox: those of the workspace (and, on
+  macOS, of the temp folder), and those at the top of the home folder and the folders above the
+  workspace. On Linux only files that exist when the command starts are hidden, at most 500 of them,
+  and not below `.git`, `node_modules` or `target`. Commands are not given the `--api-key-env`
+  variable, and its value is taken out of what they print; on macOS a command that goes looking can
+  still read it from the memory of `sendril`, so treat a command you allow as able to know the key. Under `--unsandboxed` and on Windows only a line that names an existing
   secret file is refused, which stops accidents and no more. A secret that was ever committed can
   still be read from git. `--allow-secrets` (or `allow_secrets = true`) turns this off, for
   projects whose build or tests need those files.

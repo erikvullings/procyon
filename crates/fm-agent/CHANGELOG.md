@@ -6,6 +6,10 @@ workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain
 
 ## 0.1.4
 
+- `deny` and `ask` rules cover every spelling of a path (and ignore case on macOS and Windows);
+  `allow` rules are matched against the path meant, not as written.
+- The host's permission policy holds for sub-agents (`task` cleared it).
+- A project's command or agent file that links outside the project, or to a secret, is not read.
 - `custom::command_prompt` and `custom::skill_prompt`: what a request says when the person invokes
   a command or a skill by name, bounded and redacted.
 - `SandboxProfile::secrets_in`: folders whose secret-named files a sandboxed command cannot read or

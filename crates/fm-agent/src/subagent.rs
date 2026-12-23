@@ -167,7 +167,6 @@ impl<I: Send + 'static> TypedTool<I> for Task {
             .max_steps
             .map_or(agents.max_steps(), |steps| steps as usize)
             .clamp(1, agents.max_steps());
-        options.policy = None;
         options.hooks = Vec::new();
         let mut steps: Vec<String> = Vec::new();
         let end = run_turn(&mut host, &registry, &nested, &options, &mut |event| {

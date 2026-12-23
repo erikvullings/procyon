@@ -137,7 +137,14 @@ pub fn seatbelt_profile(profile: &SandboxProfile) -> String {
     if profile.network {
         text.push_str("(allow network*)\n");
     }
-    for folder in &profile.secrets_in {
+    // Also every place a file or its folder could be moved to and read from.
+    let by_name = profile.secrets_in.iter().chain(
+        profile
+            .writable
+            .iter()
+            .filter(|_| !profile.secrets_in.is_empty()),
+    );
+    for folder in by_name {
         // Only the content: listing and `git status` still see that the file is there.
         let inside = format!("(subpath {})", quoted(folder));
         let named = |pattern: String| {

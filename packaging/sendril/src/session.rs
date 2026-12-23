@@ -329,7 +329,7 @@ fn sandbox_for(
             Some(if options.allow_secrets {
                 sandbox
             } else {
-                sandbox.hiding_secrets(workspace)
+                sandbox.hiding_secrets(workspace, home)
             })
         })
         .map_err(|reason| CliError::NoSandbox { reason })
@@ -674,6 +674,10 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
     };
     let mut ran = None;
     loop {
+        // Ctrl-C ends what was running, not the chat.
+        if dialogue.survives_stop() {
+            stop.renew();
+        }
         let next = tokio::select! {
             input = dialogue.next() => input,
             () = stop.token().cancelled_owned() => None,
@@ -804,12 +808,8 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         host.settle();
         dialogue.turn_done(host.conversation(), ended.2.as_deref());
         ran = Some(ended);
-        if stop.is_stopped() {
-            if !dialogue.survives_stop() || timed_out {
-                break;
-            }
-            // Ctrl-C ended the turn, not the chat.
-            stop.renew();
+        if stop.is_stopped() && (!dialogue.survives_stop() || timed_out) {
+            break;
         }
     }
     // A chat left before its first message.

@@ -24,3 +24,7 @@ The file tools refuse `.env`, keys and other secret names (`sendril_agent::paths
   enforced, API key variable withheld. Tried on macOS in the real sandbox (cat, other case, mv, ln,
   cp, symlink). Linux and Windows behaviour not run live. Procyon leaves `secrets_in` empty, so its
   `exec` is unchanged.
+- 2026-12-23 claude: security review by an agent found seven defects, all fixed: moved folder into temp,
+  sub-agents without the policy, path rules escaped by spelling, home and parent-folder secrets, API
+  key readable from the parent process on macOS (now scrubbed from output and documented; not closed),
+  Ctrl-C in /compact ending the chat, project command files linking outside. Fixes not re-reviewed.
