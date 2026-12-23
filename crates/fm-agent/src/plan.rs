@@ -168,8 +168,10 @@ impl<I: Send + 'static> TypedTool<I> for Todo {
     }
 
     fn description(&self) -> &'static str {
-        "Keeps your todo list for a task of several steps, which the person follows. Send the \
-         whole list each time, in order, with one item in_progress. Skip it for a one-step task."
+        "Keeps a todo list the person follows, for work with several different stages, such as \
+         investigate, change, test. Do not use it for one change, or for the same change to many \
+         files. Send the whole list, in order, with one item in_progress, and only when a stage \
+         ends, not after each file or call."
     }
 
     /// The list is shared state, so calls do not run side by side; the tool changes nothing else,

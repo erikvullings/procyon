@@ -182,7 +182,7 @@ fn working_mode(options: &RunOptions) -> PermissionMode {
     }
 }
 
-/// The registry of a run: files, skills and the todo list always; changes, commands, questions,
+/// The registry of a run: files and skills always; the todo list when someone follows it; changes, commands, questions,
 /// the web and sub-agents as allowed.
 fn registry_for(options: &RunOptions, attended: bool, outside: bool) -> ToolRegistry<Question> {
     let policy = PackPolicy {
@@ -214,6 +214,9 @@ fn registry_for(options: &RunOptions, attended: bool, outside: bool) -> ToolRegi
     let (mut registry, _) = ToolRegistry::from_packs(&packs, &policy);
     // There is no side model here to summarise with.
     registry.set_hidden("summarize_file", true);
+    // Each update is a model call, spent for the person who reads the list. A plan is followed
+    // by its list.
+    registry.set_hidden("todo", !attended && !options.plan);
     registry
 }
 
