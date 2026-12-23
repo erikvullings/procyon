@@ -3818,6 +3818,85 @@ fn reload_focused_webview<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+// The vault (task 0555).
+fn clipboard_failed() -> fm_transport_dto::ApplicationErrorDto {
+    fm_application::ApplicationError::PlatformOperationFailed(
+        "the clipboard is not available".to_owned(),
+    )
+    .into_dto(uuid::Uuid::new_v4())
+}
+
+/// Puts a vault secret on the clipboard. The webview may refuse this once the secret has been
+/// fetched, so the host writes it, and takes it off again (task 0555).
+#[tauri::command]
+pub(crate) fn set_clipboard_text<R: Runtime>(
+    app: AppHandle<R>,
+    text: String,
+) -> Result<(), fm_transport_dto::ApplicationErrorDto> {
+    crate::secret_clipboard::copy(&app, text).map_err(|()| clipboard_failed())
+}
+
+/// Empties the clipboard if it still holds `expected`.
+#[tauri::command]
+pub(crate) fn clear_clipboard_text(
+    expected: String,
+) -> Result<(), fm_transport_dto::ApplicationErrorDto> {
+    crate::secret_clipboard::clear(&expected).map_err(|()| clipboard_failed())
+}
+
+/// Where the vault is and whether it is open.
+#[tauri::command]
+pub(crate) async fn get_vault_status(
+    state: tauri::State<'_, AppState>,
+) -> Result<fm_transport_dto::VaultStatusDto, fm_transport_dto::ApplicationErrorDto> {
+    Ok(state.service.vault_status().await)
+}
+
+/// Forgets the open vault.
+#[tauri::command]
+pub(crate) async fn lock_vault(
+    state: tauri::State<'_, AppState>,
+) -> Result<fm_transport_dto::VaultStatusDto, fm_transport_dto::ApplicationErrorDto> {
+    Ok(state.service.lock_vault().await)
+}
+
+service_command! {
+    [async result] create_vault(request: fm_transport_dto::VaultOpenRequestDto) -> fm_transport_dto::VaultStatusDto;
+}
+service_command! {
+    [async result] unlock_vault(request: fm_transport_dto::VaultOpenRequestDto) -> fm_transport_dto::VaultStatusDto;
+}
+service_command! {
+    [async result] set_vault_settings(request: fm_transport_dto::VaultSettingsRequestDto) -> fm_transport_dto::VaultStatusDto;
+}
+service_command! {
+    [async result] reload_vault() -> ();
+}
+service_command! {
+    [async result] search_vault_items(request: fm_transport_dto::VaultSearchRequestDto) -> fm_transport_dto::VaultItemListDto;
+}
+service_command! {
+    [async result] get_vault_item(request: fm_transport_dto::VaultItemRequestDto) -> fm_transport_dto::VaultItemDto;
+}
+service_command! {
+    [async result] save_vault_item(request: fm_transport_dto::VaultSaveItemRequestDto) -> fm_transport_dto::VaultItemDto;
+}
+service_command! {
+    [async result] delete_vault_item(request: fm_transport_dto::VaultItemRequestDto) -> ();
+}
+service_command! {
+    [async result] reveal_vault_secret(request: fm_transport_dto::VaultRevealRequestDto) -> fm_transport_dto::VaultSecretDto;
+}
+service_command! {
+    [async result] set_vault_recovery_code_used(request: fm_transport_dto::VaultRecoveryCodeRequestDto) -> fm_transport_dto::VaultItemDto;
+}
+service_command! {
+    [async result] get_vault_totp_code(request: fm_transport_dto::VaultItemRequestDto) -> fm_transport_dto::VaultTotpCodeDto = vault_totp_code(request);
+}
+service_command! {
+    [sync result] generate_vault_password(options: fm_transport_dto::VaultPasswordOptionsDto) -> fm_transport_dto::VaultSecretDto;
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;

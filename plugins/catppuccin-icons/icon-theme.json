@@ -362,6 +362,7 @@
   "folder": "folder",
   "symlink": "symlink",
   "fileExtensions": {
+    "age": "lock",
     "7z": "zip",
     "aac": "audio",
     "astro": "astro",

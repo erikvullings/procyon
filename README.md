@@ -387,6 +387,27 @@ Unavailable entries are excluded from actions. The basket survives navigation an
 For remote providers with path-based identities, the recheck also compares known size and
 modification time; a replacement with identical metadata cannot be distinguished.
 
+## Vault
+
+**Open vault** in the command palette keeps logins for computers and websites, authenticator
+codes with their recovery codes, private notes, Wi-Fi passwords, API and SSH keys, licences,
+payment cards and identity documents. It is one TOML document, encrypted as a whole with a master
+password in the [`age`](https://age-encryption.org) format, so `age -d vault.toml.age` reads it
+without Procyon. A forgotten master password cannot be recovered.
+
+- A sidebar groups the items, with counts: All, Logins, Codes (every item with an authenticator
+  code or recovery codes), Wi-Fi, Keys & licences, Cards & IDs and Notes.
+- To put it on the window toolbar or sidebar, add **Open vault** (a padlock) in Settings →
+  Appearance → Toolbar and sidebar. `.age` files show a padlock in the file list.
+- Secrets stay hidden until shown; a copied secret leaves the clipboard after 30 seconds. A
+  clipboard history tool may still keep it (the desktop app asks macOS and Windows tools not to).
+- The vault locks after 5 idle minutes (configurable, time asleep included) and when the app
+  quits. A form you have not saved is lost when it locks.
+- Each save keeps the previous version beside the file (`.bak`). A file changed elsewhere, for
+  example by a sync client, is not overwritten: reload it first.
+- `fm-server` serves the vault over loopback or TLS only, and only for a file inside its
+  accessible roots. Behind a reverse proxy, let the proxy terminate TLS.
+
 ## Notes
 
 Notes are plain Markdown files in one folder you choose, so Obsidian or any editor can open the

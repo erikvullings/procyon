@@ -1842,7 +1842,8 @@ main.fm-workspace {
 .fm-tooltip-portal {
   display: none;
   position: fixed;
-  z-index: 1000;
+  /* Above dialogs (materialize puts modals at 1003), so their controls can be named too. */
+  z-index: 2100;
   border-radius: var(--fm-radius);
   padding: 0.2rem 0.5rem;
   background: var(--fm-text);

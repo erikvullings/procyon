@@ -65,6 +65,7 @@ pub mod system_location;
 pub mod terminal_assist;
 pub mod toolbar_layout;
 pub mod transfer_recovery;
+pub mod vault;
 pub mod watched_folders;
 pub mod workspace;
 pub mod workspace_command;
@@ -392,6 +393,13 @@ pub use toolbar_layout::{
 pub use transfer_recovery::{
     InterruptedTransferDto, InterruptedTransfersDto, TransferRecoveryClassDto,
     TransferRecoveryReasonDto,
+};
+pub use vault::{
+    VaultCustomDraftDto, VaultFieldDto, VaultFieldSpecDto, VaultItemDto, VaultItemListDto,
+    VaultItemRequestDto, VaultItemSummaryDto, VaultItemTypeDto, VaultOpenRequestDto,
+    VaultPasswordOptionsDto, VaultRecoveryCodeRequestDto, VaultRevealRequestDto,
+    VaultSaveItemRequestDto, VaultSearchRequestDto, VaultSecretDto, VaultSecretTargetDto,
+    VaultSettingsRequestDto, VaultStatusDto, VaultTotpCodeDto, VaultTotpDto,
 };
 pub use workspace::{
     ColumnConfigurationDto, CreateWorkspaceRequestDto, DirectoryViewConfigurationDto,

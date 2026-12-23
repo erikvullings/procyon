@@ -625,3 +625,51 @@ export const deviceFloppyIcon = trustedStrokeIcon(
   '<path d="M6 4h10l4 4v10a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2" /><path d="M10 14a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" /><path d="M14 4l0 4l-6 0l0 -4" />',
   'fm-icon-device-floppy',
 );
+
+/** "lock-password" — the vault (task 0555). */
+export const lockIcon = trustedStrokeIcon(
+  '<path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6z" /> <path d="M8 11v-4a4 4 0 1 1 8 0v4" /> <path d="M15 16h.01" /><path d="M12.01 16h.01" /><path d="M9.02 16h.01" />',
+  'fm-icon-lock-password',
+);
+
+/** "apps" — a section of the vault (task 0555). */
+export const appsIcon = trustedStrokeIcon(
+  '<path d="M4 4h6v6h-6z" /><path d="M14 4h6v6h-6z" /><path d="M4 14h6v6h-6z" /><path d="M14 14h6v6h-6z" />',
+  'fm-icon-apps',
+);
+
+/** "key" — a section of the vault (task 0555). */
+export const keyIcon = trustedStrokeIcon(
+  '<path d="M16.555 3.843l3.602 3.602a2.877 2.877 0 0 1 0 4.069l-2.643 2.643a2.877 2.877 0 0 1 -4.069 0l-.301 -.301l-6.558 6.558a2 2 0 0 1 -1.239 .578l-.175 .008h-1.172a1 1 0 0 1 -.993 -.883l-.007 -.117v-1.172a2 2 0 0 1 .467 -1.284l.119 -.13l.414 -.414h2v-2h2v-2l2.144 -2.144l-.301 -.301a2.877 2.877 0 0 1 0 -4.069l2.643 -2.643a2.877 2.877 0 0 1 4.069 0z" /><path d="M15 9h.01" />',
+  'fm-icon-key',
+);
+
+/** "clock-code" — a section of the vault (task 0555). */
+export const clockIcon = trustedStrokeIcon(
+  '<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /><path d="M12 7v5l3 3" />',
+  'fm-icon-clock-code',
+);
+
+/** "wifi" — a section of the vault (task 0555). */
+export const wifiIcon = trustedStrokeIcon(
+  '<path d="M12 18l.01 0" /><path d="M9.172 15.172a4 4 0 0 1 5.656 0" /><path d="M6.343 12.343a8 8 0 0 1 11.314 0" /><path d="M3.515 9.515c4.686 -4.687 12.284 -4.687 17 0" />',
+  'fm-icon-wifi',
+);
+
+/** "terminal" — a section of the vault (task 0555). */
+export const terminalIcon = trustedStrokeIcon(
+  '<path d="M5 7l5 5l-5 5" /><path d="M12 19l7 0" />',
+  'fm-icon-terminal',
+);
+
+/** "credit-card" — a section of the vault (task 0555). */
+export const creditCardIcon = trustedStrokeIcon(
+  '<path d="M3 8a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3l0 -8" /><path d="M3 10l18 0" /><path d="M7 15l.01 0" /><path d="M11 15l2 0" />',
+  'fm-icon-credit-card',
+);
+
+/** "note" — a section of the vault (task 0555). */
+export const noteIcon = trustedStrokeIcon(
+  '<path d="M13 20l7 -7" /><path d="M13 20v-6a1 1 0 0 1 1 -1h6v-7a2 2 0 0 0 -2 -2h-12a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7" />',
+  'fm-icon-note',
+);

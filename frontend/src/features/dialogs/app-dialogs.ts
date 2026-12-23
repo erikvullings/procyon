@@ -91,6 +91,7 @@ import { deleteSavedSearch, saveSearch, toggleSavedSearchPin } from '../search/s
 import { DocumentSummaryDialog } from '../semantic/document-summary-dialog';
 import { appTemplateEntries, expandTemplateBody } from '../templates/file-templates';
 import { TransferConfirmDialog } from '../transfer/transfer-confirm-dialog';
+import { VaultDialog } from '../vault/vault-dialog';
 import { pathFromUri } from '../workspace/workspace-layout';
 import { NewFromTemplateDialog } from './new-from-template-dialog';
 import { TerminalPickerDialog } from './terminal-picker-dialog';
@@ -108,6 +109,7 @@ export interface AppDialogsState {
   readonly sshPrompt: SshPromptRequest | undefined;
   readonly connections: readonly Connection[];
   readonly connectionsManagerOpen: boolean;
+  readonly vaultOpen: boolean;
   /** A discovered server the next new connection starts from (task 0541). */
   readonly connectionPrefill: NetworkConnectionPrefill | undefined;
   readonly credentialStorage: CredentialStorage;
@@ -154,6 +156,7 @@ export interface AppDialogsContext {
   setConnections(conns: readonly Connection[]): void;
   setCredentialStorage(storage: CredentialStorage): void;
   setConnectionsManagerOpen(open: boolean): void;
+  closeVault(): void;
   setConnectionPrefill(prefill: NetworkConnectionPrefill | undefined): void;
   setCloseTabConfirmation(conf?: { readonly paneId: PaneId; readonly tabId: TabId }): void;
   /** Resolves the pending confirmation: a conflict policy to proceed, `undefined` to cancel. */
@@ -567,6 +570,14 @@ export function renderAppDialogs(
       onSave: () => ctx.resolveArchiveEditPrompt('save'),
       onDiscard: () => ctx.resolveArchiveEditPrompt('discard'),
       onLater: () => ctx.resolveArchiveEditPrompt('later'),
+    }),
+    m(VaultDialog, {
+      open: ctx.state().vaultOpen,
+      client,
+      onClose: () => {
+        ctx.closeVault();
+        ctx.redraw();
+      },
     }),
     m(ConnectionsManager, {
       open: ctx.state().connectionsManagerOpen,

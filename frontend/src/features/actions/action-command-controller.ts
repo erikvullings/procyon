@@ -148,6 +148,7 @@ export interface ActionCommandControllerContext {
   openChat(): void;
   /** Opens the settings dialog, so the command palette can reach it. */
   openSettings?(): void;
+  openVault?(): void;
   /** Opens the image generation pane (task 0325). */
   openImage?(): void;
   /** Opens search-only Structured Knowledge Search (task 0206). */
@@ -604,6 +605,10 @@ export function createActionCommandController(
     }
     if (action.id === 'client.openSettings') {
       context.openSettings?.();
+      return;
+    }
+    if (action.id === 'client.openVault') {
+      context.openVault?.();
       return;
     }
     if (action.id === 'client.imageGeneration') {

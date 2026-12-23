@@ -13248,6 +13248,580 @@
         }
       }
     },
+    "/api/v1/vault/create": {
+      "post": {
+        "operationId": "createVault",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultOpenRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultStatusDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vault/items/delete": {
+      "post": {
+        "operationId": "deleteVaultItem",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultItemRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vault/items/get": {
+      "post": {
+        "operationId": "getVaultItem",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultItemRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultItemDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vault/items/recovery-code": {
+      "post": {
+        "operationId": "setVaultRecoveryCodeUsed",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultRecoveryCodeRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultItemDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vault/items/reveal": {
+      "post": {
+        "operationId": "revealVaultSecret",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultRevealRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultSecretDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vault/items/save": {
+      "post": {
+        "operationId": "saveVaultItem",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultSaveItemRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultItemDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vault/items/search": {
+      "post": {
+        "operationId": "searchVaultItems",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultSearchRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultItemListDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vault/items/totp": {
+      "post": {
+        "operationId": "getVaultTotpCode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultItemRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultTotpCodeDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vault/lock": {
+      "post": {
+        "operationId": "lockVault",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultStatusDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vault/password": {
+      "post": {
+        "operationId": "generateVaultPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultPasswordOptionsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultSecretDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vault/reload": {
+      "post": {
+        "operationId": "reloadVault",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vault/settings": {
+      "post": {
+        "operationId": "setVaultSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultSettingsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultStatusDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vault/status": {
+      "get": {
+        "operationId": "getVaultStatus",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultStatusDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vault/unlock": {
+      "post": {
+        "operationId": "unlockVault",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultOpenRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultStatusDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/volumes": {
       "get": {
         "summary": "Lists currently mounted local/removable/disk-image volumes.",
@@ -41598,6 +42172,659 @@
               "$ref": "#/components/schemas/RenameProblemDto"
             },
             "description": "Problems in item order."
+          }
+        }
+      },
+      "VaultCustomDraftDto": {
+        "type": "object",
+        "description": "A custom field being saved.",
+        "required": [
+          "name",
+          "secret"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Label."
+          },
+          "secret": {
+            "type": "boolean",
+            "description": "Hidden until revealed."
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`None` keeps the stored value."
+          }
+        }
+      },
+      "VaultFieldDto": {
+        "type": "object",
+        "description": "A field of an item as shown.",
+        "required": [
+          "name",
+          "secret",
+          "multiline",
+          "isSet"
+        ],
+        "properties": {
+          "isSet": {
+            "type": "boolean",
+            "description": "A value is stored."
+          },
+          "multiline": {
+            "type": "boolean",
+            "description": "Edited as several lines."
+          },
+          "name": {
+            "type": "string",
+            "description": "Field key, or the label of a custom field."
+          },
+          "secret": {
+            "type": "boolean",
+            "description": "Hidden until revealed."
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The value of an open field; `None` for a secret."
+          }
+        }
+      },
+      "VaultFieldSpecDto": {
+        "type": "object",
+        "description": "One field of an item type.",
+        "required": [
+          "name",
+          "secret",
+          "multiline"
+        ],
+        "properties": {
+          "multiline": {
+            "type": "boolean",
+            "description": "Edited as several lines."
+          },
+          "name": {
+            "type": "string",
+            "description": "Field key."
+          },
+          "secret": {
+            "type": "boolean",
+            "description": "Hidden until revealed."
+          }
+        }
+      },
+      "VaultItemDto": {
+        "type": "object",
+        "description": "One item, without any secret.",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "tags",
+          "notes",
+          "created",
+          "modified",
+          "fields",
+          "custom",
+          "recoveryCodesUsed"
+        ],
+        "properties": {
+          "created": {
+            "type": "string",
+            "description": "RFC 3339."
+          },
+          "custom": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VaultFieldDto"
+            },
+            "description": "Fields the person added."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VaultFieldDto"
+            },
+            "description": "The type's fields."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identity."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Type key."
+          },
+          "modified": {
+            "type": "string",
+            "description": "RFC 3339."
+          },
+          "notes": {
+            "type": "string",
+            "description": "Notes (Markdown)."
+          },
+          "recoveryCodesUsed": {
+            "type": "array",
+            "items": {
+              "type": "boolean"
+            },
+            "description": "For each recovery code, whether it is used."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tags."
+          },
+          "title": {
+            "type": "string",
+            "description": "Title."
+          },
+          "totp": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VaultTotpDto",
+                "description": "Authenticator entry."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "VaultItemListDto": {
+        "type": "object",
+        "description": "Matching items, by title.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VaultItemSummaryDto"
+            },
+            "description": "The items."
+          }
+        }
+      },
+      "VaultItemRequestDto": {
+        "type": "object",
+        "description": "Names one item.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identity."
+          }
+        }
+      },
+      "VaultItemSummaryDto": {
+        "type": "object",
+        "description": "An item in a list.",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "subtitle",
+          "hasCode",
+          "tags"
+        ],
+        "properties": {
+          "hasCode": {
+            "type": "boolean",
+            "description": "Has an authenticator code or recovery codes."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identity."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Type key."
+          },
+          "subtitle": {
+            "type": "string",
+            "description": "Username, address or similar; never a secret."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tags."
+          },
+          "title": {
+            "type": "string",
+            "description": "Title."
+          }
+        }
+      },
+      "VaultItemTypeDto": {
+        "type": "object",
+        "description": "An item type and its fields.",
+        "required": [
+          "kind",
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VaultFieldSpecDto"
+            },
+            "description": "Fields in display order."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Type key."
+          }
+        }
+      },
+      "VaultOpenRequestDto": {
+        "type": "object",
+        "description": "Creates or unlocks a vault.",
+        "required": [
+          "path",
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string",
+            "description": "The master password."
+          },
+          "path": {
+            "type": "string",
+            "description": "Absolute path of the vault file."
+          }
+        }
+      },
+      "VaultPasswordOptionsDto": {
+        "type": "object",
+        "description": "Options of the password generator.",
+        "required": [
+          "length",
+          "lowercase",
+          "uppercase",
+          "digits",
+          "symbols"
+        ],
+        "properties": {
+          "digits": {
+            "type": "boolean",
+            "description": "Include `0-9`."
+          },
+          "length": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of characters.",
+            "minimum": 0
+          },
+          "lowercase": {
+            "type": "boolean",
+            "description": "Include `a-z`."
+          },
+          "symbols": {
+            "type": "boolean",
+            "description": "Include punctuation."
+          },
+          "uppercase": {
+            "type": "boolean",
+            "description": "Include `A-Z`."
+          }
+        }
+      },
+      "VaultRecoveryCodeRequestDto": {
+        "type": "object",
+        "description": "Marks a recovery code.",
+        "required": [
+          "id",
+          "index",
+          "used"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The item."
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Position in the list.",
+            "minimum": 0
+          },
+          "used": {
+            "type": "boolean",
+            "description": "Spent or not."
+          }
+        }
+      },
+      "VaultRevealRequestDto": {
+        "type": "object",
+        "description": "Asks for one secret.",
+        "required": [
+          "id",
+          "target"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The item."
+          },
+          "target": {
+            "$ref": "#/components/schemas/VaultSecretTargetDto",
+            "description": "Which secret."
+          }
+        }
+      },
+      "VaultSaveItemRequestDto": {
+        "type": "object",
+        "description": "Adds or changes an item. Stored secrets need not be sent back.",
+        "required": [
+          "kind",
+          "title",
+          "tags",
+          "notes",
+          "fields",
+          "custom"
+        ],
+        "properties": {
+          "custom": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VaultCustomDraftDto"
+            },
+            "description": "Replaces the custom fields."
+          },
+          "expectedModified": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`modified` of the item as loaded; a later change refuses the edit."
+          },
+          "fields": {
+            "type": "object",
+            "description": "Only the named fields change; an empty value removes one.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`None` adds an item."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Type key."
+          },
+          "notes": {
+            "type": "string",
+            "description": "Notes."
+          },
+          "recoveryCodes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "`None` keeps the codes, otherwise replaces them."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tags."
+          },
+          "title": {
+            "type": "string",
+            "description": "Title."
+          },
+          "totp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`otpauth://` URI or Base32 secret; `None` keeps, empty removes."
+          }
+        }
+      },
+      "VaultSearchRequestDto": {
+        "type": "object",
+        "description": "Searches titles, tags, notes and open fields.",
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Empty lists everything."
+          }
+        }
+      },
+      "VaultSecretDto": {
+        "type": "object",
+        "description": "One secret value.",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "value": {
+            "type": "string",
+            "description": "The secret."
+          }
+        }
+      },
+      "VaultSecretTargetDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A secret type field.",
+            "required": [
+              "name",
+              "type"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Field key."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "field"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A custom field.",
+            "required": [
+              "name",
+              "type"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Label."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "custom"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The Base32 authenticator secret.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "totpSecret"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "One recovery code.",
+            "required": [
+              "index",
+              "type"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Position in the list.",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "recoveryCode"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Which secret to hand out."
+      },
+      "VaultSettingsRequestDto": {
+        "type": "object",
+        "description": "Changes the auto-lock time.",
+        "required": [
+          "idleMinutes"
+        ],
+        "properties": {
+          "idleMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1 to 240 minutes.",
+            "minimum": 0
+          }
+        }
+      },
+      "VaultStatusDto": {
+        "type": "object",
+        "description": "Where the vault is and whether it is open.",
+        "required": [
+          "exists",
+          "unlocked",
+          "idleMinutes",
+          "itemTypes"
+        ],
+        "properties": {
+          "exists": {
+            "type": "boolean",
+            "description": "The chosen file exists."
+          },
+          "idleMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Minutes without use before the vault locks.",
+            "minimum": 0
+          },
+          "itemTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VaultItemTypeDto"
+            },
+            "description": "The item types this version knows."
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The chosen vault file, if any."
+          },
+          "suggestedPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where a new vault would go; `None` when the host guesses no folder (a server)."
+          },
+          "unlocked": {
+            "type": "boolean",
+            "description": "The vault is open."
+          }
+        }
+      },
+      "VaultTotpCodeDto": {
+        "type": "object",
+        "description": "The current authenticator code.",
+        "required": [
+          "code",
+          "remainingSeconds",
+          "periodSeconds"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The digits to type."
+          },
+          "periodSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Length of the period in seconds.",
+            "minimum": 0
+          },
+          "remainingSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Seconds it stays valid.",
+            "minimum": 0
+          }
+        }
+      },
+      "VaultTotpDto": {
+        "type": "object",
+        "description": "An authenticator entry without its secret.",
+        "required": [
+          "issuer",
+          "account"
+        ],
+        "properties": {
+          "account": {
+            "type": "string",
+            "description": "The account."
+          },
+          "issuer": {
+            "type": "string",
+            "description": "Who issued it."
           }
         }
       },

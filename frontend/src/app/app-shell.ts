@@ -2081,6 +2081,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openSemanticAssistant: knowledgeWiring.openSemanticAssistant,
     openChat: () => void chatWiring.openChat(),
     openSettings: () => settingsWiring.openSettingsDialog(),
+    openVault: () => setOverlay(shellState, 'vault', true),
     openImage: () => void imageWiring.openImage(),
     openKnowledgeSearch: knowledgeWiring.openKnowledgeSearch,
     openThemes: knowledgeWiring.openThemes,
@@ -2590,6 +2591,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       sshPrompt: requests(shellState).sshPrompt,
       connections: environment(shellState).connections,
       connectionsManagerOpen: isOverlayOpen(shellState, 'connectionsManager'),
+      vaultOpen: isOverlayOpen(shellState, 'vault'),
       connectionPrefill: environment(shellState).connectionPrefill,
       credentialStorage: capabilities(shellState).credentialStorage,
       findFilesOpen: panels(shellState).findFilesOpen,
@@ -2645,6 +2647,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     },
     setCredentialStorage: (storage) => {
       setCapability(shellState, 'credentialStorage', storage);
+    },
+    closeVault: () => {
+      setOverlay(shellState, 'vault', false);
     },
     setConnectionsManagerOpen: (open) => {
       setOverlay(shellState, 'connectionsManager', open);

@@ -6,6 +6,7 @@ import {
   folderIcon,
   type IconAttrs,
   imageIcon,
+  lockedFileIcon,
   pdfIcon,
   symlinkIcon,
   videoIcon,
@@ -78,6 +79,8 @@ export function createDefaultEntryIconRegistry(): EntryIconRegistry {
   registerAll(extensionIcons, AUDIO_EXTENSIONS, audioIcon);
   registerAll(extensionIcons, VIDEO_EXTENSIONS, videoIcon);
   registerAll(extensionIcons, PDF_EXTENSIONS, pdfIcon);
+  // The vault (`*.toml.age`, task 0555) and anything else encrypted with `age`.
+  extensionIcons.set('age', lockedFileIcon);
 
   const mimePrefixIcons = new Map<string, EntryIconRenderer>([
     ['image/', imageIcon],

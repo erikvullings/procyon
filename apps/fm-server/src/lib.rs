@@ -457,6 +457,22 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::notes::set_notes_root))
         .routes(utoipa_axum::routes!(routes::notes::search_notes))
         .routes(utoipa_axum::routes!(routes::notes::read_note))
+        .routes(utoipa_axum::routes!(routes::vault::get_vault_status))
+        .routes(utoipa_axum::routes!(routes::vault::lock_vault))
+        .routes(utoipa_axum::routes!(routes::vault::create_vault))
+        .routes(utoipa_axum::routes!(routes::vault::unlock_vault))
+        .routes(utoipa_axum::routes!(routes::vault::set_vault_settings))
+        .routes(utoipa_axum::routes!(routes::vault::reload_vault))
+        .routes(utoipa_axum::routes!(routes::vault::search_vault_items))
+        .routes(utoipa_axum::routes!(routes::vault::get_vault_item))
+        .routes(utoipa_axum::routes!(routes::vault::save_vault_item))
+        .routes(utoipa_axum::routes!(routes::vault::delete_vault_item))
+        .routes(utoipa_axum::routes!(routes::vault::reveal_vault_secret))
+        .routes(utoipa_axum::routes!(
+            routes::vault::set_vault_recovery_code_used
+        ))
+        .routes(utoipa_axum::routes!(routes::vault::get_vault_totp_code))
+        .routes(utoipa_axum::routes!(routes::vault::generate_vault_password))
         .routes(utoipa_axum::routes!(routes::plugin::enable_plugin))
         .routes(utoipa_axum::routes!(routes::plugin::disable_plugin))
         .routes(utoipa_axum::routes!(routes::plugin::get_plugin_logs))
@@ -848,6 +864,7 @@ pub fn build_router_with_auth(
         connection_state: state::ConnectionState::new(),
         session_manager,
         accessible_roots: readable_roots(&config.roots).into(),
+        secure_transport: config.bind_address.to_canonical().is_loopback() || config.tls_enabled,
         mutation_limiter: rate_limit::build_limiter(config.max_mutations_per_second),
         uploads: Arc::new(uploads::UploadStaging::new(
             config.settings_directory.join("uploads"),

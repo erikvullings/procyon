@@ -135,7 +135,8 @@ the `sendril-llm` crate (layer 1, above `sendril-agent`: provider-neutral LLM re
 transport with bounded streaming, wire parsing and thinking-effort negotiation plus the
 `model_thinking` catalogue, task 0377; saved profiles, roles, consent and host policy stay in
 `fm-application`'s `llm_profiles`, which builds an `LlmProbeRequest` per call),
-`Lessons` (task 0410: opt-in one-line lessons learned from recoveries, stored as notes, injected as hints and retired when they don't help; pure logic in `sendril-agent::lessons`), `ConnectionFacade`, `PluginManager`, `SemanticService`, `SemanticComponentService`, and
+`Lessons` (task 0410: opt-in one-line lessons learned from recoveries, stored as notes, injected as hints and retired when they don't help; pure logic in `sendril-agent::lessons`), `ConnectionFacade`, `PluginManager`, `VaultService` (the person's own encrypted vault, file format and TOTP in `fm-vault`, task 0555;
+nothing from it reaches events, logs, the index or the agent), `SemanticService`, `SemanticComponentService`, and
 `SemanticLibraryService`. The photo
 annotation capability (`photos/`, task 0425: incremental job with OneDrive `/delta`, XMP import,
 per-field provenance, image vectors in the semantic index, text-to-photo search) is built lazily by

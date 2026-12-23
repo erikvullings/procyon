@@ -411,6 +411,19 @@ import type {
   UploadStatus,
   ValidateRenameBatchRequestDto,
   ValidateRenameBatchResponseDto,
+  VaultItemDto,
+  VaultItemListDto,
+  VaultItemRequestDto,
+  VaultOpenRequestDto,
+  VaultPasswordOptionsDto,
+  VaultRecoveryCodeRequestDto,
+  VaultRevealRequestDto,
+  VaultSaveItemRequestDto,
+  VaultSearchRequestDto,
+  VaultSecretDto,
+  VaultSettingsRequestDto,
+  VaultStatusDto,
+  VaultTotpCodeDto,
   VerificationReportDto,
   VerifyChecksumFileRequestDto,
   VocabularyIdRequestDto,
@@ -14529,6 +14542,612 @@ export const finishUpload = async (id: string,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(finishUploadRequest)
+  }
+);}
+
+
+
+export type createVaultResponse200 = {
+  data: VaultStatusDto
+  status: 200
+}
+
+export type createVaultResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type createVaultResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type createVaultResponseSuccess = (createVaultResponse200) & {
+  headers: Headers;
+};
+export type createVaultResponseError = (createVaultResponse400 | createVaultResponse403) & {
+  headers: Headers;
+};
+
+export type createVaultResponse = (createVaultResponseSuccess | createVaultResponseError)
+
+export const getCreateVaultUrl = () => {
+
+
+
+
+  return `/api/v1/vault/create`
+}
+
+export const createVault = async (vaultOpenRequestDto: VaultOpenRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<createVaultResponse> => {
+
+  return fetchMutator<createVaultResponse>(getCreateVaultUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(vaultOpenRequestDto)
+  }
+);}
+
+
+
+export type deleteVaultItemResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteVaultItemResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type deleteVaultItemResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type deleteVaultItemResponseSuccess = (deleteVaultItemResponse204) & {
+  headers: Headers;
+};
+export type deleteVaultItemResponseError = (deleteVaultItemResponse400 | deleteVaultItemResponse403) & {
+  headers: Headers;
+};
+
+export type deleteVaultItemResponse = (deleteVaultItemResponseSuccess | deleteVaultItemResponseError)
+
+export const getDeleteVaultItemUrl = () => {
+
+
+
+
+  return `/api/v1/vault/items/delete`
+}
+
+export const deleteVaultItem = async (vaultItemRequestDto: VaultItemRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<deleteVaultItemResponse> => {
+
+  return fetchMutator<deleteVaultItemResponse>(getDeleteVaultItemUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(vaultItemRequestDto)
+  }
+);}
+
+
+
+export type getVaultItemResponse200 = {
+  data: VaultItemDto
+  status: 200
+}
+
+export type getVaultItemResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type getVaultItemResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type getVaultItemResponseSuccess = (getVaultItemResponse200) & {
+  headers: Headers;
+};
+export type getVaultItemResponseError = (getVaultItemResponse400 | getVaultItemResponse403) & {
+  headers: Headers;
+};
+
+export type getVaultItemResponse = (getVaultItemResponseSuccess | getVaultItemResponseError)
+
+export const getGetVaultItemUrl = () => {
+
+
+
+
+  return `/api/v1/vault/items/get`
+}
+
+export const getVaultItem = async (vaultItemRequestDto: VaultItemRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<getVaultItemResponse> => {
+
+  return fetchMutator<getVaultItemResponse>(getGetVaultItemUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(vaultItemRequestDto)
+  }
+);}
+
+
+
+export type setVaultRecoveryCodeUsedResponse200 = {
+  data: VaultItemDto
+  status: 200
+}
+
+export type setVaultRecoveryCodeUsedResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type setVaultRecoveryCodeUsedResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type setVaultRecoveryCodeUsedResponseSuccess = (setVaultRecoveryCodeUsedResponse200) & {
+  headers: Headers;
+};
+export type setVaultRecoveryCodeUsedResponseError = (setVaultRecoveryCodeUsedResponse400 | setVaultRecoveryCodeUsedResponse403) & {
+  headers: Headers;
+};
+
+export type setVaultRecoveryCodeUsedResponse = (setVaultRecoveryCodeUsedResponseSuccess | setVaultRecoveryCodeUsedResponseError)
+
+export const getSetVaultRecoveryCodeUsedUrl = () => {
+
+
+
+
+  return `/api/v1/vault/items/recovery-code`
+}
+
+export const setVaultRecoveryCodeUsed = async (vaultRecoveryCodeRequestDto: VaultRecoveryCodeRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<setVaultRecoveryCodeUsedResponse> => {
+
+  return fetchMutator<setVaultRecoveryCodeUsedResponse>(getSetVaultRecoveryCodeUsedUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(vaultRecoveryCodeRequestDto)
+  }
+);}
+
+
+
+export type revealVaultSecretResponse200 = {
+  data: VaultSecretDto
+  status: 200
+}
+
+export type revealVaultSecretResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type revealVaultSecretResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type revealVaultSecretResponseSuccess = (revealVaultSecretResponse200) & {
+  headers: Headers;
+};
+export type revealVaultSecretResponseError = (revealVaultSecretResponse400 | revealVaultSecretResponse403) & {
+  headers: Headers;
+};
+
+export type revealVaultSecretResponse = (revealVaultSecretResponseSuccess | revealVaultSecretResponseError)
+
+export const getRevealVaultSecretUrl = () => {
+
+
+
+
+  return `/api/v1/vault/items/reveal`
+}
+
+export const revealVaultSecret = async (vaultRevealRequestDto: VaultRevealRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<revealVaultSecretResponse> => {
+
+  return fetchMutator<revealVaultSecretResponse>(getRevealVaultSecretUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(vaultRevealRequestDto)
+  }
+);}
+
+
+
+export type saveVaultItemResponse200 = {
+  data: VaultItemDto
+  status: 200
+}
+
+export type saveVaultItemResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type saveVaultItemResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type saveVaultItemResponseSuccess = (saveVaultItemResponse200) & {
+  headers: Headers;
+};
+export type saveVaultItemResponseError = (saveVaultItemResponse400 | saveVaultItemResponse403) & {
+  headers: Headers;
+};
+
+export type saveVaultItemResponse = (saveVaultItemResponseSuccess | saveVaultItemResponseError)
+
+export const getSaveVaultItemUrl = () => {
+
+
+
+
+  return `/api/v1/vault/items/save`
+}
+
+export const saveVaultItem = async (vaultSaveItemRequestDto: VaultSaveItemRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<saveVaultItemResponse> => {
+
+  return fetchMutator<saveVaultItemResponse>(getSaveVaultItemUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(vaultSaveItemRequestDto)
+  }
+);}
+
+
+
+export type searchVaultItemsResponse200 = {
+  data: VaultItemListDto
+  status: 200
+}
+
+export type searchVaultItemsResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type searchVaultItemsResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type searchVaultItemsResponseSuccess = (searchVaultItemsResponse200) & {
+  headers: Headers;
+};
+export type searchVaultItemsResponseError = (searchVaultItemsResponse400 | searchVaultItemsResponse403) & {
+  headers: Headers;
+};
+
+export type searchVaultItemsResponse = (searchVaultItemsResponseSuccess | searchVaultItemsResponseError)
+
+export const getSearchVaultItemsUrl = () => {
+
+
+
+
+  return `/api/v1/vault/items/search`
+}
+
+export const searchVaultItems = async (vaultSearchRequestDto: VaultSearchRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<searchVaultItemsResponse> => {
+
+  return fetchMutator<searchVaultItemsResponse>(getSearchVaultItemsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(vaultSearchRequestDto)
+  }
+);}
+
+
+
+export type getVaultTotpCodeResponse200 = {
+  data: VaultTotpCodeDto
+  status: 200
+}
+
+export type getVaultTotpCodeResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type getVaultTotpCodeResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type getVaultTotpCodeResponseSuccess = (getVaultTotpCodeResponse200) & {
+  headers: Headers;
+};
+export type getVaultTotpCodeResponseError = (getVaultTotpCodeResponse400 | getVaultTotpCodeResponse403) & {
+  headers: Headers;
+};
+
+export type getVaultTotpCodeResponse = (getVaultTotpCodeResponseSuccess | getVaultTotpCodeResponseError)
+
+export const getGetVaultTotpCodeUrl = () => {
+
+
+
+
+  return `/api/v1/vault/items/totp`
+}
+
+export const getVaultTotpCode = async (vaultItemRequestDto: VaultItemRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<getVaultTotpCodeResponse> => {
+
+  return fetchMutator<getVaultTotpCodeResponse>(getGetVaultTotpCodeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(vaultItemRequestDto)
+  }
+);}
+
+
+
+export type lockVaultResponse200 = {
+  data: VaultStatusDto
+  status: 200
+}
+
+export type lockVaultResponseSuccess = (lockVaultResponse200) & {
+  headers: Headers;
+};
+;
+
+export type lockVaultResponse = (lockVaultResponseSuccess)
+
+export const getLockVaultUrl = () => {
+
+
+
+
+  return `/api/v1/vault/lock`
+}
+
+export const lockVault = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<lockVaultResponse> => {
+
+  return fetchMutator<lockVaultResponse>(getLockVaultUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export type generateVaultPasswordResponse200 = {
+  data: VaultSecretDto
+  status: 200
+}
+
+export type generateVaultPasswordResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type generateVaultPasswordResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type generateVaultPasswordResponseSuccess = (generateVaultPasswordResponse200) & {
+  headers: Headers;
+};
+export type generateVaultPasswordResponseError = (generateVaultPasswordResponse400 | generateVaultPasswordResponse403) & {
+  headers: Headers;
+};
+
+export type generateVaultPasswordResponse = (generateVaultPasswordResponseSuccess | generateVaultPasswordResponseError)
+
+export const getGenerateVaultPasswordUrl = () => {
+
+
+
+
+  return `/api/v1/vault/password`
+}
+
+export const generateVaultPassword = async (vaultPasswordOptionsDto: VaultPasswordOptionsDto, options?: Parameters<typeof fetchMutator>[1]): Promise<generateVaultPasswordResponse> => {
+
+  return fetchMutator<generateVaultPasswordResponse>(getGenerateVaultPasswordUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(vaultPasswordOptionsDto)
+  }
+);}
+
+
+
+export type reloadVaultResponse204 = {
+  data: void
+  status: 204
+}
+
+export type reloadVaultResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type reloadVaultResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type reloadVaultResponseSuccess = (reloadVaultResponse204) & {
+  headers: Headers;
+};
+export type reloadVaultResponseError = (reloadVaultResponse400 | reloadVaultResponse403) & {
+  headers: Headers;
+};
+
+export type reloadVaultResponse = (reloadVaultResponseSuccess | reloadVaultResponseError)
+
+export const getReloadVaultUrl = () => {
+
+
+
+
+  return `/api/v1/vault/reload`
+}
+
+export const reloadVault = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<reloadVaultResponse> => {
+
+  return fetchMutator<reloadVaultResponse>(getReloadVaultUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export type setVaultSettingsResponse200 = {
+  data: VaultStatusDto
+  status: 200
+}
+
+export type setVaultSettingsResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type setVaultSettingsResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type setVaultSettingsResponseSuccess = (setVaultSettingsResponse200) & {
+  headers: Headers;
+};
+export type setVaultSettingsResponseError = (setVaultSettingsResponse400 | setVaultSettingsResponse403) & {
+  headers: Headers;
+};
+
+export type setVaultSettingsResponse = (setVaultSettingsResponseSuccess | setVaultSettingsResponseError)
+
+export const getSetVaultSettingsUrl = () => {
+
+
+
+
+  return `/api/v1/vault/settings`
+}
+
+export const setVaultSettings = async (vaultSettingsRequestDto: VaultSettingsRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<setVaultSettingsResponse> => {
+
+  return fetchMutator<setVaultSettingsResponse>(getSetVaultSettingsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(vaultSettingsRequestDto)
+  }
+);}
+
+
+
+export type getVaultStatusResponse200 = {
+  data: VaultStatusDto
+  status: 200
+}
+
+export type getVaultStatusResponseSuccess = (getVaultStatusResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getVaultStatusResponse = (getVaultStatusResponseSuccess)
+
+export const getGetVaultStatusUrl = () => {
+
+
+
+
+  return `/api/v1/vault/status`
+}
+
+export const getVaultStatus = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<getVaultStatusResponse> => {
+
+  return fetchMutator<getVaultStatusResponse>(getGetVaultStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type unlockVaultResponse200 = {
+  data: VaultStatusDto
+  status: 200
+}
+
+export type unlockVaultResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type unlockVaultResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type unlockVaultResponseSuccess = (unlockVaultResponse200) & {
+  headers: Headers;
+};
+export type unlockVaultResponseError = (unlockVaultResponse400 | unlockVaultResponse403) & {
+  headers: Headers;
+};
+
+export type unlockVaultResponse = (unlockVaultResponseSuccess | unlockVaultResponseError)
+
+export const getUnlockVaultUrl = () => {
+
+
+
+
+  return `/api/v1/vault/unlock`
+}
+
+export const unlockVault = async (vaultOpenRequestDto: VaultOpenRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<unlockVaultResponse> => {
+
+  return fetchMutator<unlockVaultResponse>(getUnlockVaultUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(vaultOpenRequestDto)
   }
 );}
 

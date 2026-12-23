@@ -101,6 +101,8 @@ pub(crate) struct AppState {
     /// Filesystem roots the server is permitted to expose; empty means
     /// unrestricted (task 0064).
     pub(crate) accessible_roots: Arc<[std::path::PathBuf]>,
+    /// Requests arrive over loopback or TLS; the vault refuses otherwise (task 0555).
+    pub(crate) secure_transport: bool,
     /// Shared token bucket throttling mutating requests (task 0064).
     pub(crate) mutation_limiter: Arc<MutationLimiter>,
     /// Chunked browser uploads in transit (task 0527).

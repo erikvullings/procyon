@@ -1004,4 +1004,4 @@ From the 2026-12-20 review. Numbers 0527–0532. Workspace restore is covered by
 
 ## Vault
 
-- [ ] 0555 Vault for logins, authenticator codes and private notes *(backend, frontend, security, medium)*
+- [x] 0555 Vault for logins, authenticator codes and private notes *(backend, frontend, security, medium)*

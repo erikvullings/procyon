@@ -27,6 +27,7 @@ mod semantic_indexing;
 mod semantic_ocr;
 mod settings;
 mod terminal_assist;
+mod vault;
 mod volume_sets;
 mod watched_folders;
 mod workspaces;
@@ -231,6 +232,8 @@ pub struct FileManagerService {
     /// Skill headers remembered between agent requests (task 0339).
     skill_index: Arc<sendril_agent::SkillIndex>,
     notes: crate::agent::notes::NotesService,
+    /// The person's own encrypted vault (task 0555).
+    vault: crate::vault::VaultService,
     chat_conversations: crate::agent::chat_conversations::ChatConversationService,
     image_prompts: crate::agent::image_prompts::ImagePromptService,
     toolbar_layout: crate::settings::toolbar_layout::ToolbarLayoutService,
@@ -539,6 +542,15 @@ impl FileManagerService {
             pptx_preview: PptxPreviewService::new(registry.clone()),
             structured_view: StructuredViewService::new(registry.clone()),
             sqlite_view: SqliteViewService::new(registry.clone()),
+            vault: crate::vault::VaultService::new(
+                &settings_directory,
+                match runtime {
+                    // As with notes, a server guesses no file on its host.
+                    RuntimeKindDto::BrowserServer => None,
+                    RuntimeKindDto::Tauri | RuntimeKindDto::Mock => dirs::document_dir()
+                        .map(|documents| documents.join("procyon-vault.toml.age")),
+                },
+            ),
             notes: crate::agent::notes::NotesService::new(
                 registry.clone(),
                 settings.clone(),

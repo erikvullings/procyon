@@ -18,6 +18,7 @@ import type {
   PhotosClient,
   PluginClient,
   SemanticClient,
+  VaultClient,
   WorkspaceClient,
 } from './file-manager-client';
 import { MockConnectionClient } from './mock-connection-client';
@@ -29,6 +30,7 @@ import { MockPluginClient } from './mock-plugin-client';
 import { MockSemanticClient } from './mock-semantic-client';
 import { directories, type MockFileManagerClientOptions } from './mock-shared';
 import { MockTerminalClient } from './mock-terminal-client';
+import { MockVaultClient } from './mock-vault-client';
 import { MockWindowHost } from './mock-window-host';
 import { MockWorkspaceClient } from './mock-workspace-client';
 
@@ -51,7 +53,8 @@ export interface MockFileManagerClient
     SemanticClient,
     PluginClient,
     NotesClient,
-    PhotosClient {}
+    PhotosClient,
+    VaultClient {}
 
 export class MockFileManagerClient implements FileManagerClient {
   private readonly ctx: MockContext;
@@ -64,6 +67,7 @@ export class MockFileManagerClient implements FileManagerClient {
   protected readonly photosClient: MockPhotosClient;
   /** Read by name through `delegateMethods`, hence not `private`. */
   protected readonly notesClient: MockNotesClient;
+  protected readonly vaultClient = new MockVaultClient();
   private toolbarLayout: ToolbarLayout | undefined;
   readonly windowHost = new MockWindowHost();
   readonly terminal = new MockTerminalClient();
@@ -200,5 +204,6 @@ delegateMethods(MockFileManagerClient, {
   semanticClient: MockSemanticClient,
   pluginClient: MockPluginClient,
   notesClient: MockNotesClient,
+  vaultClient: MockVaultClient,
   photosClient: MockPhotosClient,
 });

@@ -1,6 +1,6 @@
 # 0555 Vault for logins, authenticator codes and private notes
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, frontend, security
 Depends on: none
@@ -82,3 +82,20 @@ Recommended: stronger model plus human security review (encryption and secret ha
 - 2026-12-23 claude: task drafted from the request. Nothing implemented. Encryption, the `age`
   format, TOML over YAML and the extra item types are proposals, not yet confirmed.
 - 2026-12-23 claude: user confirmed: the vault stays encrypted (no plain-text mode).
+- 2026-12-23 claude: implemented. `crates/fm-vault` (age-encrypted TOML, TOTP, generator),
+  `VaultService` (`crates/fm-application/src/vault/`), 14 `/api/v1/vault` routes, Tauri commands,
+  `secret_clipboard.rs` (desktop clipboard with 30 s Rust timer, cleared on quit), UI in
+  `frontend/src/features/vault/`. Asked for during review: icon buttons with tooltips, toolbar and
+  sidebar action with a padlock, `.age` file icons (built-in and Catppuccin), a sidebar of
+  sections with counts, all item types in the mock. Also fixed: tooltips were drawn behind dialogs.
+- Security review by a review agent (no human review yet). Fixed: late replies landing on another
+  item, auto-lock across sleep, symlinked vault replaced, duplicate custom field names, edits
+  overwriting a reloaded change, slow unlock undoing a lock, unlock rate, clipboard clearing.
+- Known gaps against the notes above: `fm-server` with auth disabled (dev, loopback) still serves
+  the vault; loopback behind a plain-HTTP reverse proxy counts as secure; the accessible-roots
+  check can race with a path swap; view state is local to the component, not in the Meiosis tree
+  (it holds secrets; only the open overlay is there); an unsaved form is lost on Esc, lock or a
+  switch to another section; other browser tabs share the unlocked vault; Linux clipboard history
+  may keep secrets.
+- Not tried by hand: the packaged desktop app, Windows, Linux. Checked in the browser with the
+  mock client only.

@@ -71,10 +71,12 @@ uuid.workspace = true
 thiserror.workspace = true
 semver.workspace = true
 portable-pty = "0.9.0"
+# Text clipboard for vault secrets (task 0555) and, on Linux, file references.
+clipboard-rs = { version = "0.3.5", default-features = false }
+zeroize.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 fm-platform-linux.workspace = true
-clipboard-rs = { version = "0.3.5", default-features = false }
 tempfile.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]

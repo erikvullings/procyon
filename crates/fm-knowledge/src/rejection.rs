@@ -42,6 +42,36 @@ impl Rejection {
 pub mod reason {
     /// Photo annotation needs a semantic library with a data folder.
     pub const PHOTOS_UNAVAILABLE: &str = "photosUnavailable";
+    /// The vault is locked.
+    pub const VAULT_LOCKED: &str = "vaultLocked";
+    /// The vault's master password is wrong.
+    pub const VAULT_WRONG_PASSWORD: &str = "vaultWrongPassword";
+    /// A vault needs a master password.
+    pub const VAULT_EMPTY_PASSWORD: &str = "vaultEmptyPassword";
+    /// The vault path is not an absolute path.
+    pub const VAULT_PATH_INVALID: &str = "vaultPathInvalid";
+    /// A file already exists where the vault would be created.
+    pub const VAULT_EXISTS: &str = "vaultExists";
+    /// There is no vault file.
+    pub const VAULT_MISSING: &str = "vaultMissing";
+    /// The vault file is damaged, not a vault, or from a newer version.
+    pub const VAULT_DAMAGED: &str = "vaultDamaged";
+    /// The vault file changed elsewhere since it was read.
+    pub const VAULT_CHANGED_ON_DISK: &str = "vaultChangedOnDisk";
+    /// A vault item needs a title and a type.
+    pub const VAULT_INVALID_ITEM: &str = "vaultInvalidItem";
+    /// Two custom fields of a vault item share a name.
+    pub const VAULT_DUPLICATE_FIELD: &str = "vaultDuplicateField";
+    /// The vault item changed since it was opened.
+    pub const VAULT_ITEM_CHANGED: &str = "vaultItemChanged";
+    /// Not a usable authenticator secret.
+    pub const VAULT_INVALID_TOTP: &str = "vaultInvalidTotp";
+    /// The password generator cannot satisfy the options.
+    pub const VAULT_INVALID_PASSWORD_OPTIONS: &str = "vaultInvalidPasswordOptions";
+    /// The vault file could not be read or written.
+    pub const VAULT_FILE_FAILED: &str = "vaultFileFailed";
+    /// A server reached over an unencrypted network connection refuses vault requests.
+    pub const VAULT_INSECURE_TRANSPORT: &str = "vaultInsecureTransport";
     /// Searching photos by their content needs an EmbeddingGemma 2 library with image embeddings.
     pub const PHOTO_SEARCH_UNAVAILABLE: &str = "photoSearchUnavailable";
     /// A workspace failed structural validation.

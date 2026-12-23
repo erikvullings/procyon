@@ -27,6 +27,7 @@ function connection(overrides: Partial<Connection> = {}): Connection {
 function context() {
   return {
     setConnectionsManagerOpen: vi.fn(),
+    closeVault: vi.fn(),
     navigateActiveLocation: vi.fn().mockResolvedValue(undefined),
     redraw: vi.fn(),
   };

@@ -10,8 +10,8 @@ import {
 } from 'mithril-materialized';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { tickBox } from '../../components/tick-box';
+import { preserveNativeClipboardShortcut } from '../keybindings/native-clipboard';
 import { SshConfigImport } from './ssh-config-import';
-
 import './connection-editor.css';
 
 import { technicalTextInputAttrs } from '../../a11y/technical-text-input';
@@ -103,17 +103,6 @@ export interface ConnectionsManagerAttrs {
  * `Attributes`, so these pass straight through to the underlying `<input>`.
  */
 const TECHNICAL_TEXT_ATTRS = technicalTextInputAttrs;
-
-function preserveNativeClipboardShortcut(event: KeyboardEvent): void {
-  if (
-    (event.metaKey || event.ctrlKey) &&
-    !event.altKey &&
-    ['c', 'v', 'x'].includes(event.key.toLowerCase())
-  ) {
-    // Keep application-level file clipboard shortcuts from seeing text-editing keystrokes.
-    event.stopPropagation();
-  }
-}
 
 type ViewMode =
   | { readonly kind: 'list' }

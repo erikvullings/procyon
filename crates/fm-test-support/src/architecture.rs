@@ -57,6 +57,9 @@ const CRATE_LAYERS: &[(&str, u8)] = &[
     ("fm-semantic-conversion", 1),
     ("fm-ssh", 1),
     ("fm-transport-dto", 1),
+    // `fm-vault` is the encrypted vault file, TOTP and password generator (task 0555); no
+    // workspace dependencies.
+    ("fm-vault", 1),
     ("fm-vfs", 1),
     // Layer 2 - implementations of those contracts, including the primitive
     // engines a higher engine may be composed from.

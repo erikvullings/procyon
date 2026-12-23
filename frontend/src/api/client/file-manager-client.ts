@@ -7,6 +7,7 @@ import type { PluginClient } from './plugin-client';
 import type { SemanticClient } from './semantic-client';
 import type { TerminalClient } from './terminal-client';
 import type { ToolbarLayoutClient } from './toolbar-layout-client';
+import type { VaultClient } from './vault-client';
 import type { WindowHostClient } from './window-host-client';
 import type { WorkspaceClient } from './workspace-client';
 
@@ -25,6 +26,7 @@ export type { PluginClient } from './plugin-client';
 export type { SemanticClient } from './semantic-client';
 export type { TerminalAgentFilesClient, TerminalClient, TerminalEvent } from './terminal-client';
 export type { ToolbarLayoutClient } from './toolbar-layout-client';
+export type { VaultClient } from './vault-client';
 export type { WindowHostClient } from './window-host-client';
 export type { WorkspaceClient } from './workspace-client';
 
@@ -48,7 +50,8 @@ export interface FileManagerClient
     PluginClient,
     NotesClient,
     PhotosClient,
-    ToolbarLayoutClient {
+    ToolbarLayoutClient,
+    VaultClient {
   /** The host window (title, chrome, native menu, controls, full screen); see {@link WindowHostClient}. */
   readonly windowHost: WindowHostClient;
   /** The embedded terminal and its assistant; see {@link TerminalClient}. */

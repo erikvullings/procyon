@@ -33,6 +33,7 @@ mod semantic_host;
 mod service;
 mod service_config;
 mod settings;
+mod vault;
 pub mod workspace;
 pub use agent::headless;
 pub use agent::image_generation;

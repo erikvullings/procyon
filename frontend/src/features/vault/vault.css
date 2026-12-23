@@ -1,0 +1,178 @@
+/* The vault dialog (task 0555). */
+.fm-app-shell .modal.fm-vault-modal {
+  width: min(64rem, calc(100vw - 2rem));
+  max-width: min(64rem, calc(100vw - 2rem));
+  --mm-modal-max-height: min(90vh, 48rem);
+}
+
+.fm-vault,
+.fm-vault-unlock,
+.fm-vault-side,
+.fm-vault-detail,
+.fm-vault-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.fm-vault-open {
+  display: grid;
+  grid-template-columns: minmax(9rem, 12rem) minmax(11rem, 15rem) 1fr;
+  gap: 1rem;
+  min-height: 22rem;
+}
+
+.fm-vault-sections {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-right: 0.5rem;
+  border-right: 1px solid var(--fm-border, rgb(127 127 127 / 25%));
+}
+
+.fm-vault-sections ul {
+  margin: 0;
+}
+
+.fm-vault-sections button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fm-vault-sections button > span:last-child {
+  margin-left: auto;
+}
+
+.fm-vault-sections button:hover,
+.fm-vault-sections button[aria-current="true"] {
+  background: var(--fm-hover, rgb(127 127 127 / 18%));
+}
+
+@media (max-width: 40rem) {
+  .fm-vault-open {
+    grid-template-columns: 1fr;
+  }
+
+  .fm-vault-sections {
+    border-right: 0;
+  }
+}
+
+.fm-vault-main {
+  min-width: 0;
+}
+
+.fm-vault-list {
+  margin: 0;
+  max-height: 24rem;
+  overflow: auto;
+}
+
+.fm-vault-list button {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fm-vault-list button:hover,
+.fm-vault-list button[aria-current="true"] {
+  background: var(--fm-hover, rgb(127 127 127 / 18%));
+}
+
+.fm-vault-row,
+.fm-vault-actions,
+.fm-vault-generator,
+.fm-vault-footer,
+.fm-vault-custom,
+.fm-vault-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.fm-vault-actions {
+  justify-content: flex-end;
+}
+
+.fm-vault .btn-flat.fm-vault-icon {
+  display: inline-flex;
+  align-items: center;
+  height: auto;
+  padding: 0.3rem;
+  line-height: 1;
+}
+
+.fm-vault .btn-flat.fm-vault-confirm {
+  color: var(--fm-warning);
+}
+
+.fm-vault-label {
+  min-width: 8rem;
+  font-size: 0.85rem;
+  color: var(--fm-text-muted);
+}
+
+.fm-vault-input {
+  display: flex;
+  flex-direction: column;
+  min-width: 10rem;
+}
+
+.fm-vault-value {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.fm-vault-code {
+  font-size: 1.4rem;
+  letter-spacing: 0.15em;
+  user-select: text;
+}
+
+.fm-vault-notes {
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.fm-vault input.fm-vault-length,
+.fm-vault .fm-vault-idle input {
+  width: 4.5rem;
+}
+
+.fm-vault-muted {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--fm-text-muted);
+}
+
+.fm-vault-warning {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--fm-warning);
+}
+
+.fm-vault-error {
+  color: var(--fm-warning);
+}
+
+.fm-vault textarea {
+  resize: vertical;
+}

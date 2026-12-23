@@ -23,6 +23,7 @@ mod media_protocol;
 mod native_menu;
 mod platform;
 mod plugin_spa;
+mod secret_clipboard;
 #[cfg(debug_assertions)]
 mod semantic_developer;
 mod semantic_production;
@@ -887,6 +888,22 @@ pub fn run() {
             commands::get_toolbar_layout,
             commands::save_toolbar_layout,
             commands::reset_toolbar_layout,
+            commands::set_clipboard_text,
+            commands::clear_clipboard_text,
+            commands::get_vault_status,
+            commands::lock_vault,
+            commands::create_vault,
+            commands::unlock_vault,
+            commands::set_vault_settings,
+            commands::reload_vault,
+            commands::search_vault_items,
+            commands::get_vault_item,
+            commands::save_vault_item,
+            commands::delete_vault_item,
+            commands::reveal_vault_secret,
+            commands::set_vault_recovery_code_used,
+            commands::get_vault_totp_code,
+            commands::generate_vault_password,
             commands::clear_thumbnail_cache,
             commands::generate_images,
             commands::cancel_image_generation,
@@ -1100,6 +1117,7 @@ pub fn run() {
             // A stdio MCP server is a child process: it stops with the app (task 0370).
             if matches!(event, tauri::RunEvent::Exit) {
                 tracing::info!("application exiting");
+                secret_clipboard::clear_on_exit();
                 flush_logs();
                 let service = std::sync::Arc::clone(&app_handle.state::<AppState>().service);
                 service.release_version_resources();
@@ -1532,6 +1550,22 @@ mod tests {
             commands::get_toolbar_layout,
             commands::save_toolbar_layout,
             commands::reset_toolbar_layout,
+            commands::set_clipboard_text,
+            commands::clear_clipboard_text,
+            commands::get_vault_status,
+            commands::lock_vault,
+            commands::create_vault,
+            commands::unlock_vault,
+            commands::set_vault_settings,
+            commands::reload_vault,
+            commands::search_vault_items,
+            commands::get_vault_item,
+            commands::save_vault_item,
+            commands::delete_vault_item,
+            commands::reveal_vault_secret,
+            commands::set_vault_recovery_code_used,
+            commands::get_vault_totp_code,
+            commands::generate_vault_password,
             commands::clear_thumbnail_cache,
             commands::generate_images,
             commands::cancel_image_generation,

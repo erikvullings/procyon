@@ -115,3 +115,13 @@ export function audioIcon(attrs?: IconAttrs) {
 export function videoIcon(attrs?: IconAttrs) {
   return icon('0 0 24 24', `${FILE_BODY_PATH} M10 10.2 15 13l-5 2.8Z`, 'fm-icon-video', attrs);
 }
+
+/** Document glyph with a padlock badge, for encrypted `age` files such as the vault. */
+export function lockedFileIcon(attrs?: IconAttrs) {
+  return icon(
+    '0 0 24 24',
+    `${FILE_BODY_PATH} M8.5 13H10v-1a2 2 0 0 1 4 0v1h1.5v5.5h-7Zm2.5-1v1h2v-1a1 1 0 0 0-2 0Z`,
+    'fm-icon-locked-file',
+    attrs,
+  );
+}

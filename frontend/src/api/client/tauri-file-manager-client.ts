@@ -337,6 +337,13 @@ import type {
   UpdateStructuredViewRequest,
   ValidateRenameBatchRequest,
   ValidateRenameBatchResult,
+  VaultItem,
+  VaultItemDraft,
+  VaultItemSummary,
+  VaultPasswordOptions,
+  VaultSecretTarget,
+  VaultStatus,
+  VaultTotpCode,
   VerificationReport,
   VocabularyThemesResponse,
   Volume,
@@ -1403,6 +1410,79 @@ export class TauriFileManagerClient implements FileManagerClient {
       signal,
     );
     return response.hits.map(photoHitFromDto);
+  }
+
+  getVaultStatus(signal?: AbortSignal): Promise<VaultStatus> {
+    return invoke<VaultStatus>('get_vault_status', undefined, signal);
+  }
+
+  createVault(path: string, password: string): Promise<VaultStatus> {
+    return invoke<VaultStatus>('create_vault', { request: { path, password } });
+  }
+
+  unlockVault(path: string, password: string): Promise<VaultStatus> {
+    return invoke<VaultStatus>('unlock_vault', { request: { path, password } });
+  }
+
+  lockVault(): Promise<VaultStatus> {
+    return invoke<VaultStatus>('lock_vault');
+  }
+
+  setVaultIdleMinutes(idleMinutes: number): Promise<VaultStatus> {
+    return invoke<VaultStatus>('set_vault_settings', { request: { idleMinutes } });
+  }
+
+  reloadVault(): Promise<void> {
+    return invoke<void>('reload_vault');
+  }
+
+  async searchVaultItems(query: string, signal?: AbortSignal): Promise<VaultItemSummary[]> {
+    const list = await invoke<{ items: VaultItemSummary[] }>(
+      'search_vault_items',
+      { request: { query } },
+      signal,
+    );
+    return list.items;
+  }
+
+  getVaultItem(id: string, signal?: AbortSignal): Promise<VaultItem> {
+    return invoke<VaultItem>('get_vault_item', { request: { id } }, signal);
+  }
+
+  saveVaultItem(draft: VaultItemDraft): Promise<VaultItem> {
+    return invoke<VaultItem>('save_vault_item', { request: draft });
+  }
+
+  deleteVaultItem(id: string): Promise<void> {
+    return invoke<void>('delete_vault_item', { request: { id } });
+  }
+
+  async revealVaultSecret(id: string, target: VaultSecretTarget): Promise<string> {
+    const secret = await invoke<{ value: string }>('reveal_vault_secret', {
+      request: { id, target },
+    });
+    return secret.value;
+  }
+
+  setVaultRecoveryCodeUsed(id: string, index: number, used: boolean): Promise<VaultItem> {
+    return invoke<VaultItem>('set_vault_recovery_code_used', { request: { id, index, used } });
+  }
+
+  getVaultTotpCode(id: string): Promise<VaultTotpCode> {
+    return invoke<VaultTotpCode>('get_vault_totp_code', { request: { id } });
+  }
+
+  async generateVaultPassword(options: VaultPasswordOptions): Promise<string> {
+    const secret = await invoke<{ value: string }>('generate_vault_password', { options });
+    return secret.value;
+  }
+
+  copyVaultSecret(value: string): Promise<void> {
+    return invoke<void>('set_clipboard_text', { text: value });
+  }
+
+  clearVaultSecret(value: string): Promise<void> {
+    return invoke<void>('clear_clipboard_text', { expected: value });
   }
 
   getNotesSetup(signal?: AbortSignal): Promise<NotesSetup> {

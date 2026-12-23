@@ -81,6 +81,8 @@ pub struct ServerConfig {
     /// logged at startup, and impossible when binding to non-loopback addresses
     /// (task 0064).
     pub dev_mode_auth_disabled: bool,
+    /// The server terminates TLS itself; set by the binary once it has the certificate.
+    pub tls_enabled: bool,
     /// Opaque tenant identifier of the single principal this server serves
     /// semantic-library requests as (task 0179).
     ///
@@ -214,6 +216,7 @@ impl Default for ServerConfig {
                 .join("procyon"),
             session_secret: SessionSecret::random(),
             dev_mode_auth_disabled: false,
+            tls_enabled: false,
             semantic_library_tenant_id: "private".to_owned(),
             semantic_library_user_id: "administrator".to_owned(),
             semantic_desktop_profile: None,

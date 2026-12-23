@@ -26,6 +26,14 @@ version = "0.8.0-17"
 [profile.dev]
 debug = "line-tables-only"
 
+# The vault's key derivation (scrypt, task 0555) takes many seconds unoptimised.
+[profile.dev.package.scrypt]
+opt-level = 3
+[profile.dev.package.salsa20]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+
 [workspace.dependencies]
 
 # Internal crates, versioned together with the rest of the workspace.
@@ -65,6 +73,7 @@ fm-semantic-worker = {path = "crates/fm-semantic-worker"}
 fm-settings = {path = "crates/fm-settings"}
 fm-ssh = {path = "crates/fm-ssh"}
 fm-transport-dto = {path = "crates/fm-transport-dto"}
+fm-vault = {path = "crates/fm-vault"}
 fm-vcs-status = {path = "crates/fm-vcs-status"}
 fm-vfs = {path = "crates/fm-vfs"}
 fm-vfs-ftp = {path = "crates/fm-vfs-ftp"}

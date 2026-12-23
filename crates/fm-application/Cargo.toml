@@ -63,6 +63,7 @@ fm-semantic-worker.workspace = true
 fm-settings.workspace = true
 fm-ssh.workspace = true
 fm-transport-dto.workspace = true
+fm-vault.workspace = true
 fm-vcs-status.workspace = true
 fm-vfs.workspace = true
 fm-vfs-local.workspace = true

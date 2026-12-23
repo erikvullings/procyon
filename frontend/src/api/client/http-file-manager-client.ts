@@ -325,6 +325,13 @@ import type {
   UpdateStructuredViewRequest,
   ValidateRenameBatchRequest,
   ValidateRenameBatchResult,
+  VaultItem,
+  VaultItemDraft,
+  VaultItemSummary,
+  VaultPasswordOptions,
+  VaultSecretTarget,
+  VaultStatus,
+  VaultTotpCode,
   VerificationReport,
   VocabularyThemesResponse,
   Volume,
@@ -407,7 +414,9 @@ import {
   analyzeCorpusThemes as requestCorpusThemesAnalysis,
   exportCorpusThemes as requestCorpusThemesExport,
   createFileTag as requestCreateFileTag,
+  createVault as requestCreateVaultCall,
   deleteFileTag as requestDeleteFileTag,
+  deleteVaultItem as requestDeleteVaultItemCall,
   getDiagnostics as requestDiagnostics,
   diffFiles as requestDiffFiles,
   listDirectory as requestDirectory,
@@ -452,7 +461,11 @@ import {
   freeLocalSpace as requestFreeLocalSpace,
   recordFrontendDiagnostic as requestFrontendDiagnostic,
   updateGemmaMedia as requestGemmaMediaUpdate,
+  generateVaultPassword as requestGenerateVaultPasswordCall,
   readGeoFile as requestGeoFile,
+  getVaultItem as requestGetVaultItemCall,
+  getVaultStatus as requestGetVaultStatusCall,
+  getVaultTotpCode as requestGetVaultTotpCodeCall,
   getFileGitHistory as requestGitFileHistory,
   getGitRepository as requestGitRepository,
   discardImageBatch as requestImageBatchDiscard,
@@ -509,6 +522,7 @@ import {
   listLlmRoles as requestLlmRoles,
   loadEditableFile as requestLoadEditableFile,
   detectLocalLlmServers as requestLocalLlmServers,
+  lockVault as requestLockVaultCall,
   discardMcpSecret as requestMcpSecretDiscard,
   storeMcpSecret as requestMcpSecretStore,
   mcpServerStatus as requestMcpServerStatus,
@@ -580,14 +594,18 @@ import {
   generateRagAnswer as requestRagGeneration,
   previewRag as requestRagPreview,
   readFileRange as requestReadFileRange,
+  reloadVault as requestReloadVaultCall,
   useRememberedArchivePassword as requestRememberedArchivePassword,
   resolveLinkTarget as requestResolveLinkTarget,
+  revealVaultSecret as requestRevealVaultSecretCall,
   getRuntimeCapabilities as requestRuntimeCapabilities,
   listSavedDiskUsageScans as requestSavedDiskUsageScans,
   saveEditableFile as requestSaveEditableFile,
+  saveVaultItem as requestSaveVaultItemCall,
   cancelSearch as requestSearchCancel,
   searchInFile as requestSearchInFile,
   startSearch as requestSearchStart,
+  searchVaultItems as requestSearchVaultItemsCall,
   resumeSemanticCleanup as requestSemanticCleanupResume,
   getSemanticComponentCapabilities as requestSemanticComponentCapabilities,
   moveSemanticComponentData as requestSemanticComponentDataMove,
@@ -627,6 +645,8 @@ import {
   reviewSemanticConceptCandidate as requestSemanticVocabularyReview,
   getSettings as requestSettings,
   updateSettings as requestSettingsUpdate,
+  setVaultRecoveryCodeUsed as requestSetVaultRecoveryCodeUsedCall,
+  setVaultSettings as requestSetVaultSettingsCall,
   createShareLink as requestShareLink,
   cancelSnapshotJob as requestSnapshotJobCancel,
   getSnapshotJob as requestSnapshotJobGet,
@@ -653,6 +673,7 @@ import {
   getToolbarLayout as requestToolbarLayout,
   resetToolbarLayout as requestToolbarLayoutReset,
   saveToolbarLayout as requestToolbarLayoutSave,
+  unlockVault as requestUnlockVaultCall,
   updateFileTag as requestUpdateFileTag,
   validateRenameBatch as requestValidateRenameBatch,
   analyzeVocabularyThemes as requestVocabularyThemesAnalysis,
@@ -687,6 +708,7 @@ import { operationFromDto } from './operation-mapping';
 import type { PhotoJobOptions } from './photos-client';
 import { searchScopeToDto, settingsFromDto, settingsToDto } from './settings-mapping';
 import { toolbarLayoutFromDto, toolbarLayoutToDto } from './toolbar-layout-mapping';
+import { clearWebClipboard, copyWebClipboard } from './web-clipboard-secret';
 
 /**
  * HTTP transport adapter, wrapping the Orval-generated client behind `FileManagerClient`
@@ -1804,6 +1826,105 @@ export class HttpFileManagerClient implements FileManagerClient {
       ),
     );
     return data.hits.map(photoHitFromDto);
+  }
+
+  getVaultStatus(signal?: AbortSignal): Promise<VaultStatus> {
+    return expectStatus('getVaultStatus', 200, requestGetVaultStatusCall(init(signal)));
+  }
+
+  createVault(path: string, password: string): Promise<VaultStatus> {
+    return expectStatus(
+      'createVault',
+      200,
+      requestCreateVaultCall({ path, password }, init(undefined)),
+    );
+  }
+
+  unlockVault(path: string, password: string): Promise<VaultStatus> {
+    return expectStatus(
+      'unlockVault',
+      200,
+      requestUnlockVaultCall({ path, password }, init(undefined)),
+    );
+  }
+
+  lockVault(): Promise<VaultStatus> {
+    return expectStatus('lockVault', 200, requestLockVaultCall(init(undefined)));
+  }
+
+  setVaultIdleMinutes(idleMinutes: number): Promise<VaultStatus> {
+    return expectStatus(
+      'setVaultSettings',
+      200,
+      requestSetVaultSettingsCall({ idleMinutes }, init(undefined)),
+    );
+  }
+
+  async reloadVault(): Promise<void> {
+    await expectStatus('reloadVault', 204, requestReloadVaultCall(init(undefined)));
+  }
+
+  async searchVaultItems(query: string, signal?: AbortSignal): Promise<VaultItemSummary[]> {
+    const data = await expectStatus(
+      'searchVaultItems',
+      200,
+      requestSearchVaultItemsCall({ query }, init(signal)),
+    );
+    return data.items;
+  }
+
+  getVaultItem(id: string, signal?: AbortSignal): Promise<VaultItem> {
+    return expectStatus('getVaultItem', 200, requestGetVaultItemCall({ id }, init(signal)));
+  }
+
+  saveVaultItem(draft: VaultItemDraft): Promise<VaultItem> {
+    return expectStatus('saveVaultItem', 200, requestSaveVaultItemCall(draft, init(undefined)));
+  }
+
+  async deleteVaultItem(id: string): Promise<void> {
+    await expectStatus('deleteVaultItem', 204, requestDeleteVaultItemCall({ id }, init(undefined)));
+  }
+
+  async revealVaultSecret(id: string, target: VaultSecretTarget): Promise<string> {
+    const data = await expectStatus(
+      'revealVaultSecret',
+      200,
+      requestRevealVaultSecretCall({ id, target }, init(undefined)),
+    );
+    return data.value;
+  }
+
+  setVaultRecoveryCodeUsed(id: string, index: number, used: boolean): Promise<VaultItem> {
+    return expectStatus(
+      'setVaultRecoveryCodeUsed',
+      200,
+      requestSetVaultRecoveryCodeUsedCall({ id, index, used }, init(undefined)),
+    );
+  }
+
+  getVaultTotpCode(id: string): Promise<VaultTotpCode> {
+    return expectStatus(
+      'getVaultTotpCode',
+      200,
+      requestGetVaultTotpCodeCall({ id }, init(undefined)),
+    );
+  }
+
+  async generateVaultPassword(options: VaultPasswordOptions): Promise<string> {
+    const data = await expectStatus(
+      'generateVaultPassword',
+      200,
+      requestGenerateVaultPasswordCall(options, init(undefined)),
+    );
+    return data.value;
+  }
+
+  copyVaultSecret(value: string): Promise<void> {
+    return copyWebClipboard(value);
+  }
+
+  clearVaultSecret(value: string): Promise<void> {
+    return clearWebClipboard(value);
   }
 
   async getNotesSetup(signal?: AbortSignal): Promise<NotesSetup> {

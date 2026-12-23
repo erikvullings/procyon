@@ -49,4 +49,5 @@ export * from './split';
 export * from './terminal';
 export * from './toolbar-layout';
 export * from './transfer-recovery';
+export * from './vault';
 export * from './workspace';
