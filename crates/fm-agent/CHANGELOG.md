@@ -6,6 +6,9 @@ workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain
 
 ## 0.1.4
 
+- `SandboxProfile::secrets_in`: folders whose secret-named files a sandboxed command cannot read or
+  change (macOS, Linux). A new field, so a profile written out in full needs it. On Linux a denied
+  file (not only a folder) is hidden now; `.pgpass` and `.git-credentials` of the home folder too.
 - `pdf::pdf_text` extracts the text of a PDF (feature `pdf`), column by column where a page has
   columns.
 - `.env.example` is no longer treated as a file that may hold secrets.

@@ -94,6 +94,7 @@ pub(super) fn parse_invocation(args: impl IntoIterator<Item = OsString>) -> Opti
     let mut profile = SandboxProfile {
         writable: Vec::new(),
         denied: Vec::new(),
+        secrets_in: Vec::new(),
         network: false,
     };
     loop {
@@ -196,6 +197,7 @@ mod tests {
         let profile = SandboxProfile {
             writable: vec!["w".into(), "t".into()],
             denied: vec!["d".into()],
+            secrets_in: Vec::new(),
             network: true,
         };
         let mut shell = Command::new("cmd");

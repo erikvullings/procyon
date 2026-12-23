@@ -54,8 +54,12 @@ pub struct ExecRequest {
 pub struct SandboxProfile {
     /// Folders the command may write in, besides the devices a shell needs.
     pub writable: Vec<PathBuf>,
-    /// Folders the command can neither read nor write: credentials.
+    /// Folders and files the command can neither read nor write: credentials.
     pub denied: Vec<PathBuf>,
+    /// Folders in which the content of files with a secret name
+    /// ([`is_secret_name`](crate::paths::is_secret_name)) can be neither read nor changed. macOS
+    /// and Linux enforce it; Windows does not.
+    pub secrets_in: Vec<PathBuf>,
     /// Whether the command may use the network.
     pub network: bool,
 }
@@ -73,6 +77,8 @@ const CREDENTIAL_PATHS: &[&str] = &[
     ".netrc",
     ".npmrc",
     ".pypirc",
+    ".pgpass",
+    ".git-credentials",
     "Library/Keychains",
 ];
 
@@ -90,6 +96,7 @@ impl SandboxProfile {
                         .collect()
                 })
                 .unwrap_or_default(),
+            secrets_in: Vec::new(),
             network: false,
         }
     }

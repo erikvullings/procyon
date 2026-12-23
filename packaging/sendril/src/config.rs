@@ -92,6 +92,8 @@ pub struct Table {
     pub allow_exec: Option<bool>,
     /// `--unsandboxed`.
     pub unsandboxed: Option<bool>,
+    /// `--allow-secrets`.
+    pub allow_secrets: Option<bool>,
     /// `--web`.
     pub web: Option<bool>,
     /// `--sub-agents`.
@@ -200,6 +202,8 @@ pub struct Choices {
     pub allow_exec: Option<bool>,
     /// `--unsandboxed` or `--no-unsandboxed`.
     pub unsandboxed: Option<bool>,
+    /// `--allow-secrets` or `--no-allow-secrets`.
+    pub allow_secrets: Option<bool>,
     /// `--web` or `--no-web`.
     pub web: Option<bool>,
     /// `--sub-agents` or `--no-sub-agents`.
@@ -221,6 +225,8 @@ pub struct Permissions {
     pub allow_exec: bool,
     /// Run them outside the sandbox.
     pub unsandboxed: bool,
+    /// Commands may read secret files.
+    pub allow_secrets: bool,
     /// Read the web.
     pub web: bool,
     /// Hand research to sub-agents.
@@ -414,6 +420,12 @@ pub fn resolve(
             asked.unsandboxed,
             profile.unsandboxed,
             defaults.unsandboxed,
+        ),
+        allow_secrets: choose(
+            "allow-secrets",
+            asked.allow_secrets,
+            profile.allow_secrets,
+            defaults.allow_secrets,
         ),
         web: choose("web", asked.web, profile.web, defaults.web),
         sub_agents: choose(

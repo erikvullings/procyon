@@ -20,6 +20,7 @@ const SWITCHES: &[&str] = &[
     "allow_edits",
     "allow_exec",
     "unsandboxed",
+    "allow_secrets",
     "web",
     "sub_agents",
     "auto_approve",

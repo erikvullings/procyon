@@ -62,6 +62,7 @@ holds exactly one object (`ok`, `answer`, `steps`, `changes`, `usage`, `wall_ms`
 | `--allow-edits` | offer `write_file`, `edit_file`, `multi_edit`, `apply_patch`, `move_file`, `copy_file`, `delete_file` |
 | `--allow-exec` | offer `exec` and background processes, run in the OS sandbox |
 | `--unsandboxed` | with `--allow-exec`: run commands with your own rights, outside the sandbox (needed where there is none) |
+| `--allow-secrets` | let commands read secret files and the API key variable (see *Safety*) |
 | `--web` | offer `web_fetch` (public pages only) |
 | `--search-url URL` | with `--web`: a SearXNG instance for `web_search` (or `SENDRIL_SEARCH_URL`, `search_url` in the config) |
 | `--sub-agents` | offer `task`: research by a sub-agent with its own context and read-only file tools |
@@ -160,6 +161,7 @@ native_tools = false
 allow_edits = false
 allow_exec = false
 unsandboxed = false
+allow_secrets = false
 web = false
 sub_agents = false
 auto_approve = false
@@ -202,6 +204,13 @@ config file is read, never one in the workspace.
   commands with your own rights instead, in the workspace as their working folder, where they can reach
   anything you can: use it only with models and endpoints you trust, ideally in a container or a
   throwaway account.
+- **Secret files** (`.env`, keys, `.git-credentials`, ... by name; `.env.example` is not one) cannot
+  be read or changed by a command in the macOS and Linux sandbox (on Linux: those that exist when it
+  starts, outside `.git`, `node_modules` and `target`), and commands are not given the
+  `--api-key-env` variable. Under `--unsandboxed` and on Windows only a line that names an existing
+  secret file is refused, which stops accidents and no more. A secret that was ever committed can
+  still be read from git. `--allow-secrets` (or `allow_secrets = true`) turns this off, for
+  projects whose build or tests need those files.
 - **On Windows** the command runs in an AppContainer: besides the workspace and a temp folder of its
   own it reads only the system folders (`Windows`, `Program Files`), so **tools installed in your
   profile (rustup, per-user Node or Python) cannot run** without `--unsandboxed`. An access entry

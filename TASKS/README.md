@@ -896,6 +896,12 @@ Agent harness (`fm-agent`, `fm-llm`, `agent_host`):
 - [x] 0476 OS sandbox for agent commands *(agent, desktop, medium)* — done; no Landlock (bubblewrap on Linux)
 - [x] 0542 Release the agent harness as standalone crates (`sendril-*`) *(agent, docs, medium — needs 0474, 0475, 0476)*
 - [ ] 0543 The `sendril` command-line coding agent *(agent, cli, release, medium — needs 0542)* — partial: `run`, `chat`, saved sessions and the sandbox done (0.3.0); TUI open
+- [x] 0544 Keep secret files from the commands the agent runs *(agent, cli, high)*
+- [ ] 0545 `sendril chat`: line editing, history and Ctrl-C *(cli, high)*
+- [ ] 0546 `sendril chat`: slash commands, custom commands and skills *(cli, medium — needs 0545)*
+- [ ] 0547 `sendril run`: piped input *(cli, medium)*
+- [ ] 0548 `sendril`: permission rules in the config file *(cli, medium)*
+- [ ] 0549 `sendril`: sub-agents on other machines *(agent, cli, medium)*
 
 JSONL feeds and SKOS analysis:
 

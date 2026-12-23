@@ -4,6 +4,7 @@ fn profile(workspace: &Path, temp: &Path, denied: &Path, network: bool) -> Sandb
     SandboxProfile {
         writable: vec![workspace.to_path_buf(), temp.to_path_buf()],
         denied: vec![denied.to_path_buf()],
+        secrets_in: Vec::new(),
         network,
     }
 }
@@ -13,6 +14,7 @@ fn the_seatbelt_profile_names_what_may_be_written_and_what_is_hidden() {
     let text = seatbelt_profile(&SandboxProfile {
         writable: vec![PathBuf::from("/work/a \"b\"")],
         denied: vec![PathBuf::from("/home/me/.ssh")],
+        secrets_in: Vec::new(),
         network: false,
     });
     assert!(text.contains("(deny default)"));
@@ -28,6 +30,7 @@ fn the_seatbelt_profile_names_what_may_be_written_and_what_is_hidden() {
     let online = seatbelt_profile(&SandboxProfile {
         writable: Vec::new(),
         denied: Vec::new(),
+        secrets_in: Vec::new(),
         network: true,
     });
     assert!(online.contains("(allow network*)"));
@@ -182,4 +185,46 @@ fn a_refusal_by_the_sandbox_gets_a_hint_and_other_failures_do_not() {
 #[test]
 fn windows_says_it_has_no_sandbox() {
     assert!(!mechanism().is_available(), "{:?}", mechanism());
+}
+
+#[test]
+fn secret_files_are_hidden_by_name_from_a_command() {
+    let text = seatbelt_profile(&SandboxProfile {
+        writable: vec![PathBuf::from("/work")],
+        denied: Vec::new(),
+        secrets_in: vec![PathBuf::from("/work")],
+        network: false,
+    });
+    let deny = text
+        .find("(deny file-read-data file-write* file-link")
+        .unwrap();
+    let template = text.find("(allow file-read-data").unwrap();
+    assert!(template > deny, "{text}");
+    assert!(text.contains(r"\.[eE][nN][vV]"), "{text}");
+
+    let folder = tempfile::tempdir().unwrap();
+    let nested = folder.path().join("app");
+    std::fs::create_dir_all(nested.join("node_modules")).unwrap();
+    for file in [
+        "app/.env",
+        "app/.env.example",
+        "app/main.rs",
+        "app/node_modules/x.pem",
+    ] {
+        std::fs::write(folder.path().join(file), "x").unwrap();
+    }
+    let mut hidden = profile(
+        Path::new("/work"),
+        Path::new("/tmp"),
+        Path::new("/none"),
+        false,
+    );
+    hidden.secrets_in = vec![folder.path().to_path_buf()];
+    let args = bubblewrap_args(&hidden, &Command::new("/bin/sh"));
+    let masked: Vec<PathBuf> = args
+        .windows(2)
+        .filter(|pair| pair[0] == "/dev/null")
+        .map(|pair| PathBuf::from(&pair[1]))
+        .collect();
+    assert_eq!(masked, [nested.join(".env").canonicalize().unwrap()]);
 }

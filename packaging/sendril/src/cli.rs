@@ -162,6 +162,14 @@ pub struct RunArgs {
     #[arg(long)]
     pub no_unsandboxed: bool,
 
+    /// Let commands read secret files (.env, keys) and the API key variable
+    #[arg(long, overrides_with = "no_allow_secrets")]
+    pub allow_secrets: bool,
+
+    /// Turn --allow-secrets off when the config file has it on
+    #[arg(long)]
+    pub no_allow_secrets: bool,
+
     /// Let the agent read public web pages
     #[arg(long, overrides_with = "no_web")]
     pub web: bool,
@@ -259,6 +267,7 @@ impl RunArgs {
                 allow_edits: choice(self.allow_edits, self.no_allow_edits),
                 allow_exec: choice(self.allow_exec, self.no_allow_exec),
                 unsandboxed: choice(self.unsandboxed, self.no_unsandboxed),
+                allow_secrets: choice(self.allow_secrets, self.no_allow_secrets),
                 web: choice(self.web, self.no_web),
                 sub_agents: choice(self.sub_agents, self.no_sub_agents),
                 auto_approve: choice(self.auto_approve, self.no_auto_approve),
@@ -276,6 +285,8 @@ impl RunArgs {
             allow_edits: permissions.allow_edits,
             allow_exec: permissions.allow_exec,
             unsandboxed: permissions.unsandboxed,
+            allow_secrets: permissions.allow_secrets,
+            api_key_env: settings.api_key_env.clone(),
             mechanism: None,
             auto_approve: permissions.auto_approve,
             plan: permissions.plan,

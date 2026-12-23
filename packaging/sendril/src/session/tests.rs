@@ -40,6 +40,8 @@ fn options(folder: &Path) -> RunOptions {
         allow_edits: false,
         allow_exec: false,
         unsandboxed: false,
+        allow_secrets: false,
+        api_key_env: None,
         mechanism: None,
         auto_approve: false,
         max_steps: None,

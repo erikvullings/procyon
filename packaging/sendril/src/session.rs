@@ -45,6 +45,10 @@ pub struct RunOptions {
     pub allow_exec: bool,
     /// Run commands as the person, outside the operating-system sandbox.
     pub unsandboxed: bool,
+    /// Let commands read secret files and the API key variable.
+    pub allow_secrets: bool,
+    /// The variable that holds the API key, which commands are not given.
+    pub api_key_env: Option<String>,
     /// The sandbox mechanism to use instead of the one this computer offers (for tests).
     pub mechanism: Option<Mechanism>,
     /// Answer every approval with yes.
@@ -307,7 +311,13 @@ fn sandbox_for(
         .clone()
         .unwrap_or_else(|| os_sandbox::mechanism().clone());
     Sandbox::for_workspace(workspace, &std::env::temp_dir(), home, mechanism)
-        .map(Some)
+        .map(|sandbox| {
+            Some(if options.allow_secrets {
+                sandbox
+            } else {
+                sandbox.hiding_secrets(workspace)
+            })
+        })
         .map_err(|reason| CliError::NoSandbox { reason })
 }
 
@@ -506,6 +516,11 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         site.clone(),
         sandbox,
     );
+    let commands = if options.allow_secrets {
+        commands
+    } else {
+        commands.keeping_secrets(options.api_key_env.clone())
+    };
     let gate = ApprovalGate::new(Arc::clone(&approver), site);
     let ctx = ToolContext {
         files: Some(&files),

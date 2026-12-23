@@ -205,6 +205,7 @@ fn sandboxed_runner<'a>(table: &'a ProcessTable, folder: &Path) -> Option<Proces
     let profile = SandboxProfile {
         writable: vec![folder.to_path_buf()],
         denied: Vec::new(),
+        secrets_in: Vec::new(),
         network: false,
     };
     Some(runner(table, folder).sandboxed(Some(profile)))
@@ -277,6 +278,7 @@ fn the_runner_says_whether_commands_run_in_the_sandbox() {
     let profile = SandboxProfile {
         writable: vec![folder.path().to_path_buf()],
         denied: Vec::new(),
+        secrets_in: Vec::new(),
         network: false,
     };
     // Whether the system can enforce it is the mechanism's business; the runner reports its profile.

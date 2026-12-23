@@ -19,6 +19,7 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 use crate::SandboxProfile;
+use crate::paths::{is_secret_name, secret_path_pattern, shared_template_pattern};
 
 mod app_container;
 pub use app_container::{HELPER_ARG, NOT_SANDBOXED, plain_path, run_helper};
@@ -136,6 +137,19 @@ pub fn seatbelt_profile(profile: &SandboxProfile) -> String {
     if profile.network {
         text.push_str("(allow network*)\n");
     }
+    for folder in &profile.secrets_in {
+        // Only the content: listing and `git status` still see that the file is there.
+        let inside = format!("(subpath {})", quoted(folder));
+        let named = |pattern: String| {
+            format!("(require-all {inside} (vnode-type REGULAR-FILE) (regex #\"{pattern}\"))")
+        };
+        text.push_str(&format!(
+            "(deny file-read-data file-write* file-link {})\n\
+             (allow file-read-data {})\n",
+            named(secret_path_pattern()),
+            named(shared_template_pattern())
+        ));
+    }
     for folder in &profile.denied {
         text.push_str(&format!(
             "(deny file-read* file-write* (subpath {}))\n",
@@ -157,8 +171,17 @@ pub fn bubblewrap_args(profile: &SandboxProfile, command: &Command) -> Vec<OsStr
         let folder = real(folder);
         args.extend(["--bind".into(), folder.clone().into(), folder.into()]);
     }
-    for folder in profile.denied.iter().filter(|folder| folder.is_dir()) {
-        args.extend(["--tmpfs".into(), real(folder).into()]);
+    for denied in &profile.denied {
+        if denied.is_dir() {
+            args.extend(["--tmpfs".into(), real(denied).into()]);
+        } else if denied.is_file() {
+            hide_file(&mut args, denied);
+        }
+    }
+    for folder in &profile.secrets_in {
+        for file in secret_files(folder) {
+            hide_file(&mut args, &file);
+        }
     }
     if !profile.network {
         args.push("--unshare-net".into());
@@ -174,6 +197,45 @@ pub fn bubblewrap_args(profile: &SandboxProfile, command: &Command) -> Vec<OsStr
     args.push(command.get_program().to_owned());
     args.extend(command.get_args().map(ToOwned::to_owned));
     args
+}
+
+/// Makes `file` read as empty and refuse changes.
+fn hide_file(args: &mut Vec<OsString>, file: &Path) {
+    args.extend(["--ro-bind".into(), "/dev/null".into(), real(file).into()]);
+}
+
+/// Most folder entries looked at for secret files, and most of them hidden.
+const MAX_SECRET_SEARCH: usize = 50_000;
+const MAX_SECRET_FILES: usize = 500;
+/// Folders not looked into: large, and filled by tools rather than by the person.
+const UNSEARCHED: &[&str] = &[".git", "node_modules", "target"];
+
+/// The secret-named files under `folder` as it stands now; links are not followed.
+fn secret_files(folder: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut waiting = std::collections::VecDeque::from([folder.to_path_buf()]);
+    let mut seen = 0;
+    while let Some(next) = waiting.pop_front() {
+        let Ok(entries) = std::fs::read_dir(next) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            seen += 1;
+            if seen > MAX_SECRET_SEARCH || found.len() >= MAX_SECRET_FILES {
+                return found;
+            }
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else { continue };
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() && !UNSEARCHED.contains(&name) => {
+                    waiting.push_back(entry.path());
+                }
+                Ok(kind) if kind.is_file() && is_secret_name(name) => found.push(entry.path()),
+                _ => {}
+            }
+        }
+    }
+    found
 }
 
 /// `command` wrapped so it runs under `profile`, or why it cannot be.

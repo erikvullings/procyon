@@ -20,6 +20,7 @@ use async_trait::async_trait;
 use sendril_agent::command_effects::CommandSite;
 use sendril_agent::kill_process_tree;
 use sendril_agent::os_sandbox::{self, Mechanism};
+use sendril_agent::paths::is_secret_name;
 use sendril_agent::text::newest_bytes;
 use sendril_agent::{
     CallOutcome, CommandRunner, ExecRequest, SandboxProfile, ToolContext, ToolOutput,
@@ -72,6 +73,13 @@ impl Sandbox {
         })
     }
 
+    /// Also hides the content of secret-named files of the workspace.
+    #[must_use]
+    pub fn hiding_secrets(mut self, workspace: &Workspace) -> Self {
+        self.profile.secrets_in = vec![workspace.root().to_path_buf()];
+        self
+    }
+
     /// A short description for the person: what the sandbox is and allows.
     pub fn describe(&self) -> String {
         let name = match &self.mechanism {
@@ -82,7 +90,14 @@ impl Sandbox {
         };
         format!(
             "commands run in a sandbox ({name}): they write only in the workspace and the temp \
-             folder, cannot read credential folders and have no network"
+             folder, cannot read credential folders{} and have no network",
+            if self.profile.secrets_in.is_empty()
+                || matches!(self.mechanism, Mechanism::AppContainer(_))
+            {
+                ""
+            } else {
+                " or secret files such as .env"
+            }
         )
     }
 }
@@ -112,6 +127,8 @@ pub struct LocalCommands {
     approver: Arc<dyn Approver>,
     site: CommandSite,
     sandbox: Option<Sandbox>,
+    keeps_secrets: bool,
+    withheld: Option<String>,
     processes: tokio::sync::Mutex<HashMap<String, Background>>,
     started: AtomicUsize,
 }
@@ -130,9 +147,39 @@ impl LocalCommands {
             approver,
             site,
             sandbox,
+            keeps_secrets: false,
+            withheld: None,
             processes: tokio::sync::Mutex::new(HashMap::new()),
             started: AtomicUsize::new(0),
         }
+    }
+
+    /// Keeps secrets from commands: the variable `api_key_env` is not passed on, and where the
+    /// sandbox cannot hide files, a line that names an existing secret file is refused.
+    #[must_use]
+    pub fn keeping_secrets(mut self, api_key_env: Option<String>) -> Self {
+        self.keeps_secrets = true;
+        self.withheld = api_key_env;
+        self
+    }
+
+    /// The existing secret file `line` names, when nothing else would keep the command from it.
+    /// A guard against accidents: a glob or a variable gets past it.
+    fn named_secret(&self, line: &str, profile: Option<&SandboxProfile>) -> Option<String> {
+        let enforced = profile.is_some()
+            && !self
+                .sandbox
+                .as_ref()
+                .is_some_and(|sandbox| matches!(sandbox.mechanism, Mechanism::AppContainer(_)));
+        if !self.keeps_secrets || enforced {
+            return None;
+        }
+        line.split(|c: char| c.is_whitespace() || "=<>|;&()\"'`".contains(c))
+            .find(|word| {
+                let name = word.rsplit(['/', '\\']).next().unwrap_or(word);
+                is_secret_name(name) && self.workspace.root().join(word).is_file()
+            })
+            .map(str::to_owned)
     }
 
     /// The profile `request` runs under, or `None` to run as the person.
@@ -170,6 +217,9 @@ impl LocalCommands {
             shell = os_sandbox::wrap(profile, &shell, &sandbox.mechanism).map_err(str::to_owned)?;
         }
         let mut command = Command::from(shell);
+        if let Some(variable) = &self.withheld {
+            command.env_remove(variable);
+        }
         command
             .current_dir(os_sandbox::plain_path(self.workspace.root()))
             .stdin(Stdio::null())
@@ -288,6 +338,17 @@ impl CommandRunner for LocalCommands {
             );
         }
         let profile = self.profile_for(&request);
+        if let Some(file) = self.named_secret(&request.command, profile.as_ref()) {
+            return ToolOutput::error_of(
+                CallOutcome::Denied,
+                format!("Not run: {}", request.command),
+                format!(
+                    "this command was not run: {file} is a secret file, which commands may not \
+                     read or change. Do not try another way; the person can start the run with \
+                     --allow-secrets."
+                ),
+            );
+        }
         let spawned = self
             .shell(&request.command, profile.as_ref())
             .and_then(|mut command| command.spawn().map_err(|error| error.to_string()));
@@ -664,6 +725,66 @@ mod tests {
         .await;
         assert_eq!(output.kind, CallOutcome::Failed, "{}", output.text);
         assert!(!output.text.contains("PRIVATE-KEY"), "{}", output.text);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_sandboxed_command_cannot_read_a_secret_file_of_the_workspace() {
+        let Some(mut sandboxed) = sandboxed(Arc::new(Decline)) else {
+            return;
+        };
+        let workspace = Workspace::open(sandboxed.folder.path()).expect("workspace");
+        sandboxed.runner.sandbox = sandboxed
+            .runner
+            .sandbox
+            .take()
+            .map(|sandbox| sandbox.hiding_secrets(&workspace));
+        let folder = sandboxed.folder.path();
+        std::fs::create_dir(folder.join("app")).expect("folder");
+        std::fs::write(folder.join("app/.env"), "TOKEN=hunter2").expect("secret");
+        std::fs::write(folder.join(".env.example"), "NAME=shared-template").expect("example");
+        for command in [
+            "cat app/.env",
+            "cat app/.ENV",
+            "mv app/.env app/notes; cat app/notes",
+            "mv app moved; cat moved/.env",
+            "ln app/.env linked; cat linked",
+            "cp app/.env copied; cat copied",
+            "ln -s app/.env soft; cat soft",
+        ] {
+            let output = run(&sandboxed.runner, request(command)).await;
+            assert!(
+                !output.text.contains("hunter2"),
+                "{command}: {}",
+                output.text
+            );
+        }
+        let output = run(&sandboxed.runner, request("cat .env.example && ls -a")).await;
+        assert!(output.text.contains("shared-template"), "{}", output.text);
+        assert!(output.text.starts_with("Exit status 0."), "{}", output.text);
+    }
+
+    #[tokio::test]
+    async fn without_a_sandbox_a_line_naming_a_secret_file_is_refused() {
+        let (folder, runner) = runner(Arc::new(Decline));
+        let runner = runner.keeping_secrets(None);
+        std::fs::write(folder.path().join(".env"), "TOKEN=hunter2").expect("secret");
+        for command in ["cat .env", "grep TOKEN './.env' | head", "wc -c <.env"] {
+            let output = run(&runner, request(command)).await;
+            assert_eq!(output.kind, CallOutcome::Denied, "{command}");
+        }
+        let output = run(&runner, request("echo process.env server.key")).await;
+        assert!(output.text.starts_with("Exit status 0."), "{}", output.text);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_api_key_variable_is_not_passed_to_commands() {
+        let (_folder, runner) = runner(Arc::new(Decline));
+        // HOME stands in for the key: every test process has it.
+        let runner = runner.keeping_secrets(Some("HOME".to_owned()));
+        let output = run(&runner, request("echo \"[${HOME:-unset}]\"")).await;
+        assert!(output.text.contains("[unset]"), "{}", output.text);
     }
 
     #[cfg(target_os = "macos")]
