@@ -1185,7 +1185,21 @@ async fn cross_provider_copies_keep_the_modification_time() {
 }
 
 fn set_modified(path: &std::path::Path, time: std::time::SystemTime) {
-    fs::File::open(path)
+    let mut options = fs::File::options();
+    #[cfg(not(windows))]
+    options.read(true);
+    // Windows opens a directory only with backup semantics, and sets times only with write access.
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_WRITE_ATTRIBUTES: u32 = 0x0000_0100;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        options
+            .access_mode(FILE_WRITE_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+    }
+    options
+        .open(path)
         .expect("opens")
         .set_times(std::fs::FileTimes::new().set_modified(time))
         .expect("sets the time");

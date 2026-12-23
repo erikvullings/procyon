@@ -720,12 +720,7 @@ async fn a_stalled_download_continues_with_the_right_bytes() {
     let mut whole = Vec::new();
     reader.read_to_end(&mut whole).await.expect("read");
 
-    let first_difference = whole.iter().zip(&payload).position(|(a, b)| a != b);
-    assert_eq!(
-        (whole.len(), first_difference),
-        (payload.len(), None),
-        "the whole file matches"
-    );
+    assert_same_bytes(&whole, &payload);
 }
 
 #[cfg(unix)]
@@ -903,6 +898,16 @@ async fn open_write_at_refuses_a_missing_partial_and_an_offset_past_its_end() {
     );
 }
 
+/// Fails with both lengths and the first differing offset, which says more than the bytes would.
+fn assert_same_bytes(actual: &[u8], expected: &[u8]) {
+    let first_difference = actual.iter().zip(expected).position(|(a, b)| a != b);
+    assert_eq!(
+        (actual.len(), first_difference),
+        (expected.len(), None),
+        "(length, first differing offset)"
+    );
+}
+
 /// Task 0504: a file of many blocks (and an odd tail) arrives complete and in order through the
 /// pipelined reader, whole and from an offset.
 #[tokio::test]
@@ -922,12 +927,7 @@ async fn a_large_download_arrives_complete_and_in_order() {
         .read_to_end(&mut whole)
         .await
         .expect("read");
-    let first_difference = whole.iter().zip(&payload).position(|(a, b)| a != b);
-    assert_eq!(
-        (whole.len(), first_difference),
-        (payload.len(), None),
-        "the whole file matches"
-    );
+    assert_same_bytes(&whole, &payload);
 
     let start = 1_000_003_u64;
     let mut slice = Vec::new();
@@ -938,7 +938,7 @@ async fn a_large_download_arrives_complete_and_in_order() {
         .read_to_end(&mut slice)
         .await
         .expect("read");
-    assert!(slice == payload[start as usize..start as usize + 500_000]);
+    assert_same_bytes(&slice, &payload[start as usize..start as usize + 500_000]);
 
     let mut tail = Vec::new();
     provider
@@ -948,7 +948,7 @@ async fn a_large_download_arrives_complete_and_in_order() {
         .read_to_end(&mut tail)
         .await
         .expect("read");
-    assert!(tail == payload[start as usize..]);
+    assert_same_bytes(&tail, &payload[start as usize..]);
 }
 
 #[tokio::test]

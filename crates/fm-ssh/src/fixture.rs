@@ -532,6 +532,23 @@ enum FixtureHandle {
     },
 }
 
+/// Opens a file or directory so that its times can be set.
+fn open_for_times(path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    #[cfg(not(windows))]
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_WRITE_ATTRIBUTES: u32 = 0x0000_0100;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        options
+            .access_mode(FILE_WRITE_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+    }
+    options.open(path)
+}
+
 struct FixtureSftpHandler {
     root: PathBuf,
     handles: HashMap<String, FixtureHandle>,
@@ -844,23 +861,15 @@ impl russh_sftp::server::Handler for FixtureSftpHandler {
             let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(u64::from(mtime));
             let owned = target.clone();
             tokio::task::spawn_blocking(move || {
-                // Read-only: a directory cannot be opened for writing, and setting times does not
-                // need it.
-                std::fs::File::open(owned).and_then(|file| file.set_modified(at))
+                open_for_times(&owned).and_then(|file| file.set_modified(at))
             })
             .await
             .map_err(|_| StatusCode::Failure)?
             .map_err(|error| map_io_error(&error))?;
         }
-        #[cfg(unix)]
-        {
-            Ok(ok_status(id))
-        }
-        #[cfg(not(unix))]
-        {
-            let _ = (id, &target, &attrs);
-            Err(StatusCode::OpUnsupported)
-        }
+        // Windows has no permission bits or numeric owner to apply; OpenSSH there accepts the
+        // request all the same.
+        Ok(ok_status(id))
     }
 
     async fn remove(&mut self, id: u32, filename: String) -> Result<Status, Self::Error> {
