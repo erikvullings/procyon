@@ -12,7 +12,7 @@ use async_trait::async_trait;
 use globset::GlobBuilder;
 use ignore::WalkBuilder;
 use sendril_agent::paths::{is_credential_folder, is_secret_name};
-use sendril_agent::pdf::{MAX_PDF_BYTES, render_pdf_page};
+use sendril_agent::pdf::{MAX_PDF_BYTES, pdf_text, render_pdf_page};
 use sendril_agent::{
     FileTools, ImageDescriber, ImagePart, MAX_IMAGE_BYTES, ToolOutput, described_image,
     image_media_type, redact_secrets,
@@ -170,6 +170,44 @@ impl LocalFiles {
         }
     }
 
+    /// The text of a PDF, from byte `offset` of that text.
+    fn pdf(&self, path: &str, offset: usize) -> ToolOutput {
+        let target = match self.resolve("Read a file", path) {
+            Ok(target) => target,
+            Err(output) => return output,
+        };
+        let name = target.display();
+        let step = format!("Read {name}");
+        let extracted = pdf_data(target.absolute())
+            .and_then(|data| pdf_text(data).map_err(|error| error.to_string()));
+        let extracted = match extracted {
+            Ok(extracted) => extracted,
+            Err(error) => return refusal(&step, format!("{name}: {error}.")),
+        };
+        if extracted.text.is_empty() {
+            return ToolOutput::new(
+                step,
+                format!(
+                    "{name} has {} pages and no text in them, as a scan has. Pass `page` to see \
+                     one as a picture.",
+                    extracted.pages
+                ),
+            );
+        }
+        let rest = extracted.text.as_bytes().get(offset..).unwrap_or_default();
+        let length = extracted.text.len() as u64;
+        let (text, used) = text_prefix(&rest[..rest.len().min(MAX_READ_BYTES)]);
+        let next = offset + used;
+        let mut text = redact_secrets(&text);
+        if (next as u64) < length {
+            text.push_str(&format!(
+                "\n[Cut short: {length} bytes of text in all; read_file {name} with offset {next} \
+                 shows the rest.]"
+            ));
+        }
+        ToolOutput::new(step, text)
+    }
+
     /// Page `page` of a PDF as a picture.
     async fn page(&self, path: &str, page: u32) -> ToolOutput {
         let target = match self.resolve("Read a file", path) {
@@ -186,11 +224,7 @@ impl LocalFiles {
         }
         let absolute = target.absolute().to_path_buf();
         let rendered = blocking_result(move || {
-            let mut data = Vec::new();
-            fs::File::open(absolute)
-                .and_then(|file| file.take(MAX_PDF_BYTES as u64 + 1).read_to_end(&mut data))
-                .map_err(|error| error.to_string())?;
-            render_pdf_page(data, page).map_err(|error| error.to_string())
+            render_pdf_page(pdf_data(&absolute)?, page).map_err(|error| error.to_string())
         })
         .await;
         match rendered {
@@ -285,20 +319,7 @@ impl LocalFiles {
         if !is_text(&bytes[..bytes.len().min(SNIFF_BYTES)]) {
             return refusal(
                 &step,
-                format!(
-                    "{} is a binary file ({length} bytes).{}",
-                    target.display(),
-                    if target
-                        .display()
-                        .to_string()
-                        .to_ascii_lowercase()
-                        .ends_with(".pdf")
-                    {
-                        " Pass `page` to see a page of it as a picture."
-                    } else {
-                        ""
-                    }
-                ),
+                format!("{} is a binary file ({length} bytes).", target.display()),
             );
         }
         let (text, used) = text_prefix(&bytes);
@@ -471,6 +492,10 @@ impl FileTools for LocalFiles {
         {
             return self.image(path, media_type).await;
         }
+        if is_pdf(path) {
+            let (files, path) = (self.clone(), path.to_owned());
+            return blocking(move || files.pdf(&path, offset)).await;
+        }
         let (files, path) = (self.clone(), path.to_owned());
         blocking(move || files.read(&path, offset)).await
     }
@@ -502,6 +527,21 @@ impl FileTools for LocalFiles {
 }
 
 /// Runs disk work on a blocking thread.
+fn is_pdf(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"))
+}
+
+/// The bytes of a PDF, one more than the limit at most, so that too large shows.
+fn pdf_data(path: &Path) -> Result<Vec<u8>, String> {
+    let mut data = Vec::new();
+    fs::File::open(path)
+        .and_then(|file| file.take(MAX_PDF_BYTES as u64 + 1).read_to_end(&mut data))
+        .map_err(|error| error.to_string())?;
+    Ok(data)
+}
+
 async fn blocking_result<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {

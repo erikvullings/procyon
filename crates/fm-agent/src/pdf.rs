@@ -1,5 +1,9 @@
-//! PDF pages as pictures, for a model to look at (feature `pdf`): a page's layout, figures or
-//! scan, which its text does not give.
+//! PDF files (feature `pdf`): their text, and a page as a picture for a model to look at, for
+//! the layout, figures or a scan that the text does not give.
+
+mod text;
+
+pub use text::{PdfText, pdf_text};
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -10,7 +14,7 @@ use hayro::{PixmapSettings, RenderCache, RenderSettings, render};
 
 use crate::MAX_IMAGE_BYTES;
 
-/// Largest PDF file a page is taken from.
+/// Largest PDF file that is read.
 pub const MAX_PDF_BYTES: usize = 32 * 1024 * 1024;
 /// The longer side of a rendered page, in pixels.
 const LONG_SIDE: f32 = 1536.0;
