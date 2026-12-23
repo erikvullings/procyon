@@ -56,3 +56,10 @@ Wall time is the harness run alone.
   tasks 003, 006 and 009. The cause has not been traced.
 - **Still missing:** repetitions for `gptme` and `mcode`, and a hosted model.
 
+
+## Rerun of `sendril` without the unattended todo list (2026-12-23)
+
+The extra calls of `sendril` 0.2.0 were updates of the `todo` list, now offered only when someone
+follows the run. One run per task (`muse30b-todofix`): 21/22, 37.6k input tokens, 8.5 model calls
+(median 7), 64 s a run; `fm-cli` in the three-repetition run had 44.8k, 8.4 (median 7) and 73 s.
+The failed task (017) then passed five times out of five (`muse30b-todofix-017`).

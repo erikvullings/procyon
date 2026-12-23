@@ -817,7 +817,7 @@ Both waves are otherwise finished. None of this blocks wave 3.
 
 Finished apart from these:
 
-- 0474 Hosted model; three repetitions of gptme and mcode; why sendril 0.2.0 makes more model calls.
+- 0474 Hosted model; three repetitions of gptme and mcode.
 
 ### Track B — JSONL and SKOS analysis (parallel with waves 2–7)
 1. 0487 Split the largest modules, starting with `fm-semantic-worker` (enabler: fewer conflicts for
