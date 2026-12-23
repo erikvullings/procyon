@@ -4,6 +4,15 @@ All notable changes to this crate. Versions are the crate's own (`0.1.0` is the 
 0.x, so a minor version may change the public API. The minimum supported Rust version is the
 workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain.toml`.
 
+## 0.1.5
+
+- `run_sub_agent` runs a nested turn for a host's own delegating tool; its changes are reported as
+  the call's.
+- `SubAgents::workplace` gives a sub-agent file, change and command capabilities of its own; by
+  default it still only reads.
+- `TypedTool::starts_early` / `AgentTool::starts_early`: a read-only tool with effects the policy
+  does not see can refuse to start before its reply is complete.
+
 ## 0.1.4
 
 - `find_skill` searches skills the prompt does not list (`offer_skill_search` offers it when the

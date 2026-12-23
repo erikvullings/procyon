@@ -154,6 +154,7 @@ impl<'a, I: Send + 'static> Early<'a, I> {
     /// Whether `call` only looks things up and may run without asking.
     fn startable(&self, call: &ParsedCall<I>) -> bool {
         call.tool.effect() == ToolEffect::ReadOnly
+            && call.tool.starts_early()
             && !call.tool.asks_person()
             && matches!(
                 verdict_of(self.options, self.ctx, call),

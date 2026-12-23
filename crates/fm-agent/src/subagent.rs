@@ -36,6 +36,13 @@ pub trait SubAgents: Send + Sync {
     fn turn_options(&self) -> TurnOptions {
         TurnOptions::default()
     }
+    /// What a sub-agent works with, from what is left of the parent's context once everything
+    /// that changes things or asks the person is taken away. A host whose sub-agents may change
+    /// files gives them their own file, change and command capabilities here; the default adds
+    /// nothing, so they only read.
+    fn workplace<'a>(&'a self, ctx: ToolContext<'a>) -> ToolContext<'a> {
+        ctx
+    }
     /// Whether the person stopped the request, which stops every sub-agent.
     fn is_cancelled(&self) -> bool;
     /// The model's next reply to `messages` under `system`, with `tools` for a native endpoint.
@@ -139,68 +146,94 @@ impl<I: Send + 'static> TypedTool<I> for Task {
         if args.prompt.trim().is_empty() {
             return ToolOutcome::error(STEP, "give the job in `prompt`.");
         }
-        let registry = agents.registry();
-        let calling = agents.calling();
-        let skills = SkillCatalogue::default();
-        let system = compose_system_prompt(&agents.system(), &registry, calling, &skills);
-        let mut host = Nested {
-            agents,
-            system,
-            tools: registry.specs_for(calling),
-            messages: vec![Message::User(args.prompt.clone())],
-        };
-        // The sub-agent works with what the parent has, minus everything that changes things or
-        // asks the person, and cannot start sub-agents.
-        let nested = ToolContext {
-            progress: None,
-            approvals: None,
-            changes: None,
-            commands: None,
-            source_gate: None,
-            permission_gate: None,
-            sub_agents: None,
-            approved: false,
-            ..*ctx
-        };
-        let mut options = agents.turn_options();
-        options.max_steps = args
-            .max_steps
-            .map_or(agents.max_steps(), |steps| steps as usize)
-            .clamp(1, agents.max_steps());
-        options.hooks = Vec::new();
-        let mut steps: Vec<String> = Vec::new();
-        let end = run_turn(&mut host, &registry, &nested, &options, &mut |event| {
-            if let TurnEvent::Step(step) | TurnEvent::Hook(step) = event {
-                ctx.report(format!("{}: {step}", args.description));
+        run_sub_agent(agents, ctx, &args.description, &args.prompt, args.max_steps).await
+    }
+}
+
+/// Runs `prompt` as a sub-agent of `agents` and gives its final answer, with its steps under
+/// `description` as the step line. What [`SubAgentsPack`](crate::SubAgentsPack)'s `task` does;
+/// public for a host whose own tool picks which sub-agent gets the job.
+pub async fn run_sub_agent<I: Send + 'static>(
+    agents: &dyn SubAgents,
+    ctx: &ToolContext<'_>,
+    description: &str,
+    prompt: &str,
+    max_steps: Option<u32>,
+) -> ToolOutcome<I> {
+    let registry = agents.registry();
+    let calling = agents.calling();
+    let skills = SkillCatalogue::default();
+    let system = compose_system_prompt(&agents.system(), &registry, calling, &skills);
+    let mut host = Nested {
+        agents,
+        system,
+        tools: registry.specs_for(calling),
+        messages: vec![Message::User(prompt.to_owned())],
+    };
+    // The sub-agent works with what the parent has, minus everything that changes things or
+    // asks the person, and cannot start sub-agents; the host may then give it its own.
+    let nested = agents.workplace(ToolContext {
+        progress: None,
+        approvals: None,
+        changes: None,
+        commands: None,
+        source_gate: None,
+        permission_gate: None,
+        sub_agents: None,
+        approved: false,
+        ..*ctx
+    });
+    let mut options = agents.turn_options();
+    options.max_steps = max_steps
+        .map_or(agents.max_steps(), |steps| steps as usize)
+        .clamp(1, agents.max_steps());
+    options.hooks = Vec::new();
+    let mut steps: Vec<String> = Vec::new();
+    let mut changes = Vec::new();
+    let end = run_turn(
+        &mut host,
+        &registry,
+        &nested,
+        &options,
+        &mut |event| match event {
+            TurnEvent::Step(step) | TurnEvent::Hook(step) => {
+                ctx.report(format!("{description}: {step}"));
                 steps.push(step);
             }
-        })
-        .await;
-        let mut header = format!("{STEP}: {}", args.description.trim());
-        for step in &steps {
-            header.push_str("\n  ↳ ");
-            header.push_str(step);
-        }
-        match end {
-            Ok(TurnEnd::Answer(answer)) => ToolOutcome::output(header, answer),
-            Ok(TurnEnd::Cancelled) => ToolOutcome::error(header, "the person stopped the request."),
-            Ok(TurnEnd::StepLimit) => ToolOutcome::error(
-                header,
-                "the sub-agent ran out of steps before it had an answer. Give it a narrower job.",
-            ),
-            Ok(TurnEnd::EmptyReply) => ToolOutcome::error(header, "the sub-agent gave no answer."),
-            Ok(TurnEnd::CutOff) => ToolOutcome::error(
-                header,
-                "the sub-agent's reply was cut off at its output limit. Give it a narrower job.",
-            ),
-            Ok(TurnEnd::LoopStopped(note)) => ToolOutcome::error(header, note),
-            Ok(TurnEnd::Interrupted { .. }) => ToolOutcome::error(
-                header,
-                "the sub-agent needed the person, which it cannot ask.",
-            ),
-            Err(problem) => ToolOutcome::error(header, format!("the sub-agent failed: {problem}")),
-        }
+            TurnEvent::FileChanged(change) => changes.push(change),
+            _ => {}
+        },
+    )
+    .await;
+    let mut header = format!("{STEP}: {}", description.trim());
+    for step in &steps {
+        header.push_str("\n  ↳ ");
+        header.push_str(step);
     }
+    let mut outcome = match end {
+        Ok(TurnEnd::Answer(answer)) => ToolOutcome::output(header, answer),
+        Ok(TurnEnd::Cancelled) => ToolOutcome::error(header, "the person stopped the request."),
+        Ok(TurnEnd::StepLimit) => ToolOutcome::error(
+            header,
+            "the sub-agent ran out of steps before it had an answer. Give it a narrower job.",
+        ),
+        Ok(TurnEnd::EmptyReply) => ToolOutcome::error(header, "the sub-agent gave no answer."),
+        Ok(TurnEnd::CutOff) => ToolOutcome::error(
+            header,
+            "the sub-agent's reply was cut off at its output limit. Give it a narrower job.",
+        ),
+        Ok(TurnEnd::LoopStopped(note)) => ToolOutcome::error(header, note),
+        Ok(TurnEnd::Interrupted { .. }) => ToolOutcome::error(
+            header,
+            "the sub-agent needed the person, which it cannot ask.",
+        ),
+        Err(problem) => ToolOutcome::error(header, format!("the sub-agent failed: {problem}")),
+    };
+    // What it changed counts as changed by this call, however it ended.
+    if let ToolOutcome::Output(output) = &mut outcome {
+        output.changes = changes;
+    }
+    outcome
 }
 
 #[cfg(test)]

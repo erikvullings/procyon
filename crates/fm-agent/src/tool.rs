@@ -457,6 +457,12 @@ pub trait AgentTool<I>: Send + Sync {
     fn asks_person(&self) -> bool {
         false
     }
+    /// Whether a read-only call may start while the reply is still being written (task 0468).
+    /// A reply that is asked again runs its calls again, so a tool with effects the policy does
+    /// not see says no.
+    fn starts_early(&self) -> bool {
+        true
+    }
     /// What permission rules match a call against: its command line, its URL. The default is the
     /// paths of the call's [`footprint`](Self::footprint).
     fn subjects(&self, args: &Value) -> Vec<String> {
@@ -508,6 +514,10 @@ pub trait TypedTool<I>: Send + Sync {
     fn asks_person(&self) -> bool {
         false
     }
+    /// Whether a read-only call may start early (see [`AgentTool::starts_early`]).
+    fn starts_early(&self) -> bool {
+        true
+    }
     /// The one subject permission rules match a call against (its command line, its URL); `None`
     /// uses the paths of the call's footprint.
     fn subject(&self, _args: &Self::Args) -> Option<String> {
@@ -556,6 +566,10 @@ where
 
     fn asks_person(&self) -> bool {
         self.0.asks_person()
+    }
+
+    fn starts_early(&self) -> bool {
+        self.0.starts_early()
     }
 
     fn subjects(&self, args: &Value) -> Vec<String> {

@@ -174,7 +174,7 @@ pub use self::source::{
     SourceError, SourceGate, SourceRegistry, SourceRegistryError, SourceTool, ToolSource,
     UNTRUSTED_RESULTS_NOTE,
 };
-pub use self::subagent::SubAgents;
+pub use self::subagent::{SubAgents, run_sub_agent};
 pub use self::summarize::{MAX_SUMMARY_PARTS, SideModel, SideModelError, WholeText};
 pub use self::tool::{
     AgentTool, ArgumentError, DocumentError, Extensions, FileTools, MissingCapability,
