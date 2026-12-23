@@ -53,7 +53,7 @@ Wall time is the harness run alone.
 - **`fm-cli`:** 66/66, about the same cost as its single run.
 - **`sendril` 0.2.0:** 66/66, but more model calls than its earlier builds (median per task 10.5,
   against 8 for `muse30b-sendril3` and 7.5 for `fm-cli`) and so more tokens and time. Largest on
-  tasks 003, 006 and 009. The cause has not been traced.
+  tasks 003, 006 and 009. Traced afterwards, see below.
 - **Still missing:** repetitions for `gptme` and `mcode`, and a hosted model.
 
 
