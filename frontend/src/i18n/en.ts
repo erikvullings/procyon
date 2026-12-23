@@ -1057,6 +1057,7 @@ export const en = {
     loading: 'Loading…',
     loadingDirectory: 'Loading directory…',
     downloadingArchive: 'Downloading {read} of {total} to list this archive',
+    readingArchive: 'Reading {read} of {total} from this archive',
     unableToLoad: 'Unable to load directory.',
     unableToLoadNamed: 'Unable to load directory “{name}”.',
     retry: 'Restart scan',

@@ -1,6 +1,7 @@
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
 import { errorText, t } from '../../i18n';
 import type {
+  ArchiveScan,
   DirectorySnapshot,
   EntrySummary,
   ListDirectoryRequest,
@@ -15,6 +16,7 @@ import type {
 } from '../../models';
 import { perfEnd, perfEndAfterPaint, perfMarkOnce, perfStart } from '../../utilities/perf';
 import { dispatchWorkspaceCommand } from '../workspace/dispatch-workspace-command';
+import { remoteArchiveOf } from './archive-location';
 
 /** Client surface required by directory navigation. */
 export type NavigationClient = Pick<
@@ -25,6 +27,8 @@ export type NavigationClient = Pick<
 /** Renderable directory state for one pane, including paging information. */
 export interface PaneDirectoryView {
   readonly state: LoadingState;
+  /** Set while a file of the shown remote archive is being read through to. */
+  readonly readingArchive?: ArchiveScan | undefined;
   readonly entries: readonly EntrySummary[];
   readonly location?: Location;
   readonly writable?: boolean;
@@ -120,8 +124,11 @@ export interface NavigationController {
   applySnapshot(paneId: PaneId, snapshot: DirectorySnapshot): boolean;
   /** Cancels a specific tab's in-flight request, e.g. because it just became hidden. */
   abort(paneId: PaneId, tabId: TabId): void;
-  /** Shows how far a listing that reads a whole remote archive has come. */
-  applyArchiveScan(location: Location, bytesRead: number, totalBytes: number): void;
+  /**
+   * Shows how far a pass through a remote archive has come: on the pane waiting for that
+   * listing, or else on a pane showing the archive one of whose files is being read.
+   */
+  applyArchiveScan(location: Location, scan: ArchiveScan, done: boolean): void;
   /** Gives up on the listing the pane's active tab is waiting for. */
   cancelLoading(paneId: PaneId): Promise<void>;
   /** Re-keys a tab's cached directory view after it moves between panes. */
@@ -190,15 +197,6 @@ function activeTab(workspace: WorkspaceProjection, paneId: PaneId) {
   return pane?.tabsById[pane.activeTabId];
 }
 
-/** The archive file behind the percent-encoded outer part of a remote archive's location. */
-function remoteArchiveFile(outer: string): Location | undefined {
-  if (outer.startsWith('/')) return undefined;
-  const uri = decodeURIComponent(outer);
-  const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(uri)?.[1];
-  if (scheme === undefined) return undefined;
-  return { providerId: scheme === 'ftps' ? 'ftp' : scheme, uri };
-}
-
 /** Returns a provider-preserving lexical parent; roots map to themselves. */
 export function parentLocation(location: Location): Location {
   try {
@@ -215,7 +213,7 @@ export function parentLocation(location: Location): Location {
         }
         if (last === 0) {
           return parentLocation(
-            remoteArchiveFile(outer) ?? { providerId: 'local', uri: `file://${outer}` },
+            remoteArchiveOf(location.uri)?.file ?? { providerId: 'local', uri: `file://${outer}` },
           );
         }
         // The root of a nested archive: step out to the folder holding the archive entry.
@@ -250,7 +248,7 @@ export function lastPathSegment(location: Location): string | undefined {
         const inner = layer.replace(/^\/+|\/+$/g, '');
         if (inner.length > 0) return decodeURIComponent(inner.slice(inner.lastIndexOf('/') + 1));
       }
-      const file = remoteArchiveFile(outer);
+      const file = remoteArchiveOf(location.uri)?.file;
       if (file !== undefined) return lastPathSegment(file);
       return decodeURIComponent(outer.slice(outer.lastIndexOf('/') + 1));
     }
@@ -968,7 +966,8 @@ export function createNavigationController(
     }
   }
 
-  function applyArchiveScan(location: Location, bytesRead: number, totalBytes: number): void {
+  function applyArchiveScan(location: Location, scan: ArchiveScan, done: boolean): void {
+    let listed = false;
     for (const [key, request] of activeRequests) {
       const destination = request.destination;
       const view = paneViews.get(key);
@@ -979,11 +978,19 @@ export function createNavigationController(
       ) {
         continue;
       }
+      listed = true;
+      if (done) continue;
       const [paneId, tabId] = key.split(':') as [PaneId, TabId];
-      publish(paneId, tabId, {
-        ...view,
-        state: { type: 'loading', scan: { bytesRead, totalBytes } },
-      });
+      publish(paneId, tabId, { ...view, state: { type: 'loading', scan } });
+    }
+    if (listed || location.providerId !== 'archive') return;
+    const archive = location.uri.slice(0, location.uri.indexOf('!/') + 2);
+    for (const [key, view] of paneViews) {
+      if (view.location?.providerId !== 'archive' || !view.location.uri.startsWith(archive)) {
+        continue;
+      }
+      const [paneId, tabId] = key.split(':') as [PaneId, TabId];
+      publish(paneId, tabId, { ...view, readingArchive: done ? undefined : scan });
     }
   }
 

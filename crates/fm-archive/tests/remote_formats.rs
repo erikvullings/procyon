@@ -290,7 +290,10 @@ async fn a_remote_tar_reports_progress_once_and_keeps_its_listing() {
         .with_remote_source(RemoteArchiveSource::new(|_| {
             Ok(Arc::new(LocalFileSystemProvider))
         }))
-        .with_scan_observer(move |location, read, total| {
+        .with_scan_observer(move |location, read, total, done| {
+            if done {
+                return;
+            }
             seen.lock()
                 .expect("reports")
                 .push((location.uri.clone(), read, total));

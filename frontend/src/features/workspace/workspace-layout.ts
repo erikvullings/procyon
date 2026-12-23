@@ -3,6 +3,7 @@ import { t } from '../../i18n';
 import { dispatchKeybinding, type KeybindingRuntime } from '../../keybindings/dispatcher';
 import type {
   ActionDescriptor,
+  ArchiveScan,
   Connection,
   EntryId,
   EntrySummary,
@@ -42,6 +43,8 @@ import type { DropEventState, DropModifiers } from '../drag-drop/drag-drop';
 import type { EntryFormatSettings } from '../entry-formatting/entry-formatting';
 import type { GitBranchControlAttrs } from '../git/git-branch-control';
 import { tabStaysWithin } from '../keybindings/tab-traversal';
+import { remoteArchiveOf } from '../navigation/archive-location';
+import { lastPathSegment } from '../navigation/navigation';
 import type { ActiveSourceState } from '../operations/operation-state';
 import type {
   DirectorySummaryAttrs,
@@ -64,6 +67,7 @@ const CENTER_SNAP_THRESHOLD = 0.02;
 /** Directory-session and view data supplied for one workspace pane. */
 export interface WorkspacePaneContent {
   readonly state: LoadingState;
+  readonly readingArchive?: ArchiveScan | undefined;
   readonly entries: readonly EntrySummary[];
   readonly selectedEntryIds: ReadonlySet<EntryId>;
   readonly cutEntryIds: ReadonlySet<EntryId>;
@@ -275,6 +279,11 @@ export function constrainSplitRatio(
 }
 
 export function pathFromUri(uri: string): string {
+  const remote = remoteArchiveOf(uri);
+  if (remote !== undefined) {
+    // Shown like any folder of the server, with `!` marking the step into the archive.
+    return `${pathFromUri(remote.file.uri)}!${decodeURIComponent(remote.inner)}`;
+  }
   if (uri.startsWith('archive://')) {
     return decodeURIComponent(uri.slice('archive://'.length)) || '/';
   }
@@ -335,8 +344,13 @@ function bareTabTitle(
   title: string,
   presentation: SearchPresentation | undefined,
 ): string {
-  return uri.startsWith('search://') && presentation !== undefined
-    ? (presentation.label ?? presentation.term)
+  if (uri.startsWith('search://') && presentation !== undefined) {
+    return presentation.label ?? presentation.term;
+  }
+  // The root of a remote archive is named after its file, not its encoded address.
+  const remote = remoteArchiveOf(uri);
+  return remote !== undefined && remote.inner === '/'
+    ? (lastPathSegment(remote.file) ?? title)
     : title;
 }
 
@@ -662,7 +676,10 @@ export const WorkspaceLayoutView: FactoryComponent<WorkspaceLayoutViewAttrs> = (
             const connection =
               paneTab === undefined
                 ? undefined
-                : connectionForLocation(paneTab.location, content.connections);
+                : connectionForLocation(
+                    remoteArchiveOf(paneTab.location.uri)?.file ?? paneTab.location,
+                    content.connections,
+                  );
             const presentation =
               uri === undefined ? undefined : attrs.searchPresentationForLocationUri?.(uri);
             return {
@@ -783,6 +800,7 @@ export const WorkspaceLayoutView: FactoryComponent<WorkspaceLayoutViewAttrs> = (
             canNavigateForward: tab.canNavigateForward,
           } satisfies PaneNavigationAttrs,
           state: content.state,
+          readingArchive: content.readingArchive,
           entries: content.entries,
           selectedEntryIds: content.selectedEntryIds,
           cutEntryIds: content.cutEntryIds,

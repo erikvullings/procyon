@@ -1340,8 +1340,13 @@ describe('remote archive full pass (task 0499)', () => {
     void controller.navigate('left', destination);
     await Promise.resolve();
 
-    controller.applyArchiveScan({ providerId: 'archive', uri: 'archive:///other.tar!/' }, 1, 2);
-    controller.applyArchiveScan(destination, 5, 10);
+    const scan = { bytesRead: 5, totalBytes: 10 };
+    controller.applyArchiveScan(
+      { providerId: 'archive', uri: 'archive:///other.tar!/' },
+      scan,
+      false,
+    );
+    controller.applyArchiveScan(destination, scan, false);
     expect(views.map((view) => view.state)).toEqual([
       { type: 'loading' },
       { type: 'loading', scan: { bytesRead: 5, totalBytes: 10 } },
@@ -1355,5 +1360,26 @@ describe('remote archive full pass (task 0499)', () => {
     expect(vi.mocked(client.listDirectory).mock.calls[0]?.[0].location.uri).toBe(
       'file:///home/erik',
     );
+  });
+
+  it('shows a file being read on the pane that shows its archive', async () => {
+    const { client, getWorkspace, replaceWorkspace, views } = setup(workspace(root, 'archive'));
+    const controller = createNavigationController({
+      client,
+      getWorkspace,
+      replaceWorkspace,
+      updatePane: (_paneId, _tabId, view) => views.push(view),
+    });
+    vi.mocked(client.listDirectory).mockImplementation(async (request) =>
+      snapshot(request.requestId, root, [], { location: destination }),
+    );
+    await controller.load('left');
+    const file = { providerId: 'archive', uri: `${root}dir/big.log` };
+    const scan = { bytesRead: 5, totalBytes: 10 };
+
+    controller.applyArchiveScan(file, scan, false);
+    expect(views.at(-1)?.readingArchive).toEqual(scan);
+    controller.applyArchiveScan(file, scan, true);
+    expect(views.at(-1)?.readingArchive).toBeUndefined();
   });
 });

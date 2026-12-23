@@ -265,8 +265,8 @@ export function createBackendEventContext(deps: BackendEventContextDeps): Backen
       }
       toast({ html: t('search', 'noResultsToast') });
     },
-    applyArchiveScan: (location, bytesRead, totalBytes) =>
-      shellState.navigation?.applyArchiveScan(location, bytesRead, totalBytes),
+    applyArchiveScan: (location, scan, done) =>
+      shellState.navigation?.applyArchiveScan(location, scan, done),
     applyDiskUsageProgress: opsWiring.applyDiskUsageProgress,
     applyDiskUsageFinalizing: opsWiring.applyDiskUsageFinalizing,
     applyDiskUsageFailure: opsWiring.applyDiskUsageFailure,

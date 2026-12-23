@@ -1071,6 +1071,7 @@ export const pt = {
     loading: 'A carregar…',
     loadingDirectory: 'A carregar pasta…',
     downloadingArchive: 'A transferir {read} de {total} para listar este arquivo',
+    readingArchive: 'A ler {read} de {total} deste arquivo',
     unableToLoad: 'Não é possível carregar a pasta.',
     unableToLoadNamed: 'Não é possível carregar a pasta “{name}”.',
     retry: 'Reiniciar análise',

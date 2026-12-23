@@ -1065,6 +1065,7 @@ export const pl = {
     loading: 'Wczytywanie…',
     loadingDirectory: 'Wczytywanie katalogu…',
     downloadingArchive: 'Pobieranie {read} z {total}, aby wyświetlić to archiwum',
+    readingArchive: 'Odczytano {read} z {total} tego archiwum',
     unableToLoad: 'Nie można wczytać katalogu.',
     unableToLoadNamed: 'Nie można wczytać katalogu „{name}”.',
     retry: 'Uruchom skanowanie ponownie',

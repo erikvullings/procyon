@@ -83,7 +83,7 @@ pub(super) fn build_providers(
             .with_remote_source(fm_archive::RemoteArchiveSource::new(move |location| {
                 archive_files.resolve(location)
             }))
-            .with_scan_observer(move |location, bytes_read, total_bytes| {
+            .with_scan_observer(move |location, bytes_read, total_bytes, done| {
                 archive_events.publish(
                     fm_events::EventAudience::Global,
                     fm_events::BackendEventPayload::ArchiveScanProgress {
@@ -93,6 +93,7 @@ pub(super) fn build_providers(
                         },
                         bytes_read,
                         total_bytes,
+                        done,
                     },
                 );
             }),

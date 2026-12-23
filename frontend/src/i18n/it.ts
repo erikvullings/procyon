@@ -1070,6 +1070,7 @@ export const it = {
     loading: 'Caricamento…',
     loadingDirectory: 'Caricamento cartella…',
     downloadingArchive: 'Download di {read} su {total} per elencare questo archivio',
+    readingArchive: 'Lettura di {read} su {total} da questo archivio',
     unableToLoad: 'Impossibile caricare la cartella.',
     unableToLoadNamed: 'Impossibile caricare la cartella «{name}».',
     retry: 'Riavvia scansione',

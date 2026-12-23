@@ -563,13 +563,11 @@ pub(crate) fn list_iso<R: Read + Seek>(source: &mut R) -> Result<Vec<Listed>, Vf
         .collect())
 }
 
-/// Reads one file of an ISO image, refusing more than `max_bytes`.
-pub(crate) fn read_iso<R: Read + Seek>(
+/// Where the bytes of one file of an ISO image lie: they are stored as they are.
+pub(crate) fn iso_span<R: Read + Seek>(
     source: &mut R,
     inner: &str,
-    max_bytes: u64,
-    path: &Path,
-) -> Result<Vec<u8>, VfsError> {
+) -> Result<(u64, u64), VfsError> {
     let entry = iso_entries_from(source)?
         .into_iter()
         .find(|entry| entry.name == inner)
@@ -581,10 +579,7 @@ pub(crate) fn read_iso<R: Read + Seek>(
             location: inner.to_owned(),
         });
     }
-    source
-        .seek(SeekFrom::Start(entry.lba * ISO_SECTOR))
-        .map_err(io_failure)?;
-    read_limited(source, entry.size, max_bytes, path)
+    Ok((entry.lba * ISO_SECTOR, entry.size))
 }
 
 fn iso_entries(path: &Path) -> Result<Vec<IsoEntry>, VfsError> {

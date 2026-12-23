@@ -3,6 +3,12 @@ import { type EntrySummary, entrySummaryFromDto } from './entry';
 import type { EntryId, PaneId } from './ids';
 import type { Location } from './location';
 
+/** How far a pass through a remote archive has come. */
+export interface ArchiveScan {
+  bytesRead: number;
+  totalBytes: number;
+}
+
 /**
  * The loading state of a pane's directory listing, mirroring
  * `fm_transport_dto::LoadingStateDto`'s `type` tag.
@@ -10,7 +16,7 @@ import type { Location } from './location';
 export type LoadingState =
   | { type: 'idle' }
   /** `scan` is set while a remote archive has to be read in full before it can be listed. */
-  | { type: 'loading'; scan?: { bytesRead: number; totalBytes: number } }
+  | { type: 'loading'; scan?: ArchiveScan }
   | { type: 'loaded' }
   | { type: 'error'; message: string };
 

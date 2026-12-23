@@ -39,8 +39,8 @@ export function hasArchiveSuffix(name: string): boolean {
   return ARCHIVE_SUFFIXES.some((suffix) => lowerName.endsWith(suffix));
 }
 
-/** Archives the backend lists on another provider through ranged reads: ZIP, 7z and ISO read
- * only their directory structures, tar (plain or compressed) streams through the file once. */
+/** Archives the backend lists on another provider through ranged reads: ZIP, 7z, ISO and RAR
+ * read only their directory structures, tar (plain or compressed) streams through the file once. */
 const REMOTE_BROWSABLE_SUFFIXES = [
   '.zip',
   '.cbz',
@@ -57,11 +57,40 @@ const REMOTE_BROWSABLE_SUFFIXES = [
   '.txz',
   '.tar.zst',
   '.tar.lz4',
+  '.rar',
+  '.cbr',
 ] as const;
 
 function isRemoteBrowsable(name: string): boolean {
   const lowerName = name.toLocaleLowerCase('en-US');
   return REMOTE_BROWSABLE_SUFFIXES.some((suffix) => lowerName.endsWith(suffix));
+}
+
+/** A location on another provider written as its URI (`sftp://…`); `undefined` for anything
+ * else. The one place that knows which provider serves which scheme. */
+export function remoteLocationFromUri(uri: string): Location | undefined {
+  const scheme = /^(sftp|ftp|ftps|onedrive|webdav|s3):\/\//i.exec(uri)?.[1]?.toLowerCase();
+  if (scheme === undefined) return undefined;
+  return { providerId: scheme === 'ftps' ? 'ftp' : scheme, uri };
+}
+
+/** The archive file and the folder inside it of an `archive://` URI whose archive is on another
+ * provider (its URI percent-encoded as the first part); `undefined` for a local archive. */
+export function remoteArchiveOf(
+  uri: string,
+): { readonly file: Location; readonly inner: string } | undefined {
+  if (!uri.startsWith('archive://')) return undefined;
+  const separator = uri.indexOf('!');
+  if (separator < 0) return undefined;
+  const outer = uri.slice('archive://'.length, separator);
+  if (outer.startsWith('/')) return undefined;
+  const file = remoteLocationFromUri(decodeURIComponent(outer));
+  return file === undefined ? undefined : { file, inner: uri.slice(separator + 1) };
+}
+
+/** The `archive://` location of `inner` (`/`-led) inside the archive file at `file`. */
+export function remoteArchiveLocation(file: string, inner: string): Location {
+  return { providerId: 'archive', uri: `archive://${encodeRemoteUri(file)}!${inner}` };
 }
 
 /** Percent-encodes everything but unreserved characters, as the backend's `remote_archive_root`. */
@@ -83,7 +112,7 @@ export function archiveRootForEntry(entry: EntrySummary): Location | undefined {
   }
   if (providerId !== 'archive' && providerId !== 'local' && isRemoteBrowsable(entry.name)) {
     // An archive on another provider is browsed through ranged reads, with its URI as the first layer.
-    return { providerId: 'archive', uri: `archive://${encodeRemoteUri(uri)}!/` };
+    return remoteArchiveLocation(uri, '/');
   }
   if (providerId === 'archive' && uri.startsWith('archive://') && !uri.endsWith('!')) {
     return { providerId: 'archive', uri: `${uri}!` };

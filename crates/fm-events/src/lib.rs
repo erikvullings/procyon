@@ -1203,6 +1203,8 @@ pub enum BackendEventPayload {
         bytes_read: u64,
         /// Size of the archive file.
         total_bytes: u64,
+        /// Whether the pass is over, completed or not.
+        done: bool,
     },
     /// A complete snapshot of currently known disk-usage scan results.
     #[serde(rename = "diskUsage.progress")]

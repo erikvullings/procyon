@@ -72,8 +72,11 @@ describe('archiveRootForEntry on another provider', () => {
     }
   });
 
+  it('browses RAR archives too', () => {
+    expect(archiveRootForEntry(remote('a.rar'))?.providerId).toBe('archive');
+  });
+
   it('leaves formats that need a download alone', () => {
-    expect(archiveRootForEntry(remote('a.rar'))).toBeUndefined();
     expect(archiveRootForEntry(remote('notes.txt.gz'))).toBeUndefined();
   });
 });

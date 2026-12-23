@@ -9,14 +9,15 @@
 //! never directly on an async worker.
 
 use crate::{
-    ArchiveLimits, RawEntry, TarCompression, TarEntry, collect_children, decode_stream,
-    list_zip_entries, safe_stored_path, scan_tar_reader, seven_zip_error,
+    ArchiveLimits, RawEntry, SharedBuffer, TarCompression, TarEntry, check_limits,
+    collect_children, copy_rar_entry, decode_stream, list_zip_entries, rar_children, rar_error,
+    safe_stored_path, scan_tar_reader, seven_zip_error,
 };
 use fm_domain::EntryKind;
 use fm_vfs::{EntryRef, FileSystemProvider, ProviderCapabilities, VfsError};
 use std::{
     collections::VecDeque,
-    io::{self, Read, Seek, SeekFrom},
+    io::{self, Read, Seek, SeekFrom, Write},
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
@@ -363,7 +364,7 @@ pub fn read_remote_zip_entry(
 /// Where a file of a remote ZIP lies in the archive when it is stored without compression (or
 /// encryption): its bytes can then be fetched straight from the provider. `None` for any other
 /// entry, which has to be inflated through [`read_remote_zip_entry`]. Blocking.
-pub(crate) fn stored_span(reader: RangeReader, name: &str) -> Result<Option<(u64, u64)>, VfsError> {
+fn stored_span(reader: RangeReader, name: &str) -> Result<Option<(u64, u64)>, VfsError> {
     let mut archive = zip::ZipArchive::new(reader).map_err(crate::zip_error)?;
     let file = archive.by_name(name).map_err(crate::zip_error)?;
     if file.compression() != zip::CompressionMethod::Stored || file.encrypted() {
@@ -383,6 +384,8 @@ pub(crate) enum RemoteFormat {
     Iso,
     /// A tar, plain or compressed: listed by streaming through the whole file without storing it.
     Tar(TarCompression),
+    /// File headers spread through the archive, found by seeking from one to the next.
+    Rar,
 }
 
 const SEVEN_Z_MAGIC: &[u8] = b"7z\xBC\xAF\x27\x1C";
@@ -421,6 +424,9 @@ fn sniff_remote_format(reader: &mut RangeReader) -> Result<RemoteFormat, VfsErro
     let head = read_at(reader, 0, 512).map_err(io)?;
     if head.starts_with(SEVEN_Z_MAGIC) {
         return Ok(RemoteFormat::SevenZip);
+    }
+    if head.starts_with(b"Rar!\x1a\x07") {
+        return Ok(RemoteFormat::Rar);
     }
     if head.starts_with(b"PK") {
         return Ok(RemoteFormat::Zip);
@@ -479,6 +485,7 @@ pub(crate) fn list_remote(
         return collect_children(entries.as_ref().clone(), requested);
     }
     match detect_remote_format(&mut reader)? {
+        RemoteFormat::Rar => rar_children(&open_remote_rar(reader)?, requested),
         RemoteFormat::Zip => list_remote_zip_raw(reader, requested),
         RemoteFormat::SevenZip => {
             let archive = sevenz_rust2::ArchiveReader::new(reader, sevenz_rust2::Password::empty())
@@ -516,17 +523,45 @@ pub(crate) fn list_remote(
     }
 }
 
-/// Reads one file of whatever archive `reader` holds into memory, refusing more than
+/// A multi-volume set is not followed: its other parts are other files on the server.
+fn open_remote_rar(reader: RangeReader) -> Result<Vec<rars::Archive>, VfsError> {
+    Ok(vec![
+        rars::ArchiveReader::read_reader(reader).map_err(rar_error)?,
+    ])
+}
+
+fn copy_error(error: io::Error) -> VfsError {
+    VfsError::Io {
+        message: error.to_string(),
+    }
+}
+
+/// Writes one file of whatever archive `reader` holds to `out`, refusing an entry over
 /// `limits.max_uncompressed_entry_bytes`. Blocking.
-pub(crate) fn read_remote(
-    reader: RangeReader,
+pub(crate) fn copy_remote(
+    mut reader: RangeReader,
     inner: &str,
     limits: ArchiveLimits,
-) -> Result<Vec<u8>, VfsError> {
-    let mut reader = reader;
+    out: impl Write + Clone + 'static,
+) -> Result<(), VfsError> {
+    let mut out = out;
     let limit = limits.max_uncompressed_entry_bytes;
+    let too_large = || VfsError::ArchiveResourceLimit {
+        kind: "uncompressedEntryBytes",
+    };
+    let not_found = || VfsError::NotFound {
+        location: inner.to_owned(),
+    };
     match detect_remote_format(&mut reader)? {
-        RemoteFormat::Zip => read_remote_zip_entry(reader, inner, limit),
+        RemoteFormat::Zip => {
+            let mut archive = zip::ZipArchive::new(reader).map_err(crate::zip_error)?;
+            let mut file = archive.by_name(inner).map_err(crate::zip_error)?;
+            if file.size() > limit {
+                return Err(too_large());
+            }
+            check_limits(file.size(), file.compressed_size(), limits)?;
+            io::copy(&mut file, &mut out).map_err(copy_error)?;
+        }
         RemoteFormat::SevenZip => {
             let mut archive =
                 sevenz_rust2::ArchiveReader::new(reader, sevenz_rust2::Password::empty())
@@ -537,31 +572,61 @@ pub(crate) fn read_remote(
                 .iter()
                 .find(|entry| entry.name == inner)
                 .map(|entry| entry.size)
-                .ok_or_else(|| VfsError::NotFound {
-                    location: inner.to_owned(),
-                })?;
+                .ok_or_else(not_found)?;
             if size > limit {
-                return Err(VfsError::ArchiveResourceLimit {
-                    kind: "uncompressedEntryBytes",
-                });
+                return Err(too_large());
             }
-            archive.read_file(inner).map_err(seven_zip_error)
+            let mut failed = None;
+            archive
+                .for_each_entries_with_decision(|entry, data| {
+                    // Other entries are drained by the decoder, which solid blocks need.
+                    if entry.name != inner {
+                        return Ok(sevenz_rust2::EntryDecision::Continue);
+                    }
+                    failed = io::copy(data, &mut out).err();
+                    Ok(sevenz_rust2::EntryDecision::Stop)
+                })
+                .map_err(seven_zip_error)?;
+            if let Some(error) = failed {
+                return Err(copy_error(error));
+            }
         }
-        RemoteFormat::Iso => crate::containers::read_iso(
-            &mut reader,
-            inner,
-            limit,
-            std::path::Path::new("remote archive"),
-        ),
+        RemoteFormat::Iso => {
+            let (start, size) = crate::containers::iso_span(&mut reader, inner)?;
+            if size > limit {
+                return Err(too_large());
+            }
+            reader.seek(SeekFrom::Start(start)).map_err(copy_error)?;
+            io::copy(&mut reader.take(size), &mut out).map_err(copy_error)?;
+        }
         RemoteFormat::Tar(compression) => {
+            reader.scanning = true;
             let stream = decode_stream(reader, compression)?;
-            crate::read_tar_entry_from(
+            crate::copy_tar_entry_from(
                 stream,
                 std::path::Path::new("remote archive"),
                 inner,
                 limits,
-            )
+                &mut out,
+            )?;
         }
+        RemoteFormat::Rar => {
+            copy_rar_entry(&open_remote_rar(reader)?, inner, limits, None, out)?;
+        }
+    }
+    Ok(())
+}
+
+/// Where a file lies in the archive when its bytes are there as they are (a stored ZIP entry or
+/// any ISO file), so they can be fetched straight from the provider. Blocking.
+pub(crate) fn direct_span(
+    mut reader: RangeReader,
+    name: &str,
+) -> Result<Option<(u64, u64)>, VfsError> {
+    match detect_remote_format(&mut reader)? {
+        RemoteFormat::Zip => stored_span(reader, name),
+        RemoteFormat::Iso => crate::containers::iso_span(&mut reader, name).map(Some),
+        _ => Ok(None),
     }
 }
 
@@ -582,19 +647,22 @@ pub fn list_remote_archive(
     )
 }
 
-/// Reads one file of a remote archive (ZIP, 7z, ISO or tar, plain or compressed) into memory,
-/// refusing more than `limit` bytes. Blocking: call from `spawn_blocking`.
+/// Reads one file of a remote archive (ZIP, 7z, ISO, RAR or tar, plain or compressed) into
+/// memory, refusing more than `limit` bytes. Blocking: call from `spawn_blocking`.
 pub fn read_remote_archive(
     reader: RangeReader,
     inner: &str,
     limit: u64,
 ) -> Result<Vec<u8>, VfsError> {
-    read_remote(
+    let out = SharedBuffer::default();
+    copy_remote(
         reader,
         inner,
         ArchiveLimits {
             max_uncompressed_entry_bytes: limit,
             ..ArchiveLimits::default()
         },
-    )
+        out.clone(),
+    )?;
+    Ok(out.take())
 }

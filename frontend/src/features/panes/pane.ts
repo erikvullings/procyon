@@ -19,6 +19,7 @@ import { actionTooltip, tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
 import type { TagSummary } from '../../models/file-tags';
 import { finderTagColorSwatch } from '../directory-table/finder-tag-colors';
+import { remoteArchiveOf, remoteLocationFromUri } from '../navigation/archive-location';
 import type { ActiveSourceState } from '../operations/operation-state';
 import { documentSummaryActionKey } from '../preview/document-summary-support';
 import { pdfImageProvenance, pdfPageRenderProvenance } from '../semantic/evidence-provenance';
@@ -58,6 +59,7 @@ import {
 } from '../../keybindings/dispatcher';
 import type {
   ActionDescriptor,
+  ArchiveScan,
   Connection,
   EntryId,
   EntrySummary,
@@ -366,6 +368,8 @@ export interface PaneAttrs {
   readonly navigation: PaneNavigationAttrs;
   // Directory data (6)
   readonly state: LoadingState;
+  /** A file of the shown remote archive is being read through to. */
+  readonly readingArchive?: ArchiveScan | undefined;
   readonly entries: readonly EntrySummary[];
   readonly selectedEntryIds: ReadonlySet<EntryId>;
   readonly cutEntryIds: ReadonlySet<EntryId>;
@@ -440,6 +444,7 @@ function isAcceptedPath(path: string): boolean {
     path.startsWith('/') ||
     path.startsWith('\\\\') ||
     /^[A-Za-z]:[\\/]/.test(path) ||
+    remoteLocationFromUri(path) !== undefined ||
     // `%TEMP%\x`: the host expands the variable before the path is resolved.
     /^%[^%\\/=]+%/.test(path)
   );
@@ -574,18 +579,21 @@ const SemanticMediaPreview: FactoryComponent<{
 };
 
 function archiveScanBanner(attrs: PaneAttrs): m.Children {
-  if (attrs.state.type !== 'loading' || attrs.state.scan === undefined) return undefined;
+  const listing = attrs.state.type === 'loading' ? attrs.state.scan : undefined;
+  const scan = listing ?? attrs.readingArchive;
+  if (scan === undefined) return undefined;
   const size = (bytes: number) =>
     formatEntrySize({ size: bytes, kind: 'file' }, attrs.tableConfig.formatSettings);
+  const sizes = { read: size(scan.bytesRead), total: size(scan.totalBytes) };
   return m('.fm-archive-scan', { role: 'status' }, [
     m(
       'span',
-      t('table', 'downloadingArchive', {
-        read: size(attrs.state.scan.bytesRead),
-        total: size(attrs.state.scan.totalBytes),
-      }),
+      listing === undefined
+        ? t('table', 'readingArchive', sizes)
+        : t('table', 'downloadingArchive', sizes),
     ),
-    attrs.onCancelLoading === undefined
+    // A file being read belongs to its copy or viewer, which is where it is stopped.
+    listing === undefined || attrs.onCancelLoading === undefined
       ? undefined
       : m(
           'button',
@@ -1252,9 +1260,11 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
       const activeLocationUri = attrs.locationUri ?? attrs.path;
       const isSearchLocation = activeLocationUri.startsWith('search://');
       const searchScope = isSearchLocation ? searchScopeLabel(attrs.searchPresentation) : undefined;
-      const remoteScheme = /^(sftp|ftp|ftps|onedrive|webdav|s3):\/\//.exec(activeLocationUri)?.[1];
+      // An archive on a server belongs to that server's connection.
+      const serverUri = remoteArchiveOf(activeLocationUri)?.file.uri ?? activeLocationUri;
+      const remoteScheme = /^(sftp|ftp|ftps|onedrive|webdav|s3):\/\//.exec(serverUri)?.[1];
       const activeConnection = connectionForLocation(
-        { providerId: remoteScheme ?? '', uri: activeLocationUri },
+        { providerId: remoteScheme ?? '', uri: serverUri },
         attrs.favourites.connections,
       );
       const connectionRoot =

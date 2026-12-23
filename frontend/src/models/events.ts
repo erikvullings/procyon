@@ -137,6 +137,7 @@ export type BackendEventPayload =
       location: Location;
       bytesRead: number;
       totalBytes: number;
+      done: boolean;
     }
   | {
       type: 'diskUsage.progress';

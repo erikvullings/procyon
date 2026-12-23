@@ -1069,6 +1069,7 @@ export const nl = {
     loading: 'Laden…',
     loadingDirectory: 'Map laden…',
     downloadingArchive: '{read} van {total} gedownload om dit archief te tonen',
+    readingArchive: '{read} van {total} van dit archief gelezen',
     unableToLoad: 'Map laden mislukt.',
     unableToLoadNamed: 'Map ‘{name}’ laden mislukt.',
     retry: 'Scan opnieuw starten',

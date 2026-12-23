@@ -1,5 +1,6 @@
 import { apiErrorMessage, operationEntryErrorText, operationFailureText, t } from '../../i18n';
 import type {
+  ArchiveScan,
   BackendEvent,
   Connection,
   ConnectionId,
@@ -191,7 +192,7 @@ export interface BackendEventContext {
   ): void;
 
   // Remote archive listings (task 0499)
-  applyArchiveScan(location: Location, bytesRead: number, totalBytes: number): void;
+  applyArchiveScan(location: Location, scan: ArchiveScan, done: boolean): void;
 
   // Disk usage
   applyDiskUsageProgress(scanId: string, result: ScanDiskUsageResult, isComplete: boolean): void;
@@ -525,7 +526,11 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
     }
 
     if (payload.type === 'archive.scanProgress') {
-      ctx.applyArchiveScan(payload.location, payload.bytesRead, payload.totalBytes);
+      ctx.applyArchiveScan(
+        payload.location,
+        { bytesRead: payload.bytesRead, totalBytes: payload.totalBytes },
+        payload.done,
+      );
       ctx.redraw();
       return;
     }

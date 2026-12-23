@@ -10,6 +10,11 @@ import type {
   FileEditorController,
   FileEditorState,
 } from '../features/editor/file-editor-controller';
+import {
+  remoteArchiveLocation,
+  remoteArchiveOf,
+  remoteLocationFromUri,
+} from '../features/navigation/archive-location';
 import type { PaneDirectoryView } from '../features/navigation/navigation';
 import type { SelectionPlatform } from '../features/selection/keybindings';
 import type { SortColumn, SortModel } from '../features/sorting/sorting';
@@ -89,6 +94,19 @@ function uncLocation(current: Location, path: string): Location | undefined {
  * unchanged rather than guessing.
  */
 export function locationForPath(current: Location, path: string, homeDirectory?: string): Location {
+  // A typed server address says which provider it is on.
+  const address = remoteLocationFromUri(path);
+  if (address !== undefined) return { ...address, uri: new URL(address.uri).toString() };
+  const remote = remoteArchiveOf(current.uri);
+  if (current.providerId === 'archive' && remote !== undefined) {
+    // Paths shown for a remote archive are the server's; `!` marks the step into the archive.
+    const separator = path.indexOf('!');
+    const url = new URL(remote.file.uri);
+    url.pathname = separator < 0 ? path : path.slice(0, separator);
+    if (separator < 0) return { providerId: remote.file.providerId, uri: url.toString() };
+    const inner = path.slice(separator + 1).replace(/^\/+/, '');
+    return remoteArchiveLocation(url.toString(), `/${inner}`);
+  }
   if (current.providerId === 'archive') {
     const archiveSeparator = path.indexOf('!');
     const outerPath = archiveSeparator < 0 ? path : path.slice(0, archiveSeparator);

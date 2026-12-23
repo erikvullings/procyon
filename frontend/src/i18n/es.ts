@@ -1070,6 +1070,7 @@ export const es = {
     loading: 'Cargando…',
     loadingDirectory: 'Cargando directorio…',
     downloadingArchive: 'Descargando {read} de {total} para mostrar este archivo comprimido',
+    readingArchive: 'Leyendo {read} de {total} de este archivo comprimido',
     unableToLoad: 'No se puede cargar el directorio.',
     unableToLoadNamed: 'No se puede cargar el directorio «{name}».',
     retry: 'Reiniciar análisis',

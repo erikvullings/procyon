@@ -1077,6 +1077,7 @@ export const de = {
     loading: 'Wird geladen…',
     loadingDirectory: 'Verzeichnis wird geladen…',
     downloadingArchive: '{read} von {total} wird heruntergeladen, um dieses Archiv anzuzeigen',
+    readingArchive: '{read} von {total} aus diesem Archiv gelesen',
     unableToLoad: 'Verzeichnis kann nicht geladen werden.',
     unableToLoadNamed: 'Verzeichnis „{name}“ kann nicht geladen werden.',
     retry: 'Scan neu starten',

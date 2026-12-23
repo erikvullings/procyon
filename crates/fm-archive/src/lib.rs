@@ -10,14 +10,14 @@ pub use create::{
 };
 mod operation_tar;
 mod range_reader;
+mod remote_stream;
 pub use operation_tar::{OperationTarReader, StagedLocalCopy};
 pub use range_reader::{BlockCache, ScanProgress, list_remote_archive, read_remote_archive};
 pub use range_reader::{
     RangeReadStats, RangeReader, RemoteZipEntry, list_remote_zip, read_remote_zip_entry,
 };
-use range_reader::{
-    RemoteFormat, RemoteTarListing, detect_remote_format, list_remote, read_remote, stored_span,
-};
+use range_reader::{RemoteTarListing, copy_remote, direct_span, list_remote};
+use remote_stream::stream_entry;
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -280,12 +280,13 @@ impl ArchiveFileSystemProvider {
         self
     }
 
-    /// Reports the progress of listings that have to read a whole remote archive: the listed
-    /// `archive://` location, the bytes read and the file's size.
+    /// Reports the progress of listings and entry reads that have to read through a remote
+    /// archive: the `archive://` location concerned, the bytes read, the file's size and whether
+    /// the pass has ended.
     #[must_use]
     pub fn with_scan_observer(
         mut self,
-        observer: impl Fn(&Location, u64, u64) + Send + Sync + 'static,
+        observer: impl Fn(&Location, u64, u64, bool) + Send + Sync + 'static,
     ) -> Self {
         self.scan_observer = ScanObserver(Some(Arc::new(observer)));
         self
@@ -307,12 +308,12 @@ impl ArchiveFileSystemProvider {
             .with_cache(Arc::clone(&self.block_cache)))
     }
 
-    /// A stream of `length` bytes from `offset` of one file of a remote ZIP. A stored entry is
-    /// fetched straight from the provider, so nothing is held in memory; any other entry is
-    /// inflated into memory first (bounded by [`REMOTE_ENTRY_LIMIT`]).
+    /// A stream of `length` bytes from `offset` of one file of a remote archive. Bytes stored as
+    /// they are come straight from the provider; anything else is decoded as it is read.
     async fn remote_entry_stream(
         &self,
         remote: &Location,
+        listed: &Location,
         inner: String,
         offset: u64,
         length: Option<u64>,
@@ -327,16 +328,10 @@ impl ArchiveFileSystemProvider {
         let provider = reader.provider();
         let entry = reader.entry().clone();
         let name = inner.clone();
-        let span = tokio::task::spawn_blocking(move || {
-            let mut reader = reader;
-            if detect_remote_format(&mut reader)? == RemoteFormat::Zip {
-                stored_span(reader, &name)
-            } else {
-                Ok(None)
-            }
-        })
-        .await
-        .map_err(join_error)??;
+        let probe = reader.duplicate();
+        let span = tokio::task::spawn_blocking(move || direct_span(probe, &name))
+            .await
+            .map_err(join_error)??;
         if let Some((start, size)) = span {
             let available = size.saturating_sub(offset);
             let wanted = length.map_or(available, |length| length.min(available));
@@ -349,41 +344,27 @@ impl ArchiveFileSystemProvider {
                 )
                 .await;
         }
-        let bytes = self.read_remote_entry(remote, inner, cancellation).await?;
-        let begin = usize::try_from(offset)
-            .unwrap_or(usize::MAX)
-            .min(bytes.len());
-        let end = length
-            .and_then(|length| usize::try_from(length).ok())
-            .map_or(bytes.len(), |length| {
-                begin.saturating_add(length).min(bytes.len())
-            });
-        Ok(Box::pin(Cursor::new(bytes[begin..end].to_vec())))
+        let reader = self.observed(reader, listed);
+        let limits = self.limits;
+        stream_entry(offset, length, move |sink| {
+            copy_remote(reader, &inner, limits, sink)
+        })
+        .await
     }
 
-    /// Reads one file of a remote ZIP into memory, fetching only the blocks that hold it.
-    async fn read_remote_entry(
-        &self,
-        remote: &Location,
-        inner: String,
-        cancellation: CancellationToken,
-    ) -> Result<Vec<u8>, VfsError> {
-        if inner.is_empty() {
-            return Err(VfsError::IsADirectory {
-                location: remote.uri.clone(),
-            });
+    /// `reader` reporting the progress of a full pass as concerning `listed`.
+    fn observed(&self, reader: RangeReader, listed: &Location) -> RangeReader {
+        match self.scan_observer.0.clone() {
+            Some(observer) => {
+                let scan = ScanReport {
+                    observer,
+                    location: listed.clone(),
+                    total: std::sync::atomic::AtomicU64::new(0),
+                };
+                reader.with_progress(Arc::new(move |read, total| scan.progress(read, total)))
+            }
+            None => reader,
         }
-        let reader = self.remote_reader(remote, cancellation).await?;
-        let limits = ArchiveLimits {
-            max_uncompressed_entry_bytes: self
-                .limits
-                .max_uncompressed_entry_bytes
-                .min(REMOTE_ENTRY_LIMIT),
-            ..self.limits
-        };
-        tokio::task::spawn_blocking(move || read_remote(reader, &inner, limits))
-            .await
-            .map_err(join_error)?
     }
 
     /// The local file of the archive `location` points into, or `None` for an archive on
@@ -827,13 +808,8 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
         check_request(location, options.page_size, &cancellation)?;
         if let Some(remote) = ParsedArchiveLocation::parse(location)?.remote {
             let requested = ParsedArchiveLocation::parse(location)?.inner;
-            let mut reader = self.remote_reader(&remote, cancellation.clone()).await?;
-            if let Some(observer) = self.scan_observer.0.clone() {
-                let listed = location.clone();
-                reader = reader.with_progress(Arc::new(move |read, total| {
-                    observer(&listed, read, total);
-                }));
-            }
+            let reader = self.remote_reader(&remote, cancellation.clone()).await?;
+            let reader = self.observed(reader, location);
             let tar_listing = Arc::clone(&self.remote_tar_listing);
             let entries =
                 tokio::task::spawn_blocking(move || list_remote(reader, &requested, &tar_listing))
@@ -1122,7 +1098,14 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
         let parsed = ParsedArchiveLocation::parse(&entry.location)?;
         if let Some(remote) = parsed.remote {
             return self
-                .remote_entry_stream(&remote, parsed.inner, 0, None, cancellation)
+                .remote_entry_stream(
+                    &remote,
+                    &entry.location,
+                    parsed.inner,
+                    0,
+                    None,
+                    cancellation,
+                )
                 .await;
         }
         let parsed = self.resolve(&entry.location).await?;
@@ -1177,7 +1160,14 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
         let parsed = ParsedArchiveLocation::parse(&entry.location)?;
         if let Some(remote) = parsed.remote {
             return self
-                .remote_entry_stream(&remote, parsed.inner, offset, length, cancellation)
+                .remote_entry_stream(
+                    &remote,
+                    &entry.location,
+                    parsed.inner,
+                    offset,
+                    length,
+                    cancellation,
+                )
                 .await;
         }
         let parsed = self.resolve(&entry.location).await?;
@@ -1977,7 +1967,32 @@ struct ParsedArchiveLocation {
 #[derive(Clone, Default)]
 pub struct RemoteArchiveSource(Option<ProviderResolver>);
 
-type ScanCallback = Arc<dyn Fn(&Location, u64, u64) + Send + Sync>;
+type ScanCallback = Arc<dyn Fn(&Location, u64, u64, bool) + Send + Sync>;
+
+/// One pass over a remote archive. Dropping it says the pass is over, however it ended.
+struct ScanReport {
+    observer: ScanCallback,
+    location: Location,
+    /// The file's size once anything was reported, else zero.
+    total: std::sync::atomic::AtomicU64,
+}
+
+impl ScanReport {
+    fn progress(&self, read: u64, total: u64) {
+        self.total
+            .store(total, std::sync::atomic::Ordering::Relaxed);
+        (self.observer)(&self.location, read, total, false);
+    }
+}
+
+impl Drop for ScanReport {
+    fn drop(&mut self) {
+        let total = self.total.load(std::sync::atomic::Ordering::Relaxed);
+        if total > 0 {
+            (self.observer)(&self.location, total, total, true);
+        }
+    }
+}
 
 #[derive(Clone, Default)]
 struct ScanObserver(Option<ScanCallback>);
@@ -2048,9 +2063,6 @@ pub fn archive_container(location: &Location) -> Result<Location, VfsError> {
         None => Location::from_native_path(&parsed.archive_path).map_err(|_| invalid(location)),
     }
 }
-
-/// Largest entry read through ranged requests into memory.
-const REMOTE_ENTRY_LIMIT: u64 = 256 * 1024 * 1024;
 
 impl ParsedArchiveLocation {
     fn parse(location: &Location) -> Result<Self, VfsError> {
@@ -2332,14 +2344,18 @@ fn list_rar(
     requested: &str,
     password: Option<&str>,
 ) -> Result<Vec<RawEntry>, VfsError> {
-    let archives = open_rar(archive_path, password)?;
+    rar_children(&open_rar(archive_path, password)?, requested)
+}
+
+/// The children of `requested` in opened RAR volumes.
+fn rar_children(archives: &[rars::Archive], requested: &str) -> Result<Vec<RawEntry>, VfsError> {
     let prefix = if requested.is_empty() {
         String::new()
     } else {
         format!("{requested}/")
     };
     let mut children: HashMap<String, RawEntry> = HashMap::new();
-    for member in rar_members(&archives)? {
+    for member in rar_members(archives)? {
         let name = std::str::from_utf8(member.meta.name_bytes()).map_err(|_| VfsError::Io {
             message: "RAR entry name is not valid UTF-8".into(),
         })?;
@@ -2882,8 +2898,14 @@ fn read_archive_entry(
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct SharedBuffer(Arc<Mutex<Vec<u8>>>);
+
+impl SharedBuffer {
+    fn take(&self) -> Vec<u8> {
+        std::mem::take(&mut *self.0.lock().unwrap_or_else(|error| error.into_inner()))
+    }
+}
 
 impl Write for SharedBuffer {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
@@ -2905,9 +2927,22 @@ fn read_rar_entry(
     limits: ArchiveLimits,
     password: Option<&str>,
 ) -> Result<Vec<u8>, VfsError> {
+    let output = SharedBuffer::default();
     let archives = open_rar(archive_path, password)?;
+    copy_rar_entry(&archives, inner, limits, password, output.clone())?;
+    Ok(output.take())
+}
+
+/// Writes one file of opened RAR volumes to `out`.
+fn copy_rar_entry(
+    archives: &[rars::Archive],
+    inner: &str,
+    limits: ArchiveLimits,
+    password: Option<&str>,
+    out: impl Write + Clone + 'static,
+) -> Result<(), VfsError> {
     let mut found = false;
-    for member in rar_members(&archives)? {
+    for member in rar_members(archives)? {
         let name = std::str::from_utf8(member.meta.name_bytes()).map_err(|_| VfsError::Io {
             message: "RAR entry name is not valid UTF-8".into(),
         })?;
@@ -2928,17 +2963,15 @@ fn read_rar_entry(
         });
     }
 
-    let output = Arc::new(Mutex::new(Vec::new()));
-    let selected = output.clone();
     let mut selected_complete = false;
-    let result = rars::extract_volumes_to(&archives, password.map(str::as_bytes), |meta| {
+    let result = rars::extract_volumes_to(archives, password.map(str::as_bytes), |meta| {
         if selected_complete {
             return Err(rars::Error::Cancelled);
         }
         let name = String::from_utf8_lossy(meta.name_bytes()).replace('\\', "/");
         if name.trim_end_matches('/') == inner {
             selected_complete = true;
-            Ok(Box::new(SharedBuffer(selected.clone())))
+            Ok(Box::new(out.clone()))
         } else {
             Ok(Box::new(std::io::sink()))
         }
@@ -2948,11 +2981,7 @@ fn read_rar_entry(
     {
         return Err(rar_error(error));
     }
-    let bytes = output
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .clone();
-    Ok(bytes)
+    Ok(())
 }
 
 fn read_single_entry(
@@ -2996,13 +3025,14 @@ fn read_tar_entry(
     )
 }
 
-/// Reads one file of a tar stream; `archive_path` only names it in errors.
-fn read_tar_entry_from(
+/// Writes one file of a tar stream to `out`; `archive_path` only names it in errors.
+fn copy_tar_entry_from(
     reader: Box<dyn Read>,
     archive_path: &Path,
     inner: &str,
     limits: ArchiveLimits,
-) -> Result<Vec<u8>, VfsError> {
+    out: &mut dyn Write,
+) -> Result<(), VfsError> {
     let mut archive = tar::Archive::new(reader);
     for entry in archive
         .entries()
@@ -3034,18 +3064,24 @@ fn read_tar_entry_from(
                 kind: "uncompressedEntryBytes",
             });
         }
-        let capacity = usize::try_from(size).map_err(|_| VfsError::ArchiveResourceLimit {
-            kind: "uncompressedEntryBytes",
-        })?;
-        let mut bytes = Vec::with_capacity(capacity);
-        entry
-            .read_to_end(&mut bytes)
-            .map_err(|error| io_error(error, archive_path))?;
-        return Ok(bytes);
+        std::io::copy(&mut entry, out).map_err(|error| io_error(error, archive_path))?;
+        return Ok(());
     }
     Err(VfsError::NotFound {
         location: inner.to_owned(),
     })
+}
+
+/// Reads one file of a tar stream into memory.
+fn read_tar_entry_from(
+    reader: Box<dyn Read>,
+    archive_path: &Path,
+    inner: &str,
+    limits: ArchiveLimits,
+) -> Result<Vec<u8>, VfsError> {
+    let mut bytes = Vec::new();
+    copy_tar_entry_from(reader, archive_path, inner, limits, &mut bytes)?;
+    Ok(bytes)
 }
 
 fn read_zip_entry(

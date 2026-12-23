@@ -124,3 +124,13 @@ provider here supports `read_range`.
     a tar entry is a full pass without progress; RAR is not browsable remotely; OneDrive fixture.
   - Seen on the way, not changed: the breadcrumb of a remote archive root shows the connection id,
     and the location editor does not accept a typed `webdav://` address.
+- 2026-12-23 claude: **the open items of the entry above.**
+  - Entries of a remote archive are decoded as they are read (bounded channel), not held in
+    memory; stored ZIP entries and ISO files come as ranges from the provider. A full pass for a
+    tar entry shows "Reading x of y from this archive" on the pane showing the archive.
+  - Remote RAR (single volume) is listed and read through ranged reads.
+  - A OneDrive fixture test covers listing and reading.
+  - Typed `sftp://`, `webdav://`, … addresses are accepted by the location editor; breadcrumbs and
+    the tab title of a remote archive use the server's path (clicking them went to local paths).
+  - **Still open:** multi-volume and password-protected remote archives; repeated `read_range` on
+    a compressed entry decodes from the start each time.

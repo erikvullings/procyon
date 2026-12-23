@@ -1073,6 +1073,7 @@ export const fr = {
     loading: 'Chargement…',
     loadingDirectory: 'Chargement du répertoire…',
     downloadingArchive: 'Téléchargement de {read} sur {total} pour afficher cette archive',
+    readingArchive: 'Lecture de {read} sur {total} de cette archive',
     unableToLoad: 'Impossible de charger le répertoire.',
     unableToLoadNamed: 'Impossible de charger le répertoire « {name} ».',
     retry: "Relancer l'analyse",
