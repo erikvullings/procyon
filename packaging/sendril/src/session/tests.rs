@@ -1,3 +1,4 @@
+use crate::stop::Stop;
 use std::fs;
 use std::sync::Mutex;
 
@@ -106,6 +107,7 @@ async fn run_with(
         web: Some(Arc::new(FakeWeb)),
         search: None,
         sources,
+        stop: Stop::default(),
     };
     let outcome = run(&options, services, "do the task", "scripted")
         .await
@@ -431,6 +433,7 @@ async fn project_instructions_and_skills_reach_the_prompt() {
         web: Some(Arc::new(FakeWeb)),
         search: None,
         sources: None,
+        stop: Stop::default(),
     };
     run(&options(folder.path()), services, "hi", "scripted")
         .await
@@ -454,6 +457,7 @@ async fn an_empty_task_and_a_bad_workspace_are_usage_errors() {
         web: Some(Arc::new(FakeWeb)),
         search: None,
         sources: None,
+        stop: Stop::default(),
     };
     let asked: Asked = Arc::new(Mutex::new(Vec::new()));
     let empty = run(
@@ -555,6 +559,7 @@ async fn start(options: &RunOptions) -> Result<RunOutcome, CliError> {
         web: Some(Arc::new(FakeWeb)),
         search: None,
         sources: None,
+        stop: Stop::default(),
     };
     run(options, services, "do the task", "scripted").await
 }
@@ -608,6 +613,7 @@ async fn run_long(
         web: Some(Arc::new(FakeWeb)),
         search: None,
         sources: None,
+        stop: Stop::default(),
     };
     let outcome = run(&options, services, "do the task", "scripted")
         .await
@@ -922,6 +928,7 @@ async fn a_plan_without_anything_to_change_is_refused() {
         web: Some(Arc::new(FakeWeb)),
         search: None,
         sources: None,
+        stop: Stop::default(),
     };
     let refused = run(&options, services, "do the task", "scripted").await;
     assert!(matches!(refused, Err(CliError::PlanWithoutChanges)));
@@ -1113,6 +1120,7 @@ async fn a_conversation_goes_on_turn_by_turn_and_after_being_saved() {
             web: None,
             search: None,
             sources: None,
+            stop: Stop::default(),
         };
         let mut dialogue = Script {
             earlier: vec![
@@ -1137,4 +1145,85 @@ async fn a_conversation_goes_on_turn_by_turn_and_after_being_saved() {
             assert!(sent.contains(said), "{calling:?}: {sent}");
         }
     }
+}
+
+/// A chat of the given messages that notes why each turn ended.
+struct Messages {
+    waiting: std::collections::VecDeque<&'static str>,
+    problems: Vec<Option<String>>,
+}
+
+#[async_trait::async_trait]
+impl crate::session::Dialogue for Messages {
+    async fn next(&mut self) -> Option<String> {
+        self.waiting.pop_front().map(str::to_owned)
+    }
+
+    fn survives_stop(&self) -> bool {
+        true
+    }
+
+    fn turn_done(&mut self, _messages: &[sendril_agent::Message], problem: Option<&str>) {
+        self.problems.push(problem.map(str::to_owned));
+    }
+}
+
+/// A person who presses Ctrl-C at the first question.
+struct Stopping(Stop);
+
+#[async_trait::async_trait]
+impl Approver for Stopping {
+    async fn ask(&self, _question: &crate::approval::Question) -> bool {
+        self.0.stop();
+        false
+    }
+}
+
+#[tokio::test]
+async fn a_stopped_turn_is_followed_by_the_next_message_of_a_chat() {
+    let folder = tempfile::tempdir().expect("tempdir");
+    fs::write(folder.path().join("a.txt"), "one\ntwo\n").expect("file");
+    let mut options = options(folder.path());
+    options.allow_edits = true;
+    let stop = Stop::default();
+    let services = Services {
+        transport: Playback::new(
+            vec![
+                Ok(generated(
+                    "",
+                    call(
+                        "1",
+                        "write_file",
+                        serde_json::json!({"path": "b.txt", "content": "x"}),
+                    ),
+                    None,
+                )),
+                Ok(generated("second answer", Vec::new(), None)),
+            ],
+            Arc::new(Mutex::new(Vec::new())),
+        ),
+        request: request(),
+        calling: ToolCalling::Native,
+        approver: Arc::new(Stopping(stop.clone())),
+        console: Arc::new(Memory::default()),
+        home: None,
+        web: None,
+        search: None,
+        sources: None,
+        stop,
+    };
+    let mut chat = Messages {
+        waiting: ["write it", "and now?"].into(),
+        problems: Vec::new(),
+    };
+
+    let outcome = crate::session::converse(&options, services, &mut chat, "scripted")
+        .await
+        .expect("a chat");
+
+    assert_eq!(
+        chat.problems,
+        [Some("the run was stopped".to_owned()), None]
+    );
+    assert_eq!(outcome.report.answer.as_deref(), Some("second answer"));
 }

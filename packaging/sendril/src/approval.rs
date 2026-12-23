@@ -2,13 +2,20 @@
 //! [`Question`]; an [`Approver`] answers it: the person at a terminal, always yes
 //! (`--auto-approve`), or always no (no terminal to ask at).
 
-use std::io::{BufRead, Write};
+#[cfg(test)]
+use std::io::BufRead;
+use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use sendril_agent::command_effects::{CommandSite, DangerKind, danger_of};
 use sendril_agent::{PermissionGate, PermissionRequest, SourceCall, SourceGate, ToolContext};
+
+#[cfg(test)]
+use crate::input::PlainLines;
+use crate::input::{SharedLines, Typed};
+use crate::stop::Stop;
 
 /// What is asked about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,32 +105,41 @@ impl Approver for Decline {
     }
 }
 
-/// The person at a terminal: the question goes to one stream, the answer comes from another.
+/// The person at a terminal: the question goes to one stream, the answer comes from the lines
+/// they type.
 pub struct Terminal {
-    input: Arc<Mutex<Box<dyn BufRead + Send>>>,
+    lines: SharedLines,
     output: Arc<Mutex<Box<dyn Write + Send>>>,
     all_changes: AtomicBool,
+    stop: Stop,
 }
 
 impl Terminal {
     /// Questions on `output`, answers from `input`.
+    #[cfg(test)]
     pub fn new(input: impl BufRead + Send + 'static, output: impl Write + Send + 'static) -> Self {
-        Self {
-            input: Arc::new(Mutex::new(Box::new(input))),
-            output: Arc::new(Mutex::new(Box::new(output))),
-            all_changes: AtomicBool::new(false),
-        }
+        Self::with_lines(
+            Arc::new(Mutex::new(Box::new(PlainLines(input)))),
+            output,
+            Stop::default(),
+        )
     }
 
-    /// Questions on standard error, answers from standard input.
-    pub fn stdio() -> Self {
-        Self::new(std::io::BufReader::new(std::io::stdin()), std::io::stderr())
+    /// Questions on `output`, answers from `lines`; Ctrl-C at a question stops `stop`.
+    pub fn with_lines(lines: SharedLines, output: impl Write + Send + 'static, stop: Stop) -> Self {
+        Self {
+            lines,
+            output: Arc::new(Mutex::new(Box::new(output))),
+            all_changes: AtomicBool::new(false),
+            stop,
+        }
     }
 
     /// Writes the question and reads one line.
     fn prompt(
-        input: &Mutex<Box<dyn BufRead + Send>>,
+        lines: &SharedLines,
         output: &Mutex<Box<dyn Write + Send>>,
+        stop: &Stop,
         question: &Question,
         offer_all: bool,
     ) -> Answer {
@@ -137,28 +153,29 @@ impl Terminal {
         if let Some(danger) = &question.danger {
             let _ = writeln!(output, "WARNING: {danger}");
         }
-        let _ = write!(
-            output,
-            "Allow? [y]es / [n]o{}: ",
-            if offer_all {
-                " / [a]ll changes from now on"
-            } else {
-                ""
-            }
-        );
-        let _ = output.flush();
-        let mut line = String::new();
-        let read = input
+        let prompt = if offer_all {
+            "Allow? [y]es / [n]o / [a]ll changes from now on: "
+        } else {
+            "Allow? [y]es / [n]o: "
+        };
+        let read = lines
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .read_line(&mut line);
-        match (read, line.trim().to_ascii_lowercase().as_str()) {
-            (Ok(0) | Err(_), _) => {
-                let _ = writeln!(output, "(no answer: declined)");
-                Answer::No
+            .read(prompt, &mut **output);
+        let line = match read {
+            Typed::Line(line) => line,
+            Typed::Interrupted => {
+                stop.stop();
+                return Answer::No;
             }
-            (_, "y" | "yes") => Answer::Yes,
-            (_, "a" | "all") if offer_all => Answer::All,
+            Typed::End => {
+                let _ = writeln!(output, "(no answer: declined)");
+                return Answer::No;
+            }
+        };
+        match line.trim().to_ascii_lowercase().as_str() {
+            "y" | "yes" => Answer::Yes,
+            "a" | "all" if offer_all => Answer::All,
             _ => Answer::No,
         }
     }
@@ -179,12 +196,13 @@ impl Approver for Terminal {
         if grantable && self.all_changes.load(Ordering::SeqCst) {
             return true;
         }
-        let (input, output) = (Arc::clone(&self.input), Arc::clone(&self.output));
-        let asked = question.clone();
-        let answer =
-            tokio::task::spawn_blocking(move || Self::prompt(&input, &output, &asked, grantable))
-                .await
-                .unwrap_or(Answer::No);
+        let (lines, output) = (Arc::clone(&self.lines), Arc::clone(&self.output));
+        let (asked, stop) = (question.clone(), self.stop.clone());
+        let answer = tokio::task::spawn_blocking(move || {
+            Self::prompt(&lines, &output, &stop, &asked, grantable)
+        })
+        .await
+        .unwrap_or(Answer::No);
         if answer == Answer::All {
             self.all_changes.store(true, Ordering::SeqCst);
         }
@@ -196,16 +214,23 @@ impl Approver for Terminal {
     }
 
     async fn answer(&self, question: &str) -> Option<String> {
-        let (input, output) = (Arc::clone(&self.input), Arc::clone(&self.output));
-        let question = question.to_owned();
+        let (lines, output) = (Arc::clone(&self.lines), Arc::clone(&self.output));
+        let (question, stop) = (question.to_owned(), self.stop.clone());
         tokio::task::spawn_blocking(move || {
             let mut output = output.lock().unwrap_or_else(PoisonError::into_inner);
-            let _ = write!(output, "\n── Question ──\n{question}\n> ");
-            let _ = output.flush();
-            let mut line = String::new();
-            let mut input = input.lock().unwrap_or_else(PoisonError::into_inner);
-            input.read_line(&mut line).ok()?;
-            Some(line.trim().to_owned()).filter(|line| !line.is_empty())
+            let _ = writeln!(output, "\n── Question ──\n{question}");
+            let read = lines
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .read("> ", &mut **output);
+            match read {
+                Typed::Line(line) => Some(line.trim().to_owned()).filter(|line| !line.is_empty()),
+                Typed::Interrupted => {
+                    stop.stop();
+                    None
+                }
+                Typed::End => None,
+            }
         })
         .await
         .ok()
@@ -436,5 +461,23 @@ mod tests {
         let site = CommandSite::default();
         assert!(danger_text("sudo rm -rf /", &site).is_some());
         assert!(danger_text("cargo test", &site).is_none());
+    }
+
+    #[tokio::test]
+    async fn ctrl_c_at_a_question_declines_and_stops_the_turn() {
+        struct Interrupt;
+        impl crate::input::Lines for Interrupt {
+            fn read(&mut self, _prompt: &str, _output: &mut dyn Write) -> Typed {
+                Typed::Interrupted
+            }
+        }
+        let stop = Stop::default();
+        let terminal = Terminal::with_lines(
+            Arc::new(Mutex::new(Box::new(Interrupt))),
+            Capture::default(),
+            stop.clone(),
+        );
+        assert!(!terminal.ask(&edit("Edit a.txt")).await);
+        assert!(stop.is_stopped());
     }
 }

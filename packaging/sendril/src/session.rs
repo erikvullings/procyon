@@ -21,7 +21,6 @@ use sendril_agent::{
     WebPack, WebSearch, compose_system_prompt, redact_secrets, run_turn,
 };
 use sendril_llm::{LlmProbeRequest, LlmProbeTransport};
-use tokio_util::sync::CancellationToken;
 
 use crate::approval::{ApprovalGate, Approver};
 use crate::changes::LocalChanges;
@@ -30,6 +29,7 @@ use crate::error::{CliError, Exit};
 use crate::files::{Images, LocalFiles};
 use crate::model::{EndpointHost, Looker, ModelError, Notices, Room, Setup};
 use crate::report::{RunOutcome, RunReport, Usage};
+use crate::stop::Stop;
 use crate::subagents::Sidekicks;
 use crate::window::context_window;
 use crate::workspace::Workspace;
@@ -79,6 +79,8 @@ pub trait Console: Send + Sync {
 
 /// What the run is connected to.
 pub struct Services<T: LlmProbeTransport> {
+    /// Stops the running turn.
+    pub stop: Stop,
     /// Sends the model requests.
     pub transport: T,
     /// The endpoint and model.
@@ -330,8 +332,35 @@ pub trait Dialogue: Send {
     }
     /// The next message of the person; `None` ends the conversation.
     async fn next(&mut self) -> Option<String>;
+    /// Whether a stopped turn is followed by the next message rather than ending the run.
+    fn survives_stop(&self) -> bool {
+        false
+    }
     /// A turn ended: `messages` is the conversation now, `problem` why it ended without an answer.
     fn turn_done(&mut self, _messages: &[Message], _problem: Option<&str>) {}
+}
+
+/// How long a stopped turn has to end by itself before it is dropped, and what it runs with it.
+const STOP_GRACE: Duration = Duration::from_secs(2);
+
+/// `turn`, dropped when `stop` is stopped and it does not end soon: a command or a model call
+/// that would run on is ended by the drop. Without `stop` the turn is only waited for.
+async fn stoppable<E>(
+    turn: impl Future<Output = Result<TurnEnd<Question>, E>>,
+    stop: Option<&Stop>,
+) -> Result<TurnEnd<Question>, E> {
+    let mut turn = std::pin::pin!(turn);
+    let Some(stop) = stop else {
+        return turn.await;
+    };
+    let token = stop.token();
+    tokio::select! {
+        result = &mut turn => result,
+        () = async {
+            token.cancelled().await;
+            tokio::time::sleep(STOP_GRACE).await;
+        } => Ok(TurnEnd::Cancelled),
+    }
 }
 
 /// One task and no more.
@@ -388,6 +417,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         web,
         search,
         sources,
+        stop,
     } = services;
     let sandbox = sandbox_for(options, &workspace, home.as_deref())?;
     if options.allow_exec {
@@ -433,26 +463,25 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         system_prompt.push_str(&instructions);
     }
 
-    let cancellation = CancellationToken::new();
     let timed_out = Arc::new(AtomicBool::new(false));
     let timer = options.timeout.map(|limit| {
-        let (flag, token) = (Arc::clone(&timed_out), cancellation.clone());
+        let (flag, stop) = (Arc::clone(&timed_out), stop.clone());
         tokio::spawn(async move {
             tokio::time::sleep(limit).await;
             flag.store(true, Ordering::SeqCst);
-            token.cancel();
+            stop.stop();
         })
     });
     let interrupt = {
-        let token = cancellation.clone();
+        let stop = stop.clone();
         tokio::spawn(async move {
-            if tokio::signal::ctrl_c().await.is_ok() {
-                token.cancel();
+            while tokio::signal::ctrl_c().await.is_ok() {
+                stop.stop();
             }
         })
     };
 
-    let window = context_window(options.context_window, &transport, &request, &cancellation).await;
+    let window = context_window(options.context_window, &transport, &request, &stop.token()).await;
     console.info(&window.describe());
     let tools = registry.specs_for(calling);
     let fixed_bytes = system_prompt.len()
@@ -465,7 +494,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         Arc::clone(&transport),
         request.clone(),
         calling,
-        cancellation.clone(),
+        stop.clone(),
         window.tokens,
     );
     let images = match (options.vision, calling) {
@@ -474,7 +503,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         (true, _) => Images::Described(Arc::new(Looker {
             transport: Arc::clone(&transport),
             request: request.clone(),
-            cancellation: cancellation.clone(),
+            stop: stop.clone(),
         })),
     };
     // The first message is read once the run is ready for it.
@@ -495,7 +524,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
             }),
         },
         task,
-        cancellation.clone(),
+        stop.clone(),
         Arc::new(ConsoleNotices(Arc::clone(&console))),
     );
     let board = Arc::new(PlanBoard::new());
@@ -595,7 +624,11 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
     let (end, answer, error, exit) = loop {
         // A turn that stops at a question goes on once the person has answered it.
         let result = loop {
-            let result = run_turn(&mut host, &registry, &ctx, &turn, &mut on_event).await;
+            let result = stoppable(
+                run_turn(&mut host, &registry, &ctx, &turn, &mut on_event),
+                dialogue.survives_stop().then_some(&stop),
+            )
+            .await;
             let Ok(TurnEnd::Interrupted { call, interrupt }) = &result else {
                 break result;
             };
@@ -603,7 +636,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
             let prose = interrupt.as_prose();
             let answer = tokio::select! {
                 answer = approver.answer(&prose) => answer,
-                () = cancellation.cancelled() => None,
+                () = stop.token().cancelled_owned() => None,
             };
             let Some(answer) = answer else {
                 break result;
@@ -652,12 +685,16 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         };
         host.settle();
         dialogue.turn_done(host.conversation(), ended.2.as_deref());
-        if cancellation.is_cancelled() {
-            break ended;
+        if stop.is_stopped() {
+            if !dialogue.survives_stop() || timed_out {
+                break ended;
+            }
+            // Ctrl-C ended the turn, not the chat.
+            stop.renew();
         }
         let next = tokio::select! {
             message = dialogue.next() => message,
-            () = cancellation.cancelled() => None,
+            () = stop.token().cancelled_owned() => None,
         };
         let Some(message) = next else {
             break ended;

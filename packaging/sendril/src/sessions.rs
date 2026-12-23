@@ -124,6 +124,11 @@ impl Sessions {
             .ok_or(SessionError::NoFolder)
     }
 
+    /// The file of the typed messages, beside the sessions.
+    pub fn history_path(&self) -> PathBuf {
+        self.0.join("history")
+    }
+
     fn path(&self, id: &str) -> Result<PathBuf, SessionError> {
         // An id is what `Session::new` makes; anything else could name another file.
         if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit() || c == '-') {

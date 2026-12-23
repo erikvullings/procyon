@@ -1,6 +1,6 @@
 # 0545 sendril chat: line editing, history and Ctrl-C
 
-Status: open
+Status: in_progress
 Priority: high
 Subsystem: agent, cli
 Depends on: none
@@ -19,3 +19,6 @@ Depends on: none
 
 ## Agent Notes
 - 2026-12-23 claude: created; part of `sendril` 0.3.0.
+- 2026-12-23 claude: implemented (`input.rs`, `stop.rs`; plain lines when stdin or stderr is no
+  terminal). A stopped turn has 2 s to end by itself, then is dropped. Live check at a terminal
+  pending.

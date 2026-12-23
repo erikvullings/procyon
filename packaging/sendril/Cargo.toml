@@ -42,6 +42,8 @@ tokio-util = "0.7"
 toml = "1"
 # Rewrites the config file without losing comments or changed values.
 toml_edit = "0.25"
+# Line editing and history for `chat`.
+rustyline = { version = "19", default-features = false, features = ["custom-bindings", "with-file-history"] }
 
 [dev-dependencies]
 tempfile = "3"

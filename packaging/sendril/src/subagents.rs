@@ -9,9 +9,9 @@ use sendril_agent::{
     ToolPack, ToolRegistry, ToolSpec, TurnOptions, redact_secrets,
 };
 use sendril_llm::{LlmProbeRequest, LlmProbeTransport};
-use tokio_util::sync::CancellationToken;
 
 use crate::model::{generation, read_reply};
+use crate::stop::Stop;
 
 /// What a sub-agent is told, ahead of its tools.
 const SYSTEM: &str = "You are a research sub-agent working in a folder. You can only read. Do the \
@@ -32,7 +32,7 @@ pub struct Sidekicks<T: LlmProbeTransport> {
     transport: Arc<T>,
     request: LlmProbeRequest,
     calling: ToolCalling,
-    cancellation: CancellationToken,
+    stop: Stop,
     context_window: u64,
     spent: Mutex<Spent>,
 }
@@ -43,14 +43,14 @@ impl<T: LlmProbeTransport> Sidekicks<T> {
         transport: Arc<T>,
         request: LlmProbeRequest,
         calling: ToolCalling,
-        cancellation: CancellationToken,
+        stop: Stop,
         context_window: u64,
     ) -> Self {
         Self {
             transport,
             request,
             calling,
-            cancellation,
+            stop,
             context_window,
             spent: Mutex::default(),
         }
@@ -89,7 +89,7 @@ impl<T: LlmProbeTransport> SubAgents for Sidekicks<T> {
     }
 
     fn is_cancelled(&self) -> bool {
-        self.cancellation.is_cancelled()
+        self.stop.is_stopped()
     }
 
     async fn generate(
@@ -101,7 +101,7 @@ impl<T: LlmProbeTransport> SubAgents for Sidekicks<T> {
         let generation = generation(system, messages.to_vec(), tools, self.calling);
         let outcome = self
             .transport
-            .generate_chat_streamed(&self.request, &generation, &self.cancellation, &mut |_| {})
+            .generate_chat_streamed(&self.request, &generation, &self.stop.token(), &mut |_| {})
             .await
             .map_err(|error| error.to_string())?;
         let (reply, usage) = read_reply(outcome).map_err(|error| error.to_string())?;

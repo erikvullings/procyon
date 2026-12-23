@@ -12,12 +12,14 @@ mod config;
 mod endpoint;
 mod error;
 mod files;
+mod input;
 mod mcp;
 mod model;
 mod refresh;
 mod report;
 mod session;
 mod sessions;
+mod stop;
 mod subagents;
 #[cfg(test)]
 mod testing;
@@ -39,10 +41,12 @@ use crate::chat::Chat;
 use crate::cli::{Cli, Command, ConfigCommand, RunArgs};
 use crate::config::{ConfigFile, Environment as _, ProcessEnv, Settings, vars};
 use crate::error::{CliError, Exit};
+use crate::input::{EditedLines, SharedLines, stdin_lines};
 use crate::mcp::Servers;
 use crate::report::Files;
 use crate::session::{Console, Services};
 use crate::sessions::{Session, Sessions};
+use crate::stop::Stop;
 use crate::web::{PublicWeb, Searxng};
 
 /// Prints the answer on stdout and everything else on stderr.
@@ -63,14 +67,32 @@ impl Console for StdConsole {
 }
 
 /// Who answers the questions of a run.
-fn approver_for(settings: &Settings) -> Arc<dyn Approver> {
+fn approver_for(settings: &Settings, lines: &SharedLines, stop: &Stop) -> Arc<dyn Approver> {
     if settings.permissions.auto_approve {
         Arc::new(AutoApprove)
     } else if std::io::stdin().is_terminal() && std::io::stderr().is_terminal() {
-        Arc::new(Terminal::stdio())
+        Arc::new(Terminal::with_lines(
+            Arc::clone(lines),
+            std::io::stderr(),
+            stop.clone(),
+        ))
     } else {
         Arc::new(Decline)
     }
+}
+
+/// Where typed lines come from: a chat at a terminal edits them and keeps a history.
+fn lines_for(chatting: bool, home: Option<&std::path::Path>) -> SharedLines {
+    if chatting && std::io::stdin().is_terminal() && std::io::stderr().is_terminal() {
+        let history = Sessions::locate(&ProcessEnv, home)
+            .ok()
+            .map(|sessions| sessions.history_path());
+        match EditedLines::new(history.as_deref()) {
+            Ok(editor) => return Arc::new(std::sync::Mutex::new(Box::new(editor))),
+            Err(error) => eprintln!("sendril: no line editing: {error}"),
+        }
+    }
+    stdin_lines()
 }
 
 /// What to do with the model: one task, or a chat.
@@ -131,6 +153,9 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
         }
         None => None,
     };
+    let chatting = matches!(mode, Mode::Chat { .. });
+    let stop = Stop::default();
+    let lines = lines_for(chatting, dirs::home_dir().as_deref());
     let services = Services {
         transport: ReqwestLlmProbeTransport::new(),
         request,
@@ -139,7 +164,8 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
         } else {
             ToolCalling::Text
         },
-        approver: approver_for(&settings),
+        approver: approver_for(&settings, &lines, &stop),
+        stop: stop.clone(),
         console: console.clone(),
         home,
         sources: servers.as_ref().map(|servers| Arc::clone(&servers.sources)),
@@ -157,7 +183,6 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
         },
     };
     let mut options = args.run_options(&settings);
-    let chatting = matches!(mode, Mode::Chat { .. });
     // Windows has no program that sandboxes another: this one does it itself.
     if cfg!(windows)
         && let Ok(program) = std::env::current_exe()
@@ -172,7 +197,13 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
         Mode::Chat { resume } => {
             // A time limit is for a run nobody watches.
             options.timeout = None;
-            match chat_for(&args, resume, &settings.model, services.home.as_deref()) {
+            match chat_for(
+                &args,
+                resume,
+                &settings.model,
+                services.home.as_deref(),
+                lines,
+            ) {
                 Ok(mut chat) => {
                     session::converse(&options, services, &mut chat, &settings.model).await
                 }
@@ -214,6 +245,7 @@ fn chat_for(
     resume: Option<Option<String>>,
     model: &str,
     home: Option<&std::path::Path>,
+    lines: SharedLines,
 ) -> Result<Chat, CliError> {
     let sessions = Sessions::locate(&ProcessEnv, home)?;
     let workspace = args
@@ -232,6 +264,7 @@ fn chat_for(
         session,
         model.to_owned(),
         args.task.clone(),
+        lines,
     ))
 }
 

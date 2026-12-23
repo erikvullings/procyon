@@ -18,6 +18,8 @@ use sendril_llm::{
 use thiserror::Error;
 use tokio_util::sync::CancellationToken;
 
+use crate::stop::Stop;
+
 /// Why a model call failed.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ModelError {
@@ -81,7 +83,7 @@ pub struct EndpointHost<T: LlmProbeTransport> {
     tools: Vec<ToolSpec>,
     calling: ToolCalling,
     conversation: Vec<Message>,
-    cancellation: CancellationToken,
+    stop: Stop,
     notices: Arc<dyn Notices>,
     usage: Option<TokenUsage>,
     room: Option<Room>,
@@ -101,7 +103,7 @@ impl<T: LlmProbeTransport> EndpointHost<T> {
         request: LlmProbeRequest,
         setup: Setup,
         task: &str,
-        cancellation: CancellationToken,
+        stop: Stop,
         notices: Arc<dyn Notices>,
     ) -> Self {
         Self {
@@ -111,7 +113,7 @@ impl<T: LlmProbeTransport> EndpointHost<T> {
             tools: setup.tools,
             calling: setup.calling,
             conversation: vec![Message::User(task.to_owned())],
-            cancellation,
+            stop,
             notices,
             usage: None,
             room: setup.room,
@@ -177,7 +179,7 @@ impl<T: LlmProbeTransport> EndpointHost<T> {
             self.transport.generate_chat_streamed(
                 &self.request,
                 &generation,
-                &self.cancellation,
+                &self.stop.token(),
                 &mut on_delta,
             ),
         )
@@ -309,7 +311,7 @@ pub struct Looker<T> {
     /// The endpoint and model.
     pub request: LlmProbeRequest,
     /// Stops the call with the run.
-    pub cancellation: CancellationToken,
+    pub stop: Stop,
 }
 
 #[async_trait]
@@ -332,7 +334,7 @@ impl<T: LlmProbeTransport> ImageDescriber for Looker<T> {
         }];
         let outcome = self
             .transport
-            .generate_chat_streamed(&self.request, &generation, &self.cancellation, &mut |_| {})
+            .generate_chat_streamed(&self.request, &generation, &self.stop.token(), &mut |_| {})
             .await
             .map_err(|error| describe(&error))?;
         let (reply, _) = read_reply(outcome).map_err(|error| error.to_string())?;
@@ -465,7 +467,7 @@ impl<T: LlmProbeTransport> TurnHost for EndpointHost<T> {
         let side = EndpointSide {
             transport: &*self.transport,
             request: &self.request,
-            cancellation: &self.cancellation,
+            cancellation: &self.stop.token(),
             input_bytes: room.side_input_bytes,
             calls: AtomicUsize::new(0),
         };
@@ -496,7 +498,7 @@ impl<T: LlmProbeTransport> TurnHost for EndpointHost<T> {
     }
 
     fn is_cancelled(&self) -> bool {
-        self.cancellation.is_cancelled()
+        self.stop.is_stopped()
     }
 
     fn take_usage(&mut self) -> Option<TokenUsage> {
@@ -544,7 +546,7 @@ mod tests {
                 room: None,
             },
             "the task",
-            CancellationToken::new(),
+            Stop::default(),
             Arc::new(Quiet),
         );
         (host, asked)
@@ -689,7 +691,7 @@ mod tests {
                 }),
             },
             "the task",
-            CancellationToken::new(),
+            Stop::default(),
             Arc::clone(&failures) as Arc<dyn Notices>,
         );
         (host, asked, failures)
