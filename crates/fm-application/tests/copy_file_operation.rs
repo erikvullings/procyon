@@ -428,7 +428,11 @@ async fn pause_and_resume_large_copy_retains_planned_totals() {
     assert_eq!(paused.state, OperationStateDto::Paused);
     assert_eq!(paused.progress.total_items, Some(1));
     assert_eq!(paused.progress.total_bytes, Some(128 * 1024 * 1024));
-    assert!(!destination.join("large-pause.bin").exists());
+    // A pause that lands after the last checkpoint does not stop the publish, so the file may
+    // already be there on a fast disk; it is never there in part.
+    if let Ok(published) = fs::metadata(destination.join("large-pause.bin")) {
+        assert_eq!(published.len(), 128 * 1024 * 1024);
+    }
 
     service.resume_operation(operation.id.into()).unwrap();
     loop {
