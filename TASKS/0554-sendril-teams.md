@@ -8,17 +8,18 @@ Depends on: 0551
 ## Context
 The maintainer wants to name teams in the config: who takes part, and which model on which machine
 each runs. Three things stay apart, two of which exist:
-- where a model runs: a `[profiles.NAME]` table (endpoint, model, window, tool style);
+- where a model runs: a `[profiles.NAME]` table, which is one endpoint and one model (with its
+  protocol, key variable, window and tool style);
 - who someone is: an agent file (0551: prompt and tools);
 - a team: a leader's profile, and a profile or profiles per member (new).
 
 ```toml
 [teams.balanced]
-lead = "spark1"            # the coordinator, who also plans
+lead = "spark1-vllm/glm"   # profiles; the coordinator, who also plans
 
 [teams.balanced.members]
-reviewer = "mac"           # an agent file or built-in role -> a profile
-executor = ["spark2", "spark3"]   # any free one
+reviewer = "omlx/qwen3-coder"   # an agent file or built-in role -> a profile
+executor = ["spark2-sglang/qwen3-coder", "ollama/devstral"]   # any free one
 ```
 
 The leader delegates; there is no scripted workflow.
@@ -33,8 +34,14 @@ The leader delegates; there is no scripted workflow.
   conversation.
 - `sendril team list` and `team show NAME` print member, profile, model and endpoint;
   `team check NAME` says which endpoints answer and serve the model.
-- At most N calls at once per endpoint (by base URL; a config value, default 1), since members on
-  one machine share its memory.
+- `[[endpoints]]` take an optional `name` and `protocol`. `config refresh` names the profiles
+  `name/model` and writes the protocol; today every added server is `endpoint/model`, so two
+  machines cannot be told apart, and its protocol can only be guessed from the address.
+- A team is refused with a clear message when a profile it names lacks an endpoint or a model
+  after the defaults apply.
+- At most N calls at once per machine (the URL's host; a config value, default 1), since two
+  servers on one machine, such as Ollama and oMLX, share its memory. `localhost` and `127.0.0.1`
+  are one machine.
 - A member that cannot be reached is said so; the call goes to another of its profiles, else it
   fails. No silent move to the leader's model: it may send text to a machine not meant for it.
 - Each member's model, endpoint and tokens are in the report and trajectory, and a saved session
