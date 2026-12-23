@@ -6,9 +6,12 @@ use async_trait::async_trait;
 use sendril_agent::Message;
 use sendril_agent::custom::{CustomEntry, CustomKind, command_prompt};
 
+use crate::approval::Approver;
+use crate::background::Background;
 use crate::input::{SharedLines, Typed};
 use crate::session::{Dialogue, Input};
 use crate::sessions::{Session, Sessions};
+use crate::team::TeamRecord;
 
 /// The person typing, and the session their conversation is saved in.
 pub struct Chat {
@@ -18,6 +21,12 @@ pub struct Chat {
     first: Option<String>,
     lines: SharedLines,
     catalogue: Catalogue,
+    /// The teams of the config, by name.
+    teams: Vec<String>,
+    /// The team asked for with `/team NAME`.
+    switch: Option<String>,
+    /// Who answers what background tasks ask.
+    tasks: Option<(Arc<Background>, Arc<dyn Approver>)>,
 }
 
 impl Chat {
@@ -37,16 +46,120 @@ impl Chat {
             first,
             lines,
             catalogue: Catalogue::default(),
+            teams: Vec::new(),
+            switch: None,
+            tasks: None,
         }
+    }
+
+    /// Readies the chat for a run with these: the first, or the one after `/team NAME`.
+    pub fn run_with(
+        &mut self,
+        model: String,
+        team: Option<TeamRecord>,
+        teams: Vec<String>,
+        background: Arc<Background>,
+        approver: Arc<dyn Approver>,
+    ) {
+        if let (Some(saved), Some(now)) = (&self.session.team, &team)
+            && saved.name == now.name
+            && saved != now
+        {
+            eprintln!(
+                "· the team {} has changed in the config since this chat was saved",
+                now.name
+            );
+        }
+        self.session.team = team;
+        self.model = model;
+        self.teams = teams;
+        self.tasks = Some((background, approver));
+    }
+
+    /// The team the person asked to switch to.
+    pub fn take_switch(&mut self) -> Option<String> {
+        self.switch.take()
+    }
+
+    /// `/team`: what the team is, or that another was asked for (`true`).
+    fn team(&mut self, name: &str) -> bool {
+        if name.is_empty() {
+            match &self.session.team {
+                Some(team) => {
+                    eprintln!("· team {}:", team.name);
+                    for line in team.lines() {
+                        eprintln!("·   {line}");
+                    }
+                }
+                None => eprintln!("· no team; /team NAME takes one of the config"),
+            }
+        }
+        if !name.is_empty() && self.teams.iter().any(|team| team == name) {
+            self.switch = Some(name.to_owned());
+            return true;
+        }
+        if !self.teams.is_empty() {
+            eprintln!("· teams: {}", self.teams.join(", "));
+        }
+        false
+    }
+
+    /// `/tasks`: the running ones, or `stop N`.
+    fn show_tasks(&self, arguments: &str) {
+        let Some((background, _)) = &self.tasks else {
+            return;
+        };
+        match arguments
+            .strip_prefix("stop ")
+            .map(|id| id.trim().parse::<usize>())
+        {
+            Some(Ok(id)) if background.stop(id) => eprintln!("· stopping task {id}"),
+            Some(_) => eprintln!("· no such task; /tasks lists them"),
+            None => {
+                let running = background.list();
+                if running.is_empty() {
+                    eprintln!("· no tasks are running");
+                }
+                for line in running {
+                    eprintln!("· task {line}");
+                }
+            }
+        }
+    }
+
+    /// The next line, with what background tasks ask put to the person first.
+    async fn line(&mut self) -> Option<String> {
+        if let Some((background, approver)) = &self.tasks {
+            while let Some(ask) = background.queued_question().await {
+                Background::answer(ask, &**approver).await;
+            }
+            let printer = self
+                .lines
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .printer();
+            background.at_prompt(printer);
+        }
+        // A thread of its own: the runtime would wait at exit for a read it cannot end.
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        let lines = Arc::clone(&self.lines);
+        std::thread::spawn(move || sender.send(typed(&lines)));
+        let line = receiver.await.ok().flatten();
+        if let Some((background, _)) = &self.tasks {
+            background.at_prompt(None);
+        }
+        line
     }
 }
 
 /// The commands every chat has.
-const BUILTINS: [(&str, &str); 6] = [
+const BUILTINS: [(&str, &str); 8] = [
     ("/help", "show this"),
     ("/clear", "start a new chat"),
     ("/compact", "summarise the earlier messages now"),
     ("/model", "show the model, or switch: /model NAME"),
+    ("/team", "show the team, or switch: /team NAME"),
+    ("/tasks", "list background tasks, or end one: /tasks stop N"),
     ("/exit", "leave (or Ctrl-D)"),
     ("/quit", "leave"),
 ];
@@ -146,6 +259,10 @@ enum Meaning {
     Input(Input),
     /// Something to tell the person.
     Say(String),
+    /// `/team`, with what follows it.
+    Team(String),
+    /// `/tasks`, with what follows it.
+    Tasks(String),
     Exit,
     Nothing,
 }
@@ -167,6 +284,8 @@ fn meaning(line: &str, catalogue: &Catalogue, model: &str) -> Meaning {
         "help" => Meaning::Say(catalogue.help()),
         "clear" => Meaning::Input(Input::Clear),
         "compact" => Meaning::Input(Input::Compact),
+        "team" => Meaning::Team(arguments.to_owned()),
+        "tasks" => Meaning::Tasks(arguments.to_owned()),
         "model" if arguments.is_empty() => Meaning::Say(format!("model: {model}")),
         "model" => Meaning::Input(Input::Model(arguments.to_owned())),
         // A path, not a command.
@@ -222,9 +341,10 @@ fn typed(lines: &SharedLines) -> Option<String> {
         message.push_str(&line);
         if !message.trim().is_empty() {
             lines.remember(&message);
-            return Some(message);
+        } else {
+            message.clear();
         }
-        message.clear();
+        return Some(message);
     }
 }
 
@@ -236,16 +356,10 @@ impl Dialogue for Chat {
 
     async fn next(&mut self) -> Option<Input> {
         loop {
+            // An empty line is read too: it is how a waiting approval is answered.
             let line = match self.first.take() {
                 Some(first) => first,
-                None => {
-                    // A thread of its own: the runtime would wait at exit for a read it cannot
-                    // end.
-                    let (sender, receiver) = tokio::sync::oneshot::channel();
-                    let lines = Arc::clone(&self.lines);
-                    std::thread::spawn(move || sender.send(typed(&lines)));
-                    receiver.await.ok().flatten()?
-                }
+                None => self.line().await?,
             };
             match meaning(&line, &self.catalogue, &self.model) {
                 Meaning::Input(input) => {
@@ -264,6 +378,12 @@ impl Dialogue for Chat {
                     return Some(input);
                 }
                 Meaning::Say(text) => eprintln!("· {text}"),
+                Meaning::Team(name) => {
+                    if self.team(&name) {
+                        return None;
+                    }
+                }
+                Meaning::Tasks(arguments) => self.show_tasks(&arguments),
                 Meaning::Exit => return None,
                 Meaning::Nothing => {}
             }
@@ -386,6 +506,17 @@ mod tests {
         for word in ["/compact", "/fix", "/tdd"] {
             assert!(catalogue().words().contains(&word.to_owned()));
         }
+    }
+
+    #[test]
+    fn team_and_tasks_are_commands_of_the_chat() {
+        assert_eq!(said("/team"), Meaning::Team(String::new()));
+        assert_eq!(said("/team fast"), Meaning::Team("fast".to_owned()));
+        assert_eq!(said("/tasks stop 2"), Meaning::Tasks("stop 2".to_owned()));
+        let Meaning::Say(help) = said("/help") else {
+            panic!("help");
+        };
+        assert!(help.contains("/tasks"), "{help}");
     }
 
     /// Lines given in order, as a person would type them.

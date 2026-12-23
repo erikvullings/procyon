@@ -4,6 +4,7 @@
 //! a folder. It is read-only unless told otherwise; see `sendril --help` for the safety model.
 
 mod approval;
+mod background;
 mod changes;
 mod chat;
 mod cli;
@@ -13,20 +14,24 @@ mod endpoint;
 mod error;
 mod files;
 mod input;
+mod limit;
 mod mcp;
 mod model;
 mod piped;
 mod refresh;
 mod report;
+mod roles;
 mod session;
 mod sessions;
 mod stop;
 mod subagents;
+mod team;
 #[cfg(test)]
 mod testing;
 mod web;
 mod window;
 mod workspace;
+mod worktree;
 
 use std::io::IsTerminal as _;
 use std::process::ExitCode;
@@ -38,8 +43,9 @@ use sendril_agent::{ToolCalling, WebAccess, WebSearch};
 use sendril_llm::ReqwestLlmProbeTransport;
 
 use crate::approval::{Approver, AutoApprove, Decline, Terminal};
+use crate::background::Background;
 use crate::chat::Chat;
-use crate::cli::{Cli, Command, ConfigCommand, RunArgs};
+use crate::cli::{Cli, Command, ConfigCommand, RunArgs, TeamCommand};
 use crate::config::{ConfigFile, Environment as _, ProcessEnv, Settings, vars};
 use crate::error::{CliError, Exit};
 use crate::input::{EditedLines, SharedLines, stdin_lines};
@@ -126,15 +132,8 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
         Some(path) => ConfigFile::load(path)?,
         None => ConfigFile::default(),
     };
-    let settings = config::resolve(&args.model_flags(), &env, &file)?;
-    if !settings.from_file.is_empty() {
-        console.info(&format!(
-            "allowed by the config file: {}",
-            settings.from_file.join(", ")
-        ));
-    }
-    let key = config::api_key(&settings, &env)?;
-    let request = endpoint::request(&settings, key.as_deref())?;
+    let mut flags = args.model_flags();
+    let settings = config::resolve(&flags, &env, &file)?;
     // A path the config file names is relative to that file; a flag's to where we are.
     let listed_in = settings
         .mcp
@@ -157,67 +156,115 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
     let chatting = matches!(mode, Mode::Chat { .. });
     let stop = Stop::default();
     let lines = lines_for(chatting, dirs::home_dir().as_deref());
-    let services = Services {
-        transport: ReqwestLlmProbeTransport::new(),
-        request,
-        calling: if settings.native_tools {
-            ToolCalling::Native
-        } else {
-            ToolCalling::Text
-        },
-        approver: approver_for(&settings, &lines, &stop),
-        stop: stop.clone(),
-        console: console.clone(),
-        home,
-        sources: servers.as_ref().map(|servers| Arc::clone(&servers.sources)),
-        web: settings
-            .permissions
-            .web
-            .then(|| Arc::new(PublicWeb) as Arc<dyn WebAccess>),
-        search: match settings
-            .search_url
-            .as_deref()
-            .filter(|_| settings.permissions.web)
-        {
-            Some(url) => Some(Arc::new(Searxng::new(url)?) as Arc<dyn WebSearch>),
-            None => None,
-        },
-    };
-    let mut options = args.run_options(&settings);
-    // Windows has no program that sandboxes another: this one does it itself.
-    if cfg!(windows)
-        && let Ok(program) = std::env::current_exe()
-    {
-        options.mechanism = Some(Mechanism::AppContainer(program));
-    }
-    let outcome = match mode {
+    let mut chat = None;
+    let mut task = args.task.clone().unwrap_or_default();
+    let resume = match mode {
         Mode::Run => {
-            let mut task = args.task.clone().unwrap_or_default();
             if let Some(input) = piped::read_piped() {
                 eprintln!("· with {} bytes from standard input", input.len());
                 task = piped::with_input(&task, &input);
             }
-            session::run(&options, services, &task, &settings.model).await
+            None
         }
-        Mode::Chat { .. } if args.agent.is_some() => Err(CliError::Agent {
-            name: args.agent.clone().unwrap_or_default(),
-            reason: "--agent is for `sendril run`; in a chat, type /NAME".to_owned(),
-        }),
         Mode::Chat { resume } => {
-            // A time limit is for a run nobody watches.
-            options.timeout = None;
-            match chat_for(
-                &args,
-                resume,
-                &settings.model,
-                services.home.as_deref(),
-                lines,
-            ) {
-                Ok(mut chat) => {
-                    session::converse(&options, services, &mut chat, &settings.model).await
-                }
-                Err(error) => Err(error),
+            if let Some(name) = &args.agent {
+                return Err(CliError::Agent {
+                    name: name.clone(),
+                    reason: "--agent is for `sendril run`; in a chat, type /NAME".to_owned(),
+                });
             }
+            Some(resume)
+        }
+    };
+    let outcome = loop {
+        let settings = config::resolve(&flags, &env, &file)?;
+        if !settings.from_file.is_empty() {
+            console.info(&format!(
+                "allowed by the config file: {}",
+                settings.from_file.join(", ")
+            ));
+        }
+        let team = match &settings.team {
+            Some(name) => Some(team::resolve(&file, name, &env)?),
+            None => None,
+        };
+        let key = config::api_key(&settings, &env)?;
+        let request = endpoint::request(&settings, key.as_deref())?;
+        let background = chatting.then(|| Arc::new(Background::default()));
+        let approver = approver_for(&settings, &lines, &stop);
+        let record = team.as_ref().map(team::Team::record);
+        let services = Services {
+            transport: ReqwestLlmProbeTransport::new(),
+            request,
+            calling: if settings.native_tools {
+                ToolCalling::Native
+            } else {
+                ToolCalling::Text
+            },
+            approver: Arc::clone(&approver),
+            stop: stop.clone(),
+            console: console.clone(),
+            home: home.clone(),
+            sources: servers.as_ref().map(|servers| Arc::clone(&servers.sources)),
+            web: settings
+                .permissions
+                .web
+                .then(|| Arc::new(PublicWeb) as Arc<dyn WebAccess>),
+            search: match settings
+                .search_url
+                .as_deref()
+                .filter(|_| settings.permissions.web)
+            {
+                Some(url) => Some(Arc::new(Searxng::new(url)?) as Arc<dyn WebSearch>),
+                None => None,
+            },
+            team,
+            background: background.clone(),
+        };
+        let mut options = args.run_options(&settings);
+        // Windows has no program that sandboxes another: this one does it itself.
+        if cfg!(windows)
+            && let Ok(program) = std::env::current_exe()
+        {
+            options.mechanism = Some(Mechanism::AppContainer(program));
+        }
+        let (Some(resume), Some(background)) = (&resume, background) else {
+            break session::run(&options, services, &task, &settings.model).await;
+        };
+        // A time limit is for a run nobody watches.
+        options.timeout = None;
+        if chat.is_none() {
+            chat = Some(chat_for(
+                &args,
+                resume.clone(),
+                &settings.model,
+                home.as_deref(),
+                Arc::clone(&lines),
+            )?);
+        }
+        let Some(chat) = &mut chat else {
+            return Err(CliError::EmptyTask);
+        };
+        chat.run_with(
+            settings.model.clone(),
+            record,
+            file.teams.keys().cloned().collect(),
+            background,
+            approver,
+        );
+        let outcome = session::converse(&options, services, chat, &settings.model).await;
+        let Some(name) = chat.take_switch() else {
+            break outcome;
+        };
+        let mut wanted = flags.clone();
+        wanted.team = Some(name.clone());
+        // The team's lead takes over from a profile or model named for the one before.
+        wanted.profile = None;
+        wanted.model = None;
+        match config::resolve(&wanted, &env, &file).and_then(|_| team::resolve(&file, &name, &env))
+        {
+            Ok(_) => flags = wanted,
+            Err(error) => eprintln!("sendril: {error}"),
         }
     };
     if let Some(servers) = servers {
@@ -324,6 +371,51 @@ async fn configure(command: ConfigCommand) -> ExitCode {
     }
 }
 
+/// `sendril team ...`.
+async fn teams(command: TeamCommand) -> ExitCode {
+    let env = ProcessEnv;
+    let done = async {
+        let path = config::config_path(&env, dirs::home_dir().as_deref())
+            .ok_or(error::ConfigError::NoConfigPath)?;
+        let file = ConfigFile::load(&path)?;
+        match command {
+            TeamCommand::List => {
+                for (name, table) in &file.teams {
+                    let members: Vec<&str> = table.members.keys().map(String::as_str).collect();
+                    println!(
+                        "{name}  lead {}  members {}",
+                        table.lead,
+                        members.join(", ")
+                    );
+                }
+            }
+            TeamCommand::Show { name } => {
+                for line in team::resolve(&file, &name, &env)?.record().lines() {
+                    println!("{line}");
+                }
+            }
+            TeamCommand::Check { name } => {
+                let team = team::resolve(&file, &name, &env)?;
+                let (lines, all) = team::check(&team, &ReqwestLlmProbeTransport::new()).await;
+                for line in lines {
+                    println!("{line}");
+                }
+                if !all {
+                    return Ok(Exit::Endpoint);
+                }
+            }
+        }
+        Ok::<_, CliError>(Exit::Answered)
+    };
+    match done.await {
+        Ok(exit) => exit.into(),
+        Err(error) => {
+            eprintln!("sendril: {error}");
+            error.exit().into()
+        }
+    }
+}
+
 fn main() -> ExitCode {
     // Started as the Windows sandbox's helper: set it up and run the command, nothing else.
     if let Some(code) = sendril_agent::os_sandbox::run_helper(std::env::args_os()) {
@@ -346,6 +438,7 @@ async fn command() -> ExitCode {
         }
         Command::Sessions => return list_sessions(),
         Command::Config(command) => return configure(command).await,
+        Command::Team(command) => return teams(command).await,
     };
     let json = args.json;
     match run(args, mode).await {

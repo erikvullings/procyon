@@ -1,6 +1,6 @@
 # 0549 sendril: sub-agents on other machines
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: agent, cli
 Depends on: 0554
@@ -33,3 +33,9 @@ Which machine runs what is set by the team (0554); this task lets members change
 - 2026-12-23 claude: asked for by the maintainer; not yet decided whether it is part of 0.3.0.
 - 2026-12-23 claude: roles for these workers are 0552.
 - 2026-12-23 claude: `sub_agent_profiles` dropped: team members (0554) say which profiles they use.
+- 2026-12-23 claude: done. `worktree.rs`: `git worktree add --no-checkout` plus `read-tree`, files
+  copied and compared by sendril, so no hook or filter of the repository runs. Decided: build
+  caches and ignored files are not copied; secret files neither; `.git` stays read-only in the
+  sandbox. Merge is per file (`git merge-file`); overlaps are reported and the worktree kept, as is
+  that of a job that did not finish. Harness: `run_sub_agent`, `SubAgents::workplace`,
+  `starts_early` (sendril-agent 0.1.5).

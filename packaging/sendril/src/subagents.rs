@@ -1,92 +1,637 @@
-//! Sub-agents for `--sub-agents`: the `task` tool's nested turns ask the same endpoint, with a
-//! conversation of their own and read-only file tools.
+//! Sub-agents: the `task` tool hands a job to a nested turn with a conversation of its own.
+//! Without a team it asks the coordinator's endpoint; with one, a member's. A sub-agent that may
+//! change things does so under the run's permissions, in a git worktree of its own when there is
+//! a repository, and what it changed is merged back and reported.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
+use schemars::JsonSchema;
+use sendril_agent::command_effects::CommandSite;
+use sendril_agent::custom::CustomEntry;
+use sendril_agent::os_sandbox;
 use sendril_agent::{
-    FilesPack, Message, ModelReply, PackPolicy, Policy, ResultFilter, SubAgents, TokenUsage,
-    ToolCalling, ToolPack, ToolRegistry, ToolSpec, TurnOptions, redact_secrets,
+    CallOutcome, ExecPack, FileChange, FileChangesPack, FileOpsPack, FilesPack, Message,
+    ModelReply, PackPolicy, PlanBoard, Policy, Question as Interrupt, ResultFilter, SkillCatalogue,
+    SubAgents, TokenUsage, ToolCalling, ToolContext, ToolEffect, ToolOutcome, ToolOutput, ToolPack,
+    ToolRegistry, ToolSpec, TurnOptions, TypedTool, redact_secrets, run_sub_agent,
 };
-use sendril_llm::LlmProbeTransport;
+use sendril_llm::{LlmError, LlmProbeRequest, LlmProbeTransport};
+use serde::{Deserialize, Serialize};
 
+use crate::approval::{ApprovalGate, Approver};
+use crate::background::Background;
+use crate::changes::LocalChanges;
+use crate::commands::LocalCommands;
+use crate::error::CliError;
+use crate::files::LocalFiles;
+use crate::limit::Machines;
 use crate::model::{Endpoint, generation, read_reply};
+use crate::report::{MemberUse, Usage};
+use crate::roles::{Access, Persona};
+use crate::session::{RunOptions, agent_limit, policy_for, sandbox_for};
 use crate::stop::Stop;
+use crate::team::{Seat, public_url};
+use crate::window::context_window;
+use crate::workspace::Workspace;
+use crate::worktree::{Changed, Worktree, merge};
 
-/// What a sub-agent is told, ahead of its tools.
-const SYSTEM: &str = "You are a research sub-agent working in a folder. You can only read. Do the \
-     job you are given, then reply with what you found, briefly and with the paths that matter. \
-     Nobody can answer questions.";
+/// What a sub-agent without a role is told.
+const GENERAL: &str = "You are a sub-agent working in a folder. Do the job you are given, then \
+     reply with what you found or did, briefly and with the paths that matter.";
 
-/// The model calls of a run's sub-agents, which the parent turn does not count.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Spent {
-    /// Model calls.
-    pub calls: u64,
-    /// Their tokens.
-    pub usage: TokenUsage,
+/// Most bytes of earlier changes a reviewer is shown.
+const REVIEW_BYTES: usize = 32 * 1024;
+
+/// What a sub-agent is made of: the run's folder, permissions and person.
+pub struct Shop {
+    /// The run's workspace.
+    pub workspace: Workspace,
+    /// The run's settings.
+    pub options: RunOptions,
+    /// Who answers approvals.
+    pub approver: Arc<dyn Approver>,
+    /// The person's home folder.
+    pub home: Option<PathBuf>,
+    /// The `AGENTS.md` text of the workspace.
+    pub instructions: String,
+    /// The variables that hold keys, which commands are not given.
+    pub key_envs: Vec<String>,
+    /// Whether the plan of a plan-mode run is approved.
+    pub board: Arc<PlanBoard>,
 }
 
-/// Nested turns against one endpoint.
-pub struct Sidekicks<T: LlmProbeTransport> {
+/// A member of the run's team.
+#[derive(Debug, Clone)]
+pub struct Member {
+    /// Its prompt and limits.
+    pub persona: Persona,
+    /// Where it may run; never empty.
+    pub seats: Vec<Seat>,
+}
+
+/// One job for a sub-agent.
+#[derive(Debug, Clone)]
+pub struct Job {
+    /// The member it is for.
+    pub agent: Option<String>,
+    /// A few words naming it.
+    pub description: String,
+    /// The whole job.
+    pub prompt: String,
+    /// Most rounds of tool calls.
+    pub max_steps: Option<u32>,
+}
+
+/// The sub-agents of a run.
+pub struct Crew<T: LlmProbeTransport> {
     transport: Arc<T>,
-    endpoint: Endpoint,
+    lead: Endpoint,
     calling: ToolCalling,
-    stop: Stop,
-    spent: Mutex<Spent>,
-    policy: Option<Policy>,
+    shop: Shop,
+    members: BTreeMap<String, Member>,
+    machines: Option<Arc<Machines>>,
+    spent: Mutex<BTreeMap<(String, String), MemberUse>>,
+    /// The diffs sub-agents merged or made, for the reviewer.
+    ledger: Mutex<Vec<String>>,
+    /// Held shared by those who change files and alone by a tester.
+    writing: tokio::sync::RwLock<()>,
+    merging: tokio::sync::Mutex<()>,
 }
 
-impl<T: LlmProbeTransport> Sidekicks<T> {
-    /// Sub-agents that ask `request`'s endpoint through `transport`.
-    pub fn new(transport: Arc<T>, endpoint: Endpoint, calling: ToolCalling, stop: Stop) -> Self {
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The text of a change as the report and a reviewer read it; binary files are only named.
+fn file_change(change: &Changed) -> Option<FileChange> {
+    let text = |bytes: &Vec<u8>| std::str::from_utf8(bytes).ok().map(str::to_owned);
+    match (&change.before, &change.after) {
+        (before, Some(after)) => {
+            let before = match before {
+                Some(bytes) => Some(text(bytes)?),
+                None => None,
+            };
+            Some(FileChange::between(
+                &change.path,
+                before.as_deref(),
+                &text(after)?,
+            ))
+        }
+        (Some(before), None) => Some(FileChange::deletion(&change.path, &text(before)?)),
+        (None, None) => None,
+    }
+}
+
+impl<T: LlmProbeTransport + 'static> Crew<T> {
+    /// Sub-agents that ask `lead`'s endpoint unless they are a member with its own.
+    pub fn new(
+        transport: Arc<T>,
+        lead: Endpoint,
+        calling: ToolCalling,
+        shop: Shop,
+        members: BTreeMap<String, Member>,
+        machines: Option<Arc<Machines>>,
+    ) -> Self {
         Self {
             transport,
-            endpoint,
+            lead,
             calling,
-            stop,
+            shop,
+            members,
+            machines,
             spent: Mutex::default(),
-            policy: None,
+            ledger: Mutex::default(),
+            writing: tokio::sync::RwLock::default(),
+            merging: tokio::sync::Mutex::default(),
         }
     }
 
-    /// Holds the sub-agents to the run's `deny` rules too.
-    #[must_use]
-    pub fn with_policy(mut self, policy: Policy) -> Self {
-        self.policy = Some(policy);
-        self
+    /// The members, by name.
+    pub fn members(&self) -> &BTreeMap<String, Member> {
+        &self.members
     }
 
-    /// What the sub-agents have used so far.
-    pub fn spent(&self) -> Spent {
-        *self.spent.lock().unwrap_or_else(PoisonError::into_inner)
+    /// What each member has used so far.
+    pub fn spent(&self) -> Vec<MemberUse> {
+        locked(&self.spent).values().cloned().collect()
+    }
+
+    /// Who answers the approvals of foreground jobs.
+    pub fn approver(&self) -> Arc<dyn Approver> {
+        Arc::clone(&self.shop.approver)
+    }
+
+    /// What the job's member may do in this run.
+    fn access(&self, persona: Option<&Persona>) -> Access {
+        let options = &self.shop.options;
+        let run = if options.plan && !self.shop.board.is_approved() {
+            Access::Read
+        } else if options.allow_edits || options.allow_exec {
+            Access::Write
+        } else {
+            Access::Read
+        };
+        match (persona.map_or(Access::Write, |persona| persona.access), run) {
+            (Access::Read, _) | (_, Access::Read) => Access::Read,
+            // A tester builds and runs; without commands it can only read.
+            (Access::Test, _) if !options.allow_exec => Access::Read,
+            (wanted, _) => wanted,
+        }
+    }
+
+    /// Where a job may run, those on a free machine first.
+    fn seats(&self, job: &Job) -> Result<(Option<&Member>, Vec<Seat>), String> {
+        let Some(name) = &job.agent else {
+            let lead = Seat {
+                profile: "lead".to_owned(),
+                request: self.lead.request(),
+                calling: self.calling,
+                context_window: Some(self.lead.window()),
+                api_key_env: None,
+            };
+            return Ok((None, vec![lead]));
+        };
+        let member = self.members.get(name).ok_or_else(|| {
+            format!(
+                "there is no member {name}; give one of: {}",
+                self.members.keys().cloned().collect::<Vec<_>>().join(", ")
+            )
+        })?;
+        let mut seats = member.seats.clone();
+        if let Some(machines) = &self.machines {
+            seats.sort_by_key(|seat| !machines.is_free(&seat.request.url));
+        }
+        Ok((Some(member), seats))
+    }
+
+    /// Runs `job` and gives its report. `stop` ends it; `approver` answers its questions.
+    pub async fn run(
+        &self,
+        ctx: &ToolContext<'_>,
+        job: &Job,
+        stop: &Stop,
+        approver: Arc<dyn Approver>,
+    ) -> ToolOutput {
+        let name = job.agent.as_deref().unwrap_or("sub-agent");
+        let step = format!("{name}: {}", job.description.trim());
+        let (member, seats) = match self.seats(job) {
+            Ok(found) => found,
+            Err(reason) => return ToolOutput::error(step, reason),
+        };
+        let persona = member.map(|member| &member.persona);
+        let access = self.access(persona);
+        // A tester waits until nobody is changing files, and keeps it so while it tests; a
+        // reviewer only waits.
+        let waits = async {
+            match persona.map(|persona| persona.access) {
+                Some(Access::Test) => (None, Some(self.writing.write().await)),
+                _ if job.agent.as_deref() == Some("reviewer") => {
+                    drop(self.writing.write().await);
+                    (None, None)
+                }
+                _ if access == Access::Write => (Some(self.writing.read().await), None),
+                _ => (None, None),
+            }
+        };
+        let token = stop.token();
+        let _turn = tokio::select! {
+            held = waits => held,
+            () = token.cancelled() => return ToolOutput::error(step, "it was stopped."),
+        };
+
+        let worktree = if access == Access::Read {
+            None
+        } else {
+            let (folder, secrets) = (
+                self.shop.workspace.root().to_path_buf(),
+                self.shop.options.allow_secrets,
+            );
+            let made = tokio::task::spawn_blocking(move || {
+                Worktree::create(&os_sandbox::plain_path(&folder), secrets)
+            })
+            .await;
+            match made {
+                Ok(Ok(worktree)) => worktree,
+                Ok(Err(error)) => {
+                    return ToolOutput::error(step, format!("no worktree for it: {error}"));
+                }
+                Err(error) => return ToolOutput::error(step, error),
+            }
+        };
+
+        let mut prompt = job.prompt.clone();
+        if job.agent.as_deref() == Some("reviewer") {
+            prompt.push_str(&self.changes_so_far());
+        }
+        let mut notes = String::new();
+        let mut output = None;
+        let count = seats.len();
+        for (index, seat) in seats.into_iter().enumerate() {
+            let profile = seat.profile.clone();
+            let worker = match self
+                .worker(seat, persona, access, worktree.as_ref(), stop, &approver)
+                .await
+            {
+                Ok(worker) => worker,
+                Err(reason) => return ToolOutput::error(step, reason),
+            };
+            let outcome: ToolOutcome<()> =
+                run_sub_agent(&worker, ctx, &step, &prompt, job.max_steps).await;
+            self.count(name, &profile, &worker);
+            let unreachable = worker.unreachable.load(Ordering::SeqCst);
+            if unreachable {
+                notes.push_str(&format!("The endpoint of {profile} cannot be reached.\n"));
+            }
+            if let ToolOutcome::Output(found) = outcome {
+                output = Some(found);
+            }
+            if !unreachable || index + 1 == count {
+                break;
+            }
+        }
+        let Some(mut output) = output else {
+            return ToolOutput::error(step, "it gave no result.");
+        };
+        if !notes.is_empty() {
+            output.text = format!("{notes}{}", output.text);
+        }
+        match worktree {
+            Some(worktree) if access == Access::Write => {
+                self.bring_back(worktree, &mut output).await;
+            }
+            Some(_) => output.changes.clear(),
+            None => self.remember(&output.changes),
+        }
+        output
+    }
+
+    /// Merges what a sub-agent changed in its worktree into the workspace, when it finished.
+    async fn bring_back(&self, worktree: Worktree, output: &mut ToolOutput) {
+        // What it changed in its own folder is not yet changed in the workspace.
+        output.changes.clear();
+        let changes = match worktree.changes() {
+            Ok(changes) => changes,
+            Err(error) => {
+                let place = worktree.keep();
+                output.text.push_str(&format!(
+                    "\n\nIts changes cannot be read ({error}); they are in {}.",
+                    place.display()
+                ));
+                return;
+            }
+        };
+        if changes.is_empty() {
+            return;
+        }
+        if output.kind != CallOutcome::Ok {
+            let place = worktree.keep();
+            output.text.push_str(&format!(
+                "\n\nIt did not finish, so its changes were not merged; they are in {}.",
+                place.display()
+            ));
+            return;
+        }
+        let merged = {
+            let _one_at_a_time = self.merging.lock().await;
+            merge(&self.shop.workspace, changes)
+        };
+        if !merged.applied.is_empty() {
+            let names: Vec<&str> = merged.applied.iter().map(|c| c.path.as_str()).collect();
+            output.text.push_str(&format!(
+                "\n\nMerged into the workspace: {}.",
+                names.join(", ")
+            ));
+            output
+                .changes
+                .extend(merged.applied.iter().filter_map(file_change));
+            self.remember(&output.changes);
+        }
+        if merged.overlaps.is_empty() {
+            return;
+        }
+        output.text.push_str(
+            "\n\nNOT merged, because they overlap with other changes. Read each file and make \
+             the change that is still wanted:",
+        );
+        for (change, reason) in &merged.overlaps {
+            let diff = file_change(change).map_or_else(String::new, |change| change.diff);
+            output
+                .text
+                .push_str(&format!("\n- {}: {reason}\n{diff}", change.path));
+        }
+        let place = worktree.keep();
+        output
+            .text
+            .push_str(&format!("\nIts files are in {}.", place.display()));
+    }
+
+    fn remember(&self, changes: &[FileChange]) {
+        locked(&self.ledger).extend(changes.iter().map(|change| change.diff.clone()));
+    }
+
+    /// The diffs a reviewer is shown, the newest kept.
+    fn changes_so_far(&self) -> String {
+        let ledger = locked(&self.ledger);
+        let mut shown: Vec<&str> = Vec::new();
+        let mut bytes = 0;
+        for diff in ledger.iter().rev() {
+            bytes += diff.len();
+            if bytes > REVIEW_BYTES {
+                break;
+            }
+            shown.push(diff);
+        }
+        if ledger.is_empty() {
+            return String::new();
+        }
+        shown.reverse();
+        let left_out = ledger.len() - shown.len();
+        let note = if left_out == 0 {
+            String::new()
+        } else {
+            format!(" ({left_out} older changes are left out)")
+        };
+        format!(
+            "\n\nThe changes sub-agents made so far{note}:\n{}",
+            shown.join("\n")
+        )
+    }
+
+    fn count(&self, member: &str, profile: &str, worker: &Worker<T>) {
+        let spent = *locked(&worker.spent);
+        if spent.calls == 0 {
+            return;
+        }
+        let mut all = locked(&self.spent);
+        let entry = all
+            .entry((member.to_owned(), profile.to_owned()))
+            .or_insert_with(|| MemberUse {
+                member: member.to_owned(),
+                profile: profile.to_owned(),
+                model: worker.request.model.clone(),
+                endpoint: public_url(&worker.request.url),
+                calls: 0,
+                usage: Usage::default(),
+            });
+        entry.calls += spent.calls;
+        entry.usage.add(spent.usage);
+    }
+
+    /// The sub-agent of one seat.
+    async fn worker(
+        &self,
+        seat: Seat,
+        persona: Option<&Persona>,
+        access: Access,
+        worktree: Option<&Worktree>,
+        stop: &Stop,
+        approver: &Arc<dyn Approver>,
+    ) -> Result<Worker<T>, String> {
+        let options = &self.shop.options;
+        let own = match worktree {
+            Some(worktree) => {
+                Some(Workspace::open(&worktree.workspace()).map_err(|error| error.to_string())?)
+            }
+            None => None,
+        };
+        // A tester's edits would be thrown away with its worktree, so it gets none.
+        let edits = access == Access::Write && options.allow_edits;
+        let exec = access != Access::Read && options.allow_exec;
+        let narrowed = RunOptions {
+            allow_edits: edits,
+            allow_exec: exec,
+            plan: false,
+            ..options.clone()
+        };
+        let folder = own.clone().unwrap_or_else(|| self.shop.workspace.clone());
+        let commands = if exec {
+            let sandbox = sandbox_for(&narrowed, &folder, self.shop.home.as_deref())
+                .map_err(|error: CliError| error.to_string())?;
+            let site = site(&folder, self.shop.home.as_deref());
+            let commands = LocalCommands::new(folder.clone(), Arc::clone(approver), site, sandbox);
+            let commands = if options.allow_secrets {
+                commands
+            } else {
+                commands.keeping_secrets(self.shop.key_envs.clone())
+            };
+            Some(commands.with_rules(options.rules.clone()))
+        } else {
+            None
+        };
+        let window = match seat.context_window {
+            Some(window) => window,
+            None => {
+                context_window(None, &*self.transport, &seat.request, &stop.token())
+                    .await
+                    .tokens
+            }
+        };
+        let mut worker = Worker {
+            transport: Arc::clone(&self.transport),
+            calling: seat.calling,
+            request: seat.request,
+            window,
+            stop: stop.clone(),
+            spent: Mutex::default(),
+            replied: AtomicBool::new(false),
+            unreachable: AtomicBool::new(false),
+            system: String::new(),
+            policy: policy_for(&narrowed, false),
+            max_steps: options.max_steps,
+            edits,
+            exec,
+            changes: edits.then(|| LocalChanges::new(folder.clone(), Arc::clone(approver))),
+            commands,
+            gate: ApprovalGate::new(
+                Arc::clone(approver),
+                site(&folder, self.shop.home.as_deref()),
+            ),
+            files: own.map(LocalFiles::new),
+        };
+        let limit = persona.and_then(|persona| persona.tools.as_deref());
+        let (denied, _) = agent_limit(limit, &worker.tools())?;
+        worker.policy.rules.extend(denied);
+        worker.system = system(persona, access, &worker, &self.shop.instructions);
+        Ok(worker)
+    }
+}
+
+fn site(workspace: &Workspace, home: Option<&Path>) -> CommandSite {
+    CommandSite {
+        cwd: Some(workspace.root().to_string_lossy().into_owned()),
+        home: home.map(|home| home.to_string_lossy().into_owned()),
+    }
+}
+
+/// The instructions of a sub-agent.
+fn system<T: LlmProbeTransport>(
+    persona: Option<&Persona>,
+    access: Access,
+    worker: &Worker<T>,
+    instructions: &str,
+) -> String {
+    let mut system = persona
+        .map_or(GENERAL, |persona| &persona.prompt)
+        .to_owned();
+    system.push_str(" Paths are relative to the folder and cannot leave it. ");
+    system.push_str(match (worker.edits, worker.exec, access) {
+        (true, true, _) => "You can change files and run commands.",
+        (true, false, _) => "You can change files; you cannot run commands.",
+        (false, true, Access::Test) => {
+            "You can run commands; whatever you change in the files is thrown away."
+        }
+        (false, true, _) => "You can run commands.",
+        (false, false, _) => "You can only read.",
+    });
+    system.push_str(" Nobody can answer questions.");
+    if !instructions.is_empty() {
+        system.push_str("\n\n");
+        system.push_str(instructions);
+    }
+    system
+}
+
+/// What one sub-agent has used.
+#[derive(Debug, Clone, Copy, Default)]
+struct Spent {
+    calls: u64,
+    usage: TokenUsage,
+}
+
+/// One sub-agent: its model and what it works with.
+struct Worker<T: LlmProbeTransport> {
+    transport: Arc<T>,
+    request: LlmProbeRequest,
+    calling: ToolCalling,
+    window: u64,
+    stop: Stop,
+    spent: Mutex<Spent>,
+    /// The model has answered at least once.
+    replied: AtomicBool,
+    /// It never answered because it cannot be reached.
+    unreachable: AtomicBool,
+    system: String,
+    policy: Policy,
+    max_steps: Option<usize>,
+    edits: bool,
+    exec: bool,
+    files: Option<LocalFiles>,
+    changes: Option<LocalChanges>,
+    commands: Option<LocalCommands>,
+    gate: ApprovalGate,
+}
+
+impl<T: LlmProbeTransport> Worker<T> {
+    fn tools(&self) -> ToolRegistry<()> {
+        let files = FilesPack::default();
+        let mut packs: Vec<&dyn ToolPack<()>> = vec![&files];
+        if self.edits {
+            packs.push(&FileChangesPack);
+            packs.push(&FileOpsPack);
+        }
+        if self.exec {
+            packs.push(&ExecPack);
+        }
+        let policy = PackPolicy {
+            file_changes: self.edits,
+            exec: self.exec,
+            ..PackPolicy::default()
+        };
+        let (mut registry, _) = ToolRegistry::from_packs(&packs, &policy);
+        registry.set_hidden("summarize_file", true);
+        registry
     }
 }
 
 #[async_trait]
-impl<T: LlmProbeTransport> SubAgents for Sidekicks<T> {
+impl<T: LlmProbeTransport> SubAgents for Worker<T> {
     fn calling(&self) -> ToolCalling {
         self.calling
     }
 
     fn system(&self) -> String {
-        SYSTEM.to_owned()
+        self.system.clone()
+    }
+
+    fn max_steps(&self) -> usize {
+        // A job that changes things takes more rounds than a search.
+        let most = if self.edits || self.exec { 100 } else { 24 };
+        self.max_steps.map_or(most, |limit| limit.min(most))
     }
 
     fn registry(&self) -> ToolRegistry<()> {
-        let files = FilesPack::default();
-        let packs: [&dyn ToolPack<()>; 1] = [&files];
-        let (mut registry, _) = ToolRegistry::from_packs(&packs, &PackPolicy::default());
-        registry.set_hidden("summarize_file", true);
-        registry
+        self.tools()
     }
 
     fn turn_options(&self) -> TurnOptions {
         TurnOptions {
-            context_window: Some(self.endpoint.window()),
+            context_window: Some(self.window),
             filter_result: Some(ResultFilter::new(redact_secrets)),
-            policy: self.policy.clone(),
+            policy: Some(self.policy.clone()),
             ..TurnOptions::default()
+        }
+    }
+
+    fn workplace<'a>(&'a self, ctx: ToolContext<'a>) -> ToolContext<'a> {
+        ToolContext {
+            files: match &self.files {
+                Some(files) => Some(files),
+                None => ctx.files,
+            },
+            changes: self
+                .changes
+                .as_ref()
+                .map(|changes| changes as &dyn sendril_agent::FileChanges),
+            commands: self
+                .commands
+                .as_ref()
+                .map(|commands| commands as &dyn sendril_agent::CommandRunner),
+            permission_gate: Some(&self.gate),
+            ..ctx
         }
     }
 
@@ -103,19 +648,168 @@ impl<T: LlmProbeTransport> SubAgents for Sidekicks<T> {
         let generation = generation(system, messages.to_vec(), tools, self.calling);
         let outcome = self
             .transport
-            .generate_chat_streamed(
-                &self.endpoint.request(),
-                &generation,
-                &self.stop.token(),
-                &mut |_| {},
-            )
+            .generate_chat_streamed(&self.request, &generation, &self.stop.token(), &mut |_| {})
             .await
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| {
+                if !self.replied.load(Ordering::SeqCst)
+                    && matches!(error, LlmError::Transport | LlmError::ModelUnavailable)
+                {
+                    self.unreachable.store(true, Ordering::SeqCst);
+                }
+                error.to_string()
+            })?;
+        self.replied.store(true, Ordering::SeqCst);
         let (reply, usage) = read_reply(outcome).map_err(|error| error.to_string())?;
-        let mut spent = self.spent.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut spent = locked(&self.spent);
         spent.calls += 1;
         spent.usage = spent.usage.plus(usage.unwrap_or_default());
         drop(spent);
         Ok(reply)
     }
+}
+
+/// Arguments of `task`.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+pub struct TaskArgs {
+    /// A few words naming the job, shown to the person.
+    description: String,
+    /// The whole job: the sub-agent sees nothing of this conversation, so include every detail it
+    /// needs (paths, names, which files are its to change, what to report back).
+    prompt: String,
+    /// Most steps (rounds of tool calls) it may take; a limit applies.
+    max_steps: Option<u32>,
+    /// The team member to do it, as the instructions name them.
+    agent: Option<String>,
+    /// Do not wait for it: the turn can end, and its report comes with a later message.
+    background: Option<bool>,
+}
+
+/// The `task` tool.
+pub struct Delegate<T: LlmProbeTransport> {
+    /// Who does the jobs.
+    pub crew: Arc<Crew<T>>,
+    /// The turn's stop signal.
+    pub stop: Stop,
+    /// Where jobs left working go; only a chat has it.
+    pub background: Option<Arc<Background>>,
+}
+
+#[async_trait]
+impl<T: LlmProbeTransport + 'static> TypedTool<Interrupt> for Delegate<T> {
+    type Args = TaskArgs;
+
+    fn name(&self) -> &'static str {
+        "task"
+    }
+
+    fn description(&self) -> &'static str {
+        "Hands a self-contained job to a sub-agent with its own context and file tools; it may \
+         change files and run commands as far as you may. It sees nothing of this conversation, \
+         so give it the whole job in `prompt`; you get back only its final answer and what it \
+         changed. Several `task` calls in one reply run side by side: give each its own files."
+    }
+
+    /// Each change a sub-agent makes is approved on its own, so the call itself asks nothing
+    /// and several run side by side.
+    fn effect(&self) -> ToolEffect {
+        ToolEffect::ReadOnly
+    }
+
+    /// A call whose reply is asked again must not have changed anything already.
+    fn starts_early(&self) -> bool {
+        self.crew.access(None) == Access::Read && self.background.is_none()
+    }
+
+    fn input_schema(&self) -> serde_json::Value {
+        let mut schema = serde_json::to_value(schemars::schema_for!(TaskArgs)).unwrap_or_default();
+        if let Some(properties) = schema
+            .get_mut("properties")
+            .and_then(serde_json::Value::as_object_mut)
+        {
+            if self.crew.members().is_empty() {
+                properties.remove("agent");
+            }
+            if self.background.is_none() {
+                properties.remove("background");
+            }
+        }
+        schema
+    }
+
+    async fn run_typed(&self, ctx: &ToolContext<'_>, args: TaskArgs) -> ToolOutcome<Interrupt> {
+        if args.prompt.trim().is_empty() {
+            return ToolOutcome::error("Sub-agent", "give the job in `prompt`.");
+        }
+        let job = Job {
+            agent: args.agent.filter(|agent| !agent.trim().is_empty()),
+            description: args.description,
+            prompt: args.prompt,
+            max_steps: args.max_steps,
+        };
+        let Some(background) = self
+            .background
+            .as_ref()
+            .filter(|_| args.background == Some(true))
+        else {
+            return ToolOutcome::Output(
+                self.crew
+                    .run(ctx, &job, &self.stop, self.crew.approver())
+                    .await,
+            );
+        };
+        let title = format!(
+            "{}: {}",
+            job.agent.as_deref().unwrap_or("sub-agent"),
+            job.description.trim()
+        );
+        let crew = Arc::clone(&self.crew);
+        let id = background.spawn(
+            &title,
+            self.crew.approver(),
+            move |stop, approver| async move {
+                let skills = SkillCatalogue::default();
+                let files = LocalFiles::new(crew.shop.workspace.clone());
+                let ctx = ToolContext {
+                    files: Some(&files),
+                    ..ToolContext::new(&skills)
+                };
+                crew.run(&ctx, &job, &stop, approver).await
+            },
+        );
+        ToolOutcome::output(
+            format!("Started task {id} in the background: {title}"),
+            format!(
+                "Task {id} runs in the background. Its report comes with a later message of the \
+                 person; do not wait for it."
+            ),
+        )
+    }
+}
+
+/// The members a coordinator may name, from the run's custom agents.
+pub fn members(
+    seats: BTreeMap<String, Vec<Seat>>,
+    custom: &[CustomEntry],
+) -> Result<BTreeMap<String, Member>, String> {
+    seats
+        .into_iter()
+        .map(|(name, seats)| {
+            let persona = crate::roles::persona(&name, custom).ok_or_else(|| {
+                format!("{name} is neither a built-in role nor an agent of this workspace")
+            })?;
+            Ok((name, Member { persona, seats }))
+        })
+        .collect()
+}
+
+/// What a team's coordinator is told about its members.
+pub fn lead_section(name: &str, members: &BTreeMap<String, Member>) -> String {
+    let mut section = format!(
+        "You lead the team {name}. You talk to the person, plan the work (keep a todo list), \
+         hand jobs to members with `task` (`agent`), and check what they report. The members:"
+    );
+    for (member, Member { persona, .. }) in members {
+        section.push_str(&format!("\n- {member}: {}", persona.description));
+    }
+    section
 }

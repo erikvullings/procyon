@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::config::Environment;
+use crate::team::TeamRecord;
 
 /// Overrides the folder sessions are kept in.
 pub const STATE_VAR: &str = "SENDRIL_STATE";
@@ -60,6 +61,9 @@ pub struct Session {
     pub title: String,
     /// The conversation.
     pub messages: Vec<Message>,
+    /// The team it was held with, as it was resolved (no keys).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<TeamRecord>,
 }
 
 fn now() -> std::time::Duration {
@@ -79,6 +83,7 @@ impl Session {
             updated: now().as_secs(),
             title: String::new(),
             messages: Vec::new(),
+            team: None,
         }
     }
 

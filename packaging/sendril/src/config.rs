@@ -51,6 +51,17 @@ pub enum Protocol {
 }
 
 impl Protocol {
+    /// As the config file writes it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Openai => "openai",
+            Self::Responses => "responses",
+            Self::Anthropic => "anthropic",
+            Self::Gemini => "gemini",
+            Self::Ollama => "ollama",
+        }
+    }
+
     /// The protocol of `sendril-llm` this stands for.
     pub fn wire(self) -> WireProtocol {
         match self {
@@ -135,6 +146,37 @@ impl Rule {
     }
 }
 
+/// The profiles one member of a team may run on: one, or any free one of several.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum Profiles {
+    /// `member = "profile"`.
+    One(String),
+    /// `member = ["a", "b"]`.
+    Any(Vec<String>),
+}
+
+impl Profiles {
+    /// The profile names, in the order written.
+    pub fn names(&self) -> &[String] {
+        match self {
+            Self::One(name) => std::slice::from_ref(name),
+            Self::Any(names) => names,
+        }
+    }
+}
+
+/// A `[teams.NAME]` table: the profile of the leader and those of the members.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TeamTable {
+    /// The profile of the coordinator.
+    pub lead: String,
+    /// `[teams.NAME.members]`: an agent or built-in role, and where it runs.
+    #[serde(default)]
+    pub members: BTreeMap<String, Profiles>,
+}
+
 /// An extra endpoint `config refresh` asks for its models.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -143,6 +185,10 @@ pub struct Endpoint {
     pub base_url: String,
     /// The variable that holds its key, when it asks for one.
     pub api_key_env: Option<String>,
+    /// What its profiles are named after (`name/model`), to tell machines apart.
+    pub name: Option<String>,
+    /// Its wire protocol; without it, guessed from the address.
+    pub protocol: Option<Protocol>,
 }
 
 /// `config.toml`: the top-level keys are the defaults, `[profiles.NAME]` tables override them.
@@ -154,6 +200,12 @@ pub struct ConfigFile {
     pub profiles: BTreeMap<String, Table>,
     /// `[[endpoints]]`: servers to ask besides the known ones.
     pub endpoints: Vec<Endpoint>,
+    /// `[teams.NAME]` tables.
+    pub teams: BTreeMap<String, TeamTable>,
+    /// The team used when `--team` is not given.
+    pub team: Option<String>,
+    /// Most calls of a team at once per machine.
+    pub calls_per_machine: Option<usize>,
     /// The top-level settings.
     pub defaults: Table,
 }
@@ -175,6 +227,15 @@ impl ConfigFile {
         }
         if let Some(value) = table.remove("endpoints") {
             file.endpoints = value.try_into().map_err(invalid)?;
+        }
+        if let Some(value) = table.remove("teams") {
+            file.teams = value.try_into().map_err(invalid)?;
+        }
+        if let Some(value) = table.remove("team") {
+            file.team = Some(value.try_into().map_err(invalid)?);
+        }
+        if let Some(value) = table.remove("calls_per_machine") {
+            file.calls_per_machine = Some(value.try_into().map_err(invalid)?);
         }
         file.defaults = toml::Value::Table(table).try_into().map_err(invalid)?;
         Ok(file)
@@ -210,6 +271,8 @@ pub struct ModelFlags {
     pub timeout: Option<u64>,
     /// `--profile`.
     pub profile: Option<String>,
+    /// `--team`.
+    pub team: Option<String>,
     /// `--context-window`, in tokens.
     pub context_window: Option<u64>,
     /// `--search-url`.
@@ -277,6 +340,8 @@ pub struct Settings {
     pub api_key_env: Option<String>,
     /// The endpoint's wire protocol.
     pub protocol: WireProtocol,
+    /// The team of this run.
+    pub team: Option<String>,
     /// The model can look at images.
     pub vision: bool,
     /// Native tool calls instead of the text protocol.
@@ -369,15 +434,31 @@ fn env_window(env: &dyn Environment) -> Result<Option<u64>, ConfigError> {
         .transpose()
 }
 
+/// The `[teams.NAME]` table called `name`.
+pub fn team_table<'a>(file: &'a ConfigFile, name: &str) -> Result<&'a TeamTable, ConfigError> {
+    file.teams
+        .get(name)
+        .ok_or_else(|| ConfigError::UnknownTeam {
+            name: name.to_owned(),
+            known: file.teams.keys().cloned().collect::<Vec<_>>().join(", "),
+        })
+}
+
 /// Settles the settings: flags, then the environment, then the profile, then the file's defaults.
 pub fn resolve(
     flags: &ModelFlags,
     env: &dyn Environment,
     file: &ConfigFile,
 ) -> Result<Settings, ConfigError> {
+    let team = flags.team.clone().or_else(|| file.team.clone());
+    let lead = match &team {
+        None => None,
+        Some(name) => Some(team_table(file, name)?.lead.clone()),
+    };
     let chosen = flags
         .profile
         .clone()
+        .or(lead)
         .or_else(|| file.default_profile.clone());
     let profile = match &chosen {
         None => Table::default(),
@@ -506,6 +587,7 @@ pub fn resolve(
         vision: first([asked.vision, profile.vision, defaults.vision]).unwrap_or(false),
         skill_list: profile.skill_list.or(defaults.skill_list),
         protocol,
+        team,
         max_steps: first([flags.max_steps, profile.max_steps, defaults.max_steps])
             .filter(|steps| *steps > 0),
         mcp: flags

@@ -65,6 +65,8 @@ as do `/exit` and Ctrl-D.
 | `/clear` | start a new chat (the old one stays saved) |
 | `/compact` | summarise the earlier messages now |
 | `/model NAME` | ask another model of the same endpoint; `/model` shows the current one |
+| `/team NAME` | take another team of the config (background tasks are stopped); `/team` shows the current one |
+| `/tasks`, `/tasks stop N` | the sub-agents working in the background; end one |
 | `/<command> args` | a prompt of your own: `.claude/commands/<command>.md` or `.agents/commands/`, in the project or your home folder, with `$ARGUMENTS` or `$1`..`$9` |
 | `/<skill> args` | give the model that skill's instructions, with what you typed |
 | `/<agent> args` | have this turn done as that agent |
@@ -92,7 +94,8 @@ holds exactly one object (`ok`, `answer`, `steps`, `changes`, `usage`, `wall_ms`
 | `--allow-secrets` | let commands read secret files and the API key variable (see *Safety*) |
 | `--web` | offer `web_fetch` (public pages only) |
 | `--search-url URL` | with `--web`: a SearXNG instance for `web_search` (or `SENDRIL_SEARCH_URL`, `search_url` in the config) |
-| `--sub-agents` | offer `task`: research by a sub-agent with its own context and read-only file tools |
+| `--sub-agents` | offer `task`: a job done by a sub-agent with its own context, which may do what the run may |
+| `--team NAME` | work as a team of the config file (see *Teams and sub-agents*) |
 | `--mcp FILE` | offer the tools of the MCP servers the file lists |
 | `--plan` | with `--allow-edits` or `--allow-exec`: read only until you approve the agent's plan |
 | `--auto-approve` | answer every approval with yes |
@@ -138,6 +141,56 @@ sendril run --agent reviewer "check src/"   # in a chat: /reviewer check src/
 takes Claude Code's names or ours, and such an agent starts no sub-agents. Without `tools` it has
 what the run has; an empty list runs nothing. A scoped form like `Bash(git:*)` is not understood and gives nothing. When a
 command, an agent and a skill share a name, the command or agent wins, the project's before yours.
+
+## Teams and sub-agents
+
+With `--sub-agents` the model can hand a job to a sub-agent (`task`) that starts with a clean
+context. A team says which model, on which machine, does which job:
+
+```toml
+team = "balanced"            # optional: the team used without --team
+calls_per_machine = 1        # model calls at once on one host (two servers there share its memory)
+
+[teams.balanced]
+lead = "spark1-vllm/glm"     # profiles; the lead talks to you, plans and delegates
+
+[teams.balanced.members]
+reviewer = "omlx/qwen3-coder"
+executor = ["spark2-sglang/qwen3-coder", "ollama/devstral"]   # any free one
+```
+
+```bash
+sendril chat --team balanced          # then, if you like: /reviewer the last change
+sendril team list                     # the teams
+sendril team show balanced            # member, profile, model, endpoint
+sendril team check balanced           # which endpoints answer and serve their model
+```
+
+A member is an agent file (below) or a built-in role; a file of a role's name replaces its prompt and
+tools, not what it may do. Without a role's name, a file's member may do what the run may.
+
+| Role | May | |
+|---|---|---|
+| `architect` | read | designs, or gives a second opinion |
+| `executor` | change files, run commands | |
+| `reviewer` | read | is shown the diffs sub-agents made; waits for those still writing |
+| `tester` | run commands | waits for the executors; whatever it changes is thrown away |
+
+- **Nobody gets more than the run.** Without `--allow-edits` and `--allow-exec` every sub-agent only
+  reads. Each change and command is asked about as yours are, naming who asks.
+- **Its own folder.** In a git repository a sub-agent that changes things works in a temporary
+  `git worktree` holding your files as they are, uncommitted changes included. Secret files and
+  ignored files (build caches) are not copied, hooks of the repository do not run, and it cannot
+  write `.git`. When it finishes, its changes are merged into your folder; what overlaps with other
+  changes is **not** written but reported to the lead, and the worktree is kept. Outside git,
+  sub-agents share the folder.
+- **Background.** In a chat the lead may start a task in the background: you go on talking, its
+  report joins the conversation with your next message, and it asks for approvals when you press
+  Enter. Leaving the chat stops it.
+- A member whose endpoint does not answer is tried on its next profile and is otherwise reported;
+  its job never moves to the lead's model on its own.
+- The report (`--json`, `members`) and trajectory say what each member used; a saved chat records the
+  team (no keys). Teams and profiles come from your config only, never from the workspace.
 
 ## MCP servers
 
@@ -205,7 +258,8 @@ only, loopback only): Ollama (11434), LM Studio (1234), oMLX (8000, 8001), llama
 `mlx_lm.server` (8080), mlx-serve (11234), Jan (1337), Unsloth Studio (8888), vLLM (8000) and SGLang
 (30000). It writes every switch with its default and one profile per chat model, named
 `server/model`. **It never changes or removes what is already in the file**; models that are gone are
-only reported. A new file starts on the first model that is not an Ollama `cloud` one; change
+only reported. An `[[endpoints]]` entry may give `name` (its profiles are `name/model`) and
+`protocol`. A new file starts on the first model that is not an Ollama `cloud` one; change
 `default_profile` to taste.
 
 ```toml
@@ -230,6 +284,8 @@ native_tools = true              # any setting may be set per profile
 
 # A server elsewhere, or one that needs a key (Unsloth Desktop does):
 [[endpoints]]
+name = "unsloth"
+protocol = "openai"
 base_url = "http://127.0.0.1:8888/v1"
 api_key_env = "UNSLOTH_API_KEY"
 ```

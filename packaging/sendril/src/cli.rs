@@ -28,6 +28,10 @@ SAFETY
   never waits. Secret-looking files (.env, keys, ...) and credential folders are never read or
   written, and nothing outside the workspace is touched by the file tools.
 
+  --sub-agents lets it hand jobs to sub-agents, which may do what the run may: in a git
+  repository one that changes things works in a git worktree of its own (without secret files
+  and ignored files), and its changes are merged back; overlaps are reported, not written.
+
   --web lets it read public web pages (never this machine or your network). --mcp FILE starts the
   servers the file lists: they run with your rights, outside the sandbox; each call is asked about.
 
@@ -40,6 +44,13 @@ CONFIG
   SENDRIL_BASE_URL, SENDRIL_MODEL, SENDRIL_API_KEY_ENV, SENDRIL_PROTOCOL, SENDRIL_NATIVE_TOOLS,
   SENDRIL_CONTEXT_WINDOW, SENDRIL_SEARCH_URL. Flags win over both. The file never holds a key, only the name of the variable
   that does.
+
+TEAMS
+  [teams.NAME] has lead = \"PROFILE\" and [teams.NAME.members] NAME = \"PROFILE\" (or a list: any
+  free one). A member is an agent file (agents/NAME.md) or a built-in role: architect, executor,
+  reviewer (cannot write) or tester (its file changes are thrown away). --team NAME, team = \"NAME\"
+  or /team NAME in a chat takes one. calls_per_machine (default 1) limits the model calls at once
+  on one host.
 
 LONG RUNS
   The model's context window is --context-window, else what the endpoint reports (oMLX, vLLM and
@@ -72,6 +83,26 @@ pub enum Command {
     /// Create and refresh the config file
     #[command(subcommand)]
     Config(ConfigCommand),
+    /// Show and check the teams of the config file
+    #[command(subcommand)]
+    Team(TeamCommand),
+}
+
+/// The commands of `sendril team`.
+#[derive(Debug, Clone, Subcommand)]
+pub enum TeamCommand {
+    /// List the teams
+    List,
+    /// Print each member's profile, model and endpoint
+    Show {
+        /// The team
+        name: String,
+    },
+    /// Say which endpoints answer and serve their model
+    Check {
+        /// The team
+        name: String,
+    },
 }
 
 /// The commands of `sendril config`.
@@ -138,6 +169,10 @@ pub struct RunArgs {
     #[arg(long, value_name = "NAME")]
     pub profile: Option<String>,
 
+    /// Work as the [teams.NAME] of the config file: its lead delegates to its members
+    #[arg(long, value_name = "NAME")]
+    pub team: Option<String>,
+
     /// The folder the agent works in
     #[arg(long, value_name = "DIR", default_value = ".")]
     pub workspace: PathBuf,
@@ -186,7 +221,7 @@ pub struct RunArgs {
     #[arg(long, value_name = "URL")]
     pub search_url: Option<String>,
 
-    /// Let the agent hand research to sub-agents, which only read
+    /// Let the agent hand jobs to sub-agents, which may do what it may
     #[arg(long, overrides_with = "no_sub_agents")]
     pub sub_agents: bool,
 
@@ -263,6 +298,7 @@ impl RunArgs {
             },
             timeout: self.timeout,
             profile: self.profile.clone(),
+            team: self.team.clone(),
             context_window: self.context_window,
             search_url: self.search_url.clone(),
             max_steps: self.max_steps,

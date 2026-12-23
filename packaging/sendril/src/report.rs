@@ -10,7 +10,7 @@ use serde::Serialize;
 use crate::error::{CliError, Exit};
 
 /// Token counts as printed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct Usage {
     /// Tokens sent.
     pub input: u64,
@@ -30,6 +30,32 @@ impl From<TokenUsage> for Usage {
     }
 }
 
+impl Usage {
+    /// Adds `usage`.
+    pub fn add(&mut self, usage: TokenUsage) {
+        self.input += usage.input;
+        self.output += usage.output;
+        self.cached += usage.cached;
+    }
+}
+
+/// What one sub-agent or member used on one profile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MemberUse {
+    /// The member, or `sub-agent`.
+    pub member: String,
+    /// The profile it ran on (`lead`: the coordinator's).
+    pub profile: String,
+    /// The model asked.
+    pub model: String,
+    /// Where it was asked.
+    pub endpoint: String,
+    /// Model calls.
+    pub calls: u64,
+    /// Their tokens.
+    pub usage: Usage,
+}
+
 /// The object `--json` prints: the shape `fm-cli agent --json` prints, so the benchmark reads both.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct RunReport {
@@ -47,6 +73,9 @@ pub struct RunReport {
     /// The tokens the model calls used.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usage: Option<Usage>,
+    /// What each sub-agent or team member used.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub members: Vec<MemberUse>,
     /// How long the run took, in milliseconds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wall_ms: Option<u64>,
@@ -118,6 +147,7 @@ mod tests {
                 output: 2,
                 cached: 1,
             }),
+            members: Vec::new(),
             wall_ms: RunReport::wall(Duration::from_millis(1500)),
             error: None,
         };

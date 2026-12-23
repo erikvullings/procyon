@@ -3,11 +3,13 @@
 
 use std::path::Path;
 
-use sendril_llm::{LOCAL_SERVERS, LlmProbeTransport, LocalServer, find_local_servers};
+use sendril_llm::{
+    LOCAL_SERVERS, LlmProbeTransport, LocalServer, WireProtocol, find_local_servers,
+};
 use tokio_util::sync::CancellationToken;
 use toml_edit::{DocumentMut, Item, Table, value};
 
-use crate::config::{ConfigFile, Endpoint, Environment, Settings};
+use crate::config::{ConfigFile, Endpoint, Environment, Protocol, Settings};
 use crate::error::ConfigError;
 
 /// Ports asked besides `sendril_llm::LOCAL_SERVERS`: a second oMLX, and vLLM, which shares its
@@ -46,6 +48,8 @@ const TEMPLATE: &str = "\
 #
 # More servers for `config refresh` to ask:
 # [[endpoints]]
+# name = \"spark1-vllm\"            # its profiles are called spark1-vllm/MODEL
+# protocol = \"openai\"             # openai, responses, anthropic, gemini or ollama
 # base_url = \"http://127.0.0.1:8888/v1\"
 # api_key_env = \"UNSLOTH_API_KEY\"
 #
@@ -54,6 +58,14 @@ const TEMPLATE: &str = "\
 # tool = \"exec\"                   # a tool name; * matches any text
 # pattern = \"git status*\"         # a path, command line or URL; without one, every call
 # permission = \"allow\"            # allow, ask or deny
+#
+# Teams for --team (or team = \"NAME\"): a leader that delegates to members, each on a profile.
+# calls_per_machine = 1            # model calls at once per host
+# [teams.balanced]
+# lead = \"spark1-vllm/glm\"
+# [teams.balanced.members]           # an agent file or architect, executor, reviewer, tester
+# reviewer = \"omlx/qwen3-coder\"
+# executor = [\"spark2/qwen3-coder\", \"ollama/devstral\"]   # any free one
 #
 # What the agent may do. Any of these may also be set in a profile.
 ";
@@ -69,6 +81,8 @@ pub struct Listing {
     pub api_key_env: Option<String>,
     /// The chat models it lists.
     pub models: Vec<String>,
+    /// The protocol its profiles are given.
+    pub protocol: Protocol,
 }
 
 /// Whether a model is for chatting, by its name: embedding, reranking and speech models are not.
@@ -146,6 +160,7 @@ pub async fn discover(
                 server: server.name,
                 base_url: format!("{}/v1", server.base_url),
                 api_key_env: None,
+                protocol: Protocol::Openai,
                 models: server
                     .models
                     .into_iter()
@@ -174,6 +189,11 @@ async fn ask(
         base_url: endpoint.base_url.clone(),
         model: "model-list".to_owned(),
         api_key_env: endpoint.api_key_env.clone(),
+        protocol: endpoint
+            .protocol
+            .map(Protocol::wire)
+            .or_else(|| WireProtocol::detect(&endpoint.base_url))
+            .unwrap_or_default(),
         ..Settings::default()
     };
     let key = crate::config::api_key(&settings, env).map_err(|error| error.to_string())?;
@@ -184,8 +204,19 @@ async fn ask(
         .await
         .map_err(|error| format!("no model list ({error})"))?
         .ok_or("it has no model list")?;
+    let protocol = endpoint.protocol.unwrap_or(match settings.protocol {
+        WireProtocol::AnthropicMessages => Protocol::Anthropic,
+        WireProtocol::Gemini => Protocol::Gemini,
+        WireProtocol::OpenAiResponses => Protocol::Responses,
+        WireProtocol::Ollama => Protocol::Ollama,
+        WireProtocol::OpenAiChat => Protocol::Openai,
+    });
     Ok(Listing {
-        server: "endpoint".to_owned(),
+        server: endpoint
+            .name
+            .clone()
+            .unwrap_or_else(|| "endpoint".to_owned()),
+        protocol,
         base_url: format!("{}/v1", root(&endpoint.base_url)),
         api_key_env: endpoint.api_key_env.clone(),
         models: sendril_llm::bounded_model_ids(models)
@@ -249,6 +280,7 @@ pub fn merge(old: Option<&str>, found: &[Listing], path: &Path) -> Result<Merged
             let mut table = Table::new();
             table.insert("base_url", value(listing.base_url.as_str()));
             table.insert("model", value(model.as_str()));
+            table.insert("protocol", value(listing.protocol.name()));
             if let Some(variable) = &listing.api_key_env {
                 table.insert("api_key_env", value(variable.as_str()));
             }
@@ -380,6 +412,7 @@ mod tests {
             server: "oMLX".into(),
             base_url: "http://127.0.0.1:8001/v1".into(),
             api_key_env: None,
+            protocol: Protocol::Openai,
             models: models.iter().map(|model| (*model).to_owned()).collect(),
         }
     }
@@ -435,6 +468,18 @@ mod tests {
         );
         let only = merge(None, &[listing(&["gpt-cloud"])], Path::new("c.toml")).expect("ok");
         assert_eq!(parsed(&only.text).default_profile, None);
+    }
+
+    #[test]
+    fn a_named_endpoint_gives_its_profiles_its_name_and_protocol() {
+        let mut spark = listing(&["glm"]);
+        spark.server = "spark1-vllm".into();
+        spark.base_url = "http://spark1:8000/v1".into();
+        spark.protocol = Protocol::Anthropic;
+        let merged = merge(None, &[spark], Path::new("c.toml")).expect("merged");
+        assert_eq!(merged.added, ["spark1-vllm/glm"]);
+        let profile = &parsed(&merged.text).profiles["spark1-vllm/glm"];
+        assert_eq!(profile.protocol, Some(Protocol::Anthropic));
     }
 
     #[test]

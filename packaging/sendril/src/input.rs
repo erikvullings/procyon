@@ -12,7 +12,9 @@ use rustyline::highlight::Highlighter;
 use rustyline::hint::Hinter;
 use rustyline::history::DefaultHistory;
 use rustyline::validate::Validator;
-use rustyline::{Behavior, CompletionType, Config, Context, Editor, Helper};
+use rustyline::{Behavior, CompletionType, Config, Context, Editor, ExternalPrinter as _, Helper};
+
+use crate::background::Printer;
 
 /// What one read gave.
 #[derive(Debug, PartialEq, Eq)]
@@ -33,6 +35,10 @@ pub trait Lines: Send {
     fn remember(&mut self, _message: &str) {}
     /// The words Tab completes at the start of a line, such as `/help`.
     fn complete_with(&mut self, _words: Vec<String>) {}
+    /// Writes above the line being typed; `None` when the source cannot.
+    fn printer(&mut self) -> Option<Printer> {
+        None
+    }
 }
 
 /// Lines shared by the chat and the approval questions.
@@ -143,6 +149,14 @@ impl Lines for EditedLines {
             }
             let _ = self.editor.save_history(path);
         }
+    }
+
+    fn printer(&mut self) -> Option<Printer> {
+        let mut printer = self.editor.create_external_printer().ok()?;
+        // A notice that cannot be shown is not worth ending the chat for.
+        Some(Box::new(move |text| {
+            let _ = printer.print(text);
+        }))
     }
 
     fn complete_with(&mut self, words: Vec<String>) {

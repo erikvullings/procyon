@@ -1,6 +1,6 @@
 # 0553 sendril: talk to the coordinator while sub-agents work
 
-Status: open
+Status: done
 Priority: low
 Subsystem: agent, cli
 Depends on: 0552
@@ -21,3 +21,6 @@ executors work.
   roles work; needs a design first.
 
 ## Agent Notes
+- 2026-12-23 claude: done. `background.rs`; the model starts one with `task` `background: true`
+  (chat only). Reports are prefixed to the next message (a message of their own would make two
+  user messages in a row). Approvals are queued: asked during a turn, else on Enter.

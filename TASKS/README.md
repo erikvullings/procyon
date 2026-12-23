@@ -901,12 +901,12 @@ Agent harness (`fm-agent`, `fm-llm`, `agent_host`):
 - [x] 0546 `sendril chat`: slash commands, custom commands and skills *(cli, medium — needs 0545)*
 - [x] 0547 `sendril run`: piped input *(cli, medium)*
 - [x] 0548 `sendril`: permission rules in the config file *(cli, medium)*
-- [ ] 0549 `sendril`: sub-agents on other machines *(agent, cli, medium — needs 0554)*
+- [x] 0549 `sendril`: sub-agents on other machines *(agent, cli, medium — needs 0554)*
 - [x] 0550 Skill discovery: hint, matching, find_skill, slash-only skills *(agent, cli, medium)*
 - [x] 0551 `sendril`: agents from `agents/*.md`, moved from Procyon *(agent, cli, medium)*
-- [ ] 0552 `sendril`: sub-agent roles, coordinator plans *(agent, cli, medium — needs 0549, 0554)*
-- [ ] 0553 `sendril`: talk to the coordinator while sub-agents work *(agent, cli, low — needs 0552)*
-- [ ] 0554 `sendril`: named teams in the config *(agent, cli, medium — needs 0551)* — before 0549 and 0552
+- [x] 0552 `sendril`: sub-agent roles, coordinator plans *(agent, cli, medium — needs 0549, 0554)*
+- [x] 0553 `sendril`: talk to the coordinator while sub-agents work *(agent, cli, low — needs 0552)*
+- [x] 0554 `sendril`: named teams in the config *(agent, cli, medium — needs 0551)*
 
 JSONL feeds and SKOS analysis:
 

@@ -2260,7 +2260,7 @@ checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 
 [[package]]
 name = "sendril"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "clap",
@@ -2271,6 +2271,7 @@ dependencies = [
  "ignore",
  "reqwest",
  "rustyline",
+ "schemars",
  "sendril-agent",
  "sendril-llm",
  "sendril-mcp",
@@ -2286,7 +2287,7 @@ dependencies = [
 
 [[package]]
 name = "sendril-agent"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "async-trait",
  "futures",

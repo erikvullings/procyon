@@ -1,6 +1,6 @@
 # 0552 sendril: sub-agent roles
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: agent, cli
 Depends on: 0549, 0554
@@ -30,3 +30,7 @@ independent model should, and returns a design that the coordinator still owns.
 - `packaging/sendril/src/subagents.rs`, `crates/fm-agent/src/subagent.rs`.
 
 ## Agent Notes
+- 2026-12-23 claude: done, with two differences from the table above. Changes are merged when the
+  executor finishes, so reviewer and tester see them merged (the reviewer gets the diffs, the
+  tester runs in a throwaway worktree of the result). The coordinator keeps the run's write
+  permissions, since it must resolve overlaps.

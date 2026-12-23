@@ -127,6 +127,22 @@ pub enum ConfigError {
         /// The names there are.
         known: String,
     },
+    /// `--team` named a table the file does not have.
+    #[error("no team {name:?} in the config file (it has: {known})")]
+    UnknownTeam {
+        /// The name asked for.
+        name: String,
+        /// The names there are.
+        known: String,
+    },
+    /// A team that cannot run as written.
+    #[error("team {team}: {reason}")]
+    Team {
+        /// The team.
+        team: String,
+        /// What is wrong.
+        reason: String,
+    },
     /// The base URL is not an http(s) URL.
     #[error("the base URL {0:?} is not an http:// or https:// address")]
     BadUrl(String),

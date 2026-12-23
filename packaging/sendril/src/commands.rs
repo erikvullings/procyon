@@ -151,8 +151,8 @@ pub struct LocalCommands {
     site: CommandSite,
     sandbox: Option<Sandbox>,
     keeps_secrets: bool,
-    withheld: Option<String>,
-    key: Option<String>,
+    withheld: Vec<String>,
+    keys: Vec<String>,
     rules: Vec<PermissionRule>,
     processes: tokio::sync::Mutex<HashMap<String, Background>>,
     started: AtomicUsize,
@@ -173,35 +173,36 @@ impl LocalCommands {
             site,
             sandbox,
             keeps_secrets: false,
-            withheld: None,
-            key: None,
+            withheld: Vec::new(),
+            keys: Vec::new(),
             rules: Vec::new(),
             processes: tokio::sync::Mutex::new(HashMap::new()),
             started: AtomicUsize::new(0),
         }
     }
 
-    /// Keeps secrets from commands: the variable `api_key_env` is not passed on, and where the
-    /// sandbox cannot hide files, a line that names an existing secret file is refused.
+    /// Keeps secrets from commands: the variables of `api_key_envs` are not passed on, and where
+    /// the sandbox cannot hide files, a line that names an existing secret file is refused.
     #[must_use]
-    pub fn keeping_secrets(mut self, api_key_env: Option<String>) -> Self {
+    pub fn keeping_secrets(mut self, api_key_envs: impl IntoIterator<Item = String>) -> Self {
         self.keeps_secrets = true;
-        // A command can still find the key in this process's memory (macOS shows it), so it is
+        self.withheld = api_key_envs.into_iter().collect();
+        // A command can still find a key in this process's memory (macOS shows it), so it is
         // also taken out of what commands print.
-        self.key = api_key_env
-            .as_deref()
-            .and_then(|name| std::env::var(name).ok())
-            .filter(|key| key.len() >= MIN_KEY_BYTES);
-        self.withheld = api_key_env;
+        self.keys = self
+            .withheld
+            .iter()
+            .filter_map(|name| std::env::var(name).ok())
+            .filter(|key| key.len() >= MIN_KEY_BYTES)
+            .collect();
         self
     }
 
-    /// `text` without the API key.
+    /// `text` without the API keys.
     fn scrubbed(&self, text: String) -> String {
-        match &self.key {
-            Some(key) => text.replace(key.as_str(), "[redacted]"),
-            None => text,
-        }
+        self.keys
+            .iter()
+            .fold(text, |text, key| text.replace(key.as_str(), "[redacted]"))
     }
 
     /// The permission rules of the run: a line an `allow` rule lets through unasked is still
@@ -290,7 +291,7 @@ impl LocalCommands {
             shell = os_sandbox::wrap(profile, &shell, &sandbox.mechanism).map_err(str::to_owned)?;
         }
         let mut command = Command::from(shell);
-        if let Some(variable) = &self.withheld {
+        for variable in &self.withheld {
             command.env_remove(variable);
         }
         command

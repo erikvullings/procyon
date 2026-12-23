@@ -1,6 +1,6 @@
 [package]
 name = "sendril"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.97"
 description = "Command-line coding agent built on the sendril-agent harness: works with local and hosted models, read-only unless told otherwise"
@@ -22,7 +22,7 @@ path = "src/main.rs"
 [dependencies]
 # Only the published harness crates; the paths serve development inside the Procyon repository and
 # are dropped on publishing (`cargo publish` uses the versions).
-sendril-agent = { version = "0.1.4", path = "../../crates/fm-agent", features = ["pdf"] }
+sendril-agent = { version = "0.1.5", path = "../../crates/fm-agent", features = ["pdf"] }
 sendril-llm = { version = "0.1.2", path = "../../crates/fm-llm" }
 sendril-mcp = { version = "0.1", path = "../../crates/fm-mcp" }
 async-trait = "0.1"
@@ -34,6 +34,7 @@ globset = "0.4"
 ignore = "0.4"
 # The TLS setup `sendril-llm` already uses.
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+schemars = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
@@ -47,6 +48,7 @@ rustyline = { version = "19", default-features = false, features = ["custom-bind
 
 [dev-dependencies]
 tempfile = "3"
+tokio = { version = "1", features = ["test-util"] }
 
 [lints.rust]
 unsafe_code = "forbid"

@@ -1,6 +1,6 @@
 # 0554 sendril: named teams
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: agent, cli
 Depends on: 0551
@@ -57,3 +57,7 @@ The leader delegates; there is no scripted workflow.
   session folder in the workspace (sessions stay in the state folder), a team TUI (0543).
 
 ## Agent Notes
+- 2026-12-23 claude: done. `packaging/sendril/src/{team,limit,subagents,roles}.rs`. A member's
+  profile resolves over the file's defaults only (nothing of the environment); the lead's follows
+  flags > env > profile. Failover only before a member's first reply, so no work is done twice.
+  `/team NAME` restarts the run on the same saved chat. A team turns `task` on.

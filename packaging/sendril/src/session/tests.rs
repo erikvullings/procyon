@@ -8,6 +8,8 @@ use sendril_agent::Message;
 use serde_json::json;
 
 use super::*;
+
+mod teams;
 use crate::approval::{AutoApprove, Decline};
 use crate::testing::{Asked, Models, Playback, generated, native_call};
 
@@ -111,6 +113,8 @@ async fn run_with(
         search: None,
         sources,
         stop: Stop::default(),
+        team: None,
+        background: None,
     };
     let outcome = run(&options, services, "do the task", "scripted")
         .await
@@ -437,6 +441,8 @@ async fn project_instructions_and_skills_reach_the_prompt() {
         search: None,
         sources: None,
         stop: Stop::default(),
+        team: None,
+        background: None,
     };
     run(&options(folder.path()), services, "hi", "scripted")
         .await
@@ -461,6 +467,8 @@ async fn an_empty_task_and_a_bad_workspace_are_usage_errors() {
         search: None,
         sources: None,
         stop: Stop::default(),
+        team: None,
+        background: None,
     };
     let asked: Asked = Arc::new(Mutex::new(Vec::new()));
     let empty = run(
@@ -563,6 +571,8 @@ async fn start(options: &RunOptions) -> Result<RunOutcome, CliError> {
         search: None,
         sources: None,
         stop: Stop::default(),
+        team: None,
+        background: None,
     };
     run(options, services, "do the task", "scripted").await
 }
@@ -617,6 +627,8 @@ async fn run_long(
         search: None,
         sources: None,
         stop: Stop::default(),
+        team: None,
+        background: None,
     };
     let outcome = run(&options, services, "do the task", "scripted")
         .await
@@ -932,6 +944,8 @@ async fn a_plan_without_anything_to_change_is_refused() {
         search: None,
         sources: None,
         stop: Stop::default(),
+        team: None,
+        background: None,
     };
     let refused = run(&options, services, "do the task", "scripted").await;
     assert!(matches!(refused, Err(CliError::PlanWithoutChanges)));
@@ -1124,6 +1138,8 @@ async fn a_conversation_goes_on_turn_by_turn_and_after_being_saved() {
             search: None,
             sources: None,
             stop: Stop::default(),
+            team: None,
+            background: None,
         };
         let mut dialogue = Script {
             earlier: vec![
@@ -1216,6 +1232,8 @@ async fn a_stopped_turn_is_followed_by_the_next_message_of_a_chat() {
         search: None,
         sources: None,
         stop,
+        team: None,
+        background: None,
     };
     let mut chat = Messages {
         waiting: ["write it", "and now?"].into(),
@@ -1270,6 +1288,8 @@ async fn a_chat_can_be_cleared_summarised_and_switched_to_another_model() {
         search: None,
         sources: None,
         stop: Stop::default(),
+        team: None,
+        background: None,
     };
     let message = |text: &str| Input::Message(text.to_owned());
     let mut chat = Commands {
@@ -1439,6 +1459,8 @@ async fn ctrl_c_during_compact_does_not_end_the_chat() {
         search: None,
         sources: None,
         stop: stop.clone(),
+        team: None,
+        background: None,
     };
     let mut chat = StopsBeforeCompact {
         stop,
@@ -1475,6 +1497,8 @@ async fn in_folder(
         search: None,
         sources: None,
         stop: Stop::default(),
+        team: None,
+        background: None,
     };
     (run(&options, services, task, "m").await, asked)
 }
