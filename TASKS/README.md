@@ -923,7 +923,7 @@ JSONL feeds and SKOS analysis:
 
 General architecture:
 
-- [ ] 0487 Split the largest backend modules *(backend, semantic, medium — needs 0288)*
+- [x] 0487 Split the largest backend modules *(backend, semantic, medium — needs 0288)*
 - [x] 0488 One command table for HTTP routes and Tauri commands *(backend, desktop, medium)*
 - [ ] 0489 Typed protobuf messages and streamed responses for theme IPC *(semantic, medium)*
 - [ ] 0490 Load only the active locale *(frontend, low)*

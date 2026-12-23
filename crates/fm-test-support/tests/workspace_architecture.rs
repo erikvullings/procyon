@@ -4,7 +4,10 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use fm_test_support::architecture::{check, load_workspace_graph};
+use fm_test_support::architecture::{
+    MAX_SOURCE_LINES, OVERSIZED_FILE_ALLOWLIST, OVERSIZED_FILE_BASELINE, check,
+    load_workspace_graph, oversized_non_test_files,
+};
 
 /// Native libraries that only the separately packaged semantic worker ships.
 const WORKER_ONLY_NATIVE_CRATES: [&str; 6] = [
@@ -79,6 +82,48 @@ fn workspace_crates_respect_the_documented_layering() {
             .map(|violation| format!("  - {violation}"))
             .collect::<Vec<_>>()
             .join("\n")
+    );
+}
+
+#[test]
+fn non_test_source_files_stay_under_the_line_limit() {
+    // Task 0487: new or split files must stay under MAX_SOURCE_LINES; the
+    // allowlist holds only pre-existing offenders and must shrink as files
+    // are split (stale entries fail too).
+    let mut sorted_allowlist: Vec<&str> = OVERSIZED_FILE_ALLOWLIST.to_vec();
+    sorted_allowlist.sort_unstable();
+    sorted_allowlist.dedup();
+    assert_eq!(
+        sorted_allowlist.as_slice(),
+        OVERSIZED_FILE_ALLOWLIST,
+        "OVERSIZED_FILE_ALLOWLIST must be sorted and unique"
+    );
+    let outside_baseline: Vec<&&str> = OVERSIZED_FILE_ALLOWLIST
+        .iter()
+        .filter(|path| !OVERSIZED_FILE_BASELINE.contains(*path))
+        .collect();
+    assert!(
+        outside_baseline.is_empty(),
+        "OVERSIZED_FILE_ALLOWLIST must be a subset of the reviewed 0487 baseline; remove new entries instead of allowing the list to grow: {outside_baseline:?}"
+    );
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let oversized = oversized_non_test_files(&workspace);
+    let unexpected: Vec<&String> = oversized
+        .iter()
+        .filter(|path| !OVERSIZED_FILE_ALLOWLIST.contains(&path.as_str()))
+        .collect();
+    assert!(
+        unexpected.is_empty(),
+        "non-test files over {MAX_SOURCE_LINES} lines (split them, task 0487): {unexpected:?}"
+    );
+    let stale: Vec<&str> = OVERSIZED_FILE_ALLOWLIST
+        .iter()
+        .filter(|path| !oversized.contains(&path.to_string()))
+        .copied()
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "allowlist entries no longer over {MAX_SOURCE_LINES} lines; remove them: {stale:?}"
     );
 }
 

@@ -1630,8 +1630,24 @@ pub fn release_candidate_fingerprint() -> String {
             include_bytes!("../../fm-semantic-worker/src/embedding.rs"),
         ),
         (
-            "worker/ingestion.rs",
-            include_bytes!("../../fm-semantic-worker/src/ingestion.rs"),
+            "worker/ingestion/backend.rs",
+            include_bytes!("../../fm-semantic-worker/src/ingestion/backend.rs"),
+        ),
+        (
+            "worker/ingestion/coordinator.rs",
+            include_bytes!("../../fm-semantic-worker/src/ingestion/coordinator.rs"),
+        ),
+        (
+            "worker/ingestion/helpers.rs",
+            include_bytes!("../../fm-semantic-worker/src/ingestion/helpers.rs"),
+        ),
+        (
+            "worker/ingestion/mod.rs",
+            include_bytes!("../../fm-semantic-worker/src/ingestion/mod.rs"),
+        ),
+        (
+            "worker/ingestion/planning.rs",
+            include_bytes!("../../fm-semantic-worker/src/ingestion/planning.rs"),
         ),
         (
             "worker/rag_retrieval.rs",
@@ -1642,8 +1658,40 @@ pub fn release_candidate_fingerprint() -> String {
             include_bytes!("../../fm-semantic-worker/src/semantic_search.rs"),
         ),
         (
-            "worker/semantic_storage.rs",
-            include_bytes!("../../fm-semantic-worker/src/semantic_storage.rs"),
+            "worker/semantic_storage/annotations.rs",
+            include_bytes!("../../fm-semantic-worker/src/semantic_storage/annotations.rs"),
+        ),
+        (
+            "worker/semantic_storage/catalog.rs",
+            include_bytes!("../../fm-semantic-worker/src/semantic_storage/catalog.rs"),
+        ),
+        (
+            "worker/semantic_storage/catalog_ops.rs",
+            include_bytes!("../../fm-semantic-worker/src/semantic_storage/catalog_ops.rs"),
+        ),
+        (
+            "worker/semantic_storage/generations.rs",
+            include_bytes!("../../fm-semantic-worker/src/semantic_storage/generations.rs"),
+        ),
+        (
+            "worker/semantic_storage/helpers.rs",
+            include_bytes!("../../fm-semantic-worker/src/semantic_storage/helpers.rs"),
+        ),
+        (
+            "worker/semantic_storage/mod.rs",
+            include_bytes!("../../fm-semantic-worker/src/semantic_storage/mod.rs"),
+        ),
+        (
+            "worker/semantic_storage/reader.rs",
+            include_bytes!("../../fm-semantic-worker/src/semantic_storage/reader.rs"),
+        ),
+        (
+            "worker/semantic_storage/summaries.rs",
+            include_bytes!("../../fm-semantic-worker/src/semantic_storage/summaries.rs"),
+        ),
+        (
+            "worker/semantic_storage/types.rs",
+            include_bytes!("../../fm-semantic-worker/src/semantic_storage/types.rs"),
         ),
         (
             "worker/zvec_storage.rs",

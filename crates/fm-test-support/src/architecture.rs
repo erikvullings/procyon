@@ -431,6 +431,206 @@ struct Dependency {
     kind: Option<String>,
 }
 
+/// Soft line limit for a non-test Rust source file (task 0487).
+///
+/// A file over this limit should be split by responsibility; the allowlist
+/// below holds the files that predate the limit and only ever shrinks.
+pub const MAX_SOURCE_LINES: usize = 1500;
+
+/// Workspace-relative paths of non-test files still over [`MAX_SOURCE_LINES`].
+///
+/// Remove an entry as soon as its file is split. The workspace test also
+/// fails on stale entries and restricts the list to [`OVERSIZED_FILE_BASELINE`],
+/// so it cannot grow.
+pub const OVERSIZED_FILE_ALLOWLIST: &[&str] = &[
+    "apps/fm-desktop/src-tauri/src/commands.rs",
+    "apps/fm-desktop/src-tauri/src/lib.rs",
+    "apps/fm-desktop/src-tauri/src/plugin_spa.rs",
+    "crates/fm-agent/src/turn.rs",
+    "crates/fm-application/src/agent/chat.rs",
+    "crates/fm-application/src/agent/image_generation.rs",
+    "crates/fm-application/src/agent/image_generation_transport.rs",
+    "crates/fm-application/src/agent/terminal_assist/mod.rs",
+    "crates/fm-application/src/files/directory.rs",
+    "crates/fm-application/src/files/disk_usage.rs",
+    "crates/fm-application/src/files/search_comparison_coordinator.rs",
+    "crates/fm-application/src/operations/transfer_recovery.rs",
+    "crates/fm-application/src/photos/job.rs",
+    "crates/fm-application/src/photos/store.rs",
+    "crates/fm-application/src/photos/vectors.rs",
+    "crates/fm-application/src/remote/onedrive/mod.rs",
+    "crates/fm-application/src/remote/onedrive/token.rs",
+    "crates/fm-application/src/settings/action.rs",
+    "crates/fm-application/src/workspace/service.rs",
+    "crates/fm-archive/src/lib.rs",
+    "crates/fm-events/src/lib.rs",
+    "crates/fm-knowledge/src/document_summary.rs",
+    "crates/fm-knowledge/src/knowledge_dsl.rs",
+    "crates/fm-knowledge/src/knowledge_evaluation.rs",
+    "crates/fm-knowledge/src/knowledge_search.rs",
+    "crates/fm-knowledge/src/knowledge_service.rs",
+    "crates/fm-knowledge/src/rag.rs",
+    "crates/fm-knowledge/src/semantic.rs",
+    "crates/fm-knowledge/src/semantic_indexing.rs",
+    "crates/fm-knowledge/src/semantic_production_evaluation.rs",
+    "crates/fm-operations/src/scheduler.rs",
+    "crates/fm-platform-macos/src/lib.rs",
+    "crates/fm-platform-windows/src/lib.rs",
+    "crates/fm-plugin-runtime/src/lib.rs",
+    "crates/fm-semantic-components/src/catalog.rs",
+    "crates/fm-semantic-components/src/installer.rs",
+    "crates/fm-semantic-components/src/release_bundle.rs",
+    "crates/fm-semantic-conversion/src/formats/pdf.rs",
+    "crates/fm-semantic-docling/src/lib.rs",
+    "crates/fm-semantic-worker/src/corpus_themes.rs",
+    "crates/fm-semantic-worker/src/developer_bundle.rs",
+    "crates/fm-semantic-worker/src/photo_vectors.rs",
+    "crates/fm-semantic-worker/src/zvec_storage.rs",
+    "crates/fm-settings/src/lib.rs",
+    "crates/fm-vfs-local/src/lib.rs",
+    "crates/fm-vfs-onedrive/src/fixture.rs",
+    "crates/fm-vfs-s3/src/provider.rs",
+];
+
+/// Reviewed baseline for the line-limit allowlist when task 0487 introduced it.
+///
+/// The live allowlist is a subset of this fixed list. A new oversized path cannot
+/// be added to the live allowlist without also changing this reviewed baseline;
+/// the workspace test rejects that. Entries are removed as their files are split.
+pub const OVERSIZED_FILE_BASELINE: &[&str] = &[
+    "apps/fm-desktop/src-tauri/src/commands.rs",
+    "apps/fm-desktop/src-tauri/src/lib.rs",
+    "apps/fm-desktop/src-tauri/src/plugin_spa.rs",
+    "crates/fm-agent/src/turn.rs",
+    "crates/fm-application/src/agent/chat.rs",
+    "crates/fm-application/src/agent/image_generation.rs",
+    "crates/fm-application/src/agent/image_generation_transport.rs",
+    "crates/fm-application/src/agent/terminal_assist/mod.rs",
+    "crates/fm-application/src/files/directory.rs",
+    "crates/fm-application/src/files/disk_usage.rs",
+    "crates/fm-application/src/files/search_comparison_coordinator.rs",
+    "crates/fm-application/src/operations/transfer_recovery.rs",
+    "crates/fm-application/src/photos/job.rs",
+    "crates/fm-application/src/photos/store.rs",
+    "crates/fm-application/src/photos/vectors.rs",
+    "crates/fm-application/src/remote/onedrive/mod.rs",
+    "crates/fm-application/src/remote/onedrive/token.rs",
+    "crates/fm-application/src/service.rs",
+    "crates/fm-application/src/settings/action.rs",
+    "crates/fm-application/src/workspace/service.rs",
+    "crates/fm-archive/src/lib.rs",
+    "crates/fm-events/src/lib.rs",
+    "crates/fm-knowledge/src/document_summary.rs",
+    "crates/fm-knowledge/src/knowledge_dsl.rs",
+    "crates/fm-knowledge/src/knowledge_evaluation.rs",
+    "crates/fm-knowledge/src/knowledge_search.rs",
+    "crates/fm-knowledge/src/knowledge_service.rs",
+    "crates/fm-knowledge/src/rag.rs",
+    "crates/fm-knowledge/src/semantic.rs",
+    "crates/fm-knowledge/src/semantic_components.rs",
+    "crates/fm-knowledge/src/semantic_indexing.rs",
+    "crates/fm-knowledge/src/semantic_library.rs",
+    "crates/fm-knowledge/src/semantic_production_evaluation.rs",
+    "crates/fm-operations/src/scheduler.rs",
+    "crates/fm-platform-macos/src/lib.rs",
+    "crates/fm-platform-windows/src/lib.rs",
+    "crates/fm-plugin-runtime/src/lib.rs",
+    "crates/fm-search/src/engine.rs",
+    "crates/fm-semantic-components/src/catalog.rs",
+    "crates/fm-semantic-components/src/installer.rs",
+    "crates/fm-semantic-components/src/release_bundle.rs",
+    "crates/fm-semantic-conversion/src/formats/pdf.rs",
+    "crates/fm-semantic-docling/src/lib.rs",
+    "crates/fm-semantic-worker/src/corpus_themes.rs",
+    "crates/fm-semantic-worker/src/developer_bundle.rs",
+    "crates/fm-semantic-worker/src/ingestion.rs",
+    "crates/fm-semantic-worker/src/knowledge_retrieval.rs",
+    "crates/fm-semantic-worker/src/lib.rs",
+    "crates/fm-semantic-worker/src/photo_vectors.rs",
+    "crates/fm-semantic-worker/src/semantic_storage.rs",
+    "crates/fm-semantic-worker/src/zvec_storage.rs",
+    "crates/fm-settings/src/lib.rs",
+    "crates/fm-vfs-local/src/lib.rs",
+    "crates/fm-vfs-onedrive/src/fixture.rs",
+    "crates/fm-vfs-s3/src/provider.rs",
+];
+
+/// Whether a path is a test file: anything under a `tests/` directory, a
+/// sibling `tests.rs` module, or an exact `*_tests.rs` / `*_tests_N.rs` module.
+#[must_use]
+pub fn is_test_file(path: &Path) -> bool {
+    if path
+        .components()
+        .any(|component| component.as_os_str() == "tests")
+    {
+        return true;
+    }
+    let Some(file_name) = path.file_name().and_then(std::ffi::OsStr::to_str) else {
+        return false;
+    };
+    let Some(stem) = file_name.strip_suffix(".rs") else {
+        return false;
+    };
+    if stem == "tests" {
+        return true;
+    }
+    stem.split_once("_tests").is_some_and(|(prefix, suffix)| {
+        !prefix.is_empty()
+            && (suffix.is_empty()
+                || suffix.strip_prefix('_').is_some_and(|number| {
+                    !number.is_empty() && number.chars().all(|character| character.is_ascii_digit())
+                }))
+    })
+}
+
+/// Workspace-relative paths of non-test `.rs` files under `crates/` and
+/// `apps/` exceeding [`MAX_SOURCE_LINES`], sorted for stable output.
+///
+/// # Panics
+///
+/// Panics if a file cannot be read; a checkout whose sources cannot be
+/// opened is broken in a way a test failure should surface loudly.
+#[must_use]
+pub fn oversized_non_test_files(workspace_root: &Path) -> Vec<String> {
+    let mut oversized = Vec::new();
+    for top in ["crates", "apps"] {
+        visit_for_oversized_files(&workspace_root.join(top), workspace_root, &mut oversized);
+    }
+    oversized.sort();
+    oversized
+}
+
+fn visit_for_oversized_files(dir: &Path, workspace_root: &Path, oversized: &mut Vec<String>) {
+    let entries = std::fs::read_dir(dir)
+        .unwrap_or_else(|error| panic!("read source directory {}: {error}", dir.display()));
+    for entry in entries {
+        let entry = entry.unwrap_or_else(|error| {
+            panic!("read source directory entry in {}: {error}", dir.display())
+        });
+        let path = entry.path();
+        if path.is_dir() {
+            if path.file_name().is_some_and(|name| name == "target") {
+                continue;
+            }
+            visit_for_oversized_files(&path, workspace_root, oversized);
+        } else if path.extension().is_some_and(|extension| extension == "rs")
+            && !is_test_file(&path)
+            && std::fs::read_to_string(&path)
+                .expect("read source file")
+                .lines()
+                .count()
+                > MAX_SOURCE_LINES
+        {
+            oversized.push(
+                path.strip_prefix(workspace_root)
+                    .expect("source file under workspace root")
+                    .to_string_lossy()
+                    .replace('\\', "/"),
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -576,6 +776,38 @@ mod tests {
                 name: "fm-surprise".to_owned(),
             }]
         );
+    }
+
+    #[test]
+    fn classifies_test_files_for_the_line_limit() {
+        assert!(is_test_file(Path::new(
+            "crates/fm-application/tests/semantic_indexing.rs"
+        )));
+        assert!(is_test_file(Path::new(
+            "crates/fm-semantic-worker/src/corpus_themes_tests.rs"
+        )));
+        assert!(is_test_file(Path::new("crates/fm-agent/src/turn/tests.rs")));
+        assert!(!is_test_file(Path::new(
+            "crates/fm-semantic-worker/src/lib.rs"
+        )));
+        assert!(!is_test_file(Path::new(
+            "crates/fm-application/src/service.rs"
+        )));
+        assert!(is_test_file(Path::new(
+            "crates/fm-semantic-worker/src/ingestion/ingestion_tests_1.rs"
+        )));
+        assert!(is_test_file(Path::new(
+            "crates/fm-application/src/service/service_tests_3.rs"
+        )));
+        assert!(!is_test_file(Path::new(
+            "crates/fm-semantic-worker/src/worker_tests_helper.rs"
+        )));
+        assert!(!is_test_file(Path::new(
+            "crates/fm-semantic-worker/src/tests_helper.rs"
+        )));
+        assert!(!is_test_file(Path::new(
+            "crates/fm-semantic-worker/src/ingestion_tests_.rs"
+        )));
     }
 
     #[test]

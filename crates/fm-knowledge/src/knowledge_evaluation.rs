@@ -1348,8 +1348,20 @@ pub fn release_candidate_fingerprint() -> String {
             include_bytes!("../../fm-semantic-worker/src/embedding.rs"),
         ),
         (
-            "worker/knowledge_retrieval.rs",
-            include_bytes!("../../fm-semantic-worker/src/knowledge_retrieval.rs"),
+            "worker/knowledge_retrieval/fusion.rs",
+            include_bytes!("../../fm-semantic-worker/src/knowledge_retrieval/fusion.rs"),
+        ),
+        (
+            "worker/knowledge_retrieval/mod.rs",
+            include_bytes!("../../fm-semantic-worker/src/knowledge_retrieval/mod.rs"),
+        ),
+        (
+            "worker/knowledge_retrieval/service.rs",
+            include_bytes!("../../fm-semantic-worker/src/knowledge_retrieval/service.rs"),
+        ),
+        (
+            "worker/knowledge_retrieval/types.rs",
+            include_bytes!("../../fm-semantic-worker/src/knowledge_retrieval/types.rs"),
         ),
         (
             "worker/zvec_storage.rs",
