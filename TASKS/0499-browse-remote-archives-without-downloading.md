@@ -132,5 +132,9 @@ provider here supports `read_range`.
   - A OneDrive fixture test covers listing and reading.
   - Typed `sftp://`, `webdav://`, … addresses are accepted by the location editor; breadcrumbs and
     the tab title of a remote archive use the server's path (clicking them went to local paths).
+  - Review fixes: a remote 7z read decodes only the block holding the file; cached tar listings
+    and blocks are keyed by the file's modification time too; a single-volume RAR read skips the
+    files it does not need; password-protected remote archives say so.
   - **Still open:** multi-volume and password-protected remote archives; repeated `read_range` on
-    a compressed entry decodes from the start each time.
+    a compressed entry decodes from the start each time; with two reads from one archive the
+    reading banner can disappear briefly when the first ends.

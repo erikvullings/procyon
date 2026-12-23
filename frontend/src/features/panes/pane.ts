@@ -19,7 +19,11 @@ import { actionTooltip, tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
 import type { TagSummary } from '../../models/file-tags';
 import { finderTagColorSwatch } from '../directory-table/finder-tag-colors';
-import { remoteArchiveOf, remoteLocationFromUri } from '../navigation/archive-location';
+import {
+  remoteArchiveOf,
+  remoteLocationFromUri,
+  remoteSchemeOf,
+} from '../navigation/archive-location';
 import type { ActiveSourceState } from '../operations/operation-state';
 import { documentSummaryActionKey } from '../preview/document-summary-support';
 import { pdfImageProvenance, pdfPageRenderProvenance } from '../semantic/evidence-provenance';
@@ -1262,7 +1266,7 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
       const searchScope = isSearchLocation ? searchScopeLabel(attrs.searchPresentation) : undefined;
       // An archive on a server belongs to that server's connection.
       const serverUri = remoteArchiveOf(activeLocationUri)?.file.uri ?? activeLocationUri;
-      const remoteScheme = /^(sftp|ftp|ftps|onedrive|webdav|s3):\/\//.exec(serverUri)?.[1];
+      const remoteScheme = remoteSchemeOf(serverUri);
       const activeConnection = connectionForLocation(
         { providerId: remoteScheme ?? '', uri: serverUri },
         attrs.favourites.connections,

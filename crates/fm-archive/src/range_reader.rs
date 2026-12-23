@@ -13,6 +13,7 @@ use crate::{
     collect_children, copy_rar_entry, decode_stream, list_zip_entries, rar_children, rar_error,
     safe_stored_path, scan_tar_reader, seven_zip_error,
 };
+use chrono::{DateTime, Utc};
 use fm_domain::EntryKind;
 use fm_vfs::{EntryRef, FileSystemProvider, ProviderCapabilities, VfsError};
 use std::{
@@ -20,7 +21,7 @@ use std::{
     io::{self, Read, Seek, SeekFrom, Write},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -35,7 +36,7 @@ const CACHED_BLOCKS: usize = 64;
 /// How long a cached block is trusted: a remote file may change under a long-lived cache.
 const BLOCK_TTL: Duration = Duration::from_secs(60);
 
-type BlockKey = (String, u64, u64);
+type BlockKey = (FileVersion, u64);
 type CachedBlock = (BlockKey, Instant, Arc<Vec<u8>>);
 
 /// A bounded block cache shared by every reader of a provider, so listing a remote archive and
@@ -117,13 +118,49 @@ pub(crate) type RemoteTarEntries = Arc<Vec<TarEntry>>;
 /// How long a remote tar listing is trusted.
 const TAR_LISTING_TTL: Duration = Duration::from_secs(300);
 
-/// The listing of the remote tar listed last, keyed by URI and size.
+/// A remote file as it was when listed: a change to any part makes a new one.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+struct FileVersion {
+    uri: String,
+    size: u64,
+    modified: Option<DateTime<Utc>>,
+}
+
+struct KeptListing {
+    version: FileVersion,
+    listed_at: Instant,
+    entries: RemoteTarEntries,
+}
+
+/// The listing of the remote tar listed last.
 #[derive(Default)]
-pub(crate) struct RemoteTarListing(Mutex<Option<(String, u64, Instant, RemoteTarEntries)>>);
+pub(crate) struct RemoteTarListing(Mutex<Option<KeptListing>>);
 
 impl std::fmt::Debug for RemoteTarListing {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str("RemoteTarListing")
+    }
+}
+
+impl RemoteTarListing {
+    fn get(&self, version: &FileVersion) -> Option<RemoteTarEntries> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .filter(|kept| kept.version == *version && kept.listed_at.elapsed() < TAR_LISTING_TTL)
+            .map(|kept| Arc::clone(&kept.entries))
+    }
+
+    fn keep(&self, version: FileVersion, entries: RemoteTarEntries) {
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(KeptListing {
+            version,
+            listed_at: Instant::now(),
+            entries,
+        });
     }
 }
 
@@ -138,8 +175,10 @@ pub struct RangeReader {
     cancellation: CancellationToken,
     stats: Arc<RangeReadStats>,
     progress: Option<ScanProgress>,
-    /// Set for a full pass; only then is progress reported.
-    scanning: bool,
+    /// Set for a full pass; only then is progress reported. Shared, so a decoder that owns the
+    /// reader can still be told that the pass has begun.
+    scanning: Arc<AtomicBool>,
+    modified: Option<DateTime<Utc>>,
     reported: Option<u64>,
 }
 
@@ -169,9 +208,29 @@ impl RangeReader {
             cancellation,
             stats: Arc::new(RangeReadStats::default()),
             progress: None,
-            scanning: false,
+            scanning: Arc::default(),
+            modified: None,
             reported: None,
         })
+    }
+
+    /// When the file was last changed, so that a kept listing is not used for a newer file.
+    #[must_use]
+    pub fn with_modified(mut self, modified: Option<DateTime<Utc>>) -> Self {
+        self.modified = modified;
+        self
+    }
+
+    fn version(&self) -> FileVersion {
+        FileVersion {
+            uri: self.entry.location.uri.clone(),
+            size: self.size,
+            modified: self.modified,
+        }
+    }
+
+    fn start_scan(&self) {
+        self.scanning.store(true, Ordering::Relaxed);
     }
 
     /// Reports how far a listing that has to read the whole file has come.
@@ -182,7 +241,7 @@ impl RangeReader {
     }
 
     fn report_progress(&mut self) {
-        if !self.scanning {
+        if !self.scanning.load(Ordering::Relaxed) {
             return;
         }
         let due = self.reported.is_none_or(|reported| {
@@ -214,7 +273,8 @@ impl RangeReader {
             cancellation: self.cancellation.clone(),
             stats: Arc::clone(&self.stats),
             progress: self.progress.clone(),
-            scanning: false,
+            scanning: Arc::clone(&self.scanning),
+            modified: self.modified,
             reported: None,
         }
     }
@@ -236,7 +296,7 @@ impl RangeReader {
     }
 
     fn block(&mut self, index: u64) -> io::Result<Arc<Vec<u8>>> {
-        let key = (self.entry.location.uri.clone(), self.size, index);
+        let key = (self.version(), index);
         if let Some(bytes) = self.cache.get(&key) {
             return Ok(bytes);
         }
@@ -471,17 +531,8 @@ pub(crate) fn list_remote(
     tar_listing: &RemoteTarListing,
 ) -> Result<Vec<RawEntry>, VfsError> {
     let mut reader = reader;
-    let key = (reader.entry.location.uri.clone(), reader.size);
-    let cached = tar_listing
-        .0
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .as_ref()
-        .filter(|(uri, size, at, _)| {
-            (uri, size) == (&key.0, &key.1) && at.elapsed() < TAR_LISTING_TTL
-        })
-        .map(|(.., entries)| Arc::clone(entries));
-    if let Some(entries) = cached {
+    let version = reader.version();
+    if let Some(entries) = tar_listing.get(&version) {
         return collect_children(entries.as_ref().clone(), requested);
     }
     match detect_remote_format(&mut reader)? {
@@ -507,17 +558,13 @@ pub(crate) fn list_remote(
         }
         RemoteFormat::Iso => collect_children(crate::containers::list_iso(&mut reader)?, requested),
         RemoteFormat::Tar(compression) => {
-            reader.scanning = true;
+            reader.start_scan();
             let stream = decode_stream(reader, compression)?;
             let entries = Arc::new(scan_tar_reader(
                 stream,
                 std::path::Path::new("remote archive"),
             )?);
-            *tar_listing
-                .0
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) =
-                Some((key.0, key.1, Instant::now(), Arc::clone(&entries)));
+            tar_listing.keep(version, Arc::clone(&entries));
             collect_children(entries.as_ref().clone(), requested)
         }
     }
@@ -533,6 +580,18 @@ fn open_remote_rar(reader: RangeReader) -> Result<Vec<rars::Archive>, VfsError> 
 fn copy_error(error: io::Error) -> VfsError {
     VfsError::Io {
         message: error.to_string(),
+    }
+}
+
+/// Passwords are remembered per local archive file, so asking for one would ask forever.
+pub(crate) fn without_password_prompt(error: VfsError) -> VfsError {
+    match error {
+        VfsError::CredentialRequired | VfsError::InvalidCredential => VfsError::Io {
+            message: "password-protected archives cannot be browsed on the server; copy it to a \
+                      local folder first"
+                .into(),
+        },
+        other => other,
     }
 }
 
@@ -563,32 +622,37 @@ pub(crate) fn copy_remote(
             io::copy(&mut file, &mut out).map_err(copy_error)?;
         }
         RemoteFormat::SevenZip => {
-            let mut archive =
-                sevenz_rust2::ArchiveReader::new(reader, sevenz_rust2::Password::empty())
-                    .map_err(seven_zip_error)?;
-            let size = archive
-                .archive()
+            let password = sevenz_rust2::Password::empty();
+            let archive =
+                sevenz_rust2::Archive::read(&mut reader, &password).map_err(seven_zip_error)?;
+            let index = archive
                 .files
                 .iter()
-                .find(|entry| entry.name == inner)
-                .map(|entry| entry.size)
+                .position(|entry| entry.name == inner)
                 .ok_or_else(not_found)?;
-            if size > limit {
+            if archive.files[index].size > limit {
                 return Err(too_large());
             }
-            let mut failed = None;
-            archive
-                .for_each_entries_with_decision(|entry, data| {
-                    // Other entries are drained by the decoder, which solid blocks need.
-                    if entry.name != inner {
-                        return Ok(sevenz_rust2::EntryDecision::Continue);
-                    }
-                    failed = io::copy(data, &mut out).err();
-                    Ok(sevenz_rust2::EntryDecision::Stop)
-                })
-                .map_err(seven_zip_error)?;
-            if let Some(error) = failed {
-                return Err(copy_error(error));
+            // Only the block holding the file is decoded; an empty file has none.
+            if let Some(block) = archive.stream_map.file_block_index[index] {
+                // A solid block has to be decoded from its start.
+                if archive.stream_map.block_first_file_index[block] < index {
+                    reader.start_scan();
+                }
+                let mut failed = None;
+                sevenz_rust2::BlockDecoder::new(1, block, &archive, &password, &mut reader)
+                    .for_each_entries(&mut |entry, data| {
+                        if entry.name != inner {
+                            io::copy(data, &mut io::sink())?;
+                            return Ok(true);
+                        }
+                        failed = io::copy(data, &mut out).err();
+                        Ok(false)
+                    })
+                    .map_err(seven_zip_error)?;
+                if let Some(error) = failed {
+                    return Err(copy_error(error));
+                }
             }
         }
         RemoteFormat::Iso => {
@@ -600,7 +664,7 @@ pub(crate) fn copy_remote(
             io::copy(&mut reader.take(size), &mut out).map_err(copy_error)?;
         }
         RemoteFormat::Tar(compression) => {
-            reader.scanning = true;
+            reader.start_scan();
             let stream = decode_stream(reader, compression)?;
             crate::copy_tar_entry_from(
                 stream,
@@ -611,7 +675,13 @@ pub(crate) fn copy_remote(
             )?;
         }
         RemoteFormat::Rar => {
-            copy_rar_entry(&open_remote_rar(reader)?, inner, limits, None, out)?;
+            let scanning = Arc::clone(&reader.scanning);
+            let archives = open_remote_rar(reader)?;
+            // Reaching a file of a solid archive means decoding everything before it.
+            if archives.iter().any(rars::Archive::is_solid) {
+                scanning.store(true, Ordering::Relaxed);
+            }
+            copy_rar_entry(&archives, inner, limits, None, out)?;
         }
     }
     Ok(())

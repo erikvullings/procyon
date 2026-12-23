@@ -43,7 +43,7 @@ import type { DropEventState, DropModifiers } from '../drag-drop/drag-drop';
 import type { EntryFormatSettings } from '../entry-formatting/entry-formatting';
 import type { GitBranchControlAttrs } from '../git/git-branch-control';
 import { tabStaysWithin } from '../keybindings/tab-traversal';
-import { remoteArchiveOf } from '../navigation/archive-location';
+import { remoteArchiveOf, remoteSchemeOf } from '../navigation/archive-location';
 import { lastPathSegment } from '../navigation/navigation';
 import type { ActiveSourceState } from '../operations/operation-state';
 import type {
@@ -296,7 +296,7 @@ export function pathFromUri(uri: string): string {
     const path = decodeURIComponent(uri.slice('mock://'.length));
     return path.length === 0 ? '/' : path;
   }
-  if (/^(sftp|ftp|ftps|onedrive|webdav|s3):\/\//.test(uri)) {
+  if (remoteSchemeOf(uri) !== undefined) {
     const withoutScheme = uri.slice(uri.indexOf('://') + 3);
     const slashIndex = withoutScheme.indexOf('/');
     if (slashIndex === -1) {

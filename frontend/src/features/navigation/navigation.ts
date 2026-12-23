@@ -266,6 +266,11 @@ function tabKey(paneId: PaneId, tabId: TabId): string {
   return `${paneId}:${tabId}`;
 }
 
+/** The pane and tab a {@link tabKey} was made of. */
+function tabOfKey(key: string): readonly [PaneId, TabId] {
+  return key.split(':') as [PaneId, TabId];
+}
+
 /** Coordinates workspace history and cancellable directory requests per (pane, tab). */
 export function createNavigationController(
   options: NavigationControllerOptions,
@@ -980,7 +985,7 @@ export function createNavigationController(
       }
       listed = true;
       if (done) continue;
-      const [paneId, tabId] = key.split(':') as [PaneId, TabId];
+      const [paneId, tabId] = tabOfKey(key);
       publish(paneId, tabId, { ...view, state: { type: 'loading', scan } });
     }
     if (listed || location.providerId !== 'archive') return;
@@ -989,7 +994,7 @@ export function createNavigationController(
       if (view.location?.providerId !== 'archive' || !view.location.uri.startsWith(archive)) {
         continue;
       }
-      const [paneId, tabId] = key.split(':') as [PaneId, TabId];
+      const [paneId, tabId] = tabOfKey(key);
       publish(paneId, tabId, { ...view, readingArchive: done ? undefined : scan });
     }
   }

@@ -290,13 +290,15 @@ async fn a_remote_tar_reports_progress_once_and_keeps_its_listing() {
         .with_remote_source(RemoteArchiveSource::new(|_| {
             Ok(Arc::new(LocalFileSystemProvider))
         }))
-        .with_scan_observer(move |location, read, total, done| {
-            if done {
+        .with_scan_observer(move |location, update| {
+            if update.done {
                 return;
             }
-            seen.lock()
-                .expect("reports")
-                .push((location.uri.clone(), read, total));
+            seen.lock().expect("reports").push((
+                location.uri.clone(),
+                update.bytes_read,
+                update.total_bytes,
+            ));
         });
     let archive = remote_archive_root(&Location::from_native_path(&path).expect("location"));
     let options = || ListOptions {
@@ -328,4 +330,75 @@ async fn a_remote_tar_reports_progress_once_and_keeps_its_listing() {
         first.len(),
         "the folder comes from the kept listing"
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_seven_zip_entry_is_read_without_the_files_before_it() {
+    let root = tempdir().expect("temporary root");
+    let path = root.path().join("blocks.7z");
+    {
+        let mut writer = sevenz_rust2::ArchiveWriter::create(&path).expect("create 7z");
+        for (name, data) in [
+            ("first.bin", noise(16 * 1024 * 1024)),
+            ("last.txt", b"wanted".to_vec()),
+        ] {
+            writer
+                .push_archive_entry(
+                    sevenz_rust2::ArchiveEntry::new_file(name),
+                    Some(data.as_slice()),
+                )
+                .expect("push");
+        }
+        writer.finish().expect("finish 7z");
+    }
+    let entry = reader(&path);
+    let stats = entry.stats();
+    let bytes = tokio::task::spawn_blocking(move || read_remote_archive(entry, "last.txt", 64))
+        .await
+        .expect("join")
+        .expect("read entry");
+    assert_eq!(bytes, b"wanted");
+    assert!(stats.bytes() < 1024 * 1024, "read {} bytes", stats.bytes());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_replaced_tar_of_the_same_size_is_listed_again() {
+    use fm_archive::{ArchiveFileSystemProvider, RemoteArchiveSource, remote_archive_root};
+    use fm_vfs::{FileSystemProvider, ListOptions};
+
+    let root = tempdir().expect("temporary root");
+    let path = root.path().join("small.tar");
+    let write = |name: &str, age: u64| {
+        let mut builder = tar::Builder::new(std::fs::File::create(&path).expect("create"));
+        let mut header = tar::Header::new_gnu();
+        header.set_size(1);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder
+            .append_data(&mut header, name, &b"x"[..])
+            .expect("append");
+        let file = builder.into_inner().expect("finish");
+        file.set_modified(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(age))
+            .expect("set time");
+    };
+    let provider =
+        ArchiveFileSystemProvider::new().with_remote_source(RemoteArchiveSource::new(|_| {
+            Ok(Arc::new(LocalFileSystemProvider))
+        }));
+    let archive = remote_archive_root(&Location::from_native_path(&path).expect("location"));
+    for (name, age) in [("old.txt", 1_000), ("new.txt", 2_000)] {
+        write(name, age);
+        let page = provider
+            .list(
+                &archive,
+                ListOptions {
+                    page_size: 10,
+                    continuation_token: None,
+                },
+                CancellationToken::new(),
+            )
+            .await
+            .expect("list");
+        assert_eq!(page.entries[0].name, name);
+    }
 }

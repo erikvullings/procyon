@@ -11,13 +11,18 @@ pub use create::{
 mod operation_tar;
 mod range_reader;
 mod remote_stream;
+mod scan;
 pub use operation_tar::{OperationTarReader, StagedLocalCopy};
 pub use range_reader::{BlockCache, ScanProgress, list_remote_archive, read_remote_archive};
 pub use range_reader::{
     RangeReadStats, RangeReader, RemoteZipEntry, list_remote_zip, read_remote_zip_entry,
 };
-use range_reader::{RemoteTarListing, copy_remote, direct_span, list_remote};
+use range_reader::{
+    RemoteTarListing, copy_remote, direct_span, list_remote, without_password_prompt,
+};
 use remote_stream::stream_entry;
+use scan::ScanObserver;
+pub use scan::ScanUpdate;
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -281,14 +286,13 @@ impl ArchiveFileSystemProvider {
     }
 
     /// Reports the progress of listings and entry reads that have to read through a remote
-    /// archive: the `archive://` location concerned, the bytes read, the file's size and whether
-    /// the pass has ended.
+    /// archive, with the `archive://` location concerned.
     #[must_use]
     pub fn with_scan_observer(
         mut self,
-        observer: impl Fn(&Location, u64, u64, bool) + Send + Sync + 'static,
+        observer: impl Fn(&Location, ScanUpdate) + Send + Sync + 'static,
     ) -> Self {
-        self.scan_observer = ScanObserver(Some(Arc::new(observer)));
+        self.scan_observer = ScanObserver::new(observer);
         self
     }
 
@@ -304,7 +308,14 @@ impl ArchiveFileSystemProvider {
             location: remote.clone(),
         };
         let size = provider.file_size(&entry, cancellation.clone()).await?;
+        // Unknown for a provider that cannot say; the size still tells most changes apart.
+        let modified = provider
+            .inspect(&entry, cancellation.clone())
+            .await
+            .ok()
+            .and_then(|found| found.modified_at);
         Ok(RangeReader::new(provider, entry, size, cancellation)?
+            .with_modified(modified)
             .with_cache(Arc::clone(&self.block_cache)))
     }
 
@@ -347,20 +358,15 @@ impl ArchiveFileSystemProvider {
         let reader = self.observed(reader, listed);
         let limits = self.limits;
         stream_entry(offset, length, move |sink| {
-            copy_remote(reader, &inner, limits, sink)
+            copy_remote(reader, &inner, limits, sink).map_err(without_password_prompt)
         })
         .await
     }
 
     /// `reader` reporting the progress of a full pass as concerning `listed`.
     fn observed(&self, reader: RangeReader, listed: &Location) -> RangeReader {
-        match self.scan_observer.0.clone() {
-            Some(observer) => {
-                let scan = ScanReport {
-                    observer,
-                    location: listed.clone(),
-                    total: std::sync::atomic::AtomicU64::new(0),
-                };
+        match self.scan_observer.report(listed) {
+            Some(scan) => {
                 reader.with_progress(Arc::new(move |read, total| scan.progress(read, total)))
             }
             None => reader,
@@ -814,7 +820,8 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
             let entries =
                 tokio::task::spawn_blocking(move || list_remote(reader, &requested, &tar_listing))
                     .await
-                    .map_err(join_error)??;
+                    .map_err(join_error)?
+                    .map_err(without_password_prompt)?;
             return paginate(entries, options, location, false);
         }
         let parsed = self.resolve(location).await?;
@@ -1967,42 +1974,6 @@ struct ParsedArchiveLocation {
 #[derive(Clone, Default)]
 pub struct RemoteArchiveSource(Option<ProviderResolver>);
 
-type ScanCallback = Arc<dyn Fn(&Location, u64, u64, bool) + Send + Sync>;
-
-/// One pass over a remote archive. Dropping it says the pass is over, however it ended.
-struct ScanReport {
-    observer: ScanCallback,
-    location: Location,
-    /// The file's size once anything was reported, else zero.
-    total: std::sync::atomic::AtomicU64,
-}
-
-impl ScanReport {
-    fn progress(&self, read: u64, total: u64) {
-        self.total
-            .store(total, std::sync::atomic::Ordering::Relaxed);
-        (self.observer)(&self.location, read, total, false);
-    }
-}
-
-impl Drop for ScanReport {
-    fn drop(&mut self) {
-        let total = self.total.load(std::sync::atomic::Ordering::Relaxed);
-        if total > 0 {
-            (self.observer)(&self.location, total, total, true);
-        }
-    }
-}
-
-#[derive(Clone, Default)]
-struct ScanObserver(Option<ScanCallback>);
-
-impl std::fmt::Debug for ScanObserver {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("ScanObserver")
-    }
-}
-
 type ProviderResolver =
     Arc<dyn Fn(&Location) -> Result<Arc<dyn FileSystemProvider>, VfsError> + Send + Sync>;
 
@@ -2933,6 +2904,36 @@ fn read_rar_entry(
     Ok(output.take())
 }
 
+/// Writes one member of a single-volume archive, decoding no other file unless it is solid.
+fn extract_rar_member(
+    archive: &rars::Archive,
+    inner: &str,
+    password: Option<&str>,
+    out: impl Write + Clone + 'static,
+) -> Result<(), VfsError> {
+    let solid = archive.is_solid();
+    let mut reached = false;
+    let options = rars::ArchiveReadOptions::with_optional_password(password.map(str::as_bytes));
+    archive
+        .extract_with_control(options, |member| {
+            if reached {
+                return Ok(rars::ExtractionDecision::Stop);
+            }
+            let name = String::from_utf8_lossy(member.meta.name_bytes()).replace('\\', "/");
+            if name.trim_end_matches('/') == inner {
+                reached = true;
+                return Ok(rars::ExtractionDecision::Extract(Box::new(out.clone())));
+            }
+            Ok(if solid && !member.meta.is_directory {
+                rars::ExtractionDecision::Extract(Box::new(std::io::sink()))
+            } else {
+                rars::ExtractionDecision::Skip
+            })
+        })
+        .map_err(rar_error)?;
+    Ok(())
+}
+
 /// Writes one file of opened RAR volumes to `out`.
 fn copy_rar_entry(
     archives: &[rars::Archive],
@@ -2963,6 +2964,9 @@ fn copy_rar_entry(
         });
     }
 
+    if let [archive] = archives {
+        return extract_rar_member(archive, inner, password, out);
+    }
     let mut selected_complete = false;
     let result = rars::extract_volumes_to(archives, password.map(str::as_bytes), |meta| {
         if selected_complete {

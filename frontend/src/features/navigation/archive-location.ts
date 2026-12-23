@@ -66,10 +66,16 @@ function isRemoteBrowsable(name: string): boolean {
   return REMOTE_BROWSABLE_SUFFIXES.some((suffix) => lowerName.endsWith(suffix));
 }
 
+/** The scheme of a server address (`sftp`, `webdav`, …), as written; `undefined` for any other
+ * path or URI. */
+export function remoteSchemeOf(uri: string): string | undefined {
+  return /^(sftp|ftp|ftps|onedrive|webdav|s3):\/\//i.exec(uri)?.[1];
+}
+
 /** A location on another provider written as its URI (`sftp://…`); `undefined` for anything
  * else. The one place that knows which provider serves which scheme. */
 export function remoteLocationFromUri(uri: string): Location | undefined {
-  const scheme = /^(sftp|ftp|ftps|onedrive|webdav|s3):\/\//i.exec(uri)?.[1]?.toLowerCase();
+  const scheme = remoteSchemeOf(uri)?.toLowerCase();
   if (scheme === undefined) return undefined;
   return { providerId: scheme === 'ftps' ? 'ftp' : scheme, uri };
 }
