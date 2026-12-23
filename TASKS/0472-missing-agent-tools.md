@@ -1,6 +1,6 @@
 # 0472 Missing agent tools: web search, patch, ask the person, image results
 
-Status: partial (gaps: a side-model description of images for text-only models, rendered PDF pages and screenshots)
+Status: done
 Priority: medium
 Subsystem: backend, agent, frontend
 Depends on: none
@@ -140,3 +140,8 @@ Four independent PRs, in this order.
   optional, only a profile with the vision capability, cloud use needs its own permission. It
   describes images for a chat model that cannot; without it a chat model with vision does.
   Open: rendered PDF pages.
+- 2026-12-23 claude: PDF pages as pictures. `read_file` takes `page`; `sendril-agent`'s `pdf`
+  feature renders it with `hayro` (pure Rust, no native library). Used by the app and `sendril`.
+  The semantic worker's PDFium renderer is unchanged. Screenshots are what `read_file` does with
+  any image file; there is no screen capture tool.
+

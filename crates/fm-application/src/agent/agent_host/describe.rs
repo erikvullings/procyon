@@ -50,12 +50,38 @@ impl<G: ChatGenerator> SeeingFiles<'_, G> {
             media_type: media_type.to_owned(),
             data,
         };
+        Some(self.looked(role, path, &image).await)
+    }
+
+    /// The description of a PDF page as a result; `None` when the model sees pictures itself or
+    /// nothing can look at it, so the folder tools answer.
+    async fn described_page(&self, path: &str, page: u32) -> Option<ToolOutput> {
+        if self.folder.sees_images() {
+            return None;
+        }
+        self.folder.host()?;
+        let role = self.describer().await?;
+        let shown = match self.folder.page_picture(path, page).await {
+            Ok(shown) => shown,
+            Err(error) => {
+                return Some(ToolOutput::error(format!("Could not read {path}"), error));
+            }
+        };
+        let image = ImagePart {
+            media_type: "image/png".to_owned(),
+            data: shown.png,
+        };
+        let name = format!("page {page} of {} of {path}", shown.pages);
+        Some(self.looked(role, &name, &image).await)
+    }
+
+    async fn looked(&self, role: LlmRole, name: &str, image: &ImagePart) -> ToolOutput {
         let looking = Looker {
             generator: self.generator,
             role,
             cancellation: &self.cancellation,
         };
-        Some(described_image(&looking, path, &image).await)
+        described_image(&looking, name, image).await
     }
 }
 
@@ -109,6 +135,13 @@ impl<G: ChatGenerator> FileTools for SeeingFiles<'_, G> {
             return output;
         }
         self.folder.read_file(path, offset).await
+    }
+
+    async fn read_page(&self, path: &str, page: u32) -> ToolOutput {
+        if let Some(output) = self.described_page(path, page).await {
+            return output;
+        }
+        self.folder.read_page(path, page).await
     }
 
     async fn grep(&self, pattern: &str, path: Option<&str>) -> ToolOutput {
@@ -169,6 +202,29 @@ mod tests {
         ));
         let location = url::Url::from_directory_path(path).expect("url");
         FolderTools::open(&providers, location.as_str())
+    }
+
+    #[tokio::test]
+    async fn a_pdf_page_is_a_picture_for_a_model_that_sees_and_words_for_one_that_does_not() {
+        const PDF: &[u8] = b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("a.pdf"), PDF).expect("file");
+        let model = Looking {
+            sighted: &[LlmRole::Vision],
+            seen: Mutex::new(Vec::new()),
+        };
+        for vision in [false, true] {
+            let files = folder(dir.path()).with_vision(vision);
+            let seeing = SeeingFiles {
+                folder: &files,
+                generator: &model,
+                cancellation: CancellationToken::new(),
+            };
+            let output = seeing.read_page("a.pdf", 1).await;
+            assert_eq!(output.images.len(), usize::from(vision), "{}", output.text);
+            assert_eq!(output.text.contains("A red square."), !vision);
+        }
+        assert_eq!(model.seen.lock().expect("seen").len(), 1);
     }
 
     #[tokio::test]

@@ -37,6 +37,7 @@ use sendril_agent::instructions::{
     InstructionSource, MAX_INSTRUCTION_BYTES, instruction_candidates, instructions_section,
     read_instructions,
 };
+use sendril_agent::pdf::{MAX_PDF_BYTES, PdfPage, render_pdf_page};
 use sendril_agent::store::StoreHandle;
 use sendril_agent::{
     FileTools, Message, NoteProposal, NoteToolCall, NotesAccess, SideModel, SideModelError,
@@ -182,6 +183,19 @@ impl FolderTools {
             .await
     }
 
+    /// Page `page` of the PDF at `path` as a picture.
+    async fn page_picture(&self, path: &str, page: u32) -> Result<PdfPage, String> {
+        let host = self
+            .host
+            .as_ref()
+            .ok_or("file tools are not available for this location.")?;
+        let data = self.read_bytes(host, path, MAX_PDF_BYTES).await?;
+        tokio::task::spawn_blocking(move || render_pdf_page(data, page))
+            .await
+            .map_err(|error| format!("{path}: {error}"))?
+            .map_err(|error| format!("{path}: {error}."))
+    }
+
     /// The folder, when it could be opened.
     pub(crate) fn host(&self) -> Option<&ToolHost> {
         self.host.as_ref()
@@ -226,6 +240,28 @@ impl FileTools for FolderTools {
             offset: Some(offset),
         })
         .await
+    }
+
+    async fn read_page(&self, path: &str, page: u32) -> ToolOutput {
+        let step = format!("Read page {page} of {path}");
+        if !self.vision {
+            return ToolOutput::error(
+                step,
+                "the model in use cannot look at images, so a page cannot be shown to it. Read \
+                 the file without `page` for its text.",
+            );
+        }
+        match self.page_picture(path, page).await {
+            Ok(shown) => ToolOutput::new(
+                step,
+                format!(
+                    "Page {page} of {} of {path}, attached to this result as a picture.",
+                    shown.pages
+                ),
+            )
+            .with_image("image/png", shown.png),
+            Err(error) => ToolOutput::error(step, error),
+        }
     }
 
     async fn grep(&self, pattern: &str, path: Option<&str>) -> ToolOutput {

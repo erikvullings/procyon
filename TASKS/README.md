@@ -817,8 +817,6 @@ Both waves are otherwise finished. None of this blocks wave 3.
 
 Finished apart from these:
 
-- 0472 Rendered PDF pages as images (the semantic worker renders with PDFium, experimental and
-  downloaded separately; the agent does not use it).
 - 0474 Hosted model; three repetitions of gptme and mcode; why sendril 0.2.0 makes more model calls.
 
 ### Track B — JSONL and SKOS analysis (parallel with waves 2–7)

@@ -55,7 +55,7 @@ holds exactly one object (`ok`, `answer`, `steps`, `changes`, `usage`, `wall_ms`
 | `--base-url URL`, `--model NAME` | the endpoint and model: any OpenAI-compatible chat endpoint (Ollama, llama.cpp, LM Studio, oMLX, vLLM, hosted APIs), or another with `--protocol`; `/v1` is optional |
 | `--api-key-env VAR` | the variable that holds the key; the key is never printed or saved |
 | `--protocol NAME` | `openai` (default), `responses`, `anthropic`, `gemini` or `ollama`; `api.anthropic.com` and Google's address are recognised |
-| `--vision` | the model can look at images: `read_file` hands them over, or with text tools has the model describe them |
+| `--vision` | the model can look at images: `read_file` hands them over, or with text tools has the model describe them; a PDF page can be seen the same way (there is no text extraction from PDFs) |
 | `--native-tools` / `--text-tools` | native tool calls, or tools described in the prompt (the default, which weaker models handle better; `anthropic`, `gemini` and `responses` default to native) |
 | `--profile NAME` | a `[profiles.NAME]` table of the config file |
 | `--workspace DIR` | the folder the agent works in (default `.`) |
@@ -81,8 +81,8 @@ usage or settings, `3` the model endpoint failed.
 A model that writes everything into its reasoning (oMLX's Muse-Glimmer does) is read as answering with
 that text, so a run does not fail on it.
 
-The agent keeps a todo list for tasks of several steps, printed as it changes. When a person is at
-the terminal (and without `--auto-approve`) it may also ask you a question and wait for the answer;
+When a person is at the terminal (and without `--auto-approve`), the agent keeps a todo list for
+work in several stages, printed as it changes, and may ask you a question and wait for the answer;
 an unanswered question ends the run with exit code 1.
 
 ## MCP servers

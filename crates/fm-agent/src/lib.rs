@@ -103,6 +103,8 @@ pub mod output;
 mod packs;
 pub mod patch;
 pub mod paths;
+#[cfg(feature = "pdf")]
+pub mod pdf;
 mod plan;
 mod policy;
 mod process;

@@ -6,6 +6,8 @@ workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain
 
 ## 0.1.4
 
+- `read_file` takes a `page`: with the `pdf` feature (module `pdf`, rendered by `hayro`), a host
+  can show a PDF page to a model that looks at images.
 - `kill_process_tree` (moved from Procyon); the bubblewrap sandbox has its own process namespace,
   so a command that is stopped leaves nothing running.
 - A command sandbox for Windows: `Mechanism::AppContainer`, set up by the host itself through

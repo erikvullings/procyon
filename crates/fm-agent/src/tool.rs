@@ -183,6 +183,14 @@ pub trait FileTools: Send + Sync {
     async fn list_dir(&self, path: &str) -> ToolOutput;
     /// Reads a file's text from byte `offset`.
     async fn read_file(&self, path: &str, offset: usize) -> ToolOutput;
+    /// Page `page` (from 1) of a PDF, as a picture or its description. A host that cannot
+    /// render pages keeps this refusal.
+    async fn read_page(&self, path: &str, _page: u32) -> ToolOutput {
+        ToolOutput::error(
+            "Read a file",
+            format!("{path}: pages cannot be shown as pictures here; read it without `page`."),
+        )
+    }
     /// Finds lines containing `pattern`.
     async fn grep(&self, pattern: &str, path: Option<&str>) -> ToolOutput;
     /// Finds files whose path matches the glob `pattern` (task 0393). Hosts that cannot keep the

@@ -12,6 +12,7 @@ use async_trait::async_trait;
 use globset::GlobBuilder;
 use ignore::WalkBuilder;
 use sendril_agent::paths::{is_credential_folder, is_secret_name};
+use sendril_agent::pdf::{MAX_PDF_BYTES, render_pdf_page};
 use sendril_agent::{
     FileTools, ImageDescriber, ImagePart, MAX_IMAGE_BYTES, ToolOutput, described_image,
     image_media_type, redact_secrets,
@@ -144,6 +145,19 @@ impl LocalFiles {
                 format!("{name} is larger than {} KiB.", MAX_IMAGE_BYTES / 1024),
             );
         }
+        let note = format!("{name} is an image ({media_type}), attached to this result.");
+        self.shown(step, name, note, media_type, data).await
+    }
+
+    /// The picture `data` as a result: attached with `note`, or described.
+    async fn shown(
+        &self,
+        step: String,
+        name: &str,
+        note: String,
+        media_type: &str,
+        data: Vec<u8>,
+    ) -> ToolOutput {
         match &self.images {
             Images::Described(describer) => {
                 let image = ImagePart {
@@ -152,11 +166,42 @@ impl LocalFiles {
                 };
                 described_image(describer.as_ref(), name, &image).await
             }
-            _ => ToolOutput::new(
-                step,
-                format!("{name} is an image ({media_type}), attached to this result."),
-            )
-            .with_image(media_type, data),
+            _ => ToolOutput::new(step, note).with_image(media_type, data),
+        }
+    }
+
+    /// Page `page` of a PDF as a picture.
+    async fn page(&self, path: &str, page: u32) -> ToolOutput {
+        let target = match self.resolve("Read a file", path) {
+            Ok(target) => target,
+            Err(output) => return output,
+        };
+        let name = target.display().to_string();
+        let step = format!("Read page {page} of {name}");
+        if matches!(self.images, Images::Unseen) {
+            return refusal(
+                &step,
+                "the model in use cannot look at images, so a page cannot be shown to it.",
+            );
+        }
+        let absolute = target.absolute().to_path_buf();
+        let rendered = blocking_result(move || {
+            let mut data = Vec::new();
+            fs::File::open(absolute)
+                .and_then(|file| file.take(MAX_PDF_BYTES as u64 + 1).read_to_end(&mut data))
+                .map_err(|error| error.to_string())?;
+            render_pdf_page(data, page).map_err(|error| error.to_string())
+        })
+        .await;
+        match rendered {
+            Ok(shown) => {
+                let note = format!(
+                    "Page {page} of {} of {name}, attached to this result as a picture.",
+                    shown.pages
+                );
+                self.shown(step, &name, note, "image/png", shown.png).await
+            }
+            Err(error) => refusal(&step, format!("{name}: {error}.")),
         }
     }
 
@@ -240,7 +285,20 @@ impl LocalFiles {
         if !is_text(&bytes[..bytes.len().min(SNIFF_BYTES)]) {
             return refusal(
                 &step,
-                format!("{} is a binary file ({length} bytes).", target.display()),
+                format!(
+                    "{} is a binary file ({length} bytes).{}",
+                    target.display(),
+                    if target
+                        .display()
+                        .to_string()
+                        .to_ascii_lowercase()
+                        .ends_with(".pdf")
+                    {
+                        " Pass `page` to see a page of it as a picture."
+                    } else {
+                        ""
+                    }
+                ),
             );
         }
         let (text, used) = text_prefix(&bytes);
@@ -417,6 +475,10 @@ impl FileTools for LocalFiles {
         blocking(move || files.read(&path, offset)).await
     }
 
+    async fn read_page(&self, path: &str, page: u32) -> ToolOutput {
+        self.page(path, page).await
+    }
+
     async fn grep(&self, pattern: &str, path: Option<&str>) -> ToolOutput {
         let (files, pattern, path) = (self.clone(), pattern.to_owned(), path.map(str::to_owned));
         blocking(move || files.search(&pattern, path.as_deref())).await
@@ -440,6 +502,14 @@ impl FileTools for LocalFiles {
 }
 
 /// Runs disk work on a blocking thread.
+async fn blocking_result<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .unwrap_or_else(|error| Err(format!("the tool failed: {error}")))
+}
+
 async fn blocking(work: impl FnOnce() -> ToolOutput + Send + 'static) -> ToolOutput {
     tokio::task::spawn_blocking(work)
         .await
@@ -487,6 +557,26 @@ mod tests {
         let described = tools.with_images(Images::Described(Arc::new(Says)));
         let output = described.read_file("a.PNG", 0).await;
         assert!(output.images.is_empty() && output.text.ends_with("A square."));
+    }
+
+    #[tokio::test]
+    async fn a_pdf_page_is_shown_as_a_picture_to_a_model_that_looks() {
+        const PDF: &[u8] = b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
+        let (folder, tools) = tools();
+        fs::write(folder.path().join("a.pdf"), PDF).expect("pdf");
+        assert!(
+            tools
+                .read_page("a.pdf", 1)
+                .await
+                .text
+                .contains("cannot look")
+        );
+        let seeing = tools.with_images(Images::Attached);
+        let shown = seeing.read_page("a.pdf", 1).await;
+        assert!(shown.text.starts_with("Page 1 of 1"), "{}", shown.text);
+        assert_eq!(shown.images[0].media_type, "image/png");
+        let missing = seeing.read_page("a.pdf", 2).await;
+        assert!(missing.images.is_empty() && missing.text.contains("no page 2"));
     }
 
     #[tokio::test]

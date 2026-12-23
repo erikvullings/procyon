@@ -33,7 +33,7 @@ dom_query.workspace = true
 dom_smoothie.workspace = true
 ferrodoc.workspace = true
 fm-domain.workspace = true
-sendril-agent = { workspace = true, features = ["run-code"] }
+sendril-agent = { workspace = true, features = ["pdf", "run-code"] }
 fm-archive.workspace = true
 fm-auth-oauth.workspace = true
 fm-checksum.workspace = true

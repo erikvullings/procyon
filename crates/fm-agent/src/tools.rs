@@ -68,6 +68,8 @@ pub(crate) struct ReadFileArgs {
     path: String,
     /// Byte offset to continue a file that an earlier read cut off.
     offset: Option<usize>,
+    /// PDF only: see this page (the first is 1) as a picture, for its layout, figures or a scan.
+    page: Option<u32>,
 }
 
 pub(crate) struct ReadFile;
@@ -103,10 +105,11 @@ impl<I: Send + 'static> TypedTool<I> for ReadFile {
             return blank(STEP, "path");
         }
         match ctx.files {
-            Some(files) => files
-                .read_file(&args.path, args.offset.unwrap_or(0))
-                .await
-                .into(),
+            Some(files) => match args.page {
+                Some(page) => files.read_page(&args.path, page).await,
+                None => files.read_file(&args.path, args.offset.unwrap_or(0)).await,
+            }
+            .into(),
             None => unavailable(STEP, "file tools"),
         }
     }
