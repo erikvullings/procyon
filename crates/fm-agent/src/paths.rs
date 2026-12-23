@@ -3,6 +3,10 @@
 /// Names that usually hold secrets; never read.
 pub fn is_secret_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
+    // The template that is committed beside `.env`, to show which keys it takes.
+    if lower == ".env.example" {
+        return false;
+    }
     const EXACT: &[&str] = &[
         ".env",
         ".netrc",
@@ -34,4 +38,17 @@ pub fn is_credential_folder(name: &str) -> bool {
         name,
         ".ssh" | ".aws" | ".kube" | ".gnupg" | ".docker" | ".azure"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn env_files_are_secret_except_the_example_that_is_shared() {
+        for name in [".env", ".ENV", ".env.local", ".env.example.local"] {
+            assert!(is_secret_name(name), "{name}");
+        }
+        assert!(!is_secret_name(".env.example"));
+    }
 }
