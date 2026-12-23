@@ -210,15 +210,16 @@ async fn a_connection_that_is_refused_is_retried_and_cancellation_stops_it() {
         listener.local_addr().unwrap()
     );
     drop(listener);
+    // Cancelled on the first retry notice, not after a time: a system may take longer than any
+    // fixed time to report a refused connection (Windows does).
     let cancellation = CancellationToken::new();
     let stop = cancellation.clone();
-    tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        stop.cancel();
-    });
     let notices = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::clone(&notices);
-    let observer: RetryObserver = Arc::new(move |notice| seen.lock().unwrap().push(notice));
+    let observer: RetryObserver = Arc::new(move |notice| {
+        seen.lock().unwrap().push(notice);
+        stop.cancel();
+    });
     let outcome = observe_retries(
         observer,
         ReqwestLlmProbeTransport::new().generate_chat_streamed(
