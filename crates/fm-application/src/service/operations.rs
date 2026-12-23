@@ -148,6 +148,13 @@ impl FileManagerService {
                         .cancel_duplicate_scan(id.into_inner())
                         .map_err(|_| ())
                 })
+                // A pass through a remote archive (task 0499) is cancelled by its scan id.
+                .or_else(|()| {
+                    self.archive_provider
+                        .cancel_scan(id.into_inner())
+                        .then_some(())
+                        .ok_or(())
+                })
                 .map_err(|()| ApplicationError::NotFound),
             Err(error) => Err(map_scheduler_error(error)),
         }

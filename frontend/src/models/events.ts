@@ -134,6 +134,8 @@ export type BackendEventPayload =
     }
   | {
       type: 'archive.scanProgress';
+      /** Which pass; cancelling the operation of this id stops it. */
+      scanId: string;
       location: Location;
       bytesRead: number;
       totalBytes: number;

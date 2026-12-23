@@ -1200,8 +1200,6 @@ export function createFileViewerController(
   }
 
   async function loadAudio(controller: AbortController): Promise<void> {
-    await options.prepareMedia?.(entry.location, controller.signal);
-    if (!isCurrent(controller)) return;
     const src = await client.mediaUrl(entry.location, controller.signal);
     if (!isCurrent(controller)) return;
     publish({
@@ -1226,8 +1224,6 @@ export function createFileViewerController(
       });
       return;
     }
-    await options.prepareMedia?.(entry.location, controller.signal);
-    if (!isCurrent(controller)) return;
     const src = await client.mediaUrl(entry.location, controller.signal);
     if (!isCurrent(controller)) return;
     publish({
@@ -1779,6 +1775,9 @@ export function createFileViewerController(
     const controller = beginRequest();
     publish({ status: 'loading', entry });
     try {
+      // An encrypted archive entry is unlocked before any kind of viewer reads it (task 0269).
+      await options.prepareMedia?.(entry.location, controller.signal);
+      if (!isCurrent(controller)) return;
       const format = structuredFormat();
       const kind = resolvePreviewKind(entry);
       if (!geoRaw && (await tryLoadGeo(controller))) {

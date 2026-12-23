@@ -106,3 +106,12 @@ describe('formatWindowTitle', () => {
     expect(title.length).toBeLessThanOrEqual(MAX_WINDOW_TITLE_LENGTH);
   });
 });
+
+describe('archives on a server', () => {
+  it('names the root of a remote or nested archive by its file', () => {
+    const at = (uri: string) => locationLabel({ providerId: 'archive', uri });
+
+    expect(at('archive://webdav%3A%2F%2Fc1%2Fdata%2Flocked.zip!/')).toBe('locked.zip');
+    expect(at('archive://webdav%3A%2F%2Fc1%2Fouter.zip!/box/inner.zip!/')).toBe('inner.zip');
+  });
+});

@@ -91,6 +91,7 @@ pub(super) fn build_providers(
                             provider_id: location.provider_id.clone(),
                             uri: location.uri.clone(),
                         },
+                        scan_id: update.scan_id,
                         bytes_read: update.bytes_read,
                         total_bytes: update.total_bytes,
                         done: update.done,

@@ -67,7 +67,8 @@ const CENTER_SNAP_THRESHOLD = 0.02;
 /** Directory-session and view data supplied for one workspace pane. */
 export interface WorkspacePaneContent {
   readonly state: LoadingState;
-  readonly readingArchive?: ArchiveScan | undefined;
+  readonly readingArchive?: readonly ArchiveScan[] | undefined;
+  readonly onCancelReading?: (() => void | Promise<void>) | undefined;
   readonly entries: readonly EntrySummary[];
   readonly selectedEntryIds: ReadonlySet<EntryId>;
   readonly cutEntryIds: ReadonlySet<EntryId>;
@@ -830,6 +831,7 @@ export const WorkspaceLayoutView: FactoryComponent<WorkspaceLayoutViewAttrs> = (
           onSelectionAction: content.onSelectionAction,
           onRetry: content.onRetry,
           onCancelLoading: content.onCancelLoading,
+          onCancelReading: content.onCancelReading,
           onInsertEntryPath: content.onInsertEntryPath,
           onLoadNextPage: content.onLoadNextPage,
           onSortChange: content.onSortChange,

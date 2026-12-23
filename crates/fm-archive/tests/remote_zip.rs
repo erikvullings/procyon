@@ -3,7 +3,7 @@
 
 use std::{io::Write, sync::Arc};
 
-use fm_archive::{RangeReader, list_remote_zip, read_remote_zip_entry};
+use fm_archive::{RangeReader, list_remote_archive, read_remote_archive};
 use fm_domain::{EntryKind, Location};
 use fm_vfs::EntryRef;
 use fm_vfs_local::LocalFileSystemProvider;
@@ -54,7 +54,7 @@ async fn listing_a_large_zip_reads_only_its_directory() {
     let reader = reader(&path);
     let stats = reader.stats();
 
-    let entries = tokio::task::spawn_blocking(move || list_remote_zip(reader, ""))
+    let entries = tokio::task::spawn_blocking(move || list_remote_archive(reader, ""))
         .await
         .expect("join")
         .expect("list");
@@ -87,11 +87,10 @@ async fn reading_one_small_entry_fetches_only_its_blocks() {
     let reader = reader(&path);
     let stats = reader.stats();
 
-    let bytes =
-        tokio::task::spawn_blocking(move || read_remote_zip_entry(reader, "notes.txt", 1024))
-            .await
-            .expect("join")
-            .expect("read entry");
+    let bytes = tokio::task::spawn_blocking(move || read_remote_archive(reader, "notes.txt", 1024))
+        .await
+        .expect("join")
+        .expect("read entry");
 
     assert_eq!(bytes, b"hello remote zip");
     assert!(
@@ -119,7 +118,7 @@ async fn a_cancelled_reader_stops() {
     )
     .expect("range reader");
     cancellation.cancel();
-    let result = tokio::task::spawn_blocking(move || list_remote_zip(reader, ""))
+    let result = tokio::task::spawn_blocking(move || list_remote_archive(reader, ""))
         .await
         .expect("join");
     assert!(result.is_err());

@@ -947,7 +947,7 @@ Archives:
 
 - [ ] 0497 More archive formats, and single-file bzip2/xz *(archives, medium — `x.txt.bz2` is misread as tar; zstd, ISO, CAB, deb/rpm, dmg)*
 - [ ] 0498 Archive creation: encryption, split volumes, formats, progress, any location *(archives, frontend, medium)*
-- [ ] 0499 Browse remote archives without downloading them *(archives, remote, medium — needs 0493)*
+- [x] 0499 Browse remote archives without downloading them *(archives, remote, medium — needs 0493)*
 
 Thumbnails and viewers:
 

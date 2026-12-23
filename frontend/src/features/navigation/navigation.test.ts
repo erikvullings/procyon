@@ -1340,7 +1340,7 @@ describe('remote archive full pass (task 0499)', () => {
     void controller.navigate('left', destination);
     await Promise.resolve();
 
-    const scan = { bytesRead: 5, totalBytes: 10 };
+    const scan = { scanId: 'scan', bytesRead: 5, totalBytes: 10 };
     controller.applyArchiveScan(
       { providerId: 'archive', uri: 'archive:///other.tar!/' },
       scan,
@@ -1349,7 +1349,7 @@ describe('remote archive full pass (task 0499)', () => {
     controller.applyArchiveScan(destination, scan, false);
     expect(views.map((view) => view.state)).toEqual([
       { type: 'loading' },
-      { type: 'loading', scan: { bytesRead: 5, totalBytes: 10 } },
+      { type: 'loading', scan: { scanId: 'scan', bytesRead: 5, totalBytes: 10 } },
     ]);
 
     const signal = vi.mocked(client.navigatePane).mock.calls[0]?.[1];
@@ -1375,11 +1375,22 @@ describe('remote archive full pass (task 0499)', () => {
     );
     await controller.load('left');
     const file = { providerId: 'archive', uri: `${root}dir/big.log` };
-    const scan = { bytesRead: 5, totalBytes: 10 };
+    const scan = { scanId: 'scan', bytesRead: 5, totalBytes: 10 };
 
     controller.applyArchiveScan(file, scan, false);
-    expect(views.at(-1)?.readingArchive).toEqual(scan);
+    expect(views.at(-1)?.readingArchive).toEqual([scan]);
     controller.applyArchiveScan(file, scan, true);
     expect(views.at(-1)?.readingArchive).toBeUndefined();
+
+    // Two passes at once: the end of one leaves the other, and Cancel stops what is left.
+    const other = { scanId: 'other', bytesRead: 1, totalBytes: 10 };
+    controller.applyArchiveScan(file, scan, false);
+    controller.applyArchiveScan(file, other, false);
+    controller.applyArchiveScan(file, scan, true);
+    expect(views.at(-1)?.readingArchive).toEqual([other]);
+    const cancelOperation = vi.fn(async () => undefined);
+    client.cancelOperation = cancelOperation;
+    await controller.cancelReading('left');
+    expect(cancelOperation.mock.calls).toEqual([['other']]);
   });
 });

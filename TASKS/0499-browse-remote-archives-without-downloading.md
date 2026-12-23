@@ -1,6 +1,6 @@
 # 0499 Browse remote archives without downloading them
 
-Status: in-progress
+Status: done
 Priority: medium
 Subsystem: backend, archives, remote
 Depends on: 0493
@@ -138,3 +138,15 @@ provider here supports `read_range`.
   - **Still open:** multi-volume and password-protected remote archives; repeated `read_range` on
     a compressed entry decodes from the start each time; with two reads from one archive the
     reading banner can disappear briefly when the first ends.
+- 2026-12-23 claude: **the rest of the open items; all acceptance criteria met.**
+  - Split sets on a server (`.001`, spanned ZIP, multi-volume RAR) through the same naming rules
+    as local ones (`volumes.rs` over a `Folder`).
+  - Passwords for remote ZIP, 7z and RAR (kept for the session, never remembered on disk). The
+    viewer now asks before any kind of preview, not only media.
+  - Archives nested in a remote archive (the inner one is copied to the session cache).
+  - A ranged read past the start decodes the entry once into the session cache.
+  - Each pass has an id: the banner sums concurrent ones and Cancel stops them
+    (`cancelOperation`); a cancelled read reports as cancelled.
+  - S3 and SFTP fixtures list a 1 GiB ZIP reading under 1 MiB.
+  - Checked in the browser against `fm-server` and a slowed WebDAV server. Not checked in the
+    desktop app or on Windows (CI after the push).

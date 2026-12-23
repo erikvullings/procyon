@@ -52,6 +52,7 @@ import { ColorTagsDialog } from '../entry-metadata/color-tags-dialog';
 import { FinderTagsDialog } from '../entry-metadata/finder-tags-dialog';
 import { SpotlightCommentDialog } from '../entry-metadata/spotlight-comment-dialog';
 import { ArchiveEditDialog } from '../navigation/archive-edit-dialog';
+import { remoteArchiveOf } from '../navigation/archive-location';
 import { ArchivePasswordDialog } from '../navigation/archive-password-dialog';
 import { parentLocation } from '../navigation/navigation';
 import { ApplicationUninstallDialog } from '../operations/application-uninstall-dialog';
@@ -537,6 +538,9 @@ export function renderAppDialogs(
         ds.pendingArchiveCredential === undefined
           ? ''
           : pathFromUri(ds.pendingArchiveCredential.location.uri),
+      canRemember:
+        ds.pendingArchiveCredential === undefined ||
+        remoteArchiveOf(ds.pendingArchiveCredential.location.uri) === undefined,
       ...(ds.archiveCredentialError === undefined ? {} : { error: ds.archiveCredentialError }),
       onCancel: () => {
         const pending = ds.pendingArchiveCredential;

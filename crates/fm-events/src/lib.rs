@@ -1199,6 +1199,8 @@ pub enum BackendEventPayload {
     ArchiveScanProgress {
         /// The `archive://` location being listed.
         location: LocationPayload,
+        /// Which pass; cancelling the operation of this id stops it.
+        scan_id: Uuid,
         /// Bytes of the archive read so far.
         bytes_read: u64,
         /// Size of the archive file.

@@ -10,19 +10,18 @@ pub use create::{
 };
 mod operation_tar;
 mod range_reader;
+mod remote_browse;
+mod remote_provider;
 mod remote_stream;
 mod scan;
 pub use operation_tar::{OperationTarReader, StagedLocalCopy};
-pub use range_reader::{BlockCache, ScanProgress, list_remote_archive, read_remote_archive};
 pub use range_reader::{
-    RangeReadStats, RangeReader, RemoteZipEntry, list_remote_zip, read_remote_zip_entry,
+    BlockCache, RangeReadStats, RangeReader, RemoteZipEntry, list_remote_archive,
+    read_remote_archive,
 };
-use range_reader::{
-    RemoteTarListing, copy_remote, direct_span, list_remote, without_password_prompt,
-};
-use remote_stream::stream_entry;
-use scan::ScanObserver;
+use remote_browse::{RemoteTarListing, list_remote};
 pub use scan::ScanUpdate;
+use scan::Scans;
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -157,7 +156,7 @@ impl Default for ArchiveLimits {
 pub struct ArchiveFileSystemProvider {
     tar_listing: Arc<Mutex<Option<TarListing>>>,
     staged_writes: Mutex<HashMap<String, PathBuf>>,
-    passwords: Mutex<HashMap<PathBuf, Zeroizing<String>>>,
+    passwords: Mutex<HashMap<ArchiveIdentity, Zeroizing<String>>>,
     extraction_cache: Arc<Mutex<Option<SessionExtractionCache>>>,
     /// Working copies of archives nested one level deep that are being edited, keyed by the
     /// nested archive's root URI (`archive://outer.zip!/dir/inner.zip!`).
@@ -168,7 +167,7 @@ pub struct ArchiveFileSystemProvider {
     /// Blocks of remote archives, shared by every list and read of this provider (task 0499).
     block_cache: Arc<BlockCache>,
     remote_tar_listing: Arc<RemoteTarListing>,
-    scan_observer: ScanObserver,
+    scans: Scans,
 }
 
 /// An editable temporary copy of a ZIP stored inside another ZIP. Changes accumulate here and
@@ -273,7 +272,7 @@ impl ArchiveFileSystemProvider {
             remote_source: RemoteArchiveSource::default(),
             block_cache: Arc::new(BlockCache::new(128)),
             remote_tar_listing: Arc::default(),
-            scan_observer: ScanObserver::default(),
+            scans: Scans::default(),
         }
     }
 
@@ -292,85 +291,8 @@ impl ArchiveFileSystemProvider {
         mut self,
         observer: impl Fn(&Location, ScanUpdate) + Send + Sync + 'static,
     ) -> Self {
-        self.scan_observer = ScanObserver::new(observer);
+        self.scans.observe(observer);
         self
-    }
-
-    /// A reader over the remote archive file of `parsed`, and the entry it reads.
-    async fn remote_reader(
-        &self,
-        remote: &Location,
-        cancellation: CancellationToken,
-    ) -> Result<RangeReader, VfsError> {
-        let provider = self.remote_source.provider(remote)?;
-        let entry = EntryRef {
-            id: stable_id(remote),
-            location: remote.clone(),
-        };
-        let size = provider.file_size(&entry, cancellation.clone()).await?;
-        // Unknown for a provider that cannot say; the size still tells most changes apart.
-        let modified = provider
-            .inspect(&entry, cancellation.clone())
-            .await
-            .ok()
-            .and_then(|found| found.modified_at);
-        Ok(RangeReader::new(provider, entry, size, cancellation)?
-            .with_modified(modified)
-            .with_cache(Arc::clone(&self.block_cache)))
-    }
-
-    /// A stream of `length` bytes from `offset` of one file of a remote archive. Bytes stored as
-    /// they are come straight from the provider; anything else is decoded as it is read.
-    async fn remote_entry_stream(
-        &self,
-        remote: &Location,
-        listed: &Location,
-        inner: String,
-        offset: u64,
-        length: Option<u64>,
-        cancellation: CancellationToken,
-    ) -> Result<ProviderReadStream, VfsError> {
-        if inner.is_empty() {
-            return Err(VfsError::IsADirectory {
-                location: remote.uri.clone(),
-            });
-        }
-        let reader = self.remote_reader(remote, cancellation.clone()).await?;
-        let provider = reader.provider();
-        let entry = reader.entry().clone();
-        let name = inner.clone();
-        let probe = reader.duplicate();
-        let span = tokio::task::spawn_blocking(move || direct_span(probe, &name))
-            .await
-            .map_err(join_error)??;
-        if let Some((start, size)) = span {
-            let available = size.saturating_sub(offset);
-            let wanted = length.map_or(available, |length| length.min(available));
-            return provider
-                .read_range(
-                    &entry,
-                    start.saturating_add(offset),
-                    Some(wanted),
-                    cancellation,
-                )
-                .await;
-        }
-        let reader = self.observed(reader, listed);
-        let limits = self.limits;
-        stream_entry(offset, length, move |sink| {
-            copy_remote(reader, &inner, limits, sink).map_err(without_password_prompt)
-        })
-        .await
-    }
-
-    /// `reader` reporting the progress of a full pass as concerning `listed`.
-    fn observed(&self, reader: RangeReader, listed: &Location) -> RangeReader {
-        match self.scan_observer.report(listed) {
-            Some(scan) => {
-                reader.with_progress(Arc::new(move |read, total| scan.progress(read, total)))
-            }
-            None => reader,
-        }
     }
 
     /// The local file of the archive `location` points into, or `None` for an archive on
@@ -383,11 +305,15 @@ impl ArchiveFileSystemProvider {
 
     /// Caches an archive password in owned, zeroizing memory for this provider session.
     pub fn cache_password(&self, location: &Location, password: String) -> Result<(), VfsError> {
-        let archive_path = ParsedArchiveLocation::parse(location)?.archive_path;
+        let parsed = ParsedArchiveLocation::parse(location)?;
+        let identity = match parsed.remote {
+            Some(remote) => ArchiveIdentity::Remote(remote.uri),
+            None => ArchiveIdentity::Local(parsed.archive_path),
+        };
         self.passwords
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .insert(archive_path, Zeroizing::new(password));
+            .insert(identity, Zeroizing::new(password));
         Ok(())
     }
 
@@ -395,16 +321,29 @@ impl ArchiveFileSystemProvider {
     /// session cache so `archive_path` is always a real local file.
     async fn resolve(&self, location: &Location) -> Result<ParsedArchiveLocation, VfsError> {
         let mut parsed = ParsedArchiveLocation::parse(location)?;
-        if parsed.remote.is_some() {
-            // Remote archives are served by the ranged ZIP paths, never as a local file.
-            return unsupported(ProviderCapabilities::WRITE);
+        let from_server = parsed.remote.take();
+        if let Some(remote) = &from_server {
+            if parsed.nested.is_empty() {
+                // The server's own archive is read through ranges, never as a local file.
+                return unsupported(ProviderCapabilities::WRITE);
+            }
+            // An archive inside it is copied to the cache and then read like a local one.
+            let first = parsed.nested.remove(0);
+            parsed.archive_path = self
+                .materialize_remote(remote, location, &first, &CancellationToken::new())
+                .await?;
+            parsed.read_only = true;
+            if parsed.nested.is_empty() {
+                return Ok(parsed);
+            }
         }
         if parsed.nested.is_empty() {
             // Reject a later part of a split set (and a set with a missing part) up front.
             volume_set(&parsed.archive_path)?;
             return Ok(parsed);
         }
-        if parsed.nested.len() == 1
+        if from_server.is_none()
+            && parsed.nested.len() == 1
             && let Some(working) = self.edit_working_copy(location)
         {
             // Show the pending changes rather than the stale copy inside the outer archive.
@@ -412,7 +351,7 @@ impl ArchiveFileSystemProvider {
             parsed.nested.clear();
             return Ok(parsed);
         }
-        let depth = parsed.nested.len();
+        let depth = parsed.nested.len() + usize::from(from_server.is_some());
         let cache = self.extraction_cache.clone();
         let limits = self.limits;
         let mut password = self.password_for(&parsed.archive_path);
@@ -634,10 +573,14 @@ impl ArchiveFileSystemProvider {
     }
 
     fn password_for(&self, archive_path: &Path) -> Option<Zeroizing<String>> {
+        self.password_of(&ArchiveIdentity::Local(archive_path.to_path_buf()))
+    }
+
+    fn password_of(&self, identity: &ArchiveIdentity) -> Option<Zeroizing<String>> {
         self.passwords
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .get(archive_path)
+            .get(identity)
             .map(|password| Zeroizing::new(password.to_string()))
     }
 }
@@ -812,16 +755,16 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
         cancellation: CancellationToken,
     ) -> Result<DirectoryPage, VfsError> {
         check_request(location, options.page_size, &cancellation)?;
-        if let Some(remote) = ParsedArchiveLocation::parse(location)?.remote {
-            let requested = ParsedArchiveLocation::parse(location)?.inner;
-            let reader = self.remote_reader(&remote, cancellation.clone()).await?;
-            let reader = self.observed(reader, location);
+        if let Some((remote, requested)) = ParsedArchiveLocation::parse(location)?.ranged() {
+            let archive = self
+                .remote_archive(&remote, location, &cancellation)
+                .await?;
             let tar_listing = Arc::clone(&self.remote_tar_listing);
-            let entries =
-                tokio::task::spawn_blocking(move || list_remote(reader, &requested, &tar_listing))
-                    .await
-                    .map_err(join_error)?
-                    .map_err(without_password_prompt)?;
+            let entries = tokio::task::spawn_blocking(move || {
+                list_remote(&archive, &requested, &tar_listing)
+            })
+            .await
+            .map_err(join_error)??;
             return paginate(entries, options, location, false);
         }
         let parsed = self.resolve(location).await?;
@@ -882,7 +825,7 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
         let summary = self.inspect(entry, cancellation).await?;
         let archive = if summary.kind == EntryKind::File
             && ParsedArchiveLocation::parse(&entry.location)?
-                .remote
+                .ranged()
                 .is_none()
         {
             let parsed = self.resolve(&entry.location).await?;
@@ -915,10 +858,8 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
         if cancellation.is_cancelled() {
             return Err(VfsError::Cancelled);
         }
-        if let Some(remote) = ParsedArchiveLocation::parse(&entry.location)?.remote
-            && ParsedArchiveLocation::parse(&entry.location)?
-                .inner
-                .is_empty()
+        if let Some((remote, inner)) = ParsedArchiveLocation::parse(&entry.location)?.ranged()
+            && inner.is_empty()
         {
             let name = remote.name().map_err(|_| invalid(&entry.location))?;
             return Ok(EntrySummary {
@@ -1103,16 +1044,9 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
             return Err(VfsError::Cancelled);
         }
         let parsed = ParsedArchiveLocation::parse(&entry.location)?;
-        if let Some(remote) = parsed.remote {
+        if let Some((remote, inner)) = parsed.ranged() {
             return self
-                .remote_entry_stream(
-                    &remote,
-                    &entry.location,
-                    parsed.inner,
-                    0,
-                    None,
-                    cancellation,
-                )
+                .remote_entry_stream(&remote, &entry.location, inner, 0, None, cancellation)
                 .await;
         }
         let parsed = self.resolve(&entry.location).await?;
@@ -1165,12 +1099,12 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
             return Err(VfsError::Cancelled);
         }
         let parsed = ParsedArchiveLocation::parse(&entry.location)?;
-        if let Some(remote) = parsed.remote {
+        if let Some((remote, inner)) = parsed.ranged() {
             return self
                 .remote_entry_stream(
                     &remote,
                     &entry.location,
-                    parsed.inner,
+                    inner,
                     offset,
                     length,
                     cancellation,
@@ -1819,6 +1753,23 @@ fn stored_zip_source(
     }))
 }
 
+/// What failing to open the entry `inner` of a ZIP means to the caller.
+fn zip_entry_error(error: zip::result::ZipError, inner: &str, had_password: bool) -> VfsError {
+    match error {
+        zip::result::ZipError::FileNotFound => VfsError::NotFound {
+            location: inner.to_owned(),
+        },
+        zip::result::ZipError::UnsupportedArchive(message)
+            if message == zip::result::ZipError::PASSWORD_REQUIRED =>
+        {
+            VfsError::CredentialRequired
+        }
+        zip::result::ZipError::InvalidPassword if !had_password => VfsError::CredentialRequired,
+        zip::result::ZipError::InvalidPassword => VfsError::InvalidCredential,
+        other => zip_error(other),
+    }
+}
+
 /// Expands one ZIP entry straight into `destination` without holding it in memory.
 fn extract_zip_entry_to_file(
     archive_path: &Path,
@@ -1833,21 +1784,7 @@ fn extract_zip_entry_to_file(
         Some(password) => archive.by_name_decrypt(inner, password.as_bytes()),
         None => archive.by_name(inner),
     }
-    .map_err(|error| match error {
-        zip::result::ZipError::FileNotFound => VfsError::NotFound {
-            location: inner.to_owned(),
-        },
-        zip::result::ZipError::UnsupportedArchive(message)
-            if message == zip::result::ZipError::PASSWORD_REQUIRED =>
-        {
-            VfsError::CredentialRequired
-        }
-        zip::result::ZipError::InvalidPassword if password.is_none() => {
-            VfsError::CredentialRequired
-        }
-        zip::result::ZipError::InvalidPassword => VfsError::InvalidCredential,
-        other => zip_error(other),
-    })?;
+    .map_err(|error| zip_entry_error(error, inner, password.is_some()))?;
     if item.is_dir() {
         return Err(VfsError::IsADirectory {
             location: inner.to_owned(),
@@ -1953,6 +1890,14 @@ fn nested_root_key(location: &Location) -> Option<String> {
     prefix.contains('!').then(|| format!("{prefix}!"))
 }
 
+/// Which archive a password belongs to.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+enum ArchiveIdentity {
+    Local(PathBuf),
+    /// The URI of an archive on another provider.
+    Remote(String),
+}
+
 #[derive(Debug)]
 struct ParsedArchiveLocation {
     archive_path: PathBuf,
@@ -2036,6 +1981,15 @@ pub fn archive_container(location: &Location) -> Result<Location, VfsError> {
 }
 
 impl ParsedArchiveLocation {
+    /// The server file and entry path, when the location is served through ranged reads: an
+    /// archive on another provider itself, not one nested inside it.
+    fn ranged(&self) -> Option<(Location, String)> {
+        self.remote
+            .clone()
+            .filter(|_| self.nested.is_empty())
+            .map(|remote| (remote, self.inner.clone()))
+    }
+
     fn parse(location: &Location) -> Result<Self, VfsError> {
         if location.provider_id.as_str() != "archive" {
             return Err(invalid(location));
@@ -2058,22 +2012,14 @@ impl ParsedArchiveLocation {
             && let Ok(decoded) = percent_decode_segment(outer)
             && decoded.contains("://")
         {
-            if !layers.is_empty() {
-                // Archives nested in a remote archive are not browsable without a download.
-                return Err(invalid(location));
-            }
             let remote = Location::parse(&decoded).map_err(|_| invalid(location))?;
-            let inner = if inner.is_empty() {
-                ""
-            } else {
-                inner.strip_prefix('/').ok_or_else(|| invalid(location))?
-            };
+            let (nested, inner) = decode_layers(location, layers, inner)?;
             return Ok(Self {
                 archive_path: PathBuf::new(),
-                nested: Vec::new(),
+                nested,
                 read_only: true,
                 window: None,
-                inner: decode_archive_inner_path(inner).map_err(|_| invalid(location))?,
+                inner,
                 remote: Some(remote),
             });
         }
@@ -2087,22 +2033,7 @@ impl ParsedArchiveLocation {
         if archive_path.parent().is_none() {
             return Err(invalid(location));
         }
-        let inner = if inner.is_empty() {
-            ""
-        } else {
-            inner.strip_prefix('/').ok_or_else(|| invalid(location))?
-        };
-        let nested = layers
-            .into_iter()
-            .map(|layer| {
-                let path = layer.strip_prefix('/').ok_or_else(|| invalid(location))?;
-                match decode_archive_inner_path(path) {
-                    Ok(decoded) if !decoded.is_empty() => Ok(decoded),
-                    _ => Err(invalid(location)),
-                }
-            })
-            .collect::<Result<Vec<_>, VfsError>>()?;
-        let inner = decode_archive_inner_path(inner).map_err(|_| invalid(location))?;
+        let (nested, inner) = decode_layers(location, layers, inner)?;
         Ok(Self {
             archive_path,
             nested,
@@ -2112,6 +2043,31 @@ impl ParsedArchiveLocation {
             remote: None,
         })
     }
+}
+
+/// The decoded paths of the nested archives and of the entry, from their `!`-separated layers.
+fn decode_layers(
+    location: &Location,
+    layers: Vec<&str>,
+    inner: &str,
+) -> Result<(Vec<String>, String), VfsError> {
+    let inner = if inner.is_empty() {
+        ""
+    } else {
+        inner.strip_prefix('/').ok_or_else(|| invalid(location))?
+    };
+    let nested = layers
+        .into_iter()
+        .map(|layer| {
+            let path = layer.strip_prefix('/').ok_or_else(|| invalid(location))?;
+            match decode_archive_inner_path(path) {
+                Ok(decoded) if !decoded.is_empty() => Ok(decoded),
+                _ => Err(invalid(location)),
+            }
+        })
+        .collect::<Result<Vec<_>, VfsError>>()?;
+    let inner = decode_archive_inner_path(inner).map_err(|_| invalid(location))?;
+    Ok((nested, inner))
 }
 
 fn decode_archive_inner_path(inner: &str) -> Result<String, ()> {

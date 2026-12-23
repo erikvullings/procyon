@@ -1126,6 +1126,7 @@ export function createPaneContentBuilder(
       },
       onRetry: () => context.state().navigation.retry(paneId),
       onCancelLoading: () => context.state().navigation.cancelLoading(paneId),
+      onCancelReading: () => context.state().navigation.cancelReading(paneId),
       onLoadNextPage: () => context.state().navigation.loadNextPage(paneId),
       onSortChange: (sort) => {
         const liveWorkspace = context.state().workspace;

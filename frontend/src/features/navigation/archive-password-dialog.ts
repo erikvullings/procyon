@@ -6,6 +6,8 @@ export interface ArchivePasswordDialogAttrs {
   readonly open: boolean;
   readonly invalid: boolean;
   readonly archiveLabel: string;
+  /** Only a password of an archive on this computer can be remembered. */
+  readonly canRemember: boolean;
   readonly error?: string;
   readonly onConfirm: (password: string, remember: boolean) => void;
   readonly onCancel: () => void;
@@ -78,16 +80,18 @@ export const ArchivePasswordDialog: FactoryComponent<ArchivePasswordDialogAttrs>
               },
             }),
           ]),
-          m('label.fm-archive-password-remember', [
-            m('input#archive-password-remember', {
-              type: 'checkbox',
-              checked: remember,
-              onchange: (event: Event) => {
-                remember = (event.currentTarget as HTMLInputElement).checked;
-              },
-            }),
-            m('span', t('archivePassword', 'remember')),
-          ]),
+          attrs.canRemember
+            ? m('label.fm-archive-password-remember', [
+                m('input#archive-password-remember', {
+                  type: 'checkbox',
+                  checked: remember,
+                  onchange: (event: Event) => {
+                    remember = (event.currentTarget as HTMLInputElement).checked;
+                  },
+                }),
+                m('span', t('archivePassword', 'remember')),
+              ])
+            : undefined,
           attrs.error === undefined ? undefined : m('.fm-field-error', attrs.error),
         ]),
         isOpen: attrs.open,

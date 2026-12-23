@@ -1,5 +1,6 @@
 import type { Location, PaneId, PaneProjection, WorkspaceProjection } from '../../models';
 import type { DeepReadonly } from '../../state/model';
+import { remoteArchiveOf } from '../navigation/archive-location';
 
 /** Product name shown at the end of every window title. */
 export const APP_TITLE = 'Procyon';
@@ -61,8 +62,10 @@ export function locationLabel(location: Location): string | undefined {
     const bang = rest.indexOf('!');
     const outer = bang < 0 ? rest : rest.slice(0, bang);
     const inner = bang < 0 ? '' : rest.slice(bang + 1);
-    const innerLeaf = lastSegment(inner);
-    return innerLeaf.length > 0 ? innerLeaf : fileLeaf(outer);
+    // A trailing `!` is the root of an archive nested in this one.
+    const innerLeaf = lastSegment(inner.replace(/!\/*$/u, ''));
+    // An archive on a server is written as its percent-encoded address.
+    return innerLeaf.length > 0 ? innerLeaf : fileLeaf(remoteArchiveOf(uri)?.file.uri ?? outer);
   }
   if (uri.startsWith('search://')) return undefined;
   const file = /^file:\/\/[^/]*(\/.*)?$/u.exec(uri);

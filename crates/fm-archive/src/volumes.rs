@@ -41,47 +41,95 @@ pub(crate) enum VolumeKind {
     Rar,
 }
 
+/// The bytes of one part.
+pub(crate) trait PartRead: Read + Seek + Send {}
+impl<T: Read + Seek + Send> PartRead for T {}
+
+/// One file of a set, wherever it is stored.
+pub(crate) trait Part: Clone {
+    fn size(&self) -> Result<u64, VfsError>;
+    fn open(&self) -> std::io::Result<Box<dyn PartRead>>;
+    /// The part's path, for messages.
+    fn label(&self) -> String;
+}
+
+impl Part for PathBuf {
+    fn size(&self) -> Result<u64, VfsError> {
+        std::fs::metadata(self)
+            .map(|metadata| metadata.len())
+            .map_err(|error| io_error(error, self))
+    }
+
+    fn open(&self) -> std::io::Result<Box<dyn PartRead>> {
+        Ok(Box::new(File::open(self)?))
+    }
+
+    fn label(&self) -> String {
+        self.display().to_string()
+    }
+}
+
+/// The folder holding the parts of a set: a local one, or one on a server.
+pub(crate) trait Folder {
+    type Part: Part;
+    fn find(&self, name: &str) -> Option<Self::Part>;
+    /// How the file `name` of this folder reads in a message.
+    fn label(&self, name: &str) -> String;
+}
+
+struct LocalFolder<'a>(&'a Path);
+
+impl Folder for LocalFolder<'_> {
+    type Part = PathBuf;
+
+    fn find(&self, name: &str) -> Option<PathBuf> {
+        let path = self.0.join(name);
+        path.is_file().then_some(path)
+    }
+
+    fn label(&self, name: &str) -> String {
+        self.0.join(name).display().to_string()
+    }
+}
+
 /// All parts of one archive, in order.
 #[derive(Clone, Debug)]
-pub(crate) struct VolumeSet {
+pub(crate) struct VolumeSet<P = PathBuf> {
     kind: VolumeKind,
-    parts: Vec<PathBuf>,
+    parts: Vec<P>,
 }
 
 /// What a path is relative to volume sets.
 #[derive(Debug)]
-pub(crate) enum Volumes {
+pub(crate) enum Volumes<P = PathBuf> {
     /// An ordinary single-file archive (or not an archive at all).
     Single,
     /// The entry point of a complete set.
-    Set(VolumeSet),
+    Set(VolumeSet<P>),
     /// A later part: only `first` is enterable.
-    Member { first: PathBuf },
+    Member { first: P },
 }
 
-impl VolumeSet {
+impl<P: Part> VolumeSet<P> {
     pub(crate) fn kind(&self) -> VolumeKind {
         self.kind
     }
 
-    pub(crate) fn parts(&self) -> &[PathBuf] {
+    pub(crate) fn parts(&self) -> &[P] {
         &self.parts
     }
 
     /// Opens the set as one seekable stream. Not meaningful for [`VolumeKind::Rar`].
-    pub(crate) fn reader(&self) -> Result<VolumeReader, VfsError> {
+    pub(crate) fn reader(&self) -> Result<VolumeReader<P>, VfsError> {
         match self.kind {
             VolumeKind::Bytes => {
                 let segments = self
                     .parts
                     .iter()
                     .map(|part| {
-                        let len = std::fs::metadata(part)
-                            .map_err(|error| io_error(error, part))?
-                            .len();
-                        Ok(Segment::File {
-                            path: part.clone(),
-                            len,
+                        Ok(Segment::Part {
+                            part: part.clone(),
+                            len: part.size()?,
                         })
                     })
                     .collect::<Result<Vec<_>, VfsError>>()?;
@@ -96,10 +144,8 @@ impl VolumeSet {
 }
 
 /// The typed error for a part that should exist beside the others: not-found naming its path.
-fn missing(dir: &Path, file: &str) -> VfsError {
-    VfsError::NotFound {
-        location: dir.join(file).display().to_string(),
-    }
+fn missing(location: String) -> VfsError {
+    VfsError::NotFound { location }
 }
 
 /// Naming scheme of a part family.
@@ -115,14 +161,14 @@ enum Naming {
     RarOld,
 }
 
-struct Scheme<'a> {
-    dir: &'a Path,
+struct Scheme<'a, F> {
+    folder: &'a F,
     stem: &'a str,
     upper: bool,
     naming: Naming,
 }
 
-impl Scheme<'_> {
+impl<F: Folder> Scheme<'_, F> {
     fn ext(&self, text: &str) -> String {
         if self.upper {
             text.to_ascii_uppercase()
@@ -159,23 +205,27 @@ impl Scheme<'_> {
         }
     }
 
-    fn exists(&self, number: u32) -> bool {
-        self.dir.join(self.name_for(number)).is_file()
+    fn find(&self, number: u32) -> Option<F::Part> {
+        self.folder.find(&self.name_for(number))
+    }
+
+    fn missing(&self, name: &str) -> VfsError {
+        missing(self.folder.label(name))
     }
 
     /// Resolves the part numbered `entered`: the set for the first part, [`Volumes::Member`] for
     /// the others and [`Volumes::Single`] when nothing else of the family exists.
-    fn resolve(&self, entered: u32) -> Result<Volumes, VfsError> {
+    fn resolve(&self, entered: u32) -> Result<Volumes<F::Part>, VfsError> {
         let first = self.first();
         let mut parts = Vec::new();
         let mut next = first;
-        while self.exists(next) {
-            parts.push(self.dir.join(self.name_for(next)));
+        while let Some(part) = self.find(next) {
+            parts.push(part);
             next += 1;
         }
-        let beyond_gap = (next + 1..next + 1 + GAP_PROBE).any(|later| self.exists(later));
+        let beyond_gap = (next + 1..next + 1 + GAP_PROBE).any(|later| self.find(later).is_some());
         if beyond_gap {
-            return Err(missing(self.dir, &self.name_for(next)));
+            return Err(self.missing(&self.name_for(next)));
         }
         if parts.is_empty() {
             return Ok(Volumes::Single);
@@ -183,11 +233,11 @@ impl Scheme<'_> {
         match self.naming {
             Naming::SpannedZip => {
                 let trailer = format!("{}.{}", self.stem, self.ext("zip"));
-                let path = self.dir.join(&trailer);
-                if !path.is_file() {
-                    return Err(missing(self.dir, &trailer));
-                }
-                parts.push(path);
+                let last = self
+                    .folder
+                    .find(&trailer)
+                    .ok_or_else(|| self.missing(&trailer))?;
+                parts.push(last);
             }
             Naming::RarPart { .. } | Naming::RarOld if parts.len() == 1 => {
                 return Ok(Volumes::Single);
@@ -196,7 +246,7 @@ impl Scheme<'_> {
         }
         if entered > first {
             return Ok(Volumes::Member {
-                first: self.dir.join(self.name_for(first)),
+                first: parts.swap_remove(0),
             });
         }
         Ok(Volumes::Set(VolumeSet {
@@ -216,6 +266,63 @@ pub(crate) fn classify(path: &Path) -> Result<Volumes, VfsError> {
     ) else {
         return Ok(Volumes::Single);
     };
+    classify_in(&LocalFolder(dir), name)
+}
+
+/// What has to be looked at before [`classify_in`] is worth the cost of reading a folder.
+#[derive(Debug, Eq, PartialEq)]
+pub(crate) enum SetHint {
+    /// The name cannot belong to a set.
+    Never,
+    /// The name only makes sense as a part of a set.
+    Certain,
+    /// A set only if this neighbour exists too.
+    IfPresent(String),
+}
+
+/// How likely the file `name` is part of a set, judged from the name alone.
+pub(crate) fn set_hint(name: &str) -> SetHint {
+    let Some((stem, extension)) = name.rsplit_once('.') else {
+        return SetHint::Never;
+    };
+    let lower = extension.to_ascii_lowercase();
+    let numbered =
+        |digits: &str| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit());
+    let same_case = |text: &str| {
+        if extension.chars().any(|c| c.is_ascii_lowercase()) {
+            text.to_owned()
+        } else {
+            text.to_ascii_uppercase()
+        }
+    };
+    if lower.len() >= 3 && numbered(&lower) {
+        return SetHint::Certain;
+    }
+    if lower
+        .strip_prefix(['z', 'r'])
+        .is_some_and(|digits| digits.len() >= 2 && numbered(digits))
+    {
+        return SetHint::Certain;
+    }
+    if lower == "zip" {
+        return SetHint::IfPresent(format!("{stem}.{}", same_case("z01")));
+    }
+    if lower == "rar" {
+        if let Some((_, part)) = stem.rsplit_once('.')
+            && part
+                .to_ascii_lowercase()
+                .strip_prefix("part")
+                .is_some_and(numbered)
+        {
+            return SetHint::Certain;
+        }
+        return SetHint::IfPresent(format!("{stem}.{}", same_case("r00")));
+    }
+    SetHint::Never
+}
+
+/// [`classify`] for the file `name` of any folder.
+pub(crate) fn classify_in<F: Folder>(folder: &F, name: &str) -> Result<Volumes<F::Part>, VfsError> {
     let Some((stem, extension)) = name.rsplit_once('.') else {
         return Ok(Volumes::Single);
     };
@@ -227,7 +334,7 @@ pub(crate) fn classify(path: &Path) -> Result<Volumes, VfsError> {
         |digits: &str| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit());
     let parse = |digits: &str| digits.parse::<u32>().unwrap_or(u32::MAX);
     let scheme = |stem, naming| Scheme {
-        dir,
+        folder,
         stem,
         upper,
         naming,
@@ -275,32 +382,37 @@ pub(crate) fn classify(path: &Path) -> Result<Volumes, VfsError> {
 }
 
 /// One byte range of the concatenated stream.
-enum Segment {
-    /// The first `len` bytes of a file.
-    File { path: PathBuf, len: u64 },
+enum Segment<P> {
+    /// The first `len` bytes of a part.
+    Part { part: P, len: u64 },
     /// Bytes held in memory (a rewritten ZIP central directory).
     Memory(Vec<u8>),
 }
 
-impl Segment {
+impl<P> Segment<P> {
     fn len(&self) -> u64 {
         match self {
-            Self::File { len, .. } => *len,
+            Self::Part { len, .. } => *len,
             Self::Memory(bytes) => bytes.len() as u64,
         }
     }
 }
 
 /// A seekable reader over the concatenation of several segments.
-pub(crate) struct VolumeReader {
-    segments: Vec<(u64, Segment)>,
+pub(crate) struct VolumeReader<P = PathBuf> {
+    segments: Vec<(u64, Segment<P>)>,
     total: u64,
     position: u64,
-    open: Option<(usize, File)>,
+    open: Option<(usize, Box<dyn PartRead>)>,
 }
 
-impl VolumeReader {
-    fn new(segments: Vec<Segment>) -> Self {
+impl<P> VolumeReader<P> {
+    /// Length of the whole stream.
+    pub(crate) fn total(&self) -> u64 {
+        self.total
+    }
+
+    fn new(segments: Vec<Segment<P>>) -> Self {
         let mut total = 0;
         let segments = segments
             .into_iter()
@@ -319,7 +431,7 @@ impl VolumeReader {
     }
 }
 
-impl Read for VolumeReader {
+impl<P: Part> Read for VolumeReader<P> {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         if buffer.is_empty() || self.position >= self.total {
             return Ok(0);
@@ -338,9 +450,9 @@ impl Read for VolumeReader {
                 buffer[..wanted].copy_from_slice(&bytes[from..from + wanted]);
                 wanted
             }
-            Segment::File { path, .. } => {
+            Segment::Part { part, .. } => {
                 if self.open.as_ref().is_none_or(|(open, _)| *open != index) {
-                    self.open = Some((index, File::open(path)?));
+                    self.open = Some((index, part.open()?));
                 }
                 let Some((_, file)) = self.open.as_mut() else {
                     return Ok(0);
@@ -354,7 +466,7 @@ impl Read for VolumeReader {
     }
 }
 
-impl Seek for VolumeReader {
+impl<P> Seek for VolumeReader<P> {
     fn seek(&mut self, target: SeekFrom) -> std::io::Result<u64> {
         let next = match target {
             SeekFrom::Start(offset) => Some(offset),
@@ -386,23 +498,22 @@ fn le32(bytes: &[u8], at: usize) -> u32 {
 /// Builds a single-disk view of a spanned ZIP: every disk but the last verbatim, the last disk up
 /// to its central directory, then a central directory whose offsets are absolute in the
 /// concatenation. The `zip` crate then reads it like any ordinary archive.
-fn spanned_zip_reader(parts: &[PathBuf]) -> Result<VolumeReader, VfsError> {
-    let last_path = parts.last().ok_or_else(|| unsupported_zip("no parts"))?;
+fn spanned_zip_reader<P: Part>(parts: &[P]) -> Result<VolumeReader<P>, VfsError> {
+    let last_part = parts.last().ok_or_else(|| unsupported_zip("no parts"))?;
     let sizes = parts
         .iter()
-        .map(|part| {
-            std::fs::metadata(part)
-                .map(|metadata| metadata.len())
-                .map_err(|error| io_error(error, part))
-        })
+        .map(Part::size)
         .collect::<Result<Vec<_>, _>>()?;
+    let read_error = |error: std::io::Error| VfsError::Io {
+        message: format!("{}: {error}", last_part.label()),
+    };
     let last_size = *sizes.last().unwrap_or(&0);
-    let mut last = File::open(last_path).map_err(|error| io_error(error, last_path))?;
+    let mut last = last_part.open().map_err(read_error)?;
     let tail_len = last_size.min(MAX_EOCD_SEARCH);
     let mut tail = vec![0_u8; usize::try_from(tail_len).unwrap_or(0)];
     last.seek(SeekFrom::Start(last_size - tail_len))
         .and_then(|_| last.read_exact(&mut tail))
-        .map_err(|error| io_error(error, last_path))?;
+        .map_err(read_error)?;
     let eocd = (0..=tail.len().saturating_sub(EOCD_LEN))
         .rev()
         .find(|&at| tail.len() >= at + EOCD_LEN && le32(&tail, at) == EOCD_SIGNATURE)
@@ -424,12 +535,11 @@ fn spanned_zip_reader(parts: &[PathBuf]) -> Result<VolumeReader, VfsError> {
     }
     let found_disks = parts.len() - 1;
     if found_disks < disk_number {
-        let stem = last_path
-            .file_stem()
-            .and_then(std::ffi::OsStr::to_str)
-            .unwrap_or_default();
-        let dir = last_path.parent().unwrap_or(Path::new(""));
-        return Err(missing(dir, &format!("{stem}.z{:02}", found_disks + 1)));
+        let label = last_part.label();
+        let stem = label
+            .rsplit_once('.')
+            .map_or(label.as_str(), |(stem, _)| stem);
+        return Err(missing(format!("{stem}.z{:02}", found_disks + 1)));
     }
     if found_disks > disk_number {
         return Err(unsupported_zip("more parts than the archive declares"));
@@ -443,7 +553,7 @@ fn spanned_zip_reader(parts: &[PathBuf]) -> Result<VolumeReader, VfsError> {
     let mut directory = vec![0_u8; directory_size as usize];
     last.seek(SeekFrom::Start(u64::from(directory_offset)))
         .and_then(|_| last.read_exact(&mut directory))
-        .map_err(|error| io_error(error, last_path))?;
+        .map_err(read_error)?;
 
     let mut starts = Vec::with_capacity(sizes.len());
     let mut sum = 0_u64;
@@ -483,16 +593,16 @@ fn spanned_zip_reader(parts: &[PathBuf]) -> Result<VolumeReader, VfsError> {
     end.extend_from_slice(&0_u16.to_le_bytes());
     directory.extend_from_slice(&end);
 
-    let mut segments: Vec<Segment> = parts[..found_disks]
+    let mut segments: Vec<Segment<P>> = parts[..found_disks]
         .iter()
         .zip(&sizes)
-        .map(|(path, len)| Segment::File {
-            path: path.clone(),
+        .map(|(part, len)| Segment::Part {
+            part: part.clone(),
             len: *len,
         })
         .collect();
-    segments.push(Segment::File {
-        path: last_path.clone(),
+    segments.push(Segment::Part {
+        part: last_part.clone(),
         len: u64::from(directory_offset),
     });
     segments.push(Segment::Memory(directory));

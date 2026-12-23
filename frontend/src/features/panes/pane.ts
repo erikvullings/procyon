@@ -373,7 +373,8 @@ export interface PaneAttrs {
   // Directory data (6)
   readonly state: LoadingState;
   /** A file of the shown remote archive is being read through to. */
-  readonly readingArchive?: ArchiveScan | undefined;
+  readonly readingArchive?: readonly ArchiveScan[] | undefined;
+  readonly onCancelReading?: (() => void | Promise<void>) | undefined;
   readonly entries: readonly EntrySummary[];
   readonly selectedEntryIds: ReadonlySet<EntryId>;
   readonly cutEntryIds: ReadonlySet<EntryId>;
@@ -584,11 +585,14 @@ const SemanticMediaPreview: FactoryComponent<{
 
 function archiveScanBanner(attrs: PaneAttrs): m.Children {
   const listing = attrs.state.type === 'loading' ? attrs.state.scan : undefined;
-  const scan = listing ?? attrs.readingArchive;
-  if (scan === undefined) return undefined;
+  const scans = listing === undefined ? (attrs.readingArchive ?? []) : [listing];
+  if (scans.length === 0) return undefined;
   const size = (bytes: number) =>
     formatEntrySize({ size: bytes, kind: 'file' }, attrs.tableConfig.formatSettings);
-  const sizes = { read: size(scan.bytesRead), total: size(scan.totalBytes) };
+  const sum = (pick: (scan: ArchiveScan) => number) =>
+    size(scans.reduce((total, scan) => total + pick(scan), 0));
+  const sizes = { read: sum((scan) => scan.bytesRead), total: sum((scan) => scan.totalBytes) };
+  const cancel = listing === undefined ? attrs.onCancelReading : attrs.onCancelLoading;
   return m('.fm-archive-scan', { role: 'status' }, [
     m(
       'span',
@@ -596,14 +600,9 @@ function archiveScanBanner(attrs: PaneAttrs): m.Children {
         ? t('table', 'readingArchive', sizes)
         : t('table', 'downloadingArchive', sizes),
     ),
-    // A file being read belongs to its copy or viewer, which is where it is stopped.
-    listing === undefined || attrs.onCancelLoading === undefined
+    cancel === undefined
       ? undefined
-      : m(
-          'button',
-          { type: 'button', onclick: () => void attrs.onCancelLoading?.() },
-          t('button', 'cancel'),
-        ),
+      : m('button', { type: 'button', onclick: () => void cancel() }, t('button', 'cancel')),
   ]);
 }
 

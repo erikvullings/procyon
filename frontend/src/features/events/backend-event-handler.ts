@@ -528,7 +528,11 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
     if (payload.type === 'archive.scanProgress') {
       ctx.applyArchiveScan(
         payload.location,
-        { bytesRead: payload.bytesRead, totalBytes: payload.totalBytes },
+        {
+          scanId: payload.scanId,
+          bytesRead: payload.bytesRead,
+          totalBytes: payload.totalBytes,
+        },
         payload.done,
       );
       ctx.redraw();

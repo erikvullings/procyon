@@ -23,6 +23,7 @@ describe('ArchivePasswordDialog', () => {
         m(ArchivePasswordDialog, {
           open: true,
           invalid: false,
+          canRemember: true,
           archiveLabel: 'secret.zip',
           onConfirm: confirm,
           onCancel: vi.fn(),
@@ -46,6 +47,7 @@ describe('ArchivePasswordDialog', () => {
         m(ArchivePasswordDialog, {
           open: true,
           invalid: false,
+          canRemember: true,
           archiveLabel: 'secret.zip',
           onConfirm: confirm,
           onCancel: vi.fn(),

@@ -607,3 +607,94 @@ async fn cached_expansion_is_dropped_when_any_part_changes() {
     std::fs::write(middle, &changed[offset - 4_000..offset]).expect("rewrite middle part");
     assert_eq!(read_entry(&provider, &location, SECOND).await, replacement);
 }
+
+/// The same sets on another provider, read through ranges (task 0499).
+mod on_a_server {
+    use super::*;
+    use fm_archive::{RemoteArchiveSource, remote_archive_root};
+    use fm_vfs_local::LocalFileSystemProvider;
+    use std::sync::Arc;
+
+    fn provider() -> ArchiveFileSystemProvider {
+        ArchiveFileSystemProvider::new().with_remote_source(RemoteArchiveSource::new(|_| {
+            Ok(Arc::new(LocalFileSystemProvider))
+        }))
+    }
+
+    fn root_of(path: &Path) -> Location {
+        remote_archive_root(&Location::from_native_path(path).expect("location"))
+    }
+
+    fn options() -> ListOptions {
+        ListOptions {
+            page_size: 100,
+            continuation_token: None,
+        }
+    }
+
+    async fn assert_remote_fixture(first_part: &Path) {
+        let provider = provider();
+        let root = root_of(first_part);
+        let page = provider
+            .list(&root, options(), CancellationToken::new())
+            .await
+            .expect("list remote set");
+        let names: Vec<_> = page
+            .entries
+            .iter()
+            .map(|entry| entry.name.as_str())
+            .collect();
+        assert_eq!(names, ["docs", SECOND]);
+        assert_eq!(read_entry(&provider, &root, FIRST).await, first_bytes());
+        assert_eq!(read_entry(&provider, &root, SECOND).await, second_bytes());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_byte_split_zip_and_seven_zip_are_read() {
+        let root = tempdir().expect("temporary root");
+        let zip = write_byte_split(root.path(), "set.zip", &zip_bytes(), 4_000);
+        assert_remote_fixture(&zip[0]).await;
+        let seven = write_byte_split(root.path(), "set.7z", &seven_zip_bytes(root.path()), 4_000);
+        assert_remote_fixture(&seven[0]).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_spanned_zip_is_read() {
+        let root = tempdir().expect("temporary root");
+        let parts = write_spanned_zip(root.path(), "span", &zip_bytes(), 4_096);
+        assert_remote_fixture(parts.last().expect("last part")).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_multi_volume_rar_is_read_from_its_first_part_only() {
+        let root = tempdir().expect("temporary root");
+        write_rar_parts(root.path(), "set", &rar_volumes(None));
+        assert_remote_fixture(&root.path().join("set.part1.rar")).await;
+
+        let later = provider()
+            .list(
+                &root_of(&root.path().join("set.part2.rar")),
+                options(),
+                CancellationToken::new(),
+            )
+            .await;
+        assert!(
+            matches!(&later, Err(VfsError::Io { message }) if message.contains("set.part1.rar")),
+            "{later:?}"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_missing_part_is_named() {
+        let root = tempdir().expect("temporary root");
+        let parts = write_byte_split(root.path(), "set.zip", &zip_bytes(), 3_000);
+        std::fs::remove_file(&parts[1]).expect("remove a part");
+        let listed = provider()
+            .list(&root_of(&parts[0]), options(), CancellationToken::new())
+            .await;
+        assert!(
+            matches!(&listed, Err(VfsError::NotFound { location }) if location == "set.zip.002"),
+            "{listed:?}"
+        );
+    }
+}

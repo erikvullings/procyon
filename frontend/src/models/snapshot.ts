@@ -5,6 +5,8 @@ import type { Location } from './location';
 
 /** How far a pass through a remote archive has come. */
 export interface ArchiveScan {
+  /** Which pass through the archive this is. */
+  readonly scanId: string;
   bytesRead: number;
   totalBytes: number;
 }

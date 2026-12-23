@@ -1,3 +1,4 @@
+import type { FileManagerClient } from '../../api/client/file-manager-client.ts';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
 import { errorText, t } from '../../i18n';
 import type {
@@ -14,6 +15,7 @@ import type {
   WorkspaceCommand,
   WorkspaceProjection,
 } from '../../models';
+import type { OperationId } from '../../models/ids';
 import { perfEnd, perfEndAfterPaint, perfMarkOnce, perfStart } from '../../utilities/perf';
 import { dispatchWorkspaceCommand } from '../workspace/dispatch-workspace-command';
 import { remoteArchiveOf } from './archive-location';
@@ -22,13 +24,14 @@ import { remoteArchiveOf } from './archive-location';
 export type NavigationClient = Pick<
   WorkspaceClient,
   'dispatchWorkspaceCommand' | 'getWorkspace' | 'listDirectory' | 'navigatePane'
->;
+> &
+  Partial<Pick<FileManagerClient, 'cancelOperation'>>;
 
 /** Renderable directory state for one pane, including paging information. */
 export interface PaneDirectoryView {
   readonly state: LoadingState;
-  /** Set while a file of the shown remote archive is being read through to. */
-  readonly readingArchive?: ArchiveScan | undefined;
+  /** Passes now reading a file of the shown archive. */
+  readonly readingArchive?: readonly ArchiveScan[] | undefined;
   readonly entries: readonly EntrySummary[];
   readonly location?: Location;
   readonly writable?: boolean;
@@ -131,6 +134,8 @@ export interface NavigationController {
   applyArchiveScan(location: Location, scan: ArchiveScan, done: boolean): void;
   /** Gives up on the listing the pane's active tab is waiting for. */
   cancelLoading(paneId: PaneId): Promise<void>;
+  /** Stops reading files of the archive the pane's active tab shows. */
+  cancelReading(paneId: PaneId): Promise<void>;
   /** Re-keys a tab's cached directory view after it moves between panes. */
   moveTab(sourcePaneId: PaneId, targetPaneId: PaneId, tabId: TabId): void;
   dispose(): void;
@@ -995,8 +1000,21 @@ export function createNavigationController(
         continue;
       }
       const [paneId, tabId] = tabOfKey(key);
-      publish(paneId, tabId, { ...view, readingArchive: done ? undefined : scan });
+      const others = (view.readingArchive ?? []).filter((known) => known.scanId !== scan.scanId);
+      const reading = done ? others : [...others, scan];
+      publish(paneId, tabId, { ...view, readingArchive: reading.length > 0 ? reading : undefined });
     }
+  }
+
+  async function cancelReading(paneId: PaneId): Promise<void> {
+    const workspace = options.getWorkspace();
+    const tab = workspace === undefined ? undefined : activeTab(workspace, paneId);
+    if (tab === undefined) return;
+    const reading = paneViews.get(tabKey(paneId, tab.id))?.readingArchive ?? [];
+    // A pass that ended meanwhile is no longer known to the backend, which is fine.
+    await Promise.allSettled(
+      reading.map((scan) => options.client.cancelOperation?.(scan.scanId as OperationId)),
+    );
   }
 
   async function cancelLoading(paneId: PaneId): Promise<void> {
@@ -1023,6 +1041,7 @@ export function createNavigationController(
   return {
     applyArchiveScan,
     cancelLoading,
+    cancelReading,
     load,
     navigate: (paneId, location, preferredCursorName, navigationOptions) =>
       navigateHistory(paneId, 'push', location, preferredCursorName, navigationOptions),

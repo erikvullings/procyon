@@ -88,6 +88,15 @@ impl S3Fixture {
         }
     }
 
+    /// Puts an object in the bucket directly, for content too large to upload in a test.
+    pub fn insert_object(&self, key: &str, bytes: Vec<u8>) {
+        let mut store = self
+            .store
+            .lock()
+            .expect("fixture store mutex is never poisoned");
+        store.objects.insert(key.to_owned(), bytes);
+    }
+
     /// Turns versioning on: later writes keep what they replace.
     pub fn enable_versioning(&self) {
         self.store
