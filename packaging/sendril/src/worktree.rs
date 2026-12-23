@@ -15,6 +15,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use sendril_agent::os_sandbox;
 use sendril_agent::paths::{is_credential_folder, is_secret_name};
 use thiserror::Error;
 
@@ -220,7 +221,8 @@ fn scratch(under: &Path) -> io::Result<PathBuf> {
     }
     #[cfg(not(unix))]
     std::fs::create_dir(&folder)?;
-    folder.canonicalize()
+    // git cannot make folders under the `\\?\` form canonicalize gives on Windows.
+    Ok(os_sandbox::plain_path(&folder.canonicalize()?))
 }
 
 impl Worktree {
