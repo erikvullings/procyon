@@ -1,11 +1,11 @@
 //! The model side of a run: a [`TurnHost`] that holds the conversation and asks one endpoint
 //! through `sendril-llm`, reading the reply as the harness wants it.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
-use sendril_agent::compact::compact_turn;
+use sendril_agent::compact::{compact_turn, compact_when};
 use sendril_agent::{
     CompactReason, Compacted, FinishReason, ImageDescriber, ImagePart, Message, ModelReply,
     PlanBoard, Reasoning, ReplySink, RetryNotice, SideModel, SideModelError, TokenUsage,
@@ -75,10 +75,45 @@ pub struct Room {
     pub side_input_bytes: usize,
 }
 
+/// The endpoint and model being asked, shared so that a chat can switch models.
+#[derive(Debug, Clone)]
+pub struct Endpoint(Arc<Mutex<(LlmProbeRequest, u64)>>);
+
+impl Endpoint {
+    /// `request`'s endpoint, whose model takes `window` tokens.
+    pub fn new(request: LlmProbeRequest, window: u64) -> Self {
+        Self(Arc::new(Mutex::new((request, window))))
+    }
+
+    fn state(&self) -> MutexGuard<'_, (LlmProbeRequest, u64)> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The request to build a call from.
+    pub fn request(&self) -> LlmProbeRequest {
+        self.state().0.clone()
+    }
+
+    /// The model's context window in tokens.
+    pub fn window(&self) -> u64 {
+        self.state().1
+    }
+
+    /// Asks `model` from now on.
+    pub fn set_model(&self, model: &str) {
+        model.clone_into(&mut self.state().0.model);
+    }
+
+    /// Sets the context window of the model now asked.
+    pub fn set_window(&self, window: u64) {
+        self.state().1 = window;
+    }
+}
+
 /// The model and the conversation of one run.
 pub struct EndpointHost<T: LlmProbeTransport> {
     transport: Arc<T>,
-    request: LlmProbeRequest,
+    endpoint: Endpoint,
     system_prompt: String,
     tools: Vec<ToolSpec>,
     calling: ToolCalling,
@@ -100,7 +135,7 @@ impl<T: LlmProbeTransport> EndpointHost<T> {
     /// `task`.
     pub fn new(
         transport: Arc<T>,
-        request: LlmProbeRequest,
+        endpoint: Endpoint,
         setup: Setup,
         task: &str,
         stop: Stop,
@@ -108,7 +143,7 @@ impl<T: LlmProbeTransport> EndpointHost<T> {
     ) -> Self {
         Self {
             transport,
-            request,
+            endpoint,
             system_prompt: setup.system_prompt,
             tools: setup.tools,
             calling: setup.calling,
@@ -131,6 +166,49 @@ impl<T: LlmProbeTransport> EndpointHost<T> {
     /// Goes on from `earlier`: it comes before the message the host was made with.
     pub fn resume(&mut self, earlier: Vec<Message>) {
         self.conversation.splice(0..0, earlier);
+    }
+
+    /// Forgets the conversation.
+    pub fn clear(&mut self) {
+        self.conversation.clear();
+        self.usage = None;
+        self.compaction_failed = false;
+        self.retry_at = 0;
+    }
+
+    /// What sends the calls.
+    pub fn transport(&self) -> Arc<T> {
+        Arc::clone(&self.transport)
+    }
+
+    /// Gives the conversation another amount of room.
+    pub fn set_room(&mut self, room: Room) {
+        self.room = Some(room);
+        self.retry_at = 0;
+    }
+
+    /// Replaces the older messages with a summary now, whether or not there is room left.
+    /// `false` when there is nothing before the last message to summarise.
+    pub async fn summarise(&mut self) -> Result<bool, SideModelError> {
+        let Some(room) = self.room else {
+            return Ok(false);
+        };
+        let request = self.endpoint.request();
+        let token = self.stop.token();
+        let side = EndpointSide {
+            transport: &*self.transport,
+            request: &request,
+            cancellation: &token,
+            input_bytes: room.side_input_bytes,
+            calls: AtomicUsize::new(0),
+        };
+        let budget = room.conversation_bytes;
+        let done = compact_when(&self.conversation, budget, true, &side, &|_| {}).await?;
+        let Some(done) = done else {
+            return Ok(false);
+        };
+        self.conversation.splice(..done.covered, [done.message()]);
+        Ok(true)
     }
 
     /// The conversation as it stands.
@@ -170,6 +248,7 @@ impl<T: LlmProbeTransport> EndpointHost<T> {
             &self.tools,
             self.calling,
         );
+        let request = self.endpoint.request();
         let notices = Arc::clone(&self.notices);
         let observer: sendril_llm::RetryObserver =
             Arc::new(move |notice: RetryNotice| notices.retrying(&notice));
@@ -177,7 +256,7 @@ impl<T: LlmProbeTransport> EndpointHost<T> {
         observe_retries(
             observer,
             self.transport.generate_chat_streamed(
-                &self.request,
+                &request,
                 &generation,
                 &self.stop.token(),
                 &mut on_delta,
@@ -309,7 +388,7 @@ pub struct Looker<T> {
     /// Sends the request.
     pub transport: Arc<T>,
     /// The endpoint and model.
-    pub request: LlmProbeRequest,
+    pub endpoint: Endpoint,
     /// Stops the call with the run.
     pub stop: Stop,
 }
@@ -334,7 +413,12 @@ impl<T: LlmProbeTransport> ImageDescriber for Looker<T> {
         }];
         let outcome = self
             .transport
-            .generate_chat_streamed(&self.request, &generation, &self.stop.token(), &mut |_| {})
+            .generate_chat_streamed(
+                &self.endpoint.request(),
+                &generation,
+                &self.stop.token(),
+                &mut |_| {},
+            )
             .await
             .map_err(|error| describe(&error))?;
         let (reply, _) = read_reply(outcome).map_err(|error| error.to_string())?;
@@ -464,10 +548,12 @@ impl<T: LlmProbeTransport> TurnHost for EndpointHost<T> {
         else {
             return Ok(None);
         };
+        let request = self.endpoint.request();
+        let token = self.stop.token();
         let side = EndpointSide {
             transport: &*self.transport,
-            request: &self.request,
-            cancellation: &self.stop.token(),
+            request: &request,
+            cancellation: &token,
             input_bytes: room.side_input_bytes,
             calls: AtomicUsize::new(0),
         };
@@ -508,8 +594,6 @@ impl<T: LlmProbeTransport> TurnHost for EndpointHost<T> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
-
     use sendril_agent::{NativeCall, TodoItem, TodoStatus};
     use serde_json::json;
 
@@ -538,7 +622,7 @@ mod tests {
         .expect("request");
         let host = EndpointHost::new(
             Arc::new(Playback::new(outcomes, Arc::clone(&asked))),
-            request,
+            Endpoint::new(request, 32_768),
             Setup {
                 system_prompt: "system".into(),
                 tools: Vec::new(),
@@ -680,7 +764,10 @@ mod tests {
         };
         let host = EndpointHost::new(
             Arc::new(Playback::new(outcomes, Arc::clone(&asked)).with_summary(summary)),
-            crate::endpoint::request(&settings, None).expect("request"),
+            Endpoint::new(
+                crate::endpoint::request(&settings, None).expect("request"),
+                32_768,
+            ),
             Setup {
                 system_prompt: "system".into(),
                 tools: Vec::new(),

@@ -1,6 +1,6 @@
 # 0545 sendril chat: line editing, history and Ctrl-C
 
-Status: in_progress
+Status: done
 Priority: high
 Subsystem: agent, cli
 Depends on: none
@@ -22,3 +22,5 @@ Depends on: none
 - 2026-12-23 claude: implemented (`input.rs`, `stop.rs`; plain lines when stdin or stderr is no
   terminal). A stopped turn has 2 s to end by itself, then is dropped. Live check at a terminal
   pending.
+- 2026-12-23 claude: live check at a terminal (pty, fake local model): history, arrows, Tab, continuation, Ctrl-C during a
+  turn and twice at the prompt. Not tried by hand, nor on Windows or Linux.

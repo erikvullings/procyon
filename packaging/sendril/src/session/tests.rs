@@ -9,7 +9,7 @@ use serde_json::json;
 
 use super::*;
 use crate::approval::{AutoApprove, Decline};
-use crate::testing::{Asked, Playback, generated, native_call};
+use crate::testing::{Asked, Models, Playback, generated, native_call};
 
 /// Keeps what a run shows.
 #[derive(Default)]
@@ -1090,8 +1090,8 @@ impl Dialogue for Script {
         self.earlier.clone()
     }
 
-    async fn next(&mut self) -> Option<String> {
-        (!self.messages.is_empty()).then(|| self.messages.remove(0).to_owned())
+    async fn next(&mut self) -> Option<Input> {
+        (!self.messages.is_empty()).then(|| Input::Message(self.messages.remove(0).to_owned()))
     }
 
     fn turn_done(&mut self, messages: &[Message], problem: Option<&str>) {
@@ -1155,8 +1155,10 @@ struct Messages {
 
 #[async_trait::async_trait]
 impl crate::session::Dialogue for Messages {
-    async fn next(&mut self) -> Option<String> {
-        self.waiting.pop_front().map(str::to_owned)
+    async fn next(&mut self) -> Option<crate::session::Input> {
+        self.waiting
+            .pop_front()
+            .map(|message| crate::session::Input::Message(message.to_owned()))
     }
 
     fn survives_stop(&self) -> bool {
@@ -1226,4 +1228,77 @@ async fn a_stopped_turn_is_followed_by_the_next_message_of_a_chat() {
         [Some("the run was stopped".to_owned()), None]
     );
     assert_eq!(outcome.report.answer.as_deref(), Some("second answer"));
+}
+
+/// A chat of commands and messages that keeps the conversation of every save.
+struct Commands {
+    inputs: std::collections::VecDeque<Input>,
+    kept: Vec<Vec<Message>>,
+}
+
+#[async_trait]
+impl Dialogue for Commands {
+    async fn next(&mut self) -> Option<Input> {
+        self.inputs.pop_front()
+    }
+
+    fn turn_done(&mut self, messages: &[Message], _problem: Option<&str>) {
+        self.kept.push(messages.to_vec());
+    }
+}
+
+#[tokio::test]
+async fn a_chat_can_be_cleared_summarised_and_switched_to_another_model() {
+    let folder = tempfile::tempdir().expect("tempdir");
+    let asked: Asked = Arc::new(Mutex::new(Vec::new()));
+    let models = Models::default();
+    let answers = ["first", "second", "third", "fourth"]
+        .map(|answer| Ok(generated(answer, Vec::new(), None)));
+    let services = Services {
+        transport: Playback::new(answers.into(), Arc::clone(&asked))
+            .with_summary(Ok("they said hello"))
+            .with_models(Arc::clone(&models)),
+        request: request(),
+        calling: ToolCalling::Native,
+        approver: Arc::new(Decline),
+        console: Arc::new(Memory::default()),
+        home: None,
+        web: None,
+        search: None,
+        sources: None,
+        stop: Stop::default(),
+    };
+    let message = |text: &str| Input::Message(text.to_owned());
+    let mut chat = Commands {
+        inputs: [
+            message("forget me"),
+            Input::Clear,
+            message("hello"),
+            message("again"),
+            Input::Compact,
+            Input::Model("other".to_owned()),
+            message("now you"),
+        ]
+        .into(),
+        kept: Vec::new(),
+    };
+
+    converse(&options(folder.path()), services, &mut chat, "scripted")
+        .await
+        .expect("a chat");
+
+    let asked = asked.lock().expect("asked");
+    let sent: Vec<String> = asked
+        .iter()
+        .map(|call| format!("{} {:?}", call.user_prompt, call.followups))
+        .collect();
+    assert!(!sent[1].contains("forget me"), "{}", sent[1]);
+    let summarised = &chat.kept[3];
+    let text = format!("{summarised:?}");
+    assert!(text.contains("they said hello"), "{text}");
+    assert!(!text.contains("first"), "{text}");
+    assert_eq!(
+        models.lock().expect("models").last().map(String::as_str),
+        Some("other")
+    );
 }

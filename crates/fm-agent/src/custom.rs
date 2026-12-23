@@ -11,8 +11,10 @@
 //! works too. Everything is read-only and bounded.
 
 use crate::frontmatter::split_front_matter;
+use crate::redact::redact_secrets;
 use crate::skills::{SkillRoots, SkillSource, first_paragraph, is_valid_name};
 use crate::store::{StoreEntryKind, StoreHandle, file_name, join_path};
+use crate::text::truncate_to_bytes;
 
 /// Most files looked at in one folder.
 const MAX_FILES_PER_FOLDER: usize = 200;
@@ -87,6 +89,32 @@ impl CustomEntry {
         }
         text
     }
+}
+
+/// Most bytes of a skill or command that go into the request it was invoked for.
+pub const MAX_INVOKED_BYTES: usize = 16 * 1024;
+
+/// What the request says when the person ran the command `entry` as `/name arguments`.
+#[must_use]
+pub fn command_prompt(entry: &CustomEntry, arguments: &str) -> String {
+    format!(
+        "The person ran the command `/{}`; carry it out:\n{}",
+        entry.name,
+        bounded(&entry.expand(arguments))
+    )
+}
+
+/// What the request says when the person invoked the skill `name`, whose text is `text`.
+#[must_use]
+pub fn skill_prompt(name: &str, text: &str) -> String {
+    format!(
+        "The person invoked the skill `{name}` for this question; follow its instructions:\n{}",
+        bounded(text)
+    )
+}
+
+fn bounded(text: &str) -> String {
+    redact_secrets(truncate_to_bytes(text, MAX_INVOKED_BYTES))
 }
 
 /// The sibling of a skills folder (`…/.claude/skills` → `…/.claude/commands`); `None` for a folder

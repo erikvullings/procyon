@@ -8,9 +8,9 @@ use sendril_agent::{
     FilesPack, Message, ModelReply, PackPolicy, ResultFilter, SubAgents, TokenUsage, ToolCalling,
     ToolPack, ToolRegistry, ToolSpec, TurnOptions, redact_secrets,
 };
-use sendril_llm::{LlmProbeRequest, LlmProbeTransport};
+use sendril_llm::LlmProbeTransport;
 
-use crate::model::{generation, read_reply};
+use crate::model::{Endpoint, generation, read_reply};
 use crate::stop::Stop;
 
 /// What a sub-agent is told, ahead of its tools.
@@ -30,28 +30,20 @@ pub struct Spent {
 /// Nested turns against one endpoint.
 pub struct Sidekicks<T: LlmProbeTransport> {
     transport: Arc<T>,
-    request: LlmProbeRequest,
+    endpoint: Endpoint,
     calling: ToolCalling,
     stop: Stop,
-    context_window: u64,
     spent: Mutex<Spent>,
 }
 
 impl<T: LlmProbeTransport> Sidekicks<T> {
     /// Sub-agents that ask `request`'s endpoint through `transport`.
-    pub fn new(
-        transport: Arc<T>,
-        request: LlmProbeRequest,
-        calling: ToolCalling,
-        stop: Stop,
-        context_window: u64,
-    ) -> Self {
+    pub fn new(transport: Arc<T>, endpoint: Endpoint, calling: ToolCalling, stop: Stop) -> Self {
         Self {
             transport,
-            request,
+            endpoint,
             calling,
             stop,
-            context_window,
             spent: Mutex::default(),
         }
     }
@@ -82,7 +74,7 @@ impl<T: LlmProbeTransport> SubAgents for Sidekicks<T> {
 
     fn turn_options(&self) -> TurnOptions {
         TurnOptions {
-            context_window: Some(self.context_window),
+            context_window: Some(self.endpoint.window()),
             filter_result: Some(ResultFilter::new(redact_secrets)),
             ..TurnOptions::default()
         }
@@ -101,7 +93,12 @@ impl<T: LlmProbeTransport> SubAgents for Sidekicks<T> {
         let generation = generation(system, messages.to_vec(), tools, self.calling);
         let outcome = self
             .transport
-            .generate_chat_streamed(&self.request, &generation, &self.stop.token(), &mut |_| {})
+            .generate_chat_streamed(
+                &self.endpoint.request(),
+                &generation,
+                &self.stop.token(),
+                &mut |_| {},
+            )
             .await
             .map_err(|error| error.to_string())?;
         let (reply, usage) = read_reply(outcome).map_err(|error| error.to_string())?;

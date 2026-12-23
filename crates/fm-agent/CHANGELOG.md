@@ -6,6 +6,8 @@ workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain
 
 ## 0.1.4
 
+- `custom::command_prompt` and `custom::skill_prompt`: what a request says when the person invokes
+  a command or a skill by name, bounded and redacted.
 - `SandboxProfile::secrets_in`: folders whose secret-named files a sandboxed command cannot read or
   change (macOS, Linux). A new field, so a profile written out in full needs it. On Linux a denied
   file (not only a folder) is hidden now; `.pgpass` and `.git-credentials` of the home folder too.

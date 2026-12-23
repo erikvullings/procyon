@@ -24,15 +24,17 @@ use sendril_llm::{LlmProbeRequest, LlmProbeTransport};
 
 use crate::approval::{ApprovalGate, Approver};
 use crate::changes::LocalChanges;
+use crate::chat::{Catalogue, SkillName};
 use crate::commands::{LocalCommands, Sandbox};
 use crate::error::{CliError, Exit};
 use crate::files::{Images, LocalFiles};
-use crate::model::{EndpointHost, Looker, ModelError, Notices, Room, Setup};
+use crate::model::{Endpoint, EndpointHost, Looker, ModelError, Notices, Room, Setup};
 use crate::report::{RunOutcome, RunReport, Usage};
 use crate::stop::Stop;
 use crate::subagents::Sidekicks;
 use crate::window::context_window;
 use crate::workspace::Workspace;
+use sendril_agent::custom::{CustomKind, discover_custom, skill_prompt};
 
 /// What the person asked for, apart from the model.
 #[derive(Debug, Clone)]
@@ -323,6 +325,26 @@ fn sandbox_for(
         .map_err(|reason| CliError::NoSandbox { reason })
 }
 
+/// One thing the person asks of a run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Input {
+    /// A message for the agent.
+    Message(String),
+    /// A skill the person named, and what they said with it.
+    Skill {
+        /// The skill's name.
+        name: String,
+        /// The rest of the line.
+        arguments: String,
+    },
+    /// Forget the conversation.
+    Clear,
+    /// Summarise the earlier messages now.
+    Compact,
+    /// Ask this model from now on.
+    Model(String),
+}
+
 /// Where the person's messages come from, and where the conversation goes.
 #[async_trait]
 pub trait Dialogue: Send {
@@ -330,8 +352,10 @@ pub trait Dialogue: Send {
     fn earlier(&self) -> Vec<Message> {
         Vec::new()
     }
-    /// The next message of the person; `None` ends the conversation.
-    async fn next(&mut self) -> Option<String>;
+    /// What the person wants next; `None` ends the conversation.
+    async fn next(&mut self) -> Option<Input>;
+    /// The commands and skills of the workspace, told once before the first [`next`](Self::next).
+    fn offer(&mut self, _catalogue: Catalogue) {}
     /// Whether a stopped turn is followed by the next message rather than ending the run.
     fn survives_stop(&self) -> bool {
         false
@@ -368,8 +392,8 @@ struct Once(Option<String>);
 
 #[async_trait]
 impl Dialogue for Once {
-    async fn next(&mut self) -> Option<String> {
-        self.0.take()
+    async fn next(&mut self) -> Option<Input> {
+        self.0.take().map(Input::Message)
     }
 }
 
@@ -490,30 +514,40 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
             .map(|tool| tool.name.len() + tool.description.len() + tool.schema.to_string().len())
             .sum::<usize>();
     let transport = Arc::new(transport);
+    let endpoint = Endpoint::new(request, window.tokens);
     let sidekicks = Sidekicks::new(
         Arc::clone(&transport),
-        request.clone(),
+        endpoint.clone(),
         calling,
         stop.clone(),
-        window.tokens,
     );
     let images = match (options.vision, calling) {
         (false, _) => Images::Unseen,
         (true, ToolCalling::Native) => Images::Attached,
         (true, _) => Images::Described(Arc::new(Looker {
             transport: Arc::clone(&transport),
-            request: request.clone(),
+            endpoint: endpoint.clone(),
             stop: stop.clone(),
         })),
     };
-    // The first message is read once the run is ready for it.
-    let Some(first) = dialogue.next().await else {
-        return Err(CliError::EmptyTask);
-    };
-    let task = first.as_str();
+    let custom = discover_custom(&store, &roots).await;
+    dialogue.offer(Catalogue {
+        commands: custom
+            .into_iter()
+            .filter(|entry| entry.kind == CustomKind::Command)
+            .collect(),
+        skills: skills
+            .skills()
+            .iter()
+            .map(|skill| SkillName {
+                name: skill.name.clone(),
+                description: skill.description.clone(),
+            })
+            .collect(),
+    });
     let mut host = EndpointHost::new(
         transport,
-        request,
+        endpoint.clone(),
         Setup {
             system_prompt,
             tools,
@@ -523,10 +557,11 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
                 side_input_bytes: window.side_input_bytes(),
             }),
         },
-        task,
+        "",
         stop.clone(),
         Arc::new(ConsoleNotices(Arc::clone(&console))),
     );
+    host.clear();
     let board = Arc::new(PlanBoard::new());
     host.remember(Arc::clone(&board));
     host.resume(dialogue.earlier());
@@ -573,7 +608,6 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         max_steps: options.max_steps.unwrap_or(usize::MAX),
         policy: Some(policy_for(options, sources.is_some())),
         after_plan_mode: options.plan.then(|| working_mode(options)),
-        prompt: Some(task.to_owned()),
         context_window: Some(window.tokens),
         filter_result: Some(ResultFilter::new(redact_secrets)),
         ..TurnOptions::default()
@@ -588,7 +622,6 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
             model_name: Some(model_name.to_owned()),
         },
     );
-    recorder.user_message(task);
     let mut steps = Vec::new();
     let mut changed = Vec::new();
     let mut tally = UsageTally::default();
@@ -621,7 +654,74 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
             _ => {}
         }
     };
-    let (end, answer, error, exit) = loop {
+    let mut ran = None;
+    loop {
+        let next = tokio::select! {
+            input = dialogue.next() => input,
+            () = stop.token().cancelled_owned() => None,
+        };
+        let Some(input) = next else {
+            break;
+        };
+        let message = match input {
+            Input::Message(message) => message,
+            Input::Skill { name, arguments } => {
+                let body = match skills.find(&name) {
+                    Some(skill) => skill.read_body().await,
+                    None => None,
+                };
+                let Some(Ok(body)) = body else {
+                    console.info(&format!("the skill {name} cannot be read"));
+                    continue;
+                };
+                let mut message = skill_prompt(&name, &body);
+                if !arguments.is_empty() {
+                    message.push_str("\n\n");
+                    message.push_str(&arguments);
+                }
+                message
+            }
+            Input::Clear => {
+                host.clear();
+                // The plan belonged to what was forgotten.
+                board.begin_turn();
+                continue;
+            }
+            Input::Compact => {
+                match host.summarise().await {
+                    Ok(true) => {
+                        console.info("the earlier messages are summarised");
+                        dialogue.turn_done(host.conversation(), None);
+                    }
+                    Ok(false) => console.info("there is nothing to summarise yet"),
+                    Err(error) => console.info(&format!("not summarised: {error}")),
+                }
+                continue;
+            }
+            Input::Model(name) => {
+                endpoint.set_model(&name);
+                let window = context_window(
+                    options.context_window,
+                    &*host.transport(),
+                    &endpoint.request(),
+                    &stop.token(),
+                )
+                .await;
+                endpoint.set_window(window.tokens);
+                host.set_room(Room {
+                    conversation_bytes: window.conversation_budget(fixed_bytes),
+                    side_input_bytes: window.side_input_bytes(),
+                });
+                turn.context_window = Some(window.tokens);
+                console.info(&format!("model: {name}; {}", window.describe()));
+                continue;
+            }
+        };
+        // An approved plan covers the message it was given for, not those that follow.
+        board.begin_turn();
+        recorder.user_message(&message);
+        turn.prompt = Some(message.clone());
+        host.push_user(message);
         // A turn that stops at a question goes on once the person has answered it.
         let result = loop {
             let result = stoppable(
@@ -664,8 +764,8 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
                     Exit::Unfinished,
                 )
             }
-            Err(ModelError::Llm(sendril_llm::LlmError::Cancelled)) if timed_out => {
-                let reason = unfinished(&TurnEnd::Cancelled, true, options.timeout);
+            Err(ModelError::Llm(sendril_llm::LlmError::Cancelled)) if stop.is_stopped() => {
+                let reason = unfinished(&TurnEnd::Cancelled, timed_out, options.timeout);
                 (
                     TrajectoryEnd::Cancelled,
                     None,
@@ -685,25 +785,18 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         };
         host.settle();
         dialogue.turn_done(host.conversation(), ended.2.as_deref());
+        ran = Some(ended);
         if stop.is_stopped() {
             if !dialogue.survives_stop() || timed_out {
-                break ended;
+                break;
             }
             // Ctrl-C ended the turn, not the chat.
             stop.renew();
         }
-        let next = tokio::select! {
-            message = dialogue.next() => message,
-            () = stop.token().cancelled_owned() => None,
-        };
-        let Some(message) = next else {
-            break ended;
-        };
-        // An approved plan covers the message it was given for, not those that follow.
-        board.begin_turn();
-        recorder.user_message(&message);
-        turn.prompt = Some(message.clone());
-        host.push_user(message);
+    }
+    // A chat left before its first message.
+    let Some((end, answer, error, exit)) = ran else {
+        return Err(CliError::EmptyTask);
     };
     if let Some(timer) = timer {
         timer.abort();

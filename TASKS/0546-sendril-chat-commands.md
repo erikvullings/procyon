@@ -1,6 +1,6 @@
 # 0546 sendril chat: slash commands, custom commands and skills
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: agent, cli
 Depends on: 0545
@@ -19,3 +19,6 @@ Depends on: 0545
 
 ## Agent Notes
 - 2026-12-23 claude: created; part of `sendril` 0.3.0.
+- 2026-12-23 claude: done. `/name` handling in `chat.rs`; command and skill wording moved from Procyon into
+  `sendril_agent::custom` (`command_prompt`, `skill_prompt`), used by both. Custom *agents*
+  (`agents/*.md`, persona with a tool limit) stay Procyon only.

@@ -21,7 +21,11 @@ pub struct Playback {
     asked: Asked,
     limits: LlmModelLimits,
     summary: Option<Result<String, LlmError>>,
+    models: Models,
 }
+
+/// The models asked, in order.
+pub type Models = Arc<Mutex<Vec<String>>>;
 
 impl Playback {
     /// Plays `outcomes` back, one per call, and records the requests in `asked`.
@@ -31,6 +35,7 @@ impl Playback {
             asked,
             limits: LlmModelLimits::default(),
             summary: None,
+            models: Arc::default(),
         }
     }
 
@@ -38,6 +43,12 @@ impl Playback {
     /// with `summary`, without using up a scripted outcome.
     pub fn with_summary(mut self, summary: Result<&str, LlmError>) -> Self {
         self.summary = Some(summary.map(str::to_owned));
+        self
+    }
+
+    /// Notes the model of each call in `models`.
+    pub fn with_models(mut self, models: Models) -> Self {
+        self.models = models;
         self
     }
 
@@ -85,13 +96,17 @@ impl LlmProbeTransport for Playback {
 
     async fn generate_chat_adaptive(
         &self,
-        _: &LlmProbeRequest,
+        request: &LlmProbeRequest,
         generation: &LlmChatGeneration,
         _: &CancellationToken,
     ) -> Result<ChatOutcome, LlmError> {
+        self.models
+            .lock()
+            .expect("models")
+            .push(request.model.clone());
         self.asked.lock().expect("asked").push(generation.clone());
         if generation.tools.is_empty()
-            && generation.system_prompt.contains("earlier steps")
+            && generation.system_prompt.to_lowercase().contains("summar")
             && let Some(summary) = &self.summary
         {
             return summary

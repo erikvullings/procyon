@@ -4,14 +4,11 @@ use std::sync::{Arc, PoisonError};
 
 use async_trait::async_trait;
 use sendril_agent::Message;
+use sendril_agent::custom::{CustomEntry, command_prompt};
 
 use crate::input::{SharedLines, Typed};
-use crate::session::Dialogue;
+use crate::session::{Dialogue, Input};
 use crate::sessions::{Session, Sessions};
-
-/// What a chat understands besides messages.
-const HELP: &str = "/exit or Ctrl-D ends the chat; Ctrl-C stops the running turn; a line ending in \\ \
-                    goes on in the next.";
 
 /// The person typing, and the session their conversation is saved in.
 pub struct Chat {
@@ -20,6 +17,7 @@ pub struct Chat {
     model: String,
     first: Option<String>,
     lines: SharedLines,
+    catalogue: Catalogue,
 }
 
 impl Chat {
@@ -31,36 +29,155 @@ impl Chat {
         first: Option<String>,
         lines: SharedLines,
     ) -> Self {
-        eprintln!("· session {} - {HELP}", session.id);
+        eprintln!("· session {} - /help lists the commands", session.id);
         Self {
             sessions,
             session,
             model,
             first,
             lines,
+            catalogue: Catalogue::default(),
         }
+    }
+}
+
+/// The commands every chat has.
+const BUILTINS: [(&str, &str); 6] = [
+    ("/help", "show this"),
+    ("/clear", "start a new chat"),
+    ("/compact", "summarise the earlier messages now"),
+    ("/model", "show the model, or switch: /model NAME"),
+    ("/exit", "leave (or Ctrl-D)"),
+    ("/quit", "leave"),
+];
+
+/// Longest description shown by `/help`, in characters.
+const DESCRIPTION_CHARS: usize = 70;
+
+/// A skill the person can name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillName {
+    /// Its name.
+    pub name: String,
+    /// When to use it.
+    pub description: String,
+}
+
+/// What `/name` can stand for in this workspace.
+#[derive(Debug, Clone, Default)]
+pub struct Catalogue {
+    /// Prompt templates from `commands/<name>.md`.
+    pub commands: Vec<CustomEntry>,
+    /// Skills from `skills/<name>/SKILL.md`.
+    pub skills: Vec<SkillName>,
+}
+
+impl Catalogue {
+    /// Every word Tab completes.
+    fn words(&self) -> Vec<String> {
+        let custom = self.commands.iter().map(|command| &command.name);
+        let mut words: Vec<String> = BUILTINS
+            .iter()
+            .map(|(name, _)| (*name).to_owned())
+            .chain(
+                custom
+                    .chain(self.skills.iter().map(|skill| &skill.name))
+                    .map(|name| format!("/{name}")),
+            )
+            .collect();
+        words.sort();
+        words.dedup();
+        words
+    }
+
+    /// What `/help` prints.
+    fn help(&self) -> String {
+        let entry = |name: &str, description: &str| {
+            let first: String = description
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .chars()
+                .take(DESCRIPTION_CHARS)
+                .collect();
+            format!("  {name}  {first}")
+        };
+        let mut lines: Vec<String> = BUILTINS
+            .iter()
+            .filter(|(name, _)| *name != "/quit")
+            .map(|(name, description)| entry(name, description))
+            .collect();
+        if !self.commands.is_empty() {
+            lines.push("Your commands:".to_owned());
+            lines.extend(
+                self.commands
+                    .iter()
+                    .map(|command| entry(&format!("/{}", command.name), &command.description)),
+            );
+        }
+        if !self.skills.is_empty() {
+            lines.push("Skills:".to_owned());
+            lines.extend(
+                self.skills
+                    .iter()
+                    .map(|skill| entry(&format!("/{}", skill.name), &skill.description)),
+            );
+        }
+        lines.push(
+            "Ctrl-C stops the running turn; a line ending in \\ goes on in the next.".to_owned(),
+        );
+        lines.join("\n")
     }
 }
 
 /// What a typed line means.
 #[derive(Debug, PartialEq, Eq)]
-enum Line<'a> {
-    Message(&'a str),
-    Help,
+enum Meaning {
+    /// Something for the run to do.
+    Input(Input),
+    /// Something to tell the person.
+    Say(String),
     Exit,
     Nothing,
 }
 
-fn meaning(line: &str) -> Line<'_> {
-    match line.trim() {
-        "" => Line::Nothing,
-        "/exit" | "/quit" => Line::Exit,
-        "/help" => Line::Help,
-        message => Line::Message(message),
+fn meaning(line: &str, catalogue: &Catalogue, model: &str) -> Meaning {
+    let line = line.trim();
+    if line.is_empty() {
+        return Meaning::Nothing;
+    }
+    let message = |text: String| Meaning::Input(Input::Message(text));
+    let Some(command) = line.strip_prefix('/') else {
+        return message(line.to_owned());
+    };
+    let (name, arguments) = command
+        .split_once(char::is_whitespace)
+        .map_or((command, ""), |(name, rest)| (name, rest.trim()));
+    match name {
+        "exit" | "quit" => Meaning::Exit,
+        "help" => Meaning::Say(catalogue.help()),
+        "clear" => Meaning::Input(Input::Clear),
+        "compact" => Meaning::Input(Input::Compact),
+        "model" if arguments.is_empty() => Meaning::Say(format!("model: {model}")),
+        "model" => Meaning::Input(Input::Model(arguments.to_owned())),
+        // A path, not a command.
+        _ if name.contains(['/', '.']) => message(line.to_owned()),
+        _ => {
+            if let Some(found) = catalogue.commands.iter().find(|entry| entry.name == name) {
+                message(command_prompt(found, arguments))
+            } else if catalogue.skills.iter().any(|skill| skill.name == name) {
+                Meaning::Input(Input::Skill {
+                    name: name.to_owned(),
+                    arguments: arguments.to_owned(),
+                })
+            } else {
+                Meaning::Say(format!("no command /{name}; /help lists them"))
+            }
+        }
     }
 }
 
-/// The next message typed; `None` when the person leaves.
+/// The next line typed, continuations joined; `None` when the person leaves.
 fn typed(lines: &SharedLines) -> Option<String> {
     let mut lines = lines.lock().unwrap_or_else(PoisonError::into_inner);
     let mut output = std::io::stderr();
@@ -88,15 +205,9 @@ fn typed(lines: &SharedLines) -> Option<String> {
             continue;
         }
         message.push_str(&line);
-        match meaning(&message) {
-            Line::Message(text) => {
-                let text = text.to_owned();
-                lines.remember(&text);
-                return Some(text);
-            }
-            Line::Help => eprintln!("· {HELP}"),
-            Line::Exit => return None,
-            Line::Nothing => {}
+        if !message.trim().is_empty() {
+            lines.remember(&message);
+            return Some(message);
         }
         message.clear();
     }
@@ -108,17 +219,45 @@ impl Dialogue for Chat {
         self.session.messages.clone()
     }
 
-    async fn next(&mut self) -> Option<String> {
-        match self.first.take() {
-            Some(first) => Some(first),
-            None => {
-                // A thread of its own: the runtime would wait at exit for a read it cannot end.
-                let (sender, receiver) = tokio::sync::oneshot::channel();
-                let lines = Arc::clone(&self.lines);
-                std::thread::spawn(move || sender.send(typed(&lines)));
-                receiver.await.ok().flatten()
+    async fn next(&mut self) -> Option<Input> {
+        loop {
+            let line = match self.first.take() {
+                Some(first) => first,
+                None => {
+                    // A thread of its own: the runtime would wait at exit for a read it cannot
+                    // end.
+                    let (sender, receiver) = tokio::sync::oneshot::channel();
+                    let lines = Arc::clone(&self.lines);
+                    std::thread::spawn(move || sender.send(typed(&lines)));
+                    receiver.await.ok().flatten()?
+                }
+            };
+            match meaning(&line, &self.catalogue, &self.model) {
+                Meaning::Input(input) => {
+                    match &input {
+                        Input::Clear => {
+                            let workspace = self.session.workspace.clone();
+                            self.session = Session::new(&workspace, &self.model);
+                            eprintln!("· new session {}", self.session.id);
+                        }
+                        Input::Model(name) => self.model.clone_from(name),
+                        Input::Message(_) | Input::Skill { .. } | Input::Compact => {}
+                    }
+                    return Some(input);
+                }
+                Meaning::Say(text) => eprintln!("· {text}"),
+                Meaning::Exit => return None,
+                Meaning::Nothing => {}
             }
         }
+    }
+
+    fn offer(&mut self, catalogue: Catalogue) {
+        self.lines
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .complete_with(catalogue.words());
+        self.catalogue = catalogue;
     }
 
     fn survives_stop(&self) -> bool {
@@ -138,19 +277,79 @@ impl Dialogue for Chat {
 
 #[cfg(test)]
 mod tests {
+    use sendril_agent::SkillSource;
+    use sendril_agent::custom::CustomKind;
+
     use super::*;
     use crate::input::Lines;
 
+    fn catalogue() -> Catalogue {
+        Catalogue {
+            commands: vec![CustomEntry {
+                name: "fix".to_owned(),
+                kind: CustomKind::Command,
+                description: "Fix an issue".to_owned(),
+                argument_hint: None,
+                tools: Vec::new(),
+                body: "Fix issue $1.".to_owned(),
+                source: SkillSource::Project,
+            }],
+            skills: vec![SkillName {
+                name: "tdd".to_owned(),
+                description: "Test first".to_owned(),
+            }],
+        }
+    }
+
+    fn said(line: &str) -> Meaning {
+        meaning(line, &catalogue(), "m")
+    }
+
+    fn sent(text: &str) -> Meaning {
+        Meaning::Input(Input::Message(text.to_owned()))
+    }
+
     #[test]
     fn a_line_is_a_message_unless_it_is_a_command() {
-        assert_eq!(meaning(" hello \n"), Line::Message("hello"));
-        assert_eq!(meaning("/quit\n"), Line::Exit);
-        assert_eq!(meaning("\n"), Line::Nothing);
-        assert_eq!(meaning("/help"), Line::Help);
+        assert_eq!(said(" hello \n"), sent("hello"));
+        assert_eq!(said("/quit"), Meaning::Exit);
+        assert_eq!(said("\n"), Meaning::Nothing);
+        assert_eq!(said("/etc/hosts is a file"), sent("/etc/hosts is a file"));
+        assert_eq!(said("/clear"), Meaning::Input(Input::Clear));
+        assert_eq!(said("/compact"), Meaning::Input(Input::Compact));
+        assert_eq!(said("/model"), Meaning::Say("model: m".to_owned()));
         assert_eq!(
-            meaning("/etc is a folder"),
-            Line::Message("/etc is a folder")
+            said("/model  big"),
+            Meaning::Input(Input::Model("big".to_owned()))
         );
+        assert_eq!(
+            said("/nothing"),
+            Meaning::Say("no command /nothing; /help lists them".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_custom_command_is_expanded_and_a_skill_is_named_to_the_model() {
+        assert_eq!(
+            said("/fix 12"),
+            sent("The person ran the command `/fix`; carry it out:\nFix issue 12.")
+        );
+        assert_eq!(
+            said("/tdd the parser"),
+            Meaning::Input(Input::Skill {
+                name: "tdd".to_owned(),
+                arguments: "the parser".to_owned(),
+            })
+        );
+        let Meaning::Say(help) = said("/help") else {
+            panic!("help");
+        };
+        for name in ["/model", "/fix  Fix an issue", "/tdd  Test first"] {
+            assert!(help.contains(name), "{help}");
+        }
+        for word in ["/compact", "/fix", "/tdd"] {
+            assert!(catalogue().words().contains(&word.to_owned()));
+        }
     }
 
     /// Lines given in order, as a person would type them.

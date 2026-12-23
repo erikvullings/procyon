@@ -32,7 +32,6 @@ pub trait Lines: Send {
     /// Keeps a message in the history.
     fn remember(&mut self, _message: &str) {}
     /// The words Tab completes at the start of a line, such as `/help`.
-    #[allow(dead_code, reason = "used by the slash commands")]
     fn complete_with(&mut self, _words: Vec<String>) {}
 }
 
@@ -73,7 +72,8 @@ impl Words {
         self.0
             .iter()
             .filter(|word| word.starts_with(typed))
-            .cloned()
+            // With the space, what is typed next is the argument.
+            .map(|word| format!("{word} "))
             .collect()
     }
 }
@@ -171,7 +171,7 @@ mod tests {
     #[test]
     fn tab_completes_a_command_at_the_start_of_a_line_only() {
         let words = Words(vec!["/help".into(), "/history".into(), "/exit".into()]);
-        assert_eq!(words.matching("/h"), ["/help", "/history"]);
+        assert_eq!(words.matching("/h"), ["/help ", "/history "]);
         assert!(words.matching("say /h").is_empty());
         assert!(words.matching("/help me").is_empty());
     }

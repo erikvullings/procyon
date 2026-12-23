@@ -17,10 +17,20 @@ endpoint and model.
 - Each worker uses its own endpoint, model, tool-calling style and context window.
 - A worker that cannot be reached is said so, and the call goes to another or the coordinator.
 - Token counts are reported per worker.
+- With `--allow-edits` or `--allow-exec`, sub-agents can change files and run commands under the
+  same permissions as the coordinator.
 
 ## Implementation Notes
 - `packaging/sendril/src/subagents.rs` (`Sidekicks` holds one request), `config.rs` profiles.
-- Workers stay read-only; parallel edits would need separate working copies.
+- Writing sub-agents (maintainer, 2026-12-23): tools run locally, only the model is remote. They
+  inherit `--allow-edits`, `--allow-exec`, sandbox and permission rules; approvals queue one at a
+  time; the coordinator gives each its own files. `task` is declared read-only in
+  `sendril_agent::subagent`, which must not stay so for a writing one while keeping them concurrent.
+- In a git repository a writing sub-agent works in its own worktree (maintainer, 2026-12-23), the
+  person's uncommitted changes copied in; its diff goes back to the coordinator, which applies it and
+  resolves overlaps. Outside git it shares the folder. To decide: shared build caches (a `target/`
+  each is slow and large), ignored files that are missing, and sandbox write access to the
+  repository's `.git`.
 
 ## Agent Notes
 - 2026-12-23 claude: asked for by the maintainer; not yet decided whether it is part of 0.3.0.

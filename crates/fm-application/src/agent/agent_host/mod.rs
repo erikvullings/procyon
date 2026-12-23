@@ -32,7 +32,9 @@ use std::path::{Path, PathBuf};
 use async_trait::async_trait;
 use fm_transport_dto::{ChatFailureDto, NoteDraftDto, NoteProposalDto};
 use fm_vfs::ProviderRegistry;
-use sendril_agent::custom::{CustomEntry, CustomKind, discover_custom};
+use sendril_agent::custom::{
+    CustomEntry, CustomKind, command_prompt, discover_custom, skill_prompt,
+};
 use sendril_agent::instructions::{
     InstructionSource, MAX_INSTRUCTION_BYTES, instruction_candidates, instructions_section,
     read_instructions,
@@ -551,11 +553,7 @@ pub(crate) async fn invoked_skill_text(
         }
     };
     Some(Invoked {
-        text: format!(
-            "The person invoked the skill `{}` for this question; follow its instructions:\n{}",
-            skill.name,
-            redact_secrets(truncate_to_bytes(&text, MAX_SKILL_TEXT))
-        ),
+        text: skill_prompt(&skill.name, &text),
         only_tools: None,
     })
 }
@@ -581,14 +579,7 @@ fn custom_invoked(entry: &CustomEntry, invocation: &Invocation<'_>) -> Invoked {
     let body = redact_secrets(truncate_to_bytes(&entry.body, MAX_SKILL_TEXT));
     match entry.kind {
         CustomKind::Command => Invoked {
-            text: format!(
-                "The person ran the command `/{}`; carry it out:\n{}",
-                entry.name,
-                redact_secrets(truncate_to_bytes(
-                    &entry.expand(invocation.arguments),
-                    MAX_SKILL_TEXT
-                ))
-            ),
+            text: command_prompt(entry, invocation.arguments),
             only_tools: None,
         },
         CustomKind::Agent => {

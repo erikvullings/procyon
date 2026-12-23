@@ -41,8 +41,21 @@ sendril sessions                  # list saved chats
 sendril chat --resume 1766412-4321
 ```
 
-`chat` takes the flags of `run`. `/exit` or Ctrl-D ends it; Ctrl-C stops the running turn and ends
-it. The conversation is saved after every turn in `~/.local/state/sendril/sessions`
+`chat` takes the flags of `run`. Arrow keys edit the line and go through the history (kept beside
+the sessions); Tab completes commands; a line ending in `\` goes on in the next, and pasted text
+stays one message. Ctrl-C stops the running turn and the chat goes on; at the prompt, twice leaves,
+as do `/exit` and Ctrl-D.
+
+| Command | |
+|---|---|
+| `/help` | list the commands and skills |
+| `/clear` | start a new chat (the old one stays saved) |
+| `/compact` | summarise the earlier messages now |
+| `/model NAME` | ask another model of the same endpoint; `/model` shows the current one |
+| `/<command> args` | a prompt of your own: `.claude/commands/<command>.md` or `.agents/commands/`, in the project or your home folder, with `$ARGUMENTS` or `$1`..`$9` |
+| `/<skill> args` | give the model that skill's instructions, with what you typed |
+
+The conversation is saved after every turn in `~/.local/state/sendril/sessions`
 (`$XDG_STATE_HOME`, `SENDRIL_STATE`; the local data folder on Windows), readable by you only. It
 holds what was said and what the tools returned, so treat it like the files it read. A chat is only
 resumed in the folder it was about.
