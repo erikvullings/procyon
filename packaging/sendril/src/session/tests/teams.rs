@@ -188,7 +188,10 @@ async fn an_executor_changes_files_in_a_worktree_and_the_reviewer_sees_the_diff(
     commit(folder.path());
     let run = crewed(
         folder.path(),
-        |options| options.allow_edits = true,
+        |options| {
+            options.allow_edits = true;
+            options.worktrees = true;
+        },
         team(&[("executor", &["fast"]), ("reviewer", &["careful"])]),
         vec![
             hands("executor", "write b.txt"),
@@ -211,6 +214,57 @@ async fn an_executor_changes_files_in_a_worktree_and_the_reviewer_sees_the_diff(
     assert!(review.contains("+three"), "{review}");
     let lead = format!("{:?}", run.call(3).followups);
     assert!(lead.contains("Merged into the workspace: b.txt"), "{lead}");
+}
+
+#[tokio::test]
+async fn a_member_that_writes_is_not_stopped_by_the_step_limit_the_lead_gives() {
+    let folder = folder();
+    let run = crewed(
+        folder.path(),
+        |options| options.allow_edits = true,
+        team(&[("executor", &["fast"])]),
+        vec![
+            does(
+                "task",
+                json!({"agent": "executor", "description": "d", "prompt": "p", "max_steps": 1}),
+            ),
+            does("write_file", json!({"path": "b.txt", "content": "three\n"})),
+            does("write_file", json!({"path": "c.txt", "content": "four\n"})),
+            says("Wrote both."),
+            says("Done."),
+        ],
+    )
+    .await;
+    assert_eq!(run.outcome.exit, Exit::Answered);
+    assert_eq!(run.outcome.report.changes, ["b.txt", "c.txt"]);
+    // Both were the member's, whose answer the lead was given.
+    let lead = format!("{:?}", run.call(4).followups);
+    assert!(
+        lead.contains("Wrote both.") && !lead.contains("ran out of steps"),
+        "{lead}"
+    );
+}
+
+#[tokio::test]
+async fn members_work_in_the_persons_folder_unless_worktrees_are_asked_for() {
+    let folder = folder();
+    commit(folder.path());
+    let run = crewed(
+        folder.path(),
+        |options| options.allow_edits = true,
+        team(&[("executor", &["fast"])]),
+        vec![
+            hands("executor", "write b.txt"),
+            does("write_file", json!({"path": "b.txt", "content": "three\n"})),
+            says("Wrote b.txt."),
+            says("Done."),
+        ],
+    )
+    .await;
+    assert_eq!(run.outcome.report.changes, ["b.txt"]);
+    assert!(folder.path().join("b.txt").is_file());
+    let lead = format!("{:?}", run.call(3).followups);
+    assert!(!lead.contains("Merged into the workspace"), "{lead}");
 }
 
 #[tokio::test]
@@ -383,8 +437,14 @@ async fn a_tester_listed_first_still_waits_for_the_executor_of_the_same_reply() 
     let run = crewed(
         folder.path(),
         |options| {
-            options.allow_edits = true;
-            options.allow_exec = true;
+            {
+                options.allow_edits = true;
+                options.worktrees = true;
+            };
+            {
+                options.allow_exec = true;
+                options.worktrees = true;
+            };
             options.unsandboxed = true;
         },
         team(&[("executor", &["fast"]), ("tester", &["careful"])]),

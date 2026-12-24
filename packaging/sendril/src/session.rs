@@ -77,6 +77,8 @@ pub struct RunOptions {
     pub web: bool,
     /// Offer `task`, which runs a read-only sub-agent.
     pub sub_agents: bool,
+    /// Sub-agents that write get a git worktree each, not the person's folder.
+    pub worktrees: bool,
     /// The model can look at images.
     pub vision: bool,
     /// Most model calls with tool calls; `None` is no limit.

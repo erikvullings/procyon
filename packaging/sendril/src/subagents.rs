@@ -350,7 +350,7 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
             () = token.cancelled() => return ToolOutput::error(step, "it was stopped."),
         };
 
-        let worktree = if access == Access::Read {
+        let worktree = if access == Access::Read || !self.shop.options.worktrees {
             None
         } else {
             let (folder, secrets, under) = (
@@ -398,8 +398,10 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
                 Ok(worker) => worker,
                 Err(reason) => return ToolOutput::error(step, reason),
             };
-            let outcome: ToolOutcome<()> =
-                run_sub_agent(&worker, ctx, &step, &prompt, job.max_steps).await;
+            // A job that writes is not cut short by a number the lead guessed: what it has not
+            // finished by then is lost or redone.
+            let steps = job.max_steps.filter(|_| access == Access::Read);
+            let outcome: ToolOutcome<()> = run_sub_agent(&worker, ctx, &step, &prompt, steps).await;
             self.count(name, &profile, &worker);
             let unreachable = worker.unreachable.load(Ordering::SeqCst);
             if unreachable {
@@ -745,8 +747,12 @@ impl<T: LlmProbeTransport> SubAgents for Worker<T> {
     }
 
     fn max_steps(&self) -> usize {
-        // A job that changes things takes more rounds than a search.
-        let most = if self.edits || self.exec { 100 } else { 24 };
+        // A job that changes things has the run's limit, a search a short one.
+        let most = if self.edits || self.exec {
+            usize::MAX
+        } else {
+            24
+        };
         self.max_steps.map_or(most, |limit| limit.min(most))
     }
 

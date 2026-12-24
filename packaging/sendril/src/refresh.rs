@@ -27,6 +27,7 @@ const SWITCHES: &[&str] = &[
     "allow_secrets",
     "web",
     "sub_agents",
+    "worktrees",
     "auto_approve",
     "plan",
     "vision",

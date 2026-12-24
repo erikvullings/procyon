@@ -39,3 +39,5 @@ shell, where every program started from it can read them.
 - 2026-12-24 claude: fix: a local server got no `[[endpoints]]` entry when all its models already
   had a profile or were skipped; older written profiles now move to `endpoint`.
 - 2026-12-24 claude: `@part` + Tab in `chat` completes a workspace file path.
+- 2026-12-24 claude: sub-agents work in the person's folder; worktrees only with `worktrees` (each
+  Rust build in one took ~13 GB). Writers are no longer capped at 100 steps or by the lead's number.

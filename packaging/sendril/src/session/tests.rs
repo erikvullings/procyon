@@ -58,6 +58,7 @@ fn options(folder: &Path) -> RunOptions {
         vision: false,
         web: false,
         sub_agents: false,
+        worktrees: false,
     }
 }
 

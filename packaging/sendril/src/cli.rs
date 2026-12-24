@@ -28,9 +28,9 @@ SAFETY
   never waits. Secret-looking files (.env, keys, ...) and credential folders are never read or
   written, and nothing outside the workspace is touched by the file tools.
 
-  --sub-agents lets it hand jobs to sub-agents, which may do what the run may: in a git
-  repository one that changes things works in a git worktree of its own (without secret files
-  and ignored files), and its changes are merged back; overlaps are reported, not written.
+  --sub-agents lets it hand jobs to sub-agents, which may do what the run may, in the workspace.
+  With --worktrees, in a git repository one that changes things works in a git worktree of its own
+  (without secret and ignored files); its changes are merged back and overlaps are reported.
 
   --web lets it read public web pages (never this machine or your network). --mcp FILE starts the
   servers the file lists: they run with your rights, outside the sandbox; each call is asked about.
@@ -229,6 +229,14 @@ pub struct RunArgs {
     #[arg(long)]
     pub no_sub_agents: bool,
 
+    /// Give each sub-agent that changes things its own git worktree (a build each, on disk)
+    #[arg(long, overrides_with = "no_worktrees")]
+    pub worktrees: bool,
+
+    /// Turn --worktrees off when the config file has it on
+    #[arg(long)]
+    pub no_worktrees: bool,
+
     /// Offer the tools of the MCP servers this file lists ({"mcpServers": {...}})
     #[arg(long, value_name = "FILE")]
     pub mcp: Option<PathBuf>,
@@ -310,6 +318,7 @@ impl RunArgs {
                 allow_secrets: choice(self.allow_secrets, self.no_allow_secrets),
                 web: choice(self.web, self.no_web),
                 sub_agents: choice(self.sub_agents, self.no_sub_agents),
+                worktrees: choice(self.worktrees, self.no_worktrees),
                 auto_approve: choice(self.auto_approve, self.no_auto_approve),
                 plan: choice(self.plan, self.no_plan),
                 vision: choice(self.vision, self.no_vision),
@@ -338,6 +347,7 @@ impl RunArgs {
             plan: permissions.plan,
             web: permissions.web,
             sub_agents: permissions.sub_agents,
+            worktrees: permissions.worktrees,
             vision: settings.vision,
             max_steps: settings.max_steps,
             timeout: settings.timeout,

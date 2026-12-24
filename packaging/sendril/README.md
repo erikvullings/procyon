@@ -185,18 +185,21 @@ tools, not what it may do. Without a role's name, a file's member may do what th
 | `architect` | read | designs, or gives a second opinion |
 | `executor` | change files, run commands | |
 | `reviewer` | read | is shown the diffs sub-agents made; waits for those still writing |
-| `tester` | run commands | waits for the executors; whatever it changes is thrown away |
+| `tester` | run commands | waits for the executors; in a worktree, what it changes is thrown away |
 
 - **Nobody gets more than the run.** Without `--allow-edits` and `--allow-exec` every sub-agent only
   reads. Each change and command is asked about as yours are, naming who asks.
-- **Its own folder.** In a git repository a sub-agent that changes things works in a temporary
-  `git worktree` holding your files as they are, uncommitted changes included. Secret files and
-  ignored files (build caches) are not copied or brought back, links are not followed, hooks of the
-  repository do not run and git fetches nothing. Worktrees live beside the saved sessions, and
-  commands in one cannot read your folder's secret files either. When it finishes, its changes are merged into your folder; what overlaps with other
-  changes is **not** written but reported to the lead, and the worktree is kept. Outside git (or
-  before the first commit) sub-agents share your folder: what they write, a tester's included,
-  stays.
+- **Your folder.** Sub-agents work in the folder you do, so builds share one cache; the lead gives
+  those running side by side their own files. With `--worktrees` (`worktrees = true`) one that
+  changes things gets a temporary `git worktree` instead, holding your files as they are,
+  uncommitted changes included, and building from scratch there. Secret files and ignored files
+  are not copied or brought back, links are not followed, hooks of the repository do not run and git
+  fetches nothing. Worktrees live beside the saved sessions, and commands in one cannot read your
+  folder's secret files either. When it finishes, its changes are merged into your folder; what
+  overlaps with other changes is **not** written but reported to the lead, and the worktree is kept.
+  Outside git (or before the first commit) there are none.
+- **Steps.** A member that changes things or runs commands is held to `max_steps` of the run only
+  (none by default); one that only reads takes at most 24.
 - **Background.** In a chat the lead may start a task in the background: you go on talking, its
   report joins the conversation with your next message, and it asks for approvals when you press
   Enter. Leaving the chat stops it.

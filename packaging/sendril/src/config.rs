@@ -114,6 +114,8 @@ pub struct Table {
     pub web: Option<bool>,
     /// `--sub-agents`.
     pub sub_agents: Option<bool>,
+    /// `--worktrees`.
+    pub worktrees: Option<bool>,
     /// `--auto-approve`.
     pub auto_approve: Option<bool>,
     /// `--plan`.
@@ -386,6 +388,8 @@ pub struct Choices {
     pub web: Option<bool>,
     /// `--sub-agents` or `--no-sub-agents`.
     pub sub_agents: Option<bool>,
+    /// `--worktrees` or `--no-worktrees`.
+    pub worktrees: Option<bool>,
     /// `--auto-approve` or `--no-auto-approve`.
     pub auto_approve: Option<bool>,
     /// `--plan` or `--no-plan`.
@@ -409,6 +413,8 @@ pub struct Permissions {
     pub web: bool,
     /// Hand research to sub-agents.
     pub sub_agents: bool,
+    /// Whether a sub-agent that writes gets a git worktree of its own.
+    pub worktrees: bool,
     /// Answer every question with yes.
     pub auto_approve: bool,
     /// Plan first.
@@ -666,6 +672,12 @@ pub fn resolve(
             asked.sub_agents,
             profile.sub_agents,
             defaults.sub_agents,
+        ),
+        worktrees: choose(
+            "worktrees",
+            asked.worktrees,
+            profile.worktrees,
+            defaults.worktrees,
         ),
         auto_approve: choose(
             "auto-approve",
