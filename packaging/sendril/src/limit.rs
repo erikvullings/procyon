@@ -13,6 +13,18 @@ use sendril_llm::{
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio_util::sync::CancellationToken;
 
+/// The host and port of `url`, in lower case, with every spelling of this computer as `local`.
+fn server(url: &str) -> (String, String) {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let port = authority
+        .rsplit_once(':')
+        .filter(|(_, port)| !port.ends_with(']'))
+        .map_or("", |(_, port)| port)
+        .to_owned();
+    (machine(url), port)
+}
+
 /// The machine `url` is on: its host, every spelling of this one being `local`.
 pub fn machine(url: &str) -> String {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
@@ -30,10 +42,26 @@ pub fn machine(url: &str) -> String {
     }
 }
 
+/// What an `[[endpoints]]` entry says about its machine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Server {
+    /// Its base URL.
+    pub url: String,
+    /// The machine it is on, when the address does not say.
+    pub machine: Option<String>,
+    /// The calls that machine has room for.
+    pub calls: Option<usize>,
+}
+
 /// The calls each machine has room for.
 #[derive(Debug)]
 pub struct Machines {
     each: usize,
+    /// Servers whose machine the config names, as host and port: tunnels to several machines
+    /// all look like this computer.
+    named: HashMap<(String, String), String>,
+    /// Machines with a number of their own, in place of `each`.
+    rooms: HashMap<String, usize>,
     seats: Mutex<HashMap<String, Arc<Semaphore>>>,
 }
 
@@ -42,16 +70,47 @@ impl Machines {
     pub fn new(each: usize) -> Self {
         Self {
             each: each.max(1),
+            named: HashMap::new(),
+            rooms: HashMap::new(),
             seats: Mutex::default(),
         }
     }
 
+    /// Takes what the config says of single servers: the machine one is on, and the calls that
+    /// machine has room for. Where two servers of a machine differ, the smaller number holds.
+    #[must_use]
+    pub fn with(mut self, servers: &[Server]) -> Self {
+        for listed in servers {
+            if let Some(name) = &listed.machine {
+                self.named
+                    .insert(server(&listed.url), name.to_ascii_lowercase());
+            }
+        }
+        for listed in servers {
+            if let Some(calls) = listed.calls {
+                let room = self.rooms.entry(self.on(&listed.url)).or_insert(calls);
+                *room = (*room).min(calls).max(1);
+            }
+        }
+        self
+    }
+
+    /// The machine `url` counts on: the one named for its server, else the one of its host.
+    pub fn on(&self, url: &str) -> String {
+        self.named
+            .get(&server(url))
+            .cloned()
+            .unwrap_or_else(|| machine(url))
+    }
+
     fn of(&self, url: &str) -> Arc<Semaphore> {
         let mut seats = self.seats.lock().unwrap_or_else(PoisonError::into_inner);
+        let machine = self.on(url);
+        let room = self.rooms.get(&machine).copied().unwrap_or(self.each);
         Arc::clone(
             seats
-                .entry(machine(url))
-                .or_insert_with(|| Arc::new(Semaphore::new(self.each))),
+                .entry(machine)
+                .or_insert_with(|| Arc::new(Semaphore::new(room))),
         )
     }
 
@@ -214,5 +273,32 @@ mod tests {
         assert!(waiting.await.is_err());
         drop(first);
         assert!(machines.is_free("http://a:1/v1"));
+    }
+
+    #[tokio::test]
+    async fn servers_of_named_machines_wait_only_for_their_own() {
+        let listed = |url: &str, machine: &str, calls| Server {
+            url: url.to_owned(),
+            machine: Some(machine.to_owned()),
+            calls,
+        };
+        let machines = Machines::new(1).with(&[
+            listed("http://localhost:30001/v1", "spark-0", None),
+            listed("http://localhost:30002", "spark-1", Some(2)),
+        ]);
+        let second = machines.enter("http://localhost:30002/v1").await;
+        assert!(
+            machines.is_free("http://localhost:30002/v1"),
+            "room for two"
+        );
+        drop(second);
+        let first = machines
+            .enter("http://127.0.0.1:30001/v1/chat/completions")
+            .await;
+        assert!(!machines.is_free("http://localhost:30001/v1"));
+        assert!(machines.is_free("http://localhost:30002/v1/chat/completions"));
+        assert!(machines.is_free("http://localhost:11434/api/chat"));
+        assert_eq!(machines.on("http://localhost:11434/api/chat"), "local");
+        drop(first);
     }
 }

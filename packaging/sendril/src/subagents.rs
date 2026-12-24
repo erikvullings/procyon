@@ -60,6 +60,8 @@ pub struct Shop {
     pub instructions: String,
     /// The variables that hold keys, which commands are not given.
     pub key_envs: Vec<String>,
+    /// The key files they cannot read either.
+    pub key_files: Vec<PathBuf>,
     /// Whether the plan of a plan-mode run is approved.
     pub board: Arc<PlanBoard>,
     /// Where the person is told what is left on disk.
@@ -265,6 +267,7 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
                 calling: self.calling,
                 context_window: Some(self.lead.window()),
                 api_key_env: None,
+                api_key_file: None,
             };
             return Ok((None, vec![lead]));
         };
@@ -281,16 +284,21 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
     /// there until the claim is dropped.
     fn claim(&self, seats: &mut Vec<Seat>) -> Option<(Seat, Claim<'_>)> {
         let mut busy = locked(&self.busy);
+        let on = |url: &str| {
+            self.machines
+                .as_ref()
+                .map_or_else(|| machine(url), |machines| machines.on(url))
+        };
         let index = (0..seats.len()).min_by_key(|index| {
             let url = &seats[*index].request.url;
             let waits = self
                 .machines
                 .as_ref()
                 .is_some_and(|machines| !machines.is_free(url));
-            (busy.get(&machine(url)).copied().unwrap_or(0), waits)
+            (busy.get(&on(url)).copied().unwrap_or(0), waits)
         })?;
         let seat = seats.remove(index);
-        let machine = machine(&seat.request.url);
+        let machine = on(&seat.request.url);
         *busy.entry(machine.clone()).or_default() += 1;
         let claim = Claim {
             busy: &self.busy,
@@ -588,7 +596,9 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
             let commands = if options.allow_secrets {
                 commands
             } else {
-                commands.keeping_secrets(self.shop.key_envs.clone())
+                commands
+                    .keeping_secrets(self.shop.key_envs.clone())
+                    .hiding_key_files(&self.shop.key_files)
             };
             Some(commands.with_rules(options.rules.clone()))
         } else {

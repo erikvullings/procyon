@@ -248,6 +248,7 @@ impl Catalogue {
                     .map(|skill| entry(&format!("/{}", skill.name), &skill.description)),
             );
         }
+        lines.push("@part then Tab puts in the path of a file.".to_owned());
         lines.push(
             "Ctrl-C stops the running turn; a line ending in \\ goes on in the next.".to_owned(),
         );
@@ -394,10 +395,11 @@ impl Dialogue for Chat {
     }
 
     fn offer(&mut self, catalogue: Catalogue) {
-        self.lines
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .complete_with(catalogue.words());
+        {
+            let mut lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
+            lines.complete_with(catalogue.words());
+            lines.complete_files(self.session.workspace.clone());
+        }
         self.catalogue = catalogue;
     }
 

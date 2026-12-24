@@ -152,6 +152,14 @@ pub enum ConfigError {
     /// The environment variable named for the key is unset or empty.
     #[error("the environment variable {0} holds no API key")]
     NoKey(String),
+    /// The file named for the key gives none.
+    #[error("the key file {}: {reason}", path.display())]
+    KeyFile {
+        /// The file.
+        path: PathBuf,
+        /// What is wrong with it.
+        reason: &'static str,
+    },
     /// A value of `SENDRIL_NATIVE_TOOLS` that is not a boolean.
     #[error("{name} must be true or false, not {value:?}")]
     BadBool {

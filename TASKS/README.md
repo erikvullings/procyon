@@ -1008,3 +1008,4 @@ From the 2026-12-20 review. Numbers 0527–0532. Workspace restore is covered by
 - [x] 0556 Change the vault's master password *(backend, frontend, security, medium)*
 - [x] 0557 Unlock the vault with the macOS Keychain *(backend, frontend, security, medium)*
 - [x] 0558 Import secrets into the vault *(backend, frontend, security, medium)*
+- [x] 0559 sendril: read an API key from a file *(cli, medium)*

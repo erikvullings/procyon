@@ -1,6 +1,6 @@
 [package]
 name = "sendril"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 rust-version = "1.97"
 description = "Command-line coding agent built on the sendril-agent harness: works with local and hosted models, read-only unless told otherwise"
@@ -45,6 +45,8 @@ toml = "1"
 toml_edit = "0.25"
 # Line editing and history for `chat`.
 rustyline = { version = "19", default-features = false, features = ["custom-bindings", "with-file-history"] }
+# Arrow keys for the lists of `config refresh`.
+console = { version = "0.16", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 tempfile = "3"

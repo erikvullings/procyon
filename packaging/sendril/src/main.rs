@@ -17,6 +17,7 @@ mod input;
 mod limit;
 mod mcp;
 mod model;
+mod pick;
 mod piped;
 mod refresh;
 mod report;
@@ -124,7 +125,7 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
     {
         console.info("no config file yet: asking the local model servers");
         let transport = ReqwestLlmProbeTransport::new();
-        for line in refresh::refresh(path, &env, &transport).await? {
+        for line in refresh::refresh(path, &env, &transport).await?.lines {
             console.info(&line);
         }
     }
@@ -357,8 +358,12 @@ async fn configure(command: ConfigCommand) -> ExitCode {
             ConfigCommand::Path => println!("{}", path.display()),
             ConfigCommand::Refresh => {
                 let transport = ReqwestLlmProbeTransport::new();
-                for line in refresh::refresh(&path, &env, &transport).await? {
+                let refreshed = refresh::refresh(&path, &env, &transport).await?;
+                for line in &refreshed.lines {
                     println!("{line}");
+                }
+                if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+                    refresh::choose(&path, &refreshed.found, &console::Term::stdout())?;
                 }
             }
         }

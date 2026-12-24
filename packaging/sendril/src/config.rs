@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use sendril_agent::{Permission, PermissionRule};
+use sendril_agent::{Permission, PermissionRule, glob_matches};
 use sendril_llm::WireProtocol;
 use serde::Deserialize;
 
@@ -78,12 +78,16 @@ impl Protocol {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Table {
+    /// The name of an `[[endpoints]]` entry that gives the URL, the protocol and the key.
+    pub endpoint: Option<String>,
     /// The endpoint's base URL.
     pub base_url: Option<String>,
     /// The model.
     pub model: Option<String>,
     /// The variable that holds the key.
     pub api_key_env: Option<String>,
+    /// A file that holds the key, in place of a variable: absolute, or starting with `~/`.
+    pub api_key_file: Option<PathBuf>,
     /// The endpoint's wire protocol.
     pub protocol: Option<Protocol>,
     /// Native tool calls instead of the text protocol.
@@ -185,8 +189,14 @@ pub struct Endpoint {
     pub base_url: String,
     /// The variable that holds its key, when it asks for one.
     pub api_key_env: Option<String>,
+    /// A file that holds the key, in place of a variable: absolute, or starting with `~/`.
+    pub api_key_file: Option<PathBuf>,
     /// What its profiles are named after (`name/model`), to tell machines apart.
     pub name: Option<String>,
+    /// The machine it runs on, when its address does not say: `calls_per_machine` counts by it.
+    pub machine: Option<String>,
+    /// Model calls at once on that machine, in place of the top-level `calls_per_machine`.
+    pub calls_per_machine: Option<usize>,
     /// Its wire protocol; without it, guessed from the address.
     pub protocol: Option<Protocol>,
 }
@@ -200,6 +210,8 @@ pub struct ConfigFile {
     pub profiles: BTreeMap<String, Table>,
     /// `[[endpoints]]`: servers to ask besides the known ones.
     pub endpoints: Vec<Endpoint>,
+    /// `skip_models`: profile names the person does not want; a refresh does not add them.
+    pub skip_models: Vec<String>,
     /// `[teams.NAME]` tables.
     pub teams: BTreeMap<String, TeamTable>,
     /// The team used when `--team` is not given.
@@ -228,6 +240,9 @@ impl ConfigFile {
         if let Some(value) = table.remove("endpoints") {
             file.endpoints = value.try_into().map_err(invalid)?;
         }
+        if let Some(value) = table.remove("skip_models") {
+            file.skip_models = value.try_into().map_err(invalid)?;
+        }
         if let Some(value) = table.remove("teams") {
             file.teams = value.try_into().map_err(invalid)?;
         }
@@ -238,7 +253,23 @@ impl ConfigFile {
             file.calls_per_machine = Some(value.try_into().map_err(invalid)?);
         }
         file.defaults = toml::Value::Table(table).try_into().map_err(invalid)?;
+        file.follow_endpoints()
+            .map_err(|message| ConfigError::Invalid {
+                path: path.display().to_string(),
+                message,
+            })?;
         Ok(file)
+    }
+
+    /// Gives every table that names an endpoint what that endpoint says.
+    fn follow_endpoints(&mut self) -> Result<(), String> {
+        self.defaults.follow(&self.endpoints)?;
+        for (name, profile) in &mut self.profiles {
+            profile
+                .follow(&self.endpoints)
+                .map_err(|reason| format!("profile {name}: {reason}"))?;
+        }
+        Ok(())
     }
 
     /// Reads the file at `path`; a file that does not exist is an empty configuration.
@@ -252,6 +283,61 @@ impl ConfigFile {
             }),
         }
     }
+}
+
+impl Table {
+    /// Fills in the URL, the protocol and the key from the endpoint it names. Its own protocol and
+    /// key win; its own URL is refused, so that an endpoint's key is never sent elsewhere.
+    fn follow(&mut self, endpoints: &[Endpoint]) -> Result<(), String> {
+        let Some(wanted) = &self.endpoint else {
+            return Ok(());
+        };
+        let mut named = endpoints
+            .iter()
+            .filter(|endpoint| endpoint.name.as_ref() == Some(wanted));
+        let endpoint = named
+            .next()
+            .ok_or_else(|| format!("there is no [[endpoints]] entry named {wanted:?}"))?;
+        if named.next().is_some() {
+            return Err(format!("two [[endpoints]] entries are named {wanted:?}"));
+        }
+        if self.base_url.is_some() {
+            return Err("give `endpoint` or `base_url`, not both".to_owned());
+        }
+        self.base_url = Some(endpoint.url());
+        self.protocol = self.protocol.or(Some(endpoint.spoken()));
+        if self.api_key_env.is_none() && self.api_key_file.is_none() {
+            self.api_key_env.clone_from(&endpoint.api_key_env);
+            self.api_key_file.clone_from(&endpoint.api_key_file);
+        }
+        Ok(())
+    }
+}
+
+impl Endpoint {
+    /// Its base URL as a profile gives it: ending in `/v1`.
+    pub fn url(&self) -> String {
+        format!("{}/v1", root(&self.base_url))
+    }
+
+    /// The protocol it names, else the one its address suggests.
+    pub fn spoken(&self) -> Protocol {
+        self.protocol.unwrap_or_else(|| {
+            match WireProtocol::detect(&self.base_url).unwrap_or_default() {
+                WireProtocol::AnthropicMessages => Protocol::Anthropic,
+                WireProtocol::Gemini => Protocol::Gemini,
+                WireProtocol::OpenAiResponses => Protocol::Responses,
+                WireProtocol::Ollama => Protocol::Ollama,
+                WireProtocol::OpenAiChat => Protocol::Openai,
+            }
+        })
+    }
+}
+
+/// `url` without a trailing `/` or `/v1`, to tell two spellings of one endpoint apart.
+pub fn root(url: &str) -> &str {
+    let url = url.trim_end_matches('/');
+    url.strip_suffix("/v1").unwrap_or(url)
 }
 
 /// What the flags of one run say about the model; `None` leaves the choice to the other sources.
@@ -338,6 +424,8 @@ pub struct Settings {
     pub model: String,
     /// The variable that holds the key, when there is one.
     pub api_key_env: Option<String>,
+    /// A file that holds the key, in place of a variable: absolute, or starting with `~/`.
+    pub api_key_file: Option<PathBuf>,
     /// The endpoint's wire protocol.
     pub protocol: WireProtocol,
     /// The team of this run.
@@ -444,6 +532,32 @@ pub fn team_table<'a>(file: &'a ConfigFile, name: &str) -> Result<&'a TeamTable,
         })
 }
 
+/// The profiles a team's `name` stands for: itself, or with `*` every profile it matches, so that
+/// a team keeps working when a server changes its model. Empty when a pattern matches none.
+pub fn team_profiles(file: &ConfigFile, name: &str) -> Vec<String> {
+    if !name.contains('*') {
+        return vec![name.to_owned()];
+    }
+    file.profiles
+        .keys()
+        .filter(|profile| glob_matches(name, profile))
+        .cloned()
+        .collect()
+}
+
+/// The one profile the leader of `team` runs on.
+pub fn lead_profile(file: &ConfigFile, team: &str) -> Result<String, ConfigError> {
+    let written = &team_table(file, team)?.lead;
+    let mut matches = team_profiles(file, written);
+    match (matches.len(), matches.pop()) {
+        (1, Some(profile)) => Ok(profile),
+        (found, _) => Err(ConfigError::Team {
+            team: team.to_owned(),
+            reason: format!("lead {written:?} must match one profile, and matches {found}"),
+        }),
+    }
+}
+
 /// Settles the settings: flags, then the environment, then the profile, then the file's defaults.
 pub fn resolve(
     flags: &ModelFlags,
@@ -453,8 +567,13 @@ pub fn resolve(
     let team = flags.team.clone().or_else(|| file.team.clone());
     let lead = match &team {
         None => None,
-        Some(name) => Some(team_table(file, name)?.lead.clone()),
+        // `--profile` replaces the leader, so its pattern need not match then.
+        Some(_) if flags.profile.is_some() => None,
+        Some(name) => Some(lead_profile(file, name)?),
     };
+    if let Some(name) = &team {
+        team_table(file, name)?;
+    }
     let chosen = flags
         .profile
         .clone()
@@ -583,6 +702,16 @@ pub fn resolve(
         protocol,
         WireProtocol::AnthropicMessages | WireProtocol::Gemini | WireProtocol::OpenAiResponses
     );
+    // A flag or the environment names a variable and wins; else the profile's way to the key,
+    // variable or file, comes before the defaults'.
+    let (api_key_env, api_key_file) =
+        match first([flags.api_key_env.clone(), env.get(vars::API_KEY_ENV)]) {
+            Some(named) => (Some(named), None),
+            None if profile.api_key_env.is_some() || profile.api_key_file.is_some() => {
+                (profile.api_key_env.clone(), profile.api_key_file.clone())
+            }
+            None => (defaults.api_key_env.clone(), defaults.api_key_file.clone()),
+        };
     Ok(Settings {
         vision: first([asked.vision, profile.vision, defaults.vision]).unwrap_or(false),
         skill_list: profile.skill_list.or(defaults.skill_list),
@@ -605,12 +734,8 @@ pub fn resolve(
         from_file,
         base_url,
         model,
-        api_key_env: first([
-            flags.api_key_env.clone(),
-            env.get(vars::API_KEY_ENV),
-            profile.api_key_env.clone(),
-            defaults.api_key_env.clone(),
-        ]),
+        api_key_env,
+        api_key_file,
         native_tools: first([
             flags.native_tools,
             env_bool(env)?,
@@ -649,12 +774,49 @@ pub fn config_path(env: &dyn Environment, home: Option<&Path>) -> Option<PathBuf
 
 /// The API key the settings name, read from the environment; `None` when none is named.
 pub fn api_key(settings: &Settings, env: &dyn Environment) -> Result<Option<String>, ConfigError> {
-    let Some(name) = &settings.api_key_env else {
+    if let Some(name) = &settings.api_key_env {
+        return env
+            .get(name)
+            .map(Some)
+            .ok_or_else(|| ConfigError::NoKey(name.clone()));
+    }
+    let Some(written) = &settings.api_key_file else {
         return Ok(None);
     };
-    env.get(name)
-        .map(Some)
-        .ok_or_else(|| ConfigError::NoKey(name.clone()))
+    read_key(&key_path(written, env)?).map(Some)
+}
+
+/// Where a key file the config names is. A relative path would depend on where sendril runs.
+pub fn key_path(written: &Path, env: &dyn Environment) -> Result<PathBuf, ConfigError> {
+    let unusable = |reason| ConfigError::KeyFile {
+        path: written.to_path_buf(),
+        reason,
+    };
+    if let Ok(below) = written.strip_prefix("~") {
+        let home = env.get("HOME").or_else(|| env.get("USERPROFILE"));
+        return home
+            .map(|home| PathBuf::from(home).join(below))
+            .ok_or_else(|| unusable("there is no home folder for `~`"));
+    }
+    if written.is_absolute() {
+        Ok(written.to_path_buf())
+    } else {
+        Err(unusable("write an absolute path or start it with `~/`"))
+    }
+}
+
+/// The key in the file at `path`, without the line break an editor adds.
+fn read_key(path: &Path) -> Result<String, ConfigError> {
+    let unusable = |reason| ConfigError::KeyFile {
+        path: path.to_path_buf(),
+        reason,
+    };
+    let text = std::fs::read_to_string(path).map_err(|_| unusable("it cannot be read"))?;
+    let key = text.trim();
+    if key.is_empty() || key.contains(['\n', '\r']) {
+        return Err(unusable("it must hold the key on one line"));
+    }
+    Ok(key.to_owned())
 }
 
 #[cfg(test)]
@@ -942,6 +1104,88 @@ mod tests {
             assert!(
                 ConfigFile::parse(wrong, Path::new("c.toml")).is_err(),
                 "{wrong}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_key_can_be_read_from_a_file_named_by_a_profile() {
+        let home = tempfile::tempdir().expect("temp folder");
+        std::fs::write(home.path().join("key"), "from-the-file\n").expect("key file");
+        let text = home.path().to_str().expect("utf-8").to_owned();
+        let env = HomeEnv(text);
+        let file = file(
+            "api_key_env = \"DEFAULT_KEY\"\nmodel = \"m\"\nbase_url = \"http://127.0.0.1:1/v1\"\n\
+             [profiles.spark]\napi_key_file = \"~/key\"",
+        );
+        let flags = ModelFlags {
+            profile: Some("spark".into()),
+            ..ModelFlags::default()
+        };
+        let settings = resolve(&flags, &env, &file).expect("settings");
+        assert_eq!(settings.api_key_env, None);
+        assert_eq!(api_key(&settings, &env), Ok(Some("from-the-file".into())));
+    }
+
+    #[test]
+    fn a_key_file_must_be_absolute_and_hold_one_line() {
+        let settings = |path: &Path| Settings {
+            api_key_file: Some(path.to_path_buf()),
+            ..Settings::default()
+        };
+        let env = MapEnv::default();
+        assert!(matches!(
+            api_key(&settings(Path::new("keys/spark")), &env),
+            Err(ConfigError::KeyFile { .. })
+        ));
+        let folder = tempfile::tempdir().expect("temp folder");
+        let path = folder.path().join("key");
+        for content in ["", "one\ntwo\n"] {
+            std::fs::write(&path, content).expect("key file");
+            assert!(matches!(
+                api_key(&settings(&path), &env),
+                Err(ConfigError::KeyFile { .. })
+            ));
+        }
+    }
+
+    struct HomeEnv(String);
+
+    impl Environment for HomeEnv {
+        fn get(&self, name: &str) -> Option<String> {
+            (name == "HOME").then(|| self.0.clone())
+        }
+    }
+
+    const SPARK: &str = "[[endpoints]]\nname = \"spark\"\nbase_url = \"http://spark:8000\"\n\
+                         api_key_env = \"SPARK_KEY\"\n";
+
+    #[test]
+    fn a_profile_takes_the_address_and_key_of_the_endpoint_it_names() {
+        let file = file(&format!(
+            "{SPARK}[profiles.a]\nendpoint = \"spark\"\nmodel = \"m\"\n\
+             [profiles.b]\nendpoint = \"spark\"\nmodel = \"m\"\napi_key_env = \"OTHER\"\n"
+        ));
+        let a = &file.profiles["a"];
+        assert_eq!(a.base_url.as_deref(), Some("http://spark:8000/v1"));
+        assert_eq!(a.protocol, Some(Protocol::Openai));
+        assert_eq!(a.api_key_env.as_deref(), Some("SPARK_KEY"));
+        assert_eq!(file.profiles["b"].api_key_env.as_deref(), Some("OTHER"));
+    }
+
+    #[test]
+    fn a_profile_naming_no_single_endpoint_or_also_an_address_is_refused() {
+        for text in [
+            "[profiles.a]\nendpoint = \"gone\"\n".to_owned(),
+            format!("{SPARK}{SPARK}[profiles.a]\nendpoint = \"spark\"\n"),
+            format!("{SPARK}[profiles.a]\nendpoint = \"spark\"\nbase_url = \"http://other/v1\"\n"),
+        ] {
+            assert!(
+                matches!(
+                    ConfigFile::parse(&text, Path::new("config.toml")),
+                    Err(ConfigError::Invalid { .. })
+                ),
+                "{text}"
             );
         }
     }

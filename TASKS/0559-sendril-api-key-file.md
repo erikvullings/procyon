@@ -1,0 +1,41 @@
+# 0559 sendril: read an API key from a file
+
+Status: done
+Priority: medium
+Subsystem: cli
+Depends on: none
+
+## Context
+Keys for several servers (DGX Sparks) live in files. `api_key_env` forced exporting each into the
+shell, where every program started from it can read them.
+
+## Acceptance Criteria
+- `api_key_file` in `[[endpoints]]`, profiles and top-level keys; absolute or `~/`.
+- `config refresh` writes the path, never the key, into the profiles it adds.
+- Unless secrets are allowed, sandboxed commands cannot read the file and the key is taken out of
+  command output, for the leader and its sub-agents.
+
+## Implementation Notes
+- `packaging/sendril/src/{config,refresh,team,session,subagents,commands}.rs`.
+- Order: `--api-key-env`/`SENDRIL_API_KEY_ENV`, then the profile (variable before file), then the
+  top-level keys.
+
+## Agent Notes
+- 2026-12-24 claude: done; version 0.4.1 (unpublished). No flag. File tools stay confined to the
+  workspace, so a key file inside a workspace can be read by `read_file`: the README says to keep
+  it outside.
+- 2026-12-24 claude: also `endpoint = "name"` in a profile (same release): `ConfigFile::parse`
+  fills URL, protocol and key from the entry; `base_url` beside it is refused, so a key is not sent
+  elsewhere. `config refresh` writes references for named endpoints.
+- 2026-12-24 claude: a refresh also writes an entry for each local server it finds; a stopped
+  keyless `127.0.0.1` entry is not reported. Existing profiles are left as they are.
+- 2026-12-24 claude: refresh removes profiles of models their server no longer lists (kept when
+  default, named by a team, or with own settings); team profile names may hold `*`.
+- 2026-12-24 claude: `config refresh` asks for the default profile in a terminal.
+- 2026-12-24 claude: the numbered default question became arrow-key lists (`pick.rs`, `console`
+  crate): tick models (`skip_models` remembers the rest), then pick the default.
+- 2026-12-24 claude: `machine` on an endpoint, for `calls_per_machine` when tunnels share a host.
+- 2026-12-24 claude: `calls_per_machine` on an endpoint too (smallest wins per machine).
+- 2026-12-24 claude: fix: a local server got no `[[endpoints]]` entry when all its models already
+  had a profile or were skipped; older written profiles now move to `endpoint`.
+- 2026-12-24 claude: `@part` + Tab in `chat` completes a workspace file path.

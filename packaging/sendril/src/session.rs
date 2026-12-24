@@ -63,6 +63,8 @@ pub struct RunOptions {
     pub allow_secrets: bool,
     /// The variable that holds the API key, which commands are not given.
     pub api_key_env: Option<String>,
+    /// The file that holds it instead, its path resolved.
+    pub api_key_file: Option<PathBuf>,
     /// Rules for single calls.
     pub rules: Vec<PermissionRule>,
     /// The sandbox mechanism to use instead of the one this computer offers (for tests).
@@ -619,7 +621,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
 
     let machines = team
         .as_ref()
-        .map(|team| Arc::new(Machines::new(team.calls_per_machine)));
+        .map(|team| Arc::new(Machines::new(team.calls_per_machine).with(&team.servers)));
     let transport = Arc::new(Limited::new(transport, machines.clone()));
     let window = context_window(options.context_window, &*transport, &request, &stop.token()).await;
     console.info(&window.describe());
@@ -628,10 +630,12 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
     let instructions = instructions_for(&store, &root, home.as_deref()).await;
     let team_name = team.as_ref().map(|team| team.name.clone());
     let mut key_envs: Vec<String> = options.api_key_env.iter().cloned().collect();
+    let mut key_files: Vec<PathBuf> = options.api_key_file.iter().cloned().collect();
     let mut staff = std::collections::BTreeMap::new();
     if let Some(team) = team {
         for seat in team.members.values().flatten() {
             key_envs.extend(seat.api_key_env.clone());
+            key_files.extend(seat.api_key_file.clone());
         }
         staff = members(team.members, &custom).map_err(|reason| {
             CliError::Config(ConfigError::Team {
@@ -642,6 +646,8 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
     }
     key_envs.sort();
     key_envs.dedup();
+    key_files.sort();
+    key_files.dedup();
     let board = Arc::new(PlanBoard::new());
     let crew = (options.sub_agents || team_name.is_some()).then(|| {
         Arc::new(Crew::new(
@@ -655,6 +661,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
                 home: home.clone(),
                 instructions: instructions.clone(),
                 key_envs: key_envs.clone(),
+                key_files: key_files.clone(),
                 board: Arc::clone(&board),
                 console: Arc::clone(&console),
                 scratch: worktree_folder(home.as_deref()),
@@ -787,7 +794,9 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
     let commands = if options.allow_secrets {
         commands
     } else {
-        commands.keeping_secrets(key_envs)
+        commands
+            .keeping_secrets(key_envs)
+            .hiding_key_files(&key_files)
     };
     let commands = commands.with_rules(options.rules.clone());
     let gate = ApprovalGate::new(Arc::clone(&approver), site);

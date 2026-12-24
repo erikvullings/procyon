@@ -47,6 +47,7 @@ fn options(folder: &Path) -> RunOptions {
         unsandboxed: false,
         allow_secrets: false,
         api_key_env: None,
+        api_key_file: None,
         rules: Vec::new(),
         mechanism: None,
         auto_approve: false,

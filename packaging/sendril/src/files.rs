@@ -81,7 +81,7 @@ fn skipped(name: &str, is_dir: bool) -> bool {
 
 /// A walk below `base` that honours ignore files, follows no links and skips what [`skipped`]
 /// names. Hidden files are included: dotfiles are often what the task is about.
-fn walker(base: &Path) -> ignore::Walk {
+pub(crate) fn walker(base: &Path) -> ignore::Walk {
     WalkBuilder::new(base)
         .hidden(false)
         .follow_links(false)

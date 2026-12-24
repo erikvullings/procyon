@@ -329,6 +329,9 @@ impl RunArgs {
             unsandboxed: permissions.unsandboxed,
             allow_secrets: permissions.allow_secrets,
             api_key_env: settings.api_key_env.clone(),
+            api_key_file: settings.api_key_file.as_deref().and_then(|written| {
+                crate::config::key_path(written, &crate::config::ProcessEnv).ok()
+            }),
             rules: settings.rules.clone(),
             mechanism: None,
             auto_approve: permissions.auto_approve,

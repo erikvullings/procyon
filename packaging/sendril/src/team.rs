@@ -11,6 +11,7 @@ use tokio_util::sync::CancellationToken;
 use crate::config::{self, ConfigFile, Environment, ModelFlags};
 use crate::endpoint;
 use crate::error::ConfigError;
+use crate::limit::Server;
 
 /// Calls at once per machine when the config does not say.
 pub const CALLS_PER_MACHINE: usize = 1;
@@ -28,6 +29,8 @@ pub struct Seat {
     pub context_window: Option<u64>,
     /// The variable that holds its key, which commands are not given.
     pub api_key_env: Option<String>,
+    /// The file that holds its key, which commands cannot read.
+    pub api_key_file: Option<std::path::PathBuf>,
 }
 
 impl Seat {
@@ -68,6 +71,8 @@ pub struct Team {
     pub members: BTreeMap<String, Vec<Seat>>,
     /// Calls at once per machine.
     pub calls_per_machine: usize,
+    /// What the config's endpoints say about their machines.
+    pub servers: Vec<Server>,
 }
 
 impl Team {
@@ -162,6 +167,11 @@ fn seat(file: &ConfigFile, profile: &str, env: &dyn Environment) -> Result<Seat,
         },
         context_window: settings.context_window,
         api_key_env: settings.api_key_env,
+        api_key_file: settings
+            .api_key_file
+            .as_deref()
+            .map(|written| config::key_path(written, env))
+            .transpose()?,
     })
 }
 
@@ -184,8 +194,19 @@ pub fn resolve(file: &ConfigFile, name: &str, env: &dyn Environment) -> Result<T
         if profiles.names().is_empty() {
             return Err(refused(format!("{member} has no profile")));
         }
-        let seats = profiles
-            .names()
+        let mut names: Vec<String> = Vec::new();
+        for written in profiles.names() {
+            let matches = config::team_profiles(file, written);
+            if matches.is_empty() {
+                return Err(refused(format!("{member}: no profile matches {written:?}")));
+            }
+            for name in matches {
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+        }
+        let seats = names
             .iter()
             .map(|profile| resolved(member, profile))
             .collect::<Result<Vec<_>, _>>()?;
@@ -193,9 +214,18 @@ pub fn resolve(file: &ConfigFile, name: &str, env: &dyn Environment) -> Result<T
     }
     Ok(Team {
         name: name.to_owned(),
-        lead: resolved("lead", &table.lead)?,
+        lead: resolved("lead", &config::lead_profile(file, name)?)?,
         members,
         calls_per_machine: file.calls_per_machine.unwrap_or(CALLS_PER_MACHINE).max(1),
+        servers: file
+            .endpoints
+            .iter()
+            .map(|endpoint| Server {
+                url: endpoint.base_url.clone(),
+                machine: endpoint.machine.clone(),
+                calls: endpoint.calls_per_machine,
+            })
+            .collect(),
     })
 }
 
@@ -319,5 +349,36 @@ mod tests {
             public_url("https://me:pw@host:1/v1?key=k"),
             "https://host:1/v1"
         );
+    }
+
+    #[test]
+    fn a_pattern_stands_for_the_profiles_it_matches() {
+        let profile = |name: &str| {
+            format!("[profiles.\"{name}\"]\nbase_url = \"http://127.0.0.1:1/v1\"\nmodel = \"m\"\n")
+        };
+        let text = format!(
+            "{}{}{}[teams.t]\nlead = \"big/*\"\n[teams.t.members]\n\
+             executor = [\"spark-*/small\", \"spark-0/*\"]\n",
+            profile("big/model"),
+            profile("spark-0/small"),
+            profile("spark-2/small"),
+        );
+        let file = ConfigFile::parse(&text, Path::new("c.toml")).expect("a valid file");
+        let env = NoEnv;
+        let team = resolve(&file, "t", &env).expect("a team");
+        assert_eq!(team.lead.profile, "big/model");
+        let executors: Vec<&str> = team.members["executor"]
+            .iter()
+            .map(|seat| seat.profile.as_str())
+            .collect();
+        assert_eq!(executors, ["spark-0/small", "spark-2/small"]);
+
+        for broken in [
+            text.replace("big/*", "spark-*"),
+            text.replace("spark-0/*", "gone/*"),
+        ] {
+            let file = ConfigFile::parse(&broken, Path::new("c.toml")).expect("a valid file");
+            assert!(resolve(&file, "t", &env).is_err(), "{broken}");
+        }
     }
 }

@@ -213,6 +213,28 @@ impl LocalCommands {
         self
     }
 
+    /// Keeps the key files from commands: the sandbox hides them, and the keys they hold are
+    /// taken out of what commands print. Call after [`Self::keeping_secrets`].
+    #[must_use]
+    pub fn hiding_key_files(mut self, files: &[std::path::PathBuf]) -> Self {
+        for file in files {
+            if let Some(sandbox) = &mut self.sandbox {
+                sandbox.profile.denied.push(file.clone());
+                // What a link leads to is as secret as the link.
+                if let Ok(target) = std::fs::canonicalize(file) {
+                    sandbox.profile.denied.push(target);
+                }
+            }
+            if let Ok(text) = std::fs::read_to_string(file) {
+                let key = text.trim();
+                if key.len() >= MIN_KEY_BYTES {
+                    self.keys.push(key.to_owned());
+                }
+            }
+        }
+        self
+    }
+
     /// `text` without the API keys.
     fn scrubbed(&self, text: String) -> String {
         self.keys
@@ -912,6 +934,43 @@ mod tests {
         }
         let output = run(&runner, request("echo process.env server.key")).await;
         assert!(output.text.starts_with("Exit status 0."), "{}", output.text);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_sandbox_hides_a_key_file() {
+        let Some(mut sandboxed) = sandboxed(Arc::new(Decline)) else {
+            return;
+        };
+        let outside = tempfile::tempdir().expect("temp folder");
+        let file = outside.path().join("spark-api-key");
+        std::fs::write(&file, "key-from-a-file\n").expect("key file");
+        sandboxed.runner = sandboxed
+            .runner
+            .keeping_secrets(None)
+            .hiding_key_files(std::slice::from_ref(&file));
+        // Encoded, so that taking the key out of the output does not hide a leak.
+        let command = format!("base64 < '{}'", file.display());
+        let output = run(&sandboxed.runner, request(&command)).await;
+        assert!(
+            !output.text.contains("a2V5LWZyb20tYS1maWxl"),
+            "{}",
+            output.text
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_key_from_a_file_is_taken_out_of_what_commands_print() {
+        let (_folder, runner) = runner(Arc::new(Decline));
+        let outside = tempfile::tempdir().expect("temp folder");
+        let file = outside.path().join("spark-api-key");
+        std::fs::write(&file, "key-from-a-file\n").expect("key file");
+        let runner = runner
+            .keeping_secrets(None)
+            .hiding_key_files(std::slice::from_ref(&file));
+        let output = run(&runner, request(&format!("cat '{}'", file.display()))).await;
+        assert!(!output.text.contains("key-from-a-file"), "{}", output.text);
     }
 
     #[cfg(unix)]

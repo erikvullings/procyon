@@ -56,7 +56,8 @@ sendril chat --resume 1766412-4321
 
 `chat` takes the flags of `run`. Arrow keys edit the line and go through the history (kept beside
 the sessions); Tab completes commands; a line ending in `\` goes on in the next, and pasted text
-stays one message. Ctrl-C stops the running turn and the chat goes on; at the prompt, twice leaves,
+stays one message. Type `@` and part of a file name anywhere in the line, then Tab, to put in its
+path (`@0484` gives `TASKS/0484-….md`; ignored and secret files are not offered). Ctrl-C stops the running turn and the chat goes on; at the prompt, twice leaves,
 as do `/exit` and Ctrl-D.
 
 | Command | |
@@ -149,7 +150,7 @@ context. A team says which model, on which machine, does which job:
 
 ```toml
 team = "balanced"            # optional: the team used without --team
-calls_per_machine = 1        # model calls at once on one host (two servers there share its memory)
+calls_per_machine = 1        # model calls at once on one machine (two servers there share its memory)
 
 [teams.balanced]
 lead = "spark1-vllm/glm"     # profiles; the lead talks to you, plans and delegates
@@ -165,6 +166,16 @@ sendril team list                     # the teams
 sendril team show balanced            # member, profile, model, endpoint
 sendril team check balanced           # which endpoints answer and serve their model
 ```
+
+A machine is the host in the URL. Where that does not tell them apart, as with tunnels that are all
+`localhost`, name it on the endpoint: `machine = "spark-0"`. An endpoint may also give
+`calls_per_machine` for its machine, in place of the top-level number: a vLLM or SGLang server
+takes several calls at once, Ollama on a laptop rarely more than one. Where two endpoints of one
+machine differ, the smaller number holds.
+
+A profile name in a team may hold `*`, so the team does not break when a server changes its model:
+`lead = "alzeo-1/*"` (it must match one profile), `reviewer = "alzeo-*/mistral-5-nano"` (whichever
+servers serve it), `executor = ["alzeo-0/*", "alzeo-2/*"]` (any free one of all they match).
 
 A member is an agent file (below) or a built-in role; a file of a role's name replaces its prompt and
 tools, not what it may do. Without a role's name, a file's member may do what the run may.
@@ -259,8 +270,13 @@ refresh by itself. A refresh asks the model servers on this machine for their mo
 only, loopback only): Ollama (11434), LM Studio (1234), oMLX (8000, 8001), llama-server or
 `mlx_lm.server` (8080), mlx-serve (11234), Jan (1337), Unsloth Studio (8888), vLLM (8000) and SGLang
 (30000). It writes every switch with its default and one profile per chat model, named
-`server/model`. **It never changes or removes what is already in the file**; models that are gone are
-only reported. An `[[endpoints]]` entry may give `name` (its profiles are `name/model`) and
+`server/model`. It never changes what is in the file, but it **removes the profile of a model its
+server no longer lists**. Such a profile stays, and is reported, when it is the `default_profile`,
+a team names it, or you gave it settings; a server that does not answer changes nothing. In a terminal,
+`config refresh` then shows every model: move with the arrow keys, tick with space, and Enter saves
+(Esc keeps things as they are). An unticked model loses its profile and is listed in `skip_models`,
+so later refreshes leave it out; the file as it was is kept in `config.toml.bak`. Then pick the
+default the same way; it starts on the current one. An `[[endpoints]]` entry may give `name` (its profiles are `name/model`) and
 `protocol`. A new file starts on the first model that is not an Ollama `cloud` one; change
 `default_profile` to taste.
 
@@ -290,6 +306,29 @@ name = "unsloth"
 protocol = "openai"
 base_url = "http://127.0.0.1:8888/v1"
 api_key_env = "UNSLOTH_API_KEY"
+```
+
+Instead of `api_key_env`, an endpoint, a profile or the top-level keys may give `api_key_file`: a
+file that holds the key on one line, absolute or starting with `~/`. The config then holds only the
+path, and no variable is needed. Keep the file outside your workspaces. Unless secrets are allowed,
+sandboxed commands cannot read it and the key is taken out of what commands print. A refresh copies
+the setting into the profiles it adds; it does not change profiles that exist.
+
+A profile may name an endpoint in place of its own `base_url`: `endpoint = "spark-1"`. The URL,
+protocol and key then come from the `[[endpoints]]` entry of that name, so they are written once; a
+protocol or key the profile gives itself wins. A refresh writes new profiles this way: for a server
+it found itself it adds the `[[endpoints]]` entry too, and older profiles of that server that hold
+nothing of your own are changed to name it.
+
+```toml
+[[endpoints]]
+name = "spark-1"
+base_url = "http://spark-1:8000/v1"
+api_key_file = "~/.config/spark/spark-1-api-key"
+
+[profiles."spark-1/qwen3-coder"]
+endpoint = "spark-1"
+model = "qwen3-coder"
 ```
 
 Flags win over the environment (`SENDRIL_BASE_URL`, `SENDRIL_MODEL`, `SENDRIL_API_KEY_ENV`,

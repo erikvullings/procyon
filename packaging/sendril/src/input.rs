@@ -15,6 +15,7 @@ use rustyline::validate::Validator;
 use rustyline::{Behavior, CompletionType, Config, Context, Editor, ExternalPrinter as _, Helper};
 
 use crate::background::Printer;
+use crate::files::walker;
 
 /// What one read gave.
 #[derive(Debug, PartialEq, Eq)]
@@ -35,6 +36,8 @@ pub trait Lines: Send {
     fn remember(&mut self, _message: &str) {}
     /// The words Tab completes at the start of a line, such as `/help`.
     fn complete_with(&mut self, _words: Vec<String>) {}
+    /// The folder whose files Tab completes after an `@`.
+    fn complete_files(&mut self, _root: PathBuf) {}
     /// Writes above the line being typed; `None` when the source cannot.
     fn printer(&mut self) -> Option<Printer> {
         None
@@ -66,22 +69,68 @@ pub fn stdin_lines() -> SharedLines {
     )))))
 }
 
-/// Completes the first word of a line from a list.
+/// Most files Tab offers at once, and most entries it looks through for them.
+const OFFERED_FILES: usize = 50;
+const SEARCHED_ENTRIES: usize = 50_000;
+
+/// Completes a command at the start of a line, and a file after an `@` anywhere in it.
 #[derive(Default)]
-struct Words(Vec<String>);
+struct Words {
+    commands: Vec<String>,
+    root: Option<PathBuf>,
+}
 
 impl Words {
+    /// What Tab puts in place of the text from the returned position to the end of `typed`.
+    fn completed(&self, typed: &str) -> (usize, Vec<String>) {
+        let start = typed
+            .char_indices()
+            .rfind(|(_, c)| c.is_whitespace())
+            .map_or(0, |(index, c)| index + c.len_utf8());
+        match (typed[start..].strip_prefix('@'), &self.root) {
+            // The `@` goes too: the model gets the plain path.
+            (Some(part), Some(root)) => (start, files_matching(root, part)),
+            _ => (0, self.matching(typed)),
+        }
+    }
+
     fn matching(&self, typed: &str) -> Vec<String> {
         if !typed.starts_with('/') || typed.contains(char::is_whitespace) {
             return Vec::new();
         }
-        self.0
+        self.commands
             .iter()
             .filter(|word| word.starts_with(typed))
             // With the space, what is typed next is the argument.
             .map(|word| format!("{word} "))
             .collect()
     }
+}
+
+/// The files below `root` whose path holds `part`, those whose name starts with it first.
+fn files_matching(root: &Path, part: &str) -> Vec<String> {
+    let part = part.to_lowercase();
+    let mut found: Vec<(bool, String)> = walker(root)
+        .take(SEARCHED_ENTRIES)
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
+        .filter_map(|entry| {
+            let path = entry.path().strip_prefix(root).ok()?;
+            let path = path.to_string_lossy().replace('\\', "/");
+            let lower = path.to_lowercase();
+            if !lower.contains(&part) {
+                return None;
+            }
+            let name = lower.rsplit('/').next().unwrap_or_default();
+            Some((!name.starts_with(&part), path))
+        })
+        .collect();
+    found.sort();
+    found
+        .into_iter()
+        .take(OFFERED_FILES)
+        .map(|(_, path)| format!("{path} "))
+        .collect()
 }
 
 impl Completer for Words {
@@ -93,7 +142,7 @@ impl Completer for Words {
         pos: usize,
         _ctx: &Context<'_>,
     ) -> rustyline::Result<(usize, Vec<String>)> {
-        Ok((0, self.matching(line.get(..pos).unwrap_or_default())))
+        Ok(self.completed(line.get(..pos).unwrap_or_default()))
     }
 }
 
@@ -161,7 +210,13 @@ impl Lines for EditedLines {
 
     fn complete_with(&mut self, words: Vec<String>) {
         if let Some(helper) = self.editor.helper_mut() {
-            helper.0 = words;
+            helper.commands = words;
+        }
+    }
+
+    fn complete_files(&mut self, root: PathBuf) {
+        if let Some(helper) = self.editor.helper_mut() {
+            helper.root = Some(root);
         }
     }
 }
@@ -184,9 +239,41 @@ mod tests {
 
     #[test]
     fn tab_completes_a_command_at_the_start_of_a_line_only() {
-        let words = Words(vec!["/help".into(), "/history".into(), "/exit".into()]);
+        let words = Words {
+            commands: vec!["/help".into(), "/history".into(), "/exit".into()],
+            root: None,
+        };
         assert_eq!(words.matching("/h"), ["/help ", "/history "]);
         assert!(words.matching("say /h").is_empty());
         assert!(words.matching("/help me").is_empty());
+    }
+
+    #[test]
+    fn tab_completes_a_part_of_a_file_name_after_an_at_sign_to_its_path() {
+        let folder = tempfile::tempdir().expect("folder");
+        for name in ["TASKS/0484-case-file.md", "src/case.rs", ".env"] {
+            let path = folder.path().join(name);
+            std::fs::create_dir_all(path.parent().expect("parent")).expect("folders");
+            std::fs::write(path, "x").expect("file");
+        }
+        let words = Words {
+            commands: Vec::new(),
+            root: Some(folder.path().to_path_buf()),
+        };
+        let line = "/feature do @0484";
+        assert_eq!(
+            words.completed(line),
+            (12, vec!["TASKS/0484-case-file.md ".to_owned()])
+        );
+        // A name that starts with it comes before one that only holds it.
+        assert_eq!(
+            words.completed("@case").1,
+            ["src/case.rs ", "TASKS/0484-case-file.md "]
+        );
+        assert!(
+            words.completed("@env").1.is_empty(),
+            "secrets are not offered"
+        );
+        assert!(words.completed("mail me@case").1.is_empty());
     }
 }

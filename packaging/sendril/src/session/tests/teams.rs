@@ -16,6 +16,7 @@ fn seat(model: &str) -> Seat {
         calling: ToolCalling::Native,
         context_window: Some(32_768),
         api_key_env: None,
+        api_key_file: None,
     }
 }
 
@@ -31,6 +32,7 @@ fn team(members: &[(&str, &[&str])]) -> Team {
                 ((*name).to_owned(), seats)
             })
             .collect::<BTreeMap<_, _>>(),
+        servers: Vec::new(),
         calls_per_machine: 1,
     }
 }
