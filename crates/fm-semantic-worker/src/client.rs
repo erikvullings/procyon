@@ -914,6 +914,11 @@ impl WorkerClient {
                     } else {
                         job.error.map(|error| error.message)
                     },
+                    invalid_facet_counts: job
+                        .invalid_facet_counts
+                        .into_iter()
+                        .map(|count| (count.key, count.count))
+                        .collect(),
                 })
             }
             _ => Err(ClientError::UnexpectedResponse),

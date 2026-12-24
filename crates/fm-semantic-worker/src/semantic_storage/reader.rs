@@ -7,6 +7,64 @@ pub struct CatalogReader {
 }
 
 impl CatalogReader {
+    /// Returns the typed facets persisted for one visible chunk, ordered by key.
+    ///
+    /// # Errors
+    ///
+    /// Returns a validation error for an invalid identifier, unauthorized scope, or corrupt catalog data.
+    pub fn facets_for_record(
+        &self,
+        record_id: &str,
+        filters: &QueryFilters,
+    ) -> Result<Vec<StoredFacet>, StorageError> {
+        validate_identifier(record_id, "record_id")?;
+        if self
+            .filter_visible_candidates(&[record_id.to_owned()], filters)?
+            .is_empty()
+        {
+            return Ok(Vec::new());
+        }
+        let mut statement = self.connection.prepare(
+            "SELECT document_id, record_line, key, type, value_num, value_text
+             FROM record_facets WHERE record_id = ?1 ORDER BY key",
+        )?;
+        let rows = statement
+            .query_map([record_id], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, Option<f64>>(4)?,
+                    row.get::<_, Option<String>>(5)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows.into_iter()
+            .map(
+                |(document_id, record_line, key, kind, value_num, value_text)| {
+                    let facet_type = match kind.as_str() {
+                        "date" => fm_semantic_conversion::FacetType::Date,
+                        "text" => fm_semantic_conversion::FacetType::Text,
+                        "number" => fm_semantic_conversion::FacetType::Number,
+                        "category" => fm_semantic_conversion::FacetType::Category,
+                        _ => return Err(StorageError::CorruptCatalog),
+                    };
+                    Ok(StoredFacet {
+                        record_id: record_id.to_owned(),
+                        document_id,
+                        record_line: u64::try_from(record_line)
+                            .map_err(|_| StorageError::CorruptCatalog)?,
+                        key,
+                        facet_type,
+                        value_num,
+                        value_text,
+                    })
+                },
+            )
+            .collect()
+    }
+
     /// Filters vector-index candidates against an authoritative visibility snapshot.
     ///
     /// Candidate record IDs are untrusted derived-index output. Tenant and

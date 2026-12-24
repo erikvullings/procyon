@@ -135,6 +135,8 @@ fn stage_document(
                         .map_or_else(|| format!("section {position}"), str::to_owned),
                 ],
                 structural_role: "body".into(),
+                record_line: None,
+                facets: Vec::new(),
                 provenance: format!(
                     "{{\"kind\":\"textLines\",\"start_line\":{},\"end_line\":{}}}",
                     position + 1,
@@ -342,6 +344,8 @@ fn far_away_chunks_fall_into_the_no_theme_bucket() {
                 token_count: 5,
                 section_path: vec![],
                 structural_role: "body".into(),
+                record_line: None,
+                facets: Vec::new(),
                 provenance: "{}".into(),
                 source_position: 0,
                 generated: false,

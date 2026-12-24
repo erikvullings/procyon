@@ -224,6 +224,8 @@ pub(crate) fn section_record(
         token_count: 10,
         section_path: vec![section.into()],
         structural_role: "body".into(),
+        record_line: None,
+        facets: Vec::new(),
         provenance: serde_json::to_string(&ChunkProvenance::Exact(
             fm_semantic_conversion::Provenance::TextLines {
                 start_line: position + 1,

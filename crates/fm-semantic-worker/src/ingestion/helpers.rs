@@ -63,6 +63,34 @@ impl CancellationSignal for TokenSignal {
     }
 }
 
+pub(crate) fn jsonl_invalid_facet_counts(
+    converted: &fm_semantic_conversion::ConvertedDocument,
+) -> std::collections::BTreeMap<String, u64> {
+    let mut counts = std::collections::BTreeMap::new();
+    for warning in converted.warnings() {
+        if let fm_semantic_conversion::ConversionWarning::InvalidFacetValue { key, count } = warning
+        {
+            *counts.entry(key.clone()).or_insert(0_u64) += count;
+        }
+    }
+    counts
+}
+
+pub(crate) fn jsonl_facet_coverage_notes(
+    converted: &fm_semantic_conversion::ConvertedDocument,
+) -> Vec<String> {
+    let counts = jsonl_invalid_facet_counts(converted);
+    if counts.is_empty() {
+        return Vec::new();
+    }
+    let values = counts
+        .into_iter()
+        .map(|(key, count)| format!("{key}={count}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    vec![format!("Invalid JSON Lines facet values: {values}.")]
+}
+
 /// Plain-language diagnostics for one JSON Lines window, reported to the host
 /// as coverage detail so skipped or truncated records are never silent.
 pub(crate) fn jsonl_coverage_notes(

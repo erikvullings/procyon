@@ -177,6 +177,8 @@ pub(crate) fn project_root(
         eligibility_reason_counts: counts.map_or_else(Vec::new, reason_counts),
         ocr_required_files: Vec::new(),
         failed_sources: Vec::new(),
+        invalid_facet_counts: BTreeMap::new(),
+        invalid_facet_counts_truncated: false,
         skipped_files: Vec::new(),
         availability: match data.catalog.root_availability(root.id()) {
             core::RootAvailability::Available => SemanticRootAvailability::Available,

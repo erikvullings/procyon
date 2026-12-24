@@ -193,7 +193,9 @@ fn converted_text(outcome: ConversionOutcome, name: &str) -> Result<String, Tool
         }
         ConversionOutcome::OverBudget { budget, limit } => Err(fail(&over_budget(budget, limit))),
         ConversionOutcome::Skipped { .. } => Err(fail("no text found")),
-        ConversionOutcome::Malformed { .. } => Err(fail("damaged or not a valid document")),
+        ConversionOutcome::Malformed { .. } | ConversionOutcome::InvalidMapping { .. } => {
+            Err(fail("damaged or not a valid document"))
+        }
         _ => Err(fail("this kind of file cannot be read")),
     }
 }

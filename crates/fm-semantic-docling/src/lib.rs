@@ -1767,6 +1767,7 @@ impl<'a> Mapper<'a> {
             format: FormatKind::Pdf,
             section_path,
             text,
+            facets: Vec::new(),
             provenance: Provenance::PdfBlock {
                 page_number: self.current_page,
                 block_index: self.block_index,

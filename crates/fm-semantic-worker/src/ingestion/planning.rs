@@ -129,11 +129,37 @@ pub struct IngestionDocument {
     pub bytes: Vec<u8>,
     /// Set when this document is one window of a larger JSON Lines file.
     pub jsonl_window: Option<JsonlWindowSet>,
+    /// Mapping for a whole JSON Lines document. Windowed documents use the
+    /// mapping on `jsonl_window`; this field also supports direct whole-file
+    /// ingestion without requiring a synthetic window.
+    pub jsonl_mapping: Option<fm_semantic_conversion::JsonlFieldMapping>,
     /// The source file's size and modification time as the host stamped it, when supplied.
     pub stat_stamp: Option<String>,
     /// Verified, isolated text conversion instead of source bytes.
     #[cfg(feature = "experimental-large-pdf")]
     pub pdf_text: Option<PdfTextSource>,
+}
+
+impl IngestionDocument {
+    /// Returns the mapping that governs this document. A window is authoritative;
+    /// the whole-file field is only for direct ingestion without a window.
+    pub(crate) fn effective_jsonl_mapping(
+        &self,
+    ) -> Option<&fm_semantic_conversion::JsonlFieldMapping> {
+        if let Some(window) = &self.jsonl_window {
+            window.mapping.as_ref()
+        } else {
+            self.jsonl_mapping.as_ref()
+        }
+    }
+
+    /// Validates the mapping that will actually be used for conversion and signatures.
+    pub(crate) fn validate_jsonl_mapping(&self) -> Result<(), String> {
+        if let Some(mapping) = self.effective_jsonl_mapping() {
+            mapping.validate()?;
+        }
+        Ok(())
+    }
 }
 
 /// Path-free PDF text and digest checked against the anonymous source spool.

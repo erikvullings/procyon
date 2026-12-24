@@ -4,13 +4,21 @@ import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { t } from '../../i18n';
 import type { Location, SemanticJsonlInspection, WorkspaceId } from '../../models';
 import {
-  assignRole,
+  assignFacetType,
+  assignRoles,
+  automaticFacetTypeForRoles,
   canIndex,
+  facetsFromMapping,
   isIndexableKey,
   JSONL_ROLES,
+  type JsonlAutomaticFacet,
+  type JsonlFacetType,
+  type JsonlFacetTypes,
   type JsonlRole,
   type JsonlRoles,
   mappingFromRoles,
+  mappingValidationError,
+  rolesForKey,
   rolesFromMapping,
 } from './jsonl-index';
 
@@ -40,8 +48,36 @@ const ROLE_LABELS = {
   keep: 'roleKeep',
 } as const satisfies Record<JsonlRole, string>;
 
+const FACET_LABELS = {
+  none: 'facetNone',
+  date: 'facetDate',
+  text: 'facetText',
+  number: 'facetNumber',
+  category: 'facetCategory',
+  multiple: 'facetMultiple',
+} as const satisfies Record<JsonlAutomaticFacet | 'none', string>;
+
+const FACET_TYPES: readonly (JsonlAutomaticFacet | 'none')[] = [
+  'multiple',
+  'none',
+  'date',
+  'text',
+  'number',
+  'category',
+];
+
 function failure(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
+}
+
+function roleDescription(roles: JsonlRoles, key: string): string {
+  return JSONL_ROLES.filter((role) => role !== 'none' && rolesForKey(roles, key).has(role))
+    .map((role) => t('jsonlIndex', ROLE_LABELS[role]))
+    .join(', ');
+}
+
+function automaticFacetForKey(roles: JsonlRoles, key: string): JsonlAutomaticFacet | undefined {
+  return automaticFacetTypeForRoles(rolesForKey(roles, key));
 }
 
 /**
@@ -53,6 +89,7 @@ export const JsonlIndexDialog: FactoryComponent<JsonlIndexDialogAttrs> = () => {
   let loadedFor: string | undefined;
   let inspection: SemanticJsonlInspection | undefined;
   let roles: JsonlRoles = new Map();
+  let facetTypes: JsonlFacetTypes = new Map();
   let loading = false;
   let adding = false;
   let error: string | undefined;
@@ -61,12 +98,14 @@ export const JsonlIndexDialog: FactoryComponent<JsonlIndexDialogAttrs> = () => {
     loading = true;
     error = undefined;
     inspection = undefined;
+    facetTypes = new Map();
     try {
       inspection = await attrs.client.inspectSemanticJsonlFile({
         workspaceId: request.workspaceId,
         location: request.location,
       });
       roles = rolesFromMapping(inspection.suggestedMapping);
+      facetTypes = facetsFromMapping(inspection.suggestedMapping);
       if (inspection.recordsSampled === 0) error = t('jsonlIndex', 'noRecords');
     } catch (cause) {
       error = t('jsonlIndex', 'failed', { message: failure(cause) });
@@ -84,7 +123,13 @@ export const JsonlIndexDialog: FactoryComponent<JsonlIndexDialogAttrs> = () => {
       const mapping = mappingFromRoles(
         roles,
         inspection.keys.map((key) => key.key),
+        facetTypes,
       );
+      const validationError = mappingValidationError(mapping);
+      if (validationError !== undefined) {
+        error = validationError;
+        return;
+      }
       const preview = await attrs.client.previewSemanticEnrolment({
         workspaceId: request.workspaceId,
         location: request.location,
@@ -122,6 +167,20 @@ export const JsonlIndexDialog: FactoryComponent<JsonlIndexDialogAttrs> = () => {
         loadedFor = request.location.uri;
         void load(attrs, request);
       }
+      const currentMapping =
+        inspection === undefined
+          ? undefined
+          : mappingFromRoles(
+              roles,
+              inspection.keys.map((key) => key.key),
+              facetTypes,
+            );
+      const currentMappingError =
+        currentMapping === undefined ? undefined : mappingValidationError(currentMapping);
+      const indexedCount = [...roles.values()].filter((assigned) =>
+        [...assigned].some((role) => role !== 'keep'),
+      ).length;
+      const keptCount = [...roles.values()].filter((assigned) => assigned.has('keep')).length;
       return m(LazyModalPanel, {
         title: t('jsonlIndex', 'title'),
         className: 'fm-jsonl-index-modal',
@@ -145,9 +204,8 @@ export const JsonlIndexDialog: FactoryComponent<JsonlIndexDialogAttrs> = () => {
                   'p.fm-jsonl-index-summary',
                   { role: 'status' },
                   t('jsonlIndex', 'indexedSummary', {
-                    count: [...roles.values()].filter((role) => role !== 'none' && role !== 'keep')
-                      .length,
-                    kept: [...roles.values()].filter((role) => role === 'keep').length,
+                    count: indexedCount,
+                    kept: keptCount,
                     total: inspection.keys.length,
                   }),
                 ),
@@ -163,6 +221,7 @@ export const JsonlIndexDialog: FactoryComponent<JsonlIndexDialogAttrs> = () => {
                         m('th', t('jsonlIndex', 'columnKey')),
                         m('th', t('jsonlIndex', 'columnExample')),
                         m('th', t('jsonlIndex', 'columnUse')),
+                        m('th', t('jsonlIndex', 'columnFacet')),
                       ]),
                     ),
                     m(
@@ -178,28 +237,84 @@ export const JsonlIndexDialog: FactoryComponent<JsonlIndexDialogAttrs> = () => {
                           m(
                             'td',
                             isIndexableKey(key)
+                              ? [
+                                  m(
+                                    'select.browser-default',
+                                    {
+                                      'aria-label': `${t('jsonlIndex', 'columnUse')}: ${key.key}`,
+                                      multiple: true,
+                                      onchange: (event: Event) => {
+                                        const selected = Array.from(
+                                          (event.currentTarget as HTMLSelectElement)
+                                            .selectedOptions,
+                                          (option) => option.value as JsonlRole,
+                                        );
+                                        roles = assignRoles(roles, key.key, selected);
+                                      },
+                                    },
+                                    JSONL_ROLES.map((role) =>
+                                      m(
+                                        'option',
+                                        {
+                                          value: role,
+                                          selected:
+                                            role === 'none'
+                                              ? rolesForKey(roles, key.key).size === 0
+                                              : rolesForKey(roles, key.key).has(role),
+                                        },
+                                        t('jsonlIndex', ROLE_LABELS[role]),
+                                      ),
+                                    ),
+                                  ),
+                                  rolesForKey(roles, key.key).size > 1
+                                    ? m(
+                                        'small.fm-jsonl-index-overlaps',
+                                        roleDescription(roles, key.key),
+                                      )
+                                    : undefined,
+                                ]
+                              : undefined,
+                          ),
+                          m(
+                            'td',
+                            isIndexableKey(key)
                               ? m(
                                   'select.browser-default',
                                   {
-                                    'aria-label': `${t('jsonlIndex', 'columnUse')}: ${key.key}`,
-                                    value: roles.get(key.key) ?? 'none',
+                                    'aria-label': `${t('jsonlIndex', 'columnFacet')}: ${key.key}`,
+                                    disabled: automaticFacetForKey(roles, key.key) === 'multiple',
+                                    value:
+                                      facetTypes.get(key.key) ??
+                                      automaticFacetForKey(roles, key.key) ??
+                                      'none',
                                     onchange: (event: Event) => {
-                                      roles = assignRole(
-                                        roles,
+                                      facetTypes = assignFacetType(
+                                        facetTypes,
                                         key.key,
-                                        (event.currentTarget as HTMLSelectElement)
-                                          .value as JsonlRole,
+                                        (event.currentTarget as HTMLSelectElement).value as
+                                          | JsonlFacetType
+                                          | 'none',
                                       );
                                     },
                                   },
-                                  JSONL_ROLES.map((role) =>
+                                  FACET_TYPES.filter((type) => {
+                                    const automatic = automaticFacetForKey(roles, key.key);
+                                    if (automatic === 'multiple') return type === 'multiple';
+                                    return (
+                                      type !== 'multiple' &&
+                                      (type !== 'none' || automatic === undefined)
+                                    );
+                                  }).map((type) =>
                                     m(
                                       'option',
                                       {
-                                        value: role,
-                                        selected: (roles.get(key.key) ?? 'none') === role,
+                                        value: type,
+                                        selected:
+                                          (facetTypes.get(key.key) ??
+                                            automaticFacetForKey(roles, key.key) ??
+                                            'none') === type,
                                       },
-                                      t('jsonlIndex', ROLE_LABELS[role]),
+                                      t('jsonlIndex', FACET_LABELS[type]),
                                     ),
                                   ),
                                 )
@@ -213,6 +328,9 @@ export const JsonlIndexDialog: FactoryComponent<JsonlIndexDialogAttrs> = () => {
                 canIndex(roles)
                   ? undefined
                   : m('p.fm-field-error', { role: 'alert' }, t('jsonlIndex', 'needTitleOrBody')),
+                currentMappingError === undefined
+                  ? undefined
+                  : m('p.fm-field-error', { role: 'alert' }, currentMappingError),
               ],
           error === undefined
             ? undefined
@@ -222,7 +340,11 @@ export const JsonlIndexDialog: FactoryComponent<JsonlIndexDialogAttrs> = () => {
           { label: t('button', 'cancel'), onclick: attrs.onCancel },
           {
             label: t('jsonlIndex', 'add'),
-            disabled: adding || inspection === undefined || !canIndex(roles),
+            disabled:
+              adding ||
+              inspection === undefined ||
+              !canIndex(roles) ||
+              currentMappingError !== undefined,
             onclick: () => void add(attrs, request),
           },
         ],

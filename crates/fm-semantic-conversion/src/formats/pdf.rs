@@ -302,6 +302,7 @@ pub(crate) fn convert(
                     },
                     section_path: Vec::new(),
                     text,
+                    facets: Vec::new(),
                     provenance: Provenance::PdfBlock {
                         page_number,
                         block_index: block_index as u32,

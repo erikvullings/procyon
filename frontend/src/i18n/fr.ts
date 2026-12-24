@@ -2360,6 +2360,21 @@ export const fr = {
     roleDate: 'Date',
     roleExtra: 'Champ supplémentaire',
     roleKeep: 'Conserver (non indexé)',
+    columnFacet: 'Facette',
+    facetNone: 'Aucune facette',
+    facetDate: 'Date de publication',
+    facetText: 'Texte',
+    facetNumber: 'Nombre',
+    facetCategory: 'Catégorie',
+    facetMultiple: 'Plusieurs facettes automatiques',
+    facetKeyControlCharacter: 'Une clé de facette contient un caractère de contrôle.',
+    facetKeyConfiguredMoreThanOnce: 'Une clé de facette est configurée plus d’une fois.',
+    facetKeySearchableConflict:
+      'Une clé de facette ne peut pas aussi être une clé de titre, de corps ou de champ supplémentaire.',
+    facetKeyOverlappingStandardMappings:
+      'Une clé de facette a des associations standard qui se chevauchent.',
+    facetKeyCanonicalCollision:
+      'Une clé de facette personnalisée entre en collision avec une facette canonique.',
     binary: 'données binaires, non indexables',
     needTitleOrBody: 'Choisissez un titre ou au moins une clé de corps.',
     noRecords: 'Aucun enregistrement JSON n’a été trouvé au début de ce fichier.',
@@ -2480,6 +2495,9 @@ export const fr = {
     pdfTools: 'Rendre les PDF numérisés consultables',
     failedSourcesCount: '{count} fichier(s) n’ont pas pu être indexés',
     failedSourcesHeading: 'Fichiers non indexés',
+    invalidFacetValuesHeading: 'Valeurs de facettes JSON Lines invalides',
+    invalidFacetCountsTruncated:
+      'Certaines clés de facettes invalides ont été omises car la limite de diagnostic a été atteinte.',
     failedReasonTooManyImages: "Trop d'images dans ce PDF pour l'indexer.",
     failedReasonTooLarge: 'Trop volumineux ou complexe pour être indexé.',
     failedReasonGeneric: 'Impossible à lire ou à convertir.',

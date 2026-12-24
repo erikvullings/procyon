@@ -111,6 +111,7 @@ pub(crate) fn convert(
             kind: UnitKind::Table,
             section_path: Vec::new(),
             text,
+            facets: Vec::new(),
             provenance: Provenance::SpreadsheetRange {
                 sheet: String::new(),
                 start_row,

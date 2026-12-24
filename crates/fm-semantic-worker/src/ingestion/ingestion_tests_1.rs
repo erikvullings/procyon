@@ -201,6 +201,7 @@ impl Fixture {
             modified_at_ms: 1_000,
             bytes: body.as_bytes().to_vec(),
             jsonl_window: None,
+            jsonl_mapping: None,
             stat_stamp: None,
             #[cfg(feature = "experimental-large-pdf")]
             pdf_text: None,

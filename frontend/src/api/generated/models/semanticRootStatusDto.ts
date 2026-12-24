@@ -6,6 +6,7 @@ import type { LocationDto } from './locationDto.ts';
 import type { SemanticEligibilityOverrideStatusDto } from './semanticEligibilityOverrideStatusDto.ts';
 import type { SemanticEligibilityReasonCountDto } from './semanticEligibilityReasonCountDto.ts';
 import type { SemanticExclusionStatusDto } from './semanticExclusionStatusDto.ts';
+import type { SemanticFacetCountDto } from './semanticFacetCountDto.ts';
 import type { SemanticFailedSourceDto } from './semanticFailedSourceDto.ts';
 import type { SemanticJsonlMappingDto } from './semanticJsonlMappingDto.ts';
 import type { SemanticRootAvailabilityDto } from './semanticRootAvailabilityDto.ts';
@@ -34,6 +35,10 @@ export interface SemanticRootStatusDto {
      * @minimum 0
      */
   indexedGeneration: number;
+  /** Invalid JSON Lines facet values from the latest reconciliation. */
+  invalidFacetCounts?: SemanticFacetCountDto[];
+  /** Whether invalid facet keys were omitted because the diagnostic cap was reached. */
+  invalidFacetCountsTruncated?: boolean;
   jsonlMapping?: SemanticJsonlMappingDto | null;
   /** Provider-neutral location already visible to the user. */
   location: LocationDto;

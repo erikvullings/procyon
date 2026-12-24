@@ -84,6 +84,7 @@ fn push_block(
         },
         section_path: Vec::new(),
         text: text.to_owned(),
+        facets: Vec::new(),
         provenance,
         boundary: TopLevelBoundary::Document,
         source_offset: Some(block.char_offset),

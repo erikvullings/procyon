@@ -70,6 +70,8 @@ fn generation(
             token_count: 3,
             section_path: vec!["Section".into()],
             structural_role: "body".into(),
+            record_line: None,
+            facets: Vec::new(),
             provenance: r#"{"kind":"textLines","start_line":1,"end_line":2}"#.into(),
             source_position: 0,
             generated: false,
@@ -93,6 +95,127 @@ fn catalog() -> (tempfile::TempDir, SemanticCatalog) {
     let directory = tempdir().expect("temp directory");
     let catalog = SemanticCatalog::open(directory.path().join("catalog.sqlite")).expect("catalog");
     (directory, catalog)
+}
+
+#[test]
+fn facet_diagnostics_use_generation_and_signature_without_job_binding_columns() {
+    let (_directory, catalog) = catalog();
+    let connection = catalog.connection().expect("catalog connection");
+    let columns = |table: &str| {
+        let mut statement = connection
+            .prepare(&format!("PRAGMA table_info({table})"))
+            .expect("table info");
+        statement
+            .query_map([], |row| row.get::<_, String>(1))
+            .expect("column names")
+            .collect::<Result<Vec<_>, _>>()
+            .expect("column names")
+    };
+    assert_eq!(
+        columns("jobs"),
+        [
+            "job_id",
+            "tenant_id",
+            "library_id",
+            "document_id",
+            "stage",
+            "attempts",
+            "detail",
+            "completed",
+            "total",
+        ]
+    );
+    assert_eq!(
+        columns("generation_facet_errors"),
+        [
+            "tenant_id",
+            "library_id",
+            "document_id",
+            "generation",
+            "ingest_signature",
+            "key",
+            "count",
+        ]
+    );
+}
+
+#[test]
+fn jsonl_facets_and_record_lines_survive_catalog_restart() {
+    let (directory, catalog) = catalog();
+    catalog
+        .register_library("tenant-a", "library-a", &manifest())
+        .unwrap();
+    let mut staged = generation(
+        "tenant-a",
+        "library-a",
+        "document-a",
+        1,
+        vec![occurrence("occurrence-a", "root-a")],
+        "body",
+    );
+    staged.records[0].record_line = Some(7);
+    staged.records[0].facets = vec![
+        (
+            "published_at".to_owned(),
+            fm_semantic_conversion::FacetValue::Date {
+                unix_ms: 1_700_000_000_123,
+                raw: "2023-11-14T22:13:20.123Z".to_owned(),
+            },
+        ),
+        (
+            "views".to_owned(),
+            fm_semantic_conversion::FacetValue::Number(12.5),
+        ),
+        (
+            "source".to_owned(),
+            fm_semantic_conversion::FacetValue::Category("news 24".to_owned()),
+        ),
+    ];
+    let record_id = staged.records[0].record_id.clone();
+    catalog.stage_generation(&staged).unwrap();
+    catalog
+        .publish_generation("tenant-a", "library-a", "document-a", 1)
+        .unwrap();
+    let reader = catalog.begin_read().unwrap();
+    let filters = QueryFilters {
+        tenant_id: "tenant-a".into(),
+        ..QueryFilters::default()
+    };
+    let facets = reader.facets_for_record(&record_id, &filters).unwrap();
+    assert_eq!(facets.len(), 3);
+    assert!(facets.iter().all(|facet| facet.record_line == 7));
+    assert!(facets.iter().any(|facet| {
+        facet.key == "published_at"
+            && facet.facet_type == fm_semantic_conversion::FacetType::Date
+            && facet.value_num == Some(1_700_000_000_123_f64)
+            && facet.value_text.as_deref() == Some("2023-11-14T22:13:20.123Z")
+    }));
+    assert!(facets.iter().any(|facet| {
+        facet.key == "views"
+            && facet.facet_type == fm_semantic_conversion::FacetType::Number
+            && facet.value_num == Some(12.5)
+    }));
+    assert!(
+        reader
+            .facets_for_record(
+                &record_id,
+                &QueryFilters {
+                    tenant_id: "tenant-b".into(),
+                    ..QueryFilters::default()
+                },
+            )
+            .unwrap()
+            .is_empty()
+    );
+    drop(reader);
+    drop(catalog);
+
+    let reopened = SemanticCatalog::open(directory.path().join("catalog.sqlite")).unwrap();
+    let reader = reopened.begin_read().unwrap();
+    assert_eq!(
+        reader.facets_for_record(&record_id, &filters).unwrap(),
+        facets
+    );
 }
 
 #[test]
@@ -740,8 +863,8 @@ fn ingestion_progress_survives_reopening_and_old_catalog_upgrade() {
             .query_row("SELECT schema_version FROM catalog_meta", [], |row| row
                 .get::<_, i64>(0))
             .unwrap(),
-        10,
-        "the stat signature is part of the current catalog schema"
+        CATALOG_SCHEMA_VERSION,
+        "the facet record line is part of the current catalog schema"
     );
     rollback
         .execute(
@@ -778,6 +901,71 @@ fn ingestion_progress_survives_reopening_and_old_catalog_upgrade() {
         )
         .unwrap();
     assert_eq!(evidence[0].pdf_image_skipped_pages, None);
+    drop(upgraded);
+
+    let facet_rollback = Connection::open(&path).unwrap();
+    facet_rollback
+        .execute_batch(
+            "DROP TABLE generation_facet_errors;
+             DROP TABLE job_facet_errors;
+             DROP TABLE record_facets;
+             ALTER TABLE records DROP COLUMN record_line;
+             UPDATE catalog_meta SET schema_version = 10;",
+        )
+        .unwrap();
+    let facet_tables: i64 = facet_rollback
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master
+             WHERE type = 'table'
+               AND name IN ('record_facets', 'job_facet_errors', 'generation_facet_errors')",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(facet_tables, 0, "the schema-10 fixture drops facet tables");
+    let mut statement = facet_rollback
+        .prepare("PRAGMA table_info(records)")
+        .unwrap();
+    let columns = statement
+        .query_map([], |row| row.get::<_, String>(1))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert!(
+        !columns.iter().any(|column| column == "record_line"),
+        "the schema-10 fixture drops the facet record line"
+    );
+    drop(statement);
+    drop(facet_rollback);
+
+    let facet_upgraded = SemanticCatalog::open(&path).unwrap();
+    let connection = facet_upgraded.connection().unwrap();
+    let version: i64 = connection
+        .query_row("SELECT schema_version FROM catalog_meta", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(version, CATALOG_SCHEMA_VERSION);
+    let facet_tables: i64 = connection
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master
+             WHERE type = 'table'
+               AND name IN ('record_facets', 'job_facet_errors', 'generation_facet_errors')",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(facet_tables, 3, "the schema-10 migration restores facets");
+    let mut statement = connection.prepare("PRAGMA table_info(records)").unwrap();
+    let columns = statement
+        .query_map([], |row| row.get::<_, String>(1))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert!(
+        columns.iter().any(|column| column == "record_line"),
+        "the schema-10 migration restores the facet record line"
+    );
 }
 
 #[test]

@@ -265,6 +265,7 @@ fn emit_shape(
             kind: UnitKind::Paragraph,
             section_path: Vec::new(),
             text: normalized,
+            facets: Vec::new(),
             provenance: Provenance::Slide {
                 slide_number,
                 shape_index,

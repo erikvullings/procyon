@@ -134,6 +134,7 @@ pub(crate) fn convert(
                         kind: UnitKind::Table,
                         section_path: vec![name.clone()],
                         text: lines.join("\n"),
+                        facets: Vec::new(),
                         provenance: Provenance::SpreadsheetRange {
                             sheet: name.clone(),
                             start_row: band_start,

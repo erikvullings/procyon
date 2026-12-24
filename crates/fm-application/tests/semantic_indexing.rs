@@ -273,6 +273,7 @@ impl SemanticCapability for RemediatingDocumentCapability {
                 job_id,
                 state: SemanticIngestionState::Skipped,
                 completed_units: 0,
+                invalid_facet_counts: Default::default(),
                 detail: Some(
                     "Add a searchable text layer with OCRmyPDF, then reindex the file.".into(),
                 ),
@@ -286,6 +287,7 @@ impl SemanticCapability for RemediatingDocumentCapability {
                 job_id,
                 state: SemanticIngestionState::Running,
                 completed_units: 0,
+                invalid_facet_counts: Default::default(),
                 detail: None,
             });
         }
@@ -450,6 +452,12 @@ impl SemanticCapability for FailingDocumentCapability {
                 ingestion.document_id.as_str()
             )));
         }
+        if ingestion.content == b"facet truncation" {
+            return Ok(SemanticJobId::new(format!(
+                "facets-{}",
+                ingestion.document_id.as_str()
+            )));
+        }
         self.inner.ingest(ingestion).await
     }
 
@@ -473,6 +481,7 @@ impl SemanticCapability for FailingDocumentCapability {
                 job_id,
                 state: SemanticIngestionState::Failed,
                 completed_units: 0,
+                invalid_facet_counts: Default::default(),
                 detail: Some(
                     "page 33 image 1 exceeds the PDF visual limit; no partial generation published"
                         .into(),
@@ -487,6 +496,7 @@ impl SemanticCapability for FailingDocumentCapability {
                 job_id,
                 state: SemanticIngestionState::Skipped,
                 completed_units: 0,
+                invalid_facet_counts: Default::default(),
                 detail: Some(
                     "Add a searchable text layer with OCRmyPDF, then reindex the file.".into(),
                 ),
@@ -500,7 +510,22 @@ impl SemanticCapability for FailingDocumentCapability {
                 job_id,
                 state: SemanticIngestionState::Completed,
                 completed_units: 1,
+                invalid_facet_counts: BTreeMap::from([("published_at".to_owned(), 2)]),
                 detail: Some("page 3 has no searchable image evidence".into()),
+            });
+        }
+        if job_id.as_str().starts_with("facets-") {
+            return Ok(SemanticIngestionJob {
+                document_id: fm_application::semantic::DocumentId::new(
+                    job_id.as_str().trim_start_matches("facets-"),
+                ),
+                job_id,
+                state: SemanticIngestionState::Completed,
+                completed_units: 1,
+                invalid_facet_counts: (0..=64)
+                    .map(|index| (format!("facet-{index:02}"), 1))
+                    .collect(),
+                detail: None,
             });
         }
         self.inner.ingestion_job(scope, job_id).await
@@ -903,6 +928,71 @@ async fn enabling_media_indexes_only_newly_permitted_files_without_reindexing_te
         capability.health_count.load(Ordering::SeqCst),
         health_before + 1
     );
+}
+
+#[tokio::test]
+async fn media_only_reconciliation_preserves_invalid_facet_counts() {
+    let root = project_temp_dir("media-facet-root-");
+    std::fs::write(root.path().join("coverage.txt"), b"facet truncation").unwrap();
+    std::fs::write(root.path().join("image.png"), b"image payload").unwrap();
+    let state = project_temp_dir("media-facet-state-");
+    let library = library_with_model(
+        &state,
+        ModelIdentity::embeddinggemma_2(
+            256,
+            GemmaMediaSelection {
+                images: false,
+                audio: false,
+                video: false,
+            },
+        )
+        .unwrap(),
+    );
+    let root_id = enrol(
+        &library,
+        WorkspaceId::from(Uuid::from_u128(0x1913)),
+        Location::from_native_path(root.path()).unwrap(),
+    );
+    let service = FileManagerService::new(
+        RuntimeKindDto::Tauri,
+        state.path().join("workspaces"),
+        state.path().join("settings"),
+    )
+    .with_semantic_library_service(library)
+    .with_semantic_capability(Arc::new(FailingDocumentCapability {
+        inner: FakeSemanticCapability::new(),
+    }));
+    let initial = service
+        .semantic_reconcile_enrolled_root(&HOST, root_id, CancellationToken::new())
+        .await
+        .unwrap();
+    let expected = (0..64)
+        .map(|index| (format!("facet-{index:02}"), 1_u64))
+        .collect();
+    assert_eq!(initial.invalid_facet_counts, expected);
+    assert!(initial.invalid_facet_counts_truncated);
+    let before = service.semantic_library_status(&HOST).await.unwrap();
+    assert_eq!(before.roots[0].invalid_facet_counts, expected);
+    assert!(before.roots[0].invalid_facet_counts_truncated);
+
+    let updated = service
+        .update_semantic_gemma_media(
+            &HOST,
+            GemmaMediaSelection {
+                images: true,
+                audio: false,
+                video: false,
+            },
+            before.revision,
+            false,
+        )
+        .await
+        .unwrap();
+    assert_eq!(updated.roots[0].invalid_facet_counts, expected);
+    assert!(updated.roots[0].invalid_facet_counts_truncated);
+    let after = service.semantic_library_status(&HOST).await.unwrap();
+    assert_eq!(after.roots[0].invalid_facet_counts, expected);
+    assert!(after.roots[0].invalid_facet_counts_truncated);
 }
 
 #[tokio::test]
@@ -2256,7 +2346,51 @@ async fn completed_pdf_coverage_omissions_are_not_reported_as_failures_on_either
             ["page 3 has no searchable image evidence"]
         );
         assert!(!report.coverage_details_truncated);
+        assert_eq!(
+            report.invalid_facet_counts,
+            BTreeMap::from([("published_at".to_owned(), 2)])
+        );
+        let status = service.semantic_library_status(&HOST).await.unwrap();
+        assert_eq!(
+            status.roots[0].invalid_facet_counts,
+            BTreeMap::from([("published_at".to_owned(), 2)])
+        );
     }
+}
+
+#[tokio::test]
+async fn invalid_facet_key_cap_is_visible_in_report_and_root_status() {
+    let root = project_temp_dir("facet-cap-root-");
+    std::fs::write(root.path().join("feed.txt"), b"facet truncation").unwrap();
+    let state = project_temp_dir("facet-cap-state-");
+    let workspace_id = WorkspaceId::from(Uuid::from_u128(0x245));
+    let library = library(&state);
+    let root_id = enrol(
+        &library,
+        workspace_id,
+        Location::from_native_path(root.path()).unwrap(),
+    );
+    let service = FileManagerService::new(
+        RuntimeKindDto::Tauri,
+        state.path().join("workspaces"),
+        state.path().join("settings"),
+    )
+    .with_semantic_library_service(library)
+    .with_semantic_capability(Arc::new(FailingDocumentCapability {
+        inner: FakeSemanticCapability::new(),
+    }));
+
+    let report = service
+        .semantic_reconcile_enrolled_root(&HOST, root_id, CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(report.invalid_facet_counts.len(), 64);
+    assert!(report.invalid_facet_counts_truncated);
+    assert!(!report.invalid_facet_counts.contains_key("facet-64"));
+
+    let status = service.semantic_library_status(&HOST).await.unwrap();
+    assert_eq!(status.roots[0].invalid_facet_counts.len(), 64);
+    assert!(status.roots[0].invalid_facet_counts_truncated);
 }
 
 #[tokio::test]

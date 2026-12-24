@@ -13,17 +13,17 @@ use fm_transport_dto::{
     SemanticEligibilityOverrideDto, SemanticEligibilityOverrideStatusDto,
     SemanticEligibilityReasonCountDto, SemanticEligibilityReasonDto, SemanticEnrolmentEstimateDto,
     SemanticEnrolmentPreviewDto, SemanticEstimateCompletenessDto, SemanticExclusionPlanDto,
-    SemanticExclusionStatusDto, SemanticFailedSourceDto, SemanticFolderConsentDto,
-    SemanticFolderStatusDto, SemanticJsonlInspectionDto, SemanticJsonlKeyDto,
-    SemanticJsonlKeyKindDto, SemanticJsonlMappingDto, SemanticLibraryAuthorityDto,
-    SemanticLibraryCapabilitiesDto, SemanticLibraryErrorCodeDto, SemanticLibraryErrorDetailsDto,
-    SemanticLibraryErrorDto, SemanticLibraryIdentityDto, SemanticLibraryModelIdentityDto,
-    SemanticLibraryOperationDto, SemanticLibraryResourceBudgetsDto,
-    SemanticLibraryResourceProfileDto, SemanticLibraryResourceProfileKindDto,
-    SemanticLibraryRevisionRequestDto, SemanticLibraryStatusDto, SemanticRootAvailabilityDto,
-    SemanticRootStatusDto, SemanticSkippedFilesDto, SemanticUnavailableReasonDto,
-    UpdateGemmaMediaRequestDto, UpdateSemanticEligibilityOverridesRequestDto,
-    UpdateSemanticRootWorkspacesRequestDto,
+    SemanticExclusionStatusDto, SemanticFacetCountDto, SemanticFacetTypeDto,
+    SemanticFailedSourceDto, SemanticFolderConsentDto, SemanticFolderStatusDto,
+    SemanticJsonlInspectionDto, SemanticJsonlKeyDto, SemanticJsonlKeyKindDto,
+    SemanticJsonlMappingDto, SemanticLibraryAuthorityDto, SemanticLibraryCapabilitiesDto,
+    SemanticLibraryErrorCodeDto, SemanticLibraryErrorDetailsDto, SemanticLibraryErrorDto,
+    SemanticLibraryIdentityDto, SemanticLibraryModelIdentityDto, SemanticLibraryOperationDto,
+    SemanticLibraryResourceBudgetsDto, SemanticLibraryResourceProfileDto,
+    SemanticLibraryResourceProfileKindDto, SemanticLibraryRevisionRequestDto,
+    SemanticLibraryStatusDto, SemanticRootAvailabilityDto, SemanticRootStatusDto,
+    SemanticSkippedFilesDto, SemanticUnavailableReasonDto, UpdateGemmaMediaRequestDto,
+    UpdateSemanticEligibilityOverridesRequestDto, UpdateSemanticRootWorkspacesRequestDto,
 };
 use uuid::Uuid;
 
@@ -577,6 +577,24 @@ fn semantic_resource_profile_to_dto(
     }
 }
 
+fn facet_type_from_dto(dto: SemanticFacetTypeDto) -> core::FacetType {
+    match dto {
+        SemanticFacetTypeDto::Date => core::FacetType::Date,
+        SemanticFacetTypeDto::Text => core::FacetType::Text,
+        SemanticFacetTypeDto::Number => core::FacetType::Number,
+        SemanticFacetTypeDto::Category => core::FacetType::Category,
+    }
+}
+
+fn facet_type_to_dto(dto: core::FacetType) -> SemanticFacetTypeDto {
+    match dto {
+        core::FacetType::Date => SemanticFacetTypeDto::Date,
+        core::FacetType::Text => SemanticFacetTypeDto::Text,
+        core::FacetType::Number => SemanticFacetTypeDto::Number,
+        core::FacetType::Category => SemanticFacetTypeDto::Category,
+    }
+}
+
 fn jsonl_mapping_from_dto(
     dto: SemanticJsonlMappingDto,
 ) -> Result<core::JsonlRecordMapping, SemanticLibraryError> {
@@ -588,6 +606,11 @@ fn jsonl_mapping_from_dto(
         date: dto.date,
         extra: dto.extra,
         keep: dto.keep,
+        facets: dto
+            .facets
+            .into_iter()
+            .map(|(key, kind)| (key, facet_type_from_dto(kind)))
+            .collect(),
     };
     mapping
         .validate()
@@ -604,6 +627,11 @@ fn jsonl_mapping_to_dto(mapping: core::JsonlRecordMapping) -> SemanticJsonlMappi
         date: mapping.date,
         extra: mapping.extra,
         keep: mapping.keep,
+        facets: mapping
+            .facets
+            .into_iter()
+            .map(|(key, kind)| (key, facet_type_to_dto(kind)))
+            .collect(),
     }
 }
 
@@ -640,6 +668,22 @@ fn jsonl_inspection_to_dto(
             date: inspection.suggested.date.clone(),
             extra: inspection.suggested.extra.clone(),
             keep: inspection.suggested.keep.clone(),
+            facets: inspection
+                .suggested
+                .facets
+                .iter()
+                .map(|(key, kind)| {
+                    let kind = match kind {
+                        fm_semantic_conversion::FacetType::Date => SemanticFacetTypeDto::Date,
+                        fm_semantic_conversion::FacetType::Text => SemanticFacetTypeDto::Text,
+                        fm_semantic_conversion::FacetType::Number => SemanticFacetTypeDto::Number,
+                        fm_semantic_conversion::FacetType::Category => {
+                            SemanticFacetTypeDto::Category
+                        }
+                    };
+                    (key.clone(), kind)
+                })
+                .collect(),
         },
     }
 }
@@ -678,6 +722,12 @@ fn semantic_root_status_to_dto(root: SemanticRootStatus) -> SemanticRootStatusDt
                 reason: source.reason,
             })
             .collect(),
+        invalid_facet_counts: root
+            .invalid_facet_counts
+            .into_iter()
+            .map(|(key, count)| SemanticFacetCountDto { key, count })
+            .collect(),
+        invalid_facet_counts_truncated: root.invalid_facet_counts_truncated,
         skipped_files: root
             .skipped_files
             .into_iter()
@@ -969,6 +1019,37 @@ const fn semantic_eligibility_override_from_dto(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn root_status_maps_invalid_facet_truncation() {
+        let root = SemanticRootStatus {
+            id: "root-a".to_owned(),
+            location: Location::from_native_path(&std::env::temp_dir().join("facet-status"))
+                .unwrap(),
+            recursive: false,
+            pdf_images_enabled: false,
+            pdf_image_page_budget: None,
+            jsonl_mapping: None,
+            stable_identity_verified: false,
+            workspace_references: Vec::new(),
+            eligibility_overrides: Vec::new(),
+            attached_vocabulary_ids: Vec::new(),
+            eligibility_reason_counts: Vec::new(),
+            ocr_required_files: Vec::new(),
+            failed_sources: Vec::new(),
+            invalid_facet_counts: BTreeMap::from([("facet-00".to_owned(), 1)]),
+            invalid_facet_counts_truncated: true,
+            skipped_files: Vec::new(),
+            availability: SemanticRootAvailability::Available,
+            reconciliation_generation: 0,
+            indexed_generation: 0,
+            indexed_occurrences: 0,
+            completed_occurrences_by_workspace: BTreeMap::new(),
+            unverified_legacy_occurrences_by_workspace: BTreeMap::new(),
+            exclusions: Vec::new(),
+        };
+        assert!(semantic_root_status_to_dto(root).invalid_facet_counts_truncated);
+    }
 
     #[test]
     fn stale_revision_error_keeps_machine_readable_revisions() {

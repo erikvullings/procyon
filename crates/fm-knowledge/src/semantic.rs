@@ -320,6 +320,8 @@ pub struct SemanticIngestionJob {
     pub completed_units: u64,
     /// Sanitized failure or exclusion detail, when present.
     pub detail: Option<String>,
+    /// Invalid JSON Lines facet values, grouped by key.
+    pub invalid_facet_counts: BTreeMap<String, u64>,
 }
 
 /// One scoped semantic progress event.
@@ -1021,6 +1023,7 @@ impl SemanticCapability for FakeSemanticCapability {
                             SemanticIngestionState::Skipped
                         },
                         completed_units: 1,
+                        invalid_facet_counts: BTreeMap::new(),
                         detail: Some(
                             if unchanged {
                                 fm_semantic_protocol::STAT_UNCHANGED_DETAIL
@@ -1053,6 +1056,7 @@ impl SemanticCapability for FakeSemanticCapability {
                     document_id,
                     state: SemanticIngestionState::Completed,
                     completed_units: 1,
+                    invalid_facet_counts: BTreeMap::new(),
                     detail: None,
                 },
             );
@@ -1684,6 +1688,7 @@ impl SemanticCapability for IpcSemanticCapability {
             },
             completed_units: job.completed_units,
             detail: job.detail,
+            invalid_facet_counts: job.invalid_facet_counts.into_iter().collect(),
         })
     }
 

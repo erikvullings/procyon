@@ -62,6 +62,7 @@ pub use types::QueryFilters;
 pub use types::StagedGeneration;
 pub use types::StagedRecord;
 pub use types::StoredDocumentSummary;
+pub use types::StoredFacet;
 pub use types::StoredSourceChunk;
 pub use types::SummaryAttribution;
 pub use types::SummaryAttributionSource;

@@ -23,6 +23,7 @@
 //! token-estimator version. A local edit changes only the chunks that contain
 //! the edited unit; every other chunk keeps its fingerprint and its vector.
 
+use crate::facets::FacetValue;
 use crate::model::{
     ComponentVersion, ConvertedDocument, FormatKind, Provenance, StructuralUnit, UnitKind,
 };
@@ -159,6 +160,8 @@ pub struct Chunk {
     pub embedding_input: String,
     /// Bounded text for display in results.
     pub display_excerpt: String,
+    /// Typed facets inherited from the source record, never embedded as text.
+    pub facets: Vec<(String, FacetValue)>,
     /// Best available provenance for citation.
     pub provenance: ChunkProvenance,
     /// Part information when an oversized unit had to be split.
@@ -167,6 +170,23 @@ pub struct Chunk {
     pub estimated_tokens: u32,
     /// Stable content fingerprint; see the module documentation.
     pub fingerprint: String,
+}
+
+impl Chunk {
+    /// The JSON Lines source record line inherited by this chunk, when present.
+    #[must_use]
+    pub fn record_line(&self) -> Option<u64> {
+        fn line(provenance: &Provenance) -> Option<u64> {
+            match provenance {
+                Provenance::JsonlRecord { line, .. } => Some(*line),
+                _ => None,
+            }
+        }
+        match &self.provenance {
+            ChunkProvenance::Exact(provenance) => line(provenance),
+            ChunkProvenance::Span { first, last } => line(first).or_else(|| line(last)),
+        }
+    }
 }
 
 /// Deterministic structural chunker.
@@ -270,6 +290,11 @@ impl Chunker {
         let content = chunk_content(&units);
         let first = units.first().unwrap_or_else(|| unreachable!());
         let last = units.last().unwrap_or_else(|| unreachable!());
+        let facets = if units.iter().all(|unit| unit.facets == first.facets) {
+            first.facets.clone()
+        } else {
+            Vec::new()
+        };
         let provenance = if units.len() == 1 {
             ChunkProvenance::Exact(first.provenance.clone())
         } else {
@@ -292,6 +317,7 @@ impl Chunker {
             section_path_truncated,
             &content,
             provenance,
+            facets,
             None,
             document.format() == FormatKind::Pdf
                 && units.iter().all(|unit| {
@@ -349,6 +375,7 @@ impl Chunker {
                         last: unit.provenance.clone(),
                     },
                 ),
+                unit.facets.clone(),
                 Some(ChunkPart {
                     index: index as u32,
                     total,
@@ -479,6 +506,7 @@ impl Chunker {
         section_path_truncated: bool,
         content: &str,
         provenance: ChunkProvenance,
+        facets: Vec<(String, FacetValue)>,
         part: Option<ChunkPart>,
         is_navigation: bool,
     ) -> Chunk {
@@ -497,6 +525,7 @@ impl Chunker {
             estimated_tokens: estimate_tokens(&embedding_input),
             embedding_input,
             display_excerpt,
+            facets,
             provenance,
             part,
             fingerprint,
@@ -764,6 +793,7 @@ mod tests {
             format: FormatKind::PlainText,
             section_path: path.iter().map(|value| (*value).to_owned()).collect(),
             text: text.to_owned(),
+            facets: Vec::new(),
             provenance: Provenance::TextLines {
                 start_line: order + 1,
                 end_line: order + 1,

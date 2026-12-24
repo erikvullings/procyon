@@ -18,16 +18,17 @@
 //! Provenance is the record's 1-based line number and byte offset. Neither is
 //! derived from a name or path, so chunk fingerprints stay path-free.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{self, Read};
 
 use serde_json::{Map, Value};
 
 use crate::budget::{BudgetKind, Stop};
 use crate::builder::{DocumentBuilder, UnitDraft};
+use crate::facets::{FacetValue, UNIX_MS_CUTOFF, parse_facet};
 use crate::model::{
-    ConversionWarning, JsonlFieldMapping, JsonlOrigin, Omission, Provenance, RetainedField,
-    SkippedRecordReason, TopLevelBoundary, UnitKind,
+    ConversionWarning, FacetType, JsonlFieldMapping, JsonlOrigin, Omission, Provenance,
+    RetainedField, SkippedRecordReason, TopLevelBoundary, UnitKind,
 };
 use crate::text::sanitize;
 
@@ -59,6 +60,7 @@ const MAX_REMEMBERED_FIELDS: usize = 256;
 
 /// Longest title, channel or date kept in a section path element.
 const MAX_METADATA_CHARS: usize = 200;
+const MAX_FACET_VALUE_CHARS: usize = 512;
 
 /// Strings at least this long that look like base64 are opaque blobs.
 const BLOB_MIN_CHARS: usize = 256;
@@ -88,6 +90,8 @@ pub(crate) enum JsonlError {
     Read(io::Error),
     /// Cancellation or a hard budget stopped the conversion.
     Stopped(Stop),
+    /// The configured mapping would discard or collide with facet content.
+    InvalidMapping(String),
     /// The leading bytes contain NUL, so this is not text.
     Binary,
 }
@@ -256,6 +260,8 @@ struct Record {
     reference: Option<String>,
     body: Vec<String>,
     retained: Vec<RetainedField>,
+    facets: Vec<(String, FacetValue)>,
+    invalid_facets: Vec<(String, u64)>,
     omitted_blobs: u64,
 }
 
@@ -263,6 +269,11 @@ struct Record {
 /// metadata). It is part of the ingestion signature of every JSONL window, so a change re-embeds
 /// those windows and nothing else.
 pub const JSONL_EMBEDDING_LAYOUT_VERSION: u32 = 2;
+
+/// Version of the typed facet storage contract. It is part of the ingest
+/// signature independently of embedding text so existing JSONL indexes are
+/// re-ingested once when facets are introduced.
+pub const JSONL_FACET_LAYOUT_VERSION: u32 = 1;
 
 impl Record {
     fn into_draft(self, line: u64, byte_offset: u64) -> Option<UnitDraft> {
@@ -273,6 +284,7 @@ impl Record {
             reference,
             mut body,
             retained,
+            facets,
             ..
         } = self;
         let mut title = title;
@@ -295,6 +307,7 @@ impl Record {
             kind: UnitKind::Paragraph,
             section_path,
             text: body.join("\n\n"),
+            facets,
             provenance: Provenance::JsonlRecord {
                 line,
                 byte_offset,
@@ -366,7 +379,7 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 
 /// Renders a Unix timestamp (seconds or milliseconds) as `YYYY-MM-DD`.
 fn epoch_date(value: i64) -> Option<String> {
-    let seconds = if value.unsigned_abs() >= 100_000_000_000 {
+    let seconds = if value.unsigned_abs() > UNIX_MS_CUTOFF.unsigned_abs() {
         value / 1_000
     } else {
         value
@@ -509,14 +522,14 @@ const MAX_EXTRA_VALUE_CHARS: usize = 512;
 /// otherwise dots descend through nested objects.
 fn resolve<'a>(object: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
     if let Some(value) = object.get(key) {
-        return (!value.is_null()).then_some(value);
+        return Some(value);
     }
     let mut parts = key.split('.');
     let mut current = object.get(parts.next()?)?;
     for part in parts {
         current = current.as_object()?.get(part)?;
     }
-    (!current.is_null()).then_some(current)
+    Some(current)
 }
 
 /// Text of a string, number, boolean or an array of those.
@@ -533,9 +546,105 @@ fn flat_text(value: &Value) -> Option<String> {
     }
 }
 
+/// Facet output key, source key path and requested type, in stable storage order.
+fn facet_specs(mapping: &JsonlFieldMapping) -> Vec<(String, String, FacetType)> {
+    let mut specs = Vec::new();
+    if let Some(key) = &mapping.date {
+        specs.push(("published_at".to_owned(), key.clone(), FacetType::Date));
+    }
+    if let Some(key) = &mapping.source {
+        specs.push(("source".to_owned(), key.clone(), FacetType::Category));
+    }
+    if let Some(key) = &mapping.reference {
+        specs.push(("reference".to_owned(), key.clone(), FacetType::Text));
+    }
+    for (key, facet_type) in &mapping.facets {
+        if let Some((_, _, current_type)) = specs
+            .iter_mut()
+            .find(|(_, source_key, _)| source_key == key)
+        {
+            *current_type = *facet_type;
+        } else if !specs.iter().any(|(output, _, _)| output == key) {
+            specs.push((key.clone(), key.clone(), *facet_type));
+        }
+    }
+    specs
+}
+
+fn facet_scalar_text(value: &Value) -> Option<String> {
+    match value {
+        Value::Array(_) | Value::Object(_) | Value::Null => None,
+        _ => flat_text(value),
+    }
+}
+
+/// Parses a mapped facet without allowing one valid array element to hide an
+/// invalid element. The returned error is the number of invalid elements.
+fn parse_mapped_facet(value: &Value, facet_type: FacetType) -> Result<FacetValue, usize> {
+    let elements = match value {
+        Value::Array(items) => items.as_slice(),
+        _ => std::slice::from_ref(value),
+    };
+    if elements.is_empty() {
+        return Err(1);
+    }
+    let mut invalid = 0_usize;
+    let mut raw_parts = Vec::with_capacity(elements.len());
+    for element in elements {
+        let Some(raw) = facet_scalar_text(element) else {
+            invalid += 1;
+            continue;
+        };
+        if is_opaque_blob(raw.trim()) || raw.chars().count() > MAX_FACET_VALUE_CHARS {
+            invalid += 1;
+            continue;
+        }
+        if parse_facet(element, facet_type).is_none() {
+            invalid += 1;
+            continue;
+        }
+        raw_parts.push(raw);
+    }
+    if invalid > 0 {
+        return Err(invalid);
+    }
+    let is_array = matches!(value, Value::Array(_));
+    if is_array && !matches!(facet_type, FacetType::Text | FacetType::Category) {
+        return Err(elements.len());
+    }
+    let raw = if is_array {
+        raw_parts.join(" ")
+    } else {
+        raw_parts.into_iter().next().ok_or(1_usize)?
+    };
+    if is_opaque_blob(raw.trim()) || raw.chars().count() > MAX_FACET_VALUE_CHARS {
+        return Err(1);
+    }
+    parse_facet(&Value::String(raw), facet_type).ok_or(1_usize)
+}
+
+fn extract_facets(
+    object: &Map<String, Value>,
+    specs: &[(String, String, FacetType)],
+    record: &mut Record,
+) {
+    for (output_key, source_key, facet_type) in specs {
+        let Some(value) = resolve(object, source_key) else {
+            continue;
+        };
+        match parse_mapped_facet(value, *facet_type) {
+            Ok(value) => record.facets.push((output_key.clone(), value)),
+            Err(count) => record
+                .invalid_facets
+                .push((output_key.clone(), count as u64)),
+        }
+    }
+}
+
 /// Reads a record through an explicit mapping; unmapped keys are ignored.
 fn extract_mapped(object: &Map<String, Value>, mapping: &JsonlFieldMapping) -> Record {
     let mut record = Record::default();
+    let facet_specs = facet_specs(mapping);
     let metadata = |key: &Option<String>, as_date: bool, record: &mut Record| {
         let value = resolve(object, key.as_deref()?)?;
         let raw = scalar(value, as_date)?;
@@ -590,6 +699,7 @@ fn extract_mapped(object: &Map<String, Value>, mapping: &JsonlFieldMapping) -> R
         record.body.push(extras.join("\n"));
     }
     record.retained = retained_fields(object, &mapping.keep);
+    extract_facets(object, &facet_specs, &mut record);
     record
 }
 
@@ -689,10 +799,16 @@ pub(crate) fn convert(
     origin: JsonlOrigin,
     mapping: Option<&JsonlFieldMapping>,
 ) -> Result<JsonlStats, JsonlError> {
+    if let Some(mapping) = mapping
+        && let Err(detail) = mapping.validate()
+    {
+        return Err(JsonlError::InvalidMapping(detail));
+    }
     let mut lines = LineReader::new(reader, window_bytes, MAX_LINE_BYTES, origin);
     let mut buffer = Vec::new();
     let mut constants = ConstantFilter::default();
     let mut stats = JsonlStats::default();
+    let mut invalid_facets = BTreeMap::new();
     let mut omitted_blobs = 0_u64;
     let mut first = true;
 
@@ -724,6 +840,9 @@ pub(crate) fn convert(
             match parse_line(&buffer, &mut constants, mapping) {
                 Ok(None) => None,
                 Ok(Some(record)) => {
+                    for (key, count) in &record.invalid_facets {
+                        *invalid_facets.entry(key.clone()).or_insert(0_u64) += count;
+                    }
                     omitted_blobs += record.omitted_blobs;
                     match record.into_draft(line.number, line.offset) {
                         Some(draft) => {
@@ -768,726 +887,11 @@ pub(crate) fn convert(
             detail: format!("{omitted_blobs} opaque binary or base64 values were omitted"),
         });
     }
+    for (key, count) in invalid_facets {
+        builder.warn(ConversionWarning::InvalidFacetValue { key, count });
+    }
     Ok(stats)
 }
 
 #[cfg(test)]
-mod tests {
-    use std::io::Cursor;
-    use std::time::Duration;
-
-    use super::*;
-    use crate::budget::{BudgetTracker, ConversionBudgets, ManualClock};
-    use crate::cancellation::{Cancellation, CancellationFlag};
-    use crate::model::{ComponentVersion, ConvertedDocument, FormatKind};
-
-    struct Outcome {
-        document: ConvertedDocument,
-        stats: JsonlStats,
-    }
-
-    fn run(
-        source: &[u8],
-        window_bytes: usize,
-        budgets: &ConversionBudgets,
-        cancellation: &Cancellation,
-        clock: &ManualClock,
-    ) -> Result<Outcome, JsonlError> {
-        run_mapped(source, window_bytes, budgets, cancellation, clock, None)
-    }
-
-    fn run_mapped(
-        source: &[u8],
-        window_bytes: usize,
-        budgets: &ConversionBudgets,
-        cancellation: &Cancellation,
-        clock: &ManualClock,
-        mapping: Option<&JsonlFieldMapping>,
-    ) -> Result<Outcome, JsonlError> {
-        let mut tracker = BudgetTracker::new(budgets, cancellation, clock);
-        let mut builder = DocumentBuilder::new(
-            ComponentVersion::new("baseline", 1),
-            FormatKind::Jsonl,
-            &mut tracker,
-        );
-        let mut reader = Cursor::new(source.to_vec());
-        let stats = convert(
-            &mut builder,
-            &mut reader,
-            window_bytes,
-            JsonlOrigin::START,
-            mapping,
-        )?;
-        Ok(Outcome {
-            document: builder.finish(),
-            stats,
-        })
-    }
-
-    fn convert_with(source: &str, window_bytes: usize) -> Outcome {
-        run(
-            source.as_bytes(),
-            window_bytes,
-            &ConversionBudgets::default(),
-            &Cancellation::none(),
-            &ManualClock::new(),
-        )
-        .expect("conversion")
-    }
-
-    fn convert_mapped(source: &str, mapping: &JsonlFieldMapping) -> Outcome {
-        run_mapped(
-            source.as_bytes(),
-            WINDOW_BYTES,
-            &ConversionBudgets::default(),
-            &Cancellation::none(),
-            &ManualClock::new(),
-            Some(mapping),
-        )
-        .expect("conversion")
-    }
-
-    fn video_mapping() -> JsonlFieldMapping {
-        JsonlFieldMapping {
-            title: Some("title".to_owned()),
-            body: vec!["text".to_owned()],
-            source: Some("channel.title".to_owned()),
-            reference: Some("url".to_owned()),
-            date: Some("pub_date".to_owned()),
-            extra: vec!["viewsCount".to_owned(), "tags".to_owned()],
-            keep: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn a_mapping_reads_exactly_the_named_keys_including_nested_ones() {
-        let outcome = convert_mapped(
-            r#"{"title":"Sermon","text":"Body words.","summary":"IGNORED","channel":{"title":"Radio X"},"url":"https://y.example/1","pub_date":1700000000,"viewsCount":12,"tags":["a","b"],"other":"dropped"}"#,
-            &video_mapping(),
-        );
-        let unit = &outcome.document.units()[0];
-        assert_eq!(
-            unit.section_path,
-            ["Sermon", "Radio X \u{b7} 2023-11-14", "https://y.example/1"]
-        );
-        assert_eq!(unit.text, "Body words.\n\nviewsCount: 12\ntags: a, b");
-        assert!(!unit.text.contains("IGNORED") && !unit.text.contains("dropped"));
-        assert_eq!(
-            unit.provenance,
-            Provenance::JsonlRecord {
-                line: 1,
-                byte_offset: 0,
-                retained: Vec::new()
-            }
-        );
-    }
-
-    #[test]
-    fn a_literal_dotted_key_wins_over_nesting_and_missing_keys_are_skipped() {
-        let mapping = JsonlFieldMapping {
-            body: vec![
-                "a.b".to_owned(),
-                "missing".to_owned(),
-                "n.deep.text".to_owned(),
-            ],
-            ..JsonlFieldMapping::default()
-        };
-        let outcome = convert_mapped(
-            r#"{"a.b":"literal","a":{"b":"nested"},"n":{"deep":{"text":"deep text"}}}"#,
-            &mapping,
-        );
-        assert_eq!(outcome.document.units()[0].text, "literal\n\ndeep text");
-    }
-
-    #[test]
-    fn a_record_with_only_unmapped_keys_is_skipped_with_a_typed_warning() {
-        let outcome = convert_mapped("{\"other\":\"x\"}\n{\"text\":\"kept\"}\n", &video_mapping());
-        assert_eq!(outcome.document.units().len(), 1);
-        assert_eq!(outcome.stats.skipped, 1);
-    }
-
-    #[test]
-    fn mapping_validation_demands_a_title_or_body_and_bounds_keys() {
-        assert!(JsonlFieldMapping::default().validate().is_err());
-        assert!(video_mapping().validate().is_ok());
-        let blank = JsonlFieldMapping {
-            body: vec![" ".to_owned()],
-            ..JsonlFieldMapping::default()
-        };
-        assert!(blank.validate().is_err());
-        let many = JsonlFieldMapping {
-            body: vec!["x".to_owned()],
-            extra: (0..JsonlFieldMapping::MAX_KEYS)
-                .map(|n| format!("k{n}"))
-                .collect(),
-            ..JsonlFieldMapping::default()
-        };
-        assert!(many.validate().is_err());
-    }
-
-    fn lines_of(source: &[u8], window_bytes: usize) -> Vec<(u64, u64, bool, Vec<u8>)> {
-        let mut reader = Cursor::new(source.to_vec());
-        let mut lines = LineReader::new(&mut reader, window_bytes, 64, JsonlOrigin::START);
-        let mut buffer = Vec::new();
-        let mut result = Vec::new();
-        while let Some(line) = lines.next_line(&mut buffer).expect("read") {
-            result.push((line.number, line.offset, line.overlong, buffer.clone()));
-        }
-        result
-    }
-
-    #[test]
-    fn a_record_spanning_the_window_edge_is_reassembled_with_absolute_positions() {
-        let source = b"alpha\nbravo-charlie\ndelta\n";
-        for window in [1, 2, 3, 5, 6, 7, 64] {
-            let lines = lines_of(source, window);
-            assert_eq!(
-                lines,
-                vec![
-                    (1, 0, false, b"alpha".to_vec()),
-                    (2, 6, false, b"bravo-charlie".to_vec()),
-                    (3, 20, false, b"delta".to_vec()),
-                ],
-                "window {window}"
-            );
-        }
-    }
-
-    #[test]
-    fn crlf_missing_trailing_newline_and_empty_lines_keep_line_numbers_exact() {
-        let source = b"one\r\n\r\ntwo\n\nthree";
-        for window in [1, 4, 64] {
-            let lines = lines_of(source, window);
-            assert_eq!(
-                lines,
-                vec![
-                    (1, 0, false, b"one".to_vec()),
-                    (2, 5, false, Vec::new()),
-                    (3, 7, false, b"two".to_vec()),
-                    (4, 11, false, Vec::new()),
-                    (5, 12, false, b"three".to_vec()),
-                ],
-                "window {window}"
-            );
-        }
-    }
-
-    #[test]
-    fn an_empty_stream_and_a_lone_newline_are_distinguished() {
-        assert!(lines_of(b"", 8).is_empty());
-        assert_eq!(lines_of(b"\n", 8), vec![(1, 0, false, Vec::new())]);
-    }
-
-    #[test]
-    fn an_overlong_line_is_drained_without_losing_the_lines_after_it() {
-        let mut source = vec![b'x'; 200];
-        source.extend_from_slice(b"\nshort\n");
-        for window in [3, 64, 1024] {
-            let lines = lines_of(&source, window);
-            assert_eq!(lines.len(), 2, "window {window}");
-            assert_eq!((lines[0].0, lines[0].1, lines[0].2), (1, 0, true));
-            assert!(lines[0].3.is_empty());
-            assert_eq!(lines[1], (2, 201, false, b"short".to_vec()));
-        }
-    }
-
-    #[test]
-    fn known_fields_become_a_unit_with_metadata_in_the_section_path_only() {
-        let outcome = convert_with(
-            concat!(
-                r#"{"title":"Dam breach","text":"Water rose overnight.","summary":"Flood news","#,
-                r#""published":"2025-03-01","channel":"News24"}"#,
-                "\n"
-            ),
-            WINDOW_BYTES,
-        );
-        let units = outcome.document.units();
-        assert_eq!(units.len(), 1);
-        assert_eq!(
-            units[0].section_path,
-            ["Dam breach", "News24 \u{b7} 2025-03-01"]
-        );
-        assert_eq!(units[0].text, "Flood news\n\nWater rose overnight.");
-        assert!(!units[0].text.contains("News24"));
-        assert!(!units[0].text.contains("2025"));
-        assert_eq!(
-            units[0].provenance,
-            Provenance::JsonlRecord {
-                line: 1,
-                byte_offset: 0,
-                retained: Vec::new()
-            }
-        );
-    }
-
-    #[test]
-    fn only_the_title_and_body_are_embedded_while_channel_date_and_url_stay_display_metadata() {
-        let outcome = convert_mapped(
-            r#"{"title":"Dam breach","text":"Water rose overnight.","pub_date":1700000000,"channel":{"title":"News24"},"url":"https://example.org/v?x=1"}"#,
-            &video_mapping(),
-        );
-        let chunks = crate::chunk::Chunker::new(crate::chunk::ChunkerOptions::default())
-            .expect("default options")
-            .chunk(&outcome.document);
-        assert_eq!(chunks.len(), 1);
-        assert_eq!(
-            chunks[0].section_path,
-            [
-                "Dam breach",
-                "News24 \u{b7} 2023-11-14",
-                "https://example.org/v?x=1"
-            ]
-        );
-        assert_eq!(
-            chunks[0].embedding_input,
-            "Dam breach\n\nWater rose overnight."
-        );
-    }
-
-    #[test]
-    fn a_record_without_a_title_embeds_only_its_body() {
-        let outcome = convert_mapped(
-            r#"{"text":"Just words.","channel":{"title":"News24"},"url":"https://example.org/v"}"#,
-            &video_mapping(),
-        );
-        let chunks = crate::chunk::Chunker::new(crate::chunk::ChunkerOptions::default())
-            .expect("default options")
-            .chunk(&outcome.document);
-        assert_eq!(chunks[0].embedding_input, "Just words.");
-        assert_eq!(chunks[0].section_path, ["News24", "https://example.org/v"]);
-    }
-
-    #[test]
-    fn field_names_match_case_and_separator_insensitively_and_epochs_become_dates() {
-        let outcome = convert_with(
-            r#"{"Channel_Name":"Radio","Published-At":1700000000,"BODY":"hello"}"#,
-            WINDOW_BYTES,
-        );
-        let unit = &outcome.document.units()[0];
-        assert_eq!(unit.section_path, ["Radio \u{b7} 2023-11-14"]);
-        assert_eq!(unit.text, "hello");
-        assert_eq!(epoch_date(1_700_000_000_000), Some("2023-11-14".to_owned()));
-        assert_eq!(epoch_date(0), Some("1970-01-01".to_owned()));
-        assert_eq!(epoch_date(-86_400), Some("1969-12-31".to_owned()));
-    }
-
-    #[test]
-    fn a_title_only_record_stays_searchable() {
-        let outcome = convert_with(r#"{"title":"Only a headline","channel":"A"}"#, WINDOW_BYTES);
-        let unit = &outcome.document.units()[0];
-        assert_eq!(unit.text, "Only a headline");
-        assert_eq!(unit.section_path, ["A"]);
-    }
-
-    #[test]
-    fn base64_and_data_uri_values_are_omitted_and_counted() {
-        let blob = "QUJD".repeat(200);
-        let source = format!(
-            "{{\"text\":\"caption\",\"image\":\"{blob}\",\"thumb\":\"data:image/png;base64,AAAA\"}}\n\
-             {{\"text\":\"{blob}\",\"title\":\"Blob text\"}}\n\
-             {{\"kind\":\"photo\",\"image\":\"{blob}\"}}\n"
-        );
-        let outcome = convert_with(&source, WINDOW_BYTES);
-        let units = outcome.document.units();
-        assert_eq!(units.len(), 3);
-        assert_eq!(units[0].text, "caption");
-        assert!(units.iter().all(|unit| !unit.text.contains("QUJD")));
-        assert_eq!(units[1].text, "Blob text");
-        assert_eq!(units[2].text, "kind: photo");
-        assert!(outcome.document.warnings().iter().any(|warning| matches!(
-            warning,
-            ConversionWarning::UnsupportedFeature { detail } if detail.starts_with("2 opaque")
-        )));
-    }
-
-    #[test]
-    fn long_prose_is_not_mistaken_for_a_blob() {
-        let prose = "the quick brown fox ".repeat(40);
-        assert!(!is_opaque_blob(&prose));
-        assert!(is_opaque_blob(&"abcd".repeat(100)));
-        assert!(!is_opaque_blob("short"));
-        assert!(is_opaque_blob("data:image/png;base64,AAAA"));
-    }
-
-    #[test]
-    fn records_without_known_fields_keep_short_strings_and_drop_repeated_constants() {
-        let outcome = convert_with(
-            concat!(
-                r#"{"kind":"event","note":"first happening","count":3}"#,
-                "\n",
-                r#"{"kind":"event","note":"second happening"}"#,
-                "\n",
-                r#"{"kind":"audit","note":"second happening"}"#,
-                "\n"
-            ),
-            WINDOW_BYTES,
-        );
-        let texts = outcome
-            .document
-            .units()
-            .iter()
-            .map(|unit| unit.text.as_str())
-            .collect::<Vec<_>>();
-        assert_eq!(
-            texts,
-            [
-                "kind: event\nnote: first happening",
-                "note: second happening",
-                "kind: audit",
-            ]
-        );
-    }
-
-    #[test]
-    fn long_unknown_values_are_not_indexed_as_fallback_fields() {
-        let long = "word ".repeat(100);
-        let source = format!("{{\"note\":\"{long}\",\"tag\":\"kept\"}}");
-        let outcome = convert_with(&source, WINDOW_BYTES);
-        assert_eq!(outcome.document.units()[0].text, "tag: kept");
-    }
-
-    #[test]
-    fn malformed_lines_are_skipped_with_typed_warnings_and_exact_line_numbers() {
-        let mut source = Vec::new();
-        source.extend_from_slice(b"{\"text\":\"first\"}\n");
-        source.extend_from_slice(b"not json\n");
-        source.extend_from_slice(b"[1,2]\n");
-        source.extend_from_slice(b"{\"text\":\"\xff\xfe\"}\n");
-        source.extend_from_slice(b"{\"nothing\":1}\n");
-        source.extend_from_slice(b"\n");
-        source.extend_from_slice(b"{\"text\":\"last\"}\n");
-        let outcome = run(
-            &source,
-            5,
-            &ConversionBudgets::default(),
-            &Cancellation::none(),
-            &ManualClock::new(),
-        )
-        .expect("conversion");
-        let units = outcome.document.units();
-        assert_eq!(units.len(), 2);
-        assert_eq!(
-            units[1].provenance,
-            Provenance::JsonlRecord {
-                line: 7,
-                byte_offset: source.len() as u64 - 16,
-                retained: Vec::new()
-            }
-        );
-        let skipped = outcome
-            .document
-            .warnings()
-            .iter()
-            .filter_map(|warning| match warning {
-                ConversionWarning::SkippedRecord { line, reason } => Some((*line, *reason)),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(
-            skipped,
-            [
-                (2, SkippedRecordReason::InvalidJson),
-                (3, SkippedRecordReason::NotAnObject),
-                (4, SkippedRecordReason::InvalidUtf8),
-                (5, SkippedRecordReason::NoTextFields),
-            ]
-        );
-        assert!(
-            outcome
-                .document
-                .warnings()
-                .contains(&ConversionWarning::SkippedRecords { count: 4 })
-        );
-        assert_eq!(outcome.stats.skipped, 4);
-        assert_eq!(outcome.stats.first_skipped_line, Some(2));
-        assert_eq!(outcome.stats.records, 2);
-    }
-
-    #[test]
-    fn itemized_skips_are_bounded_but_the_total_is_exact() {
-        let source = "bad\n".repeat(MAX_ITEMIZED_SKIPS + 10);
-        let outcome = convert_with(&source, WINDOW_BYTES);
-        let itemized = outcome
-            .document
-            .warnings()
-            .iter()
-            .filter(|warning| matches!(warning, ConversionWarning::SkippedRecord { .. }))
-            .count();
-        assert_eq!(itemized, MAX_ITEMIZED_SKIPS);
-        assert!(
-            outcome
-                .document
-                .warnings()
-                .contains(&ConversionWarning::SkippedRecords {
-                    count: (MAX_ITEMIZED_SKIPS + 10) as u64
-                })
-        );
-    }
-
-    #[test]
-    fn interleaved_unsorted_records_keep_file_order_and_independent_positions() {
-        // Dates are deliberately out of order and the metadata varies by
-        // record; every unit must still sit at its own line and offset.
-        let records = [
-            r#"{"title":"C","published":"2025-12-31","text":"c body","channel":"X"}"#,
-            r#"{"text":"no metadata"}"#,
-            "garbage",
-            r#"{"title":"A","published":"2020-01-01","summary":"a summary","channel":"Y"}"#,
-            r#"{"kind":"fallback"}"#,
-            r#"{"title":"B","published":"2023-06-15","text":"b body"}"#,
-        ];
-        let source = records.join("\n") + "\n";
-        let mut expected_offset = 0_u64;
-        let mut offsets = Vec::new();
-        for record in &records {
-            offsets.push(expected_offset);
-            expected_offset += record.len() as u64 + 1;
-        }
-        for window in [3, 17, WINDOW_BYTES] {
-            let outcome = convert_with(&source, window);
-            let found = outcome
-                .document
-                .units()
-                .iter()
-                .map(|unit| match &unit.provenance {
-                    Provenance::JsonlRecord {
-                        line, byte_offset, ..
-                    } => (*line, *byte_offset),
-                    other => panic!("unexpected provenance {other:?}"),
-                })
-                .collect::<Vec<_>>();
-            assert_eq!(
-                found,
-                [
-                    (1, offsets[0]),
-                    (2, offsets[1]),
-                    (4, offsets[3]),
-                    (5, offsets[4]),
-                    (6, offsets[5]),
-                ],
-                "window {window}"
-            );
-            let units = outcome.document.units();
-            assert_eq!(units[0].section_path, ["C", "X \u{b7} 2025-12-31"]);
-            assert_eq!(units[2].section_path, ["A", "Y \u{b7} 2020-01-01"]);
-            assert_eq!(units[3].text, "kind: fallback");
-            assert_eq!(units[4].section_path, ["B", "2023-06-15"]);
-        }
-    }
-
-    #[test]
-    fn a_leading_byte_order_mark_is_ignored_but_counted_in_offsets() {
-        let mut source = b"\xEF\xBB\xBF{\"text\":\"first\"}\n".to_vec();
-        source.extend_from_slice(b"{\"text\":\"second\"}\n");
-        let outcome = run(
-            &source,
-            WINDOW_BYTES,
-            &ConversionBudgets::default(),
-            &Cancellation::none(),
-            &ManualClock::new(),
-        )
-        .expect("conversion");
-        let units = outcome.document.units();
-        assert_eq!(units.len(), 2);
-        assert_eq!(
-            units[1].provenance,
-            Provenance::JsonlRecord {
-                line: 2,
-                byte_offset: 3 + 16 + 1,
-                retained: Vec::new()
-            }
-        );
-    }
-
-    #[test]
-    fn binary_content_is_refused() {
-        let result = run(
-            b"{\"text\":\"a\0b\"}\n",
-            WINDOW_BYTES,
-            &ConversionBudgets::default(),
-            &Cancellation::none(),
-            &ManualClock::new(),
-        );
-        assert!(matches!(result, Err(JsonlError::Binary)));
-    }
-
-    #[test]
-    fn the_unit_budget_stops_reading_and_keeps_earlier_records() {
-        let source = (1..=50)
-            .map(|index| format!("{{\"text\":\"record {index}\"}}\n"))
-            .collect::<String>();
-        let budgets = ConversionBudgets {
-            max_units: 5,
-            ..ConversionBudgets::default()
-        };
-        let outcome = run(
-            source.as_bytes(),
-            WINDOW_BYTES,
-            &budgets,
-            &Cancellation::none(),
-            &ManualClock::new(),
-        )
-        .expect("conversion");
-        assert_eq!(outcome.document.units().len(), 5);
-        assert!(outcome.document.is_partial());
-        assert!(
-            outcome
-                .document
-                .omissions()
-                .contains(&Omission::UnitLimit { limit: 5 })
-        );
-        // Reading stopped early rather than consuming all 50 lines.
-        assert!(outcome.stats.bytes_read < source.len() as u64);
-    }
-
-    #[test]
-    fn the_output_budget_truncates_with_a_typed_omission() {
-        let source = (1..=20)
-            .map(|index| format!("{{\"text\":\"{}\"}}\n", "x".repeat(40 + index)))
-            .collect::<String>();
-        let budgets = ConversionBudgets {
-            max_output_chars: 120,
-            ..ConversionBudgets::default()
-        };
-        let outcome = run(
-            source.as_bytes(),
-            WINDOW_BYTES,
-            &budgets,
-            &Cancellation::none(),
-            &ManualClock::new(),
-        )
-        .expect("conversion");
-        assert!(outcome.document.is_partial());
-        assert!(
-            outcome
-                .document
-                .omissions()
-                .contains(&Omission::OutputCharLimit { limit: 120 })
-        );
-        assert!(!outcome.document.units().is_empty());
-    }
-
-    #[test]
-    fn a_deadline_keeps_the_records_converted_before_it() {
-        let budgets = ConversionBudgets {
-            timeout: Duration::from_millis(10),
-            ..ConversionBudgets::default()
-        };
-        let clock = ManualClock::new();
-        let cancellation = Cancellation::none();
-        let mut tracker = BudgetTracker::new(&budgets, &cancellation, &clock);
-        let mut builder = DocumentBuilder::new(
-            ComponentVersion::new("baseline", 1),
-            FormatKind::Jsonl,
-            &mut tracker,
-        );
-        // A reader that advances the clock past the deadline once the first
-        // window has been served.
-        struct SlowReader<'c> {
-            data: Cursor<Vec<u8>>,
-            clock: &'c ManualClock,
-        }
-        impl Read for SlowReader<'_> {
-            fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-                let read = self.data.read(buffer)?;
-                self.clock.advance(Duration::from_millis(11));
-                Ok(read)
-            }
-        }
-        let mut reader = SlowReader {
-            data: Cursor::new(b"{\"text\":\"a\"}\n{\"text\":\"b\"}\n{\"text\":\"c\"}\n".to_vec()),
-            clock: &clock,
-        };
-        convert(&mut builder, &mut reader, 13, JsonlOrigin::START, None).expect("conversion");
-        let document = builder.finish();
-        assert!(document.is_partial());
-        assert!(document.omissions().iter().any(
-            |omission| matches!(omission, Omission::UnreadablePart { detail } if detail.contains("deadline"))
-        ));
-        assert!(document.units().len() < 3);
-    }
-
-    #[test]
-    fn cancellation_stops_conversion() {
-        let flag = CancellationFlag::new();
-        flag.cancel();
-        let result = run(
-            b"{\"text\":\"a\"}\n",
-            WINDOW_BYTES,
-            &ConversionBudgets::default(),
-            &flag.handle(),
-            &ManualClock::new(),
-        );
-        assert!(matches!(result, Err(JsonlError::Stopped(Stop::Cancelled))));
-    }
-
-    #[test]
-    fn blob_detection_does_not_split_a_multibyte_character() {
-        // The fifth byte of "🙏 hi" falls inside the emoji; slicing there used to panic.
-        assert!(!is_opaque_blob("🙏🙏 thank you"));
-        assert!(is_opaque_blob("DATA:image/png;base64,AAAA"));
-    }
-
-    #[test]
-    fn kept_keys_travel_in_the_provenance_and_never_enter_the_indexed_text() {
-        let source = r#"{"title":"T","text":"Body text.","channel":{"name":"Chan"},"viewsCount":1200,"tags":["a","b"],"nested":{"x":1},"secret":"data:image/png;base64,AAAA"}
-"#;
-        let mut mapping = video_mapping();
-        mapping.extra.clear();
-        mapping.keep = [
-            "channel.name",
-            "viewsCount",
-            "tags",
-            "nested",
-            "secret",
-            "absent",
-        ]
-        .map(str::to_owned)
-        .to_vec();
-        let outcome = convert_mapped(source, &mapping);
-        let unit = &outcome.document.units()[0];
-        assert_eq!(unit.text, "Body text.");
-        assert!(!unit.section_path.iter().any(|part| part.contains("1200")));
-        let Provenance::JsonlRecord { retained, .. } = &unit.provenance else {
-            panic!("unexpected provenance");
-        };
-        let pairs = retained
-            .iter()
-            .map(|field| (field.key.as_str(), field.value.as_str()))
-            .collect::<Vec<_>>();
-        // Scalars and lists of scalars are kept, in mapping order; nested objects, opaque blobs
-        // and missing keys are left out.
-        assert_eq!(
-            pairs,
-            [
-                ("channel.name", "Chan"),
-                ("viewsCount", "1200"),
-                ("tags", "a, b")
-            ]
-        );
-    }
-
-    #[test]
-    fn retained_values_are_bounded_per_value_and_in_total() {
-        let long = "x".repeat(5_000);
-        let line = format!(
-            r#"{{"title":"T","text":"Body","a":"{long}","b":"{long}","c":"{long}","d":"{long}","e":"{long}","f":"{long}","g":"{long}","h":"{long}"}}"#
-        );
-        let mut mapping = video_mapping();
-        mapping.extra.clear();
-        mapping.keep = ["a", "b", "c", "d", "e", "f", "g", "h"]
-            .map(str::to_owned)
-            .to_vec();
-        let outcome = convert_mapped(&line, &mapping);
-        let Provenance::JsonlRecord { retained, .. } = &outcome.document.units()[0].provenance
-        else {
-            panic!("unexpected provenance");
-        };
-        assert!(
-            retained
-                .iter()
-                .all(|field| field.value.chars().count() <= 300)
-        );
-        assert!(retained.len() < 8, "the total is capped");
-    }
-}
+mod tests;

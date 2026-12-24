@@ -1458,6 +1458,7 @@ impl DocumentSummaryCoordinator {
             fm_semantic_conversion::ConversionOutcome::Converted(document) => document,
             fm_semantic_conversion::ConversionOutcome::Unsupported { detail, .. }
             | fm_semantic_conversion::ConversionOutcome::Malformed { detail }
+            | fm_semantic_conversion::ConversionOutcome::InvalidMapping { detail }
             | fm_semantic_conversion::ConversionOutcome::Encrypted { detail }
             | fm_semantic_conversion::ConversionOutcome::NoTextLayer { detail } => {
                 return Err(KnowledgeError::InvalidRequest(detail));
@@ -1707,6 +1708,7 @@ mod tests {
                     format: FormatKind::PlainText,
                     section_path: vec![format!("Section {}", index + 1)],
                     text: text.clone(),
+                    facets: Vec::new(),
                     provenance: Provenance::TextLines {
                         start_line: index as u32 + 1,
                         end_line: index as u32 + 1,

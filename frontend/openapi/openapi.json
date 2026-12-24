@@ -37105,6 +37105,26 @@
           }
         }
       },
+      "SemanticFacetCountDto": {
+        "type": "object",
+        "description": "Invalid values for one typed JSON Lines facet in the latest reconciliation.",
+        "required": [
+          "key",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Number of invalid facet values or array elements.",
+            "minimum": 0
+          },
+          "key": {
+            "type": "string",
+            "description": "Canonical or configured facet key."
+          }
+        }
+      },
       "SemanticFailedSourceDto": {
         "type": "object",
         "description": "A file that failed to index in its root's latest reconciliation.",
@@ -37467,6 +37487,29 @@
               "type": "string"
             },
             "description": "Further keys kept as `key: value` lines after the body."
+          },
+          "facets": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": false,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string",
+                  "description": "Type of a typed JSON Lines record facet in the transport contract.",
+                  "enum": [
+                    "date",
+                    "text",
+                    "number",
+                    "category"
+                  ]
+                }
+              ]
+            },
+            "description": "Additional keys stored as typed facets, never added to embedded text."
           },
           "keep": {
             "type": "array",
@@ -38337,6 +38380,17 @@
             "format": "int64",
             "description": "Last indexed generation.",
             "minimum": 0
+          },
+          "invalidFacetCounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SemanticFacetCountDto"
+            },
+            "description": "Invalid JSON Lines facet values from the latest reconciliation."
+          },
+          "invalidFacetCountsTruncated": {
+            "type": "boolean",
+            "description": "Whether invalid facet keys were omitted because the diagnostic cap was reached."
           },
           "jsonlMapping": {
             "oneOf": [

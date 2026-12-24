@@ -2373,6 +2373,21 @@ export const de = {
     roleDate: 'Datum',
     roleExtra: 'Zusatzfeld',
     roleKeep: 'Behalten (nicht indiziert)',
+    columnFacet: 'Facettyp',
+    facetNone: 'Keine Facette',
+    facetDate: 'Datum',
+    facetText: 'Textwert',
+    facetNumber: 'Zahl',
+    facetCategory: 'Kategorie',
+    facetMultiple: 'Mehrere automatische Facetten',
+    facetKeyControlCharacter: 'Ein Facettenschlüssel enthält ein Steuerzeichen.',
+    facetKeyConfiguredMoreThanOnce: 'Ein Facettenschlüssel ist mehr als einmal konfiguriert.',
+    facetKeySearchableConflict:
+      'Ein Facettenschlüssel kann nicht gleichzeitig ein Titel-, Inhalts- oder Zusatzschlüssel sein.',
+    facetKeyOverlappingStandardMappings:
+      'Ein Facettenschlüssel hat überlappende Standardzuordnungen.',
+    facetKeyCanonicalCollision:
+      'Ein benutzerdefinierter Facettenschlüssel kollidiert mit einer kanonischen Facette.',
     binary: 'Binärdaten, nicht indizierbar',
     needTitleOrBody: 'Wählen Sie einen Titel oder mindestens einen Inhaltsschlüssel.',
     noRecords: 'Am Anfang dieser Datei wurden keine JSON-Datensätze gefunden.',
@@ -2496,6 +2511,9 @@ export const de = {
     pdfTools: 'Gescannte PDFs durchsuchbar machen',
     failedSourcesCount: '{count} Datei(en) konnten nicht indiziert werden',
     failedSourcesHeading: 'Dateien, die nicht indiziert werden konnten',
+    invalidFacetValuesHeading: 'Ungültige JSON-Lines-Facet-Werte',
+    invalidFacetCountsTruncated:
+      'Einige ungültige Facet-Schlüssel wurden ausgelassen, weil das Limit für Diagnosedaten erreicht wurde.',
     failedReasonTooManyImages: 'Zu viele Bilder in diesem PDF zum Indizieren.',
     failedReasonTooLarge: 'Zu groß oder zu komplex zum Indizieren.',
     failedReasonGeneric: 'Konnte nicht gelesen oder konvertiert werden.',

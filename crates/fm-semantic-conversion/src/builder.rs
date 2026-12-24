@@ -5,6 +5,7 @@
 //! flagging and omission bookkeeping behave identically for all formats.
 
 use crate::budget::{BudgetTracker, Stop};
+use crate::facets::FacetValue;
 use crate::model::{
     ComponentVersion, ConversionWarning, ConvertedDocument, FormatKind, MAX_TOTAL_VISUAL_BYTES,
     MAX_VISUAL_BYTES, MAX_VISUAL_PIXELS, MediaType, Omission, Provenance, StructuralUnit,
@@ -18,6 +19,7 @@ pub(crate) struct UnitDraft {
     pub(crate) kind: UnitKind,
     pub(crate) section_path: Vec<String>,
     pub(crate) text: String,
+    pub(crate) facets: Vec<(String, FacetValue)>,
     pub(crate) provenance: Provenance,
     pub(crate) boundary: TopLevelBoundary,
     /// Character offset of `text` inside the decoded source, for formats that
@@ -274,6 +276,7 @@ impl<'a, 'b> DocumentBuilder<'a, 'b> {
             format: self.format,
             section_path: draft.section_path,
             text,
+            facets: draft.facets,
             provenance: draft.provenance,
             boundary: draft.boundary,
             source_map: map,
@@ -404,6 +407,7 @@ mod tests {
             kind: UnitKind::Paragraph,
             section_path: Vec::new(),
             text: text.to_owned(),
+            facets: Vec::new(),
             provenance: Provenance::TextLines {
                 start_line: 1,
                 end_line: 1,

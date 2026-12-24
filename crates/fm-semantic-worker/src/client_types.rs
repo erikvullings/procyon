@@ -194,6 +194,8 @@ pub struct IngestionJobStatus {
     pub completed_units: u64,
     /// Failure, exclusion, or completed-job evidence-coverage detail.
     pub detail: Option<String>,
+    /// Invalid JSON Lines facet values, grouped by key.
+    pub invalid_facet_counts: Vec<(String, u64)>,
 }
 
 /// One validated, path-free ingestion request handed to a worker backend.
@@ -246,6 +248,8 @@ pub struct WorkerIngestionJob {
     pub error: Option<String>,
     /// Non-fatal evidence-coverage omissions on completed jobs only.
     pub coverage_detail: Option<String>,
+    /// Invalid JSON Lines facet values, grouped by key.
+    pub invalid_facet_counts: Vec<(String, u64)>,
 }
 
 /// Injectable durable ingestion implementation used by the local IPC server.

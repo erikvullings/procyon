@@ -164,6 +164,19 @@ pub(crate) fn initialize_schema(connection: &Connection) -> Result<(), StorageEr
          );
          CREATE INDEX IF NOT EXISTS record_scope
            ON records (tenant_id, library_id, document_id, generation);
+         CREATE TABLE IF NOT EXISTS record_facets (
+           record_id TEXT NOT NULL,
+           document_id TEXT NOT NULL,
+           record_line INTEGER NOT NULL,
+           key TEXT NOT NULL,
+           type TEXT NOT NULL,
+           value_num REAL,
+           value_text TEXT,
+           PRIMARY KEY (record_id, key),
+           FOREIGN KEY (record_id) REFERENCES records (record_id) ON DELETE CASCADE
+         );
+         CREATE INDEX IF NOT EXISTS record_facet_scope
+           ON record_facets (document_id, record_line, key);
          CREATE TABLE IF NOT EXISTS document_summaries (
            tenant_id TEXT NOT NULL,
            library_id TEXT NOT NULL,
@@ -220,7 +233,29 @@ pub(crate) fn initialize_schema(connection: &Connection) -> Result<(), StorageEr
            completed INTEGER NOT NULL DEFAULT 0,
            total INTEGER NOT NULL DEFAULT 1
          );
-         CREATE TABLE IF NOT EXISTS photo_vectors (
+         CREATE TABLE IF NOT EXISTS job_facet_errors (
+           job_id TEXT NOT NULL,
+           key TEXT NOT NULL,
+           count INTEGER NOT NULL,
+           PRIMARY KEY (job_id, key),
+           FOREIGN KEY (job_id) REFERENCES jobs (job_id) ON DELETE CASCADE
+         );
+         CREATE TABLE IF NOT EXISTS generation_facet_errors (
+            tenant_id TEXT NOT NULL,
+            library_id TEXT NOT NULL,
+            document_id TEXT NOT NULL,
+            generation INTEGER NOT NULL,
+            ingest_signature TEXT NOT NULL,
+            key TEXT NOT NULL,
+            count INTEGER NOT NULL,
+            PRIMARY KEY (
+              tenant_id, library_id, document_id, generation, ingest_signature, key
+            ),
+            FOREIGN KEY (tenant_id, library_id, document_id, generation)
+              REFERENCES generations (tenant_id, library_id, document_id, generation)
+              ON DELETE CASCADE
+          );
+          CREATE TABLE IF NOT EXISTS photo_vectors (
            tenant_id TEXT NOT NULL,
            library_id TEXT NOT NULL,
            photo_id TEXT NOT NULL,
@@ -388,6 +423,62 @@ pub(crate) fn initialize_schema(connection: &Connection) -> Result<(), StorageEr
         )?;
         version = 10;
     }
+    if version == 10 {
+        // Typed JSON Lines facets, their source record lines, and diagnostics
+        // keyed by the exact generation/signature that can be reused.
+        let has_record_line = {
+            let mut statement = connection.prepare("PRAGMA table_info(records)")?;
+            let columns = statement
+                .query_map([], |row| row.get::<_, String>(1))?
+                .collect::<Result<Vec<_>, _>>()?;
+            drop(statement);
+            columns.iter().any(|column| column == "record_line")
+        };
+        connection.execute_batch("BEGIN IMMEDIATE;")?;
+        if !has_record_line {
+            connection.execute_batch("ALTER TABLE records ADD COLUMN record_line INTEGER;")?;
+        }
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS record_facets (
+               record_id TEXT NOT NULL,
+               document_id TEXT NOT NULL,
+               record_line INTEGER NOT NULL,
+               key TEXT NOT NULL,
+               type TEXT NOT NULL,
+               value_num REAL,
+               value_text TEXT,
+               PRIMARY KEY (record_id, key),
+               FOREIGN KEY (record_id) REFERENCES records (record_id) ON DELETE CASCADE
+             );
+             CREATE INDEX IF NOT EXISTS record_facet_scope
+               ON record_facets (document_id, record_line, key);
+             CREATE TABLE IF NOT EXISTS job_facet_errors (
+               job_id TEXT NOT NULL,
+               key TEXT NOT NULL,
+               count INTEGER NOT NULL,
+               PRIMARY KEY (job_id, key),
+               FOREIGN KEY (job_id) REFERENCES jobs (job_id) ON DELETE CASCADE
+             );
+             CREATE TABLE IF NOT EXISTS generation_facet_errors (
+               tenant_id TEXT NOT NULL,
+               library_id TEXT NOT NULL,
+               document_id TEXT NOT NULL,
+               generation INTEGER NOT NULL,
+               ingest_signature TEXT NOT NULL,
+               key TEXT NOT NULL,
+               count INTEGER NOT NULL,
+               PRIMARY KEY (
+                 tenant_id, library_id, document_id, generation, ingest_signature, key
+               ),
+               FOREIGN KEY (tenant_id, library_id, document_id, generation)
+                 REFERENCES generations (tenant_id, library_id, document_id, generation)
+                 ON DELETE CASCADE
+             );
+             UPDATE catalog_meta SET schema_version = 11;
+             COMMIT;",
+        )?;
+        version = 11;
+    }
     if version != CATALOG_SCHEMA_VERSION {
         return Err(StorageError::MigrationRequired {
             incompatible_fields: vec!["catalog_schema_version"],
@@ -507,10 +598,15 @@ pub(crate) fn insert_record(
         .optional()?;
     if let Some(existing_record_key) = existing_record_key {
         if existing_record_key.as_slice() == record.cache_key.as_bytes() {
+            replace_record_facets(transaction, staged, record)?;
             return Ok(());
         }
         return Err(StorageError::CacheConflict);
     }
+    let record_line = record
+        .record_line
+        .map(|line| i64::try_from(line).map_err(|_| StorageError::CorruptCatalog))
+        .transpose()?;
     let vector_bytes = encode_vector(&record.vector);
     let existing = transaction
         .query_row(
@@ -539,11 +635,11 @@ pub(crate) fn insert_record(
     let inserted = transaction.execute(
         "INSERT INTO records
          (record_id, tenant_id, library_id, document_id, occurrence_id,
-          generation, cache_key, record_kind, excerpt, content, token_count,
+          generation, record_line, cache_key, record_kind, excerpt, content, token_count,
           section_path_json, structural_role, provenance, source_position,
           generated, concept_id)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
-                 ?14, ?15, ?16, ?17)
+                 ?14, ?15, ?16, ?17, ?18)
          ON CONFLICT(record_id) DO NOTHING",
         params![
             record.record_id,
@@ -552,6 +648,7 @@ pub(crate) fn insert_record(
             staged.document_id,
             record.occurrence_id,
             i64_generation(staged.generation)?,
+            record_line,
             record.cache_key.as_bytes().as_slice(),
             record.record_kind,
             record.excerpt,
@@ -570,6 +667,63 @@ pub(crate) fn insert_record(
             "UPDATE vectors SET reference_count = reference_count + 1
              WHERE cache_key = ?1",
             [record.cache_key.as_bytes().as_slice()],
+        )?;
+        replace_record_facets(transaction, staged, record)?;
+    }
+    Ok(())
+}
+
+fn replace_record_facets(
+    transaction: &Transaction<'_>,
+    staged: &StagedGeneration,
+    record: &StagedRecord,
+) -> Result<(), StorageError> {
+    let record_line = record
+        .record_line
+        .map(|line| i64::try_from(line).map_err(|_| StorageError::CorruptCatalog))
+        .transpose()?;
+    transaction.execute(
+        "UPDATE records SET record_line = ?2 WHERE record_id = ?1",
+        params![record.record_id, record_line],
+    )?;
+    transaction.execute(
+        "DELETE FROM record_facets WHERE record_id = ?1",
+        [&record.record_id],
+    )?;
+    for (key, value) in &record.facets {
+        validate_identifier(key, "facet key")?;
+        let line = record
+            .record_line
+            .ok_or(StorageError::InvalidIdentifier("record_line"))?;
+        let line = i64::try_from(line).map_err(|_| StorageError::CorruptCatalog)?;
+        let (kind, value_num, value_text) = match value {
+            fm_semantic_conversion::FacetValue::Date { unix_ms, raw } => {
+                ("date", Some(*unix_ms as f64), Some(raw.clone()))
+            }
+            fm_semantic_conversion::FacetValue::Text(text) => ("text", None, Some(text.clone())),
+            fm_semantic_conversion::FacetValue::Number(number) => {
+                if !number.is_finite() {
+                    return Err(StorageError::CorruptCatalog);
+                }
+                ("number", Some(*number), None)
+            }
+            fm_semantic_conversion::FacetValue::Category(text) => {
+                ("category", None, Some(text.clone()))
+            }
+        };
+        transaction.execute(
+            "INSERT INTO record_facets
+             (record_id, document_id, record_line, key, type, value_num, value_text)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                record.record_id,
+                staged.document_id,
+                line,
+                key,
+                kind,
+                value_num,
+                value_text
+            ],
         )?;
     }
     Ok(())

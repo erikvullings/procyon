@@ -203,6 +203,7 @@ impl Fixture {
             modified_at_ms: 1_000,
             bytes: body.as_bytes().to_vec(),
             jsonl_window: None,
+            jsonl_mapping: None,
             stat_stamp: None,
             #[cfg(feature = "experimental-large-pdf")]
             pdf_text: None,
@@ -771,6 +772,134 @@ fn a_json_lines_window_without_records_replaces_its_earlier_records() {
 }
 
 #[test]
+fn invalid_jsonl_window_mappings_fail_without_replacing_prior_generation() {
+    let fixture = Fixture::new(healthy_resources());
+    let valid_mapping = fm_semantic_conversion::JsonlFieldMapping {
+        body: vec!["text".into()],
+        ..fm_semantic_conversion::JsonlFieldMapping::default()
+    };
+    let mut original = fixture.document("");
+    original.media_type = "application/x-ndjson".into();
+    original.bytes = b"{\"text\":\"prior searchable evidence\"}\n".to_vec();
+    original.jsonl_window = Some(JsonlWindowSet {
+        set_id: "occurrence-a".into(),
+        index: 0,
+        count: 1,
+        line: 1,
+        byte_offset: 0,
+        mapping: Some(valid_mapping.clone()),
+    });
+    let published = fixture
+        .coordinator
+        .ingest(&original, &CancellationToken::new())
+        .expect("initial mapped ingestion");
+    assert_eq!(visible_jsonl_lines(&fixture), vec![(1, 0)]);
+
+    let invalid_mappings = [fm_semantic_conversion::JsonlFieldMapping {
+        body: vec!["text".into()],
+        facets: vec![("text".into(), fm_semantic_conversion::FacetType::Text)],
+        ..fm_semantic_conversion::JsonlFieldMapping::default()
+    }];
+    for (index, mapping) in invalid_mappings.into_iter().enumerate() {
+        let mut invalid = original.clone();
+        invalid.job_id = format!("job-invalid-mapping-{index}");
+        invalid.bytes = b"not json\n".to_vec();
+        invalid.jsonl_mapping = Some(valid_mapping.clone());
+        invalid.jsonl_window.as_mut().expect("window").mapping = Some(mapping);
+        let result = fixture
+            .coordinator
+            .ingest(&invalid, &CancellationToken::new());
+        assert!(
+            matches!(
+                result,
+                Err(IngestionError::PipelineFailed(ref detail))
+                    if detail.contains("invalid JSON Lines mapping")
+            ),
+            "invalid mapping must fail, got {result:?}"
+        );
+        assert_eq!(
+            visible_jsonl_lines(&fixture),
+            vec![(1, 0)],
+            "an invalid mapping must not publish an empty generation"
+        );
+        assert_eq!(
+            fixture
+                .catalog
+                .next_generation("tenant-a", "library-a", "document-a")
+                .expect("next generation"),
+            published.generation + 1
+        );
+    }
+}
+
+#[test]
+fn window_mapping_is_authoritative_for_direct_ingestion_and_signature() {
+    let fixture = Fixture::new(healthy_resources());
+    let window_mapping = fm_semantic_conversion::JsonlFieldMapping {
+        body: vec!["windowText".into()],
+        ..fm_semantic_conversion::JsonlFieldMapping::default()
+    };
+    let whole_mapping = fm_semantic_conversion::JsonlFieldMapping {
+        body: vec!["wholeText".into()],
+        ..fm_semantic_conversion::JsonlFieldMapping::default()
+    };
+    let mut document = fixture.document("");
+    document.media_type = "application/x-ndjson".into();
+    document.bytes = b"{\"windowText\":\"window body\",\"wholeText\":\"whole body\"}\n".to_vec();
+    document.jsonl_window = Some(JsonlWindowSet {
+        set_id: "occurrence-a".into(),
+        index: 0,
+        count: 1,
+        line: 1,
+        byte_offset: 0,
+        mapping: Some(window_mapping),
+    });
+    document.jsonl_mapping = Some(whole_mapping);
+
+    let receipt = fixture
+        .coordinator
+        .ingest(&document, &CancellationToken::new())
+        .expect("window mapping must win");
+    assert_eq!(receipt.chunks, 1);
+    let records = fixture.index.records.lock().expect("records");
+    assert_eq!(records.len(), 1);
+    let content = &records.values().next().expect("record").content;
+    assert!(content.contains("window body"));
+    assert!(!content.contains("whole body"));
+    drop(records);
+
+    let signature = fixture
+        .coordinator
+        .ingest_signature(&document, "content-hash");
+    let mut changed_whole = document.clone();
+    changed_whole.jsonl_mapping = Some(fm_semantic_conversion::JsonlFieldMapping {
+        body: vec!["differentWholeText".into()],
+        ..fm_semantic_conversion::JsonlFieldMapping::default()
+    });
+    assert_eq!(
+        signature,
+        fixture
+            .coordinator
+            .ingest_signature(&changed_whole, "content-hash")
+    );
+    let mut changed_window = document;
+    changed_window
+        .jsonl_window
+        .as_mut()
+        .expect("window")
+        .mapping = Some(fm_semantic_conversion::JsonlFieldMapping {
+        body: vec!["differentWindowText".into()],
+        ..fm_semantic_conversion::JsonlFieldMapping::default()
+    });
+    assert_ne!(
+        signature,
+        fixture
+            .coordinator
+            .ingest_signature(&changed_window, "content-hash")
+    );
+}
+
+#[test]
 fn inconsistent_json_lines_window_metadata_is_rejected_at_the_queue() {
     let metadata = |pairs: &[(&str, &str)]| {
         pairs
@@ -824,6 +953,31 @@ fn inconsistent_json_lines_window_metadata_is_rejected_at_the_queue() {
             "{bad}"
         );
     }
+}
+
+#[test]
+fn whole_file_jsonl_mapping_metadata_is_validated() {
+    let mapping = fm_semantic_conversion::JsonlFieldMapping {
+        body: vec!["text".into()],
+        facets: vec![("views".into(), fm_semantic_conversion::FacetType::Number)],
+        ..fm_semantic_conversion::JsonlFieldMapping::default()
+    };
+    let mut metadata = BTreeMap::from([(
+        "jsonl_mapping".to_owned(),
+        serde_json::to_string(&mapping).unwrap(),
+    )]);
+    assert_eq!(parse_jsonl_mapping(&metadata).unwrap(), Some(mapping));
+    metadata.insert(
+        "jsonl_mapping".into(),
+        serde_json::to_string(&fm_semantic_conversion::JsonlFieldMapping {
+            body: vec!["text".into()],
+            facets: vec![("text".into(), fm_semantic_conversion::FacetType::Text)],
+            ..fm_semantic_conversion::JsonlFieldMapping::default()
+        })
+        .unwrap(),
+    );
+    assert!(parse_jsonl_mapping(&metadata).is_err());
+    assert!(parse_jsonl_mapping(&BTreeMap::new()).unwrap().is_none());
 }
 
 #[test]
@@ -906,6 +1060,327 @@ fn text_budget_on_later_pdf_page_preserves_previous_complete_generation() {
         fixture.catalog.job(&updated.job_id).unwrap().unwrap().stage,
         "failed"
     );
+}
+
+#[test]
+fn invalid_jsonl_facets_are_reported_without_blocking_unchanged_reuse() {
+    let fixture = Fixture::new(healthy_resources());
+    let mapping = fm_semantic_conversion::JsonlFieldMapping {
+        title: Some("title".into()),
+        body: vec!["text".into()],
+        date: Some("published".into()),
+        keep: vec!["views".into()],
+        facets: vec![("views".into(), fm_semantic_conversion::FacetType::Number)],
+        ..fm_semantic_conversion::JsonlFieldMapping::default()
+    };
+    let mut document = fixture.document("");
+    document.media_type = "application/x-ndjson".into();
+    document.bytes = concat!(
+        "{\"title\":\"One\",\"text\":\"Body one\",\"published\":\"2023-11-14\",\"views\":12}\n",
+        "{\"title\":\"Two\",\"text\":\"Body two\",\"published\":\"not-a-date\",\"views\":\"many\"}\n"
+    )
+    .as_bytes()
+    .to_vec();
+    document.jsonl_window = Some(JsonlWindowSet {
+        set_id: "occurrence-a".into(),
+        index: 0,
+        count: 1,
+        line: 1,
+        byte_offset: 0,
+        mapping: Some(mapping),
+    });
+    fixture
+        .catalog
+        .register_job("job-a", "tenant-a", "library-a", "document-a")
+        .unwrap();
+    let first = fixture
+        .coordinator
+        .ingest(&document, &CancellationToken::new())
+        .expect("first mapped ingestion");
+    let detail = fixture
+        .catalog
+        .job(&document.job_id)
+        .unwrap()
+        .unwrap()
+        .detail
+        .unwrap();
+    assert!(detail.contains("published_at"), "{detail}");
+    assert!(detail.contains("views"), "{detail}");
+    assert!(detail.contains('1'), "{detail}");
+    let status = PipelineIngestionBackend::new(fixture.coordinator.clone())
+        .job("tenant-a", "library-a", &document.job_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        status.invalid_facet_counts,
+        vec![("published_at".to_owned(), 1), ("views".to_owned(), 1)]
+    );
+
+    let mut again = document.clone();
+    again.job_id = "job-again".into();
+    fixture
+        .catalog
+        .register_job("job-again", "tenant-a", "library-a", "document-a")
+        .unwrap();
+    let repeated = fixture
+        .coordinator
+        .ingest(&again, &CancellationToken::new())
+        .expect("unchanged mapped ingestion");
+    assert_eq!(repeated.generation, first.generation);
+    let repeated_status = PipelineIngestionBackend::new(fixture.coordinator.clone())
+        .job("tenant-a", "library-a", "job-again")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        repeated_status.invalid_facet_counts,
+        vec![("published_at".to_owned(), 1), ("views".to_owned(), 1)]
+    );
+
+    let mut changed = again.clone();
+    changed.job_id = "job-changed-facets".into();
+    changed
+        .jsonl_window
+        .as_mut()
+        .unwrap()
+        .mapping
+        .as_mut()
+        .unwrap()
+        .facets
+        .push(("tags".into(), fm_semantic_conversion::FacetType::Category));
+    let changed = fixture
+        .coordinator
+        .ingest(&changed, &CancellationToken::new())
+        .expect("changed facet mapping");
+    assert!(changed.generation > first.generation);
+}
+
+#[test]
+fn whole_file_jsonl_mapping_is_applied_and_signed() {
+    let fixture = Fixture::new(healthy_resources());
+    let mapping = fm_semantic_conversion::JsonlFieldMapping {
+        title: Some("title".into()),
+        body: vec!["text".into()],
+        date: Some("published".into()),
+        keep: vec!["views".into()],
+        facets: vec![("views".into(), fm_semantic_conversion::FacetType::Number)],
+        ..fm_semantic_conversion::JsonlFieldMapping::default()
+    };
+    let mut document = fixture.document("");
+    document.media_type = "application/x-ndjson".into();
+    document.bytes = concat!(
+        "{\"title\":\"One\",\"text\":\"Body one\",\"published\":\"bad\",\"views\":\"many\"}\n",
+        "{\"title\":\"Two\",\"text\":\"Body two\",\"published\":\"2023-11-14\",\"views\":12}\n"
+    )
+    .as_bytes()
+    .to_vec();
+    document.jsonl_mapping = Some(mapping);
+    document.job_id = "job-whole".into();
+    fixture
+        .catalog
+        .register_job("job-whole", "tenant-a", "library-a", "document-a")
+        .unwrap();
+    let first = fixture
+        .coordinator
+        .ingest(&document, &CancellationToken::new())
+        .expect("whole-file mapped ingestion");
+    let status = PipelineIngestionBackend::new(fixture.coordinator.clone())
+        .job("tenant-a", "library-a", "job-whole")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        status.invalid_facet_counts,
+        vec![("published_at".to_owned(), 1), ("views".to_owned(), 1)],
+        "{status:?}"
+    );
+
+    let mut changed = document;
+    changed.job_id = "job-whole-changed".into();
+    changed
+        .jsonl_mapping
+        .as_mut()
+        .unwrap()
+        .facets
+        .push(("tags".into(), fm_semantic_conversion::FacetType::Category));
+    fixture
+        .catalog
+        .register_job("job-whole-changed", "tenant-a", "library-a", "document-a")
+        .unwrap();
+    let changed = fixture
+        .coordinator
+        .ingest(&changed, &CancellationToken::new())
+        .expect("changed whole-file mapping");
+    assert!(changed.generation > first.generation);
+}
+
+#[test]
+fn different_window_occurrences_do_not_copy_facet_counts() {
+    let fixture = Fixture::new(healthy_resources());
+    let mapping = fm_semantic_conversion::JsonlFieldMapping {
+        title: Some("title".into()),
+        body: vec!["text".into()],
+        date: Some("published".into()),
+        keep: vec!["views".into()],
+        facets: vec![("views".into(), fm_semantic_conversion::FacetType::Number)],
+        ..fm_semantic_conversion::JsonlFieldMapping::default()
+    };
+    let bytes = concat!(
+        "{\"title\":\"One\",\"text\":\"Body one\",\"published\":\"bad\",\"views\":\"many\"}\n",
+        "{\"title\":\"Two\",\"text\":\"Body two\",\"published\":\"2023-11-14\",\"views\":12}\n"
+    )
+    .as_bytes()
+    .to_vec();
+    let document = |job_id: &str, index: u32| {
+        let mut document = fixture.document("");
+        document.job_id = job_id.into();
+        document.occurrence_id = JsonlWindowSet::occurrence_id("occurrence-a", index);
+        document.media_type = "application/x-ndjson".into();
+        document.bytes = bytes.clone();
+        document.jsonl_window = Some(JsonlWindowSet {
+            set_id: "occurrence-a".into(),
+            index,
+            count: 2,
+            line: u64::from(index) + 1,
+            byte_offset: 0,
+            mapping: Some(mapping.clone()),
+        });
+        fixture
+            .catalog
+            .register_job(job_id, "tenant-a", "library-a", "document-a")
+            .unwrap();
+        document
+    };
+
+    let first_document = document("job-a", 0);
+    let first = fixture
+        .coordinator
+        .ingest(&first_document, &CancellationToken::new())
+        .expect("first window");
+    assert_eq!(
+        fixture.catalog.job_facet_errors("job-a").unwrap(),
+        vec![("published_at".to_owned(), 1), ("views".to_owned(), 1)]
+    );
+
+    // The content and mapping are identical, but this is a different window
+    // occurrence and therefore a different ingest signature/generation.
+    let second_document = document("job-b", 1);
+    let second = fixture
+        .coordinator
+        .ingest(&second_document, &CancellationToken::new())
+        .expect("second window");
+    assert_ne!(second.generation, first.generation);
+
+    // Poison the other occurrence and add a same-generation row under a
+    // different signature. Neither may be used by the unchanged retry.
+    let connection = fixture.catalog.connection().unwrap();
+    let first_generation = i64::try_from(first.generation).unwrap();
+    let second_generation = i64::try_from(second.generation).unwrap();
+    connection
+        .execute(
+            "UPDATE generation_facet_errors SET count = 99 WHERE generation = ?1",
+            [first_generation],
+        )
+        .unwrap();
+    connection
+        .execute(
+            "INSERT INTO generation_facet_errors (
+                tenant_id, library_id, document_id, generation, ingest_signature, key, count
+             )
+             SELECT tenant_id, library_id, document_id, generation, 'wrong-signature', key, 99
+             FROM generation_facet_errors WHERE generation = ?1",
+            [second_generation],
+        )
+        .unwrap();
+    drop(connection);
+
+    let mut retry_document = second_document;
+    retry_document.job_id = "job-b-retry".into();
+    fixture
+        .catalog
+        .register_job("job-b-retry", "tenant-a", "library-a", "document-a")
+        .unwrap();
+    let reused = fixture
+        .coordinator
+        .ingest(&retry_document, &CancellationToken::new())
+        .expect("unchanged second window");
+    assert_eq!(reused.generation, second.generation);
+    assert_eq!(
+        fixture.catalog.job_facet_errors("job-b-retry").unwrap(),
+        vec![("published_at".to_owned(), 1), ("views".to_owned(), 1)],
+        "diagnostics must come from the exact reused generation/signature"
+    );
+}
+
+#[test]
+fn unchanged_reuse_copies_diagnostics_from_the_reused_generation() {
+    let fixture = Fixture::new(healthy_resources());
+    let mut document = fixture.document("");
+    document.media_type = "application/x-ndjson".into();
+    document.bytes = b"{\"text\":\"Body\",\"views\":\"many\"}\n".to_vec();
+    document.jsonl_mapping = Some(fm_semantic_conversion::JsonlFieldMapping {
+        body: vec!["text".into()],
+        facets: vec![("views".into(), fm_semantic_conversion::FacetType::Number)],
+        ..fm_semantic_conversion::JsonlFieldMapping::default()
+    });
+    let first = fixture
+        .coordinator
+        .ingest(&document, &CancellationToken::new())
+        .expect("first generation");
+    assert_eq!(
+        fixture.catalog.job_facet_errors("job-a").unwrap(),
+        vec![("views".to_owned(), 1)]
+    );
+
+    // Simulate another completed job finishing later with different diagnostics.
+    // It is not the job that produced the generation being reused.
+    fixture
+        .catalog
+        .register_job("job-unrelated", "tenant-a", "library-a", "document-a")
+        .unwrap();
+    fixture
+        .catalog
+        .upsert_job("job-unrelated", "complete", 1, None)
+        .unwrap();
+    fixture
+        .catalog
+        .replace_job_facet_errors("job-unrelated", &BTreeMap::from([("views".to_owned(), 99)]))
+        .unwrap();
+
+    let mut again = document;
+    again.job_id = "job-again".into();
+    fixture
+        .catalog
+        .register_job("job-again", "tenant-a", "library-a", "document-a")
+        .unwrap();
+    let reused = fixture
+        .coordinator
+        .ingest(&again, &CancellationToken::new())
+        .expect("unchanged retry");
+    assert_eq!(reused.generation, first.generation);
+    assert_eq!(
+        fixture.catalog.job_facet_errors("job-again").unwrap(),
+        vec![("views".to_owned(), 1)],
+        "diagnostics must come from the reused generation, not completion order"
+    );
+}
+
+#[test]
+fn content_addressed_document_edit_can_change_document_with_the_same_occurrence() {
+    let fixture = Fixture::new(healthy_resources());
+    fixture
+        .coordinator
+        .ingest(&fixture.document("before edit"), &CancellationToken::new())
+        .expect("original document");
+
+    let mut edited = fixture.document("after edit");
+    edited.job_id = "job-content-edit".into();
+    edited.document_id = "document-b".into();
+    let receipt = fixture
+        .coordinator
+        .ingest(&edited, &CancellationToken::new())
+        .expect("content-addressed document edit with the same occurrence");
+
+    assert_eq!(receipt.chunks, 1);
+    assert_eq!(fixture.visible_excerpt(), "after edit");
 }
 
 #[test]

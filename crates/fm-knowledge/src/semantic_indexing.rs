@@ -50,6 +50,7 @@ const MAX_ENTRIES: u64 = 100_000;
 const MAX_DIRECTORIES: u64 = 10_000;
 const MAX_RECURSION_DEPTH: u16 = 64;
 const MAX_FAILURE_DETAILS: usize = 16;
+const MAX_INVALID_FACET_KEYS: usize = 64;
 /// Bytes requested from the provider per read while windowing JSON Lines.
 const JSONL_READ_CHUNK_BYTES: usize = 256 * 1024;
 const MAX_FAILURE_DETAIL_CHARS: usize = 512;
@@ -83,6 +84,10 @@ pub struct SemanticIndexingReport {
     pub failure_details_truncated: bool,
     /// Completed PDF jobs with non-fatal image/page evidence omissions.
     pub coverage_details: Vec<String>,
+    /// Invalid JSON Lines facet values from the latest reconciliation, grouped by key.
+    pub invalid_facet_counts: BTreeMap<String, u64>,
+    /// Whether invalid facet keys were omitted because the diagnostic cap was reached.
+    pub invalid_facet_counts_truncated: bool,
     /// Additional or overlong coverage reasons were not retained.
     pub coverage_details_truncated: bool,
     /// Workspace-scoped occurrences intentionally excluded during conversion.
@@ -151,6 +156,13 @@ impl Drop for FeedProgressGuard<'_> {
     }
 }
 
+/// Bounded invalid-facet diagnostics retained for one root.
+#[derive(Debug, Clone, Default)]
+struct InvalidFacetDiagnostics {
+    counts: BTreeMap<String, u64>,
+    truncated: bool,
+}
+
 /// Deep application capability coordinating VFS, catalog, and worker state.
 pub struct SemanticIndexingService {
     providers: ProviderRegistry,
@@ -167,6 +179,7 @@ pub struct SemanticIndexingService {
     semantic: std::sync::RwLock<SemanticService>,
     ocr_required_files: std::sync::RwLock<BTreeMap<RootId, Vec<Location>>>,
     failed_sources: std::sync::RwLock<BTreeMap<RootId, Vec<SemanticFailedSource>>>,
+    invalid_facet_diagnostics: std::sync::RwLock<BTreeMap<RootId, InvalidFacetDiagnostics>>,
     skipped_files: std::sync::RwLock<BTreeMap<RootId, BTreeMap<EligibilityReason, Vec<Location>>>>,
     run_lock: tokio::sync::Mutex<()>,
     jsonl_windows: std::sync::RwLock<(usize, u32)>,
@@ -199,6 +212,7 @@ impl SemanticIndexingService {
             semantic: std::sync::RwLock::new(SemanticService::unavailable()),
             ocr_required_files: std::sync::RwLock::new(BTreeMap::new()),
             failed_sources: std::sync::RwLock::new(BTreeMap::new()),
+            invalid_facet_diagnostics: std::sync::RwLock::new(BTreeMap::new()),
             skipped_files: std::sync::RwLock::new(BTreeMap::new()),
             run_lock: tokio::sync::Mutex::new(()),
             jsonl_windows: std::sync::RwLock::new((
@@ -258,6 +272,25 @@ impl SemanticIndexingService {
             .get(&root_id)
             .cloned()
             .unwrap_or_default()
+    }
+
+    /// Invalid facet values recorded by the last reconciliation of one root.
+    pub fn invalid_facet_counts(&self, root_id: RootId) -> BTreeMap<String, u64> {
+        self.invalid_facet_diagnostics
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&root_id)
+            .map(|diagnostics| diagnostics.counts.clone())
+            .unwrap_or_default()
+    }
+
+    /// Whether invalid facet keys were omitted from the last root reconciliation.
+    pub fn invalid_facet_counts_truncated(&self, root_id: RootId) -> bool {
+        self.invalid_facet_diagnostics
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&root_id)
+            .is_some_and(|diagnostics| diagnostics.truncated)
     }
 
     /// Forgets the recorded failures of a root so the user can accept them; the next
@@ -519,6 +552,8 @@ impl SemanticIndexingService {
         let mut failure_details_truncated = false;
         let mut coverage_details = BTreeSet::new();
         let mut coverage_details_truncated = false;
+        let mut invalid_facet_counts = BTreeMap::new();
+        let mut invalid_facet_counts_truncated = false;
         let mut excluded_occurrences = 0_u64;
         let mut exclusion_details = BTreeSet::new();
         let mut ocr_required_files = Vec::new();
@@ -699,6 +734,12 @@ impl SemanticIndexingService {
                                                 .unwrap_or_else(|| "not indexed".to_owned()),
                                         });
                                     }
+                                    invalid_facet_counts_truncated |=
+                                        report.invalid_facet_counts_truncated;
+                                    invalid_facet_counts_truncated |= merge_invalid_facet_counts(
+                                        &mut invalid_facet_counts,
+                                        report.invalid_facet_counts,
+                                    );
                                     for detail in report.failure_details {
                                         retain_failure_detail(
                                             &mut failure_details,
@@ -765,6 +806,18 @@ impl SemanticIndexingService {
                 .insert(root_id, skipped_files);
             generation
         };
+        if added_media.is_none() {
+            self.invalid_facet_diagnostics
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(
+                    root_id,
+                    InvalidFacetDiagnostics {
+                        counts: invalid_facet_counts.clone(),
+                        truncated: invalid_facet_counts_truncated,
+                    },
+                );
+        }
         let tenant_ids = match access {
             SemanticAccessContext::Host => context
                 .workspace_ids
@@ -787,6 +840,8 @@ impl SemanticIndexingService {
             failure_details_truncated,
             coverage_details: coverage_details.into_iter().collect(),
             coverage_details_truncated,
+            invalid_facet_counts,
+            invalid_facet_counts_truncated,
             excluded_occurrences,
             exclusion_details: exclusion_details.into_iter().collect(),
             ocr_required_files,
@@ -1015,6 +1070,8 @@ impl SemanticIndexingService {
             failed: 0,
             failure_details: Vec::new(),
             coverage_details: Vec::new(),
+            invalid_facet_counts: BTreeMap::new(),
+            invalid_facet_counts_truncated: false,
             excluded: 0,
             exclusion_details: Vec::new(),
             requires_ocr: false,
@@ -1103,10 +1160,14 @@ impl SemanticIndexingService {
             )
             .await?
             {
-                IngestionOutcome::Completed(coverage_detail) => {
-                    if let Some(detail) = coverage_detail {
+                IngestionOutcome::Completed(completed) => {
+                    if let Some(detail) = completed.detail {
                         report.coverage_details.push(detail);
                     }
+                    report.invalid_facet_counts_truncated |= merge_invalid_facet_counts(
+                        &mut report.invalid_facet_counts,
+                        completed.invalid_facet_counts,
+                    );
                     library.confirm_indexed_observation(
                         access,
                         occurrence_id,
@@ -1222,8 +1283,9 @@ impl SemanticIndexingService {
             // Any answer but "unchanged" (including an old worker that cannot tell) means the
             // file is ingested for real.
             match outcome {
-                Ok(IngestionOutcome::Completed(Some(detail)))
-                    if detail == fm_semantic_protocol::STAT_UNCHANGED_DETAIL => {}
+                Ok(IngestionOutcome::Completed(completed))
+                    if completed.detail.as_deref()
+                        == Some(fm_semantic_protocol::STAT_UNCHANGED_DETAIL) => {}
                 Err(SemanticIndexingError::Cancelled) => {
                     return Err(SemanticIndexingError::Cancelled);
                 }
@@ -1236,6 +1298,8 @@ impl SemanticIndexingService {
             failed: 0,
             failure_details: Vec::new(),
             coverage_details: Vec::new(),
+            invalid_facet_counts: BTreeMap::new(),
+            invalid_facet_counts_truncated: false,
             excluded: 0,
             exclusion_details: Vec::new(),
             requires_ocr: false,
@@ -1488,8 +1552,8 @@ impl SemanticIndexingService {
             )
             .await?;
             match outcome {
-                IngestionOutcome::Completed(detail) => {
-                    if let Some(detail) = detail {
+                IngestionOutcome::Completed(completed) => {
+                    if let Some(detail) = completed.detail {
                         tracing::info!(%detail, "semantic JSON Lines window indexed with coverage notes");
                         if report.coverage_details.len() < MAX_FAILURE_DETAILS
                             && !report.coverage_details.contains(&detail)
@@ -1497,6 +1561,10 @@ impl SemanticIndexingService {
                             report.coverage_details.push(detail);
                         }
                     }
+                    report.invalid_facet_counts_truncated |= merge_invalid_facet_counts(
+                        &mut report.invalid_facet_counts,
+                        completed.invalid_facet_counts,
+                    );
                 }
                 IngestionOutcome::Failed(detail) => {
                     target.state = JsonlTargetState::Stopped;
@@ -1680,6 +1748,8 @@ pub(crate) struct EntryIngestReport {
     pub(crate) failed: u64,
     pub(crate) failure_details: Vec<String>,
     pub(crate) coverage_details: Vec<String>,
+    pub(crate) invalid_facet_counts: BTreeMap<String, u64>,
+    pub(crate) invalid_facet_counts_truncated: bool,
     pub(crate) excluded: u64,
     pub(crate) exclusion_details: Vec<String>,
     pub(crate) requires_ocr: bool,
@@ -2082,8 +2152,13 @@ struct JsonlFeedWindow {
     mapping: Option<String>,
 }
 
+struct CompletedIngestion {
+    detail: Option<String>,
+    invalid_facet_counts: BTreeMap<String, u64>,
+}
+
 enum IngestionOutcome {
-    Completed(Option<String>),
+    Completed(CompletedIngestion),
     Failed(String),
     Excluded(String),
 }
@@ -2108,6 +2183,23 @@ impl IngestionDeadline {
         }
         now >= self.deadline
     }
+}
+
+fn merge_invalid_facet_counts(
+    target: &mut BTreeMap<String, u64>,
+    counts: BTreeMap<String, u64>,
+) -> bool {
+    let mut truncated = false;
+    for (key, count) in counts {
+        if let Some(current) = target.get_mut(&key) {
+            *current = current.saturating_add(count);
+        } else if target.len() < MAX_INVALID_FACET_KEYS {
+            target.insert(key, count);
+        } else {
+            truncated = true;
+        }
+    }
+    truncated
 }
 
 fn retain_failure_detail(details: &mut BTreeSet<String>, truncated: &mut bool, detail: &str) {
@@ -2242,7 +2334,10 @@ async fn ingest_and_wait(
         };
         match job.state {
             SemanticIngestionState::Completed => {
-                return Ok(IngestionOutcome::Completed(job.detail));
+                return Ok(IngestionOutcome::Completed(CompletedIngestion {
+                    detail: job.detail,
+                    invalid_facet_counts: job.invalid_facet_counts,
+                }));
             }
             SemanticIngestionState::Failed => {
                 return Ok(IngestionOutcome::Failed(job.detail.unwrap_or_else(|| {
@@ -2330,6 +2425,23 @@ mod failure_detail_tests {
         retain_failure_detail(&mut details, &mut truncated, "page 33\u{202e} image 1");
         assert_eq!(details.iter().next().unwrap(), "page 33 image 1");
         assert!(truncated);
+    }
+
+    #[test]
+    fn invalid_facet_key_cap_reports_truncation_only_for_new_keys() {
+        let mut counts = BTreeMap::new();
+        let over_cap = (0..=MAX_INVALID_FACET_KEYS)
+            .map(|index| (format!("key-{index:02}"), 1))
+            .collect();
+        assert!(merge_invalid_facet_counts(&mut counts, over_cap));
+        assert_eq!(counts.len(), MAX_INVALID_FACET_KEYS);
+        assert!(!counts.contains_key("key-64"));
+
+        assert!(!merge_invalid_facet_counts(
+            &mut counts,
+            BTreeMap::from([("key-00".to_owned(), 2)])
+        ));
+        assert_eq!(counts.get("key-00"), Some(&3));
     }
 
     #[test]

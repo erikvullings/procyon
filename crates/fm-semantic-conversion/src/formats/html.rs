@@ -374,6 +374,7 @@ impl<'w, 'b, 'c, 's> Walker<'w, 'b, 'c, 's> {
             kind,
             section_path,
             text: text.clone(),
+            facets: Vec::new(),
             provenance,
             boundary,
             source_offset: None,

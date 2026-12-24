@@ -851,6 +851,11 @@ pub(crate) async fn handle_frame(
                         .error
                         .map(|error| protocol_error(v1::ErrorCode::Internal, error)),
                     coverage_detail: job.coverage_detail,
+                    invalid_facet_counts: job
+                        .invalid_facet_counts
+                        .into_iter()
+                        .map(|(key, count)| v1::FacetInvalidCount { key, count })
+                        .collect(),
                 });
                 send_payload_until(
                     &writer,
@@ -899,6 +904,7 @@ pub(crate) async fn handle_frame(
                 }),
                 error: None,
                 coverage_detail: None,
+                invalid_facet_counts: Vec::new(),
             })
         }
         Some(v1::client_frame::Payload::Events(request)) => {

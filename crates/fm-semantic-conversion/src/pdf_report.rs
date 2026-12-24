@@ -141,6 +141,7 @@ impl PdfTextReport {
                 format: FormatKind::Pdf,
                 section_path: unit.section_path,
                 text: unit.text,
+                facets: Vec::new(),
                 provenance: Provenance::PdfBlock {
                     page_number: unit.page_number,
                     block_index: unit.block_index,

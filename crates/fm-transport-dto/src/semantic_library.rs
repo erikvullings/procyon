@@ -9,6 +9,20 @@ use uuid::Uuid;
 
 use crate::LocationDto;
 
+/// Type of a typed JSON Lines record facet in the transport contract.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum SemanticFacetTypeDto {
+    /// A parsed date.
+    Date,
+    /// An opaque text value.
+    Text,
+    /// A numeric value.
+    Number,
+    /// A normalized grouping value.
+    Category,
+}
+
 /// Which keys of a JSON Lines record carry which meaning, chosen when a single
 /// `.jsonl` file is added to the semantic index.
 ///
@@ -37,6 +51,9 @@ pub struct SemanticJsonlMappingDto {
     /// Keys stored with each record and shown beside its passages, but never indexed.
     #[serde(default)]
     pub keep: Vec<String>,
+    /// Additional keys stored as typed facets, never added to embedded text.
+    #[serde(default)]
+    pub facets: Vec<(String, SemanticFacetTypeDto)>,
 }
 
 /// Looks at the first records of a JSON Lines file.
@@ -231,6 +248,16 @@ pub struct SemanticEligibilityReasonCountDto {
     /// Stable reason.
     pub reason: SemanticEligibilityReasonDto,
     /// Number of entries.
+    pub count: u64,
+}
+
+/// Invalid values for one typed JSON Lines facet in the latest reconciliation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SemanticFacetCountDto {
+    /// Canonical or configured facet key.
+    pub key: String,
+    /// Number of invalid facet values or array elements.
     pub count: u64,
 }
 
@@ -521,6 +548,12 @@ pub struct SemanticRootStatusDto {
     /// Files whose latest completed reconciliation failed to index.
     #[serde(default)]
     pub failed_sources: Vec<SemanticFailedSourceDto>,
+    /// Invalid JSON Lines facet values from the latest reconciliation.
+    #[serde(default)]
+    pub invalid_facet_counts: Vec<SemanticFacetCountDto>,
+    /// Whether invalid facet keys were omitted because the diagnostic cap was reached.
+    #[serde(default)]
+    pub invalid_facet_counts_truncated: bool,
     /// Files skipped by the last reconciliation, grouped by reason and capped per reason.
     #[serde(default)]
     pub skipped_files: Vec<SemanticSkippedFilesDto>,

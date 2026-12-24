@@ -3690,6 +3690,7 @@ version = "0.8.0-17"
 dependencies = [
  "blake3",
  "calamine",
+ "chrono",
  "dom_query 0.30.0",
  "dom_smoothie",
  "encoding_rs",

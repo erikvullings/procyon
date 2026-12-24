@@ -179,6 +179,10 @@ impl FileManagerService {
             if let Ok(root_id) = root.id.parse() {
                 root.ocr_required_files = self.semantic_indexing.ocr_required_files(root_id);
                 root.failed_sources = self.semantic_indexing.failed_sources(root_id);
+                root.invalid_facet_counts = self.semantic_indexing.invalid_facet_counts(root_id);
+                root.invalid_facet_counts_truncated = self
+                    .semantic_indexing
+                    .invalid_facet_counts_truncated(root_id);
                 root.skipped_files = self
                     .semantic_indexing
                     .skipped_files(root_id)

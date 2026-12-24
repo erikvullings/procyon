@@ -154,6 +154,7 @@ pub(crate) fn convert(builder: &mut DocumentBuilder<'_, '_>, source: &str) -> Re
                     kind: finished.kind,
                     section_path,
                     text: text.clone(),
+                    facets: Vec::new(),
                     provenance: Provenance::TextLines {
                         start_line: index.line_of(finished.start),
                         end_line: index.line_of(finished.end.saturating_sub(1).max(finished.start)),

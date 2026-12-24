@@ -54,6 +54,51 @@ fn policy_round_trips_atomically_with_stable_library_and_model_identity() {
 }
 
 #[test]
+fn legacy_standard_role_overlaps_are_valid_when_policy_is_loaded() {
+    let directory = project_temp_dir("policy-legacy-jsonl-mapping-");
+    let store = SemanticLibraryPolicyStore::new(directory.path());
+    let mut persisted = policy();
+    let root_id = RootId::new();
+    #[cfg(windows)]
+    let location = "file:///C:/tmp/docs";
+    #[cfg(not(windows))]
+    let location = "file:///tmp/docs";
+    persisted
+        .enrol_root(EnrolledRoot::new(
+            root_id,
+            Location::try_new(fm_domain::ProviderId::new("local"), location)
+                .expect("valid location"),
+            None,
+            false,
+        ))
+        .expect("enrol root");
+    let mut stored = serde_json::to_value(persisted).expect("serialize policy");
+    stored["roots"][&root_id.to_string()]["jsonlMapping"] = serde_json::json!({
+        "title": "text",
+        "body": ["text"],
+        "source": "text",
+        "reference": "text",
+        "date": "text",
+        "extra": ["text"]
+    });
+    std::fs::create_dir_all(store.path().parent().expect("policy parent"))
+        .expect("create policy directory");
+    std::fs::write(
+        store.path(),
+        serde_json::to_vec(&stored).expect("encode policy"),
+    )
+    .expect("write legacy policy");
+
+    let loaded = store.load().expect("legacy mapping must remain loadable");
+    let mapping = loaded
+        .root(root_id)
+        .and_then(EnrolledRoot::jsonl_mapping)
+        .expect("persisted mapping");
+    assert_eq!(mapping.source.as_deref(), Some("text"));
+    assert_eq!(mapping.body, vec!["text".to_owned()]);
+}
+
+#[test]
 fn v3_roots_migrate_with_pdf_page_images_disabled() {
     let directory = project_temp_dir("policy-v3-pdf-images-");
     let store = SemanticLibraryPolicyStore::new(directory.path());

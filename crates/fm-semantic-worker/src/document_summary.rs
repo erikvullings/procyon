@@ -581,6 +581,8 @@ mod tests {
                 token_count: 10,
                 section_path: vec![id.into()],
                 structural_role: role.into(),
+                record_line: None,
+                facets: Vec::new(),
                 provenance: format!(
                     "{{\"kind\":\"textLines\",\"start_line\":{},\"end_line\":{}}}",
                     position + 1,

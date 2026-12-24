@@ -169,6 +169,14 @@ message IngestionJobRequest {
   string job_id = 3;
 }
 
+// Invalid values for one typed JSON Lines facet.
+message FacetInvalidCount {
+  // Canonical or configured facet key.
+  string key = 1;
+  // Number of invalid values or array elements for this key.
+  uint64 count = 2;
+}
+
 // Current state of an ingestion job.
 message IngestionJob {
   // Opaque ingestion job identifier.
@@ -183,6 +191,8 @@ message IngestionJob {
   ProtocolError error = 5;
   // A completed job's bounded, non-fatal evidence-coverage omissions.
   optional string coverage_detail = 6;
+  // Invalid typed JSON Lines facet values, grouped by key.
+  repeated FacetInvalidCount invalid_facet_counts = 7;
 }
 
 // Ingestion job lifecycle states.

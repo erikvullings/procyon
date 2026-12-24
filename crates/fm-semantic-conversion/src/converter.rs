@@ -329,6 +329,11 @@ impl BaselineConverter {
             metadata.jsonl_mapping(),
         ) {
             Ok(stats) => stats,
+            Err(jsonl::JsonlError::InvalidMapping(detail)) => {
+                return Ok(ConversionOutcome::InvalidMapping {
+                    detail: format!("invalid JSON Lines mapping: {detail}"),
+                });
+            }
             Err(jsonl::JsonlError::Read(error)) => return Err(ConversionError::Read(error)),
             Err(jsonl::JsonlError::Stopped(stop)) => return Ok(stop_outcome(stop)),
             Err(jsonl::JsonlError::Binary) => {
@@ -537,7 +542,7 @@ mod tests {
     use crate::cancellation::CancellationFlag;
     use crate::chunk::Chunker;
     use crate::formats::package::tests::package;
-    use crate::model::{Completeness, Provenance, TopLevelBoundary};
+    use crate::model::{Completeness, FacetType, JsonlFieldMapping, Provenance, TopLevelBoundary};
 
     fn convert(bytes: &[u8], metadata: &DocumentMetadata) -> ConversionOutcome {
         BaselineConverter::new()
@@ -717,6 +722,25 @@ mod tests {
                 budget: BudgetKind::Time,
                 ..
             }
+        ));
+    }
+
+    #[test]
+    fn direct_jsonl_conversion_rejects_an_ambiguous_mapping() {
+        let metadata = DocumentMetadata::unknown()
+            .with_media_type("application/x-ndjson")
+            .with_jsonl_mapping(JsonlFieldMapping {
+                body: vec!["text".to_owned()],
+                facets: vec![("text".to_owned(), FacetType::Text)],
+                ..JsonlFieldMapping::default()
+            });
+        assert!(matches!(
+            convert(
+                b"{\"text\":\"searchable body\"}\n",
+                &metadata,
+            ),
+            ConversionOutcome::InvalidMapping { ref detail }
+                if detail.contains("title, body or extra")
         ));
     }
 

@@ -2103,6 +2103,8 @@ fn staged_record(
         token_count: u32::try_from(chunk.text.split_whitespace().count()).unwrap_or(u32::MAX),
         section_path: chunk.section_path.clone(),
         structural_role: "body".into(),
+        record_line: None,
+        facets: Vec::new(),
         provenance: serde_json::to_string(&ChunkProvenance::Exact(Provenance::TextLines {
             start_line,
             end_line: start_line + 9,

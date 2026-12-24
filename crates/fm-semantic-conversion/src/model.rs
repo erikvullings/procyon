@@ -6,6 +6,7 @@
 //! wiring and any storage projection.
 
 use crate::budget::BudgetKind;
+use crate::facets::FacetValue;
 use crate::text::SourceMap;
 use serde::{Deserialize, Serialize};
 
@@ -110,6 +111,20 @@ pub struct DocumentMetadata {
     jsonl_mapping: Option<JsonlFieldMapping>,
 }
 
+/// Type of a typed JSON Lines record facet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FacetType {
+    /// A date parsed to Unix milliseconds.
+    Date,
+    /// An opaque string, such as a reference.
+    Text,
+    /// A numeric value suitable for ranges and thresholds.
+    Number,
+    /// A normalized string suitable for grouping.
+    Category,
+}
+
 /// Which keys of a JSON Lines record carry which meaning.
 ///
 /// Keys are field names; a dotted name (`channel.title`) reaches into a nested
@@ -131,6 +146,8 @@ pub struct JsonlFieldMapping {
     pub date: Option<String>,
     /// Further keys kept as `key: value` lines after the body.
     pub extra: Vec<String>,
+    /// Additional keys stored as typed facets, never added to embedded text.
+    pub facets: Vec<(String, FacetType)>,
     /// Keys stored with each record and shown beside its passages, but never indexed.
     pub keep: Vec<String>,
 }
@@ -150,6 +167,7 @@ impl JsonlFieldMapping {
             .chain(self.date.iter())
             .chain(self.body.iter())
             .chain(self.extra.iter())
+            .chain(self.facets.iter().map(|(key, _)| key))
             .chain(self.keep.iter())
             .map(String::as_str)
     }
@@ -176,6 +194,50 @@ impl JsonlFieldMapping {
         }
         if count > Self::MAX_KEYS {
             return Err("a mapping names too many keys".to_owned());
+        }
+
+        let body_or_extra = |key: &str| {
+            self.body
+                .iter()
+                .chain(&self.extra)
+                .any(|candidate| candidate == key)
+        };
+        let facet_searchable = |key: &str| self.title.as_deref() == Some(key) || body_or_extra(key);
+        let standard = [
+            ("published_at", self.date.as_deref(), FacetType::Date),
+            ("source", self.source.as_deref(), FacetType::Category),
+            ("reference", self.reference.as_deref(), FacetType::Text),
+        ];
+        let mut custom_keys = std::collections::BTreeSet::new();
+        for (key, _) in &self.facets {
+            if key.bytes().any(|byte| byte.is_ascii_control()) {
+                return Err("a facet key contains a control character".to_owned());
+            }
+            if !custom_keys.insert(key.as_str()) {
+                return Err("a facet key is configured more than once".to_owned());
+            }
+            if facet_searchable(key) {
+                return Err("a facet key cannot also be a title, body or extra key".to_owned());
+            }
+            let mut matching_output = None;
+            for (output, source_key, _) in standard {
+                if source_key == Some(key.as_str()) && matching_output.replace(output).is_some() {
+                    return Err("a facet key has overlapping standard mappings".to_owned());
+                }
+            }
+            if let Some(output) = matching_output {
+                if matches!(key.as_str(), "published_at" | "source" | "reference") && output != key
+                {
+                    return Err("a custom facet key collides with a canonical facet".to_owned());
+                }
+                continue;
+            }
+            if standard
+                .iter()
+                .any(|(output, source_key, _)| *output == key.as_str() && source_key.is_some())
+            {
+                return Err("a custom facet key collides with a canonical facet".to_owned());
+            }
         }
         Ok(())
     }
@@ -598,6 +660,8 @@ pub struct StructuralUnit {
     pub section_path: Vec<String>,
     /// Sanitized, normalized text.
     pub text: String,
+    /// Typed record facets, kept separate from searchable and embedded text.
+    pub facets: Vec<(String, FacetValue)>,
     /// Where the text came from.
     pub provenance: Provenance,
     /// The top-level boundary the unit belongs to.
@@ -641,6 +705,13 @@ pub enum ConversionWarning {
     UnsupportedFeature {
         /// What was not read.
         detail: String,
+    },
+    /// A configured JSON Lines facet could not be parsed; the count is per key.
+    InvalidFacetValue {
+        /// Canonical facet key or configured JSON key path.
+        key: String,
+        /// Number of invalid facet values or array elements for this key.
+        count: u64,
     },
     /// A JSON Lines record was skipped; the rest of the file still converts.
     /// Only the first few skips are itemized; see
@@ -902,6 +973,11 @@ pub enum ConversionOutcome {
         /// What was wrong.
         detail: String,
     },
+    /// The configured JSON Lines mapping is invalid and cannot be applied safely.
+    InvalidMapping {
+        /// What was wrong with the mapping.
+        detail: String,
+    },
     /// The document is encrypted or password protected.
     Encrypted {
         /// What indicated encryption.
@@ -943,6 +1019,7 @@ impl ConversionOutcome {
             Self::Unsupported { .. } => "unsupported",
             Self::Skipped { .. } => "skipped",
             Self::Malformed { .. } => "malformed",
+            Self::InvalidMapping { .. } => "invalid-mapping",
             Self::Encrypted { .. } => "encrypted",
             Self::NoTextLayer { .. } => "no-text-layer",
             Self::OverBudget { .. } => "over-budget",
@@ -981,6 +1058,116 @@ mod tests {
         assert_eq!(metadata.extension(), Some("md"));
         assert_eq!(metadata.language_hint(), Some("en-gb"));
         assert_eq!(metadata.byte_length(), Some(12));
+    }
+
+    #[test]
+    fn jsonl_mapping_facet_configuration_round_trips_and_defaults_to_empty() {
+        let mapping = JsonlFieldMapping {
+            body: vec!["text".to_owned()],
+            facets: vec![("views".to_owned(), FacetType::Number)],
+            ..JsonlFieldMapping::default()
+        };
+        let stored = serde_json::to_string(&mapping).unwrap();
+        assert_eq!(
+            serde_json::from_str::<JsonlFieldMapping>(&stored).unwrap(),
+            mapping
+        );
+        assert!(
+            serde_json::from_str::<JsonlFieldMapping>(r#"{"body":["text"]}"#)
+                .unwrap()
+                .facets
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn facet_mappings_reject_collisions_and_searchable_body_conflicts() {
+        let collision = JsonlFieldMapping {
+            body: vec!["text".to_owned()],
+            source: Some("channel.title".to_owned()),
+            facets: vec![("source".to_owned(), FacetType::Category)],
+            ..JsonlFieldMapping::default()
+        };
+        assert!(collision.validate().is_err());
+
+        for conflicting in [
+            JsonlFieldMapping {
+                body: vec!["text".to_owned()],
+                facets: vec![("text".to_owned(), FacetType::Text)],
+                ..JsonlFieldMapping::default()
+            },
+            JsonlFieldMapping {
+                title: Some("title".to_owned()),
+                body: vec!["text".to_owned()],
+                facets: vec![("title".to_owned(), FacetType::Text)],
+                ..JsonlFieldMapping::default()
+            },
+            JsonlFieldMapping {
+                body: vec!["text".to_owned()],
+                extra: vec!["meta".to_owned()],
+                facets: vec![("meta".to_owned(), FacetType::Category)],
+                ..JsonlFieldMapping::default()
+            },
+            JsonlFieldMapping {
+                body: vec!["text".to_owned()],
+                facets: vec![
+                    ("views".to_owned(), FacetType::Number),
+                    ("views".to_owned(), FacetType::Category),
+                ],
+                ..JsonlFieldMapping::default()
+            },
+        ] {
+            assert!(conflicting.validate().is_err(), "{conflicting:?}");
+        }
+
+        let explicit_override = JsonlFieldMapping {
+            body: vec!["text".to_owned()],
+            source: Some("source".to_owned()),
+            facets: vec![("source".to_owned(), FacetType::Text)],
+            ..JsonlFieldMapping::default()
+        };
+        assert!(explicit_override.validate().is_ok());
+    }
+
+    #[test]
+    fn facet_mappings_reject_ascii_controls_before_conversion() {
+        for key in ["bad\0key", "bad\nkey", "bad\tkey", "bad\u{7f}key"] {
+            let mapping = JsonlFieldMapping {
+                body: vec!["text".to_owned()],
+                facets: vec![(key.to_owned(), FacetType::Text)],
+                ..JsonlFieldMapping::default()
+            };
+            assert!(mapping.validate().is_err(), "{key:?}");
+        }
+    }
+
+    #[test]
+    fn legacy_standard_role_overlaps_and_unconfigured_canonical_facet_keys_remain_valid() {
+        let legacy = JsonlFieldMapping {
+            title: Some("text".to_owned()),
+            body: vec!["text".to_owned()],
+            source: Some("text".to_owned()),
+            reference: Some("text".to_owned()),
+            date: Some("text".to_owned()),
+            extra: vec!["text".to_owned()],
+            ..JsonlFieldMapping::default()
+        };
+        assert!(legacy.validate().is_ok());
+
+        let custom_canonical = JsonlFieldMapping {
+            body: vec!["text".to_owned()],
+            facets: vec![("source".to_owned(), FacetType::Category)],
+            ..JsonlFieldMapping::default()
+        };
+        assert!(custom_canonical.validate().is_ok());
+
+        let actual_collision = JsonlFieldMapping {
+            body: vec!["text".to_owned()],
+            source: Some("channel".to_owned()),
+            facets: vec![("source".to_owned(), FacetType::Category)],
+            ..JsonlFieldMapping::default()
+        };
+        assert!(actual_collision.validate().is_err());
     }
 
     #[test]

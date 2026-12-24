@@ -2345,6 +2345,21 @@ export const it = {
     roleDate: 'Data',
     roleExtra: 'Campo aggiuntivo',
     roleKeep: 'Conserva (non indicizzato)',
+    columnFacet: 'Facetta',
+    facetNone: 'Nessuna facetta',
+    facetDate: 'Data',
+    facetText: 'Testo',
+    facetNumber: 'Numero',
+    facetCategory: 'Categoria',
+    facetMultiple: 'Facette automatiche multiple',
+    facetKeyControlCharacter: 'Una chiave della facetta contiene un carattere di controllo.',
+    facetKeyConfiguredMoreThanOnce: 'Una chiave della facetta è configurata più di una volta.',
+    facetKeySearchableConflict:
+      'Una chiave della facetta non può essere anche una chiave di titolo, corpo o campo aggiuntivo.',
+    facetKeyOverlappingStandardMappings:
+      'Una chiave della facetta ha associazioni standard sovrapposte.',
+    facetKeyCanonicalCollision:
+      'Una chiave della facetta personalizzata collide con una facetta canonica.',
     binary: 'dati binari, non indicizzabili',
     needTitleOrBody: 'Scegli un titolo o almeno una chiave del corpo.',
     noRecords: 'Nessun record JSON trovato all’inizio di questo file.',
@@ -2468,6 +2483,9 @@ export const it = {
     pdfTools: 'Rendere ricercabili i PDF scansionati',
     failedSourcesCount: '{count} file non indicizzati',
     failedSourcesHeading: 'File non indicizzati',
+    invalidFacetValuesHeading: 'Valori di facetta JSON Lines non validi',
+    invalidFacetCountsTruncated:
+      'Alcune chiavi di facet non valide sono state omesse perché è stato raggiunto il limite della diagnostica.',
     failedReasonTooManyImages: 'Troppe immagini in questo PDF per indicizzarlo.',
     failedReasonTooLarge: 'Troppo grande o complesso da indicizzare.',
     failedReasonGeneric: 'Impossibile leggere o convertire.',

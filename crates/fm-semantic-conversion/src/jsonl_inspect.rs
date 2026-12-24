@@ -304,6 +304,7 @@ fn suggest(keys: &[JsonlKeyStats], records: u32) -> JsonlFieldMapping {
         reference,
         date,
         extra: Vec::new(),
+        facets: Vec::new(),
         keep: Vec::new(),
     }
 }

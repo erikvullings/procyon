@@ -592,6 +592,7 @@ impl WorkerIngestionBackend for SkippingIngestionBackend {
             total: 1,
             error: Some("Add a text layer with OCRmyPDF, then reindex the file.".into()),
             coverage_detail: None,
+            invalid_facet_counts: Vec::new(),
         }))
     }
 }
@@ -619,6 +620,7 @@ impl WorkerIngestionBackend for CoverageIngestionBackend {
             total: 1,
             error: None,
             coverage_detail: Some("page 3 has no searchable image evidence".into()),
+            invalid_facet_counts: vec![("published_at".to_owned(), 2)],
         }))
     }
 }
@@ -646,6 +648,7 @@ impl WorkerIngestionBackend for ProgressIngestionBackend {
             total: 0,
             error: None,
             coverage_detail: None,
+            invalid_facet_counts: Vec::new(),
         }))
     }
 }
@@ -1227,6 +1230,10 @@ async fn completed_image_omissions_cross_ipc_without_becoming_errors() {
     assert_eq!(
         job.detail.as_deref(),
         Some("page 3 has no searchable image evidence")
+    );
+    assert_eq!(
+        job.invalid_facet_counts,
+        vec![("published_at".to_owned(), 2)]
     );
     client.shutdown(Duration::from_millis(100)).await.unwrap();
     task.await.unwrap().unwrap();

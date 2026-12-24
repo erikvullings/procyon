@@ -549,6 +549,8 @@ function rootStatusView(
 ): Vnode {
   const removed = rootExclusion(root) !== undefined;
   const failedSources = root.failedSources ?? [];
+  const invalidFacetCounts = root.invalidFacetCounts ?? [];
+  const invalidFacetCountsTruncated = root.invalidFacetCountsTruncated ?? false;
   const oversizedCount =
     root.eligibilityReasonCounts.find((reason) => reason.reason === 'oversized')?.count ?? 0;
   return m('li.fm-semantic-library-root', { key: root.id }, [
@@ -638,6 +640,24 @@ function rootStatusView(
                   t('semanticLibrary', 'dismissFailed'),
                 ),
           ]),
+        ])
+      : undefined,
+    invalidFacetCounts.length > 0 || invalidFacetCountsTruncated
+      ? m('details.fm-semantic-library-facet-errors', { open: true }, [
+          m('summary', t('semanticLibrary', 'invalidFacetValuesHeading')),
+          invalidFacetCountsTruncated
+            ? m(
+                'p.fm-semantic-library-disclosure',
+                { role: 'status' },
+                t('semanticLibrary', 'invalidFacetCountsTruncated'),
+              )
+            : undefined,
+          invalidFacetCounts.length > 0
+            ? m(
+                'ul',
+                invalidFacetCounts.map(({ key, count }) => m('li', { key }, `${key}: ${count}`)),
+              )
+            : undefined,
         ])
       : undefined,
     root.availability.state === 'temporarilyUnavailable'

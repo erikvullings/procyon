@@ -35,12 +35,14 @@ mod ingestion_tests_1;
 mod ingestion_tests_2;
 
 #[cfg(test)]
-pub(crate) use backend::parse_jsonl_window;
+pub(crate) use backend::{parse_jsonl_mapping, parse_jsonl_window};
 pub use helpers::IngestionError;
 pub use helpers::IngestionReceipt;
 pub(crate) use helpers::TokenSignal;
 pub(crate) use helpers::is_media_type;
 pub(crate) use helpers::jsonl_coverage_notes;
+pub(crate) use helpers::jsonl_facet_coverage_notes;
+pub(crate) use helpers::jsonl_invalid_facet_counts;
 pub(crate) use helpers::record_id;
 pub(crate) use helpers::sha256_hex;
 pub(crate) use helpers::structural_role;

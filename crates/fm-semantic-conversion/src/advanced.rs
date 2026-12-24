@@ -232,6 +232,7 @@ impl DocumentConverter for OptionalConverter {
                             baseline.visual_omissions().to_vec(),
                         ),
                         failed @ (ConversionOutcome::Malformed { .. }
+                        | ConversionOutcome::InvalidMapping { .. }
                         | ConversionOutcome::OverBudget { .. }
                         | ConversionOutcome::Cancelled
                         | ConversionOutcome::Encrypted { .. }) => return Ok(failed),
@@ -253,6 +254,7 @@ impl DocumentConverter for OptionalConverter {
                         return Ok(ConversionOutcome::Converted(document));
                     }
                     ConversionOutcome::Malformed { .. }
+                    | ConversionOutcome::InvalidMapping { .. }
                     | ConversionOutcome::OverBudget { .. }
                     | ConversionOutcome::Cancelled
                     | ConversionOutcome::Encrypted { .. } => return Ok(baseline),

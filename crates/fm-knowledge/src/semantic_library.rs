@@ -478,6 +478,10 @@ pub struct SemanticRootStatus {
     pub ocr_required_files: Vec<Location>,
     /// Files whose latest completed reconciliation failed to index, with a sanitized reason.
     pub failed_sources: Vec<SemanticFailedSource>,
+    /// Invalid JSON Lines facet values from the latest reconciliation, grouped by key.
+    pub invalid_facet_counts: BTreeMap<String, u64>,
+    /// Whether invalid facet keys were omitted because the diagnostic cap was reached.
+    pub invalid_facet_counts_truncated: bool,
     /// Files skipped by the last reconciliation, grouped by reason and capped per reason.
     pub skipped_files: Vec<SemanticSkippedFiles>,
     /// Current source reachability.

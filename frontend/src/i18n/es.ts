@@ -2346,6 +2346,21 @@ export const es = {
     roleDate: 'Fecha',
     roleExtra: 'Campo adicional',
     roleKeep: 'Conservar (sin indexar)',
+    columnFacet: 'Faceta',
+    facetNone: 'Sin faceta',
+    facetDate: 'Fecha',
+    facetText: 'Texto',
+    facetNumber: 'Número',
+    facetCategory: 'Categoría',
+    facetMultiple: 'Múltiples facetas automáticas',
+    facetKeyControlCharacter: 'Una clave de faceta contiene un carácter de control.',
+    facetKeyConfiguredMoreThanOnce: 'Una clave de faceta está configurada más de una vez.',
+    facetKeySearchableConflict:
+      'Una clave de faceta no puede ser también una clave de título, cuerpo o campo adicional.',
+    facetKeyOverlappingStandardMappings:
+      'Una clave de faceta tiene asignaciones estándar superpuestas.',
+    facetKeyCanonicalCollision:
+      'Una clave de faceta personalizada colisiona con una faceta canónica.',
     binary: 'datos binarios, no se pueden indexar',
     needTitleOrBody: 'Elija un título o al menos una clave de cuerpo.',
     noRecords: 'No se encontraron registros JSON al principio de este archivo.',
@@ -2469,6 +2484,9 @@ export const es = {
     pdfTools: 'Hacer buscables los PDF escaneados',
     failedSourcesCount: '{count} archivo(s) no se pudo indexar',
     failedSourcesHeading: 'Archivos que no se pudieron indexar',
+    invalidFacetValuesHeading: 'Valores de facetas JSON Lines no válidos',
+    invalidFacetCountsTruncated:
+      'Se omitieron algunas claves de facetas no válidas porque se alcanzó el límite de diagnóstico.',
     failedReasonTooManyImages: 'Demasiadas imágenes en este PDF para indexarlo.',
     failedReasonTooLarge: 'Demasiado grande o complejo para indexarlo.',
     failedReasonGeneric: 'No se pudo leer ni convertir.',

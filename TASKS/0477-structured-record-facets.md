@@ -34,8 +34,10 @@ knowledge search have no date, source or numeric filter, and no aggregation by t
 - Mapping: `crates/fm-semantic-library/src/jsonl_mapping.rs` (`JsonlRecordMapping`).
 - Conversion: `crates/fm-semantic-conversion/src/formats/jsonl.rs` (builds units; `section_path` at
   ~289; boundary `record {line}` at ~303).
-- Storage: `crates/fm-semantic-worker/src/semantic_storage.rs` (chunk rows, generations).
-- Ingestion: `crates/fm-semantic-worker/src/ingestion.rs` (ingest signature).
+- Storage: `crates/fm-semantic-worker/src/semantic_storage/` (chunk rows, generations,
+  `helpers.rs`, `types.rs`, and `reader.rs`).
+- Ingestion: `crates/fm-semantic-worker/src/ingestion/` (`coordinator.rs` for the ingest
+  signature and `helpers.rs` for coverage diagnostics).
 - Wire format: `crates/fm-semantic-protocol/proto/semantic/v1/worker.proto` (regenerated, never
   hand-edit the generated Rust).
 - Dialog: `frontend/src/features/semantic/jsonl-index-dialog.ts`, `jsonl-index.ts`.
@@ -77,3 +79,64 @@ Phase A (one PR): typed facets stored. Phase B (one PR): filters in search and t
 - 2026-12-19 claude: drafted from the JSONL/SKOS review. Foundation for 0481 and 0484.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-23 Spark: Phase A implemented, uncommitted. The 0487 module split is reflected in the
+  Start here paths above. `FacetType` is mirrored in the library and conversion mapping types to
+  preserve their existing serde-only contract without adding a crate dependency. Standard mapped
+  fields use canonical `published_at`, `source`, and `reference` keys; custom facet keys retain
+  their JSON paths. Unmapped legacy JSONL conversion remains unchanged. Facets are separate from
+  unit/chunk embedding input and are inherited by split chunks. Custom facet keys that also name a
+  title, body, or extra key are rejected instead of silently dropping searchable text; `keep`-only
+  fields may also be facets. Legacy standard date/source/reference roles may overlap title/body/extra
+  and retain their pre-Phase-A searchable text. Same-source type overrides are allowed, while
+  duplicate keys and canonical output collisions are rejected.
+- Phase A simplification (2026-12-24, uncommitted): removed job occurrence binding, the probe marker,
+  and their race regressions. The original stat-stamp transition path and generation/signature
+  diagnostics are retained.
+- Phase A storage uses schema 11: nullable `records.record_line` plus `record_facets` rows keyed by
+  chunk `record_id` (with document/line projections). Dates store Unix milliseconds in `value_num`
+  and the original raw string in `value_text`; numbers use `value_num`, and text/category values use
+  `value_text`. `CatalogReader::facets_for_record` exposes persisted rows only after the existing
+  `QueryFilters` visibility check. Every array element is validated before a facet is stored;
+  malformed, nested, non-scalar, blob, and oversized elements invalidate the facet and contribute to
+  its diagnostic count. The Unix milliseconds cutoff is shared by facet parsing and display metadata.
+  The mapping dialog shows automatic date/source/reference types and permits same-source overrides;
+  it omits “No facet” for automatic roles rather than implying that an automatic facet was disabled.
+  `job_facet_errors` is the per-job status projection, while `generation_facet_errors` is keyed by
+  tenant/library/document/generation/`ingest_signature`. Unchanged reuse reads that exact generation
+  and signature; it does not copy counts from another occurrence or from completion order. These
+  diagnostics do not block unchanged-signature reuse, and media-only reconciliation leaves the
+  previous root diagnostics untouched.
+- Jobs retain their pre-existing tenant/library/document identity and progress fields. There is no
+  job occurrence binding or probe marker. The pre-existing generation lookup remains occurrence
+  scoped, and diagnostics are read using the exact reused generation and ingest signature.
+  Stat-stamp probes use the original transition path.
+- `JSONL_FACET_LAYOUT_VERSION` and the serialized facet mapping are in both window and whole-file
+  ingest signatures, and whole-file mappings are applied as well as windowed mappings. Since 0487
+  moved the summary UI out of `jsonl-index.ts`, that file owns facet mapping state and
+  `semantic-library-management.ts` renders the structured root-status counts.
+- Phase A tests cover all required date formats and invalid inputs, typed values/normalisation,
+  unit and split-chunk inheritance, strict array-element diagnostics, mapping collisions and
+  searchable-role conflicts, restart persistence, idempotent migration, generation/signature-scoped
+  unchanged reuse, cross-window occurrence isolation, whole-file mapping/signatures, worker
+  protobuf propagation, application aggregation, mapping dialog configuration, and root-summary
+  rendering. Phase B filters/theme/vocabulary/date/source pickers are intentionally not implemented;
+  task Status remains open.
+- Final simplification verification (2026-12-24, uncommitted): worker 278 passed/1 skipped;
+  conversion+library 336 passed/1 skipped; knowledge semantic indexing 4 passed; application semantic
+  indexing 36 passed/1 skipped; scoped frontend 419 passed; full workspace 5,869 passed/34 skipped;
+  workspace doctests passed; `pnpm run lint` passed. The full frontend run had one load-related
+  theme-registry timeout (4,808 passed), which passed independently (9/9). API export/generation
+  completed; `api:check` reached its expected final diff failure because the generated facet files
+  are uncommitted. No commit or push was made.
+- Phase A review fixes (2026-12-24, uncommitted): custom facet keys now reject NUL/ASCII controls
+  in both Rust mapping validators and the dialog before enrolment; root aggregation exposes
+  `invalid_facet_counts_truncated` through the report, root status, DTO, generated client, and UI
+  when more than 64 distinct keys are dropped. The protobuf count comment includes invalid array
+  elements, and the schema-10 fixture really drops facet tables and `record_line`. Scoped suites:
+  946 conversion/library/worker/knowledge/protocol tests passed/2 skipped, 37 application semantic
+  indexing tests passed/1 skipped, and 287 scoped frontend tests passed. `pnpm run lint` passed;
+  full Rust 5,874 passed/34 skipped with doctests, and full frontend 4,811 passed. The script suite
+  passed on rerun (250 passed/3 skipped); full `pnpm test` runs intermittently hit the unrelated
+  native-SPA `kill EPERM` teardown, which passed independently. `api:check` regenerated successfully
+  and reached its expected diff failure because generated files are uncommitted. Status remains open
+  for Phase B; no commit or push was made.

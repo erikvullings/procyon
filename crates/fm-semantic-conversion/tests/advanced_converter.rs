@@ -107,6 +107,7 @@ impl AdvancedConverterBackend for OcrBackend {
                 format: FormatKind::Pdf,
                 section_path: vec!["Scanned page".into()],
                 text: "Recognized local text".into(),
+                facets: Vec::new(),
                 provenance: Provenance::PdfBlock {
                     page_number: 1,
                     block_index: 0,

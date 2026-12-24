@@ -184,6 +184,15 @@ impl IngestionCoordinator {
         }
         let attempts = previous_attempts + 1;
         self.transition(document, IngestionStage::Discovered, attempts, None, 0, 1)?;
+        // Direct coordinator callers bypass IPC metadata validation. Reject an
+        // invalid mapping before signature reuse as well as before conversion.
+        if let Err(detail) = document.validate_jsonl_mapping() {
+            return Err(self.fail(
+                document,
+                attempts,
+                format!("invalid JSON Lines mapping: {detail}"),
+            ));
+        }
         self.check_preconditions(document, attempts, cancellation)?;
 
         self.transition(document, IngestionStage::Hashing, attempts, None, 0, 1)?;
@@ -242,6 +251,19 @@ impl IngestionCoordinator {
                     &stat,
                 )?;
             }
+            let invalid_facet_counts = self
+                .catalog
+                .generation_facet_errors(
+                    &document.tenant_id,
+                    &document.library_id,
+                    &document.document_id,
+                    generation,
+                    &signature,
+                )?
+                .into_iter()
+                .collect::<std::collections::BTreeMap<_, _>>();
+            self.catalog
+                .replace_job_facet_errors(&document.job_id, &invalid_facet_counts)?;
             self.transition(
                 document,
                 IngestionStage::Complete,
@@ -280,9 +302,9 @@ impl IngestionCoordinator {
             .with_byte_length(document.bytes.len() as u64);
         if let Some(window) = &document.jsonl_window {
             metadata = metadata.with_jsonl_origin(window.line, window.byte_offset);
-            if let Some(mapping) = &window.mapping {
-                metadata = metadata.with_jsonl_mapping(mapping.clone());
-            }
+        }
+        if let Some(mapping) = document.effective_jsonl_mapping() {
+            metadata = metadata.with_jsonl_mapping(mapping.clone());
         }
         let context = ConversionContext::new()
             .with_budgets(self.conversion_budgets.clone())
@@ -336,9 +358,13 @@ impl IngestionCoordinator {
                 )?;
                 return Err(IngestionError::Excluded(detail));
             }
+            ConversionOutcome::InvalidMapping { detail } => {
+                return Err(self.fail(document, attempts, detail));
+            }
             // A window of a larger JSON Lines file may hold no usable record
             // (blank or unreadable lines only). It still publishes, empty, so
-            // that records it held in an earlier version are replaced.
+            // that records it held in an earlier version are replaced. Invalid
+            // mapping configuration is handled separately above and must fail.
             ConversionOutcome::Skipped { .. } | ConversionOutcome::Malformed { .. }
                 if document.jsonl_window.is_some() =>
             {
@@ -496,6 +522,8 @@ impl IngestionCoordinator {
                 token_count: chunk.estimated_tokens,
                 section_path: chunk.section_path.clone(),
                 structural_role: structural_role(&chunk.section_path, chunk.source_order).into(),
+                record_line: chunk.record_line(),
+                facets: chunk.facets.clone(),
                 provenance,
                 source_position: chunk.source_order,
                 generated: false,
@@ -626,6 +654,8 @@ impl IngestionCoordinator {
                 token_count: 0,
                 section_path: vec![],
                 structural_role: "body".into(),
+                record_line: None,
+                facets: Vec::new(),
                 provenance,
                 source_position: page_number,
                 generated: false,
@@ -664,6 +694,8 @@ impl IngestionCoordinator {
         }
         self.check_cancelled(document, attempts, cancellation)?;
         let mut coverage_details = Vec::new();
+        let mut facet_details = Vec::new();
+        let mut invalid_facet_counts = std::collections::BTreeMap::new();
         if !converted.visual_omissions().is_empty() {
             let omitted_pages = converted
                 .visual_omissions()
@@ -698,14 +730,27 @@ impl IngestionCoordinator {
                 image_pages_skipped.len(),
             ));
         }
-        if let Some(window) = &document.jsonl_window {
+        if document.media_type == "application/x-ndjson" {
+            let window_line = document
+                .jsonl_window
+                .as_ref()
+                .map_or(1, |window| window.line);
             coverage_details.extend(jsonl_coverage_notes(
                 &converted,
-                window.line,
+                window_line,
                 empty_jsonl_window,
             ));
+            facet_details.extend(jsonl_facet_coverage_notes(&converted));
+            invalid_facet_counts.extend(jsonl_invalid_facet_counts(&converted));
         }
         let omission_detail = (!coverage_details.is_empty()).then(|| coverage_details.join("; "));
+        let facet_detail = (!facet_details.is_empty()).then(|| facet_details.join("; "));
+        let job_detail = match (&omission_detail, &facet_detail) {
+            (Some(existing), Some(facets)) => Some(format!("{existing}; {facets}")),
+            (Some(existing), None) => Some(existing.clone()),
+            (None, Some(facets)) => Some(facets.clone()),
+            (None, None) => None,
+        };
 
         self.transition(
             document,
@@ -750,6 +795,16 @@ impl IngestionCoordinator {
             &document.document_id,
             generation,
         )?;
+        self.catalog
+            .replace_job_facet_errors(&document.job_id, &invalid_facet_counts)?;
+        self.catalog.replace_generation_facet_errors(
+            &document.tenant_id,
+            &document.library_id,
+            &document.document_id,
+            generation,
+            &signature,
+            &invalid_facet_counts,
+        )?;
         // Only a document that kept all its source text is recognised as unchanged later;
         // the others (partial, with omissions) are ingested again each time, as before.
         if source_complete && omission_detail.is_none() {
@@ -786,7 +841,7 @@ impl IngestionCoordinator {
             document,
             IngestionStage::Complete,
             attempts,
-            omission_detail.as_deref(),
+            job_detail.as_deref(),
             derived_records.len() as u64,
             derived_records.len() as u64,
         )?;
@@ -815,6 +870,9 @@ impl IngestionCoordinator {
     ///
     /// Returns a typed catalog failure.
     pub fn unchanged_by_stat(&self, document: &IngestionDocument) -> Result<bool, IngestionError> {
+        document.validate_jsonl_mapping().map_err(|detail| {
+            IngestionError::PipelineFailed(format!("invalid JSON Lines mapping: {detail}"))
+        })?;
         let Some(signature) = self.stat_signature(document) else {
             return Ok(false);
         };
@@ -837,23 +895,32 @@ impl IngestionCoordinator {
         document: &IngestionDocument,
         content_hash: &str,
     ) -> String {
+        let mapping = document.effective_jsonl_mapping();
+        let mapping_json = serde_json::to_string(&mapping).unwrap_or_default();
         let window = document.jsonl_window.as_ref().map(|window| {
             format!(
-                "{}/{}/{}/{}/{}/{}/layout{}",
+                "{}/{}/{}/{}/{}/{}/layout{}/facets{}",
                 window.set_id,
                 window.index,
                 window.count,
                 window.line,
                 window.byte_offset,
-                serde_json::to_string(&window.mapping).unwrap_or_default(),
-                fm_semantic_conversion::JSONL_EMBEDDING_LAYOUT_VERSION
+                mapping_json,
+                fm_semantic_conversion::JSONL_EMBEDDING_LAYOUT_VERSION,
+                fm_semantic_conversion::JSONL_FACET_LAYOUT_VERSION
             )
         });
         let identity = self.embedder.identity();
         // Part of the signature of the whole file as well as of its windows: the host asks
-        // "unchanged?" about the file (no window) before it feeds any window.
+        // "unchanged?" about the file (no window) before it feeds any window. Include the
+        // mapping here too, so direct whole-file ingestion cannot reuse a different facet plan.
         let jsonl_layout = if document.media_type == "application/x-ndjson" {
-            fm_semantic_conversion::JSONL_EMBEDDING_LAYOUT_VERSION.to_string()
+            format!(
+                "layout{}/facets{}/mapping{}",
+                fm_semantic_conversion::JSONL_EMBEDDING_LAYOUT_VERSION,
+                fm_semantic_conversion::JSONL_FACET_LAYOUT_VERSION,
+                mapping_json
+            )
         } else {
             String::new()
         };
@@ -997,6 +1064,8 @@ impl IngestionCoordinator {
                 token_count: 0,
                 section_path: vec![],
                 structural_role: "media".into(),
+                record_line: None,
+                facets: Vec::new(),
                 provenance,
                 source_position: 0,
                 generated: false,

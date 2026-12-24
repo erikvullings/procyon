@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use super::*;
 
 impl SemanticCatalog {
@@ -200,6 +202,131 @@ impl SemanticCatalog {
             params![job_id, stage, i64::from(attempts), detail, completed, total],
         )?;
         Ok(())
+    }
+
+    /// Replaces the structured invalid-facet counts for one completed job.
+    pub fn replace_job_facet_errors(
+        &self,
+        job_id: &str,
+        counts: &BTreeMap<String, u64>,
+    ) -> Result<(), StorageError> {
+        validate_identifier(job_id, "job_id")?;
+        let mut connection = self.connection()?;
+        let transaction = connection.transaction()?;
+        transaction.execute("DELETE FROM job_facet_errors WHERE job_id = ?1", [job_id])?;
+        for (key, count) in counts {
+            validate_identifier(key, "facet key")?;
+            let count = i64::try_from(*count).map_err(|_| StorageError::CorruptCatalog)?;
+            transaction.execute(
+                "INSERT INTO job_facet_errors (job_id, key, count) VALUES (?1, ?2, ?3)",
+                params![job_id, key, count],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Replaces the invalid-facet counts for one generation and ingest signature.
+    pub fn replace_generation_facet_errors(
+        &self,
+        tenant_id: &str,
+        library_id: &str,
+        document_id: &str,
+        generation: u64,
+        signature: &str,
+        counts: &BTreeMap<String, u64>,
+    ) -> Result<(), StorageError> {
+        validate_identifier(tenant_id, "tenant_id")?;
+        validate_identifier(library_id, "library_id")?;
+        validate_identifier(document_id, "document_id")?;
+        validate_identifier(signature, "ingest_signature")?;
+        let generation = i64_generation(generation)?;
+        let mut connection = self.connection()?;
+        let transaction = connection.transaction()?;
+        transaction.execute(
+            "DELETE FROM generation_facet_errors
+             WHERE tenant_id = ?1 AND library_id = ?2 AND document_id = ?3
+               AND generation = ?4 AND ingest_signature = ?5",
+            params![tenant_id, library_id, document_id, generation, signature],
+        )?;
+        for (key, count) in counts {
+            validate_identifier(key, "facet key")?;
+            let count = i64::try_from(*count).map_err(|_| StorageError::CorruptCatalog)?;
+            transaction.execute(
+                "INSERT INTO generation_facet_errors (
+                   tenant_id, library_id, document_id, generation, ingest_signature, key, count
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    tenant_id,
+                    library_id,
+                    document_id,
+                    generation,
+                    signature,
+                    key,
+                    count
+                ],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Reads invalid-facet counts for one job in deterministic key order.
+    pub fn job_facet_errors(&self, job_id: &str) -> Result<Vec<(String, u64)>, StorageError> {
+        validate_identifier(job_id, "job_id")?;
+        let connection = self.connection()?;
+        let mut statement = connection
+            .prepare("SELECT key, count FROM job_facet_errors WHERE job_id = ?1 ORDER BY key")?;
+        let rows = statement
+            .query_map([job_id], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows.into_iter()
+            .map(|(key, count)| {
+                Ok((
+                    key,
+                    u64::try_from(count).map_err(|_| StorageError::CorruptCatalog)?,
+                ))
+            })
+            .collect()
+    }
+
+    /// Reads invalid-facet counts for the exact generation and ingest signature being reused.
+    pub fn generation_facet_errors(
+        &self,
+        tenant_id: &str,
+        library_id: &str,
+        document_id: &str,
+        generation: u64,
+        signature: &str,
+    ) -> Result<Vec<(String, u64)>, StorageError> {
+        validate_identifier(tenant_id, "tenant_id")?;
+        validate_identifier(library_id, "library_id")?;
+        validate_identifier(document_id, "document_id")?;
+        validate_identifier(signature, "ingest_signature")?;
+        let generation = i64_generation(generation)?;
+        let connection = self.connection()?;
+        let mut statement = connection.prepare(
+            "SELECT key, count FROM generation_facet_errors
+             WHERE tenant_id = ?1 AND library_id = ?2 AND document_id = ?3
+               AND generation = ?4 AND ingest_signature = ?5
+             ORDER BY key",
+        )?;
+        let rows = statement
+            .query_map(
+                params![tenant_id, library_id, document_id, generation, signature],
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
+            )?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows.into_iter()
+            .map(|(key, count)| {
+                Ok((
+                    key,
+                    u64::try_from(count).map_err(|_| StorageError::CorruptCatalog)?,
+                ))
+            })
+            .collect()
     }
 
     /// Registers the stable scope and document identity of a durable job.

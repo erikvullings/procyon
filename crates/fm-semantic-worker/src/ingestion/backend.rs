@@ -24,6 +24,24 @@ impl PipelineIngestionBackend {
     }
 }
 
+/// Reads and validates an optional JSON Lines mapping, including for a
+/// whole-file document that has no window metadata.
+pub(crate) fn parse_jsonl_mapping(
+    metadata: &std::collections::BTreeMap<String, String>,
+) -> Result<Option<fm_semantic_conversion::JsonlFieldMapping>, String> {
+    match metadata.get("jsonl_mapping") {
+        None => Ok(None),
+        Some(raw) => {
+            let mapping = serde_json::from_str::<fm_semantic_conversion::JsonlFieldMapping>(raw)
+                .map_err(|_| "ingestion metadata `jsonl_mapping` is not a valid mapping")?;
+            mapping.validate().map_err(|detail| {
+                format!("ingestion metadata `jsonl_mapping` is invalid: {detail}")
+            })?;
+            Ok(Some(mapping))
+        }
+    }
+}
+
 /// Reads the optional JSON Lines window metadata. Either every key is present
 /// and consistent, or none is.
 pub(crate) fn parse_jsonl_window(
@@ -55,17 +73,7 @@ pub(crate) fn parse_jsonl_window(
     {
         return Err("ingestion metadata describes an inconsistent JSON Lines window".into());
     }
-    let mapping = match metadata.get("jsonl_mapping") {
-        None => None,
-        Some(raw) => {
-            let mapping = serde_json::from_str::<fm_semantic_conversion::JsonlFieldMapping>(raw)
-                .map_err(|_| "ingestion metadata `jsonl_mapping` is not a valid mapping")?;
-            mapping.validate().map_err(|detail| {
-                format!("ingestion metadata `jsonl_mapping` is invalid: {detail}")
-            })?;
-            Some(mapping)
-        }
-    };
+    let mapping = parse_jsonl_mapping(metadata)?;
     Ok(Some(JsonlWindowSet {
         set_id: set_id.clone(),
         index,
@@ -126,7 +134,15 @@ impl WorkerIngestionBackend for PipelineIngestionBackend {
         if requested_pdf_image_page_budget.is_some() && !input.pdf_images_consented {
             return Err("PDF image budget requires host-authorized image consent".into());
         }
+        let jsonl_mapping = parse_jsonl_mapping(&input.metadata)?;
+        if jsonl_mapping.is_some() && input.media_type != "application/x-ndjson" {
+            return Err("ingestion metadata `jsonl_mapping` requires JSON Lines content".into());
+        }
         let jsonl_window = parse_jsonl_window(&input.metadata, &input.media_type, &occurrence_id)?;
+        let jsonl_mapping = jsonl_window
+            .as_ref()
+            .and_then(|window| window.mapping.clone())
+            .or(jsonl_mapping);
         let document = IngestionDocument {
             job_id: input.job_id.clone(),
             tenant_id: input.tenant_id,
@@ -151,6 +167,7 @@ impl WorkerIngestionBackend for PipelineIngestionBackend {
             modified_at_ms,
             bytes: input.content,
             jsonl_window,
+            jsonl_mapping,
             stat_stamp: input
                 .metadata
                 .get(fm_semantic_protocol::STAT_STAMP_METADATA_KEY)
@@ -252,6 +269,11 @@ impl WorkerIngestionBackend for PipelineIngestionBackend {
         let coverage_detail = (state == IngestionState::Completed)
             .then(|| job.detail.clone())
             .flatten();
+        let invalid_facet_counts = self
+            .coordinator
+            .catalog
+            .job_facet_errors(job_id)
+            .map_err(|_| "semantic ingestion facet diagnostics unavailable".to_owned())?;
         Ok(Some(WorkerIngestionJob {
             document_id: job.document_id.unwrap_or_default(),
             state,
@@ -260,6 +282,7 @@ impl WorkerIngestionBackend for PipelineIngestionBackend {
             total: job.total,
             error,
             coverage_detail,
+            invalid_facet_counts,
         }))
     }
 }

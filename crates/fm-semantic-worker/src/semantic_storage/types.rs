@@ -1,6 +1,6 @@
 use super::*;
 
-pub(crate) const CATALOG_SCHEMA_VERSION: i64 = 10;
+pub(crate) const CATALOG_SCHEMA_VERSION: i64 = 11;
 /// Maximum untrusted derived-index candidates re-authorized in one call.
 pub(crate) const MAX_VISIBILITY_CANDIDATES: usize = 4_096;
 
@@ -174,6 +174,10 @@ pub struct StagedRecord {
     pub section_path: Vec<String>,
     /// Structural role used by representative selection.
     pub structural_role: String,
+    /// Source line of the JSON Lines record, when this is a record chunk.
+    pub record_line: Option<u64>,
+    /// Typed facets inherited from that record; never part of `content`.
+    pub facets: Vec<(String, fm_semantic_conversion::FacetValue)>,
     /// Serialized strongest available provenance.
     pub provenance: String,
     /// Document-order position used for deterministic evidence ordering.
@@ -182,6 +186,25 @@ pub struct StagedRecord {
     pub generated: bool,
     /// Optional SKOS concept identity.
     pub concept_id: Option<String>,
+}
+
+/// One typed facet persisted for a chunk's source record.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StoredFacet {
+    /// Chunk record owning the facet row.
+    pub record_id: String,
+    /// Source document identity.
+    pub document_id: String,
+    /// 1-based JSON Lines source record line.
+    pub record_line: u64,
+    /// Canonical or configured facet key.
+    pub key: String,
+    /// Stored facet type.
+    pub facet_type: fm_semantic_conversion::FacetType,
+    /// Numeric value, or Unix milliseconds for a date.
+    pub value_num: Option<f64>,
+    /// Text/category value, or the original raw date representation.
+    pub value_text: Option<String>,
 }
 
 /// Authoritative record material used to rebuild the disposable Zvec index.

@@ -67,6 +67,57 @@ describe('SemanticLibraryManagement', () => {
     );
   });
 
+  it('shows invalid JSON Lines facet counts in the root summary', async () => {
+    const preview = await client.previewSemanticEnrolment({
+      workspaceId: workspace.id,
+      location,
+      recursive: true,
+    });
+    const status = await client.confirmSemanticEnrolment({
+      confirmationId: preview.confirmationId,
+      policyRevision: preview.policyRevision,
+      workspaceId: workspace.id,
+      location,
+    });
+    const enrolled = status.roots[0];
+    if (enrolled === undefined) throw new Error('no enrolled root');
+    vi.spyOn(client, 'getSemanticLibraryStatus').mockResolvedValue({
+      ...status,
+      roots: [
+        {
+          ...enrolled,
+          invalidFacetCounts: [
+            { key: 'published_at', count: 2 },
+            { key: 'views', count: 1 },
+          ],
+          invalidFacetCountsTruncated: true,
+        },
+      ],
+    });
+    mountComponent(client);
+    await waitForLoaded();
+
+    expect(root.textContent).toContain('Invalid JSON Lines facet values');
+    expect(root.textContent).toContain('published_at: 2');
+    expect(root.textContent).toContain('views: 1');
+    expect(root.textContent).toContain('diagnostic limit was reached');
+
+    vi.spyOn(client, 'getSemanticLibraryStatus').mockResolvedValue({
+      ...status,
+      roots: [
+        {
+          ...enrolled,
+          invalidFacetCounts: [{ key: 'views', count: 1 }],
+        },
+      ],
+    });
+    m.mount(root, null);
+    mountComponent(client);
+    await waitForLoaded();
+    expect(root.textContent).toContain('Invalid JSON Lines facet values');
+    expect(root.textContent).not.toContain('diagnostic limit was reached');
+  });
+
   it('changes existing Gemma media only after confirming removal', async () => {
     const component = await client.getSemanticComponentStatus();
     vi.spyOn(client, 'getSemanticComponentStatus').mockResolvedValue({
