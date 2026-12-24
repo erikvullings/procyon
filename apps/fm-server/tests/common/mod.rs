@@ -148,8 +148,15 @@ impl TestServer {
                 .expect("test server exited unexpectedly");
         });
 
+        // A server on every interface is reached through loopback: Windows refuses to connect
+        // to the unspecified address itself.
+        let reachable = if addr.ip().is_unspecified() {
+            std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, addr.port()))
+        } else {
+            addr
+        };
         Self {
-            base_url: format!("http://{addr}"),
+            base_url: format!("http://{reachable}"),
             handle,
             runtime: Some(runtime),
             event_bus,
