@@ -351,11 +351,4 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'vault.fieldService': ['fr'],
   'vault.fieldPassword': ['it'],
   'vault.fieldPin': ['de', 'es', 'it', 'pt', 'pl'],
-  // Concept analysis (task 0481): templates of values only, and words the language shares.
-  'themes.analysisCellLabel': ['nl', 'de', 'es', 'it', 'pt', 'pl'],
-  'themes.analysisEdgeLabel': ['nl'],
-  'themes.analysisLift': 'all',
-  'themes.analysisSource': ['fr'],
-  'themes.analysisMatrix': ['fr'],
-  'themes.analysisRatio': ['fr', 'es'],
 };

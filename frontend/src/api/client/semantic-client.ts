@@ -6,7 +6,6 @@ import type {
   AgentLessonStatus,
   AgentLessons,
   AgentRewindReport,
-  AnalyzeConceptAnalysisRequest,
   AnalyzeCorpusThemesRequest,
   AnalyzeVocabularyThemesRequest,
   AttachSemanticVocabularyRequest,
@@ -20,7 +19,6 @@ import type {
   ChatSkill,
   CheckpointSemanticModelMigrationRequest,
   CompleteSemanticModelMigrationRequest,
-  ConceptAnalysisResponse,
   ConfirmSemanticEnrolmentRequest,
   ConfirmSemanticExclusionRequest,
   ConfirmSemanticIndexRemovalRequest,
@@ -168,12 +166,6 @@ export interface SemanticClient {
     request: AnalyzeVocabularyThemesRequest,
     signal?: AbortSignal,
   ): Promise<VocabularyThemesResponse>;
-
-  /** Aggregates vocabulary annotations by timeline bucket, source and concept pair. */
-  analyzeConceptAnalysis(
-    request: AnalyzeConceptAnalysisRequest,
-    signal?: AbortSignal,
-  ): Promise<ConceptAnalysisResponse>;
 
   /**
    * Exports the themes of a scope to a file written through the destination provider

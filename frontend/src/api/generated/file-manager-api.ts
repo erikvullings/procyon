@@ -13,7 +13,6 @@ import type {
   AgentLessonDto,
   AgentLessonsDto,
   AgentRewindReportDto,
-  AnalyzeConceptAnalysisRequestDto,
   AnalyzeCorpusThemesRequestDto,
   AnalyzeVocabularyThemesRequestDto,
   AnswerSshPromptRequestDto,
@@ -47,7 +46,6 @@ import type {
   CompareDiskUsageScanResponseDto,
   ComparisonPageDto,
   CompleteSemanticModelMigrationRequestDto,
-  ConceptAnalysisResponseDto,
   ConfirmSemanticEnrolmentRequestDto,
   ConfirmSemanticExclusionRequestDto,
   ConfirmSemanticIndexRemovalRequestDto,
@@ -11531,61 +11529,6 @@ export const installSemanticComponentWorkerPatch = async (installSemanticWorkerP
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(installSemanticWorkerPatchRequestDto)
-  }
-);}
-
-
-
-export type analyzeConceptAnalysisResponse200 = {
-  data: ConceptAnalysisResponseDto
-  status: 200
-}
-
-export type analyzeConceptAnalysisResponse400 = {
-  data: ApplicationErrorDto
-  status: 400
-}
-
-export type analyzeConceptAnalysisResponse403 = {
-  data: ApplicationErrorDto
-  status: 403
-}
-
-export type analyzeConceptAnalysisResponse404 = {
-  data: ApplicationErrorDto
-  status: 404
-}
-
-export type analyzeConceptAnalysisResponse503 = {
-  data: ApplicationErrorDto
-  status: 503
-}
-
-export type analyzeConceptAnalysisResponseSuccess = (analyzeConceptAnalysisResponse200) & {
-  headers: Headers;
-};
-export type analyzeConceptAnalysisResponseError = (analyzeConceptAnalysisResponse400 | analyzeConceptAnalysisResponse403 | analyzeConceptAnalysisResponse404 | analyzeConceptAnalysisResponse503) & {
-  headers: Headers;
-};
-
-export type analyzeConceptAnalysisResponse = (analyzeConceptAnalysisResponseSuccess | analyzeConceptAnalysisResponseError)
-
-export const getAnalyzeConceptAnalysisUrl = () => {
-
-
-
-
-  return `/api/v1/semantic/concept-analysis`
-}
-
-export const analyzeConceptAnalysis = async (analyzeConceptAnalysisRequestDto: AnalyzeConceptAnalysisRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<analyzeConceptAnalysisResponse> => {
-
-  return fetchMutator<analyzeConceptAnalysisResponse>(getAnalyzeConceptAnalysisUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(analyzeConceptAnalysisRequestDto)
   }
 );}
 

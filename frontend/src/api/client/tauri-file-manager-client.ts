@@ -18,7 +18,6 @@ import type {
   AgentLessonStatus,
   AgentLessons,
   AgentRewindReport,
-  AnalyzeConceptAnalysisRequest,
   AnalyzeCorpusThemesRequest,
   AnalyzeVocabularyThemesRequest,
   ApplySyncPlanRequest,
@@ -53,7 +52,6 @@ import type {
   CompareDiskUsageScanRequest,
   ComparisonPage,
   CompleteSemanticModelMigrationRequest,
-  ConceptAnalysisResponse,
   ConfirmSemanticEnrolmentRequest,
   ConfirmSemanticExclusionRequest,
   ConfirmSemanticIndexRemovalRequest,
@@ -3027,13 +3025,6 @@ export class TauriFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<VocabularyThemesResponse> {
     return invoke<VocabularyThemesResponse>('analyze_vocabulary_themes', { request }, signal);
-  }
-
-  analyzeConceptAnalysis(
-    request: AnalyzeConceptAnalysisRequest,
-    signal?: AbortSignal,
-  ): Promise<ConceptAnalysisResponse> {
-    return invoke<ConceptAnalysisResponse>('analyze_concept_analysis', { request }, signal);
   }
 
   exportCorpusThemes(

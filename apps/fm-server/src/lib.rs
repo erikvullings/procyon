@@ -89,8 +89,8 @@ fn semantic_library_router() -> OpenApiRouter<AppState> {
         ))
 }
 
-/// The corpus theme routes (tasks 0284, 0456, 0481), built apart so `api_router`'s stack frame
-/// stays small enough for a debug-build test thread.
+/// The corpus theme routes (tasks 0284, 0456), built apart so `api_router`'s stack frame stays
+/// small enough for a debug-build test thread.
 fn corpus_themes_router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(utoipa_axum::routes!(
@@ -101,9 +101,6 @@ fn corpus_themes_router() -> OpenApiRouter<AppState> {
         ))
         .routes(utoipa_axum::routes!(
             routes::corpus_themes::analyze_vocabulary_themes
-        ))
-        .routes(utoipa_axum::routes!(
-            routes::corpus_themes::analyze_concept_analysis
         ))
         .routes(utoipa_axum::routes!(
             routes::corpus_themes::get_corpus_theme_sources

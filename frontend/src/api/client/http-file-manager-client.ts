@@ -8,7 +8,6 @@ import type {
   AgentLessonStatus,
   AgentLessons,
   AgentRewindReport,
-  AnalyzeConceptAnalysisRequest,
   AnalyzeCorpusThemesRequest,
   AnalyzeVocabularyThemesRequest,
   ApplySyncPlanRequest,
@@ -40,7 +39,6 @@ import type {
   CompareDiskUsageScanRequest,
   ComparisonPage,
   CompleteSemanticModelMigrationRequest,
-  ConceptAnalysisResponse,
   ConfirmSemanticEnrolmentRequest,
   ConfirmSemanticExclusionRequest,
   ConfirmSemanticIndexRemovalRequest,
@@ -403,7 +401,6 @@ import {
   cancelComparison as requestComparisonCancel,
   getComparison as requestComparisonGet,
   startComparison as requestComparisonStart,
-  analyzeConceptAnalysis as requestConceptAnalysis,
   resolveOperationConflict as requestConflictResolution,
   getConnection as requestConnection,
   connectConnection as requestConnectionConnect,
@@ -3886,17 +3883,6 @@ export class HttpFileManagerClient implements FileManagerClient {
       'analyzeVocabularyThemes',
       200,
       requestVocabularyThemesAnalysis(request, init(signal)),
-    );
-  }
-
-  async analyzeConceptAnalysis(
-    request: AnalyzeConceptAnalysisRequest,
-    signal?: AbortSignal,
-  ): Promise<ConceptAnalysisResponse> {
-    return expectStatus(
-      'analyzeConceptAnalysis',
-      200,
-      requestConceptAnalysis(request, init(signal)),
     );
   }
 
