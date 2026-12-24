@@ -18,7 +18,9 @@ use tokio_util::sync::CancellationToken;
 use crate::corpus_theme_ipc::{ThemeRequest, ThemeResponse, WorkerCorpusThemeBackend};
 use crate::corpus_theme_storage::CorpusScope;
 use crate::corpus_themes::CorpusThemeError;
-use crate::vocabulary_labelling::{ConceptVector, LabellingConfig, LabellingOutcome};
+use crate::vocabulary_labelling::{
+    ConceptVector, ConceptVectorKind, LabellingConfig, LabellingOutcome,
+};
 use crate::{
     AuthenticatedSession, BoxedIo, ConnectionState, ConnectionWriter, Endpoint, LaunchSecret,
     RequestRegistration, WorkerConfig, WorkerServer,
@@ -50,6 +52,8 @@ fn label_request() -> ThemeRequest {
         request_digest: "digest".to_owned(),
         concepts: vec![ConceptVector {
             uri: "urn:concept:a".to_owned(),
+            kind: ConceptVectorKind::PrefLabel,
+            text: "concept a".to_owned(),
             vector: vec![0.5],
         }],
         config: LabellingConfig::default(),

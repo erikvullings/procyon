@@ -20,7 +20,7 @@ use fm_semantic_worker::knowledge_retrieval::{
 };
 use fm_semantic_worker::semantic_search::SearchCoverage;
 use fm_semantic_worker::semantic_storage::QueryFilters;
-use fm_semantic_worker::vocabulary_labelling::{ConceptVector, LabellingConfig};
+use fm_semantic_worker::vocabulary_labelling::{ConceptVector, ConceptVectorKind, LabellingConfig};
 use fm_semantic_worker::vocabulary_themes::VocabularyThemeConfig;
 use fm_semantic_worker::{ClientError, Endpoint, LaunchSecret, WorkerClient};
 
@@ -90,6 +90,8 @@ fn theme_requests() -> Vec<ThemeRequest> {
             request_digest: "digest".to_owned(),
             concepts: vec![ConceptVector {
                 uri: "urn:concept:a".to_owned(),
+                kind: ConceptVectorKind::PrefLabel,
+                text: "concept a".to_owned(),
                 vector: vec![0.5, 0.5],
             }],
             config: LabellingConfig::default(),
@@ -106,7 +108,59 @@ fn assert_facet_capability_unavailable<T: std::fmt::Debug>(result: Result<T, Cli
     }
 }
 
+fn assert_multi_vector_capability_unavailable<T: std::fmt::Debug>(result: Result<T, ClientError>) {
+    match result {
+        Err(ClientError::CapabilityUnavailable {
+            capability: v1::Capability::MultiVectorLabelling,
+        }) => {}
+        other => panic!("expected MultiVectorLabelling capability rejection: {other:?}"),
+    }
+}
+
+fn multi_vector_label_request() -> ThemeRequest {
+    ThemeRequest::LabelConcepts {
+        scope: CorpusScope {
+            facet_filters: Vec::new(),
+            ..filtered_scope()
+        },
+        vocabulary_id: "topics".to_owned(),
+        request_digest: "digest".to_owned(),
+        concepts: vec![
+            ConceptVector {
+                uri: "urn:concept:a".to_owned(),
+                kind: ConceptVectorKind::PrefLabel,
+                text: "concept a".to_owned(),
+                vector: vec![0.5, 0.5],
+            },
+            ConceptVector {
+                uri: "urn:concept:a".to_owned(),
+                kind: ConceptVectorKind::AltLabel,
+                text: "alternative a".to_owned(),
+                vector: vec![0.5, 0.5],
+            },
+        ],
+        config: LabellingConfig::default(),
+    }
+}
+
 async fn start_old_worker() -> (
+    tempfile::TempDir,
+    Endpoint,
+    LaunchSecret,
+    Arc<Mutex<Vec<v1::ClientFrame>>>,
+    tokio::task::JoinHandle<()>,
+) {
+    start_old_worker_with_capabilities(vec![
+        v1::Capability::KnowledgeSearch,
+        v1::Capability::CorpusThemes,
+        v1::Capability::TypedCorpusThemes,
+    ])
+    .await
+}
+
+async fn start_old_worker_with_capabilities(
+    capabilities: Vec<v1::Capability>,
+) -> (
     tempfile::TempDir,
     Endpoint,
     LaunchSecret,
@@ -144,13 +198,9 @@ async fn start_old_worker() -> (
                 payload: Some(v1::server_frame::Payload::Negotiated(
                     v1::NegotiateResponse {
                         selected_version: 1,
-                        // Deliberately omit StructuredFacetFilters while advertising both
-                        // theme RPCs, as an older rolling-compatible worker would.
-                        capabilities: vec![
-                            v1::Capability::KnowledgeSearch as i32,
-                            v1::Capability::CorpusThemes as i32,
-                            v1::Capability::TypedCorpusThemes as i32,
-                        ],
+                        // Deliberately omit capabilities that an older rolling-compatible
+                        // worker would not know about.
+                        capabilities: capabilities.into_iter().map(i32::from).collect(),
                         limits: Some(v1::ProtocolLimits {
                             maximum_message_bytes: MAX_MESSAGE_BYTES as u64,
                             maximum_stream_bytes: MAX_STREAM_BYTES,
@@ -234,6 +284,43 @@ async fn start_old_worker() -> (
         }
     });
     (directory, endpoint, secret, received, task)
+}
+
+#[tokio::test]
+async fn old_typed_workers_reject_multi_vector_labelling_before_rpc() {
+    let (_directory, endpoint, secret, received, task) = start_old_worker().await;
+    let client = WorkerClient::connect(&endpoint, secret).await.unwrap();
+    assert!(client.supports(v1::Capability::TypedCorpusThemes));
+    assert!(!client.supports(v1::Capability::MultiVectorLabelling));
+
+    assert_multi_vector_capability_unavailable(
+        client
+            .corpus_themes("old-typed-multi-vector", &multi_vector_label_request())
+            .await,
+    );
+
+    assert!(received.lock().unwrap().is_empty());
+    drop(client);
+    task.abort();
+}
+
+#[tokio::test]
+async fn legacy_only_workers_reject_multi_vector_labelling_before_rpc() {
+    let (_directory, endpoint, secret, received, task) =
+        start_old_worker_with_capabilities(vec![v1::Capability::CorpusThemes]).await;
+    let client = WorkerClient::connect(&endpoint, secret).await.unwrap();
+    assert!(!client.supports(v1::Capability::TypedCorpusThemes));
+    assert!(!client.supports(v1::Capability::MultiVectorLabelling));
+
+    assert_multi_vector_capability_unavailable(
+        client
+            .corpus_themes("old-legacy-multi-vector", &multi_vector_label_request())
+            .await,
+    );
+
+    assert!(received.lock().unwrap().is_empty());
+    drop(client);
+    task.abort();
 }
 
 #[tokio::test]

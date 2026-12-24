@@ -19,7 +19,9 @@ use fm_semantic_worker::corpus_themes::{
     CorpusThemeConfig, CorpusThemeError, CorpusThemeStatus, CorpusThemes, MapPoint, NoTheme,
     ThemePassage,
 };
-use fm_semantic_worker::vocabulary_labelling::{ConceptVector, LabellingConfig, LabellingOutcome};
+use fm_semantic_worker::vocabulary_labelling::{
+    ConceptVector, ConceptVectorKind, LabellingConfig, LabellingOutcome,
+};
 use fm_semantic_worker::vocabulary_themes::{
     ConceptMapPoint, ConceptPassage, ConceptTheme, VocabularyConceptNode, VocabularyThemeConfig,
     VocabularyThemes,
@@ -272,6 +274,8 @@ fn label_request() -> ThemeRequest {
         request_digest: "digest".to_owned(),
         concepts: vec![ConceptVector {
             uri: "urn:concept:a".to_owned(),
+            kind: ConceptVectorKind::PrefLabel,
+            text: "concept a".to_owned(),
             vector: vec![0.5, 0.5],
         }],
         config: LabellingConfig::default(),
@@ -294,6 +298,8 @@ fn typed_label_wire(session: v1::SessionContext) -> v1::CorpusThemesRequest {
             concepts: vec![v1::ConceptVector {
                 uri: "urn:concept:a".to_owned(),
                 vector: vec![0.5, 0.5],
+                kind: v1::ConceptVectorKind::PrefLabel as i32,
+                text: "concept a".to_owned(),
             }],
             config: Some(v1::LabellingConfig::default()),
         }),

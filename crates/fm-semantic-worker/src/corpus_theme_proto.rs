@@ -13,7 +13,9 @@ use crate::corpus_themes::{
     CorpusThemeConfig, CorpusThemes, DocumentThemeMixture, MapPoint, NoTheme, Theme, ThemeConcept,
     ThemeKeyword, ThemePassage, ThemeShare,
 };
-use crate::vocabulary_labelling::{ConceptVector, LabellingConfig, LabellingOutcome};
+use crate::vocabulary_labelling::{
+    ConceptVector, ConceptVectorKind, LabellingConfig, LabellingOutcome,
+};
 use crate::vocabulary_themes::{
     ConceptMapPoint, ConceptPassage, ConceptTheme, VocabularyConceptNode, VocabularyThemeConfig,
     VocabularyThemes,
@@ -116,6 +118,29 @@ fn vocabulary_config_from_wire(
     })
 }
 
+fn concept_vector_kind_to_wire(kind: ConceptVectorKind) -> i32 {
+    match kind {
+        ConceptVectorKind::PrefLabel => v1::ConceptVectorKind::PrefLabel as i32,
+        ConceptVectorKind::AltLabel => v1::ConceptVectorKind::AltLabel as i32,
+        ConceptVectorKind::Definition => v1::ConceptVectorKind::Definition as i32,
+        ConceptVectorKind::Example => v1::ConceptVectorKind::Example as i32,
+        ConceptVectorKind::NegativeExample => v1::ConceptVectorKind::NegativeExample as i32,
+    }
+}
+
+fn concept_vector_kind_from_wire(value: i32) -> Result<ConceptVectorKind, ThemeWireError> {
+    match v1::ConceptVectorKind::try_from(value).map_err(|_| ThemeWireError::Malformed)? {
+        // Unspecified is the legacy single-positive-vector representation.
+        v1::ConceptVectorKind::Unspecified | v1::ConceptVectorKind::PrefLabel => {
+            Ok(ConceptVectorKind::PrefLabel)
+        }
+        v1::ConceptVectorKind::AltLabel => Ok(ConceptVectorKind::AltLabel),
+        v1::ConceptVectorKind::Definition => Ok(ConceptVectorKind::Definition),
+        v1::ConceptVectorKind::Example => Ok(ConceptVectorKind::Example),
+        v1::ConceptVectorKind::NegativeExample => Ok(ConceptVectorKind::NegativeExample),
+    }
+}
+
 fn labelling_config_to_wire(config: &LabellingConfig) -> v1::LabellingConfig {
     v1::LabellingConfig {
         spread_factor: config.spread_factor,
@@ -188,6 +213,8 @@ pub(crate) fn request_to_wire(
                     .map(|concept| v1::ConceptVector {
                         uri: concept.uri.clone(),
                         vector: concept.vector.clone(),
+                        kind: concept_vector_kind_to_wire(concept.kind),
+                        text: concept.text.clone(),
                     })
                     .collect(),
                 config: Some(labelling_config_to_wire(config)),
@@ -243,11 +270,15 @@ pub(crate) fn request_from_wire(
             concepts: request
                 .concepts
                 .iter()
-                .map(|concept| ConceptVector {
-                    uri: concept.uri.clone(),
-                    vector: concept.vector.clone(),
+                .map(|concept| {
+                    Ok(ConceptVector {
+                        uri: concept.uri.clone(),
+                        kind: concept_vector_kind_from_wire(concept.kind)?,
+                        text: concept.text.clone(),
+                        vector: concept.vector.clone(),
+                    })
                 })
-                .collect(),
+                .collect::<Result<Vec<_>, ThemeWireError>>()?,
             config: labelling_config_from_wire(required(request.config)?)?,
         }));
     }
@@ -1126,6 +1157,10 @@ impl ThemeResponseAssembler {
         Ok(response)
     }
 }
+
+#[cfg(test)]
+#[path = "corpus_theme_proto_tests.rs"]
+mod phase_a_tests;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

@@ -601,6 +601,13 @@ pub trait SemanticCapability: Send + Sync {
         Err(SemanticError::Unavailable)
     }
 
+    /// Whether this capability can accept kind/text-aware multi-vector labelling.
+    /// In-process capabilities already use that API; IPC implementations override this
+    /// with the negotiated worker capability.
+    async fn supports_multi_vector_labelling(&self) -> Result<bool, SemanticError> {
+        Ok(true)
+    }
+
     /// Executes one corpus-theme operation over indexed chunk embeddings.
     ///
     /// Capabilities without a theme route report themselves unavailable.
@@ -1636,6 +1643,14 @@ impl SemanticCapability for IpcSemanticCapability {
         self.adapt_result(result).await
     }
 
+    async fn supports_multi_vector_labelling(&self) -> Result<bool, SemanticError> {
+        let client = self.worker_client().await?;
+        Ok(
+            client.supports(fm_semantic_protocol::v1::Capability::MultiVectorLabelling)
+                && client.supports(fm_semantic_protocol::v1::Capability::TypedCorpusThemes),
+        )
+    }
+
     async fn corpus_themes(
         &self,
         request_id: SemanticOperationId,
@@ -1811,6 +1826,11 @@ impl SemanticService {
     /// A service whose every call reports the capability as unavailable.
     pub fn unavailable() -> Self {
         Self::new(Arc::new(UnavailableSemanticCapability))
+    }
+
+    /// Whether multi-vector labelling is supported by this semantic capability.
+    pub async fn supports_multi_vector_labelling(&self) -> Result<bool, SemanticError> {
+        self.capability.supports_multi_vector_labelling().await
     }
 
     /// The text embedding model the worker currently serves.

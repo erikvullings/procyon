@@ -178,6 +178,8 @@ async fn corpus_themes_round_trip_typed_results_failures_and_preserve_the_map() 
                 request_digest: "digest".to_owned(),
                 concepts: vec![fm_semantic_worker::vocabulary_labelling::ConceptVector {
                     uri: "urn:concept:a".to_owned(),
+                    kind: fm_semantic_worker::vocabulary_labelling::ConceptVectorKind::PrefLabel,
+                    text: "concept a".to_owned(),
                     vector: vec![0.5, 0.5],
                 }],
                 config: fm_semantic_worker::vocabulary_labelling::LabellingConfig::default(),

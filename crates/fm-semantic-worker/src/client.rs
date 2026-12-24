@@ -408,6 +408,26 @@ impl WorkerClient {
             | corpus_theme_ipc::ThemeRequest::LabelConcepts { scope, .. } => scope,
         };
         self.require_facet_filter_capability(!scope.facet_filters.is_empty())?;
+        if matches!(
+            request,
+            corpus_theme_ipc::ThemeRequest::LabelConcepts { .. }
+        ) {
+            // Older workers ignore kind/text and treat every vector as a separate concept.
+            // Do not fall back to their legacy JSON labeller: return CapabilityUnavailable so
+            // the host can reject an unverified legacy generation instead of presenting it as
+            // current. Ordinary embedding unavailability still uses the host's not-labelled
+            // fallback.
+            if !self.supports(v1::Capability::MultiVectorLabelling) {
+                return Err(ClientError::CapabilityUnavailable {
+                    capability: v1::Capability::MultiVectorLabelling,
+                });
+            }
+            if !self.supports(v1::Capability::TypedCorpusThemes) {
+                return Err(ClientError::CapabilityUnavailable {
+                    capability: v1::Capability::TypedCorpusThemes,
+                });
+            }
+        }
         let typed_wire = corpus_theme_proto::request_to_wire(
             request,
             self.session.clone(),
@@ -1331,6 +1351,7 @@ pub(crate) fn all_capabilities() -> Vec<i32> {
         v1::Capability::CorpusThemes,
         v1::Capability::TypedCorpusThemes,
         v1::Capability::StructuredFacetFilters,
+        v1::Capability::MultiVectorLabelling,
         v1::Capability::TextEmbeddings,
         v1::Capability::PhotoVectors,
     ]

@@ -1,22 +1,23 @@
 //! Labels indexed chunks with the concepts of a user-supplied SKOS vocabulary (task 0460).
 //!
-//! The host embeds each concept's labels and definition with the library's own model and sends
-//! the vectors; the worker compares them with the stored chunk vectors it already holds. Nothing
-//! is re-embedded and no passage text leaves the worker. The result is one complete annotation
-//! generation per vocabulary, published atomically, which the theme analysis of
-//! [`crate::vocabulary_themes`] then counts.
+//! The host embeds each concept label and definition separately with the library's own model and
+//! sends one vector per text, grouped by concept URI; the worker compares them with the stored
+//! chunk vectors it already holds. Nothing is re-embedded and no passage text leaves the worker.
+//! The result is one complete annotation generation per vocabulary, published atomically, which
+//! the theme analysis of [`crate::vocabulary_themes`] then counts.
 //!
 //! # Scoring
 //!
-//! Cosine similarities of short labels to passages are not comparable between models or
-//! concepts: some concepts sit at 0.6 against everything. A concept therefore matches a chunk
-//! when the chunk scores clearly above that concept's *own background*, measured as the median
-//! and the median absolute deviation of its scores over a bounded sample of the scope. Median
-//! and MAD, not mean and standard deviation, so a concept that a quarter of the corpus is about
-//! does not lift its own threshold out of reach. Each chunk keeps at most a few concepts, the
-//! ones furthest above their thresholds.
+//! A chunk's score for a concept is the maximum cosine over its positive vectors, not the cosine
+//! with an averaged concept vector. Cosine similarities of short labels to passages are not
+//! comparable between models or concepts: some concepts sit at 0.6 against everything. A concept
+//! therefore matches a chunk when that maximum score is clearly above the concept's *own
+//! background*, measured as the median and the median absolute deviation of those maximum scores
+//! over a bounded sample of the scope. Median and MAD, not mean and standard deviation, so a
+//! concept that a quarter of the corpus is about does not lift its own threshold out of reach.
+//! Each chunk keeps at most a few concepts, the ones furthest above their thresholds.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
@@ -27,8 +28,13 @@ use crate::corpus_theme_storage::CorpusScope;
 use crate::corpus_themes::{CorpusThemeError, CorpusThemeService};
 use crate::semantic_storage::{ConceptAnnotation, ConceptAnnotationGeneration};
 
-/// Most concepts one labelling request may carry. Bounds the message and the per-chunk work.
+/// Most distinct concepts one labelling request may carry. Bounds the message and the per-chunk work.
 pub const MAX_LABEL_CONCEPTS: usize = 512;
+/// Most concept vectors one labelling request may carry, across all concepts.
+/// This is separate from the distinct-concept bound because one URI may have many texts.
+pub const MAX_LABEL_VECTORS: usize = 2_048;
+/// Most vectors one concept may carry. Bounds grouping and the work for one concept.
+pub const MAX_LABEL_VECTORS_PER_CONCEPT: usize = 64;
 /// Most dimensions of a concept vector.
 const MAX_DIMENSIONS: usize = 4_096;
 /// Chunks sampled to measure each concept's background.
@@ -41,12 +47,42 @@ const MIN_SPREAD: f32 = 1e-3;
 /// How often the scan polls for cancellation.
 const CANCELLATION_STRIDE: u64 = 1_024;
 
-/// One concept as an embedding.
+/// The source of one concept embedding.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[repr(u8)]
+pub enum ConceptVectorKind {
+    /// Preferred label; also the legacy default for requests without a kind.
+    #[default]
+    PrefLabel = 1,
+    /// Alternative label.
+    AltLabel = 2,
+    /// Concept definition.
+    Definition = 3,
+    /// Example passage (reserved for Phase B).
+    Example = 4,
+    /// Negative example (reserved for Phase B).
+    NegativeExample = 5,
+}
+
+impl ConceptVectorKind {
+    fn is_positive(self) -> bool {
+        matches!(self, Self::PrefLabel | Self::AltLabel | Self::Definition)
+    }
+}
+
+/// One labelled text and its embedding for a concept.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConceptVector {
     /// Concept identity as stored on annotations.
     pub uri: String,
-    /// Embedding of the concept's labels and definition; any length that equals the chunks'.
+    /// Which kind of concept text this vector represents.
+    #[serde(default)]
+    pub kind: ConceptVectorKind,
+    /// Source text, retained for provenance and later evidence reporting.
+    #[serde(default)]
+    pub text: String,
+    /// Embedding of this text; every vector in a request must match the chunks' dimensions.
     pub vector: Vec<f32>,
 }
 
@@ -139,10 +175,16 @@ impl LabellingMemo {
     }
 }
 
-/// A concept vector scaled to unit length.
+/// One concept text vector scaled to unit length.
+struct UnitVector {
+    kind: ConceptVectorKind,
+    vector: Vec<f32>,
+}
+
+/// All positive and reserved vectors belonging to one concept, scaled to unit length.
 struct Unit {
     uri: String,
-    vector: Vec<f32>,
+    vectors: Vec<UnitVector>,
 }
 
 impl CorpusThemeService {
@@ -321,7 +363,7 @@ impl CorpusThemeService {
                 return false;
             };
             for (unit, scores) in units.iter().zip(&mut samples) {
-                scores.push(cosine(&chunk.vector, norm, unit));
+                scores.push(concept_score(&chunk.vector, norm, unit));
             }
             true
         })?;
@@ -367,7 +409,7 @@ impl CorpusThemeService {
             };
             candidates.clear();
             for (position, (unit, threshold)) in units.iter().zip(thresholds).enumerate() {
-                let score = cosine(&chunk.vector, norm, unit);
+                let score = concept_score(&chunk.vector, norm, unit);
                 if score >= *threshold {
                     candidates.push((score - threshold, score, position));
                 }
@@ -401,35 +443,70 @@ impl CorpusThemeService {
     }
 }
 
-/// Validates the request vectors and scales each to unit length.
+/// Checks all request-count bounds before allocating normalized vectors or grouping them.
+fn validate_vector_counts(concepts: &[ConceptVector]) -> Result<(), CorpusThemeError> {
+    if concepts.is_empty() || concepts.len() > MAX_LABEL_VECTORS {
+        return Err(CorpusThemeError::InvalidConfiguration);
+    }
+    let mut counts = BTreeMap::<&str, usize>::new();
+    for concept in concepts {
+        let count = counts.entry(concept.uri.as_str()).or_default();
+        *count += 1;
+        if *count > MAX_LABEL_VECTORS_PER_CONCEPT {
+            return Err(CorpusThemeError::InvalidConfiguration);
+        }
+    }
+    if counts.len() > MAX_LABEL_CONCEPTS {
+        return Err(CorpusThemeError::InvalidConfiguration);
+    }
+    Ok(())
+}
+
+/// Validates the request vectors, groups them by concept and scales each to unit length.
 fn normalise(concepts: &[ConceptVector]) -> Result<Vec<Unit>, CorpusThemeError> {
+    validate_vector_counts(concepts)?;
     let dimensions = concepts
         .first()
         .map(|concept| concept.vector.len())
         .ok_or(CorpusThemeError::InvalidConfiguration)?;
-    if concepts.len() > MAX_LABEL_CONCEPTS || dimensions == 0 || dimensions > MAX_DIMENSIONS {
+    if dimensions == 0 || dimensions > MAX_DIMENSIONS {
         return Err(CorpusThemeError::InvalidConfiguration);
     }
-    concepts
-        .iter()
-        .map(|concept| {
-            let norm = concept
-                .vector
-                .iter()
-                .map(|value| value * value)
-                .sum::<f32>()
-                .sqrt();
-            if concept.uri.is_empty()
-                || concept.vector.len() != dimensions
-                || concept.vector.iter().any(|value| !value.is_finite())
-                || !(norm.is_finite() && norm > 0.0)
-            {
+
+    let mut grouped: BTreeMap<String, Vec<UnitVector>> = BTreeMap::new();
+    for concept in concepts {
+        let norm = concept
+            .vector
+            .iter()
+            .map(|value| value * value)
+            .sum::<f32>()
+            .sqrt();
+        if concept.uri.is_empty()
+            || concept.vector.len() != dimensions
+            || concept.vector.iter().any(|value| !value.is_finite())
+            || !(norm.is_finite() && norm > 0.0)
+        {
+            return Err(CorpusThemeError::InvalidConfiguration);
+        }
+        grouped
+            .entry(concept.uri.clone())
+            .or_default()
+            .push(UnitVector {
+                kind: concept.kind,
+                vector: concept.vector.iter().map(|value| value / norm).collect(),
+            });
+    }
+    if grouped.len() > MAX_LABEL_CONCEPTS {
+        return Err(CorpusThemeError::InvalidConfiguration);
+    }
+
+    grouped
+        .into_iter()
+        .map(|(uri, vectors)| {
+            if !vectors.iter().any(|vector| vector.kind.is_positive()) {
                 return Err(CorpusThemeError::InvalidConfiguration);
             }
-            Ok(Unit {
-                uri: concept.uri.clone(),
-                vector: concept.vector.iter().map(|value| value / norm).collect(),
-            })
+            Ok(Unit { uri, vectors })
         })
         .collect()
 }
@@ -439,16 +516,28 @@ fn unit_norm(vector: &[f32], units: &[Unit]) -> Option<f32> {
     let norm = vector.iter().map(|value| value * value).sum::<f32>().sqrt();
     (units
         .first()
+        .and_then(|unit| unit.vectors.first())
         .is_some_and(|unit| unit.vector.len() == vector.len())
         && norm.is_finite()
         && norm > 0.0)
         .then_some(norm)
 }
 
-fn cosine(chunk: &[f32], chunk_norm: f32, concept: &Unit) -> f32 {
+/// The strongest positive evidence for one concept. Phase B will add negative-example vetoing;
+/// its reserved vector kind is not a positive score here.
+fn concept_score(chunk: &[f32], chunk_norm: f32, concept: &Unit) -> f32 {
+    concept
+        .vectors
+        .iter()
+        .filter(|vector| vector.kind.is_positive())
+        .map(|vector| cosine(chunk, chunk_norm, &vector.vector))
+        .fold(f32::NEG_INFINITY, f32::max)
+}
+
+fn cosine(chunk: &[f32], chunk_norm: f32, concept: &[f32]) -> f32 {
     chunk
         .iter()
-        .zip(&concept.vector)
+        .zip(concept)
         .map(|(left, right)| left * right)
         .sum::<f32>()
         / chunk_norm
@@ -498,4 +587,44 @@ fn documents_revision(documents: &[crate::corpus_theme_storage::CorpusDocument])
             let _ = write!(hex, "{byte:02x}");
             hex
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chunk_close_to_one_alt_label_matches_by_max_not_by_the_mean() {
+        let pref = [-0.96, -0.28];
+        let alt = [1.0, 0.0];
+        let concepts = [
+            ConceptVector {
+                uri: "urn:concept:a".to_owned(),
+                kind: ConceptVectorKind::PrefLabel,
+                text: "preferred label".to_owned(),
+                vector: pref.to_vec(),
+            },
+            ConceptVector {
+                uri: "urn:concept:a".to_owned(),
+                kind: ConceptVectorKind::AltLabel,
+                text: "alternative label".to_owned(),
+                vector: alt.to_vec(),
+            },
+        ];
+        let units = normalise(&concepts).expect("one concept with two vectors");
+        assert_eq!(units.len(), 1);
+        let chunk = [1.0, 0.0];
+        let threshold = 0.2;
+
+        let max_score = concept_score(&chunk, 1.0, &units[0]);
+        let mean = [(pref[0] + alt[0]) / 2.0, (pref[1] + alt[1]) / 2.0];
+        let mean_norm = mean.iter().map(|value| value * value).sum::<f32>().sqrt();
+        let mean_score = (chunk[0] * mean[0] + chunk[1] * mean[1]) / mean_norm;
+
+        assert!(max_score >= threshold, "the alt label should match");
+        assert!(
+            mean_score < threshold,
+            "the averaged concept vector should not match"
+        );
+    }
 }

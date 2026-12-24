@@ -1,0 +1,87 @@
+use super::*;
+use crate::corpus_theme_ipc::decode_request;
+
+fn labelling_request() -> ThemeRequest {
+    ThemeRequest::LabelConcepts {
+        scope: CorpusScope {
+            tenant_id: "tenant".to_owned(),
+            library_id: "library".to_owned(),
+            source_ids: Vec::new(),
+            facet_filters: Vec::new(),
+        },
+        vocabulary_id: "topics".to_owned(),
+        request_digest: "digest".to_owned(),
+        concepts: vec![
+            ConceptVector {
+                uri: "urn:concept:a".to_owned(),
+                kind: ConceptVectorKind::PrefLabel,
+                text: "preferred label".to_owned(),
+                vector: vec![1.0, 0.0],
+            },
+            ConceptVector {
+                uri: "urn:concept:a".to_owned(),
+                kind: ConceptVectorKind::AltLabel,
+                text: "alternative label".to_owned(),
+                vector: vec![0.0, 1.0],
+            },
+        ],
+        config: LabellingConfig::default(),
+    }
+}
+
+fn typed_wire(request: &ThemeRequest) -> v1::CorpusThemesRequest {
+    request_to_wire(
+        request,
+        v1::SessionContext {
+            session_id: "session".to_owned(),
+            session_token: vec![1; 32],
+        },
+        "request".to_owned(),
+    )
+    .expect("typed labelling request")
+}
+
+#[test]
+fn labelling_vectors_preserve_multiple_kinds_and_source_text() {
+    let request = labelling_request();
+    let decoded = request_from_wire(&typed_wire(&request))
+        .expect("valid labelling request")
+        .expect("typed labelling request");
+    assert_eq!(decoded, request);
+}
+
+#[test]
+fn explicit_protobuf_unspecified_kind_is_the_legacy_preferred_label() {
+    let request = labelling_request();
+    let mut wire = typed_wire(&request);
+    wire.label_concepts
+        .as_mut()
+        .expect("labelling payload")
+        .concepts[0]
+        .kind = v1::ConceptVectorKind::Unspecified as i32;
+
+    let decoded = request_from_wire(&wire)
+        .expect("valid labelling request")
+        .expect("typed labelling request");
+    assert_eq!(decoded, request);
+}
+
+#[test]
+fn legacy_json_with_omitted_kind_and_text_defaults_to_preferred_label() {
+    let request = labelling_request();
+    let mut legacy = serde_json::to_value(&request).expect("labelling JSON");
+    let concept = legacy["concepts"][0]
+        .as_object_mut()
+        .expect("concept object");
+    concept.remove("kind");
+    concept.remove("text");
+
+    let decoded = decode_request(&serde_json::to_vec(&legacy).expect("legacy JSON bytes"))
+        .expect("legacy request");
+    let ThemeRequest::LabelConcepts { concepts, .. } = decoded else {
+        panic!("expected legacy labelling request");
+    };
+    assert_eq!(concepts[0].kind, ConceptVectorKind::PrefLabel);
+    assert!(concepts[0].text.is_empty());
+    assert_eq!(concepts[1].kind, ConceptVectorKind::AltLabel);
+}

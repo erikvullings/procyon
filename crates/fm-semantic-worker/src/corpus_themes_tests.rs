@@ -1229,11 +1229,16 @@ fn vocabulary_themes_refuse_bad_input_and_cancellation() {
     ));
 }
 
-use crate::vocabulary_labelling::{ConceptVector, LabellingConfig, LabellingOutcome};
+use crate::vocabulary_labelling::{
+    ConceptVector, ConceptVectorKind, LabellingConfig, LabellingOutcome, MAX_LABEL_CONCEPTS,
+    MAX_LABEL_VECTORS, MAX_LABEL_VECTORS_PER_CONCEPT,
+};
 
 fn concept_vector(uri: &str, topic: usize) -> ConceptVector {
     ConceptVector {
         uri: uri.into(),
+        kind: ConceptVectorKind::PrefLabel,
+        text: format!("{uri} label"),
         vector: topic_vector(topic, 4_242),
     }
 }
@@ -1369,10 +1374,14 @@ fn labelling_refuses_bad_input_and_cancellation_without_publishing() {
     let good = [concept_vector(CONCEPT_A, 0)];
     let wrong_dimensions = [ConceptVector {
         uri: CONCEPT_A.into(),
+        kind: ConceptVectorKind::PrefLabel,
+        text: "wrong dimensions".into(),
         vector: vec![1.0, 0.0],
     }];
     let zero = [ConceptVector {
         uri: CONCEPT_A.into(),
+        kind: ConceptVectorKind::PrefLabel,
+        text: "zero".into(),
         vector: vec![0.0; DIMENSIONS],
     }];
     assert!(matches!(
@@ -1416,6 +1425,54 @@ fn labelling_refuses_bad_input_and_cancellation_without_publishing() {
         Err(CorpusThemeError::EmptyScope)
     ));
     // Nothing was published by any of the failures.
+    let themes = vocabulary_themes(&service, &VocabularyThemeConfig::default()).unwrap();
+    assert!(!themes.labelled);
+}
+
+#[test]
+fn labelling_rejects_repeated_uri_over_total_and_per_concept_vector_bounds() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &ALL_DOCS);
+    let service = CorpusThemeService::new(catalog, identity());
+
+    // The total bound is checked before grouping, even when every vector has one URI.
+    let over_total = vec![concept_vector(CONCEPT_A, 0); MAX_LABEL_VECTORS + 1];
+    assert!(matches!(
+        label(&service, "over-total", &over_total),
+        Err(CorpusThemeError::InvalidConfiguration)
+    ));
+
+    // A smaller request still cannot give one concept an unbounded matching pass.
+    let over_per_concept = vec![concept_vector(CONCEPT_A, 0); MAX_LABEL_VECTORS_PER_CONCEPT + 1];
+    assert!(matches!(
+        label(&service, "over-per-concept", &over_per_concept),
+        Err(CorpusThemeError::InvalidConfiguration)
+    ));
+
+    let themes = vocabulary_themes(&service, &VocabularyThemeConfig::default()).unwrap();
+    assert!(!themes.labelled);
+}
+
+#[test]
+fn labelling_rejects_total_vector_bound_with_distinct_uris() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &ALL_DOCS);
+    let service = CorpusThemeService::new(catalog, identity());
+    let per_concept = MAX_LABEL_VECTORS_PER_CONCEPT - 1;
+    let concept_count = MAX_LABEL_VECTORS / per_concept + 1;
+    let mut over_total = Vec::new();
+    for concept in 0..concept_count {
+        for _ in 0..per_concept {
+            over_total.push(concept_vector(&format!("urn:concept:{concept}"), 0));
+        }
+    }
+    assert!(concept_count <= MAX_LABEL_CONCEPTS);
+    assert!(over_total.len() > MAX_LABEL_VECTORS);
+
+    assert!(matches!(
+        label(&service, "over-total-distinct-uris", &over_total),
+        Err(CorpusThemeError::InvalidConfiguration)
+    ));
     let themes = vocabulary_themes(&service, &VocabularyThemeConfig::default()).unwrap();
     assert!(!themes.labelled);
 }

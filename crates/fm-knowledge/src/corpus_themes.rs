@@ -19,7 +19,8 @@ use fm_semantic_worker::corpus_themes::{
     DocumentThemeMixture, NoTheme, Theme, ThemePassage, ThemeSources,
 };
 use fm_semantic_worker::vocabulary_labelling::{
-    ConceptVector, LabellingConfig, LabellingOutcome, MAX_LABEL_CONCEPTS,
+    ConceptVector, ConceptVectorKind, LabellingConfig, LabellingOutcome, MAX_LABEL_CONCEPTS,
+    MAX_LABEL_VECTORS, MAX_LABEL_VECTORS_PER_CONCEPT,
 };
 use fm_semantic_worker::vocabulary_themes::{
     VocabularyConceptNode, VocabularyThemeConfig, VocabularyThemes,
@@ -44,9 +45,12 @@ use uuid::Uuid;
 /// Failure of the host-side theme capability.
 #[derive(Debug, thiserror::Error)]
 pub enum CorpusThemeCapabilityError {
-    /// No semantic worker capability was injected.
+    /// No semantic worker capability was injected, or an ordinary embedding is unavailable.
     #[error("corpus theme capability is unavailable")]
     Unavailable,
+    /// The worker cannot accept the current multi-vector labelling protocol.
+    #[error("multi-vector corpus theme labelling is unsupported")]
+    LabellingUnsupported,
     /// The worker refused or failed the request.
     #[error(transparent)]
     Worker(#[from] CorpusThemeError),
@@ -99,7 +103,8 @@ pub trait CorpusThemeCapability: Send + Sync {
 
     /// Labels the scope's chunks with the concepts of a vocabulary (task 0460), so that
     /// [`Self::vocabulary_themes`] has something to count. The capability embeds each concept's
-    /// texts with the library's own model; a capability that cannot embed answers `Unavailable`.
+    /// texts with the library's own model; ordinary embedding unavailability answers
+    /// `Unavailable`, while an old worker answers `LabellingUnsupported`.
     async fn label_vocabulary(
         &self,
         _scope: CorpusScope,
@@ -128,13 +133,43 @@ pub trait CorpusThemeCapability: Send + Sync {
     }
 }
 
-/// The words that describe one concept: what its embedding is made from.
+/// One concept text and the kind of evidence it represents.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConceptText {
+    /// Source kind of this text.
+    pub kind: ConceptVectorKind,
+    /// Text to embed.
+    pub text: String,
+}
+
+/// The words that describe one concept: what its embeddings are made from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConceptTexts {
     /// Concept identity.
     pub uri: String,
-    /// Labels, and labels with the definition, each embedded on its own and averaged.
-    pub texts: Vec<String>,
+    /// Labels and definitions, each embedded on its own without averaging.
+    pub texts: Vec<ConceptText>,
+}
+
+/// Applies the worker's request-count bounds before any text is embedded.
+fn validate_concept_texts(concepts: &[ConceptTexts]) -> Result<(), CorpusThemeError> {
+    let mut counts = HashMap::<&str, usize>::new();
+    let mut total = 0_usize;
+    for concept in concepts {
+        total = total.saturating_add(concept.texts.len());
+        if total > MAX_LABEL_VECTORS {
+            return Err(CorpusThemeError::InvalidConfiguration);
+        }
+        let count = counts.entry(concept.uri.as_str()).or_default();
+        *count = count.saturating_add(concept.texts.len());
+        if *count > MAX_LABEL_VECTORS_PER_CONCEPT {
+            return Err(CorpusThemeError::InvalidConfiguration);
+        }
+    }
+    if counts.len() > MAX_LABEL_CONCEPTS {
+        return Err(CorpusThemeError::InvalidConfiguration);
+    }
+    Ok(())
 }
 
 /// Inert capability used until a host configures a semantic worker.
@@ -432,6 +467,15 @@ impl CorpusThemeCapability for SemanticCorpusThemeCapability {
         progress: &mut (dyn FnMut(u64, u64) + Send),
     ) -> Result<LabellingOutcome, CorpusThemeCapabilityError> {
         scope.validate().map_err(CorpusThemeError::from)?;
+        validate_concept_texts(&concepts)?;
+        if !self
+            .semantic
+            .supports_multi_vector_labelling()
+            .await
+            .map_err(embedding_error)?
+        {
+            return Err(CorpusThemeCapabilityError::LabellingUnsupported);
+        }
         let model = self
             .semantic
             .text_embedding_model()
@@ -464,7 +508,7 @@ const EMBED_BATCH: usize = 32;
 const MAX_CONCEPT_TEXT_CHARS: usize = 1_000;
 /// Largest labelling request the worker's message budget takes, with room for the envelope.
 const MAX_LABEL_REQUEST_BYTES: usize = 900 * 1024;
-/// Bytes one `f32` takes in the JSON request, at its longest.
+/// Conservative estimated bytes one `f32` takes in a labelling request, at its longest.
 const JSON_BYTES_PER_FLOAT: usize = 12;
 
 fn embedding_error(error: crate::semantic::SemanticError) -> CorpusThemeCapabilityError {
@@ -479,28 +523,27 @@ fn embedding_error(error: crate::semantic::SemanticError) -> CorpusThemeCapabili
 }
 
 impl SemanticCorpusThemeCapability {
-    /// One unit vector per concept: the mean of its texts' query embeddings.
+    /// One unit vector per concept text, preserving its source kind and text.
     async fn embed_concepts(
         &self,
         model: &str,
         concepts: &[ConceptTexts],
         cancellation: &CancellationToken,
     ) -> Result<Vec<ConceptVector>, CorpusThemeCapabilityError> {
-        let owners = concepts
+        let entries = concepts
             .iter()
-            .enumerate()
-            .flat_map(|(index, concept)| std::iter::repeat_n(index, concept.texts.len()))
+            .flat_map(|concept| concept.texts.iter().map(move |text| (concept, text)))
             .collect::<Vec<_>>();
-        let texts = concepts
+        let texts = entries
             .iter()
-            .flat_map(|concept| &concept.texts)
-            .map(|text| {
-                text.chars()
+            .map(|(_, text)| {
+                text.text
+                    .chars()
                     .take(MAX_CONCEPT_TEXT_CHARS)
                     .collect::<String>()
             })
             .collect::<Vec<_>>();
-        let mut sums: Vec<Vec<f32>> = vec![Vec::new(); concepts.len()];
+        let mut embedded = Vec::with_capacity(entries.len());
         for (start, batch) in (0..).step_by(EMBED_BATCH).zip(texts.chunks(EMBED_BATCH)) {
             if cancellation.is_cancelled() {
                 return Err(CorpusThemeError::Cancelled.into());
@@ -514,41 +557,44 @@ impl SemanticCorpusThemeCapability {
                 return Err(CorpusThemeError::InvalidEmbeddings.into());
             }
             for (offset, vector) in vectors.into_iter().enumerate() {
-                let sum = &mut sums[owners[start + offset]];
-                if sum.is_empty() {
-                    *sum = vec![0.0; vector.len()];
-                }
-                if sum.len() != vector.len() {
-                    return Err(CorpusThemeError::InvalidEmbeddings.into());
-                }
-                for (total, value) in sum.iter_mut().zip(&vector) {
-                    *total += value;
-                }
-            }
-        }
-        let dimensions = sums.iter().map(Vec::len).max().unwrap_or(0);
-        if concepts.len() * dimensions * JSON_BYTES_PER_FLOAT > MAX_LABEL_REQUEST_BYTES {
-            return Err(CorpusThemeError::InvalidConfiguration.into());
-        }
-        concepts
-            .iter()
-            .zip(sums)
-            .map(|(concept, vector)| {
+                let (concept, text) = entries[start + offset];
                 let norm = vector.iter().map(|value| value * value).sum::<f32>().sqrt();
                 if !(norm.is_finite() && norm > 0.0) {
                     return Err(CorpusThemeError::InvalidEmbeddings.into());
                 }
-                Ok(ConceptVector {
+                embedded.push(ConceptVector {
                     uri: concept.uri.clone(),
+                    kind: text.kind,
+                    text: text.text.clone(),
                     vector: vector.iter().map(|value| value / norm).collect(),
-                })
-            })
-            .collect()
+                });
+            }
+        }
+        let dimensions = embedded
+            .first()
+            .map(|vector| vector.vector.len())
+            .unwrap_or(0);
+        if embedded
+            .iter()
+            .any(|vector| vector.vector.len() != dimensions)
+        {
+            return Err(CorpusThemeError::InvalidEmbeddings.into());
+        }
+        let estimated_request_bytes = embedded.iter().fold(0_usize, |total, vector| {
+            total
+                .saturating_add(vector.uri.len())
+                .saturating_add(vector.text.len())
+                .saturating_add(vector.vector.len().saturating_mul(JSON_BYTES_PER_FLOAT))
+        });
+        if estimated_request_bytes > MAX_LABEL_REQUEST_BYTES {
+            return Err(CorpusThemeError::InvalidConfiguration.into());
+        }
+        Ok(embedded)
     }
 }
 
 /// Version of how concept texts are built and matched; part of the labelling digest.
-const LABELLING_VERSION: &str = "concept-labelling/1";
+const LABELLING_VERSION: &str = "concept-labelling/2";
 
 /// The texts one concept is recognised by: each label, and each label with its definition.
 fn concept_texts(vocabulary: &Vocabulary) -> Vec<ConceptTexts> {
@@ -556,16 +602,35 @@ fn concept_texts(vocabulary: &Vocabulary) -> Vec<ConceptTexts> {
         .concepts
         .values()
         .map(|concept| {
-            let mut texts: Vec<String> = Vec::new();
+            let mut texts: Vec<ConceptText> = Vec::new();
             for (language, label) in &concept.pref_labels {
-                texts.push(label.clone());
+                texts.push(ConceptText {
+                    kind: ConceptVectorKind::PrefLabel,
+                    text: label.clone(),
+                });
                 if let Some(definition) = concept.definitions.get(language) {
-                    texts.push(format!("{label}: {definition}"));
+                    texts.push(ConceptText {
+                        kind: ConceptVectorKind::Definition,
+                        text: format!("{label}: {definition}"),
+                    });
                 }
             }
-            texts.extend(concept.alt_labels.values().flatten().cloned());
-            texts.retain(|text| !text.trim().is_empty());
-            texts.sort();
+            texts.extend(
+                concept
+                    .alt_labels
+                    .values()
+                    .flatten()
+                    .map(|text| ConceptText {
+                        kind: ConceptVectorKind::AltLabel,
+                        text: text.clone(),
+                    }),
+            );
+            texts.retain(|entry| !entry.text.trim().is_empty());
+            texts.sort_by(|left, right| {
+                left.text
+                    .cmp(&right.text)
+                    .then_with(|| (left.kind as u8).cmp(&(right.kind as u8)))
+            });
             texts.dedup();
             ConceptTexts {
                 uri: concept.uri.clone(),
@@ -589,7 +654,9 @@ fn labelling_digest(vocabulary_id: &str, concepts: &[ConceptTexts]) -> String {
         digest.update(concept.uri.as_bytes());
         for text in &concept.texts {
             digest.update([1]);
-            digest.update(text.as_bytes());
+            digest.update([text.kind as u8]);
+            digest.update(text.text.as_bytes());
+            digest.update([0]);
         }
     }
     digest
@@ -791,21 +858,26 @@ impl CorpusThemeCoordinator {
                     .collect(),
             })
             .collect::<Vec<_>>();
-        match self
+        let labelling_unavailable = match self
             .label_vocabulary_inner(&scope, vocabulary, cancellation, progress)
             .await
         {
-            Ok(()) => {}
+            Ok(()) => false,
             Err(CorpusThemeCapabilityError::Worker(CorpusThemeError::EmptyScope)) => {
                 return Ok(VocabularyThemesResponseDto {
                     outcome: CorpusThemeOutcomeDto::NoContent,
                     themes: None,
                 });
             }
-            // A capability that cannot embed leaves the analysis to report "not labelled".
-            Err(CorpusThemeCapabilityError::Unavailable) => {}
+            // Ordinary embedding unavailability retains the 0460 "not labelled" fallback.
+            Err(CorpusThemeCapabilityError::Unavailable) => true,
+            // An old worker cannot verify that an active generation belongs to this vocabulary
+            // digest. Do not present its legacy annotations as a current multi-vector analysis.
+            Err(error @ CorpusThemeCapabilityError::LabellingUnsupported) => {
+                return Err(theme_error_to_application(error));
+            }
             Err(error) => return Err(theme_error_to_application(error)),
-        }
+        };
         match self
             .capability
             .vocabulary_themes(
@@ -817,10 +889,18 @@ impl CorpusThemeCoordinator {
             )
             .await
         {
-            Ok(themes) => Ok(VocabularyThemesResponseDto {
-                outcome: CorpusThemeOutcomeDto::Ready,
-                themes: Some(vocabulary_themes_to_dto(themes, vocabulary, titles)),
-            }),
+            Ok(themes) => {
+                // Without a successful labelling, an active generation has no verified
+                // relationship to this vocabulary digest. Only a genuinely unlabelled
+                // analysis may use the ordinary embedding-unavailability fallback.
+                if labelling_unavailable && themes.labelled {
+                    return Err(KnowledgeError::ProviderUnavailable);
+                }
+                Ok(VocabularyThemesResponseDto {
+                    outcome: CorpusThemeOutcomeDto::Ready,
+                    themes: Some(vocabulary_themes_to_dto(themes, vocabulary, titles)),
+                })
+            }
             Err(CorpusThemeCapabilityError::Worker(CorpusThemeError::EmptyScope)) => {
                 Ok(VocabularyThemesResponseDto {
                     outcome: CorpusThemeOutcomeDto::NoContent,
@@ -848,11 +928,7 @@ impl CorpusThemeCoordinator {
             ..scope.clone()
         };
         let concepts = concept_texts(vocabulary);
-        if concepts.len() > MAX_LABEL_CONCEPTS {
-            return Err(CorpusThemeCapabilityError::Worker(
-                CorpusThemeError::InvalidConfiguration,
-            ));
-        }
+        validate_concept_texts(&concepts)?;
         let digest = labelling_digest(vocabulary.id.as_str(), &concepts);
         match progress {
             Some(progress) => {
@@ -987,7 +1063,8 @@ fn theme_failed(detail: impl Into<String>) -> KnowledgeError {
 
 pub fn theme_error_to_application(error: CorpusThemeCapabilityError) -> KnowledgeError {
     match error {
-        CorpusThemeCapabilityError::Unavailable => KnowledgeError::ProviderUnavailable,
+        CorpusThemeCapabilityError::Unavailable
+        | CorpusThemeCapabilityError::LabellingUnsupported => KnowledgeError::ProviderUnavailable,
         CorpusThemeCapabilityError::InvalidRequest(message) => {
             KnowledgeError::InvalidRequest(message)
         }

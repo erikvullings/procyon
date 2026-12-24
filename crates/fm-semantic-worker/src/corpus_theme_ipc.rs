@@ -62,7 +62,7 @@ pub enum ThemeRequest {
         vocabulary_id: String,
         /// Digest of everything the concept vectors were derived from.
         request_digest: String,
-        /// One embedding per concept.
+        /// Labelled concept vectors; multiple vectors may belong to one concept URI.
         concepts: Vec<ConceptVector>,
         /// Matching parameters.
         config: LabellingConfig,

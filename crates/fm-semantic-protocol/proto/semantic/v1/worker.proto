@@ -407,6 +407,8 @@ enum Capability {
   CAPABILITY_TYPED_CORPUS_THEMES = 10;
   // Typed record-facet predicates in knowledge and corpus-theme requests.
   CAPABILITY_STRUCTURED_FACET_FILTERS = 11;
+  // Kind/text-aware labelling with multiple vectors per concept URI.
+  CAPABILITY_MULTI_VECTOR_LABELLING = 12;
 }
 
 // An authenticated batch for the active local model. An empty batch reports its identity.
@@ -1079,9 +1081,20 @@ message ConceptThemesResponse {
   bool map_sampled = 11;
 }
 
+enum ConceptVectorKind {
+  CONCEPT_VECTOR_KIND_UNSPECIFIED = 0;
+  CONCEPT_VECTOR_KIND_PREF_LABEL = 1;
+  CONCEPT_VECTOR_KIND_ALT_LABEL = 2;
+  CONCEPT_VECTOR_KIND_DEFINITION = 3;
+  CONCEPT_VECTOR_KIND_EXAMPLE = 4;
+  CONCEPT_VECTOR_KIND_NEGATIVE_EXAMPLE = 5;
+}
+
 message ConceptVector {
   string uri = 1;
   repeated float vector = 2;
+  ConceptVectorKind kind = 3;
+  string text = 4;
 }
 
 message LabellingConfig {
