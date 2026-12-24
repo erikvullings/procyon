@@ -460,7 +460,7 @@ export const pl = {
     toolbarFull: 'Wszystkie przyciski',
     toolbarEditorTitle: 'Pasek narzędzi i panel boczny',
     toolbarEditorHelp:
-      'Wybierz, które przyciski pokazuje pasek narzędzi okna i w jakiej kolejności. Zmiany zapisują się od razu.',
+      'Wybierz, które przyciski pokazuje pasek narzędzi okna i w jakiej kolejności. Zmiany zaczną obowiązywać po zapisaniu ustawień.',
     toolbarEditorSeparator: 'Rozdzielacz',
     toolbarEditorMoreTitle: 'Więcej działań',
     toolbarEditorToMore: 'Przenieś do Więcej działań',

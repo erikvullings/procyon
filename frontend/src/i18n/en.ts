@@ -451,7 +451,7 @@ export const en = {
     toolbarFull: 'All buttons',
     toolbarEditorTitle: 'Toolbar and sidebar',
     toolbarEditorHelp:
-      'Choose which buttons the window toolbar shows and in what order. Changes save at once.',
+      'Choose which buttons the window toolbar shows and in what order. Changes apply when you save Settings.',
     toolbarEditorSeparator: 'Separator',
     toolbarEditorMoreTitle: 'More actions',
     toolbarEditorToMore: 'Move to More actions',

@@ -462,7 +462,7 @@ export const pt = {
     toolbarFull: 'Todos os botões',
     toolbarEditorTitle: 'Barra de ferramentas e barra lateral',
     toolbarEditorHelp:
-      'Escolha quais botões a barra de ferramentas da janela mostra e em que ordem. As alterações são guardadas de imediato.',
+      'Escolha quais botões a barra de ferramentas da janela mostra e em que ordem. As alterações aplicam-se quando guardar as definições.',
     toolbarEditorSeparator: 'Separador',
     toolbarEditorMoreTitle: 'Mais ações',
     toolbarEditorToMore: 'Mover para Mais ações',

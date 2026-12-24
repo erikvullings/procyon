@@ -458,7 +458,7 @@ export const es = {
     toolbarFull: 'Todos los botones',
     toolbarEditorTitle: 'Barra de herramientas y panel lateral',
     toolbarEditorHelp:
-      'Elija qué botones muestra la barra de herramientas de la ventana y en qué orden. Los cambios se guardan de inmediato.',
+      'Elija qué botones muestra la barra de herramientas de la ventana y en qué orden. Los cambios se aplican al guardar la configuración.',
     toolbarEditorSeparator: 'Separador',
     toolbarEditorMoreTitle: 'Más acciones',
     toolbarEditorToMore: 'Mover a Más acciones',

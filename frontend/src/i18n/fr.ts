@@ -462,7 +462,7 @@ export const fr = {
     toolbarFull: 'Tous les boutons',
     toolbarEditorTitle: 'Barre d’outils et panneau latéral',
     toolbarEditorHelp:
-      'Choisissez les boutons affichés dans la barre d’outils de la fenêtre et leur ordre. Les modifications sont enregistrées immédiatement.',
+      'Choisissez les boutons affichés dans la barre d’outils de la fenêtre et leur ordre. Les modifications s’appliquent à l’enregistrement des paramètres.',
     toolbarEditorSeparator: 'Séparateur',
     toolbarEditorMoreTitle: 'Plus d’actions',
     toolbarEditorToMore: 'Déplacer vers Plus d’actions',

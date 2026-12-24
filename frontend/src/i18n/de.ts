@@ -467,7 +467,7 @@ export const de = {
     toolbarFull: 'Alle Schaltflächen',
     toolbarEditorTitle: 'Symbolleiste und Seitenleiste',
     toolbarEditorHelp:
-      'Wählen Sie, welche Schaltflächen die Fenster-Symbolleiste zeigt und in welcher Reihenfolge. Änderungen werden sofort gespeichert.',
+      'Wählen Sie, welche Schaltflächen die Fenster-Symbolleiste zeigt und in welcher Reihenfolge. Änderungen gelten, sobald Sie die Einstellungen speichern.',
     toolbarEditorSeparator: 'Trennlinie',
     toolbarEditorMoreTitle: 'Weitere Aktionen',
     toolbarEditorToMore: 'In Weitere Aktionen verschieben',

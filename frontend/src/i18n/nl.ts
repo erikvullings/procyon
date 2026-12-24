@@ -455,7 +455,7 @@ export const nl = {
     toolbarFull: 'Alle knoppen',
     toolbarEditorTitle: 'Werkbalk en zijbalk',
     toolbarEditorHelp:
-      'Kies welke knoppen de werkbalk van het venster toont en in welke volgorde. Wijzigingen worden meteen opgeslagen.',
+      'Kies welke knoppen de werkbalk van het venster toont en in welke volgorde. Wijzigingen gelden zodra u de instellingen opslaat.',
     toolbarEditorSeparator: 'Scheidingslijn',
     toolbarEditorMoreTitle: 'Meer acties',
     toolbarEditorToMore: 'Verplaatsen naar Meer acties',

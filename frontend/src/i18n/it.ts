@@ -460,7 +460,7 @@ export const it = {
     toolbarFull: 'Tutti i pulsanti',
     toolbarEditorTitle: 'Barra degli strumenti e barra laterale',
     toolbarEditorHelp:
-      'Scegli quali pulsanti mostra la barra degli strumenti della finestra e in quale ordine. Le modifiche vengono salvate subito.',
+      'Scegli quali pulsanti mostra la barra degli strumenti della finestra e in quale ordine. Le modifiche si applicano quando salvi le impostazioni.',
     toolbarEditorSeparator: 'Separatore',
     toolbarEditorMoreTitle: 'Altre azioni',
     toolbarEditorToMore: 'Sposta in Altre azioni',
