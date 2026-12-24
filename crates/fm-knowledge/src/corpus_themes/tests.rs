@@ -320,6 +320,43 @@ mod labelling {
         );
     }
 
+    #[test]
+    fn concept_texts_embed_examples_and_negative_examples_without_hidden_labels() {
+        let vocabulary = import_skos_json(
+            r#"{
+                "format": "procyon-skos-1", "id": "topics", "name": "Topics",
+                "concepts": [{
+                    "uri": "urn:c:1",
+                    "prefLabels": {"en": "a label"},
+                    "example": ["b example"],
+                    "hiddenLabel": ["aa hidden"],
+                    "procyonNegativeExample": ["c negative"]
+                }]
+            }"#,
+        )
+        .unwrap();
+
+        let concepts = concept_texts(&vocabulary);
+        assert_eq!(concepts.len(), 1);
+        assert_eq!(
+            concepts[0].texts,
+            [
+                ConceptText {
+                    kind: ConceptVectorKind::PrefLabel,
+                    text: "a label".into(),
+                },
+                ConceptText {
+                    kind: ConceptVectorKind::Example,
+                    text: "b example".into(),
+                },
+                ConceptText {
+                    kind: ConceptVectorKind::NegativeExample,
+                    text: "c negative".into(),
+                },
+            ]
+        );
+    }
+
     #[tokio::test]
     async fn host_analysis_forwards_live_labelling_progress() {
         let fake = Arc::new(Fake::default());

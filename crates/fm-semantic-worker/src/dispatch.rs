@@ -32,6 +32,7 @@ pub(crate) async fn handle_frame(
                 capabilities.push(v1::Capability::CorpusThemes);
                 capabilities.push(v1::Capability::TypedCorpusThemes);
                 capabilities.push(v1::Capability::MultiVectorLabelling);
+                capabilities.push(v1::Capability::ExampleVectorLabelling);
             }
             if state.knowledge_backend.is_some() || state.corpus_theme_backend.is_some() {
                 capabilities.push(v1::Capability::StructuredFacetFilters);

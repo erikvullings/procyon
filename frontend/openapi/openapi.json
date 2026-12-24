@@ -39408,8 +39408,20 @@
               "type": "string"
             }
           },
+          "example": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "extensions": {
             "type": "object"
+          },
+          "hiddenLabel": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "narrower": {
             "type": "array",
@@ -39423,6 +39435,12 @@
               "type": "string"
             },
             "propertyNames": {
+              "type": "string"
+            }
+          },
+          "procyonNegativeExample": {
+            "type": "array",
+            "items": {
               "type": "string"
             }
           },

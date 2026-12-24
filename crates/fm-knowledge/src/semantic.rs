@@ -601,7 +601,7 @@ pub trait SemanticCapability: Send + Sync {
         Err(SemanticError::Unavailable)
     }
 
-    /// Whether this capability can accept kind/text-aware multi-vector labelling.
+    /// Whether this capability can accept example-aware, kind/text-aware multi-vector labelling.
     /// In-process capabilities already use that API; IPC implementations override this
     /// with the negotiated worker capability.
     async fn supports_multi_vector_labelling(&self) -> Result<bool, SemanticError> {
@@ -1647,7 +1647,8 @@ impl SemanticCapability for IpcSemanticCapability {
         let client = self.worker_client().await?;
         Ok(
             client.supports(fm_semantic_protocol::v1::Capability::MultiVectorLabelling)
-                && client.supports(fm_semantic_protocol::v1::Capability::TypedCorpusThemes),
+                && client.supports(fm_semantic_protocol::v1::Capability::TypedCorpusThemes)
+                && client.supports(fm_semantic_protocol::v1::Capability::ExampleVectorLabelling),
         )
     }
 
@@ -1828,7 +1829,7 @@ impl SemanticService {
         Self::new(Arc::new(UnavailableSemanticCapability))
     }
 
-    /// Whether multi-vector labelling is supported by this semantic capability.
+    /// Whether example-aware multi-vector labelling is supported by this semantic capability.
     pub async fn supports_multi_vector_labelling(&self) -> Result<bool, SemanticError> {
         self.capability.supports_multi_vector_labelling().await
     }

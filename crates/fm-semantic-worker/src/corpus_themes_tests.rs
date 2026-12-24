@@ -1284,6 +1284,55 @@ fn labelling_names_the_chunks_that_sit_near_a_concept_and_nothing_else() {
 }
 
 #[test]
+fn labelling_negative_example_vetoes_a_chunk_that_otherwise_meets_the_threshold() {
+    let catalog = open_catalog();
+    stage_document(&catalog, "doc-a", 1, &[spec(0)]);
+    let service = CorpusThemeService::new(catalog, identity());
+    let scope = scope_of(&["doc-a"]);
+    let positive = ConceptVector {
+        uri: CONCEPT_A.into(),
+        kind: ConceptVectorKind::PrefLabel,
+        text: "positive label".into(),
+        vector: vec![0.8, 0.6, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    };
+    let config = LabellingConfig {
+        spread_factor: 0.0,
+        ..LabellingConfig::default()
+    };
+    let control = service
+        .label_vocabulary(
+            &scope,
+            "topics",
+            "positive-only",
+            std::slice::from_ref(&positive),
+            &config,
+            &CancellationToken::new(),
+        )
+        .unwrap();
+    assert_eq!(control.annotations, 1);
+
+    // This is exactly the vector staged for doc-a's first chunk, so its negative cosine is one.
+    let chunk_seed = "doc-a".bytes().map(u64::from).sum::<u64>() * 97 + 7;
+    let negative = ConceptVector {
+        uri: CONCEPT_A.into(),
+        kind: ConceptVectorKind::NegativeExample,
+        text: "explicit non-example".into(),
+        vector: topic_vector(0, chunk_seed),
+    };
+    let suppressed = service
+        .label_vocabulary(
+            &scope,
+            "topics",
+            "with-negative",
+            &[positive, negative],
+            &config,
+            &CancellationToken::new(),
+        )
+        .unwrap();
+    assert_eq!(suppressed.annotations, 0);
+}
+
+#[test]
 fn repeating_a_labelling_on_an_unchanged_index_keeps_it_and_a_change_relabels() {
     let catalog = open_catalog();
     stage_corpus(&catalog, &["doc-a", "doc-b"]);

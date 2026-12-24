@@ -1,8 +1,8 @@
 //! Labels indexed chunks with the concepts of a user-supplied SKOS vocabulary (task 0460).
 //!
-//! The host embeds each concept label and definition separately with the library's own model and
-//! sends one vector per text, grouped by concept URI; the worker compares them with the stored
-//! chunk vectors it already holds. Nothing is re-embedded and no passage text leaves the worker.
+//! The host embeds each concept label, definition, and example separately with the library's own
+//! model and sends one vector per text, grouped by concept URI; the worker compares them with the
+//! stored chunk vectors it already holds. Nothing is re-embedded and no passage text leaves the worker.
 //! The result is one complete annotation generation per vocabulary, published atomically, which
 //! the theme analysis of [`crate::vocabulary_themes`] then counts.
 //!
@@ -15,7 +15,9 @@
 //! background*, measured as the median and the median absolute deviation of those maximum scores
 //! over a bounded sample of the scope. Median and MAD, not mean and standard deviation, so a
 //! concept that a quarter of the corpus is about does not lift its own threshold out of reach.
-//! Each chunk keeps at most a few concepts, the ones furthest above their thresholds.
+//! Negative examples do not alter that positive background score; during matching, a strictly
+//! closer negative example vetoes the concept for that chunk. Each chunk keeps at most a few
+//! concepts, the ones furthest above their thresholds.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
@@ -59,15 +61,18 @@ pub enum ConceptVectorKind {
     AltLabel = 2,
     /// Concept definition.
     Definition = 3,
-    /// Example passage (reserved for Phase B).
+    /// Example passage and positive evidence for its concept.
     Example = 4,
-    /// Negative example (reserved for Phase B).
+    /// Example passage that explicitly does not belong to its concept.
     NegativeExample = 5,
 }
 
 impl ConceptVectorKind {
     fn is_positive(self) -> bool {
-        matches!(self, Self::PrefLabel | Self::AltLabel | Self::Definition)
+        matches!(
+            self,
+            Self::PrefLabel | Self::AltLabel | Self::Definition | Self::Example
+        )
     }
 }
 
@@ -181,7 +186,7 @@ struct UnitVector {
     vector: Vec<f32>,
 }
 
-/// All positive and reserved vectors belonging to one concept, scaled to unit length.
+/// All positive and negative vectors belonging to one concept, scaled to unit length.
 struct Unit {
     uri: String,
     vectors: Vec<UnitVector>,
@@ -409,8 +414,9 @@ impl CorpusThemeService {
             };
             candidates.clear();
             for (position, (unit, threshold)) in units.iter().zip(thresholds).enumerate() {
-                let score = concept_score(&chunk.vector, norm, unit);
-                if score >= *threshold {
+                if let Some(score) = concept_match_score(&chunk.vector, norm, unit)
+                    && score >= *threshold
+                {
                     candidates.push((score - threshold, score, position));
                 }
             }
@@ -523,8 +529,7 @@ fn unit_norm(vector: &[f32], units: &[Unit]) -> Option<f32> {
         .then_some(norm)
 }
 
-/// The strongest positive evidence for one concept. Phase B will add negative-example vetoing;
-/// its reserved vector kind is not a positive score here.
+/// The strongest positive evidence for one concept, including its examples.
 fn concept_score(chunk: &[f32], chunk_norm: f32, concept: &Unit) -> f32 {
     concept
         .vectors
@@ -532,6 +537,18 @@ fn concept_score(chunk: &[f32], chunk_norm: f32, concept: &Unit) -> f32 {
         .filter(|vector| vector.kind.is_positive())
         .map(|vector| cosine(chunk, chunk_norm, &vector.vector))
         .fold(f32::NEG_INFINITY, f32::max)
+}
+
+/// The positive score unless a negative example is strictly closer than every positive vector.
+fn concept_match_score(chunk: &[f32], chunk_norm: f32, concept: &Unit) -> Option<f32> {
+    let positive = concept_score(chunk, chunk_norm, concept);
+    let negative = concept
+        .vectors
+        .iter()
+        .filter(|vector| vector.kind == ConceptVectorKind::NegativeExample)
+        .map(|vector| cosine(chunk, chunk_norm, &vector.vector))
+        .fold(f32::NEG_INFINITY, f32::max);
+    (negative <= positive).then_some(positive)
 }
 
 fn cosine(chunk: &[f32], chunk_norm: f32, concept: &[f32]) -> f32 {
@@ -626,5 +643,55 @@ mod tests {
             mean_score < threshold,
             "the averaged concept vector should not match"
         );
+    }
+
+    #[test]
+    fn chunk_close_to_an_example_matches_by_the_best_positive_score() {
+        let concepts = [
+            ConceptVector {
+                uri: "urn:concept:a".to_owned(),
+                kind: ConceptVectorKind::PrefLabel,
+                text: "abstract label".to_owned(),
+                vector: vec![-1.0, 0.0],
+            },
+            ConceptVector {
+                uri: "urn:concept:a".to_owned(),
+                kind: ConceptVectorKind::Example,
+                text: "worked example".to_owned(),
+                vector: vec![1.0, 0.0],
+            },
+        ];
+        let units = normalise(&concepts).expect("one concept with label and example");
+        let chunk = [1.0, 0.0];
+
+        let score = concept_score(&chunk, 1.0, &units[0]);
+
+        assert!(
+            score >= 0.2,
+            "the example should be positive evidence, not a reserved placeholder"
+        );
+    }
+
+    #[test]
+    fn a_stronger_negative_example_suppresses_an_otherwise_matching_chunk() {
+        let concepts = [
+            ConceptVector {
+                uri: "urn:concept:a".to_owned(),
+                kind: ConceptVectorKind::PrefLabel,
+                text: "positive label".to_owned(),
+                vector: vec![0.6, 0.8],
+            },
+            ConceptVector {
+                uri: "urn:concept:a".to_owned(),
+                kind: ConceptVectorKind::NegativeExample,
+                text: "explicit non-example".to_owned(),
+                vector: vec![1.0, 0.0],
+            },
+        ];
+        let units = normalise(&concepts).expect("one concept with positive and negative vectors");
+        let chunk = [1.0, 0.0];
+
+        assert!(concept_score(&chunk, 1.0, &units[0]) >= 0.2);
+        assert_eq!(concept_match_score(&chunk, 1.0, &units[0]), None);
     }
 }

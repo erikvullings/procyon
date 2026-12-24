@@ -305,6 +305,35 @@ async fn old_typed_workers_reject_multi_vector_labelling_before_rpc() {
 }
 
 #[tokio::test]
+async fn phase_a_workers_reject_example_aware_labelling_before_rpc() {
+    let (_directory, endpoint, secret, received, task) = start_old_worker_with_capabilities(vec![
+        v1::Capability::CorpusThemes,
+        v1::Capability::TypedCorpusThemes,
+        v1::Capability::MultiVectorLabelling,
+    ])
+    .await;
+    let client = WorkerClient::connect(&endpoint, secret).await.unwrap();
+    assert!(client.supports(v1::Capability::MultiVectorLabelling));
+    let mut request = multi_vector_label_request();
+    let ThemeRequest::LabelConcepts { scope, .. } = &mut request else {
+        panic!("expected labelling request");
+    };
+    scope.facet_filters.clear();
+
+    let result = client
+        .corpus_themes("phase-a-example-vectors", &request)
+        .await;
+
+    assert!(
+        matches!(result, Err(ClientError::CapabilityUnavailable { .. })),
+        "a Phase A worker must not receive example or negative-example vectors: {result:?}"
+    );
+    assert!(received.lock().unwrap().is_empty());
+    drop(client);
+    task.abort();
+}
+
+#[tokio::test]
 async fn legacy_only_workers_reject_multi_vector_labelling_before_rpc() {
     let (_directory, endpoint, secret, received, task) =
         start_old_worker_with_capabilities(vec![v1::Capability::CorpusThemes]).await;

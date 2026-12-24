@@ -27,6 +27,12 @@ pub struct SkosConceptDto {
     pub alt_labels: BTreeMap<String, Vec<String>>,
     pub definitions: BTreeMap<String, String>,
     pub scope_notes: BTreeMap<String, String>,
+    #[serde(rename = "example", default)]
+    pub examples: Vec<String>,
+    #[serde(rename = "hiddenLabel", default)]
+    pub hidden_labels: Vec<String>,
+    #[serde(rename = "procyonNegativeExample", default)]
+    pub negative_examples: Vec<String>,
     pub broader: Vec<String>,
     pub narrower: Vec<String>,
     pub related: Vec<String>,

@@ -409,6 +409,8 @@ enum Capability {
   CAPABILITY_STRUCTURED_FACET_FILTERS = 11;
   // Kind/text-aware labelling with multiple vectors per concept URI.
   CAPABILITY_MULTI_VECTOR_LABELLING = 12;
+  // Example vectors are positive evidence and negative examples veto stronger positive matches.
+  CAPABILITY_EXAMPLE_VECTOR_LABELLING = 13;
 }
 
 // An authenticated batch for the active local model. An empty batch reports its identity.

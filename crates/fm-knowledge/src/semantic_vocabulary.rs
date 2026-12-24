@@ -68,6 +68,15 @@ pub struct SkosConcept {
     pub definitions: BTreeMap<String, String>,
     #[serde(rename = "scopeNotes", default)]
     pub scope_notes: BTreeMap<String, String>,
+    /// Example passages mapped from `skos:example`; embedded as positive evidence.
+    #[serde(rename = "example", default)]
+    pub examples: Vec<String>,
+    /// Hidden labels retained for the lexical matcher in Phase C.
+    #[serde(rename = "hiddenLabel", default)]
+    pub hidden_labels: Vec<String>,
+    /// Passages that explicitly do not belong to this concept.
+    #[serde(rename = "procyonNegativeExample", default)]
+    pub negative_examples: Vec<String>,
     #[serde(default)]
     pub broader: BTreeSet<String>,
     #[serde(default)]
@@ -595,6 +604,9 @@ impl Vocabulary {
                         alt_labels: BTreeMap::from([("und".into(), candidate.synonyms.clone())]),
                         definitions: BTreeMap::new(),
                         scope_notes: BTreeMap::new(),
+                        examples: Vec::new(),
+                        hidden_labels: Vec::new(),
+                        negative_examples: Vec::new(),
                         broader: BTreeSet::new(),
                         narrower: BTreeSet::new(),
                         related: BTreeSet::new(),
@@ -687,6 +699,14 @@ fn validate_concept(concept: &SkosConcept) -> Result<(), VocabularyError> {
     }
     for (language, value) in concept.definitions.iter().chain(&concept.scope_notes) {
         validate_language(language)?;
+        validate_text(value)?;
+    }
+    for value in concept
+        .examples
+        .iter()
+        .chain(&concept.hidden_labels)
+        .chain(&concept.negative_examples)
+    {
         validate_text(value)?;
     }
     validate_extensions(&concept.extensions)?;
@@ -1053,6 +1073,9 @@ pub fn vocabulary_to_dto(vocabulary: Vocabulary) -> SemanticVocabularyDto {
                 alt_labels: concept.alt_labels,
                 definitions: concept.definitions,
                 scope_notes: concept.scope_notes,
+                examples: concept.examples,
+                hidden_labels: concept.hidden_labels,
+                negative_examples: concept.negative_examples,
                 broader: concept.broader.into_iter().collect(),
                 narrower: concept.narrower.into_iter().collect(),
                 related: concept.related.into_iter().collect(),
@@ -1150,6 +1173,37 @@ mod tests {
             round_trip.extensions["https://example.test/license"],
             serde_json::json!("CC0")
         );
+    }
+
+    #[test]
+    fn skos_examples_negative_examples_and_hidden_labels_round_trip() {
+        let source = VALID_VOCABULARY.replace(
+            "\"altLabels\": {\"en\": [\"AI\"]},",
+            r#""altLabels": {"en": ["AI"]},
+          "example": ["AI systems can make mistakes.", "Another worked example."],
+          "hiddenLabel": ["machine intelligence"],
+          "procyonNegativeExample": ["A passage about a different subject."],"#,
+        );
+        let vocabulary = import_skos_json(&source).expect("valid vocabulary");
+
+        let exported = export_skos_json(&vocabulary).expect("export");
+        let document: Value = serde_json::from_str(&exported).expect("exported JSON");
+        let concept = &document["concepts"][0];
+        assert_eq!(
+            concept["example"],
+            serde_json::json!(["AI systems can make mistakes.", "Another worked example."])
+        );
+        assert_eq!(
+            concept["hiddenLabel"],
+            serde_json::json!(["machine intelligence"])
+        );
+        assert_eq!(
+            concept["procyonNegativeExample"],
+            serde_json::json!(["A passage about a different subject."])
+        );
+
+        let round_trip = import_skos_json(&exported).expect("round trip");
+        assert_eq!(round_trip, vocabulary);
     }
 
     #[test]

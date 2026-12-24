@@ -42,6 +42,31 @@ documents with an excerpt and line number, and **Search within this concept**, w
 Search limited to the strongest matching documents. Concepts without matches stay listed ("no
 match"), so absence of a theme is visible too.
 
+### Examples, negative examples, and hidden labels
+
+Concepts in the `procyon-skos-1` JSON may also contain three optional string arrays. Import and export
+preserve them:
+
+- `example` maps to `skos:example`. Each passage is embedded separately as positive example evidence;
+  a chunk can match through its closest label, definition, or example rather than an averaged vector.
+- `procyonNegativeExample` is Procyon's negative-example extension. Each passage is embedded as a
+  negative example. If its best cosine is strictly greater than the chunk's best positive cosine for
+  that concept, the chunk does not match the concept.
+- `hiddenLabel` is retained for lexical matching in a later phase. It is not embedded or used for
+  matching yet.
+
+For example:
+
+```json
+{
+  "uri": "https://example.test/concepts/institutional-distrust",
+  "prefLabels": { "nl": "Institutionele wantrouwen" },
+  "example": ["De overheid lost deze kwestie niet op."],
+  "procyonNegativeExample": ["De gemeente repareert het fietspad dit weekend."],
+  "hiddenLabel": ["elitecomplot"]
+}
+```
+
 Notes: labelling is an embedding match, so matches are *related to* a concept, not a verdict.
 Per-concept lists are bounded (5 passages, 100 sources); the concept counts are exact. The view reads
 stored annotations, so it is fast and recomputes nothing; if it says the vocabulary has labelled

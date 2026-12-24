@@ -48,8 +48,8 @@ pub enum CorpusThemeCapabilityError {
     /// No semantic worker capability was injected, or an ordinary embedding is unavailable.
     #[error("corpus theme capability is unavailable")]
     Unavailable,
-    /// The worker cannot accept the current multi-vector labelling protocol.
-    #[error("multi-vector corpus theme labelling is unsupported")]
+    /// The worker cannot accept the current example-aware multi-vector labelling protocol.
+    #[error("example-aware multi-vector corpus theme labelling is unsupported")]
     LabellingUnsupported,
     /// The worker refused or failed the request.
     #[error(transparent)]
@@ -103,8 +103,8 @@ pub trait CorpusThemeCapability: Send + Sync {
 
     /// Labels the scope's chunks with the concepts of a vocabulary (task 0460), so that
     /// [`Self::vocabulary_themes`] has something to count. The capability embeds each concept's
-    /// texts with the library's own model; ordinary embedding unavailability answers
-    /// `Unavailable`, while an old worker answers `LabellingUnsupported`.
+    /// labels, definitions, and examples with the library's own model; ordinary embedding
+    /// unavailability answers `Unavailable`, while an old worker answers `LabellingUnsupported`.
     async fn label_vocabulary(
         &self,
         _scope: CorpusScope,
@@ -594,9 +594,10 @@ impl SemanticCorpusThemeCapability {
 }
 
 /// Version of how concept texts are built and matched; part of the labelling digest.
-const LABELLING_VERSION: &str = "concept-labelling/2";
+const LABELLING_VERSION: &str = "concept-labelling/3";
 
-/// The texts one concept is recognised by: each label, and each label with its definition.
+/// The texts one concept is recognised by: labels, definitions, and positive or negative examples.
+/// Hidden labels stay on the vocabulary for the lexical matcher in Phase C.
 fn concept_texts(vocabulary: &Vocabulary) -> Vec<ConceptTexts> {
     vocabulary
         .concepts
@@ -623,6 +624,20 @@ fn concept_texts(vocabulary: &Vocabulary) -> Vec<ConceptTexts> {
                     .map(|text| ConceptText {
                         kind: ConceptVectorKind::AltLabel,
                         text: text.clone(),
+                    }),
+            );
+            texts.extend(concept.examples.iter().cloned().map(|text| ConceptText {
+                kind: ConceptVectorKind::Example,
+                text,
+            }));
+            texts.extend(
+                concept
+                    .negative_examples
+                    .iter()
+                    .cloned()
+                    .map(|text| ConceptText {
+                        kind: ConceptVectorKind::NegativeExample,
+                        text,
                     }),
             );
             texts.retain(|entry| !entry.text.trim().is_empty());

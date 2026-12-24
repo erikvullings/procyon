@@ -412,8 +412,9 @@ impl WorkerClient {
             request,
             corpus_theme_ipc::ThemeRequest::LabelConcepts { .. }
         ) {
-            // Older workers ignore kind/text and treat every vector as a separate concept.
-            // Do not fall back to their legacy JSON labeller: return CapabilityUnavailable so
+            // Older workers ignore kind/text, treat every vector as a separate concept, or ignore
+            // example semantics. Do not fall back to their legacy JSON labeller: return
+            // CapabilityUnavailable so
             // the host can reject an unverified legacy generation instead of presenting it as
             // current. Ordinary embedding unavailability still uses the host's not-labelled
             // fallback.
@@ -425,6 +426,11 @@ impl WorkerClient {
             if !self.supports(v1::Capability::TypedCorpusThemes) {
                 return Err(ClientError::CapabilityUnavailable {
                     capability: v1::Capability::TypedCorpusThemes,
+                });
+            }
+            if !self.supports(v1::Capability::ExampleVectorLabelling) {
+                return Err(ClientError::CapabilityUnavailable {
+                    capability: v1::Capability::ExampleVectorLabelling,
                 });
             }
         }
@@ -1352,6 +1358,7 @@ pub(crate) fn all_capabilities() -> Vec<i32> {
         v1::Capability::TypedCorpusThemes,
         v1::Capability::StructuredFacetFilters,
         v1::Capability::MultiVectorLabelling,
+        v1::Capability::ExampleVectorLabelling,
         v1::Capability::TextEmbeddings,
         v1::Capability::PhotoVectors,
     ]

@@ -12,9 +12,12 @@ export interface SkosConceptDto {
   altLabels: SkosConceptDtoAltLabels;
   broader: string[];
   definitions: SkosConceptDtoDefinitions;
+  example?: string[];
   extensions: SkosConceptDtoExtensions;
+  hiddenLabel?: string[];
   narrower: string[];
   prefLabels: SkosConceptDtoPrefLabels;
+  procyonNegativeExample?: string[];
   related: string[];
   scopeNotes: SkosConceptDtoScopeNotes;
   uri: string;

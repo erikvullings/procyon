@@ -6,6 +6,9 @@ export interface SkosConcept {
   readonly altLabels: Readonly<Record<string, readonly string[]>>;
   readonly definitions: Readonly<Record<string, string>>;
   readonly scopeNotes: Readonly<Record<string, string>>;
+  readonly example?: readonly string[];
+  readonly hiddenLabel?: readonly string[];
+  readonly procyonNegativeExample?: readonly string[];
   readonly broader: readonly string[];
   readonly narrower: readonly string[];
   readonly related: readonly string[];
