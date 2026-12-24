@@ -272,7 +272,7 @@ fn transfer_capabilities_default_to_the_provider_id_as_endpoint_and_its_static_b
     // Nothing in `ProviderCapabilities` implies these, so the conservative
     // default is "no" until a provider explicitly overrides.
     assert!(!transfer.random_write);
-    assert!(!transfer.resumable_upload);
+    assert!(!transfer.sized_upload);
     assert!(!transfer.resumable_download);
 }
 

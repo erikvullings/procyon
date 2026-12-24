@@ -398,7 +398,7 @@ impl FileSystemProvider for S3FileSystemProvider {
     /// same-backend move). `server_side_copy` is `true`: `CopyObject` is a
     /// real, implemented fast path within one bucket. `random_read` is
     /// `true` (ranged `GetObject`, see [`Self::read_range`]).
-    /// `resumable_upload` and `random_write` are `true` for private
+    /// `sized_upload` and `random_write` are `true` for private
     /// temporaries (task 0315): an interrupted multipart upload is sealed and
     /// continued with `UploadPartCopy`, see [`Self::open_write_at`].
     fn transfer_capabilities(&self, location: &Location) -> Result<TransferCapabilities, VfsError> {
@@ -407,7 +407,7 @@ impl FileSystemProvider for S3FileSystemProvider {
             endpoint: TransferEndpoint::new(format!("s3:{}", parsed.connection_id)),
             server_side_copy: true,
             server_side_move: false,
-            resumable_upload: true,
+            sized_upload: true,
             resumable_download: false,
             random_read: true,
             random_write: true,

@@ -120,4 +120,6 @@ One PR per source: ZFS/Btrfs (pure Rust, testable), S3 versions, macOS, Windows.
   - macOS snapshot mounts are released on app or server shutdown and an hour after the last
     lookup. A pane still showing one after that hour has to look the versions up again.
   - Left as it is, by the owner's choice: shadow copies of local drives need an elevated process.
-
+- 2026-12-24 claude: CI's Windows job now takes a real shadow copy and looks it up
+  (`a_real_shadow_copy_holds_the_earlier_content`). File History and Time Machine stay unverified:
+  neither can be set up on a runner.

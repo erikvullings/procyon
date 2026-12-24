@@ -100,7 +100,10 @@ async fn write_all(
     sized: bool,
     overwrite: bool,
 ) -> Result<(), VfsError> {
-    let options = WriteOptions { overwrite };
+    let options = WriteOptions {
+        overwrite,
+        ..Default::default()
+    };
     let mut writer = if sized {
         provider
             .open_write_sized(location, options, bytes.len() as u64, cancel())
@@ -436,7 +439,15 @@ async fn a_sized_write_of_the_wrong_length_fails() {
     let target = at("My Drive/short.bin");
 
     let mut writer = provider
-        .open_write_sized(&target, WriteOptions { overwrite: false }, 10, cancel())
+        .open_write_sized(
+            &target,
+            WriteOptions {
+                overwrite: false,
+                ..Default::default()
+            },
+            10,
+            cancel(),
+        )
         .await
         .expect("open_write_sized");
     writer.write_all(b"only 4").await.expect("write");

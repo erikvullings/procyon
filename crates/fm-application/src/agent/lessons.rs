@@ -510,7 +510,10 @@ impl Lessons {
                 let mut stream = provider
                     .open_write(
                         &item.location,
-                        WriteOptions { overwrite: true },
+                        WriteOptions {
+                            overwrite: true,
+                            ..Default::default()
+                        },
                         CancellationToken::new(),
                     )
                     .await
@@ -549,7 +552,10 @@ impl Lessons {
         let mut stream = provider
             .open_write(
                 &temporary,
-                WriteOptions { overwrite: true },
+                WriteOptions {
+                    overwrite: true,
+                    ..Default::default()
+                },
                 CancellationToken::new(),
             )
             .await

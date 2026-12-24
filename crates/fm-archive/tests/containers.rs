@@ -523,3 +523,89 @@ async fn a_dmg_is_browsed_through_a_read_only_attach_and_detached_again() {
         "the image is detached after each operation"
     );
 }
+
+#[tokio::test]
+async fn compressing_containers_respect_the_expansion_limit() {
+    let root = tempdir().expect("temporary root");
+    let content = vec![0_u8; 200_000];
+
+    let cab_path = root.path().join("bomb.cab");
+    let mut builder = cab::CabinetBuilder::new();
+    builder
+        .add_folder(cab::CompressionType::MsZip)
+        .add_file("zeros");
+    let mut writer = builder
+        .build(std::fs::File::create(&cab_path).expect("create cab"))
+        .expect("start cab");
+    while let Some(mut file) = writer.next_file().expect("next cab file") {
+        file.write_all(&content).expect("write cab file");
+    }
+    writer.finish().expect("finish cab");
+
+    let mut cpio = cpio_entry("./zeros", 0o100_644, &content);
+    cpio.extend(cpio_entry("TRAILER!!!", 0, b""));
+    let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+    gzip.write_all(&cpio).expect("write payload");
+    let rpm_path = root.path().join("bomb.rpm");
+    std::fs::write(&rpm_path, rpm_bytes(&gzip.finish().expect("finish gzip"))).expect("write rpm");
+
+    let provider = ArchiveFileSystemProvider::with_limits(ArchiveLimits {
+        max_uncompressed_entry_bytes: 1_000_000,
+        max_expansion_ratio: 20,
+    });
+    for path in [cab_path, rpm_path] {
+        let error = read(
+            &provider,
+            &archive_location(&path).join("zeros").expect("child"),
+        )
+        .await
+        .expect_err("expands too far");
+        assert!(
+            matches!(
+                error,
+                VfsError::ArchiveResourceLimit {
+                    kind: "expansionRatio"
+                }
+            ),
+            "{}: {error:?}",
+            path.display()
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_data_tarball_of_a_deb_opens_as_a_folder() {
+    let root = tempdir().expect("temporary root");
+    let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
+        Vec::new(),
+        flate2::Compression::default(),
+    ));
+    let mut header = tar::Header::new_gnu();
+    header.set_size(5);
+    header.set_mode(0o644);
+    tar.append_data(&mut header, "usr/hello", &b"hello"[..])
+        .expect("append");
+    let data = tar
+        .into_inner()
+        .expect("finish tar")
+        .finish()
+        .expect("finish gzip");
+    let mut deb = b"!<arch>\n".to_vec();
+    deb.extend(ar_member("debian-binary", b"2.0\n"));
+    deb.extend(ar_member("data.tar.gz", &data));
+    let path = root.path().join("tool.deb");
+    std::fs::write(&path, deb).expect("write deb");
+
+    let provider = ArchiveFileSystemProvider::new();
+    let inner = archive_location(&path).join("data.tar.gz").expect("member");
+    let nested = Location {
+        provider_id: inner.provider_id.clone(),
+        uri: format!("{}!/", inner.uri),
+    };
+    let usr = nested.join("usr").expect("child");
+
+    assert_eq!(
+        names(&list(&provider, &usr).await.expect("list data tarball")),
+        ["hello"]
+    );
+}

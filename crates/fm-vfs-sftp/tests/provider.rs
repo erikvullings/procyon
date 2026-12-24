@@ -214,7 +214,7 @@ async fn transfer_capabilities_identify_the_connection_rather_than_the_provider_
     // claim exactly that. The sized-upload-session flags stay off: SFTP needs no declared size.
     assert!(here.random_read);
     assert!(here.random_write);
-    assert!(!here.resumable_upload);
+    assert!(!here.sized_upload);
     assert!(!here.resumable_download);
 }
 
@@ -359,7 +359,10 @@ async fn upload_and_download_round_trip_real_bytes() {
     let mut writer = provider
         .open_write(
             &destination,
-            WriteOptions { overwrite: false },
+            WriteOptions {
+                overwrite: false,
+                ..Default::default()
+            },
             cancellation(),
         )
         .await
@@ -407,7 +410,10 @@ async fn open_write_without_overwrite_refuses_an_existing_file() {
         provider
             .open_write(
                 &destination,
-                WriteOptions { overwrite: false },
+                WriteOptions {
+                    overwrite: false,
+                    ..Default::default()
+                },
                 cancellation(),
             )
             .await,
@@ -532,7 +538,10 @@ async fn unicode_file_and_directory_names_round_trip() {
     let mut writer = provider
         .open_write(
             &file_destination,
-            WriteOptions { overwrite: false },
+            WriteOptions {
+                overwrite: false,
+                ..Default::default()
+            },
             cancellation(),
         )
         .await
@@ -587,7 +596,10 @@ async fn commit_copy_publishes_a_remote_temporary_file_without_local_staging() {
     let mut writer = provider
         .open_write(
             &temporary,
-            WriteOptions { overwrite: false },
+            WriteOptions {
+                overwrite: false,
+                ..Default::default()
+            },
             cancellation(),
         )
         .await
@@ -671,7 +683,10 @@ async fn cancellation_before_any_io_reports_cancelled_without_creating_anything(
         provider
             .open_write(
                 &destination,
-                WriteOptions { overwrite: false },
+                WriteOptions {
+                    overwrite: false,
+                    ..Default::default()
+                },
                 cancellation,
             )
             .await,
@@ -987,7 +1002,10 @@ async fn an_upload_of_a_mebibyte_in_large_writes_is_acknowledged() {
     let mut writer = provider
         .open_write(
             &location(&fixture, "up.bin"),
-            fm_vfs::WriteOptions { overwrite: false },
+            fm_vfs::WriteOptions {
+                overwrite: false,
+                ..Default::default()
+            },
             cancellation(),
         )
         .await

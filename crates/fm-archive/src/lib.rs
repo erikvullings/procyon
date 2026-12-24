@@ -14,6 +14,7 @@ mod remote_browse;
 mod remote_provider;
 mod remote_stream;
 mod scan;
+mod zstd_reader;
 pub use operation_tar::{OperationTarReader, StagedLocalCopy};
 pub use range_reader::{
     BlockCache, RangeReadStats, RangeReader, RemoteZipEntry, list_remote_archive,
@@ -2642,11 +2643,7 @@ fn decode_stream<R: Read + 'static>(
         TarCompression::Gzip => Box::new(flate2::read::GzDecoder::new(file)),
         TarCompression::Bzip2 => Box::new(bzip2::read::BzDecoder::new(file)),
         TarCompression::Xz => Box::new(xz2::read::XzDecoder::new(file)),
-        TarCompression::Zstd => Box::new(ruzstd::decoding::StreamingDecoder::new(file).map_err(
-            |error| VfsError::Io {
-                message: format!("invalid zstd stream: {error}"),
-            },
-        )?),
+        TarCompression::Zstd => Box::new(zstd_reader::ZstdReader::new(file)),
         TarCompression::Lz4 => Box::new(lz4_flex::frame::FrameDecoder::new(file)),
         TarCompression::Lzma => {
             let stream =
@@ -2816,12 +2813,22 @@ fn read_archive_entry(
         }
         ArchiveFormat::Tar(compression) => read_tar_entry(archive_path, inner, limits, compression),
         ArchiveFormat::Rar => read_rar_entry(archive_path, inner, limits, password),
-        ArchiveFormat::Container(kind) => containers::read(
-            archive_path,
-            kind,
-            inner,
-            limits.max_uncompressed_entry_bytes,
-        ),
+        ArchiveFormat::Container(kind) => {
+            let bytes = containers::read(
+                archive_path,
+                kind,
+                inner,
+                limits.max_uncompressed_entry_bytes,
+            )?;
+            // Cabinets and RPM payloads are compressed; the rest store members as they are.
+            if matches!(
+                kind,
+                containers::ContainerKind::Cab | containers::ContainerKind::Rpm
+            ) {
+                check_limits(bytes.len() as u64, archive_size(archive_path)?, limits)?;
+            }
+            Ok(bytes)
+        }
     }
 }
 

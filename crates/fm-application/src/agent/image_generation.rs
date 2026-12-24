@@ -832,6 +832,7 @@ impl ImageGenerationService {
                 &destination,
                 WriteOptions {
                     overwrite: request.overwrite,
+                    ..Default::default()
                 },
                 CancellationToken::new(),
             )

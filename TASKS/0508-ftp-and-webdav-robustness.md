@@ -1,6 +1,6 @@
 # 0508 FTP and WebDAV: exact listings, implicit FTPS, large uploads
 
-Status: in-progress
+Status: done
 Priority: medium
 Subsystem: backend, remote
 Depends on: 0494
@@ -85,3 +85,10 @@ Depends on: 0494
     `open_write`; `set_modified_time` via PROPPATCH from 0494 sets it afterwards). Resume works within
     one upload (retry), not across app restarts (upload id is not persisted). Digest-auth connections
     and servers without `status.php` use the single `PUT`. No live Nextcloud test (no docker).
+- 2026-12-24 claude: **done.**
+  - Fixed: ordinary copies never used the chunked upload, because WebDAV did not ask the copy
+    engine for the file size. The capability is now called `sized_upload`.
+  - `X-OC-Mtime` is sent with a single `PUT` and with the chunk assembly
+    (`WriteOptions::modified_unix_seconds`, filled by the copy engine).
+  - Accepted: a resume works within one upload, not across restarts; Digest connections use the
+    single `PUT`; not tried against a live Nextcloud.

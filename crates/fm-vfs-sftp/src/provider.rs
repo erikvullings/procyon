@@ -463,7 +463,7 @@ impl FileSystemProvider for SftpFileSystemProvider {
             // `resumable_*` describe sized upload sessions (Microsoft Graph) that make the
             // planner declare a size up front; SFTP needs none of that. Resuming is gated on
             // `random_write` (append at an offset) and read on `random_read`.
-            resumable_upload: false,
+            sized_upload: false,
             resumable_download: false,
             random_read: true,
             random_write: true,

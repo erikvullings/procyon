@@ -96,6 +96,7 @@ pub(crate) struct ChunkedUpload<'a> {
     pub(crate) destination_uri: &'a str,
     /// Bytes the caller promised to write.
     pub(crate) total: u64,
+    pub(crate) modified_unix_seconds: Option<i64>,
     pub(crate) cancellation: &'a CancellationToken,
 }
 
@@ -177,13 +178,14 @@ impl ChunkedUpload<'_> {
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
-        let assembled = self
+        let mut assemble = self
             .request(move_method(), self.layout.upload_url(&[id, ".file"]))
             .header("Destination", destination)
-            .header("OC-Checksum", format!("MD5:{digest}"))
-            .send()
-            .await
-            .map_err(map_reqwest)?;
+            .header("OC-Checksum", format!("MD5:{digest}"));
+        if let Some(modified) = self.modified_unix_seconds {
+            assemble = assemble.header("X-OC-Mtime", modified);
+        }
+        let assembled = assemble.send().await.map_err(map_reqwest)?;
         if assembled.status().is_success() {
             Ok(())
         } else {

@@ -326,7 +326,7 @@ impl FileSystemProvider for DropboxFileSystemProvider {
             endpoint: TransferEndpoint::new(format!("{DROPBOX_PROVIDER}:{}", parsed.connection_id)),
             server_side_copy: true,
             server_side_move: true,
-            resumable_upload: true,
+            sized_upload: true,
             resumable_download: true,
             random_read: true,
             random_write: false,

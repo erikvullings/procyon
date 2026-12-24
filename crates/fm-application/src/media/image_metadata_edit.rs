@@ -194,7 +194,10 @@ pub(crate) async fn write_new(
     let mut writer = provider
         .open_write(
             destination,
-            WriteOptions { overwrite: false },
+            WriteOptions {
+                overwrite: false,
+                ..Default::default()
+            },
             cancellation.clone(),
         )
         .await?;

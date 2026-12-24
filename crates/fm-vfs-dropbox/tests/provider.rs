@@ -104,7 +104,10 @@ async fn write_all(
     sized: bool,
     overwrite: bool,
 ) -> Result<(), VfsError> {
-    let options = WriteOptions { overwrite };
+    let options = WriteOptions {
+        overwrite,
+        ..Default::default()
+    };
     let mut writer = if sized {
         provider
             .open_write_sized(location, options, bytes.len() as u64, cancel())
@@ -329,7 +332,10 @@ async fn a_sized_write_of_the_wrong_length_fails() {
     let mut writer = provider
         .open_write_sized(
             &at("short.bin"),
-            WriteOptions { overwrite: false },
+            WriteOptions {
+                overwrite: false,
+                ..Default::default()
+            },
             10,
             cancel(),
         )

@@ -213,7 +213,10 @@ pub(super) async fn upload(
     let mut writer = provider
         .open_write_sized(
             destination,
-            WriteOptions { overwrite: false },
+            WriteOptions {
+                overwrite: false,
+                ..Default::default()
+            },
             size,
             cancellation.clone(),
         )

@@ -786,7 +786,7 @@ impl CopyExecutor {
                 None => {
                     // `file_size` is only ever attempted when the destination
                     // actually benefits from a declared size - its
-                    // `TransferCapabilities` advertised `resumable_upload`
+                    // `TransferCapabilities` advertised `sized_upload`
                     // (Microsoft Graph's resumable upload sessions are the only
                     // such case in this workspace today). Every other destination
                     // (local, SFTP, FTP, S3, WebDAV) never pays for, and can never
@@ -803,13 +803,28 @@ impl CopyExecutor {
                     // back to the unknown-size `open_write` path rather than
                     // guessing or refusing outright; if the source has genuinely
                     // vanished, `open_read` right below reports that instead.
-                    let expected_size = if self.transfer.destination_resumable_upload {
+                    let expected_size = if self.transfer.destination_sized_upload {
                         self.source_provider
                             .file_size(&item.entry, cancellation.clone())
                             .await
                             .ok()
                     } else {
                         None
+                    };
+                    // A destination that takes the size also takes the time with the upload, where
+                    // its protocol has a way to (task 0508).
+                    let options = WriteOptions {
+                        overwrite: false,
+                        modified_unix_seconds: if expected_size.is_some() {
+                            self.source_provider
+                                .inspect(&item.entry, cancellation.clone())
+                                .await
+                                .ok()
+                                .and_then(|summary| summary.modified_at)
+                                .map(|modified| modified.timestamp())
+                        } else {
+                            None
+                        },
                     };
                     // Direct source -> destination streaming. Both handles belong to
                     // their own provider, so `SFTP -> FTP` (and the reverse) never
@@ -829,7 +844,7 @@ impl CopyExecutor {
                             self.destination_provider
                                 .open_write_sized(
                                     &temporary,
-                                    WriteOptions::default(),
+                                    options,
                                     expected_size,
                                     cancellation.clone(),
                                 )

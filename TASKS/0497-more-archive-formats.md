@@ -1,6 +1,6 @@
 # 0497 More archive formats, and single-file bzip2/xz
 
-Status: in-progress
+Status: done
 Priority: medium
 Subsystem: backend, archives
 Depends on: none
@@ -91,3 +91,10 @@ One PR for the bug, then one PR per format group.
     image on every call (seconds) and does not handle license-agreement or encrypted images; RPM
     cpio variants other than newc are rejected; the expansion-ratio limit does not apply to the
     new containers (they have no per-entry compressed size except CAB).
+- 2026-12-24 claude: **done.**
+  - Fixed: a zstd file of several frames (`pzstd`, appended logs) was cut off after the first
+    (`zstd_reader.rs` reads them all and steps over skippable frames).
+  - The expansion-ratio limit now applies to CAB and RPM, the containers that compress.
+  - A `.deb`'s `data.tar.*` opens as a folder (nested archive; now tested).
+  - Accepted: no UDF (no pure-Rust reader exists); a `.dmg` is attached and detached per
+    listing or read instead of staying mounted while browsed.

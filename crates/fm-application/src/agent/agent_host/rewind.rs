@@ -54,7 +54,10 @@ impl FolderFiles<'_> {
         let mut stream = provider
             .open_write(
                 &destination,
-                WriteOptions { overwrite: false },
+                WriteOptions {
+                    overwrite: false,
+                    ..Default::default()
+                },
                 CancellationToken::new(),
             )
             .await
@@ -87,7 +90,10 @@ impl RewindFiles for FolderFiles<'_> {
         let mut stream = provider
             .open_write(
                 &location,
-                WriteOptions { overwrite: true },
+                WriteOptions {
+                    overwrite: true,
+                    ..Default::default()
+                },
                 CancellationToken::new(),
             )
             .await

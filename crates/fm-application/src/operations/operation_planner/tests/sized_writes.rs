@@ -54,7 +54,7 @@ async fn copy_file_routes_the_already_known_source_size_through_open_write_sized
             strategy: TransferStrategy::DirectStream,
             move_strategy: MoveStrategy::CopyThenDelete,
             same_endpoint: false,
-            destination_resumable_upload: true,
+            destination_sized_upload: true,
             tuning: fm_vfs::StreamTuning::DEFAULT,
         },
     };
@@ -156,7 +156,7 @@ async fn copy_file_uses_the_fresh_execution_time_size_not_a_stale_plan_time_size
             strategy: TransferStrategy::DirectStream,
             move_strategy: MoveStrategy::CopyThenDelete,
             same_endpoint: false,
-            destination_resumable_upload: true,
+            destination_sized_upload: true,
             tuning: fm_vfs::StreamTuning::DEFAULT,
         },
     };
@@ -211,7 +211,7 @@ async fn copy_file_uses_the_fresh_execution_time_size_not_a_stale_plan_time_size
 
 /// Task 0110 review: the shared copy path must not unconditionally
 /// require or call `file_size` for every destination - only a
-/// destination that actually advertised `resumable_upload` benefits
+/// destination that actually advertised `sized_upload` benefits
 /// from a declared size.
 #[tokio::test]
 async fn copy_file_never_calls_file_size_and_uses_plain_open_write_when_the_destination_is_not_resumable()

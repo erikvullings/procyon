@@ -96,7 +96,10 @@ async fn upload(provider: &S3FileSystemProvider, key: &str, bytes: &[u8]) -> Loc
     let mut writer = provider
         .open_write(
             &location,
-            WriteOptions { overwrite: true },
+            WriteOptions {
+                overwrite: true,
+                ..Default::default()
+            },
             CancellationToken::new(),
         )
         .await

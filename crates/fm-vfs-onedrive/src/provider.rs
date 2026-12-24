@@ -189,7 +189,7 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
     /// same-backend fast path is never chosen across them (task 0110:
     /// "multiple connection IDs remain distinct").
     ///
-    /// `resumable_upload`/`resumable_download` are `true` because both are
+    /// `sized_upload`/`resumable_download` are `true` because both are
     /// genuinely implemented ([`Self::open_write_sized`]'s upload session;
     /// [`Self::read_range`]'s ranged download). `server_side_copy` is
     /// `true` for copies inside one connection (see this module's doc
@@ -206,7 +206,7 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
             )),
             server_side_copy: true,
             server_side_move: true,
-            resumable_upload: true,
+            sized_upload: true,
             resumable_download: true,
             random_read: true,
             random_write: false,

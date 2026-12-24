@@ -945,8 +945,8 @@ Copy, move, delete:
 
 Archives:
 
-- [ ] 0497 More archive formats, and single-file bzip2/xz *(archives, medium — `x.txt.bz2` is misread as tar; zstd, ISO, CAB, deb/rpm, dmg)*
-- [ ] 0498 Archive creation: encryption, split volumes, formats, progress, any location *(archives, frontend, medium)*
+- [x] 0497 More archive formats, and single-file bzip2/xz *(archives, medium — `x.txt.bz2` is misread as tar; zstd, ISO, CAB, deb/rpm, dmg)*
+- [x] 0498 Archive creation: encryption, split volumes, formats, progress, any location *(archives, frontend, medium)*
 - [x] 0499 Browse remote archives without downloading them *(archives, remote, medium — needs 0493)*
 
 Thumbnails and viewers:
@@ -960,9 +960,9 @@ Remote:
 
 - [x] 0504 SFTP throughput: pipelined requests and parallel channels *(remote, high — needs 0493)*
 - [x] 0505 SSH: keyboard-interactive, jump hosts, ~/.ssh/config, certificates *(remote, frontend, medium)*
-- [ ] 0506 Server-side operations over SSH *(remote, operations, medium — needs 0504)*
+- [x] 0506 Server-side operations over SSH *(remote, operations, medium — needs 0504)*
 - [x] 0507 OneDrive: server-side copy, shared files, other drives, links, versions *(remote, frontend, medium)*
-- [ ] 0508 FTP and WebDAV: exact listings, implicit FTPS, large uploads *(remote, medium — needs 0494)*
+- [x] 0508 FTP and WebDAV: exact listings, implicit FTPS, large uploads *(remote, medium — needs 0494)*
 - [ ] 0509 Google Drive and Dropbox providers *(remote, frontend, low — needs 0507)*
 
 ## 2026-12 Review: themes, editing, compare, terminal, disk usage, photos, previews

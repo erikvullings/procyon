@@ -463,7 +463,10 @@ impl FileEditorService {
         let mut writer = match provider
             .open_write(
                 &temporary,
-                WriteOptions { overwrite: false },
+                WriteOptions {
+                    overwrite: false,
+                    ..Default::default()
+                },
                 cancellation.clone(),
             )
             .await

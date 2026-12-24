@@ -573,7 +573,7 @@ impl FileSystemProvider for GoogleDriveFileSystemProvider {
             endpoint: TransferEndpoint::new(format!("{GDRIVE_PROVIDER}:{}", parsed.connection_id)),
             server_side_copy: false,
             server_side_move: true,
-            resumable_upload: true,
+            sized_upload: true,
             resumable_download: true,
             random_read: true,
             random_write: false,

@@ -574,6 +574,21 @@ async fn write_response<W: AsyncWriteExt + Unpin>(
 /// would (task 0316).
 pub const IGNORES_RANGES_PREFIX: &str = "no-range-";
 
+/// Keeps the time an upload carried in `X-OC-Mtime`, as Nextcloud and ownCloud do.
+async fn take_oc_mtime(mtimes: &Mtimes, request: &ParsedRequest, path: &str) {
+    let time = request
+        .headers
+        .get("x-oc-mtime")
+        .and_then(|value| value.parse().ok())
+        .and_then(|seconds| chrono::DateTime::from_timestamp(seconds, 0));
+    if let Some(time) = time {
+        mtimes.lock().await.insert(
+            path.to_owned(),
+            time.format("%a, %d %b %Y %H:%M:%S GMT").to_string(),
+        );
+    }
+}
+
 /// Answers a single `bytes=start-[end]` range with `206`, or `416` when it starts past the end.
 async fn serve_range<W: AsyncWriteExt + Unpin>(write: &mut W, bytes: &[u8], range: &str) {
     let parsed = range.strip_prefix("bytes=").and_then(|spec| {
@@ -748,6 +763,7 @@ where
             {
                 return write_response(&mut write_half, "413 Payload Too Large", "", b"").await;
             }
+            take_oc_mtime(mtimes, &request, &path).await;
             entries
                 .lock()
                 .await
@@ -801,6 +817,7 @@ where
             entries_guard.retain(|key, _| !key.starts_with(&prefix) && key != &folder);
             entries_guard.insert(destination.clone(), StoredEntry::File(joined));
             drop(entries_guard);
+            take_oc_mtime(mtimes, &request, &destination).await;
             if let Some(checksum) = request.headers.get("oc-checksum") {
                 state
                     .checksums
@@ -818,8 +835,14 @@ where
             let mut entries_guard = entries.lock().await;
             match entries_guard.remove(&path) {
                 Some(value) => {
-                    entries_guard.insert(destination, value);
+                    entries_guard.insert(destination.clone(), value);
                     drop(entries_guard);
+                    // A moved file keeps its time.
+                    let mut times = mtimes.lock().await;
+                    if let Some(time) = times.remove(&path) {
+                        times.insert(destination, time);
+                    }
+                    drop(times);
                     write_response(&mut write_half, "201 Created", "", b"").await;
                 }
                 None => {

@@ -642,7 +642,7 @@ async fn transfer_capabilities_report_one_shared_local_endpoint() {
     // `read_range` and `open_write_at` are implemented (task 0303); sized upload sessions are not.
     assert!(first.random_read);
     assert!(first.random_write);
-    assert!(!first.resumable_upload);
+    assert!(!first.sized_upload);
     assert!(!first.resumable_download);
 }
 

@@ -248,7 +248,10 @@ async fn commit_bytes(
         let mut writer = provider
             .open_write(
                 &temporary,
-                WriteOptions { overwrite: false },
+                WriteOptions {
+                    overwrite: false,
+                    ..Default::default()
+                },
                 cancellation.clone(),
             )
             .await?;
@@ -480,7 +483,10 @@ impl SplitExecutor {
             let mut writer = folder_provider
                 .open_write(
                     &temporary,
-                    WriteOptions { overwrite: false },
+                    WriteOptions {
+                        overwrite: false,
+                        ..Default::default()
+                    },
                     cancellation.clone(),
                 )
                 .await?;
@@ -1019,7 +1025,10 @@ impl CombineExecutor {
         let mut writer = target_provider
             .open_write(
                 temporary,
-                WriteOptions { overwrite: false },
+                WriteOptions {
+                    overwrite: false,
+                    ..Default::default()
+                },
                 cancellation.clone(),
             )
             .await?;

@@ -64,7 +64,10 @@ async fn write_all(
     let mut writer = provider
         .open_write(
             location,
-            WriteOptions { overwrite },
+            WriteOptions {
+                overwrite,
+                ..Default::default()
+            },
             CancellationToken::new(),
         )
         .await
@@ -140,7 +143,7 @@ async fn transfer_capabilities_report_no_native_move_but_native_copy_and_ranged_
     assert!(capabilities.random_read);
     // Private temporaries resume an interrupted multipart upload (task 0315).
     assert!(capabilities.random_write);
-    assert!(capabilities.resumable_upload);
+    assert!(capabilities.sized_upload);
 }
 
 #[tokio::test]
@@ -222,7 +225,10 @@ async fn upload_without_overwrite_rejects_an_existing_destination() {
     let result = provider
         .open_write(
             &file,
-            WriteOptions { overwrite: false },
+            WriteOptions {
+                overwrite: false,
+                ..Default::default()
+            },
             CancellationToken::new(),
         )
         .await;
@@ -593,7 +599,10 @@ async fn interrupt_upload(provider: &S3FileSystemProvider, temporary: &Location,
     let mut writer = provider
         .open_write(
             temporary,
-            WriteOptions { overwrite: true },
+            WriteOptions {
+                overwrite: true,
+                ..Default::default()
+            },
             CancellationToken::new(),
         )
         .await

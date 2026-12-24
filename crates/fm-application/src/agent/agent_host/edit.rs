@@ -163,7 +163,10 @@ pub(crate) async fn apply(providers: &ProviderRegistry, edit: &PendingEdit) -> R
     let mut stream = provider
         .open_write(
             &edit.location,
-            WriteOptions { overwrite: true },
+            WriteOptions {
+                overwrite: true,
+                ..Default::default()
+            },
             CancellationToken::new(),
         )
         .await

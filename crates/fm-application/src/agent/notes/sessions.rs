@@ -194,7 +194,10 @@ impl SessionRecords {
         let mut stream = provider
             .open_write(
                 &location,
-                WriteOptions { overwrite: true },
+                WriteOptions {
+                    overwrite: true,
+                    ..Default::default()
+                },
                 CancellationToken::new(),
             )
             .await

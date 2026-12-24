@@ -134,6 +134,13 @@ jobs:
         run: cargo nextest run --workspace --no-fail-fast
       - name: Doctests
         run: cargo test --doc --workspace
+      - name: Windows shadow copies (previous versions)
+        # A real shadow copy of the system drive, looked up through its administrative share; the
+        # runner is elevated (task 0534).
+        if: matrix.os == 'windows-latest'
+        env:
+          PROCYON_TEST_SHADOW_COPY: "1"
+        run: cargo nextest run -p fm-vfs-local a_real_shadow_copy --no-capture
       - name: Secret Service credential store (D-Bus session)
         # The store's tests skip without a keyring; here one is started and required (task 0522).
         if: matrix.os == 'ubuntu-latest'

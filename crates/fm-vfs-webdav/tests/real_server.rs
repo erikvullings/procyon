@@ -186,7 +186,10 @@ async fn full_file_workflow_against_the_real_server() {
         let mut writer = provider
             .open_write(
                 &upload,
-                WriteOptions { overwrite: true },
+                WriteOptions {
+                    overwrite: true,
+                    ..Default::default()
+                },
                 cancellation.clone(),
             )
             .await

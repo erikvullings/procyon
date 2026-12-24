@@ -270,6 +270,7 @@ impl ChecksumCoordinator {
                 &destination,
                 fm_vfs::WriteOptions {
                     overwrite: request.overwrite,
+                    ..Default::default()
                 },
                 cancellation,
             )

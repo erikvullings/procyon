@@ -347,7 +347,10 @@ pub async fn write_export(
     let mut writer = provider
         .open_write(
             destination,
-            fm_vfs::WriteOptions { overwrite },
+            fm_vfs::WriteOptions {
+                overwrite,
+                ..Default::default()
+            },
             tokio_util::sync::CancellationToken::new(),
         )
         .await

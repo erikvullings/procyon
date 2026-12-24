@@ -74,7 +74,7 @@ impl FileSystemProvider for AppendableProvider {
             endpoint: TransferEndpoint::new(if remote { "appendable-test" } else { "local" }),
             server_side_copy: false,
             server_side_move: false,
-            resumable_upload: true,
+            sized_upload: true,
             resumable_download: false,
             random_read: false,
             random_write: !self.cannot_append,

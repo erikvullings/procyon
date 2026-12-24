@@ -475,7 +475,8 @@ impl FileSystemProvider for WebDavFileSystemProvider {
             endpoint: TransferEndpoint::new(format!("webdav:{}", parsed.connection_id)),
             server_side_copy: true,
             server_side_move: true,
-            resumable_upload: false,
+            // A large file on Nextcloud goes up in chunks, which needs the size up front.
+            sized_upload: true,
             resumable_download: false,
             random_read,
             random_write: false,
@@ -964,6 +965,11 @@ impl FileSystemProvider for WebDavFileSystemProvider {
         tokio::spawn(async move {
             let body = reqwest::Body::wrap_stream(ReaderStream::new(reader));
             let mut builder = client.request(Method::PUT, url);
+            // Nextcloud and ownCloud take the file's time with the upload and refuse to change
+            // it afterwards through `getlastmodified`; other servers ignore the header.
+            if let Some(modified) = options.modified_unix_seconds {
+                builder = builder.header("X-OC-Mtime", modified);
+            }
             match parameters.auth_scheme {
                 WebDavAuthScheme::Basic => {
                     builder = builder.basic_auth(&parameters.username, Some(&parameters.password));
@@ -1046,6 +1052,7 @@ impl FileSystemProvider for WebDavFileSystemProvider {
                 destination: url,
                 destination_uri: &uri,
                 total: expected_size,
+                modified_unix_seconds: options.modified_unix_seconds,
                 cancellation: &cancellation,
             }
             .run(reader)

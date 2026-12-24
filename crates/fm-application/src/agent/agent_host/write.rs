@@ -293,7 +293,10 @@ impl FileWriter {
                 .provider
                 .open_write(
                     &destination,
-                    WriteOptions { overwrite: false },
+                    WriteOptions {
+                        overwrite: false,
+                        ..Default::default()
+                    },
                     CancellationToken::new(),
                 )
                 .await

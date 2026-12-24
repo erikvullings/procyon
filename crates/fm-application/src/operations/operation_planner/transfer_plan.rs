@@ -50,13 +50,13 @@ pub(crate) struct TransferPlan {
     /// preservation is only meaningful — and only attempted — when they do.
     pub(crate) same_endpoint: bool,
     /// Whether the destination advertised
-    /// [`TransferCapabilities::resumable_upload`]. Direct-stream copying
+    /// [`TransferCapabilities::sized_upload`]. Direct-stream copying
     /// only attempts `source_provider.file_size` (to drive
     /// `open_write_sized`) when this is `true` - a provider that has no use
     /// for a declared size (the overwhelming majority: local, SFTP, FTP,
     /// S3, WebDAV) must never pay for, or be able to fail because of, an
     /// extra size lookup it never asked for.
-    pub(crate) destination_resumable_upload: bool,
+    pub(crate) destination_sized_upload: bool,
     /// Chunk size and depth of the pipelined stream copy, from both sides (task 0493).
     pub(crate) tuning: StreamTuning,
 }
@@ -88,7 +88,7 @@ impl TransferPlan {
             strategy,
             move_strategy,
             same_endpoint,
-            destination_resumable_upload: destination.resumable_upload,
+            destination_sized_upload: destination.sized_upload,
             tuning: source.tuning.combine(destination.tuning),
         }
     }

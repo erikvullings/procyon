@@ -117,9 +117,10 @@ pub struct TransferCapabilities {
     /// The provider can relocate an entry within [`Self::endpoint`] itself
     /// (a rename/`MOVE`), without copying its bytes.
     pub server_side_move: bool,
-    /// An interrupted upload can be continued from a byte offset rather than
-    /// restarted.
-    pub resumable_upload: bool,
+    /// Uploads should declare their size and time up front, through
+    /// `FileSystemProvider::open_write_sized`: the provider then sends a large file in parts, so
+    /// that no request carries all of it and a lost part is sent again alone.
+    pub sized_upload: bool,
     /// An interrupted download can be continued from a byte offset rather than
     /// restarted.
     pub resumable_download: bool,
@@ -151,7 +152,7 @@ impl TransferCapabilities {
             endpoint,
             server_side_copy: capabilities.contains(ProviderCapabilities::SERVER_SIDE_COPY),
             server_side_move: capabilities.contains(ProviderCapabilities::MOVE),
-            resumable_upload: false,
+            sized_upload: false,
             resumable_download: false,
             random_read: capabilities.contains(ProviderCapabilities::RANDOM_ACCESS),
             random_write: false,

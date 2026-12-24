@@ -105,7 +105,7 @@ fn transfer_capabilities_identify_the_connection_rather_than_the_provider_type()
     // Never probed against this endpoint yet: under-advertised, not assumed.
     assert!(!first.random_read);
     assert!(!first.random_write);
-    assert!(!first.resumable_upload);
+    assert!(first.sized_upload);
     assert!(!first.resumable_download);
 }
 
@@ -173,7 +173,10 @@ async fn run_file_workflow(auth_scheme: WebDavAuthScheme) {
     let mut writer = provider
         .open_write(
             &upload,
-            WriteOptions { overwrite: true },
+            WriteOptions {
+                overwrite: true,
+                ..Default::default()
+            },
             cancellation.clone(),
         )
         .await
@@ -466,7 +469,10 @@ async fn write_sized(
     let mut writer = provider
         .open_write_sized(
             &Location::parse(&format!("webdav://{CONNECTION_ID}/{name}")).unwrap(),
-            WriteOptions { overwrite: false },
+            WriteOptions {
+                overwrite: false,
+                ..Default::default()
+            },
             body.len() as u64,
             CancellationToken::new(),
         )
@@ -597,5 +603,48 @@ async fn a_413_names_the_size_limit() {
             assert!(message.contains("413"), "{message}");
         }
         other => panic!("expected a size message, got {other:?}"),
+    }
+}
+
+/// Task 0508: the source's time travels with the upload, as one request or in chunks, and a
+/// declared size is asked for so large files are chunked at all.
+#[tokio::test]
+async fn an_upload_carries_the_modification_time() {
+    let fixture = WebDavFixture::start_nextcloud().await;
+    let provider = provider(&fixture.base_url, WebDavAuthScheme::Basic);
+    let location =
+        |name: &str| Location::parse(&format!("webdav://{CONNECTION_ID}/{name}")).unwrap();
+    assert!(
+        provider
+            .transfer_capabilities(&location("any"))
+            .unwrap()
+            .sized_upload,
+        "the copy engine only declares a size to a destination that asks"
+    );
+
+    for (name, length) in [("small.txt", 5_u64), ("big.bin", 50 * 1024 * 1024)] {
+        let mut writer = provider
+            .open_write_sized(
+                &location(name),
+                WriteOptions {
+                    overwrite: false,
+                    modified_unix_seconds: Some(1_700_000_000),
+                },
+                length,
+                CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+        writer
+            .write_all(&vec![1; usize::try_from(length).unwrap()])
+            .await
+            .unwrap();
+        writer.shutdown().await.unwrap();
+
+        assert_eq!(
+            fixture.modified_text(&format!("/{name}")).await.as_deref(),
+            Some("Tue, 14 Nov 2023 22:13:20 GMT"),
+            "{name}"
+        );
     }
 }

@@ -94,6 +94,9 @@ pub struct WriteOptions {
     ///
     /// The safe default is `false`, preventing silent overwrite.
     pub overwrite: bool,
+    /// The modification time the written file should have, for a protocol that takes it with the
+    /// upload. Providers that cannot ignore it; `set_modified_time` remains the general way.
+    pub modified_unix_seconds: Option<i64>,
 }
 
 /// Controls publication of a fully-written temporary copy.

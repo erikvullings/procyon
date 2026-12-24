@@ -312,7 +312,10 @@ async fn write_new(
         .resolve(target)?
         .open_write(
             target,
-            WriteOptions { overwrite: false },
+            WriteOptions {
+                overwrite: false,
+                ..Default::default()
+            },
             CancellationToken::new(),
         )
         .await?;

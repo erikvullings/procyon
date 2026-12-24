@@ -162,10 +162,7 @@ async fn transfer_capabilities_use_the_exact_endpoint_format_and_distinguish_con
     assert_eq!(a.endpoint.as_str(), format!("onedrive:{CONNECTION_A}"));
     assert_eq!(b.endpoint.as_str(), format!("onedrive:{CONNECTION_B}"));
     assert!(!a.shares_endpoint_with(&b));
-    assert!(
-        a.resumable_upload,
-        "resumable upload is genuinely implemented"
-    );
+    assert!(a.sized_upload, "resumable upload is genuinely implemented");
     assert!(
         a.resumable_download,
         "ranged download is genuinely implemented"

@@ -550,6 +550,41 @@ mod tests {
         assert!(shadow_copy_names(&[0; 4]).is_empty());
     }
 
+    /// A real shadow copy, taken and looked up (task 0534). Needs an elevated process on a
+    /// Windows Server, which CI's Windows runner is; skips elsewhere.
+    #[cfg(windows)]
+    #[test]
+    fn a_real_shadow_copy_holds_the_earlier_content() {
+        if std::env::var_os("PROCYON_TEST_SHADOW_COPY").is_none() {
+            println!("skipped: PROCYON_TEST_SHADOW_COPY is not set");
+            return;
+        }
+        let folder = tempfile::tempdir().expect("folder");
+        let file = folder.path().join("report.txt");
+        write(&file, "before");
+        let drive: String = file.to_string_lossy().chars().take(2).collect();
+        let created = std::process::Command::new("vssadmin")
+            .args(["create", "shadow", &format!("/for={drive}")])
+            .output()
+            .expect("run vssadmin");
+        assert!(
+            created.status.success(),
+            "{}",
+            String::from_utf8_lossy(&created.stdout)
+        );
+        write(&file, "after, and longer");
+
+        let versions = all_versions(&file).expect("lookup");
+
+        assert!(
+            versions.iter().any(|version| {
+                version.kind == SnapshotKind::ShadowCopy
+                    && std::fs::read_to_string(&version.path).is_ok_and(|text| text == "before")
+            }),
+            "{versions:?}"
+        );
+    }
+
     /// Manual check against this machine's real snapshots and backups:
     /// `tmutil localsnapshot`, then
     /// `PROCYON_VERSIONS_PATH=<file> cargo test -p fm-vfs-local --lib real_system -- --ignored --nocapture`.

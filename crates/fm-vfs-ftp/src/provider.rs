@@ -558,7 +558,7 @@ impl FileSystemProvider for FtpFileSystemProvider {
             endpoint: TransferEndpoint::new(format!("{scheme}:{}", p.id)),
             server_side_copy: false,
             server_side_move: true,
-            resumable_upload: false,
+            sized_upload: false,
             resumable_download: false,
             random_read: false,
             // `APPE` continues a proven partial (task 0317); reads restart from the start.

@@ -89,7 +89,7 @@ fn native(endpoint: &str) -> TransferCapabilities {
         endpoint: TransferEndpoint::new(endpoint),
         server_side_copy: true,
         server_side_move: true,
-        resumable_upload: false,
+        sized_upload: false,
         resumable_download: false,
         random_read: true,
         random_write: false,
@@ -110,7 +110,7 @@ fn copy_only_executor(
     destination_provider: Arc<dyn FileSystemProvider>,
     source_location: Location,
     destination_directory: Location,
-    destination_resumable_upload: bool,
+    destination_sized_upload: bool,
 ) -> CopyExecutor {
     CopyExecutor {
         check_capacity: true,
@@ -139,7 +139,7 @@ fn copy_only_executor(
             strategy: TransferStrategy::DirectStream,
             move_strategy: MoveStrategy::CopyThenDelete,
             same_endpoint: false,
-            destination_resumable_upload,
+            destination_sized_upload,
             tuning: fm_vfs::StreamTuning::DEFAULT,
         },
     }

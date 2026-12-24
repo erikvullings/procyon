@@ -9,7 +9,7 @@ fn remote(endpoint: &str) -> TransferCapabilities {
         endpoint: TransferEndpoint::new(endpoint),
         server_side_copy: false,
         server_side_move: true,
-        resumable_upload: false,
+        sized_upload: false,
         resumable_download: false,
         random_read: false,
         random_write: false,
@@ -57,27 +57,27 @@ fn a_remote_to_remote_transfer_streams_directly_without_local_staging() {
     }
 }
 
-/// `TransferPlan::destination_resumable_upload` is a direct passthrough
-/// of the *destination's* `TransferCapabilities::resumable_upload` -
+/// `TransferPlan::destination_sized_upload` is a direct passthrough
+/// of the *destination's* `TransferCapabilities::sized_upload` -
 /// never the source's, and never inferred from anything else (task 0110
 /// review: `copy_file` only attempts `file_size` when this is `true`).
 #[test]
 fn transfer_plan_carries_only_the_destinations_resumable_upload_capability() {
     let mut resumable_destination = remote("sftp:a");
-    resumable_destination.resumable_upload = true;
+    resumable_destination.sized_upload = true;
     let mut resumable_source = remote("sftp:b");
-    resumable_source.resumable_upload = true;
+    resumable_source.sized_upload = true;
 
     let plan = TransferPlan::select(&remote("sftp:b"), &resumable_destination);
-    assert!(plan.destination_resumable_upload);
+    assert!(plan.destination_sized_upload);
 
     let plan = TransferPlan::select(&remote("sftp:b"), &remote("sftp:a"));
-    assert!(!plan.destination_resumable_upload);
+    assert!(!plan.destination_sized_upload);
 
     // A resumable *source* paired with a non-resumable destination must
     // not flip the flag - only the destination side matters.
     let plan = TransferPlan::select(&resumable_source, &remote("sftp:a"));
-    assert!(!plan.destination_resumable_upload);
+    assert!(!plan.destination_sized_upload);
 }
 
 /// A single scenario mixing every backend this workspace supports, rather
@@ -119,8 +119,8 @@ fn every_direction_pair_across_five_backends_resolves_consistently() {
             // everywhere in this matrix - the `true` case has its own
             // dedicated test.
             assert!(
-                !plan.destination_resumable_upload,
-                "no backend in this matrix advertises resumable_upload ({pair})"
+                !plan.destination_sized_upload,
+                "no backend in this matrix advertises sized_upload ({pair})"
             );
             // A fast path is never chosen across two different backends.
             if !plan.same_endpoint {

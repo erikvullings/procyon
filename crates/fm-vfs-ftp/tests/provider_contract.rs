@@ -521,7 +521,7 @@ fn transfer_capabilities_identify_the_connection_rather_than_the_provider_type()
     assert!(!first.random_read);
     // `APPE` can continue a proven partial (task 0317).
     assert!(first.random_write);
-    assert!(!first.resumable_upload);
+    assert!(!first.sized_upload);
     assert!(!first.resumable_download);
 }
 
@@ -656,7 +656,10 @@ async fn passive_ftp_fixture_supports_the_file_workflow() {
     let mut writer = provider
         .open_write(
             &upload,
-            fm_vfs::WriteOptions { overwrite: true },
+            fm_vfs::WriteOptions {
+                overwrite: true,
+                ..Default::default()
+            },
             cancellation.clone(),
         )
         .await
@@ -732,7 +735,10 @@ async fn shutdown_waits_until_the_server_has_the_whole_upload() {
     let mut writer = provider
         .open_write(
             &ftp_root().join("done.bin").unwrap(),
-            fm_vfs::WriteOptions { overwrite: true },
+            fm_vfs::WriteOptions {
+                overwrite: true,
+                ..Default::default()
+            },
             CancellationToken::new(),
         )
         .await
