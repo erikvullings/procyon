@@ -3867,6 +3867,9 @@ service_command! {
     [async result] unlock_vault(request: fm_transport_dto::VaultOpenRequestDto) -> fm_transport_dto::VaultStatusDto;
 }
 service_command! {
+    [async result] probe_vault_file(request: fm_transport_dto::VaultPathRequestDto) -> fm_transport_dto::VaultFileDto;
+}
+service_command! {
     [async result] set_vault_settings(request: fm_transport_dto::VaultSettingsRequestDto) -> fm_transport_dto::VaultStatusDto;
 }
 service_command! {

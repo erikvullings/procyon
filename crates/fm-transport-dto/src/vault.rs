@@ -58,6 +58,22 @@ pub struct VaultOpenRequestDto {
     pub password: String,
 }
 
+/// A path to look for a vault at.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultPathRequestDto {
+    /// Absolute path of the vault file.
+    pub path: String,
+}
+
+/// What is at a path.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileDto {
+    /// A file is there, so it can be unlocked rather than created.
+    pub exists: bool,
+}
+
 /// Changes the auto-lock time.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

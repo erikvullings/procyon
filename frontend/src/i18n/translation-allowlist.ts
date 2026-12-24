@@ -342,7 +342,6 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'vault.sectionNotes': ['fr'],
   'vault.notes': ['fr'],
   'vault.secret': ['fr'],
-  'vault.typeTotp': ['nl', 'de'],
   'vault.typeNote': ['fr'],
   'vault.fieldHost': ['nl', 'de', 'it', 'pl'],
   'vault.fieldProtocol': ['nl'],

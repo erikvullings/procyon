@@ -586,6 +586,7 @@ import {
   openPreviousVersion as requestPreviousVersionOpen,
   restorePreviousVersion as requestPreviousVersionRestore,
   previousVersions as requestPreviousVersions,
+  probeVaultFile as requestProbeVaultFileCall,
   querySqliteView as requestQuerySqliteView,
   resolveRagCitation as requestRagCitationResolution,
   deleteRagConversation as requestRagConversationDeletion,
@@ -1846,6 +1847,15 @@ export class HttpFileManagerClient implements FileManagerClient {
       200,
       requestUnlockVaultCall({ path, password }, init(undefined)),
     );
+  }
+
+  async probeVaultFile(path: string): Promise<boolean> {
+    const found = await expectStatus(
+      'probeVaultFile',
+      200,
+      requestProbeVaultFileCall({ path }, init(undefined)),
+    );
+    return found.exists;
   }
 
   lockVault(): Promise<VaultStatus> {

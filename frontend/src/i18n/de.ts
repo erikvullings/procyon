@@ -1331,6 +1331,8 @@ export const de = {
     password: 'Hauptpasswort',
     repeatPassword: 'Passwort wiederholen',
     passwordsDiffer: 'Die Passwörter stimmen nicht überein.',
+    noVaultYet:
+      'Hier gibt es noch keinen Tresor. Wählen Sie ein Master-Passwort, um einen anzulegen.',
     noRecovery: 'Ein vergessenes Hauptpasswort lässt sich nicht wiederherstellen.',
     createNew: 'Neuer Tresor…',
     useExisting: 'Vorhandenen Tresor öffnen',
@@ -1381,7 +1383,7 @@ export const de = {
     sectionNotes: 'Notizen',
     typeComputer: 'Computer-Zugang',
     typeWebsite: 'Website-Zugang',
-    typeTotp: 'Authenticator',
+    typeTotp: 'Authentifizierungscode',
     typeNote: 'Notiz',
     typeWifi: 'WLAN',
     typeApiKey: 'API-Schlüssel',

@@ -67,6 +67,7 @@ const SECTIONS = {
 
 const STATUS_POLL_MS = 5_000;
 const KEEP_ALIVE_MS = 20_000;
+const PROBE_DELAY_MS = 300;
 
 function reasonOf(error: unknown): string | undefined {
   const details = (error as { details?: { reason?: unknown } } | null)?.details;
@@ -99,6 +100,12 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
   let view = 0;
   let searches = 0;
   let touched = 0;
+  /** The path last looked at for a vault, and whether nothing was there. */
+  let probedPath: string | undefined;
+  let missing = false;
+  let probeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The auto-lock minutes while being typed; redraws must not put the old value back. */
+  let idleDraft: string | undefined;
   let generator: VaultPasswordOptions = {
     length: 20,
     lowercase: true,
@@ -127,6 +134,27 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
     password = '';
     repeated = '';
     confirmingDelete = false;
+    probedPath = undefined;
+    idleDraft = undefined;
+    if (probeTimer !== undefined) clearTimeout(probeTimer);
+  }
+
+  /** Offers to create a vault when there is none at the path, and to unlock one that is. */
+  async function probe(): Promise<void> {
+    const asked = path;
+    probedPath = asked;
+    if (asked === '') return;
+    let exists: boolean;
+    try {
+      exists = await client.probeVaultFile(asked);
+    } catch {
+      // Not a usable path (yet): unlocking or creating says why.
+      return;
+    }
+    if (asked !== path) return;
+    creating = !exists;
+    missing = !exists;
+    m.redraw();
   }
 
   function reset(): void {
@@ -165,6 +193,7 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
       await secretClipboard.clearNow();
     }
     if (!wasUnlocked && next.unlocked) await search();
+    if (!next.unlocked && probedPath !== path) await probe();
   }
 
   async function refreshStatus(): Promise<void> {
@@ -614,7 +643,10 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
         m('p.fm-vault-muted', t('vault', 'intro')),
         input(t('vault', 'path'), path, (value) => {
           path = value;
+          if (probeTimer !== undefined) clearTimeout(probeTimer);
+          probeTimer = setTimeout(() => void probe(), PROBE_DELAY_MS);
         }),
+        missing && creating ? m('p', t('vault', 'noVaultYet')) : undefined,
         input(
           t('vault', 'password'),
           password,
@@ -670,6 +702,7 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
     selected = undefined;
   }
 
+  /** A plus button: makes the section's one type, or lists the types to choose from. */
   function renderAdd(current: VaultStatus): m.Children {
     const types = sectionTypes(section, current.itemTypes);
     const only = types.length === 1 ? types[0] : undefined;
@@ -678,21 +711,27 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
         startNew(only.kind),
       );
     }
-    return m(
-      'select.browser-default',
-      {
-        'aria-label': t('vault', 'add'),
-        value: '',
-        onchange: (event: Event) => {
-          const select = event.target as HTMLSelectElement;
-          startNew(select.value);
-          select.value = '';
-        },
-      },
-      [
-        m('option', { value: '', disabled: true }, t('vault', 'add')),
-        types.map((type) => m('option', { value: type.kind }, typeLabel(type.kind))),
-      ],
+    return tooltip(
+      t('vault', 'add'),
+      m('span.btn-flat.fm-vault-icon.fm-vault-add', [
+        plusIcon(),
+        m(
+          'select.browser-default',
+          {
+            'aria-label': t('vault', 'add'),
+            value: '',
+            onchange: (event: Event) => {
+              const select = event.target as HTMLSelectElement;
+              startNew(select.value);
+              select.value = '';
+            },
+          },
+          [
+            m('option', { value: '', disabled: true }, t('vault', 'add')),
+            types.map((type) => m('option', { value: type.kind }, typeLabel(type.kind))),
+          ],
+        ),
+      ]),
     );
   }
 
@@ -755,12 +794,23 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
           m('span', t('vault', 'idleMinutes')),
           m('input', {
             type: 'number',
-            min: 1,
+            min: 5,
+            step: 5,
             max: 240,
-            value: current.idleMinutes,
+            value: idleDraft ?? String(current.idleMinutes),
+            oninput: (event: Event) => {
+              idleDraft = (event.target as HTMLInputElement).value;
+            },
             onchange: (event: Event) => {
-              const minutes = Number((event.target as HTMLInputElement).value);
-              void run(async () => applyStatus(await client.setVaultIdleMinutes(minutes)));
+              const minutes = Math.min(240, Number((event.target as HTMLInputElement).value));
+              if (!Number.isInteger(minutes) || minutes < 1) {
+                idleDraft = undefined;
+                return;
+              }
+              void run(async () => {
+                await applyStatus(await client.setVaultIdleMinutes(minutes));
+                idleDraft = undefined;
+              });
             },
           }),
         ]),
@@ -773,17 +823,19 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
     return m('.fm-vault-open', [
       renderSections(current),
       m('.fm-vault-side', [
-        m('input', {
-          type: 'search',
-          value: query,
-          placeholder: t('vault', 'search'),
-          'aria-label': t('vault', 'search'),
-          oninput: (event: Event) => {
-            query = (event.target as HTMLInputElement).value;
-            void run(search);
-          },
-        }),
-        renderAdd(current),
+        m('.fm-vault-search', [
+          m('input', {
+            type: 'search',
+            value: query,
+            placeholder: t('vault', 'search'),
+            'aria-label': t('vault', 'search'),
+            oninput: (event: Event) => {
+              query = (event.target as HTMLInputElement).value;
+              void run(search);
+            },
+          }),
+          renderAdd(current),
+        ]),
         shown.length === 0
           ? m('p.fm-vault-muted', t('vault', 'empty'))
           : m(

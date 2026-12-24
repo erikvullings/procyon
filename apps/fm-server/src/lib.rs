@@ -460,6 +460,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::vault::get_vault_status))
         .routes(utoipa_axum::routes!(routes::vault::lock_vault))
         .routes(utoipa_axum::routes!(routes::vault::create_vault))
+        .routes(utoipa_axum::routes!(routes::vault::probe_vault_file))
         .routes(utoipa_axum::routes!(routes::vault::unlock_vault))
         .routes(utoipa_axum::routes!(routes::vault::set_vault_settings))
         .routes(utoipa_axum::routes!(routes::vault::reload_vault))

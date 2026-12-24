@@ -64,8 +64,12 @@ async fn a_vault_is_created_inside_the_roots_and_hands_out_secrets_one_at_a_time
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert!(!elsewhere.exists());
+    let (status, _) = post(&server, "probe", json!({ "path": elsewhere })).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
 
     let path = root.join("v.age");
+    let (_, found) = post(&server, "probe", json!({ "path": path })).await;
+    assert_eq!(found["exists"], false, "{found}");
     let (status, _) = post(&server, "create", json!({ "path": path, "password": "m" })).await;
     assert_eq!(status, StatusCode::OK);
 

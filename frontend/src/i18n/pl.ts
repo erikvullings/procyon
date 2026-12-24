@@ -1316,6 +1316,7 @@ export const pl = {
     password: 'Hasło główne',
     repeatPassword: 'Powtórz hasło',
     passwordsDiffer: 'Hasła nie są takie same.',
+    noVaultYet: 'Nie ma tu jeszcze sejfu. Wybierz hasło główne, aby go utworzyć.',
     noRecovery: 'Zapomnianego hasła głównego nie da się odzyskać.',
     createNew: 'Nowy sejf…',
     useExisting: 'Otwórz istniejący sejf',

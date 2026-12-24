@@ -13681,6 +13681,43 @@
         }
       }
     },
+    "/api/v1/vault/probe": {
+      "post": {
+        "operationId": "probeVaultFile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultPathRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultFileDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/vault/reload": {
       "post": {
         "operationId": "reloadVault",
@@ -42258,6 +42295,19 @@
           }
         }
       },
+      "VaultFileDto": {
+        "type": "object",
+        "description": "What is at a path.",
+        "required": [
+          "exists"
+        ],
+        "properties": {
+          "exists": {
+            "type": "boolean",
+            "description": "A file is there, so it can be unlocked rather than created."
+          }
+        }
+      },
       "VaultItemDto": {
         "type": "object",
         "description": "One item, without any secret.",
@@ -42483,6 +42533,19 @@
           "uppercase": {
             "type": "boolean",
             "description": "Include `A-Z`."
+          }
+        }
+      },
+      "VaultPathRequestDto": {
+        "type": "object",
+        "description": "A path to look for a vault at.",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Absolute path of the vault file."
           }
         }
       },

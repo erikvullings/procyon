@@ -14,6 +14,14 @@ impl FileManagerService {
         self.vault.status().await
     }
 
+    /// Whether there is a vault file at a path.
+    pub async fn probe_vault_file(
+        &self,
+        request: fm_transport_dto::VaultPathRequestDto,
+    ) -> Result<fm_transport_dto::VaultFileDto, ApplicationError> {
+        self.vault.probe(request).await
+    }
+
     /// Makes a new vault and opens it.
     pub async fn create_vault(
         &self,

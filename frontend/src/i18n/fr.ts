@@ -1326,6 +1326,8 @@ export const fr = {
     password: 'Mot de passe principal',
     repeatPassword: 'Répétez le mot de passe',
     passwordsDiffer: 'Les mots de passe ne correspondent pas.',
+    noVaultYet:
+      'Il n’y a pas encore de coffre ici. Choisissez un mot de passe principal pour en créer un.',
     noRecovery: 'Un mot de passe principal oublié est irrécupérable.',
     createNew: 'Nouveau coffre…',
     useExisting: 'Ouvrir un coffre existant',
@@ -1376,7 +1378,7 @@ export const fr = {
     sectionNotes: 'Notes',
     typeComputer: 'Accès ordinateur',
     typeWebsite: 'Accès site web',
-    typeTotp: 'Authentification',
+    typeTotp: 'Code d’authentification',
     typeNote: 'Note',
     typeWifi: 'Réseau Wi-Fi',
     typeApiKey: 'Clé d’API',

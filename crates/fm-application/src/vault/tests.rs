@@ -150,3 +150,17 @@ async fn a_lock_during_an_unlock_is_not_undone() {
 
     assert!(!status.unwrap().unlocked);
 }
+
+#[tokio::test]
+async fn a_probe_says_whether_a_vault_file_is_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = service(dir.path());
+    let request = |path: String| fm_transport_dto::VaultPathRequestDto { path };
+    let chosen = open(dir.path(), "master").path;
+
+    assert!(!vault.probe(request(chosen.clone())).await.unwrap().exists);
+    vault.create(open(dir.path(), "master")).await.unwrap();
+
+    assert!(vault.probe(request(chosen)).await.unwrap().exists);
+    assert!(vault.probe(request("relative".to_owned())).await.is_err());
+}

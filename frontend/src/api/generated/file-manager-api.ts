@@ -411,11 +411,13 @@ import type {
   UploadStatus,
   ValidateRenameBatchRequestDto,
   ValidateRenameBatchResponseDto,
+  VaultFileDto,
   VaultItemDto,
   VaultItemListDto,
   VaultItemRequestDto,
   VaultOpenRequestDto,
   VaultPasswordOptionsDto,
+  VaultPathRequestDto,
   VaultRecoveryCodeRequestDto,
   VaultRevealRequestDto,
   VaultSaveItemRequestDto,
@@ -14980,6 +14982,46 @@ export const generateVaultPassword = async (vaultPasswordOptionsDto: VaultPasswo
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(vaultPasswordOptionsDto)
+  }
+);}
+
+
+
+export type probeVaultFileResponse200 = {
+  data: VaultFileDto
+  status: 200
+}
+
+export type probeVaultFileResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type probeVaultFileResponseSuccess = (probeVaultFileResponse200) & {
+  headers: Headers;
+};
+export type probeVaultFileResponseError = (probeVaultFileResponse403) & {
+  headers: Headers;
+};
+
+export type probeVaultFileResponse = (probeVaultFileResponseSuccess | probeVaultFileResponseError)
+
+export const getProbeVaultFileUrl = () => {
+
+
+
+
+  return `/api/v1/vault/probe`
+}
+
+export const probeVaultFile = async (vaultPathRequestDto: VaultPathRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<probeVaultFileResponse> => {
+
+  return fetchMutator<probeVaultFileResponse>(getProbeVaultFileUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(vaultPathRequestDto)
   }
 );}
 

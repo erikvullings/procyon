@@ -1424,6 +1424,11 @@ export class TauriFileManagerClient implements FileManagerClient {
     return invoke<VaultStatus>('unlock_vault', { request: { path, password } });
   }
 
+  async probeVaultFile(path: string): Promise<boolean> {
+    const found = await invoke<{ exists: boolean }>('probe_vault_file', { request: { path } });
+    return found.exists;
+  }
+
   lockVault(): Promise<VaultStatus> {
     return invoke<VaultStatus>('lock_vault');
   }

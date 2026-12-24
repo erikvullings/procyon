@@ -395,11 +395,11 @@ pub use transfer_recovery::{
     TransferRecoveryReasonDto,
 };
 pub use vault::{
-    VaultCustomDraftDto, VaultFieldDto, VaultFieldSpecDto, VaultItemDto, VaultItemListDto,
-    VaultItemRequestDto, VaultItemSummaryDto, VaultItemTypeDto, VaultOpenRequestDto,
-    VaultPasswordOptionsDto, VaultRecoveryCodeRequestDto, VaultRevealRequestDto,
-    VaultSaveItemRequestDto, VaultSearchRequestDto, VaultSecretDto, VaultSecretTargetDto,
-    VaultSettingsRequestDto, VaultStatusDto, VaultTotpCodeDto, VaultTotpDto,
+    VaultCustomDraftDto, VaultFieldDto, VaultFieldSpecDto, VaultFileDto, VaultItemDto,
+    VaultItemListDto, VaultItemRequestDto, VaultItemSummaryDto, VaultItemTypeDto,
+    VaultOpenRequestDto, VaultPasswordOptionsDto, VaultPathRequestDto, VaultRecoveryCodeRequestDto,
+    VaultRevealRequestDto, VaultSaveItemRequestDto, VaultSearchRequestDto, VaultSecretDto,
+    VaultSecretTargetDto, VaultSettingsRequestDto, VaultStatusDto, VaultTotpCodeDto, VaultTotpDto,
 };
 pub use workspace::{
     ColumnConfigurationDto, CreateWorkspaceRequestDto, DirectoryViewConfigurationDto,

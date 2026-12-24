@@ -99,3 +99,7 @@ Recommended: stronger model plus human security review (encryption and secret ha
   may keep secrets.
 - Not tried by hand: the packaged desktop app, Windows, Linux. Checked in the browser with the
   mock client only.
+- 2026-12-24 claude: from first use: the dialog probes the path and offers to create a missing
+  vault (`POST /api/v1/vault/probe`), search and add share one row, the auto-lock minutes can be
+  typed (redraws reset them) and step by 5, the type is labelled "Authenticator code". Not built:
+  changing the master password, unlocking through the OS keychain, import.

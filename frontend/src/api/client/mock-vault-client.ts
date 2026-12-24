@@ -67,11 +67,16 @@ export class MockVaultClient implements VaultClient {
   private unlocked = false;
   private idleMinutes = 5;
   private items: MockItem[] = [];
+  private path = MOCK_PATH;
+
+  probeVaultFile(path: string): Promise<boolean> {
+    return this.run(() => this.password !== undefined && path === this.path);
+  }
 
   private status(): VaultStatus {
     const exists = this.password !== undefined;
     return {
-      path: exists ? MOCK_PATH : null,
+      path: exists ? this.path : null,
       suggestedPath: MOCK_PATH,
       exists,
       unlocked: this.unlocked,
@@ -126,10 +131,11 @@ export class MockVaultClient implements VaultClient {
     return this.run(() => this.status());
   }
 
-  createVault(_path: string, password: string): Promise<VaultStatus> {
+  createVault(path: string, password: string): Promise<VaultStatus> {
     return this.run(() => {
       if (this.password !== undefined) throw rejection('vaultExists', 'a file already exists');
       if (password === '') throw rejection('vaultEmptyPassword', 'a password is needed');
+      this.path = path;
       this.password = password;
       this.unlocked = true;
       return this.status();

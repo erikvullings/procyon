@@ -10,10 +10,10 @@ use axum::http::StatusCode;
 use fm_application::ApplicationError;
 use fm_application::rejection::{Rejection, reason};
 use fm_transport_dto::{
-    ApplicationErrorDto, VaultItemDto, VaultItemListDto, VaultItemRequestDto, VaultOpenRequestDto,
-    VaultPasswordOptionsDto, VaultRecoveryCodeRequestDto, VaultRevealRequestDto,
-    VaultSaveItemRequestDto, VaultSearchRequestDto, VaultSecretDto, VaultSettingsRequestDto,
-    VaultStatusDto, VaultTotpCodeDto,
+    ApplicationErrorDto, VaultFileDto, VaultItemDto, VaultItemListDto, VaultItemRequestDto,
+    VaultOpenRequestDto, VaultPasswordOptionsDto, VaultPathRequestDto, VaultRecoveryCodeRequestDto,
+    VaultRevealRequestDto, VaultSaveItemRequestDto, VaultSearchRequestDto, VaultSecretDto,
+    VaultSettingsRequestDto, VaultStatusDto, VaultTotpCodeDto,
 };
 use tower_http::request_id::RequestId;
 use uuid::Uuid;
@@ -99,6 +99,33 @@ pub(crate) async fn create_vault(
     state
         .service
         .create_vault(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/vault/probe",
+    operation_id = "probeVaultFile",
+    request_body = VaultPathRequestDto,
+    responses((status = 200, body = VaultFileDto), (status = 403, body = ApplicationErrorDto))
+)]
+pub(crate) async fn probe_vault_file(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<VaultPathRequestDto>,
+) -> Result<Json<VaultFileDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    require_secure_transport(&state, request_id)?;
+    require_path(
+        &state,
+        std::path::Path::new(request.path.trim()),
+        request_id,
+    )?;
+    state
+        .service
+        .probe_vault_file(request)
         .await
         .map(Json)
         .map_err(|error| ApiError::new(error, request_id))

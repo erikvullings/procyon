@@ -176,3 +176,30 @@
 .fm-vault textarea {
   resize: vertical;
 }
+
+.fm-vault-search {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.fm-vault .fm-vault-search > input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A native list of types behind a plus icon. */
+.fm-vault .fm-vault-add {
+  position: relative;
+}
+
+.fm-vault .fm-vault-add select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.fm-vault .fm-vault-add:focus-within {
+  outline: 2px solid var(--fm-accent);
+}

@@ -16,6 +16,8 @@ export interface VaultClient {
   getVaultStatus(signal?: AbortSignal): Promise<VaultStatus>;
   createVault(path: string, password: string): Promise<VaultStatus>;
   unlockVault(path: string, password: string): Promise<VaultStatus>;
+  /** Whether a vault file is at `path`, so it can be unlocked rather than created. */
+  probeVaultFile(path: string): Promise<boolean>;
   lockVault(): Promise<VaultStatus>;
   setVaultIdleMinutes(idleMinutes: number): Promise<VaultStatus>;
   /** Takes over changes another program made to the vault file. */

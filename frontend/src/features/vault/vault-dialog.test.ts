@@ -185,3 +185,60 @@ describe('VaultDialog sections', () => {
     expect(root().querySelector('.fm-vault-form')).toBeNull();
   });
 });
+
+describe('VaultDialog first use and settings', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    m.mount(root(), null);
+    document.body.innerHTML = '';
+    vi.useRealTimers();
+  });
+
+  const type = async (selector: string, value: string): Promise<HTMLInputElement> => {
+    const field = root().querySelector<HTMLInputElement>(selector);
+    if (field === null) throw new Error(`no ${selector}: ${text()}`);
+    field.value = value;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(400);
+    await settle();
+    return field;
+  };
+
+  it('offers to create a vault when there is none at the path', async () => {
+    await mount(new MockVaultClient());
+
+    expect(text()).toContain('There is no vault here yet');
+    expect(button('Create')).toBeDefined();
+  });
+
+  it('follows the path: an existing vault is unlocked, a missing one created', async () => {
+    const client = await vaultWithLogin();
+    await client.lockVault();
+    await mount(client);
+    expect(button('Unlock')).toBeDefined();
+
+    await type('.fm-vault-unlock input[type="text"]', '/elsewhere');
+    expect(button('Create')).toBeDefined();
+
+    await type('.fm-vault-unlock input[type="text"]', '/v');
+    expect(button('Unlock')).toBeDefined();
+  });
+
+  it('keeps the minutes being typed and saves them in steps of five', async () => {
+    const client = await vaultWithLogin();
+    await mount(client);
+
+    const minutes = await type('.fm-vault-idle input', '2');
+    expect(minutes.value).toBe('2');
+    expect([minutes.min, minutes.step]).toEqual(['5', '5']);
+
+    await type('.fm-vault-idle input', '25');
+    minutes.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+
+    expect((await client.getVaultStatus()).idleMinutes).toBe(25);
+    expect(minutes.value).toBe('25');
+  });
+});

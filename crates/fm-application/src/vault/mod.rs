@@ -9,10 +9,11 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use fm_transport_dto::{
-    VaultFieldDto, VaultFieldSpecDto, VaultItemDto, VaultItemListDto, VaultItemSummaryDto,
-    VaultItemTypeDto, VaultOpenRequestDto, VaultPasswordOptionsDto, VaultRecoveryCodeRequestDto,
-    VaultRevealRequestDto, VaultSaveItemRequestDto, VaultSecretDto, VaultSecretTargetDto,
-    VaultStatusDto, VaultTotpCodeDto, VaultTotpDto,
+    VaultFieldDto, VaultFieldSpecDto, VaultFileDto, VaultItemDto, VaultItemListDto,
+    VaultItemSummaryDto, VaultItemTypeDto, VaultOpenRequestDto, VaultPasswordOptionsDto,
+    VaultPathRequestDto, VaultRecoveryCodeRequestDto, VaultRevealRequestDto,
+    VaultSaveItemRequestDto, VaultSecretDto, VaultSecretTargetDto, VaultStatusDto,
+    VaultTotpCodeDto, VaultTotpDto,
 };
 use fm_vault::{
     CustomDraft, ITEM_TYPES, Item, ItemDraft, PasswordOptions, Vault, VaultError, WorkFactor,
@@ -160,6 +161,17 @@ impl VaultService {
         }
     }
 
+    pub(crate) async fn probe(
+        &self,
+        request: VaultPathRequestDto,
+    ) -> Result<VaultFileDto, ApplicationError> {
+        let path = absolute(&request.path)?;
+        let exists = tokio::task::spawn_blocking(move || path.is_file())
+            .await
+            .map_err(|_| ApplicationError::Internal)?;
+        Ok(VaultFileDto { exists })
+    }
+
     pub(crate) async fn create(
         &self,
         request: VaultOpenRequestDto,
@@ -179,13 +191,7 @@ impl VaultService {
         request: VaultOpenRequestDto,
         open: fn(PathBuf, &str, WorkFactor) -> Result<Vault, VaultError>,
     ) -> Result<VaultStatusDto, ApplicationError> {
-        let path = PathBuf::from(request.path.trim());
-        if !path.is_absolute() {
-            return Err(rejected(
-                reason::VAULT_PATH_INVALID,
-                "the vault file needs an absolute path",
-            ));
-        }
+        let path = absolute(&request.path)?;
         let (password, work_factor) = (request.password, self.work_factor);
         let chosen = path.clone();
         let _turn = self.opening.lock().await;
@@ -432,6 +438,17 @@ fn vault_error(error: VaultError) -> ApplicationError {
         VaultError::Io(_) => reason::VAULT_FILE_FAILED,
     };
     ApplicationError::Rejected(Rejection::new(reason, error.to_string()))
+}
+
+fn absolute(path: &str) -> Result<PathBuf, ApplicationError> {
+    let path = PathBuf::from(path.trim());
+    if !path.is_absolute() {
+        return Err(rejected(
+            reason::VAULT_PATH_INVALID,
+            "the vault file needs an absolute path",
+        ));
+    }
+    Ok(path)
 }
 
 fn item_types() -> Vec<VaultItemTypeDto> {
