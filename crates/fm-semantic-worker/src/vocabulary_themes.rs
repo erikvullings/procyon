@@ -207,12 +207,14 @@ impl SemanticCatalog {
         min_confidence: f32,
         mut visitor: impl FnMut(ConceptHit) -> bool,
     ) -> Result<(), StorageError> {
+        scope.validate()?;
         if scope.source_ids.is_empty() {
             return Ok(());
         }
         let sources = serde_json::to_string(&scope.source_ids)?;
+        let facet_sql = crate::facet_filter::facet_sql("r", &scope.facet_filters, 6)?;
         let connection = self.connection()?;
-        let mut statement = connection.prepare(
+        let mut statement = connection.prepare(&format!(
             "SELECT r.record_id, r.document_id, o.source_id, r.source_position,
                     r.section_path_json, r.provenance, substr(r.content, 1, 4096),
                     a.concept_uri, a.confidence
@@ -234,15 +236,19 @@ impl SemanticCatalog {
                AND r.record_kind = 'chunk' AND r.generated = 0 AND o.available = 1
                AND o.source_id IN (SELECT value FROM json_each(?3))
                AND a.confidence >= ?5
+               AND {}
              ORDER BY r.document_id, r.source_position, r.record_id, a.concept_uri",
-        )?;
-        let mut rows = statement.query(rusqlite::params![
-            scope.tenant_id,
-            scope.library_id,
-            sources,
-            vocabulary_id,
-            f64::from(min_confidence)
-        ])?;
+            facet_sql.condition
+        ))?;
+        let mut params = vec![
+            rusqlite::types::Value::Text(scope.tenant_id.clone()),
+            rusqlite::types::Value::Text(scope.library_id.clone()),
+            rusqlite::types::Value::Text(sources),
+            rusqlite::types::Value::Text(vocabulary_id.to_owned()),
+            rusqlite::types::Value::Real(f64::from(min_confidence)),
+        ];
+        params.extend(facet_sql.params);
+        let mut rows = statement.query(rusqlite::params_from_iter(params))?;
         while let Some(row) = rows.next()? {
             let section_path: String = row.get(4)?;
             let hit = ConceptHit {
@@ -402,6 +408,7 @@ impl CorpusThemeService {
         if hierarchy.is_empty() || hierarchy.len() > MAX_CONCEPTS {
             return Err(CorpusThemeError::InvalidConfiguration);
         }
+        scope.validate()?;
         if cancellation.is_cancelled() {
             return Err(CorpusThemeError::Cancelled);
         }

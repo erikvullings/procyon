@@ -196,6 +196,7 @@ fn typed_theme_requests_and_stream_events_round_trip() {
                 tenant_id: "tenant-1".to_owned(),
                 library_id: "library-1".to_owned(),
                 source_ids: vec!["source-1".to_owned()],
+                facet_filters: Vec::new(),
             }),
             config: Some(v1::CorpusThemeConfig {
                 max_map_points: 5_000,

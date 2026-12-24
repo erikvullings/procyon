@@ -2,6 +2,7 @@ use tempfile::tempdir;
 
 use super::*;
 use crate::embedding::EmbeddingCacheKey;
+use crate::facet_filter::{FacetFilter, FacetFilterOp, FacetFilterValue};
 use crate::semantic_storage::{
     ConceptAnnotation, ConceptAnnotationGeneration, DistanceMetric, LibraryIndexManifest,
     Occurrence, StagedGeneration, StagedRecord,
@@ -9,6 +10,7 @@ use crate::semantic_storage::{
 use crate::vocabulary_themes::{
     ConceptTheme, VocabularyConceptNode, VocabularyThemeConfig, VocabularyThemes,
 };
+use fm_semantic_conversion::FacetValue;
 use tokio_util::sync::CancellationToken;
 
 const DIMENSIONS: usize = 8;
@@ -110,6 +112,11 @@ fn stage_document(
                 "{} {} notes {document} part {position} generation {generation}",
                 chunk.word, chunk.word
             );
+            let (unix_ms, raw_date, source, views) = match document {
+                "doc-a" => (1_672_531_200_000, "2023-01-01", "news", 5.0),
+                "doc-c" => (1_704_067_200_000, "2024-01-01", "social", 500.0),
+                _ => (1_704_067_200_000, "2024-01-01", "news", 500.0),
+            };
             StagedRecord {
                 record_id: format!("{document}-g{generation}-c{position}"),
                 occurrence_id: occurrence.occurrence_id.clone(),
@@ -135,8 +142,18 @@ fn stage_document(
                         .map_or_else(|| format!("section {position}"), str::to_owned),
                 ],
                 structural_role: "body".into(),
-                record_line: None,
-                facets: Vec::new(),
+                record_line: Some(u64::try_from(position + 1).unwrap()),
+                facets: vec![
+                    (
+                        "published_at".into(),
+                        FacetValue::Date {
+                            unix_ms,
+                            raw: raw_date.into(),
+                        },
+                    ),
+                    ("source".into(), FacetValue::Category(source.into())),
+                    ("views".into(), FacetValue::Number(views)),
+                ],
                 provenance: format!(
                     "{{\"kind\":\"textLines\",\"start_line\":{},\"end_line\":{}}}",
                     position + 1,
@@ -196,6 +213,7 @@ fn scope_of(documents: &[&str]) -> CorpusScope {
             .iter()
             .map(|document| format!("source-{document}"))
             .collect(),
+        facet_filters: Vec::new(),
     }
 }
 
@@ -903,6 +921,7 @@ fn an_index_without_the_library_reports_that_it_is_not_built_yet() {
         tenant_id: TENANT.into(),
         library_id: "library-never-registered".into(),
         source_ids: vec!["source-a".into()],
+        facet_filters: Vec::new(),
     };
     let error = service
         .analyze(
@@ -1301,6 +1320,48 @@ fn repeating_a_labelling_on_an_unchanged_index_keeps_it_and_a_change_relabels() 
 }
 
 #[test]
+fn filtered_labelling_still_publishes_the_complete_authorized_generation() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &ALL_DOCS);
+    let service = CorpusThemeService::new(catalog, identity());
+    let documents = ALL_DOCS;
+    let filtered = CorpusScope {
+        facet_filters: vec![FacetFilter {
+            key: "published_at".into(),
+            op: FacetFilterOp::Gte,
+            value: FacetFilterValue::Text("2024-01-01".into()),
+        }],
+        ..scope_of(&documents)
+    };
+    let concepts = [concept_vector(CONCEPT_A, 0), concept_vector(CONCEPT_B, 1)];
+
+    let outcome = service
+        .label_vocabulary(
+            &filtered,
+            "topics",
+            "digest-1",
+            &concepts,
+            &LabellingConfig::default(),
+            &CancellationToken::new(),
+        )
+        .unwrap();
+    assert_eq!(outcome.chunks, 36);
+
+    // A subsequent unfiltered analysis must retain labels outside the filtered population.
+    let themes = service
+        .analyze_vocabulary(
+            &scope_of(&documents),
+            "topics",
+            &hierarchy(),
+            &VocabularyThemeConfig::default(),
+            &CancellationToken::new(),
+        )
+        .unwrap();
+    assert_eq!(concept(&themes, CONCEPT_A).chunk_count, 9);
+    assert_eq!(concept(&themes, CONCEPT_B).chunk_count, 9);
+}
+
+#[test]
 fn labelling_refuses_bad_input_and_cancellation_without_publishing() {
     let catalog = open_catalog();
     stage_corpus(&catalog, &ALL_DOCS);
@@ -1410,4 +1471,283 @@ fn the_concept_map_colours_matched_chunks_and_keeps_the_rest_as_grey_context() {
     };
     let (a, b) = (mean(CONCEPT_A), mean(CONCEPT_B));
     assert!((a.0 - b.0).hypot(a.1 - b.1) > 0.1);
+}
+
+#[test]
+fn facet_filters_limit_theme_population_before_ranking() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &["doc-a", "doc-b", "doc-c"]);
+    let service = CorpusThemeService::new(catalog, identity());
+    let mut scope = scope_of(&["doc-a", "doc-b", "doc-c"]);
+    scope.facet_filters = vec![
+        FacetFilter {
+            key: "published_at".into(),
+            op: FacetFilterOp::Range,
+            value: FacetFilterValue::Range {
+                min: Some(Box::new(FacetFilterValue::Text("2024-01-01".into()))),
+                max: Some(Box::new(FacetFilterValue::Text("2024-12-31".into()))),
+            },
+        },
+        FacetFilter {
+            key: "source".into(),
+            op: FacetFilterOp::In,
+            value: FacetFilterValue::IncludeExclude {
+                include: vec![
+                    FacetFilterValue::Text("news".into()),
+                    FacetFilterValue::Text("social".into()),
+                ],
+                exclude: vec![FacetFilterValue::Text("social".into())],
+            },
+        },
+        FacetFilter {
+            key: "views".into(),
+            op: FacetFilterOp::Gte,
+            value: FacetFilterValue::Number(100.0),
+        },
+    ];
+    let themes = service
+        .analyze(
+            &scope,
+            &CorpusThemeConfig {
+                min_chunks: 2,
+                min_themes: 1,
+                max_themes: 1,
+                min_theme_chunks: 1,
+                ..CorpusThemeConfig::default()
+            },
+            &CancellationToken::new(),
+        )
+        .expect("filtered themes");
+
+    assert_eq!(themes.chunk_count, 4);
+    assert_eq!(themes.document_count, 1);
+    assert!(
+        themes
+            .themes
+            .iter()
+            .flat_map(|theme| &theme.passages)
+            .all(|passage| passage.source_id == "source-doc-b")
+    );
+}
+
+/// Filters at the legacy start-at-1 boundary: the actual corpus and vocabulary
+/// statements have three and five base parameters respectively.
+fn sqlite_boundary_filters() -> Vec<FacetFilter> {
+    fn selection(include: Vec<FacetFilterValue>, exclude: Vec<FacetFilterValue>) -> FacetFilter {
+        FacetFilter {
+            key: "source".into(),
+            op: FacetFilterOp::In,
+            value: FacetFilterValue::IncludeExclude { include, exclude },
+        }
+    }
+    let numeric = || FacetFilterValue::Text("1".into());
+    let mut filters = (0..12)
+        .map(|_| selection(vec![numeric(); 256], vec![numeric(); 256]))
+        .collect::<Vec<_>>();
+    filters.extend((0..4).map(|_| selection(vec![numeric(); 100], Vec::new())));
+    filters.push(selection(vec![numeric(); 4], Vec::new()));
+    filters.push(selection(
+        vec![numeric(), FacetFilterValue::Text("news".into())],
+        Vec::new(),
+    ));
+    assert_eq!(
+        crate::facet_filter::facet_sql("r", &filters, 1)
+            .expect("the legacy validation boundary")
+            .params
+            .len(),
+        crate::facet_filter::MAX_SQLITE_BIND_PARAMETERS - 1
+    );
+    assert!(crate::facet_filter::facet_sql("r", &filters, 4).is_err());
+    assert!(crate::facet_filter::facet_sql("r", &filters, 6).is_err());
+    filters
+}
+
+#[test]
+fn oversized_facet_budget_is_rejected_before_theme_cache_lookup() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &["doc-a"]);
+    let service = CorpusThemeService::new(catalog, identity());
+    let mut scope = scope_of(&["doc-a"]);
+    scope.facet_filters = sqlite_boundary_filters();
+
+    let error = service
+        .theme_sources(&scope, None, "missing-run", 10, &CancellationToken::new())
+        .expect_err("invalid filters must precede a stale-cache result");
+    assert!(matches!(error, CorpusThemeError::InvalidFacetFilter));
+}
+
+#[test]
+fn oversized_facet_budget_is_rejected_before_labelling() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &["doc-a"]);
+    let service = CorpusThemeService::new(catalog.clone(), identity());
+    let mut scope = scope_of(&["doc-a"]);
+    scope.facet_filters = sqlite_boundary_filters();
+
+    let result = service.label_vocabulary(
+        &scope,
+        "topics",
+        "digest",
+        &[concept_vector(CONCEPT_A, 0)],
+        &LabellingConfig::default(),
+        &CancellationToken::new(),
+    );
+    assert!(matches!(result, Err(CorpusThemeError::InvalidFacetFilter)));
+    assert!(
+        !catalog
+            .vocabulary_is_labelled(TENANT, LIBRARY, "topics")
+            .expect("labelling state")
+    );
+}
+
+#[test]
+fn oversized_facet_budget_is_rejected_before_empty_scope_return() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &["doc-a"]);
+    let service = CorpusThemeService::new(catalog, identity());
+    let mut scope = scope_of(&["doc-a"]);
+    scope.source_ids.clear();
+    scope.facet_filters = sqlite_boundary_filters();
+
+    let error = service
+        .analyze_vocabulary(
+            &scope,
+            "topics",
+            &hierarchy(),
+            &VocabularyThemeConfig::default(),
+            &CancellationToken::new(),
+        )
+        .expect_err("invalid filters must precede an empty-scope result");
+    assert!(matches!(error, CorpusThemeError::InvalidFacetFilter));
+}
+
+#[test]
+fn invalid_facet_filters_are_rejected_without_reading_chunks() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &["doc-a"]);
+    let service = CorpusThemeService::new(catalog, identity());
+    let mut scope = scope_of(&["doc-a"]);
+    scope.facet_filters.push(FacetFilter {
+        key: String::new(),
+        op: FacetFilterOp::Eq,
+        value: FacetFilterValue::Text("news".into()),
+    });
+    assert!(
+        service
+            .analyze(
+                &scope,
+                &CorpusThemeConfig::default(),
+                &CancellationToken::new(),
+            )
+            .is_err()
+    );
+}
+
+#[test]
+fn vocabulary_theme_filters_use_the_same_faceted_population() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &["doc-a", "doc-b", "doc-c"]);
+    annotate(
+        &catalog,
+        1,
+        &[
+            ("doc-a-g1-c0", CONCEPT_A, 0.9),
+            ("doc-b-g1-c0", CONCEPT_A, 0.9),
+            ("doc-c-g1-c0", CONCEPT_A, 0.9),
+        ],
+    );
+    let service = CorpusThemeService::new(catalog, identity());
+    let mut scope = scope_of(&["doc-a", "doc-b", "doc-c"]);
+    scope.facet_filters = vec![
+        FacetFilter {
+            key: "published_at".into(),
+            op: FacetFilterOp::Range,
+            value: FacetFilterValue::Range {
+                min: Some(Box::new(FacetFilterValue::Text("2024-01-01".into()))),
+                max: Some(Box::new(FacetFilterValue::Text("2024-12-31".into()))),
+            },
+        },
+        FacetFilter {
+            key: "source".into(),
+            op: FacetFilterOp::In,
+            value: FacetFilterValue::IncludeExclude {
+                include: vec![
+                    FacetFilterValue::Text("news".into()),
+                    FacetFilterValue::Text("social".into()),
+                ],
+                exclude: vec![FacetFilterValue::Text("social".into())],
+            },
+        },
+        FacetFilter {
+            key: "views".into(),
+            op: FacetFilterOp::Gte,
+            value: FacetFilterValue::Number(100.0),
+        },
+    ];
+    let themes = service
+        .analyze_vocabulary(
+            &scope,
+            "topics",
+            &hierarchy(),
+            &VocabularyThemeConfig::default(),
+            &CancellationToken::new(),
+        )
+        .expect("filtered vocabulary themes");
+
+    assert_eq!(themes.chunk_count, 4);
+    assert_eq!(themes.document_count, 1);
+    assert_eq!(themes.matched_chunk_count, 1);
+    assert_eq!(themes.matched_document_count, 1);
+    assert!(
+        concept(&themes, CONCEPT_A)
+            .passages
+            .iter()
+            .all(|passage| { passage.passage.document_id == "doc-b" })
+    );
+}
+
+#[test]
+fn empty_membership_facet_returns_no_corpus_theme_population() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &["doc-a"]);
+    let service = CorpusThemeService::new(catalog, identity());
+    let mut scope = scope_of(&["doc-a"]);
+    scope.facet_filters = vec![FacetFilter {
+        key: "source".into(),
+        op: FacetFilterOp::In,
+        value: FacetFilterValue::List(Vec::new()),
+    }];
+
+    assert!(matches!(
+        service.analyze(
+            &scope,
+            &CorpusThemeConfig::default(),
+            &CancellationToken::new(),
+        ),
+        Err(CorpusThemeError::EmptyScope)
+    ));
+}
+
+#[test]
+fn empty_membership_facet_returns_no_vocabulary_theme_population() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &["doc-a"]);
+    let service = CorpusThemeService::new(catalog, identity());
+    let mut scope = scope_of(&["doc-a"]);
+    scope.facet_filters = vec![FacetFilter {
+        key: "source".into(),
+        op: FacetFilterOp::In,
+        value: FacetFilterValue::List(Vec::new()),
+    }];
+
+    assert!(matches!(
+        service.analyze_vocabulary(
+            &scope,
+            "topics",
+            &hierarchy(),
+            &VocabularyThemeConfig::default(),
+            &CancellationToken::new(),
+        ),
+        Err(CorpusThemeError::EmptyScope)
+    ));
 }

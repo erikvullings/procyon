@@ -44,6 +44,7 @@ fn label_request() -> ThemeRequest {
             tenant_id: "tenant".to_owned(),
             library_id: "library".to_owned(),
             source_ids: vec!["source".to_owned()],
+            facet_filters: Vec::new(),
         },
         vocabulary_id: "topics".to_owned(),
         request_digest: "digest".to_owned(),

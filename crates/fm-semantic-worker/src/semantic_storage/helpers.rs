@@ -15,6 +15,9 @@ pub enum StorageError {
     /// Identifier is missing or unsafe.
     #[error("invalid semantic storage identifier: {0}")]
     InvalidIdentifier(&'static str),
+    /// A typed record-facet predicate is malformed or exceeds its bounds.
+    #[error("invalid semantic storage facet filter")]
+    InvalidFacetFilter(#[from] crate::facet_filter::FacetFilterError),
     /// A bounded storage page requested no records or exceeded SQLite's range.
     #[error("invalid semantic storage page limit")]
     InvalidLimit,

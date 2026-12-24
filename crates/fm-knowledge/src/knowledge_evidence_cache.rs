@@ -191,6 +191,7 @@ mod tests {
             scopes: Vec::new(),
             mode: RetrievalMode::FullText,
             options: KnowledgeSearchOptions::default(),
+            facets: Vec::new(),
             searches: Vec::new(),
             omitted_searches: 0,
         }

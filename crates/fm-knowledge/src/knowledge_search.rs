@@ -75,9 +75,11 @@ fn map_retrieval_error(error: &KnowledgeRetrievalError) -> KnowledgeSearchError 
         KnowledgeRetrievalError::Cancelled => KnowledgeSearchError::Cancelled,
         KnowledgeRetrievalError::EmptyQuery
         | KnowledgeRetrievalError::TooManyQueries { .. }
-        | KnowledgeRetrievalError::InvalidPolicy => {
-            KnowledgeSearchError::InvalidRequest(error.to_string())
-        }
+        | KnowledgeRetrievalError::InvalidPolicy
+        | KnowledgeRetrievalError::InvalidFacetFilter
+        | KnowledgeRetrievalError::Storage(
+            fm_semantic_worker::semantic_storage::StorageError::InvalidFacetFilter(_),
+        ) => KnowledgeSearchError::InvalidRequest(error.to_string()),
         KnowledgeRetrievalError::SemanticUnavailable
         | KnowledgeRetrievalError::FullTextUnavailable
         | KnowledgeRetrievalError::RetrievalUnavailable => {
@@ -530,6 +532,25 @@ pub struct KnowledgeSearchCoordinator {
     cancellations: Mutex<CancellationRegistry>,
 }
 
+fn validate_authorized_facets(
+    authorized: &AuthorizedKnowledgeSearch,
+) -> Result<(), KnowledgeSearchError> {
+    fn validate(
+        filters: &[fm_semantic_worker::facet_filter::FacetFilter],
+    ) -> Result<(), KnowledgeSearchError> {
+        fm_semantic_worker::facet_filter::validate_facet_filters(filters)
+            .map_err(|_| KnowledgeSearchError::InvalidRequest("invalid facet filter".into()))
+    }
+
+    validate(&authorized.plan.facets)?;
+    for partition in &authorized.partitions {
+        let mut combined = authorized.plan.facets.clone();
+        combined.extend(partition.filters.facet_filters.clone());
+        validate(&combined)?;
+    }
+    Ok(())
+}
+
 impl KnowledgeSearchCoordinator {
     /// Composes the coordinator over one retrieval capability.
     ///
@@ -625,6 +646,7 @@ impl KnowledgeSearchCoordinator {
         cancellation: &CancellationToken,
         intent: fm_semantic_protocol::v1::QueryIntent,
     ) -> Result<KnowledgeSearchOutcome, KnowledgeSearchError> {
+        validate_authorized_facets(&authorized)?;
         if !self.release_access.is_available() {
             return Err(KnowledgeSearchError::Unavailable);
         }
@@ -736,6 +758,7 @@ fn request_for(
         // the knowledge need) that produced it. Hosts choose separately whether
         // to project it into a response.
         policy: policy_for(authorized),
+        facet_filters: authorized.plan.facets.clone(),
     }
 }
 
@@ -1119,6 +1142,7 @@ mod tests {
                 }],
                 mode: RetrievalMode::FullText,
                 options: KnowledgeSearchOptions::default(),
+                facets: Vec::new(),
             },
             None,
         )
@@ -1193,6 +1217,28 @@ mod tests {
                 &CancellationToken::new(),
             )
             .await
+    }
+
+    #[test]
+    fn facet_validation_failures_are_invalid_requests() {
+        let errors = [
+            KnowledgeRetrievalError::InvalidFacetFilter,
+            KnowledgeRetrievalError::Storage(
+                fm_semantic_worker::semantic_storage::StorageError::InvalidFacetFilter(
+                    fm_semantic_worker::facet_filter::FacetFilterError::Invalid,
+                ),
+            ),
+        ];
+
+        for error in errors {
+            assert!(
+                matches!(
+                    map_retrieval_error(&error),
+                    KnowledgeSearchError::InvalidRequest(_)
+                ),
+                "{error:?} must not become a computation failure"
+            );
+        }
     }
 
     #[tokio::test]
@@ -1477,6 +1523,32 @@ mod tests {
             .expect_err("an empty authorized scope must be rejected");
 
         assert!(matches!(error, KnowledgeSearchError::InvalidRequest(_)));
+        assert!(capability.requests.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn combined_plan_and_partition_facets_are_rejected_before_empty_scope_return() {
+        let capability = Arc::new(FixedCapability::new(
+            WorkerKnowledgeCapabilities {
+                full_text: true,
+                query_embeddings: false,
+            },
+            retrieval(vec![evidence("r1", "source-a", false, 1)], None),
+        ));
+        let coordinator = KnowledgeSearchCoordinator::new(capability.clone());
+        let filter = || fm_semantic_worker::facet_filter::FacetFilter {
+            key: "source".into(),
+            op: fm_semantic_worker::facet_filter::FacetFilterOp::Eq,
+            value: fm_semantic_worker::facet_filter::FacetFilterValue::Text("news".into()),
+        };
+        let mut authorized_search = authorized(plan(Vec::new()), &[]);
+        authorized_search.plan.facets = vec![filter(); 32];
+        authorized_search.partitions[0].filters.facet_filters = vec![filter()];
+
+        let error = execute(&coordinator, authorized_search)
+            .await
+            .expect_err("the combined filter bound must precede the empty-scope check");
+        assert!(error.to_string().contains("facet"), "{error}");
         assert!(capability.requests.lock().unwrap().is_empty());
     }
 

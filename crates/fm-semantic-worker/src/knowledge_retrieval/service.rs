@@ -83,10 +83,17 @@ impl KnowledgeRetrievalService {
     /// catalog, or provenance failures.
     pub fn retrieve(
         &self,
-        request: KnowledgeRetrievalRequest,
+        mut request: KnowledgeRetrievalRequest,
         cancellation: &CancellationToken,
     ) -> Result<KnowledgeRetrieval, KnowledgeRetrievalError> {
         validate_request(&request)?;
+        // Request-level filters apply to every partition; scope-level filters
+        // remain available to callers constructing partitions directly.
+        for scope in &mut request.scopes {
+            let mut combined = request.facet_filters.clone();
+            combined.extend(scope.filters.facet_filters.clone());
+            scope.filters.facet_filters = combined;
+        }
         if cancellation.is_cancelled() {
             return Err(KnowledgeRetrievalError::Cancelled);
         }

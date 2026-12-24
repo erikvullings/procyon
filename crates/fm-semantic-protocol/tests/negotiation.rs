@@ -58,6 +58,7 @@ fn negotiates_requested_capabilities_and_advertises_limits() {
             v1::Capability::Ingestion,
             v1::Capability::Query,
             v1::Capability::Cancellation,
+            v1::Capability::StructuredFacetFilters,
         ],
         ProtocolLimits::default(),
     );
@@ -69,6 +70,7 @@ fn negotiates_requested_capabilities_and_advertises_limits() {
                 v1::Capability::Query as i32,
                 v1::Capability::Events as i32,
                 v1::Capability::Cancellation as i32,
+                v1::Capability::StructuredFacetFilters as i32,
             ],
         })
         .unwrap();
@@ -79,6 +81,7 @@ fn negotiates_requested_capabilities_and_advertises_limits() {
         vec![
             v1::Capability::Query as i32,
             v1::Capability::Cancellation as i32,
+            v1::Capability::StructuredFacetFilters as i32,
         ]
     );
     let limits = response.limits.unwrap();

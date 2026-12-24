@@ -326,6 +326,9 @@ pub enum CorpusThemeError {
     /// Configuration is outside its documented bounds.
     #[error("corpus theme configuration is invalid")]
     InvalidConfiguration,
+    /// A typed record-facet predicate is malformed or exceeds its bounds.
+    #[error("invalid corpus theme facet filter")]
+    InvalidFacetFilter,
     /// Vectors are non-finite or inconsistent.
     #[error("indexed embeddings are invalid")]
     InvalidEmbeddings,
@@ -342,11 +345,20 @@ pub enum CorpusThemeError {
     #[error("the semantic index has not been built yet")]
     IndexNotBuilt,
     /// Catalog failure.
-    #[error(transparent)]
-    Storage(#[from] StorageError),
+    #[error("{0}")]
+    Storage(#[source] StorageError),
     /// The worker reported a failure whose detail stays on the worker side.
     #[error("the semantic worker failed the corpus theme request")]
     Remote,
+}
+
+impl From<StorageError> for CorpusThemeError {
+    fn from(error: StorageError) -> Self {
+        match error {
+            StorageError::InvalidFacetFilter(_) => Self::InvalidFacetFilter,
+            other => Self::Storage(other),
+        }
+    }
 }
 
 /// Whether `identity` is the deterministic token-hashing profile.
@@ -431,6 +443,7 @@ impl CorpusThemeService {
     ///
     /// Returns storage failures.
     pub fn status(&self, scope: &CorpusScope) -> Result<CorpusThemeStatus, CorpusThemeError> {
+        scope.validate()?;
         let documents = self.catalog.corpus_documents(scope)?;
         Ok(CorpusThemeStatus {
             index_revision: self.revision_of(scope, &documents)?,
@@ -456,6 +469,7 @@ impl CorpusThemeService {
     ///
     /// Returns storage failures.
     pub fn index_revision(&self, scope: &CorpusScope) -> Result<String, CorpusThemeError> {
+        scope.validate()?;
         self.revision_of(scope, &self.catalog.corpus_documents(scope)?)
     }
 
@@ -482,6 +496,7 @@ impl CorpusThemeService {
         scope: &CorpusScope,
         document_id: &str,
     ) -> Result<Option<StoredDocumentCentroid>, CorpusThemeError> {
+        scope.validate()?;
         Ok(self
             .catalog
             .document_centroid(&scope.tenant_id, &scope.library_id, document_id)?
@@ -501,6 +516,7 @@ impl CorpusThemeService {
         cancellation: &CancellationToken,
     ) -> Result<CorpusThemes, CorpusThemeError> {
         config.validate()?;
+        scope.validate()?;
         if is_compact_hashing_profile(&self.identity) {
             return Err(CorpusThemeError::ProfileTooWeak {
                 model_id: self.identity.model_id.clone(),
@@ -676,6 +692,12 @@ impl CorpusThemeService {
         recomputed: &mut u32,
         reused: &mut u32,
     ) -> Result<(), CorpusThemeError> {
+        // A filtered document centroid is not valid for a later unfiltered
+        // analysis. Filtered runs compute their own totals without persisting
+        // or reusing document centroids.
+        if !scope.facet_filters.is_empty() {
+            return Ok(());
+        }
         let Some(vector) = totals.centroid.clone() else {
             return Ok(());
         };
@@ -760,6 +782,7 @@ impl CorpusThemeService {
         limit: usize,
         cancellation: &CancellationToken,
     ) -> Result<ThemeSources, CorpusThemeError> {
+        scope.validate()?;
         if cancellation.is_cancelled() {
             return Err(CorpusThemeError::Cancelled);
         }

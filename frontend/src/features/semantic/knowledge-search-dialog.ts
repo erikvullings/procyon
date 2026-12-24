@@ -342,7 +342,7 @@ export const KnowledgeSearchPane: FactoryComponent<KnowledgeSearchDialogAttrs> =
       dslText = next.dslMultiline;
       return;
     }
-    draft = { ...next.draft, scopes: [] };
+    draft = { ...next.draft, scopes: [], facets: draft.facets ?? [] };
     subjectsText = joinSubjects(next.draft.about ?? []);
     persistPreferredNeeds(next.draft.needs ?? []);
     applyScopeSelectors(next.draft.scopes ?? []);

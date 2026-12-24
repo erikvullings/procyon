@@ -223,6 +223,13 @@ impl WorkerClient {
         request: &knowledge_retrieval::KnowledgeRetrievalRequest,
     ) -> Result<knowledge_retrieval::KnowledgeRetrieval, ClientError> {
         self.require_knowledge_capability()?;
+        self.require_facet_filter_capability(
+            !request.facet_filters.is_empty()
+                || request
+                    .scopes
+                    .iter()
+                    .any(|scope| !scope.filters.facet_filters.is_empty()),
+        )?;
         let payload = self
             .unary(v1::client_frame::Payload::KnowledgeSearch(
                 knowledge_ipc::request_to_wire(
@@ -393,6 +400,14 @@ impl WorkerClient {
         request: &corpus_theme_ipc::ThemeRequest,
         mut progress: impl FnMut(u64, u64),
     ) -> Result<corpus_theme_ipc::ThemeResponse, ClientError> {
+        let scope = match request {
+            corpus_theme_ipc::ThemeRequest::Status { scope }
+            | corpus_theme_ipc::ThemeRequest::Analyze { scope, .. }
+            | corpus_theme_ipc::ThemeRequest::Sources { scope, .. }
+            | corpus_theme_ipc::ThemeRequest::Concepts { scope, .. }
+            | corpus_theme_ipc::ThemeRequest::LabelConcepts { scope, .. } => scope,
+        };
+        self.require_facet_filter_capability(!scope.facet_filters.is_empty())?;
         let typed_wire = corpus_theme_proto::request_to_wire(
             request,
             self.session.clone(),
@@ -439,6 +454,15 @@ impl WorkerClient {
             }
             _ => Err(ClientError::UnexpectedResponse),
         }
+    }
+
+    fn require_facet_filter_capability(&self, has_filters: bool) -> Result<(), ClientError> {
+        if !has_filters || self.supports(v1::Capability::StructuredFacetFilters) {
+            return Ok(());
+        }
+        Err(ClientError::CapabilityUnavailable {
+            capability: v1::Capability::StructuredFacetFilters,
+        })
     }
 
     /// Rejects a knowledge RPC that an older compatible worker cannot serve.
@@ -1306,6 +1330,7 @@ pub(crate) fn all_capabilities() -> Vec<i32> {
         v1::Capability::KnowledgeSearch,
         v1::Capability::CorpusThemes,
         v1::Capability::TypedCorpusThemes,
+        v1::Capability::StructuredFacetFilters,
         v1::Capability::TextEmbeddings,
         v1::Capability::PhotoVectors,
     ]

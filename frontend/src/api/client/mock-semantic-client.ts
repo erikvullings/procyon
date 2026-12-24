@@ -131,6 +131,7 @@ import type {
   VocabularyThemesResponse,
   WorkspaceId,
 } from '../../models';
+import type { FacetFilterDto } from '../generated/models';
 import type { MockContext } from './mock-context';
 import {
   mockCorpusThemeStatus,
@@ -280,6 +281,36 @@ const MOCK_JSONL_INSPECTION: SemanticJsonlInspection = {
     keep: [],
   },
 };
+
+const MOCK_CORPUS_THEME_MODEL_ID = 'mock-embedding-model';
+/** The worker's default CorpusThemeConfig minimum before clustering. */
+const MOCK_MIN_CORPUS_THEME_CHUNKS = 6;
+
+/** Derives the typed analysis outcome from the same filtered population as the themes. */
+function mockCorpusThemeAnalysis(facets: readonly FacetFilterDto[]): CorpusThemesResponse {
+  const themes = mockCorpusThemes(facets);
+  const outcome: CorpusThemesResponse['outcome'] =
+    themes.chunkCount === 0
+      ? 'noContent'
+      : themes.chunkCount < MOCK_MIN_CORPUS_THEME_CHUNKS
+        ? 'insufficientContent'
+        : 'ready';
+  return {
+    outcome,
+    modelId: MOCK_CORPUS_THEME_MODEL_ID,
+    themes: outcome === 'ready' ? themes : null,
+  };
+}
+
+function mockVocabularyThemeAnalysis(
+  vocabularyId: string,
+  facets: readonly FacetFilterDto[],
+): VocabularyThemesResponse {
+  const themes = mockVocabularyThemes(vocabularyId, facets);
+  return themes.chunkCount === 0
+    ? { outcome: 'noContent', themes: null }
+    : { outcome: 'ready', themes };
+}
 
 export class MockSemanticClient implements SemanticClient {
   /** How far each generation the mock is drawing has got, counted from when it started. */
@@ -2230,31 +2261,30 @@ export class MockSemanticClient implements SemanticClient {
   }
 
   getCorpusThemeStatus(
-    _request: GetCorpusThemeStatusRequest,
+    request: GetCorpusThemeStatusRequest,
     signal?: AbortSignal,
   ): Promise<CorpusThemeStatus> {
-    return this.ctx.perform('getCorpusThemeStatus', signal, () => mockCorpusThemeStatus());
+    return this.ctx.perform('getCorpusThemeStatus', signal, () =>
+      mockCorpusThemeStatus(request.facets ?? []),
+    );
   }
 
   analyzeCorpusThemes(
-    _request: AnalyzeCorpusThemesRequest,
+    request: AnalyzeCorpusThemesRequest,
     signal?: AbortSignal,
   ): Promise<CorpusThemesResponse> {
-    return this.ctx.perform('analyzeCorpusThemes', signal, () => ({
-      outcome: 'ready',
-      modelId: 'mock-embedding-model',
-      themes: mockCorpusThemes(),
-    }));
+    return this.ctx.perform('analyzeCorpusThemes', signal, () =>
+      mockCorpusThemeAnalysis(request.facets ?? []),
+    );
   }
 
   analyzeVocabularyThemes(
     request: AnalyzeVocabularyThemesRequest,
     signal?: AbortSignal,
   ): Promise<VocabularyThemesResponse> {
-    return this.ctx.perform('analyzeVocabularyThemes', signal, () => ({
-      outcome: 'ready',
-      themes: mockVocabularyThemes(request.vocabularyId),
-    }));
+    return this.ctx.perform('analyzeVocabularyThemes', signal, () =>
+      mockVocabularyThemeAnalysis(request.vocabularyId, request.facets ?? []),
+    );
   }
 
   exportCorpusThemes(
@@ -2262,11 +2292,25 @@ export class MockSemanticClient implements SemanticClient {
     signal?: AbortSignal,
   ): Promise<ExportCorpusThemesResponse> {
     return this.ctx.perform('exportCorpusThemes', signal, () => {
+      const analysis = mockCorpusThemeAnalysis(request.facets ?? []);
+      if (analysis.outcome !== 'ready' || analysis.themes == null) {
+        throw new MockClientError('invalidRequest', 'there are no themes to export');
+      }
+      const themes = analysis.themes;
       const chosen = request.themes ?? [];
+      if (chosen.some((id) => !themes.themes.some((theme) => theme.id === id))) {
+        throw new MockClientError('invalidRequest', 'unknown theme id');
+      }
+      const exportable = themes.themes.filter(
+        (theme) => chosen.length === 0 || chosen.includes(theme.id),
+      );
+      if (exportable.length === 0) {
+        throw new MockClientError('invalidRequest', 'there are no themes to export');
+      }
       return {
         location: request.destination,
         bytesWritten: 0,
-        themeCount: chosen.length === 0 ? mockCorpusThemes().themes.length : chosen.length,
+        themeCount: exportable.length,
       };
     });
   }
@@ -2276,7 +2320,7 @@ export class MockSemanticClient implements SemanticClient {
     signal?: AbortSignal,
   ): Promise<CorpusThemeSources> {
     return this.ctx.perform('getCorpusThemeSources', signal, () => {
-      const themes = mockCorpusThemes();
+      const themes = mockCorpusThemes(request.facets ?? []);
       if (request.fingerprint !== themes.fingerprint) {
         throw new MockClientError('invalidRequest', 'the corpus themes are out of date', {
           reason: 'corpusThemesStale',
@@ -2565,6 +2609,9 @@ export class MockSemanticClient implements SemanticClient {
     if (signal?.aborted === true) {
       throw new DOMException('The operation was aborted.', 'AbortError');
     }
+    // Validate the complete draft before route availability or cancellation
+    // registration can mask an invalid facet DTO.
+    const plan = this.ctx.knowledgePlan(request);
     if (mockKnowledgeRouteUnavailable(request.mode ?? 'hybrid')) {
       throw new MockClientError('unavailable', 'Semantic retrieval is unavailable');
     }
@@ -2574,11 +2621,7 @@ export class MockSemanticClient implements SemanticClient {
     this.ctx.knowledgeSearches.set(request.requestId, controller);
     try {
       const result = await this.ctx.perform('executeKnowledgeSearch', controller.signal, () =>
-        executeMockKnowledgeSearch(
-          request.requestId,
-          this.ctx.knowledgePlan(request),
-          this.ctx.llmProfiles.size > 0,
-        ),
+        executeMockKnowledgeSearch(request.requestId, plan, this.ctx.llmProfiles.size > 0),
       );
       if (controller.signal.aborted) {
         throw new DOMException('The operation was aborted.', 'AbortError');

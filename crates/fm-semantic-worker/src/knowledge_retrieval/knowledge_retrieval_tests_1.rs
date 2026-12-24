@@ -1,6 +1,8 @@
 //! Knowledge retrieval tests 1.
 
+use crate::facet_filter::{FacetFilter, FacetFilterOp, FacetFilterValue};
 use crate::semantic_storage::SemanticCatalog;
+use fm_semantic_conversion::FacetValue;
 use fm_semantic_protocol::v1::QueryIntent;
 use tokio_util::sync::CancellationToken;
 
@@ -481,4 +483,210 @@ fn a_multi_root_scope_spends_one_global_per_file_limit() {
         .expect("multi-root retrieval");
 
     assert_eq!(record_ids(&retrieval), ["m-a-0", "m-b-2"]);
+}
+
+#[test]
+fn combined_facet_filters_are_validated_with_the_catalog_query_base_parameters() {
+    fn selection(include: usize, exclude: usize) -> FacetFilter {
+        FacetFilter {
+            key: "source".into(),
+            op: FacetFilterOp::In,
+            value: FacetFilterValue::IncludeExclude {
+                include: vec![FacetFilterValue::Text("1".into()); include],
+                exclude: vec![FacetFilterValue::Text("1".into()); exclude],
+            },
+        }
+    }
+
+    // Each numeric-looking scalar consumes five bind values. The final mixed
+    // selection brings the facet binds to 32,765: the old start-at-1 check
+    // accepts them, but every real catalog statement has base parameters.
+    let mut filters = (0..12).map(|_| selection(256, 256)).collect::<Vec<_>>();
+    filters.extend((0..4).map(|_| selection(100, 0)));
+    filters.push(selection(4, 0));
+    filters.push(FacetFilter {
+        key: "source".into(),
+        op: FacetFilterOp::In,
+        value: FacetFilterValue::IncludeExclude {
+            include: vec![
+                FacetFilterValue::Text("1".into()),
+                FacetFilterValue::Text("news".into()),
+            ],
+            exclude: Vec::new(),
+        },
+    });
+    assert_eq!(
+        crate::facet_filter::facet_sql("r", &filters, 1)
+            .expect("the legacy validation boundary")
+            .params
+            .len(),
+        crate::facet_filter::MAX_SQLITE_BIND_PARAMETERS - 1
+    );
+    assert!(crate::facet_filter::validate_facet_filters(&filters).is_err());
+    assert!(
+        crate::facet_filter::facet_sql(
+            "r",
+            &filters,
+            crate::facet_filter::CATALOG_VISIBILITY_FACET_PARAMETER_START,
+        )
+        .is_err()
+    );
+
+    let service = KnowledgeRetrievalService::new(
+        fixture(&catalog_path()),
+        None,
+        None,
+        Some(FakeFullTextIndex::returning(vec![vec!["a-0"]])),
+    );
+    let mut request = request(KnowledgeRoute::FullText, policy());
+    let split = filters.len() / 2;
+    request.facet_filters = filters[..split].to_vec();
+    request.scopes[0].filters.facet_filters = filters[split..].to_vec();
+
+    let error = service
+        .retrieve(request, &CancellationToken::new())
+        .expect_err("the actual reader budget must reject the combined filters");
+    assert!(matches!(error, KnowledgeRetrievalError::InvalidFacetFilter));
+}
+
+#[test]
+fn facet_filters_run_before_candidate_ranking_and_result_budgets() {
+    let path = catalog_path();
+    let catalog = fixture(&path);
+    let faceted =
+        |record_id: &str, position: u32, date: &str, unix_ms: i64, source: &str, views: f64| {
+            let mut record = record(record_id, "faceted-occurrence", position);
+            record.record_line = Some(u64::from(position + 1));
+            record.facets = vec![
+                (
+                    "published_at".into(),
+                    FacetValue::Date {
+                        unix_ms,
+                        raw: date.into(),
+                    },
+                ),
+                ("source".into(), FacetValue::Category(source.into())),
+                ("views".into(), FacetValue::Number(views)),
+            ];
+            record
+        };
+    publish(
+        &catalog,
+        "tenant-a",
+        "faceted-document",
+        vec![occurrence(
+            "faceted-occurrence",
+            "faceted-source",
+            "root-a",
+            "workspace-a",
+            true,
+        )],
+        vec![
+            faceted(
+                "faceted-old",
+                0,
+                "2023-01-01",
+                1_672_531_200_000,
+                "news",
+                500.0,
+            ),
+            faceted(
+                "faceted-blocked",
+                1,
+                "2024-01-01",
+                1_704_067_200_000,
+                "blocked",
+                500.0,
+            ),
+            faceted(
+                "faceted-low",
+                2,
+                "2024-01-01",
+                1_704_067_200_000,
+                "news",
+                5.0,
+            ),
+            faceted(
+                "faceted-match",
+                3,
+                "2024-01-01",
+                1_704_067_200_000,
+                "news",
+                500.0,
+            ),
+        ],
+    );
+    let service = KnowledgeRetrievalService::new(
+        catalog,
+        None,
+        None,
+        Some(FakeFullTextIndex::returning(vec![vec![
+            "faceted-old",
+            "faceted-blocked",
+            "faceted-low",
+            "faceted-match",
+        ]])),
+    );
+    let mut request = request(
+        KnowledgeRoute::FullText,
+        KnowledgeRetrievalPolicy {
+            candidate_limit: 1,
+            ..policy()
+        },
+    );
+    request.facet_filters = vec![
+        FacetFilter {
+            key: "published_at".into(),
+            op: FacetFilterOp::Range,
+            value: FacetFilterValue::Range {
+                min: Some(Box::new(FacetFilterValue::Text("2024-01-01".into()))),
+                max: Some(Box::new(FacetFilterValue::Text("2024-12-31".into()))),
+            },
+        },
+        FacetFilter {
+            key: "source".into(),
+            op: FacetFilterOp::In,
+            value: FacetFilterValue::IncludeExclude {
+                include: vec![
+                    FacetFilterValue::Text("news".into()),
+                    FacetFilterValue::Text("blocked".into()),
+                ],
+                exclude: vec![FacetFilterValue::Text("blocked".into())],
+            },
+        },
+        FacetFilter {
+            key: "views".into(),
+            op: FacetFilterOp::Gte,
+            value: FacetFilterValue::Number(100.0),
+        },
+    ];
+
+    let retrieval = service
+        .retrieve(request, &CancellationToken::new())
+        .expect("faceted retrieval");
+
+    assert_eq!(record_ids(&retrieval), ["faceted-match"]);
+}
+
+#[test]
+fn empty_membership_facet_returns_no_knowledge_matches() {
+    let path = catalog_path();
+    let service = KnowledgeRetrievalService::new(
+        fixture(&path),
+        None,
+        None,
+        Some(FakeFullTextIndex::returning(vec![vec!["a-0", "b-0"]])),
+    );
+    let mut request = request(KnowledgeRoute::FullText, policy());
+    request.facet_filters = vec![FacetFilter {
+        key: "source".into(),
+        op: FacetFilterOp::In,
+        value: FacetFilterValue::List(Vec::new()),
+    }];
+
+    let retrieval = service
+        .retrieve(request, &CancellationToken::new())
+        .expect("empty membership is a valid filter");
+
+    assert!(record_ids(&retrieval).is_empty());
 }

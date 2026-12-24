@@ -544,6 +544,7 @@ impl KnowledgeService {
                 .collect(),
             mode: mode_from_dto(mode),
             options: options.map_or_else(KnowledgeSearchOptions::default, options_from_dto),
+            facets: draft.facets.clone(),
         };
         let plan = KnowledgePlanner::plan(&search_request, draft.action)
             .map_err(|error| KnowledgeError::InvalidRequest(error.to_string()))?;

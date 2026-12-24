@@ -408,6 +408,8 @@ pub struct QueryFilters {
     pub generation: Option<u64>,
     /// Whether unavailable occurrences may be returned.
     pub include_unavailable: bool,
+    /// Typed record-facet predicates applied with the visibility scope.
+    pub facet_filters: Vec<crate::facet_filter::FacetFilter>,
 }
 
 /// One replaceable concept label derived from an existing source chunk.

@@ -53,6 +53,7 @@ fn scope() -> CorpusScope {
         tenant_id: "tenant".to_owned(),
         library_id: "library".to_owned(),
         source_ids: vec!["source-1".to_owned()],
+        facet_filters: Vec::new(),
     }
 }
 

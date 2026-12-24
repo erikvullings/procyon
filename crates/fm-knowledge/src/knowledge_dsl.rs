@@ -32,6 +32,7 @@
 
 use std::collections::HashSet;
 
+use fm_semantic_worker::facet_filter::FacetFilter;
 use serde::{Deserialize, Serialize};
 
 use crate::knowledge::{
@@ -258,6 +259,9 @@ pub struct KnowledgeQueryDraft {
     pub related: Vec<String>,
     /// Scope selectors, resolved against an authorized tenant/library at conversion time.
     pub scopes: Vec<KnowledgeScopeSelector>,
+    /// Typed record-facet predicates applied before retrieval ranking.
+    #[serde(default)]
+    pub facets: Vec<FacetFilter>,
     /// Answer-only: typed answer goal.
     pub action: Option<KnowledgeAction>,
     /// Answer-only: free-text application context, never copied into retrieval.
@@ -312,6 +316,7 @@ impl KnowledgeQueryDraft {
                 .collect(),
             mode,
             options,
+            facets: self.facets.clone(),
         };
         request.validate()?;
         Ok(request)
@@ -357,6 +362,7 @@ impl KnowledgeQueryDraft {
             needs: search.needs.clone(),
             related: search.related_terms.clone(),
             scopes: search.scopes.iter().map(|s| s.selector.clone()).collect(),
+            facets: search.facets.clone(),
             action: answer.and_then(|a| a.action),
             context: answer.and_then(|a| a.context.clone()),
             constraints: answer.map(|a| a.constraints.clone()).unwrap_or_default(),
@@ -2036,6 +2042,7 @@ mod tests {
                     workspace_id: "w1".into(),
                 },
             ],
+            facets: Vec::new(),
             action: Some(KnowledgeAction::Apply),
             context: Some("write a scheduler, carefully".into()),
             constraints: vec!["no unsafe".into()],
@@ -2209,6 +2216,7 @@ mod tests {
                     root_id: "root-1".into(),
                 },
             ],
+            facets: Vec::new(),
             action: Some(KnowledgeAction::Apply),
             context: Some("write a scheduler".into()),
             constraints: vec!["no unsafe".into()],

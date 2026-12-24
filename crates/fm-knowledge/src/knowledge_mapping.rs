@@ -10,6 +10,7 @@
 use crate::rejection::{Rejection, reason};
 use std::collections::HashMap;
 
+use fm_semantic_worker::facet_filter::{FacetFilter, FacetFilterOp, FacetFilterValue};
 use fm_semantic_worker::knowledge_retrieval::{
     KnowledgeEvidence, KnowledgeRoute, RankContribution, RetrievalTrace, RouteFallbackReason,
     RouteOutcome,
@@ -261,9 +262,153 @@ fn selector_to_dto(selector: &KnowledgeScopeSelector) -> KnowledgeScopeSelectorD
     }
 }
 
+pub fn facet_filter_from_dto(
+    filter: &fm_transport_dto::FacetFilterDto,
+) -> Result<FacetFilter, KnowledgeError> {
+    fn value_from_dto(
+        value: &fm_transport_dto::FacetFilterValueDto,
+    ) -> Result<FacetFilterValue, KnowledgeError> {
+        fn scalar_from_dto(
+            value: &fm_transport_dto::FacetScalarDto,
+        ) -> Result<FacetFilterValue, KnowledgeError> {
+            match value {
+                fm_transport_dto::FacetScalarDto::Text(value) => {
+                    Ok(FacetFilterValue::Text(value.clone()))
+                }
+                fm_transport_dto::FacetScalarDto::Number(value) => {
+                    Ok(FacetFilterValue::Number(*value))
+                }
+                fm_transport_dto::FacetScalarDto::Json(value) => {
+                    serde_json::from_value(value.clone()).map_err(|_| {
+                        KnowledgeError::InvalidRequest("invalid facet filter value".into())
+                    })
+                }
+            }
+        }
+
+        match value {
+            fm_transport_dto::FacetFilterValueDto::Text(value) => {
+                Ok(FacetFilterValue::Text(value.clone()))
+            }
+            fm_transport_dto::FacetFilterValueDto::Number(value) => {
+                Ok(FacetFilterValue::Number(*value))
+            }
+            fm_transport_dto::FacetFilterValueDto::List(values) => Ok(FacetFilterValue::List(
+                values
+                    .iter()
+                    .map(scalar_from_dto)
+                    .collect::<Result<Vec<_>, _>>()?,
+            )),
+            fm_transport_dto::FacetFilterValueDto::Range(range) => Ok(FacetFilterValue::Range {
+                min: range
+                    .min
+                    .as_ref()
+                    .map(|value| scalar_from_dto(value).map(Box::new))
+                    .transpose()?,
+                max: range
+                    .max
+                    .as_ref()
+                    .map(|value| scalar_from_dto(value).map(Box::new))
+                    .transpose()?,
+            }),
+            fm_transport_dto::FacetFilterValueDto::IncludeExclude(selection) => {
+                Ok(FacetFilterValue::IncludeExclude {
+                    include: selection
+                        .include
+                        .iter()
+                        .map(scalar_from_dto)
+                        .collect::<Result<Vec<_>, _>>()?,
+                    exclude: selection
+                        .exclude
+                        .iter()
+                        .map(scalar_from_dto)
+                        .collect::<Result<Vec<_>, _>>()?,
+                })
+            }
+        }
+    }
+
+    let filter = FacetFilter {
+        key: filter.key.clone(),
+        op: match filter.op {
+            fm_transport_dto::FacetFilterOpDto::Eq => FacetFilterOp::Eq,
+            fm_transport_dto::FacetFilterOpDto::In => FacetFilterOp::In,
+            fm_transport_dto::FacetFilterOpDto::Range => FacetFilterOp::Range,
+            fm_transport_dto::FacetFilterOpDto::Gte => FacetFilterOp::Gte,
+            fm_transport_dto::FacetFilterOpDto::Lte => FacetFilterOp::Lte,
+        },
+        value: value_from_dto(&filter.value)?,
+    };
+    filter
+        .validate()
+        .map_err(|_| KnowledgeError::InvalidRequest("invalid facet filter".into()))?;
+    Ok(filter)
+}
+
+pub fn facet_filter_to_dto(filter: &FacetFilter) -> fm_transport_dto::FacetFilterDto {
+    fn value_to_dto(value: &FacetFilterValue) -> fm_transport_dto::FacetFilterValueDto {
+        fn scalar_to_dto(value: &FacetFilterValue) -> fm_transport_dto::FacetScalarDto {
+            match value {
+                FacetFilterValue::Text(value) => {
+                    fm_transport_dto::FacetScalarDto::Text(value.clone())
+                }
+                FacetFilterValue::Number(value) => fm_transport_dto::FacetScalarDto::Number(*value),
+                _ => fm_transport_dto::FacetScalarDto::Json(
+                    serde_json::to_value(value).expect("facet filter values are serializable"),
+                ),
+            }
+        }
+
+        match value {
+            FacetFilterValue::Text(value) => {
+                fm_transport_dto::FacetFilterValueDto::Text(value.clone())
+            }
+            FacetFilterValue::Number(value) => {
+                fm_transport_dto::FacetFilterValueDto::Number(*value)
+            }
+            FacetFilterValue::List(values) => fm_transport_dto::FacetFilterValueDto::List(
+                values.iter().map(scalar_to_dto).collect(),
+            ),
+            FacetFilterValue::Range { min, max } => {
+                fm_transport_dto::FacetFilterValueDto::Range(fm_transport_dto::FacetRangeDto {
+                    min: min.as_deref().map(scalar_to_dto),
+                    max: max.as_deref().map(scalar_to_dto),
+                })
+            }
+            FacetFilterValue::IncludeExclude { include, exclude } => {
+                fm_transport_dto::FacetFilterValueDto::IncludeExclude(
+                    fm_transport_dto::FacetIncludeExcludeDto {
+                        include: include.iter().map(scalar_to_dto).collect(),
+                        exclude: exclude.iter().map(scalar_to_dto).collect(),
+                    },
+                )
+            }
+        }
+    }
+
+    fm_transport_dto::FacetFilterDto {
+        key: filter.key.clone(),
+        op: match filter.op {
+            FacetFilterOp::Eq => fm_transport_dto::FacetFilterOpDto::Eq,
+            FacetFilterOp::In => fm_transport_dto::FacetFilterOpDto::In,
+            FacetFilterOp::Range => fm_transport_dto::FacetFilterOpDto::Range,
+            FacetFilterOp::Gte => fm_transport_dto::FacetFilterOpDto::Gte,
+            FacetFilterOp::Lte => fm_transport_dto::FacetFilterOpDto::Lte,
+        },
+        value: value_to_dto(&filter.value),
+    }
+}
+
 pub fn draft_from_dto(
     draft: &KnowledgeQueryDraftDto,
 ) -> Result<KnowledgeQueryDraft, KnowledgeError> {
+    let facets = draft
+        .facets
+        .iter()
+        .map(facet_filter_from_dto)
+        .collect::<Result<Vec<_>, _>>()?;
+    fm_semantic_worker::facet_filter::validate_facet_filters(&facets)
+        .map_err(|_| KnowledgeError::InvalidRequest("invalid facet filter".into()))?;
     Ok(KnowledgeQueryDraft {
         about: draft.about.clone(),
         needs: draft.needs.iter().copied().map(need_from_dto).collect(),
@@ -273,6 +418,7 @@ pub fn draft_from_dto(
             .iter()
             .map(selector_from_dto)
             .collect::<Result<Vec<_>, _>>()?,
+        facets,
         action: draft.action.map(action_from_dto),
         context: draft.context.clone(),
         constraints: draft.constraints.clone(),
@@ -287,6 +433,7 @@ pub fn draft_to_dto(draft: &KnowledgeQueryDraft) -> KnowledgeQueryDraftDto {
         needs: draft.needs.iter().copied().map(need_to_dto).collect(),
         related: draft.related.clone(),
         scopes: draft.scopes.iter().map(selector_to_dto).collect(),
+        facets: draft.facets.iter().map(facet_filter_to_dto).collect(),
         action: draft.action.map(action_to_dto),
         context: draft.context.clone(),
         constraints: draft.constraints.clone(),
@@ -497,6 +644,7 @@ pub fn plan_to_dto(
             .collect(),
         mode: mode_to_dto(plan.mode),
         options: options_to_dto(plan.options),
+        facets: plan.facets.iter().map(facet_filter_to_dto).collect(),
         searches: plan
             .searches
             .iter()
@@ -699,5 +847,61 @@ pub fn answer_error_to_application(error: KnowledgeAnswerError) -> KnowledgeErro
         KnowledgeAnswerError::GenerationFailed => KnowledgeError::Internal,
         // Keeps the reason (model missing, unreachable, timeout) so the UI can say what to fix.
         KnowledgeAnswerError::Provider(category) => category.into_error().into(),
+    }
+}
+
+#[cfg(test)]
+mod facet_filter_tests {
+    use super::*;
+
+    #[test]
+    fn invalid_dto_filters_are_invalid_requests() {
+        let dto = fm_transport_dto::FacetFilterDto {
+            key: String::new(),
+            op: fm_transport_dto::FacetFilterOpDto::Eq,
+            value: fm_transport_dto::FacetFilterValueDto::Text("news".into()),
+        };
+        assert!(matches!(
+            facet_filter_from_dto(&dto),
+            Err(KnowledgeError::InvalidRequest(_))
+        ));
+    }
+
+    #[test]
+    fn draft_mapping_rejects_an_oversized_filter_list() {
+        let filter = fm_transport_dto::FacetFilterDto {
+            key: "source".into(),
+            op: fm_transport_dto::FacetFilterOpDto::Eq,
+            value: fm_transport_dto::FacetFilterValueDto::Text("news".into()),
+        };
+        let dto = KnowledgeQueryDraftDto {
+            facets: vec![filter; 33],
+            ..KnowledgeQueryDraftDto::default()
+        };
+
+        assert!(matches!(
+            draft_from_dto(&dto),
+            Err(KnowledgeError::InvalidRequest(_))
+        ));
+    }
+
+    #[test]
+    fn draft_mapping_preserves_typed_facet_filters() {
+        let dto = KnowledgeQueryDraftDto {
+            facets: vec![fm_transport_dto::FacetFilterDto {
+                key: "source".into(),
+                op: fm_transport_dto::FacetFilterOpDto::In,
+                value: fm_transport_dto::FacetFilterValueDto::IncludeExclude(
+                    fm_transport_dto::FacetIncludeExcludeDto {
+                        include: vec![fm_transport_dto::FacetScalarDto::Text("news".into())],
+                        exclude: vec![fm_transport_dto::FacetScalarDto::Text("social".into())],
+                    },
+                ),
+            }],
+            ..KnowledgeQueryDraftDto::default()
+        };
+        let canonical = draft_from_dto(&dto).expect("draft");
+        assert_eq!(canonical.facets.len(), 1);
+        assert_eq!(draft_to_dto(&canonical).facets, dto.facets);
     }
 }

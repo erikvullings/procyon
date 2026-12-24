@@ -12,6 +12,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use fm_semantic_conversion::{ChunkProvenance, Provenance};
+use fm_semantic_worker::facet_filter::{
+    FacetFilter, FacetFilterError, FacetFilterOp, FacetFilterValue,
+};
 use fm_semantic_worker::knowledge_retrieval::{
     KnowledgeCapabilities, KnowledgeEvidence, KnowledgeQuery, KnowledgeRetrieval,
     KnowledgeRetrievalError, KnowledgeRetrievalPolicy, KnowledgeRetrievalReason,
@@ -20,7 +23,7 @@ use fm_semantic_worker::knowledge_retrieval::{
     TracedQuery,
 };
 use fm_semantic_worker::semantic_search::SearchCoverage;
-use fm_semantic_worker::semantic_storage::QueryFilters;
+use fm_semantic_worker::semantic_storage::{QueryFilters, StorageError};
 use fm_semantic_worker::{
     ClientError, Endpoint, LaunchSecret, WorkerClient, WorkerConfig, WorkerKnowledgeBackend,
     WorkerServer,
@@ -214,6 +217,7 @@ fn request() -> KnowledgeRetrievalRequest {
             include_trace: true,
             ..KnowledgeRetrievalPolicy::default_search()
         },
+        facet_filters: Vec::new(),
     }
 }
 
@@ -287,6 +291,120 @@ async fn knowledge_search_round_trips_evidence_route_fallback_and_trace_over_ipc
 
     drop(client);
     task.abort();
+}
+
+#[tokio::test]
+async fn semantically_invalid_protobuf_facet_filters_are_invalid_requests() {
+    let directory = test_directory();
+    let endpoint = Endpoint::for_runtime_directory(&directory);
+    let secret = LaunchSecret::from_bytes([42; 32]);
+    let backend = Arc::new(FullTextOnlyBackend::new());
+    let task = tokio::spawn(
+        WorkerServer::with_knowledge_backend(
+            WorkerConfig::new(endpoint.clone(), secret.clone()),
+            backend.clone(),
+        )
+        .run(),
+    );
+    wait_for_endpoint(&endpoint).await;
+    let client = WorkerClient::connect(&endpoint, secret).await.unwrap();
+
+    let mut empty_key = request();
+    empty_key.facet_filters = vec![FacetFilter {
+        key: String::new(),
+        op: FacetFilterOp::Eq,
+        value: FacetFilterValue::Text("news".into()),
+    }];
+    let mut reversed_range = request();
+    reversed_range.scopes[0].filters.facet_filters = vec![FacetFilter {
+        key: "published_at".into(),
+        op: FacetFilterOp::Range,
+        value: FacetFilterValue::Range {
+            min: Some(Box::new(FacetFilterValue::Text("2025-01-01".into()))),
+            max: Some(Box::new(FacetFilterValue::Text("2024-01-01".into()))),
+        },
+    }];
+
+    for (request_id, invalid) in [
+        ("invalid-empty-facet-key", empty_key),
+        ("invalid-reversed-facet-range", reversed_range),
+    ] {
+        let error = client
+            .knowledge_search(request_id, &invalid)
+            .await
+            .expect_err("semantically invalid protobuf filters must be rejected");
+        assert!(
+            matches!(
+                &error,
+                ClientError::Remote { code, .. }
+                    if *code == fm_semantic_protocol::v1::ErrorCode::InvalidRequest
+            ),
+            "{error:?}"
+        );
+    }
+    assert!(backend.requests.lock().unwrap().is_empty());
+
+    drop(client);
+    task.abort();
+}
+
+struct FacetErrorBackend {
+    storage: bool,
+}
+
+impl WorkerKnowledgeBackend for FacetErrorBackend {
+    fn capabilities(&self) -> KnowledgeCapabilities {
+        KnowledgeCapabilities {
+            full_text: true,
+            query_embeddings: false,
+        }
+    }
+
+    fn search(
+        &self,
+        _request: KnowledgeRetrievalRequest,
+        _cancellation: &CancellationToken,
+    ) -> Result<KnowledgeRetrieval, KnowledgeRetrievalError> {
+        if self.storage {
+            Err(StorageError::InvalidFacetFilter(FacetFilterError::Invalid).into())
+        } else {
+            Err(KnowledgeRetrievalError::InvalidFacetFilter)
+        }
+    }
+}
+
+#[tokio::test]
+async fn facet_validation_errors_are_invalid_requests_over_ipc() {
+    for storage in [false, true] {
+        let directory = test_directory();
+        let endpoint = Endpoint::for_runtime_directory(&directory);
+        let secret = LaunchSecret::from_bytes(if storage { [45; 32] } else { [44; 32] });
+        let task = tokio::spawn(
+            WorkerServer::with_knowledge_backend(
+                WorkerConfig::new(endpoint.clone(), secret.clone()),
+                Arc::new(FacetErrorBackend { storage }),
+            )
+            .run(),
+        );
+        wait_for_endpoint(&endpoint).await;
+        let client = WorkerClient::connect(&endpoint, secret).await.unwrap();
+
+        let error = client
+            .knowledge_search("invalid-facet-error", &request())
+            .await
+            .expect_err("facet validation must not become an internal failure");
+        assert!(
+            matches!(
+                &error,
+                ClientError::Remote { code, .. }
+                    if *code == fm_semantic_protocol::v1::ErrorCode::InvalidRequest
+            ),
+            "storage={storage}: {error:?}"
+        );
+
+        drop(client);
+        task.abort();
+    }
 }
 
 #[tokio::test]

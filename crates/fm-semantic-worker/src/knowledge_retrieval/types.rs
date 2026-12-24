@@ -239,6 +239,8 @@ pub struct KnowledgeRetrievalRequest {
     pub coverage: SearchCoverage,
     /// Bounded retrieval limits applied once across every scope.
     pub policy: KnowledgeRetrievalPolicy,
+    /// Typed stored-facet predicates applied before candidate fusion.
+    pub facet_filters: Vec<crate::facet_filter::FacetFilter>,
 }
 
 /// One exactly-scoped slice of a single authorized retrieval scope.
@@ -485,4 +487,7 @@ pub enum KnowledgeRetrievalError {
     /// Persisted evidence provenance was malformed.
     #[error("knowledge evidence provenance is invalid")]
     InvalidProvenance,
+    /// A structured facet predicate is malformed or exceeds its bounds.
+    #[error("knowledge facet filters are invalid")]
+    InvalidFacetFilter,
 }

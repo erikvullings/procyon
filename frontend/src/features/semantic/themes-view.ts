@@ -37,6 +37,13 @@ import { newTabButton } from '../panes/tab-strip';
 import type { ClusterOperations } from '../photos/photo-cluster-apply';
 import { PhotoClusterController } from '../photos/photo-cluster-controller';
 import { PhotoClusterBody } from '../photos/photo-cluster-dialog';
+import {
+  EMPTY_FACET_FILTER_DRAFT,
+  type FacetFilter,
+  type FacetFilterDraft,
+  withFacetFilters,
+} from './facet-filters';
+import { FacetFiltersView } from './facet-filters-view';
 import { knowledgeProvenanceLabel } from './knowledge-evidence-view';
 import { retainedFieldsView } from './retained-fields-view';
 import { type ClusterSelection, createScatter } from './scatter';
@@ -285,6 +292,8 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
   let busy = false;
   let error: string | undefined;
   let response: CorpusThemesResponse | undefined;
+  let appliedFilters: FacetFilter[] = [];
+  let filterDraft: FacetFilterDraft = EMPTY_FACET_FILTER_DRAFT;
   let status: CorpusThemeStatus | undefined;
   let selected: Selection;
   let selectedPoint: ThemeMapPoint | undefined;
@@ -305,6 +314,7 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
   let includeDocuments = false;
   let baseUri = '';
   let exporting = false;
+  let exportGeneration = 0;
   let exportResult: { readonly ok: boolean; readonly text: string } | undefined;
   /** The folder's photo clusters, shown instead of the document themes while `showPhotos`. */
   let photoController: PhotoClusterController | undefined;
@@ -439,10 +449,30 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
     ]);
   }
 
+  /** Invalidates both the visible export result and any completion still in flight. */
+  function invalidateExport(): void {
+    exportGeneration += 1;
+    exporting = false;
+    exportResult = undefined;
+    if (dialog === 'export') dialog = undefined;
+  }
+
   async function runExport(attrs: ThemesViewAttrs, themes: CorpusThemes): Promise<void> {
     const scope = activeScope();
     const folder = attrs.exportFolder;
-    if (scope === undefined || folder === undefined || exporting) return;
+    const currentResponse = response;
+    if (
+      scope === undefined ||
+      folder === undefined ||
+      exporting ||
+      mode !== 'clusters' ||
+      busy ||
+      currentResponse?.outcome !== 'ready' ||
+      currentResponse?.themes !== themes ||
+      themesAreStale(themes, status)
+    ) {
+      return;
+    }
     const onlyTheme = exportOnlySelected && typeof selected === 'number' ? selected : undefined;
     const fileName = exportFileName(
       exportFormat,
@@ -452,33 +482,54 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
     // Join onto the pane's directory URI: the file lands where the user is browsing and both hosts
     // write it through the same provider path.
     const base = folder.uri.endsWith('/') ? folder.uri.slice(0, -1) : folder.uri;
+    const analysisTicket = generation;
+    const analysisFingerprint = themes.fingerprint;
+    const exportTicket = ++exportGeneration;
+    const isCurrent = (): boolean =>
+      exportTicket === exportGeneration &&
+      analysisTicket === generation &&
+      mode === 'clusters' &&
+      !busy &&
+      response?.outcome === 'ready' &&
+      response?.themes === themes &&
+      response?.themes?.fingerprint === analysisFingerprint &&
+      !themesAreStale(themes, status);
     exporting = true;
     exportResult = undefined;
     const trimmedBase = baseUri.trim();
     try {
-      const saved = await attrs.client.exportCorpusThemes({
-        scope,
-        format: exportFormat,
-        destination: {
-          providerId: folder.providerId,
-          uri: `${base}/${encodeURIComponent(fileName)}`,
-        },
-        overwrite: false,
-        themes: onlyTheme === undefined ? [] : [onlyTheme],
-        labels: [...themeExportLabels(themes, (number) => t('themes', 'themeNumber', { number }))],
-        includePassages,
-        includeDocuments,
-        ...(isSkos(exportFormat) && trimmedBase.length > 0 ? { baseUri: trimmedBase } : {}),
-      });
+      const saved = await attrs.client.exportCorpusThemes(
+        withFacetFilters(
+          {
+            scope,
+            format: exportFormat,
+            destination: {
+              providerId: folder.providerId,
+              uri: `${base}/${encodeURIComponent(fileName)}`,
+            },
+            overwrite: false,
+            themes: onlyTheme === undefined ? [] : [onlyTheme],
+            labels: [
+              ...themeExportLabels(themes, (number) => t('themes', 'themeNumber', { number })),
+            ],
+            includePassages,
+            includeDocuments,
+            ...(isSkos(exportFormat) && trimmedBase.length > 0 ? { baseUri: trimmedBase } : {}),
+          },
+          appliedFilters,
+        ),
+      );
+      if (!isCurrent()) return;
       exportResult = {
         ok: true,
         text: t('themes', 'exportDone', { name: fileName, count: saved.themeCount }),
       };
       attrs.onExported?.(fileName);
     } catch (cause) {
+      if (!isCurrent()) return;
       exportResult = { ok: false, text: errorMessage(cause, t('themes', 'exportFailed')) };
     } finally {
-      exporting = false;
+      if (isCurrent()) exporting = false;
       m.redraw();
     }
   }
@@ -545,7 +596,7 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
       m(Button, {
         label: exporting ? t('themes', 'exporting') : t('themes', 'exportRun'),
         className: 'fm-themes-action',
-        disabled: exporting || busy,
+        disabled: exporting || busy || themesAreStale(themes, status),
         onclick: () => void runExport(attrs, themes),
       }),
       exportResult === undefined
@@ -563,12 +614,36 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
     poll = undefined;
   }
 
+  /** Drops cluster state that cannot be combined with a different filtered analysis. */
+  function invalidateClusterAnalysis(): void {
+    generation += 1;
+    busy = false;
+    response = undefined;
+    status = undefined;
+    selected = undefined;
+    selectedPoint = undefined;
+    hovered = undefined;
+    dialog = undefined;
+    invalidateExport();
+  }
+
   async function refreshStatus(attrs: ThemesViewAttrs, ticket: number): Promise<void> {
     const scope = activeScope();
     if (scope === undefined) return;
     try {
-      const next = await attrs.client.getCorpusThemeStatus({ scope });
-      if (ticket === generation) status = next;
+      const next = await attrs.client.getCorpusThemeStatus(
+        withFacetFilters({ scope }, appliedFilters),
+      );
+      if (ticket === generation) {
+        status = next;
+        if (
+          response?.themes !== undefined &&
+          response.themes !== null &&
+          themesAreStale(response.themes, next)
+        ) {
+          invalidateExport();
+        }
+      }
     } catch {
       // The indicator is advisory; the next poll retries.
     }
@@ -608,6 +683,10 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
     if (scope === undefined) return;
     generation += 1;
     const ticket = generation;
+    invalidateExport();
+    // Never leave the previous analysis available to a queued export callback.
+    response = undefined;
+    status = undefined;
     busy = true;
     error = undefined;
     m.redraw();
@@ -615,7 +694,9 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
     selectedPoint = undefined;
     hovered = undefined;
     try {
-      const result = await attrs.client.analyzeCorpusThemes({ scope });
+      const result = await attrs.client.analyzeCorpusThemes(
+        withFacetFilters({ scope }, appliedFilters),
+      );
       if (ticket !== generation) return;
       response = result;
       status = undefined;
@@ -642,16 +723,40 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
   ): Promise<void> {
     const scope = activeScope();
     if (scope === undefined) return;
+    const ticket = generation;
+    const currentResponse = response;
+    const fingerprint = themes.fingerprint;
+    const filterSignature = JSON.stringify(appliedFilters);
+    const scopeSignature = JSON.stringify(scope);
+    const isCurrent = (): boolean =>
+      ticket === generation &&
+      mode === 'clusters' &&
+      !showPhotos &&
+      !busy &&
+      response === currentResponse &&
+      response?.outcome === 'ready' &&
+      response?.themes === themes &&
+      themes.fingerprint === fingerprint &&
+      JSON.stringify(appliedFilters) === filterSignature &&
+      JSON.stringify(activeScope()) === scopeSignature;
+    if (!isCurrent()) return;
     try {
-      const { sourceIds } = await attrs.client.getCorpusThemeSources({
-        scope,
-        theme,
-        fingerprint: themes.fingerprint,
-      });
+      const { sourceIds } = await attrs.client.getCorpusThemeSources(
+        withFacetFilters(
+          {
+            scope,
+            theme,
+            fingerprint,
+          },
+          appliedFilters,
+        ),
+      );
+      if (!isCurrent()) return;
       error = undefined;
       // The trailing space lets the user keep typing straight after the theme words.
       attrs.onSearchSources(sourceIds, theme === null ? '' : `${themeLabel(theme, themes)} `);
     } catch (cause) {
+      if (!isCurrent()) return;
       if (isThemesStale(cause)) {
         // The index moved on: show current themes instead of searching a stale set.
         void load(attrs);
@@ -659,7 +764,7 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
       }
       error = errorMessage(cause, t('themes', 'searchFailed'));
     }
-    m.redraw();
+    if (isCurrent()) m.redraw();
   }
 
   function themeDetails(themes: CorpusThemes, attrs: ThemesViewAttrs): Vnode | undefined {
@@ -900,7 +1005,11 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
                 ),
               )
             : undefined,
-          attrs.exportFolder === undefined || themes === undefined
+          mode !== 'clusters' ||
+          attrs.exportFolder === undefined ||
+          themes === undefined ||
+          busy ||
+          stale
             ? undefined
             : tooltip(
                 t('themes', 'exportTitle'),
@@ -934,19 +1043,46 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
                         'aria-selected': String(mode === id),
                         class: mode === id ? 'is-active' : '',
                         onclick: () => {
+                          if (mode === id) return;
+                          invalidateClusterAnalysis();
                           mode = id;
+                          // Returning to clusters must refresh a population that was filtered
+                          // while the vocabulary panel was mounted.
+                          if (id === 'clusters') void load(attrs);
                         },
                       },
                       t('themes', id === 'clusters' ? 'modeClusters' : 'modeVocabulary'),
                     ),
                   ),
                 ),
+            mode === 'clusters' && !photoMode
+              ? m(FacetFiltersView, {
+                  busy,
+                  draft: filterDraft,
+                  onDraftChange: (draft) => {
+                    filterDraft = draft;
+                  },
+                  onApply: (filters) => {
+                    appliedFilters = filters;
+                    void load(attrs);
+                  },
+                })
+              : undefined,
             mode === 'vocabulary' && !photoMode
               ? m(VocabularyThemesPanel, {
                   client: attrs.client,
                   scope: activeScope(),
                   renderPassage: (passage, failed) => passageRow(passage, attrs, failed),
                   onSearchSources: attrs.onSearchSources,
+                  appliedFilters,
+                  filterDraft,
+                  onFiltersApply: (filters) => {
+                    appliedFilters = filters;
+                    invalidateClusterAnalysis();
+                  },
+                  onFilterDraftChange: (draft) => {
+                    filterDraft = draft;
+                  },
                 })
               : undefined,
             ...(mode === 'vocabulary' && !photoMode
@@ -1047,7 +1183,10 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
               isOpen: true,
               closeOnEsc: true,
               onToggle: (open: boolean) => {
-                if (!open) dialog = undefined;
+                if (!open) {
+                  if (dialog === 'export') invalidateExport();
+                  dialog = undefined;
+                }
               },
               description:
                 dialog === 'folders'

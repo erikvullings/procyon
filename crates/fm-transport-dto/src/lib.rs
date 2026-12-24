@@ -23,6 +23,7 @@ pub mod document_summary;
 pub mod entry;
 pub mod error;
 pub mod faces;
+pub mod facet_filter;
 pub mod file_approval;
 pub mod file_assistant;
 pub mod file_diff;
@@ -173,6 +174,10 @@ pub use faces::{
     FacesComponentStatusDto, ListFaceClustersRequestDto, MergeFaceClustersRequestDto,
     NameFaceClusterRequestDto, RejectFacesRequestDto, RejectFacesResponseDto,
     RemoveFacesResponseDto, SplitFaceClusterRequestDto, SplitFaceClusterResponseDto,
+};
+pub use facet_filter::{
+    FacetFilterDto, FacetFilterOpDto, FacetFilterValueDto, FacetIncludeExcludeDto, FacetRangeDto,
+    FacetScalarDto,
 };
 pub use file_approval::{
     FileApprovalAnswerDto, FileApprovalDecisionDto, FileApprovalDto, FileApprovalKindDto,

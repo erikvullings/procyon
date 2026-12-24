@@ -15608,6 +15608,13 @@
           "scope"
         ],
         "properties": {
+          "facets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetFilterDto"
+            },
+            "description": "Typed record-facet predicates applied before theme ranking."
+          },
           "maxThemes": {
             "type": [
               "integer",
@@ -15631,6 +15638,13 @@
           "vocabularyId"
         ],
         "properties": {
+          "facets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetFilterDto"
+            },
+            "description": "Typed record-facet predicates applied before vocabulary ranking."
+          },
           "minConfidence": {
             "type": [
               "number",
@@ -20808,6 +20822,13 @@
             "$ref": "#/components/schemas/LocationDto",
             "description": "Where to write the file, including its filename."
           },
+          "facets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetFilterDto"
+            },
+            "description": "Filters used by the exported analysis."
+          },
           "format": {
             "$ref": "#/components/schemas/CorpusThemeExportFormatDto",
             "description": "Output format."
@@ -21212,6 +21233,138 @@
             "description": "The worker has the models loaded (a worker restart may be needed after an install)."
           }
         }
+      },
+      "FacetFilterDto": {
+        "type": "object",
+        "description": "One typed predicate over a persisted record facet.",
+        "required": [
+          "key",
+          "op",
+          "value"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Canonical or configured facet key."
+          },
+          "op": {
+            "$ref": "#/components/schemas/FacetFilterOpDto",
+            "description": "Comparison operation."
+          },
+          "value": {
+            "$ref": "#/components/schemas/FacetFilterValueDto",
+            "description": "Operation-specific value. Nested JSON values are validated by the worker."
+          }
+        },
+        "additionalProperties": false
+      },
+      "FacetFilterOpDto": {
+        "type": "string",
+        "description": "Operation applied to one persisted record facet.",
+        "enum": [
+          "eq",
+          "in",
+          "range",
+          "gte",
+          "lte"
+        ]
+      },
+      "FacetFilterValueDto": {
+        "oneOf": [
+          {
+            "type": "string",
+            "description": "Text, category, reference, or date representation."
+          },
+          {
+            "type": "number",
+            "format": "double",
+            "description": "Finite numeric threshold or equality value."
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetScalarDto"
+            },
+            "description": "Values for `In` membership."
+          },
+          {
+            "$ref": "#/components/schemas/FacetRangeDto",
+            "description": "Inclusive range bounds."
+          },
+          {
+            "$ref": "#/components/schemas/FacetIncludeExcludeDto",
+            "description": "Source/category include and exclude lists."
+          }
+        ],
+        "description": "JSON-friendly value used by one facet predicate."
+      },
+      "FacetIncludeExcludeDto": {
+        "type": "object",
+        "description": "Source/category include and exclude lists.",
+        "properties": {
+          "exclude": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetScalarDto"
+            },
+            "description": "Values to exclude."
+          },
+          "include": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetScalarDto"
+            },
+            "description": "Values to include; empty means no inclusion restriction."
+          }
+        },
+        "additionalProperties": false
+      },
+      "FacetRangeDto": {
+        "type": "object",
+        "description": "Inclusive range bounds for a date or numeric facet.",
+        "properties": {
+          "max": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FacetScalarDto",
+                "description": "Inclusive upper bound."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "min": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FacetScalarDto",
+                "description": "Inclusive lower bound."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "FacetScalarDto": {
+        "oneOf": [
+          {
+            "type": "string",
+            "description": "Text, category, reference, or date representation."
+          },
+          {
+            "type": "number",
+            "format": "double",
+            "description": "Finite numeric threshold or equality value."
+          },
+          {
+            "type": "object",
+            "description": "Other JSON used only to report malformed nested input safely."
+          }
+        ],
+        "description": "Scalar values accepted in lists and range bounds. `Json` preserves malformed\nnested input for validation instead of silently changing its shape."
       },
       "FavouriteLocationDto": {
         "type": "object",
@@ -23067,6 +23220,13 @@
           "fingerprint"
         ],
         "properties": {
+          "facets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetFilterDto"
+            },
+            "description": "Filters used by the analysis being viewed."
+          },
           "fingerprint": {
             "type": "string",
             "description": "Fingerprint of the analysis being viewed; a mismatch means it is stale."
@@ -23093,6 +23253,13 @@
           "scope"
         ],
         "properties": {
+          "facets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetFilterDto"
+            },
+            "description": "Optional facet scope used by a filtered analysis."
+          },
           "scope": {
             "$ref": "#/components/schemas/RagScopeDto",
             "description": "Visible authorized scope."
@@ -25489,6 +25656,13 @@
               }
             ]
           },
+          "facets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetFilterDto"
+            },
+            "description": "Typed record-facet predicates applied before retrieval ranking."
+          },
           "format": {
             "oneOf": [
               {
@@ -25915,6 +26089,13 @@
               "$ref": "#/components/schemas/KnowledgeExcludedFieldDto"
             },
             "description": "Answer-only fields present in the request and excluded from retrieval."
+          },
+          "facets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetFilterDto"
+            },
+            "description": "Typed record-facet predicates used by this plan."
           },
           "mode": {
             "$ref": "#/components/schemas/KnowledgeRetrievalModeDto",

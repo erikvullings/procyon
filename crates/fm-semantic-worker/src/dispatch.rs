@@ -32,6 +32,9 @@ pub(crate) async fn handle_frame(
                 capabilities.push(v1::Capability::CorpusThemes);
                 capabilities.push(v1::Capability::TypedCorpusThemes);
             }
+            if state.knowledge_backend.is_some() || state.corpus_theme_backend.is_some() {
+                capabilities.push(v1::Capability::StructuredFacetFilters);
+            }
             if state.photo_backend.is_some() {
                 capabilities.push(v1::Capability::PhotoVectors);
             }

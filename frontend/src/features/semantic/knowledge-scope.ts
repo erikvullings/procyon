@@ -73,6 +73,7 @@ export function emptyDraft(): KnowledgeQueryDraft {
     needs: [],
     related: [],
     scopes: [],
+    facets: [],
     action: null,
     context: null,
     constraints: [],

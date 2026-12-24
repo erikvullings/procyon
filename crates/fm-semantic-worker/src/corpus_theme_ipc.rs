@@ -107,6 +107,8 @@ pub enum ThemeFailure {
     },
     /// See [`CorpusThemeError::InvalidConfiguration`].
     InvalidConfiguration,
+    /// See [`CorpusThemeError::InvalidFacetFilter`].
+    InvalidFacetFilter,
     /// See [`CorpusThemeError::InvalidEmbeddings`].
     InvalidEmbeddings,
     /// See [`CorpusThemeError::ThemesStale`].
@@ -131,6 +133,7 @@ impl ThemeFailure {
                 CorpusThemeError::InsufficientContent { chunks }
             }
             Self::InvalidConfiguration => CorpusThemeError::InvalidConfiguration,
+            Self::InvalidFacetFilter => CorpusThemeError::InvalidFacetFilter,
             Self::InvalidEmbeddings => CorpusThemeError::InvalidEmbeddings,
             Self::ThemesStale => CorpusThemeError::ThemesStale,
             Self::CorruptRun => CorpusThemeError::CorruptRun,
@@ -377,10 +380,14 @@ pub fn failure_of(error: CorpusThemeError) -> Result<ThemeFailure, ThemeWireErro
             ThemeFailure::InsufficientContent { chunks }
         }
         CorpusThemeError::InvalidConfiguration => ThemeFailure::InvalidConfiguration,
+        CorpusThemeError::InvalidFacetFilter => ThemeFailure::InvalidFacetFilter,
         CorpusThemeError::InvalidEmbeddings => ThemeFailure::InvalidEmbeddings,
         CorpusThemeError::ThemesStale => ThemeFailure::ThemesStale,
         CorpusThemeError::CorruptRun => ThemeFailure::CorruptRun,
         CorpusThemeError::IndexNotBuilt => ThemeFailure::IndexNotBuilt,
+        CorpusThemeError::Storage(crate::semantic_storage::StorageError::InvalidFacetFilter(_)) => {
+            ThemeFailure::InvalidFacetFilter
+        }
         CorpusThemeError::Storage(error) => {
             eprintln!("Procyon semantic worker: corpus themes storage failure: {error}");
             ThemeFailure::Other

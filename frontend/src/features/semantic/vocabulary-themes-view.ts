@@ -2,12 +2,20 @@ import m, { type FactoryComponent, type Vnode } from 'mithril';
 import type { SemanticClient } from '../../api/client/semantic-client.ts';
 import { t } from '../../i18n';
 import type {
+  CorpusThemeOutcome,
   RagScope,
   SemanticVocabulary,
   ThemePassage,
   VocabularyConceptTheme,
   VocabularyThemes,
 } from '../../models';
+import {
+  EMPTY_FACET_FILTER_DRAFT,
+  type FacetFilter,
+  type FacetFilterDraft,
+  withFacetFilters,
+} from './facet-filters';
+import { FacetFiltersView } from './facet-filters-view';
 import { createScatter } from './scatter';
 import { themeColour } from './themes-model';
 import {
@@ -28,6 +36,11 @@ export interface VocabularyThemesAttrs {
   readonly renderPassage: (passage: ThemePassage, failed: (message: string) => void) => Vnode;
   /** Starts a search limited to the given authorized sources, about the given subject. */
   readonly onSearchSources: (sourceIds: readonly string[], subject: string) => void;
+  /** Controlled filter state shared with the parent across mode remounts. */
+  readonly appliedFilters?: readonly FacetFilter[];
+  readonly filterDraft?: FacetFilterDraft;
+  readonly onFiltersApply?: (filters: FacetFilter[]) => void;
+  readonly onFilterDraftChange?: (draft: FacetFilterDraft) => void;
 }
 
 /**
@@ -44,6 +57,21 @@ function errorText(cause: unknown, fallback: string): string {
   return cause instanceof Error && cause.message.length > 0 ? cause.message : fallback;
 }
 
+function outcomeText(outcome: CorpusThemeOutcome | undefined): string | undefined {
+  switch (outcome) {
+    case 'noContent':
+      return t('themes', 'outcomeNoContent');
+    case 'insufficientContent':
+      return t('themes', 'outcomeInsufficient');
+    case 'profileTooWeak':
+      // Vocabulary analysis has no model id in its response; use the existing generic failure.
+      return t('themes', 'vocabularyFailed');
+    case 'ready':
+    case undefined:
+      return undefined;
+  }
+}
+
 /**
  * Themes taken from the user's own SKOS vocabulary: which concepts occur in the indexed
  * documents, how widely, and in which documents in particular.
@@ -52,30 +80,71 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
   let vocabularies: readonly SemanticVocabulary[] | undefined;
   let vocabularyId = '';
   let result: VocabularyThemes | undefined;
+  let outcome: CorpusThemeOutcome | undefined;
+  let localAppliedFilters: FacetFilter[] = [];
+  let localFilterDraft: FacetFilterDraft = EMPTY_FACET_FILTER_DRAFT;
   let busy = false;
   let error: string | undefined;
   let selectedUri: string | undefined;
   let expanded = new Set<string>();
   let analysedScope: string | undefined;
+  let analysedFilters: string | undefined;
   let generation = 0;
   let map: ReturnType<typeof conceptMap> | undefined;
   let mapGroup: number | undefined;
   let hovered: ConceptMapPoint | undefined;
 
-  async function analyse(attrs: VocabularyThemesAttrs): Promise<void> {
+  function filtersFor(attrs: VocabularyThemesAttrs): readonly FacetFilter[] {
+    return attrs.appliedFilters ?? localAppliedFilters;
+  }
+
+  function draftFor(attrs: VocabularyThemesAttrs): FacetFilterDraft {
+    return attrs.filterDraft ?? localFilterDraft;
+  }
+
+  function changeDraft(attrs: VocabularyThemesAttrs, draft: FacetFilterDraft): void {
+    if (attrs.onFilterDraftChange === undefined) localFilterDraft = draft;
+    else attrs.onFilterDraftChange(draft);
+  }
+
+  function applyFilters(attrs: VocabularyThemesAttrs, filters: FacetFilter[]): void {
+    if (attrs.onFiltersApply === undefined) localAppliedFilters = filters;
+    else attrs.onFiltersApply(filters);
+  }
+
+  async function analyse(
+    attrs: VocabularyThemesAttrs,
+    filters: readonly FacetFilter[] = filtersFor(attrs),
+  ): Promise<void> {
     if (vocabularyId.length === 0 || attrs.scope === undefined) return;
     const current = ++generation;
     busy = true;
     error = undefined;
+    outcome = undefined;
+    // A result belongs to one analysis generation. Do not leave its map, selection or source IDs
+    // actionable while the replacement filtered analysis is still in flight.
+    result = undefined;
+    map = undefined;
+    selectedUri = undefined;
+    mapGroup = undefined;
+    hovered = undefined;
+    expanded = new Set();
     analysedScope = scopeSignature(attrs.scope);
+    analysedFilters = JSON.stringify(filters);
     m.redraw();
     try {
-      const response = await attrs.client.analyzeVocabularyThemes({
-        scope: attrs.scope,
-        vocabularyId,
-      });
+      const response = await attrs.client.analyzeVocabularyThemes(
+        withFacetFilters(
+          {
+            scope: attrs.scope,
+            vocabularyId,
+          },
+          filters,
+        ),
+      );
       if (current !== generation) return;
-      result = response.themes ?? undefined;
+      outcome = response.outcome;
+      result = response.outcome === 'ready' ? (response.themes ?? undefined) : undefined;
       selectedUri = undefined;
       mapGroup = undefined;
       hovered = undefined;
@@ -85,6 +154,7 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
       );
     } catch (cause) {
       if (current !== generation) return;
+      outcome = undefined;
       result = undefined;
       map = undefined;
       error = errorText(cause, t('themes', 'vocabularyFailed'));
@@ -237,6 +307,8 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
   }
 
   function details(concept: VocabularyConceptTheme, attrs: VocabularyThemesAttrs): Vnode {
+    const sourceResult = result;
+    const sourceGeneration = generation;
     return m('section.fm-vocab-details', [
       m('h4', concept.label),
       m(
@@ -253,7 +325,13 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
             'button.btn-flat.fm-themes-action',
             {
               type: 'button',
-              onclick: () => attrs.onSearchSources(concept.sourceIds, `${concept.label} `),
+              disabled: busy || result !== sourceResult,
+              onclick: () => {
+                // A queued click from an old details view must not search its captured IDs after
+                // a filter, vocabulary or scope generation has changed.
+                if (busy || generation !== sourceGeneration || result !== sourceResult) return;
+                attrs.onSearchSources(concept.sourceIds, `${concept.label} `);
+              },
             },
             t('themes', 'searchConcept'),
           ),
@@ -277,8 +355,14 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
   return {
     oncreate: ({ attrs }) => void load(attrs),
     onupdate: ({ attrs }) => {
-      // The scope changed under us (folders dialog): analyse the new one.
-      if (vocabularies !== undefined && scopeSignature(attrs.scope) !== analysedScope && !busy)
+      // The scope or controlled filters changed under us (folders dialog or parent state).
+      const filtersChanged =
+        analysedFilters !== undefined && JSON.stringify(filtersFor(attrs)) !== analysedFilters;
+      if (
+        vocabularies !== undefined &&
+        !busy &&
+        (scopeSignature(attrs.scope) !== analysedScope || filtersChanged)
+      )
         void analyse(attrs);
     },
     onremove: () => {
@@ -294,6 +378,7 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
         );
       const tree = result === undefined ? [] : buildConceptTree(result.concepts);
       const selected = result?.concepts.find((concept) => concept.conceptUri === selectedUri);
+      const outcomeMessage = outcomeText(outcome);
       return m('.fm-vocab', [
         m('label.fm-vocab-select', [
           m('span', t('themes', 'vocabularyLabel')),
@@ -312,6 +397,17 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
             ),
           ),
         ]),
+        m(FacetFiltersView, {
+          busy,
+          draft: draftFor(attrs),
+          onDraftChange: (draft) => changeDraft(attrs, draft),
+          onApply: (filters) => {
+            applyFilters(attrs, filters);
+            // The parent may not have redrawn its controlled props yet; analyse the applied
+            // values directly so this request cannot fall back to the previous filter set.
+            void analyse(attrs, filters);
+          },
+        }),
         busy
           ? m(
               'p.fm-themes-muted',
@@ -320,6 +416,9 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
             )
           : undefined,
         error === undefined ? undefined : m('p.fm-themes-error', { role: 'alert' }, error),
+        outcomeMessage === undefined
+          ? undefined
+          : m('p.fm-themes-notice', { role: 'status' }, outcomeMessage),
         result === undefined
           ? undefined
           : [

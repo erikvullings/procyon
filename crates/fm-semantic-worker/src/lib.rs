@@ -22,6 +22,7 @@ pub mod face_onnx;
 pub mod face_pipeline;
 #[cfg(feature = "faces")]
 pub mod face_vectors;
+pub mod facet_filter;
 #[cfg(feature = "gemma-probe")]
 pub mod gemma_audio;
 #[cfg(feature = "gemma-probe")]

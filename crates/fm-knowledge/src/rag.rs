@@ -285,6 +285,7 @@ impl SemanticRagRetrievalCapability {
                     rank_constant: 60,
                     include_trace: false,
                 },
+                facet_filters: Vec::new(),
             },
         );
         let retrieval = tokio::select! {

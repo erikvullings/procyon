@@ -63,7 +63,7 @@ impl FileManagerService {
         request: fm_transport_dto::GetCorpusThemeStatusRequestDto,
     ) -> Result<fm_transport_dto::CorpusThemeStatusDto, ApplicationError> {
         let (scope, _titles) = self
-            .resolve_corpus_theme_scope(access, &request.scope)
+            .resolve_corpus_theme_scope(access, &request.scope, &request.facets)
             .await?;
         self.corpus_themes
             .status(scope)
@@ -78,7 +78,7 @@ impl FileManagerService {
         request: fm_transport_dto::GetCorpusThemeSourcesRequestDto,
     ) -> Result<fm_transport_dto::CorpusThemeSourcesDto, ApplicationError> {
         let (scope, _titles) = self
-            .resolve_corpus_theme_scope(access, &request.scope)
+            .resolve_corpus_theme_scope(access, &request.scope, &request.facets)
             .await?;
         self.corpus_themes
             .sources(
@@ -98,7 +98,7 @@ impl FileManagerService {
         request: fm_transport_dto::AnalyzeCorpusThemesRequestDto,
     ) -> Result<fm_transport_dto::CorpusThemesResponseDto, ApplicationError> {
         let (scope, titles) = self
-            .resolve_corpus_theme_scope(access, &request.scope)
+            .resolve_corpus_theme_scope(access, &request.scope, &request.facets)
             .await?;
         self.corpus_themes
             .analyze(
@@ -120,7 +120,7 @@ impl FileManagerService {
         request: fm_transport_dto::AnalyzeVocabularyThemesRequestDto,
     ) -> Result<fm_transport_dto::VocabularyThemesResponseDto, ApplicationError> {
         let (scope, titles) = self
-            .resolve_corpus_theme_scope(access, &request.scope)
+            .resolve_corpus_theme_scope(access, &request.scope, &request.facets)
             .await?;
         let vocabulary = self
             .vocabularies
@@ -152,7 +152,7 @@ impl FileManagerService {
         request: fm_transport_dto::ExportCorpusThemesRequestDto,
     ) -> Result<fm_transport_dto::ExportCorpusThemesResponseDto, ApplicationError> {
         let (scope, titles) = self
-            .resolve_corpus_theme_scope(access, &request.scope)
+            .resolve_corpus_theme_scope(access, &request.scope, &request.facets)
             .await?;
         self.corpus_themes
             .export(
@@ -171,6 +171,7 @@ impl FileManagerService {
         &self,
         access: &SemanticAccessContext,
         scope: &RagScopeDto,
+        facets: &[fm_transport_dto::FacetFilterDto],
     ) -> Result<
         (
             fm_semantic_worker::corpus_theme_storage::CorpusScope,
@@ -178,15 +179,24 @@ impl FileManagerService {
         ),
         ApplicationError,
     > {
+        let facet_filters = facets
+            .iter()
+            .map(crate::knowledge_mapping::facet_filter_from_dto)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(ApplicationError::from)?;
+        fm_semantic_worker::facet_filter::validate_facet_filters(&facet_filters)
+            .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
         let library = self.semantic_library().await;
         let workspace_id = self.semantic_workspace_uuid(scope.workspace_id).await;
-        crate::corpus_themes::CorpusThemeCoordinator::resolve_scope(
+        let (mut scope, titles) = crate::corpus_themes::CorpusThemeCoordinator::resolve_scope(
             &library,
             workspace_id,
             access,
             scope,
         )
-        .map_err(ApplicationError::from)
+        .map_err(ApplicationError::from)?;
+        scope.facet_filters = facet_filters;
+        Ok((scope, titles))
     }
 
     /// Prepares bounded key passages and the disclosure required before generation.

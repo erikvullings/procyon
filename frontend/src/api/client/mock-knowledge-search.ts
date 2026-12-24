@@ -23,6 +23,13 @@ import type {
   KnowledgeSourceLocation,
   KnowledgeTracedQuery,
 } from '../../models';
+import {
+  type MockFacetValues,
+  mockFacetFingerprint,
+  mockFacetValues,
+  mockRecordMatchesFacets,
+  validateMockFacetFilters,
+} from './mock-facet-filters';
 
 /**
  * Deterministic, LLM-free knowledge search used by {@link
@@ -121,6 +128,7 @@ const DEFAULT_ACTION_NEEDS: Readonly<Record<string, readonly KnowledgeNeed[]>> =
 
 interface MockKnowledgeChunk {
   readonly recordId: string;
+  readonly facets?: MockFacetValues;
   readonly sectionPath: readonly string[];
   readonly content: string;
   readonly sourcePosition: number;
@@ -137,6 +145,7 @@ interface MockKnowledgeDocument {
   readonly uri: string;
   readonly mediaType: string;
   readonly modifiedAtMs: number;
+  readonly facets?: MockFacetValues;
   readonly stale: boolean | null;
   readonly unavailable: boolean;
   readonly chunks: readonly MockKnowledgeChunk[];
@@ -178,6 +187,11 @@ const MOCK_KNOWLEDGE_CORPUS: readonly MockKnowledgeDocument[] = [
     uri: 'mock:///Documents/handbook/onboarding.md',
     mediaType: 'text/markdown',
     modifiedAtMs: Date.UTC(2026, 0, 12),
+    facets: {
+      published_at: ['2026-01-12T00:00:00.000Z'],
+      source: ['mock-knowledge-source-onboarding'],
+      views: [10],
+    },
     stale: false,
     unavailable: false,
     chunks: [
@@ -219,6 +233,11 @@ const MOCK_KNOWLEDGE_CORPUS: readonly MockKnowledgeDocument[] = [
     uri: 'mock:///Documents/handbook/retrieval.md',
     mediaType: 'text/markdown',
     modifiedAtMs: Date.UTC(2026, 1, 3),
+    facets: {
+      published_at: ['2026-02-03T00:00:00.000Z'],
+      source: ['mock-knowledge-source-retrieval'],
+      views: [20],
+    },
     stale: true,
     unavailable: false,
     chunks: [
@@ -251,6 +270,11 @@ const MOCK_KNOWLEDGE_CORPUS: readonly MockKnowledgeDocument[] = [
     uri: 'mock:///Documents/archive/memo.txt',
     mediaType: 'text/plain',
     modifiedAtMs: Date.UTC(2025, 5, 20),
+    facets: {
+      published_at: ['2025-06-20T00:00:00.000Z'],
+      source: ['mock-knowledge-source-archive'],
+      views: [5],
+    },
     stale: null,
     unavailable: true,
     chunks: [
@@ -756,6 +780,7 @@ export function parseMockKnowledgeQuery(text: string): KnowledgeQueryInterpretat
     needs,
     related: related.slice(0, MAX_RELATED_TERMS),
     scopes,
+    facets: [],
     action: action ?? null,
     context: context ?? null,
     constraints,
@@ -930,6 +955,7 @@ export function planMockKnowledgeSearch(
   mode: KnowledgeRetrievalMode,
   options: KnowledgeSearchOptions,
 ): KnowledgeSearchPlan {
+  validateMockFacetFilters(draft.facets ?? []);
   const subjects = (draft.about ?? []).map((subject) => subject.trim()).filter(Boolean);
   const searches: KnowledgePlannedSearch[] = [];
   const indexes = new Map<string, number>();
@@ -987,6 +1013,7 @@ export function planMockKnowledgeSearch(
     authorizedSources: authorizedSources(scope),
     mode,
     options: { ...options },
+    facets: structuredClone(draft.facets ?? []),
     searches,
     omittedSearches,
     excludedFromRetrieval: knowledgeExcludedFields(draft),
@@ -1072,7 +1099,9 @@ export function executeMockKnowledgeSearch(
   plan: KnowledgeSearchPlan,
   answerGeneration = false,
 ): KnowledgeSearchResult {
+  validateMockFacetFilters(plan.facets ?? []);
   const capabilities = mockKnowledgeCapabilities(answerGeneration);
+  const facets = plan.facets ?? [];
   const documents = documentsInScope(plan.scope);
   const fused = new Map<
     string,
@@ -1091,6 +1120,9 @@ export function executeMockKnowledgeSearch(
     const candidates: Candidate[] = [];
     for (const document of documents) {
       for (const chunk of document.chunks) {
+        if (!mockRecordMatchesFacets(mockFacetValues(document.facets, chunk.facets), facets)) {
+          continue;
+        }
         const score = lexicalScore(chunk, search.text);
         if (score > 0) candidates.push({ document, chunk, score });
       }
@@ -1192,7 +1224,7 @@ export function executeMockKnowledgeSearch(
     capabilities,
     route: routeOutcome(plan.mode, capabilities),
     evidence,
-    evidenceFingerprint: `mock-knowledge-${plan.searches.map((search) => search.text).join('|')}`,
+    evidenceFingerprint: `mock-knowledge-${plan.searches.map((search) => search.text).join('|')}-${mockFacetFingerprint(facets)}-${evidence.map((row) => row.recordId).join('|')}`,
     tokenCount,
     withheldUnauthorized: 0,
     coverage: {

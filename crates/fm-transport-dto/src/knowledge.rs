@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::{LlmEndpointLocalityDto, LocationDto};
+use crate::{FacetFilterDto, LlmEndpointLocalityDto, LocationDto};
 
 /// Independently reported knowledge capabilities.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -266,6 +266,9 @@ pub struct KnowledgeQueryDraftDto {
     /// DSL-expressible scope selectors.
     #[serde(default)]
     pub scopes: Vec<KnowledgeScopeSelectorDto>,
+    /// Typed record-facet predicates applied before retrieval ranking.
+    #[serde(default)]
+    pub facets: Vec<FacetFilterDto>,
     /// Answer-only typed goal; never used as retrieval text.
     #[serde(default)]
     pub action: Option<KnowledgeActionDto>,
@@ -489,6 +492,9 @@ pub struct KnowledgeSearchPlanDto {
     pub mode: KnowledgeRetrievalModeDto,
     /// Validated resource and evidence options.
     pub options: KnowledgeSearchOptionsDto,
+    /// Typed record-facet predicates used by this plan.
+    #[serde(default)]
+    pub facets: Vec<FacetFilterDto>,
     /// Stable bounded source searches.
     pub searches: Vec<KnowledgePlannedSearchDto>,
     /// Expansions omitted because of query-size or search-count bounds.

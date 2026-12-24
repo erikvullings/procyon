@@ -85,7 +85,13 @@ impl CatalogReader {
                 maximum: MAX_VISIBILITY_CANDIDATES,
             });
         }
-        let mut statement = self.connection.prepare(
+        let generation = filters.generation.map(i64_generation).transpose()?;
+        let facet_sql = crate::facet_filter::facet_sql(
+            "r",
+            &filters.facet_filters,
+            crate::facet_filter::CATALOG_VISIBILITY_FACET_PARAMETER_START,
+        )?;
+        let sql = format!(
             "SELECT r.record_id, r.library_id, r.document_id, o.occurrence_id,
                     o.source_id, r.provenance, r.generation, r.record_kind,
                     r.excerpt, r.content, r.token_count, r.section_path_json,
@@ -114,52 +120,77 @@ impl CatalogReader {
                AND (?8 IS NULL OR o.modified_at_ms <= ?8)
                AND (?9 IS NULL OR r.concept_id = ?9)
                AND (?10 IS NULL OR r.generation = ?10)
-               AND (?11 = 1 OR o.available = 1)",
-        )?;
-        let generation = filters.generation.map(i64_generation).transpose()?;
+               AND (?11 = 1 OR o.available = 1)
+               AND {}",
+            facet_sql.condition
+        );
+        let mut statement = self.connection.prepare(&sql)?;
         let include_unavailable = i64::from(filters.include_unavailable);
         let mut evidence = Vec::new();
         for record_id in candidate_record_ids {
+            let mut params = vec![
+                rusqlite::types::Value::Text(record_id.clone()),
+                rusqlite::types::Value::Text(filters.tenant_id.clone()),
+                filters
+                    .library_id
+                    .clone()
+                    .map_or(rusqlite::types::Value::Null, rusqlite::types::Value::Text),
+                filters
+                    .root_id
+                    .clone()
+                    .map_or(rusqlite::types::Value::Null, rusqlite::types::Value::Text),
+                filters
+                    .workspace_id
+                    .clone()
+                    .map_or(rusqlite::types::Value::Null, rusqlite::types::Value::Text),
+                filters
+                    .media_type
+                    .clone()
+                    .map_or(rusqlite::types::Value::Null, rusqlite::types::Value::Text),
+                filters.modified_from_ms.map_or(
+                    rusqlite::types::Value::Null,
+                    rusqlite::types::Value::Integer,
+                ),
+                filters.modified_to_ms.map_or(
+                    rusqlite::types::Value::Null,
+                    rusqlite::types::Value::Integer,
+                ),
+                filters
+                    .concept_id
+                    .clone()
+                    .map_or(rusqlite::types::Value::Null, rusqlite::types::Value::Text),
+                generation.map_or(
+                    rusqlite::types::Value::Null,
+                    rusqlite::types::Value::Integer,
+                ),
+                rusqlite::types::Value::Integer(include_unavailable),
+            ];
+            params.extend(facet_sql.params.iter().cloned());
             let result = statement
-                .query_row(
-                    params![
-                        record_id,
-                        filters.tenant_id,
-                        filters.library_id,
-                        filters.root_id,
-                        filters.workspace_id,
-                        filters.media_type,
-                        filters.modified_from_ms,
-                        filters.modified_to_ms,
-                        filters.concept_id,
+                .query_row(rusqlite::params_from_iter(params), |row| {
+                    let generation = row.get::<_, i64>(6)?;
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, String>(4)?,
+                        row.get::<_, String>(5)?,
                         generation,
-                        include_unavailable,
-                    ],
-                    |row| {
-                        let generation = row.get::<_, i64>(6)?;
-                        Ok((
-                            row.get::<_, String>(0)?,
-                            row.get::<_, String>(1)?,
-                            row.get::<_, String>(2)?,
-                            row.get::<_, String>(3)?,
-                            row.get::<_, String>(4)?,
-                            row.get::<_, String>(5)?,
-                            generation,
-                            row.get::<_, String>(7)?,
-                            row.get::<_, String>(8)?,
-                            row.get::<_, String>(9)?,
-                            row.get::<_, i64>(10)?,
-                            row.get::<_, String>(11)?,
-                            row.get::<_, i64>(12)?,
-                            row.get::<_, i64>(13)?,
-                            row.get::<_, String>(14)?,
-                            row.get::<_, Option<i64>>(15)?,
-                            row.get::<_, i64>(16)?,
-                            row.get::<_, String>(17)?,
-                            row.get::<_, i64>(18)?,
-                        ))
-                    },
-                )
+                        row.get::<_, String>(7)?,
+                        row.get::<_, String>(8)?,
+                        row.get::<_, String>(9)?,
+                        row.get::<_, i64>(10)?,
+                        row.get::<_, String>(11)?,
+                        row.get::<_, i64>(12)?,
+                        row.get::<_, i64>(13)?,
+                        row.get::<_, String>(14)?,
+                        row.get::<_, Option<i64>>(15)?,
+                        row.get::<_, i64>(16)?,
+                        row.get::<_, String>(17)?,
+                        row.get::<_, i64>(18)?,
+                    ))
+                })
                 .optional()?;
             if let Some((
                 record_id,
@@ -239,7 +270,13 @@ impl CatalogReader {
                 maximum: MAX_VISIBILITY_CANDIDATES,
             });
         }
-        let mut statement = self.connection.prepare(
+        let generation = filters.generation.map(i64_generation).transpose()?;
+        let facet_sql = crate::facet_filter::facet_sql(
+            "r",
+            &filters.facet_filters,
+            crate::facet_filter::CATALOG_VISIBILITY_FACET_PARAMETER_START,
+        )?;
+        let sql = format!(
             "SELECT r.record_id, o.source_id
              FROM records r
              JOIN generations g
@@ -261,29 +298,56 @@ impl CatalogReader {
                AND (?8 IS NULL OR o.modified_at_ms <= ?8)
                AND (?9 IS NULL OR r.concept_id = ?9)
                AND (?10 IS NULL OR r.generation = ?10)
-               AND (?11 = 1 OR o.available = 1)",
-        )?;
-        let generation = filters.generation.map(i64_generation).transpose()?;
+               AND (?11 = 1 OR o.available = 1)
+               AND {}",
+            facet_sql.condition
+        );
+        let mut statement = self.connection.prepare(&sql)?;
         let include_unavailable = i64::from(filters.include_unavailable);
         let mut sources = Vec::new();
         for record_id in candidate_record_ids {
+            let mut params = vec![
+                rusqlite::types::Value::Text(record_id.clone()),
+                rusqlite::types::Value::Text(filters.tenant_id.clone()),
+                filters
+                    .library_id
+                    .clone()
+                    .map_or(rusqlite::types::Value::Null, rusqlite::types::Value::Text),
+                filters
+                    .root_id
+                    .clone()
+                    .map_or(rusqlite::types::Value::Null, rusqlite::types::Value::Text),
+                filters
+                    .workspace_id
+                    .clone()
+                    .map_or(rusqlite::types::Value::Null, rusqlite::types::Value::Text),
+                filters
+                    .media_type
+                    .clone()
+                    .map_or(rusqlite::types::Value::Null, rusqlite::types::Value::Text),
+                filters.modified_from_ms.map_or(
+                    rusqlite::types::Value::Null,
+                    rusqlite::types::Value::Integer,
+                ),
+                filters.modified_to_ms.map_or(
+                    rusqlite::types::Value::Null,
+                    rusqlite::types::Value::Integer,
+                ),
+                filters
+                    .concept_id
+                    .clone()
+                    .map_or(rusqlite::types::Value::Null, rusqlite::types::Value::Text),
+                generation.map_or(
+                    rusqlite::types::Value::Null,
+                    rusqlite::types::Value::Integer,
+                ),
+                rusqlite::types::Value::Integer(include_unavailable),
+            ];
+            params.extend(facet_sql.params.iter().cloned());
             let result = statement
-                .query_row(
-                    params![
-                        record_id,
-                        filters.tenant_id,
-                        filters.library_id,
-                        filters.root_id,
-                        filters.workspace_id,
-                        filters.media_type,
-                        filters.modified_from_ms,
-                        filters.modified_to_ms,
-                        filters.concept_id,
-                        generation,
-                        include_unavailable,
-                    ],
-                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
-                )
+                .query_row(rusqlite::params_from_iter(params), |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
                 .optional()?;
             if let Some(pair) = result {
                 sources.push(pair);

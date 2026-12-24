@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 
+use fm_semantic_worker::facet_filter::FacetFilter;
 use fm_semantic_worker::knowledge_retrieval::{
     KnowledgeCapabilities as WorkerKnowledgeCapabilities, KnowledgeRetrievalReason,
 };
@@ -228,6 +229,9 @@ pub struct KnowledgeSearchRequest {
     /// Bounded planning and evidence options.
     #[serde(default)]
     pub options: KnowledgeSearchOptions,
+    /// Typed record-facet predicates applied before retrieval ranking.
+    #[serde(default)]
+    pub facets: Vec<FacetFilter>,
 }
 
 impl KnowledgeSearchRequest {
@@ -287,6 +291,9 @@ impl KnowledgeSearchRequest {
         }
         if !self.options.valid(self.subjects.len()) {
             return Err(KnowledgeRequestError::InvalidOptions);
+        }
+        if fm_semantic_worker::facet_filter::validate_facet_filters(&self.facets).is_err() {
+            return Err(KnowledgeRequestError::InvalidFacetFilter);
         }
         Ok(())
     }
@@ -528,6 +535,9 @@ pub struct KnowledgeSearchPlan {
     pub mode: RetrievalMode,
     /// Validated resource and evidence options.
     pub options: KnowledgeSearchOptions,
+    /// Typed record-facet predicates used by this plan.
+    #[serde(default)]
+    pub facets: Vec<FacetFilter>,
     /// Stable bounded source searches.
     pub searches: Vec<PlannedKnowledgeSearch>,
     /// Expansions omitted because of query-size or search-count bounds.
@@ -590,6 +600,9 @@ pub enum KnowledgeRequestError {
     /// Retrieval or evidence bounds are invalid.
     #[error("knowledge search options are invalid")]
     InvalidOptions,
+    /// A typed record-facet predicate is invalid.
+    #[error("knowledge search facet filters are invalid")]
+    InvalidFacetFilter,
     /// Evidence fingerprint is empty or exceeds its bound.
     #[error("evidence fingerprint is invalid")]
     InvalidEvidenceFingerprint,
@@ -684,6 +697,7 @@ impl KnowledgePlanner {
             scopes: request.scopes.clone(),
             mode: request.mode,
             options: request.options,
+            facets: request.facets.clone(),
             searches,
             omitted_searches,
         })
@@ -754,6 +768,7 @@ mod tests {
             scopes: vec![scope()],
             mode: RetrievalMode::Hybrid,
             options: KnowledgeSearchOptions::default(),
+            facets: Vec::new(),
         }
     }
 

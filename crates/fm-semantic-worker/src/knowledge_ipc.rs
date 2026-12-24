@@ -31,6 +31,9 @@ pub enum KnowledgeWireError {
     /// Structural provenance could not be encoded or decoded.
     #[error("knowledge evidence provenance is invalid")]
     InvalidProvenance,
+    /// A facet predicate is malformed or exceeds its bounded contract.
+    #[error("knowledge facet filters are invalid")]
+    InvalidFacetFilter,
     /// The encoded response exceeds the negotiated message budget.
     #[error("knowledge response is {encoded} bytes; the maximum is {maximum}")]
     ResponseTooLarge {
@@ -234,6 +237,12 @@ pub fn request_to_wire(
                     root_id: scope.filters.root_id.clone(),
                     workspace_id: scope.filters.workspace_id.clone(),
                     include_unavailable: scope.filters.include_unavailable,
+                    facet_filters: scope
+                        .filters
+                        .facet_filters
+                        .iter()
+                        .map(crate::facet_filter::facet_filter_to_wire)
+                        .collect(),
                 }),
                 allowed_source_ids: scope
                     .source_restriction
@@ -243,14 +252,37 @@ pub fn request_to_wire(
                     .collect(),
             })
             .collect(),
+        facet_filters: request
+            .facet_filters
+            .iter()
+            .map(crate::facet_filter::facet_filter_to_wire)
+            .collect(),
     }
+}
+
+fn facet_filters_from_wire(
+    filters: &[v1::FacetFilter],
+) -> Result<Vec<crate::facet_filter::FacetFilter>, KnowledgeWireError> {
+    filters
+        .iter()
+        .cloned()
+        .map(|filter| {
+            let decoded = crate::facet_filter::facet_filter_from_wire(filter)
+                .map_err(|_| KnowledgeWireError::InvalidFacetFilter)?;
+            decoded
+                .validate()
+                .map_err(|_| KnowledgeWireError::InvalidFacetFilter)?;
+            Ok(decoded)
+        })
+        .collect()
 }
 
 /// Decodes one worker-side retrieval request.
 ///
 /// # Errors
 ///
-/// Returns a typed mapping failure for absent scope or unsupported enums.
+/// Returns a typed mapping failure for absent scope, invalid facets, or
+/// unsupported enums.
 pub fn request_from_wire(
     request: &v1::KnowledgeSearchRequest,
 ) -> Result<KnowledgeRetrievalRequest, KnowledgeWireError> {
@@ -280,6 +312,7 @@ pub fn request_from_wire(
                     root_id: filters.root_id.clone(),
                     workspace_id: filters.workspace_id.clone(),
                     include_unavailable: filters.include_unavailable,
+                    facet_filters: facet_filters_from_wire(&filters.facet_filters)?,
                     ..QueryFilters::default()
                 },
                 source_restriction: KnowledgeSourceRestriction {
@@ -288,7 +321,7 @@ pub fn request_from_wire(
             })
         })
         .collect::<Result<Vec<_>, KnowledgeWireError>>()?;
-    Ok(KnowledgeRetrievalRequest {
+    let decoded = KnowledgeRetrievalRequest {
         queries: request
             .queries
             .iter()
@@ -309,7 +342,19 @@ pub fn request_from_wire(
             .as_ref()
             .map_or_else(SearchCoverage::default, coverage_from_wire),
         policy: policy_from_wire(policy),
-    })
+        facet_filters: facet_filters_from_wire(&request.facet_filters)?,
+    };
+    for scope in &decoded.scopes {
+        let mut combined = decoded.facet_filters.clone();
+        combined.extend(scope.filters.facet_filters.clone());
+        crate::facet_filter::facet_sql(
+            "r",
+            &combined,
+            crate::facet_filter::CATALOG_VISIBILITY_FACET_PARAMETER_START,
+        )
+        .map_err(|_| KnowledgeWireError::InvalidFacetFilter)?;
+    }
+    Ok(decoded)
 }
 
 fn provenance_to_wire(provenance: &ChunkProvenance) -> Result<String, KnowledgeWireError> {
@@ -615,6 +660,7 @@ pub fn response_from_wire(
 #[cfg(test)]
 mod tests {
     use fm_semantic_conversion::Provenance;
+    use prost::Message;
 
     use super::*;
 
@@ -729,6 +775,20 @@ mod tests {
     /// silently narrow the search, and merging them would silently widen it.
     #[test]
     fn requests_round_trip_every_scope_partition_through_the_wire_model() {
+        let mut scopes = vec![
+            scope("root-a", &["source-a", "source-b"]),
+            scope("root-b", &[]),
+        ];
+        scopes[0].filters.facet_filters = vec![crate::facet_filter::FacetFilter {
+            key: "published_at".into(),
+            op: crate::facet_filter::FacetFilterOp::Gte,
+            value: crate::facet_filter::FacetFilterValue::Text("2024-01-01".into()),
+        }];
+        scopes[1].filters.facet_filters = vec![crate::facet_filter::FacetFilter {
+            key: "views".into(),
+            op: crate::facet_filter::FacetFilterOp::Lte,
+            value: crate::facet_filter::FacetFilterValue::Number(25.5),
+        }];
         let request = KnowledgeRetrievalRequest {
             intent: v1::QueryIntent::CodeRetrieval,
             queries: vec![KnowledgeQuery {
@@ -736,10 +796,7 @@ mod tests {
                 reason: KnowledgeRetrievalReason::Subject,
             }],
             route: KnowledgeRoute::Hybrid,
-            scopes: vec![
-                scope("root-a", &["source-a", "source-b"]),
-                scope("root-b", &[]),
-            ],
+            scopes,
             current_hashes: HashMap::new(),
             coverage: SearchCoverage {
                 eligible: 2,
@@ -747,6 +804,14 @@ mod tests {
                 ..SearchCoverage::default()
             },
             policy: KnowledgeRetrievalPolicy::default_search(),
+            facet_filters: vec![crate::facet_filter::FacetFilter {
+                key: "source".into(),
+                op: crate::facet_filter::FacetFilterOp::In,
+                value: crate::facet_filter::FacetFilterValue::IncludeExclude {
+                    include: vec![crate::facet_filter::FacetFilterValue::Text("news".into())],
+                    exclude: vec![crate::facet_filter::FacetFilterValue::Text("social".into())],
+                },
+            }],
         };
 
         let wire = request_to_wire(
@@ -774,12 +839,17 @@ mod tests {
                 expected.filters.include_unavailable
             );
             assert_eq!(
+                decoded.filters.facet_filters,
+                expected.filters.facet_filters
+            );
+            assert_eq!(
                 decoded.source_restriction.allowed_source_ids,
                 expected.source_restriction.allowed_source_ids
             );
         }
         assert_eq!(decoded.policy, request.policy);
         assert_eq!(decoded.coverage, request.coverage);
+        assert_eq!(decoded.facet_filters, request.facet_filters);
 
         let mut legacy_wire = wire.clone();
         legacy_wire.intent = 0;
@@ -794,6 +864,44 @@ mod tests {
             request_from_wire(&legacy_wire),
             Err(KnowledgeWireError::Unsupported("query intent"))
         ));
+    }
+
+    #[test]
+    fn scope_only_facet_filters_round_trip_without_request_level_filters() {
+        let mut partition = scope("root-a", &[]);
+        partition.filters.facet_filters = vec![crate::facet_filter::FacetFilter {
+            key: "source".into(),
+            op: crate::facet_filter::FacetFilterOp::Eq,
+            value: crate::facet_filter::FacetFilterValue::Text("news".into()),
+        }];
+        let request = KnowledgeRetrievalRequest {
+            intent: v1::QueryIntent::Search,
+            queries: Vec::new(),
+            route: KnowledgeRoute::FullText,
+            scopes: vec![partition],
+            current_hashes: HashMap::new(),
+            coverage: SearchCoverage::default(),
+            policy: KnowledgeRetrievalPolicy::default_search(),
+            facet_filters: Vec::new(),
+        };
+        let wire = request_to_wire(
+            v1::SessionContext {
+                session_id: "session".to_owned(),
+                session_token: vec![1, 2, 3],
+            },
+            "request".to_owned(),
+            &request,
+        );
+        let wire = v1::KnowledgeSearchRequest::decode(wire.encode_to_vec().as_slice())
+            .expect("protobuf scope-only filters");
+        assert!(wire.facet_filters.is_empty());
+
+        let decoded = request_from_wire(&wire).expect("decode scope-only filters");
+        assert_eq!(
+            decoded.scopes[0].filters.facet_filters,
+            request.scopes[0].filters.facet_filters
+        );
+        assert!(decoded.facet_filters.is_empty());
     }
 
     /// A request that names no scope is rejected rather than decoded into an
@@ -817,6 +925,7 @@ mod tests {
                 current_hashes: HashMap::new(),
                 coverage: SearchCoverage::default(),
                 policy: KnowledgeRetrievalPolicy::default_search(),
+                facet_filters: Vec::new(),
             },
         );
         wire.partitions.clear();

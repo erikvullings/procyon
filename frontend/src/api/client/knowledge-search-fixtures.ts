@@ -56,6 +56,7 @@ export function knowledgeDraft(overrides: Partial<KnowledgeQueryDraft> = {}): Kn
     needs: [],
     related: [],
     scopes: [],
+    facets: [],
     action: null,
     context: null,
     constraints: [],

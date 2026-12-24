@@ -87,7 +87,9 @@ where
     Fetch: FnMut(usize) -> Result<Vec<String>, KnowledgeRetrievalError>,
 {
     let budget = policy.candidate_limit;
-    if scope.source_restriction.allowed_source_ids.is_empty() {
+    if scope.source_restriction.allowed_source_ids.is_empty()
+        && scope.filters.facet_filters.is_empty()
+    {
         return fetch(budget);
     }
     let ceiling = budget
@@ -165,6 +167,18 @@ pub(crate) fn validate_request(
             maximum: MAX_RETRIEVAL_SCOPES,
             actual: request.scopes.len(),
         });
+    }
+    if request.scopes.iter().any(|scope| {
+        let mut combined = request.facet_filters.clone();
+        combined.extend(scope.filters.facet_filters.clone());
+        crate::facet_filter::facet_sql(
+            "r",
+            &combined,
+            crate::facet_filter::CATALOG_VISIBILITY_FACET_PARAMETER_START,
+        )
+        .is_err()
+    }) {
+        return Err(KnowledgeRetrievalError::InvalidFacetFilter);
     }
     for scope in &request.scopes {
         if !scope.source_restriction.bounded() {

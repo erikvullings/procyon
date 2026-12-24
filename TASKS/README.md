@@ -910,7 +910,7 @@ Agent harness (`fm-agent`, `fm-llm`, `agent_host`):
 
 JSONL feeds and SKOS analysis:
 
-- [ ] 0477 JSONL record fields as typed facets *(semantic, high — date, source, reach as filters; needs 0455, 0457)*
+- [x] 0477 JSONL record fields as typed facets *(semantic, high — date, source, reach as filters; needs 0455, 0457)*
 - [ ] 0478 Better concept matching: several vectors, examples and coded terms *(semantic, high — needs 0460)*
 - [ ] 0479 Promotes, reports or refutes: verify concept hits with a model *(semantic, agent, frontend, high — needs 0478)*
 - [ ] 0480 Analyst feedback, calibration and per-concept precision *(semantic, frontend, high — needs 0460)*

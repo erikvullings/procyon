@@ -128,7 +128,9 @@ pub(crate) fn knowledge_retrieval_error(
         }
         RetrievalError::EmptyQuery
         | RetrievalError::TooManyQueries { .. }
-        | RetrievalError::InvalidPolicy => {
+        | RetrievalError::InvalidPolicy
+        | RetrievalError::InvalidFacetFilter
+        | RetrievalError::Storage(crate::semantic_storage::StorageError::InvalidFacetFilter(_)) => {
             protocol_error(v1::ErrorCode::InvalidRequest, error.to_string())
         }
         RetrievalError::UnboundedSourceRestriction { .. } => {

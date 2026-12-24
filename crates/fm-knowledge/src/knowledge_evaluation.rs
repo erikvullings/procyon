@@ -1678,6 +1678,7 @@ impl CorpusHarness {
             }],
             mode: strategy.mode(),
             options: evaluation_options(),
+            facets: Vec::new(),
         }
     }
 

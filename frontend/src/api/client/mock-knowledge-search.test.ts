@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { KnowledgeScope } from '../../models';
+import type { FacetFilterDto } from '../generated/models';
 import {
   KNOWLEDGE_ARCHIVE_ROOT_ID,
   KNOWLEDGE_HANDBOOK_FOLDER,
@@ -8,9 +9,11 @@ import {
   KNOWLEDGE_ONBOARDING_SOURCE_ID,
   KNOWLEDGE_ONBOARDING_URI,
   KNOWLEDGE_PARSE_CONFORMANCE_CASES,
+  KNOWLEDGE_RETRIEVAL_SOURCE_ID,
   KNOWLEDGE_SCOPE_CONFORMANCE_CASES,
   KNOWLEDGE_WORKSPACE_ID,
   knowledgeDraft,
+  knowledgeOptions,
   knowledgeScope,
 } from './knowledge-search-fixtures';
 import { MockFileManagerClient } from './mock-file-manager-client';
@@ -21,6 +24,41 @@ import {
 } from './mock-knowledge-search';
 
 const workspaceId = KNOWLEDGE_WORKSPACE_ID;
+
+const invalidFacetCases: ReadonlyArray<{ name: string; facets: FacetFilterDto[] }> = [
+  {
+    name: 'an empty key',
+    facets: [{ key: '', op: 'eq', value: 'news' }],
+  },
+  {
+    name: 'a reversed range',
+    facets: [
+      {
+        key: 'published_at',
+        op: 'range',
+        value: { min: '2026-01-01', max: '2025-01-01' },
+      },
+    ],
+  },
+  {
+    name: 'an empty include/exclude selection',
+    facets: [{ key: 'source', op: 'in', value: { include: [], exclude: [] } }],
+  },
+  {
+    name: 'too many filters',
+    facets: Array.from({ length: 33 }, () => ({ key: 'source', op: 'eq', value: 'news' })),
+  },
+  {
+    name: 'an oversized membership list',
+    facets: [
+      {
+        key: 'source',
+        op: 'in',
+        value: Array.from({ length: 257 }, (_, index) => `source-${index}`),
+      },
+    ],
+  },
+];
 
 function entireLibrary(): KnowledgeScope {
   return knowledgeScope();
@@ -214,6 +252,68 @@ describe('MockFileManagerClient knowledge search (task 0206)', () => {
     expect(result.evidence.some((row) => row.stale === true)).toBe(true);
   });
 
+  it('filters records before candidate budgets and preserves facets in the plan', async () => {
+    const client = new MockFileManagerClient();
+    const facets = [
+      {
+        key: 'source',
+        op: 'in' as const,
+        value: {
+          include: [KNOWLEDGE_ONBOARDING_SOURCE_ID, KNOWLEDGE_RETRIEVAL_SOURCE_ID],
+          exclude: [KNOWLEDGE_ONBOARDING_SOURCE_ID],
+        },
+      },
+    ];
+    const draft = knowledgeDraft({ facets });
+    const options = { ...knowledgeOptions(), candidateLimit: 1 };
+    const plan = await client.planKnowledgeSearch({
+      draft,
+      scope: entireLibrary(),
+      mode: 'fullText',
+      options,
+    });
+    expect(plan.facets).toEqual(facets);
+
+    const result = await client.executeKnowledgeSearch({
+      requestId: 'faceted-request',
+      draft,
+      scope: entireLibrary(),
+      mode: 'fullText',
+      options,
+    });
+    expect(result.plan.facets).toEqual(facets);
+    expect(result.evidence.length).toBeGreaterThan(0);
+    expect(result.evidence.every((row) => row.sourceId === KNOWLEDGE_RETRIEVAL_SOURCE_ID)).toBe(
+      true,
+    );
+    expect(
+      result.evidence.every((row) => row.recordId.startsWith('mock-knowledge-record-retrieval')),
+    ).toBe(true);
+  });
+
+  it('applies numeric and date facets to returned knowledge records', async () => {
+    const result = await new MockFileManagerClient().executeKnowledgeSearch({
+      requestId: 'faceted-range-request',
+      draft: knowledgeDraft({
+        facets: [
+          { key: 'views', op: 'gte', value: 15 },
+          {
+            key: 'published_at',
+            op: 'range',
+            value: { min: '2026-01-01', max: '2026-12-31' },
+          },
+        ],
+      }),
+      scope: entireLibrary(),
+      mode: 'fullText',
+      options: null,
+    });
+    expect(result.evidence.length).toBeGreaterThan(0);
+    expect(result.evidence.every((row) => row.sourceId === KNOWLEDGE_RETRIEVAL_SOURCE_ID)).toBe(
+      true,
+    );
+  });
+
   it('produces identical evidence for identical requests', async () => {
     const client = new MockFileManagerClient();
     const request = {
@@ -372,6 +472,29 @@ describe('MockFileManagerClient knowledge search (task 0206)', () => {
         sourceId: 'mock-knowledge-source-archive',
       }),
     ).resolves.toMatchObject({ available: false });
+  });
+
+  it.each(invalidFacetCases)('rejects $name before planning or execution', async ({ facets }) => {
+    const client = new MockFileManagerClient();
+    const draft = knowledgeDraft({ facets });
+    await expect(
+      client.planKnowledgeSearch({
+        draft,
+        scope: entireLibrary(),
+        mode: 'fullText',
+        options: null,
+      }),
+    ).rejects.toMatchObject({ code: 'invalidRequest' });
+    // Semantic route availability must not mask an invalid facet DTO.
+    await expect(
+      client.executeKnowledgeSearch({
+        requestId: `invalid-facets-${facets.length}`,
+        draft,
+        scope: entireLibrary(),
+        mode: 'semantic',
+        options: null,
+      }),
+    ).rejects.toMatchObject({ code: 'invalidRequest' });
   });
 
   it('rejects a search with no subject', async () => {

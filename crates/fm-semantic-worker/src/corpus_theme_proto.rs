@@ -40,6 +40,11 @@ fn scope_to_wire(scope: &CorpusScope) -> v1::ThemeScope {
         tenant_id: scope.tenant_id.clone(),
         library_id: scope.library_id.clone(),
         source_ids: scope.source_ids.clone(),
+        facet_filters: scope
+            .facet_filters
+            .iter()
+            .map(crate::facet_filter::facet_filter_to_wire)
+            .collect(),
     }
 }
 
@@ -48,6 +53,12 @@ fn scope_from_wire(scope: v1::ThemeScope) -> Result<CorpusScope, ThemeWireError>
         tenant_id: scope.tenant_id,
         library_id: scope.library_id,
         source_ids: scope.source_ids,
+        facet_filters: scope
+            .facet_filters
+            .into_iter()
+            .map(crate::facet_filter::facet_filter_from_wire)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| ThemeWireError::Malformed)?,
     })
 }
 
@@ -605,6 +616,7 @@ fn failure_to_wire(failure: ThemeFailure) -> v1::ThemeFailure {
         ThemeFailure::CorruptRun => Kind::CorruptRun(v1::ThemeFailureMarker {}),
         ThemeFailure::IndexNotBuilt => Kind::IndexNotBuilt(v1::ThemeFailureMarker {}),
         ThemeFailure::Other => Kind::Other(v1::ThemeFailureMarker {}),
+        ThemeFailure::InvalidFacetFilter => Kind::InvalidFacetFilter(v1::ThemeFailureMarker {}),
     };
     v1::ThemeFailure { kind: Some(kind) }
 }
@@ -626,6 +638,7 @@ fn failure_from_wire(failure: v1::ThemeFailure) -> Result<ThemeFailure, ThemeWir
         Kind::CorruptRun(_) => ThemeFailure::CorruptRun,
         Kind::IndexNotBuilt(_) => ThemeFailure::IndexNotBuilt,
         Kind::Other(_) => ThemeFailure::Other,
+        Kind::InvalidFacetFilter(_) => ThemeFailure::InvalidFacetFilter,
     })
 }
 
@@ -1413,5 +1426,24 @@ mod tests {
                 .iter()
                 .all(|concept| !concept.sources_truncated)
         );
+    }
+
+    #[test]
+    fn scope_facet_filters_round_trip_through_typed_protobuf() {
+        let scope = CorpusScope {
+            tenant_id: "tenant".into(),
+            library_id: "library".into(),
+            source_ids: vec!["source".into()],
+            facet_filters: vec![crate::facet_filter::FacetFilter {
+                key: "source".into(),
+                op: crate::facet_filter::FacetFilterOp::In,
+                value: crate::facet_filter::FacetFilterValue::IncludeExclude {
+                    include: vec![crate::facet_filter::FacetFilterValue::Text("news".into())],
+                    exclude: vec![crate::facet_filter::FacetFilterValue::Text("social".into())],
+                },
+            }],
+        };
+        let decoded = scope_from_wire(scope_to_wire(&scope)).expect("scope round trip");
+        assert_eq!(decoded, scope);
     }
 }

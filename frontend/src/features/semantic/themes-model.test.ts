@@ -42,7 +42,9 @@ describe('themes model', () => {
   });
 
   it('picks the nearest point inside the radius and nothing outside it', () => {
-    const points = mockCorpusThemes().mapPoints;
+    const points = mockCorpusThemes([
+      { key: 'source', op: 'eq', value: 'mock-source-a' },
+    ]).mapPoints;
     const target = points[0];
     if (target === undefined) throw new Error('fixture has points');
     const screen = toScreen(target, GEOMETRY);
@@ -87,6 +89,8 @@ describe('themes model', () => {
     expect(harbour.map((row) => row.title)).toEqual(['Port report.txt', 'Finance notes.txt']);
     expect(topDocumentsForTheme(documentMixtures, 0, 1)).toHaveLength(1);
     expect(topDocumentsForTheme(documentMixtures, null, 5).map((row) => row.title)).toEqual([
+      'Archive notes.txt',
+      'Music notes.txt',
       'Port report.txt',
     ]);
     expect(topDocumentsForTheme(documentMixtures, 99, 5)).toEqual([]);

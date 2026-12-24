@@ -6,8 +6,8 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::RagScopeDto;
 use crate::location::LocationDto;
+use crate::{FacetFilterDto, RagScopeDto};
 
 /// Requests themes for one authorized scope (library, folder, files, roots).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -18,6 +18,9 @@ pub struct AnalyzeCorpusThemesRequestDto {
     /// Optional upper bound on discovered themes (2 to 24).
     #[serde(default)]
     pub max_themes: Option<u32>,
+    /// Typed record-facet predicates applied before theme ranking.
+    #[serde(default)]
+    pub facets: Vec<FacetFilterDto>,
 }
 
 /// Asks which sources contribute to one theme of an analysis the caller is viewing.
@@ -31,6 +34,9 @@ pub struct GetCorpusThemeSourcesRequestDto {
     pub theme: Option<u32>,
     /// Fingerprint of the analysis being viewed; a mismatch means it is stale.
     pub fingerprint: String,
+    /// Filters used by the analysis being viewed.
+    #[serde(default)]
+    pub facets: Vec<FacetFilterDto>,
 }
 
 /// Authorized sources contributing to one theme, strongest first.
@@ -49,6 +55,9 @@ pub struct CorpusThemeSourcesDto {
 pub struct GetCorpusThemeStatusRequestDto {
     /// Visible authorized scope.
     pub scope: RagScopeDto,
+    /// Optional facet scope used by a filtered analysis.
+    #[serde(default)]
+    pub facets: Vec<FacetFilterDto>,
 }
 
 /// Why a scope can or cannot show themes.
@@ -263,6 +272,9 @@ pub struct AnalyzeVocabularyThemesRequestDto {
     /// Annotations weaker than this (0 to 1) are ignored; defaults to 0 (every stored annotation).
     #[serde(default)]
     pub min_confidence: Option<f32>,
+    /// Typed record-facet predicates applied before vocabulary ranking.
+    #[serde(default)]
+    pub facets: Vec<FacetFilterDto>,
 }
 
 /// A chunk carrying a concept, with the strength of the match.
@@ -425,6 +437,9 @@ pub struct ExportCorpusThemesRequestDto {
     /// Base URI for SKOS concept identifiers; absent uses `urn:uuid:` identifiers.
     #[serde(default)]
     pub base_uri: Option<String>,
+    /// Filters used by the exported analysis.
+    #[serde(default)]
+    pub facets: Vec<FacetFilterDto>,
 }
 
 /// Confirms a theme export was written.

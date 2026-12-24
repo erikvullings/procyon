@@ -74,7 +74,7 @@ describe('ThemesView', () => {
       'violin',
       'No theme',
     ]);
-    expect(rows[0]?.textContent).toContain('10 · 42%');
+    expect(rows[0]?.textContent).toContain('10 · 33%');
     expect(root.querySelector('ul[aria-label="Themes"]')).not.toBeNull();
     // The canvas is decorative; the list carries the content.
     expect(root.querySelector('canvas')?.getAttribute('aria-hidden')).toBe('true');
@@ -280,8 +280,8 @@ describe('ThemesView', () => {
       scopes: [scope('entireLibrary', 'Entire library'), scope('currentFolder', 'Current folder')],
     });
     await vi.waitFor(() => expect(root.querySelector('.fm-themes-row')).not.toBeNull());
-    expect(root.textContent).toMatch(/\d+ documents · 24 passages · 24 displayed/);
-    expect(root.querySelector('.fm-themes-map')?.textContent).toContain('A sample of 24 passages');
+    expect(root.textContent).toMatch(/\d+ documents · 30 passages · 30 displayed/);
+    expect(root.querySelector('.fm-themes-map')?.textContent).toContain('A sample of 30 passages');
 
     await openDialog('folders');
     const radios = [
@@ -313,6 +313,71 @@ describe('ThemesView', () => {
       ['mock-source-a', 'mock-source-b'],
       'harbour, shipping ',
     );
+  });
+
+  it('ignores a source lookup that completes after a filter reload', async () => {
+    const client = new MockFileManagerClient();
+    const analyse = vi.spyOn(client, 'analyzeCorpusThemes');
+    let resolveSources!: (value: { sourceIds: string[]; truncated: boolean }) => void;
+    const pending = new Promise<{ sourceIds: string[]; truncated: boolean }>((resolve) => {
+      resolveSources = resolve;
+    });
+    vi.spyOn(client, 'getCorpusThemeSources').mockReturnValueOnce(pending);
+    const { onSearchSources } = mount(client);
+    await vi.waitFor(() => expect(root.querySelector('.fm-themes-row')).not.toBeNull());
+    (root.querySelector('.fm-themes-row') as HTMLButtonElement).click();
+    m.redraw.sync();
+    (root.querySelector('.fm-themes-search') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(client.getCorpusThemeSources).toHaveBeenCalledOnce());
+
+    const include = root.querySelector<HTMLInputElement>(
+      '.fm-themes-view .fm-facet-filter-include',
+    );
+    if (include === null) throw new Error('missing source filter');
+    include.value = 'mock-source-a';
+    include.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    m.redraw.sync();
+    root.querySelector<HTMLButtonElement>('.fm-facet-filters-apply')?.click();
+    await vi.waitFor(() => expect(analyse).toHaveBeenCalledTimes(2));
+
+    resolveSources({ sourceIds: ['old-source'], truncated: false });
+    await Promise.resolve();
+    await Promise.resolve();
+    m.redraw.sync();
+    expect(onSearchSources).not.toHaveBeenCalled();
+  });
+
+  it('suppresses a source lookup error after a filter reload', async () => {
+    const client = new MockFileManagerClient();
+    const analyse = vi.spyOn(client, 'analyzeCorpusThemes');
+    let rejectSources!: (reason: Error) => void;
+    const pending = new Promise<{ sourceIds: string[]; truncated: boolean }>((_, reject) => {
+      rejectSources = reject;
+    });
+    vi.spyOn(client, 'getCorpusThemeSources').mockReturnValueOnce(pending);
+    const { onSearchSources } = mount(client);
+    await vi.waitFor(() => expect(root.querySelector('.fm-themes-row')).not.toBeNull());
+    (root.querySelector('.fm-themes-row') as HTMLButtonElement).click();
+    m.redraw.sync();
+    (root.querySelector('.fm-themes-search') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(client.getCorpusThemeSources).toHaveBeenCalledOnce());
+
+    const include = root.querySelector<HTMLInputElement>(
+      '.fm-themes-view .fm-facet-filter-include',
+    );
+    if (include === null) throw new Error('missing source filter');
+    include.value = 'mock-source-a';
+    include.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    m.redraw.sync();
+    root.querySelector<HTMLButtonElement>('.fm-facet-filters-apply')?.click();
+    await vi.waitFor(() => expect(analyse).toHaveBeenCalledTimes(2));
+
+    rejectSources(new Error('old failure'));
+    await Promise.resolve();
+    await Promise.resolve();
+    m.redraw.sync();
+    expect(onSearchSources).not.toHaveBeenCalled();
+    expect(root.querySelector('.fm-themes-error')).toBeNull();
   });
 
   it('lists only documents above the share threshold, as links that open the source', async () => {
@@ -556,6 +621,139 @@ describe('ThemesView', () => {
       expect(request?.includePassages).toBe(true);
       expect(request?.includeDocuments).toBe(true);
       expect(request?.baseUri).toBe('https://example.org/themes');
+    });
+
+    it('clears a completed export when filters are applied and the dialog is reopened', async () => {
+      const client = new MockFileManagerClient();
+      const analyse = vi.spyOn(client, 'analyzeCorpusThemes');
+      mount(client, { exportFolder: FOLDER });
+      await openDialog('export');
+      exportButton().click();
+      await vi.waitFor(() => expect(root.textContent).toContain('themes) in the current folder.'));
+
+      const close = root.querySelector<HTMLButtonElement>('.mm-modal-close-button');
+      if (close === null) throw new Error('missing export dialog close button');
+      close.click();
+      m.redraw.sync();
+      expect(panel()).toBeNull();
+
+      const include = root.querySelector<HTMLInputElement>(
+        '.fm-themes-view .fm-facet-filter-include',
+      );
+      if (include === null) throw new Error('missing source filter');
+      include.value = 'mock-source-a';
+      include.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      m.redraw.sync();
+      root.querySelector<HTMLButtonElement>('.fm-facet-filters-apply')?.click();
+      await vi.waitFor(() => expect(analyse).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() =>
+        expect(root.querySelector<HTMLButtonElement>('.fm-facet-filters-apply')?.disabled).toBe(
+          false,
+        ),
+      );
+
+      await openDialog('export');
+      expect(panel()).not.toBeNull();
+      expect(panel()?.querySelector('.fm-themes-notice')).toBeNull();
+      expect(panel()?.querySelector('.fm-themes-error')).toBeNull();
+    });
+
+    it('does not start a queued export during a pending filter reload', async () => {
+      const client = new MockFileManagerClient();
+      type AnalyzeResponse = Awaited<ReturnType<MockFileManagerClient['analyzeCorpusThemes']>>;
+      const initial: AnalyzeResponse = {
+        outcome: 'ready',
+        modelId: 'mock-embedding-model',
+        themes: mockCorpusThemes(),
+      };
+      let resolveReload!: (response: AnalyzeResponse) => void;
+      const reload = new Promise<AnalyzeResponse>((resolve) => {
+        resolveReload = resolve;
+      });
+      const analyse = vi
+        .spyOn(client, 'analyzeCorpusThemes')
+        .mockResolvedValueOnce(initial)
+        .mockReturnValueOnce(reload);
+      const exportThemes = vi.spyOn(client, 'exportCorpusThemes').mockResolvedValue({
+        bytesWritten: 1,
+        location: { providerId: 'file', uri: 'mock:///Documents/out/fresh.md' },
+        themeCount: 3,
+      });
+      mount(client, { exportFolder: FOLDER });
+      await openDialog('export');
+      // Keep the old dialog callback to model a click already queued when the
+      // filter reload invalidates the visible dialog.
+      const staleSave = exportButton();
+      const close = root.querySelector<HTMLButtonElement>('.mm-modal-close-button');
+      if (close === null) throw new Error('missing export dialog close button');
+      close.click();
+      m.redraw.sync();
+
+      const include = root.querySelector<HTMLInputElement>(
+        '.fm-themes-view .fm-facet-filter-include',
+      );
+      if (include === null) throw new Error('missing source filter');
+      include.value = 'mock-source-a';
+      include.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      m.redraw.sync();
+      root.querySelector<HTMLButtonElement>('.fm-facet-filters-apply')?.click();
+      await vi.waitFor(() => expect(analyse).toHaveBeenCalledTimes(2));
+      m.redraw.sync();
+
+      staleSave.disabled = false;
+      staleSave.click();
+      await Promise.resolve();
+      expect(exportThemes).not.toHaveBeenCalled();
+      expect(root.querySelector('.fm-themes-row')).toBeNull();
+      expect(root.querySelector('.fm-themes-breadcrumb button[aria-label="Export…"]')).toBeNull();
+
+      resolveReload(initial);
+      await vi.waitFor(() => expect(root.querySelector('.fm-themes-row')).not.toBeNull());
+      await openDialog('export');
+      exportButton().click();
+      await vi.waitFor(() => expect(exportThemes).toHaveBeenCalledOnce());
+    });
+
+    it('ignores a slow export completion after a mode round trip', async () => {
+      const client = new MockFileManagerClient();
+      vi.spyOn(client, 'listSemanticVocabularies').mockResolvedValue([]);
+      const onExported = vi.fn();
+      type ExportResponse = Awaited<ReturnType<MockFileManagerClient['exportCorpusThemes']>>;
+      let resolveExport!: (response: ExportResponse) => void;
+      const pending = new Promise<ExportResponse>((resolve) => {
+        resolveExport = resolve;
+      });
+      vi.spyOn(client, 'exportCorpusThemes').mockReturnValue(pending);
+      mount(client, { exportFolder: FOLDER, onExported });
+      await openDialog('export');
+      exportButton().click();
+      await vi.waitFor(() => expect(client.exportCorpusThemes).toHaveBeenCalledOnce());
+
+      const modeButton = (label: string): HTMLButtonElement => {
+        const button = [...root.querySelectorAll<HTMLButtonElement>('.fm-themes-mode')].find(
+          (candidate) => candidate.textContent === label,
+        );
+        if (button === undefined) throw new Error(`missing ${label} mode`);
+        return button;
+      };
+      modeButton('By vocabulary').click();
+      m.redraw.sync();
+      await vi.waitFor(() => expect(root.querySelector('.fm-vocab')).not.toBeNull());
+      modeButton('Discovered themes').click();
+      m.redraw.sync();
+      await vi.waitFor(() => expect(root.querySelector('.fm-themes-row')).not.toBeNull());
+
+      resolveExport({
+        bytesWritten: 1,
+        location: { providerId: 'file', uri: 'mock:///Documents/out/old.md' },
+        themeCount: 3,
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+      m.redraw.sync();
+      await openDialog('export');
+      expect(panel()?.querySelector('.fm-themes-notice')).toBeNull();
+      expect(onExported).not.toHaveBeenCalled();
     });
 
     it('reports a failed export without claiming success', async () => {

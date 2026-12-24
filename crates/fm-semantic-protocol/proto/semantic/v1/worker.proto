@@ -405,6 +405,8 @@ enum Capability {
   CAPABILITY_PHOTO_VECTORS = 9;
   // Typed, streamed corpus-theme requests and responses (task 0489).
   CAPABILITY_TYPED_CORPUS_THEMES = 10;
+  // Typed record-facet predicates in knowledge and corpus-theme requests.
+  CAPABILITY_STRUCTURED_FACET_FILTERS = 11;
 }
 
 // An authenticated batch for the active local model. An empty batch reports its identity.
@@ -641,6 +643,46 @@ message PhotoSearchResults {
   repeated PhotoHit hits = 1;
 }
 
+// Typed record-facet predicate shared by knowledge and theme requests.
+enum FacetFilterOp {
+  FACET_FILTER_OP_UNSPECIFIED = 0;
+  FACET_FILTER_OP_EQ = 1;
+  FACET_FILTER_OP_IN = 2;
+  FACET_FILTER_OP_RANGE = 3;
+  FACET_FILTER_OP_GTE = 4;
+  FACET_FILTER_OP_LTE = 5;
+}
+
+message FacetFilterValueList {
+  repeated FacetFilterValue values = 1;
+}
+
+message FacetRange {
+  optional FacetFilterValue min = 1;
+  optional FacetFilterValue max = 2;
+}
+
+message FacetIncludeExclude {
+  repeated FacetFilterValue include = 1;
+  repeated FacetFilterValue exclude = 2;
+}
+
+message FacetFilterValue {
+  oneof kind {
+    string text = 1;
+    double number = 2;
+    FacetFilterValueList list = 3;
+    FacetRange range = 4;
+    FacetIncludeExclude include_exclude = 5;
+  }
+}
+
+message FacetFilter {
+  string key = 1;
+  FacetFilterOp op = 2;
+  FacetFilterValue value = 3;
+}
+
 // One planned knowledge source query and why it exists.
 message KnowledgeQuery {
   // Query text; never rewritten by the worker.
@@ -694,6 +736,8 @@ message KnowledgeFilters {
   optional string workspace_id = 2;
   // Whether unavailable occurrences may be returned.
   bool include_unavailable = 3;
+  // Typed stored-facet predicates for this partition.
+  repeated FacetFilter facet_filters = 4;
 }
 
 // Bounded resource, diversity, and context limits for one retrieval.
@@ -760,6 +804,8 @@ message KnowledgeSearchRequest {
   repeated KnowledgeScopePartition partitions = 10;
   // Model-owned text prompt; omitted by older clients means ordinary search.
   QueryIntent intent = 11;
+  // Typed stored-facet predicates applied before candidate ranking.
+  repeated FacetFilter facet_filters = 12;
 }
 
 // Requests independently reported knowledge retrieval capabilities.
@@ -868,6 +914,7 @@ message ThemeScope {
   string tenant_id = 1;
   string library_id = 2;
   repeated string source_ids = 3;
+  repeated FacetFilter facet_filters = 4;
 }
 
 // Tunable, bounded clustering parameters (task 0489).
@@ -1083,6 +1130,7 @@ message ThemeFailure {
     ThemeFailureMarker corrupt_run = 8;
     ThemeFailureMarker index_not_built = 9;
     ThemeFailureMarker other = 10;
+    ThemeFailureMarker invalid_facet_filter = 11;
   }
 }
 

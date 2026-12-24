@@ -31,10 +31,14 @@ pub struct CorpusScope {
     pub library_id: String,
     /// Exact authorized source identities.
     pub source_ids: Vec<String>,
+    /// Typed record-facet predicates applied before theme ranking.
+    #[serde(default)]
+    pub facet_filters: Vec<crate::facet_filter::FacetFilter>,
 }
 
 impl CorpusScope {
-    fn validate(&self) -> Result<(), StorageError> {
+    /// Validates identifier, authorization-source and facet-filter bounds before catalog access.
+    pub fn validate(&self) -> Result<(), StorageError> {
         validate_identifier(&self.tenant_id, "tenant_id")?;
         validate_identifier(&self.library_id, "library_id")?;
         if self.source_ids.len() > MAX_SCOPE_SOURCES {
@@ -43,6 +47,7 @@ impl CorpusScope {
                 maximum: MAX_SCOPE_SOURCES,
             });
         }
+        crate::facet_filter::validate_facet_filters(&self.facet_filters)?;
         Ok(())
     }
 
@@ -57,6 +62,10 @@ impl CorpusScope {
             digest.update(source.as_bytes());
             digest.update([0]);
         }
+        let filters = serde_json::to_string(&self.facet_filters)
+            .unwrap_or_else(|_| "invalid-facet-filters".to_owned());
+        digest.update(filters.as_bytes());
+        digest.update([0]);
         hex(&digest.finalize())
     }
 }
@@ -198,14 +207,22 @@ impl SemanticCatalog {
             return Ok(Vec::new());
         }
         let sources = serde_json::to_string(&scope.source_ids)?;
+        let facet_sql = crate::facet_filter::facet_sql("r", &scope.facet_filters, 4)?;
         let connection = self.connection()?;
         let mut statement = connection.prepare(&format!(
             "SELECT r.document_id, r.generation, d.content_hash, r.section_path_json,
                     substr(r.content, 1, {MAX_CHUNK_TEXT_CHARS})
-             {CORPUS_FROM}
-             ORDER BY r.document_id, r.generation"
+             {CORPUS_FROM} AND {}
+             ORDER BY r.document_id, r.generation",
+            facet_sql.condition
         ))?;
-        let mut rows = statement.query(params![scope.tenant_id, scope.library_id, sources])?;
+        let mut params = vec![
+            rusqlite::types::Value::Text(scope.tenant_id.clone()),
+            rusqlite::types::Value::Text(scope.library_id.clone()),
+            rusqlite::types::Value::Text(sources),
+        ];
+        params.extend(facet_sql.params);
+        let mut rows = statement.query(rusqlite::params_from_iter(params))?;
         let mut documents: Vec<CorpusDocument> = Vec::new();
         while let Some(row) = rows.next()? {
             let document_id: String = row.get(0)?;
@@ -250,16 +267,24 @@ impl SemanticCatalog {
             return Ok(());
         }
         let sources = serde_json::to_string(&scope.source_ids)?;
+        let facet_sql = crate::facet_filter::facet_sql("r", &scope.facet_filters, 4)?;
         let connection = self.connection()?;
         let mut statement = connection.prepare(&format!(
             "SELECT r.record_id, r.document_id, o.source_id, r.generation, d.content_hash,
                     substr(r.content, 1, {MAX_CHUNK_TEXT_CHARS}), v.vector,
                     r.source_position, r.section_path_json, r.provenance,
                     COALESCE({ACTIVE_CONCEPT}, r.concept_id)
-             {CORPUS_FROM}
-             ORDER BY r.document_id, r.source_position, r.record_id"
+             {CORPUS_FROM} AND {}
+             ORDER BY r.document_id, r.source_position, r.record_id",
+            facet_sql.condition
         ))?;
-        let mut rows = statement.query(params![scope.tenant_id, scope.library_id, sources])?;
+        let mut params = vec![
+            rusqlite::types::Value::Text(scope.tenant_id.clone()),
+            rusqlite::types::Value::Text(scope.library_id.clone()),
+            rusqlite::types::Value::Text(sources),
+        ];
+        params.extend(facet_sql.params);
+        let mut rows = statement.query(rusqlite::params_from_iter(params))?;
         while let Some(row) = rows.next()? {
             let section_path: String = row.get(8)?;
             let chunk = CorpusChunk {

@@ -146,8 +146,12 @@ struct Unit {
 }
 
 impl CorpusThemeService {
-    /// Labels the scope's chunks with the concepts of one vocabulary and publishes the result as
-    /// the vocabulary's next annotation generation.
+    /// Labels the authorized scope's chunks with the concepts of one vocabulary and publishes the
+    /// result as the vocabulary's next annotation generation.
+    ///
+    /// Facet filters are validated but never restrict labelling: an annotation generation must
+    /// remain complete so a filtered vocabulary analysis cannot erase labels outside its scope.
+    /// Filtered analysis applies its facets after labelling instead.
     ///
     /// `request_digest` identifies everything the host derived the concept vectors from; when it
     /// and the visible documents are those of the previous call, the existing labelling is kept.
@@ -196,6 +200,12 @@ impl CorpusThemeService {
         progress: &dyn Fn(u64, u64),
     ) -> Result<LabellingOutcome, CorpusThemeError> {
         config.validate()?;
+        scope.validate()?;
+        let scope = CorpusScope {
+            facet_filters: Vec::new(),
+            ..scope.clone()
+        };
+        let scope = &scope;
         let units = normalise(concepts)?;
         if cancellation.is_cancelled() {
             return Err(CorpusThemeError::Cancelled);

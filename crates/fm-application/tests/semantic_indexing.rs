@@ -4027,6 +4027,120 @@ fn entire_library_scope(workspace_id: Uuid) -> fm_transport_dto::RagScopeDto {
 }
 
 #[tokio::test]
+async fn invalid_theme_facet_filters_are_invalid_requests_before_any_capability_call() {
+    let state = project_temp_dir("themes-invalid-facets-state-");
+    let out = project_temp_dir("themes-invalid-facets-out-");
+    let library = library(&state);
+    let themes = Arc::new(ReadyThemes {
+        scopes: Mutex::new(Vec::new()),
+    });
+    let service = FileManagerService::new(
+        RuntimeKindDto::Tauri,
+        state.path().join("workspaces"),
+        state.path().join("settings"),
+    )
+    .with_semantic_library_service(library)
+    .with_semantic_capability(Arc::new(FakeSemanticCapability::new()))
+    .with_corpus_theme_capability(themes.clone());
+    let scope = entire_library_scope(Uuid::from_u128(0x1910));
+    let invalid_facets = || {
+        vec![fm_transport_dto::FacetFilterDto {
+            key: String::new(),
+            op: fm_transport_dto::FacetFilterOpDto::Eq,
+            value: fm_transport_dto::FacetFilterValueDto::Text("news".into()),
+        }]
+    };
+    let assert_invalid = |result: Result<(), fm_application::ApplicationError>| {
+        assert!(
+            matches!(
+                result,
+                Err(fm_application::ApplicationError::InvalidRequest(_))
+            ),
+            "{result:?}"
+        );
+    };
+
+    assert_invalid(
+        service
+            .get_corpus_theme_status(
+                &HOST,
+                fm_transport_dto::GetCorpusThemeStatusRequestDto {
+                    scope: scope.clone(),
+                    facets: invalid_facets(),
+                },
+            )
+            .await
+            .map(|_| ()),
+    );
+    assert_invalid(
+        service
+            .analyze_corpus_themes(
+                &HOST,
+                fm_transport_dto::AnalyzeCorpusThemesRequestDto {
+                    scope: scope.clone(),
+                    max_themes: None,
+                    facets: invalid_facets(),
+                },
+            )
+            .await
+            .map(|_| ()),
+    );
+    assert_invalid(
+        service
+            .get_corpus_theme_sources(
+                &HOST,
+                fm_transport_dto::GetCorpusThemeSourcesRequestDto {
+                    scope: scope.clone(),
+                    theme: Some(0),
+                    fingerprint: "current".into(),
+                    facets: invalid_facets(),
+                },
+            )
+            .await
+            .map(|_| ()),
+    );
+    assert_invalid(
+        service
+            .export_corpus_themes(
+                &HOST,
+                fm_transport_dto::ExportCorpusThemesRequestDto {
+                    scope: scope.clone(),
+                    format: fm_transport_dto::CorpusThemeExportFormatDto::Markdown,
+                    destination: Location::from_native_path(&out.path().join("invalid.md"))
+                        .unwrap()
+                        .into(),
+                    overwrite: false,
+                    themes: Vec::new(),
+                    labels: Vec::new(),
+                    include_passages: false,
+                    include_documents: false,
+                    base_uri: None,
+                    facets: invalid_facets(),
+                },
+            )
+            .await
+            .map(|_| ()),
+    );
+    assert_invalid(
+        service
+            .analyze_vocabulary_themes(
+                &HOST,
+                fm_transport_dto::AnalyzeVocabularyThemesRequestDto {
+                    scope,
+                    vocabulary_id: "topics".into(),
+                    min_confidence: None,
+                    facets: invalid_facets(),
+                },
+            )
+            .await
+            .map(|_| ()),
+    );
+
+    assert!(themes.scopes.lock().unwrap().is_empty());
+    assert!(!out.path().join("invalid.md").exists());
+}
+
+#[tokio::test]
 async fn corpus_themes_receive_only_the_reauthorized_sources_of_the_scope() {
     let source_root = project_temp_dir("themes-source-");
     std::fs::write(source_root.path().join("one.txt"), "First document.").unwrap();
@@ -4062,6 +4176,7 @@ async fn corpus_themes_receive_only_the_reauthorized_sources_of_the_scope() {
             &HOST,
             fm_transport_dto::GetCorpusThemeStatusRequestDto {
                 scope: entire_library_scope(workspace_id.into()),
+                facets: Vec::new(),
             },
         )
         .await
@@ -4080,6 +4195,7 @@ async fn corpus_themes_receive_only_the_reauthorized_sources_of_the_scope() {
             fm_transport_dto::AnalyzeCorpusThemesRequestDto {
                 scope: entire_library_scope(workspace_id.into()),
                 max_themes: None,
+                facets: Vec::new(),
             },
         )
         .await
@@ -4101,7 +4217,8 @@ async fn corpus_themes_receive_only_the_reauthorized_sources_of_the_scope() {
             .get_corpus_theme_status(
                 &HOST,
                 fm_transport_dto::GetCorpusThemeStatusRequestDto {
-                    scope: folder_scope
+                    scope: folder_scope,
+                    facets: Vec::new(),
                 },
             )
             .await
@@ -4117,6 +4234,7 @@ async fn corpus_themes_receive_only_the_reauthorized_sources_of_the_scope() {
                 fm_transport_dto::AnalyzeCorpusThemesRequestDto {
                     scope: entire_library_scope(workspace_id.into()),
                     max_themes: Some(1),
+                    facets: Vec::new(),
                 },
             )
             .await
@@ -4160,6 +4278,7 @@ async fn theme_sources_are_limited_to_the_reauthorized_scope_and_stale_themes_ar
                 scope: entire_library_scope(workspace_id.into()),
                 theme: Some(0),
                 fingerprint: "current".into(),
+                facets: Vec::new(),
             },
         )
         .await
@@ -4177,6 +4296,7 @@ async fn theme_sources_are_limited_to_the_reauthorized_scope_and_stale_themes_ar
                 scope: entire_library_scope(workspace_id.into()),
                 theme: None,
                 fingerprint: "old".into(),
+                facets: Vec::new(),
             },
         )
         .await
@@ -4216,6 +4336,7 @@ async fn corpus_themes_are_unavailable_without_a_worker_capability() {
             &HOST,
             fm_transport_dto::GetCorpusThemeStatusRequestDto {
                 scope: entire_library_scope(workspace_id.into()),
+                facets: Vec::new(),
             },
         )
         .await
@@ -4396,6 +4517,7 @@ async fn corpus_theme_export_is_scoped_to_the_chosen_roots_and_written_through_t
         include_passages: false,
         include_documents: false,
         base_uri: None,
+        facets: Vec::new(),
     };
 
     let response = service

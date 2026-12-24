@@ -598,6 +598,7 @@ pub(crate) fn scoped_request(
         current_hashes: HashMap::new(),
         coverage: crate::semantic_search::SearchCoverage::default(),
         policy,
+        facet_filters: Vec::new(),
     }
 }
 

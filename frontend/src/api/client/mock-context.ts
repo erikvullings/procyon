@@ -67,6 +67,7 @@ import { EventStreamSignalRegistry, MutableEventStreamStatus } from '../events/e
 import type { MockConnectionClient } from './mock-connection-client';
 import type { GeneratedDirectorySize } from './mock-directory-generator';
 import { createGeneratedDirectory, GENERATED_DIRECTORY_SIZES } from './mock-directory-generator';
+import { validateMockFacetFilters } from './mock-facet-filters';
 import type { MockImageBatch } from './mock-image-generation';
 import {
   MockKnowledgeEvidenceCache,
@@ -465,6 +466,7 @@ export class MockContext {
   knowledgePlan(
     request: PlanKnowledgeSearchRequest | ExecuteKnowledgeSearchRequest,
   ): KnowledgeSearchPlan {
+    validateMockFacetFilters(request.draft.facets ?? []);
     if ((request.draft.about ?? []).filter((subject) => subject.trim().length > 0).length === 0) {
       throw new MockClientError('invalidRequest', 'A knowledge search needs at least one subject', {
         reason: 'semanticQueryEmpty',

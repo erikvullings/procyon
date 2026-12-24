@@ -1,6 +1,6 @@
 # 0477 JSONL record fields as typed facets
 
-Status: open
+Status: done
 Priority: high
 Subsystem: backend, semantic
 Depends on: 0455, 0457
@@ -119,8 +119,8 @@ Phase A (one PR): typed facets stored. Phase B (one PR): filters in search and t
   searchable-role conflicts, restart persistence, idempotent migration, generation/signature-scoped
   unchanged reuse, cross-window occurrence isolation, whole-file mapping/signatures, worker
   protobuf propagation, application aggregation, mapping dialog configuration, and root-summary
-  rendering. Phase B filters/theme/vocabulary/date/source pickers are intentionally not implemented;
-  task Status remains open.
+  rendering. Phase B filters/theme/vocabulary/date/source pickers are implemented below; final
+  verification and Status are tracked in the Phase B note.
 - Final simplification verification (2026-12-24, uncommitted): worker 278 passed/1 skipped;
   conversion+library 336 passed/1 skipped; knowledge semantic indexing 4 passed; application semantic
   indexing 36 passed/1 skipped; scoped frontend 419 passed; full workspace 5,869 passed/34 skipped;
@@ -140,3 +140,122 @@ Phase A (one PR): typed facets stored. Phase B (one PR): filters in search and t
   native-SPA `kill EPERM` teardown, which passed independently. `api:check` regenerated successfully
   and reached its expected diff failure because generated files are uncommitted. Status remains open
   for Phase B; no commit or push was made.
+- Phase B design (2026-12-24, uncommitted): `FacetFilter` supports `Eq`, `In`, `Range`, `Gte` and
+  `Lte`; `In` accepts a list or `{include, exclude}` for source/category selection, and `Range`
+  accepts `{min, max}` for dates or numbers. Filters travel through knowledge draft/plan DTOs,
+  worker retrieval requests and protobuf, and through `CorpusScope`/theme protobuf and legacy JSON.
+  SQLite `record_facets` predicates run before knowledge candidate budgets/ranking and before corpus
+  or vocabulary chunk population. Facet scopes overfetch candidates, include filters in theme cache
+  identity, and do not persist filtered document centroids. The shared Mithril controls use UTC
+  inclusive dates, source include/exclude values and numeric ranges, and feed analysis, status,
+  source lookup, export and vocabulary requests through the existing browser/Tauri client DTOs.
+- Phase B verification (2026-12-24, uncommitted): scoped conversion/worker/library/knowledge/
+  transport/protocol tests = 1,114 passed/2 skipped; full workspace nextest = 5,884 passed/34
+  skipped; workspace doctests passed. `pnpm --dir frontend exec vitest run src/features/semantic`
+  = 274 passed; full frontend = 4,824 passed; frontend typecheck and `pnpm run lint` passed.
+  `node --test scripts/*.test.mjs` = 250 passed/3 skipped. `pnpm api:export && pnpm api:generate`
+  completed, and both OpenAPI parser tests passed. `api:check` was not run because the generated
+  diff is intentionally uncommitted; rerun it after commit. Earlier full-suite OneDrive timeout
+  flakes passed independently, and the final full workspace rerun was green. No commit or push was
+  made.
+- Phase B review fixes (2026-12-24, uncommitted): vocabulary labelling now validates and then uses
+  the unfiltered authorized scope in both the coordinator and worker, so filtered analysis cannot
+  replace global concept labels; knowledge IPC carries per-partition facet filters in
+  `KnowledgeFilters`, including an actual protobuf scope-only round-trip. Two-sided ranges use only
+  shared numeric/date interpretations and reject disjoint mixed bounds without opening a supplied
+  side. Host DTO validation and typed `InvalidFacetFilter` IPC mapping return `InvalidRequest` for
+  theme status, analysis, sources, export and vocabulary requests. SQLite bind budgeting includes
+  base parameters and rejects oversized filter lists. Mock adapters now apply record facets before
+  knowledge budgets and theme/vocabulary projections, preserve draft/plan facets and filter returned
+  records, source IDs, map points and export counts. Quoted source lists preserve embedded commas.
+  The corpus-theme tests moved to `corpus_themes/tests.rs` to satisfy the 1,500-line source-limit
+  architecture check.
+- Phase B review verification (2026-12-24, uncommitted): scoped worker/knowledge/transport/protocol
+  tests = 785 passed/1 skipped; application semantic indexing = 38 passed/1 skipped; full workspace
+  nextest = 5,894 passed/34 skipped and all doctests passed; full frontend = 407 files/4,829 passed;
+  scripts = 250 passed/3 skipped; frontend typecheck, `pnpm run lint` and `git diff --check` passed.
+  Review then found four Phase B blockers: retrieval facet errors became internal failures, mock
+  projections were inconsistent, mode remounting hid active filter drafts, and completion metadata
+  was premature. The fixes map both facet error forms to `InvalidRequest`, validate combined
+  filters with the catalog base-parameter budget and reject invalid protobuf filters, derive all
+  mock theme/vocabulary projections from one canonical chunk fixture, and keep facet drafts in
+  parent state across mode remounts. Fresh verification: scoped worker/knowledge = 613 passed/1
+  skipped; full workspace nextest = 5,898 passed/34 skipped and doctests passed; scoped semantic
+  frontend = 341 passed; full frontend = 407 files/4,834 passed; TypeScript and `pnpm run lint`
+  passed. The script suite had the known native-SPA `kill EPERM` teardown flake (249 passed/1
+  failed/3 skipped), and its two tests passed independently. Status remains open pending Windows/
+  Linux and post-commit `api:check`; no commit or push was made.
+- Phase B latest review blocker fixes (2026-12-24, uncommitted): empty `In: []` now returns a
+  false SQL predicate before allocating the facet key, so no unused bind remains; execution
+  regressions cover knowledge, corpus-theme and vocabulary queries. `ThemesView` owns the draft
+  and applied filters and passes them as controlled state to `VocabularyThemesPanel`, including
+  vocabulary-originated changes and both mode-remount directions; returning to clusters reloads
+  the filtered population. Mock analysis derives `noContent`/`insufficientContent` from filtered
+  counts (the corpus minimum is six chunks), vocabulary reports `noContent` only for an empty
+  population, and export rejects unavailable or empty theme selections. The vocabulary panel
+  renders those typed outcomes, and leaving clusters or changing vocabulary filters invalidates
+  stale cluster response, selection, dialog and export state. The integration fixture now uses
+  matching filter values so source lookup exercises a nonempty filtered result.
+- Phase B latest verification (2026-12-24, uncommitted): scoped facet worker tests = 23 passed;
+  full worker = 298 passed/1 skipped; full workspace nextest = 5,901 passed/34 skipped and all
+  doctests passed. Scoped semantic/client frontend tests = 346 passed; full frontend = 407
+  files/4,839 passed; frontend typecheck, `pnpm run lint` and `git diff --check` passed. Scripts
+  = 249 passed/1 failed/3 skipped because of the known native-SPA `kill EPERM` teardown flake;
+  its isolated test then passed 2/2. Mock fingerprint salting was left unchanged. Status remains
+  open pending Windows/Linux and post-commit `api:check`; no commit or push was made.
+- Phase B final review blocker fixes (2026-12-24, uncommitted): `ThemesView` now invalidates the
+  export dialog, result and in-flight export on every analysis reload, filter/mode invalidation and
+  dialog close. `runExport` captures both the cluster-analysis generation and an independent export
+  generation, checks the mode before applying success, failure or `onExported`, and cannot clear a
+  newer export's state. Generic facet validation now compiles at the strictest catalog base offset
+  (12), so accepted filters also fit corpus (4) and vocabulary (6) statements. Host coordinator and
+  worker theme entry points validate scopes before capability calls, cache lookup, labelling or
+  empty-scope returns; remote labelling validates before concept embedding. Boundary regressions
+  cover export → close → filter reload, slow export → mode round trip, the 32,765-bind edge,
+  `InvalidRequest`, and no labelling/analysis side effects. Optional mock scalar/date coercion and
+  mixed-range interpretation changes were left unchanged.
+- Phase B host validation follow-up (2026-12-24, uncommitted): draft DTO mapping now validates the
+  complete facet list before authorization, and authorized execution validates both plan facets and
+  every plan-plus-partition combination before release checks, cancellation/registration, empty-scope
+  returns, or retrieval dispatch. Regressions cover 33 individually valid DTO predicates and 32 plan
+  facets plus one partition facet with an empty authorized scope. Backend export-write cancellation
+  remains outside the UI-stale-completion fix; the current client has no abort signal.
+- Phase B final verification (2026-12-24, uncommitted): scoped worker facet/retrieval/theme tests =
+  93 passed; application semantic indexing = 38 passed/1 skipped; full `fm-knowledge` = 321 passed;
+  scoped semantic frontend = 281 passed. Full workspace nextest = 5,907 passed/34 skipped; all
+  workspace doctests passed. Full frontend = 407 files/4,841 passed; scripts = 250 passed/3 skipped;
+  frontend typecheck, `pnpm run lint` and `git diff --check` passed. One repeated full-frontend run
+  hit the known theme-registry timeout; its isolated 9 tests and the final full rerun passed. Status
+  remains open pending Windows/Linux and post-commit `api:check`; no commit or push was made.
+- Phase B latest review blocker fixes (2026-12-24, uncommitted): added negotiated
+  `StructuredFacetFilters` capability and fail-closed gates for request-level and partition
+  knowledge facets and every legacy/typed theme operation; preserved remote semantic
+  `InvalidRequest` through a dedicated corpus-theme capability error; added shared mock DTO,
+  range/date, list and strictest SQLite-budget validation at planning, execution and projections;
+  and cleared cluster responses at reload start while binding export to the current response,
+  generation and fingerprint. Regressions cover old workers, malformed legacy IPC requests,
+  invalid mock filters and a queued export during a pending filter reload. Verification: scoped
+  Rust = 643 passed/1 skipped; scoped frontend = 371 passed; full frontend = 408 files/4,864
+  passed; filtered full workspace = 5,910 passed/35 skipped; doctests passed; scripts = 250
+  passed/3 skipped; `pnpm run lint` and `git diff --check` passed. The unfiltered workspace run
+  still has the unrelated `fm-archive::containers::a_dmg_is_browsed_through_a_read_only_attach_and_detached_again`
+  300-second timeout (5,910 passed/34 skipped in that run). Windows/Linux and post-commit
+  `api:check` remain open. Status remains open; no commit or push was made.
+- Phase B final review blocker fixes (2026-12-24, uncommitted): filtered vocabulary analysis now
+  preflights the original facet-filtered scope before global labelling/embedding, so old workers
+  reject it before any labelling RPC. Cluster source lookups are bound to the current generation,
+  response/fingerprint, scope, mode and filters, with stale success/error callbacks suppressed;
+  vocabulary results, maps and selections are cleared at analysis start and queued concept searches
+  are guarded. Mock facet maps use null prototypes and own-property lookups, and legacy
+  include-only/exclude-only JSON now defaults and round-trips. Regressions cover all three blockers
+  and the serde compatibility case. Verification: scoped Rust = 27 passed (12 corpus-theme + 15
+  facet-filter); scoped frontend = 51 passed; full workspace nextest = 5,913 passed/34 skipped and
+  all doctests passed; full frontend = 408 files/4,868 passed; TypeScript, `pnpm run lint` and
+  `git diff --check` passed. Status remains open pending Windows/Linux and post-commit `api:check`;
+  no commit or push was made.
+- Phase B final approval (2026-12-24): independent review approved the shared 30-chunk mock
+  population and largest-first theme projection with deterministic ID ties. Final verification:
+  full frontend = 408 files/4,869 passed; scoped mock/facet/integration tests = 82 passed;
+  `pnpm run lint`, frontend typecheck and `git diff --check` passed. Earlier final Rust verification
+  = 5,913 passed/34 skipped with doctests. Marked done after approval; Windows/Linux and the
+  post-commit `pnpm api:check` remain explicitly unrun and must be checked after commit.

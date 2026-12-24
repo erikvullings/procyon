@@ -61,6 +61,7 @@ fn scope() -> CorpusScope {
         tenant_id: "tenant".to_owned(),
         library_id: "library".to_owned(),
         source_ids: vec!["source-1".to_owned()],
+        facet_filters: Vec::new(),
     }
 }
 
@@ -286,6 +287,7 @@ fn typed_label_wire(session: v1::SessionContext) -> v1::CorpusThemesRequest {
                 tenant_id: "tenant".to_owned(),
                 library_id: "library".to_owned(),
                 source_ids: vec!["source-1".to_owned()],
+                facet_filters: Vec::new(),
             }),
             vocabulary_id: "topics".to_owned(),
             request_digest: "digest".to_owned(),
@@ -575,6 +577,82 @@ async fn old_json_request_still_receives_the_legacy_bounded_json_response() {
     };
     assert!(themes.map_sampled);
     assert!(themes.map_points.len() < 5_000);
+
+    drop(raw);
+    task.abort();
+}
+
+#[tokio::test]
+async fn malformed_legacy_theme_requests_are_remote_invalid_requests() {
+    use fm_semantic_worker::facet_filter::{FacetFilter, FacetFilterOp, FacetFilterValue};
+
+    let filtered_scope = CorpusScope {
+        facet_filters: vec![FacetFilter {
+            key: "source".to_owned(),
+            op: FacetFilterOp::Eq,
+            value: FacetFilterValue::Text("news".to_owned()),
+        }],
+        ..scope()
+    };
+    let valid: serde_json::Value = serde_json::from_slice(
+        &encode_request(&ThemeRequest::Status {
+            scope: filtered_scope,
+        })
+        .unwrap(),
+    )
+    .unwrap();
+    let mut unknown_operation = valid.clone();
+    unknown_operation["operation"] = serde_json::Value::String("unknownOperation".to_owned());
+    let mut missing_value = valid.clone();
+    missing_value["scope"]["facet_filters"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("value");
+    let mut malformed_filters = valid;
+    malformed_filters["scope"]["facet_filters"] =
+        serde_json::Value::String("not-a-filter-list".to_owned());
+
+    let (_directory, endpoint, secret, task) = start_server().await;
+    let (mut raw, session) = raw_authenticated_stream(&endpoint, &secret).await;
+    for (index, payload) in [unknown_operation, missing_value, malformed_filters]
+        .into_iter()
+        .enumerate()
+    {
+        let correlation_id = 100 + index as u64;
+        write_frame(
+            &mut raw,
+            &v1::ClientFrame {
+                correlation_id,
+                payload: Some(v1::client_frame::Payload::CorpusThemes(
+                    v1::CorpusThemesRequest {
+                        session: Some(session.clone()),
+                        request_id: format!("malformed-legacy-{index}"),
+                        payload: serde_json::to_vec(&payload).unwrap(),
+                        ..Default::default()
+                    },
+                )),
+            },
+            MAX_MESSAGE_BYTES,
+        )
+        .await
+        .unwrap();
+
+        loop {
+            let frame = read_frame::<_, v1::ServerFrame>(&mut raw, MAX_MESSAGE_BYTES)
+                .await
+                .unwrap();
+            match frame.payload {
+                Some(v1::server_frame::Payload::Error(error)) => {
+                    assert_eq!(error.code, v1::ErrorCode::InvalidRequest as i32);
+                    break;
+                }
+                // Request registration emits a terminal frame after the error; it may
+                // remain queued while the next iteration starts.
+                Some(v1::server_frame::Payload::StreamEnd(_)) => {}
+                other => panic!("unexpected malformed-request response: {other:?}"),
+            }
+        }
+    }
 
     drop(raw);
     task.abort();

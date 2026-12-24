@@ -156,4 +156,85 @@ describe('VocabularyThemesPanel', () => {
     );
     expect(root.textContent).not.toContain('Some results were omitted because the response');
   });
+
+  it('clears stale results and suppresses queued concept searches during reanalysis', async () => {
+    const client = new MockFileManagerClient();
+    vi.spyOn(client, 'listSemanticVocabularies').mockResolvedValue([
+      { id: 'v1', name: 'Subversief' } as never,
+    ]);
+    const initial: Awaited<ReturnType<MockFileManagerClient['analyzeVocabularyThemes']>> = {
+      outcome: 'ready',
+      themes: mockVocabularyThemes('v1'),
+    };
+    let resolveAnalysis!: (value: typeof initial) => void;
+    const pending = new Promise<typeof initial>((resolve) => {
+      resolveAnalysis = resolve;
+    });
+    const analyse = vi
+      .spyOn(client, 'analyzeVocabularyThemes')
+      .mockResolvedValueOnce(initial)
+      .mockReturnValueOnce(pending);
+    const onSearchSources = vi.fn();
+    m.mount(root, {
+      view: () =>
+        m(VocabularyThemesPanel, {
+          client,
+          scope: SCOPE,
+          renderPassage: () => m('li'),
+          onSearchSources,
+        }),
+    });
+    await vi.waitFor(() => expect(root.textContent).toContain('Radicalisering'));
+    const labels = [...root.querySelectorAll<HTMLButtonElement>('.fm-vocab-label')];
+    labels.find((button) => button.textContent === 'Complotdenken')?.click();
+    m.redraw.sync();
+    const oldSearch = root.querySelector<HTMLButtonElement>('.fm-vocab-details button');
+    if (oldSearch === null) throw new Error('missing concept search button');
+
+    const include = root.querySelector<HTMLInputElement>('.fm-facet-filter-include');
+    if (include === null) throw new Error('missing source filter');
+    include.value = 'mock-source-a';
+    include.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    m.redraw.sync();
+    root.querySelector<HTMLButtonElement>('.fm-facet-filters-apply')?.click();
+    await vi.waitFor(() => expect(analyse).toHaveBeenCalledTimes(2));
+    m.redraw.sync();
+    expect(root.querySelector('.fm-vocab-layout')).toBeNull();
+
+    // Model a click already queued when the old details were removed.
+    oldSearch.disabled = false;
+    oldSearch.click();
+    expect(onSearchSources).not.toHaveBeenCalled();
+
+    resolveAnalysis(initial);
+    await vi.waitFor(() => expect(root.querySelector('.fm-vocab-layout')).not.toBeNull());
+    oldSearch.disabled = false;
+    oldSearch.click();
+    expect(onSearchSources).not.toHaveBeenCalled();
+  });
+
+  it('explains when the filtered vocabulary population has no content', async () => {
+    const client = new MockFileManagerClient();
+    vi.spyOn(client, 'listSemanticVocabularies').mockResolvedValue([
+      { id: 'v1', name: 'Subversief' } as never,
+    ]);
+    vi.spyOn(client, 'analyzeVocabularyThemes').mockResolvedValue({
+      outcome: 'noContent',
+      themes: null,
+    });
+    m.mount(root, {
+      view: () =>
+        m(VocabularyThemesPanel, {
+          client,
+          scope: SCOPE,
+          renderPassage: () => m('li'),
+          onSearchSources: vi.fn(),
+        }),
+    });
+
+    await vi.waitFor(() =>
+      expect(root.textContent).toContain('No indexed documents are available in this scope.'),
+    );
+    expect(root.querySelector('.fm-vocab-layout')).toBeNull();
+  });
 });

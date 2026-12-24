@@ -1,0 +1,284 @@
+//! Fail-closed compatibility for facet-bearing requests on older workers.
+
+#![cfg(unix)]
+#![allow(clippy::unwrap_used)]
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use fm_semantic_protocol::{
+    MAX_CONCURRENT_REQUESTS, MAX_MESSAGE_BYTES, MAX_STREAM_BYTES, REQUEST_DEADLINE,
+    SHUTDOWN_DEADLINE, STREAM_DEADLINE, read_frame, v1, write_frame,
+};
+use fm_semantic_worker::corpus_theme_ipc::ThemeRequest;
+use fm_semantic_worker::corpus_theme_storage::CorpusScope;
+use fm_semantic_worker::corpus_themes::CorpusThemeConfig;
+use fm_semantic_worker::facet_filter::{FacetFilter, FacetFilterOp, FacetFilterValue};
+use fm_semantic_worker::knowledge_retrieval::{
+    KnowledgeQuery, KnowledgeRetrievalPolicy, KnowledgeRetrievalReason, KnowledgeRetrievalRequest,
+    KnowledgeRetrievalScope, KnowledgeRoute,
+};
+use fm_semantic_worker::semantic_search::SearchCoverage;
+use fm_semantic_worker::semantic_storage::QueryFilters;
+use fm_semantic_worker::vocabulary_labelling::{ConceptVector, LabellingConfig};
+use fm_semantic_worker::vocabulary_themes::VocabularyThemeConfig;
+use fm_semantic_worker::{ClientError, Endpoint, LaunchSecret, WorkerClient};
+
+fn facet_filter() -> FacetFilter {
+    FacetFilter {
+        key: "source".to_owned(),
+        op: FacetFilterOp::Eq,
+        value: FacetFilterValue::Text("news".to_owned()),
+    }
+}
+
+fn knowledge_request() -> KnowledgeRetrievalRequest {
+    KnowledgeRetrievalRequest {
+        queries: vec![KnowledgeQuery {
+            text: "wind turbines".to_owned(),
+            reason: KnowledgeRetrievalReason::Subject,
+        }],
+        intent: v1::QueryIntent::Search,
+        route: KnowledgeRoute::FullText,
+        scopes: vec![KnowledgeRetrievalScope {
+            filters: QueryFilters {
+                tenant_id: "tenant".to_owned(),
+                ..QueryFilters::default()
+            },
+            source_restriction: Default::default(),
+        }],
+        current_hashes: HashMap::new(),
+        coverage: SearchCoverage::default(),
+        policy: KnowledgeRetrievalPolicy::default_search(),
+        facet_filters: Vec::new(),
+    }
+}
+
+fn filtered_scope() -> CorpusScope {
+    CorpusScope {
+        tenant_id: "tenant".to_owned(),
+        library_id: "library".to_owned(),
+        source_ids: vec!["source-1".to_owned()],
+        facet_filters: vec![facet_filter()],
+    }
+}
+
+fn theme_requests() -> Vec<ThemeRequest> {
+    vec![
+        ThemeRequest::Status {
+            scope: filtered_scope(),
+        },
+        ThemeRequest::Analyze {
+            scope: filtered_scope(),
+            config: CorpusThemeConfig::default(),
+        },
+        ThemeRequest::Sources {
+            scope: filtered_scope(),
+            theme: Some(0),
+            fingerprint: "fingerprint".to_owned(),
+            limit: 10,
+        },
+        ThemeRequest::Concepts {
+            scope: filtered_scope(),
+            vocabulary_id: "topics".to_owned(),
+            hierarchy: Vec::new(),
+            config: VocabularyThemeConfig::default(),
+        },
+        ThemeRequest::LabelConcepts {
+            scope: filtered_scope(),
+            vocabulary_id: "topics".to_owned(),
+            request_digest: "digest".to_owned(),
+            concepts: vec![ConceptVector {
+                uri: "urn:concept:a".to_owned(),
+                vector: vec![0.5, 0.5],
+            }],
+            config: LabellingConfig::default(),
+        },
+    ]
+}
+
+fn assert_facet_capability_unavailable<T: std::fmt::Debug>(result: Result<T, ClientError>) {
+    match result {
+        Err(ClientError::CapabilityUnavailable {
+            capability: v1::Capability::StructuredFacetFilters,
+        }) => {}
+        other => panic!("expected StructuredFacetFilters capability rejection: {other:?}"),
+    }
+}
+
+async fn start_old_worker() -> (
+    tempfile::TempDir,
+    Endpoint,
+    LaunchSecret,
+    Arc<Mutex<Vec<v1::ClientFrame>>>,
+    tokio::task::JoinHandle<()>,
+) {
+    let directory = tempfile::Builder::new()
+        .prefix("fm-facet-capability-")
+        .tempdir()
+        .unwrap();
+    let path = directory.path().join("old-worker.sock");
+    let endpoint = Endpoint::Unix(path.clone());
+    let secret = LaunchSecret::from_bytes([91; 32]);
+    let listener = tokio::net::UnixListener::bind(path.clone()).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let received = Arc::new(Mutex::new(Vec::new()));
+    let server_received = Arc::clone(&received);
+    let task = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let negotiate = read_frame::<_, v1::ClientFrame>(&mut stream, MAX_MESSAGE_BYTES)
+            .await
+            .unwrap();
+        assert!(negotiate.payload.as_ref().is_some_and(|payload| matches!(
+            payload,
+            v1::client_frame::Payload::Negotiate(request)
+                if request.requested_capabilities.contains(
+                    &(v1::Capability::StructuredFacetFilters as i32)
+                )
+        )));
+        write_frame(
+            &mut stream,
+            &v1::ServerFrame {
+                correlation_id: negotiate.correlation_id,
+                payload: Some(v1::server_frame::Payload::Negotiated(
+                    v1::NegotiateResponse {
+                        selected_version: 1,
+                        // Deliberately omit StructuredFacetFilters while advertising both
+                        // theme RPCs, as an older rolling-compatible worker would.
+                        capabilities: vec![
+                            v1::Capability::KnowledgeSearch as i32,
+                            v1::Capability::CorpusThemes as i32,
+                            v1::Capability::TypedCorpusThemes as i32,
+                        ],
+                        limits: Some(v1::ProtocolLimits {
+                            maximum_message_bytes: MAX_MESSAGE_BYTES as u64,
+                            maximum_stream_bytes: MAX_STREAM_BYTES,
+                            maximum_concurrent_requests: MAX_CONCURRENT_REQUESTS as u32,
+                            request_deadline_ms: REQUEST_DEADLINE.as_millis() as u64,
+                            stream_deadline_ms: STREAM_DEADLINE.as_millis() as u64,
+                            shutdown_deadline_ms: SHUTDOWN_DEADLINE.as_millis() as u64,
+                            maximum_pdf_ingestion_bytes: 0,
+                        }),
+                    },
+                )),
+            },
+            MAX_MESSAGE_BYTES,
+        )
+        .await
+        .unwrap();
+        write_frame(
+            &mut stream,
+            &v1::ServerFrame {
+                correlation_id: negotiate.correlation_id,
+                payload: Some(v1::server_frame::Payload::StreamEnd(v1::StreamEnd {})),
+            },
+            MAX_MESSAGE_BYTES,
+        )
+        .await
+        .unwrap();
+
+        let open = read_frame::<_, v1::ClientFrame>(&mut stream, MAX_MESSAGE_BYTES)
+            .await
+            .unwrap();
+        write_frame(
+            &mut stream,
+            &v1::ServerFrame {
+                correlation_id: open.correlation_id,
+                payload: Some(v1::server_frame::Payload::SessionOpened(
+                    v1::OpenSessionResponse {
+                        session_id: "old-session".to_owned(),
+                        session_token: vec![7; 32],
+                        expires_at_unix_ms: u64::MAX,
+                    },
+                )),
+            },
+            MAX_MESSAGE_BYTES,
+        )
+        .await
+        .unwrap();
+        write_frame(
+            &mut stream,
+            &v1::ServerFrame {
+                correlation_id: open.correlation_id,
+                payload: Some(v1::server_frame::Payload::StreamEnd(v1::StreamEnd {})),
+            },
+            MAX_MESSAGE_BYTES,
+        )
+        .await
+        .unwrap();
+
+        loop {
+            let Ok(frame) = read_frame::<_, v1::ClientFrame>(&mut stream, MAX_MESSAGE_BYTES).await
+            else {
+                break;
+            };
+            server_received.lock().unwrap().push(frame.clone());
+            // Unblock a broken client so the regression reports the unexpected remote
+            // response rather than hanging until its deadline.
+            write_frame(
+                &mut stream,
+                &v1::ServerFrame {
+                    correlation_id: frame.correlation_id,
+                    payload: Some(v1::server_frame::Payload::Error(v1::ProtocolError {
+                        code: v1::ErrorCode::Internal as i32,
+                        message: "an old worker must not receive facet filters".to_owned(),
+                        retryable: false,
+                        required_protocol_version: 0,
+                    })),
+                },
+                MAX_MESSAGE_BYTES,
+            )
+            .await
+            .unwrap();
+        }
+    });
+    (directory, endpoint, secret, received, task)
+}
+
+#[tokio::test]
+async fn old_workers_reject_request_and_partition_knowledge_facets_before_rpc() {
+    let (_directory, endpoint, secret, received, task) = start_old_worker().await;
+    let client = WorkerClient::connect(&endpoint, secret).await.unwrap();
+    assert!(!client.supports(v1::Capability::StructuredFacetFilters));
+
+    let mut request_level = knowledge_request();
+    request_level.facet_filters = vec![facet_filter()];
+    assert_facet_capability_unavailable(
+        client
+            .knowledge_search("old-request-level-facets", &request_level)
+            .await,
+    );
+
+    let mut partition_level = knowledge_request();
+    partition_level.scopes[0].filters.facet_filters = vec![facet_filter()];
+    assert_facet_capability_unavailable(
+        client
+            .knowledge_search("old-partition-level-facets", &partition_level)
+            .await,
+    );
+
+    assert!(received.lock().unwrap().is_empty());
+    drop(client);
+    task.abort();
+}
+
+#[tokio::test]
+async fn old_workers_reject_every_filtered_theme_operation_before_typed_or_legacy_rpc() {
+    let (_directory, endpoint, secret, received, task) = start_old_worker().await;
+    let client = WorkerClient::connect(&endpoint, secret).await.unwrap();
+    assert!(client.supports(v1::Capability::TypedCorpusThemes));
+    assert!(!client.supports(v1::Capability::StructuredFacetFilters));
+
+    for (index, request) in theme_requests().into_iter().enumerate() {
+        assert_facet_capability_unavailable(
+            client
+                .corpus_themes(&format!("old-filtered-theme-{index}"), &request)
+                .await,
+        );
+    }
+
+    assert!(received.lock().unwrap().is_empty());
+    drop(client);
+    task.abort();
+}

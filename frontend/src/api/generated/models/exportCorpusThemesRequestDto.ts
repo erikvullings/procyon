@@ -3,6 +3,7 @@
  * Run `pnpm api:generate` (or `pnpm api:check`) to regenerate.
  */
 import type { CorpusThemeExportFormatDto } from './corpusThemeExportFormatDto.ts';
+import type { FacetFilterDto } from './facetFilterDto.ts';
 import type { LocationDto } from './locationDto.ts';
 import type { RagScopeDto } from './ragScopeDto.ts';
 import type { ThemeExportLabelDto } from './themeExportLabelDto.ts';
@@ -23,6 +24,8 @@ export interface ExportCorpusThemesRequestDto {
   baseUri?: string | null;
   /** Where to write the file, including its filename. */
   destination: LocationDto;
+  /** Filters used by the exported analysis. */
+  facets?: FacetFilterDto[];
   /** Output format. */
   format: CorpusThemeExportFormatDto;
   /** Include the titles of the documents belonging to each theme. */
