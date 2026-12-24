@@ -119,4 +119,54 @@ impl FileManagerService {
     ) -> Result<fm_transport_dto::VaultSecretDto, ApplicationError> {
         VaultService::generate_password(options)
     }
+
+    /// Re-encrypts the open vault under another password.
+    pub async fn change_vault_password(
+        &self,
+        request: fm_transport_dto::VaultChangePasswordRequestDto,
+    ) -> Result<(), ApplicationError> {
+        self.vault.change_password(request).await
+    }
+
+    /// Opens a vault with the password in the key store.
+    pub async fn unlock_vault_with_keychain(
+        &self,
+        request: fm_transport_dto::VaultPathRequestDto,
+    ) -> Result<fm_transport_dto::VaultStatusDto, ApplicationError> {
+        self.vault.unlock_with_keychain(request).await
+    }
+
+    /// Turns key store unlocking on or off.
+    pub async fn set_vault_keychain(
+        &self,
+        request: fm_transport_dto::VaultKeychainRequestDto,
+    ) -> Result<fm_transport_dto::VaultStatusDto, ApplicationError> {
+        self.vault.set_keychain(request.enabled).await
+    }
+
+    /// What importing an export would do.
+    pub async fn preview_vault_import(
+        &self,
+        request: fm_transport_dto::VaultImportRequestDto,
+    ) -> Result<fm_transport_dto::VaultImportPreviewDto, ApplicationError> {
+        self.vault.preview_import(request).await
+    }
+
+    /// Imports an export.
+    pub async fn import_into_vault(
+        &self,
+        request: fm_transport_dto::VaultImportRequestDto,
+    ) -> Result<fm_transport_dto::VaultImportResultDto, ApplicationError> {
+        self.vault.import(request).await
+    }
+
+    /// Lets this host keep vault passwords in the operating system's key store.
+    #[must_use]
+    pub fn with_vault_key_store(
+        mut self,
+        key_store: std::sync::Arc<dyn crate::VaultKeyStore>,
+    ) -> Self {
+        self.vault.set_key_store(key_store);
+        self
+    }
 }

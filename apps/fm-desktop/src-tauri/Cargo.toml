@@ -83,6 +83,7 @@ tempfile.workspace = true
 drag.workspace = true
 fm-credentials-macos.workspace = true
 fm-platform-macos.workspace = true
+security-framework.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
 drag.workspace = true

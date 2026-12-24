@@ -474,6 +474,13 @@ fn api_router() -> OpenApiRouter<AppState> {
         ))
         .routes(utoipa_axum::routes!(routes::vault::get_vault_totp_code))
         .routes(utoipa_axum::routes!(routes::vault::generate_vault_password))
+        .routes(utoipa_axum::routes!(routes::vault::change_vault_password))
+        .routes(utoipa_axum::routes!(
+            routes::vault::unlock_vault_with_keychain
+        ))
+        .routes(utoipa_axum::routes!(routes::vault::set_vault_keychain))
+        .routes(utoipa_axum::routes!(routes::vault::preview_vault_import))
+        .routes(utoipa_axum::routes!(routes::vault::import_into_vault))
         .routes(utoipa_axum::routes!(routes::plugin::enable_plugin))
         .routes(utoipa_axum::routes!(routes::plugin::disable_plugin))
         .routes(utoipa_axum::routes!(routes::plugin::get_plugin_logs))

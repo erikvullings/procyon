@@ -525,6 +525,18 @@ export const downloadIcon = trustedStrokeIcon(
   'fm-icon-download',
 );
 
+/** "password" — changes the vault's master password (task 0556). */
+export const passwordIcon = trustedStrokeIcon(
+  '<path d="M12 10v4" /><path d="M10 13l4 -2" /><path d="M10 11l4 2" /><path d="M5 10v4" /><path d="M3 13l4 -2" /><path d="M3 11l4 2" /><path d="M19 10v4" /><path d="M17 13l4 -2" /><path d="M17 11l4 2" />',
+  'fm-icon-password',
+);
+
+/** "file-import" — brings secrets into the vault (task 0558). */
+export const fileImportIcon = trustedStrokeIcon(
+  '<path d="M14 3v4a1 1 0 0 0 1 1h4" /><path d="M5 13v-8a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2h-5.5" /><path d="M2 19h7" /><path d="M6 16l3 3l-3 3" />',
+  'fm-icon-file-import',
+);
+
 /** "bolt" — act without asking (the chat's auto-approve). */
 export const boltIcon = trustedStrokeIcon(
   '<path d="M13 3l0 7l6 0l-8 11l0 -7l-6 0l8 -11" />',

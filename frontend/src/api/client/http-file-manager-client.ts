@@ -325,6 +325,7 @@ import type {
   UpdateStructuredViewRequest,
   ValidateRenameBatchRequest,
   ValidateRenameBatchResult,
+  VaultImportPreview,
   VaultItem,
   VaultItemDraft,
   VaultItemSummary,
@@ -379,6 +380,7 @@ import {
   cacheArchivePassword as requestArchivePasswordCache,
   archiveSummary as requestArchiveSummary,
   assignFileTag as requestAssignFileTag,
+  changeVaultPassword as requestChangeVaultPasswordCall,
   getChatConversation as requestChatConversation,
   createChatConversation as requestChatConversationCreate,
   deleteChatConversation as requestChatConversationDelete,
@@ -480,6 +482,7 @@ import {
   listImagePrompts as requestImagePrompts,
   saveGeneratedImage as requestImageSave,
   readImageSummaries as requestImageSummaries,
+  importIntoVault as requestImportIntoVaultCall,
   inspectAttributes as requestInspectAttributes,
   inspectSplitSet as requestInspectSplitSet,
   discardInterruptedTransfer as requestInterruptedTransferDiscard,
@@ -582,6 +585,7 @@ import {
   previewAttributeChange as requestPreviewAttributeChange,
   previewGeoConversion as requestPreviewGeoConversion,
   previewGeoMinify as requestPreviewGeoMinify,
+  previewVaultImport as requestPreviewVaultImportCall,
   savePreviousVersionCopy as requestPreviousVersionCopy,
   openPreviousVersion as requestPreviousVersionOpen,
   restorePreviousVersion as requestPreviousVersionRestore,
@@ -646,6 +650,7 @@ import {
   reviewSemanticConceptCandidate as requestSemanticVocabularyReview,
   getSettings as requestSettings,
   updateSettings as requestSettingsUpdate,
+  setVaultKeychain as requestSetVaultKeychainCall,
   setVaultRecoveryCodeUsed as requestSetVaultRecoveryCodeUsedCall,
   setVaultSettings as requestSetVaultSettingsCall,
   createShareLink as requestShareLink,
@@ -675,6 +680,7 @@ import {
   resetToolbarLayout as requestToolbarLayoutReset,
   saveToolbarLayout as requestToolbarLayoutSave,
   unlockVault as requestUnlockVaultCall,
+  unlockVaultWithKeychain as requestUnlockVaultWithKeychainCall,
   updateFileTag as requestUpdateFileTag,
   validateRenameBatch as requestValidateRenameBatch,
   analyzeVocabularyThemes as requestVocabularyThemesAnalysis,
@@ -1856,6 +1862,47 @@ export class HttpFileManagerClient implements FileManagerClient {
       requestProbeVaultFileCall({ path }, init(undefined)),
     );
     return found.exists;
+  }
+
+  async changeVaultPassword(currentPassword: string, newPassword: string): Promise<void> {
+    await expectStatus(
+      'changeVaultPassword',
+      204,
+      requestChangeVaultPasswordCall({ currentPassword, newPassword }, init(undefined)),
+    );
+  }
+
+  unlockVaultWithKeychain(path: string): Promise<VaultStatus> {
+    return expectStatus(
+      'unlockVaultWithKeychain',
+      200,
+      requestUnlockVaultWithKeychainCall({ path }, init(undefined)),
+    );
+  }
+
+  setVaultKeychain(enabled: boolean): Promise<VaultStatus> {
+    return expectStatus(
+      'setVaultKeychain',
+      200,
+      requestSetVaultKeychainCall({ enabled }, init(undefined)),
+    );
+  }
+
+  previewVaultImport(path: string): Promise<VaultImportPreview> {
+    return expectStatus(
+      'previewVaultImport',
+      200,
+      requestPreviewVaultImportCall({ path, digest: null }, init(undefined)),
+    );
+  }
+
+  async importIntoVault(path: string, digest: string): Promise<number> {
+    const result = await expectStatus(
+      'importIntoVault',
+      200,
+      requestImportIntoVaultCall({ path, digest }, init(undefined)),
+    );
+    return result.added;
   }
 
   lockVault(): Promise<VaultStatus> {

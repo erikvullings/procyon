@@ -46,6 +46,10 @@ pub struct VaultStatusDto {
     pub idle_minutes: u32,
     /// The item types this version knows.
     pub item_types: Vec<VaultItemTypeDto>,
+    /// This host can keep the master password in the operating system's key store.
+    pub keychain_available: bool,
+    /// The chosen vault can be unlocked from it.
+    pub keychain_enabled: bool,
 }
 
 /// Creates or unlocks a vault.
@@ -295,4 +299,120 @@ pub struct VaultPasswordOptionsDto {
     pub digits: bool,
     /// Include punctuation.
     pub symbols: bool,
+}
+
+/// Changes the master password of the open vault.
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultChangePasswordRequestDto {
+    /// The password now.
+    pub current_password: String,
+    /// The password from now on.
+    pub new_password: String,
+}
+
+/// Turns unlocking through the operating system's key store on or off for the chosen vault.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultKeychainRequestDto {
+    /// Keep the master password there.
+    pub enabled: bool,
+}
+
+/// Another program's export to read.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultImportRequestDto {
+    /// Absolute path of the export.
+    pub path: String,
+    /// The preview's digest, when importing; a file changed since then is refused.
+    pub digest: Option<String>,
+}
+
+/// What kind of export was recognised.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum VaultImportFormatDto {
+    /// A password CSV.
+    Csv,
+    /// Git's plain-text credential store.
+    GitCredentials,
+    /// `otpauth://` links.
+    Otpauth,
+    /// Aegis.
+    Aegis,
+    /// 2FAS.
+    TwoFas,
+    /// Google Authenticator migration links.
+    GoogleAuthenticator,
+}
+
+/// How an entry compares with the vault.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum VaultImportStatusDto {
+    /// Not there yet.
+    New,
+    /// Already there; skipped.
+    Duplicate,
+    /// Same account with something else different; added beside the existing item.
+    Differs,
+}
+
+/// Why an entry is left out.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum VaultImportRejectionDto {
+    /// Neither a password nor an authenticator secret.
+    NoSecret,
+    /// The authenticator secret cannot be used.
+    BadAuthenticator,
+    /// A kind of entry the vault does not hold.
+    Unsupported,
+    /// The line or row could not be read.
+    Unreadable,
+}
+
+/// An entry that would be imported, without any secret.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultImportEntryDto {
+    /// Title.
+    pub title: String,
+    /// Item type.
+    pub kind: String,
+    /// Compared with the vault.
+    pub status: VaultImportStatusDto,
+}
+
+/// An entry that cannot be imported.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultImportRejectedDto {
+    /// Line or position in the file, from 1.
+    pub row: u32,
+    /// Why.
+    pub reason: VaultImportRejectionDto,
+}
+
+/// What importing a file would do.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultImportPreviewDto {
+    /// Recognised format.
+    pub format: VaultImportFormatDto,
+    /// The entries that can be imported.
+    pub entries: Vec<VaultImportEntryDto>,
+    /// The entries that cannot.
+    pub rejected: Vec<VaultImportRejectedDto>,
+    /// Names the content previewed; send it back to import.
+    pub digest: String,
+}
+
+/// The outcome of an import.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultImportResultDto {
+    /// Items added.
+    pub added: u32,
 }

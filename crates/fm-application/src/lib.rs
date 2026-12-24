@@ -34,6 +34,7 @@ mod service;
 mod service_config;
 mod settings;
 mod vault;
+pub use vault::{KeyStoreError, VaultKeyStore};
 pub mod workspace;
 pub use agent::headless;
 pub use agent::image_generation;

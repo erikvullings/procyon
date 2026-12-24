@@ -1,5 +1,6 @@
 import type {
   VaultField,
+  VaultImportPreview,
   VaultItem,
   VaultItemDraft,
   VaultItemSummary,
@@ -13,6 +14,8 @@ import type { VaultClient } from './vault-client';
 import { clearWebClipboard, copyWebClipboard } from './web-clipboard-secret';
 
 const MOCK_PATH = '/mock/Documents/procyon-vault.toml.age';
+
+const MOCK_IMPORT = ['Imported shop', 'Imported forum'];
 
 const field = (name: string, secret = false, multiline = false) => ({ name, secret, multiline });
 
@@ -68,6 +71,7 @@ export class MockVaultClient implements VaultClient {
   private idleMinutes = 5;
   private items: MockItem[] = [];
   private path = MOCK_PATH;
+  private storedPassword: string | undefined;
 
   probeVaultFile(path: string): Promise<boolean> {
     return this.run(() => this.password !== undefined && path === this.path);
@@ -82,6 +86,8 @@ export class MockVaultClient implements VaultClient {
       unlocked: this.unlocked,
       idleMinutes: this.idleMinutes,
       itemTypes: ITEM_TYPES,
+      keychainAvailable: true,
+      keychainEnabled: this.storedPassword !== undefined,
     };
   }
 
@@ -150,6 +156,76 @@ export class MockVaultClient implements VaultClient {
       this.unlocked = true;
       return this.status();
     });
+  }
+
+  changeVaultPassword(currentPassword: string, newPassword: string): Promise<void> {
+    return this.run(() => {
+      this.open();
+      if (currentPassword !== this.password) {
+        throw rejection('vaultWrongPassword', 'the master password is wrong');
+      }
+      if (newPassword === '') throw rejection('vaultEmptyPassword', 'a password is needed');
+      this.password = newPassword;
+      if (this.storedPassword !== undefined) this.storedPassword = newPassword;
+    });
+  }
+
+  unlockVaultWithKeychain(path: string): Promise<VaultStatus> {
+    return this.run(() => {
+      if (path !== this.path || this.storedPassword !== this.password) {
+        throw rejection('vaultKeychainStale', 'no stored password');
+      }
+      this.unlocked = true;
+      return this.status();
+    });
+  }
+
+  setVaultKeychain(enabled: boolean): Promise<VaultStatus> {
+    return this.run(() => {
+      this.open();
+      this.storedPassword = enabled ? this.password : undefined;
+      return this.status();
+    });
+  }
+
+  /** Any path ending in `.csv` holds the same two made-up logins. */
+  previewVaultImport(path: string): Promise<VaultImportPreview> {
+    return this.run(() => {
+      const titles = new Set(this.open().map((item) => item.title));
+      if (!path.endsWith('.csv')) {
+        throw rejection('vaultImportUnknown', 'not an export that can be imported');
+      }
+      return {
+        format: 'csv',
+        entries: MOCK_IMPORT.map((title) => ({
+          title,
+          kind: 'website',
+          status: titles.has(title) ? 'duplicate' : 'new',
+        })),
+        rejected: [{ row: 4, reason: 'noSecret' }],
+        digest: path,
+      };
+    });
+  }
+
+  async importIntoVault(path: string, _digest: string): Promise<number> {
+    const preview = await this.previewVaultImport(path);
+    const added = preview.entries.filter((entry) => entry.status === 'new');
+    for (const entry of added) {
+      await this.saveVaultItem({
+        id: null,
+        expectedModified: null,
+        kind: entry.kind,
+        title: entry.title,
+        tags: [],
+        notes: '',
+        fields: { username: 'ann', password: 'imported' },
+        custom: [],
+        totp: null,
+        recoveryCodes: null,
+      });
+    }
+    return added.length;
   }
 
   lockVault(): Promise<VaultStatus> {

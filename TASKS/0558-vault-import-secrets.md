@@ -1,6 +1,6 @@
 # 0558 Import secrets into the vault
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, frontend, security
 Depends on: 0555
@@ -34,3 +34,10 @@ Recommended: stronger model plus security review (secret handling).
 
 ## Agent Notes
 - 2026-12-24 claude: task created from the user's questions after first use of 0555. Nothing built.
+- 2026-12-24 claude: implemented. Parsers in `crates/fm-vault/src/import/`; preview then import with a
+  content digest in `crates/fm-application/src/vault/import.rs`; panel in `vault-panels.ts`.
+  Formats checked against source: Chromium and Firefox CSV writers, Aegis `docs/vault.md`, 2FAS
+  `BackupContent`/`BackupService`, dim13/otpauth `migration.proto`, git-credential-store docs.
+  Apple Passwords columns come from Bitwarden's Safari importer; Edge was not checked.
+- Not tried with a real export of any program; all fixtures are made up. The file is chosen by
+  typing its full path, as for the vault file.

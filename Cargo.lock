@@ -3405,6 +3405,7 @@ dependencies = [
  "portable-pty",
  "raw-window-handle",
  "reqwest",
+ "security-framework",
  "semver",
  "serde",
  "serde_json",
@@ -3580,6 +3581,7 @@ dependencies = [
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
+ "objc2-local-authentication",
  "plist",
  "quicklook",
  "tempfile",
@@ -3897,11 +3899,16 @@ name = "fm-vault"
 version = "0.8.0-17"
 dependencies = [
  "age",
+ "base64 0.23.1",
  "blake3",
  "chrono",
+ "csv",
  "getrandom 0.3.4",
  "hmac 0.13.0",
+ "percent-encoding",
+ "prost",
  "serde",
+ "serde_json",
  "sha1",
  "sha2 0.11.1",
  "tempfile",
@@ -8018,6 +8025,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-local-authentication"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e48e0b8b339e0d9d2ed4416b7f93f9d4daadff7d4dd797f89867cde11aeac607"
+dependencies = [
+ "block2",
+ "objc2",
+ "objc2-foundation",
+ "objc2-security",
+]
+
+[[package]]
 name = "objc2-open-directory"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8076,6 +8095,17 @@ dependencies = [
  "objc2-foundation",
  "objc2-pdf-kit",
  "objc2-uniform-type-identifiers",
+]
+
+[[package]]
+name = "objc2-security"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "709fe137109bd1e8b5a99390f77a7d8b2961dafc1a1c5db8f2e60329ad6d895a"
+dependencies = [
+ "bitflags 2.13.2",
+ "objc2",
+ "objc2-core-foundation",
 ]
 
 [[package]]

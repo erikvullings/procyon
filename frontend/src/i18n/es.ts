@@ -1400,6 +1400,35 @@ export const es = {
     fieldDocument: 'Documento',
     secondsLeft: { 1: 'Queda 1 segundo', n: 'Quedan {n} segundos' },
     recoveryCode: { 1: 'Código de recuperación 1', n: 'Código de recuperación {n}' },
+    changePassword: 'Cambiar contraseña',
+    currentPassword: 'Contraseña actual',
+    newPassword: 'Contraseña nueva',
+    change: 'Cambiar',
+    passwordChanged: 'Contraseña cambiada.',
+    oldCopies:
+      'Las copias sincronizadas o de seguridad del archivo se abren todavía con la contraseña anterior.',
+    keychain: 'Desbloquear con Touch ID',
+    keychainHint:
+      'Guarda la contraseña maestra en el llavero de macOS. Recuérdela igualmente: en otro sitio el archivo solo se abre con ella.',
+    unlockWithKeychain: 'Desbloquear con Touch ID',
+    import: 'Importar',
+    importHint:
+      'Un CSV de contraseñas de un navegador o de Contraseñas de Apple, el archivo .git-credentials de git, enlaces otpauth o una exportación sin cifrar de Aegis, 2FAS o Google Authenticator.',
+    importPath: 'Archivo exportado (ruta completa)',
+    importPreview: 'Vista previa',
+    importNew: 'Nuevo',
+    importDiffers: 'Difiere de un elemento existente',
+    importDuplicate: 'Ya existe',
+    importRejected: 'Omitidos',
+    rejectedNoSecret: 'Sin contraseña ni secreto',
+    rejectedBadAuthenticator: 'Secreto de autenticador inservible',
+    rejectedUnsupported: 'Tipo no admitido',
+    rejectedUnreadable: 'Ilegible',
+    deleteSource:
+      'El archivo exportado contiene sus secretos en texto plano. Bórrelo después de importar.',
+    importApply: { 1: 'Importar 1 elemento', n: 'Importar {n} elementos' },
+    imported: { 1: '1 elemento importado.', n: '{n} elementos importados.' },
+    importRow: { 1: 'Línea 1', n: 'Línea {n}' },
   },
   connections: {
     enterName: 'Introduzca un nombre de conexión.',
@@ -3958,6 +3987,18 @@ export const es = {
     vaultInvalidTotp: 'No es un secreto de autenticador utilizable.',
     vaultInvalidPasswordOptions: 'No se puede crear una contraseña con estas opciones.',
     vaultFileFailed: 'No se pudo leer o escribir el archivo.',
+    vaultTooLarge:
+      'La caja fuerte quedaría demasiado grande y no se ha escrito nada. Admite 16 MB como máximo.',
+    vaultImportUnknown: 'Este archivo no es una exportación que se pueda importar.',
+    vaultImportEncrypted: 'La exportación está cifrada. Expórtela de nuevo sin cifrado.',
+    vaultImportFileFailed:
+      'No se pudo leer la exportación. Debe ser un archivo de texto de 8 MB como máximo; indique la ruta completa.',
+    vaultImportChanged: 'El archivo cambió después de la vista previa. Vuelva a previsualizarlo.',
+    vaultKeychainUnavailable: 'Este equipo no puede guardar la contraseña de la caja fuerte.',
+    vaultKeychainCancelled: 'Se canceló el desbloqueo.',
+    vaultKeychainStale:
+      'No hay una contraseña guardada utilizable. Desbloquee con la contraseña maestra.',
+    vaultKeychainFailed: 'El llavero se negó.',
     vaultInsecureTransport: 'Este servidor se usa sin TLS, por eso no ofrece la caja fuerte.',
     photosUnavailable:
       'La anotación de fotos no está disponible aquí. Use la aplicación de escritorio con una biblioteca semántica.',

@@ -37,11 +37,13 @@
 // (see docs/decisions/0010-native-platform-adapters.md).
 #![allow(unsafe_code)]
 
+mod authentication;
 pub(crate) mod clipboard;
 mod clipboard_staging;
 pub(crate) mod dock;
 pub mod search;
 pub mod spaces;
+pub use authentication::{can_confirm_presence, confirm_presence};
 pub(crate) mod uninstall;
 
 use std::cell::RefCell;

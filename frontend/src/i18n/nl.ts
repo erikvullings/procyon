@@ -1836,6 +1836,35 @@ export const nl = {
     fieldDocument: 'Document',
     secondsLeft: { 1: 'Nog 1 seconde', n: 'Nog {n} seconden' },
     recoveryCode: { 1: 'Herstelcode 1', n: 'Herstelcode {n}' },
+    changePassword: 'Wachtwoord wijzigen',
+    currentPassword: 'Huidig wachtwoord',
+    newPassword: 'Nieuw wachtwoord',
+    change: 'Wijzigen',
+    passwordChanged: 'Wachtwoord gewijzigd.',
+    oldCopies:
+      'Gesynchroniseerde of geback-upte kopieën van het bestand openen nog met het oude wachtwoord.',
+    keychain: 'Ontgrendelen met Touch ID',
+    keychainHint:
+      'Bewaart het hoofdwachtwoord in de macOS-sleutelhanger. Onthoud het toch: elders opent het bestand alleen daarmee.',
+    unlockWithKeychain: 'Ontgrendelen met Touch ID',
+    import: 'Importeren',
+    importHint:
+      'Een wachtwoord-CSV uit een browser of Apple Wachtwoorden, het bestand .git-credentials van git, otpauth-links, of een onversleutelde export van Aegis, 2FAS of Google Authenticator.',
+    importPath: 'Exportbestand (volledig pad)',
+    importPreview: 'Voorbeeld',
+    importNew: 'Nieuw',
+    importDiffers: 'Wijkt af van een bestaand item',
+    importDuplicate: 'Al aanwezig',
+    importRejected: 'Overgeslagen',
+    rejectedNoSecret: 'Geen wachtwoord of geheim',
+    rejectedBadAuthenticator: 'Onbruikbaar authenticatorgeheim',
+    rejectedUnsupported: 'Soort niet ondersteund',
+    rejectedUnreadable: 'Niet leesbaar',
+    deleteSource:
+      'Het exportbestand bevat uw geheimen in leesbare tekst. Verwijder het na het importeren.',
+    importApply: { 1: '1 item importeren', n: '{n} items importeren' },
+    imported: { 1: '1 item geïmporteerd.', n: '{n} items geïmporteerd.' },
+    importRow: { 1: 'Regel 1', n: 'Regel {n}' },
   },
   connections: {
     enterName: 'Voer een verbindingsnaam in.',
@@ -3955,6 +3984,18 @@ export const nl = {
     vaultInvalidTotp: 'Dit is geen bruikbaar authenticatorgeheim.',
     vaultInvalidPasswordOptions: 'Met deze keuzes is geen wachtwoord te maken.',
     vaultFileFailed: 'Het kluisbestand kon niet gelezen of geschreven worden.',
+    vaultTooLarge:
+      'De kluis zou te groot worden, dus er is niets geschreven. Er past hooguit 16 MB in.',
+    vaultImportUnknown: 'Dit bestand is geen export die geïmporteerd kan worden.',
+    vaultImportEncrypted: 'De export is versleuteld. Exporteer opnieuw zonder versleuteling.',
+    vaultImportFileFailed:
+      'De export kon niet gelezen worden. Het moet een tekstbestand van hooguit 8 MB zijn; geef het volledige pad.',
+    vaultImportChanged: 'Het bestand is na het voorbeeld gewijzigd. Bekijk het voorbeeld opnieuw.',
+    vaultKeychainUnavailable: 'Deze computer kan het kluiswachtwoord niet bewaren.',
+    vaultKeychainCancelled: 'Ontgrendelen is geannuleerd.',
+    vaultKeychainStale:
+      'Er is geen bruikbaar wachtwoord bewaard. Ontgrendel met het hoofdwachtwoord.',
+    vaultKeychainFailed: 'De sleutelhanger weigerde.',
     vaultInsecureTransport:
       'Deze server is zonder TLS bereikbaar en biedt daarom de kluis niet aan.',
     photosUnavailable:

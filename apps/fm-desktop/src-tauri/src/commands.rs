@@ -3897,6 +3897,21 @@ service_command! {
     [async result] get_vault_totp_code(request: fm_transport_dto::VaultItemRequestDto) -> fm_transport_dto::VaultTotpCodeDto = vault_totp_code(request);
 }
 service_command! {
+    [async result] change_vault_password(request: fm_transport_dto::VaultChangePasswordRequestDto) -> ();
+}
+service_command! {
+    [async result] unlock_vault_with_keychain(request: fm_transport_dto::VaultPathRequestDto) -> fm_transport_dto::VaultStatusDto;
+}
+service_command! {
+    [async result] set_vault_keychain(request: fm_transport_dto::VaultKeychainRequestDto) -> fm_transport_dto::VaultStatusDto;
+}
+service_command! {
+    [async result] preview_vault_import(request: fm_transport_dto::VaultImportRequestDto) -> fm_transport_dto::VaultImportPreviewDto;
+}
+service_command! {
+    [async result] import_into_vault(request: fm_transport_dto::VaultImportRequestDto) -> fm_transport_dto::VaultImportResultDto;
+}
+service_command! {
     [sync result] generate_vault_password(options: fm_transport_dto::VaultPasswordOptionsDto) -> fm_transport_dto::VaultSecretDto;
 }
 

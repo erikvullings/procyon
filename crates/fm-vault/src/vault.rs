@@ -4,13 +4,13 @@
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
-use age::secrecy::SecretString;
+use age::secrecy::{ExposeSecret as _, SecretString};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-use crate::{Item, ItemDraft, VaultError};
+use crate::{ImportStatus, Item, ItemDraft, VaultError, import};
 
 const FORMAT_VERSION: u32 = 1;
 /// Refuse to read anything larger: a vault is text a person typed.
@@ -129,6 +129,68 @@ impl Vault {
         &self.path
     }
 
+    /// The master password this vault was opened with, for a host that keeps it in the
+    /// operating system's key store.
+    #[must_use]
+    pub fn password(&self) -> &str {
+        self.password.expose_secret()
+    }
+
+    /// Re-encrypts the file and its backup under another password. A copy the old password
+    /// still opens is not left beside the vault.
+    pub fn change_password(&mut self, current: &str, new: &str) -> Result<(), VaultError> {
+        if current != self.password.expose_secret() {
+            return Err(VaultError::WrongPassword);
+        }
+        if new.is_empty() {
+            return Err(VaultError::EmptyPassword);
+        }
+        let password = SecretString::from(new.to_owned());
+        let bytes = encrypt(&serialize(&self.document)?, &password, self.work_factor)?;
+        let _lock = self.lock_file()?;
+        self.check_unchanged()?;
+        // Removed first: a failure in between must not leave a copy for the old password.
+        let backup = Self::backup_path(&self.path);
+        match std::fs::remove_file(&backup) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+            _ => {}
+        }
+        write_atomically(&self.path, &bytes)?;
+        self.password = password;
+        self.revision = blake3::hash(&bytes);
+        // The new file is in place; a missing backup only until the next save.
+        let _ = write_atomically(&backup, &bytes);
+        Ok(())
+    }
+
+    /// Whether each of `items` would be added by [`Vault::import`].
+    #[must_use]
+    pub fn import_status(&self, items: &[Item]) -> Vec<ImportStatus> {
+        import::status(&self.document.items, items)
+    }
+
+    /// Adds the items that are not in the vault yet, in one save. Existing items stay as they
+    /// are. Returns how many were added.
+    pub fn import(&mut self, items: Vec<Item>) -> Result<usize, VaultError> {
+        let status = self.import_status(&items);
+        let before = self.document.items.len();
+        self.document.items.extend(
+            items
+                .into_iter()
+                .zip(status)
+                .filter(|(_, status)| *status != ImportStatus::Duplicate)
+                .map(|(item, _)| item),
+        );
+        let added = self.document.items.len() - before;
+        if added > 0
+            && let Err(error) = self.save()
+        {
+            self.document.items.truncate(before);
+            return Err(error);
+        }
+        Ok(added)
+    }
+
     /// Reads the file again, taking over changes made elsewhere.
     pub fn reload(&mut self) -> Result<(), VaultError> {
         (self.document, self.revision) = read(&self.path, &self.password)?;
@@ -230,6 +292,16 @@ impl Vault {
             &self.password,
             self.work_factor,
         )?;
+        let _lock = self.lock_file()?;
+        let current = self.check_unchanged()?;
+        write_atomically(&Self::backup_path(&self.path), &current)?;
+        write_atomically(&self.path, &bytes)?;
+        self.revision = blake3::hash(&bytes);
+        Ok(())
+    }
+
+    /// Held while writing, against another process saving the same vault.
+    fn lock_file(&self) -> Result<std::fs::File, VaultError> {
         let lock_path = sibling(&self.path, ".lock");
         // A link or pipe planted there would create a file elsewhere, or block.
         if std::fs::symlink_metadata(&lock_path).is_ok_and(|found| !found.is_file()) {
@@ -241,14 +313,16 @@ impl Vault {
             .write(true)
             .open(lock_path)?;
         lock.lock()?;
+        Ok(lock)
+    }
+
+    /// The file's bytes, if nobody else changed it since it was read.
+    fn check_unchanged(&self) -> Result<Vec<u8>, VaultError> {
         let current = read_bytes(&self.path)?;
         if blake3::hash(&current) != self.revision {
             return Err(VaultError::ChangedOnDisk);
         }
-        write_atomically(&Self::backup_path(&self.path), &current)?;
-        write_atomically(&self.path, &bytes)?;
-        self.revision = blake3::hash(&bytes);
-        Ok(())
+        Ok(current)
     }
 
     /// Writes hand-made TOML as a vault.
@@ -352,6 +426,10 @@ fn encrypt(
     let mut writer = encryptor.wrap_output(&mut output)?;
     writer.write_all(plain.as_bytes())?;
     writer.finish()?;
+    // A larger file would be refused when read: never write one.
+    if output.len() as u64 > MAX_FILE_BYTES {
+        return Err(VaultError::TooLarge);
+    }
     Ok(output)
 }
 

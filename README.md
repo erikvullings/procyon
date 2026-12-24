@@ -407,6 +407,16 @@ without Procyon. A forgotten master password cannot be recovered.
   example by a sync client, is not overwritten: reload it first.
 - `fm-server` serves the vault over loopback or TLS only, and only for a file inside its
   accessible roots. Behind a reverse proxy, let the proxy terminate TLS.
+- **Change password** re-encrypts the file and its `.bak`. Synced or backed-up copies still open
+  with the old password.
+- **Unlock with Touch ID** (macOS desktop app, off by default) keeps the master password in your
+  login Keychain. Procyon asks for Touch ID or your login password before it reads it; macOS itself
+  only keeps other programs from reading the entry without your leave. Keep knowing the password:
+  the file opens elsewhere only with it.
+- **Import** reads a password CSV from Chrome, Edge, Firefox or Apple Passwords, git's
+  `.git-credentials`, `otpauth://` links, Google Authenticator `otpauth-migration://` links, and
+  unencrypted Aegis or 2FAS exports. It shows what it will add first; what is already there is
+  skipped. These files hold your secrets in plain text, so delete them afterwards.
 
 ## Notes
 

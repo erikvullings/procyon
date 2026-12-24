@@ -31,7 +31,18 @@ mod shell_history;
 mod shell_integration;
 mod terminal;
 mod tile_protocol;
+/// Other desktops have no key store for the vault yet.
+#[cfg(target_os = "macos")]
+mod vault_keychain;
 mod window_session;
+#[cfg(not(target_os = "macos"))]
+mod vault_keychain {
+    pub(crate) fn attach(
+        service: fm_application::FileManagerService,
+    ) -> fm_application::FileManagerService {
+        service
+    }
+}
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -310,7 +321,7 @@ pub fn run() {
                 .into());
             }
             let mut service =
-                FileManagerService::from_config(fm_application::ServiceConfig::new(RuntimeKindDto::Tauri, workspace_directory, app_data_directory.clone()).events(EventBus::default()).platform(platform::build_platform_adapter()).credential_store(credentials::build_credential_store()).search_accelerator(platform::build_search_accelerator()));
+                vault_keychain::attach(FileManagerService::from_config(fm_application::ServiceConfig::new(RuntimeKindDto::Tauri, workspace_directory, app_data_directory.clone()).events(EventBus::default()).platform(platform::build_platform_adapter()).credential_store(credentials::build_credential_store()).search_accelerator(platform::build_search_accelerator())));
             stamp("service-constructed");
             let mut semantic_managed_components = false;
             let mut semantic_reindex_pending_marker = None;
@@ -905,6 +916,11 @@ pub fn run() {
             commands::set_vault_recovery_code_used,
             commands::get_vault_totp_code,
             commands::generate_vault_password,
+            commands::change_vault_password,
+            commands::unlock_vault_with_keychain,
+            commands::set_vault_keychain,
+            commands::preview_vault_import,
+            commands::import_into_vault,
             commands::clear_thumbnail_cache,
             commands::generate_images,
             commands::cancel_image_generation,
@@ -1304,7 +1320,7 @@ mod tests {
         builder
             .manage(AppState {
                 service: Arc::new(
-                    FileManagerService::from_config(fm_application::ServiceConfig::new(RuntimeKindDto::Tauri, workspace_directory, settings_directory).events(EventBus::default()).platform(platform::build_platform_adapter()).credential_store(credentials::build_credential_store()).search_accelerator(platform::build_search_accelerator()))
+                    vault_keychain::attach(FileManagerService::from_config(fm_application::ServiceConfig::new(RuntimeKindDto::Tauri, workspace_directory, settings_directory).events(EventBus::default()).platform(platform::build_platform_adapter()).credential_store(credentials::build_credential_store()).search_accelerator(platform::build_search_accelerator())))
                     .with_semantic_component_capability(Arc::new(
                         fm_application::semantic_components::FakeSemanticComponentCapability::new(),
                     ))
@@ -1568,6 +1584,11 @@ mod tests {
             commands::set_vault_recovery_code_used,
             commands::get_vault_totp_code,
             commands::generate_vault_password,
+            commands::change_vault_password,
+            commands::unlock_vault_with_keychain,
+            commands::set_vault_keychain,
+            commands::preview_vault_import,
+            commands::import_into_vault,
             commands::clear_thumbnail_cache,
             commands::generate_images,
             commands::cancel_image_generation,

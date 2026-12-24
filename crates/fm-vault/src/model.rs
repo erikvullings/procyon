@@ -216,6 +216,35 @@ impl Drop for Item {
 }
 
 impl Item {
+    /// A new item read from another program's export; empty values are left out.
+    pub(crate) fn imported(
+        kind: &str,
+        title: &str,
+        fields: &[(&str, &str)],
+        notes: &str,
+        totp: Option<Totp>,
+    ) -> Self {
+        let now = Utc::now();
+        Self {
+            id: Uuid::new_v4(),
+            kind: kind.to_owned(),
+            title: title.trim().to_owned(),
+            tags: Vec::new(),
+            notes: notes.to_owned(),
+            created: now,
+            modified: now,
+            fields: fields
+                .iter()
+                .filter(|(_, value)| !value.is_empty())
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                .collect(),
+            custom: Vec::new(),
+            totp,
+            recovery_codes: Vec::new(),
+            extra: toml::Table::new(),
+        }
+    }
+
     /// The value of a type field.
     #[must_use]
     pub fn field(&self, name: &str) -> Option<&str> {

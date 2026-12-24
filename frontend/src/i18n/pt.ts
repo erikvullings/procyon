@@ -1400,6 +1400,35 @@ export const pt = {
     fieldDocument: 'Documento',
     secondsLeft: { 1: 'Falta 1 segundo', n: 'Faltam {n} segundos' },
     recoveryCode: { 1: 'Código de recuperação 1', n: 'Código de recuperação {n}' },
+    changePassword: 'Alterar palavra-passe',
+    currentPassword: 'Palavra-passe atual',
+    newPassword: 'Palavra-passe nova',
+    change: 'Alterar',
+    passwordChanged: 'Palavra-passe alterada.',
+    oldCopies:
+      'As cópias sincronizadas ou de segurança do ficheiro ainda abrem com a palavra-passe antiga.',
+    keychain: 'Desbloquear com Touch ID',
+    keychainHint:
+      'Guarda a palavra-passe principal no porta-chaves do macOS. Memorize-a na mesma: noutro sítio o ficheiro só abre com ela.',
+    unlockWithKeychain: 'Desbloquear com Touch ID',
+    import: 'Importar',
+    importHint:
+      'Um CSV de palavras-passe de um navegador ou das Palavras-passe da Apple, o ficheiro .git-credentials do git, ligações otpauth ou uma exportação não cifrada do Aegis, 2FAS ou Google Authenticator.',
+    importPath: 'Ficheiro exportado (caminho completo)',
+    importPreview: 'Pré-visualizar',
+    importNew: 'Novo',
+    importDiffers: 'Difere de um item existente',
+    importDuplicate: 'Já existe',
+    importRejected: 'Ignorados',
+    rejectedNoSecret: 'Sem palavra-passe nem segredo',
+    rejectedBadAuthenticator: 'Segredo de autenticador inutilizável',
+    rejectedUnsupported: 'Tipo não suportado',
+    rejectedUnreadable: 'Ilegível',
+    deleteSource:
+      'O ficheiro exportado contém os seus segredos em texto simples. Elimine-o depois de importar.',
+    importApply: { 1: 'Importar 1 item', n: 'Importar {n} itens' },
+    imported: { 1: '1 item importado.', n: '{n} itens importados.' },
+    importRow: { 1: 'Linha 1', n: 'Linha {n}' },
   },
   connections: {
     enterName: 'Introduza um nome de ligação.',
@@ -3966,6 +3995,18 @@ export const pt = {
     vaultInvalidTotp: 'Não é um segredo de autenticador utilizável.',
     vaultInvalidPasswordOptions: 'Não é possível criar uma palavra-passe com estas opções.',
     vaultFileFailed: 'Não foi possível ler ou escrever o ficheiro.',
+    vaultTooLarge:
+      'O cofre ficaria demasiado grande, por isso nada foi escrito. Leva 16 MB no máximo.',
+    vaultImportUnknown: 'Este ficheiro não é uma exportação que possa ser importada.',
+    vaultImportEncrypted: 'A exportação está cifrada. Exporte novamente sem cifra.',
+    vaultImportFileFailed:
+      'Não foi possível ler a exportação. Tem de ser um ficheiro de texto com 8 MB no máximo; indique o caminho completo.',
+    vaultImportChanged: 'O ficheiro mudou depois da pré-visualização. Pré-visualize novamente.',
+    vaultKeychainUnavailable: 'Este computador não pode guardar a palavra-passe do cofre.',
+    vaultKeychainCancelled: 'O desbloqueio foi cancelado.',
+    vaultKeychainStale:
+      'Não há palavra-passe guardada utilizável. Desbloqueie com a palavra-passe principal.',
+    vaultKeychainFailed: 'O porta-chaves recusou.',
     vaultInsecureTransport: 'Este servidor é acedido sem TLS, por isso não disponibiliza o cofre.',
     photosUnavailable:
       'A anotação de fotos não está disponível aqui. Use a aplicação de ambiente de trabalho com uma biblioteca semântica.',

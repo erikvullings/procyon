@@ -337,6 +337,7 @@ import type {
   UpdateStructuredViewRequest,
   ValidateRenameBatchRequest,
   ValidateRenameBatchResult,
+  VaultImportPreview,
   VaultItem,
   VaultItemDraft,
   VaultItemSummary,
@@ -1427,6 +1428,31 @@ export class TauriFileManagerClient implements FileManagerClient {
   async probeVaultFile(path: string): Promise<boolean> {
     const found = await invoke<{ exists: boolean }>('probe_vault_file', { request: { path } });
     return found.exists;
+  }
+
+  async changeVaultPassword(currentPassword: string, newPassword: string): Promise<void> {
+    await invoke<void>('change_vault_password', { request: { currentPassword, newPassword } });
+  }
+
+  unlockVaultWithKeychain(path: string): Promise<VaultStatus> {
+    return invoke<VaultStatus>('unlock_vault_with_keychain', { request: { path } });
+  }
+
+  setVaultKeychain(enabled: boolean): Promise<VaultStatus> {
+    return invoke<VaultStatus>('set_vault_keychain', { request: { enabled } });
+  }
+
+  previewVaultImport(path: string): Promise<VaultImportPreview> {
+    return invoke<VaultImportPreview>('preview_vault_import', {
+      request: { path, digest: null },
+    });
+  }
+
+  async importIntoVault(path: string, digest: string): Promise<number> {
+    const result = await invoke<{ added: number }>('import_into_vault', {
+      request: { path, digest },
+    });
+    return result.added;
   }
 
   lockVault(): Promise<VaultStatus> {

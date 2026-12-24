@@ -1405,6 +1405,34 @@ export const fr = {
     fieldDocument: 'Document',
     secondsLeft: { 1: '1 seconde restante', n: '{n} secondes restantes' },
     recoveryCode: { 1: 'Code de récupération 1', n: 'Code de récupération {n}' },
+    changePassword: 'Changer le mot de passe',
+    currentPassword: 'Mot de passe actuel',
+    newPassword: 'Nouveau mot de passe',
+    change: 'Changer',
+    passwordChanged: 'Mot de passe changé.',
+    oldCopies:
+      'Les copies synchronisées ou sauvegardées du fichier s’ouvrent encore avec l’ancien mot de passe.',
+    keychain: 'Déverrouiller avec Touch ID',
+    keychainHint:
+      'Conserve le mot de passe principal dans le trousseau macOS. Retenez-le quand même : ailleurs, le fichier ne s’ouvre qu’avec lui.',
+    unlockWithKeychain: 'Déverrouiller avec Touch ID',
+    import: 'Importer',
+    importHint:
+      'Un CSV de mots de passe d’un navigateur ou d’Apple Mots de passe, le fichier .git-credentials de git, des liens otpauth, ou un export non chiffré d’Aegis, 2FAS ou Google Authenticator.',
+    importPath: 'Fichier exporté (chemin complet)',
+    importPreview: 'Aperçu',
+    importNew: 'Nouveau',
+    importDiffers: 'Diffère d’un élément existant',
+    importDuplicate: 'Déjà présent',
+    importRejected: 'Ignorés',
+    rejectedNoSecret: 'Ni mot de passe ni secret',
+    rejectedBadAuthenticator: 'Secret d’authentification inutilisable',
+    rejectedUnsupported: 'Type non pris en charge',
+    rejectedUnreadable: 'Illisible',
+    deleteSource: 'Le fichier exporté contient vos secrets en clair. Supprimez-le après l’import.',
+    importApply: { 1: 'Importer 1 élément', n: 'Importer {n} éléments' },
+    imported: { 1: '1 élément importé.', n: '{n} éléments importés.' },
+    importRow: { 1: 'Ligne 1', n: 'Ligne {n}' },
   },
   connections: {
     enterName: 'Saisissez un nom de connexion.',
@@ -3987,6 +4015,18 @@ export const fr = {
     vaultInvalidTotp: 'Ce n’est pas un secret d’authentification utilisable.',
     vaultInvalidPasswordOptions: 'Impossible de créer un mot de passe avec ces choix.',
     vaultFileFailed: 'Impossible de lire ou d’écrire le fichier du coffre.',
+    vaultTooLarge:
+      'Le coffre deviendrait trop grand : rien n’a été écrit. Il contient 16 Mo au plus.',
+    vaultImportUnknown: 'Ce fichier n’est pas un export importable.',
+    vaultImportEncrypted: 'L’export est chiffré. Exportez-le à nouveau sans chiffrement.',
+    vaultImportFileFailed:
+      'L’export n’a pas pu être lu. Ce doit être un fichier texte de 8 Mo au plus ; indiquez le chemin complet.',
+    vaultImportChanged: 'Le fichier a changé après l’aperçu. Refaites l’aperçu.',
+    vaultKeychainUnavailable: 'Cet ordinateur ne peut pas conserver le mot de passe du coffre.',
+    vaultKeychainCancelled: 'Déverrouillage annulé.',
+    vaultKeychainStale:
+      'Aucun mot de passe utilisable n’est enregistré. Déverrouillez avec le mot de passe principal.',
+    vaultKeychainFailed: 'Le trousseau a refusé.',
     vaultInsecureTransport: 'Ce serveur est joint sans TLS et ne fournit donc pas le coffre.',
     photosUnavailable:
       'L’annotation de photos n’est pas disponible ici. Utilisez l’application de bureau avec une bibliothèque sémantique.',

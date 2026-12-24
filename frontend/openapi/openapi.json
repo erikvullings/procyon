@@ -13248,6 +13248,46 @@
         }
       }
     },
+    "/api/v1/vault/change-password": {
+      "post": {
+        "operationId": "changeVaultPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultChangePasswordRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/vault/create": {
       "post": {
         "operationId": "createVault",
@@ -13268,6 +13308,100 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/VaultStatusDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vault/import": {
+      "post": {
+        "operationId": "importIntoVault",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultImportRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultImportResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vault/import/preview": {
+      "post": {
+        "operationId": "previewVaultImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultImportRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultImportPreviewDto"
                 }
               }
             }
@@ -13590,6 +13724,100 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/VaultTotpCodeDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vault/keychain": {
+      "post": {
+        "operationId": "setVaultKeychain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultKeychainRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultStatusDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vault/keychain/unlock": {
+      "post": {
+        "operationId": "unlockVaultWithKeychain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultPathRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultStatusDto"
                 }
               }
             }
@@ -42212,6 +42440,24 @@
           }
         }
       },
+      "VaultChangePasswordRequestDto": {
+        "type": "object",
+        "description": "Changes the master password of the open vault.",
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ],
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "description": "The password now."
+          },
+          "newPassword": {
+            "type": "string",
+            "description": "The password from now on."
+          }
+        }
+      },
       "VaultCustomDraftDto": {
         "type": "object",
         "description": "A custom field being saved.",
@@ -42307,6 +42553,149 @@
             "description": "A file is there, so it can be unlocked rather than created."
           }
         }
+      },
+      "VaultImportEntryDto": {
+        "type": "object",
+        "description": "An entry that would be imported, without any secret.",
+        "required": [
+          "title",
+          "kind",
+          "status"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "Item type."
+          },
+          "status": {
+            "$ref": "#/components/schemas/VaultImportStatusDto",
+            "description": "Compared with the vault."
+          },
+          "title": {
+            "type": "string",
+            "description": "Title."
+          }
+        }
+      },
+      "VaultImportFormatDto": {
+        "type": "string",
+        "description": "What kind of export was recognised.",
+        "enum": [
+          "csv",
+          "gitCredentials",
+          "otpauth",
+          "aegis",
+          "twoFas",
+          "googleAuthenticator"
+        ]
+      },
+      "VaultImportPreviewDto": {
+        "type": "object",
+        "description": "What importing a file would do.",
+        "required": [
+          "format",
+          "entries",
+          "rejected",
+          "digest"
+        ],
+        "properties": {
+          "digest": {
+            "type": "string",
+            "description": "Names the content previewed; send it back to import."
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VaultImportEntryDto"
+            },
+            "description": "The entries that can be imported."
+          },
+          "format": {
+            "$ref": "#/components/schemas/VaultImportFormatDto",
+            "description": "Recognised format."
+          },
+          "rejected": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VaultImportRejectedDto"
+            },
+            "description": "The entries that cannot."
+          }
+        }
+      },
+      "VaultImportRejectedDto": {
+        "type": "object",
+        "description": "An entry that cannot be imported.",
+        "required": [
+          "row",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/VaultImportRejectionDto",
+            "description": "Why."
+          },
+          "row": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Line or position in the file, from 1.",
+            "minimum": 0
+          }
+        }
+      },
+      "VaultImportRejectionDto": {
+        "type": "string",
+        "description": "Why an entry is left out.",
+        "enum": [
+          "noSecret",
+          "badAuthenticator",
+          "unsupported",
+          "unreadable"
+        ]
+      },
+      "VaultImportRequestDto": {
+        "type": "object",
+        "description": "Another program's export to read.",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "digest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The preview's digest, when importing; a file changed since then is refused."
+          },
+          "path": {
+            "type": "string",
+            "description": "Absolute path of the export."
+          }
+        }
+      },
+      "VaultImportResultDto": {
+        "type": "object",
+        "description": "The outcome of an import.",
+        "required": [
+          "added"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Items added.",
+            "minimum": 0
+          }
+        }
+      },
+      "VaultImportStatusDto": {
+        "type": "string",
+        "description": "How an entry compares with the vault.",
+        "enum": [
+          "new",
+          "duplicate",
+          "differs"
+        ]
       },
       "VaultItemDto": {
         "type": "object",
@@ -42480,6 +42869,19 @@
           "kind": {
             "type": "string",
             "description": "Type key."
+          }
+        }
+      },
+      "VaultKeychainRequestDto": {
+        "type": "object",
+        "description": "Turns unlocking through the operating system's key store on or off for the chosen vault.",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Keep the master password there."
           }
         }
       },
@@ -42806,7 +43208,9 @@
           "exists",
           "unlocked",
           "idleMinutes",
-          "itemTypes"
+          "itemTypes",
+          "keychainAvailable",
+          "keychainEnabled"
         ],
         "properties": {
           "exists": {
@@ -42825,6 +43229,14 @@
               "$ref": "#/components/schemas/VaultItemTypeDto"
             },
             "description": "The item types this version knows."
+          },
+          "keychainAvailable": {
+            "type": "boolean",
+            "description": "This host can keep the master password in the operating system's key store."
+          },
+          "keychainEnabled": {
+            "type": "boolean",
+            "description": "The chosen vault can be unlocked from it."
           },
           "path": {
             "type": [

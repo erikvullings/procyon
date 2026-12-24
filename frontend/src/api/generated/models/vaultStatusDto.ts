@@ -17,6 +17,10 @@ export interface VaultStatusDto {
   idleMinutes: number;
   /** The item types this version knows. */
   itemTypes: VaultItemTypeDto[];
+  /** This host can keep the master password in the operating system's key store. */
+  keychainAvailable: boolean;
+  /** The chosen vault can be unlocked from it. */
+  keychainEnabled: boolean;
   /**
      * The chosen vault file, if any.
      * @nullable

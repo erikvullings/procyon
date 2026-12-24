@@ -1,5 +1,8 @@
 import type { VaultCustomDraftDto } from '../api/generated/models/vaultCustomDraftDto';
 import type { VaultFieldDto } from '../api/generated/models/vaultFieldDto';
+import type { VaultImportEntryDto } from '../api/generated/models/vaultImportEntryDto';
+import type { VaultImportPreviewDto } from '../api/generated/models/vaultImportPreviewDto';
+import type { VaultImportRejectedDto } from '../api/generated/models/vaultImportRejectedDto';
 import type { VaultItemDto } from '../api/generated/models/vaultItemDto';
 import type { VaultItemSummaryDto } from '../api/generated/models/vaultItemSummaryDto';
 import type { VaultItemTypeDto } from '../api/generated/models/vaultItemTypeDto';
@@ -20,3 +23,6 @@ export type VaultCustomDraft = VaultCustomDraftDto;
 export type VaultSecretTarget = VaultSecretTargetDto;
 export type VaultTotpCode = VaultTotpCodeDto;
 export type VaultPasswordOptions = VaultPasswordOptionsDto;
+export type VaultImportPreview = VaultImportPreviewDto;
+export type VaultImportEntry = VaultImportEntryDto;
+export type VaultImportRejected = VaultImportRejectedDto;

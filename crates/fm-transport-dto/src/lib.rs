@@ -395,11 +395,14 @@ pub use transfer_recovery::{
     TransferRecoveryReasonDto,
 };
 pub use vault::{
-    VaultCustomDraftDto, VaultFieldDto, VaultFieldSpecDto, VaultFileDto, VaultItemDto,
-    VaultItemListDto, VaultItemRequestDto, VaultItemSummaryDto, VaultItemTypeDto,
-    VaultOpenRequestDto, VaultPasswordOptionsDto, VaultPathRequestDto, VaultRecoveryCodeRequestDto,
-    VaultRevealRequestDto, VaultSaveItemRequestDto, VaultSearchRequestDto, VaultSecretDto,
-    VaultSecretTargetDto, VaultSettingsRequestDto, VaultStatusDto, VaultTotpCodeDto, VaultTotpDto,
+    VaultChangePasswordRequestDto, VaultCustomDraftDto, VaultFieldDto, VaultFieldSpecDto,
+    VaultFileDto, VaultImportEntryDto, VaultImportFormatDto, VaultImportPreviewDto,
+    VaultImportRejectedDto, VaultImportRejectionDto, VaultImportRequestDto, VaultImportResultDto,
+    VaultImportStatusDto, VaultItemDto, VaultItemListDto, VaultItemRequestDto, VaultItemSummaryDto,
+    VaultItemTypeDto, VaultKeychainRequestDto, VaultOpenRequestDto, VaultPasswordOptionsDto,
+    VaultPathRequestDto, VaultRecoveryCodeRequestDto, VaultRevealRequestDto,
+    VaultSaveItemRequestDto, VaultSearchRequestDto, VaultSecretDto, VaultSecretTargetDto,
+    VaultSettingsRequestDto, VaultStatusDto, VaultTotpCodeDto, VaultTotpDto,
 };
 pub use workspace::{
     ColumnConfigurationDto, CreateWorkspaceRequestDto, DirectoryViewConfigurationDto,

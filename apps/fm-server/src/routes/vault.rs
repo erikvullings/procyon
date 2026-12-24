@@ -10,10 +10,12 @@ use axum::http::StatusCode;
 use fm_application::ApplicationError;
 use fm_application::rejection::{Rejection, reason};
 use fm_transport_dto::{
-    ApplicationErrorDto, VaultFileDto, VaultItemDto, VaultItemListDto, VaultItemRequestDto,
-    VaultOpenRequestDto, VaultPasswordOptionsDto, VaultPathRequestDto, VaultRecoveryCodeRequestDto,
-    VaultRevealRequestDto, VaultSaveItemRequestDto, VaultSearchRequestDto, VaultSecretDto,
-    VaultSettingsRequestDto, VaultStatusDto, VaultTotpCodeDto,
+    ApplicationErrorDto, VaultChangePasswordRequestDto, VaultFileDto, VaultImportPreviewDto,
+    VaultImportRequestDto, VaultImportResultDto, VaultItemDto, VaultItemListDto,
+    VaultItemRequestDto, VaultKeychainRequestDto, VaultOpenRequestDto, VaultPasswordOptionsDto,
+    VaultPathRequestDto, VaultRecoveryCodeRequestDto, VaultRevealRequestDto,
+    VaultSaveItemRequestDto, VaultSearchRequestDto, VaultSecretDto, VaultSettingsRequestDto,
+    VaultStatusDto, VaultTotpCodeDto,
 };
 use tower_http::request_id::RequestId;
 use uuid::Uuid;
@@ -415,6 +417,151 @@ pub(crate) async fn generate_vault_password(
     state
         .service
         .generate_vault_password(request)
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/vault/change-password",
+    operation_id = "changeVaultPassword",
+    request_body = VaultChangePasswordRequestDto,
+    responses(
+        (status = 204),
+        (status = 400, body = ApplicationErrorDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn change_vault_password(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<VaultChangePasswordRequestDto>,
+) -> Result<StatusCode, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    guard(&state, request_id).await?;
+    state
+        .service
+        .change_vault_password(request)
+        .await
+        .map(|()| StatusCode::NO_CONTENT)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/vault/keychain/unlock",
+    operation_id = "unlockVaultWithKeychain",
+    request_body = VaultPathRequestDto,
+    responses(
+        (status = 200, body = VaultStatusDto),
+        (status = 400, body = ApplicationErrorDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn unlock_vault_with_keychain(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<VaultPathRequestDto>,
+) -> Result<Json<VaultStatusDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    require_secure_transport(&state, request_id)?;
+    require_path(
+        &state,
+        std::path::Path::new(request.path.trim()),
+        request_id,
+    )?;
+    state
+        .service
+        .unlock_vault_with_keychain(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/vault/keychain",
+    operation_id = "setVaultKeychain",
+    request_body = VaultKeychainRequestDto,
+    responses(
+        (status = 200, body = VaultStatusDto),
+        (status = 400, body = ApplicationErrorDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn set_vault_keychain(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<VaultKeychainRequestDto>,
+) -> Result<Json<VaultStatusDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    guard(&state, request_id).await?;
+    state
+        .service
+        .set_vault_keychain(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/vault/import/preview",
+    operation_id = "previewVaultImport",
+    request_body = VaultImportRequestDto,
+    responses(
+        (status = 200, body = VaultImportPreviewDto),
+        (status = 400, body = ApplicationErrorDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn preview_vault_import(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<VaultImportRequestDto>,
+) -> Result<Json<VaultImportPreviewDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    guard(&state, request_id).await?;
+    require_path(
+        &state,
+        std::path::Path::new(request.path.trim()),
+        request_id,
+    )?;
+    state
+        .service
+        .preview_vault_import(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/vault/import",
+    operation_id = "importIntoVault",
+    request_body = VaultImportRequestDto,
+    responses(
+        (status = 200, body = VaultImportResultDto),
+        (status = 400, body = ApplicationErrorDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn import_into_vault(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<VaultImportRequestDto>,
+) -> Result<Json<VaultImportResultDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    guard(&state, request_id).await?;
+    require_path(
+        &state,
+        std::path::Path::new(request.path.trim()),
+        request_id,
+    )?;
+    state
+        .service
+        .import_into_vault(request)
+        .await
         .map(Json)
         .map_err(|error| ApiError::new(error, request_id))
 }

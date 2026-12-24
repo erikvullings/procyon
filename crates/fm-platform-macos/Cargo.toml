@@ -17,6 +17,7 @@ dirs.workspace = true
 objc2.workspace = true
 objc2-app-kit.workspace = true
 objc2-foundation.workspace = true
+objc2-local-authentication.workspace = true
 plist.workspace = true
 quicklook.workspace = true
 walkdir.workspace = true

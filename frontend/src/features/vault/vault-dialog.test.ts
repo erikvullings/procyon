@@ -242,3 +242,94 @@ describe('VaultDialog first use and settings', () => {
     expect(minutes.value).toBe('25');
   });
 });
+
+function type(selector: string, value: string): void {
+  const field = root().querySelector<HTMLInputElement>(selector);
+  if (field === null) throw new Error(`no field ${selector}: ${text()}`);
+  field.value = value;
+  field.dispatchEvent(new Event('input'));
+  m.redraw.sync();
+}
+
+describe('VaultDialog password, keychain and import', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    m.mount(root(), null);
+    document.body.innerHTML = '';
+    vi.useRealTimers();
+  });
+
+  it('changes the master password only when the two new ones match', async () => {
+    const client = await vaultWithLogin();
+    const change = vi.spyOn(client, 'changeVaultPassword');
+    await mount(client);
+
+    button('Change password').click();
+    await settle();
+    type('[data-field="current"]', 'master');
+    type('[data-field="next"]', 'better');
+    type('[data-field="repeated"]', 'bettr');
+    button('Change').click();
+    await settle();
+    expect(text()).toContain('The passwords are not the same.');
+    expect(change).not.toHaveBeenCalled();
+
+    type('[data-field="repeated"]', 'better');
+    button('Change').click();
+    await settle();
+    expect(change).toHaveBeenCalledWith('master', 'better');
+    expect(text()).toContain('Password changed.');
+    expect(root().querySelector('[data-field="current"]')).toBeNull();
+  });
+
+  it('previews an export before it imports it', async () => {
+    const client = await vaultWithLogin();
+    await mount(client);
+
+    button('Import').click();
+    await settle();
+    type('[data-field="source"]', '/tmp/passwords.csv');
+    button('Preview').click();
+    await settle();
+    expect(text()).toContain('Imported shop');
+    expect(text()).toContain('Line 4');
+    expect(text()).toContain('New: 2 · Left out: 1');
+    expect(text()).toContain('Website login · New');
+    expect((await client.searchVaultItems('')).length).toBe(1);
+
+    button('Import 2 items').click();
+    await settle();
+    expect(text()).toContain('2 items imported.');
+    expect((await client.searchVaultItems('')).length).toBe(3);
+  });
+
+  it('drops the preview when another file is named', async () => {
+    await mount(await vaultWithLogin());
+    button('Import').click();
+    await settle();
+    type('[data-field="source"]', '/tmp/passwords.csv');
+    button('Preview').click();
+    await settle();
+
+    type('[data-field="source"]', '/tmp/other.csv');
+
+    expect(text()).not.toContain('Imported shop');
+  });
+
+  it('unlocks with the key store once that was turned on', async () => {
+    const client = await vaultWithLogin();
+    await mount(client);
+    const check = root().querySelector<HTMLInputElement>('.fm-vault-keychain input');
+    check?.click();
+    await settle();
+    button('Lock').click();
+    await settle();
+
+    button('Unlock with Touch ID').click();
+    await settle();
+
+    expect(text()).toContain('Example site');
+  });
+});

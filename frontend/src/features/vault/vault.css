@@ -203,3 +203,15 @@
 .fm-vault .fm-vault-add:focus-within {
   outline: 2px solid var(--fm-accent);
 }
+
+.fm-vault-import-list {
+  margin: 0;
+  max-height: 14rem;
+  overflow: auto;
+}
+
+.fm-vault-import-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}

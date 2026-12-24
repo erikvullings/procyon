@@ -19,6 +19,17 @@ pub enum TotpAlgorithm {
     Sha512,
 }
 
+impl TotpAlgorithm {
+    fn from_name(name: &str) -> Result<Self, VaultError> {
+        match name.to_ascii_uppercase().as_str() {
+            "SHA1" => Ok(Self::Sha1),
+            "SHA256" => Ok(Self::Sha256),
+            "SHA512" => Ok(Self::Sha512),
+            _ => Err(VaultError::InvalidTotp),
+        }
+    }
+}
+
 /// An authenticator entry.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Totp {
@@ -91,6 +102,27 @@ impl Totp {
         Ok(totp)
     }
 
+    /// An entry from another program's export.
+    pub(crate) fn imported(
+        secret: &str,
+        issuer: &str,
+        account: &str,
+        algorithm: Option<&str>,
+        digits: Option<u32>,
+        period: Option<u32>,
+    ) -> Result<Self, VaultError> {
+        let mut totp = Self::parse(secret)?;
+        totp.issuer = issuer.trim().to_owned();
+        totp.account = account.trim().to_owned();
+        if let Some(name) = algorithm {
+            totp.algorithm = TotpAlgorithm::from_name(name)?;
+        }
+        totp.digits = digits.unwrap_or(totp.digits);
+        totp.period = period.unwrap_or(totp.period);
+        totp.validate()?;
+        Ok(totp)
+    }
+
     fn read_uri(&mut self, input: &str) -> Result<(), VaultError> {
         let url = url::Url::parse(input).map_err(|_| VaultError::InvalidTotp)?;
         if !url
@@ -113,14 +145,7 @@ impl Totp {
                 "issuer" => self.issuer = value.into_owned(),
                 "digits" => self.digits = value.parse().map_err(|_| VaultError::InvalidTotp)?,
                 "period" => self.period = value.parse().map_err(|_| VaultError::InvalidTotp)?,
-                "algorithm" => {
-                    self.algorithm = match value.to_ascii_uppercase().as_str() {
-                        "SHA1" => TotpAlgorithm::Sha1,
-                        "SHA256" => TotpAlgorithm::Sha256,
-                        "SHA512" => TotpAlgorithm::Sha512,
-                        _ => return Err(VaultError::InvalidTotp),
-                    };
-                }
+                "algorithm" => self.algorithm = TotpAlgorithm::from_name(&value)?,
                 _ => {}
             }
         }

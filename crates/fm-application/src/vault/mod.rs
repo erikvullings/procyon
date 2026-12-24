@@ -29,6 +29,11 @@ use crate::rejection::{Rejection, reason};
 #[cfg(test)]
 mod tests;
 
+mod import;
+mod key_store;
+
+pub use key_store::{KeyStoreError, VaultKeyStore};
+
 const DEFAULT_IDLE_MINUTES: u32 = 5;
 const MAX_IDLE_MINUTES: u32 = 240;
 const CONFIG_FILE: &str = "vault.json";
@@ -40,6 +45,8 @@ const WRONG_PASSWORD_DELAY: Duration = Duration::from_secs(1);
 struct Config {
     path: Option<PathBuf>,
     idle_minutes: u32,
+    /// Vault files whose master password is in the operating system's key store.
+    keychain: Vec<PathBuf>,
 }
 
 impl Default for Config {
@@ -47,6 +54,7 @@ impl Default for Config {
         Self {
             path: None,
             idle_minutes: DEFAULT_IDLE_MINUTES,
+            keychain: Vec::new(),
         }
     }
 }
@@ -107,6 +115,8 @@ pub(crate) struct VaultService {
     /// One key derivation at a time: each takes hundreds of megabytes, and a failed one holds
     /// the turn a little longer against guessing.
     opening: Mutex<()>,
+    /// Only a host running as the person has one.
+    key_store: Option<Arc<dyn VaultKeyStore>>,
 }
 
 impl VaultService {
@@ -136,6 +146,7 @@ impl VaultService {
                 locks: 0,
             })),
             opening: Mutex::new(()),
+            key_store: None,
         }
     }
 
@@ -148,7 +159,16 @@ impl VaultService {
         let mut state = self.state.lock().await;
         state.lock_if_idle();
         let path = state.config.path.clone();
+        let keychain_available = self
+            .key_store
+            .as_ref()
+            .is_some_and(|store| store.is_available());
         VaultStatusDto {
+            keychain_available,
+            keychain_enabled: keychain_available
+                && path
+                    .as_ref()
+                    .is_some_and(|path| state.config.keychain.contains(path)),
             exists: path.as_deref().is_some_and(Path::is_file),
             path: path.map(|path| path.display().to_string()),
             suggested_path: self
@@ -176,26 +196,29 @@ impl VaultService {
         &self,
         request: VaultOpenRequestDto,
     ) -> Result<VaultStatusDto, ApplicationError> {
-        self.open_with(request, Vault::create).await
+        let locks = self.state.lock().await.locks;
+        self.open_with(request, Vault::create, locks).await
     }
 
     pub(crate) async fn unlock(
         &self,
         request: VaultOpenRequestDto,
     ) -> Result<VaultStatusDto, ApplicationError> {
-        self.open_with(request, Vault::open).await
+        let locks = self.state.lock().await.locks;
+        self.open_with(request, Vault::open, locks).await
     }
 
     async fn open_with(
         &self,
         request: VaultOpenRequestDto,
         open: fn(PathBuf, &str, WorkFactor) -> Result<Vault, VaultError>,
+        // The count of locks when the person asked: a later one wins.
+        locks: u64,
     ) -> Result<VaultStatusDto, ApplicationError> {
         let path = absolute(&request.path)?;
         let (password, work_factor) = (request.password, self.work_factor);
         let chosen = path.clone();
         let _turn = self.opening.lock().await;
-        let locks = self.state.lock().await.locks;
         let opened = tokio::task::spawn_blocking(move || {
             let password = zeroize::Zeroizing::new(password);
             open(chosen, &password, work_factor)
@@ -436,6 +459,9 @@ fn vault_error(error: VaultError) -> ApplicationError {
         VaultError::ItemChanged => reason::VAULT_ITEM_CHANGED,
         VaultError::InvalidPasswordOptions => reason::VAULT_INVALID_PASSWORD_OPTIONS,
         VaultError::Io(_) => reason::VAULT_FILE_FAILED,
+        VaultError::TooLarge => reason::VAULT_TOO_LARGE,
+        VaultError::UnknownImport => reason::VAULT_IMPORT_UNKNOWN,
+        VaultError::EncryptedImport => reason::VAULT_IMPORT_ENCRYPTED,
     };
     ApplicationError::Rejected(Rejection::new(reason, error.to_string()))
 }

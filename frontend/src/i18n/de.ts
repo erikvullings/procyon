@@ -1410,6 +1410,35 @@ export const de = {
     fieldDocument: 'Dokument',
     secondsLeft: { 1: 'Noch 1 Sekunde', n: 'Noch {n} Sekunden' },
     recoveryCode: { 1: 'Wiederherstellungscode 1', n: 'Wiederherstellungscode {n}' },
+    changePassword: 'Passwort ändern',
+    currentPassword: 'Aktuelles Passwort',
+    newPassword: 'Neues Passwort',
+    change: 'Ändern',
+    passwordChanged: 'Passwort geändert.',
+    oldCopies:
+      'Synchronisierte oder gesicherte Kopien der Datei lassen sich weiter mit dem alten Passwort öffnen.',
+    keychain: 'Mit Touch ID entsperren',
+    keychainHint:
+      'Bewahrt das Hauptpasswort im macOS-Schlüsselbund auf. Merken Sie es sich trotzdem: anderswo öffnet sich die Datei nur damit.',
+    unlockWithKeychain: 'Mit Touch ID entsperren',
+    import: 'Importieren',
+    importHint:
+      'Eine Passwort-CSV aus einem Browser oder Apple Passwörter, die Datei .git-credentials von git, otpauth-Links oder ein unverschlüsselter Export aus Aegis, 2FAS oder Google Authenticator.',
+    importPath: 'Exportdatei (vollständiger Pfad)',
+    importPreview: 'Vorschau',
+    importNew: 'Neu',
+    importDiffers: 'Weicht von einem Eintrag ab',
+    importDuplicate: 'Schon vorhanden',
+    importRejected: 'Ausgelassen',
+    rejectedNoSecret: 'Kein Passwort oder Geheimnis',
+    rejectedBadAuthenticator: 'Unbrauchbares Authenticator-Geheimnis',
+    rejectedUnsupported: 'Art wird nicht unterstützt',
+    rejectedUnreadable: 'Nicht lesbar',
+    deleteSource:
+      'Die Exportdatei enthält Ihre Geheimnisse im Klartext. Löschen Sie sie nach dem Import.',
+    importApply: { 1: '1 Eintrag importieren', n: '{n} Einträge importieren' },
+    imported: { 1: '1 Eintrag importiert.', n: '{n} Einträge importiert.' },
+    importRow: { 1: 'Zeile 1', n: 'Zeile {n}' },
   },
   connections: {
     enterName: 'Geben Sie einen Verbindungsnamen ein.',
@@ -3997,6 +4026,19 @@ export const de = {
     vaultInvalidTotp: 'Das ist kein verwendbares Authenticator-Geheimnis.',
     vaultInvalidPasswordOptions: 'Mit dieser Auswahl lässt sich kein Passwort erzeugen.',
     vaultFileFailed: 'Die Tresordatei konnte nicht gelesen oder geschrieben werden.',
+    vaultTooLarge:
+      'Der Tresor würde zu groß, daher wurde nichts geschrieben. Er fasst höchstens 16 MB.',
+    vaultImportUnknown: 'Diese Datei ist kein Export, der importiert werden kann.',
+    vaultImportEncrypted: 'Der Export ist verschlüsselt. Exportieren Sie ihn ohne Verschlüsselung.',
+    vaultImportFileFailed:
+      'Der Export konnte nicht gelesen werden. Er muss eine Textdatei von höchstens 8 MB sein; geben Sie den vollständigen Pfad an.',
+    vaultImportChanged:
+      'Die Datei wurde nach der Vorschau geändert. Sehen Sie die Vorschau erneut an.',
+    vaultKeychainUnavailable: 'Dieser Computer kann das Tresorpasswort nicht aufbewahren.',
+    vaultKeychainCancelled: 'Entsperren abgebrochen.',
+    vaultKeychainStale:
+      'Es ist kein brauchbares Passwort gespeichert. Entsperren Sie mit dem Hauptpasswort.',
+    vaultKeychainFailed: 'Der Schlüsselbund hat abgelehnt.',
     vaultInsecureTransport:
       'Dieser Server ist ohne TLS erreichbar und stellt den Tresor nicht bereit.',
     photosUnavailable:

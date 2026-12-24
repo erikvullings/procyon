@@ -6,12 +6,14 @@
 
 mod error;
 mod generator;
+mod import;
 mod model;
 mod totp;
 mod vault;
 
 pub use error::VaultError;
 pub use generator::{PasswordOptions, generate_password};
+pub use import::{ImportFile, ImportFormat, ImportRejection, ImportStatus, Rejected, parse_import};
 pub use model::{
     CustomDraft, CustomField, FieldSpec, ITEM_TYPES, Item, ItemDraft, ItemType, RecoveryCode,
     field_is_secret,

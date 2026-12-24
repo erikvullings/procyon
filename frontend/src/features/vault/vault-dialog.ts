@@ -15,9 +15,11 @@ import {
   creditCardIcon,
   eyeIcon,
   eyeOffIcon,
+  fileImportIcon,
   keyIcon,
   lockIcon,
   noteIcon,
+  passwordIcon,
   pencilIcon,
   plusIcon,
   refreshIcon,
@@ -41,6 +43,7 @@ import { preserveNativeClipboardShortcut } from '../keybindings/native-clipboard
 import { secretClipboard } from './vault-clipboard';
 import { fieldLabel, typeLabel } from './vault-labels';
 import { draftFromForm, formFromItem, newForm, type VaultForm } from './vault-model';
+import { importPanel, passwordPanel, renderPanel, type VaultPanel } from './vault-panels';
 import {
   itemsInSection,
   sectionTypes,
@@ -91,6 +94,8 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
   let selected: VaultItem | undefined;
   let form: VaultForm | undefined;
   let confirmingDelete = false;
+  /** A side task shown in place of an item. */
+  let panel: VaultPanel | undefined;
   const revealed = new Map<string, string>();
   let code: VaultTotpCode | undefined;
   let statusTimer: ReturnType<typeof setInterval> | undefined;
@@ -129,6 +134,7 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
     items = [];
     selected = undefined;
     form = undefined;
+    panel = undefined;
     query = '';
     section = 'all';
     password = '';
@@ -226,6 +232,7 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
     revealed.clear();
     selected = item;
     form = undefined;
+    panel = undefined;
     confirmingDelete = false;
     if (item.totp == null) return;
     const tick = async () => {
@@ -668,6 +675,19 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
               m('p.fm-vault-warning', t('vault', 'noRecovery')),
             ]
           : undefined,
+        // Only for the vault it was turned on for.
+        !creating && current.keychainEnabled && path === current.path
+          ? m(
+              'button.btn-flat',
+              {
+                type: 'button',
+                disabled: busy,
+                onclick: () =>
+                  void run(async () => applyStatus(await client.unlockVaultWithKeychain(path))),
+              },
+              t('vault', 'unlockWithKeychain'),
+            )
+          : undefined,
         m('.fm-vault-actions', [
           m(
             'button.btn-flat',
@@ -700,6 +720,17 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
     revealed.clear();
     form = newForm(typeOf(kind));
     selected = undefined;
+    panel = undefined;
+  }
+
+  function showPanel(next: VaultPanel): void {
+    view += 1;
+    stopCode();
+    revealed.clear();
+    selected = undefined;
+    form = undefined;
+    error = undefined;
+    panel = next;
   }
 
   /** A plus button: makes the section's one type, or lists the types to choose from. */
@@ -738,6 +769,7 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
   /** Shows a section, closing an item or form that is not part of it. */
   function chooseSection(id: VaultSectionId): void {
     section = id;
+    panel = undefined;
     if (id === 'all') return;
     const belongs =
       form !== undefined
@@ -790,6 +822,18 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
           lockIcon(),
           () => void run(async () => applyStatus(await client.lockVault())),
         ),
+        iconButton(t('vault', 'import'), fileImportIcon(), () => showPanel(importPanel())),
+        iconButton(t('vault', 'changePassword'), passwordIcon(), () => showPanel(passwordPanel())),
+        current.keychainAvailable
+          ? tooltip(
+              t('vault', 'keychainHint'),
+              m('.fm-vault-keychain', [
+                checkbox(t('vault', 'keychain'), current.keychainEnabled, (enabled) => {
+                  void run(async () => applyStatus(await client.setVaultKeychain(enabled)));
+                }),
+              ]),
+            )
+          : undefined,
         m('label.fm-vault-idle', [
           m('span', t('vault', 'idleMinutes')),
           m('input', {
@@ -869,11 +913,25 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
       ]),
       m(
         '.fm-vault-main',
-        form !== undefined
-          ? renderForm(form)
-          : selected !== undefined
-            ? renderDetail(selected)
-            : m('p.fm-vault-muted', t('vault', 'nothingSelected')),
+        panel !== undefined
+          ? renderPanel(panel, {
+              client,
+              busy,
+              run,
+              fail: (message) => {
+                error = message;
+              },
+              refresh: search,
+              close: () => {
+                panel = undefined;
+                error = undefined;
+              },
+            })
+          : form !== undefined
+            ? renderForm(form)
+            : selected !== undefined
+              ? renderDetail(selected)
+              : m('p.fm-vault-muted', t('vault', 'nothingSelected')),
       ),
     ]);
   }

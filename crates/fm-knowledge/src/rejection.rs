@@ -72,6 +72,24 @@ pub mod reason {
     pub const VAULT_FILE_FAILED: &str = "vaultFileFailed";
     /// A server reached over an unencrypted network connection refuses vault requests.
     pub const VAULT_INSECURE_TRANSPORT: &str = "vaultInsecureTransport";
+    /// The vault would become too large to open again.
+    pub const VAULT_TOO_LARGE: &str = "vaultTooLarge";
+    /// The file is not an export that can be imported.
+    pub const VAULT_IMPORT_UNKNOWN: &str = "vaultImportUnknown";
+    /// The export is encrypted.
+    pub const VAULT_IMPORT_ENCRYPTED: &str = "vaultImportEncrypted";
+    /// The export could not be read.
+    pub const VAULT_IMPORT_FILE_FAILED: &str = "vaultImportFileFailed";
+    /// The export changed after the preview.
+    pub const VAULT_IMPORT_CHANGED: &str = "vaultImportChanged";
+    /// This host has no key store for the vault.
+    pub const VAULT_KEYCHAIN_UNAVAILABLE: &str = "vaultKeychainUnavailable";
+    /// The person did not confirm their presence.
+    pub const VAULT_KEYCHAIN_CANCELLED: &str = "vaultKeychainCancelled";
+    /// The stored password is gone or no longer opens the vault.
+    pub const VAULT_KEYCHAIN_STALE: &str = "vaultKeychainStale";
+    /// The key store refused.
+    pub const VAULT_KEYCHAIN_FAILED: &str = "vaultKeychainFailed";
     /// Searching photos by their content needs an EmbeddingGemma 2 library with image embeddings.
     pub const PHOTO_SEARCH_UNAVAILABLE: &str = "photoSearchUnavailable";
     /// A workspace failed structural validation.

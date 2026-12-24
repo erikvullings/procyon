@@ -1397,6 +1397,34 @@ export const it = {
     fieldDocument: 'Documento',
     secondsLeft: { 1: '1 secondo rimasto', n: '{n} secondi rimasti' },
     recoveryCode: { 1: 'Codice di recupero 1', n: 'Codice di recupero {n}' },
+    changePassword: 'Cambia password',
+    currentPassword: 'Password attuale',
+    newPassword: 'Nuova password',
+    change: 'Cambia',
+    passwordChanged: 'Password cambiata.',
+    oldCopies:
+      'Le copie sincronizzate o di backup del file si aprono ancora con la vecchia password.',
+    keychain: 'Sblocca con Touch ID',
+    keychainHint:
+      'Conserva la password principale nel portachiavi di macOS. Ricordala comunque: altrove il file si apre solo con quella.',
+    unlockWithKeychain: 'Sblocca con Touch ID',
+    import: 'Importa',
+    importHint:
+      'Un CSV di password da un browser o da Password di Apple, il file .git-credentials di git, link otpauth o un’esportazione non cifrata di Aegis, 2FAS o Google Authenticator.',
+    importPath: 'File esportato (percorso completo)',
+    importPreview: 'Anteprima',
+    importNew: 'Nuova',
+    importDiffers: 'Diversa da una voce esistente',
+    importDuplicate: 'Già presente',
+    importRejected: 'Escluse',
+    rejectedNoSecret: 'Nessuna password o segreto',
+    rejectedBadAuthenticator: 'Segreto di autenticazione inutilizzabile',
+    rejectedUnsupported: 'Tipo non supportato',
+    rejectedUnreadable: 'Illeggibile',
+    deleteSource: 'Il file esportato contiene i segreti in chiaro. Eliminalo dopo l’importazione.',
+    importApply: { 1: 'Importa 1 voce', n: 'Importa {n} voci' },
+    imported: { 1: '1 voce importata.', n: '{n} voci importate.' },
+    importRow: { 1: 'Riga 1', n: 'Riga {n}' },
   },
   connections: {
     enterName: 'Inserisci un nome per la connessione.',
@@ -3955,6 +3983,18 @@ export const it = {
     vaultInvalidTotp: 'Non è un segreto di autenticatore utilizzabile.',
     vaultInvalidPasswordOptions: 'Con queste scelte non si può creare una password.',
     vaultFileFailed: 'Impossibile leggere o scrivere il file.',
+    vaultTooLarge:
+      'La cassaforte diventerebbe troppo grande: non è stato scritto nulla. Contiene al massimo 16 MB.',
+    vaultImportUnknown: 'Questo file non è un’esportazione importabile.',
+    vaultImportEncrypted: 'L’esportazione è cifrata. Esportala di nuovo senza cifratura.',
+    vaultImportFileFailed:
+      'Impossibile leggere l’esportazione. Deve essere un file di testo di al massimo 8 MB; indica il percorso completo.',
+    vaultImportChanged: 'Il file è cambiato dopo l’anteprima. Rifai l’anteprima.',
+    vaultKeychainUnavailable: 'Questo computer non può conservare la password della cassaforte.',
+    vaultKeychainCancelled: 'Sblocco annullato.',
+    vaultKeychainStale:
+      'Non c’è una password salvata utilizzabile. Sblocca con la password principale.',
+    vaultKeychainFailed: 'Il portachiavi ha rifiutato.',
     vaultInsecureTransport: 'Questo server è raggiunto senza TLS e non offre la cassaforte.',
     photosUnavailable:
       'L’annotazione delle foto non è disponibile qui. Usa l’app desktop con una libreria semantica.',

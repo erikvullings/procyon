@@ -40,6 +40,15 @@ pub enum VaultError {
     /// The generator cannot satisfy these options.
     #[error("these password options cannot be used")]
     InvalidPasswordOptions,
+    /// The vault would no longer fit the size it can be read at.
+    #[error("the vault would become too large")]
+    TooLarge,
+    /// Not an export this version can read.
+    #[error("this is not an export that can be imported")]
+    UnknownImport,
+    /// The export is protected by a password of its own.
+    #[error("the export is encrypted; export it without encryption")]
+    EncryptedImport,
     /// The file system refused.
     #[error("the vault file could not be read or written: {0}")]
     Io(#[from] std::io::Error),
