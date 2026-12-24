@@ -160,6 +160,9 @@ pub struct LlmProfile {
     /// model changed (learned, not user-set). `None` until the probe has answered.
     #[serde(default)]
     pub tool_calling: Option<ToolCallingProbe>,
+    /// The names the agent's tools are presented in (task 0423); `None` is our own.
+    #[serde(default)]
+    pub tool_dialect: Option<String>,
 }
 
 /// What the tool-calling probe found for one model of an endpoint.
@@ -207,6 +210,8 @@ pub struct LlmProfileDraft {
     /// The protocol the person chose; `None` leaves it to the address (`api.anthropic.com` is
     /// Anthropic Messages), then to OpenAI-compatible chat. An explicit choice is never replaced.
     pub protocol: Option<sendril_llm::WireProtocol>,
+    /// The tool dialect (task 0423); `None` is our own names.
+    pub tool_dialect: Option<String>,
 }
 
 /// Explicit credential handling when deleting a profile.

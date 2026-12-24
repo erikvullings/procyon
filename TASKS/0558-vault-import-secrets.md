@@ -41,3 +41,5 @@ Recommended: stronger model plus security review (secret handling).
   Apple Passwords columns come from Bitwarden's Safari importer; Edge was not checked.
 - Not tried with a real export of any program; all fixtures are made up. The file is chosen by
   typing its full path, as for the vault file.
+- 2026-12-24 claude: the typed path was replaced by a file picker (user feedback): the host gets the
+  file's text, reads no path, and the preview digest is gone.

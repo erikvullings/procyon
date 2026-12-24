@@ -111,6 +111,9 @@ pub struct LlmProfileDto {
     /// What the background probe found about native tool calls; absent until it has answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_calling: Option<ToolCallingProbeDto>,
+    /// The names the agent's tools are presented in; absent is our own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_dialect: Option<String>,
 }
 
 /// Whether a model answered the tool-calling probe with a tool call (task 0339).
@@ -179,6 +182,10 @@ pub struct SaveLlmProfileRequestDto {
     /// (`api.anthropic.com` is Anthropic Messages), then OpenAI chat. A choice is never replaced.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protocol: Option<LlmWireProtocolDto>,
+    /// The names the agent's tools are presented in (`canonical`, `qwen-code`); absent is our
+    /// own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_dialect: Option<String>,
 }
 
 /// Explicit treatment of a profile's credential during deletion.
@@ -425,6 +432,7 @@ mod tests {
             redact_filenames: false,
             protocol: LlmWireProtocolDto::default(),
             tool_calling: None,
+            tool_dialect: None,
         })
         .unwrap();
         let encoded = value.to_string();

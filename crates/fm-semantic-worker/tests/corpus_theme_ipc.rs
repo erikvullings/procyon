@@ -138,9 +138,9 @@ impl WorkerCorpusThemeBackend for StubBackend {
                     matched_concepts: 1,
                 },
             )),
-            ThemeRequest::Sources { .. } | ThemeRequest::Concepts { .. } => {
-                Err(CorpusThemeError::ThemesStale)
-            }
+            ThemeRequest::Sources { .. }
+            | ThemeRequest::Concepts { .. }
+            | ThemeRequest::Analysis { .. } => Err(CorpusThemeError::ThemesStale),
         }
     }
 }

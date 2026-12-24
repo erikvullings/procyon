@@ -25,6 +25,8 @@ pub(crate) struct SessionSubAgents<'a, G> {
     pub(crate) calling: ToolCalling,
     pub(crate) profile: ModelProfile,
     pub(crate) allow_web: bool,
+    /// The names the session presents its tools in (task 0423).
+    pub(crate) dialect: sendril_agent::Dialect,
     pub(crate) cancellation: CancellationToken,
     pub(crate) stopped: Option<Arc<dyn Fn() -> bool + Send + Sync + 'a>>,
 }
@@ -46,7 +48,9 @@ impl<G: ChatGenerator> SubAgents for SessionSubAgents<'_, G> {
             web: self.allow_web,
             ..PackPolicy::default()
         };
-        ToolRegistry::from_packs(&packs, &policy).0
+        let mut registry = ToolRegistry::from_packs(&packs, &policy).0;
+        registry.set_dialect(self.dialect.clone());
+        registry
     }
 
     fn turn_options(&self) -> TurnOptions {

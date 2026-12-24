@@ -32,6 +32,11 @@ pub(crate) trait ChatGenerator: Send + Sync {
         None
     }
 
+    /// The names the tools are presented in to this role's model (task 0423).
+    async fn tool_dialect(&self, _role: LlmRole) -> sendril_agent::Dialect {
+        sendril_agent::Dialect::canonical()
+    }
+
     /// The name of the role's model, which tool statistics are kept by (task 0408); `None` when
     /// the host does not know it.
     async fn model_label(&self, _role: LlmRole) -> Option<String> {
@@ -101,6 +106,10 @@ impl ChatGenerator for LlmProfileService {
 
     async fn context_window(&self, role: LlmRole) -> Option<u32> {
         self.role_context_window(role)
+    }
+
+    async fn tool_dialect(&self, role: LlmRole) -> sendril_agent::Dialect {
+        self.role_tool_dialect(role)
     }
 
     async fn model_label(&self, role: LlmRole) -> Option<String> {

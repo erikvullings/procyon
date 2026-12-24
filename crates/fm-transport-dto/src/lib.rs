@@ -78,8 +78,8 @@ pub use agent_checkpoint::{
     AgentCheckpointDto, AgentRewindProblemDto, AgentRewindReportDto, RewindAgentFilesRequestDto,
 };
 pub use agent_friction::{
-    AgentFrictionCategoryDto, AgentFrictionProfileDto, AgentFrictionReportDto,
-    AgentToolFrictionDto, AgentTurnEndCountDto,
+    AgentFrictionCategoryDto, AgentFrictionProbeDto, AgentFrictionProbeKindDto,
+    AgentFrictionProfileDto, AgentFrictionReportDto, AgentToolFrictionDto, AgentTurnEndCountDto,
 };
 pub use agent_lessons::{
     AgentLessonDto, AgentLessonSourceDto, AgentLessonStatusDto, AgentLessonsDto,

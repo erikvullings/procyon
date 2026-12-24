@@ -2489,3 +2489,15 @@ async fn the_vision_role_takes_only_a_profile_that_looks_at_images() {
     assign(sighted).unwrap();
     assert!(service.role_accepts_images(LlmRole::Vision).unwrap());
 }
+
+#[test]
+fn a_tool_dialect_is_one_of_the_built_in_ones() {
+    let with = |dialect: &str| {
+        let mut draft = draft(LlmPreset::Ollama, "http://127.0.0.1:11434");
+        draft.tool_dialect = Some(dialect.to_owned());
+        store::profile_from_draft(Uuid::new_v4(), draft, None)
+    };
+    assert_eq!(with("canonical").tool_dialect, None);
+    assert!(store::validate_profile(&with("qwen-code")).is_ok());
+    assert!(store::validate_profile(&with("nope")).is_err());
+}

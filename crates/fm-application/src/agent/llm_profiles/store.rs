@@ -186,6 +186,7 @@ pub(super) fn preset_draft(preset: LlmPreset, name: &str, base_url: &str) -> Llm
         ]),
         redact_filenames: preset == LlmPreset::AzureOpenAi || preset == LlmPreset::OpenAiCompatible,
         protocol: None,
+        tool_dialect: None,
     }
 }
 
@@ -216,6 +217,10 @@ pub(super) fn profile_from_draft(
         protocol,
         reasoning_switch: None,
         tool_calling: None,
+        // Our own names are the absence of a dialect, so they are kept as none.
+        tool_dialect: draft
+            .tool_dialect
+            .filter(|name| name != sendril_agent::Dialect::CANONICAL),
     }
 }
 
@@ -233,6 +238,10 @@ pub(super) fn validate_profile(profile: &LlmProfile) -> Result<(), LlmProfileErr
         || profile.advanced.timeout_seconds == 0
         || profile.advanced.timeout_seconds > 600
         || profile.capabilities.is_empty()
+        || profile
+            .tool_dialect
+            .as_deref()
+            .is_some_and(|name| sendril_agent::Dialect::named(name).is_none())
         // A profile has to answer something this app asks of it. Chat needs the completions API;
         // an endpoint that only speaks one of the images contracts is a legitimate image endpoint.
         || !(profile

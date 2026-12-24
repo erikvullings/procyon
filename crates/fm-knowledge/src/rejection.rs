@@ -80,8 +80,6 @@ pub mod reason {
     pub const VAULT_IMPORT_ENCRYPTED: &str = "vaultImportEncrypted";
     /// The export could not be read.
     pub const VAULT_IMPORT_FILE_FAILED: &str = "vaultImportFileFailed";
-    /// The export changed after the preview.
-    pub const VAULT_IMPORT_CHANGED: &str = "vaultImportChanged";
     /// This host has no key store for the vault.
     pub const VAULT_KEYCHAIN_UNAVAILABLE: &str = "vaultKeychainUnavailable";
     /// The person did not confirm their presence.

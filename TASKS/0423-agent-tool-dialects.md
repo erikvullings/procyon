@@ -1,6 +1,6 @@
 # 0423 Tool dialects: present tools in the names a model was trained on
 
-Status: open
+Status: done
 Priority: low
 Subsystem: backend, agent, settings
 Depends on: 0408, 0411
@@ -68,3 +68,19 @@ same underlying tools. Every variant must win on 0411's offline A/B before it be
 ## Agent Notes
 - 2026-12-09 claude: drafted from the discussion on fitting the harness to a model's training
   harness.
+- 2026-12-24 claude: `crates/fm-agent/src/dialect.rs` with data in `src/dialects/qwen-code.json`;
+  the registry renames, so parsed calls stay canonical (policy, footprints, hooks, statistics).
+  Hosts apply `Dialect::present` to history for native endpoints (`agent_host/turn_host.rs`).
+  LLM profile field `toolDialect` (Settings dropdown; chat, terminal and headless use the chat
+  role's profile).
+  Qwen Code names read at QwenLM/qwen-code `647538cff35e18dcdda22cc4ff81b9e871e86c07`
+  (`packages/core/src/tools`): `write_file` (`file_path`), `edit`
+  (`file_path`, `old_string`, `new_string`), `list_directory`, `run_shell_command`
+  (`description`, `is_background`). Left out, as their meaning differs: `grep_search` (regex
+  rules), shell `timeout` (ms), `todo_write` (fields), `read_file` (`offset` is lines there, bytes
+  here), terminal `run_command`. Qwen Code takes absolute paths, ours are relative: our own
+  descriptions say so. The A/B comparison on a live Qwen model has not been run, so the
+  default stays `canonical`; the sendril CLI has no dialect setting.
+- 2026-12-24 claude (review fixes): a presented name a registered tool already has is not used;
+  chat history, sub-agents and over-limit calls follow the dialect. Still canonical: argument
+  names in schema and edit error messages.

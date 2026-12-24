@@ -226,6 +226,11 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
         )
         .await;
         offer_skill_search(&mut registry, &project.skills);
+        registry.set_dialect(
+            generator
+                .tool_dialect(crate::agent::llm_profiles::LlmRole::Chat)
+                .await,
+        );
         let (calling, profile) = tool_calling(generator).await;
         // An image reaches the model only in a native tool message; the text protocol has none.
         let vision = calling == ToolCalling::Native
@@ -299,6 +304,11 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
     /// The sandboxed folder, for hosts that read attachments before the turn.
     pub(crate) fn files(&self) -> &FolderTools {
         &self.files
+    }
+
+    /// The names the model is told.
+    pub(crate) fn dialect(&self) -> sendril_agent::Dialect {
+        self.registry.dialect().clone()
     }
 
     /// The tool specs for a native endpoint (empty for the text protocol).
@@ -392,6 +402,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             calling: self.calling,
             profile: self.profile,
             allow_web: self.allow_web,
+            dialect: self.dialect(),
             cancellation: scope.cancellation.clone(),
             stopped: stopped.clone(),
         };

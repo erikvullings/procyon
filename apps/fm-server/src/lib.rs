@@ -89,8 +89,8 @@ fn semantic_library_router() -> OpenApiRouter<AppState> {
         ))
 }
 
-/// The corpus theme routes (tasks 0284, 0456), built apart so `api_router`'s stack frame stays
-/// small enough for a debug-build test thread.
+/// The corpus theme routes (tasks 0284, 0456, 0481), built apart so `api_router`'s stack frame
+/// stays small enough for a debug-build test thread.
 fn corpus_themes_router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(utoipa_axum::routes!(
@@ -101,6 +101,9 @@ fn corpus_themes_router() -> OpenApiRouter<AppState> {
         ))
         .routes(utoipa_axum::routes!(
             routes::corpus_themes::analyze_vocabulary_themes
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::corpus_themes::analyze_concept_analysis
         ))
         .routes(utoipa_axum::routes!(
             routes::corpus_themes::get_corpus_theme_sources
@@ -479,8 +482,13 @@ fn api_router() -> OpenApiRouter<AppState> {
             routes::vault::unlock_vault_with_keychain
         ))
         .routes(utoipa_axum::routes!(routes::vault::set_vault_keychain))
-        .routes(utoipa_axum::routes!(routes::vault::preview_vault_import))
-        .routes(utoipa_axum::routes!(routes::vault::import_into_vault))
+        .merge(
+            OpenApiRouter::new()
+                .routes(utoipa_axum::routes!(routes::vault::preview_vault_import))
+                .routes(utoipa_axum::routes!(routes::vault::import_into_vault))
+                // The export's text, up to 8 MiB, as a JSON string.
+                .layer(DefaultBodyLimit::max(10 * 1024 * 1024)),
+        )
         .routes(utoipa_axum::routes!(routes::plugin::enable_plugin))
         .routes(utoipa_axum::routes!(routes::plugin::disable_plugin))
         .routes(utoipa_axum::routes!(routes::plugin::get_plugin_logs))

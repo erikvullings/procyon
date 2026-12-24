@@ -188,11 +188,11 @@ export class MockVaultClient implements VaultClient {
     });
   }
 
-  /** Any path ending in `.csv` holds the same two made-up logins. */
-  previewVaultImport(path: string): Promise<VaultImportPreview> {
+  /** Any CSV with a `url` column holds the same two made-up logins. */
+  previewVaultImport(content: string): Promise<VaultImportPreview> {
     return this.run(() => {
       const titles = new Set(this.open().map((item) => item.title));
-      if (!path.endsWith('.csv')) {
+      if (!content.startsWith('url,')) {
         throw rejection('vaultImportUnknown', 'not an export that can be imported');
       }
       return {
@@ -203,13 +203,12 @@ export class MockVaultClient implements VaultClient {
           status: titles.has(title) ? 'duplicate' : 'new',
         })),
         rejected: [{ row: 4, reason: 'noSecret' }],
-        digest: path,
       };
     });
   }
 
-  async importIntoVault(path: string, _digest: string): Promise<number> {
-    const preview = await this.previewVaultImport(path);
+  async importIntoVault(content: string): Promise<number> {
+    const preview = await this.previewVaultImport(content);
     const added = preview.entries.filter((entry) => entry.status === 'new');
     for (const entry of added) {
       await this.saveVaultItem({

@@ -964,13 +964,17 @@ where
             .iter()
             .enumerate()
             .skip(options.max_calls_per_reply)
-            .map(|(index, call)| ToolCallRecord {
-                id: Some(call.id.clone())
-                    .filter(|id| !id.is_empty())
-                    .unwrap_or_else(|| format!("call_{this_round}_{index}")),
-                name: call.name.clone(),
-                arguments: serde_json::from_str(&call.arguments)
-                    .unwrap_or_else(|_| serde_json::Value::String(call.arguments.clone())),
+            .map(|(index, call)| {
+                let arguments = serde_json::from_str(&call.arguments)
+                    .unwrap_or_else(|_| serde_json::Value::String(call.arguments.clone()));
+                let (name, arguments) = registry.canonical_call(&call.name, arguments);
+                ToolCallRecord {
+                    id: Some(call.id.clone())
+                        .filter(|id| !id.is_empty())
+                        .unwrap_or_else(|| format!("call_{this_round}_{index}")),
+                    name,
+                    arguments,
+                }
             })
             .collect();
         // Held lines looked like a call; they are shown after all when the reply had none (and
@@ -1194,6 +1198,7 @@ fn push_result<H: TurnHost>(
         result_bytes: text.len(),
         edit_tier: None,
         repairs: Vec::new(),
+        renamed: Vec::new(),
         repeats_previous: false,
     }));
 }
@@ -1294,6 +1299,7 @@ type Scheduled<I> = (ParsedCall<I>, ToolCallRecord, Result<Footprint, String>);
 struct CallMeta {
     key: CallKey,
     repairs: Vec<Repair>,
+    renamed: Vec<String>,
     repeats_previous: bool,
 }
 
@@ -1308,27 +1314,33 @@ impl CallMeta {
         if call.repaired_json {
             repairs.push(Repair::Json);
         }
-        if used_alias(call.tool.as_ref(), &record.arguments) {
+        let renamed = aliases_used(call.tool.as_ref(), &record.arguments);
+        if !renamed.is_empty() {
             repairs.push(Repair::Alias);
         }
         Self {
             repeats_previous: repeats.follows_itself(&key),
             key,
             repairs,
+            renamed,
         }
     }
 }
 
-/// Whether the model spelled an argument other than the tool declares it (an alias, or another
-/// letter case); the tool then reads it as the declared one.
-fn used_alias<I>(tool: &dyn crate::AgentTool<I>, arguments: &Value) -> bool {
+/// The arguments the model spelled other than the tool declares them (an alias, or another
+/// letter case); the tool then reads each as the declared one.
+fn aliases_used<I>(tool: &dyn crate::AgentTool<I>, arguments: &Value) -> Vec<String> {
     let (Some(written), Ok(Value::Object(normalized))) = (
         arguments.as_object(),
         tool.normalize_arguments(arguments.clone()),
     ) else {
-        return false;
+        return Vec::new();
     };
-    written.keys().any(|name| !normalized.contains_key(name))
+    written
+        .keys()
+        .filter(|name| !normalized.contains_key(*name))
+        .cloned()
+        .collect()
 }
 
 /// The footprint of `call` with its paths checked by the host's sandbox rules.
@@ -1488,6 +1500,7 @@ where
                         result,
                         edit_tier,
                         repairs: meta.repairs,
+                        renamed: meta.renamed,
                         repeats_previous: meta.repeats_previous,
                     }));
                 }
@@ -1500,6 +1513,7 @@ where
                         result_bytes: 0,
                         edit_tier: None,
                         repairs: meta.repairs,
+                        renamed: meta.renamed,
                         repeats_previous: meta.repeats_previous,
                     }));
                     stop = Some((record, interrupt));

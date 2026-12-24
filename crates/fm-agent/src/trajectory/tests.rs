@@ -40,6 +40,7 @@ fn call_event(id: &str, name: &str, outcome: CallOutcome, result: &str) -> TurnE
         result_bytes: result.len(),
         edit_tier: (name == "edit_file").then_some(EditMatch::Indentation),
         repairs: Vec::new(),
+        renamed: Vec::new(),
         repeats_previous: false,
     })
 }

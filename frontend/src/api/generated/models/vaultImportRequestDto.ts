@@ -4,14 +4,9 @@
  */
 
 /**
- * Another program's export to read.
+ * Another program's export, as the person picked it. It is full of secrets, so no `Debug`.
  */
 export interface VaultImportRequestDto {
-  /**
-     * The preview's digest, when importing; a file changed since then is refused.
-     * @nullable
-     */
-  digest?: string | null;
-  /** Absolute path of the export. */
-  path: string;
+  /** The text of the file. */
+  content: string;
 }

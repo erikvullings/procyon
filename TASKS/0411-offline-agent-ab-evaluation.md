@@ -1,6 +1,6 @@
 # 0411 Offline A/B evaluation with replayed tool results
 
-Status: open
+Status: done
 Priority: low
 Subsystem: backend, agent
 Depends on: 0366
@@ -48,3 +48,17 @@ touching the filesystem or the network, and each variant gets a score.
 ## Agent Notes
 - 2026-12-07 claude: drafted from the self-improvement discussion (see 0408 Agent Notes).
   Priority low ("perhaps" in the request); worth it once 0410 produces lessons to gate.
+- 2026-12-24 claude: `crates/fm-agent/src/evaluation.rs` (+ `evaluation/tests.rs`): a sibling
+  recording file (not a cassette version), refused when it holds a secret; `ReplayWorld`,
+  `record_tools`/`replay_tools`, graders (contains/regex/schema, exact set of changed files),
+  budgets, `Variant` (prompt, descriptions, skills, lessons, dialect), `accept`, `evaluate`
+  (at least 3 repetitions). Loose match: a read-only tool with the same read paths. Skill tools run
+  for real so a variant's skills are read. Runner: `tests/ab_eval.rs`, `#[ignore]`, env
+  `FM_AGENT_EVAL_{URL,MODELS,API_KEY,TASKS,VARIANTS,REPEAT,RECORD}`; recording uses read-only
+  file tools. Not run against a live endpoint. 0410 does not call `accept` yet.
+- 2026-12-24 claude (review fixes): the secret check reads each string unescaped (also in
+  cassettes); the live model gets redacted results; loose replay ignores only `offset`/`limit`/
+  `max_bytes` (`EvalTask.loose`); calls record read and written paths; `accept` needs 3 runs of
+  every task; steps and tokens carry their spread. Runner limits: it records read-only, so a task
+  that expects file changes has its recording written by hand, and its variants cannot override
+  the skill set (the library can).

@@ -322,50 +322,27 @@ async fn a_host_without_a_key_store_reads_no_stored_password() {
 }
 
 #[tokio::test]
-async fn an_import_is_previewed_without_secrets_and_refuses_a_changed_file() {
+async fn an_import_is_previewed_without_secrets_and_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let vault = service(dir.path());
     vault.create(open(dir.path(), "master")).await.unwrap();
-    let export = dir.path().join("passwords.csv");
-    std::fs::write(
-        &export,
-        "url,username,password\nhttps://a.example,ann,s3cret\nhttps://b.example,ann,\n",
-    )
-    .unwrap();
-    let request = |digest: Option<String>| VaultImportRequestDto {
-        path: export.display().to_string(),
-        digest,
+    let request = |content: &str| VaultImportRequestDto {
+        content: content.to_owned(),
     };
+    let export = "url,username,password\nhttps://a.example,ann,s3cret\nhttps://b.example,ann,\n";
 
-    let preview = vault.preview_import(request(None)).await.unwrap();
+    let preview = vault.preview_import(request(export)).await.unwrap();
     assert_eq!((preview.entries.len(), preview.rejected.len()), (1, 1));
     assert!(!serde_json::to_string(&preview).unwrap().contains("s3cret"));
     assert!(vault.search(String::new()).await.unwrap().items.is_empty());
+    assert_eq!(vault.import(request(export)).await.unwrap().added, 1);
 
-    let unseen = vault.import(request(None)).await;
-    assert_eq!(reason(unseen.map(drop).unwrap_err()), "vaultImportChanged");
-    let added = vault
-        .import(request(Some(preview.digest.clone())))
-        .await
-        .unwrap();
-    assert_eq!(added.added, 1);
-
-    std::fs::write(&export, "url,username,password\nhttps://c.example,ann,x\n").unwrap();
-    let changed = vault.import(request(Some(preview.digest))).await;
-    assert_eq!(reason(changed.map(drop).unwrap_err()), "vaultImportChanged");
-
-    std::fs::write(&export, "nothing of the kind").unwrap();
-    let unknown = vault.preview_import(request(None)).await;
+    let unknown = vault.preview_import(request("nothing of the kind")).await;
     assert_eq!(reason(unknown.map(drop).unwrap_err()), "vaultImportUnknown");
-
-    let missing = vault
-        .preview_import(VaultImportRequestDto {
-            path: dir.path().display().to_string(),
-            digest: None,
-        })
-        .await;
+    let huge = "x".repeat(8 * 1024 * 1024 + 1);
+    let refused = vault.preview_import(request(&huge)).await;
     assert_eq!(
-        reason(missing.map(drop).unwrap_err()),
+        reason(refused.map(drop).unwrap_err()),
         "vaultImportFileFailed"
     );
 }

@@ -353,6 +353,192 @@ pub struct VocabularyThemesResponseDto {
     pub themes: Option<VocabularyThemesDto>,
 }
 
+/// Aggregates one vocabulary's concept annotations by date, source and concept pair (task 0481).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalyzeConceptAnalysisRequestDto {
+    /// Visible authorized scope; re-authorized on every request.
+    pub scope: RagScopeDto,
+    /// Device vocabulary whose concept annotations are read.
+    pub vocabulary_id: String,
+    /// Annotations weaker than this (0 to 1) are ignored; defaults to 0 (every stored annotation).
+    #[serde(default)]
+    pub min_confidence: Option<f32>,
+    /// Inclusive lower bound for the record date, in Unix milliseconds.
+    #[serde(default)]
+    pub date_from_ms: Option<i64>,
+    /// Inclusive upper bound for the record date, in Unix milliseconds.
+    #[serde(default)]
+    pub date_to_ms: Option<i64>,
+    /// Optional allow-list of source identities.
+    #[serde(default)]
+    pub source_ids: Option<Vec<String>>,
+    /// Optional allow-list of concept URIs.
+    #[serde(default)]
+    pub concepts: Option<Vec<String>>,
+    /// Optional numeric provenance facet used to weight counts.
+    #[serde(default)]
+    pub weight_by: Option<String>,
+}
+
+/// UTC bucket size used for a concept-analysis timeline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum ConceptAnalysisGranularityDto {
+    /// Calendar day, starting at UTC midnight.
+    Day,
+    /// Monday-starting week, starting at UTC midnight.
+    Week,
+    /// Calendar month, starting at UTC midnight on the first day.
+    Month,
+}
+
+/// One concept's count in one concept-analysis timeline bucket.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConceptAnalysisTimelineSeriesDto {
+    /// Concept identity.
+    pub concept_uri: String,
+    /// Preferred label from the vocabulary, falling back to the concept URI.
+    pub label: String,
+    /// Distinct chunks carrying this concept in the bucket.
+    pub count: u64,
+    /// Sum of the configured facet weights, defaulting to one per chunk.
+    pub weighted: f64,
+}
+
+/// Counts for all concepts in one concept-analysis timeline bucket.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConceptAnalysisTimelinePointDto {
+    /// UTC start of the bucket in Unix milliseconds.
+    pub bucket_start_ms: i64,
+    /// Own-concept series, sorted by concept URI.
+    pub series: Vec<ConceptAnalysisTimelineSeriesDto>,
+}
+
+/// One source/concept cell in a concept-analysis source matrix.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConceptAnalysisSourceCellDto {
+    /// Source identity.
+    pub source_id: String,
+    /// User-visible source title.
+    pub title: String,
+    /// Concept identity.
+    pub concept_uri: String,
+    /// Preferred label from the vocabulary, falling back to the concept URI.
+    pub label: String,
+    /// Distinct chunks carrying this concept in this source.
+    pub count: u64,
+    /// Cell count divided by the source's total concept count.
+    pub share: f32,
+    /// Sum of the configured facet weights for the cell.
+    pub weighted: f64,
+}
+
+/// Ranked source/concept matrix for a concept analysis.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConceptAnalysisSourceMatrixDto {
+    /// Selected sources, ranked by total count and then by source identity.
+    pub sources: Vec<String>,
+    /// Concepts observed in the selected sources, sorted by URI.
+    pub concepts: Vec<String>,
+    /// Observed non-zero cells for the selected sources and concepts.
+    pub cells: Vec<ConceptAnalysisSourceCellDto>,
+}
+
+/// A statistically associated pair of concepts in the same chunk.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConceptAnalysisCooccurrenceEdgeDto {
+    /// Lexicographically first concept URI.
+    pub concept_a: String,
+    /// Preferred label for the first concept, falling back to its URI.
+    pub concept_a_label: String,
+    /// Lexicographically second concept URI.
+    pub concept_b: String,
+    /// Preferred label for the second concept, falling back to its URI.
+    pub concept_b_label: String,
+    /// Number of matched chunks containing both concepts.
+    pub count: u64,
+    /// Pair probability divided by the product of the individual probabilities.
+    pub lift: f64,
+}
+
+/// A concept whose latest timeline share is rising relative to its baseline.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConceptAnalysisEmergingDto {
+    /// Concept identity.
+    pub concept_uri: String,
+    /// Preferred label from the vocabulary, falling back to the concept URI.
+    pub label: String,
+    /// Start of the latest timeline bucket in Unix milliseconds.
+    pub latest_bucket_start_ms: i64,
+    /// Distinct chunks carrying the concept in the latest bucket.
+    pub latest_count: u64,
+    /// Concept count divided by all concept counts in the latest bucket.
+    pub latest_share: f32,
+    /// Mean concept share over the previous six present timeline buckets.
+    pub baseline_share: f32,
+    /// Latest share divided by baseline share.
+    pub ratio: f32,
+}
+
+/// A bounded, high-confidence passage for one concept.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConceptAnalysisPassageDto {
+    /// Concept identity.
+    pub concept_uri: String,
+    /// Preferred label from the vocabulary, falling back to the concept URI.
+    pub label: String,
+    /// Match confidence in 0 to 1.
+    pub confidence: f32,
+    /// The matching chunk, with provenance to open its source.
+    pub passage: ThemePassageDto,
+    /// Value of the configured `weight_by` facet, when present and numeric.
+    pub facet_value: Option<f64>,
+}
+
+/// Complete concept analysis of one vocabulary and authorized scope.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConceptAnalysisDto {
+    /// Granularity selected from the dated input span.
+    pub timeline_granularity: ConceptAnalysisGranularityDto,
+    /// Non-empty timeline buckets in ascending UTC order.
+    pub timeline: Vec<ConceptAnalysisTimelinePointDto>,
+    /// Ranked source/concept matrix.
+    pub matrix: ConceptAnalysisSourceMatrixDto,
+    /// Strongly associated concept pairs.
+    pub edges: Vec<ConceptAnalysisCooccurrenceEdgeDto>,
+    /// Concepts flagged as emerging in the latest timeline bucket.
+    pub emerging: Vec<ConceptAnalysisEmergingDto>,
+    /// Up to five highest-confidence passages per concept.
+    pub passages: Vec<ConceptAnalysisPassageDto>,
+    /// Numeric provenance facet keys discovered in accepted hits.
+    pub numeric_facets: Vec<String>,
+    /// Number of distinct matched chunks.
+    pub matched_chunks: u64,
+    /// Number of distinct matched logical documents.
+    pub matched_documents: u64,
+    /// Number of accepted, distinct concept/chunk hits without a parsable date.
+    pub undated_count: u64,
+}
+
+/// Concept analysis of a scope, or the typed reason there is none.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConceptAnalysisResponseDto {
+    /// Typed outcome (`ready` or `noContent`).
+    pub outcome: CorpusThemeOutcomeDto,
+    /// Present only when the outcome is ready.
+    pub analysis: Option<ConceptAnalysisDto>,
+}
+
 /// File format of an exported theme report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

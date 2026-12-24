@@ -18,11 +18,20 @@ use fm_semantic_worker::corpus_themes::{
     CorpusThemeConfig, CorpusThemeError, CorpusThemeService, CorpusThemeStatus, CorpusThemes,
     DocumentThemeMixture, NoTheme, Theme, ThemePassage, ThemeSources,
 };
+use fm_semantic_worker::vocabulary_analysis::{
+    BucketGranularity, ConceptAnalysis, ConceptAnalysisConfig,
+};
 use fm_semantic_worker::vocabulary_labelling::{
     ConceptVector, LabellingConfig, LabellingOutcome, MAX_LABEL_CONCEPTS,
 };
 use fm_semantic_worker::vocabulary_themes::{
     VocabularyConceptNode, VocabularyThemeConfig, VocabularyThemes,
+};
+use fm_transport_dto::corpus_themes::{
+    AnalyzeConceptAnalysisRequestDto, ConceptAnalysisCooccurrenceEdgeDto, ConceptAnalysisDto,
+    ConceptAnalysisEmergingDto, ConceptAnalysisGranularityDto, ConceptAnalysisPassageDto,
+    ConceptAnalysisResponseDto, ConceptAnalysisSourceCellDto, ConceptAnalysisSourceMatrixDto,
+    ConceptAnalysisTimelinePointDto, ConceptAnalysisTimelineSeriesDto,
 };
 use fm_transport_dto::{
     CorpusThemeDto, CorpusThemeOutcomeDto, CorpusThemeSourcesDto, CorpusThemeStatusDto,
@@ -91,6 +100,18 @@ pub trait CorpusThemeCapability: Send + Sync {
         _config: VocabularyThemeConfig,
         _cancellation: &CancellationToken,
     ) -> Result<VocabularyThemes, CorpusThemeCapabilityError> {
+        Err(CorpusThemeCapabilityError::Unavailable)
+    }
+
+    /// Aggregates the scope's vocabulary annotations by date, source and concept pair (task 0481).
+    async fn concept_analysis(
+        &self,
+        _scope: CorpusScope,
+        _vocabulary_id: String,
+        _hierarchy: Vec<VocabularyConceptNode>,
+        _config: ConceptAnalysisConfig,
+        _cancellation: &CancellationToken,
+    ) -> Result<ConceptAnalysis, CorpusThemeCapabilityError> {
         Err(CorpusThemeCapabilityError::Unavailable)
     }
 
@@ -212,6 +233,25 @@ impl CorpusThemeCapability for CorpusThemeService {
         let _guard = token.clone().drop_guard();
         tokio::task::spawn_blocking(move || {
             service.analyze_vocabulary(&scope, &vocabulary_id, &hierarchy, &config, &token)
+        })
+        .await
+        .map_err(|_| CorpusThemeError::Cancelled)?
+        .map_err(CorpusThemeCapabilityError::from)
+    }
+
+    async fn concept_analysis(
+        &self,
+        scope: CorpusScope,
+        vocabulary_id: String,
+        hierarchy: Vec<VocabularyConceptNode>,
+        config: ConceptAnalysisConfig,
+        cancellation: &CancellationToken,
+    ) -> Result<ConceptAnalysis, CorpusThemeCapabilityError> {
+        let service = self.clone();
+        let token = cancellation.clone();
+        let _guard = token.clone().drop_guard();
+        tokio::task::spawn_blocking(move || {
+            service.analyze_concept_analysis(&scope, &vocabulary_id, &hierarchy, &config, &token)
         })
         .await
         .map_err(|_| CorpusThemeError::Cancelled)?
@@ -341,6 +381,31 @@ impl CorpusThemeCapability for SemanticCorpusThemeCapability {
             .await?
         {
             ThemeResponse::Concepts(themes) => Ok(*themes),
+            _ => Err(CorpusThemeError::Remote.into()),
+        }
+    }
+
+    async fn concept_analysis(
+        &self,
+        scope: CorpusScope,
+        vocabulary_id: String,
+        hierarchy: Vec<VocabularyConceptNode>,
+        config: ConceptAnalysisConfig,
+        cancellation: &CancellationToken,
+    ) -> Result<ConceptAnalysis, CorpusThemeCapabilityError> {
+        match self
+            .call(
+                ThemeRequest::Analysis {
+                    scope,
+                    vocabulary_id,
+                    hierarchy,
+                    config,
+                },
+                Some(cancellation),
+            )
+            .await?
+        {
+            ThemeResponse::Analysis(analysis) => Ok(*analysis),
             _ => Err(CorpusThemeError::Remote.into()),
         }
     }
@@ -685,6 +750,67 @@ impl CorpusThemeCoordinator {
         }
     }
 
+    /// Aggregates an authorized scope's vocabulary annotations for analysis views (task 0481).
+    pub async fn concept_analysis(
+        &self,
+        scope: CorpusScope,
+        vocabulary: &Vocabulary,
+        request: &AnalyzeConceptAnalysisRequestDto,
+        titles: &HashMap<String, String>,
+        cancellation: &CancellationToken,
+    ) -> Result<ConceptAnalysisResponseDto, KnowledgeError> {
+        let mut config = ConceptAnalysisConfig::default();
+        if let Some(min_confidence) = request.min_confidence {
+            if !(0.0..=1.0).contains(&min_confidence) {
+                return Err(KnowledgeError::InvalidRequest(
+                    "minConfidence must be between 0 and 1".to_owned(),
+                ));
+            }
+            config.min_confidence = min_confidence;
+        }
+        config.date_from_ms = request.date_from_ms;
+        config.date_to_ms = request.date_to_ms;
+        config.source_ids = request.source_ids.clone();
+        config.concepts = request.concepts.clone();
+        config.weight_by = request.weight_by.clone();
+        let hierarchy = vocabulary
+            .concepts
+            .values()
+            .map(|concept| VocabularyConceptNode {
+                uri: concept.uri.clone(),
+                broader: concept
+                    .broader
+                    .iter()
+                    .filter(|parent| vocabulary.concepts.contains_key(*parent))
+                    .cloned()
+                    .collect(),
+            })
+            .collect::<Vec<_>>();
+        match self
+            .capability
+            .concept_analysis(
+                scope,
+                request.vocabulary_id.clone(),
+                hierarchy,
+                config,
+                cancellation,
+            )
+            .await
+        {
+            Ok(analysis) => Ok(ConceptAnalysisResponseDto {
+                outcome: CorpusThemeOutcomeDto::Ready,
+                analysis: Some(concept_analysis_to_dto(analysis, vocabulary, titles)),
+            }),
+            Err(CorpusThemeCapabilityError::Worker(CorpusThemeError::EmptyScope)) => {
+                Ok(ConceptAnalysisResponseDto {
+                    outcome: CorpusThemeOutcomeDto::NoContent,
+                    analysis: None,
+                })
+            }
+            Err(error) => Err(theme_error_to_application(error)),
+        }
+    }
+
     /// Makes sure the scope's indexed text is labelled with the vocabulary's current concepts.
     ///
     /// The worker keeps the existing labelling when neither the vocabulary's texts nor the
@@ -963,6 +1089,139 @@ fn vocabulary_themes_to_dto(
             })
             .collect(),
         map_sampled: themes.map_sampled,
+    }
+}
+
+fn concept_analysis_to_dto(
+    analysis: ConceptAnalysis,
+    vocabulary: &Vocabulary,
+    titles: &HashMap<String, String>,
+) -> ConceptAnalysisDto {
+    let label = |concept_uri: &str| {
+        vocabulary
+            .concepts
+            .get(concept_uri)
+            .map(concept_label)
+            .unwrap_or_else(|| concept_uri.to_owned())
+    };
+    let title = |source_id: &str| titles.get(source_id).cloned().unwrap_or_default();
+    let ConceptAnalysis {
+        timeline_granularity,
+        timeline,
+        matrix,
+        edges,
+        emerging,
+        passages,
+        numeric_facets,
+        matched_chunks,
+        matched_documents,
+        undated_count,
+    } = analysis;
+    let sources = matrix.sources;
+    let concepts = matrix.concepts;
+    let cells = matrix.cells;
+    ConceptAnalysisDto {
+        timeline_granularity: match timeline_granularity {
+            BucketGranularity::Day => ConceptAnalysisGranularityDto::Day,
+            BucketGranularity::Week => ConceptAnalysisGranularityDto::Week,
+            BucketGranularity::Month => ConceptAnalysisGranularityDto::Month,
+        },
+        timeline: timeline
+            .into_iter()
+            .map(|point| ConceptAnalysisTimelinePointDto {
+                bucket_start_ms: point.bucket_start_ms,
+                series: point
+                    .series
+                    .into_iter()
+                    .map(|series| {
+                        let concept_label = label(&series.concept_uri);
+                        ConceptAnalysisTimelineSeriesDto {
+                            concept_uri: series.concept_uri,
+                            label: concept_label,
+                            count: series.count,
+                            weighted: series.weighted,
+                        }
+                    })
+                    .collect(),
+            })
+            .collect(),
+        matrix: ConceptAnalysisSourceMatrixDto {
+            sources,
+            concepts,
+            cells: cells
+                .into_iter()
+                .map(|cell| {
+                    let source_title = title(&cell.source_id);
+                    let concept_label = label(&cell.concept_uri);
+                    ConceptAnalysisSourceCellDto {
+                        source_id: cell.source_id,
+                        title: source_title,
+                        concept_uri: cell.concept_uri,
+                        label: concept_label,
+                        count: cell.count,
+                        share: cell.share,
+                        weighted: cell.weighted,
+                    }
+                })
+                .collect(),
+        },
+        edges: edges
+            .into_iter()
+            .map(|edge| {
+                let concept_a_label = label(&edge.concept_a);
+                let concept_b_label = label(&edge.concept_b);
+                ConceptAnalysisCooccurrenceEdgeDto {
+                    concept_a: edge.concept_a,
+                    concept_a_label,
+                    concept_b: edge.concept_b,
+                    concept_b_label,
+                    count: edge.count,
+                    lift: edge.lift,
+                }
+            })
+            .collect(),
+        emerging: emerging
+            .into_iter()
+            .map(|concept| {
+                let concept_label = label(&concept.concept_uri);
+                ConceptAnalysisEmergingDto {
+                    concept_uri: concept.concept_uri,
+                    label: concept_label,
+                    latest_bucket_start_ms: concept.latest_bucket_start_ms,
+                    latest_count: concept.latest_count,
+                    latest_share: concept.latest_share,
+                    baseline_share: concept.baseline_share,
+                    ratio: concept.ratio,
+                }
+            })
+            .collect(),
+        passages: passages
+            .into_iter()
+            .map(|passage| {
+                let concept_label = label(&passage.concept_uri);
+                let theme_passage = ThemePassage {
+                    chunk_id: passage.chunk_id,
+                    document_id: passage.document_id,
+                    source_id: passage.source_id,
+                    source_position: passage.source_position,
+                    section_path: passage.section_path,
+                    provenance: passage.provenance,
+                    excerpt: passage.excerpt,
+                    distance: 0.0,
+                };
+                ConceptAnalysisPassageDto {
+                    concept_uri: passage.concept_uri,
+                    label: concept_label,
+                    confidence: passage.confidence,
+                    passage: passage_to_dto(theme_passage, &title),
+                    facet_value: passage.facet_value,
+                }
+            })
+            .collect(),
+        numeric_facets,
+        matched_chunks,
+        matched_documents,
+        undated_count,
     }
 }
 

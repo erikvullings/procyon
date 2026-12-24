@@ -6,7 +6,7 @@
 use async_trait::async_trait;
 use fm_transport_dto::ChatFailureDto;
 use sendril_agent::{
-    CompactReason, Compacted, Message, ModelReply, Reasoning, ReplySink, TokenUsage,
+    CompactReason, Compacted, Dialect, Message, ModelReply, Reasoning, ReplySink, TokenUsage,
     ToolCallRecord, ToolCalling, ToolSpec, TurnHost,
 };
 use sendril_llm::{LlmChatGeneration, LlmImageAttachment, ReplyFormat, ThinkingRequest};
@@ -75,6 +75,8 @@ pub(crate) struct TurnSettings {
     pub(crate) thinking: ThinkingRequest,
     /// Images sent with every call (the chat's attachments).
     pub(crate) images: Vec<LlmImageAttachment>,
+    /// The names earlier calls are sent back under (task 0423).
+    pub(crate) dialect: Dialect,
 }
 
 /// The turn host of every agent: asks the chat role about the store's conversation.
@@ -122,7 +124,8 @@ impl<G: ChatGenerator, S: ConversationStore> TurnHost for AgentTurnHost<'_, G, S
 
     async fn generate(&mut self, sink: &mut dyn ReplySink) -> Result<ModelReply, ChatFailureDto> {
         let settings = &self.settings;
-        let (user_prompt, followups) = generation_parts(self.store.messages(), settings.tools.0);
+        let messages = settings.dialect.present(&self.store.messages());
+        let (user_prompt, followups) = generation_parts(messages, settings.tools.0);
         // Retries (task 0464) are reported by the call as it waits; a channel carries them out to
         // this task, where the sink can show them while the wait goes on.
         let (notices, mut retries) = tokio::sync::mpsc::unbounded_channel();
@@ -337,6 +340,7 @@ mod tests {
                 tools: (ToolCalling::Text, Vec::new()),
                 thinking: ThinkingRequest::Background,
                 images: Vec::new(),
+                dialect: Dialect::canonical(),
             },
             CancellationToken::new(),
         );
@@ -404,6 +408,7 @@ mod tests {
                 tools: (ToolCalling::Text, Vec::new()),
                 thinking: ThinkingRequest::Background,
                 images: Vec::new(),
+                dialect: Dialect::canonical(),
             },
             CancellationToken::new(),
         )

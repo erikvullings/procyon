@@ -4,7 +4,7 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use fm_transport_dto::AgentFrictionReportDto;
+use fm_transport_dto::{AgentFrictionProbeKindDto, AgentFrictionReportDto};
 
 /// The report from the app's data, or from `config_dir`.
 pub(crate) fn stats(config_dir: Option<&Path>) -> AgentFrictionReportDto {
@@ -24,7 +24,7 @@ pub(crate) fn render(report: &AgentFrictionReportDto, top: usize) -> String {
             " (collection is off in Settings)"
         }
     );
-    if report.tools.is_empty() {
+    if report.tools.is_empty() && report.probes.is_empty() {
         text.push_str("No tool calls counted yet.\n");
         return text;
     }
@@ -65,6 +65,20 @@ pub(crate) fn render(report: &AgentFrictionReportDto, top: usize) -> String {
             .map(|end| format!("{} x{}", end.kind, end.count))
             .collect();
         let _ = writeln!(text, "Turn ends: {}", ends.join(", "));
+    }
+    if !report.probes.is_empty() {
+        text.push_str("Names models reached for that no tool or argument has:\n");
+        for probe in report.probes.iter().take(top) {
+            let kind = match probe.kind {
+                AgentFrictionProbeKindDto::UnknownTool => "tool",
+                AgentFrictionProbeKindDto::ArgumentAlias => "argument",
+            };
+            let _ = writeln!(
+                text,
+                "    {kind} {} x{} ({})",
+                probe.name, probe.count, probe.profile
+            );
+        }
     }
     text
 }
@@ -109,8 +123,15 @@ mod tests {
                 kind: "answer".into(),
                 count: 2,
             }],
+            probes: vec![fm_transport_dto::AgentFrictionProbeDto {
+                profile: "qwen".into(),
+                kind: AgentFrictionProbeKindDto::UnknownTool,
+                name: "replace".into(),
+                count: 3,
+            }],
         };
         let text = render(&report, 5);
+        assert!(text.contains("tool replace x3 (qwen)"), "{text}");
         assert!(text.contains("collection is off"), "{text}");
         assert!(text.contains("edit_file"), "{text}");
         assert!(text.contains("50%"), "{text}");

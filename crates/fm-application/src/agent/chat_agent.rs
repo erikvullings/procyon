@@ -11,7 +11,7 @@ use fm_transport_dto::{ChatFailureDto, ChatReplyEventDto, NoteProposalDto};
 use fm_vfs::ProviderRegistry;
 use sendril_agent::text::truncate_to_bytes;
 use sendril_agent::{
-    Message, NotesAccess, Reasoning, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec,
+    Dialect, Message, NotesAccess, Reasoning, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec,
     fit_messages,
 };
 use tokio_util::sync::CancellationToken;
@@ -221,6 +221,7 @@ pub(crate) async fn run(
         (session.calling(), session.tool_specs()),
         input.cancellation,
     );
+    turn.settings_mut().dialect = session.dialect();
     turn.settings_mut().images = input.images;
     turn.settings_mut().thinking = input.thinking;
     let grants = tooling.grants.of(input.conversation);
@@ -349,6 +350,7 @@ pub(crate) fn chat_turn<'a, G>(
             tools,
             thinking: ThinkingRequest::Background,
             images: Vec::new(),
+            dialect: Dialect::canonical(),
         },
         cancellation.clone(),
     )

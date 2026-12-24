@@ -13,16 +13,17 @@ import {
   clockIcon,
   copyIcon,
   creditCardIcon,
+  externalLinkIcon,
   eyeIcon,
   eyeOffIcon,
   fileImportIcon,
   keyIcon,
-  lockIcon,
   noteIcon,
   passwordIcon,
   pencilIcon,
   plusIcon,
   refreshIcon,
+  settingsIcon,
   sparklesIcon,
   terminalIcon,
   trashIcon,
@@ -50,10 +51,13 @@ import {
   VAULT_SECTIONS,
   type VaultSectionId,
 } from './vault-sections';
+import { webPageOf } from './web-address';
 
 export interface VaultDialogAttrs {
   readonly open: boolean;
   readonly client: VaultClient;
+  /** Opens a web page in the person's default browser. */
+  readonly openUrl: (url: string) => Promise<void>;
   readonly onClose: () => void;
 }
 
@@ -79,6 +83,7 @@ function reasonOf(error: unknown): string | undefined {
 
 export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
   let client: VaultClient;
+  let openUrl: VaultDialogAttrs['openUrl'];
   let wasOpen = false;
   let status: VaultStatus | undefined;
   let path = '';
@@ -94,7 +99,9 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
   let selected: VaultItem | undefined;
   let form: VaultForm | undefined;
   let confirmingDelete = false;
-  /** A side task shown in place of an item. */
+  /** The Settings entry of the sidebar is chosen instead of a section. */
+  let settings = false;
+  /** A side task of the settings. */
   let panel: VaultPanel | undefined;
   const revealed = new Map<string, string>();
   let code: VaultTotpCode | undefined;
@@ -135,6 +142,7 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
     selected = undefined;
     form = undefined;
     panel = undefined;
+    settings = false;
     query = '';
     section = 'all';
     password = '';
@@ -346,6 +354,32 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
     return m('.fm-vault-row', [m('span.fm-vault-label', label), content]);
   }
 
+  /** A login's addresses, one a line, each with its way to the browser. */
+  function addressRows(label: string, value: string): m.Children {
+    return value
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== '')
+      .map((line, index) => {
+        const page = webPageOf(line);
+        return row(index === 0 ? label : '', [
+          m('span.fm-vault-value', line),
+          page === undefined
+            ? undefined
+            : iconButton(
+                t('vault', 'openInBrowser'),
+                externalLinkIcon(),
+                () => void run(() => openUrl(page)),
+              ),
+          iconButton(
+            t('vault', 'copy'),
+            copyIcon(),
+            () => void run(() => client.copyVaultSecret(line)),
+          ),
+        ]);
+      });
+  }
+
   function renderDetail(item: VaultItem): m.Children {
     const fieldRow = (
       field: VaultItem['fields'][number],
@@ -353,6 +387,9 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
       target: VaultSecretTarget,
     ) => {
       if (!field.isSet) return undefined;
+      if (field.name === 'urls' && !field.secret && target.type === 'field') {
+        return addressRows(label, field.value ?? '');
+      }
       return row(
         label,
         field.secret
@@ -723,14 +760,16 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
     panel = undefined;
   }
 
-  function showPanel(next: VaultPanel): void {
+  function openSettings(): void {
     view += 1;
     stopCode();
     revealed.clear();
     selected = undefined;
     form = undefined;
+    panel = undefined;
     error = undefined;
-    panel = next;
+    confirmingDelete = false;
+    settings = true;
   }
 
   /** A plus button: makes the section's one type, or lists the types to choose from. */
@@ -769,6 +808,7 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
   /** Shows a section, closing an item or form that is not part of it. */
   function chooseSection(id: VaultSectionId): void {
     section = id;
+    settings = false;
     panel = undefined;
     if (id === 'all') return;
     const belongs =
@@ -791,7 +831,7 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
     confirmingDelete = false;
   }
 
-  function renderSections(current: VaultStatus): m.Children {
+  function renderSections(): m.Children {
     return m('nav.fm-vault-sections', [
       m(
         'ul',
@@ -804,7 +844,7 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
               {
                 type: 'button',
                 'data-section': id,
-                'aria-current': section === id ? 'true' : undefined,
+                'aria-current': !settings && section === id ? 'true' : undefined,
                 onclick: () => chooseSection(id),
               },
               [
@@ -814,58 +854,107 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
               ],
             ),
           );
-        }),
-      ),
-      m('.fm-vault-footer', [
-        iconButton(
-          t('vault', 'lock'),
-          lockIcon(),
-          () => void run(async () => applyStatus(await client.lockVault())),
+        }).concat(
+          m(
+            'li',
+            m(
+              'button',
+              {
+                type: 'button',
+                'aria-current': settings ? 'true' : undefined,
+                onclick: openSettings,
+              },
+              [settingsIcon(), m('span', t('vault', 'settings'))],
+            ),
+          ),
         ),
-        iconButton(t('vault', 'import'), fileImportIcon(), () => showPanel(importPanel())),
-        iconButton(t('vault', 'changePassword'), passwordIcon(), () => showPanel(passwordPanel())),
-        current.keychainAvailable
-          ? tooltip(
-              t('vault', 'keychainHint'),
-              m('.fm-vault-keychain', [
-                checkbox(t('vault', 'keychain'), current.keychainEnabled, (enabled) => {
-                  void run(async () => applyStatus(await client.setVaultKeychain(enabled)));
-                }),
-              ]),
-            )
-          : undefined,
-        m('label.fm-vault-idle', [
-          m('span', t('vault', 'idleMinutes')),
-          m('input', {
-            type: 'number',
-            min: 5,
-            step: 5,
-            max: 240,
-            value: idleDraft ?? String(current.idleMinutes),
-            oninput: (event: Event) => {
-              idleDraft = (event.target as HTMLInputElement).value;
-            },
-            onchange: (event: Event) => {
-              const minutes = Math.min(240, Number((event.target as HTMLInputElement).value));
-              if (!Number.isInteger(minutes) || minutes < 1) {
-                idleDraft = undefined;
-                return;
-              }
-              void run(async () => {
-                await applyStatus(await client.setVaultIdleMinutes(minutes));
-                idleDraft = undefined;
-              });
-            },
-          }),
-        ]),
+      ),
+    ]);
+  }
+
+  /** A button with its icon and name. */
+  function textButton(label: string, icon: m.Children, onclick: () => void): m.Children {
+    return m('button.btn-flat.fm-vault-text', { type: 'button', onclick }, [
+      icon,
+      m('span', label),
+    ]);
+  }
+
+  function renderSettings(current: VaultStatus): m.Children {
+    return m('.fm-vault-form', { key: 'settings' }, [
+      m('h5', t('vault', 'settings')),
+      m('label.fm-vault-idle', [
+        m('span', t('vault', 'idleMinutes')),
+        m('input', {
+          type: 'number',
+          min: 5,
+          step: 5,
+          max: 240,
+          value: idleDraft ?? String(current.idleMinutes),
+          oninput: (event: Event) => {
+            idleDraft = (event.target as HTMLInputElement).value;
+          },
+          onchange: (event: Event) => {
+            const minutes = Math.min(240, Number((event.target as HTMLInputElement).value));
+            if (!Number.isInteger(minutes) || minutes < 1) {
+              idleDraft = undefined;
+              return;
+            }
+            void run(async () => {
+              await applyStatus(await client.setVaultIdleMinutes(minutes));
+              idleDraft = undefined;
+            });
+          },
+        }),
+      ]),
+      current.keychainAvailable
+        ? m('.fm-vault-keychain', [
+            checkbox(t('vault', 'keychain'), current.keychainEnabled, (enabled) => {
+              void run(async () => applyStatus(await client.setVaultKeychain(enabled)));
+            }),
+            m('p.fm-vault-muted', t('vault', 'keychainHint')),
+          ])
+        : undefined,
+      m('.fm-vault-settings-actions', [
+        textButton(t('vault', 'changePassword'), passwordIcon(), () => {
+          error = undefined;
+          panel = passwordPanel();
+        }),
+        textButton(t('vault', 'import'), fileImportIcon(), () => {
+          error = undefined;
+          panel = importPanel();
+        }),
       ]),
     ]);
   }
 
   function renderUnlocked(current: VaultStatus): m.Children {
     const shown = itemsInSection(section, items);
+    if (settings) {
+      return m('.fm-vault-open', [
+        renderSections(),
+        m(
+          '.fm-vault-settings',
+          panel === undefined
+            ? renderSettings(current)
+            : renderPanel(panel, {
+                client,
+                busy,
+                run,
+                fail: (message) => {
+                  error = message;
+                },
+                refresh: search,
+                close: () => {
+                  panel = undefined;
+                  error = undefined;
+                },
+              }),
+        ),
+      ]);
+    }
     return m('.fm-vault-open', [
-      renderSections(current),
+      renderSections(),
       m('.fm-vault-side', [
         m('.fm-vault-search', [
           m('input', {
@@ -913,25 +1002,11 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
       ]),
       m(
         '.fm-vault-main',
-        panel !== undefined
-          ? renderPanel(panel, {
-              client,
-              busy,
-              run,
-              fail: (message) => {
-                error = message;
-              },
-              refresh: search,
-              close: () => {
-                panel = undefined;
-                error = undefined;
-              },
-            })
-          : form !== undefined
-            ? renderForm(form)
-            : selected !== undefined
-              ? renderDetail(selected)
-              : m('p.fm-vault-muted', t('vault', 'nothingSelected')),
+        form !== undefined
+          ? renderForm(form)
+          : selected !== undefined
+            ? renderDetail(selected)
+            : undefined,
       ),
     ]);
   }
@@ -970,6 +1045,7 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
 
   function sync(attrs: VaultDialogAttrs): void {
     client = attrs.client;
+    openUrl = attrs.openUrl;
     if (attrs.open === wasOpen) return;
     wasOpen = attrs.open;
     if (attrs.open) load();
@@ -990,7 +1066,19 @@ export const VaultDialog: FactoryComponent<VaultDialogAttrs> = () => {
         onToggle: (open: boolean) => {
           if (!open) attrs.onClose();
         },
-        buttons: [{ label: t('button', 'close'), onclick: attrs.onClose }],
+        buttons: [
+          // Locking is wanted often, so it is not behind the settings.
+          ...(status?.unlocked === true
+            ? [
+                {
+                  label: t('vault', 'lock'),
+                  className: 'fm-vault-lock',
+                  onclick: () => void run(async () => applyStatus(await client.lockVault())),
+                },
+              ]
+            : []),
+          { label: t('button', 'close'), onclick: attrs.onClose },
+        ],
       }),
   };
 };

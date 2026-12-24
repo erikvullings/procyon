@@ -578,6 +578,7 @@ export function renderAppDialogs(
     m(VaultDialog, {
       open: ctx.state().vaultOpen,
       client,
+      openUrl: (url) => client.openExternalUrl(url),
       onClose: () => {
         ctx.closeVault();
         ctx.redraw();

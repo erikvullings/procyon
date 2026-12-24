@@ -26,4 +26,10 @@ export interface SaveLlmProfileRequestDto {
   preset: LlmPresetDto;
   protocol?: LlmWireProtocolDto | null;
   redactFilenames: boolean;
+  /**
+     * The names the agent's tools are presented in (`canonical`, `qwen-code`); absent is our
+     * own.
+     * @nullable
+     */
+  toolDialect?: string | null;
 }

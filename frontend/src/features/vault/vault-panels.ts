@@ -18,7 +18,8 @@ export type VaultPanel =
     }
   | {
       readonly kind: 'import';
-      source: string;
+      /** The picked file; its text is kept only while this panel is open. */
+      file: { readonly name: string; readonly content: string } | undefined;
       preview: VaultImportPreview | undefined;
       added: number | undefined;
     };
@@ -33,7 +34,7 @@ export const passwordPanel = (): VaultPanel => ({
 
 export const importPanel = (): VaultPanel => ({
   kind: 'import',
-  source: '',
+  file: undefined,
   preview: undefined,
   added: undefined,
 });
@@ -171,33 +172,65 @@ function renderEntries(preview: VaultImportPreview): m.Children {
   ];
 }
 
+/** An export is text; anything larger or binary is something else. */
+const MAX_IMPORT_BYTES = 8 * 1024 * 1024;
+
+async function readExport(file: File): Promise<string | undefined> {
+  if (file.size > MAX_IMPORT_BYTES) return undefined;
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+  } catch {
+    return undefined;
+  }
+}
+
 function renderImport(
   panel: Extract<VaultPanel, { kind: 'import' }>,
   context: VaultPanelContext,
 ): m.Children {
-  const { preview } = panel;
+  const { file, preview } = panel;
   const adding = preview?.entries.filter((entry) => entry.status !== 'duplicate').length ?? 0;
-  const look = () =>
+  const pick = (input: HTMLInputElement) => {
+    const chosen = input.files?.[0];
+    // So that picking the same file again is noticed.
+    input.value = '';
+    if (chosen === undefined) return;
+    panel.file = undefined;
+    panel.preview = undefined;
+    panel.added = undefined;
     void context.run(async () => {
-      const source = panel.source.trim();
-      const found = await context.client.previewVaultImport(source);
-      // Named another file meanwhile.
-      if (source === panel.source.trim()) panel.preview = found;
+      const content = await readExport(chosen);
+      if (content === undefined) {
+        context.fail(t('vault', 'importUnreadable'));
+        return;
+      }
+      const picked = { name: chosen.name, content };
+      panel.file = picked;
+      const found = await context.client.previewVaultImport(content);
+      // Another file was picked meanwhile.
+      if (panel.file === picked) panel.preview = found;
     });
-  const apply = (digest: string) =>
+  };
+  const apply = (content: string) =>
     void context.run(async () => {
-      panel.added = await context.client.importIntoVault(panel.source.trim(), digest);
+      panel.added = await context.client.importIntoVault(content);
+      panel.file = undefined;
       panel.preview = undefined;
       await context.refresh();
     });
   return m('.fm-vault-form', { key: 'panel-import' }, [
     m('h5', t('vault', 'import')),
     m('p.fm-vault-muted', t('vault', 'importHint')),
-    field(t('vault', 'importPath'), 'source', 'text', panel.source, (value) => {
-      panel.source = value;
-      panel.preview = undefined;
-      panel.added = undefined;
-    }),
+    m('.fm-vault-row', [
+      m('label.btn-flat.fm-vault-text.fm-vault-pick', [
+        t('vault', 'chooseFile'),
+        m('input[type=file]', {
+          'data-field': 'source',
+          onchange: (event: Event) => pick(event.target as HTMLInputElement),
+        }),
+      ]),
+      file === undefined ? undefined : m('span', file.name),
+    ]),
     panel.added === undefined
       ? undefined
       : m('p', { role: 'status' }, t('vault', 'imported', panel.added)),
@@ -207,10 +240,10 @@ function renderImport(
       : m('p.fm-vault-warning', t('vault', 'deleteSource')),
     actions(
       context,
-      preview === undefined
-        ? submit(t('vault', 'importPreview'), context.busy || panel.source.trim() === '', look)
+      file === undefined || preview === undefined
+        ? undefined
         : submit(t('vault', 'importApply', adding), context.busy || adding === 0, () =>
-            apply(preview.digest),
+            apply(file.content),
           ),
     ),
   ]);

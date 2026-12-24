@@ -311,3 +311,34 @@ fn nudges_and_whether_calls_followed_are_counted_with_the_turn_ends() {
     // A nudge is not a call of any tool.
     assert!(report.tools.is_empty());
 }
+
+#[test]
+fn made_up_names_and_aliases_are_counted_per_model() {
+    let (_directory, stats) = stats();
+    let unknown = TurnSignal::UnknownName {
+        name: "replace".into(),
+    };
+    stats.record_turn_on(
+        100,
+        "qwen",
+        &[
+            unknown.clone(),
+            unknown,
+            TurnSignal::ArgumentAlias {
+                tool: "read_file".into(),
+                written: "file_path".into(),
+            },
+        ],
+    );
+    let report = stats.report_on(100, true);
+    let probes: Vec<_> = report
+        .probes
+        .iter()
+        .map(|probe| (probe.profile.as_str(), probe.name.as_str(), probe.count))
+        .collect();
+    assert_eq!(
+        probes,
+        [("qwen", "replace", 2), ("qwen", "read_file.file_path", 1)]
+    );
+    assert!(report.tools.is_empty());
+}

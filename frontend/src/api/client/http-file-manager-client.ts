@@ -8,6 +8,7 @@ import type {
   AgentLessonStatus,
   AgentLessons,
   AgentRewindReport,
+  AnalyzeConceptAnalysisRequest,
   AnalyzeCorpusThemesRequest,
   AnalyzeVocabularyThemesRequest,
   ApplySyncPlanRequest,
@@ -39,6 +40,7 @@ import type {
   CompareDiskUsageScanRequest,
   ComparisonPage,
   CompleteSemanticModelMigrationRequest,
+  ConceptAnalysisResponse,
   ConfirmSemanticEnrolmentRequest,
   ConfirmSemanticExclusionRequest,
   ConfirmSemanticIndexRemovalRequest,
@@ -401,6 +403,7 @@ import {
   cancelComparison as requestComparisonCancel,
   getComparison as requestComparisonGet,
   startComparison as requestComparisonStart,
+  analyzeConceptAnalysis as requestConceptAnalysis,
   resolveOperationConflict as requestConflictResolution,
   getConnection as requestConnection,
   connectConnection as requestConnectionConnect,
@@ -1888,19 +1891,19 @@ export class HttpFileManagerClient implements FileManagerClient {
     );
   }
 
-  previewVaultImport(path: string): Promise<VaultImportPreview> {
+  previewVaultImport(content: string): Promise<VaultImportPreview> {
     return expectStatus(
       'previewVaultImport',
       200,
-      requestPreviewVaultImportCall({ path, digest: null }, init(undefined)),
+      requestPreviewVaultImportCall({ content }, init(undefined)),
     );
   }
 
-  async importIntoVault(path: string, digest: string): Promise<number> {
+  async importIntoVault(content: string): Promise<number> {
     const result = await expectStatus(
       'importIntoVault',
       200,
-      requestImportIntoVaultCall({ path, digest }, init(undefined)),
+      requestImportIntoVaultCall({ content }, init(undefined)),
     );
     return result.added;
   }
@@ -3883,6 +3886,17 @@ export class HttpFileManagerClient implements FileManagerClient {
       'analyzeVocabularyThemes',
       200,
       requestVocabularyThemesAnalysis(request, init(signal)),
+    );
+  }
+
+  async analyzeConceptAnalysis(
+    request: AnalyzeConceptAnalysisRequest,
+    signal?: AbortSignal,
+  ): Promise<ConceptAnalysisResponse> {
+    return expectStatus(
+      'analyzeConceptAnalysis',
+      200,
+      requestConceptAnalysis(request, init(signal)),
     );
   }
 

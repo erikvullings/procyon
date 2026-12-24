@@ -83,4 +83,31 @@ pub struct AgentFrictionReportDto {
     pub tools: Vec<AgentToolFrictionDto>,
     /// How the turns ended, most frequent first.
     pub turn_ends: Vec<AgentTurnEndCountDto>,
+    /// Tool names no tool has and argument aliases, per model, most frequent first (task 0423).
+    #[serde(default)]
+    pub probes: Vec<AgentFrictionProbeDto>,
+}
+
+/// What a model reached for that does not exist under that name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum AgentFrictionProbeKindDto {
+    /// A tool name.
+    UnknownTool,
+    /// An argument name, as `tool.argument`.
+    ArgumentAlias,
+}
+
+/// One such name, counted per model.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentFrictionProbeDto {
+    /// The model.
+    pub profile: String,
+    /// What kind of name.
+    pub kind: AgentFrictionProbeKindDto,
+    /// The name; never a value.
+    pub name: String,
+    /// How often.
+    pub count: u32,
 }

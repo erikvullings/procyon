@@ -18,6 +18,7 @@ import type {
   AgentLessonStatus,
   AgentLessons,
   AgentRewindReport,
+  AnalyzeConceptAnalysisRequest,
   AnalyzeCorpusThemesRequest,
   AnalyzeVocabularyThemesRequest,
   ApplySyncPlanRequest,
@@ -52,6 +53,7 @@ import type {
   CompareDiskUsageScanRequest,
   ComparisonPage,
   CompleteSemanticModelMigrationRequest,
+  ConceptAnalysisResponse,
   ConfirmSemanticEnrolmentRequest,
   ConfirmSemanticExclusionRequest,
   ConfirmSemanticIndexRemovalRequest,
@@ -1442,15 +1444,15 @@ export class TauriFileManagerClient implements FileManagerClient {
     return invoke<VaultStatus>('set_vault_keychain', { request: { enabled } });
   }
 
-  previewVaultImport(path: string): Promise<VaultImportPreview> {
+  previewVaultImport(content: string): Promise<VaultImportPreview> {
     return invoke<VaultImportPreview>('preview_vault_import', {
-      request: { path, digest: null },
+      request: { content },
     });
   }
 
-  async importIntoVault(path: string, digest: string): Promise<number> {
+  async importIntoVault(content: string): Promise<number> {
     const result = await invoke<{ added: number }>('import_into_vault', {
-      request: { path, digest },
+      request: { content },
     });
     return result.added;
   }
@@ -3025,6 +3027,13 @@ export class TauriFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<VocabularyThemesResponse> {
     return invoke<VocabularyThemesResponse>('analyze_vocabulary_themes', { request }, signal);
+  }
+
+  analyzeConceptAnalysis(
+    request: AnalyzeConceptAnalysisRequest,
+    signal?: AbortSignal,
+  ): Promise<ConceptAnalysisResponse> {
+    return invoke<ConceptAnalysisResponse>('analyze_concept_analysis', { request }, signal);
   }
 
   exportCorpusThemes(

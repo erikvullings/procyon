@@ -123,6 +123,9 @@ pub struct CallReport {
     /// What the harness repaired in the model's call before it ran (task 0408); empty for a call
     /// that never ran.
     pub repairs: Vec<Repair>,
+    /// The argument names the model wrote that the tool knows by another (task 0423). Names
+    /// only, never values.
+    pub renamed: Vec<String>,
     /// Whether the call has the same tool and (normalised) arguments as the call before it
     /// (task 0408).
     pub repeats_previous: bool,
@@ -209,6 +212,7 @@ mod tests {
             result_bytes: 0,
             edit_tier: None,
             repairs: Vec::new(),
+            renamed: Vec::new(),
             repeats_previous: false,
         }
     }

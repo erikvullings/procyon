@@ -291,6 +291,7 @@ async fn run_session<G: ChatGenerator>(
         (session.calling(), session.tool_specs()),
         &cancellation,
     );
+    turn.settings_mut().dialect = session.dialect();
     let owner = ApprovalOwner::new(key.clone());
     let grants = grants.of(session_id);
     let scope = RunScope {

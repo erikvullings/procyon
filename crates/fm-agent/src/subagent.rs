@@ -10,6 +10,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::ToolCalling;
+use crate::dialect::Dialect;
 use crate::message::{Message, ToolCallRecord};
 use crate::registry::{ToolRegistry, ToolSpec, compose_system_prompt};
 use crate::reply::{ModelReply, Reasoning};
@@ -59,6 +60,7 @@ struct Nested<'a> {
     agents: &'a dyn SubAgents,
     system: String,
     tools: Vec<ToolSpec>,
+    dialect: Dialect,
     messages: Vec<Message>,
 }
 
@@ -68,7 +70,11 @@ impl TurnHost for Nested<'_> {
 
     async fn generate(&mut self, _sink: &mut dyn ReplySink) -> Result<ModelReply, String> {
         self.agents
-            .generate(&self.system, &self.messages, &self.tools)
+            .generate(
+                &self.system,
+                &self.dialect.present(&self.messages),
+                &self.tools,
+            )
             .await
     }
 
@@ -168,6 +174,7 @@ pub async fn run_sub_agent<I: Send + 'static>(
         agents,
         system,
         tools: registry.specs_for(calling),
+        dialect: registry.dialect().clone(),
         messages: vec![Message::User(prompt.to_owned())],
     };
     // The sub-agent works with what the parent has, minus everything that changes things or

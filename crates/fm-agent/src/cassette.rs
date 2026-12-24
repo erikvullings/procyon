@@ -5,14 +5,14 @@
 //! [`ReplayHost`] replays one deterministically and fails when the conversation it is sent differs
 //! from the recorded one, so a changed prompt, tool list or tool result is noticed, not replayed
 //! silently. A cassette holds no request headers, keys or endpoint URLs, and one that contains
-//! anything [`redact_secrets`] would remove is refused.
+//! anything [`redact_secrets`](crate::redact_secrets) would remove is refused.
 
 use std::path::Path;
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use crate::redact::redact_secrets;
+use crate::redact::secret_line;
 use crate::{
     FinishReason, Message, ModelReply, NativeCall, Reasoning, ReplySink, TokenUsage,
     ToolCallRecord, ToolCalling, TurnHost,
@@ -172,16 +172,8 @@ impl Cassette {
     pub fn to_json(&self) -> Result<String, CassetteError> {
         let json = serde_json::to_string_pretty(self)
             .map_err(|error| CassetteError::Invalid(error.to_string()))?;
-        let redacted = redact_secrets(&json);
-        if redacted != json {
-            // A removed block (a private key) shortens the text, so a line count that differs
-            // names the first line past the shorter one.
-            let line = json
-                .lines()
-                .zip(redacted.lines())
-                .position(|(original, safe)| original != safe)
-                .unwrap_or_else(|| json.lines().count().min(redacted.lines().count()));
-            return Err(CassetteError::Secret { line: line + 1 });
+        if let Some(line) = secret_line(&json) {
+            return Err(CassetteError::Secret { line });
         }
         Ok(json)
     }

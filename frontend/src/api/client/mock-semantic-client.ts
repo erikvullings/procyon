@@ -6,6 +6,7 @@ import type {
   AgentLessonStatus,
   AgentLessons,
   AgentRewindReport,
+  AnalyzeConceptAnalysisRequest,
   AnalyzeCorpusThemesRequest,
   AnalyzeVocabularyThemesRequest,
   AttachSemanticVocabularyRequest,
@@ -19,6 +20,7 @@ import type {
   ChatSkill,
   CheckpointSemanticModelMigrationRequest,
   CompleteSemanticModelMigrationRequest,
+  ConceptAnalysisResponse,
   ConfirmSemanticEnrolmentRequest,
   ConfirmSemanticExclusionRequest,
   ConfirmSemanticIndexRemovalRequest,
@@ -133,6 +135,7 @@ import type {
 } from '../../models';
 import type { MockContext } from './mock-context';
 import {
+  mockConceptAnalysis,
   mockCorpusThemeStatus,
   mockCorpusThemes,
   mockVocabularyThemes,
@@ -2255,6 +2258,13 @@ export class MockSemanticClient implements SemanticClient {
       outcome: 'ready',
       themes: mockVocabularyThemes(request.vocabularyId),
     }));
+  }
+
+  analyzeConceptAnalysis(
+    _request: AnalyzeConceptAnalysisRequest,
+    signal?: AbortSignal,
+  ): Promise<ConceptAnalysisResponse> {
+    return this.ctx.perform('analyzeConceptAnalysis', signal, () => mockConceptAnalysis());
   }
 
   exportCorpusThemes(

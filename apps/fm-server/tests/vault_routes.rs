@@ -111,30 +111,20 @@ async fn plain_http_from_the_network_is_refused() {
 }
 
 #[tokio::test]
-async fn an_import_reads_only_inside_the_roots_and_a_server_has_no_key_store() {
+async fn an_import_takes_a_large_export_and_a_server_has_no_key_store() {
     let allowed = tempfile::tempdir().unwrap();
-    let outside = tempfile::tempdir().unwrap();
     let root = allowed.path().canonicalize().unwrap();
     let server = spawn(vec![root.clone()], IpAddr::V4(Ipv4Addr::LOCALHOST)).await;
     let path = root.join("v.age");
     post(&server, "create", json!({ "path": path, "password": "m" })).await;
 
-    let export = "url,username,password\nhttps://a.example,ann,s3cret\n";
-    let elsewhere = outside.path().join("p.csv");
-    std::fs::write(&elsewhere, export).unwrap();
-    for route in ["import/preview", "import"] {
-        let request = json!({ "path": elsewhere, "digest": "x" });
-        let (status, _) = post(&server, route, request).await;
-        assert_eq!(status, StatusCode::FORBIDDEN, "{route}");
-    }
-
-    let source = root.join("p.csv");
-    std::fs::write(&source, export).unwrap();
-    let request = json!({ "path": source, "digest": null });
-    let (status, preview) = post(&server, "import/preview", request).await;
+    // Larger than the 2 MiB a JSON request is allowed by default.
+    let note = "n".repeat(3 * 1024 * 1024);
+    let export = format!("url,username,password,note\nhttps://a.example,ann,s3cret,{note}\n");
+    let request = json!({ "content": export });
+    let (status, preview) = post(&server, "import/preview", request.clone()).await;
     assert_eq!(status, StatusCode::OK, "{preview}");
     assert!(!preview.to_string().contains("s3cret"));
-    let request = json!({ "path": source, "digest": preview["digest"] });
     let (_, result) = post(&server, "import", request).await;
     assert_eq!(result["added"], 1, "{result}");
 

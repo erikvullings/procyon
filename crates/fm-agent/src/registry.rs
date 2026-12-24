@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use crate::dialect::Dialect;
 use crate::protocol::{RawCall, parse_calls};
 use crate::skills::SkillCatalogue;
 use crate::tool::AgentTool;
@@ -51,6 +52,8 @@ pub struct ToolRegistry<I> {
     tools: BTreeMap<Cow<'static, str>, Entry<I>>,
     /// Tools the model is not told about; a call to one is still understood and run.
     hidden: BTreeSet<Cow<'static, str>>,
+    /// The names the model is told (task 0423); the tools stay registered under their own.
+    dialect: Dialect,
 }
 
 impl<I> Default for ToolRegistry<I> {
@@ -58,6 +61,7 @@ impl<I> Default for ToolRegistry<I> {
         Self {
             tools: BTreeMap::new(),
             hidden: BTreeSet::new(),
+            dialect: Dialect::canonical(),
         }
     }
 }
@@ -67,6 +71,7 @@ impl<I> Clone for ToolRegistry<I> {
         Self {
             tools: self.tools.clone(),
             hidden: self.hidden.clone(),
+            dialect: self.dialect.clone(),
         }
     }
 }
@@ -110,6 +115,45 @@ impl<I> ToolRegistry<I> {
             },
         );
         self
+    }
+
+    /// Presents the tools under the names of `dialect` (task 0423). Calls in those names and in
+    /// the canonical ones both reach the tool, and everything after parsing sees canonical names.
+    /// A presented name that a registered tool already has is not used: that tool keeps it.
+    pub fn set_dialect(&mut self, mut dialect: Dialect) -> &mut Self {
+        dialect.tools.retain(|canonical, tool| {
+            tool.name == *canonical || !self.tools.contains_key(tool.name.as_str())
+        });
+        self.dialect = dialect;
+        self
+    }
+
+    /// The dialect the tools are presented in.
+    pub fn dialect(&self) -> &Dialect {
+        &self.dialect
+    }
+
+    /// A call written in the dialect's names, under the canonical ones.
+    pub(crate) fn canonical_call(&self, name: &str, arguments: Value) -> (String, Value) {
+        match self.dialect.canonical_name(name) {
+            Some(canonical) if !self.tools.contains_key(name) => (
+                canonical.to_owned(),
+                self.dialect.canonical_arguments(canonical, arguments),
+            ),
+            _ => (name.to_owned(), arguments),
+        }
+    }
+
+    /// The same tools, each replaced by what `wrap` makes of it; what the model is told stays.
+    pub(crate) fn wrap_tools(
+        &self,
+        mut wrap: impl FnMut(Arc<dyn AgentTool<I>>) -> Arc<dyn AgentTool<I>>,
+    ) -> Self {
+        let mut wrapped = self.clone();
+        for entry in wrapped.tools.values_mut() {
+            entry.tool = wrap(Arc::clone(&entry.tool));
+        }
+        wrapped
     }
 
     /// Replaces what the model is told a tool does, for a host that knows more (say, which
@@ -197,8 +241,19 @@ impl<I> ToolRegistry<I> {
             .collect()
     }
 
+    /// The registered tool `name` means, as itself or as the dialect presents it.
+    fn registered(&self, name: &str) -> Option<&str> {
+        self.tools
+            .get_key_value(name)
+            .or_else(|| {
+                let canonical = self.dialect.canonical_name(name)?;
+                self.tools.get_key_value(canonical)
+            })
+            .map(|(name, _)| name.as_ref())
+    }
+
     fn parse_calls(&self, reply: &str, max: usize, report_unknown: bool) -> Vec<ParsedCall<I>> {
-        let known = |name: &str| self.tools.contains_key(name);
+        let known = |name: &str| self.registered(name).is_some();
         parse_calls(reply, &known, max, report_unknown)
             .into_iter()
             .filter_map(|raw| self.resolve(raw, report_unknown))
@@ -217,14 +272,20 @@ impl<I> ToolRegistry<I> {
         let unprefixed = name
             .rsplit_once('.')
             .map(|(_, last)| last.to_owned())
-            .filter(|last| {
-                !self.tools.contains_key(name.as_str()) && self.tools.contains_key(last.as_str())
-            });
+            .filter(|last| self.registered(&name).is_none() && self.registered(last).is_some());
         let name = unprefixed.unwrap_or(name);
+        let (name, args) = match self.registered(&name) {
+            Some(canonical) => (
+                canonical.to_owned(),
+                self.dialect.canonical_arguments(canonical, args),
+            ),
+            None => (name, args),
+        };
         let tool = if let Some(entry) = self.tools.get(name.as_str()) {
             Arc::clone(&entry.tool)
         } else if report_unknown {
-            let suggestion = closest_name(&name, self.names())
+            let presented = self.names().map(|name| self.dialect.presented_name(name));
+            let suggestion = closest_name(&name, presented)
                 .map_or_else(String::new, |closest| format!(" Did you mean {closest:?}?"));
             Arc::new(UnknownTool(format!("unknown tool {name:?}.{suggestion}")))
         } else {
@@ -241,7 +302,24 @@ impl<I> ToolRegistry<I> {
 
     /// The visible tools as specs, for an endpoint that calls tools natively.
     pub fn specs(&self) -> Vec<ToolSpec> {
-        self.visible().map(|entry| entry.spec.clone()).collect()
+        self.visible().map(|entry| self.presented(entry)).collect()
+    }
+
+    /// A tool's spec as the dialect presents it.
+    fn presented(&self, entry: &Entry<I>) -> ToolSpec {
+        let spec = &entry.spec;
+        let dialect = &self.dialect;
+        ToolSpec {
+            name: match dialect.tools.get(spec.name.as_ref()) {
+                Some(tool) => Cow::Owned(tool.name.clone()),
+                None => spec.name.clone(),
+            },
+            description: match dialect.description(&spec.name) {
+                Some(description) => Cow::Owned(description.to_owned()),
+                None => spec.description.clone(),
+            },
+            schema: sorted_keys(dialect.presented_schema(&spec.name, &spec.schema)),
+        }
     }
 
     /// The prompt section that teaches the text protocol and describes every tool, generated from
@@ -251,12 +329,12 @@ impl<I> ToolRegistry<I> {
             return String::new();
         }
         let mut text = format!("{TEXT_PROTOCOL}\nTools:");
-        for entry in self.visible() {
+        for spec in self.specs() {
             let ToolSpec {
                 name,
                 description,
                 schema,
-            } = &entry.spec;
+            } = &spec;
             text.push_str(&format!(
                 "\n- {name}: {description} Arguments: {}. Example: TOOL {}",
                 arguments_hint(schema),

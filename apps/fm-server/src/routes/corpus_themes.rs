@@ -2,6 +2,9 @@
 
 use axum::Json;
 use axum::extract::{Extension, State};
+use fm_transport_dto::corpus_themes::{
+    AnalyzeConceptAnalysisRequestDto, ConceptAnalysisResponseDto,
+};
 use fm_transport_dto::{
     AnalyzeCorpusThemesRequestDto, AnalyzeVocabularyThemesRequestDto, ApplicationErrorDto,
     CorpusThemeSourcesDto, CorpusThemeStatusDto, CorpusThemesResponseDto,
@@ -84,6 +87,32 @@ pub(crate) async fn analyze_vocabulary_themes(
     state
         .service
         .analyze_vocabulary_themes(state.semantic_access(), request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/semantic/concept-analysis",
+    operation_id = "analyzeConceptAnalysis",
+    request_body = AnalyzeConceptAnalysisRequestDto,
+    responses(
+        (status = 200, body = ConceptAnalysisResponseDto),
+        (status = 400, body = ApplicationErrorDto),
+        (status = 403, body = ApplicationErrorDto),
+        (status = 404, body = ApplicationErrorDto),
+        (status = 503, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn analyze_concept_analysis(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<AnalyzeConceptAnalysisRequestDto>,
+) -> Result<Json<ConceptAnalysisResponseDto>, ApiError> {
+    state
+        .service
+        .analyze_concept_analysis(state.semantic_access(), request)
         .await
         .map(Json)
         .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))

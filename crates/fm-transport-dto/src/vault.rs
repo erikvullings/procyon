@@ -319,14 +319,12 @@ pub struct VaultKeychainRequestDto {
     pub enabled: bool,
 }
 
-/// Another program's export to read.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+/// Another program's export, as the person picked it. It is full of secrets, so no `Debug`.
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct VaultImportRequestDto {
-    /// Absolute path of the export.
-    pub path: String,
-    /// The preview's digest, when importing; a file changed since then is refused.
-    pub digest: Option<String>,
+    /// The text of the file.
+    pub content: String,
 }
 
 /// What kind of export was recognised.
@@ -405,8 +403,6 @@ pub struct VaultImportPreviewDto {
     pub entries: Vec<VaultImportEntryDto>,
     /// The entries that cannot.
     pub rejected: Vec<VaultImportRejectedDto>,
-    /// Names the content previewed; send it back to import.
-    pub digest: String,
 }
 
 /// The outcome of an import.

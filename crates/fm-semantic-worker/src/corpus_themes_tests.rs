@@ -1407,3 +1407,308 @@ fn the_concept_map_colours_matched_chunks_and_keeps_the_rest_as_grey_context() {
     let (a, b) = (mean(CONCEPT_A), mean(CONCEPT_B));
     assert!((a.0 - b.0).hypot(a.1 - b.1) > 0.1);
 }
+
+use crate::corpus_theme_ipc::{
+    ThemeRequest, ThemeResponse, WorkerCorpusThemeBackend, decode_response, encode_response_bounded,
+};
+use crate::vocabulary_analysis::{BucketGranularity, ConceptAnalysis, ConceptAnalysisConfig};
+
+/// Stages the same fixture shape as `stage_document`, with a date in the section path and a
+/// retained numeric facet in provenance. The existing helper remains unchanged for other tests.
+fn stage_document_with_metadata(
+    catalog: &SemanticCatalog,
+    document: &str,
+    generation: u64,
+    chunks: &[ChunkSpec],
+    metadata: &str,
+) {
+    let identity = identity();
+    let occurrence = Occurrence {
+        occurrence_id: format!("occurrence-{document}"),
+        source_id: format!("source-{document}"),
+        root_id: "root-a".into(),
+        workspace_id: Some("workspace-a".into()),
+        media_type: "text/plain".into(),
+        modified_at_ms: 1_000,
+        available: true,
+        provenance: "source".into(),
+    };
+    let records = chunks
+        .iter()
+        .enumerate()
+        .map(|(position, chunk)| {
+            let content = format!(
+                "{} {} notes {document} part {position} generation {generation}",
+                chunk.word, chunk.word
+            );
+            StagedRecord {
+                record_id: format!("{document}-g{generation}-c{position}"),
+                occurrence_id: occurrence.occurrence_id.clone(),
+                cache_key: EmbeddingCacheKey::calculate(
+                    &content,
+                    &identity,
+                    &identity.tokenizer,
+                    "structural/2",
+                ),
+                vector: topic_vector(
+                    chunk.topic,
+                    document.bytes().map(u64::from).sum::<u64>() * 97
+                        + position as u64
+                        + generation * 7,
+                ),
+                record_kind: "chunk".into(),
+                excerpt: content.clone(),
+                content,
+                token_count: 10,
+                section_path: vec![format!("section {position}"), metadata.to_owned()],
+                structural_role: "body".into(),
+                provenance: serde_json::json!({
+                    "kind": "jsonlRecord",
+                    "retained": [
+                        {"key": "views", "value": position + 1},
+                        {"key": "label", "value": format!("record-{position}")},
+                    ],
+                })
+                .to_string(),
+                source_position: u32::try_from(position).unwrap(),
+                generated: false,
+                concept_id: None,
+            }
+        })
+        .collect();
+    catalog
+        .stage_generation(&StagedGeneration {
+            tenant_id: TENANT.into(),
+            library_id: LIBRARY.into(),
+            document_id: document.into(),
+            content_hash: format!("hash-{document}-{generation}"),
+            source_complete: true,
+            pdf_image_skipped_pages: None,
+            generation,
+            occurrences: vec![occurrence],
+            records,
+        })
+        .unwrap();
+    catalog
+        .publish_generation(TENANT, LIBRARY, document, generation)
+        .unwrap();
+}
+
+fn vocabulary_concept_analysis(
+    service: &CorpusThemeService,
+    config: &ConceptAnalysisConfig,
+    cancellation: &CancellationToken,
+) -> Result<ConceptAnalysis, CorpusThemeError> {
+    service.analyze_concept_analysis(
+        &scope_of(&ALL_DOCS),
+        "topics",
+        &hierarchy(),
+        config,
+        cancellation,
+    )
+}
+
+#[test]
+fn vocabulary_concept_analysis_builds_timeline_matrix_and_cooccurrence_through_ipc() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &ALL_DOCS);
+    stage_document_with_metadata(
+        &catalog,
+        "doc-a",
+        2,
+        &[spec(0); 5],
+        "Channel X · 2025-03-01",
+    );
+    stage_document_with_metadata(
+        &catalog,
+        "doc-b",
+        2,
+        &[spec(1); 5],
+        "Channel X · 2025-03-02",
+    );
+    let mut labels = Vec::new();
+    for position in 0..5 {
+        labels.push((format!("doc-a-g2-c{position}"), CONCEPT_A, 0.9));
+        labels.push((format!("doc-a-g2-c{position}"), CONCEPT_B, 0.8));
+        labels.push((format!("doc-b-g2-c{position}"), CONCEPT_UNUSED, 0.7));
+    }
+    let labels = labels
+        .iter()
+        .map(|(record, concept, confidence)| (record.as_str(), *concept, *confidence))
+        .collect::<Vec<_>>();
+    annotate(&catalog, 1, &labels);
+
+    let service = CorpusThemeService::new(catalog, identity());
+    // Reuse the existing vocabulary fixture check to establish that these labels are active.
+    let themes = vocabulary_themes(&service, &VocabularyThemeConfig::default()).unwrap();
+    assert_eq!(themes.matched_chunk_count, 10);
+
+    let config = ConceptAnalysisConfig {
+        weight_by: Some("views".to_owned()),
+        ..ConceptAnalysisConfig::default()
+    };
+    let response = service
+        .handle(
+            ThemeRequest::Analysis {
+                scope: scope_of(&ALL_DOCS),
+                vocabulary_id: "topics".into(),
+                hierarchy: hierarchy(),
+                config,
+            },
+            &CancellationToken::new(),
+        )
+        .unwrap();
+    let ThemeResponse::Analysis(analysis) = response else {
+        panic!("expected a concept analysis response");
+    };
+
+    assert_eq!(analysis.timeline_granularity, BucketGranularity::Day);
+    assert_eq!(analysis.timeline.len(), 2);
+    assert_eq!(analysis.timeline[0].bucket_start_ms, 1_740_787_200_000);
+    assert_eq!(analysis.timeline[1].bucket_start_ms, 1_740_873_600_000);
+    for uri in [CONCEPT_A, CONCEPT_B] {
+        let series = analysis.timeline[0]
+            .series
+            .iter()
+            .find(|series| series.concept_uri == uri)
+            .unwrap();
+        assert_eq!(series.count, 5);
+        assert!((series.weighted - 15.0).abs() < 0.0001);
+    }
+    let later = &analysis.timeline[1].series[0];
+    assert_eq!(later.concept_uri, CONCEPT_UNUSED);
+    assert_eq!(later.count, 5);
+    assert!((later.weighted - 15.0).abs() < 0.0001);
+
+    assert_eq!(
+        analysis.matrix.sources,
+        vec!["source-doc-a", "source-doc-b"]
+    );
+    assert_eq!(
+        analysis.matrix.concepts,
+        vec![CONCEPT_A, CONCEPT_B, CONCEPT_UNUSED]
+    );
+    assert_eq!(analysis.matrix.cells.len(), 3);
+    assert!(analysis.matrix.cells.iter().all(|cell| cell.count == 5));
+    let a_cell = analysis
+        .matrix
+        .cells
+        .iter()
+        .find(|cell| cell.source_id == "source-doc-a" && cell.concept_uri == CONCEPT_A)
+        .unwrap();
+    assert!((a_cell.share - 0.5).abs() < 0.0001);
+    assert!((a_cell.weighted - 15.0).abs() < 0.0001);
+    let unused_cell = analysis
+        .matrix
+        .cells
+        .iter()
+        .find(|cell| cell.source_id == "source-doc-b" && cell.concept_uri == CONCEPT_UNUSED)
+        .unwrap();
+    assert!((unused_cell.share - 1.0).abs() < 0.0001);
+
+    assert_eq!(analysis.edges.len(), 1);
+    let edge = &analysis.edges[0];
+    assert_eq!(
+        (edge.concept_a.as_str(), edge.concept_b.as_str()),
+        (CONCEPT_A, CONCEPT_B)
+    );
+    assert_eq!(edge.count, 5);
+    assert!((edge.lift - 2.0).abs() < 0.0001);
+    assert_eq!(analysis.matched_chunks, 10);
+    assert_eq!(analysis.matched_documents, 2);
+    assert_eq!(analysis.undated_count, 0);
+    assert_eq!(analysis.numeric_facets, vec!["views"]);
+    assert_eq!(analysis.passages.len(), 15);
+
+    // The wire encoder may remove passages, but never the aggregate views.
+    let mut without_passages = analysis.clone();
+    without_passages.passages.clear();
+    let budget = serde_json::to_vec(&ThemeResponse::Analysis(without_passages))
+        .unwrap()
+        .len();
+    let encoded =
+        encode_response_bounded(ThemeResponse::Analysis(analysis.clone()), budget).unwrap();
+    let decoded = decode_response(&encoded).unwrap();
+    let ThemeResponse::Analysis(trimmed) = decoded else {
+        panic!("expected a decoded concept analysis response");
+    };
+    assert!(trimmed.passages.is_empty());
+    assert_eq!(&trimmed.timeline, &analysis.timeline);
+    assert_eq!(&trimmed.matrix, &analysis.matrix);
+    assert_eq!(&trimmed.edges, &analysis.edges);
+    assert_eq!(&trimmed.emerging, &analysis.emerging);
+    assert_eq!(trimmed.matched_chunks, analysis.matched_chunks);
+    assert_eq!(trimmed.matched_documents, analysis.matched_documents);
+    assert_eq!(trimmed.undated_count, analysis.undated_count);
+}
+
+#[test]
+fn vocabulary_concept_analysis_counts_undated_hits_without_a_timeline() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &ALL_DOCS);
+    annotate(
+        &catalog,
+        1,
+        &[
+            ("doc-a-g1-c0", CONCEPT_A, 0.9),
+            ("doc-b-g1-c0", CONCEPT_B, 0.8),
+        ],
+    );
+    let service = CorpusThemeService::new(catalog, identity());
+    let analysis = vocabulary_concept_analysis(
+        &service,
+        &ConceptAnalysisConfig::default(),
+        &CancellationToken::new(),
+    )
+    .unwrap();
+    assert!(analysis.timeline.is_empty());
+    assert_eq!(analysis.undated_count, 2);
+    assert_eq!(analysis.matched_chunks, 2);
+    assert_eq!(analysis.matched_documents, 2);
+}
+
+#[test]
+fn vocabulary_concept_analysis_refuses_bad_input_and_cancellation() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &ALL_DOCS);
+    let service = CorpusThemeService::new(catalog, identity());
+    let bad = ConceptAnalysisConfig {
+        min_confidence: 2.0,
+        ..ConceptAnalysisConfig::default()
+    };
+    assert!(matches!(
+        vocabulary_concept_analysis(&service, &bad, &CancellationToken::new()),
+        Err(CorpusThemeError::InvalidConfiguration)
+    ));
+    assert!(matches!(
+        service.analyze_concept_analysis(
+            &scope_of(&ALL_DOCS),
+            "topics",
+            &[],
+            &ConceptAnalysisConfig::default(),
+            &CancellationToken::new(),
+        ),
+        Err(CorpusThemeError::InvalidConfiguration)
+    ));
+
+    let cancelled = CancellationToken::new();
+    cancelled.cancel();
+    assert!(matches!(
+        vocabulary_concept_analysis(&service, &ConceptAnalysisConfig::default(), &cancelled,),
+        Err(CorpusThemeError::Cancelled)
+    ));
+    let empty = CorpusScope {
+        source_ids: Vec::new(),
+        ..scope_of(&ALL_DOCS)
+    };
+    assert!(matches!(
+        service.analyze_concept_analysis(
+            &empty,
+            "topics",
+            &hierarchy(),
+            &ConceptAnalysisConfig::default(),
+            &CancellationToken::new(),
+        ),
+        Err(CorpusThemeError::EmptyScope)
+    ));
+}

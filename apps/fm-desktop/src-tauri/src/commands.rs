@@ -3448,6 +3448,11 @@ service_command! {
 }
 
 service_command! {
+/// Aggregates an authorized scope's vocabulary annotations for analysis views (task 0481).
+    [async result] analyze_concept_analysis(request: fm_transport_dto::corpus_themes::AnalyzeConceptAnalysisRequestDto) -> fm_transport_dto::corpus_themes::ConceptAnalysisResponseDto = analyze_concept_analysis(&desktop_semantic_access(), request);
+}
+
+service_command! {
 /// Exports the themes of a scope to a file.
     [async result] export_corpus_themes(request: fm_transport_dto::ExportCorpusThemesRequestDto) -> fm_transport_dto::ExportCorpusThemesResponseDto = export_corpus_themes(&desktop_semantic_access(), request);
 }

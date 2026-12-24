@@ -23,9 +23,11 @@ function button(label: string): HTMLButtonElement {
   return found;
 }
 
+const openUrl = vi.fn(async (_url: string) => undefined);
+
 async function mount(client: MockVaultClient): Promise<void> {
   m.mount(root(), {
-    view: () => m(VaultDialog, { open: true, client, onClose: () => undefined }),
+    view: () => m(VaultDialog, { open: true, client, openUrl, onClose: () => undefined }),
   });
   await settle();
 }
@@ -229,6 +231,8 @@ describe('VaultDialog first use and settings', () => {
   it('keeps the minutes being typed and saves them in steps of five', async () => {
     const client = await vaultWithLogin();
     await mount(client);
+    button('Settings').click();
+    await settle();
 
     const minutes = await type('.fm-vault-idle input', '2');
     expect(minutes.value).toBe('2');
@@ -251,6 +255,21 @@ function type(selector: string, value: string): void {
   m.redraw.sync();
 }
 
+async function pick(content: string | Uint8Array<ArrayBuffer>, name: string): Promise<void> {
+  const input = root().querySelector<HTMLInputElement>('input[type="file"]');
+  if (input === null) throw new Error(`no file input: ${text()}`);
+  Object.defineProperty(input, 'files', {
+    configurable: true,
+    value: [new File([content], name)],
+  });
+  input.dispatchEvent(new Event('change'));
+  // Reading a file finishes outside the fake timers.
+  vi.useRealTimers();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  vi.useFakeTimers();
+  await settle();
+}
+
 describe('VaultDialog password, keychain and import', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -266,6 +285,8 @@ describe('VaultDialog password, keychain and import', () => {
     const change = vi.spyOn(client, 'changeVaultPassword');
     await mount(client);
 
+    button('Settings').click();
+    await settle();
     button('Change password').click();
     await settle();
     type('[data-field="current"]', 'master');
@@ -284,15 +305,16 @@ describe('VaultDialog password, keychain and import', () => {
     expect(root().querySelector('[data-field="current"]')).toBeNull();
   });
 
-  it('previews an export before it imports it', async () => {
+  it('previews the picked export before it imports it', async () => {
     const client = await vaultWithLogin();
     await mount(client);
-
+    button('Settings').click();
+    await settle();
     button('Import').click();
     await settle();
-    type('[data-field="source"]', '/tmp/passwords.csv');
-    button('Preview').click();
-    await settle();
+
+    await pick('url,username,password\n', 'passwords.csv');
+    expect(text()).toContain('passwords.csv');
     expect(text()).toContain('Imported shop');
     expect(text()).toContain('Line 4');
     expect(text()).toContain('New: 2 · Left out: 1');
@@ -305,22 +327,26 @@ describe('VaultDialog password, keychain and import', () => {
     expect((await client.searchVaultItems('')).length).toBe(3);
   });
 
-  it('drops the preview when another file is named', async () => {
-    await mount(await vaultWithLogin());
+  it('does not send a file that is not text', async () => {
+    const client = await vaultWithLogin();
+    const preview = vi.spyOn(client, 'previewVaultImport');
+    await mount(client);
+    button('Settings').click();
+    await settle();
     button('Import').click();
     await settle();
-    type('[data-field="source"]', '/tmp/passwords.csv');
-    button('Preview').click();
-    await settle();
 
-    type('[data-field="source"]', '/tmp/other.csv');
+    await pick(new Uint8Array([0xff, 0xfe, 0x00]), 'photo.png');
 
-    expect(text()).not.toContain('Imported shop');
+    expect(text()).toContain('at most 8 MB');
+    expect(preview).not.toHaveBeenCalled();
   });
 
   it('unlocks with the key store once that was turned on', async () => {
     const client = await vaultWithLogin();
     await mount(client);
+    button('Settings').click();
+    await settle();
     const check = root().querySelector<HTMLInputElement>('.fm-vault-keychain input');
     check?.click();
     await settle();
@@ -331,5 +357,49 @@ describe('VaultDialog password, keychain and import', () => {
     await settle();
 
     expect(text()).toContain('Example site');
+  });
+
+  it('keeps the vault controls under Settings and Lock beside Close', async () => {
+    await mount(await vaultWithLogin());
+    expect(root().querySelector('.fm-vault-idle')).toBeNull();
+    expect(text()).not.toContain('Change password');
+
+    button('Settings').click();
+    await settle();
+    expect(root().querySelector('.fm-vault-idle')).not.toBeNull();
+    expect(root().querySelector('.fm-vault-list')).toBeNull();
+    expect(button('Lock').closest('.modal-footer, .mm-modal-footer')).not.toBeNull();
+
+    root().querySelector<HTMLButtonElement>('[data-section="all"]')?.click();
+    await settle();
+    expect(text()).toContain('Example site');
+  });
+
+  it('opens a website login’s web addresses in the browser', async () => {
+    const client = await vaultWithLogin();
+    await client.saveVaultItem({
+      id: null,
+      expectedModified: null,
+      kind: 'website',
+      title: 'Two addresses',
+      tags: [],
+      notes: '',
+      fields: { urls: 'shop.example\nandroid://app', password: 'x' },
+      custom: [],
+      totp: null,
+      recoveryCodes: null,
+    });
+    await mount(client);
+    [...root().querySelectorAll('button')]
+      .find((found) => found.textContent?.includes('Two addresses'))
+      ?.click();
+    await settle();
+
+    const open = root().querySelectorAll<HTMLButtonElement>('[aria-label="Open in browser"]');
+    expect(open.length).toBe(1);
+    open[0]?.click();
+    await settle();
+
+    expect(openUrl).toHaveBeenCalledWith('https://shop.example/');
   });
 });

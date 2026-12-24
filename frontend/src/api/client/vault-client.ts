@@ -38,9 +38,9 @@ export interface VaultClient {
   unlockVaultWithKeychain(path: string): Promise<VaultStatus>;
   setVaultKeychain(enabled: boolean): Promise<VaultStatus>;
   /** What importing another program's export would add. Changes nothing. */
-  previewVaultImport(path: string): Promise<VaultImportPreview>;
-  /** Imports the previewed file and returns how many items were added. */
-  importIntoVault(path: string, digest: string): Promise<number>;
+  previewVaultImport(content: string): Promise<VaultImportPreview>;
+  /** Imports the export's text and returns how many items were added. */
+  importIntoVault(content: string): Promise<number>;
   /** Removes `value` from the clipboard, as far as the host allows telling it is still there. */
   clearVaultSecret(value: string): Promise<void>;
 }

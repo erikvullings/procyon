@@ -4,6 +4,20 @@ All notable changes to this crate. Versions are the crate's own (`0.1.0` is the 
 0.x, so a minor version may change the public API. The minimum supported Rust version is the
 workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain.toml`.
 
+## 0.1.6
+
+- `Dialect` presents the tools under the names a model was trained on (`canonical`, `qwen-code`);
+  `ToolRegistry::set_dialect`. Calls are resolved to our own names, which policy, footprints and
+  statistics keep using; a host applies `Dialect::present` to history it sends to a native endpoint.
+- `evaluation`: record a tool session once, then compare prompts, descriptions, skills, lessons and
+  dialects on replayed results with deterministic graders (`ab_eval` is the opt-in runner).
+- `TurnSignal::UnknownName` and `ArgumentAlias` report the names a model reached for; the friction
+  weights (`WEIGHT_*`) are public.
+- `CallReport::renamed` (a new field) lists the arguments written under another name; `FileChange`
+  is serializable.
+- Recordings and cassettes are also checked for secrets string by string, so one that starts a line
+  or sits in escaped JSON is refused.
+
 ## 0.1.5
 
 - `run_sub_agent` runs a nested turn for a host's own delegating tool; its changes are reported as

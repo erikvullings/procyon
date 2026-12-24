@@ -522,11 +522,6 @@ pub(crate) async fn preview_vault_import(
 ) -> Result<Json<VaultImportPreviewDto>, ApiError> {
     let request_id = extract_request_id(&request_id);
     guard(&state, request_id).await?;
-    require_path(
-        &state,
-        std::path::Path::new(request.path.trim()),
-        request_id,
-    )?;
     state
         .service
         .preview_vault_import(request)
@@ -553,11 +548,6 @@ pub(crate) async fn import_into_vault(
 ) -> Result<Json<VaultImportResultDto>, ApiError> {
     let request_id = extract_request_id(&request_id);
     guard(&state, request_id).await?;
-    require_path(
-        &state,
-        std::path::Path::new(request.path.trim()),
-        request_id,
-    )?;
     state
         .service
         .import_into_vault(request)

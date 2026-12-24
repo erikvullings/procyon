@@ -305,7 +305,15 @@ impl LlmProfileService {
             .contains(&LlmApiCapability::Vision))
     }
 
-    /// Whether chat requests for `role` carry native tools: the probe found the model takes them.
+    /// The names the tools are presented in to the role's model (task 0423).
+    pub(crate) fn role_tool_dialect(&self, role: LlmRole) -> sendril_agent::Dialect {
+        self.resolve_role(role)
+            .ok()
+            .and_then(|resolved| resolved.profile.tool_dialect)
+            .and_then(|name| sendril_agent::Dialect::named(&name))
+            .unwrap_or_else(sendril_agent::Dialect::canonical)
+    }
+
     /// The context window, in tokens, of the role's profile.
     pub(crate) fn role_context_window(&self, role: LlmRole) -> Option<u32> {
         self.resolve_role(role)
@@ -313,6 +321,7 @@ impl LlmProfileService {
             .map(|resolved| resolved.profile.advanced.context_window)
     }
 
+    /// Whether chat requests for `role` carry native tools: the probe found the model takes them.
     pub(crate) async fn role_uses_native_tools(&self, role: LlmRole) -> bool {
         let Ok(resolved) = self.resolve_role(role) else {
             return false;

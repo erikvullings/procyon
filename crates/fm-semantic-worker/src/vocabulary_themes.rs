@@ -22,6 +22,7 @@ use crate::corpus_themes::{
     CorpusThemeError, CorpusThemeService, ThemePassage, excerpt_of, truncate_at_word,
 };
 use crate::semantic_storage::{SemanticCatalog, StorageError};
+use crate::vocabulary_analysis::{ConceptAnalysis, ConceptAnalysisConfig, analyze_hits};
 
 /// Longest passage text returned per hit.
 const PASSAGE_CHARS: usize = 400;
@@ -580,6 +581,64 @@ impl CorpusThemeService {
             map_points,
             map_sampled,
         })
+    }
+
+    /// Aggregates the active annotations of one vocabulary by date, source and concept pair.
+    ///
+    /// # Errors
+    ///
+    /// Returns configuration, cancellation, empty-scope and storage failures.
+    pub fn analyze_concept_analysis(
+        &self,
+        scope: &CorpusScope,
+        vocabulary_id: &str,
+        hierarchy: &[VocabularyConceptNode],
+        config: &ConceptAnalysisConfig,
+        cancellation: &CancellationToken,
+    ) -> Result<ConceptAnalysis, CorpusThemeError> {
+        config
+            .validate()
+            .map_err(|_| CorpusThemeError::InvalidConfiguration)?;
+        if hierarchy.is_empty() || hierarchy.len() > MAX_CONCEPTS {
+            return Err(CorpusThemeError::InvalidConfiguration);
+        }
+        if cancellation.is_cancelled() {
+            return Err(CorpusThemeError::Cancelled);
+        }
+        let catalog = &self.catalog;
+        let documents = catalog.corpus_documents(scope)?;
+        if documents.is_empty() {
+            return Err(CorpusThemeError::EmptyScope);
+        }
+        let known = hierarchy
+            .iter()
+            .map(|node| node.uri.clone())
+            .collect::<BTreeSet<_>>();
+
+        let mut hits = Vec::new();
+        let mut failure = None;
+        let mut seen = 0_u64;
+        catalog.visit_concept_hits(scope, vocabulary_id, config.min_confidence, |hit| {
+            seen += 1;
+            if seen.is_multiple_of(1_024) && cancellation.is_cancelled() {
+                failure = Some(CorpusThemeError::Cancelled);
+                return false;
+            }
+            hits.push(hit);
+            true
+        })?;
+        if let Some(error) = failure {
+            return Err(error);
+        }
+        if cancellation.is_cancelled() {
+            return Err(CorpusThemeError::Cancelled);
+        }
+        let analysis = analyze_hits(hits.into_iter(), &known, config)
+            .map_err(|_| CorpusThemeError::InvalidConfiguration)?;
+        if cancellation.is_cancelled() {
+            return Err(CorpusThemeError::Cancelled);
+        }
+        Ok(analysis)
     }
 
     /// Projects a bounded sample of the scope's chunks: every n-th matched chunk (coloured by its

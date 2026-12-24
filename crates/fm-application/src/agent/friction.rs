@@ -14,10 +14,12 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use fm_transport_dto::{
-    AgentFrictionCategoryDto, AgentFrictionProfileDto, AgentFrictionReportDto,
-    AgentToolFrictionDto, AgentTurnEndCountDto,
+    AgentFrictionCategoryDto, AgentFrictionProbeDto, AgentFrictionProbeKindDto,
+    AgentFrictionProfileDto, AgentFrictionReportDto, AgentToolFrictionDto, AgentTurnEndCountDto,
 };
-use sendril_agent::{Repair, TurnSignal};
+use sendril_agent::{
+    Repair, TurnSignal, WEIGHT_DENIAL, WEIGHT_FAILURE, WEIGHT_REPAIR, WEIGHT_REPEAT,
+};
 use serde::{Deserialize, Serialize};
 
 /// The file's name inside the folder it is kept in.
@@ -44,12 +46,13 @@ pub(crate) const UNKNOWN_PROFILE: &str = "unknown";
 /// Most failure categories a report lists per tool.
 const TOP_ERRORS: usize = 5;
 
-/// How much a kind of friction counts, per call. A refusal by the person or a rule is not the
-/// model's fault, so it weighs least.
-const WEIGHT_FAILURE: f64 = 1.0;
-const WEIGHT_REPEAT: f64 = 1.5;
-const WEIGHT_REPAIR: f64 = 0.5;
-const WEIGHT_DENIAL: f64 = 0.25;
+/// Most made-up names and aliases counted per profile and day (task 0423).
+const MAX_PROBES: usize = 64;
+/// Most of them a report lists.
+const TOP_PROBES: usize = 20;
+/// How a probe's kind and name are one key in the file.
+const UNKNOWN_KEY: &str = "tool ";
+const ALIAS_KEY: &str = "argument ";
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -117,6 +120,17 @@ impl ToolCounts {
 struct ProfileDay {
     tools: BTreeMap<String, ToolCounts>,
     turn_ends: BTreeMap<String, u32>,
+    /// Names the model made up and argument aliases it used (task 0423).
+    probes: BTreeMap<String, u32>,
+}
+
+impl ProfileDay {
+    /// Counts a probe; past the cap, new names are dropped.
+    fn probe(&mut self, key: String) {
+        if self.probes.contains_key(&key) || self.probes.len() < MAX_PROBES {
+            *self.probes.entry(key).or_default() += 1;
+        }
+    }
 }
 
 /// The file: counts per day (days since the Unix epoch, UTC), model profile and tool.
@@ -167,6 +181,12 @@ impl Store {
                         .turn_ends
                         .entry(format!("nudge_followed:{kind}"))
                         .or_default() += 1;
+                }
+                TurnSignal::UnknownName { name } => {
+                    counts.probe(format!("{UNKNOWN_KEY}{name}"));
+                }
+                TurnSignal::ArgumentAlias { tool, written } => {
+                    counts.probe(format!("{ALIAS_KEY}{}.{written}", tool_name(tool)));
                 }
                 other => {
                     let Some(tool) = other.tool() else { continue };
@@ -404,7 +424,41 @@ fn build_report(store: &Store, collecting: bool) -> AgentFrictionReportDto {
         total_calls: rows.iter().map(|row| row.calls).sum(),
         tools: rows,
         turn_ends,
+        probes: probes(store),
     }
+}
+
+/// The names each model reached for that no tool has, most frequent first.
+fn probes(store: &Store) -> Vec<AgentFrictionProbeDto> {
+    let mut counted: BTreeMap<(&str, &str), u32> = BTreeMap::new();
+    for profiles in store.days.values() {
+        for (profile, day) in profiles {
+            for (key, count) in &day.probes {
+                *counted.entry((profile, key)).or_default() += count;
+            }
+        }
+    }
+    let mut probes: Vec<AgentFrictionProbeDto> = counted
+        .into_iter()
+        .filter_map(|((profile, key), count)| {
+            let (kind, name) = key
+                .strip_prefix(UNKNOWN_KEY)
+                .map(|name| (AgentFrictionProbeKindDto::UnknownTool, name))
+                .or_else(|| {
+                    key.strip_prefix(ALIAS_KEY)
+                        .map(|name| (AgentFrictionProbeKindDto::ArgumentAlias, name))
+                })?;
+            Some(AgentFrictionProbeDto {
+                profile: profile.to_owned(),
+                kind,
+                name: name.to_owned(),
+                count,
+            })
+        })
+        .collect();
+    probes.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.name.cmp(&b.name)));
+    probes.truncate(TOP_PROBES);
+    probes
 }
 
 fn tool_row(

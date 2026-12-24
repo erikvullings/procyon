@@ -23,10 +23,6 @@
 }
 
 .fm-vault-sections {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 0.5rem;
   padding-right: 0.5rem;
   border-right: 1px solid var(--fm-border, rgb(127 127 127 / 25%));
 }
@@ -49,7 +45,7 @@
   cursor: pointer;
 }
 
-.fm-vault-sections button > span:last-child {
+.fm-vault-sections button > :nth-child(3) {
   margin-left: auto;
 }
 
@@ -99,7 +95,6 @@
 .fm-vault-row,
 .fm-vault-actions,
 .fm-vault-generator,
-.fm-vault-footer,
 .fm-vault-custom,
 .fm-vault-error {
   display: flex;
@@ -150,6 +145,48 @@
 .fm-vault-notes {
   white-space: pre-wrap;
   user-select: text;
+}
+
+/* The settings use the list's and the item's columns. */
+.fm-vault-settings {
+  grid-column: 2 / -1;
+  min-width: 0;
+  max-width: 32rem;
+}
+
+.fm-vault-idle {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.fm-vault-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.fm-vault .btn-flat.fm-vault-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid var(--fm-border);
+}
+
+/* Lock sits at the other end of the button bar from Close. */
+.fm-app-shell .modal.fm-vault-modal .modal-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.fm-app-shell .modal.fm-vault-modal .modal-footer .fm-vault-lock {
+  margin-right: auto;
+}
+
+@media (max-width: 40rem) {
+  .fm-vault-settings {
+    grid-column: auto;
+  }
 }
 
 .fm-vault input.fm-vault-length,
@@ -214,4 +251,20 @@
   display: flex;
   justify-content: space-between;
   gap: 0.5rem;
+}
+
+/* The native file input behind a button; still focusable. */
+.fm-vault .fm-vault-pick {
+  position: relative;
+}
+
+.fm-vault .fm-vault-pick input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.fm-vault .fm-vault-pick:focus-within {
+  outline: 2px solid var(--fm-accent);
 }

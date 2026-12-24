@@ -1,6 +1,6 @@
 # 0408 Agent tool friction statistics
 
-Status: in_progress
+Status: done
 Priority: medium
 Subsystem: backend, agent, cli
 Depends on: none
@@ -106,3 +106,8 @@ measures and reports; editing descriptions remains a manual, reviewed step.
   Headless runs (`fm-cli agent`, evaluations) do not count (`friction: None`), so eval traffic
   stays out of the device's statistics. The CLI report moved to `fm-cli agent-stats` because
   `fm-cli agent` is now a flat flag set (0413).
+- 2026-12-24 claude (closed): probe signals for 0423 (`UnknownName`, `ArgumentAlias`; names only)
+  are counted per model and day in `friction.rs` (at most 64 keys), reported as `probes` in the DTO
+  and by `fm-cli agent-stats`. The ranking weights are now `sendril_agent::WEIGHT_*`, shared with
+  0411. Every acceptance criterion holds (the command is `agent-stats`). Known limits, unchanged:
+  interrupted calls have no outcome, sub-agent turns are not counted, no Settings report panel.

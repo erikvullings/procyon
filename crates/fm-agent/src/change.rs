@@ -16,7 +16,7 @@ pub fn fingerprint(text: &str) -> u64 {
 }
 
 /// One file that changed.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct FileChange {
     /// The file relative to the working folder, as the model named it.
     pub path: String,

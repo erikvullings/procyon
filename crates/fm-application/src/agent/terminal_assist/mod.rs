@@ -509,6 +509,7 @@ async fn ask_turn(
             tools: (session.calling(), session.tool_specs()),
             thinking: conversation_thinking(&request),
             images: Vec::new(),
+            dialect: session.dialect(),
         },
         // The loop stops between calls (the session's stop flag); a call in flight is not aborted.
         CancellationToken::new(),

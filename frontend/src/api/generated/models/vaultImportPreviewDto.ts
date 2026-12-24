@@ -10,8 +10,6 @@ import type { VaultImportRejectedDto } from './vaultImportRejectedDto.ts';
  * What importing a file would do.
  */
 export interface VaultImportPreviewDto {
-  /** Names the content previewed; send it back to import. */
-  digest: string;
   /** The entries that can be imported. */
   entries: VaultImportEntryDto[];
   /** Recognised format. */

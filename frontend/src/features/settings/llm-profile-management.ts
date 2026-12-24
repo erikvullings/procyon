@@ -74,8 +74,13 @@ function requestFromPreset(preset: LlmProfilePreset): SaveLlmProfileRequest {
       preset.protocol === undefined || preset.protocol === DEFAULT_WIRE_PROTOCOL
         ? null
         : preset.protocol,
+    toolDialect: null,
   };
 }
+
+/** The names the agent's tools can be presented in (task 0423); `canonical` is our own. */
+const TOOL_DIALECTS = ['canonical', 'qwen-code'] as const;
+type ToolDialect = (typeof TOOL_DIALECTS)[number];
 
 /** What a profile speaks when nothing says otherwise. */
 const DEFAULT_WIRE_PROTOCOL: LlmWireProtocol = 'open_ai_chat';
@@ -118,6 +123,7 @@ function requestFromProfile(profile: LlmProfile): SaveLlmProfileRequest {
     capabilities: [...profile.capabilities],
     redactFilenames: profile.redactFilenames,
     protocol: profile.protocol ?? DEFAULT_WIRE_PROTOCOL,
+    toolDialect: profile.toolDialect ?? null,
   };
 }
 
@@ -961,6 +967,18 @@ export const LlmProfileManagement: FactoryComponent<LlmProfileManagementAttrs> =
                       updateRequest({ protocol: value === AUTOMATIC_PROTOCOL ? null : value }),
                   }),
               m('p', t('llmProfiles', 'wireProtocolHint')),
+              m(Select<ToolDialect>, {
+                label: t('llmProfiles', 'toolDialect'),
+                options: TOOL_DIALECTS.map((id) => ({
+                  id,
+                  label: id === 'canonical' ? t('llmProfiles', 'toolDialectOwn') : 'Qwen Code',
+                })),
+                checkedId: (request.toolDialect as ToolDialect | null | undefined) ?? 'canonical',
+                onchange: ([value]) =>
+                  value !== undefined &&
+                  updateRequest({ toolDialect: value === 'canonical' ? null : value }),
+              }),
+              m('p', t('llmProfiles', 'toolDialectHint')),
               m(Switch, {
                 label: t('llmProfiles', 'redactFilenames'),
                 checked: request.redactFilenames,

@@ -33,4 +33,9 @@ export interface LlmProfileDto {
   protocol?: LlmWireProtocolDto;
   redactFilenames: boolean;
   toolCalling?: ToolCallingProbeDto | null;
+  /**
+     * The names the agent's tools are presented in; absent is our own.
+     * @nullable
+     */
+  toolDialect?: string | null;
 }

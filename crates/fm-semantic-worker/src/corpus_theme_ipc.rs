@@ -13,6 +13,7 @@ use crate::corpus_themes::{
     CorpusThemeConfig, CorpusThemeError, CorpusThemeService, CorpusThemeStatus, CorpusThemes,
     ThemeSources,
 };
+use crate::vocabulary_analysis::{ConceptAnalysis, ConceptAnalysisConfig};
 use crate::vocabulary_labelling::{ConceptVector, LabellingConfig, LabellingOutcome};
 use crate::vocabulary_themes::{VocabularyConceptNode, VocabularyThemeConfig, VocabularyThemes};
 
@@ -54,6 +55,17 @@ pub enum ThemeRequest {
         /// Bounded analysis parameters.
         config: VocabularyThemeConfig,
     },
+    /// Aggregate one vocabulary's annotations by date, source and concept pair (task 0481).
+    Analysis {
+        /// Authorized scope.
+        scope: CorpusScope,
+        /// Vocabulary whose active annotations are read.
+        vocabulary_id: String,
+        /// The vocabulary's concept hierarchy.
+        hierarchy: Vec<VocabularyConceptNode>,
+        /// Bounded aggregation parameters.
+        config: ConceptAnalysisConfig,
+    },
     /// Label the scope's chunks with a vocabulary's concepts (task 0460).
     LabelConcepts {
         /// Authorized scope.
@@ -81,6 +93,8 @@ pub enum ThemeResponse {
     Sources(ThemeSources),
     /// Answer to [`ThemeRequest::Concepts`].
     Concepts(Box<VocabularyThemes>),
+    /// Answer to [`ThemeRequest::Analysis`].
+    Analysis(Box<ConceptAnalysis>),
     /// Answer to [`ThemeRequest::LabelConcepts`].
     Labelled(LabellingOutcome),
     /// The operation failed in a way the host maps to a typed rejection.
@@ -188,7 +202,9 @@ pub fn decode_response(bytes: &[u8]) -> Result<ThemeResponse, ThemeWireError> {
 ///
 /// An analysis whose map would exceed the budget is thinned (every second
 /// point dropped, `map_sampled` set) until it fits; themes and mixtures are
-/// never altered, so the thinned map is still a faithful sample.
+/// never altered, so the thinned map is still a faithful sample. Concept
+/// analyses drop passages first and then cap their already-bounded timeline;
+/// aggregate counts, matrices, edges and emerging concepts are never altered.
 ///
 /// # Errors
 ///
@@ -247,6 +263,17 @@ pub fn encode_response_bounded(
                     return Err(ThemeWireError::ResponseTooLarge { maximum: budget });
                 }
             }
+            ThemeResponse::Analysis(analysis) => {
+                if !analysis.passages.is_empty() {
+                    analysis.passages.truncate(analysis.passages.len() / 2);
+                    continue;
+                }
+                if analysis.timeline.len() > 2_000 {
+                    analysis.timeline.truncate(2_000);
+                    continue;
+                }
+                return Err(ThemeWireError::ResponseTooLarge { maximum: budget });
+            }
             _ => return Err(ThemeWireError::ResponseTooLarge { maximum: budget }),
         }
     }
@@ -293,6 +320,14 @@ impl WorkerCorpusThemeBackend for CorpusThemeService {
             } => self
                 .analyze_vocabulary(&scope, &vocabulary_id, &hierarchy, &config, cancellation)
                 .map(|themes| ThemeResponse::Concepts(Box::new(themes))),
+            ThemeRequest::Analysis {
+                scope,
+                vocabulary_id,
+                hierarchy,
+                config,
+            } => self
+                .analyze_concept_analysis(&scope, &vocabulary_id, &hierarchy, &config, cancellation)
+                .map(|analysis| ThemeResponse::Analysis(Box::new(analysis))),
             ThemeRequest::LabelConcepts {
                 scope,
                 vocabulary_id,

@@ -130,6 +130,7 @@ pub(crate) fn draft_from_dto(request: SaveLlmProfileRequestDto) -> LlmProfileDra
             .collect(),
         redact_filenames: request.redact_filenames,
         protocol: request.protocol.map(protocol_from_dto),
+        tool_dialect: request.tool_dialect,
     }
 }
 
@@ -154,6 +155,7 @@ pub(crate) fn profile_to_dto(profile: LlmProfile) -> Result<LlmProfileDto, LlmPr
         consented_host: profile.consented_host,
         redact_filenames: profile.redact_filenames,
         protocol: protocol_to_dto(profile.protocol),
+        tool_dialect: profile.tool_dialect,
         tool_calling: profile
             .tool_calling
             .map(|probe| fm_transport_dto::ToolCallingProbeDto {

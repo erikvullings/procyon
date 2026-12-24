@@ -1,0 +1,15 @@
+{
+  "name": "qwen-code",
+  "tools": {
+    "write_file": { "name": "write_file", "arguments": { "path": "file_path" } },
+    "edit_file": {
+      "name": "edit",
+      "arguments": { "path": "file_path", "old_text": "old_string", "new_text": "new_string" }
+    },
+    "list_dir": { "name": "list_directory" },
+    "exec": {
+      "name": "run_shell_command",
+      "arguments": { "explanation": "description", "background": "is_background" }
+    }
+  }
+}

@@ -16,7 +16,7 @@ use fm_transport_dto::{
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use sendril_agent::{Message, render_text};
+use sendril_agent::{Dialect, Message, render_text};
 
 use crate::agent::agent_host::{
     CompactableConversation, CompactionReport, ModelSideCalls,
@@ -332,7 +332,7 @@ impl ChatService {
         {
             record_chat(records, &saved, request.tools_folder.as_deref()).await;
         }
-        let prompts = build_prompts(&saved);
+        let prompts = build_prompts(&saved, &generator.tool_dialect(LlmRole::Chat).await);
         let chosen = request
             .thinking
             .map(crate::agent::llm_profiles::thinking_from_dto);
@@ -724,7 +724,7 @@ fn history_messages(conversation: &ChatConversation) -> (Vec<Message>, Vec<usize
         origins.push(start);
     }
     for (index, message) in conversation.messages.iter().enumerate().skip(start) {
-        for part in message_parts(message) {
+        for part in message_parts(message, &Dialect::canonical()) {
             messages.push(part);
             origins.push(index);
         }
@@ -751,7 +751,7 @@ fn summary_message(compaction: &ChatCompaction) -> Message {
 
 /// One saved message as agent messages: the person's message with its context, or a reply
 /// preceded by the lookups the model made for it.
-fn message_parts(message: &ChatMessage) -> Vec<Message> {
+fn message_parts(message: &ChatMessage, dialect: &Dialect) -> Vec<Message> {
     match message.role {
         ChatRole::User => {
             let context = message
@@ -765,7 +765,11 @@ fn message_parts(message: &ChatMessage) -> Vec<Message> {
             ))]
         }
         ChatRole::Assistant => {
-            let mut parts: Vec<Message> = message.exchanges.iter().map(past_exchange).collect();
+            let mut parts: Vec<Message> = dialect
+                .present(&message.exchanges)
+                .iter()
+                .map(past_exchange)
+                .collect();
             parts.push(Message::assistant(message.content.clone(), Vec::new()));
             parts
         }
@@ -796,7 +800,7 @@ fn past_exchange(message: &Message) -> Message {
 
 /// Renders the conversation for the model: the summary of the oldest messages, then the newest
 /// messages that fit in the budget. The latest message is always included.
-fn build_prompts(conversation: &ChatConversation) -> String {
+fn build_prompts(conversation: &ChatConversation, dialect: &Dialect) -> String {
     let summary = conversation
         .compaction
         .as_ref()
@@ -806,7 +810,7 @@ fn build_prompts(conversation: &ChatConversation) -> String {
     let mut sections: Vec<String> = Vec::new();
     let mut total = 0;
     for message in conversation.messages[covered(conversation)..].iter().rev() {
-        let section = render_text(&message_parts(message));
+        let section = render_text(&message_parts(message, dialect));
         if total + section.len() > budget && !sections.is_empty() {
             break;
         }
@@ -1309,7 +1313,7 @@ mod tests {
             compaction: None,
             thinking: None,
         };
-        let prompt = build_prompts(&conversation);
+        let prompt = build_prompts(&conversation, &Dialect::canonical());
         assert!(prompt.len() <= MAX_PROMPT_BYTES);
         assert!(prompt.ends_with(&format!("Person: 39:{}\n\n", "p".repeat(4 * 1024))));
         assert!(!prompt.contains("Person: 0:"));

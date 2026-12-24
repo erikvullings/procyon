@@ -525,10 +525,10 @@ export const downloadIcon = trustedStrokeIcon(
   'fm-icon-download',
 );
 
-/** "password" — changes the vault's master password (task 0556). */
+/** "lock-password" — changes the vault's master password (task 0556). */
 export const passwordIcon = trustedStrokeIcon(
-  '<path d="M12 10v4" /><path d="M10 13l4 -2" /><path d="M10 11l4 2" /><path d="M5 10v4" /><path d="M3 13l4 -2" /><path d="M3 11l4 2" /><path d="M19 10v4" /><path d="M17 13l4 -2" /><path d="M17 11l4 2" />',
-  'fm-icon-password',
+  '<path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -6" /><path d="M8 11v-4a4 4 0 1 1 8 0v4" /><path d="M15 16h.01" /><path d="M12.01 16h.01" /><path d="M9.02 16h.01" />',
+  'fm-icon-lock-password',
 );
 
 /** "file-import" — brings secrets into the vault (task 0558). */

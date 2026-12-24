@@ -49,6 +49,19 @@ pub enum TurnSignal {
         /// What was repaired.
         kind: Repair,
     },
+    /// The model called a tool that does not exist (task 0423). The name is the model's, cleaned
+    /// by [`probe_name`].
+    UnknownName {
+        /// The name it wrote.
+        name: String,
+    },
+    /// The model wrote an argument under another name than the tool declares (task 0423).
+    ArgumentAlias {
+        /// The tool.
+        tool: String,
+        /// The argument name as written, cleaned by [`probe_name`].
+        written: String,
+    },
     /// The arguments did not fit the tool's schema, so it never ran.
     SchemaRejected {
         /// The tool's name as the model called it.
@@ -100,6 +113,29 @@ pub enum TurnSignal {
 /// becomes a row of its own.
 pub const UNKNOWN_TOOL: &str = "unknown";
 
+/// How much a failed call counts as friction.
+pub const WEIGHT_FAILURE: f64 = 1.0;
+/// How much a call that repeats the one before counts.
+pub const WEIGHT_REPEAT: f64 = 1.5;
+/// How much a repair counts.
+pub const WEIGHT_REPAIR: f64 = 0.5;
+/// How much a refused call counts.
+pub const WEIGHT_DENIAL: f64 = 0.25;
+
+/// Longest name a model made up that is kept, in characters.
+const MAX_PROBE_NAME: usize = 40;
+
+/// A name the model wrote, when it looks like a name; `other` when it does not, so that no free
+/// text the model puts there is ever kept.
+pub fn probe_name(name: &str) -> String {
+    let plain = !name.is_empty()
+        && name.len() <= MAX_PROBE_NAME
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'));
+    if plain { name } else { "other" }.to_owned()
+}
+
 impl TurnSignal {
     /// The signals of one finished call, in the order of the module docs.
     pub fn of_call(report: &CallReport) -> Vec<Self> {
@@ -135,6 +171,15 @@ impl TurnSignal {
                 kind: *kind,
             })
             .collect();
+        if report.outcome == CallOutcome::UnknownTool {
+            signals.push(Self::UnknownName {
+                name: probe_name(&report.call.name),
+            });
+        }
+        signals.extend(report.renamed.iter().map(|written| Self::ArgumentAlias {
+            tool: tool.clone(),
+            written: probe_name(written),
+        }));
         if report.repeats_previous {
             signals.push(Self::RepeatedCall { tool: tool.clone() });
         }
@@ -152,7 +197,12 @@ impl TurnSignal {
             | Self::PolicyDenied { tool }
             | Self::PersonDenied { tool }
             | Self::RepeatedCall { tool } => Some(tool),
-            Self::Nudged { .. } | Self::NudgeFollowed { .. } | Self::TurnEnd { .. } => None,
+            // A probe says something about the model, not about a tool's friction.
+            Self::UnknownName { .. }
+            | Self::ArgumentAlias { .. }
+            | Self::Nudged { .. }
+            | Self::NudgeFollowed { .. }
+            | Self::TurnEnd { .. } => None,
         }
     }
 
@@ -161,11 +211,30 @@ impl TurnSignal {
         !matches!(
             self,
             Self::Repaired { .. }
+                | Self::UnknownName { .. }
+                | Self::ArgumentAlias { .. }
                 | Self::RepeatedCall { .. }
                 | Self::Nudged { .. }
                 | Self::NudgeFollowed { .. }
                 | Self::TurnEnd { .. }
         )
+    }
+
+    /// How much the signal counts as friction. A refusal by the person or a rule is not the
+    /// model's fault, so it weighs least.
+    pub fn friction_weight(&self) -> f64 {
+        match self {
+            Self::SchemaRejected { .. } | Self::ToolError { .. } => WEIGHT_FAILURE,
+            Self::RepeatedCall { .. } => WEIGHT_REPEAT,
+            Self::Repaired { .. } => WEIGHT_REPAIR,
+            Self::PolicyDenied { .. } | Self::PersonDenied { .. } => WEIGHT_DENIAL,
+            Self::Ok { .. }
+            | Self::UnknownName { .. }
+            | Self::ArgumentAlias { .. }
+            | Self::Nudged { .. }
+            | Self::NudgeFollowed { .. }
+            | Self::TurnEnd { .. } => 0.0,
+        }
     }
 
     /// Whether the call failed to produce a result.
@@ -196,6 +265,7 @@ mod tests {
             result_bytes: 0,
             edit_tier: None,
             repairs,
+            renamed: Vec::new(),
             repeats_previous: repeats,
         }
     }
@@ -232,6 +302,22 @@ mod tests {
     }
 
     #[test]
+    fn a_made_up_name_and_an_alias_are_probed_by_name_only() {
+        let mut unknown = report("replace", CallOutcome::UnknownTool, Vec::new(), false);
+        unknown.renamed = vec!["file_path".into(), "not a name: secret/a.txt".into()];
+        let signals = TurnSignal::of_call(&unknown);
+        assert!(signals.contains(&TurnSignal::UnknownName {
+            name: "replace".into()
+        }));
+        assert!(signals.contains(&TurnSignal::ArgumentAlias {
+            tool: UNKNOWN_TOOL.into(),
+            written: "other".into()
+        }));
+        assert_eq!(probe_name("a b"), "other");
+        assert_eq!(probe_name(&"x".repeat(41)), "other");
+    }
+
+    #[test]
     fn each_outcome_maps_to_one_signal_and_skipped_or_interrupted_calls_to_none() {
         let one = |outcome| TurnSignal::of_call(&report("exec", outcome, Vec::new(), false));
         assert_eq!(
@@ -261,10 +347,15 @@ mod tests {
         );
         assert_eq!(
             one(CallOutcome::UnknownTool),
-            vec![TurnSignal::ToolError {
-                tool: UNKNOWN_TOOL.into(),
-                category: "unknown_tool"
-            }]
+            vec![
+                TurnSignal::UnknownName {
+                    name: "exec".into()
+                },
+                TurnSignal::ToolError {
+                    tool: UNKNOWN_TOOL.into(),
+                    category: "unknown_tool"
+                }
+            ]
         );
         assert!(one(CallOutcome::Skipped).is_empty());
         assert!(one(CallOutcome::Interrupted).is_empty());

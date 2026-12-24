@@ -1,5 +1,7 @@
 //! Removes likely secrets from text before it is sent to a model (task 0336).
 
+use serde_json::Value;
+
 const MARK: &str = "[redacted]";
 
 /// Words that suggest the value after them is a secret.
@@ -42,6 +44,37 @@ pub fn redact_secrets(text: &str) -> String {
         out.push_str(newline);
     }
     out
+}
+
+/// The first line, counted from 1, of the pretty-printed `json` that holds something redaction
+/// would remove, for files that must hold no secrets. Each string is also looked at as written:
+/// in the JSON a line break is `\n`, which would hide a token at the start of a line.
+pub(crate) fn secret_line(json: &str) -> Option<usize> {
+    let redacted = redact_secrets(json);
+    if redacted != json {
+        // A removed block (a private key) shortens the text, so a line count that differs names
+        // the first line past the shorter one.
+        let line = json
+            .lines()
+            .zip(redacted.lines())
+            .position(|(original, safe)| original != safe)
+            .unwrap_or_else(|| json.lines().count().min(redacted.lines().count()));
+        return Some(line + 1);
+    }
+    let value: Value = serde_json::from_str(json).ok()?;
+    let text = secret_string(&value)?;
+    let written = serde_json::to_string(text).ok()?;
+    let line = json.lines().position(|line| line.contains(&written));
+    Some(line.map_or(1, |line| line + 1))
+}
+
+fn secret_string(value: &Value) -> Option<&str> {
+    match value {
+        Value::String(text) => (redact_secrets(text) != *text).then_some(text.as_str()),
+        Value::Array(items) => items.iter().find_map(secret_string),
+        Value::Object(map) => map.values().find_map(secret_string),
+        Value::Null | Value::Bool(_) | Value::Number(_) => None,
+    }
 }
 
 fn redact_line(line: &str) -> String {

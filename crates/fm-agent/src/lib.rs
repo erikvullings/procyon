@@ -86,7 +86,9 @@ pub mod checkpoint;
 pub mod command_effects;
 pub mod compact;
 pub mod custom;
+pub mod dialect;
 pub mod edit;
+pub mod evaluation;
 mod exec;
 mod file_changes;
 mod footprint;
@@ -133,6 +135,7 @@ mod web;
 
 pub use self::ask::{MAX_QUESTION_OPTIONS, Question};
 pub use self::change::{FileChange, fingerprint};
+pub use self::dialect::{Dialect, DialectTool};
 pub use self::exec::{
     CommandRunner, DEFAULT_EXEC_TIMEOUT_SECS, Exec, ExecLimits, ExecRequest, MAX_COMMAND_CHARS,
     MAX_EXEC_TIMEOUT_SECS, ProcessOutput, ProcessStop, SandboxProfile, register_exec,
@@ -164,7 +167,10 @@ pub use self::process::kill_process_tree;
 pub use self::redact::redact_secrets;
 pub use self::registry::{ParsedCall, ToolCalling, ToolRegistry, ToolSpec, compose_system_prompt};
 pub use self::reply::{FinishReason, ModelReply, NativeCall, Reasoning, RetryNotice};
-pub use self::signal::{Repair, TurnSignal, UNKNOWN_TOOL};
+pub use self::signal::{
+    Repair, TurnSignal, UNKNOWN_TOOL, WEIGHT_DENIAL, WEIGHT_FAILURE, WEIGHT_REPAIR, WEIGHT_REPEAT,
+    probe_name,
+};
 pub use self::skills::{
     NoteSkill, Skill, SkillCatalogue, SkillFileError, SkillIndex, SkillLocation, SkillRoots,
     SkillSource,
