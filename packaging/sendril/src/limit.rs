@@ -8,10 +8,12 @@ use std::time::Duration;
 use async_trait::async_trait;
 use sendril_llm::{
     ChatOutcome, LlmChatGeneration, LlmError, LlmModelCapabilities, LlmModelLimits,
-    LlmProbeRequest, LlmProbeResponse, LlmProbeTransport,
+    LlmProbeRequest, LlmProbeResponse, LlmProbeTransport, StreamPiece,
 };
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio_util::sync::CancellationToken;
+
+use crate::steer::{Busy, Live};
 
 /// The host and port of `url`, in lower case, with every spelling of this computer as `local`.
 fn server(url: &str) -> (String, String) {
@@ -130,12 +132,30 @@ impl Machines {
 pub struct Limited<T> {
     inner: T,
     machines: Option<Arc<Machines>>,
+    live: Option<Arc<Live>>,
+}
+
+/// What one call holds while it runs.
+struct Held {
+    _permit: Option<OwnedSemaphorePermit>,
+    _busy: Option<Busy>,
 }
 
 impl<T> Limited<T> {
     /// `inner`, held to `machines` when there are limits.
     pub fn new(inner: T, machines: Option<Arc<Machines>>) -> Self {
-        Self { inner, machines }
+        Self {
+            inner,
+            machines,
+            live: None,
+        }
+    }
+
+    /// The same, reporting its open calls to `live`.
+    #[must_use]
+    pub fn watched(mut self, live: Arc<Live>) -> Self {
+        self.live = Some(live);
+        self
     }
 
     /// Waits for room; a cancelled wait is a cancelled call.
@@ -143,12 +163,22 @@ impl<T> Limited<T> {
         &self,
         request: &LlmProbeRequest,
         cancellation: &CancellationToken,
-    ) -> Result<Option<OwnedSemaphorePermit>, LlmError> {
+    ) -> Result<Held, LlmError> {
+        let busy = self.live.as_ref().map(|live| live.calls(&request.model));
+        let held = |permit, busy: Option<Busy>| {
+            if let Some(busy) = &busy {
+                busy.sent();
+            }
+            Held {
+                _permit: permit,
+                _busy: busy,
+            }
+        };
         let Some(machines) = &self.machines else {
-            return Ok(None);
+            return Ok(held(None, busy));
         };
         tokio::select! {
-            permit = machines.enter(&request.url) => Ok(permit),
+            permit = machines.enter(&request.url) => Ok(held(permit, busy)),
             () = cancellation.cancelled() => Err(LlmError::Cancelled),
         }
     }
@@ -242,6 +272,19 @@ impl<T: LlmProbeTransport> LlmProbeTransport for Limited<T> {
         let _room = self.enter(request, cancellation).await?;
         self.inner
             .generate_chat_streamed(request, generation, cancellation, on_delta)
+            .await
+    }
+
+    async fn generate_chat_pieces(
+        &self,
+        request: &LlmProbeRequest,
+        generation: &LlmChatGeneration,
+        cancellation: &CancellationToken,
+        on_piece: &mut (dyn for<'a> FnMut(StreamPiece<'a>) + Send),
+    ) -> Result<ChatOutcome, LlmError> {
+        let _room = self.enter(request, cancellation).await?;
+        self.inner
+            .generate_chat_pieces(request, generation, cancellation, on_piece)
             .await
     }
 }

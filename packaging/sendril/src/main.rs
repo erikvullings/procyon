@@ -24,11 +24,13 @@ mod report;
 mod roles;
 mod session;
 mod sessions;
+mod steer;
 mod stop;
 mod subagents;
 mod team;
 #[cfg(test)]
 mod testing;
+mod thinking;
 mod web;
 mod window;
 mod workspace;
@@ -71,6 +73,10 @@ impl Console for StdConsole {
 
     fn info(&self, text: &str) {
         eprintln!("· {text}");
+    }
+
+    fn thought(&self, text: &str) {
+        eprintln!("{}", console::style(text).for_stderr().dim());
     }
 }
 

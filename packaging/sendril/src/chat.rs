@@ -1,5 +1,6 @@
 //! `sendril chat`: messages typed one by one, answered in one saved conversation.
 
+use std::io::IsTerminal as _;
 use std::sync::{Arc, PoisonError};
 
 use async_trait::async_trait;
@@ -11,6 +12,7 @@ use crate::background::Background;
 use crate::input::{SharedLines, Typed};
 use crate::session::{Dialogue, Input};
 use crate::sessions::{Session, Sessions};
+use crate::steer::{Listening, Live};
 use crate::team::TeamRecord;
 
 /// The person typing, and the session their conversation is saved in.
@@ -25,6 +27,9 @@ pub struct Chat {
     teams: Vec<String>,
     /// The team asked for with `/team NAME`.
     switch: Option<String>,
+    /// What is typed while a turn runs.
+    live: Arc<Live>,
+    listening: Option<Listening>,
     /// Who answers what background tasks ask.
     tasks: Option<(Arc<Background>, Arc<dyn Approver>)>,
 }
@@ -48,6 +53,8 @@ impl Chat {
             catalogue: Catalogue::default(),
             teams: Vec::new(),
             switch: None,
+            live: Arc::default(),
+            listening: None,
             tasks: None,
         }
     }
@@ -250,6 +257,10 @@ impl Catalogue {
         }
         lines.push("@part then Tab puts in the path of a file.".to_owned());
         lines.push(
+            "While a turn runs, type a note and Enter: the model gets it at its next step."
+                .to_owned(),
+        );
+        lines.push(
             "Ctrl-C stops the running turn; a line ending in \\ goes on in the next.".to_owned(),
         );
         lines.join("\n")
@@ -359,6 +370,11 @@ impl Dialogue for Chat {
     }
 
     async fn next(&mut self) -> Option<Input> {
+        self.listening = None;
+        if let Some(line) = self.live.left_over() {
+            eprintln!("· taking what you typed meanwhile: {line}");
+            self.first = Some(line);
+        }
         loop {
             // An empty line is read too: it is how a waiting approval is answered.
             let line = match self.first.take() {
@@ -378,6 +394,12 @@ impl Dialogue for Chat {
                         | Input::Agent { .. }
                         | Input::Skill { .. }
                         | Input::Compact => {}
+                    }
+                    if std::io::stdin().is_terminal() {
+                        self.listening = Some(Listening::start(
+                            Arc::clone(&self.lines),
+                            Arc::clone(&self.live),
+                        ));
                     }
                     return Some(input);
                 }
@@ -407,7 +429,12 @@ impl Dialogue for Chat {
         true
     }
 
+    fn live(&self) -> Arc<Live> {
+        Arc::clone(&self.live)
+    }
+
     fn turn_done(&mut self, messages: &[Message], problem: Option<&str>) {
+        self.listening = None;
         if let Some(problem) = problem {
             eprintln!("sendril: {problem}");
         }

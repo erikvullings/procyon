@@ -41,3 +41,7 @@ shell, where every program started from it can read them.
 - 2026-12-24 claude: `@part` + Tab in `chat` completes a workspace file path.
 - 2026-12-24 claude: sub-agents work in the person's folder; worktrees only with `worktrees` (each
   Rust build in one took ~13 GB). Writers are no longer capped at 100 steps or by the lead's number.
+- 2026-12-24 claude: chat takes notes typed during a turn (`steer.rs`, Unix only), shows members'
+  steps live and reports model calls that last.
+- 2026-12-24 claude: the lead's reasoning is shown live (`thinking.rs`, `generate_chat_pieces` in
+  `sendril-llm` 0.1.3, which needs publishing before the next sendril release).

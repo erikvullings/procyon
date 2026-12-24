@@ -267,6 +267,42 @@ async fn members_work_in_the_persons_folder_unless_worktrees_are_asked_for() {
     assert!(!lead.contains("Merged into the workspace"), "{lead}");
 }
 
+/// One message, with a note typed before the lead answers.
+struct Noted(Option<String>, Arc<crate::steer::Live>);
+
+#[async_trait::async_trait]
+impl Dialogue for Noted {
+    fn earlier(&self) -> Vec<Message> {
+        Vec::new()
+    }
+
+    async fn next(&mut self) -> Option<Input> {
+        self.0.take().map(Input::Message)
+    }
+
+    fn turn_done(&mut self, _messages: &[Message], _problem: Option<&str>) {}
+
+    fn live(&self) -> Arc<crate::steer::Live> {
+        Arc::clone(&self.1)
+    }
+}
+
+#[tokio::test]
+async fn what_is_typed_during_a_turn_reaches_the_lead_before_its_next_reply() {
+    let folder = folder();
+    let live = Arc::new(crate::steer::Live::default());
+    live.typed("only the parser");
+    let asked = Asked::default();
+    let services = services(None, vec![says("Done.")], &asked, &Models::default(), None);
+    let mut dialogue = Noted(Some("do the task".to_owned()), live);
+    converse(&options(folder.path()), services, &mut dialogue, "lead")
+        .await
+        .expect("a run");
+    let call = asked.lock().expect("asked")[0].clone();
+    let sent = format!("{} {:?}", call.user_prompt, call.followups);
+    assert!(sent.contains("only the parser"), "{sent}");
+}
+
 #[tokio::test]
 async fn an_unreachable_member_is_tried_on_its_next_profile_and_never_on_the_leads() {
     let folder = folder();

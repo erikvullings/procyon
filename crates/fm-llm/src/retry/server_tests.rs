@@ -10,6 +10,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 use super::*;
+use crate::StreamPiece;
 use crate::{
     ChatOutcome, LlmChatGeneration, LlmProbeRequest, LlmProbeTransport, OllamaThink,
     ReasoningSwitch, ReplyFormat, ReqwestLlmProbeTransport, ThinkingRequest,
@@ -323,4 +324,35 @@ async fn a_tool_call_comes_back_through_the_transport_in_every_vendor_protocol()
         };
         assert!(!calls.is_empty(), "{protocol:?}: no native call");
     }
+}
+
+#[tokio::test]
+async fn reasoning_is_reported_apart_from_the_answer_as_it_arrives() {
+    let body = concat!(
+        "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"Let me \"}}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"reasoning\":\"think.\"}}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"},\"finish_reason\":\"stop\"}]}\n\n",
+        "data: [DONE]\n\n"
+    );
+    let (url, _) = serve(vec![format!(
+        "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+        body.len()
+    )])
+    .await;
+    let mut pieces = Vec::new();
+    ReqwestLlmProbeTransport::new()
+        .generate_chat_pieces(
+            &request(&url),
+            &generation(),
+            &CancellationToken::new(),
+            &mut |piece: StreamPiece<'_>| {
+                pieces.push(match piece {
+                    StreamPiece::Text(text) => format!("text {text}"),
+                    StreamPiece::Reasoning(text) => format!("thought {text}"),
+                });
+            },
+        )
+        .await
+        .expect("a reply");
+    assert_eq!(pieces, ["thought Let me ", "thought think.", "text Hi"]);
 }

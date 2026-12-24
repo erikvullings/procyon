@@ -35,6 +35,7 @@ use crate::limit::{Limited, Machines};
 use crate::model::{Endpoint, EndpointHost, Looker, ModelError, Notices, Room, Setup};
 use crate::report::{RunOutcome, RunReport, Usage};
 use crate::sessions::Sessions;
+use crate::steer::Live;
 use crate::stop::Stop;
 use crate::subagents::{Crew, Delegate, Job, Shop, lead_section, members};
 use crate::team::Team;
@@ -95,6 +96,10 @@ pub trait Console: Send + Sync {
     fn answer(&self, line: &str);
     /// A step, a warning, a count: not part of the answer.
     fn info(&self, text: &str);
+    /// What the model reasoned: worth seeing, not part of the answer.
+    fn thought(&self, text: &str) {
+        self.info(text);
+    }
 }
 
 /// What the run is connected to.
@@ -129,6 +134,10 @@ pub struct Services<T: LlmProbeTransport> {
 struct ConsoleNotices(Arc<dyn Console>);
 
 impl Notices for ConsoleNotices {
+    fn thinking(&self, line: &str) {
+        self.0.thought(line);
+    }
+
     fn retrying(&self, notice: &sendril_agent::RetryNotice) {
         self.0.info(&format!(
             "model call failed ({}); asking again in {} s",
@@ -397,6 +406,10 @@ pub trait Dialogue: Send {
     fn survives_stop(&self) -> bool {
         false
     }
+    /// Where what the person types during a turn arrives, and what is waited for is noted.
+    fn live(&self) -> Arc<Live> {
+        Arc::default()
+    }
     /// A turn ended: `messages` is the conversation now, `problem` why it ended without an answer.
     fn turn_done(&mut self, _messages: &[Message], _problem: Option<&str>) {}
 }
@@ -616,6 +629,9 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         let stop = stop.clone();
         tokio::spawn(async move {
             while tokio::signal::ctrl_c().await.is_ok() {
+                if !stop.is_stopped() {
+                    eprintln!("· stopping the turn…");
+                }
                 stop.stop();
             }
         })
@@ -624,7 +640,8 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
     let machines = team
         .as_ref()
         .map(|team| Arc::new(Machines::new(team.calls_per_machine).with(&team.servers)));
-    let transport = Arc::new(Limited::new(transport, machines.clone()));
+    let live = dialogue.live();
+    let transport = Arc::new(Limited::new(transport, machines.clone()).watched(Arc::clone(&live)));
     let window = context_window(options.context_window, &*transport, &request, &stop.token()).await;
     console.info(&window.describe());
     let endpoint = Endpoint::new(request, window.tokens);
@@ -667,6 +684,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
                 board: Arc::clone(&board),
                 console: Arc::clone(&console),
                 scratch: worktree_folder(home.as_deref()),
+                live: Arc::clone(&live),
             },
             staff,
             machines,
@@ -775,6 +793,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         stop.clone(),
         Arc::new(ConsoleNotices(Arc::clone(&console))),
     );
+    host.listen(Arc::clone(&live));
     host.clear();
     host.remember(Arc::clone(&board));
     host.resume(dialogue.earlier());
@@ -849,11 +868,14 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
             .push(event.clone());
         match event {
             TurnEvent::Line(line) => console.answer(&line),
+            // A member's steps, as they happen.
+            TurnEvent::Progress(text) => console.info(&format!("  ↳ {text}")),
             TurnEvent::Step(text)
             | TurnEvent::LoopStopped(text)
             | TurnEvent::SourceNote(text)
             | TurnEvent::Hook(text) => {
-                console.info(&text);
+                // A member's report lists its steps, which were shown as they happened.
+                console.info(text.split("\n  ↳ ").next().unwrap_or_default());
                 steps.push(text);
             }
             TurnEvent::FileChanged(change) => changed.push(change.path),

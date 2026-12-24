@@ -237,6 +237,18 @@ pub(crate) fn parse_responses_stream(bytes: &[u8]) -> Result<ParsedReply, Failur
     })
 }
 
+/// The fragment of reasoning (or its summary) a streamed line carries.
+pub(crate) fn responses_reasoning(line: &str) -> Option<String> {
+    let value: Value = serde_json::from_str(line.trim().strip_prefix("data:")?.trim()).ok()?;
+    matches!(
+        value.get("type")?.as_str()?,
+        "response.reasoning_summary_text.delta" | "response.reasoning_text.delta"
+    )
+    .then(|| value.get("delta")?.as_str().map(str::to_owned))
+    .flatten()
+    .filter(|text| !text.is_empty())
+}
+
 /// The fragment of answer text a streamed line carries, for live display.
 pub(crate) fn responses_fragment(line: &str) -> Option<String> {
     let value: Value = serde_json::from_str(line.trim().strip_prefix("data:")?.trim()).ok()?;

@@ -1,6 +1,8 @@
 //! The model side of a run: a [`TurnHost`] that holds the conversation and asks one endpoint
 //! through `sendril-llm`, reading the reply as the harness wants it.
 
+use crate::steer::{self, Live};
+use crate::thinking::Thinking;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -13,7 +15,7 @@ use sendril_agent::{
 };
 use sendril_llm::{
     ChatOutcome, LlmChatGeneration, LlmError, LlmImageAttachment, LlmProbeRequest,
-    LlmProbeTransport, ReplyFormat, ThinkingRequest, observe_retries, strip_reasoning,
+    LlmProbeTransport, ReplyFormat, StreamPiece, ThinkingRequest, observe_retries, strip_reasoning,
 };
 use thiserror::Error;
 use tokio_util::sync::CancellationToken;
@@ -57,6 +59,10 @@ pub trait Notices: Send + Sync {
     fn compacted(&self, before: usize, after: usize);
     /// Making room in the conversation failed; the oldest steps are dropped instead.
     fn compaction_failed(&self, reason: &str);
+    /// A line of what the model is reasoning.
+    fn thinking(&self, line: &str) {
+        let _ = line;
+    }
 }
 
 /// Times one call is shortened and asked again after the endpoint refused it as too long.
@@ -128,6 +134,8 @@ pub struct EndpointHost<T: LlmProbeTransport> {
     retry_at: usize,
     /// The todo list, repeated after a compaction so that it is not summarised away.
     board: Option<Arc<PlanBoard>>,
+    /// What the person types while the turn runs.
+    live: Option<Arc<Live>>,
 }
 
 impl<T: LlmProbeTransport> EndpointHost<T> {
@@ -155,7 +163,13 @@ impl<T: LlmProbeTransport> EndpointHost<T> {
             compaction_failed: false,
             retry_at: 0,
             board: None,
+            live: None,
         }
+    }
+
+    /// Gives the model what the person types meanwhile, before its next reply.
+    pub fn listen(&mut self, live: Arc<Live>) {
+        self.live = Some(live);
     }
 
     /// Keeps `board`'s todo list and approved plan in the conversation across compactions.
@@ -252,17 +266,33 @@ impl<T: LlmProbeTransport> EndpointHost<T> {
         let notices = Arc::clone(&self.notices);
         let observer: sendril_llm::RetryObserver =
             Arc::new(move |notice: RetryNotice| notices.retrying(&notice));
-        let mut on_delta = |fragment: &str| sink.delta(fragment);
-        observe_retries(
+        let (notices, live) = (Arc::clone(&self.notices), self.live.clone());
+        let mut thinking = Thinking::default();
+        let mut show = |line: &str| notices.thinking(line);
+        let mut on_piece = |piece: StreamPiece<'_>| {
+            if let Some(live) = &live {
+                live.heard();
+            }
+            match piece {
+                StreamPiece::Reasoning(fragment) => thinking.push(fragment, &mut show),
+                StreamPiece::Text(fragment) => {
+                    thinking.end(&mut show);
+                    sink.delta(fragment);
+                }
+            }
+        };
+        let outcome = observe_retries(
             observer,
-            self.transport.generate_chat_streamed(
+            self.transport.generate_chat_pieces(
                 &request,
                 &generation,
                 &self.stop.token(),
-                &mut on_delta,
+                &mut on_piece,
             ),
         )
-        .await
+        .await;
+        thinking.end(&mut show);
+        outcome
     }
 
     /// Halves the room after the endpoint refused a request as too long, since its window is
@@ -482,6 +512,9 @@ impl<T: LlmProbeTransport> TurnHost for EndpointHost<T> {
     }
 
     async fn generate(&mut self, sink: &mut dyn ReplySink) -> Result<ModelReply, ModelError> {
+        for note in self.live.iter().flat_map(|live| live.for_lead()) {
+            self.conversation.push(Message::User(steer::said(&note)));
+        }
         let mut shortened = 0;
         let outcome = loop {
             match self.ask(sink).await {
@@ -650,6 +683,49 @@ mod tests {
         let reply = host.generate(&mut sink).await.expect("reply");
         assert_eq!(reply.text, "TOOL {\"name\":\"list_dir\"}");
         assert_eq!(sink.0, reply.text, "it is shown as the words it is");
+    }
+
+    #[tokio::test]
+    async fn what_the_model_thought_is_shown() {
+        let call = NativeCall {
+            id: "1".into(),
+            name: "list_dir".into(),
+            arguments: "{}".into(),
+        };
+        let (host, _) = host(
+            ToolCalling::Native,
+            vec![
+                Ok(generated("", vec![call], Some("\nlook around first\n"))),
+                Ok(generated("answer", Vec::new(), None)),
+            ],
+        );
+        let thoughts = Arc::new(Thoughts::default());
+        let mut host = EndpointHost {
+            notices: Arc::clone(&thoughts) as Arc<dyn Notices>,
+            ..host
+        };
+        for _ in 0..2 {
+            host.generate(&mut Collect::default()).await.expect("reply");
+        }
+        assert_eq!(
+            *thoughts.0.lock().expect("thoughts"),
+            ["✻ Thinking", "  │ look around first", "✻ Thought for 1 s"]
+        );
+    }
+
+    #[derive(Default)]
+    struct Thoughts(Mutex<Vec<String>>);
+
+    impl Notices for Thoughts {
+        fn retrying(&self, _: &RetryNotice) {}
+
+        fn compacted(&self, _: usize, _: usize) {}
+
+        fn compaction_failed(&self, _: &str) {}
+
+        fn thinking(&self, line: &str) {
+            self.0.lock().expect("thoughts").push(line.to_owned());
+        }
     }
 
     #[tokio::test]

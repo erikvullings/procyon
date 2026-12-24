@@ -60,6 +60,12 @@ stays one message. Type `@` and part of a file name anywhere in the line, then T
 path (`@0484` gives `TASKS/0484-….md`; ignored and secret files are not offered). Ctrl-C stops the running turn and the chat goes on; at the prompt, twice leaves,
 as do `/exit` and Ctrl-D.
 
+**While a turn runs** you can type a note and press Enter: the lead, and members at work, get it at
+their next step (not on Windows yet). A `/command` typed then, or a note the turn ended before
+taking, is used at the next prompt. A member's steps are shown as it takes them, and a model call
+that lasts is reported every half minute, with `in the queue` while it waits for its machine. The reasoning
+of the lead (or of the single model) is shown dimmed as it arrives, when the endpoint sends it.
+
 | Command | |
 |---|---|
 | `/help` | list the commands, agents and skills |

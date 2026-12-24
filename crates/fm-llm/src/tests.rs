@@ -756,16 +756,19 @@ fn malformed_streams_are_rejected_and_valid_streams_need_termination() {
 #[test]
 fn streamed_content_reports_complete_lines_across_chunks() {
     let mut fragments = Vec::new();
-    let mut sink = |fragment: &str| fragments.push(fragment.to_owned());
+    let mut sink = |piece: StreamPiece<'_>| fragments.push(format!("{piece:?}"));
     let mut stream = StreamedContent {
         pending: Vec::new(),
         protocol: crate::WireProtocol::OpenAiChat,
-        on_delta: &mut sink,
+        on_piece: &mut sink,
     };
     stream.push(b"data: {\"choices\":[{\"delta\":{\"content\":\"He\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"reasoning_content\":\"x\"}}]}\n\nda");
     stream.push(b"ta: {\"choices\":[{\"delta\":{\"content\":\"llo\"}}]}\r\n");
     stream.push(b"data: not-json\n");
-    assert_eq!(fragments, vec!["He".to_owned(), "llo".to_owned()]);
+    assert_eq!(
+        fragments,
+        [r#"Text("He")"#, r#"Reasoning("x")"#, r#"Text("llo")"#]
+    );
 }
 
 #[test]

@@ -2288,6 +2288,7 @@ dependencies = [
  "globset",
  "ignore",
  "reqwest",
+ "rustix",
  "rustyline",
  "schemars",
  "sendril-agent",
@@ -2322,7 +2323,7 @@ dependencies = [
 
 [[package]]
 name = "sendril-llm"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "async-trait",
  "base64",

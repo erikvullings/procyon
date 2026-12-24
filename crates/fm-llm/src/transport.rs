@@ -13,6 +13,7 @@ use crate::error::LlmError;
 use crate::protocol::{NativeProtocol, WireProtocol};
 use crate::request::*;
 use crate::retry::{Failure, Retries};
+use crate::wire::REASONING_FIELDS;
 use crate::wire::*;
 
 /// Most bytes of one raw response body (server-sent events carry far more JSON than text). Only a
@@ -21,6 +22,15 @@ use crate::wire::*;
 pub const TEST_PROMPT: &str = "Reply with OK.";
 
 pub(crate) const MAX_STREAM_BODY_BYTES: usize = 64 * 1024 * 1024;
+
+/// One fragment of a reply as it arrives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StreamPiece<'a> {
+    /// The answer.
+    Text(&'a str),
+    /// What the model reasons before it.
+    Reasoning(&'a str),
+}
 
 #[async_trait]
 /// Sends requests to a model endpoint. [`ReqwestLlmProbeTransport`] is the real one; tests
@@ -119,6 +129,24 @@ pub trait LlmProbeTransport: Send + Sync {
                     usage: None,
                 }
             })
+    }
+
+    /// Like [`Self::generate_chat_streamed`], but reports the model's reasoning too, apart from
+    /// the answer. A transport that cannot read it incrementally reports it once, after the reply.
+    async fn generate_chat_pieces(
+        &self,
+        request: &LlmProbeRequest,
+        generation: &LlmChatGeneration,
+        cancellation: &CancellationToken,
+        on_piece: &mut (dyn for<'a> FnMut(StreamPiece<'a>) + Send),
+    ) -> Result<ChatOutcome, LlmError> {
+        let outcome = self
+            .generate_chat_streamed(request, generation, cancellation, &mut |text: &str| {
+                on_piece(StreamPiece::Text(text));
+            })
+            .await?;
+        report_reasoning(&outcome, on_piece);
+        Ok(outcome)
     }
 
     /// Like [`Self::generate_chat_adaptive`], but reports each content fragment through
@@ -496,12 +524,28 @@ impl LlmProbeTransport for ReqwestLlmProbeTransport {
         cancellation: &CancellationToken,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<ChatOutcome, LlmError> {
+        self.generate_chat_pieces(request, generation, cancellation, &mut |piece| {
+            if let StreamPiece::Text(text) = piece {
+                on_delta(text);
+            }
+        })
+        .await
+    }
+
+    async fn generate_chat_pieces(
+        &self,
+        request: &LlmProbeRequest,
+        generation: &LlmChatGeneration,
+        cancellation: &CancellationToken,
+        on_piece: &mut (dyn for<'a> FnMut(StreamPiece<'a>) + Send),
+    ) -> Result<ChatOutcome, LlmError> {
         if let Some(url) = &request.ollama_generation_url {
             let outcome = self
                 .generate_ollama(request, url, generation, cancellation)
                 .await?;
+            report_reasoning(&outcome, on_piece);
             if let ChatOutcome::Generated { text, .. } = &outcome {
-                on_delta(text);
+                on_piece(StreamPiece::Text(text));
             }
             return Ok(outcome);
         }
@@ -516,9 +560,10 @@ impl LlmProbeTransport for ReqwestLlmProbeTransport {
                         request,
                         &body,
                         cancellation,
-                        &mut |fragment: &str| {
-                            shown = true;
-                            on_delta(fragment);
+                        &mut |piece: StreamPiece<'_>| {
+                            // Only shown answer text limits how often a broken stream is retried.
+                            shown |= matches!(piece, StreamPiece::Text(_));
+                            on_piece(piece);
                         },
                     )
                     .await;
@@ -533,9 +578,11 @@ impl LlmProbeTransport for ReqwestLlmProbeTransport {
         loop {
             let mut shown = false;
             let attempt = self
-                .openai_attempt(request, &body, cancellation, &mut |fragment: &str| {
-                    shown = true;
-                    on_delta(fragment);
+                .openai_attempt(request, &body, cancellation, &mut |piece: StreamPiece<
+                    '_,
+                >| {
+                    shown |= matches!(piece, StreamPiece::Text(_));
+                    on_piece(piece);
                 })
                 .await;
             match attempt {
@@ -555,7 +602,7 @@ impl ReqwestLlmProbeTransport {
         request: &LlmProbeRequest,
         body: &serde_json::Value,
         cancellation: &CancellationToken,
-        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+        on_piece: &mut (dyn for<'a> FnMut(StreamPiece<'a>) + Send),
     ) -> Result<ChatOutcome, Failure> {
         let response = send_generation(
             native_headers(
@@ -577,7 +624,7 @@ impl ReqwestLlmProbeTransport {
             request.protocol,
             cancellation,
             request.timeout,
-            on_delta,
+            on_piece,
         )
         .await
         {
@@ -604,7 +651,7 @@ impl ReqwestLlmProbeTransport {
         request: &LlmProbeRequest,
         body: &serde_json::Value,
         cancellation: &CancellationToken,
-        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+        on_piece: &mut (dyn for<'a> FnMut(StreamPiece<'a>) + Send),
     ) -> Result<ChatOutcome, Failure> {
         let response = send_generation(
             self.generation_request(reqwest::Method::POST, request, &request.url)
@@ -623,7 +670,7 @@ impl ReqwestLlmProbeTransport {
             request.protocol,
             cancellation,
             request.timeout,
-            on_delta,
+            on_piece,
         )
         .await
         {
@@ -719,9 +766,13 @@ pub(crate) async fn read_streamed_body(
     idle: Duration,
     on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
 ) -> Result<Vec<u8>, LlmError> {
-    read_stream(response, protocol, cancellation, idle, on_delta)
-        .await
-        .map_err(|(error, _)| error)
+    read_stream(response, protocol, cancellation, idle, &mut |piece| {
+        if let StreamPiece::Text(text) = piece {
+            on_delta(text);
+        }
+    })
+    .await
+    .map_err(|(error, _)| error)
 }
 
 /// [`read_streamed_body`], reporting with a failure whether any chunk had arrived by then.
@@ -730,14 +781,14 @@ pub(crate) async fn read_stream(
     protocol: WireProtocol,
     cancellation: &CancellationToken,
     idle: Duration,
-    on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    on_piece: &mut (dyn for<'a> FnMut(StreamPiece<'a>) + Send),
 ) -> Result<Vec<u8>, (LlmError, bool)> {
     let mut stream = response.bytes_stream();
     let mut bytes = Vec::new();
     let mut events = StreamedContent {
         pending: Vec::new(),
         protocol,
-        on_delta,
+        on_piece,
     };
     loop {
         // A chunk must arrive within the idle time; a stream that keeps arriving may run on. Until
@@ -774,7 +825,7 @@ pub(crate) struct StreamedContent<'a> {
     pub(crate) pending: Vec<u8>,
     /// Which protocol's lines these are; each has its own place for the text fragment.
     pub(crate) protocol: WireProtocol,
-    pub(crate) on_delta: &'a mut (dyn for<'b> FnMut(&'b str) + Send),
+    pub(crate) on_piece: &'a mut (dyn for<'b> FnMut(StreamPiece<'b>) + Send),
 }
 
 impl StreamedContent<'_> {
@@ -790,8 +841,11 @@ impl StreamedContent<'_> {
 
     fn report(&mut self, line: &str) {
         if let Some(native) = self.protocol.native() {
+            if let Some(fragment) = native_reasoning(native, line) {
+                (self.on_piece)(StreamPiece::Reasoning(&fragment));
+            }
             if let Some(fragment) = native_fragment(native, line) {
-                (self.on_delta)(&fragment);
+                (self.on_piece)(StreamPiece::Text(&fragment));
             }
             return;
         }
@@ -801,14 +855,23 @@ impl StreamedContent<'_> {
         let Ok(value) = serde_json::from_str::<Value>(data.trim()) else {
             return;
         };
-        let fragments = value
+        let deltas = value
             .get("choices")
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
-            .filter_map(|choice| choice.get("delta")?.get("content")?.as_str());
-        for fragment in fragments.filter(|fragment| !fragment.is_empty()) {
-            (self.on_delta)(fragment);
+            .filter_map(|choice| choice.get("delta"));
+        for delta in deltas {
+            let reasoning = REASONING_FIELDS
+                .iter()
+                .find_map(|field| delta.get(field)?.as_str());
+            if let Some(fragment) = reasoning.filter(|fragment| !fragment.is_empty()) {
+                (self.on_piece)(StreamPiece::Reasoning(fragment));
+            }
+            let content = delta.get("content").and_then(Value::as_str);
+            if let Some(fragment) = content.filter(|fragment| !fragment.is_empty()) {
+                (self.on_piece)(StreamPiece::Text(fragment));
+            }
         }
     }
 }
@@ -850,6 +913,30 @@ fn parse_native(native: NativeProtocol, bytes: &[u8]) -> Result<crate::wire::Par
         NativeProtocol::Responses => crate::wire_responses::parse_responses_stream(bytes),
         NativeProtocol::Gemini => crate::wire_gemini::parse_gemini_stream(bytes),
         NativeProtocol::Anthropic => crate::wire_anthropic::parse_anthropic_stream(bytes),
+    }
+}
+
+/// The reasoning fragment a streamed line of a vendor protocol carries.
+fn native_reasoning(native: NativeProtocol, line: &str) -> Option<String> {
+    match native {
+        NativeProtocol::Responses => crate::wire_responses::responses_reasoning(line),
+        NativeProtocol::Gemini => crate::wire_gemini::gemini_reasoning(line),
+        NativeProtocol::Anthropic => crate::wire_anthropic::anthropic_reasoning(line),
+    }
+}
+
+/// Reports the reasoning of a finished reply, for transports that did not see it arrive.
+fn report_reasoning(
+    outcome: &ChatOutcome,
+    on_piece: &mut (dyn for<'a> FnMut(StreamPiece<'a>) + Send),
+) {
+    if let ChatOutcome::Generated {
+        reasoning: Some(reasoning),
+        ..
+    } = outcome
+        && !reasoning.text.is_empty()
+    {
+        on_piece(StreamPiece::Reasoning(&reasoning.text));
     }
 }
 

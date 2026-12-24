@@ -4,6 +4,11 @@ All notable changes to this crate. Versions are the crate's own (`0.1.0` is the 
 0.x, so a minor version may change the public API. The minimum supported Rust version is the
 workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain.toml`.
 
+## 0.1.3
+
+- `generate_chat_pieces` and `StreamPiece`: the model's reasoning is reported as it arrives, apart
+  from the answer.
+
 ## 0.1.2
 
 - `generation_url`, `openai_chat_url`, `ollama_chat_url`: the route of each protocol (moved from

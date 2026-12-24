@@ -230,7 +230,7 @@ fn replay_reasoning(message: &Message, value: &mut Value) {
 }
 
 /// The fields endpoints stream reasoning in; the first is the default for replay.
-const REASONING_FIELDS: [&str; 2] = ["reasoning_content", "reasoning"];
+pub(crate) const REASONING_FIELDS: [&str; 2] = ["reasoning_content", "reasoning"];
 
 /// One conversation message in the OpenAI chat format: a reply carries its calls as `tool_calls`
 /// (arguments as a JSON string), a result is a `tool` message naming the call's id.

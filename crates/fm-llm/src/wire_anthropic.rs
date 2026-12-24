@@ -367,6 +367,16 @@ pub(crate) fn parse_anthropic_stream(bytes: &[u8]) -> Result<ParsedReply, Failur
     })
 }
 
+/// The fragment of thinking a streamed line carries.
+pub(crate) fn anthropic_reasoning(line: &str) -> Option<String> {
+    let value: Value = serde_json::from_str(line.trim().strip_prefix("data:")?.trim()).ok()?;
+    let delta = value.get("delta")?;
+    (delta.get("type")?.as_str()? == "thinking_delta")
+        .then(|| delta.get("thinking")?.as_str().map(str::to_owned))
+        .flatten()
+        .filter(|text| !text.is_empty())
+}
+
 /// The fragment of text a streamed line carries, for live display.
 pub(crate) fn anthropic_fragment(line: &str) -> Option<String> {
     let value: Value = serde_json::from_str(line.trim().strip_prefix("data:")?.trim()).ok()?;

@@ -233,14 +233,24 @@ pub(crate) fn parse_gemini_stream(bytes: &[u8]) -> Result<ParsedReply, Failure> 
     })
 }
 
+/// The fragment of thought a streamed line carries.
+pub(crate) fn gemini_reasoning(line: &str) -> Option<String> {
+    gemini_parts(line, true)
+}
+
 /// The fragment of answer text a streamed line carries, for live display.
 pub(crate) fn gemini_fragment(line: &str) -> Option<String> {
+    gemini_parts(line, false)
+}
+
+/// The text of a streamed line's parts that are thoughts, or of those that are not.
+fn gemini_parts(line: &str, thoughts: bool) -> Option<String> {
     let value: Value = serde_json::from_str(line.trim().strip_prefix("data:")?.trim()).ok()?;
     let text: String = value
         .pointer("/candidates/0/content/parts")?
         .as_array()?
         .iter()
-        .filter(|part| part.get("thought").and_then(Value::as_bool) != Some(true))
+        .filter(|part| (part.get("thought").and_then(Value::as_bool) == Some(true)) == thoughts)
         .filter_map(|part| part.get("text")?.as_str())
         .collect();
     (!text.is_empty()).then_some(text)

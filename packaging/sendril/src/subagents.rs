@@ -33,6 +33,7 @@ use crate::model::{Endpoint, generation, read_reply};
 use crate::report::{MemberUse, Usage};
 use crate::roles::{Access, Persona};
 use crate::session::{Console, RunOptions, agent_limit, policy_for, sandbox_for};
+use crate::steer::{Live, with_notes};
 use crate::stop::Stop;
 use crate::team::{Seat, public_url};
 use crate::window::context_window;
@@ -66,6 +67,8 @@ pub struct Shop {
     pub board: Arc<PlanBoard>,
     /// Where the person is told what is left on disk.
     pub console: Arc<dyn Console>,
+    /// What the person types while members work.
+    pub live: Arc<Live>,
     /// Where worktrees are made: a folder no sandboxed command of the run writes.
     pub scratch: PathBuf,
 }
@@ -631,6 +634,9 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
             exec,
             changes: edits.then(|| LocalChanges::new(folder.clone(), Arc::clone(approver))),
             commands,
+            live: Arc::clone(&self.shop.live),
+            first_note: self.shop.live.count(),
+            heard: Mutex::default(),
             gate: ApprovalGate::new(
                 Arc::clone(approver),
                 site(&folder, self.shop.home.as_deref()),
@@ -712,6 +718,11 @@ struct Worker<T: LlmProbeTransport> {
     changes: Option<LocalChanges>,
     commands: Option<LocalCommands>,
     gate: ApprovalGate,
+    live: Arc<Live>,
+    /// The notes before this one came before the job.
+    first_note: usize,
+    /// The notes of this job, and where in its conversation each arrived.
+    heard: Mutex<Vec<(usize, String)>>,
 }
 
 impl<T: LlmProbeTransport> Worker<T> {
@@ -798,7 +809,12 @@ impl<T: LlmProbeTransport> SubAgents for Worker<T> {
         messages: &[Message],
         tools: &[ToolSpec],
     ) -> Result<ModelReply, String> {
-        let generation = generation(system, messages.to_vec(), tools, self.calling);
+        let messages = {
+            let mut heard = locked(&self.heard);
+            let new = self.live.since(self.first_note + heard.len());
+            with_notes(messages, &mut heard, new)
+        };
+        let generation = generation(system, messages, tools, self.calling);
         let outcome = self
             .transport
             .generate_chat_streamed(&self.request, &generation, &self.stop.token(), &mut |_| {})
