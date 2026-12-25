@@ -135,14 +135,16 @@ pub use connection::{
     UpdateConnectionRequestDto, WebDavAuthenticationSchemeDto, WebDavConnectionConfigurationDto,
 };
 pub use corpus_themes::{
-    AnalyzeCorpusThemesRequestDto, AnalyzeVocabularyThemesRequestDto, CorpusThemeDto,
+    AnalystDecisionAckDto, AnalystDecisionDto, AnalystDecisionKindDto,
+    AnalyzeCorpusThemesRequestDto, AnalyzeVocabularyThemesRequestDto,
+    ApplyAnalystExamplesRequestDto, ApplyAnalystExamplesResponseDto, CorpusThemeDto,
     CorpusThemeExportFormatDto, CorpusThemeOutcomeDto, CorpusThemeSourcesDto, CorpusThemeStatusDto,
     CorpusThemesDto, CorpusThemesResponseDto, DocumentThemeMixtureDto,
     ExportCorpusThemesRequestDto, ExportCorpusThemesResponseDto, GetCorpusThemeSourcesRequestDto,
-    GetCorpusThemeStatusRequestDto, NoThemeDto, ThemeConceptDto, ThemeExportLabelDto,
-    ThemeKeywordDto, ThemeMapPointDto, ThemePassageDto, ThemeShareDto, VocabularyConceptPassageDto,
-    VocabularyConceptThemeDto, VocabularyMapPointDto, VocabularyThemesDto,
-    VocabularyThemesResponseDto,
+    GetCorpusThemeStatusRequestDto, NoThemeDto, RecordAnalystDecisionRequestDto, ThemeConceptDto,
+    ThemeExportLabelDto, ThemeKeywordDto, ThemeMapPointDto, ThemePassageDto, ThemeShareDto,
+    VocabularyConceptPassageDto, VocabularyConceptThemeDto, VocabularyMapPointDto,
+    VocabularyThemesDto, VocabularyThemesResponseDto,
 };
 pub use diagnostics::{
     ConnectionStateDto, DiagnosticErrorDto, DiagnosticsDto, OperationQueueStatusDto,

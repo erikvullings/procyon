@@ -2928,6 +2928,20 @@ export const de = {
       'Der indizierte Text konnte nicht mit diesem Vokabular abgeglichen werden. Warte, bis die Indizierung fertig ist, und versuche es erneut.',
     vocabularyAnalyzing:
       'Der indizierte Text wird mit dem Vokabular abgeglichen … beim ersten Mal kann das eine Minute dauern.',
+    decisionConfirm: 'Bestätigen (y)',
+    decisionReject: 'Ablehnen (n)',
+    decisionReassign: 'Falsches Konzept → anderes wählen (c)',
+    decisionConfirmMark: 'Bestätigt',
+    decisionRejectMark: 'Abgelehnt',
+    decisionReassignMark: 'Neu zugewiesen',
+    decisionPickConcept: 'Anderes Konzept auswählen',
+    decisionFailed: 'Die Passage-Entscheidung konnte nicht gespeichert werden.',
+    useExamples: 'Bestätigte/abgelehnte Passagen als Beispiele verwenden? ({count} Entscheidungen)',
+    useExamplesAccept: 'Als Beispiele verwenden',
+    useExamplesDecline: 'Nicht jetzt',
+    examplesFailed: 'Die Passagen konnten nicht als Beispiele hinzugefügt werden.',
+    examplesSkipped:
+      '{count} Passagen nicht hinzugefügt: Das Konzept oder Vokabular fasst keine weiteren Texte.',
     vocabularyMapHeading: 'Konzeptkarte',
     vocabularyMapLabel:
       'Jeder Punkt ist eine Passage; nahe Punkte sagen Ähnliches. Farbige Punkte passen zu einem Konzept (Farbe = Hauptthema), graue zu keinem.',

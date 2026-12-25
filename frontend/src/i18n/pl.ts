@@ -2890,6 +2890,20 @@ export const pl = {
       'Nie udało się dopasować zindeksowanego tekstu do tego słownika. Poczekaj na koniec indeksowania i spróbuj ponownie.',
     vocabularyAnalyzing:
       'Dopasowywanie zindeksowanego tekstu do słownika… za pierwszym razem może to potrwać minutę.',
+    decisionConfirm: 'Potwierdź (y)',
+    decisionReject: 'Odrzuć (n)',
+    decisionReassign: 'Niewłaściwe pojęcie → wybierz inne (c)',
+    decisionConfirmMark: 'Potwierdzono',
+    decisionRejectMark: 'Odrzucono',
+    decisionReassignMark: 'Przypisano ponownie',
+    decisionPickConcept: 'Wybierz inne pojęcie',
+    decisionFailed: 'Nie udało się zapisać decyzji o fragmencie.',
+    useExamples: 'Użyć potwierdzonych/odrzuconych fragmentów jako przykładów? ({count} decyzji)',
+    useExamplesAccept: 'Użyj jako przykładów',
+    useExamplesDecline: 'Nie teraz',
+    examplesFailed: 'Nie udało się dodać fragmentów jako przykładów.',
+    examplesSkipped:
+      'Nie dodano fragmentów ({count}): pojęcie lub słownik nie pomieści więcej tekstów.',
     vocabularyMapHeading: 'Mapa pojęć',
     vocabularyMapLabel:
       'Każdy punkt to fragment; bliskie punkty mówią o podobnych rzeczach. Kolorowe punkty pasują do pojęcia (kolor = główny temat), szare do żadnego.',

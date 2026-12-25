@@ -117,7 +117,9 @@ fn typed_response_kind(request: &corpus_theme_ipc::ThemeRequest) -> Option<v1::T
             Some(v1::ThemeResponseKind::LabelConcepts)
         }
         corpus_theme_ipc::ThemeRequest::Status { .. }
-        | corpus_theme_ipc::ThemeRequest::Sources { .. } => None,
+        | corpus_theme_ipc::ThemeRequest::Sources { .. }
+        | corpus_theme_ipc::ThemeRequest::RecordAnalystDecision { .. }
+        | corpus_theme_ipc::ThemeRequest::AnalystExamples { .. } => None,
     }
 }
 

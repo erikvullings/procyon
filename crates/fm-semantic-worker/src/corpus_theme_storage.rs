@@ -485,16 +485,20 @@ impl SemanticCatalog {
 /// Parameters: `?1` tenant, `?2` library, `?3` JSON array of source ids.
 /// The strongest concept an active SKOS labelling generation (task 0242) assigned to the chunk,
 /// across vocabularies. Superseded and staging generations never count; ties break on the URI so
-/// a rerun names chunks identically.
-pub(crate) const ACTIVE_CONCEPT: &str = "(SELECT a.concept_uri
+/// a rerun names chunks identically. An analyst's rejection or reassignment (task 0480) wins.
+pub(crate) const ACTIVE_CONCEPT: &str = "(SELECT COALESCE(x.target_concept_uri, a.concept_uri)
        FROM concept_annotations a
        JOIN concept_annotation_generations ag
          ON ag.tenant_id = a.tenant_id AND ag.library_id = a.library_id
         AND ag.vocabulary_id = a.vocabulary_id
         AND ag.generation = a.label_generation AND ag.state = 'complete'
+       LEFT JOIN analyst_decisions x
+         ON x.tenant_id = a.tenant_id AND x.library_id = a.library_id
+        AND x.vocabulary_id = a.vocabulary_id AND x.concept_uri = a.concept_uri
+        AND x.record_id = a.record_id AND x.chunk_hash = chunk_hash(r.content)
       WHERE a.record_id = r.record_id AND a.tenant_id = r.tenant_id
-        AND a.library_id = r.library_id
-      ORDER BY a.confidence DESC, a.concept_uri
+        AND a.library_id = r.library_id AND x.decision IS NOT 'reject'
+      ORDER BY a.confidence DESC, 1
       LIMIT 1)";
 
 pub(crate) const CORPUS_FROM: &str = "FROM records r

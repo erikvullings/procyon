@@ -18,8 +18,11 @@ import type {
   AgentLessonStatus,
   AgentLessons,
   AgentRewindReport,
+  AnalystDecisionAck,
   AnalyzeCorpusThemesRequest,
   AnalyzeVocabularyThemesRequest,
+  ApplyAnalystExamplesRequest,
+  ApplyAnalystExamplesResponse,
   ApplySyncPlanRequest,
   ApplySyncPlanResult,
   AppUpdateCheck,
@@ -232,6 +235,7 @@ import type {
   ReadPptxPreviewPdfRequest,
   ReadStructuredJsonWindowRequest,
   ReadStructuredRowsRequest,
+  RecordAnalystDecisionRequest,
   RejectFacesResult,
   RememberAgentLessonRequest,
   RememberedArchivePasswordRequest,
@@ -3056,6 +3060,20 @@ export class TauriFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<VocabularyThemesResponse> {
     return invoke<VocabularyThemesResponse>('analyze_vocabulary_themes', { request }, signal);
+  }
+
+  recordAnalystDecision(
+    request: RecordAnalystDecisionRequest,
+    signal?: AbortSignal,
+  ): Promise<AnalystDecisionAck> {
+    return invoke<AnalystDecisionAck>('record_analyst_decision', { request }, signal);
+  }
+
+  applyAnalystExamples(
+    request: ApplyAnalystExamplesRequest,
+    signal?: AbortSignal,
+  ): Promise<ApplyAnalystExamplesResponse> {
+    return invoke<ApplyAnalystExamplesResponse>('apply_analyst_examples', { request }, signal);
   }
 
   exportCorpusThemes(

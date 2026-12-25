@@ -13,6 +13,9 @@ use crate::corpus_themes::{
     CorpusThemeConfig, CorpusThemeError, CorpusThemeService, CorpusThemeStatus, CorpusThemes,
     ThemeSources,
 };
+use crate::semantic_storage::{
+    AnalystDecision, AnalystDecisionAck, StorageError, VerifiedAnalystText,
+};
 use crate::vocabulary_labelling::{
     ConceptLexicalLabel, ConceptVector, LabellingConfig, LabellingOutcome,
 };
@@ -72,6 +75,28 @@ pub enum ThemeRequest {
         /// Matching parameters.
         config: LabellingConfig,
     },
+    /// Records one analyst decision on an exact vocabulary/concept/chunk identity.
+    RecordAnalystDecision {
+        /// Authorized scope containing the chunk.
+        scope: CorpusScope,
+        /// Vocabulary owning the original annotation.
+        vocabulary_id: String,
+        /// Decision and its exact source identity.
+        decision: AnalystDecision,
+    },
+    /// Reads one bounded page of verified texts for a concept's analyst examples.
+    AnalystExamples {
+        /// Authorized scope containing the chunks.
+        scope: CorpusScope,
+        /// Vocabulary owning the decisions.
+        vocabulary_id: String,
+        /// Original concept whose Confirm/Reject decisions are read.
+        concept_uri: String,
+        /// Stable page offset.
+        offset: usize,
+        /// Maximum texts in this page (at most 16).
+        limit: usize,
+    },
 }
 
 /// Typed outcome of a corpus-theme operation.
@@ -88,6 +113,10 @@ pub enum ThemeResponse {
     Concepts(Box<VocabularyThemes>),
     /// Answer to [`ThemeRequest::LabelConcepts`].
     Labelled(LabellingOutcome),
+    /// Answer to [`ThemeRequest::RecordAnalystDecision`].
+    AnalystDecision(AnalystDecisionAck),
+    /// Answer to [`ThemeRequest::AnalystExamples`].
+    AnalystExamples(Vec<VerifiedAnalystText>),
     /// The operation failed in a way the host maps to a typed rejection.
     Failure(ThemeFailure),
 }
@@ -351,6 +380,22 @@ impl WorkerCorpusThemeBackend for CorpusThemeService {
                     cancellation,
                 )
                 .map(ThemeResponse::Labelled),
+            ThemeRequest::RecordAnalystDecision {
+                scope,
+                vocabulary_id,
+                decision,
+            } => self
+                .record_analyst_decision(&scope, &vocabulary_id, &decision)
+                .map(ThemeResponse::AnalystDecision),
+            ThemeRequest::AnalystExamples {
+                scope,
+                vocabulary_id,
+                concept_uri,
+                offset,
+                limit,
+            } => self
+                .analyst_examples(&scope, &vocabulary_id, &concept_uri, offset, limit)
+                .map(ThemeResponse::AnalystExamples),
         }
     }
 
@@ -408,10 +453,40 @@ pub fn failure_of(error: CorpusThemeError) -> Result<ThemeFailure, ThemeWireErro
         CorpusThemeError::Storage(crate::semantic_storage::StorageError::InvalidFacetFilter(_)) => {
             ThemeFailure::InvalidFacetFilter
         }
+        CorpusThemeError::Storage(
+            StorageError::InvalidAnalystDecision
+            | StorageError::AnalystDecisionSourceNotFound
+            | StorageError::AnalystDecisionContentMismatch,
+        ) => ThemeFailure::InvalidConfiguration,
         CorpusThemeError::Storage(error) => {
             eprintln!("Procyon semantic worker: corpus themes storage failure: {error}");
             ThemeFailure::Other
         }
         CorpusThemeError::Remote => ThemeFailure::Other,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ThemeFailure, failure_of};
+    use crate::corpus_themes::CorpusThemeError;
+    use crate::semantic_storage::StorageError;
+
+    #[test]
+    fn analyst_decisions_storage_failures_map_to_invalid_configuration() {
+        for storage_error in [
+            StorageError::InvalidAnalystDecision,
+            StorageError::AnalystDecisionSourceNotFound,
+            StorageError::AnalystDecisionContentMismatch,
+        ] {
+            assert_eq!(
+                failure_of(CorpusThemeError::Storage(storage_error)).unwrap(),
+                ThemeFailure::InvalidConfiguration
+            );
+        }
+        assert_eq!(
+            failure_of(CorpusThemeError::Storage(StorageError::InvalidLimit)).unwrap(),
+            ThemeFailure::Other
+        );
+    }
 }

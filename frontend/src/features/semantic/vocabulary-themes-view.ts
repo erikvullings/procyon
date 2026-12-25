@@ -2,6 +2,7 @@ import m, { type FactoryComponent, type Vnode } from 'mithril';
 import type { SemanticClient } from '../../api/client/semantic-client.ts';
 import { t } from '../../i18n';
 import type {
+  AnalystDecisionKind,
   CorpusThemeOutcome,
   RagScope,
   SemanticVocabulary,
@@ -28,12 +29,27 @@ import {
   hasMatches,
 } from './vocabulary-themes-model';
 
+/** Identity and actions for a vocabulary-labelled passage row. */
+export interface PassageDecisionContext {
+  readonly vocabularyId: string;
+  readonly conceptUri: string;
+  readonly chunkHash: string;
+  readonly decision: AnalystDecisionKind | null | undefined;
+  readonly concepts: readonly Pick<VocabularyConceptTheme, 'conceptUri' | 'label'>[];
+  readonly busy?: boolean;
+  readonly onDecision: (decision: AnalystDecisionKind, targetConceptUri?: string) => void;
+}
+
 export interface VocabularyThemesAttrs {
   readonly client: SemanticClient;
   /** The scope to analyse; undefined while the host is still resolving it. */
   readonly scope: RagScope | undefined;
   /** One passage row (source link, excerpt), shared with the cluster view. */
-  readonly renderPassage: (passage: ThemePassage, failed: (message: string) => void) => Vnode;
+  readonly renderPassage: (
+    passage: ThemePassage,
+    failed: (message: string) => void,
+    decision?: PassageDecisionContext,
+  ) => Vnode;
   /** Starts a search limited to the given authorized sources, about the given subject. */
   readonly onSearchSources: (sourceIds: readonly string[], subject: string) => void;
   /** Controlled filter state shared with the parent across mode remounts. */
@@ -93,6 +109,12 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
   let map: ReturnType<typeof conceptMap> | undefined;
   let mapGroup: number | undefined;
   let hovered: ConceptMapPoint | undefined;
+  let examplePrompt:
+    | { readonly vocabularyId: string; readonly conceptUri: string; readonly count: number }
+    | undefined;
+  let skippedExamples = 0;
+  const offeredExamples = new Set<string>();
+  const declinedExamples = new Set<string>();
 
   function filtersFor(attrs: VocabularyThemesAttrs): readonly FacetFilter[] {
     return attrs.appliedFilters ?? localAppliedFilters;
@@ -115,20 +137,24 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
   async function analyse(
     attrs: VocabularyThemesAttrs,
     filters: readonly FacetFilter[] = filtersFor(attrs),
+    options: { preserveSelection?: boolean } = {},
   ): Promise<void> {
     if (vocabularyId.length === 0 || attrs.scope === undefined) return;
+    const preserveSelection = options.preserveSelection === true;
+    const previousSelectedUri = selectedUri;
+    const previousExpanded = new Set(expanded);
     const current = ++generation;
     busy = true;
     error = undefined;
     outcome = undefined;
-    // A result belongs to one analysis generation. Do not leave its map, selection or source IDs
-    // actionable while the replacement filtered analysis is still in flight.
+    // A result belongs to one analysis generation. Do not leave its map or source IDs actionable
+    // while the replacement analysis is still in flight. Triage re-analysis retains tree state.
     result = undefined;
     map = undefined;
-    selectedUri = undefined;
+    if (!preserveSelection) selectedUri = undefined;
     mapGroup = undefined;
     hovered = undefined;
-    expanded = new Set();
+    if (!preserveSelection) expanded = new Set();
     analysedScope = scopeSignature(attrs.scope);
     analysedFilters = JSON.stringify(filters);
     m.redraw();
@@ -145,13 +171,19 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
       if (current !== generation) return;
       outcome = response.outcome;
       result = response.outcome === 'ready' ? (response.themes ?? undefined) : undefined;
-      selectedUri = undefined;
+      const conceptUris = new Set(result?.concepts.map((concept) => concept.conceptUri) ?? []);
+      selectedUri =
+        preserveSelection &&
+        previousSelectedUri !== undefined &&
+        conceptUris.has(previousSelectedUri)
+          ? previousSelectedUri
+          : undefined;
       mapGroup = undefined;
       hovered = undefined;
       map = result === undefined ? undefined : conceptMap(result.concepts, result.mapPoints);
-      expanded = new Set(
-        result?.concepts.filter((c) => c.broader.length === 0).map((c) => c.conceptUri),
-      );
+      expanded = preserveSelection
+        ? new Set([...previousExpanded].filter((uri) => conceptUris.has(uri)))
+        : new Set(result?.concepts.filter((c) => c.broader.length === 0).map((c) => c.conceptUri));
     } catch (cause) {
       if (current !== generation) return;
       outcome = undefined;
@@ -306,6 +338,94 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
     ]);
   }
 
+  async function decide(
+    attrs: VocabularyThemesAttrs,
+    concept: VocabularyConceptTheme,
+    hit: VocabularyConceptTheme['passages'][number],
+    decision: AnalystDecisionKind,
+    targetConceptUri?: string,
+  ): Promise<void> {
+    if (busy || attrs.scope === undefined || hit.chunkHash === undefined || hit.chunkHash === '') {
+      return;
+    }
+    const originalConceptUri = hit.originalConceptUri || concept.conceptUri;
+    const ticket = generation;
+    busy = true;
+    error = undefined;
+    m.redraw();
+    try {
+      const ack = await attrs.client.recordAnalystDecision(
+        withFacetFilters(
+          {
+            scope: attrs.scope,
+            vocabularyId,
+            conceptUri: originalConceptUri,
+            recordId: hit.passage.chunkId,
+            chunkHash: hit.chunkHash,
+            decision,
+            ...(targetConceptUri === undefined ? {} : { targetConceptUri }),
+          },
+          filtersFor(attrs),
+        ),
+      );
+      if (ticket !== generation) return;
+      const key = `${vocabularyId}\0${originalConceptUri}`;
+      if (
+        ack.decisionsForConcept >= 5 &&
+        examplePrompt === undefined &&
+        !offeredExamples.has(key) &&
+        !declinedExamples.has(key)
+      ) {
+        offeredExamples.add(key);
+        examplePrompt = {
+          vocabularyId,
+          conceptUri: originalConceptUri,
+          count: ack.decisionsForConcept,
+        };
+      }
+      await analyse(attrs, filtersFor(attrs), { preserveSelection: true });
+    } catch (cause) {
+      if (ticket !== generation) return;
+      error = errorText(cause, t('themes', 'decisionFailed'));
+      busy = false;
+      m.redraw();
+    }
+  }
+
+  async function applyExamples(attrs: VocabularyThemesAttrs): Promise<void> {
+    const prompt = examplePrompt;
+    if (busy || prompt === undefined || attrs.scope === undefined) return;
+    const ticket = generation;
+    busy = true;
+    error = undefined;
+    skippedExamples = 0;
+    m.redraw();
+    try {
+      const applied = await attrs.client.applyAnalystExamples(
+        withFacetFilters(
+          {
+            scope: attrs.scope,
+            vocabularyId: prompt.vocabularyId,
+            conceptUri: prompt.conceptUri,
+          },
+          filtersFor(attrs),
+        ),
+      );
+      // The accepted prompt belongs to this application even if a newer analysis
+      // generation started while the vocabulary update was in flight. Do not
+      // clear a different concept's prompt if the user changed selection meanwhile.
+      if (examplePrompt === prompt) examplePrompt = undefined;
+      skippedExamples = applied.skippedExamples;
+      if (ticket !== generation) return;
+      await analyse(attrs, filtersFor(attrs), { preserveSelection: true });
+    } catch (cause) {
+      if (ticket !== generation) return;
+      error = errorText(cause, t('themes', 'examplesFailed'));
+      busy = false;
+      m.redraw();
+    }
+  }
+
   function details(concept: VocabularyConceptTheme, attrs: VocabularyThemesAttrs): Vnode {
     const sourceResult = result;
     const sourceGeneration = generation;
@@ -343,10 +463,45 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
         : undefined,
       m(
         'ul.fm-themes-passages',
+        {
+          onkeydown: (event: KeyboardEvent) => {
+            if (busy || !['y', 'n', 'c'].includes(event.key)) return;
+            const target = event.target as HTMLElement;
+            if (target.closest('select, input, textarea') !== null) return;
+            const row = target.closest<HTMLElement>('li.fm-themes-passage');
+            if (row === null) return;
+            const selector =
+              event.key === 'y'
+                ? '[data-decision-confirm]'
+                : event.key === 'n'
+                  ? '[data-decision-reject]'
+                  : '[data-decision-reassign]';
+            const button = row.querySelector<HTMLButtonElement>(selector);
+            if (button !== null) {
+              event.preventDefault();
+              button.click();
+            }
+          },
+        },
         concept.passages.map((hit) =>
-          attrs.renderPassage(hit.passage, (message) => {
-            error = message;
-          }),
+          attrs.renderPassage(
+            hit.passage,
+            (message) => {
+              error = message;
+            },
+            {
+              vocabularyId,
+              conceptUri: hit.originalConceptUri || concept.conceptUri,
+              chunkHash: hit.chunkHash ?? '',
+              decision: hit.decision,
+              concepts: sourceResult?.concepts ?? [],
+              busy,
+              onDecision: (decision, targetConceptUri) => {
+                if (busy || generation !== sourceGeneration || result !== sourceResult) return;
+                void decide(attrs, concept, hit, decision, targetConceptUri);
+              },
+            },
+          ),
         ),
       ),
     ]);
@@ -362,8 +517,10 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
         vocabularies !== undefined &&
         !busy &&
         (scopeSignature(attrs.scope) !== analysedScope || filtersChanged)
-      )
+      ) {
+        examplePrompt = undefined;
         void analyse(attrs);
+      }
     },
     onremove: () => {
       generation += 1;
@@ -389,6 +546,8 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
               disabled: busy,
               onchange: (event: Event) => {
                 vocabularyId = (event.target as HTMLSelectElement).value;
+                examplePrompt = undefined;
+                skippedExamples = 0;
                 void analyse(attrs);
               },
             },
@@ -403,6 +562,7 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
           onDraftChange: (draft) => changeDraft(attrs, draft),
           onApply: (filters) => {
             applyFilters(attrs, filters);
+            examplePrompt = undefined;
             // The parent may not have redrawn its controlled props yet; analyse the applied
             // values directly so this request cannot fall back to the previous filter set.
             void analyse(attrs, filters);
@@ -416,6 +576,42 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
             )
           : undefined,
         error === undefined ? undefined : m('p.fm-themes-error', { role: 'alert' }, error),
+        examplePrompt === undefined
+          ? undefined
+          : m('.fm-themes-notice.fm-examples-prompt', { role: 'status' }, [
+              m('span', t('themes', 'useExamples', { count: examplePrompt.count })),
+              m(
+                'button.btn-flat',
+                {
+                  type: 'button',
+                  disabled: busy,
+                  onclick: () => void applyExamples(attrs),
+                },
+                t('themes', 'useExamplesAccept'),
+              ),
+              m(
+                'button.btn-flat',
+                {
+                  type: 'button',
+                  disabled: busy,
+                  onclick: () => {
+                    declinedExamples.add(
+                      `${examplePrompt?.vocabularyId}\0${examplePrompt?.conceptUri}`,
+                    );
+                    examplePrompt = undefined;
+                    m.redraw();
+                  },
+                },
+                t('themes', 'useExamplesDecline'),
+              ),
+            ]),
+        skippedExamples === 0
+          ? undefined
+          : m(
+              'p.fm-themes-notice',
+              { role: 'status' },
+              t('themes', 'examplesSkipped', { count: skippedExamples }),
+            ),
         outcomeMessage === undefined
           ? undefined
           : m('p.fm-themes-notice', { role: 'status' }, outcomeMessage),

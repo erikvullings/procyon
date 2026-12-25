@@ -21,7 +21,13 @@ use crate::corpus_theme_storage::CorpusScope;
 use crate::corpus_themes::{
     CorpusThemeError, CorpusThemeService, ThemePassage, excerpt_of, truncate_at_word,
 };
-use crate::semantic_storage::{SemanticCatalog, StorageError};
+use crate::semantic_storage::analyst_decisions::{
+    chunk_hash, load_decision_map, overridden_concept,
+};
+use crate::semantic_storage::{
+    AnalystDecision, AnalystDecisionAck, AnalystDecisionKind, SemanticCatalog, StorageError,
+    VerifiedAnalystText,
+};
 
 /// Longest passage text returned per hit.
 const PASSAGE_CHARS: usize = 400;
@@ -87,6 +93,15 @@ pub struct ConceptPassage {
     pub confidence: f32,
     /// The matching chunk; `distance` is unused (zero).
     pub passage: ThemePassage,
+    /// SHA-256 of the complete stored chunk content.
+    #[serde(default)]
+    pub chunk_hash: String,
+    /// Original annotation concept, before any analyst reassignment or hierarchy roll-up.
+    #[serde(default)]
+    pub original_concept_uri: String,
+    /// The analyst decision attached to this original concept/chunk identity, when present.
+    #[serde(default)]
+    pub decision: Option<AnalystDecisionKind>,
 }
 
 /// What one concept (with its narrower concepts) matched.
@@ -185,8 +200,14 @@ pub struct ConceptHit {
     pub text: String,
     /// Matched concept.
     pub concept_uri: String,
+    /// Original annotation concept, before any analyst reassignment.
+    pub original_concept_uri: String,
     /// Match confidence.
     pub confidence: f32,
+    /// SHA-256 of the complete stored chunk content.
+    pub chunk_hash: String,
+    /// Analyst decision applied to the original concept/chunk identity.
+    pub decision: Option<AnalystDecisionKind>,
 }
 
 impl SemanticCatalog {
@@ -214,9 +235,15 @@ impl SemanticCatalog {
         let sources = serde_json::to_string(&scope.source_ids)?;
         let facet_sql = crate::facet_filter::facet_sql("r", &scope.facet_filters, 6)?;
         let connection = self.connection()?;
+        let decisions = load_decision_map(
+            &connection,
+            &scope.tenant_id,
+            &scope.library_id,
+            vocabulary_id,
+        )?;
         let mut statement = connection.prepare(&format!(
             "SELECT r.record_id, r.document_id, o.source_id, r.source_position,
-                    r.section_path_json, r.provenance, substr(r.content, 1, 4096),
+                    r.section_path_json, r.provenance, r.content,
                     a.concept_uri, a.confidence
              FROM records r
              JOIN generations g
@@ -251,18 +278,30 @@ impl SemanticCatalog {
         let mut rows = statement.query(rusqlite::params_from_iter(params))?;
         while let Some(row) = rows.next()? {
             let section_path: String = row.get(4)?;
+            let record_id: String = row.get(0)?;
+            let content: String = row.get(6)?;
+            let original_concept: String = row.get(7)?;
+            let hash = chunk_hash(&content);
+            let Some((concept_uri, decision)) =
+                overridden_concept(&original_concept, &record_id, &content, &decisions)
+            else {
+                continue;
+            };
             let hit = ConceptHit {
-                chunk_id: row.get(0)?,
+                chunk_id: record_id,
                 document_id: row.get(1)?,
                 source_id: row.get(2)?,
                 source_position: u32::try_from(row.get::<_, i64>(3)?)
                     .map_err(|_| StorageError::CorruptCatalog)?,
                 section_path: serde_json::from_str(&section_path)?,
                 provenance: row.get(5)?,
-                text: row.get(6)?,
-                concept_uri: row.get(7)?,
+                text: content.chars().take(4_096).collect(),
+                concept_uri,
+                original_concept_uri: original_concept,
                 #[allow(clippy::cast_possible_truncation)]
                 confidence: row.get::<_, f64>(8)? as f32,
+                chunk_hash: hash,
+                decision,
             };
             // Contents pages and bibliographies are never themes (same rule as clustering).
             if fm_semantic_conversion::is_back_matter(&hit.section_path, &hit.text) {
@@ -391,6 +430,47 @@ fn descendants(children: &BTreeMap<&str, Vec<&str>>, concept: &str) -> Vec<Strin
 }
 
 impl CorpusThemeService {
+    /// Records one analyst decision after checking the vocabulary identity and exact source.
+    pub fn record_analyst_decision(
+        &self,
+        scope: &CorpusScope,
+        vocabulary_id: &str,
+        decision: &AnalystDecision,
+    ) -> Result<AnalystDecisionAck, CorpusThemeError> {
+        if decision.vocabulary_id != vocabulary_id {
+            return Err(CorpusThemeError::InvalidConfiguration);
+        }
+        Ok(self.catalog.record_analyst_decision(scope, decision)?)
+    }
+
+    /// Returns one bounded page of verified Confirm/Reject texts for example application.
+    pub fn analyst_examples(
+        &self,
+        scope: &CorpusScope,
+        vocabulary_id: &str,
+        concept_uri: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Vec<VerifiedAnalystText>, CorpusThemeError> {
+        if limit == 0 || limit > 16 {
+            return Err(CorpusThemeError::InvalidConfiguration);
+        }
+        for (value, field) in [
+            (vocabulary_id, "vocabulary_id"),
+            (concept_uri, "concept_uri"),
+        ] {
+            crate::semantic_storage::validate_identifier(value, field)
+                .map_err(|_| CorpusThemeError::InvalidConfiguration)?;
+        }
+        Ok(self.catalog.verified_analyst_texts_page(
+            scope,
+            vocabulary_id,
+            concept_uri,
+            offset,
+            limit,
+        )?)
+    }
+
     /// Groups the scope's chunks by the concepts of one vocabulary.
     ///
     /// # Errors
@@ -475,6 +555,9 @@ impl CorpusThemeService {
             );
             let passage = ConceptPassage {
                 confidence: hit.confidence,
+                chunk_hash: hit.chunk_hash.clone(),
+                original_concept_uri: hit.original_concept_uri,
+                decision: hit.decision,
                 passage: ThemePassage {
                     chunk_id: hit.chunk_id.clone(),
                     document_id: hit.document_id.clone(),

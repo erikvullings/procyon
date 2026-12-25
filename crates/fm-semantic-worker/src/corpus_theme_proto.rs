@@ -16,10 +16,14 @@ use crate::corpus_themes::{
 use crate::vocabulary_labelling::{
     ConceptLexicalLabel, ConceptVector, ConceptVectorKind, LabellingConfig, LabellingOutcome,
 };
+#[cfg(test)]
+use crate::vocabulary_themes::ConceptPassage;
 use crate::vocabulary_themes::{
-    ConceptMapPoint, ConceptPassage, ConceptTheme, VocabularyConceptNode, VocabularyThemeConfig,
-    VocabularyThemes,
+    ConceptMapPoint, ConceptTheme, VocabularyConceptNode, VocabularyThemeConfig, VocabularyThemes,
 };
+
+mod analyst;
+use analyst::{concept_passage_from_wire, concept_passage_to_wire};
 
 fn malformed<T>() -> Result<T, ThemeWireError> {
     Err(ThemeWireError::Malformed)
@@ -231,7 +235,10 @@ pub(crate) fn request_to_wire(
                 config: Some(labelling_config_to_wire(config)),
             });
         }
-        ThemeRequest::Status { .. } | ThemeRequest::Sources { .. } => return None,
+        ThemeRequest::Status { .. }
+        | ThemeRequest::Sources { .. }
+        | ThemeRequest::RecordAnalystDecision { .. }
+        | ThemeRequest::AnalystExamples { .. } => return None,
     }
     Some(wire)
 }
@@ -520,22 +527,6 @@ fn themes_from_wire(themes: v1::ThemeAnalyzeResponse) -> Result<CorpusThemes, Th
         centroids_reused: themes.centroids_reused,
         from_cache: themes.from_cache,
         incremental: themes.incremental,
-    })
-}
-
-fn concept_passage_to_wire(passage: ConceptPassage) -> v1::ConceptPassage {
-    v1::ConceptPassage {
-        confidence: passage.confidence,
-        passage: Some(passage_to_wire(passage.passage)),
-    }
-}
-
-fn concept_passage_from_wire(
-    passage: v1::ConceptPassage,
-) -> Result<ConceptPassage, ThemeWireError> {
-    Ok(ConceptPassage {
-        confidence: passage.confidence,
-        passage: passage_from_wire(required(passage.passage)?),
     })
 }
 
@@ -935,7 +926,10 @@ pub(crate) fn response_to_pages(
                 pages: vec![page_frame(ThemeResponseSection::Single, response)],
             })
         }
-        ThemeResponse::Status(_) | ThemeResponse::Sources(_) => malformed(),
+        ThemeResponse::Status(_)
+        | ThemeResponse::Sources(_)
+        | ThemeResponse::AnalystDecision(_)
+        | ThemeResponse::AnalystExamples(_) => malformed(),
     }
 }
 
@@ -1284,6 +1278,9 @@ mod tests {
                     passages: vec![ConceptPassage {
                         confidence: 0.9,
                         passage: passage(index),
+                        chunk_hash: String::new(),
+                        original_concept_uri: String::new(),
+                        decision: None,
                     }],
                     source_ids: vec!["source".to_owned()],
                     sources_truncated: false,

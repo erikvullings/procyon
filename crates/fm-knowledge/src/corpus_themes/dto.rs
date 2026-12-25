@@ -1,8 +1,10 @@
 use std::collections::HashMap;
 
+use fm_semantic_worker::semantic_storage::{AnalystDecisionAck, AnalystDecisionKind};
 use fm_semantic_worker::vocabulary_themes::VocabularyThemes;
 use fm_transport_dto::{
-    ThemePassageDto, VocabularyConceptPassageDto, VocabularyConceptThemeDto, VocabularyMapPointDto,
+    AnalystDecisionAckDto, AnalystDecisionDto, AnalystDecisionKindDto, ThemePassageDto,
+    VocabularyConceptPassageDto, VocabularyConceptThemeDto, VocabularyMapPointDto,
     VocabularyThemesDto,
 };
 
@@ -62,6 +64,9 @@ pub(crate) fn vocabulary_themes_to_dto(
                         .map(|hit| VocabularyConceptPassageDto {
                             confidence: hit.confidence,
                             passage: passage_to_dto(hit.passage, &title),
+                            chunk_hash: hit.chunk_hash,
+                            original_concept_uri: hit.original_concept_uri,
+                            decision: hit.decision.map(analyst_decision_kind_to_dto),
                         })
                         .collect(),
                     source_ids: concept.source_ids,
@@ -85,6 +90,31 @@ pub(crate) fn vocabulary_themes_to_dto(
         map_sampled: themes.map_sampled,
         response_truncated: themes.response_truncated,
         map_points_truncated: themes.map_points_truncated,
+    }
+}
+
+pub(crate) fn analyst_decision_kind_to_dto(kind: AnalystDecisionKind) -> AnalystDecisionKindDto {
+    match kind {
+        AnalystDecisionKind::Confirm => AnalystDecisionKindDto::Confirm,
+        AnalystDecisionKind::Reject => AnalystDecisionKindDto::Reject,
+        AnalystDecisionKind::Reassign => AnalystDecisionKindDto::Reassign,
+    }
+}
+
+pub(crate) fn analyst_decision_ack_to_dto(ack: AnalystDecisionAck) -> AnalystDecisionAckDto {
+    let decision = ack.decision;
+    AnalystDecisionAckDto {
+        decision: AnalystDecisionDto {
+            vocabulary_id: decision.vocabulary_id,
+            concept_uri: decision.concept_uri,
+            record_id: decision.record_id,
+            chunk_hash: decision.chunk_hash,
+            decision: analyst_decision_kind_to_dto(decision.decision),
+            target_concept_uri: decision.target_concept_uri,
+            at_ms: decision.at_ms,
+            note: decision.note,
+        },
+        decisions_for_concept: ack.decisions_for_concept,
     }
 }
 

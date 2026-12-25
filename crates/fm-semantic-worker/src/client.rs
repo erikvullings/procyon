@@ -413,7 +413,9 @@ impl WorkerClient {
             | corpus_theme_ipc::ThemeRequest::Analyze { scope, .. }
             | corpus_theme_ipc::ThemeRequest::Sources { scope, .. }
             | corpus_theme_ipc::ThemeRequest::Concepts { scope, .. }
-            | corpus_theme_ipc::ThemeRequest::LabelConcepts { scope, .. } => scope,
+            | corpus_theme_ipc::ThemeRequest::LabelConcepts { scope, .. }
+            | corpus_theme_ipc::ThemeRequest::RecordAnalystDecision { scope, .. }
+            | corpus_theme_ipc::ThemeRequest::AnalystExamples { scope, .. } => scope,
         };
         self.require_facet_filter_capability(!scope.facet_filters.is_empty())?;
         let has_vector_inputs = match request {

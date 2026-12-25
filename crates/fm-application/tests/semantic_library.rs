@@ -3190,6 +3190,65 @@ fn the_worker_feed_stamps_the_tenant_of_the_authorized_caller() {
     );
 }
 
+#[tokio::test]
+async fn attached_desktop_host_cannot_mutate_analyst_feedback_or_examples() {
+    let directory = project_temp_dir("attached-analyst-");
+    let profile = directory.path().join("procyon");
+    std::fs::create_dir_all(&profile).unwrap();
+    let profile = profile.canonicalize().unwrap();
+    let service = FileManagerService::new(
+        RuntimeKindDto::BrowserServer,
+        directory.path().join("workspaces"),
+        &profile,
+    )
+    .with_attached_desktop_semantic_library(&profile, Vec::new());
+    let scope = fm_transport_dto::RagScopeDto {
+        kind: fm_transport_dto::RagScopeKindDto::EntireLibrary,
+        workspace_id: Uuid::from_u128(10),
+        label: "Library".into(),
+        selected_files: Vec::new(),
+        folder: None,
+        semantic_source_ids: Vec::new(),
+        enrolled_root_ids: Vec::new(),
+    };
+    let decision = fm_transport_dto::RecordAnalystDecisionRequestDto {
+        scope: scope.clone(),
+        vocabulary_id: "topics".into(),
+        concept_uri: "urn:concept:a".into(),
+        record_id: "chunk".into(),
+        chunk_hash: "a".repeat(64),
+        decision: fm_transport_dto::AnalystDecisionKindDto::Confirm,
+        target_concept_uri: None,
+        note: None,
+        facets: Vec::new(),
+    };
+    let examples = fm_transport_dto::ApplyAnalystExamplesRequestDto {
+        scope,
+        vocabulary_id: "topics".into(),
+        concept_uri: "urn:concept:a".into(),
+        facets: Vec::new(),
+    };
+
+    assert!(
+        service
+            .record_analyst_decision(&HOST, decision)
+            .await
+            .is_err_and(|error| matches!(
+                error,
+                fm_application::ApplicationError::PermissionDenied
+            ))
+    );
+    assert!(
+        service
+            .apply_analyst_examples(&HOST, examples)
+            .await
+            .is_err_and(|error| matches!(
+                error,
+                fm_application::ApplicationError::PermissionDenied
+            ))
+    );
+}
+
 /// An operator-attached host (task 0250) reads the desktop's exact library
 /// through the device principal but can never change it or its shared stores.
 #[tokio::test]

@@ -3,10 +3,11 @@
 use axum::Json;
 use axum::extract::{Extension, State};
 use fm_transport_dto::{
-    AnalyzeCorpusThemesRequestDto, AnalyzeVocabularyThemesRequestDto, ApplicationErrorDto,
+    AnalystDecisionAckDto, AnalyzeCorpusThemesRequestDto, AnalyzeVocabularyThemesRequestDto,
+    ApplicationErrorDto, ApplyAnalystExamplesRequestDto, ApplyAnalystExamplesResponseDto,
     CorpusThemeSourcesDto, CorpusThemeStatusDto, CorpusThemesResponseDto,
     ExportCorpusThemesRequestDto, ExportCorpusThemesResponseDto, GetCorpusThemeSourcesRequestDto,
-    GetCorpusThemeStatusRequestDto, VocabularyThemesResponseDto,
+    GetCorpusThemeStatusRequestDto, RecordAnalystDecisionRequestDto, VocabularyThemesResponseDto,
 };
 use tower_http::request_id::RequestId;
 
@@ -109,6 +110,56 @@ pub(crate) async fn get_corpus_theme_sources(
     state
         .service
         .get_corpus_theme_sources(state.semantic_access(), request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/semantic/themes/decision",
+    operation_id = "recordAnalystDecision",
+    request_body = RecordAnalystDecisionRequestDto,
+    responses(
+        (status = 200, body = AnalystDecisionAckDto),
+        (status = 400, body = ApplicationErrorDto),
+        (status = 403, body = ApplicationErrorDto),
+        (status = 503, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn record_analyst_decision(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<RecordAnalystDecisionRequestDto>,
+) -> Result<Json<AnalystDecisionAckDto>, ApiError> {
+    state
+        .service
+        .record_analyst_decision(state.semantic_access(), request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/semantic/themes/apply-examples",
+    operation_id = "applyAnalystExamples",
+    request_body = ApplyAnalystExamplesRequestDto,
+    responses(
+        (status = 200, body = ApplyAnalystExamplesResponseDto),
+        (status = 400, body = ApplicationErrorDto),
+        (status = 403, body = ApplicationErrorDto),
+        (status = 503, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn apply_analyst_examples(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<ApplyAnalystExamplesRequestDto>,
+) -> Result<Json<ApplyAnalystExamplesResponseDto>, ApiError> {
+    state
+        .service
+        .apply_analyst_examples(state.semantic_access(), request)
         .await
         .map(Json)
         .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))

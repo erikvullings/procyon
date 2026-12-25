@@ -62,6 +62,16 @@ pub enum StorageError {
     /// A concept label points at a record outside the current visible generation.
     #[error("concept annotation source record is not visible")]
     ConceptAnnotationSourceNotFound,
+    /// Analyst feedback has no valid source identity, concept, target, content hash, or bounded
+    /// note.
+    #[error("analyst decision is invalid")]
+    InvalidAnalystDecision,
+    /// Analyst feedback names a record outside the authorized visible scope.
+    #[error("analyst decision source record is not visible")]
+    AnalystDecisionSourceNotFound,
+    /// Analyst feedback names content other than the stored full chunk.
+    #[error("analyst decision chunk content hash does not match")]
+    AnalystDecisionContentMismatch,
     /// Concept score or evidence exceeds the bounded annotation contract.
     #[error("concept annotation is invalid")]
     InvalidConceptAnnotation,
@@ -320,6 +330,25 @@ pub(crate) fn initialize_schema(connection: &Connection) -> Result<(), StorageEr
              ON DELETE CASCADE,
            FOREIGN KEY (record_id) REFERENCES records (record_id) ON DELETE CASCADE
          );
+         CREATE TABLE IF NOT EXISTS analyst_decisions (
+           tenant_id TEXT NOT NULL,
+           library_id TEXT NOT NULL,
+           vocabulary_id TEXT NOT NULL,
+           concept_uri TEXT NOT NULL,
+           record_id TEXT NOT NULL,
+           chunk_hash TEXT NOT NULL,
+           decision TEXT NOT NULL CHECK (decision IN ('confirm', 'reject', 'reassign')),
+           target_concept_uri TEXT,
+           at_ms INTEGER NOT NULL,
+           note TEXT,
+           PRIMARY KEY (
+             tenant_id, library_id, vocabulary_id, concept_uri, record_id, chunk_hash
+           ),
+           FOREIGN KEY (tenant_id, library_id)
+             REFERENCES libraries (tenant_id, library_id)
+         );
+         CREATE INDEX IF NOT EXISTS analyst_decision_concept
+           ON analyst_decisions (tenant_id, library_id, vocabulary_id, concept_uri);
          CREATE INDEX IF NOT EXISTS concept_annotation_lookup
            ON concept_annotations (tenant_id, vocabulary_id, concept_uri);
          COMMIT;",
@@ -530,6 +559,33 @@ pub(crate) fn initialize_schema(connection: &Connection) -> Result<(), StorageEr
         }
         connection.execute_batch("UPDATE catalog_meta SET schema_version = 12; COMMIT;")?;
         version = 12;
+    }
+    if version == 12 {
+        connection.execute_batch(
+            "BEGIN IMMEDIATE;
+             CREATE TABLE IF NOT EXISTS analyst_decisions (
+               tenant_id TEXT NOT NULL,
+               library_id TEXT NOT NULL,
+               vocabulary_id TEXT NOT NULL,
+               concept_uri TEXT NOT NULL,
+               record_id TEXT NOT NULL,
+               chunk_hash TEXT NOT NULL,
+               decision TEXT NOT NULL CHECK (decision IN ('confirm', 'reject', 'reassign')),
+               target_concept_uri TEXT,
+               at_ms INTEGER NOT NULL,
+               note TEXT,
+               PRIMARY KEY (
+                 tenant_id, library_id, vocabulary_id, concept_uri, record_id, chunk_hash
+               ),
+               FOREIGN KEY (tenant_id, library_id)
+                 REFERENCES libraries (tenant_id, library_id)
+             );
+             CREATE INDEX IF NOT EXISTS analyst_decision_concept
+               ON analyst_decisions (tenant_id, library_id, vocabulary_id, concept_uri);
+             UPDATE catalog_meta SET schema_version = 13;
+             COMMIT;",
+        )?;
+        version = 13;
     }
     if version != CATALOG_SCHEMA_VERSION {
         return Err(StorageError::MigrationRequired {

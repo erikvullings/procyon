@@ -2906,6 +2906,20 @@ export const es = {
       'No se pudo comparar el texto indexado con este vocabulario. Espera a que termine la indexación e inténtalo de nuevo.',
     vocabularyAnalyzing:
       'Comparando el texto indexado con el vocabulario… la primera vez puede tardar un minuto.',
+    decisionConfirm: 'Confirmar (y)',
+    decisionReject: 'Rechazar (n)',
+    decisionReassign: 'Concepto incorrecto → elegir otro (c)',
+    decisionConfirmMark: 'Confirmado',
+    decisionRejectMark: 'Rechazado',
+    decisionReassignMark: 'Reasignado',
+    decisionPickConcept: 'Elegir otro concepto',
+    decisionFailed: 'No se pudo guardar la decisión del pasaje.',
+    useExamples: '¿Usar pasajes confirmados/rechazados como ejemplos? ({count} decisiones)',
+    useExamplesAccept: 'Usar como ejemplos',
+    useExamplesDecline: 'Ahora no',
+    examplesFailed: 'No se pudieron añadir los pasajes como ejemplos.',
+    examplesSkipped:
+      '{count} pasajes no añadidos: el concepto o el vocabulario no admite más textos.',
     vocabularyMapHeading: 'Mapa de conceptos',
     vocabularyMapLabel:
       'Cada punto es un pasaje; los puntos cercanos dicen cosas parecidas. Los puntos de color corresponden a un concepto (color = tema principal), los grises a ninguno.',

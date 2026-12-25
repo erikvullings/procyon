@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+
+use super::analyst_decisions::{load_decision_map, overridden_concept, overridden_folder_pairs};
 use super::*;
 
 impl SemanticCatalog {
@@ -207,10 +210,13 @@ impl SemanticCatalog {
         validate_identifier(library_id, "library_id")?;
         validate_identifier(vocabulary_id, "vocabulary_id")?;
         let connection = self.connection()?;
+        let decisions = load_decision_map(&connection, tenant_id, library_id, vocabulary_id)?;
         let mut statement = connection.prepare(
             "SELECT a.record_id, a.concept_uri, a.confidence, a.supporting_chunk_ids_json,
-                    a.evidence_kind, a.best_label_text, a.score, a.threshold
+                    a.evidence_kind, a.best_label_text, a.score, a.threshold, r.content
              FROM concept_annotations a
+             JOIN records r ON r.record_id = a.record_id
+              AND r.tenant_id = a.tenant_id AND r.library_id = a.library_id
              JOIN concept_annotation_generations ag
                ON ag.tenant_id = a.tenant_id AND ag.library_id = a.library_id
               AND ag.vocabulary_id = a.vocabulary_id
@@ -228,32 +234,70 @@ impl SemanticCatalog {
                 row.get::<_, String>(5)?,
                 row.get::<_, f32>(6)?,
                 row.get::<_, f32>(7)?,
+                row.get::<_, String>(8)?,
             ))
         })?;
-        rows.map(|row| {
-            let (
-                record_id,
-                concept_uri,
-                confidence,
-                supporting_json,
-                evidence_kind,
-                best_label_text,
-                score,
-                threshold,
-            ) = row?;
-            Ok(ConceptAnnotation {
-                record_id,
-                concept_uri,
-                confidence,
-                supporting_chunk_ids: serde_json::from_str(&supporting_json)?,
-                evidence_kind: ConceptEvidenceKind::from_str(&evidence_kind)
-                    .ok_or(StorageError::CorruptCatalog)?,
-                best_label_text,
-                score,
-                threshold,
+        let annotations = rows
+            .map(|row| -> Result<Option<ConceptAnnotation>, StorageError> {
+                let (
+                    record_id,
+                    concept_uri,
+                    confidence,
+                    supporting_json,
+                    evidence_kind,
+                    best_label_text,
+                    score,
+                    threshold,
+                    content,
+                ) = row?;
+                let mut concept_uri = concept_uri;
+                let Some((overridden, _)) =
+                    overridden_concept(&concept_uri, &record_id, &content, &decisions)
+                else {
+                    return Ok(None);
+                };
+                concept_uri = overridden;
+                Ok(Some(ConceptAnnotation {
+                    record_id,
+                    concept_uri,
+                    confidence,
+                    supporting_chunk_ids: serde_json::from_str(&supporting_json)?,
+                    evidence_kind: ConceptEvidenceKind::from_str(&evidence_kind)
+                        .ok_or(StorageError::CorruptCatalog)?,
+                    best_label_text,
+                    score,
+                    threshold,
+                }))
             })
-        })
-        .collect()
+            .filter_map(Result::transpose)
+            .collect::<Result<Vec<_>, _>>()?;
+
+        // A reassignment can make two original concepts converge on one (record, concept)
+        // key. Keep the first row's position in the SQL order, retain the strongest annotation,
+        // and merge its supporting evidence with any later duplicates.
+        let mut merged = Vec::with_capacity(annotations.len());
+        let mut positions = HashMap::new();
+        for mut annotation in annotations {
+            let key = (annotation.record_id.clone(), annotation.concept_uri.clone());
+            let Some(&index) = positions.get(&key) else {
+                positions.insert(key, merged.len());
+                merged.push(annotation);
+                continue;
+            };
+            let existing = &mut merged[index];
+            let mut supporting_chunk_ids = std::mem::take(&mut existing.supporting_chunk_ids);
+            supporting_chunk_ids.extend(std::mem::take(&mut annotation.supporting_chunk_ids));
+            supporting_chunk_ids.sort();
+            supporting_chunk_ids.dedup();
+            supporting_chunk_ids.truncate(32);
+            if annotation.confidence > existing.confidence {
+                annotation.supporting_chunk_ids = supporting_chunk_ids;
+                *existing = annotation;
+            } else {
+                existing.supporting_chunk_ids = supporting_chunk_ids;
+            }
+        }
+        Ok(merged)
     }
 
     /// Returns stable, paged concept-folder documents from active labels only.
@@ -270,8 +314,15 @@ impl SemanticCatalog {
         }
         validate_identifier(&filters.tenant_id, "tenant_id")?;
         validate_identifier(vocabulary_id, "vocabulary_id")?;
-        let concept_json = serde_json::to_string(concept_uris)?;
         let connection = self.connection()?;
+        let pairs = overridden_folder_pairs(
+            &connection,
+            &filters.tenant_id,
+            filters.library_id.as_deref(),
+            vocabulary_id,
+            concept_uris,
+        )?;
+        let concept_json = serde_json::to_string(&pairs)?;
         let mut statement = connection.prepare(
             "SELECT r.document_id, MIN(o.source_id), MAX(o.available),
                     MAX(a.confidence), r.generation,
@@ -282,6 +333,7 @@ impl SemanticCatalog {
               AND ag.vocabulary_id = a.vocabulary_id
               AND ag.generation = a.label_generation AND ag.state = 'complete'
              JOIN records r ON r.record_id = a.record_id
+              AND r.tenant_id = a.tenant_id AND r.library_id = a.library_id
              JOIN generations g
                ON g.tenant_id = r.tenant_id AND g.library_id = r.library_id
               AND g.document_id = r.document_id AND g.generation = r.generation
@@ -291,7 +343,11 @@ impl SemanticCatalog {
               AND o.document_id = r.document_id AND o.generation = r.generation
              WHERE a.tenant_id = ?1 AND a.vocabulary_id = ?2
                AND (?3 IS NULL OR a.library_id = ?3)
-               AND a.concept_uri IN (SELECT value FROM json_each(?4))
+               AND EXISTS (
+                 SELECT 1 FROM json_each(?4) pair
+                 WHERE json_extract(pair.value, '$[0]') = a.record_id
+                   AND json_extract(pair.value, '$[1]') = a.concept_uri
+               )
                AND (?5 IS NULL OR o.root_id = ?5)
                AND (?6 IS NULL OR o.workspace_id = ?6)
                AND (?7 OR o.available = 1)

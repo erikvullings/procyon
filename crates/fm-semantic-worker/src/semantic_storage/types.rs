@@ -1,6 +1,6 @@
 use super::*;
 
-pub(crate) const CATALOG_SCHEMA_VERSION: i64 = 12;
+pub(crate) const CATALOG_SCHEMA_VERSION: i64 = 13;
 /// Maximum untrusted derived-index candidates re-authorized in one call.
 pub(crate) const MAX_VISIBILITY_CANDIDATES: usize = 4_096;
 
@@ -442,6 +442,87 @@ impl ConceptEvidenceKind {
             _ => None,
         }
     }
+}
+
+/// One explicit analyst action on a machine-labelled passage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AnalystDecisionKind {
+    /// The passage belongs to its recorded concept.
+    Confirm,
+    /// The passage does not belong to its recorded concept.
+    Reject,
+    /// The passage belongs to `target_concept_uri` instead.
+    Reassign,
+}
+
+impl AnalystDecisionKind {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Confirm => "confirm",
+            Self::Reject => "reject",
+            Self::Reassign => "reassign",
+        }
+    }
+
+    pub(crate) fn from_str(value: &str) -> Option<Self> {
+        match value {
+            "confirm" => Some(Self::Confirm),
+            "reject" => Some(Self::Reject),
+            "reassign" => Some(Self::Reassign),
+            _ => None,
+        }
+    }
+}
+
+/// Durable analyst feedback keyed by the original concept and exact chunk content.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalystDecision {
+    /// Tenant boundary.
+    pub tenant_id: String,
+    /// Semantic library.
+    pub library_id: String,
+    /// Vocabulary owning the original annotation.
+    pub vocabulary_id: String,
+    /// Original machine-assigned concept.
+    pub concept_uri: String,
+    /// Visible chunk record.
+    pub record_id: String,
+    /// SHA-256 of the complete stored chunk content.
+    pub chunk_hash: String,
+    /// Analyst action.
+    pub decision: AnalystDecisionKind,
+    /// Destination concept, required only for Reassign.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_concept_uri: Option<String>,
+    /// Decision time in Unix milliseconds.
+    pub at_ms: i64,
+    /// Optional bounded analyst note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// The stored decision and the number of decisions for its original concept.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalystDecisionAck {
+    /// Decision as durably stored.
+    pub decision: AnalystDecision,
+    /// All decision kinds stored for the original concept.
+    pub decisions_for_concept: u64,
+}
+
+/// Complete text verified against one durable Confirm/Reject decision.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VerifiedAnalystText {
+    /// Re-verified full-content hash.
+    pub chunk_hash: String,
+    /// Complete stored chunk text.
+    pub content: String,
+    /// Whether this is positive or negative evidence.
+    pub decision: AnalystDecisionKind,
 }
 
 /// One replaceable concept label derived from an existing source chunk.

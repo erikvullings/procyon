@@ -332,6 +332,8 @@ export type MockClientMethod =
   | 'getCorpusThemeStatus'
   | 'analyzeCorpusThemes'
   | 'analyzeVocabularyThemes'
+  | 'recordAnalystDecision'
+  | 'applyAnalystExamples'
   | 'exportCorpusThemes'
   | 'getCorpusThemeSources'
   | 'previewRag'

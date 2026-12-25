@@ -3453,6 +3453,16 @@ service_command! {
 }
 
 service_command! {
+/// Records analyst feedback on one vocabulary passage.
+    [async result] record_analyst_decision(request: fm_transport_dto::RecordAnalystDecisionRequestDto) -> fm_transport_dto::AnalystDecisionAckDto = record_analyst_decision(&desktop_semantic_access(), request);
+}
+
+service_command! {
+/// Applies confirmed and rejected passages as concept examples.
+    [async result] apply_analyst_examples(request: fm_transport_dto::ApplyAnalystExamplesRequestDto) -> fm_transport_dto::ApplyAnalystExamplesResponseDto = apply_analyst_examples(&desktop_semantic_access(), request);
+}
+
+service_command! {
 /// Exports the themes of a scope to a file.
     [async result] export_corpus_themes(request: fm_transport_dto::ExportCorpusThemesRequestDto) -> fm_transport_dto::ExportCorpusThemesResponseDto = export_corpus_themes(&desktop_semantic_access(), request);
 }

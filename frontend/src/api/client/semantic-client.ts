@@ -6,8 +6,11 @@ import type {
   AgentLessonStatus,
   AgentLessons,
   AgentRewindReport,
+  AnalystDecisionAck,
   AnalyzeCorpusThemesRequest,
   AnalyzeVocabularyThemesRequest,
+  ApplyAnalystExamplesRequest,
+  ApplyAnalystExamplesResponse,
   AttachSemanticVocabularyRequest,
   CancelKnowledgeAnswerRequest,
   CancelKnowledgeSearchRequest,
@@ -84,6 +87,7 @@ import type {
   PreviewRagRequest,
   PreviewSemanticEnrolmentRequest,
   RagPreview,
+  RecordAnalystDecisionRequest,
   RememberAgentLessonRequest,
   ResolvedRagCitation,
   ResolveKnowledgeSourceRequest,
@@ -166,6 +170,18 @@ export interface SemanticClient {
     request: AnalyzeVocabularyThemesRequest,
     signal?: AbortSignal,
   ): Promise<VocabularyThemesResponse>;
+
+  /** Records Confirm, Reject, or Reassign on an exact vocabulary passage identity. */
+  recordAnalystDecision(
+    request: RecordAnalystDecisionRequest,
+    signal?: AbortSignal,
+  ): Promise<AnalystDecisionAck>;
+
+  /** Applies confirmed/rejected passages as examples and updates the vocabulary revision. */
+  applyAnalystExamples(
+    request: ApplyAnalystExamplesRequest,
+    signal?: AbortSignal,
+  ): Promise<ApplyAnalystExamplesResponse>;
 
   /**
    * Exports the themes of a scope to a file written through the destination provider

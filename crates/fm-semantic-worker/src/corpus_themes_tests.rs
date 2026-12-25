@@ -24,6 +24,22 @@ fn corpus_theme_service_explicitly_opts_into_lexical_backend_capability() {
     assert!(service.supports_lexical_labelling());
 }
 
+#[test]
+fn analyst_examples_reject_invalid_identity_with_typed_configuration_error() {
+    let service = CorpusThemeService::new(open_catalog(), identity());
+    let scope = scope_of(&["doc-a"]);
+    for (vocabulary_id, concept_uri) in [("", "urn:concept:a"), ("topics", "")] {
+        let error = service
+            .analyst_examples(&scope, vocabulary_id, concept_uri, 0, 16)
+            .unwrap_err();
+        assert!(matches!(&error, CorpusThemeError::InvalidConfiguration));
+        assert_eq!(
+            crate::corpus_theme_ipc::failure_of(error).unwrap(),
+            crate::corpus_theme_ipc::ThemeFailure::InvalidConfiguration
+        );
+    }
+}
+
 fn identity() -> EmbeddingModelIdentity {
     EmbeddingModelIdentity {
         model_id: "embed-model".into(),

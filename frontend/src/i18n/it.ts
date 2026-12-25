@@ -2903,6 +2903,20 @@ export const it = {
       'Non è stato possibile confrontare il testo indicizzato con questo vocabolario. Attendi la fine dell’indicizzazione e riprova.',
     vocabularyAnalyzing:
       'Confronto del testo indicizzato con il vocabolario… la prima volta può richiedere un minuto.',
+    decisionConfirm: 'Conferma (y)',
+    decisionReject: 'Rifiuta (n)',
+    decisionReassign: 'Concetto errato → scegline un altro (c)',
+    decisionConfirmMark: 'Confermato',
+    decisionRejectMark: 'Rifiutato',
+    decisionReassignMark: 'Riassegnato',
+    decisionPickConcept: 'Scegli un altro concetto',
+    decisionFailed: 'Impossibile salvare la decisione sul brano.',
+    useExamples: 'Usare i brani confermati/rifiutati come esempi? ({count} decisioni)',
+    useExamplesAccept: 'Usa come esempi',
+    useExamplesDecline: 'Non ora',
+    examplesFailed: 'Impossibile aggiungere i brani come esempi.',
+    examplesSkipped:
+      '{count} brani non aggiunti: il concetto o il vocabolario non accetta altri testi.',
     vocabularyMapHeading: 'Mappa dei concetti',
     vocabularyMapLabel:
       'Ogni punto è un brano; i punti vicini dicono cose simili. I punti colorati corrispondono a un concetto (colore = tema principale), quelli grigi a nessuno.',

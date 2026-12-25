@@ -1363,6 +1363,20 @@ export const en = {
       'The indexed text could not be matched against this vocabulary. Wait for indexing to finish and try again.',
     vocabularyAnalyzing:
       'Matching the indexed text against the vocabulary… the first time can take a minute.',
+    decisionConfirm: 'Confirm (y)',
+    decisionReject: 'Reject (n)',
+    decisionReassign: 'Wrong concept → pick another (c)',
+    decisionConfirmMark: 'Confirmed',
+    decisionRejectMark: 'Rejected',
+    decisionReassignMark: 'Reassigned',
+    decisionPickConcept: 'Pick another concept',
+    decisionFailed: 'Could not save the passage decision.',
+    useExamples: 'Use confirmed/rejected passages as examples? ({count} decisions)',
+    useExamplesAccept: 'Use as examples',
+    useExamplesDecline: 'Not now',
+    examplesFailed: 'Could not add the passages as examples.',
+    examplesSkipped:
+      '{count} passages were not added: the concept or vocabulary holds no more texts.',
     vocabularyMapHeading: 'Concept map',
     vocabularyMapLabel:
       'Each dot is a passage; nearby dots say similar things. Coloured dots match a concept (colour = main theme), grey dots match none.',

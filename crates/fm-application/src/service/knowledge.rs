@@ -141,6 +141,77 @@ impl FileManagerService {
             .map_err(ApplicationError::from)
     }
 
+    /// Records analyst feedback on an exact vocabulary passage after re-authorizing its source.
+    pub async fn record_analyst_decision(
+        &self,
+        access: &SemanticAccessContext,
+        request: fm_transport_dto::RecordAnalystDecisionRequestDto,
+    ) -> Result<fm_transport_dto::AnalystDecisionAckDto, ApplicationError> {
+        self.ensure_semantic_shared_store_writable()?;
+        let (scope, _titles) = self
+            .resolve_corpus_theme_scope(access, &request.scope, &request.facets)
+            .await?;
+        let vocabulary = self
+            .vocabularies
+            .open()
+            .and_then(|store| store.get(&request.vocabulary_id))
+            .map_err(|error| {
+                ApplicationError::from(crate::semantic_vocabulary::vocabulary_error(error))
+            })?;
+        let decision = fm_semantic_worker::semantic_storage::AnalystDecision {
+            tenant_id: scope.tenant_id.clone(),
+            library_id: scope.library_id.clone(),
+            vocabulary_id: request.vocabulary_id,
+            concept_uri: request.concept_uri,
+            record_id: request.record_id,
+            chunk_hash: request.chunk_hash,
+            decision: match request.decision {
+                fm_transport_dto::AnalystDecisionKindDto::Confirm => {
+                    fm_semantic_worker::semantic_storage::AnalystDecisionKind::Confirm
+                }
+                fm_transport_dto::AnalystDecisionKindDto::Reject => {
+                    fm_semantic_worker::semantic_storage::AnalystDecisionKind::Reject
+                }
+                fm_transport_dto::AnalystDecisionKindDto::Reassign => {
+                    fm_semantic_worker::semantic_storage::AnalystDecisionKind::Reassign
+                }
+            },
+            target_concept_uri: request.target_concept_uri,
+            at_ms: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|duration| i64::try_from(duration.as_millis()).unwrap_or(i64::MAX))
+                .unwrap_or(0),
+            note: request.note,
+        };
+        self.corpus_themes
+            .record_analyst_decision(scope, &vocabulary, decision)
+            .await
+            .map_err(ApplicationError::from)
+    }
+
+    /// Applies confirmed/rejected passages as examples of one vocabulary concept.
+    pub async fn apply_analyst_examples(
+        &self,
+        access: &SemanticAccessContext,
+        request: fm_transport_dto::ApplyAnalystExamplesRequestDto,
+    ) -> Result<fm_transport_dto::ApplyAnalystExamplesResponseDto, ApplicationError> {
+        self.ensure_semantic_shared_store_writable()?;
+        let (scope, _titles) = self
+            .resolve_corpus_theme_scope(access, &request.scope, &request.facets)
+            .await?;
+        let vocabulary = self
+            .vocabularies
+            .open()
+            .and_then(|store| store.get(&request.vocabulary_id))
+            .map_err(|error| {
+                ApplicationError::from(crate::semantic_vocabulary::vocabulary_error(error))
+            })?;
+        self.corpus_themes
+            .apply_analyst_examples(&self.vocabularies, scope, &vocabulary, &request.concept_uri)
+            .await
+            .map_err(ApplicationError::from)
+    }
+
     /// Exports the themes of a re-authorized scope to a file (task 0298).
     ///
     /// The analysis is computed on the backend for the authorized scope; nothing the caller

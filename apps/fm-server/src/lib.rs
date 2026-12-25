@@ -106,6 +106,12 @@ fn corpus_themes_router() -> OpenApiRouter<AppState> {
             routes::corpus_themes::get_corpus_theme_sources
         ))
         .routes(utoipa_axum::routes!(
+            routes::corpus_themes::record_analyst_decision
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::corpus_themes::apply_analyst_examples
+        ))
+        .routes(utoipa_axum::routes!(
             routes::corpus_themes::export_corpus_themes
         ))
 }

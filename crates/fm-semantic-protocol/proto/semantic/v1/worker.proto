@@ -1044,9 +1044,19 @@ message ConceptThemesRequest {
   VocabularyThemeConfig config = 4;
 }
 
+enum AnalystDecisionKind {
+  ANALYST_DECISION_KIND_UNSPECIFIED = 0;
+  ANALYST_DECISION_KIND_CONFIRM = 1;
+  ANALYST_DECISION_KIND_REJECT = 2;
+  ANALYST_DECISION_KIND_REASSIGN = 3;
+}
+
 message ConceptPassage {
   float confidence = 1;
   ThemePassage passage = 2;
+  string chunk_hash = 3;
+  optional AnalystDecisionKind decision = 4;
+  string original_concept_uri = 5;
 }
 
 message ConceptTheme {

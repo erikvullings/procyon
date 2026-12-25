@@ -18,6 +18,9 @@ use fm_semantic_worker::corpus_themes::{
     CorpusThemeConfig, CorpusThemeError, CorpusThemeService, CorpusThemeStatus, CorpusThemes,
     DocumentThemeMixture, NoTheme, Theme, ThemePassage, ThemeSources,
 };
+use fm_semantic_worker::semantic_storage::{
+    AnalystDecision, AnalystDecisionAck, StorageError, VerifiedAnalystText,
+};
 use fm_semantic_worker::vocabulary_labelling::{
     ConceptLexicalLabel, ConceptVector, ConceptVectorKind, LabellingConfig, LabellingOutcome,
     MAX_CONCEPT_TEXT_BYTES, MAX_LABEL_CONCEPTS, MAX_LABEL_VECTORS, MAX_LABEL_VECTORS_PER_CONCEPT,
@@ -33,7 +36,9 @@ use fm_transport_dto::{
 };
 use tokio_util::sync::CancellationToken;
 
+mod analyst;
 mod dto;
+mod in_process;
 use dto::{passage_to_dto, vocabulary_themes_to_dto};
 
 use crate::error::KnowledgeError;
@@ -191,6 +196,28 @@ pub trait CorpusThemeCapability: Send + Sync {
         self.label_vocabulary(scope, vocabulary_id, request_digest, concepts, cancellation)
             .await
     }
+
+    /// Records one analyst decision on an exact vocabulary passage.
+    async fn record_analyst_decision(
+        &self,
+        _scope: CorpusScope,
+        _vocabulary_id: String,
+        _decision: AnalystDecision,
+    ) -> Result<AnalystDecisionAck, CorpusThemeCapabilityError> {
+        Err(CorpusThemeCapabilityError::Unavailable)
+    }
+
+    /// Reads one bounded page of verified analyst example texts.
+    async fn analyst_examples(
+        &self,
+        _scope: CorpusScope,
+        _vocabulary_id: String,
+        _concept_uri: String,
+        _offset: usize,
+        _limit: usize,
+    ) -> Result<Vec<VerifiedAnalystText>, CorpusThemeCapabilityError> {
+        Err(CorpusThemeCapabilityError::Unavailable)
+    }
 }
 
 /// One concept text and the kind of evidence it represents.
@@ -290,74 +317,6 @@ impl CorpusThemeCapability for UnavailableCorpusThemeCapability {
         _cancellation: &CancellationToken,
     ) -> Result<ThemeSources, CorpusThemeCapabilityError> {
         Err(CorpusThemeCapabilityError::Unavailable)
-    }
-}
-
-#[async_trait]
-impl CorpusThemeCapability for CorpusThemeService {
-    async fn status(
-        &self,
-        scope: CorpusScope,
-    ) -> Result<CorpusThemeStatus, CorpusThemeCapabilityError> {
-        let service = self.clone();
-        tokio::task::spawn_blocking(move || service.status(&scope))
-            .await
-            .map_err(|_| CorpusThemeError::Cancelled)?
-            .map_err(CorpusThemeCapabilityError::from)
-    }
-
-    async fn analyze(
-        &self,
-        scope: CorpusScope,
-        config: CorpusThemeConfig,
-        cancellation: &CancellationToken,
-    ) -> Result<CorpusThemes, CorpusThemeCapabilityError> {
-        let service = self.clone();
-        // Dropping this future (a disconnected client) cancels the CPU-bound work.
-        let token = cancellation.child_token();
-        let _guard = token.clone().drop_guard();
-        tokio::task::spawn_blocking(move || service.analyze(&scope, &config, &token))
-            .await
-            .map_err(|_| CorpusThemeError::Cancelled)?
-            .map_err(CorpusThemeCapabilityError::from)
-    }
-
-    async fn theme_sources(
-        &self,
-        scope: CorpusScope,
-        theme: Option<u32>,
-        fingerprint: String,
-        limit: usize,
-        cancellation: &CancellationToken,
-    ) -> Result<ThemeSources, CorpusThemeCapabilityError> {
-        let service = self.clone();
-        let token = cancellation.child_token();
-        let _guard = token.clone().drop_guard();
-        tokio::task::spawn_blocking(move || {
-            service.theme_sources(&scope, theme, &fingerprint, limit, &token)
-        })
-        .await
-        .map_err(|_| CorpusThemeError::Cancelled)?
-        .map_err(CorpusThemeCapabilityError::from)
-    }
-
-    async fn vocabulary_themes(
-        &self,
-        scope: CorpusScope,
-        vocabulary_id: String,
-        hierarchy: Vec<VocabularyConceptNode>,
-        config: VocabularyThemeConfig,
-        cancellation: &CancellationToken,
-    ) -> Result<VocabularyThemes, CorpusThemeCapabilityError> {
-        let service = self.clone();
-        let token = cancellation.child_token();
-        let _guard = token.clone().drop_guard();
-        tokio::task::spawn_blocking(move || {
-            service.analyze_vocabulary(&scope, &vocabulary_id, &hierarchy, &config, &token)
-        })
-        .await
-        .map_err(|_| CorpusThemeError::Cancelled)?
-        .map_err(CorpusThemeCapabilityError::from)
     }
 }
 
@@ -612,6 +571,53 @@ impl CorpusThemeCapability for SemanticCorpusThemeCapability {
             progress,
         )
         .await
+    }
+    async fn record_analyst_decision(
+        &self,
+        scope: CorpusScope,
+        vocabulary_id: String,
+        decision: AnalystDecision,
+    ) -> Result<AnalystDecisionAck, CorpusThemeCapabilityError> {
+        match self
+            .call(
+                ThemeRequest::RecordAnalystDecision {
+                    scope,
+                    vocabulary_id,
+                    decision,
+                },
+                None,
+            )
+            .await?
+        {
+            ThemeResponse::AnalystDecision(ack) => Ok(ack),
+            _ => Err(CorpusThemeError::Remote.into()),
+        }
+    }
+
+    async fn analyst_examples(
+        &self,
+        scope: CorpusScope,
+        vocabulary_id: String,
+        concept_uri: String,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Vec<VerifiedAnalystText>, CorpusThemeCapabilityError> {
+        match self
+            .call(
+                ThemeRequest::AnalystExamples {
+                    scope,
+                    vocabulary_id,
+                    concept_uri,
+                    offset,
+                    limit,
+                },
+                None,
+            )
+            .await?
+        {
+            ThemeResponse::AnalystExamples(texts) => Ok(texts),
+            _ => Err(CorpusThemeError::Remote.into()),
+        }
     }
 }
 
@@ -1350,6 +1356,16 @@ pub fn theme_error_to_application(error: CorpusThemeCapabilityError) -> Knowledg
             CorpusThemeError::Storage(
                 fm_semantic_worker::semantic_storage::StorageError::InvalidFacetFilter(_),
             ) => KnowledgeError::InvalidRequest("invalid facet filter".into()),
+            CorpusThemeError::Storage(storage)
+                if matches!(
+                    storage,
+                    StorageError::InvalidAnalystDecision
+                        | StorageError::AnalystDecisionSourceNotFound
+                        | StorageError::AnalystDecisionContentMismatch
+                ) =>
+            {
+                KnowledgeError::InvalidRequest(storage.to_string())
+            }
             CorpusThemeError::ProfileTooWeak { .. }
             | CorpusThemeError::EmptyScope
             | CorpusThemeError::InsufficientContent { .. } => KnowledgeError::Internal,

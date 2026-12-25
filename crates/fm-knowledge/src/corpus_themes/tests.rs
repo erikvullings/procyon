@@ -88,6 +88,60 @@ fn invalid_facet_storage_failures_are_invalid_requests() {
 }
 
 #[test]
+fn analyst_validation_storage_failures_are_invalid_requests() {
+    for storage in [
+        fm_semantic_worker::semantic_storage::StorageError::InvalidAnalystDecision,
+        fm_semantic_worker::semantic_storage::StorageError::AnalystDecisionSourceNotFound,
+        fm_semantic_worker::semantic_storage::StorageError::AnalystDecisionContentMismatch,
+    ] {
+        let error = CorpusThemeError::from(storage);
+        assert!(matches!(
+            theme_error_to_application(CorpusThemeCapabilityError::Worker(error)),
+            KnowledgeError::InvalidRequest(_)
+        ));
+    }
+}
+
+#[tokio::test]
+async fn coordinator_rejects_unexpected_target_before_calling_capability() {
+    let vocabulary = crate::semantic_vocabulary::import_skos_json(
+        r#"{
+          "format":"procyon-skos-1", "id":"topics", "name":"Topics",
+          "concepts":[{"uri":"urn:concept:a", "prefLabels":{"en":"A"},
+            "altLabels":{}, "definitions":{}, "broader":[], "narrower":[], "related":[]}]
+        }"#,
+    )
+    .expect("vocabulary");
+    let coordinator = CorpusThemeCoordinator::new(Arc::new(UnavailableCorpusThemeCapability));
+    let decision = AnalystDecision {
+        tenant_id: "tenant".into(),
+        library_id: "library".into(),
+        vocabulary_id: "topics".into(),
+        concept_uri: "urn:concept:a".into(),
+        record_id: "chunk".into(),
+        chunk_hash: "a".repeat(64),
+        decision: fm_semantic_worker::semantic_storage::AnalystDecisionKind::Confirm,
+        target_concept_uri: Some("urn:concept:b".into()),
+        at_ms: 1,
+        note: None,
+    };
+    let error = coordinator
+        .record_analyst_decision(
+            CorpusScope {
+                tenant_id: "tenant".into(),
+                library_id: "library".into(),
+                source_ids: vec!["source".into()],
+                facet_filters: Vec::new(),
+            },
+            &vocabulary,
+            decision,
+        )
+        .await
+        .expect_err("unexpected target must be rejected");
+    assert!(matches!(error, KnowledgeError::InvalidRequest(_)));
+}
+
+#[test]
 fn unknown_titles_stay_empty_rather_than_exposing_source_ids_as_names() {
     let dto = themes_to_dto(themes(), &HashMap::new(), &HashMap::new());
     assert_eq!(dto.map_points[0].passage.title, "");

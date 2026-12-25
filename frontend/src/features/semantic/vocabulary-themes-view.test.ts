@@ -56,6 +56,171 @@ describe('VocabularyThemesPanel', () => {
     );
   });
 
+  it('preserves the selected concept and nested expansion after an analyst decision', async () => {
+    const client = new MockFileManagerClient();
+    const rootUri = 'https://example.test/concepts/radicalisation';
+    const childUri = 'https://example.test/concepts/conspiracy';
+    await client.importSemanticVocabulary(
+      JSON.stringify({
+        format: 'procyon-skos-1',
+        id: 'v1',
+        name: 'Subversief',
+        concepts: [
+          {
+            uri: rootUri,
+            prefLabels: { en: 'Radicalisering' },
+            broader: [],
+            narrower: [childUri],
+          },
+          {
+            uri: childUri,
+            prefLabels: { en: 'Complotdenken' },
+            broader: [rootUri],
+            narrower: [],
+          },
+        ],
+      }),
+    );
+    const themes = mockVocabularyThemes('v1');
+    const child = themes.concepts.find((concept) => concept.conceptUri === childUri);
+    const passage = child?.passages[0];
+    if (child === undefined || passage === undefined) throw new Error('missing fixture');
+    const grandchild = {
+      ...child,
+      conceptUri: 'https://example.test/concepts/grandchild',
+      label: 'Grandchild concept',
+      broader: [child.conceptUri],
+      chunkCount: 0,
+      documentCount: 0,
+      ownChunkCount: 0,
+      ownDocumentCount: 0,
+      share: 0,
+      maxConfidence: 0,
+      passages: [],
+      sourceIds: [],
+    };
+    const response = {
+      outcome: 'ready' as const,
+      themes: { ...themes, concepts: [...themes.concepts, grandchild] },
+    };
+    let resolveAnalysis!: (value: typeof response) => void;
+    const pending = new Promise<typeof response>((resolve) => {
+      resolveAnalysis = resolve;
+    });
+    const analyse = vi
+      .spyOn(client, 'analyzeVocabularyThemes')
+      .mockResolvedValueOnce(response)
+      .mockReturnValueOnce(pending);
+    const record = vi.spyOn(client, 'recordAnalystDecision');
+    m.mount(root, {
+      view: () =>
+        m(VocabularyThemesPanel, {
+          client,
+          scope: SCOPE,
+          renderPassage: (passage, _failed, decision) =>
+            m('li.passage', [
+              m('span', passage.title),
+              decision === undefined
+                ? undefined
+                : m(
+                    'button',
+                    {
+                      type: 'button',
+                      'data-decision-confirm': '',
+                      onclick: () => decision.onDecision('confirm'),
+                    },
+                    'Confirm',
+                  ),
+            ]),
+          onSearchSources: vi.fn(),
+        }),
+    });
+    await vi.waitFor(() => expect(root.textContent).toContain('Complotdenken'));
+
+    const nestedToggle = root.querySelector<HTMLButtonElement>(
+      '.fm-vocab-toggle[aria-label="Complotdenken"]',
+    );
+    if (nestedToggle === null) throw new Error('missing nested concept toggle');
+    nestedToggle.click();
+    m.redraw.sync();
+    expect(root.textContent).toContain('Grandchild concept');
+    const label = [...root.querySelectorAll<HTMLButtonElement>('.fm-vocab-label')].find(
+      (button) => button.textContent === 'Complotdenken',
+    );
+    if (label === undefined) throw new Error('missing child concept');
+    label.click();
+    m.redraw.sync();
+    expect(root.querySelector('.fm-vocab-details')?.textContent).toContain('Complotdenken');
+
+    const confirm = root.querySelector<HTMLButtonElement>(
+      '.fm-vocab-details [data-decision-confirm]',
+    );
+    if (confirm === null) throw new Error('missing decision button');
+    confirm.click();
+    await vi.waitFor(() => expect(record).toHaveBeenCalledOnce());
+    expect(record.mock.calls[0]?.[0]).toMatchObject({
+      conceptUri: childUri,
+      chunkHash: passage.chunkHash,
+      decision: 'confirm',
+    });
+    await vi.waitFor(() => expect(analyse).toHaveBeenCalledTimes(2));
+    // Render the pending state before resolving so the final assertions cannot read stale DOM.
+    m.redraw.sync();
+    resolveAnalysis(response);
+    await vi.waitFor(() => {
+      expect(root.querySelector('.fm-vocab-details h4')?.textContent).toBe('Complotdenken');
+      expect(
+        root
+          .querySelector('.fm-vocab-toggle[aria-label="Complotdenken"]')
+          ?.getAttribute('aria-expanded'),
+      ).toBe('true');
+    });
+    expect(root.textContent).toContain('Grandchild concept');
+  });
+
+  it('says how many passages did not fit as examples', async () => {
+    const client = new MockFileManagerClient();
+    vi.spyOn(client, 'listSemanticVocabularies').mockResolvedValue([
+      { id: 'v1', name: 'Subversief' } as never,
+    ]);
+    vi.spyOn(client, 'analyzeVocabularyThemes').mockResolvedValue({
+      outcome: 'ready',
+      themes: mockVocabularyThemes('v1'),
+    });
+    vi.spyOn(client, 'recordAnalystDecision').mockResolvedValue({
+      decisionsForConcept: 5,
+    } as never);
+    vi.spyOn(client, 'applyAnalystExamples').mockResolvedValue({ skippedExamples: 3 } as never);
+    m.mount(root, {
+      view: () =>
+        m(VocabularyThemesPanel, {
+          client,
+          scope: SCOPE,
+          renderPassage: (_passage, _failed, decision) =>
+            m('li.passage', [
+              m('button[data-decide]', { onclick: () => decision?.onDecision('confirm') }),
+            ]),
+          onSearchSources: vi.fn(),
+        }),
+    });
+    const click = async (selector: string) => {
+      await vi.waitFor(() =>
+        expect(root.querySelector<HTMLButtonElement>(selector)?.disabled).toBe(false),
+      );
+      root.querySelector<HTMLButtonElement>(selector)?.click();
+    };
+    await vi.waitFor(() => expect(root.textContent).toContain('Complotdenken'));
+    [...root.querySelectorAll<HTMLButtonElement>('.fm-vocab-label')]
+      .find((button) => button.textContent === 'Complotdenken')
+      ?.click();
+    m.redraw.sync();
+
+    await click('[data-decide]');
+    await click('.fm-examples-prompt button');
+
+    await vi.waitFor(() => expect(root.textContent).toContain('3 passages were not added'));
+  });
+
   it('explains how to get a vocabulary when none exists', async () => {
     const client = new MockFileManagerClient();
     vi.spyOn(client, 'listSemanticVocabularies').mockResolvedValue([]);

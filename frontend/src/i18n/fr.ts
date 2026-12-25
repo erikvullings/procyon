@@ -2921,6 +2921,20 @@ export const fr = {
       'Le texte indexé n’a pas pu être comparé à ce vocabulaire. Attendez la fin de l’indexation et réessayez.',
     vocabularyAnalyzing:
       'Comparaison du texte indexé avec le vocabulaire… la première fois, cela peut prendre une minute.',
+    decisionConfirm: 'Confirmer (y)',
+    decisionReject: 'Rejeter (n)',
+    decisionReassign: 'Mauvais concept → en choisir un autre (c)',
+    decisionConfirmMark: 'Confirmé',
+    decisionRejectMark: 'Rejeté',
+    decisionReassignMark: 'Réattribué',
+    decisionPickConcept: 'Choisir un autre concept',
+    decisionFailed: 'Impossible d’enregistrer la décision de passage.',
+    useExamples: 'Utiliser les passages confirmés/rejetés comme exemples ? ({count} décisions)',
+    useExamplesAccept: 'Utiliser comme exemples',
+    useExamplesDecline: 'Pas maintenant',
+    examplesFailed: 'Impossible d’ajouter les passages comme exemples.',
+    examplesSkipped:
+      '{count} passages non ajoutés : le concept ou le vocabulaire ne peut plus recevoir de textes.',
     vocabularyMapHeading: 'Carte des concepts',
     vocabularyMapLabel:
       'Chaque point est un passage ; les points proches disent des choses semblables. Les points colorés correspondent à un concept (couleur = thème principal), les gris à aucun.',

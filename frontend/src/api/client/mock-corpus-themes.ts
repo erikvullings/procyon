@@ -1,4 +1,6 @@
 import type {
+  AnalystDecision,
+  AnalystDecisionKind,
   CorpusThemeStatus,
   CorpusThemes,
   ThemeMapPoint,
@@ -60,6 +62,8 @@ interface MockThemeChunk {
   readonly passage: ThemePassage;
   readonly theme: number | null;
   readonly conceptUri?: string;
+  readonly originalConceptUri?: string;
+  readonly analystDecision?: AnalystDecisionKind;
   readonly x: number;
   readonly y: number;
   readonly facets: MockFacetValues;
@@ -97,7 +101,7 @@ function makeChunk(index: number, spec: MockThemeSpec, x: number, y: number): Mo
   const conceptUri = MATCHED_CHUNK_INDICES.has(index) ? MOCK_CONCEPT_CHILD : undefined;
   const excerpt =
     conceptUri === MOCK_CONCEPT_CHILD
-      ? 'Passage about complotdenken.'
+      ? `Passage about complotdenken ${index + 1}.`
       : spec.theme === null
         ? 'An unrelated remark.'
         : `Passage ${index + 1} about theme ${spec.theme + 1}.`;
@@ -140,6 +144,16 @@ function filteredChunks(facets: readonly FacetFilterDto[]): MockThemeChunk[] {
   validateMockFacetFilters(facets);
   return MOCK_THEME_CHUNKS.filter((chunk) => mockRecordMatchesFacets(chunk.facets, facets));
 }
+
+/** Find an original concept/chunk identity without depending on top-passage projection. */
+export const mockConceptPassage = (
+  conceptUri: string,
+  recordId: string,
+  facets: readonly FacetFilterDto[] = [],
+): ThemePassage | undefined =>
+  filteredChunks(facets).find(
+    (chunk) => chunk.conceptUri === conceptUri && chunk.passage.chunkId === recordId,
+  )?.passage;
 
 function documentCount(chunks: readonly MockThemeChunk[]): number {
   return new Set(chunks.map((chunk) => chunk.passage.sourceId)).size;
@@ -263,24 +277,71 @@ export const mockCorpusThemeStatus = (
   };
 };
 
+/** Stable fixture identity in the same shape as the worker's full-content SHA-256. */
+export const mockChunkHash = (chunkId: string): string =>
+  Array.from({ length: 64 }, (_, index) =>
+    ((chunkId.charCodeAt(index % chunkId.length) + index) % 16).toString(16),
+  ).join('');
+
+/** Key shared by the mock client's latest-wins decision map. */
+export const mockAnalystDecisionKey = (
+  vocabularyId: string,
+  conceptUri: string,
+  recordId: string,
+  chunkHash: string,
+): string => JSON.stringify([vocabularyId, conceptUri, recordId, chunkHash]);
+
 /** Deterministic concept themes derived from the same canonical chunk stream. */
 export const mockVocabularyThemes = (
   vocabularyId: string,
   facets: readonly FacetFilterDto[] = [],
+  decisions: readonly AnalystDecision[] = [],
 ): VocabularyThemes => {
-  const chunks = filteredChunks(facets);
-  const total = chunks.length;
-  const matched = chunks.filter((chunk) => chunk.conceptUri === MOCK_CONCEPT_CHILD);
   const definitions = [
     { uri: MOCK_CONCEPT_ROOT, label: 'Radicalisering', broader: [] },
     { uri: MOCK_CONCEPT_CHILD, label: 'Complotdenken', broader: [MOCK_CONCEPT_ROOT] },
     { uri: MOCK_CONCEPT_UNUSED, label: 'Geweld', broader: [] },
   ] as const;
+  const knownConcepts: ReadonlySet<string> = new Set(definitions.map(({ uri }) => uri));
+  const chunks = filteredChunks(facets).map((chunk): MockThemeChunk => {
+    const originalConcept = chunk.conceptUri;
+    if (originalConcept === undefined) return chunk;
+    const decision = decisions.find(
+      (candidate) =>
+        candidate.vocabularyId === vocabularyId &&
+        candidate.conceptUri === originalConcept &&
+        candidate.recordId === chunk.passage.chunkId &&
+        candidate.chunkHash === mockChunkHash(chunk.passage.chunkId),
+    );
+    if (decision === undefined) return chunk;
+    if (decision.decision === 'reject') {
+      const { conceptUri: _rejected, ...unmatched } = chunk;
+      return unmatched;
+    }
+    if (decision.decision === 'reassign') {
+      const target = decision.targetConceptUri ?? undefined;
+      if (target === undefined || !knownConcepts.has(target)) {
+        const { conceptUri: _unknownTarget, ...unmatched } = chunk;
+        return { ...unmatched, analystDecision: decision.decision };
+      }
+      return {
+        ...chunk,
+        conceptUri: target,
+        originalConceptUri: originalConcept,
+        analystDecision: decision.decision,
+      };
+    }
+    return { ...chunk, originalConceptUri: originalConcept, analystDecision: decision.decision };
+  });
+  const total = chunks.length;
+  const matched = chunks.filter(
+    (chunk) => chunk.conceptUri !== undefined && knownConcepts.has(chunk.conceptUri),
+  );
   const concepts: VocabularyConceptTheme[] = definitions.map((definition) => {
     const matching = chunks.filter((chunk) =>
-      definition.uri === MOCK_CONCEPT_UNUSED
-        ? chunk.conceptUri === definition.uri
-        : chunk.conceptUri === MOCK_CONCEPT_CHILD,
+      definition.uri === MOCK_CONCEPT_ROOT
+        ? chunk.conceptUri === MOCK_CONCEPT_ROOT || chunk.conceptUri === MOCK_CONCEPT_CHILD
+        : chunk.conceptUri === definition.uri,
     );
     const own = chunks.filter((chunk) => chunk.conceptUri === definition.uri);
     const bySource = new Map<string, MockThemeChunk>();
@@ -290,6 +351,9 @@ export const mockVocabularyThemes = (
     const passages = [...bySource.values()].map((chunk, index) => ({
       confidence: index === 0 ? 0.91 : 0.81,
       passage: chunk.passage,
+      chunkHash: mockChunkHash(chunk.passage.chunkId),
+      originalConceptUri: chunk.originalConceptUri ?? chunk.conceptUri ?? '',
+      ...(chunk.analystDecision === undefined ? {} : { decision: chunk.analystDecision }),
     }));
     return {
       conceptUri: definition.uri,

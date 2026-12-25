@@ -138,6 +138,9 @@ fn vocabulary_themes_with_points(points: usize) -> VocabularyThemes {
             passages: vec![ConceptPassage {
                 confidence: 0.9,
                 passage: passage(0),
+                chunk_hash: String::new(),
+                original_concept_uri: String::new(),
+                decision: None,
             }],
             source_ids: vec!["source-1".to_owned()],
             sources_truncated: false,
@@ -187,7 +190,9 @@ impl WorkerCorpusThemeBackend for StubBackend {
             ThemeRequest::Concepts { .. } => Ok(ThemeResponse::Concepts(Box::new(
                 vocabulary_themes_with_points(5_000),
             ))),
-            ThemeRequest::Sources { .. } => Err(CorpusThemeError::ThemesStale),
+            ThemeRequest::Sources { .. }
+            | ThemeRequest::RecordAnalystDecision { .. }
+            | ThemeRequest::AnalystExamples { .. } => Err(CorpusThemeError::ThemesStale),
         }
     }
 

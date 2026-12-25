@@ -643,6 +643,39 @@ fn legacy_annotation_json_is_snake_case_and_defaults_evidence_fields() {
 }
 
 #[test]
+fn schema_v12_adds_analyst_decisions_on_open() {
+    let (directory, catalog) = catalog();
+    let path = directory.path().join("catalog.sqlite");
+    drop(catalog);
+    let connection = Connection::open(&path).expect("schema 12 fixture");
+    connection
+        .execute_batch(
+            "DROP TABLE analyst_decisions;
+             UPDATE catalog_meta SET schema_version = 12;",
+        )
+        .expect("mark schema 12");
+    drop(connection);
+
+    let catalog = SemanticCatalog::open(path).expect("migrate schema 13");
+    let connection = catalog.connection().expect("catalog connection");
+    let version: i64 = connection
+        .query_row("SELECT schema_version FROM catalog_meta", [], |row| {
+            row.get(0)
+        })
+        .expect("schema version");
+    assert_eq!(version, 13);
+    let tables: i64 = connection
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master
+             WHERE type = 'table' AND name = 'analyst_decisions'",
+            [],
+            |row| row.get(0),
+        )
+        .expect("decision table");
+    assert_eq!(tables, 1);
+}
+
+#[test]
 fn schema_v12_backfill_preserves_zero_and_nonzero_scores_across_reopens() {
     let (directory, catalog) = catalog();
     catalog
@@ -1596,4 +1629,501 @@ fn generated_summary_retains_supporting_provenance_across_stale_rollover_and_del
 fn index_choice_uses_measured_threshold() {
     assert_eq!(choose_index_kind(10_000, 10_000), VectorIndexKind::Flat);
     assert_eq!(choose_index_kind(10_001, 10_000), VectorIndexKind::Hnsw);
+}
+
+fn analyst_fixture() -> (
+    tempfile::TempDir,
+    SemanticCatalog,
+    crate::corpus_theme_storage::CorpusScope,
+    String,
+    Vec<String>,
+) {
+    let (directory, catalog) = catalog();
+    catalog
+        .register_library("tenant-a", "library-a", &manifest())
+        .expect("register");
+    let body = format!("{}tail", "x".repeat(5_000));
+    let mut staged = generation(
+        "tenant-a",
+        "library-a",
+        "document-a",
+        1,
+        vec![occurrence("occurrence-a", "root-a")],
+        &body,
+    );
+    staged.records[0].record_id = "chunk-1".into();
+    for id in ["chunk-2", "chunk-3"] {
+        let mut record = staged.records[0].clone();
+        record.record_id = id.into();
+        staged.records.push(record);
+    }
+    catalog.stage_generation(&staged).expect("stage source");
+    catalog
+        .publish_generation("tenant-a", "library-a", "document-a", 1)
+        .expect("publish source");
+    let annotations = |generation| ConceptAnnotationGeneration {
+        tenant_id: "tenant-a".into(),
+        library_id: "library-a".into(),
+        vocabulary_id: "topics".into(),
+        generation,
+        annotations: ["chunk-1", "chunk-2", "chunk-3"]
+            .into_iter()
+            .enumerate()
+            .map(|(index, record_id)| ConceptAnnotation {
+                record_id: record_id.into(),
+                concept_uri: if index < 2 {
+                    "urn:concept:a".into()
+                } else {
+                    "urn:concept:b".into()
+                },
+                confidence: 0.9,
+                supporting_chunk_ids: vec![record_id.into()],
+                evidence_kind: ConceptEvidenceKind::Vector,
+                best_label_text: String::new(),
+                score: 0.9,
+                threshold: 0.2,
+            })
+            .collect(),
+    };
+    catalog
+        .stage_concept_annotations(&annotations(1))
+        .expect("stage labels");
+    catalog
+        .publish_concept_annotations("tenant-a", "library-a", "topics", 1)
+        .expect("publish labels");
+    // Keep generation 2 staged so the test can publish a real relabelling after recording feedback.
+    catalog
+        .stage_concept_annotations(&annotations(2))
+        .expect("stage replacement labels");
+    let scope = crate::corpus_theme_storage::CorpusScope {
+        tenant_id: "tenant-a".into(),
+        library_id: "library-a".into(),
+        source_ids: vec!["source-occurrence-a".into()],
+        facet_filters: Vec::new(),
+    };
+    (
+        directory,
+        catalog,
+        scope,
+        body,
+        vec!["chunk-1".into(), "chunk-2".into(), "chunk-3".into()],
+    )
+}
+
+fn analyst_decision(
+    scope: &crate::corpus_theme_storage::CorpusScope,
+    concept: &str,
+    record: &str,
+    hash: &str,
+    kind: AnalystDecisionKind,
+    target: Option<&str>,
+    at: i64,
+) -> AnalystDecision {
+    AnalystDecision {
+        tenant_id: scope.tenant_id.clone(),
+        library_id: scope.library_id.clone(),
+        vocabulary_id: "topics".into(),
+        concept_uri: concept.into(),
+        record_id: record.into(),
+        chunk_hash: hash.into(),
+        decision: kind,
+        target_concept_uri: target.map(str::to_owned),
+        at_ms: at,
+        note: None,
+    }
+}
+
+#[test]
+fn analyst_decisions_survive_relabelling_and_override_counts_and_views() {
+    let (_directory, catalog, scope, body, records) = analyst_fixture();
+    let hash = chunk_hash(&body);
+    catalog
+        .record_analyst_decision(
+            &scope,
+            &analyst_decision(
+                &scope,
+                "urn:concept:a",
+                &records[0],
+                &hash,
+                AnalystDecisionKind::Reject,
+                None,
+                1,
+            ),
+        )
+        .expect("reject first chunk");
+    catalog
+        .record_analyst_decision(
+            &scope,
+            &analyst_decision(
+                &scope,
+                "urn:concept:a",
+                &records[1],
+                &hash,
+                AnalystDecisionKind::Reassign,
+                Some("urn:concept:b"),
+                2,
+            ),
+        )
+        .expect("reassign second chunk");
+    catalog
+        .record_analyst_decision(
+            &scope,
+            &analyst_decision(
+                &scope,
+                "urn:concept:b",
+                &records[2],
+                &hash,
+                AnalystDecisionKind::Confirm,
+                None,
+                3,
+            ),
+        )
+        .expect("confirm third chunk");
+
+    let mut hits = Vec::new();
+    catalog
+        .visit_concept_hits(&scope, "topics", 0.0, |hit| {
+            hits.push(hit);
+            true
+        })
+        .expect("visit overridden hits");
+    assert_eq!(hits.len(), 2);
+    assert!(hits.iter().all(|hit| hit.concept_uri == "urn:concept:b"));
+    assert_eq!(hits[0].decision, Some(AnalystDecisionKind::Reassign));
+    assert_eq!(hits[1].decision, Some(AnalystDecisionKind::Confirm));
+    assert_eq!(hits[0].original_concept_uri, "urn:concept:a");
+    assert_eq!(hits[1].original_concept_uri, "urn:concept:b");
+    assert!(hits.iter().all(|hit| hit.chunk_hash == hash));
+    assert!(hits.iter().all(|hit| hit.text.chars().count() == 4_096));
+    assert_ne!(hash, chunk_hash(&body[..4_096]));
+
+    let identity = EmbeddingModelIdentity {
+        model_id: "model".into(),
+        model_revision: "model-sha256-abc".into(),
+        tokenizer: "tokenizer-sha256-abc".into(),
+        dimensions: 3,
+        max_input_tokens: 8_192,
+    };
+    let service = crate::corpus_themes::CorpusThemeService::new(catalog.clone(), identity);
+    let hierarchy = vec![
+        crate::vocabulary_themes::VocabularyConceptNode {
+            uri: "urn:concept:a".into(),
+            broader: Vec::new(),
+        },
+        crate::vocabulary_themes::VocabularyConceptNode {
+            uri: "urn:concept:b".into(),
+            broader: Vec::new(),
+        },
+    ];
+    let analysed = service
+        .analyze_vocabulary(
+            &scope,
+            "topics",
+            &hierarchy,
+            &crate::vocabulary_themes::VocabularyThemeConfig::default(),
+            &tokio_util::sync::CancellationToken::new(),
+        )
+        .expect("analyse overrides");
+    let concept_a = analysed
+        .concepts
+        .iter()
+        .find(|concept| concept.concept_uri == "urn:concept:a")
+        .expect("concept A");
+    let concept_b = analysed
+        .concepts
+        .iter()
+        .find(|concept| concept.concept_uri == "urn:concept:b")
+        .expect("concept B");
+    assert_eq!(concept_a.chunk_count, 0);
+    assert_eq!(concept_b.own_chunk_count, 2);
+    assert_eq!(analysed.matched_chunk_count, 2);
+    assert_eq!(analysed.unmatched_chunk_count, 1);
+
+    let active = catalog
+        .active_concept_annotations("tenant-a", "library-a", "topics")
+        .expect("active annotations");
+    assert_eq!(active.len(), 2);
+    assert!(
+        active
+            .iter()
+            .all(|annotation| annotation.concept_uri == "urn:concept:b")
+    );
+    let selected_b = vec!["urn:concept:b".to_owned()];
+    let filters = QueryFilters {
+        tenant_id: "tenant-a".into(),
+        library_id: Some("library-a".into()),
+        ..QueryFilters::default()
+    };
+    let folder = catalog
+        .concept_folder_documents(&filters, "topics", &selected_b, 0, 50)
+        .expect("concept folder");
+    assert_eq!(folder.len(), 1);
+    assert_eq!(folder[0].supporting_chunk_ids.len(), 2);
+    let selected_a = vec!["urn:concept:a".to_owned()];
+    assert!(
+        catalog
+            .concept_folder_documents(&filters, "topics", &selected_a, 0, 50)
+            .expect("rejected original concept")
+            .is_empty()
+    );
+
+    // Publishing the already staged second generation must not delete any decision.
+    catalog
+        .publish_concept_annotations("tenant-a", "library-a", "topics", 2)
+        .expect("publish relabelling");
+    assert_eq!(
+        catalog
+            .analyst_decisions_for("tenant-a", "library-a", "topics", "urn:concept:a")
+            .expect("decisions survive")
+            .len(),
+        2
+    );
+    let mut after = Vec::new();
+    catalog
+        .visit_concept_hits(&scope, "topics", 0.0, |hit| {
+            after.push(hit);
+            true
+        })
+        .expect("visit after relabelling");
+    assert_eq!(after.len(), 2);
+}
+
+#[test]
+fn analyst_decision_upsert_validation_and_verified_full_texts() {
+    let (_directory, catalog, scope, body, records) = analyst_fixture();
+    let hash = chunk_hash(&body);
+    let confirm = analyst_decision(
+        &scope,
+        "urn:concept:a",
+        &records[0],
+        &hash,
+        AnalystDecisionKind::Confirm,
+        None,
+        10,
+    );
+    let first = catalog
+        .record_analyst_decision(&scope, &confirm)
+        .expect("confirm");
+    assert_eq!(first.decisions_for_concept, 1);
+    let reject = analyst_decision(
+        &scope,
+        "urn:concept:a",
+        &records[0],
+        &hash,
+        AnalystDecisionKind::Reject,
+        None,
+        11,
+    );
+    let latest = catalog
+        .record_analyst_decision(&scope, &reject)
+        .expect("replace with reject");
+    assert_eq!(latest.decisions_for_concept, 1);
+    assert_eq!(latest.decision.at_ms, 11);
+    assert_eq!(
+        catalog
+            .analyst_decisions_for("tenant-a", "library-a", "topics", "urn:concept:a")
+            .expect("decisions")
+            .len(),
+        1
+    );
+
+    let mut missing_target = analyst_decision(
+        &scope,
+        "urn:concept:a",
+        &records[1],
+        &hash,
+        AnalystDecisionKind::Reassign,
+        None,
+        12,
+    );
+    assert!(matches!(
+        catalog.record_analyst_decision(&scope, &missing_target),
+        Err(StorageError::InvalidAnalystDecision)
+    ));
+    missing_target.target_concept_uri = Some("urn:concept:a".into());
+    assert!(matches!(
+        catalog.record_analyst_decision(&scope, &missing_target),
+        Err(StorageError::InvalidAnalystDecision)
+    ));
+    let mut unexpected_target = confirm.clone();
+    unexpected_target.target_concept_uri = Some("urn:concept:b".into());
+    assert!(matches!(
+        catalog.record_analyst_decision(&scope, &unexpected_target),
+        Err(StorageError::InvalidAnalystDecision)
+    ));
+    let mut wrong_hash = confirm.clone();
+    wrong_hash.chunk_hash = "0".repeat(64);
+    assert!(matches!(
+        catalog.record_analyst_decision(&scope, &wrong_hash),
+        Err(StorageError::AnalystDecisionContentMismatch)
+    ));
+    let mut unknown_concept = confirm.clone();
+    unknown_concept.concept_uri = "urn:concept:missing".into();
+    assert!(matches!(
+        catalog.record_analyst_decision(&scope, &unknown_concept),
+        Err(StorageError::AnalystDecisionSourceNotFound)
+    ));
+    let mut invalid_record = confirm.clone();
+    invalid_record.record_id = "chunk\u{000a}invalid".into();
+    assert!(matches!(
+        catalog.record_analyst_decision(&scope, &invalid_record),
+        Err(StorageError::InvalidAnalystDecision)
+    ));
+    let mut negative_time = confirm.clone();
+    negative_time.at_ms = -1;
+    assert!(matches!(
+        catalog.record_analyst_decision(&scope, &negative_time),
+        Err(StorageError::InvalidAnalystDecision)
+    ));
+    let mut long_note = confirm.clone();
+    long_note.note = Some("n".repeat(1_025));
+    assert!(matches!(
+        catalog.record_analyst_decision(&scope, &long_note),
+        Err(StorageError::InvalidAnalystDecision)
+    ));
+    assert!(serde_json::from_str::<AnalystDecisionKind>("\"delete\"").is_err());
+
+    let reassign = analyst_decision(
+        &scope,
+        "urn:concept:a",
+        &records[1],
+        &hash,
+        AnalystDecisionKind::Reassign,
+        Some("urn:concept:b"),
+        13,
+    );
+    let reassigned = catalog
+        .record_analyst_decision(&scope, &reassign)
+        .expect("reassign");
+    assert_eq!(reassigned.decisions_for_concept, 2);
+    let confirmed = analyst_decision(
+        &scope,
+        "urn:concept:b",
+        &records[2],
+        &hash,
+        AnalystDecisionKind::Confirm,
+        None,
+        14,
+    );
+    catalog
+        .record_analyst_decision(&scope, &confirmed)
+        .expect("confirm B");
+    let positive = catalog
+        .verified_analyst_texts(&scope, "topics", "urn:concept:b", 10)
+        .expect("positive texts");
+    assert_eq!(positive.len(), 1);
+    assert_eq!(positive[0].content, body);
+    assert_eq!(positive[0].decision, AnalystDecisionKind::Confirm);
+    let negative = catalog
+        .verified_analyst_texts(&scope, "topics", "urn:concept:a", 10)
+        .expect("negative texts");
+    assert_eq!(
+        negative.len(),
+        1,
+        "Reassign is not positive or negative evidence"
+    );
+    assert_eq!(negative[0].decision, AnalystDecisionKind::Reject);
+    assert_eq!(negative[0].content, body);
+    assert_eq!(
+        catalog
+            .analyst_decisions_for("tenant-a", "library-a", "topics", "urn:concept:a")
+            .expect("all kinds count")
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn reassigned_annotation_merges_with_existing_target_concept() {
+    let (_directory, catalog, scope, body, _) = analyst_fixture();
+    let record_id = "chunk-1";
+    let annotation = |concept_uri: &str, confidence: f32, supporting: &[&str]| ConceptAnnotation {
+        record_id: record_id.into(),
+        concept_uri: concept_uri.into(),
+        confidence,
+        supporting_chunk_ids: supporting.iter().map(|id| (*id).to_owned()).collect(),
+        evidence_kind: ConceptEvidenceKind::Vector,
+        best_label_text: String::new(),
+        score: confidence,
+        threshold: 0.2,
+    };
+    catalog
+        .stage_concept_annotations(&ConceptAnnotationGeneration {
+            tenant_id: "tenant-a".into(),
+            library_id: "library-a".into(),
+            vocabulary_id: "topics".into(),
+            generation: 3,
+            annotations: vec![
+                annotation("urn:concept:a", 0.4, &["chunk-3", "chunk-1"]),
+                annotation("urn:concept:b", 0.8, &["chunk-2", "chunk-1"]),
+            ],
+        })
+        .expect("stage colliding annotations");
+    catalog
+        .publish_concept_annotations("tenant-a", "library-a", "topics", 3)
+        .expect("publish colliding annotations");
+    catalog
+        .record_analyst_decision(
+            &scope,
+            &analyst_decision(
+                &scope,
+                "urn:concept:a",
+                record_id,
+                &chunk_hash(&body),
+                AnalystDecisionKind::Reassign,
+                Some("urn:concept:b"),
+                1,
+            ),
+        )
+        .expect("reassign to the existing target concept");
+
+    let active = catalog
+        .active_concept_annotations("tenant-a", "library-a", "topics")
+        .expect("active annotations");
+    assert_eq!(active.len(), 1);
+    assert_eq!(active[0].record_id, record_id);
+    assert_eq!(active[0].concept_uri, "urn:concept:b");
+    assert_eq!(active[0].confidence, 0.8);
+    assert_eq!(
+        active[0].supporting_chunk_ids,
+        vec![
+            "chunk-1".to_owned(),
+            "chunk-2".to_owned(),
+            "chunk-3".to_owned()
+        ]
+    );
+}
+
+#[test]
+fn a_rejected_or_reassigned_label_no_longer_names_a_corpus_chunk() {
+    let (_directory, catalog, scope, body, records) = analyst_fixture();
+    let hash = chunk_hash(&body);
+    for (record, kind, target) in [
+        (&records[0], AnalystDecisionKind::Reject, None),
+        (
+            &records[1],
+            AnalystDecisionKind::Reassign,
+            Some("urn:concept:b"),
+        ),
+    ] {
+        catalog
+            .record_analyst_decision(
+                &scope,
+                &analyst_decision(&scope, "urn:concept:a", record, &hash, kind, target, 1),
+            )
+            .expect("decide");
+    }
+
+    let mut concepts = Vec::new();
+    catalog
+        .visit_corpus_chunks(&scope, |chunk| {
+            concepts.push((chunk.chunk_id, chunk.concept_id));
+            true
+        })
+        .expect("visit");
+    concepts.sort();
+
+    assert_ne!(concepts[0].1.as_deref(), Some("urn:concept:a"));
+    assert_eq!(concepts[1].1.as_deref(), Some("urn:concept:b"));
+    assert_eq!(concepts[2].1.as_deref(), Some("urn:concept:b"));
 }

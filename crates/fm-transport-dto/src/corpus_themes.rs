@@ -277,6 +277,112 @@ pub struct AnalyzeVocabularyThemesRequestDto {
     pub facets: Vec<FacetFilterDto>,
 }
 
+/// One explicit analyst action on a vocabulary passage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum AnalystDecisionKindDto {
+    /// Positive evidence for the recorded concept.
+    Confirm,
+    /// Negative evidence for the recorded concept.
+    Reject,
+    /// Move the passage to another concept without creating examples.
+    Reassign,
+}
+
+/// Durable analyst feedback, without tenant/library worker identities.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalystDecisionDto {
+    /// Vocabulary owning the original annotation.
+    pub vocabulary_id: String,
+    /// Original machine-assigned concept.
+    pub concept_uri: String,
+    /// Visible chunk record.
+    pub record_id: String,
+    /// SHA-256 of the complete stored chunk content.
+    pub chunk_hash: String,
+    /// Analyst action.
+    pub decision: AnalystDecisionKindDto,
+    /// Destination concept, required only for Reassign.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_concept_uri: Option<String>,
+    /// Decision time in Unix milliseconds.
+    pub at_ms: i64,
+    /// Optional bounded analyst note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// Records one analyst decision on an exact vocabulary/concept/chunk identity.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordAnalystDecisionRequestDto {
+    /// Visible authorized scope; re-authorized on every request.
+    pub scope: RagScopeDto,
+    /// Vocabulary owning the original annotation.
+    pub vocabulary_id: String,
+    /// Original concept of the passage.
+    pub concept_uri: String,
+    /// Visible chunk record.
+    pub record_id: String,
+    /// SHA-256 of the complete stored chunk content.
+    pub chunk_hash: String,
+    /// Analyst action.
+    pub decision: AnalystDecisionKindDto,
+    /// Destination concept, required only for Reassign.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_concept_uri: Option<String>,
+    /// Optional bounded analyst note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// Typed record-facet predicates used to authorize the source.
+    #[serde(default)]
+    pub facets: Vec<FacetFilterDto>,
+}
+
+/// The stored decision and all-decision count for its original concept.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalystDecisionAckDto {
+    /// Decision as durably stored.
+    pub decision: AnalystDecisionDto,
+    /// Count of Confirm, Reject and Reassign decisions for the original concept.
+    pub decisions_for_concept: u64,
+}
+
+/// Applies confirmed/rejected passages as examples of one concept.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplyAnalystExamplesRequestDto {
+    /// Visible authorized scope; re-authorized on every request.
+    pub scope: RagScopeDto,
+    /// Vocabulary to update.
+    pub vocabulary_id: String,
+    /// Concept receiving the examples.
+    pub concept_uri: String,
+    /// Typed record-facet predicates used to authorize the texts.
+    #[serde(default)]
+    pub facets: Vec<FacetFilterDto>,
+}
+
+/// Result of applying analyst examples and bumping the vocabulary revision once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplyAnalystExamplesResponseDto {
+    /// Updated vocabulary.
+    pub vocabulary_id: String,
+    /// Concept receiving the examples.
+    pub concept_uri: String,
+    /// Number of positive examples now stored for the concept.
+    pub positive_examples: u64,
+    /// Number of negative examples now stored for the concept.
+    pub negative_examples: u64,
+    /// New passages left out because the concept or vocabulary holds no more texts.
+    pub skipped_examples: u64,
+    /// Vocabulary revision after the single update.
+    pub revision: u64,
+}
+
 /// A chunk carrying a concept, with the strength of the match.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -285,6 +391,15 @@ pub struct VocabularyConceptPassageDto {
     pub confidence: f32,
     /// The matching chunk, with provenance to open its source.
     pub passage: ThemePassageDto,
+    /// SHA-256 of the complete stored chunk content.
+    #[serde(default)]
+    pub chunk_hash: String,
+    /// Original annotation concept, before hierarchy roll-up or analyst reassignment.
+    #[serde(default)]
+    pub original_concept_uri: String,
+    /// Analyst decision applied to this original concept/chunk identity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision: Option<AnalystDecisionKindDto>,
 }
 
 /// What one vocabulary concept (with its narrower concepts) matched in the scope.

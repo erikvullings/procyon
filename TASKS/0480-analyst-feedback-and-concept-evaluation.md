@@ -62,3 +62,74 @@ Phase A: decisions stored and shown. Phase B: sampling and precision. Phase C: e
 - 2026-12-19 claude: drafted from the JSONL/SKOS review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-25 Phase A (status remains open; no commit/push): added schema-13 durable analyst
+  decisions with full-content SHA-256 identity, latest-wins upsert, scope/annotation authorization,
+  verified Confirm/Reject texts, and override handling in concept hits, active annotations and
+  folder queries. Threaded decision/hash and original annotation concept identity through worker,
+  protobuf, DTO and frontend passage rows; original identity keeps rolled-up and reassigned rows
+  attached to the correct annotation. Added legacy-JSON worker RPCs, host capabilities/coordinator
+  example application, HTTP/Tauri routes, HTTP/Tauri/mock clients, and By-vocabulary-only
+  Confirm/Reject/reassign controls with y/n/c, re-analysis and the once-per-session five-decision
+  example prompt. Confirm/Reject map to positive/negative examples; Reassign creates neither.
+  Split the host in-process capability, analyst coordinator, vocabulary example method and protobuf
+  passage conversions into sibling modules to respect the 1,500-line architecture limit. Phase B
+  sampling/precision and Phase C evaluation were not changed.
+  Verification: worker `decisions` 1 passed; worker `labelling` 33 passed; knowledge `corpus_themes`
+  32 passed; complete worker suite 360 passed/1 skipped and knowledge suite 363 passed; architecture
+  suite 13 passed; additional analyst/protobuf/vocabulary regressions passed; semantic Vitest 19 files
+  and 290 tests passed; frontend typecheck passed; full `pnpm run lint` passed. `pnpm run api:check`
+  regenerated OpenAPI/Orval successfully but its final `git diff --exit-code` fails because these
+  changes are intentionally uncommitted, not because generation is stale. The root has no
+  `typecheck` script, so `pnpm --dir frontend run typecheck` was used. Native Windows CI was not run.
+- 2026-12-25 review pass (status remains open): fixed stale queued passage decisions by applying the
+  existing analysis-generation/result guard, moved unexpected Confirm/Reject target validation into
+  the coordinator boundary, and changed the mock to authorize/apply canonical active concept chunks
+  rather than only top-per-source passages. Added regressions for all three. No separate tester or
+  reviewer delegation tool was available, so this review and test run were performed directly.
+  Final verification: worker `decisions` 2 passed; worker `labelling` 33 passed; knowledge
+  `corpus_themes` 33 passed; complete worker suite 360 passed/1 skipped and knowledge suite 364
+  passed; semantic Vitest 19 files and 292 tests passed; frontend typecheck and full `pnpm run lint`
+  passed. No commit/push was made.
+- Reviewer fix (status remains open; no commit/push): active annotations now merge post-override
+  `(record_id, concept_uri)` duplicates by keeping the highest-confidence row (first SQL row on a
+  tie), preserving first-row order and unioning sorted/deduplicated supporting IDs with the 32-item
+  cap. The three analyst-decision storage errors now map to `InvalidConfiguration`; regressions
+  cover both defects. `visit_concept_hits` remains per-annotation because tallies deduplicate
+  chunk/document IDs and passage/source aggregation keeps one entry per document; folder queries
+  already group by document and aggregate max confidence plus sorted/deduplicated IDs. Verification:
+  worker `decisions` — `3 tests run: 3 passed, 360 skipped`; `semantic_storage` — `27 tests run:
+  27 passed, 336 skipped`; `labelling` — `33 tests run: 33 passed, 330 skipped`; full
+  `pnpm run lint` passed.
+- Reviewer follow-up (status remains open; no commit/push): normalized malformed analyst-decision
+  source and target identifiers to `InvalidAnalystDecision`, closing the remaining generic
+  `InvalidIdentifier` path to `ThemeFailure::Other`. Added a control-character source regression.
+  Verification: worker `semantic_storage` — `27 tests run: 27 passed, 336 skipped`; worker
+  `decisions` — `3 tests run: 3 passed, 360 skipped`; knowledge `corpus_themes` — `33 tests run:
+  33 passed, 331 skipped`; full `pnpm run lint` passed.
+- Reviewer follow-up 2 (status remains open; no commit/push): `analyst_examples` now validates
+  vocabulary and concept identifiers at the worker boundary and maps malformed values to
+  `InvalidConfiguration`, preventing another generic `Other` path. Added empty-identifier and
+  wire-mapping regressions. Verification: focused test — `1 test run: 1 passed, 363 skipped`;
+  complete worker suite — `363 tests run: 363 passed, 1 skipped`; full `pnpm run lint` passed.
+- 2026-12-25 Phase A closed out (status remains open; no commit/push; no further review rounds):
+  decision-triggered re-analysis now preserves the selected concept and expanded tree
+  (`preserveSelection` in `vocabulary-themes-view.ts`), and `record_analyst_decision` /
+  `apply_analyst_examples` refuse read-only attached hosts via
+  `ensure_semantic_shared_store_writable()` (regression:
+  `attached_desktop_host_cannot_mutate_analyst_feedback_or_examples`). Final verification:
+  semantic Vitest 19 files / 293 tests passed; the authorization test passed; `pnpm run lint`
+  passed (rustfmt, workspace clippy, Biome 1,160 files).
+  Open findings: Phase B (sampling, precision estimate, Wilson interval) and Phase C (evaluation
+  harness) are not done — Phase A only, by instruction. Triage controls exist only on
+  "By vocabulary" passage rows; discovered-theme and knowledge-search rows have no
+  (vocabulary, concept) identity, so no decision can be keyed there — intentional scope decision.
+  Windows CI was not run locally, and `pnpm run api:check` regenerates cleanly but its final
+  `git diff --exit-code` fails only because the tree is uncommitted.
+- 2026-12-25 verification review (claude; status remains open for Phases B and C): fixed two defects.
+  Applying examples ignored labelling's limits (64 texts per concept, 2,048 per vocabulary), so it
+  could break labelling; it now adds what fits, confirmed and rejected in turn, and reports
+  `skippedExamples`. Corpus reading and theme naming ignored decisions; `ACTIVE_CONCEPT` now applies
+  them through a `chunk_hash` SQL function (rusqlite `functions` feature). The mock does not model
+  the limit. lint, typecheck, full Vitest (4,958), nextest (6,142, 35 skipped) and doctests pass.
+  Still open against the acceptance criteria: no decision buttons on discovered-theme or
+  knowledge-search rows. HTTP/Tauri routes and the mock were not reviewed line by line.

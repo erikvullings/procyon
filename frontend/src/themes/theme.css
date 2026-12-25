@@ -7234,6 +7234,25 @@ button.fm-activity-count {
   border-bottom: 1px solid var(--fm-border);
 }
 
+.fm-passage-decision,
+.fm-examples-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.35rem 0;
+}
+
+.fm-passage-decision .btn-flat,
+.fm-examples-prompt .btn-flat {
+  padding: 0.15rem 0.45rem;
+  font-size: var(--fm-type-label);
+}
+
+.fm-passage-reassign {
+  max-width: 100%;
+}
+
 .fm-themes-source {
   font-weight: 600;
   color: var(--fm-accent);

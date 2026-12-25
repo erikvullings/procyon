@@ -6,8 +6,12 @@ import type {
   AgentLessonStatus,
   AgentLessons,
   AgentRewindReport,
+  AnalystDecision,
+  AnalystDecisionAck,
   AnalyzeCorpusThemesRequest,
   AnalyzeVocabularyThemesRequest,
+  ApplyAnalystExamplesRequest,
+  ApplyAnalystExamplesResponse,
   AttachSemanticVocabularyRequest,
   CancelKnowledgeAnswerRequest,
   CancelKnowledgeSearchRequest,
@@ -87,6 +91,7 @@ import type {
   PreviewSemanticEnrolmentRequest,
   RagAnswer,
   RagPreview,
+  RecordAnalystDecisionRequest,
   RememberAgentLessonRequest,
   ResolvedRagCitation,
   ResolveKnowledgeSourceRequest,
@@ -141,6 +146,9 @@ import {
 import type { FacetFilterDto } from '../generated/models';
 import type { MockContext } from './mock-context';
 import {
+  mockAnalystDecisionKey,
+  mockChunkHash,
+  mockConceptPassage,
   mockCorpusThemeStatus,
   mockCorpusThemes,
   mockVocabularyThemes,
@@ -313,8 +321,9 @@ function mockCorpusThemeAnalysis(facets: readonly FacetFilterDto[]): CorpusTheme
 function mockVocabularyThemeAnalysis(
   vocabularyId: string,
   facets: readonly FacetFilterDto[],
+  decisions: readonly AnalystDecision[],
 ): VocabularyThemesResponse {
-  const themes = mockVocabularyThemes(vocabularyId, facets);
+  const themes = mockVocabularyThemes(vocabularyId, facets, decisions);
   return themes.chunkCount === 0
     ? { outcome: 'noContent', themes: null }
     : { outcome: 'ready', themes };
@@ -771,6 +780,8 @@ function mockVocabulary(source: string): SemanticVocabulary {
 }
 
 export class MockSemanticClient implements SemanticClient {
+  /** Latest analyst decision per (vocabulary, original concept, record, content hash). */
+  private readonly analystDecisions = new Map<string, AnalystDecision>();
   /** How far each generation the mock is drawing has got, counted from when it started. */
   private readonly imageProgress = new Map<string, { startedAt: number; total: number }>();
   /** The lessons the mock assistants learned, newest first (task 0410). */
@@ -2759,8 +2770,148 @@ export class MockSemanticClient implements SemanticClient {
     signal?: AbortSignal,
   ): Promise<VocabularyThemesResponse> {
     return this.ctx.perform('analyzeVocabularyThemes', signal, () =>
-      mockVocabularyThemeAnalysis(request.vocabularyId, request.facets ?? []),
+      mockVocabularyThemeAnalysis(request.vocabularyId, request.facets ?? [], [
+        ...this.analystDecisions.values(),
+      ]),
     );
+  }
+
+  recordAnalystDecision(
+    request: RecordAnalystDecisionRequest,
+    signal?: AbortSignal,
+  ): Promise<AnalystDecisionAck> {
+    return this.ctx.perform('recordAnalystDecision', signal, () => {
+      const vocabulary = this.ctx.semanticVocabularies.find(
+        ({ id }) => id === request.vocabularyId,
+      );
+      if (
+        vocabulary === undefined ||
+        !vocabulary.concepts.some(({ uri }) => uri === request.conceptUri)
+      ) {
+        throw new MockClientError('notFound', 'Vocabulary concept not found');
+      }
+      if (
+        request.decision === 'reassign' &&
+        (request.targetConceptUri == null ||
+          request.targetConceptUri === request.conceptUri ||
+          !vocabulary.concepts.some(({ uri }) => uri === request.targetConceptUri))
+      ) {
+        throw new MockClientError('invalidRequest', 'Unknown reassignment target');
+      }
+      if (request.decision !== 'reassign' && request.targetConceptUri != null) {
+        throw new MockClientError('invalidRequest', 'Unexpected reassignment target');
+      }
+      if (
+        request.note != null &&
+        (utf8Length(request.note) > 1_024 || request.note.includes('\0'))
+      ) {
+        throw new MockClientError('invalidRequest', 'Analyst note is invalid');
+      }
+      if (request.chunkHash !== mockChunkHash(request.recordId)) {
+        throw new MockClientError('invalidRequest', 'Chunk content hash does not match');
+      }
+      if (
+        mockConceptPassage(request.conceptUri, request.recordId, request.facets ?? []) === undefined
+      ) {
+        throw new MockClientError('notFound', 'Vocabulary passage not found');
+      }
+      const decision: AnalystDecision = {
+        vocabularyId: request.vocabularyId,
+        conceptUri: request.conceptUri,
+        recordId: request.recordId,
+        chunkHash: request.chunkHash,
+        decision: request.decision,
+        ...(request.targetConceptUri == null ? {} : { targetConceptUri: request.targetConceptUri }),
+        atMs: Date.now(),
+        ...(request.note == null ? {} : { note: request.note }),
+      };
+      this.analystDecisions.set(
+        mockAnalystDecisionKey(
+          decision.vocabularyId,
+          decision.conceptUri,
+          decision.recordId,
+          decision.chunkHash,
+        ),
+        decision,
+      );
+      const decisionsForConcept = [...this.analystDecisions.values()].filter(
+        (candidate) =>
+          candidate.vocabularyId === decision.vocabularyId &&
+          candidate.conceptUri === decision.conceptUri,
+      ).length;
+      return { decision: structuredClone(decision), decisionsForConcept };
+    });
+  }
+
+  applyAnalystExamples(
+    request: ApplyAnalystExamplesRequest,
+    signal?: AbortSignal,
+  ): Promise<ApplyAnalystExamplesResponse> {
+    return this.ctx.perform('applyAnalystExamples', signal, () => {
+      const vocabularyIndex = this.ctx.semanticVocabularies.findIndex(
+        ({ id }) => id === request.vocabularyId,
+      );
+      const vocabulary = this.ctx.semanticVocabularies[vocabularyIndex];
+      if (vocabulary === undefined) throw new MockClientError('notFound', 'Vocabulary not found');
+      const concept = vocabulary.concepts.find(({ uri }) => uri === request.conceptUri);
+      if (concept === undefined) {
+        throw new MockClientError('notFound', 'Vocabulary concept not found');
+      }
+      const positive: string[] = [];
+      const negative: string[] = [];
+      for (const decision of this.analystDecisions.values()) {
+        if (
+          decision.vocabularyId !== request.vocabularyId ||
+          decision.conceptUri !== request.conceptUri ||
+          decision.decision === 'reassign'
+        ) {
+          continue;
+        }
+        const passage = mockConceptPassage(
+          decision.conceptUri,
+          decision.recordId,
+          request.facets ?? [],
+        );
+        if (passage === undefined) continue;
+        (decision.decision === 'confirm' ? positive : negative).push(passage.excerpt);
+      }
+      const currentExamples = concept.example ?? [];
+      const currentNegativeExamples = concept.procyonNegativeExample ?? [];
+      const examples = [...currentExamples];
+      for (const text of positive) if (!examples.includes(text)) examples.push(text);
+      const negativeExamples = currentNegativeExamples.filter((text) => !examples.includes(text));
+      for (const text of negative) {
+        if (!examples.includes(text) && !negativeExamples.includes(text)) {
+          negativeExamples.push(text);
+        }
+      }
+      const changed =
+        examples.length !== currentExamples.length ||
+        negativeExamples.length !== currentNegativeExamples.length ||
+        examples.some((text, index) => text !== currentExamples[index]) ||
+        negativeExamples.some((text, index) => text !== currentNegativeExamples[index]);
+      const updatedConcept = {
+        ...concept,
+        example: examples,
+        procyonNegativeExample: negativeExamples,
+      };
+      this.ctx.semanticVocabularies[vocabularyIndex] = {
+        ...vocabulary,
+        concepts: vocabulary.concepts.map((candidate) =>
+          candidate.uri === request.conceptUri ? updatedConcept : candidate,
+        ),
+        revision: changed ? vocabulary.revision + 1 : vocabulary.revision,
+      };
+      return {
+        vocabularyId: request.vocabularyId,
+        conceptUri: request.conceptUri,
+        positiveExamples: examples.length,
+        negativeExamples: negativeExamples.length,
+        // The mock's few passages never reach labelling's limit.
+        skippedExamples: 0,
+        revision: changed ? vocabulary.revision + 1 : vocabulary.revision,
+      };
+    });
   }
 
   exportCorpusThemes(

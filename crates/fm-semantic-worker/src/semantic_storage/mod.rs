@@ -24,6 +24,8 @@ mod catalog_ops;
 
 mod annotations;
 
+pub(crate) mod analyst_decisions;
+
 mod generations;
 
 mod reader;
@@ -33,6 +35,7 @@ mod helpers;
 #[cfg(test)]
 mod semantic_storage_tests;
 
+pub use analyst_decisions::chunk_hash;
 pub use catalog::SemanticCatalog;
 pub use helpers::StorageError;
 pub(crate) use helpers::decode_vector;
@@ -48,6 +51,9 @@ pub use reader::CatalogReader;
 pub use reader::DeletedOccurrence;
 pub use reader::ReclaimStats;
 pub use reader::StoredJob;
+pub use types::AnalystDecision;
+pub use types::AnalystDecisionAck;
+pub use types::AnalystDecisionKind;
 pub(crate) use types::CATALOG_SCHEMA_VERSION;
 pub use types::ConceptAnnotation;
 pub use types::ConceptAnnotationGeneration;
@@ -70,4 +76,5 @@ pub use types::SummaryAttributionSource;
 pub use types::SummaryPublication;
 pub use types::SummarySourceSet;
 pub use types::VectorIndexKind;
+pub use types::VerifiedAnalystText;
 pub use types::choose_index_kind;

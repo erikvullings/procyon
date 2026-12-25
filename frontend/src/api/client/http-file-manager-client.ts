@@ -8,8 +8,11 @@ import type {
   AgentLessonStatus,
   AgentLessons,
   AgentRewindReport,
+  AnalystDecisionAck,
   AnalyzeCorpusThemesRequest,
   AnalyzeVocabularyThemesRequest,
+  ApplyAnalystExamplesRequest,
+  ApplyAnalystExamplesResponse,
   ApplySyncPlanRequest,
   ApplySyncPlanResult,
   ArchiveCredentialRequest,
@@ -220,6 +223,7 @@ import type {
   ReadPptxPreviewPdfRequest,
   ReadStructuredJsonWindowRequest,
   ReadStructuredRowsRequest,
+  RecordAnalystDecisionRequest,
   RejectFacesResult,
   RememberAgentLessonRequest,
   RememberedArchivePasswordRequest,
@@ -374,8 +378,10 @@ import {
   rememberAgentLesson as requestAgentLessonRemembering,
   setAgentLessonStatus as requestAgentLessonStatus,
   listAgentLessons as requestAgentLessons,
+  recordAnalystDecision as requestAnalystDecision,
   removeApplicationDockIcon as requestApplicationDockIconRemoval,
   discoverApplicationUninstallCandidates as requestApplicationUninstallDiscovery,
+  applyAnalystExamples as requestApplyAnalystExamples,
   resolveArchiveEdit as requestArchiveEditResolution,
   listArchiveEdits as requestArchiveEdits,
   cacheArchivePassword as requestArchivePasswordCache,
@@ -3906,6 +3912,28 @@ export class HttpFileManagerClient implements FileManagerClient {
       'analyzeVocabularyThemes',
       200,
       requestVocabularyThemesAnalysis(request, init(signal)),
+    );
+  }
+
+  async recordAnalystDecision(
+    request: RecordAnalystDecisionRequest,
+    signal?: AbortSignal,
+  ): Promise<AnalystDecisionAck> {
+    return expectStatus(
+      'recordAnalystDecision',
+      200,
+      requestAnalystDecision(request, init(signal)),
+    );
+  }
+
+  async applyAnalystExamples(
+    request: ApplyAnalystExamplesRequest,
+    signal?: AbortSignal,
+  ): Promise<ApplyAnalystExamplesResponse> {
+    return expectStatus(
+      'applyAnalystExamples',
+      200,
+      requestApplyAnalystExamples(request, init(signal)),
     );
   }
 

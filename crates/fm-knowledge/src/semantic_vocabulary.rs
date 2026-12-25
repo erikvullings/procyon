@@ -27,11 +27,15 @@ use serde_json::Value;
 use sha2::Digest;
 use thiserror::Error;
 
+mod analyst;
 mod skos;
 pub use skos::SkosConcept;
 
 #[cfg(test)]
 mod phase_c_tests;
+
+#[cfg(test)]
+mod analyst_tests;
 
 #[cfg(test)]
 const VALID_VOCABULARY: &str = r#"{

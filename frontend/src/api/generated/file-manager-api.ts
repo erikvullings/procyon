@@ -13,10 +13,13 @@ import type {
   AgentLessonDto,
   AgentLessonsDto,
   AgentRewindReportDto,
+  AnalystDecisionAckDto,
   AnalyzeCorpusThemesRequestDto,
   AnalyzeVocabularyThemesRequestDto,
   AnswerSshPromptRequestDto,
   ApplicationErrorDto,
+  ApplyAnalystExamplesRequestDto,
+  ApplyAnalystExamplesResponseDto,
   ApplySyncPlanRequestDto,
   ApplySyncPlanResponseDto,
   ArchiveCredentialRequestDto,
@@ -289,6 +292,7 @@ import type {
   ReadStructuredJsonWindowResponseDto,
   ReadStructuredRowsRequestDto,
   ReadStructuredRowsResponseDto,
+  RecordAnalystDecisionRequestDto,
   RejectFacesRequestDto,
   RejectFacesResponseDto,
   RememberAgentLessonRequestDto,
@@ -12850,6 +12854,106 @@ export const analyzeCorpusThemes = async (analyzeCorpusThemesRequestDto: Analyze
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(analyzeCorpusThemesRequestDto)
+  }
+);}
+
+
+
+export type applyAnalystExamplesResponse200 = {
+  data: ApplyAnalystExamplesResponseDto
+  status: 200
+}
+
+export type applyAnalystExamplesResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type applyAnalystExamplesResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type applyAnalystExamplesResponse503 = {
+  data: ApplicationErrorDto
+  status: 503
+}
+
+export type applyAnalystExamplesResponseSuccess = (applyAnalystExamplesResponse200) & {
+  headers: Headers;
+};
+export type applyAnalystExamplesResponseError = (applyAnalystExamplesResponse400 | applyAnalystExamplesResponse403 | applyAnalystExamplesResponse503) & {
+  headers: Headers;
+};
+
+export type applyAnalystExamplesResponse = (applyAnalystExamplesResponseSuccess | applyAnalystExamplesResponseError)
+
+export const getApplyAnalystExamplesUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/themes/apply-examples`
+}
+
+export const applyAnalystExamples = async (applyAnalystExamplesRequestDto: ApplyAnalystExamplesRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<applyAnalystExamplesResponse> => {
+
+  return fetchMutator<applyAnalystExamplesResponse>(getApplyAnalystExamplesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(applyAnalystExamplesRequestDto)
+  }
+);}
+
+
+
+export type recordAnalystDecisionResponse200 = {
+  data: AnalystDecisionAckDto
+  status: 200
+}
+
+export type recordAnalystDecisionResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type recordAnalystDecisionResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type recordAnalystDecisionResponse503 = {
+  data: ApplicationErrorDto
+  status: 503
+}
+
+export type recordAnalystDecisionResponseSuccess = (recordAnalystDecisionResponse200) & {
+  headers: Headers;
+};
+export type recordAnalystDecisionResponseError = (recordAnalystDecisionResponse400 | recordAnalystDecisionResponse403 | recordAnalystDecisionResponse503) & {
+  headers: Headers;
+};
+
+export type recordAnalystDecisionResponse = (recordAnalystDecisionResponseSuccess | recordAnalystDecisionResponseError)
+
+export const getRecordAnalystDecisionUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/themes/decision`
+}
+
+export const recordAnalystDecision = async (recordAnalystDecisionRequestDto: RecordAnalystDecisionRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<recordAnalystDecisionResponse> => {
+
+  return fetchMutator<recordAnalystDecisionResponse>(getRecordAnalystDecisionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(recordAnalystDecisionRequestDto)
   }
 );}
 

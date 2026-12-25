@@ -1,5 +1,6 @@
 use super::*;
 use crate::corpus_theme_ipc::decode_request;
+use crate::semantic_storage::AnalystDecisionKind;
 
 fn labelling_request() -> ThemeRequest {
     ThemeRequest::LabelConcepts {
@@ -156,4 +157,77 @@ fn scope_facet_filters_round_trip_through_typed_protobuf() {
     };
     let decoded = scope_from_wire(scope_to_wire(&scope)).expect("scope round trip");
     assert_eq!(decoded, scope);
+}
+
+#[test]
+fn analyst_decision_request_stays_on_the_legacy_json_path() {
+    let request = ThemeRequest::RecordAnalystDecision {
+        scope: CorpusScope {
+            tenant_id: "tenant".into(),
+            library_id: "library".into(),
+            source_ids: vec!["source".into()],
+            facet_filters: Vec::new(),
+        },
+        vocabulary_id: "topics".into(),
+        decision: crate::semantic_storage::AnalystDecision {
+            tenant_id: "tenant".into(),
+            library_id: "library".into(),
+            vocabulary_id: "topics".into(),
+            concept_uri: "urn:concept:a".into(),
+            record_id: "chunk".into(),
+            chunk_hash: "a".repeat(64),
+            decision: AnalystDecisionKind::Confirm,
+            target_concept_uri: None,
+            at_ms: 1,
+            note: None,
+        },
+    };
+    let wire = request_to_wire(
+        &request,
+        v1::SessionContext {
+            session_id: "session".into(),
+            session_token: "token".into(),
+        },
+        "request".into(),
+    );
+    assert!(wire.is_none());
+    let bytes = crate::corpus_theme_ipc::encode_request(&request).expect("legacy request");
+    let legacy = v1::CorpusThemesRequest {
+        payload: bytes.clone(),
+        ..Default::default()
+    };
+    assert!(
+        request_from_wire(&legacy)
+            .expect("legacy envelope")
+            .is_none()
+    );
+    assert_eq!(
+        decode_request(&bytes).expect("decode legacy request"),
+        request
+    );
+}
+
+#[test]
+fn concept_passage_preserves_hash_decision_and_original_concept() {
+    let passage = ConceptPassage {
+        confidence: 0.9,
+        passage: ThemePassage {
+            chunk_id: "chunk".into(),
+            document_id: "document".into(),
+            source_id: "source".into(),
+            source_position: 1,
+            section_path: Vec::new(),
+            provenance: String::new(),
+            excerpt: "text".into(),
+            distance: 0.0,
+        },
+        chunk_hash: "a".repeat(64),
+        original_concept_uri: "urn:concept:a".into(),
+        decision: Some(AnalystDecisionKind::Reassign),
+    };
+    let wire = concept_passage_to_wire(passage.clone());
+    assert_eq!(
+        concept_passage_from_wire(wire).expect("passage round trip"),
+        passage
+    );
 }

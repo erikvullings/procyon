@@ -11716,6 +11716,120 @@
         }
       }
     },
+    "/api/v1/semantic/themes/apply-examples": {
+      "post": {
+        "operationId": "applyAnalystExamples",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyAnalystExamplesRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplyAnalystExamplesResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/semantic/themes/decision": {
+      "post": {
+        "operationId": "recordAnalystDecision",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordAnalystDecisionRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalystDecisionAckDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/semantic/themes/export": {
       "post": {
         "operationId": "exportCorpusThemes",
@@ -15648,6 +15762,88 @@
           }
         }
       },
+      "AnalystDecisionAckDto": {
+        "type": "object",
+        "description": "The stored decision and all-decision count for its original concept.",
+        "required": [
+          "decision",
+          "decisionsForConcept"
+        ],
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/AnalystDecisionDto",
+            "description": "Decision as durably stored."
+          },
+          "decisionsForConcept": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Count of Confirm, Reject and Reassign decisions for the original concept.",
+            "minimum": 0
+          }
+        }
+      },
+      "AnalystDecisionDto": {
+        "type": "object",
+        "description": "Durable analyst feedback, without tenant/library worker identities.",
+        "required": [
+          "vocabularyId",
+          "conceptUri",
+          "recordId",
+          "chunkHash",
+          "decision",
+          "atMs"
+        ],
+        "properties": {
+          "atMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Decision time in Unix milliseconds."
+          },
+          "chunkHash": {
+            "type": "string",
+            "description": "SHA-256 of the complete stored chunk content."
+          },
+          "conceptUri": {
+            "type": "string",
+            "description": "Original machine-assigned concept."
+          },
+          "decision": {
+            "$ref": "#/components/schemas/AnalystDecisionKindDto",
+            "description": "Analyst action."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional bounded analyst note."
+          },
+          "recordId": {
+            "type": "string",
+            "description": "Visible chunk record."
+          },
+          "targetConceptUri": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Destination concept, required only for Reassign."
+          },
+          "vocabularyId": {
+            "type": "string",
+            "description": "Vocabulary owning the original annotation."
+          }
+        }
+      },
+      "AnalystDecisionKindDto": {
+        "type": "string",
+        "description": "One explicit analyst action on a vocabulary passage.",
+        "enum": [
+          "confirm",
+          "reject",
+          "reassign"
+        ]
+      },
       "AnalyzeCorpusThemesRequestDto": {
         "type": "object",
         "description": "Requests themes for one authorized scope (library, folder, files, roots).",
@@ -15811,6 +16007,82 @@
             "format": "int64",
             "description": "Total size in bytes (recursive for a directory).",
             "minimum": 0
+          }
+        }
+      },
+      "ApplyAnalystExamplesRequestDto": {
+        "type": "object",
+        "description": "Applies confirmed/rejected passages as examples of one concept.",
+        "required": [
+          "scope",
+          "vocabularyId",
+          "conceptUri"
+        ],
+        "properties": {
+          "conceptUri": {
+            "type": "string",
+            "description": "Concept receiving the examples."
+          },
+          "facets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetFilterDto"
+            },
+            "description": "Typed record-facet predicates used to authorize the texts."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/RagScopeDto",
+            "description": "Visible authorized scope; re-authorized on every request."
+          },
+          "vocabularyId": {
+            "type": "string",
+            "description": "Vocabulary to update."
+          }
+        }
+      },
+      "ApplyAnalystExamplesResponseDto": {
+        "type": "object",
+        "description": "Result of applying analyst examples and bumping the vocabulary revision once.",
+        "required": [
+          "vocabularyId",
+          "conceptUri",
+          "positiveExamples",
+          "negativeExamples",
+          "skippedExamples",
+          "revision"
+        ],
+        "properties": {
+          "conceptUri": {
+            "type": "string",
+            "description": "Concept receiving the examples."
+          },
+          "negativeExamples": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Number of negative examples now stored for the concept.",
+            "minimum": 0
+          },
+          "positiveExamples": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Number of positive examples now stored for the concept.",
+            "minimum": 0
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Vocabulary revision after the single update.",
+            "minimum": 0
+          },
+          "skippedExamples": {
+            "type": "integer",
+            "format": "int64",
+            "description": "New passages left out because the concept or vocabulary holds no more texts.",
+            "minimum": 0
+          },
+          "vocabularyId": {
+            "type": "string",
+            "description": "Updated vocabulary."
           }
         }
       },
@@ -34234,6 +34506,65 @@
           }
         }
       },
+      "RecordAnalystDecisionRequestDto": {
+        "type": "object",
+        "description": "Records one analyst decision on an exact vocabulary/concept/chunk identity.",
+        "required": [
+          "scope",
+          "vocabularyId",
+          "conceptUri",
+          "recordId",
+          "chunkHash",
+          "decision"
+        ],
+        "properties": {
+          "chunkHash": {
+            "type": "string",
+            "description": "SHA-256 of the complete stored chunk content."
+          },
+          "conceptUri": {
+            "type": "string",
+            "description": "Original concept of the passage."
+          },
+          "decision": {
+            "$ref": "#/components/schemas/AnalystDecisionKindDto",
+            "description": "Analyst action."
+          },
+          "facets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetFilterDto"
+            },
+            "description": "Typed record-facet predicates used to authorize the source."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional bounded analyst note."
+          },
+          "recordId": {
+            "type": "string",
+            "description": "Visible chunk record."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/RagScopeDto",
+            "description": "Visible authorized scope; re-authorized on every request."
+          },
+          "targetConceptUri": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Destination concept, required only for Reassign."
+          },
+          "vocabularyId": {
+            "type": "string",
+            "description": "Vocabulary owning the original annotation."
+          }
+        }
+      },
       "RejectFacesRequestDto": {
         "type": "object",
         "description": "Rejects faces (\"not a face\") or a whole cluster (`POST /api/v1/faces/reject`). Exactly one of\nthe two is given.",
@@ -43828,10 +44159,29 @@
           "passage"
         ],
         "properties": {
+          "chunkHash": {
+            "type": "string",
+            "description": "SHA-256 of the complete stored chunk content."
+          },
           "confidence": {
             "type": "number",
             "format": "float",
             "description": "Match confidence in 0 to 1."
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnalystDecisionKindDto",
+                "description": "Analyst decision applied to this original concept/chunk identity."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "originalConceptUri": {
+            "type": "string",
+            "description": "Original annotation concept, before hierarchy roll-up or analyst reassignment."
           },
           "passage": {
             "$ref": "#/components/schemas/ThemePassageDto",

@@ -66,7 +66,7 @@ import {
   usableKeywords,
   validRootSelection,
 } from './themes-model';
-import { VocabularyThemesPanel } from './vocabulary-themes-view';
+import { type PassageDecisionContext, VocabularyThemesPanel } from './vocabulary-themes-view';
 
 const Scatter = createScatter<ThemeMapPoint>();
 
@@ -189,6 +189,7 @@ interface PassageAttrs {
   readonly passage: ThemePassage;
   readonly attrs: ThemesViewAttrs;
   readonly failed: (message: string) => void;
+  readonly decision?: PassageDecisionContext | undefined;
 }
 
 /**
@@ -198,6 +199,7 @@ interface PassageAttrs {
 const PassageItem: FactoryComponent<PassageAttrs> = () => {
   let expanded = false;
   let overflowing = false;
+  let reassigning = false;
   let excerpt: HTMLElement | undefined;
   const measure = (): void => {
     if (excerpt === undefined || expanded) return;
@@ -210,7 +212,7 @@ const PassageItem: FactoryComponent<PassageAttrs> = () => {
   return {
     oncreate: measure,
     onupdate: measure,
-    view: ({ attrs: { passage, attrs, failed } }) => {
+    view: ({ attrs: { passage, attrs, failed, decision } }) => {
       const location = knowledgeProvenanceLabel(passage.provenance);
       const fields = retainedFieldsView(passage.provenance);
       const title = passageTitle(passage);
@@ -266,6 +268,75 @@ const PassageItem: FactoryComponent<PassageAttrs> = () => {
         fields === undefined
           ? undefined
           : m('details.fm-themes-fields', [m('summary', t('themes', 'recordFields')), fields]),
+        decision === undefined || decision.chunkHash.length === 0
+          ? undefined
+          : m('.fm-passage-decision', [
+              decision.decision == null
+                ? undefined
+                : m(
+                    'span.fm-themes-muted.fm-passage-decision-mark',
+                    t(
+                      'themes',
+                      decision.decision === 'confirm'
+                        ? 'decisionConfirmMark'
+                        : decision.decision === 'reject'
+                          ? 'decisionRejectMark'
+                          : 'decisionReassignMark',
+                    ),
+                  ),
+              m(
+                'button.btn-flat',
+                {
+                  type: 'button',
+                  disabled: decision.busy,
+                  'data-decision-confirm': '',
+                  onclick: () => decision.onDecision('confirm'),
+                },
+                t('themes', 'decisionConfirm'),
+              ),
+              m(
+                'button.btn-flat',
+                {
+                  type: 'button',
+                  disabled: decision.busy,
+                  'data-decision-reject': '',
+                  onclick: () => decision.onDecision('reject'),
+                },
+                t('themes', 'decisionReject'),
+              ),
+              m(
+                'button.btn-flat',
+                {
+                  type: 'button',
+                  disabled: decision.busy,
+                  'data-decision-reassign': '',
+                  'aria-expanded': String(reassigning),
+                  onclick: () => {
+                    reassigning = !reassigning;
+                  },
+                },
+                t('themes', 'decisionReassign'),
+              ),
+              !reassigning
+                ? undefined
+                : m(
+                    'select.fm-passage-reassign',
+                    {
+                      'aria-label': t('themes', 'decisionPickConcept'),
+                      onchange: (event: Event) => {
+                        const target = (event.target as HTMLSelectElement).value;
+                        reassigning = false;
+                        if (target.length > 0) decision.onDecision('reassign', target);
+                      },
+                    },
+                    [
+                      m('option', { value: '' }, t('themes', 'decisionPickConcept')),
+                      ...decision.concepts
+                        .filter(({ conceptUri }) => conceptUri !== decision.conceptUri)
+                        .map(({ conceptUri, label }) => m('option', { value: conceptUri }, label)),
+                    ],
+                  ),
+            ]),
       ]);
     },
   };
@@ -275,11 +346,21 @@ function passageRow(
   passage: ThemePassage,
   attrs: ThemesViewAttrs,
   failed: (message: string) => void,
+  decision?: PassageDecisionContext,
 ): Vnode {
   return m(
     'li.fm-themes-passage',
-    { key: passage.chunkId },
-    m(PassageItem, { passage, attrs, failed }),
+    {
+      key: passage.chunkId,
+      ...(decision === undefined || decision.chunkHash.length === 0
+        ? {}
+        : {
+            tabindex: 0,
+            'data-chunk-hash': decision.chunkHash,
+            'data-concept-uri': decision.conceptUri,
+          }),
+    },
+    m(PassageItem, { passage, attrs, failed, decision }),
   );
 }
 
@@ -1072,7 +1153,8 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
               ? m(VocabularyThemesPanel, {
                   client: attrs.client,
                   scope: activeScope(),
-                  renderPassage: (passage, failed) => passageRow(passage, attrs, failed),
+                  renderPassage: (passage, failed, decision) =>
+                    passageRow(passage, attrs, failed, decision),
                   onSearchSources: attrs.onSearchSources,
                   appliedFilters,
                   filterDraft,

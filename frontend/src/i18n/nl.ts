@@ -1379,6 +1379,20 @@ export const nl = {
       'De geïndexeerde tekst kon niet met dit vocabulaire worden vergeleken. Wacht tot het indexeren klaar is en probeer opnieuw.',
     vocabularyAnalyzing:
       'De geïndexeerde tekst wordt vergeleken met het vocabulaire… de eerste keer kan dit een minuut duren.',
+    decisionConfirm: 'Bevestigen (y)',
+    decisionReject: 'Afwijzen (n)',
+    decisionReassign: 'Verkeerd concept → kies een ander (c)',
+    decisionConfirmMark: 'Bevestigd',
+    decisionRejectMark: 'Afgewezen',
+    decisionReassignMark: 'Opnieuw toegewezen',
+    decisionPickConcept: 'Kies een ander concept',
+    decisionFailed: 'De passagebeslissing kon niet worden opgeslagen.',
+    useExamples: 'Bevestigde/afgewezen passages als voorbeelden gebruiken? ({count} beslissingen)',
+    useExamplesAccept: 'Als voorbeelden gebruiken',
+    useExamplesDecline: 'Niet nu',
+    examplesFailed: 'De passages konden niet als voorbeelden worden toegevoegd.',
+    examplesSkipped:
+      '{count} passages niet toegevoegd: het concept of de vocabulaire kan niet meer teksten bevatten.',
     vocabularyMapHeading: 'Conceptkaart',
     vocabularyMapLabel:
       'Elke stip is een passage; stippen dicht bij elkaar zeggen iets vergelijkbaars. Gekleurde stippen horen bij een concept (kleur = hoofdthema), grijze bij geen.',

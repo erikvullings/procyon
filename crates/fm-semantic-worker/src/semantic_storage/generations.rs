@@ -1,3 +1,5 @@
+use rusqlite::functions::FunctionFlags;
+
 use super::*;
 
 impl SemanticCatalog {
@@ -300,6 +302,16 @@ impl SemanticCatalog {
         let connection = Connection::open(&self.path)?;
         connection.busy_timeout(Duration::from_secs(5))?;
         connection.pragma_update(None, "foreign_keys", true)?;
+        // Analyst decisions name a chunk by its content, which label queries must match.
+        connection.create_scalar_function(
+            "chunk_hash",
+            1,
+            FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+            |context| {
+                let content = context.get_raw(0).as_str()?;
+                Ok(super::analyst_decisions::chunk_hash(content))
+            },
+        )?;
         Ok(connection)
     }
 }
