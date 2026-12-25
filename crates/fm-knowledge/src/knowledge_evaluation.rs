@@ -63,6 +63,9 @@ use crate::knowledge_search::{
     StaticKnowledgeAuthorizationRefresh,
 };
 
+mod vocabulary;
+pub use vocabulary::*;
+
 /// Supported corpus schema version.
 const CORPUS_SCHEMA_VERSION: u32 = 1;
 /// Supported report schema version.

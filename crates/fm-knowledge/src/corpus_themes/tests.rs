@@ -113,6 +113,7 @@ mod labelling {
     #[derive(Default)]
     struct Fake {
         labelled: Mutex<Vec<(String, Vec<ConceptTexts>)>>,
+        request_digests: Mutex<Vec<(String, LabellingConfig)>>,
         option_calls: Mutex<Vec<(Vec<ConceptLexicalLabel>, LabellingConfig)>>,
         label_scopes: Mutex<Vec<CorpusScope>>,
         vocabulary_scopes: Mutex<Vec<CorpusScope>>,
@@ -204,6 +205,10 @@ mod labelling {
             if let Some(error) = self.label_error.lock().unwrap().take() {
                 return Err(error);
             }
+            self.request_digests
+                .lock()
+                .unwrap()
+                .push((digest.clone(), LabellingConfig::default()));
             self.label_scopes.lock().unwrap().push(scope);
             self.labelled.lock().unwrap().push((digest, concepts));
             Ok(LabellingOutcome {
@@ -219,11 +224,15 @@ mod labelling {
             &self,
             _: CorpusScope,
             _: String,
-            _: String,
+            digest: String,
             _: Vec<ConceptTexts>,
             _: &CancellationToken,
             progress: &mut (dyn FnMut(u64, u64) + Send),
         ) -> Result<LabellingOutcome, CorpusThemeCapabilityError> {
+            self.request_digests
+                .lock()
+                .unwrap()
+                .push((digest, LabellingConfig::default()));
             progress(1, 2);
             progress(2, 2);
             Ok(LabellingOutcome {
@@ -250,6 +259,10 @@ mod labelling {
                     .label_vocabulary(scope, vocabulary_id, request_digest, concepts, cancellation)
                     .await;
             }
+            self.request_digests
+                .lock()
+                .unwrap()
+                .push((request_digest, config.clone()));
             self.option_calls
                 .lock()
                 .unwrap()
@@ -287,6 +300,10 @@ mod labelling {
                     .await;
             }
             progress(1, 1);
+            self.request_digests
+                .lock()
+                .unwrap()
+                .push((request_digest, config.clone()));
             self.option_calls
                 .lock()
                 .unwrap()
@@ -779,7 +796,7 @@ mod labelling {
     }
 
     #[test]
-    fn digest_includes_lexical_labels_and_matching_config() {
+    fn digest_includes_lexical_labels_and_non_threshold_matching_config() {
         let digest = |vocabulary: &Vocabulary| {
             let concepts = concept_texts(vocabulary);
             let labels = lexical_labels(vocabulary);
@@ -796,7 +813,19 @@ mod labelling {
             "\"labellingConfig\": {\"spreadFactor\": 4.5},\n        \"concepts\": [",
         ))
         .unwrap();
-        assert_ne!(digest(&vocabulary), digest(&configured));
+        assert_eq!(digest(&vocabulary), digest(&configured));
+        let min_score = import_skos_json(&VOCABULARY.replace(
+            "\"concepts\": [",
+            "\"labellingConfig\": {\"minScore\": 0.35},\n        \"concepts\": [",
+        ))
+        .unwrap();
+        assert_ne!(digest(&vocabulary), digest(&min_score));
+        let concept_cap = import_skos_json(&VOCABULARY.replace(
+            "\"concepts\": [",
+            "\"labellingConfig\": {\"maxConceptsPerChunk\": 5},\n        \"concepts\": [",
+        ))
+        .unwrap();
+        assert_ne!(digest(&vocabulary), digest(&concept_cap));
         let legacy_fuzzy = import_skos_json(&VOCABULARY.replace(
             "\"concepts\": [",
             "\"labellingConfig\": {\"lexicalFuzzyDistance\": 2},\n        \"concepts\": [",
@@ -809,6 +838,51 @@ mod labelling {
         ))
         .unwrap();
         assert_ne!(digest(&vocabulary), digest(&lexical));
+    }
+
+    #[tokio::test]
+    async fn host_generated_request_digests_support_factors_three_through_nine() {
+        use crate::knowledge_evaluation::{
+            ConceptMatchingMethod, GoldRow, LabelledRun, evaluate_vocabulary_threshold_sweep,
+        };
+
+        let fake = Arc::new(Fake::default());
+        for spread_factor in 3..=9 {
+            let source = VOCABULARY.replacen(
+                "\"concepts\": [",
+                &format!(
+                    "\"labellingConfig\": {{\"spreadFactor\": {spread_factor}}},\n        \"concepts\": ["
+                ),
+                1,
+            );
+            let vocabulary = import_skos_json(&source).unwrap();
+            analyse(&fake, &vocabulary).await.unwrap();
+        }
+
+        let calls = fake.request_digests.lock().unwrap();
+        assert_eq!(calls.len(), 7);
+        let runs = calls
+            .iter()
+            .map(|(request_digest, config)| LabelledRun {
+                method: ConceptMatchingMethod::MultiVector,
+                request_digest: request_digest.clone(),
+                config: config.clone(),
+                annotations: Vec::new(),
+            })
+            .collect::<Vec<_>>();
+        let gold = vec![GoldRow {
+            record_id: "r1".into(),
+            concept_uri: "urn:c:1".into(),
+            label: 1,
+        }];
+        let sweep = evaluate_vocabulary_threshold_sweep(&gold, &runs)
+            .expect("host-generated digests must be sweep-compatible");
+        assert_eq!(sweep.points.len(), 7);
+        assert!(
+            calls
+                .iter()
+                .all(|(request_digest, _)| request_digest == &calls[0].0)
+        );
     }
 
     #[tokio::test]

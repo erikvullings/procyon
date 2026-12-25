@@ -3475,6 +3475,7 @@ version = "0.8.0-17"
 dependencies = [
  "async-trait",
  "chrono",
+ "csv",
  "ferrodoc",
  "fm-domain",
  "fm-events",

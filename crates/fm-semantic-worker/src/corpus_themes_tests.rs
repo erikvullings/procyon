@@ -1393,6 +1393,48 @@ fn repeating_a_labelling_on_an_unchanged_index_keeps_it_and_a_change_relabels() 
 }
 
 #[test]
+fn labelling_relabels_when_only_spread_factor_changes_with_same_request_digest() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &["doc-a", "doc-b"]);
+    let service = CorpusThemeService::new(catalog, identity());
+    let concepts = [concept_vector(CONCEPT_A, 0)];
+    let scope = scope_of(&["doc-a", "doc-b"]);
+
+    for spread_factor in 3_u64..=9 {
+        let outcome = service
+            .label_vocabulary(
+                &scope,
+                "topics",
+                "same-host-request-digest",
+                &concepts,
+                &LabellingConfig {
+                    spread_factor: spread_factor as f32,
+                    ..LabellingConfig::default()
+                },
+                &CancellationToken::new(),
+            )
+            .unwrap();
+        assert_eq!(outcome.generation, spread_factor - 2);
+        assert!(!outcome.unchanged);
+    }
+
+    let repeated = service
+        .label_vocabulary(
+            &scope,
+            "topics",
+            "same-host-request-digest",
+            &concepts,
+            &LabellingConfig {
+                spread_factor: 9.0,
+                ..LabellingConfig::default()
+            },
+            &CancellationToken::new(),
+        )
+        .unwrap();
+    assert_eq!((repeated.generation, repeated.unchanged), (7, true));
+}
+
+#[test]
 fn filtered_labelling_still_publishes_the_complete_authorized_generation() {
     let catalog = open_catalog();
     stage_corpus(&catalog, &ALL_DOCS);

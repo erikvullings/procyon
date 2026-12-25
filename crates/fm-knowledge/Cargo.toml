@@ -11,7 +11,7 @@ default = []
 # Evaluation and qualification harnesses. Nothing at runtime uses them, so application and
 # release builds leave them out. Tests and examples enable them through the self
 # dev-dependency below.
-evaluation = []
+evaluation = ["dep:csv"]
 # Runs the knowledge-retrieval evaluation over the real native Zvec dense and full-text indexes.
 zvec = ["evaluation", "fm-semantic-worker/zvec"]
 
@@ -35,6 +35,7 @@ fm-vfs-local.workspace = true
 lopdf.workspace = true
 serde.workspace = true
 chrono.workspace = true
+csv = { workspace = true, optional = true }
 image.workspace = true
 quick-xml.workspace = true
 zip.workspace = true

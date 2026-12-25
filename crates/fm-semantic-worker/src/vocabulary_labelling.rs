@@ -287,8 +287,10 @@ impl CorpusThemeService {
     /// remain complete so a filtered vocabulary analysis cannot erase labels outside its scope.
     /// Filtered analysis applies its facets after labelling instead.
     ///
-    /// `request_digest` identifies everything the host derived the concept vectors from; when it
-    /// and the visible documents are those of the previous call, the existing labelling is kept.
+    /// `request_digest` identifies the host-derived concept inputs and non-threshold configuration.
+    /// The separate matching identity also covers lexical labels and the full configuration,
+    /// including `spread_factor`; a generation is reused only when both identities and the visible
+    /// documents are unchanged.
     ///
     /// # Errors
     ///
@@ -966,6 +968,7 @@ fn median_of(values: &mut [f32]) -> f32 {
     }
 }
 
+/// Matching identity retained separately from the threshold-independent host request digest.
 fn matching_digest(
     lexical_labels: &[ConceptLexicalLabel],
     config: &LabellingConfig,
@@ -1121,6 +1124,20 @@ mod tests {
             ..valid
         };
         assert!(normalise(&[oversized_text]).is_err());
+    }
+
+    #[test]
+    fn spread_factor_changes_matching_identity() {
+        let digests = (3..=9)
+            .map(|spread_factor| {
+                let config = LabellingConfig {
+                    spread_factor: spread_factor as f32,
+                    ..LabellingConfig::default()
+                };
+                matching_digest(&[], &config).unwrap()
+            })
+            .collect::<BTreeSet<_>>();
+        assert_eq!(digests.len(), 7);
     }
 
     #[test]

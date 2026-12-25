@@ -238,3 +238,58 @@ lexical matching. Phase D: evaluation and default switch.
   `pnpm run lint` and frontend typecheck passed; full frontend Vitest passed 410 files and 4,910
   tests; full workspace nextest passed 5,988 tests with 34 skipped; workspace doctests passed.
   Native Zvec feature-runtime and Windows CI remain unrun. No commit or push was made.
+- 2026-12-25 Phase D evaluation harness (Status remains open for real labelled-sample evidence;
+  changes intentionally uncommitted): added the evaluation-feature-only
+  `knowledge_evaluation::vocabulary` module, re-exported through `knowledge_evaluation.rs`, with
+  `GoldRow`, CSV file parsing, `evaluate_vocabulary`, per-concept confusion counts/precision/recall/F1,
+  macro F1, and separate `unjudged_annotations` accounting. Gold CSV is
+  `record_id,concept_uri,label` with binary `1|0` labels (the explicit `label(1|0)` header alias is
+  also accepted). `evaluate_vocabulary_threshold_sweep` requires seven actual annotation generations,
+  one for each spread factor 3–9, with the same method, request digest, and non-spread configuration;
+  it deliberately does not rethreshold one generation without the worker's background median/MAD.
+  The `_in_universe` variants additionally require an explicit corpus/scope `EvaluationUniverse` and
+  its complete expected-pair set, independently established from the corpus inventory rather than
+  inferred from the gold file. `compare_vocabulary_methods` requires an `AveragedVector0460`
+  baseline, a `MultiVector` candidate, identical configurations, and explicit run provenance. Public
+  comparisons are unverified: non-cloneable `RealLabelledSampleEvidence` is derived only inside the
+  crate from the exact gold/universe/run comparison fingerprint, and attestation requires complete
+  universe coverage with zero unjudged predictions on both sides. Serialized comparisons cannot carry
+  that evidence forward. `default_switch_decision` therefore returns `InsufficientEvidence` for public,
+  synthetic, incomplete, or mismatched comparisons, and only sealed exact-comparison evidence plus
+  strict macro-F1 improvement can return `SwitchToCandidate`; ties/regressions keep 0460.
+  No production default, per-concept override, OpenAPI/Orval artifact, or 0480 feedback UI was changed.
+  Synthetic tests use a real temporary 10-row gold CSV file. At the fixed run, each concept has
+  TP=2, FP=1, FN=1 (concept A TN=0, concept B TN=2), precision=recall=F1=2/3, macro F1=2/3, and one
+  prediction outside the gold sample is reported as unjudged. The seven-point sweep has hand-checked
+  macro F1 16/21 at factor 3 (A F1=6/7, B F1=2/3), 2/3 at factor 6, and 0.8 at factor 9; invalid
+  CSV labels/duplicate pairs, missing/duplicate sweep factors, and method/config/request mismatches are
+  rejected. The synthetic candidate comparison improves macro F1 by 2/15, but public evaluation remains
+  `InsufficientEvidence`; unit-only sealed-evidence fixtures test strict improvement, exact-comparison
+  binding, incomplete-universe rejection, and complete-gold policy branches without representing a real
+  corpus evaluation. `LabellingConfig::default().spread_factor` is still 6.0.
+  Exact blocker: this repository contains no labelled YouTube corpus and no real gold evaluation CSV
+  for that corpus. Therefore no real 0460-versus-new F1 comparison or 3–9 YouTube threshold sweep has
+  been run, and there is no evidence to switch the default or choose per-concept spread factors.
+  Task 0478 remains open pending that real labelled sample; 0480 and later tasks were not started.
+  Verification so far: `cargo nextest run -p fm-knowledge --features evaluation` passed 358 tests;
+  `cargo nextest run -p fm-semantic-worker labelling` passed 30 tests; `pnpm run lint` passed;
+  `cargo check -p fm-knowledge` passed; `cargo test --doc --workspace` passed;
+  full `cargo nextest run --workspace --no-fail-fast` passed
+  5,996 tests with 34 skipped (2 slow); `cargo nextest run -p fm-test-support --no-fail-fast`
+  passed 13 architecture tests.
+- 2026-12-25 Phase D blocker fix (Status remains open for real labelled-sample evidence; changes
+  intentionally uncommitted): removed `spread_factor` from the host labelling request digest while
+  retaining it in the worker's separate matching digest, so actual runs at factors 3–9 have compatible
+  request provenance and still publish distinct generations. Added a coordinator-path regression using
+  the captured host digests/configurations for all seven factors and a worker regression using one
+  request digest across 3–9. Also rejected empty programmatic gold slices and replaced NUL-delimited
+  gold/annotation keys with `(record_id, concept_uri)` tuples; request-consistency validation and the
+  fail-closed real-sample attestation policy are unchanged. Verification: `cargo nextest run -p
+  fm-knowledge --features evaluation` passed 361 tests; `cargo nextest run -p fm-semantic-worker
+  labelling --no-fail-fast` passed 32 tests; `pnpm run lint` passed; full `cargo nextest run --workspace
+  --no-fail-fast` passed 6,001 tests with 34 skipped (1 slow); `cargo test --doc --workspace` passed.
+  No real labelled YouTube sample or default-switch evidence was produced.
+- 2026-12-25 shared-harness note: `knowledge_evaluation/vocabulary.rs` is also the offline harness
+  named by 0480 Phase C. This change adds only that harness and fail-closed default-switch logic;
+  it does not add 0480's decision store, feedback UI, sampling, or task-status work. Status remains
+  open pending real labelled-sample evidence and a trusted 0460 baseline.

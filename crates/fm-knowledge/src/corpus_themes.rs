@@ -878,7 +878,10 @@ fn lexical_labels(vocabulary: &Vocabulary) -> Vec<ConceptLexicalLabel> {
         .collect()
 }
 
-/// Digest of everything a labelling is derived from on the host side.
+/// Digest of the host-derived concept inputs and non-threshold matching configuration.
+///
+/// Spread factor is deliberately excluded so actual runs at different thresholds share request
+/// provenance. The worker includes it in its separate matching identity before reusing a generation.
 fn labelling_digest(
     vocabulary_id: &str,
     concepts: &[ConceptTexts],
@@ -908,7 +911,6 @@ fn labelling_digest(
         digest.update(label.text.as_bytes());
         digest.update([0]);
     }
-    digest.update(config.spread_factor.to_le_bytes());
     digest.update(config.min_score.to_le_bytes());
     digest.update((config.max_concepts_per_chunk as u64).to_le_bytes());
     digest
