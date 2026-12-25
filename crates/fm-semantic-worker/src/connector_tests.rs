@@ -1,8 +1,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::ClientError;
+#[cfg(unix)]
+use crate::Endpoint;
 use crate::connector::*;
-use crate::{ClientError, Endpoint};
 
 #[cfg(unix)]
 use std::os::unix::ffi::OsStrExt as _;
