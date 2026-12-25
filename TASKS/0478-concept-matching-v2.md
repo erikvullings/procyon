@@ -1,6 +1,6 @@
 # 0478 Better concept matching: several vectors, examples and coded terms
 
-Status: open
+Status: done
 Priority: high
 Subsystem: backend, semantic
 Depends on: 0460
@@ -293,3 +293,7 @@ lexical matching. Phase D: evaluation and default switch.
   named by 0480 Phase C. This change adds only that harness and fail-closed default-switch logic;
   it does not add 0480's decision store, feedback UI, sampling, or task-status work. Status remains
   open pending real labelled-sample evidence and a trusted 0460 baseline.
+- 2026-12-25 closed by the user's decision: the Phase D evaluation on a labelled YouTube sample is
+  waived. Phases A-D are implemented; no real 0460-versus-new comparison or 3-9 threshold sweep was
+  run, so the current method and `spread_factor` 6.0 are unmeasured. Per-concept `spreadFactor`
+  overrides stay unimplemented (they were deferred to that evaluation). 0479 and 0482 are unblocked.
