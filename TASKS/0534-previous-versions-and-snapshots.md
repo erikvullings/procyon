@@ -138,3 +138,9 @@ One PR per source: ZFS/Btrfs (pure Rust, testable), S3 versions, macOS, Windows.
     Access) and File History written by Windows itself (the runner is a Server). Manual check:
     Time Machine: `PROCYON_VERSIONS_PATH=<file> cargo test -p fm-vfs-local --lib real_system --
     --ignored --nocapture` on a Mac with a finished backup.
+- 2026-12-25 claude: **Network shares never worked either; fixed, and verified on a Windows
+  runner** together with the File History tests.
+  - `DeviceIoControl` sends `FSCTL_SRV_ENUMERATE_SNAPSHOTS` as a device request, which a share
+    refuses with "invalid function"; `NtFsControlFile` answers it.
+  - Still open: Time Machine with a real destination, and File History written by Windows itself
+    (manual checks only).

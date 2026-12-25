@@ -359,8 +359,11 @@ mod windows {
         path::{Component, Path, PathBuf, Prefix},
     };
 
+    use windows_sys::Wdk::Storage::FileSystem::NtFsControlFile;
     use windows_sys::Win32::{
-        Storage::FileSystem::FILE_FLAG_BACKUP_SEMANTICS, System::IO::DeviceIoControl,
+        Foundation::{STATUS_BUFFER_OVERFLOW, STATUS_SUCCESS},
+        Storage::FileSystem::FILE_FLAG_BACKUP_SEMANTICS,
+        System::IO::IO_STATUS_BLOCK,
     };
 
     use super::{file_history_data_folder, file_history_versions, shadow_copy_names};
@@ -424,6 +427,9 @@ mod windows {
     }
 
     /// Asks the share's server for its snapshots: once for the size needed, then for the names.
+    ///
+    /// `NtFsControlFile`, not `DeviceIoControl`: the code belongs to the network filesystem, which
+    /// `DeviceIoControl` would send as a device request that a share refuses.
     #[allow(unsafe_code)]
     fn enumerate_snapshots(share: &Path) -> Option<Vec<u8>> {
         let folder = OpenOptions::new()
@@ -434,22 +440,25 @@ mod windows {
         let mut size = 16_usize;
         for _ in 0..2 {
             let mut buffer = vec![0_u8; size];
-            let mut returned = 0_u32;
-            // SAFETY: the handle is open for the duration of the call, the output buffer is
-            // `buffer.len()` bytes and writable, and no overlapped structure is passed.
-            let succeeded = unsafe {
-                DeviceIoControl(
+            let mut outcome = IO_STATUS_BLOCK::default();
+            // SAFETY: the handle is synchronous and open for the duration of the call, so the
+            // request has finished on return; `outcome` and the `buffer.len()` bytes of `buffer`
+            // are writable, and there is no event, callback or input.
+            let status = unsafe {
+                NtFsControlFile(
                     folder.as_raw_handle(),
+                    std::ptr::null_mut(),
+                    None,
+                    std::ptr::null(),
+                    &raw mut outcome,
                     FSCTL_SRV_ENUMERATE_SNAPSHOTS,
                     std::ptr::null(),
                     0,
                     buffer.as_mut_ptr().cast(),
                     u32::try_from(buffer.len()).ok()?,
-                    &raw mut returned,
-                    std::ptr::null_mut(),
                 )
             };
-            if succeeded == 0 {
+            if status != STATUS_SUCCESS && status != STATUS_BUFFER_OVERFLOW {
                 return None;
             }
             let needed = u32::from_le_bytes(buffer.get(8..12)?.try_into().ok()?) as usize + 12;
