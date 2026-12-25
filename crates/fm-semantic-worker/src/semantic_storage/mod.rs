@@ -51,6 +51,7 @@ pub use reader::StoredJob;
 pub(crate) use types::CATALOG_SCHEMA_VERSION;
 pub use types::ConceptAnnotation;
 pub use types::ConceptAnnotationGeneration;
+pub use types::ConceptEvidenceKind;
 pub use types::ConceptFolderDocument;
 pub use types::DerivedIndexRecord;
 pub use types::DistanceMetric;

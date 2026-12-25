@@ -3,11 +3,15 @@
  * Run `pnpm api:generate` (or `pnpm api:check`) to regenerate.
  */
 import type { ConceptCandidateDto } from './conceptCandidateDto.ts';
+import type { LabellingConfigDto } from './labellingConfigDto.ts';
+import type { SemanticVocabularyDtoExtensions } from './semanticVocabularyDtoExtensions.ts';
 import type { SkosConceptDto } from './skosConceptDto.ts';
 
 export interface SemanticVocabularyDto {
   concepts: SkosConceptDto[];
+  extensions?: SemanticVocabularyDtoExtensions;
   id: string;
+  labellingConfig?: LabellingConfigDto;
   name: string;
   reviewQueue: ConceptCandidateDto[];
   /** @minimum 0 */

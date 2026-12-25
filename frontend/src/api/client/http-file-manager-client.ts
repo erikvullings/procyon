@@ -322,6 +322,7 @@ import type {
   UpdateGemmaMediaRequest,
   UpdateSemanticEligibilityOverridesRequest,
   UpdateSemanticRootWorkspacesRequest,
+  UpdateSemanticVocabularyLabellingRequest,
   UpdateStructuredViewRequest,
   ValidateRenameBatchRequest,
   ValidateRenameBatchResult,
@@ -647,6 +648,7 @@ import {
   deleteSemanticVocabulary as requestSemanticVocabularyDelete,
   exportSemanticVocabulary as requestSemanticVocabularyExport,
   importSemanticVocabulary as requestSemanticVocabularyImport,
+  updateSemanticVocabularyLabelling as requestSemanticVocabularyLabellingUpdate,
   reviewSemanticConceptCandidate as requestSemanticVocabularyReview,
   getSettings as requestSettings,
   updateSettings as requestSettingsUpdate,
@@ -713,6 +715,7 @@ import { buildMediaUrl, locationParameter } from './media-url';
 import { trustedOneDriveAuthorizationUrl } from './onedrive-authorization-url';
 import { operationFromDto } from './operation-mapping';
 import type { PhotoJobOptions } from './photos-client';
+import { semanticVocabularyFromDto } from './semantic-vocabulary-mapping';
 import { searchScopeToDto, settingsFromDto, settingsToDto } from './settings-mapping';
 import { toolbarLayoutFromDto, toolbarLayoutToDto } from './toolbar-layout-mapping';
 import { clearWebClipboard, copyWebClipboard } from './web-clipboard-secret';
@@ -1089,18 +1092,36 @@ export class HttpFileManagerClient implements FileManagerClient {
   }
 
   async listSemanticVocabularies(signal?: AbortSignal): Promise<readonly SemanticVocabulary[]> {
-    return expectStatus('semanticVocabulary', 200, requestSemanticVocabularies(init(signal)));
+    const vocabularies = await expectStatus(
+      'semanticVocabulary',
+      200,
+      requestSemanticVocabularies(init(signal)),
+    );
+    return vocabularies.map(semanticVocabularyFromDto);
   }
 
   async importSemanticVocabulary(
     skosJson: string,
     signal?: AbortSignal,
   ): Promise<SemanticVocabulary> {
-    return expectStatus(
+    const vocabulary = await expectStatus(
       'semanticVocabulary',
       201,
       requestSemanticVocabularyImport({ skosJson }, init(signal)),
     );
+    return semanticVocabularyFromDto(vocabulary);
+  }
+
+  async updateSemanticVocabularyLabelling(
+    request: UpdateSemanticVocabularyLabellingRequest,
+    signal?: AbortSignal,
+  ): Promise<SemanticVocabulary> {
+    const vocabulary = await expectStatus(
+      'semanticVocabulary',
+      200,
+      requestSemanticVocabularyLabellingUpdate(request, init(signal)),
+    );
+    return semanticVocabularyFromDto(vocabulary);
   }
 
   async exportSemanticVocabulary(vocabularyId: string, signal?: AbortSignal): Promise<string> {
@@ -1116,22 +1137,24 @@ export class HttpFileManagerClient implements FileManagerClient {
     request: AttachSemanticVocabularyRequest,
     signal?: AbortSignal,
   ): Promise<SemanticVocabulary> {
-    return expectStatus(
+    const vocabulary = await expectStatus(
       'semanticVocabulary',
       200,
       requestSemanticVocabularyAttachment(request, init(signal)),
     );
+    return semanticVocabularyFromDto(vocabulary);
   }
 
   async reviewSemanticConceptCandidate(
     request: ReviewConceptCandidateRequest,
     signal?: AbortSignal,
   ): Promise<SemanticVocabulary> {
-    return expectStatus(
+    const vocabulary = await expectStatus(
       'semanticVocabulary',
       200,
       requestSemanticVocabularyReview(request, init(signal)),
     );
+    return semanticVocabularyFromDto(vocabulary);
   }
 
   async deleteSemanticVocabulary(

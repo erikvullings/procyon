@@ -72,6 +72,19 @@ impl FileManagerService {
             .map_err(ApplicationError::from)
     }
 
+    /// Updates one vocabulary's advanced labelling parameters.
+    pub async fn update_semantic_vocabulary_labelling(
+        &self,
+        access: &SemanticAccessContext,
+        request: fm_transport_dto::UpdateSemanticVocabularyLabellingRequestDto,
+    ) -> Result<fm_transport_dto::SemanticVocabularyDto, ApplicationError> {
+        self.ensure_semantic_shared_store_writable()?;
+        self.authorized_semantic_status(access).await?;
+        self.vocabularies
+            .update_labelling_config(request)
+            .map_err(ApplicationError::from)
+    }
+
     /// Exports the authoritative source and accepted edits without derived annotations.
     pub async fn export_semantic_vocabulary(
         &self,

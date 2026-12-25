@@ -1,6 +1,6 @@
 use super::*;
 
-pub(crate) const CATALOG_SCHEMA_VERSION: i64 = 11;
+pub(crate) const CATALOG_SCHEMA_VERSION: i64 = 12;
 /// Maximum untrusted derived-index candidates re-authorized in one call.
 pub(crate) const MAX_VISIBILITY_CANDIDATES: usize = 4_096;
 
@@ -412,8 +412,44 @@ pub struct QueryFilters {
     pub facet_filters: Vec<crate::facet_filter::FacetFilter>,
 }
 
+/// The evidence that fired for a concept annotation.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ConceptEvidenceKind {
+    /// Dense-vector evidence only.
+    #[default]
+    Vector,
+    /// Exact or accent-folded lexical evidence only.
+    Lexical,
+    /// Both dense-vector and lexical evidence fired.
+    Both,
+}
+
+impl ConceptEvidenceKind {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Vector => "vector",
+            Self::Lexical => "lexical",
+            Self::Both => "both",
+        }
+    }
+
+    pub(crate) fn from_str(value: &str) -> Option<Self> {
+        match value {
+            "vector" => Some(Self::Vector),
+            "lexical" => Some(Self::Lexical),
+            "both" => Some(Self::Both),
+            _ => None,
+        }
+    }
+}
+
 /// One replaceable concept label derived from an existing source chunk.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+///
+/// The wire representation remains snake_case for compatibility with the original annotation
+/// generations. New fields are optional when reading old JSON; a missing score means the legacy
+/// confidence, never a legitimate zero score.
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ConceptAnnotation {
     /// Existing visible chunk record.
     pub record_id: String,
@@ -423,16 +459,66 @@ pub struct ConceptAnnotation {
     pub confidence: f32,
     /// Bounded supporting chunk identities for explanation.
     pub supporting_chunk_ids: Vec<String>,
+    /// Dense, lexical, or fused evidence that produced this annotation.
+    pub evidence_kind: ConceptEvidenceKind,
+    /// The concept label or example with the strongest contributing score.
+    pub best_label_text: String,
+    /// Fused confidence in the same normalized scale as `confidence`.
+    pub score: f32,
+    /// Background/vector threshold used for this annotation.
+    pub threshold: f32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+struct ConceptAnnotationWire {
+    #[serde(alias = "recordId")]
+    record_id: String,
+    #[serde(alias = "conceptUri")]
+    concept_uri: String,
+    confidence: f32,
+    #[serde(alias = "supportingChunkIds")]
+    supporting_chunk_ids: Vec<String>,
+    #[serde(default, alias = "evidenceKind")]
+    evidence_kind: ConceptEvidenceKind,
+    #[serde(default, alias = "bestLabelText")]
+    best_label_text: String,
+    #[serde(default, alias = "score")]
+    score: Option<f32>,
+    #[serde(default, alias = "threshold")]
+    threshold: Option<f32>,
+}
+
+impl<'de> Deserialize<'de> for ConceptAnnotation {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let wire = ConceptAnnotationWire::deserialize(deserializer)?;
+        Ok(Self {
+            record_id: wire.record_id,
+            concept_uri: wire.concept_uri,
+            confidence: wire.confidence,
+            supporting_chunk_ids: wire.supporting_chunk_ids,
+            evidence_kind: wire.evidence_kind,
+            best_label_text: wire.best_label_text,
+            score: wire.score.unwrap_or(wire.confidence),
+            threshold: wire.threshold.unwrap_or(0.0),
+        })
+    }
 }
 
 /// One complete relabelling generation staged for atomic publication.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConceptAnnotationGeneration {
     /// Tenant boundary.
+    #[serde(alias = "tenantId")]
     pub tenant_id: String,
     /// Semantic library.
+    #[serde(alias = "libraryId")]
     pub library_id: String,
     /// Attached vocabulary identity.
+    #[serde(alias = "vocabularyId")]
     pub vocabulary_id: String,
     /// Monotonically increasing relabelling generation.
     pub generation: u64,

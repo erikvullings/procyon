@@ -25,7 +25,15 @@ fn labelling_request() -> ThemeRequest {
                 vector: vec![0.0, 1.0],
             },
         ],
-        config: LabellingConfig::default(),
+        lexical_labels: vec![ConceptLexicalLabel {
+            uri: "urn:concept:a".to_owned(),
+            text: "hidden coded".to_owned(),
+        }],
+        config: LabellingConfig {
+            spread_factor: 4.5,
+            lexical_fuzzy_distance: 1,
+            ..LabellingConfig::default()
+        },
     }
 }
 
@@ -84,4 +92,68 @@ fn legacy_json_with_omitted_kind_and_text_defaults_to_preferred_label() {
     assert_eq!(concepts[0].kind, ConceptVectorKind::PrefLabel);
     assert!(concepts[0].text.is_empty());
     assert_eq!(concepts[1].kind, ConceptVectorKind::AltLabel);
+}
+
+#[test]
+fn lexical_labels_and_config_survive_typed_and_legacy_json() {
+    let request = labelling_request();
+    let decoded = request_from_wire(&typed_wire(&request))
+        .expect("valid typed request")
+        .expect("typed request");
+    assert_eq!(decoded, request);
+
+    let mut legacy = serde_json::to_value(&request).expect("request JSON");
+    legacy["config"] = serde_json::json!({
+        "spread_factor": 4.5,
+        "min_score": 0.2,
+        "max_concepts_per_chunk": 3,
+        "lexical_fuzzy_distance": 1
+    });
+    let request_object = legacy.as_object_mut().expect("request object");
+    request_object.remove("lexicalLabels");
+    request_object.remove("lexical_labels");
+    let decoded = decode_request(&serde_json::to_vec(&legacy).expect("legacy bytes"))
+        .expect("legacy request");
+    let ThemeRequest::LabelConcepts {
+        lexical_labels,
+        config,
+        ..
+    } = decoded
+    else {
+        panic!("expected labelling request");
+    };
+    assert!(lexical_labels.is_empty());
+    assert_eq!(config.spread_factor, 4.5);
+    assert_eq!(config.lexical_fuzzy_distance, 1);
+}
+
+#[test]
+fn legacy_rpc_config_remains_snake_case() {
+    let request = labelling_request();
+    let value = serde_json::to_value(request).expect("request JSON");
+    let config = value["config"].as_object().expect("config object");
+    assert!(config.contains_key("spread_factor"));
+    assert!(config.contains_key("min_score"));
+    assert!(config.contains_key("max_concepts_per_chunk"));
+    assert!(config.contains_key("lexical_fuzzy_distance"));
+    assert!(!config.contains_key("spreadFactor"));
+}
+
+#[test]
+fn scope_facet_filters_round_trip_through_typed_protobuf() {
+    let scope = CorpusScope {
+        tenant_id: "tenant".into(),
+        library_id: "library".into(),
+        source_ids: vec!["source".into()],
+        facet_filters: vec![crate::facet_filter::FacetFilter {
+            key: "source".into(),
+            op: crate::facet_filter::FacetFilterOp::In,
+            value: crate::facet_filter::FacetFilterValue::IncludeExclude {
+                include: vec![crate::facet_filter::FacetFilterValue::Text("news".into())],
+                exclude: vec![crate::facet_filter::FacetFilterValue::Text("social".into())],
+            },
+        }],
+    };
+    let decoded = scope_from_wire(scope_to_wire(&scope)).expect("scope round trip");
+    assert_eq!(decoded, scope);
 }

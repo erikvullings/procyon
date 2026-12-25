@@ -406,6 +406,7 @@ import type {
   UpdateGemmaMediaRequestDto,
   UpdateSemanticEligibilityOverridesRequestDto,
   UpdateSemanticRootWorkspacesRequestDto,
+  UpdateSemanticVocabularyLabellingRequestDto,
   UpdateStructuredViewRequestDto,
   UploadProblem,
   UploadStatus,
@@ -13269,6 +13270,51 @@ export const importSemanticVocabulary = async (importSemanticVocabularyRequestDt
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(importSemanticVocabularyRequestDto)
+  }
+);}
+
+
+
+export type updateSemanticVocabularyLabellingResponse200 = {
+  data: SemanticVocabularyDto
+  status: 200
+}
+
+export type updateSemanticVocabularyLabellingResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type updateSemanticVocabularyLabellingResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type updateSemanticVocabularyLabellingResponseSuccess = (updateSemanticVocabularyLabellingResponse200) & {
+  headers: Headers;
+};
+export type updateSemanticVocabularyLabellingResponseError = (updateSemanticVocabularyLabellingResponse400 | updateSemanticVocabularyLabellingResponse403) & {
+  headers: Headers;
+};
+
+export type updateSemanticVocabularyLabellingResponse = (updateSemanticVocabularyLabellingResponseSuccess | updateSemanticVocabularyLabellingResponseError)
+
+export const getUpdateSemanticVocabularyLabellingUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/vocabularies/labelling`
+}
+
+export const updateSemanticVocabularyLabelling = async (updateSemanticVocabularyLabellingRequestDto: UpdateSemanticVocabularyLabellingRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<updateSemanticVocabularyLabellingResponse> => {
+
+  return fetchMutator<updateSemanticVocabularyLabellingResponse>(getUpdateSemanticVocabularyLabellingUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateSemanticVocabularyLabellingRequestDto)
   }
 );}
 

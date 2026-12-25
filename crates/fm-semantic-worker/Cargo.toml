@@ -70,6 +70,9 @@ tokenizers = {workspace = true, optional = true}
 tokio.workspace = true
 tokio-util.workspace = true
 tempfile.workspace = true
+unicode-normalization.workspace = true
+unicode-segmentation.workspace = true
+unicode_categories.workspace = true
 zvec-rust = {workspace = true, optional = true}
 
 [dev-dependencies]

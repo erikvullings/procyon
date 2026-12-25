@@ -85,6 +85,9 @@ pub enum StorageError {
     /// Durable integer cannot be represented by the public type.
     #[error("semantic catalog contains invalid persisted data")]
     CorruptCatalog,
+    /// A streaming catalog operation was cancelled by its caller.
+    #[error("semantic catalog operation was cancelled")]
+    Cancelled,
 }
 
 pub(crate) fn initialize_schema(connection: &Connection) -> Result<(), StorageError> {
@@ -304,6 +307,10 @@ pub(crate) fn initialize_schema(connection: &Connection) -> Result<(), StorageEr
            concept_uri TEXT NOT NULL,
            confidence REAL NOT NULL,
            supporting_chunk_ids_json TEXT NOT NULL,
+           evidence_kind TEXT NOT NULL DEFAULT 'vector',
+           best_label_text TEXT NOT NULL DEFAULT '',
+           score REAL NOT NULL DEFAULT 0,
+           threshold REAL NOT NULL DEFAULT 0,
            PRIMARY KEY (
              tenant_id, library_id, vocabulary_id, label_generation, record_id, concept_uri
            ),
@@ -481,6 +488,48 @@ pub(crate) fn initialize_schema(connection: &Connection) -> Result<(), StorageEr
              COMMIT;",
         )?;
         version = 11;
+    }
+    if version == 11 {
+        // Add evidence metadata without confusing a real zero score with a missing value. The
+        // backfill is tied to the actual ALTER, so reopening an already-migrated catalog (including
+        // one containing legitimate zero scores) is a no-op.
+        connection.execute_batch("BEGIN IMMEDIATE;")?;
+        // Column state and the backfill decision must be made under the same write lock. Two
+        // openers can both observe schema v11; the second must not backfill columns added by the
+        // first after its stale pre-transaction snapshot.
+        let score_added = {
+            let mut statement = connection.prepare("PRAGMA table_info(concept_annotations)")?;
+            let columns = statement
+                .query_map([], |row| row.get::<_, String>(1))?
+                .collect::<Result<Vec<_>, _>>()?;
+            drop(statement);
+            !columns.iter().any(|column| column == "score")
+        };
+        for (name, definition) in [
+            ("evidence_kind", "TEXT NOT NULL DEFAULT 'vector'"),
+            ("best_label_text", "TEXT NOT NULL DEFAULT ''"),
+            ("score", "REAL NOT NULL DEFAULT 0"),
+            ("threshold", "REAL NOT NULL DEFAULT 0"),
+        ] {
+            let exists = {
+                let mut statement = connection.prepare("PRAGMA table_info(concept_annotations)")?;
+                let columns = statement
+                    .query_map([], |row| row.get::<_, String>(1))?
+                    .collect::<Result<Vec<_>, _>>()?;
+                drop(statement);
+                columns.iter().any(|column| column == name)
+            };
+            if !exists {
+                connection.execute_batch(&format!(
+                    "ALTER TABLE concept_annotations ADD COLUMN {name} {definition}"
+                ))?;
+            }
+        }
+        if score_added {
+            connection.execute_batch("UPDATE concept_annotations SET score = confidence")?;
+        }
+        connection.execute_batch("UPDATE catalog_meta SET schema_version = 12; COMMIT;")?;
+        version = 12;
     }
     if version != CATALOG_SCHEMA_VERSION {
         return Err(StorageError::MigrationRequired {

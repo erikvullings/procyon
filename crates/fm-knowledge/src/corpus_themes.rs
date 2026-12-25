@@ -19,8 +19,9 @@ use fm_semantic_worker::corpus_themes::{
     DocumentThemeMixture, NoTheme, Theme, ThemePassage, ThemeSources,
 };
 use fm_semantic_worker::vocabulary_labelling::{
-    ConceptVector, ConceptVectorKind, LabellingConfig, LabellingOutcome, MAX_LABEL_CONCEPTS,
-    MAX_LABEL_VECTORS, MAX_LABEL_VECTORS_PER_CONCEPT,
+    ConceptLexicalLabel, ConceptVector, ConceptVectorKind, LabellingConfig, LabellingOutcome,
+    MAX_CONCEPT_TEXT_BYTES, MAX_LABEL_CONCEPTS, MAX_LABEL_VECTORS, MAX_LABEL_VECTORS_PER_CONCEPT,
+    MAX_LEXICAL_LABEL_BYTES, normalized_text_is_empty, unit_vector,
 };
 use fm_semantic_worker::vocabulary_themes::{
     VocabularyConceptNode, VocabularyThemeConfig, VocabularyThemes,
@@ -28,16 +29,17 @@ use fm_semantic_worker::vocabulary_themes::{
 use fm_transport_dto::{
     CorpusThemeDto, CorpusThemeOutcomeDto, CorpusThemeSourcesDto, CorpusThemeStatusDto,
     CorpusThemesDto, CorpusThemesResponseDto, DocumentThemeMixtureDto, NoThemeDto, ThemeConceptDto,
-    ThemeKeywordDto, ThemeMapPointDto, ThemePassageDto, ThemeShareDto, VocabularyConceptPassageDto,
-    VocabularyConceptThemeDto, VocabularyMapPointDto, VocabularyThemesDto,
-    VocabularyThemesResponseDto,
+    ThemeKeywordDto, ThemeMapPointDto, ThemeShareDto, VocabularyThemesResponseDto,
 };
 use tokio_util::sync::CancellationToken;
+
+mod dto;
+use dto::{passage_to_dto, vocabulary_themes_to_dto};
 
 use crate::error::KnowledgeError;
 use crate::rejection::{Rejection, reason};
 use crate::semantic_library::{SemanticAccessContext, SemanticLibraryService};
-use crate::semantic_vocabulary::{SkosConcept, Vocabulary};
+use crate::semantic_vocabulary::Vocabulary;
 use fm_transport_dto::{ExportCorpusThemesRequestDto, ExportCorpusThemesResponseDto, RagScopeDto};
 use fm_vfs::ProviderRegistry;
 use uuid::Uuid;
@@ -116,6 +118,64 @@ pub trait CorpusThemeCapability: Send + Sync {
         Err(CorpusThemeCapabilityError::Unavailable)
     }
 
+    /// Labels with lexical labels and an explicit matching configuration. Older in-process
+    /// capabilities retain the vector-only contract by rejecting new inputs rather than dropping
+    /// them; the default forwards only the legacy default-config/no-lexical case.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the labelling RPC inputs are one explicit operation"
+    )]
+    async fn label_vocabulary_with_options(
+        &self,
+        scope: CorpusScope,
+        vocabulary_id: String,
+        request_digest: String,
+        concepts: Vec<ConceptTexts>,
+        lexical_labels: Vec<ConceptLexicalLabel>,
+        config: LabellingConfig,
+        cancellation: &CancellationToken,
+    ) -> Result<LabellingOutcome, CorpusThemeCapabilityError> {
+        config.validate()?;
+        if lexical_labels.is_empty() && !config.requires_options() {
+            self.label_vocabulary(scope, vocabulary_id, request_digest, concepts, cancellation)
+                .await
+        } else {
+            Err(CorpusThemeCapabilityError::LabellingUnsupported)
+        }
+    }
+
+    /// Labels with live progress and explicit lexical/config inputs.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the labelling RPC inputs and progress callback are one operation"
+    )]
+    async fn label_vocabulary_with_progress_and_options(
+        &self,
+        scope: CorpusScope,
+        vocabulary_id: String,
+        request_digest: String,
+        concepts: Vec<ConceptTexts>,
+        lexical_labels: Vec<ConceptLexicalLabel>,
+        config: LabellingConfig,
+        cancellation: &CancellationToken,
+        progress: &mut (dyn FnMut(u64, u64) + Send),
+    ) -> Result<LabellingOutcome, CorpusThemeCapabilityError> {
+        config.validate()?;
+        if lexical_labels.is_empty() && !config.requires_options() {
+            self.label_vocabulary_with_progress(
+                scope,
+                vocabulary_id,
+                request_digest,
+                concepts,
+                cancellation,
+                progress,
+            )
+            .await
+        } else {
+            Err(CorpusThemeCapabilityError::LabellingUnsupported)
+        }
+    }
+
     /// Labels with live worker progress. The default preserves the existing
     /// capability contract for in-process fakes and other non-IPC backends.
     async fn label_vocabulary_with_progress(
@@ -151,17 +211,45 @@ pub struct ConceptTexts {
     pub texts: Vec<ConceptText>,
 }
 
-/// Applies the worker's request-count bounds before any text is embedded.
-fn validate_concept_texts(concepts: &[ConceptTexts]) -> Result<(), CorpusThemeError> {
+/// Applies the worker's combined vector+lexical bounds before any text is embedded or FTS starts.
+fn validate_concept_texts(
+    concepts: &[ConceptTexts],
+    lexical_labels: &[ConceptLexicalLabel],
+) -> Result<(), CorpusThemeError> {
+    let total = concepts
+        .iter()
+        .map(|concept| concept.texts.len())
+        .fold(0_usize, usize::saturating_add)
+        .saturating_add(lexical_labels.len());
+    if (concepts.is_empty() && lexical_labels.is_empty()) || total > MAX_LABEL_VECTORS {
+        return Err(CorpusThemeError::InvalidConfiguration);
+    }
     let mut counts = HashMap::<&str, usize>::new();
-    let mut total = 0_usize;
     for concept in concepts {
-        total = total.saturating_add(concept.texts.len());
-        if total > MAX_LABEL_VECTORS {
+        if concept.uri.is_empty()
+            || concept
+                .texts
+                .iter()
+                .any(|text| text.text.len() > MAX_CONCEPT_TEXT_BYTES)
+        {
             return Err(CorpusThemeError::InvalidConfiguration);
         }
         let count = counts.entry(concept.uri.as_str()).or_default();
         *count = count.saturating_add(concept.texts.len());
+        if *count > MAX_LABEL_VECTORS_PER_CONCEPT {
+            return Err(CorpusThemeError::InvalidConfiguration);
+        }
+    }
+    for label in lexical_labels {
+        if label.uri.is_empty()
+            || label.text.len() > MAX_LEXICAL_LABEL_BYTES
+            || label.text.contains('\0')
+            || normalized_text_is_empty(&label.text)
+        {
+            return Err(CorpusThemeError::InvalidConfiguration);
+        }
+        let count = counts.entry(label.uri.as_str()).or_default();
+        *count = count.saturating_add(1);
         if *count > MAX_LABEL_VECTORS_PER_CONCEPT {
             return Err(CorpusThemeError::InvalidConfiguration);
         }
@@ -466,46 +554,77 @@ impl CorpusThemeCapability for SemanticCorpusThemeCapability {
         cancellation: &CancellationToken,
         progress: &mut (dyn FnMut(u64, u64) + Send),
     ) -> Result<LabellingOutcome, CorpusThemeCapabilityError> {
-        scope.validate().map_err(CorpusThemeError::from)?;
-        validate_concept_texts(&concepts)?;
-        if !self
-            .semantic
-            .supports_multi_vector_labelling()
-            .await
-            .map_err(embedding_error)?
-        {
-            return Err(CorpusThemeCapabilityError::LabellingUnsupported);
-        }
-        let model = self
-            .semantic
-            .text_embedding_model()
-            .await
-            .map_err(embedding_error)?;
-        let vectors = self.embed_concepts(&model, &concepts, cancellation).await?;
-        match self
-            .call_with_progress(
-                ThemeRequest::LabelConcepts {
-                    scope,
-                    vocabulary_id,
-                    request_digest,
-                    concepts: vectors,
-                    config: LabellingConfig::default(),
-                },
-                Some(cancellation),
-                progress,
-            )
-            .await?
-        {
-            ThemeResponse::Labelled(outcome) => Ok(outcome),
-            _ => Err(CorpusThemeError::Remote.into()),
-        }
+        self.label_vocabulary_request(
+            scope,
+            vocabulary_id,
+            request_digest,
+            concepts,
+            Vec::new(),
+            LabellingConfig::default(),
+            cancellation,
+            progress,
+        )
+        .await
+    }
+
+    async fn label_vocabulary_with_options(
+        &self,
+        scope: CorpusScope,
+        vocabulary_id: String,
+        request_digest: String,
+        concepts: Vec<ConceptTexts>,
+        lexical_labels: Vec<ConceptLexicalLabel>,
+        config: LabellingConfig,
+        cancellation: &CancellationToken,
+    ) -> Result<LabellingOutcome, CorpusThemeCapabilityError> {
+        self.label_vocabulary_request(
+            scope,
+            vocabulary_id,
+            request_digest,
+            concepts,
+            lexical_labels,
+            config,
+            cancellation,
+            &mut |_, _| {},
+        )
+        .await
+    }
+
+    async fn label_vocabulary_with_progress_and_options(
+        &self,
+        scope: CorpusScope,
+        vocabulary_id: String,
+        request_digest: String,
+        concepts: Vec<ConceptTexts>,
+        lexical_labels: Vec<ConceptLexicalLabel>,
+        config: LabellingConfig,
+        cancellation: &CancellationToken,
+        progress: &mut (dyn FnMut(u64, u64) + Send),
+    ) -> Result<LabellingOutcome, CorpusThemeCapabilityError> {
+        self.label_vocabulary_request(
+            scope,
+            vocabulary_id,
+            request_digest,
+            concepts,
+            lexical_labels,
+            config,
+            cancellation,
+            progress,
+        )
+        .await
     }
 }
 
 /// Most texts the worker embeds per call.
 const EMBED_BATCH: usize = 32;
-/// Longest text sent to the embedder, in characters.
+/// Longest text sent to the embedder, in characters. The same bounded string is retained as
+/// `ConceptVector.text`, so evidence never exceeds the catalog's 32 KiB storage bound.
 const MAX_CONCEPT_TEXT_CHARS: usize = 1_000;
+
+fn bounded_concept_text(text: &str) -> String {
+    text.chars().take(MAX_CONCEPT_TEXT_CHARS).collect()
+}
+
 /// Largest labelling request the worker's message budget takes, with room for the envelope.
 const MAX_LABEL_REQUEST_BYTES: usize = 900 * 1024;
 /// Conservative estimated bytes one `f32` takes in a labelling request, at its longest.
@@ -523,6 +642,89 @@ fn embedding_error(error: crate::semantic::SemanticError) -> CorpusThemeCapabili
 }
 
 impl SemanticCorpusThemeCapability {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the labelling RPC inputs and progress callback are one operation"
+    )]
+    async fn label_vocabulary_request(
+        &self,
+        scope: CorpusScope,
+        vocabulary_id: String,
+        request_digest: String,
+        concepts: Vec<ConceptTexts>,
+        lexical_labels: Vec<ConceptLexicalLabel>,
+        config: LabellingConfig,
+        cancellation: &CancellationToken,
+        progress: &mut (dyn FnMut(u64, u64) + Send),
+    ) -> Result<LabellingOutcome, CorpusThemeCapabilityError> {
+        scope.validate().map_err(CorpusThemeError::from)?;
+        config.validate()?;
+        validate_concept_texts(&concepts, &lexical_labels)?;
+        let has_vector_inputs = concepts.iter().any(|concept| !concept.texts.is_empty());
+        if has_vector_inputs
+            && !self
+                .semantic
+                .supports_multi_vector_labelling()
+                .await
+                .map_err(embedding_error)?
+        {
+            return Err(CorpusThemeCapabilityError::LabellingUnsupported);
+        }
+        if (!lexical_labels.is_empty() || config.requires_options())
+            && !self
+                .semantic
+                .supports_lexical_labelling()
+                .await
+                .map_err(embedding_error)?
+        {
+            return Err(CorpusThemeCapabilityError::LabellingUnsupported);
+        }
+        let vectors = if !has_vector_inputs {
+            Vec::new()
+        } else {
+            let model = self
+                .semantic
+                .text_embedding_model()
+                .await
+                .map_err(embedding_error)?;
+            self.embed_concepts(&model, &concepts, cancellation).await?
+        };
+        let estimated_request_bytes = vectors
+            .iter()
+            .fold(0_usize, |total, vector| {
+                total
+                    .saturating_add(vector.uri.len())
+                    .saturating_add(vector.text.len())
+                    .saturating_add(vector.vector.len().saturating_mul(JSON_BYTES_PER_FLOAT))
+            })
+            .saturating_add(lexical_labels.iter().fold(0_usize, |total, label| {
+                total
+                    .saturating_add(label.uri.len())
+                    .saturating_add(label.text.len())
+            }));
+        if estimated_request_bytes > MAX_LABEL_REQUEST_BYTES {
+            return Err(CorpusThemeError::InvalidConfiguration.into());
+        }
+        match self
+            .call_with_progress(
+                ThemeRequest::LabelConcepts {
+                    scope,
+                    vocabulary_id,
+                    request_digest,
+                    concepts: vectors,
+                    lexical_labels,
+                    config,
+                },
+                Some(cancellation),
+                progress,
+            )
+            .await?
+        {
+            ThemeResponse::Labelled(outcome) => Ok(outcome),
+            _ => Err(CorpusThemeError::Remote.into()),
+        }
+    }
+
     /// One unit vector per concept text, preserving its source kind and text.
     async fn embed_concepts(
         &self,
@@ -536,12 +738,7 @@ impl SemanticCorpusThemeCapability {
             .collect::<Vec<_>>();
         let texts = entries
             .iter()
-            .map(|(_, text)| {
-                text.text
-                    .chars()
-                    .take(MAX_CONCEPT_TEXT_CHARS)
-                    .collect::<String>()
-            })
+            .map(|(_, text)| bounded_concept_text(&text.text))
             .collect::<Vec<_>>();
         let mut embedded = Vec::with_capacity(entries.len());
         for (start, batch) in (0..).step_by(EMBED_BATCH).zip(texts.chunks(EMBED_BATCH)) {
@@ -557,16 +754,16 @@ impl SemanticCorpusThemeCapability {
                 return Err(CorpusThemeError::InvalidEmbeddings.into());
             }
             for (offset, vector) in vectors.into_iter().enumerate() {
-                let (concept, text) = entries[start + offset];
-                let norm = vector.iter().map(|value| value * value).sum::<f32>().sqrt();
-                if !(norm.is_finite() && norm > 0.0) {
+                let (concept, source) = entries[start + offset];
+                let Some(vector) = unit_vector(&vector) else {
                     return Err(CorpusThemeError::InvalidEmbeddings.into());
-                }
+                };
                 embedded.push(ConceptVector {
                     uri: concept.uri.clone(),
-                    kind: text.kind,
-                    text: text.text.clone(),
-                    vector: vector.iter().map(|value| value / norm).collect(),
+                    kind: source.kind,
+                    // Use the exact bounded representation sent to the embedder for evidence.
+                    text: texts[start + offset].clone(),
+                    vector,
                 });
             }
         }
@@ -594,27 +791,31 @@ impl SemanticCorpusThemeCapability {
 }
 
 /// Version of how concept texts are built and matched; part of the labelling digest.
-const LABELLING_VERSION: &str = "concept-labelling/3";
+const LABELLING_VERSION: &str = "concept-labelling/5";
 
 /// The texts one concept is recognised by: labels, definitions, and positive or negative examples.
-/// Hidden labels stay on the vocabulary for the lexical matcher in Phase C.
+/// Hidden and exact-alt labels stay separate for lexical matching and are never embedded.
 fn concept_texts(vocabulary: &Vocabulary) -> Vec<ConceptTexts> {
     vocabulary
         .concepts
         .values()
         .map(|concept| {
             let mut texts: Vec<ConceptText> = Vec::new();
-            for (language, label) in &concept.pref_labels {
+            for label in concept.pref_labels.values() {
                 texts.push(ConceptText {
                     kind: ConceptVectorKind::PrefLabel,
                     text: label.clone(),
                 });
-                if let Some(definition) = concept.definitions.get(language) {
-                    texts.push(ConceptText {
-                        kind: ConceptVectorKind::Definition,
-                        text: format!("{label}: {definition}"),
-                    });
-                }
+            }
+            for (language, definition) in &concept.definitions {
+                let text = concept.pref_labels.get(language).map_or_else(
+                    || definition.clone(),
+                    |label| format!("{label}: {definition}"),
+                );
+                texts.push(ConceptText {
+                    kind: ConceptVectorKind::Definition,
+                    text,
+                });
             }
             texts.extend(
                 concept
@@ -640,6 +841,9 @@ fn concept_texts(vocabulary: &Vocabulary) -> Vec<ConceptTexts> {
                         text,
                     }),
             );
+            for entry in &mut texts {
+                entry.text = bounded_concept_text(&entry.text);
+            }
             texts.retain(|entry| !entry.text.trim().is_empty());
             texts.sort_by(|left, right| {
                 left.text
@@ -656,8 +860,31 @@ fn concept_texts(vocabulary: &Vocabulary) -> Vec<ConceptTexts> {
         .collect()
 }
 
+fn lexical_labels(vocabulary: &Vocabulary) -> Vec<ConceptLexicalLabel> {
+    vocabulary
+        .concepts
+        .values()
+        .flat_map(|concept| {
+            concept
+                .hidden_labels
+                .iter()
+                .chain(concept.exact_alt_labels.values().flatten())
+                .map(|text| ConceptLexicalLabel {
+                    uri: concept.uri.clone(),
+                    text: text.clone(),
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 /// Digest of everything a labelling is derived from on the host side.
-fn labelling_digest(vocabulary_id: &str, concepts: &[ConceptTexts]) -> String {
+fn labelling_digest(
+    vocabulary_id: &str,
+    concepts: &[ConceptTexts],
+    lexical_labels: &[ConceptLexicalLabel],
+    config: &LabellingConfig,
+) -> String {
     use sha2::{Digest, Sha256};
     use std::fmt::Write as _;
     let mut digest = Sha256::new();
@@ -674,6 +901,16 @@ fn labelling_digest(vocabulary_id: &str, concepts: &[ConceptTexts]) -> String {
             digest.update([0]);
         }
     }
+    for label in lexical_labels {
+        digest.update([2]);
+        digest.update(label.uri.as_bytes());
+        digest.update([0]);
+        digest.update(label.text.as_bytes());
+        digest.update([0]);
+    }
+    digest.update(config.spread_factor.to_le_bytes());
+    digest.update(config.min_score.to_le_bytes());
+    digest.update((config.max_concepts_per_chunk as u64).to_le_bytes());
     digest
         .finalize()
         .iter()
@@ -943,16 +1180,21 @@ impl CorpusThemeCoordinator {
             ..scope.clone()
         };
         let concepts = concept_texts(vocabulary);
-        validate_concept_texts(&concepts)?;
-        let digest = labelling_digest(vocabulary.id.as_str(), &concepts);
+        let lexical_labels = lexical_labels(vocabulary);
+        validate_concept_texts(&concepts, &lexical_labels)?;
+        let config = vocabulary.labelling_config.clone();
+        config.validate()?;
+        let digest = labelling_digest(vocabulary.id.as_str(), &concepts, &lexical_labels, &config);
         match progress {
             Some(progress) => {
                 self.capability
-                    .label_vocabulary_with_progress(
+                    .label_vocabulary_with_progress_and_options(
                         label_scope.clone(),
                         vocabulary.id.as_str().to_owned(),
                         digest,
                         concepts,
+                        lexical_labels,
+                        config,
                         cancellation,
                         progress,
                     )
@@ -960,11 +1202,13 @@ impl CorpusThemeCoordinator {
             }
             None => {
                 self.capability
-                    .label_vocabulary(
+                    .label_vocabulary_with_options(
                         label_scope.clone(),
                         vocabulary.id.as_str().to_owned(),
                         digest,
                         concepts,
+                        lexical_labels,
+                        config,
                         cancellation,
                     )
                     .await
@@ -1158,85 +1402,6 @@ fn themes_to_dto(
     }
 }
 
-/// Preferred label: Dutch first (the police use case), then English, then any.
-fn concept_label(concept: &SkosConcept) -> String {
-    concept
-        .pref_labels
-        .get("nl")
-        .or_else(|| concept.pref_labels.get("en"))
-        .or_else(|| concept.pref_labels.values().next())
-        .cloned()
-        .unwrap_or_else(|| concept.uri.clone())
-}
-
-fn vocabulary_themes_to_dto(
-    themes: VocabularyThemes,
-    vocabulary: &Vocabulary,
-    titles: &HashMap<String, String>,
-) -> VocabularyThemesDto {
-    let title = |source_id: &str| titles.get(source_id).cloned().unwrap_or_default();
-    VocabularyThemesDto {
-        vocabulary_id: themes.vocabulary_id,
-        vocabulary_name: vocabulary.name.clone(),
-        index_revision: themes.index_revision,
-        chunk_count: themes.chunk_count,
-        document_count: themes.document_count,
-        matched_chunk_count: themes.matched_chunk_count,
-        matched_document_count: themes.matched_document_count,
-        unmatched_chunk_count: themes.unmatched_chunk_count,
-        labelled: themes.labelled,
-        concepts: themes
-            .concepts
-            .into_iter()
-            .filter_map(|concept| {
-                let definition = vocabulary.concepts.get(&concept.concept_uri)?;
-                Some(VocabularyConceptThemeDto {
-                    label: concept_label(definition),
-                    broader: definition
-                        .broader
-                        .iter()
-                        .filter(|parent| vocabulary.concepts.contains_key(*parent))
-                        .cloned()
-                        .collect(),
-                    concept_uri: concept.concept_uri,
-                    chunk_count: concept.chunk_count,
-                    document_count: concept.document_count,
-                    own_chunk_count: concept.own_chunk_count,
-                    own_document_count: concept.own_document_count,
-                    share: concept.share,
-                    max_confidence: concept.max_confidence,
-                    passages: concept
-                        .passages
-                        .into_iter()
-                        .map(|hit| VocabularyConceptPassageDto {
-                            confidence: hit.confidence,
-                            passage: passage_to_dto(hit.passage, &title),
-                        })
-                        .collect(),
-                    source_ids: concept.source_ids,
-                    sources_truncated: concept.sources_truncated,
-                })
-            })
-            .collect(),
-        map_points: themes
-            .map_points
-            .into_iter()
-            .map(|point| VocabularyMapPointDto {
-                x: point.x,
-                y: point.y,
-                // A concept this vocabulary no longer defines is shown as unmatched.
-                concept_uri: point
-                    .concept_uri
-                    .filter(|uri| vocabulary.concepts.contains_key(uri)),
-                passage: passage_to_dto(point.passage, &title),
-            })
-            .collect(),
-        map_sampled: themes.map_sampled,
-        response_truncated: themes.response_truncated,
-        map_points_truncated: themes.map_points_truncated,
-    }
-}
-
 fn theme_to_dto(
     theme: Theme,
     title: &impl Fn(&str) -> String,
@@ -1282,18 +1447,6 @@ fn no_theme_to_dto(no_theme: NoTheme, title: &impl Fn(&str) -> String) -> NoThem
             .into_iter()
             .map(|passage| passage_to_dto(passage, title))
             .collect(),
-    }
-}
-
-fn passage_to_dto(passage: ThemePassage, title: &impl Fn(&str) -> String) -> ThemePassageDto {
-    ThemePassageDto {
-        title: title(&passage.source_id),
-        chunk_id: passage.chunk_id,
-        source_id: passage.source_id,
-        source_position: passage.source_position,
-        section_path: passage.section_path,
-        provenance: passage.provenance,
-        excerpt: passage.excerpt,
     }
 }
 

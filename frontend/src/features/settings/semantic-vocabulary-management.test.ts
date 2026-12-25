@@ -110,6 +110,56 @@ describe('SemanticVocabularyManagement', () => {
     expect(client.listSemanticVocabularies).toHaveBeenCalledOnce();
   });
 
+  it('saves non-default advanced labelling config', async () => {
+    const updated = {
+      ...vocabulary,
+      labellingConfig: {
+        spreadFactor: 4.5,
+        minScore: 0.2,
+        maxConceptsPerChunk: 3,
+        lexicalFuzzyDistance: 0,
+      },
+    };
+    const updateSpy = vi
+      .spyOn(client, 'updateSemanticVocabularyLabelling')
+      .mockResolvedValue(updated);
+    mount();
+    await vi.waitFor(() => expect(root.querySelector('details')).not.toBeNull());
+    const input = root.querySelector<HTMLInputElement>('input[type="number"]');
+    if (!input) throw new Error('Missing spread factor input');
+    input.value = '4.5';
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    m.redraw.sync();
+    [...root.querySelectorAll<HTMLButtonElement>('button')]
+      .find(({ textContent }) => textContent === 'Save labelling settings')
+      ?.click();
+    await vi.waitFor(() => expect(updateSpy).toHaveBeenCalledOnce());
+    expect(updateSpy).toHaveBeenCalledWith({
+      vocabularyId: 'research',
+      labellingConfig: updated.labellingConfig,
+    });
+  });
+
+  it('rejects invalid advanced labelling values before calling the client', async () => {
+    const updateSpy = vi.spyOn(client, 'updateSemanticVocabularyLabelling');
+    mount();
+    await vi.waitFor(() => expect(root.querySelector('details')).not.toBeNull());
+    const input = root.querySelector<HTMLInputElement>('input[type="number"]');
+    if (!input) throw new Error('Missing spread factor input');
+    input.value = '101';
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    m.redraw.sync();
+    [...root.querySelectorAll<HTMLButtonElement>('button')]
+      .find(({ textContent }) => textContent === 'Save labelling settings')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(root.querySelector('[role="alert"]')?.textContent).toContain(
+        'Enter valid labelling values',
+      ),
+    );
+    expect(updateSpy).not.toHaveBeenCalled();
+  });
+
   it('surfaces import failures', async () => {
     const importSpy = vi.spyOn(client, 'importSemanticVocabulary');
     mount();

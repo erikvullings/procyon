@@ -2637,6 +2637,12 @@ export const it = {
     reject: 'Rifiuta',
     delete: 'Elimina vocabolario',
     confirmDelete: "Conferma l'eliminazione e scollega le cartelle",
+    advancedLabelling: 'Etichettatura avanzata',
+    spreadFactor: 'Fattore di dispersione',
+    minScore: 'Punteggio minimo',
+    maxConceptsPerChunk: 'Concetti massimi per chunk',
+    saveLabelling: 'Salva impostazioni di etichettatura',
+    labellingInvalid: 'Inserisci valori validi: dispersione 0–100, punteggio 0–1, concetti 1–32.',
   },
   llmProfileCheck: {
     authRequired:

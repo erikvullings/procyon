@@ -13,7 +13,9 @@ use crate::corpus_themes::{
     CorpusThemeConfig, CorpusThemeError, CorpusThemeService, CorpusThemeStatus, CorpusThemes,
     ThemeSources,
 };
-use crate::vocabulary_labelling::{ConceptVector, LabellingConfig, LabellingOutcome};
+use crate::vocabulary_labelling::{
+    ConceptLexicalLabel, ConceptVector, LabellingConfig, LabellingOutcome,
+};
 use crate::vocabulary_themes::{VocabularyConceptNode, VocabularyThemeConfig, VocabularyThemes};
 
 /// One corpus-theme operation.
@@ -64,6 +66,9 @@ pub enum ThemeRequest {
         request_digest: String,
         /// Labelled concept vectors; multiple vectors may belong to one concept URI.
         concepts: Vec<ConceptVector>,
+        /// Hidden/exact labels matched lexically and never embedded.
+        #[serde(default)]
+        lexical_labels: Vec<ConceptLexicalLabel>,
         /// Matching parameters.
         config: LabellingConfig,
     },
@@ -266,6 +271,13 @@ pub fn encode_response_bounded(
 
 /// Injectable corpus-theme backend used by the local IPC server.
 pub trait WorkerCorpusThemeBackend: Send + Sync {
+    /// Whether this backend explicitly supports lexical labels and non-default labelling options.
+    /// Custom backends remain unsupported unless they opt in; negotiation must not advertise a
+    /// capability their `handle` implementation would silently ignore.
+    fn supports_lexical_labelling(&self) -> bool {
+        false
+    }
+
     /// Executes one operation; blocking and cancellable.
     ///
     /// # Errors
@@ -291,6 +303,10 @@ pub trait WorkerCorpusThemeBackend: Send + Sync {
 }
 
 impl WorkerCorpusThemeBackend for CorpusThemeService {
+    fn supports_lexical_labelling(&self) -> bool {
+        true
+    }
+
     fn handle(
         &self,
         request: ThemeRequest,
@@ -322,13 +338,15 @@ impl WorkerCorpusThemeBackend for CorpusThemeService {
                 vocabulary_id,
                 request_digest,
                 concepts,
+                lexical_labels,
                 config,
             } => self
-                .label_vocabulary(
+                .label_vocabulary_with_lexical(
                     &scope,
                     &vocabulary_id,
                     &request_digest,
                     &concepts,
+                    &lexical_labels,
                     &config,
                     cancellation,
                 )
@@ -348,13 +366,15 @@ impl WorkerCorpusThemeBackend for CorpusThemeService {
                 vocabulary_id,
                 request_digest,
                 concepts,
+                lexical_labels,
                 config,
             } => self
-                .label_vocabulary_with_progress(
+                .label_vocabulary_with_progress_and_lexical(
                     &scope,
                     &vocabulary_id,
                     &request_digest,
                     &concepts,
+                    &lexical_labels,
                     &config,
                     cancellation,
                     progress,

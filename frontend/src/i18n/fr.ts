@@ -2650,6 +2650,12 @@ export const fr = {
     reject: 'Rejeter',
     delete: 'Supprimer le vocabulaire',
     confirmDelete: 'Confirmer la suppression et détacher les dossiers',
+    advancedLabelling: 'Labellisation avancée',
+    spreadFactor: 'Facteur d’étalement',
+    minScore: 'Score minimal',
+    maxConceptsPerChunk: 'Concepts maximum par segment',
+    saveLabelling: 'Enregistrer les paramètres de labellisation',
+    labellingInvalid: 'Saisissez des valeurs valides : étalement 0–100, score 0–1, concepts 1–32.',
   },
   llmProfileCheck: {
     authRequired:

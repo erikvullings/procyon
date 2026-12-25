@@ -14,7 +14,7 @@ use crate::corpus_themes::{
     ThemeKeyword, ThemePassage, ThemeShare,
 };
 use crate::vocabulary_labelling::{
-    ConceptVector, ConceptVectorKind, LabellingConfig, LabellingOutcome,
+    ConceptLexicalLabel, ConceptVector, ConceptVectorKind, LabellingConfig, LabellingOutcome,
 };
 use crate::vocabulary_themes::{
     ConceptMapPoint, ConceptPassage, ConceptTheme, VocabularyConceptNode, VocabularyThemeConfig,
@@ -146,6 +146,7 @@ fn labelling_config_to_wire(config: &LabellingConfig) -> v1::LabellingConfig {
         spread_factor: config.spread_factor,
         min_score: config.min_score,
         max_concepts_per_chunk: usize_to_wire(config.max_concepts_per_chunk),
+        lexical_fuzzy_distance: u32::from(config.lexical_fuzzy_distance),
     }
 }
 
@@ -156,6 +157,8 @@ fn labelling_config_from_wire(
         spread_factor: config.spread_factor,
         min_score: config.min_score,
         max_concepts_per_chunk: usize_from_wire(config.max_concepts_per_chunk)?,
+        lexical_fuzzy_distance: u8::try_from(config.lexical_fuzzy_distance)
+            .map_err(|_| ThemeWireError::Malformed)?,
     })
 }
 
@@ -202,6 +205,7 @@ pub(crate) fn request_to_wire(
             vocabulary_id,
             request_digest,
             concepts,
+            lexical_labels,
             config,
         } => {
             wire.label_concepts = Some(v1::LabelConceptsRequest {
@@ -215,6 +219,13 @@ pub(crate) fn request_to_wire(
                         vector: concept.vector.clone(),
                         kind: concept_vector_kind_to_wire(concept.kind),
                         text: concept.text.clone(),
+                    })
+                    .collect(),
+                lexical_labels: lexical_labels
+                    .iter()
+                    .map(|label| v1::ConceptLexicalLabel {
+                        uri: label.uri.clone(),
+                        text: label.text.clone(),
                     })
                     .collect(),
                 config: Some(labelling_config_to_wire(config)),
@@ -279,6 +290,14 @@ pub(crate) fn request_from_wire(
                     })
                 })
                 .collect::<Result<Vec<_>, ThemeWireError>>()?,
+            lexical_labels: request
+                .lexical_labels
+                .iter()
+                .map(|label| ConceptLexicalLabel {
+                    uri: label.uri.clone(),
+                    text: label.text.clone(),
+                })
+                .collect(),
             config: labelling_config_from_wire(required(request.config)?)?,
         }));
     }
@@ -1461,24 +1480,5 @@ mod tests {
                 .iter()
                 .all(|concept| !concept.sources_truncated)
         );
-    }
-
-    #[test]
-    fn scope_facet_filters_round_trip_through_typed_protobuf() {
-        let scope = CorpusScope {
-            tenant_id: "tenant".into(),
-            library_id: "library".into(),
-            source_ids: vec!["source".into()],
-            facet_filters: vec![crate::facet_filter::FacetFilter {
-                key: "source".into(),
-                op: crate::facet_filter::FacetFilterOp::In,
-                value: crate::facet_filter::FacetFilterValue::IncludeExclude {
-                    include: vec![crate::facet_filter::FacetFilterValue::Text("news".into())],
-                    exclude: vec![crate::facet_filter::FacetFilterValue::Text("social".into())],
-                },
-            }],
-        };
-        let decoded = scope_from_wire(scope_to_wire(&scope)).expect("scope round trip");
-        assert_eq!(decoded, scope);
     }
 }

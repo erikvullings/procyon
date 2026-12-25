@@ -2624,6 +2624,12 @@ export const pl = {
     reject: 'Odrzuć',
     delete: 'Usuń słownik',
     confirmDelete: 'Potwierdź usunięcie i odłącz foldery',
+    advancedLabelling: 'Zaawansowane etykietowanie',
+    spreadFactor: 'Współczynnik rozrzutu',
+    minScore: 'Minimalny wynik',
+    maxConceptsPerChunk: 'Maksymalna liczba pojęć na chunk',
+    saveLabelling: 'Zapisz ustawienia etykietowania',
+    labellingInvalid: 'Wprowadź poprawne wartości: rozrzut 0–100, wynik 0–1, pojęcia 1–32.',
   },
   llmProfileCheck: {
     authRequired:

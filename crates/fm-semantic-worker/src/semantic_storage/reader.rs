@@ -1,4 +1,7 @@
 use super::*;
+use crate::corpus_theme_storage::{
+    ACTIVE_CONCEPT, CORPUS_FROM, CorpusChunk, CorpusDocument, CorpusScope, MAX_CHUNK_TEXT_CHARS,
+};
 
 /// Read lease retaining superseded records until evidence materialization ends.
 pub struct CatalogReader {
@@ -354,6 +357,143 @@ impl CatalogReader {
             }
         }
         Ok(sources)
+    }
+
+    /// Lists visible documents from this reader's stable snapshot, using the same bounded text
+    /// prefix for eligibility as the pre-existing corpus enumeration path.
+    pub(crate) fn corpus_documents_snapshot(
+        &self,
+        scope: &CorpusScope,
+        mut is_cancelled: impl FnMut() -> bool,
+    ) -> Result<Vec<CorpusDocument>, StorageError> {
+        if is_cancelled() {
+            return Err(StorageError::Cancelled);
+        }
+        scope.validate()?;
+        if scope.source_ids.is_empty() {
+            if is_cancelled() {
+                return Err(StorageError::Cancelled);
+            }
+            return Ok(Vec::new());
+        }
+        let sources = serde_json::to_string(&scope.source_ids)?;
+        let facet_sql = crate::facet_filter::facet_sql("r", &scope.facet_filters, 4)?;
+        let mut statement = self.connection.prepare(&format!(
+            "SELECT r.document_id, r.generation, d.content_hash, r.section_path_json,
+                    substr(r.content, 1, {MAX_CHUNK_TEXT_CHARS})
+             {CORPUS_FROM} AND {}
+             ORDER BY r.document_id, r.generation",
+            facet_sql.condition
+        ))?;
+        let mut params = vec![
+            rusqlite::types::Value::Text(scope.tenant_id.clone()),
+            rusqlite::types::Value::Text(scope.library_id.clone()),
+            rusqlite::types::Value::Text(sources),
+        ];
+        params.extend(facet_sql.params);
+        let mut rows = statement.query(rusqlite::params_from_iter(params))?;
+        let mut documents: Vec<CorpusDocument> = Vec::new();
+        while let Some(row) = rows.next()? {
+            if is_cancelled() {
+                return Err(StorageError::Cancelled);
+            }
+            let document_id: String = row.get(0)?;
+            let generation =
+                u64::try_from(row.get::<_, i64>(1)?).map_err(|_| StorageError::CorruptCatalog)?;
+            let section_path: Vec<String> = serde_json::from_str(&row.get::<_, String>(3)?)?;
+            if fm_semantic_conversion::is_back_matter(&section_path, &row.get::<_, String>(4)?) {
+                continue;
+            }
+            match documents.last_mut() {
+                Some(last) if last.document_id == document_id && last.generation == generation => {
+                    last.chunk_count += 1;
+                }
+                _ => documents.push(CorpusDocument {
+                    document_id,
+                    generation,
+                    content_hash: row.get(2)?,
+                    chunk_count: 1,
+                }),
+            }
+        }
+        if is_cancelled() {
+            return Err(StorageError::Cancelled);
+        }
+        Ok(documents)
+    }
+
+    /// Streams complete authorized chunks from this reader's stable snapshot. Eligibility uses
+    /// the legacy bounded prefix, while the complete text remains available for lexical matching.
+    pub(crate) fn visit_corpus_chunks_snapshot(
+        &self,
+        scope: &CorpusScope,
+        mut visitor: impl FnMut(CorpusChunk) -> bool,
+        mut is_cancelled: impl FnMut() -> bool,
+    ) -> Result<(), StorageError> {
+        if is_cancelled() {
+            return Err(StorageError::Cancelled);
+        }
+        scope.validate()?;
+        if scope.source_ids.is_empty() {
+            if is_cancelled() {
+                return Err(StorageError::Cancelled);
+            }
+            return Ok(());
+        }
+        let sources = serde_json::to_string(&scope.source_ids)?;
+        let facet_sql = crate::facet_filter::facet_sql("r", &scope.facet_filters, 4)?;
+        let mut statement = self.connection.prepare(&format!(
+            "SELECT r.record_id, r.document_id, o.source_id, r.generation, d.content_hash,
+                    r.content, v.vector, r.source_position, r.section_path_json, r.provenance,
+                    COALESCE({ACTIVE_CONCEPT}, r.concept_id),
+                    substr(r.content, 1, {MAX_CHUNK_TEXT_CHARS})
+             {CORPUS_FROM} AND {}
+             ORDER BY r.document_id, r.source_position, r.record_id",
+            facet_sql.condition
+        ))?;
+        let mut params = vec![
+            rusqlite::types::Value::Text(scope.tenant_id.clone()),
+            rusqlite::types::Value::Text(scope.library_id.clone()),
+            rusqlite::types::Value::Text(sources),
+        ];
+        params.extend(facet_sql.params);
+        let mut rows = statement.query(rusqlite::params_from_iter(params))?;
+        while let Some(row) = rows.next()? {
+            if is_cancelled() {
+                return Err(StorageError::Cancelled);
+            }
+            let section_path: String = row.get(8)?;
+            let eligibility_text: String = row.get(11)?;
+            let chunk = CorpusChunk {
+                chunk_id: row.get(0)?,
+                document_id: row.get(1)?,
+                source_id: row.get(2)?,
+                generation: u64::try_from(row.get::<_, i64>(3)?)
+                    .map_err(|_| StorageError::CorruptCatalog)?,
+                content_hash: row.get(4)?,
+                text: row.get(5)?,
+                vector: decode_vector(&row.get::<_, Vec<u8>>(6)?)?,
+                source_position: u32::try_from(row.get::<_, i64>(7)?)
+                    .map_err(|_| StorageError::CorruptCatalog)?,
+                section_path: serde_json::from_str(&section_path)?,
+                provenance: row.get(9)?,
+                concept_id: row.get(10)?,
+            };
+            if fm_semantic_conversion::is_back_matter(&chunk.section_path, &eligibility_text) {
+                continue;
+            }
+            let keep_going = visitor(chunk);
+            if is_cancelled() {
+                return Err(StorageError::Cancelled);
+            }
+            if !keep_going {
+                break;
+            }
+        }
+        if is_cancelled() {
+            return Err(StorageError::Cancelled);
+        }
+        Ok(())
     }
 
     /// Loads source chunks immediately surrounding an authorized evidence row.

@@ -2,7 +2,13 @@ import m, { type FactoryComponent } from 'mithril';
 
 import type { SemanticClient } from '../../api/client/semantic-client.ts';
 import { t } from '../../i18n';
-import type { SemanticVocabulary, WorkspaceId } from '../../models';
+import {
+  isLabellingConfigValid,
+  type LabellingConfig,
+  labellingConfigOrDefault,
+  type SemanticVocabulary,
+  type WorkspaceId,
+} from '../../models';
 import { busyButtonAttrs } from './busy-button';
 
 export interface SemanticVocabularyManagementAttrs {
@@ -24,12 +30,41 @@ export const SemanticVocabularyManagement: FactoryComponent<
   let importing = false;
   let error: string | undefined;
   let pendingDelete: string | undefined;
+  let labellingDrafts: Record<string, LabellingConfig> = {};
+
+  const draftFor = (vocabulary: SemanticVocabulary): LabellingConfig =>
+    labellingDrafts[vocabulary.id] ?? labellingConfigOrDefault(vocabulary.labellingConfig);
+
+  const updateDraft = (
+    vocabulary: SemanticVocabulary,
+    key: keyof LabellingConfig,
+    value: number,
+  ): void => {
+    labellingDrafts = {
+      ...labellingDrafts,
+      [vocabulary.id]: { ...draftFor(vocabulary), [key]: value },
+    };
+  };
+
+  const replaceVocabulary = (updated: SemanticVocabulary): void => {
+    vocabularies = vocabularies.map((item) => (item.id === updated.id ? updated : item));
+    labellingDrafts = {
+      ...labellingDrafts,
+      [updated.id]: labellingConfigOrDefault(updated.labellingConfig),
+    };
+  };
 
   const load = async (client: SemanticClient): Promise<void> => {
     loading = true;
     error = undefined;
     try {
       vocabularies = await client.listSemanticVocabularies();
+      labellingDrafts = Object.fromEntries(
+        vocabularies.map((vocabulary) => [
+          vocabulary.id,
+          labellingConfigOrDefault(vocabulary.labellingConfig),
+        ]),
+      );
     } catch (cause) {
       error = message(cause);
     } finally {
@@ -45,6 +80,10 @@ export const SemanticVocabularyManagement: FactoryComponent<
     try {
       const imported = await client.importSemanticVocabulary(skosJson);
       vocabularies = [...vocabularies, imported];
+      labellingDrafts = {
+        ...labellingDrafts,
+        [imported.id]: labellingConfigOrDefault(imported.labellingConfig),
+      };
       return true;
     } catch (cause) {
       error = message(cause);
@@ -54,6 +93,72 @@ export const SemanticVocabularyManagement: FactoryComponent<
       importing = false;
       m.redraw();
     }
+  };
+
+  const saveLabelling = async (
+    client: SemanticClient,
+    vocabulary: SemanticVocabulary,
+  ): Promise<void> => {
+    const labellingConfig = draftFor(vocabulary);
+    if (!isLabellingConfigValid(labellingConfig)) {
+      error = t('semanticVocabulary', 'labellingInvalid');
+      m.redraw();
+      return;
+    }
+    busy = true;
+    error = undefined;
+    try {
+      const updated = await client.updateSemanticVocabularyLabelling({
+        vocabularyId: vocabulary.id,
+        labellingConfig,
+      });
+      replaceVocabulary(updated);
+    } catch (cause) {
+      error = message(cause);
+    } finally {
+      busy = false;
+      m.redraw();
+    }
+  };
+
+  const labellingControls = (client: SemanticClient, vocabulary: SemanticVocabulary) => {
+    const config = draftFor(vocabulary);
+    const fields = [
+      ['spreadFactor', 'spreadFactor', 0, 100, 0.1],
+      ['minScore', 'minScore', 0, 1, 0.05],
+      ['maxConceptsPerChunk', 'maxConceptsPerChunk', 1, 32, 1],
+    ] as const;
+    return m('details.fm-semantic-labelling', [
+      m('summary', t('semanticVocabulary', 'advancedLabelling')),
+      m(
+        'div.fm-semantic-labelling-fields',
+        fields.map(([key, label, min, max, step]) =>
+          m('label', [
+            t('semanticVocabulary', label),
+            m('input', {
+              type: 'number',
+              min,
+              max,
+              step,
+              value: config[key],
+              oninput: (event: InputEvent) => {
+                const raw = (event.currentTarget as HTMLInputElement).value;
+                updateDraft(vocabulary, key, raw === '' ? Number.NaN : Number(raw));
+              },
+            }),
+          ]),
+        ),
+      ),
+      m(
+        'button.btn-flat',
+        {
+          type: 'button',
+          disabled: busy,
+          onclick: () => void saveLabelling(client, vocabulary),
+        },
+        t('semanticVocabulary', 'saveLabelling'),
+      ),
+    ]);
   };
 
   return {
@@ -126,6 +231,7 @@ export const SemanticVocabularyManagement: FactoryComponent<
                         .length,
                     }),
                   ),
+                  labellingControls(attrs.client, vocabulary),
                   m(
                     'button.btn-flat',
                     {
@@ -147,6 +253,8 @@ export const SemanticVocabularyManagement: FactoryComponent<
                             await attrs.client.deleteSemanticVocabulary(vocabulary.id, true);
                           }
                           vocabularies = vocabularies.filter(({ id }) => id !== vocabulary.id);
+                          labellingDrafts = { ...labellingDrafts };
+                          delete labellingDrafts[vocabulary.id];
                           pendingDelete = undefined;
                         } catch (cause) {
                           error = message(cause);
@@ -174,9 +282,7 @@ export const SemanticVocabularyManagement: FactoryComponent<
                                   ? {}
                                   : { workspaceId: attrs.workspaceId }),
                               });
-                              vocabularies = vocabularies.map((item) =>
-                                item.id === updated.id ? updated : item,
-                              );
+                              replaceVocabulary(updated);
                             } catch (cause) {
                               error = message(cause);
                             } finally {
@@ -228,9 +334,7 @@ export const SemanticVocabularyManagement: FactoryComponent<
                                       action,
                                     },
                                   );
-                                  vocabularies = vocabularies.map((item) =>
-                                    item.id === updated.id ? updated : item,
-                                  );
+                                  replaceVocabulary(updated);
                                 } catch (cause) {
                                   error = message(cause);
                                 } finally {

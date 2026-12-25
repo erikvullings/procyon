@@ -400,6 +400,14 @@ impl WorkerClient {
         request: &corpus_theme_ipc::ThemeRequest,
         mut progress: impl FnMut(u64, u64),
     ) -> Result<corpus_theme_ipc::ThemeResponse, ClientError> {
+        if let corpus_theme_ipc::ThemeRequest::LabelConcepts { config, .. } = request
+            && let Err(error) = config.validate()
+        {
+            return Err(ClientError::Remote {
+                code: v1::ErrorCode::InvalidRequest,
+                message: error.to_string(),
+            });
+        }
         let scope = match request {
             corpus_theme_ipc::ThemeRequest::Status { scope }
             | corpus_theme_ipc::ThemeRequest::Analyze { scope, .. }
@@ -408,17 +416,21 @@ impl WorkerClient {
             | corpus_theme_ipc::ThemeRequest::LabelConcepts { scope, .. } => scope,
         };
         self.require_facet_filter_capability(!scope.facet_filters.is_empty())?;
+        let has_vector_inputs = match request {
+            corpus_theme_ipc::ThemeRequest::LabelConcepts { concepts, .. } => !concepts.is_empty(),
+            _ => false,
+        };
         if matches!(
             request,
             corpus_theme_ipc::ThemeRequest::LabelConcepts { .. }
         ) {
             // Older workers ignore kind/text, treat every vector as a separate concept, or ignore
-            // example semantics. Do not fall back to their legacy JSON labeller: return
-            // CapabilityUnavailable so
-            // the host can reject an unverified legacy generation instead of presenting it as
-            // current. Ordinary embedding unavailability still uses the host's not-labelled
+            // example semantics. Do not fall back to their legacy JSON labeller for vector inputs:
+            // return CapabilityUnavailable so the host can reject an unverified legacy generation
+            // instead of presenting it as current. Lexical-only requests do not need those vector
+            // capabilities. Ordinary embedding unavailability still uses the host's not-labelled
             // fallback.
-            if !self.supports(v1::Capability::MultiVectorLabelling) {
+            if has_vector_inputs && !self.supports(v1::Capability::MultiVectorLabelling) {
                 return Err(ClientError::CapabilityUnavailable {
                     capability: v1::Capability::MultiVectorLabelling,
                 });
@@ -428,9 +440,21 @@ impl WorkerClient {
                     capability: v1::Capability::TypedCorpusThemes,
                 });
             }
-            if !self.supports(v1::Capability::ExampleVectorLabelling) {
+            if has_vector_inputs && !self.supports(v1::Capability::ExampleVectorLabelling) {
                 return Err(ClientError::CapabilityUnavailable {
                     capability: v1::Capability::ExampleVectorLabelling,
+                });
+            }
+            if let corpus_theme_ipc::ThemeRequest::LabelConcepts {
+                lexical_labels,
+                config,
+                ..
+            } = request
+                && (!lexical_labels.is_empty() || config.requires_options())
+                && !self.supports(v1::Capability::LexicalLabelling)
+            {
+                return Err(ClientError::CapabilityUnavailable {
+                    capability: v1::Capability::LexicalLabelling,
                 });
             }
         }
@@ -1359,6 +1383,7 @@ pub(crate) fn all_capabilities() -> Vec<i32> {
         v1::Capability::StructuredFacetFilters,
         v1::Capability::MultiVectorLabelling,
         v1::Capability::ExampleVectorLabelling,
+        v1::Capability::LexicalLabelling,
         v1::Capability::TextEmbeddings,
         v1::Capability::PhotoVectors,
     ]

@@ -182,6 +182,7 @@ async fn corpus_themes_round_trip_typed_results_failures_and_preserve_the_map() 
                     text: "concept a".to_owned(),
                     vector: vec![0.5, 0.5],
                 }],
+                lexical_labels: Vec::new(),
                 config: fm_semantic_worker::vocabulary_labelling::LabellingConfig::default(),
             },
         )

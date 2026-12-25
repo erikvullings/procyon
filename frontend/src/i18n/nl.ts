@@ -3089,6 +3089,12 @@ export const nl = {
     reject: 'Afwijzen',
     delete: 'Woordenlijst verwijderen',
     confirmDelete: 'Verwijderen en mappen loskoppelen bevestigen',
+    advancedLabelling: 'Geavanceerd labelen',
+    spreadFactor: 'Spreidfactor',
+    minScore: 'Minimale score',
+    maxConceptsPerChunk: 'Maximale concepten per chunk',
+    saveLabelling: 'Labeling-instellingen opslaan',
+    labellingInvalid: 'Voer geldige waarden in: spreidfactor 0–100, score 0–1, concepten 1–32.',
   },
   llmProfileCheck: {
     authRequired:

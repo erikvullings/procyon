@@ -18,7 +18,7 @@ use crate::semantic_storage::{
 /// Largest number of authorized sources accepted in one scope.
 pub const MAX_SCOPE_SOURCES: usize = 250_000;
 /// Longest chunk text returned for term statistics and excerpts.
-const MAX_CHUNK_TEXT_CHARS: usize = 4_096;
+pub(crate) const MAX_CHUNK_TEXT_CHARS: usize = 4_096;
 
 /// Authorized sources of one corpus whose chunks may be analysed.
 ///
@@ -486,7 +486,7 @@ impl SemanticCatalog {
 /// The strongest concept an active SKOS labelling generation (task 0242) assigned to the chunk,
 /// across vocabularies. Superseded and staging generations never count; ties break on the URI so
 /// a rerun names chunks identically.
-const ACTIVE_CONCEPT: &str = "(SELECT a.concept_uri
+pub(crate) const ACTIVE_CONCEPT: &str = "(SELECT a.concept_uri
        FROM concept_annotations a
        JOIN concept_annotation_generations ag
          ON ag.tenant_id = a.tenant_id AND ag.library_id = a.library_id
@@ -497,7 +497,7 @@ const ACTIVE_CONCEPT: &str = "(SELECT a.concept_uri
       ORDER BY a.confidence DESC, a.concept_uri
       LIMIT 1)";
 
-const CORPUS_FROM: &str = "FROM records r
+pub(crate) const CORPUS_FROM: &str = "FROM records r
      JOIN generations g
        ON g.tenant_id = r.tenant_id AND g.library_id = r.library_id
       AND g.document_id = r.document_id AND g.generation = r.generation

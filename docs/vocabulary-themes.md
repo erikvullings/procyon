@@ -42,18 +42,22 @@ documents with an excerpt and line number, and **Search within this concept**, w
 Search limited to the strongest matching documents. Concepts without matches stay listed ("no
 match"), so absence of a theme is visible too.
 
-### Examples, negative examples, and hidden labels
+### Examples, negative examples, and lexical labels
 
-Concepts in the `procyon-skos-1` JSON may also contain three optional string arrays. Import and export
-preserve them:
+Concepts in the `procyon-skos-1` JSON may also contain optional example and label fields. Import and
+export preserve them:
 
 - `example` maps to `skos:example`. Each passage is embedded separately as positive example evidence;
   a chunk can match through its closest label, definition, or example rather than an averaged vector.
 - `procyonNegativeExample` is Procyon's negative-example extension. Each passage is embedded as a
   negative example. If its best cosine is strictly greater than the chunk's best positive cosine for
   that concept, the chunk does not match the concept.
-- `hiddenLabel` is retained for lexical matching in a later phase. It is not embedded or used for
-  matching yet.
+- `hiddenLabel` and `exactAltLabels` are matched lexically and are **not embedded**. `altLabels` still
+  accepts strings for vector evidence; an entry such as `{ "text": "elitecomplot", "exact": true }`
+  is normalized into `exactAltLabels` on import. Matching streams the authorized complete chunk text
+  and uses exact normalized literal matches (confidence 1.0) or accent-folded matches (confidence
+  0.9), with grapheme-aware word boundaries. There is no fuzzy/edit-distance matching. Emoji,
+  keycap, ZWJ and tag sequences and coded terms such as `C++` are preserved.
 
 For example:
 
@@ -61,13 +65,26 @@ For example:
 {
   "uri": "https://example.test/concepts/institutional-distrust",
   "prefLabels": { "nl": "Institutionele wantrouwen" },
+  "altLabels": { "nl": [{ "text": "elitecomplot", "exact": true }] },
   "example": ["De overheid lost deze kwestie niet op."],
   "procyonNegativeExample": ["De gemeente repareert het fietspad dit weekend."],
-  "hiddenLabel": ["elitecomplot"]
+  "hiddenLabel": ["geheime elite"]
 }
 ```
 
-Notes: labelling is an embedding match, so matches are *related to* a concept, not a verdict.
-Per-concept lists are bounded (5 passages, 100 sources); the concept counts are exact. The view reads
-stored annotations, so it is fast and recomputes nothing; if it says the vocabulary has labelled
-nothing, the vocabulary is not attached or labelling has not finished.
+The vocabulary-level `labellingConfig` is available in **Settings → Semantic → Concept vocabularies →
+Advanced labelling**. It uses camelCase on the SKOS wire and accepts these bounded fields:
+`spreadFactor` (0–100), `minScore` (0–1), and `maxConceptsPerChunk` (1–32). Legacy snake_case config
+is accepted when reading older stores/RPC payloads. The legacy `lexicalFuzzyDistance` field is still
+accepted for wire compatibility but is ignored; lexical matching is exact/accent-folded only. Vector
+and lexical evidence are fused per chunk, and each stored annotation records its evidence kind, best
+label, score, and threshold.
+
+Per-concept `spreadFactor` overrides are deferred to Phase D's evaluation/default-switch work; this
+phase implements the vocabulary-level configuration only and does not silently apply a per-concept
+value.
+
+Notes: labelling is an embedding or lexical match, so matches are *related to* a concept, not a
+verdict. Per-concept lists are bounded (5 passages, 100 sources); the concept counts are exact. The
+view reads stored annotations, so it is fast and recomputes nothing; if it says the vocabulary has
+labelled nothing, the vocabulary is not attached or labelling has not finished.

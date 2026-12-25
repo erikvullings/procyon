@@ -411,6 +411,8 @@ enum Capability {
   CAPABILITY_MULTI_VECTOR_LABELLING = 12;
   // Example vectors are positive evidence and negative examples veto stronger positive matches.
   CAPABILITY_EXAMPLE_VECTOR_LABELLING = 13;
+  // Hidden and exact-alt labels use authorized lexical matching without being embedded.
+  CAPABILITY_LEXICAL_LABELLING = 14;
 }
 
 // An authenticated batch for the active local model. An empty batch reports its identity.
@@ -1103,6 +1105,12 @@ message LabellingConfig {
   float spread_factor = 1;
   float min_score = 2;
   uint64 max_concepts_per_chunk = 3;
+  uint32 lexical_fuzzy_distance = 4;
+}
+
+message ConceptLexicalLabel {
+  string uri = 1;
+  string text = 2;
 }
 
 message LabelConceptsRequest {
@@ -1111,6 +1119,7 @@ message LabelConceptsRequest {
   string request_digest = 3;
   repeated ConceptVector concepts = 4;
   LabellingConfig config = 5;
+  repeated ConceptLexicalLabel lexical_labels = 6;
 }
 
 message LabelConceptsResponse {

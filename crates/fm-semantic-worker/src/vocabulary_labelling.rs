@@ -19,7 +19,7 @@
 //! closer negative example vetoes the concept for that chunk. Each chunk keeps at most a few
 //! concepts, the ones furthest above their thresholds.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
@@ -28,7 +28,12 @@ use tokio_util::sync::CancellationToken;
 
 use crate::corpus_theme_storage::CorpusScope;
 use crate::corpus_themes::{CorpusThemeError, CorpusThemeService};
-use crate::semantic_storage::{ConceptAnnotation, ConceptAnnotationGeneration};
+use crate::semantic_storage::{
+    CatalogReader, ConceptAnnotation, ConceptAnnotationGeneration, ConceptEvidenceKind,
+};
+
+mod lexical;
+use lexical::{LexicalHit, LexicalMatcher};
 
 /// Most distinct concepts one labelling request may carry. Bounds the message and the per-chunk work.
 pub const MAX_LABEL_CONCEPTS: usize = 512;
@@ -37,8 +42,14 @@ pub const MAX_LABEL_CONCEPTS: usize = 512;
 pub const MAX_LABEL_VECTORS: usize = 2_048;
 /// Most vectors one concept may carry. Bounds grouping and the work for one concept.
 pub const MAX_LABEL_VECTORS_PER_CONCEPT: usize = 64;
-/// Most dimensions of a concept vector.
-const MAX_DIMENSIONS: usize = 4_096;
+/// Most dimensions of a concept or chunk vector.
+pub const MAX_VECTOR_DIMENSIONS: usize = 4_096;
+/// Longest concept source text retained for embedding provenance and annotation evidence.
+/// This is the same bound enforced when annotations are staged in the catalog.
+pub const MAX_CONCEPT_TEXT_BYTES: usize = 32 * 1024;
+/// Longest hidden or exact-alt label accepted by the lexical matcher.
+/// Import and worker validation deliberately share this bound.
+pub const MAX_LEXICAL_LABEL_BYTES: usize = 256;
 /// Chunks sampled to measure each concept's background.
 const BACKGROUND_SAMPLE: u64 = 20_000;
 /// MAD to standard-deviation factor for normally distributed scores.
@@ -91,17 +102,34 @@ pub struct ConceptVector {
     pub vector: Vec<f32>,
 }
 
+/// One hidden or explicitly exact label matched without embedding it as a vector.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConceptLexicalLabel {
+    /// Concept identity as stored on annotations.
+    pub uri: String,
+    /// Label text to match at symbol-aware word boundaries.
+    pub text: String,
+}
+
 /// Bounded labelling parameters.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "snake_case")]
 pub struct LabellingConfig {
     /// A chunk matches when its score exceeds the concept's background median by this many
     /// scaled MADs.
+    #[serde(alias = "spreadFactor")]
     pub spread_factor: f32,
     /// Lowest raw cosine that can match, whatever the background.
+    #[serde(alias = "minScore")]
     pub min_score: f32,
     /// Most concepts one chunk keeps, strongest first.
+    #[serde(alias = "maxConceptsPerChunk")]
     pub max_concepts_per_chunk: usize,
+    /// Legacy fuzzy-distance setting retained for wire compatibility. Lexical matching is now
+    /// exact/accent-folded only; this value is validated but never used for scoring.
+    #[serde(alias = "lexicalFuzzyDistance")]
+    pub lexical_fuzzy_distance: u8,
 }
 
 impl Default for LabellingConfig {
@@ -110,17 +138,37 @@ impl Default for LabellingConfig {
             spread_factor: 6.0,
             min_score: 0.2,
             max_concepts_per_chunk: 3,
+            lexical_fuzzy_distance: 0,
         }
     }
 }
 
+/// Whether text becomes empty after Unicode accent and whitespace normalization.
+///
+/// The authoritative SKOS importer uses this same rule so hosts cannot accept labels that the
+/// worker would reject before scanning.
+pub fn normalized_text_is_empty(value: &str) -> bool {
+    lexical::normalized_text_is_empty(value)
+}
+
 impl LabellingConfig {
-    fn validate(&self) -> Result<(), CorpusThemeError> {
+    /// Whether the options-aware labelling protocol is required. The legacy fuzzy field is
+    /// deliberately excluded because it no longer affects matching or negotiation.
+    pub fn requires_options(&self) -> bool {
+        let default = Self::default();
+        self.spread_factor != default.spread_factor
+            || self.min_score != default.min_score
+            || self.max_concepts_per_chunk != default.max_concepts_per_chunk
+    }
+
+    /// Validates the bounded matching parameters before they are persisted or executed.
+    pub fn validate(&self) -> Result<(), CorpusThemeError> {
         if !self.spread_factor.is_finite()
             || !(0.0..=100.0).contains(&self.spread_factor)
             || !(0.0..=1.0).contains(&self.min_score)
             || self.max_concepts_per_chunk == 0
             || self.max_concepts_per_chunk > 32
+            || self.lexical_fuzzy_distance > 2
         {
             return Err(CorpusThemeError::InvalidConfiguration);
         }
@@ -148,6 +196,7 @@ pub struct LabellingOutcome {
 struct LabelledState {
     request_digest: String,
     documents_revision: String,
+    matching_digest: String,
 }
 
 /// In-memory record of finished labellings, so repeating a request on an unchanged index is
@@ -183,6 +232,7 @@ impl LabellingMemo {
 /// One concept text vector scaled to unit length.
 struct UnitVector {
     kind: ConceptVectorKind,
+    text: String,
     vector: Vec<f32>,
 }
 
@@ -190,6 +240,43 @@ struct UnitVector {
 struct Unit {
     uri: String,
     vectors: Vec<UnitVector>,
+}
+
+/// Validates one embedding and returns its unit-length representation. Empty, oversized,
+/// non-finite, and zero-norm vectors are rejected before any normalized values are allocated.
+pub fn unit_vector(vector: &[f32]) -> Option<Vec<f32>> {
+    let norm = vector_norm(vector)?;
+    Some(vector.iter().map(|value| value / norm).collect())
+}
+
+fn vector_norm(vector: &[f32]) -> Option<f32> {
+    if vector.is_empty()
+        || vector.len() > MAX_VECTOR_DIMENSIONS
+        || vector.iter().any(|value| !value.is_finite())
+    {
+        return None;
+    }
+    let norm = vector.iter().map(|value| value * value).sum::<f32>().sqrt();
+    (norm.is_finite() && norm > 0.0).then_some(norm)
+}
+
+struct VectorEvidence {
+    score: f32,
+    best_label_text: String,
+}
+
+struct ConceptVectorEvidence {
+    evidence: Option<VectorEvidence>,
+    vetoed: bool,
+}
+
+struct MatchCandidate {
+    rank: f32,
+    score: f32,
+    position: usize,
+    evidence_kind: ConceptEvidenceKind,
+    best_label_text: String,
+    threshold: f32,
 }
 
 impl CorpusThemeService {
@@ -215,11 +302,12 @@ impl CorpusThemeService {
         config: &LabellingConfig,
         cancellation: &CancellationToken,
     ) -> Result<LabellingOutcome, CorpusThemeError> {
-        self.label_vocabulary_with_progress(
+        self.label_vocabulary_with_progress_and_lexical(
             scope,
             vocabulary_id,
             request_digest,
             concepts,
+            &[],
             config,
             cancellation,
             &|_, _| {},
@@ -246,18 +334,83 @@ impl CorpusThemeService {
         cancellation: &CancellationToken,
         progress: &dyn Fn(u64, u64),
     ) -> Result<LabellingOutcome, CorpusThemeError> {
+        self.label_vocabulary_with_progress_and_lexical(
+            scope,
+            vocabulary_id,
+            request_digest,
+            concepts,
+            &[],
+            config,
+            cancellation,
+            progress,
+        )
+    }
+
+    /// Labels with additional hidden or explicitly exact lexical labels.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the vector, lexical, and matching inputs belong to one labelling request"
+    )]
+    pub fn label_vocabulary_with_lexical(
+        &self,
+        scope: &CorpusScope,
+        vocabulary_id: &str,
+        request_digest: &str,
+        concepts: &[ConceptVector],
+        lexical_labels: &[ConceptLexicalLabel],
+        config: &LabellingConfig,
+        cancellation: &CancellationToken,
+    ) -> Result<LabellingOutcome, CorpusThemeError> {
+        self.label_vocabulary_with_progress_and_lexical(
+            scope,
+            vocabulary_id,
+            request_digest,
+            concepts,
+            lexical_labels,
+            config,
+            cancellation,
+            &|_, _| {},
+        )
+    }
+
+    /// Labels with lexical labels and ordered chunk progress.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the complete labelling request and its progress callback are one operation"
+    )]
+    pub fn label_vocabulary_with_progress_and_lexical(
+        &self,
+        scope: &CorpusScope,
+        vocabulary_id: &str,
+        request_digest: &str,
+        concepts: &[ConceptVector],
+        lexical_labels: &[ConceptLexicalLabel],
+        config: &LabellingConfig,
+        cancellation: &CancellationToken,
+        progress: &dyn Fn(u64, u64),
+    ) -> Result<LabellingOutcome, CorpusThemeError> {
+        if cancellation.is_cancelled() {
+            return Err(CorpusThemeError::Cancelled);
+        }
         config.validate()?;
         scope.validate()?;
+        // This check deliberately precedes matcher/vector allocation and the authorized scan.
+        validate_request_counts(concepts, lexical_labels)?;
+        let matcher = LexicalMatcher::new(lexical_labels, config)?;
+        let units = normalise_request(concepts, lexical_labels)?;
         let scope = CorpusScope {
             facet_filters: Vec::new(),
             ..scope.clone()
         };
         let scope = &scope;
-        let units = normalise(concepts)?;
         if cancellation.is_cancelled() {
             return Err(CorpusThemeError::Cancelled);
         }
-        let documents = self.catalog.corpus_documents(scope)?;
+        let reader = self.catalog.begin_read()?;
+        let documents = reader.corpus_documents_snapshot(scope, || cancellation.is_cancelled())?;
+        if cancellation.is_cancelled() {
+            return Err(CorpusThemeError::Cancelled);
+        }
         if documents.is_empty() {
             return Err(CorpusThemeError::EmptyScope);
         }
@@ -269,8 +422,12 @@ impl CorpusThemeService {
         let wanted = LabelledState {
             request_digest: request_digest.to_owned(),
             documents_revision: documents_revision(&documents),
+            matching_digest: matching_digest(lexical_labels, config)?,
         };
         let key = LabellingMemo::key(scope, vocabulary_id);
+        if cancellation.is_cancelled() {
+            return Err(CorpusThemeError::Cancelled);
+        }
         let active = self
             .catalog
             .active_concept_generations(&scope.tenant_id, &scope.library_id)?
@@ -279,7 +436,13 @@ impl CorpusThemeService {
         if let Some((_, generation)) = active
             && self.labelling.is_current(&key, &wanted)
         {
+            if cancellation.is_cancelled() {
+                return Err(CorpusThemeError::Cancelled);
+            }
             progress(chunk_total, chunk_total);
+            if cancellation.is_cancelled() {
+                return Err(CorpusThemeError::Cancelled);
+            }
             return Ok(LabellingOutcome {
                 generation,
                 unchanged: true,
@@ -290,21 +453,27 @@ impl CorpusThemeService {
         }
 
         let thresholds =
-            self.background_thresholds(scope, &units, chunk_total, config, cancellation)?;
+            self.background_thresholds(&reader, scope, &units, chunk_total, config, cancellation)?;
         let (annotations, chunks) = self.match_chunks(
+            &reader,
             scope,
             &units,
             &thresholds,
+            &matcher,
             config,
             cancellation,
             progress,
             chunk_total,
         )?;
+        drop(reader);
+        if cancellation.is_cancelled() {
+            return Err(CorpusThemeError::Cancelled);
+        }
         let matched_concepts = u32::try_from(
             annotations
                 .iter()
                 .map(|annotation| annotation.concept_uri.as_str())
-                .collect::<std::collections::BTreeSet<_>>()
+                .collect::<BTreeSet<_>>()
                 .len(),
         )
         .unwrap_or(u32::MAX);
@@ -333,6 +502,9 @@ impl CorpusThemeService {
         )?;
         self.labelling.remember(key, wanted);
         progress(chunk_total, chunk_total);
+        if cancellation.is_cancelled() {
+            return Err(CorpusThemeError::Cancelled);
+        }
         Ok(LabellingOutcome {
             generation,
             unchanged: false,
@@ -342,9 +514,12 @@ impl CorpusThemeService {
         })
     }
 
-    /// Per concept, the score a chunk must reach: its background median plus the scaled spread.
+    /// Per concept, the raw-cosine score a chunk must reach: its background median plus the scaled
+    /// spread. Keeping this in cosine space preserves the Phase A/B vector matching behavior;
+    /// annotation scores are normalized only when evidence is fused.
     fn background_thresholds(
         &self,
+        reader: &CatalogReader,
         scope: &CorpusScope,
         units: &[Unit],
         chunk_total: u64,
@@ -352,28 +527,47 @@ impl CorpusThemeService {
         cancellation: &CancellationToken,
     ) -> Result<Vec<f32>, CorpusThemeError> {
         let stride = chunk_total.div_ceil(BACKGROUND_SAMPLE).max(1);
+        let has_vectors = units.iter().any(|unit| !unit.vectors.is_empty());
         let mut samples: Vec<Vec<f32>> = vec![Vec::new(); units.len()];
         let (mut index, mut failure) = (0_u64, None);
-        self.catalog.visit_corpus_chunks(scope, |chunk| {
-            index += 1;
-            if index.is_multiple_of(CANCELLATION_STRIDE) && cancellation.is_cancelled() {
-                failure = Some(CorpusThemeError::Cancelled);
-                return false;
-            }
-            if !(index - 1).is_multiple_of(stride) {
-                return true;
-            }
-            let Some(norm) = unit_norm(&chunk.vector, units) else {
-                failure = Some(CorpusThemeError::InvalidEmbeddings);
-                return false;
-            };
-            for (unit, scores) in units.iter().zip(&mut samples) {
-                scores.push(concept_score(&chunk.vector, norm, unit));
-            }
-            true
-        })?;
+        reader.visit_corpus_chunks_snapshot(
+            scope,
+            |chunk| {
+                index += 1;
+                if cancellation.is_cancelled() {
+                    failure = Some(CorpusThemeError::Cancelled);
+                    return false;
+                }
+                if !(index - 1).is_multiple_of(stride) {
+                    return true;
+                }
+                let norm = if has_vectors {
+                    let Some(norm) = unit_norm(&chunk.vector, units) else {
+                        failure = Some(CorpusThemeError::InvalidEmbeddings);
+                        return false;
+                    };
+                    Some(norm)
+                } else {
+                    None
+                };
+                for (unit, scores) in units.iter().zip(&mut samples) {
+                    if unit.vectors.iter().any(|vector| vector.kind.is_positive()) {
+                        let Some(norm) = norm else {
+                            failure = Some(CorpusThemeError::InvalidEmbeddings);
+                            return false;
+                        };
+                        scores.push(concept_score(&chunk.vector, norm, unit));
+                    }
+                }
+                true
+            },
+            || cancellation.is_cancelled(),
+        )?;
         if let Some(error) = failure {
             return Err(error);
+        }
+        if cancellation.is_cancelled() {
+            return Err(CorpusThemeError::Cancelled);
         }
         Ok(samples
             .into_iter()
@@ -391,9 +585,11 @@ impl CorpusThemeService {
     )]
     fn match_chunks(
         &self,
+        reader: &CatalogReader,
         scope: &CorpusScope,
         units: &[Unit],
         thresholds: &[f32],
+        matcher: &LexicalMatcher,
         config: &LabellingConfig,
         cancellation: &CancellationToken,
         progress: &dyn Fn(u64, u64),
@@ -401,63 +597,191 @@ impl CorpusThemeService {
     ) -> Result<(Vec<ConceptAnnotation>, u64), CorpusThemeError> {
         let mut annotations = Vec::new();
         let (mut chunks, mut failure) = (0_u64, None);
-        let mut candidates: Vec<(f32, f32, usize)> = Vec::new();
-        self.catalog.visit_corpus_chunks(scope, |chunk| {
-            chunks += 1;
-            if chunks.is_multiple_of(CANCELLATION_STRIDE) && cancellation.is_cancelled() {
-                failure = Some(CorpusThemeError::Cancelled);
-                return false;
-            }
-            let Some(norm) = unit_norm(&chunk.vector, units) else {
-                failure = Some(CorpusThemeError::InvalidEmbeddings);
-                return false;
-            };
-            candidates.clear();
-            for (position, (unit, threshold)) in units.iter().zip(thresholds).enumerate() {
-                if let Some(score) = concept_match_score(&chunk.vector, norm, unit)
-                    && score >= *threshold
-                {
-                    candidates.push((score - threshold, score, position));
+        let has_vectors = units.iter().any(|unit| !unit.vectors.is_empty());
+        let mut candidates: Vec<MatchCandidate> = Vec::new();
+        let mut lexical_hits = Vec::new();
+        reader.visit_corpus_chunks_snapshot(
+            scope,
+            |chunk| {
+                chunks += 1;
+                if cancellation.is_cancelled() {
+                    failure = Some(CorpusThemeError::Cancelled);
+                    return false;
                 }
-            }
-            candidates.sort_by(|left, right| {
-                right
-                    .0
-                    .total_cmp(&left.0)
-                    .then_with(|| units[left.2].uri.cmp(&units[right.2].uri))
-            });
-            for (_, score, position) in candidates.iter().take(config.max_concepts_per_chunk) {
-                annotations.push(ConceptAnnotation {
-                    record_id: chunk.chunk_id.clone(),
-                    concept_uri: units[*position].uri.clone(),
-                    confidence: score.clamp(0.0, 1.0),
-                    supporting_chunk_ids: Vec::new(),
+                let norm = if has_vectors {
+                    let Some(norm) = unit_norm(&chunk.vector, units) else {
+                        failure = Some(CorpusThemeError::InvalidEmbeddings);
+                        return false;
+                    };
+                    Some(norm)
+                } else {
+                    None
+                };
+                candidates.clear();
+                if !matcher.is_empty() {
+                    matcher.score_into(&chunk.text, &mut lexical_hits);
+                }
+                for (position, (unit, threshold)) in units.iter().zip(thresholds).enumerate() {
+                    let vector = if let Some(norm) = norm {
+                        concept_vector_evidence(&chunk.vector, norm, unit)
+                    } else {
+                        ConceptVectorEvidence {
+                            evidence: None,
+                            vetoed: false,
+                        }
+                    };
+                    // A negative example vetoes both evidence channels for this concept/chunk.
+                    if vector.vetoed {
+                        continue;
+                    }
+                    let lexical = best_lexical_hit(&lexical_hits, matcher, &unit.uri);
+                    let Some(fused) = fuse_evidence(&vector, *threshold, lexical, matcher) else {
+                        continue;
+                    };
+                    let threshold = normalise_vector_score(*threshold);
+                    candidates.push(MatchCandidate {
+                        rank: fused.score - threshold,
+                        score: fused.score,
+                        position,
+                        evidence_kind: fused.evidence_kind,
+                        best_label_text: fused.best_label_text,
+                        threshold,
+                    });
+                }
+                candidates.sort_by(|left, right| {
+                    right
+                        .rank
+                        .total_cmp(&left.rank)
+                        .then_with(|| units[left.position].uri.cmp(&units[right.position].uri))
                 });
-            }
-            if chunks.is_multiple_of(CANCELLATION_STRIDE) {
-                // Report only after this chunk's annotations have been built;
-                // consumers can treat the update as completed work, not as a
-                // promise that the chunk is about to be processed.
-                progress(chunks.min(chunk_total), chunk_total);
-            }
-            true
-        })?;
+                for candidate in candidates.iter().take(config.max_concepts_per_chunk) {
+                    annotations.push(ConceptAnnotation {
+                        record_id: chunk.chunk_id.clone(),
+                        concept_uri: units[candidate.position].uri.clone(),
+                        confidence: candidate.score,
+                        supporting_chunk_ids: Vec::new(),
+                        evidence_kind: candidate.evidence_kind,
+                        best_label_text: candidate.best_label_text.clone(),
+                        score: candidate.score,
+                        threshold: candidate.threshold,
+                    });
+                }
+                if chunks.is_multiple_of(CANCELLATION_STRIDE) {
+                    progress(chunks.min(chunk_total), chunk_total);
+                }
+                true
+            },
+            || cancellation.is_cancelled(),
+        )?;
         match failure {
             Some(error) => Err(error),
+            None if cancellation.is_cancelled() => Err(CorpusThemeError::Cancelled),
             None => Ok((annotations, chunks)),
         }
     }
 }
 
-/// Checks all request-count bounds before allocating normalized vectors or grouping them.
-fn validate_vector_counts(concepts: &[ConceptVector]) -> Result<(), CorpusThemeError> {
-    if concepts.is_empty() || concepts.len() > MAX_LABEL_VECTORS {
+struct FusedEvidence {
+    score: f32,
+    best_label_text: String,
+    evidence_kind: ConceptEvidenceKind,
+}
+
+/// Selects the strongest lexical label for one concept, with a deterministic text tie-break.
+fn best_lexical_hit(
+    hits: &[LexicalHit],
+    matcher: &LexicalMatcher,
+    uri: &str,
+) -> Option<LexicalHit> {
+    hits.iter()
+        .copied()
+        .filter(|hit| matcher.labels()[hit.label].uri == uri)
+        .max_by(|left, right| {
+            left.score.total_cmp(&right.score).then_with(|| {
+                matcher.labels()[right.label]
+                    .text
+                    .cmp(&matcher.labels()[left.label].text)
+            })
+        })
+}
+
+/// Fuses only evidence that actually fired. When both channels fire, `Both` describes the pair,
+/// while score and label always come from the single higher-scoring channel (vector wins ties).
+fn fuse_evidence(
+    vector: &ConceptVectorEvidence,
+    threshold: f32,
+    lexical: Option<LexicalHit>,
+    matcher: &LexicalMatcher,
+) -> Option<FusedEvidence> {
+    if vector.vetoed {
+        return None;
+    }
+    let vector = vector.evidence.as_ref().and_then(|evidence| {
+        (evidence.score >= threshold).then(|| {
+            (
+                normalise_vector_score(evidence.score),
+                evidence.best_label_text.clone(),
+            )
+        })
+    });
+    let lexical = lexical.map(|hit| (hit.score, matcher.labels()[hit.label].text.clone()));
+    match (vector, lexical) {
+        (None, None) => None,
+        (Some((score, best_label_text)), None) => Some(FusedEvidence {
+            score,
+            best_label_text,
+            evidence_kind: ConceptEvidenceKind::Vector,
+        }),
+        (None, Some((score, best_label_text))) => Some(FusedEvidence {
+            score,
+            best_label_text,
+            evidence_kind: ConceptEvidenceKind::Lexical,
+        }),
+        (Some((vector_score, vector_label)), Some((lexical_score, lexical_label))) => {
+            let (score, best_label_text) = if lexical_score > vector_score {
+                (lexical_score, lexical_label)
+            } else {
+                (vector_score, vector_label)
+            };
+            Some(FusedEvidence {
+                score: score.clamp(0.0, 1.0),
+                best_label_text,
+                evidence_kind: ConceptEvidenceKind::Both,
+            })
+        }
+    }
+}
+
+/// Checks combined vector+lexical bounds before allocating normalized vectors or starting the scan.
+fn validate_request_counts(
+    concepts: &[ConceptVector],
+    lexical_labels: &[ConceptLexicalLabel],
+) -> Result<(), CorpusThemeError> {
+    let total = concepts.len().saturating_add(lexical_labels.len());
+    if (concepts.is_empty() && lexical_labels.is_empty()) || total > MAX_LABEL_VECTORS {
         return Err(CorpusThemeError::InvalidConfiguration);
     }
     let mut counts = BTreeMap::<&str, usize>::new();
     for concept in concepts {
+        if concept.text.len() > MAX_CONCEPT_TEXT_BYTES {
+            return Err(CorpusThemeError::InvalidConfiguration);
+        }
         let count = counts.entry(concept.uri.as_str()).or_default();
-        *count += 1;
+        *count = count.saturating_add(1);
+        if *count > MAX_LABEL_VECTORS_PER_CONCEPT {
+            return Err(CorpusThemeError::InvalidConfiguration);
+        }
+    }
+    for label in lexical_labels {
+        if label.uri.is_empty()
+            || label.text.len() > MAX_LEXICAL_LABEL_BYTES
+            || label.text.contains('\0')
+            || normalized_text_is_empty(&label.text)
+        {
+            return Err(CorpusThemeError::InvalidConfiguration);
+        }
+        let count = counts.entry(label.uri.as_str()).or_default();
+        *count = count.saturating_add(1);
         if *count > MAX_LABEL_VECTORS_PER_CONCEPT {
             return Err(CorpusThemeError::InvalidConfiguration);
         }
@@ -468,30 +792,30 @@ fn validate_vector_counts(concepts: &[ConceptVector]) -> Result<(), CorpusThemeE
     Ok(())
 }
 
-/// Validates the request vectors, groups them by concept and scales each to unit length.
+/// Validates and groups vectors, retaining source text for annotation provenance. Lexical-only
+/// concepts are retained as units with no vectors so they can still match through the authorized
+/// full-text scan.
+#[cfg(test)]
 fn normalise(concepts: &[ConceptVector]) -> Result<Vec<Unit>, CorpusThemeError> {
-    validate_vector_counts(concepts)?;
-    let dimensions = concepts
-        .first()
-        .map(|concept| concept.vector.len())
-        .ok_or(CorpusThemeError::InvalidConfiguration)?;
-    if dimensions == 0 || dimensions > MAX_DIMENSIONS {
+    normalise_request(concepts, &[])
+}
+
+fn normalise_request(
+    concepts: &[ConceptVector],
+    lexical_labels: &[ConceptLexicalLabel],
+) -> Result<Vec<Unit>, CorpusThemeError> {
+    validate_request_counts(concepts, lexical_labels)?;
+    let dimensions = concepts.first().map(|concept| concept.vector.len());
+    if dimensions.is_some_and(|dimensions| dimensions == 0 || dimensions > MAX_VECTOR_DIMENSIONS) {
         return Err(CorpusThemeError::InvalidConfiguration);
     }
 
     let mut grouped: BTreeMap<String, Vec<UnitVector>> = BTreeMap::new();
     for concept in concepts {
-        let norm = concept
-            .vector
-            .iter()
-            .map(|value| value * value)
-            .sum::<f32>()
-            .sqrt();
-        if concept.uri.is_empty()
-            || concept.vector.len() != dimensions
-            || concept.vector.iter().any(|value| !value.is_finite())
-            || !(norm.is_finite() && norm > 0.0)
-        {
+        let Some(vector) = unit_vector(&concept.vector) else {
+            return Err(CorpusThemeError::InvalidConfiguration);
+        };
+        if concept.uri.is_empty() || concept.vector.len() != dimensions.unwrap_or(0) {
             return Err(CorpusThemeError::InvalidConfiguration);
         }
         grouped
@@ -499,17 +823,24 @@ fn normalise(concepts: &[ConceptVector]) -> Result<Vec<Unit>, CorpusThemeError> 
             .or_default()
             .push(UnitVector {
                 kind: concept.kind,
-                vector: concept.vector.iter().map(|value| value / norm).collect(),
+                text: concept.text.clone(),
+                vector,
             });
     }
-    if grouped.len() > MAX_LABEL_CONCEPTS {
+    for label in lexical_labels {
+        if label.uri.is_empty() {
+            return Err(CorpusThemeError::InvalidConfiguration);
+        }
+        grouped.entry(label.uri.clone()).or_default();
+    }
+    if grouped.is_empty() || grouped.len() > MAX_LABEL_CONCEPTS {
         return Err(CorpusThemeError::InvalidConfiguration);
     }
 
     grouped
         .into_iter()
         .map(|(uri, vectors)| {
-            if !vectors.iter().any(|vector| vector.kind.is_positive()) {
+            if !vectors.is_empty() && !vectors.iter().any(|vector| vector.kind.is_positive()) {
                 return Err(CorpusThemeError::InvalidConfiguration);
             }
             Ok(Unit { uri, vectors })
@@ -519,14 +850,14 @@ fn normalise(concepts: &[ConceptVector]) -> Result<Vec<Unit>, CorpusThemeError> 
 
 /// The chunk vector's length when it is usable against the concepts, else `None`.
 fn unit_norm(vector: &[f32], units: &[Unit]) -> Option<f32> {
-    let norm = vector.iter().map(|value| value * value).sum::<f32>().sqrt();
-    (units
-        .first()
-        .and_then(|unit| unit.vectors.first())
-        .is_some_and(|unit| unit.vector.len() == vector.len())
-        && norm.is_finite()
-        && norm > 0.0)
-        .then_some(norm)
+    let dimensions = units
+        .iter()
+        .flat_map(|unit| unit.vectors.iter())
+        .next()
+        .map(|vector| vector.vector.len())?;
+    (dimensions == vector.len())
+        .then(|| vector_norm(vector))
+        .flatten()
 }
 
 /// The strongest positive evidence for one concept, including its examples.
@@ -539,16 +870,67 @@ fn concept_score(chunk: &[f32], chunk_norm: f32, concept: &Unit) -> f32 {
         .fold(f32::NEG_INFINITY, f32::max)
 }
 
-/// The positive score unless a negative example is strictly closer than every positive vector.
-fn concept_match_score(chunk: &[f32], chunk_norm: f32, concept: &Unit) -> Option<f32> {
-    let positive = concept_score(chunk, chunk_norm, concept);
+/// The strongest positive vector and its source text, plus whether a negative example vetoes it.
+fn concept_vector_evidence(
+    chunk: &[f32],
+    chunk_norm: f32,
+    concept: &Unit,
+) -> ConceptVectorEvidence {
+    let positive = concept
+        .vectors
+        .iter()
+        .filter(|vector| vector.kind.is_positive())
+        .map(|vector| {
+            (
+                cosine(chunk, chunk_norm, &vector.vector),
+                vector.text.clone(),
+                vector.kind,
+            )
+        })
+        .min_by(|left, right| {
+            // Highest cosine wins; equal scores use source text and then kind as a total order,
+            // independent of the request's vector order.
+            right
+                .0
+                .total_cmp(&left.0)
+                .then_with(|| left.1.cmp(&right.1))
+                .then_with(|| (left.2 as u8).cmp(&(right.2 as u8)))
+        });
     let negative = concept
         .vectors
         .iter()
         .filter(|vector| vector.kind == ConceptVectorKind::NegativeExample)
         .map(|vector| cosine(chunk, chunk_norm, &vector.vector))
         .fold(f32::NEG_INFINITY, f32::max);
-    (negative <= positive).then_some(positive)
+    let vetoed = negative
+        > positive
+            .as_ref()
+            .map_or(f32::NEG_INFINITY, |positive| positive.0);
+    ConceptVectorEvidence {
+        evidence: (!vetoed)
+            .then_some(positive)
+            .flatten()
+            .map(|(score, best_label_text, _kind)| VectorEvidence {
+                score,
+                best_label_text,
+            }),
+        vetoed,
+    }
+}
+
+/// The positive score unless a negative example is strictly closer than every positive vector.
+#[cfg(test)]
+fn concept_match_score(chunk: &[f32], chunk_norm: f32, concept: &Unit) -> Option<f32> {
+    let result = concept_vector_evidence(chunk, chunk_norm, concept);
+    (!result.vetoed)
+        .then_some(result.evidence)
+        .flatten()
+        .map(|evidence| evidence.score)
+}
+
+/// Maps cosine similarity from `[-1, 1]` to the annotation confidence range `[0, 1]`.
+fn normalise_vector_score(score: f32) -> f32 {
+    ((score + 1.0) * 0.5).clamp(0.0, 1.0)
 }
 
 fn cosine(chunk: &[f32], chunk_norm: f32, concept: &[f32]) -> f32 {
@@ -582,6 +964,25 @@ fn median_of(values: &mut [f32]) -> f32 {
     } else {
         values[middle]
     }
+}
+
+fn matching_digest(
+    lexical_labels: &[ConceptLexicalLabel],
+    config: &LabellingConfig,
+) -> Result<String, CorpusThemeError> {
+    let bytes = serde_json::to_vec(&(
+        lexical_labels,
+        config.spread_factor,
+        config.min_score,
+        config.max_concepts_per_chunk,
+    ))
+    .map_err(|_| CorpusThemeError::InvalidConfiguration)?;
+    let digest = Sha256::digest(bytes);
+    Ok(digest.iter().fold(String::new(), |mut hex, byte| {
+        use std::fmt::Write as _;
+        let _ = write!(hex, "{byte:02x}");
+        hex
+    }))
 }
 
 /// Digest of the visible documents alone, unlike the theme revision, which also moves when the
@@ -693,5 +1094,107 @@ mod tests {
 
         assert!(concept_score(&chunk, 1.0, &units[0]) >= 0.2);
         assert_eq!(concept_match_score(&chunk, 1.0, &units[0]), None);
+    }
+
+    #[test]
+    fn vectors_and_evidence_text_are_validated_before_grouping() {
+        assert!(unit_vector(&[]).is_none());
+        assert!(unit_vector(&[0.0]).is_none());
+        assert!(unit_vector(&[f32::NAN]).is_none());
+        assert!(unit_vector(&[f32::INFINITY]).is_none());
+        assert!(unit_vector(&[f32::MAX]).is_none());
+        assert!(unit_vector(&vec![1.0; MAX_VECTOR_DIMENSIONS + 1]).is_none());
+
+        let valid = ConceptVector {
+            uri: "urn:concept:a".into(),
+            kind: ConceptVectorKind::PrefLabel,
+            text: "label".into(),
+            vector: vec![1.0, 0.0],
+        };
+        let wrong_dimensions = ConceptVector {
+            vector: vec![1.0],
+            ..valid.clone()
+        };
+        assert!(normalise(&[valid.clone(), wrong_dimensions]).is_err());
+        let oversized_text = ConceptVector {
+            text: "x".repeat(MAX_CONCEPT_TEXT_BYTES + 1),
+            ..valid
+        };
+        assert!(normalise(&[oversized_text]).is_err());
+    }
+
+    #[test]
+    fn legacy_fuzzy_setting_does_not_change_matching_identity() {
+        let config = LabellingConfig {
+            lexical_fuzzy_distance: 2,
+            ..LabellingConfig::default()
+        };
+        assert!(!config.requires_options());
+        assert_eq!(
+            matching_digest(&[], &LabellingConfig::default()).unwrap(),
+            matching_digest(&[], &config).unwrap()
+        );
+    }
+
+    #[test]
+    fn equal_score_vector_provenance_is_independent_of_request_order() {
+        let first = ConceptVector {
+            uri: "urn:concept:a".into(),
+            kind: ConceptVectorKind::AltLabel,
+            text: "z label".into(),
+            vector: vec![1.0, 0.0],
+        };
+        let second = ConceptVector {
+            uri: "urn:concept:a".into(),
+            kind: ConceptVectorKind::PrefLabel,
+            text: "a label".into(),
+            vector: vec![1.0, 0.0],
+        };
+        let evidence = |concepts: &[ConceptVector]| {
+            let units = normalise(concepts).expect("valid vectors");
+            concept_vector_evidence(&[1.0, 0.0], 1.0, &units[0])
+                .evidence
+                .expect("positive evidence")
+        };
+
+        let forward = evidence(&[first.clone(), second.clone()]);
+        let reversed = evidence(&[second, first]);
+        assert_eq!(forward.best_label_text, "a label");
+        assert_eq!(reversed.best_label_text, forward.best_label_text);
+        assert_eq!(forward.score, reversed.score);
+    }
+
+    #[test]
+    fn fusion_uses_one_winning_evidence_channel() {
+        let matcher = LexicalMatcher::new(
+            &[ConceptLexicalLabel {
+                uri: "urn:concept:a".into(),
+                text: "harbour".into(),
+            }],
+            &LabellingConfig::default(),
+        )
+        .expect("matcher");
+        let vector = ConceptVectorEvidence {
+            evidence: Some(VectorEvidence {
+                score: 0.8,
+                best_label_text: "vector label".into(),
+            }),
+            vetoed: false,
+        };
+        let lexical = Some(LexicalHit {
+            label: 0,
+            score: 0.7,
+        });
+
+        let vector_wins = fuse_evidence(&vector, 0.2, lexical, &matcher).expect("fused evidence");
+        assert_eq!(vector_wins.score, normalise_vector_score(0.8));
+        assert_eq!(vector_wins.best_label_text, "vector label");
+        assert_eq!(vector_wins.evidence_kind, ConceptEvidenceKind::Both);
+
+        let lexical_wins =
+            fuse_evidence(&vector, 0.9, lexical, &matcher).expect("lexical evidence");
+        assert_eq!(lexical_wins.score, 0.7);
+        assert_eq!(lexical_wins.best_label_text, "harbour");
+        assert_eq!(lexical_wins.evidence_kind, ConceptEvidenceKind::Lexical);
     }
 }

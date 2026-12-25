@@ -4,6 +4,7 @@
  */
 import type { SkosConceptDtoAltLabels } from './skosConceptDtoAltLabels.ts';
 import type { SkosConceptDtoDefinitions } from './skosConceptDtoDefinitions.ts';
+import type { SkosConceptDtoExactAltLabels } from './skosConceptDtoExactAltLabels.ts';
 import type { SkosConceptDtoExtensions } from './skosConceptDtoExtensions.ts';
 import type { SkosConceptDtoPrefLabels } from './skosConceptDtoPrefLabels.ts';
 import type { SkosConceptDtoScopeNotes } from './skosConceptDtoScopeNotes.ts';
@@ -12,6 +13,7 @@ export interface SkosConceptDto {
   altLabels: SkosConceptDtoAltLabels;
   broader: string[];
   definitions: SkosConceptDtoDefinitions;
+  exactAltLabels?: SkosConceptDtoExactAltLabels;
   example?: string[];
   extensions: SkosConceptDtoExtensions;
   hiddenLabel?: string[];

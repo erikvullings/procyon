@@ -7,7 +7,7 @@ use fm_transport_dto::{
     ApplicationErrorDto, AttachSemanticVocabularyRequestDto, DeleteSemanticVocabularyImpactDto,
     DeleteSemanticVocabularyRequestDto, ExportSemanticVocabularyResponseDto,
     ImportSemanticVocabularyRequestDto, ReviewConceptCandidateRequestDto, SemanticVocabularyDto,
-    VocabularyIdRequestDto,
+    UpdateSemanticVocabularyLabellingRequestDto, VocabularyIdRequestDto,
 };
 use tower_http::request_id::RequestId;
 
@@ -56,6 +56,30 @@ pub(crate) async fn import(
         .import_semantic_vocabulary(state.semantic_access(), request)
         .await
         .map(|vocabulary| (StatusCode::CREATED, Json(vocabulary)))
+        .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/semantic/vocabularies/labelling",
+    operation_id = "updateSemanticVocabularyLabelling",
+    request_body = UpdateSemanticVocabularyLabellingRequestDto,
+    responses(
+        (status = 200, body = SemanticVocabularyDto),
+        (status = 400, body = ApplicationErrorDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn update_labelling(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<UpdateSemanticVocabularyLabellingRequestDto>,
+) -> Result<Json<SemanticVocabularyDto>, ApiError> {
+    state
+        .service
+        .update_semantic_vocabulary_labelling(state.semantic_access(), request)
+        .await
+        .map(Json)
         .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))
 }
 

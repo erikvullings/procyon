@@ -608,6 +608,12 @@ pub trait SemanticCapability: Send + Sync {
         Ok(true)
     }
 
+    /// Whether this capability accepts hidden/exact lexical labels. Lexical support is opt-in;
+    /// existing in-process capabilities must explicitly opt in rather than having labels dropped.
+    async fn supports_lexical_labelling(&self) -> Result<bool, SemanticError> {
+        Ok(false)
+    }
+
     /// Executes one corpus-theme operation over indexed chunk embeddings.
     ///
     /// Capabilities without a theme route report themselves unavailable.
@@ -1652,6 +1658,11 @@ impl SemanticCapability for IpcSemanticCapability {
         )
     }
 
+    async fn supports_lexical_labelling(&self) -> Result<bool, SemanticError> {
+        let client = self.worker_client().await?;
+        Ok(client.supports(fm_semantic_protocol::v1::Capability::LexicalLabelling))
+    }
+
     async fn corpus_themes(
         &self,
         request_id: SemanticOperationId,
@@ -1832,6 +1843,11 @@ impl SemanticService {
     /// Whether example-aware multi-vector labelling is supported by this semantic capability.
     pub async fn supports_multi_vector_labelling(&self) -> Result<bool, SemanticError> {
         self.capability.supports_multi_vector_labelling().await
+    }
+
+    /// Whether lexical hidden/exact-alt labelling is explicitly supported.
+    pub async fn supports_lexical_labelling(&self) -> Result<bool, SemanticError> {
+        self.capability.supports_lexical_labelling().await
     }
 
     /// The text embedding model the worker currently serves.

@@ -113,6 +113,7 @@ mod labelling {
     #[derive(Default)]
     struct Fake {
         labelled: Mutex<Vec<(String, Vec<ConceptTexts>)>>,
+        option_calls: Mutex<Vec<(Vec<ConceptLexicalLabel>, LabellingConfig)>>,
         label_scopes: Mutex<Vec<CorpusScope>>,
         vocabulary_scopes: Mutex<Vec<CorpusScope>>,
         status_scopes: Mutex<Vec<CorpusScope>>,
@@ -229,6 +230,71 @@ mod labelling {
                 generation: 1,
                 unchanged: false,
                 chunks: 2,
+                annotations: 0,
+                matched_concepts: 0,
+            })
+        }
+
+        async fn label_vocabulary_with_options(
+            &self,
+            scope: CorpusScope,
+            vocabulary_id: String,
+            request_digest: String,
+            concepts: Vec<ConceptTexts>,
+            lexical_labels: Vec<ConceptLexicalLabel>,
+            config: LabellingConfig,
+            cancellation: &CancellationToken,
+        ) -> Result<LabellingOutcome, CorpusThemeCapabilityError> {
+            if lexical_labels.is_empty() && !config.requires_options() {
+                return self
+                    .label_vocabulary(scope, vocabulary_id, request_digest, concepts, cancellation)
+                    .await;
+            }
+            self.option_calls
+                .lock()
+                .unwrap()
+                .push((lexical_labels, config));
+            Ok(LabellingOutcome {
+                generation: 1,
+                unchanged: false,
+                chunks: 0,
+                annotations: 0,
+                matched_concepts: 0,
+            })
+        }
+
+        async fn label_vocabulary_with_progress_and_options(
+            &self,
+            scope: CorpusScope,
+            vocabulary_id: String,
+            request_digest: String,
+            concepts: Vec<ConceptTexts>,
+            lexical_labels: Vec<ConceptLexicalLabel>,
+            config: LabellingConfig,
+            cancellation: &CancellationToken,
+            progress: &mut (dyn FnMut(u64, u64) + Send),
+        ) -> Result<LabellingOutcome, CorpusThemeCapabilityError> {
+            if lexical_labels.is_empty() && !config.requires_options() {
+                return self
+                    .label_vocabulary_with_progress(
+                        scope,
+                        vocabulary_id,
+                        request_digest,
+                        concepts,
+                        cancellation,
+                        progress,
+                    )
+                    .await;
+            }
+            progress(1, 1);
+            self.option_calls
+                .lock()
+                .unwrap()
+                .push((lexical_labels, config));
+            Ok(LabellingOutcome {
+                generation: 1,
+                unchanged: false,
+                chunks: 1,
                 annotations: 0,
                 matched_concepts: 0,
             })
@@ -357,6 +423,235 @@ mod labelling {
         );
     }
 
+    #[test]
+    fn combined_preferred_label_and_definition_use_the_bounded_evidence_representation() {
+        let label = "p".repeat(20_000);
+        let definition = "d".repeat(20_000);
+        let source = serde_json::json!({
+            "format": "procyon-skos-1",
+            "id": "topics",
+            "name": "Topics",
+            "concepts": [{
+                "uri": "urn:c:1",
+                "prefLabels": {"en": label.clone()},
+                "definitions": {"en": definition.clone()}
+            }]
+        })
+        .to_string();
+        let vocabulary = import_skos_json(&source).unwrap();
+        let concepts = concept_texts(&vocabulary);
+        let combined = concepts[0]
+            .texts
+            .iter()
+            .find(|entry| entry.kind == ConceptVectorKind::Definition)
+            .expect("combined definition");
+        let original = format!("{label}: {definition}");
+        assert!(original.len() > MAX_CONCEPT_TEXT_BYTES);
+        assert_eq!(combined.text, bounded_concept_text(&original));
+        assert_eq!(combined.text.chars().count(), MAX_CONCEPT_TEXT_CHARS);
+        assert!(combined.text.len() <= MAX_CONCEPT_TEXT_BYTES);
+    }
+
+    #[tokio::test]
+    async fn orphan_definitions_are_bounded_embedded_text_and_relabel_the_digest() {
+        let definition = "d".repeat(20_000);
+        let base = serde_json::json!({
+            "format": "procyon-skos-1",
+            "id": "topics",
+            "name": "Topics",
+            "concepts": [{
+                "uri": "urn:c:1",
+                "prefLabels": {"en": "a label"}
+            }]
+        });
+        let mut with_orphan = base.clone();
+        with_orphan["concepts"][0]["definitions"] = serde_json::json!({"nl": definition.clone()});
+        let original = import_skos_json(&base.to_string()).unwrap();
+        let orphan = import_skos_json(&with_orphan.to_string()).unwrap();
+        let concepts = concept_texts(&orphan);
+        let embedded = concepts[0]
+            .texts
+            .iter()
+            .find(|entry| entry.kind == ConceptVectorKind::Definition)
+            .expect("definition without a same-language preferred label");
+        assert_eq!(embedded.text, bounded_concept_text(&definition));
+
+        let fake = Arc::new(Fake::default());
+        analyse(&fake, &original).await.unwrap();
+        analyse(&fake, &orphan).await.unwrap();
+        let labelled = fake.labelled.lock().unwrap();
+        assert_eq!(labelled.len(), 2);
+        assert_ne!(labelled[0].0, labelled[1].0);
+        assert!(labelled[1].1[0].texts.contains(embedded));
+    }
+
+    #[test]
+    fn exact_alt_labels_are_lexical_only_not_embedded() {
+        let vocabulary = import_skos_json(
+            r#"{
+                "format": "procyon-skos-1", "id": "topics", "name": "Topics",
+                "concepts": [{
+                    "uri": "urn:c:1", "prefLabels": {"en": "a label"},
+                    "altLabels": {"en": ["embedded alt"]},
+                    "exactAltLabels": {"en": ["exact alt"]},
+                    "hiddenLabel": ["hidden alt"]
+                }]
+            }"#,
+        )
+        .unwrap();
+        let concepts = concept_texts(&vocabulary);
+        assert!(
+            concepts[0]
+                .texts
+                .iter()
+                .any(|text| text.text == "embedded alt")
+        );
+        assert!(
+            !concepts[0]
+                .texts
+                .iter()
+                .any(|text| text.text == "exact alt")
+        );
+        assert!(
+            !concepts[0]
+                .texts
+                .iter()
+                .any(|text| text.text == "hidden alt")
+        );
+        let labels = lexical_labels(&vocabulary);
+        assert_eq!(labels.len(), 2);
+        assert!(labels.iter().any(|label| label.text == "exact alt"));
+        assert!(labels.iter().any(|label| label.text == "hidden alt"));
+    }
+
+    #[tokio::test]
+    async fn lexical_labels_and_non_default_config_reach_options_capabilities() {
+        let fake = Arc::new(Fake::default());
+        let source = VOCABULARY
+            .replace(
+                "\"altLabels\": {\"nl\": [\"Samenzwering\"]},",
+                "\"altLabels\": {\"nl\": [\"Samenzwering\"]},\n           \"exactAltLabels\": {\"nl\": [\"exact coded\"]},\n           \"hiddenLabel\": [\"hidden coded\"],",
+            )
+            .replace(
+                "\"concepts\": [",
+                "\"labellingConfig\": {\"spreadFactor\": 4.5, \"minScore\": 0.35, \"maxConceptsPerChunk\": 5, \"lexicalFuzzyDistance\": 1},\n        \"concepts\": [",
+            );
+        let vocabulary = import_skos_json(&source).unwrap();
+        analyse(&fake, &vocabulary).await.unwrap();
+
+        let calls = fake.option_calls.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        let (labels, config) = &calls[0];
+        assert_eq!(labels.len(), 2);
+        assert!(labels.iter().any(|label| label.text == "hidden coded"));
+        assert!(labels.iter().any(|label| label.text == "exact coded"));
+        assert_eq!(config.spread_factor, 4.5);
+        assert_eq!(config.min_score, 0.35);
+        assert_eq!(config.max_concepts_per_chunk, 5);
+        assert_eq!(config.lexical_fuzzy_distance, 1);
+        assert!(fake.labelled.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn legacy_capability_rejects_new_inputs_instead_of_dropping_them() {
+        let error = UnavailableCorpusThemeCapability
+            .label_vocabulary_with_options(
+                scope(),
+                "topics".into(),
+                "digest".into(),
+                Vec::new(),
+                vec![ConceptLexicalLabel {
+                    uri: "urn:c:1".into(),
+                    text: "hidden coded".into(),
+                }],
+                LabellingConfig {
+                    spread_factor: 4.5,
+                    ..LabellingConfig::default()
+                },
+                &CancellationToken::new(),
+            )
+            .await
+            .expect_err("legacy capabilities must explicitly reject lexical options");
+        assert!(matches!(
+            error,
+            CorpusThemeCapabilityError::LabellingUnsupported
+        ));
+    }
+
+    #[tokio::test]
+    async fn legacy_fuzzy_only_config_uses_the_legacy_capability() {
+        let error = UnavailableCorpusThemeCapability
+            .label_vocabulary_with_options(
+                scope(),
+                "topics".into(),
+                "digest".into(),
+                Vec::new(),
+                Vec::new(),
+                LabellingConfig {
+                    lexical_fuzzy_distance: 2,
+                    ..LabellingConfig::default()
+                },
+                &CancellationToken::new(),
+            )
+            .await
+            .expect_err("the inert legacy capability is unavailable");
+        assert!(matches!(error, CorpusThemeCapabilityError::Unavailable));
+    }
+
+    #[tokio::test]
+    async fn invalid_legacy_fuzzy_values_are_rejected_before_legacy_forwarding() {
+        let config = LabellingConfig {
+            lexical_fuzzy_distance: 3,
+            ..LabellingConfig::default()
+        };
+        let error = UnavailableCorpusThemeCapability
+            .label_vocabulary_with_options(
+                scope(),
+                "topics".into(),
+                "digest".into(),
+                Vec::new(),
+                Vec::new(),
+                config.clone(),
+                &CancellationToken::new(),
+            )
+            .await
+            .expect_err("invalid legacy fuzzy values must not reach the legacy method");
+        assert!(matches!(
+            error,
+            CorpusThemeCapabilityError::Worker(CorpusThemeError::InvalidConfiguration)
+        ));
+        let error = UnavailableCorpusThemeCapability
+            .label_vocabulary_with_progress_and_options(
+                scope(),
+                "topics".into(),
+                "digest".into(),
+                Vec::new(),
+                Vec::new(),
+                config,
+                &CancellationToken::new(),
+                &mut |_, _| {},
+            )
+            .await
+            .expect_err("the progress compatibility method must validate too");
+        assert!(matches!(
+            error,
+            CorpusThemeCapabilityError::Worker(CorpusThemeError::InvalidConfiguration)
+        ));
+    }
+
+    #[tokio::test]
+    async fn coordinator_rejects_invalid_legacy_fuzzy_values_as_invalid_request() {
+        let fake = Arc::new(Fake::default());
+        let mut vocabulary = import_skos_json(VOCABULARY).unwrap();
+        vocabulary.labelling_config.lexical_fuzzy_distance = 3;
+        let error = analyse(&fake, &vocabulary)
+            .await
+            .expect_err("the coordinator must reject invalid config before negotiation");
+        assert!(matches!(error, KnowledgeError::InvalidRequest(_)));
+        assert!(fake.labelled.lock().unwrap().is_empty());
+        assert_eq!(*fake.analysed.lock().unwrap(), 0);
+    }
+
     #[tokio::test]
     async fn host_analysis_forwards_live_labelling_progress() {
         let fake = Arc::new(Fake::default());
@@ -483,6 +778,39 @@ mod labelling {
         assert_ne!(labelled[0].0, labelled[2].0);
     }
 
+    #[test]
+    fn digest_includes_lexical_labels_and_matching_config() {
+        let digest = |vocabulary: &Vocabulary| {
+            let concepts = concept_texts(vocabulary);
+            let labels = lexical_labels(vocabulary);
+            labelling_digest(
+                vocabulary.id.as_str(),
+                &concepts,
+                &labels,
+                &vocabulary.labelling_config,
+            )
+        };
+        let vocabulary = import_skos_json(VOCABULARY).unwrap();
+        let configured = import_skos_json(&VOCABULARY.replace(
+            "\"concepts\": [",
+            "\"labellingConfig\": {\"spreadFactor\": 4.5},\n        \"concepts\": [",
+        ))
+        .unwrap();
+        assert_ne!(digest(&vocabulary), digest(&configured));
+        let legacy_fuzzy = import_skos_json(&VOCABULARY.replace(
+            "\"concepts\": [",
+            "\"labellingConfig\": {\"lexicalFuzzyDistance\": 2},\n        \"concepts\": [",
+        ))
+        .unwrap();
+        assert_eq!(digest(&vocabulary), digest(&legacy_fuzzy));
+        let lexical = import_skos_json(&VOCABULARY.replace(
+            "\"altLabels\": {\"nl\": [\"Samenzwering\"]},",
+            "\"altLabels\": {\"nl\": [\"Samenzwering\"]},\n           \"hiddenLabel\": [\"coded\"],",
+        ))
+        .unwrap();
+        assert_ne!(digest(&vocabulary), digest(&lexical));
+    }
+
     #[tokio::test]
     async fn a_capability_that_cannot_label_still_reports_the_analysis() {
         let fake = Arc::new(Fake::default());
@@ -545,6 +873,7 @@ mod remote_validation {
         embedding_calls: AtomicUsize,
         corpus_theme_calls: AtomicUsize,
         multi_vector_labelling: Option<bool>,
+        lexical_labelling: Option<bool>,
         legacy_service: Option<CorpusThemeService>,
     }
 
@@ -646,6 +975,11 @@ mod remote_validation {
                     concept_uri: "urn:c:1".into(),
                     confidence: 0.9,
                     supporting_chunk_ids: Vec::new(),
+                    evidence_kind:
+                        fm_semantic_worker::semantic_storage::ConceptEvidenceKind::Vector,
+                    best_label_text: "legacy label".into(),
+                    score: 0.9,
+                    threshold: 0.2,
                 }],
             })
             .unwrap();
@@ -659,6 +993,10 @@ mod remote_validation {
     impl SemanticCapability for EmbeddingCountingSemantic {
         async fn supports_multi_vector_labelling(&self) -> Result<bool, SemanticError> {
             Ok(self.multi_vector_labelling.unwrap_or(true))
+        }
+
+        async fn supports_lexical_labelling(&self) -> Result<bool, SemanticError> {
+            Ok(self.lexical_labelling.unwrap_or(false))
         }
 
         async fn text_embeddings(
@@ -696,6 +1034,17 @@ mod remote_validation {
             request: ThemeRequest,
         ) -> Result<ThemeResponse, SemanticError> {
             self.corpus_theme_calls.fetch_add(1, Ordering::Relaxed);
+            if matches!(request, ThemeRequest::LabelConcepts { .. }) {
+                return Ok(ThemeResponse::Labelled(
+                    fm_semantic_worker::vocabulary_labelling::LabellingOutcome {
+                        generation: 1,
+                        unchanged: false,
+                        chunks: 1,
+                        annotations: 0,
+                        matched_concepts: 0,
+                    },
+                ));
+            }
             let Some(service) = &self.legacy_service else {
                 return Err(SemanticError::Unavailable);
             };
@@ -881,6 +1230,42 @@ mod remote_validation {
     }
 
     #[tokio::test]
+    async fn host_rejects_combined_vector_and_lexical_bound_before_embedding() {
+        let semantic = Arc::new(EmbeddingCountingSemantic::default());
+        let capability = SemanticCorpusThemeCapability::new(SemanticService::new(semantic.clone()));
+        let concepts = vec![ConceptTexts {
+            uri: "urn:c:1".into(),
+            texts: vec![
+                ConceptText {
+                    kind: ConceptVectorKind::PrefLabel,
+                    text: "label".into(),
+                };
+                MAX_LABEL_VECTORS_PER_CONCEPT
+            ],
+        }];
+        let error = capability
+            .label_vocabulary_with_options(
+                scope(),
+                "topics".into(),
+                "digest".into(),
+                concepts,
+                vec![ConceptLexicalLabel {
+                    uri: "urn:c:1".into(),
+                    text: "hidden coded".into(),
+                }],
+                LabellingConfig::default(),
+                &CancellationToken::new(),
+            )
+            .await
+            .expect_err("combined per-concept bound must be rejected");
+        assert!(matches!(
+            error,
+            CorpusThemeCapabilityError::Worker(CorpusThemeError::InvalidConfiguration)
+        ));
+        assert_eq!(semantic.embedding_calls.load(Ordering::Relaxed), 0);
+    }
+
+    #[tokio::test]
     async fn old_worker_capability_rejects_labelling_before_embedding() {
         let semantic = Arc::new(EmbeddingCountingSemantic {
             multi_vector_labelling: Some(false),
@@ -906,6 +1291,76 @@ mod remote_validation {
             .await
             .expect_err("an old worker must reject multi-vector labelling");
 
+        assert!(matches!(
+            error,
+            CorpusThemeCapabilityError::LabellingUnsupported
+        ));
+        assert_eq!(semantic.embedding_calls.load(Ordering::Relaxed), 0);
+    }
+
+    #[tokio::test]
+    async fn lexical_only_host_request_skips_multi_vector_capability_check() {
+        let semantic = Arc::new(EmbeddingCountingSemantic {
+            multi_vector_labelling: Some(false),
+            lexical_labelling: Some(true),
+            ..Default::default()
+        });
+        let capability = SemanticCorpusThemeCapability::new(SemanticService::new(semantic.clone()));
+
+        let outcome = capability
+            .label_vocabulary_with_options(
+                scope(),
+                "topics".into(),
+                "lexical-only-digest".into(),
+                vec![ConceptTexts {
+                    uri: "urn:c:1".into(),
+                    texts: Vec::new(),
+                }],
+                vec![ConceptLexicalLabel {
+                    uri: "urn:c:1".into(),
+                    text: "hidden coded".into(),
+                }],
+                LabellingConfig::default(),
+                &CancellationToken::new(),
+            )
+            .await
+            .expect("lexical-only labelling must not require vector support");
+
+        assert_eq!(outcome.chunks, 1);
+        assert_eq!(semantic.corpus_theme_calls.load(Ordering::Relaxed), 1);
+        assert_eq!(semantic.embedding_calls.load(Ordering::Relaxed), 0);
+    }
+
+    #[tokio::test]
+    async fn old_in_process_capability_rejects_non_default_config_before_embedding() {
+        let semantic = Arc::new(EmbeddingCountingSemantic {
+            multi_vector_labelling: Some(true),
+            lexical_labelling: Some(false),
+            ..Default::default()
+        });
+        let capability = SemanticCorpusThemeCapability::new(SemanticService::new(semantic.clone()));
+        let concepts = vec![ConceptTexts {
+            uri: "urn:c:1".into(),
+            texts: vec![ConceptText {
+                kind: ConceptVectorKind::PrefLabel,
+                text: "label".into(),
+            }],
+        }];
+        let error = capability
+            .label_vocabulary_with_options(
+                scope(),
+                "topics".into(),
+                "digest".into(),
+                concepts,
+                Vec::new(),
+                LabellingConfig {
+                    spread_factor: 4.5,
+                    ..LabellingConfig::default()
+                },
+                &CancellationToken::new(),
+            )
+            .await
+            .expect_err("non-default config requires explicit lexical/config support");
         assert!(matches!(
             error,
             CorpusThemeCapabilityError::LabellingUnsupported

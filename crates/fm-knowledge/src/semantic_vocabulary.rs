@@ -20,12 +20,50 @@ use fm_transport_dto::{
     AttachSemanticVocabularyRequestDto, ConceptCandidateDto, ConceptCandidateStatusDto,
     DeleteSemanticVocabularyImpactDto, DeleteSemanticVocabularyRequestDto,
     ReviewConceptCandidateActionDto, ReviewConceptCandidateRequestDto, SemanticVocabularyDto,
-    SkosConceptDto,
+    SkosConceptDto, UpdateSemanticVocabularyLabellingRequestDto,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::Digest;
 use thiserror::Error;
+
+mod skos;
+pub use skos::SkosConcept;
+
+#[cfg(test)]
+mod phase_c_tests;
+
+#[cfg(test)]
+const VALID_VOCABULARY: &str = r#"{
+      "format": "procyon-skos-1",
+      "id": "research-topics",
+      "name": "Research topics",
+      "concepts": [
+        {
+          "uri": "https://example.test/concepts/ai",
+          "prefLabels": {"en": "Artificial intelligence", "nl": "Kunstmatige intelligentie"},
+          "altLabels": {"en": ["AI"]},
+          "definitions": {"en": "Systems performing tasks associated with intelligence."},
+          "scopeNotes": {"en": "Use for documents substantially about AI."},
+          "broader": [],
+          "narrower": ["https://example.test/concepts/ml"],
+          "related": [],
+          "extensions": {"https://example.test/source": "curated"}
+        },
+        {
+          "uri": "https://example.test/concepts/ml",
+          "prefLabels": {"en": "Machine learning"},
+          "altLabels": {},
+          "definitions": {},
+          "scopeNotes": {},
+          "broader": ["https://example.test/concepts/ai"],
+          "narrower": [],
+          "related": [],
+          "extensions": {}
+        }
+      ],
+      "extensions": {"https://example.test/license": "CC0"}
+    }"#;
 
 const SKOS_FORMAT: &str = "procyon-skos-1";
 const MAX_CONCEPTS: usize = 100_000;
@@ -53,39 +91,6 @@ impl VocabularyId {
     pub fn as_str(&self) -> &str {
         &self.0
     }
-}
-
-/// One authoritative SKOS concept.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SkosConcept {
-    pub uri: String,
-    #[serde(rename = "prefLabels")]
-    pub pref_labels: BTreeMap<String, String>,
-    #[serde(rename = "altLabels", default)]
-    pub alt_labels: BTreeMap<String, Vec<String>>,
-    #[serde(default)]
-    pub definitions: BTreeMap<String, String>,
-    #[serde(rename = "scopeNotes", default)]
-    pub scope_notes: BTreeMap<String, String>,
-    /// Example passages mapped from `skos:example`; embedded as positive evidence.
-    #[serde(rename = "example", default)]
-    pub examples: Vec<String>,
-    /// Hidden labels retained for the lexical matcher in Phase C.
-    #[serde(rename = "hiddenLabel", default)]
-    pub hidden_labels: Vec<String>,
-    /// Passages that explicitly do not belong to this concept.
-    #[serde(rename = "procyonNegativeExample", default)]
-    pub negative_examples: Vec<String>,
-    #[serde(default)]
-    pub broader: BTreeSet<String>,
-    #[serde(default)]
-    pub narrower: BTreeSet<String>,
-    #[serde(default)]
-    pub related: BTreeSet<String>,
-    /// Unknown safe fields are retained only in this explicit namespaced map.
-    #[serde(default)]
-    pub extensions: BTreeMap<String, Value>,
 }
 
 /// Provenance for a review-only candidate.
@@ -193,6 +198,9 @@ pub struct Vocabulary {
     pub review_queue: BTreeMap<String, ConceptCandidate>,
     #[serde(default)]
     pub revision: u64,
+    /// Per-vocabulary matching parameters, defaulted for older stores.
+    #[serde(default, rename = "labelling_config", alias = "labellingConfig")]
+    pub labelling_config: fm_semantic_worker::vocabulary_labelling::LabellingConfig,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -263,6 +271,31 @@ impl VocabularyCatalog {
             .map_err(vocabulary_error)?
             .update(&request.vocabulary_id, |vocabulary| {
                 vocabulary.attach(request.workspace_id, request.root_id)
+            })
+            .map(vocabulary_to_dto)
+            .map_err(vocabulary_error)
+    }
+
+    /// Validates and persists one vocabulary's advanced labelling configuration.
+    pub fn update_labelling_config(
+        &self,
+        request: UpdateSemanticVocabularyLabellingRequestDto,
+    ) -> Result<SemanticVocabularyDto, KnowledgeError> {
+        let config = fm_semantic_worker::vocabulary_labelling::LabellingConfig {
+            spread_factor: request.labelling_config.spread_factor,
+            min_score: request.labelling_config.min_score,
+            max_concepts_per_chunk: request.labelling_config.max_concepts_per_chunk,
+            lexical_fuzzy_distance: request.labelling_config.lexical_fuzzy_distance,
+        };
+        config
+            .validate()
+            .map_err(|_| vocabulary_error(VocabularyError::InvalidLabellingPolicy))?;
+        self.open()
+            .map_err(vocabulary_error)?
+            .update(&request.vocabulary_id, |vocabulary| {
+                vocabulary.labelling_config = config;
+                vocabulary.revision = vocabulary.revision.saturating_add(1);
+                Ok(())
             })
             .map(vocabulary_to_dto)
             .map_err(vocabulary_error)
@@ -602,6 +635,7 @@ impl Vocabulary {
                         uri,
                         pref_labels: BTreeMap::from([("und".into(), label)]),
                         alt_labels: BTreeMap::from([("und".into(), candidate.synonyms.clone())]),
+                        exact_alt_labels: BTreeMap::new(),
                         definitions: BTreeMap::new(),
                         scope_notes: BTreeMap::new(),
                         examples: Vec::new(),
@@ -621,7 +655,7 @@ impl Vocabulary {
     }
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct VocabularyDocument {
     format: String,
@@ -630,6 +664,50 @@ struct VocabularyDocument {
     concepts: Vec<SkosConcept>,
     #[serde(default)]
     extensions: BTreeMap<String, Value>,
+    #[serde(default, alias = "labelling_config")]
+    labelling_config: fm_semantic_worker::vocabulary_labelling::LabellingConfig,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SkosLabellingConfig<'a> {
+    spread_factor: &'a f32,
+    min_score: &'a f32,
+    max_concepts_per_chunk: &'a usize,
+    lexical_fuzzy_distance: &'a u8,
+}
+
+impl<'a> From<&'a fm_semantic_worker::vocabulary_labelling::LabellingConfig>
+    for SkosLabellingConfig<'a>
+{
+    fn from(config: &'a fm_semantic_worker::vocabulary_labelling::LabellingConfig) -> Self {
+        Self {
+            spread_factor: &config.spread_factor,
+            min_score: &config.min_score,
+            max_concepts_per_chunk: &config.max_concepts_per_chunk,
+            lexical_fuzzy_distance: &config.lexical_fuzzy_distance,
+        }
+    }
+}
+
+impl Serialize for VocabularyDocument {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeStruct as _;
+        let mut state = serializer.serialize_struct("VocabularyDocument", 6)?;
+        state.serialize_field("format", &self.format)?;
+        state.serialize_field("id", &self.id)?;
+        state.serialize_field("name", &self.name)?;
+        state.serialize_field("concepts", &self.concepts)?;
+        state.serialize_field("extensions", &self.extensions)?;
+        state.serialize_field(
+            "labellingConfig",
+            &SkosLabellingConfig::from(&self.labelling_config),
+        )?;
+        state.end()
+    }
 }
 
 /// Imports the documented deterministic JSON representation of Procyon's SKOS subset.
@@ -648,6 +726,10 @@ pub fn import_skos_json(source: &str) -> Result<Vocabulary, VocabularyError> {
         return Err(VocabularyError::InvalidConceptCount);
     }
     validate_extensions(&document.extensions)?;
+    document
+        .labelling_config
+        .validate()
+        .map_err(|_| VocabularyError::InvalidLabellingPolicy)?;
     let mut concepts = BTreeMap::new();
     for concept in document.concepts {
         validate_concept(&concept)?;
@@ -666,6 +748,7 @@ pub fn import_skos_json(source: &str) -> Result<Vocabulary, VocabularyError> {
         root_ids: BTreeSet::new(),
         review_queue: BTreeMap::new(),
         revision: 1,
+        labelling_config: document.labelling_config,
     })
 }
 
@@ -677,6 +760,7 @@ pub fn export_skos_json(vocabulary: &Vocabulary) -> Result<String, VocabularyErr
         name: vocabulary.name.clone(),
         concepts: vocabulary.concepts.values().cloned().collect(),
         extensions: vocabulary.extensions.clone(),
+        labelling_config: vocabulary.labelling_config.clone(),
     };
     serde_json::to_string_pretty(&document)
         .map_err(|error| VocabularyError::Malformed(error.to_string()))
@@ -691,7 +775,7 @@ fn validate_concept(concept: &SkosConcept) -> Result<(), VocabularyError> {
         validate_language(language)?;
         validate_text(label)?;
     }
-    for (language, labels) in &concept.alt_labels {
+    for (language, labels) in concept.alt_labels.iter().chain(&concept.exact_alt_labels) {
         validate_language(language)?;
         for label in labels {
             validate_text(label)?;
@@ -701,13 +785,16 @@ fn validate_concept(concept: &SkosConcept) -> Result<(), VocabularyError> {
         validate_language(language)?;
         validate_text(value)?;
     }
-    for value in concept
-        .examples
-        .iter()
-        .chain(&concept.hidden_labels)
-        .chain(&concept.negative_examples)
-    {
+    for value in concept.examples.iter().chain(&concept.negative_examples) {
         validate_text(value)?;
+    }
+    for value in &concept.hidden_labels {
+        validate_lexical_label(value)?;
+    }
+    for labels in concept.exact_alt_labels.values() {
+        for label in labels {
+            validate_lexical_label(label)?;
+        }
     }
     validate_extensions(&concept.extensions)?;
     Ok(())
@@ -796,11 +883,25 @@ fn validate_language(value: &str) -> Result<(), VocabularyError> {
 }
 
 fn validate_text(value: &str) -> Result<(), VocabularyError> {
-    if value.trim().is_empty() || value.len() > MAX_TEXT_BYTES || value.contains('\0') {
+    if fm_semantic_worker::vocabulary_labelling::normalized_text_is_empty(value)
+        || value.len() > MAX_TEXT_BYTES
+        || value.contains('\0')
+    {
         Err(VocabularyError::InvalidText)
     } else {
         Ok(())
     }
+}
+
+fn validate_lexical_label(value: &str) -> Result<(), VocabularyError> {
+    validate_text(value)?;
+    if value.len() > fm_semantic_worker::vocabulary_labelling::MAX_LEXICAL_LABEL_BYTES {
+        return Err(VocabularyError::InvalidLexicalLabel {
+            bytes: value.len(),
+            maximum: fm_semantic_worker::vocabulary_labelling::MAX_LEXICAL_LABEL_BYTES,
+        });
+    }
+    Ok(())
 }
 
 fn validate_short_identifier(value: &str) -> Result<(), VocabularyError> {
@@ -825,156 +926,6 @@ fn validate_extensions(extensions: &BTreeMap<String, Value>) -> Result<(), Vocab
     Ok(())
 }
 
-/// Concept embedding retained independently from source chunk vectors.
-pub struct EmbeddedConcept {
-    concept_uri: String,
-    vector: Vec<f32>,
-}
-
-impl EmbeddedConcept {
-    pub fn new(concept_uri: impl Into<String>, vector: Vec<f32>) -> Result<Self, VocabularyError> {
-        let concept_uri = concept_uri.into();
-        validate_short_identifier(&concept_uri)?;
-        validate_vector(&vector)?;
-        Ok(Self {
-            concept_uri,
-            vector,
-        })
-    }
-}
-
-/// Existing source-chunk embedding used without mutation.
-pub struct EmbeddedChunk {
-    chunk_id: String,
-    document_id: String,
-    vector: Vec<f32>,
-}
-
-impl EmbeddedChunk {
-    pub fn new(
-        chunk_id: impl Into<String>,
-        document_id: impl Into<String>,
-        vector: Vec<f32>,
-    ) -> Result<Self, VocabularyError> {
-        let chunk_id = chunk_id.into();
-        let document_id = document_id.into();
-        validate_short_identifier(&chunk_id)?;
-        validate_short_identifier(&document_id)?;
-        validate_vector(&vector)?;
-        Ok(Self {
-            chunk_id,
-            document_id,
-            vector,
-        })
-    }
-}
-
-/// Explicit, bounded matching thresholds.
-pub struct LabellingPolicy {
-    pub active_threshold: f32,
-    pub suggestion_threshold: f32,
-    pub maximum_candidates_per_chunk: usize,
-}
-
-/// Replaceable active annotation or review suggestion.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ConceptMatch {
-    pub chunk_id: String,
-    pub document_id: String,
-    pub concept_uri: String,
-    pub confidence: f32,
-}
-
-pub struct LabellingResult {
-    pub active: Vec<ConceptMatch>,
-    pub suggestions: Vec<ConceptMatch>,
-}
-
-/// Matches existing chunk vectors without changing or recomputing them.
-pub fn label_chunks(
-    chunks: &[EmbeddedChunk],
-    concepts: &[EmbeddedConcept],
-    policy: LabellingPolicy,
-) -> Result<LabellingResult, VocabularyError> {
-    if !(0.0..=1.0).contains(&policy.active_threshold)
-        || !(0.0..policy.active_threshold).contains(&policy.suggestion_threshold)
-        || policy.maximum_candidates_per_chunk == 0
-        || policy.maximum_candidates_per_chunk > 32
-    {
-        return Err(VocabularyError::InvalidLabellingPolicy);
-    }
-    let dimensions = concepts
-        .first()
-        .map(|concept| concept.vector.len())
-        .ok_or(VocabularyError::NoConcepts)?;
-    if chunks.iter().any(|chunk| chunk.vector.len() != dimensions)
-        || concepts
-            .iter()
-            .any(|concept| concept.vector.len() != dimensions)
-    {
-        return Err(VocabularyError::VectorDimensionMismatch);
-    }
-    let mut active = Vec::new();
-    let mut suggestions = Vec::new();
-    let mut ordered_chunks = chunks.iter().collect::<Vec<_>>();
-    ordered_chunks.sort_by(|left, right| left.chunk_id.cmp(&right.chunk_id));
-    for chunk in ordered_chunks {
-        let mut candidates = concepts
-            .iter()
-            .map(|concept| (concept, cosine_similarity(&chunk.vector, &concept.vector)))
-            .filter(|(_, score)| *score >= policy.suggestion_threshold)
-            .collect::<Vec<_>>();
-        candidates.sort_by(|(left_concept, left_score), (right_concept, right_score)| {
-            right_score
-                .total_cmp(left_score)
-                .then_with(|| left_concept.concept_uri.cmp(&right_concept.concept_uri))
-        });
-        for (concept, confidence) in candidates
-            .into_iter()
-            .take(policy.maximum_candidates_per_chunk)
-        {
-            let matched = ConceptMatch {
-                chunk_id: chunk.chunk_id.clone(),
-                document_id: chunk.document_id.clone(),
-                concept_uri: concept.concept_uri.clone(),
-                confidence,
-            };
-            if confidence >= policy.active_threshold {
-                active.push(matched);
-            } else {
-                suggestions.push(matched);
-            }
-        }
-    }
-    Ok(LabellingResult {
-        active,
-        suggestions,
-    })
-}
-
-fn validate_vector(vector: &[f32]) -> Result<(), VocabularyError> {
-    if vector.is_empty()
-        || vector.len() > 65_536
-        || vector.iter().any(|value| !value.is_finite())
-        || vector.iter().all(|value| *value == 0.0)
-    {
-        Err(VocabularyError::InvalidVector)
-    } else {
-        Ok(())
-    }
-}
-
-fn cosine_similarity(left: &[f32], right: &[f32]) -> f32 {
-    let dot = left
-        .iter()
-        .zip(right)
-        .map(|(left, right)| left * right)
-        .sum::<f32>();
-    let left_norm = left.iter().map(|value| value * value).sum::<f32>().sqrt();
-    let right_norm = right.iter().map(|value| value * value).sum::<f32>().sqrt();
-    dot / (left_norm * right_norm)
-}
-
 #[derive(Debug, Error, PartialEq)]
 pub enum VocabularyError {
     #[error("vocabulary JSON is malformed: {0}")]
@@ -997,6 +948,10 @@ pub enum VocabularyError {
     InvalidLanguage(String),
     #[error("label, definition, or scope note is invalid")]
     InvalidText,
+    #[error(
+        "lexical label is {bytes} bytes; hidden and exact-alt labels must be at most {maximum} bytes"
+    )]
+    InvalidLexicalLabel { bytes: usize, maximum: usize },
     #[error("relationship from `{source_uri}` points to missing or self concept `{target}`")]
     UnknownRelationship { source_uri: String, target: String },
     #[error("broader/narrower relationship `{broader}` -> `{narrower}` is not reciprocal")]
@@ -1015,12 +970,6 @@ pub enum VocabularyError {
     CandidateAlreadyReviewed(String),
     #[error("candidate limit must be between 1 and 1,000")]
     InvalidCandidateLimit,
-    #[error("concept or chunk vector is invalid")]
-    InvalidVector,
-    #[error("no concepts are available for labelling")]
-    NoConcepts,
-    #[error("concept and chunk vector dimensions differ")]
-    VectorDimensionMismatch,
     #[error("labelling thresholds or candidate limit are invalid")]
     InvalidLabellingPolicy,
     #[error("vocabulary `{0}` is already imported")]
@@ -1071,6 +1020,7 @@ pub fn vocabulary_to_dto(vocabulary: Vocabulary) -> SemanticVocabularyDto {
                 uri: concept.uri,
                 pref_labels: concept.pref_labels,
                 alt_labels: concept.alt_labels,
+                exact_alt_labels: concept.exact_alt_labels,
                 definitions: concept.definitions,
                 scope_notes: concept.scope_notes,
                 examples: concept.examples,
@@ -1082,6 +1032,7 @@ pub fn vocabulary_to_dto(vocabulary: Vocabulary) -> SemanticVocabularyDto {
                 extensions: concept.extensions,
             })
             .collect(),
+        extensions: vocabulary.extensions,
         workspace_ids: vocabulary.workspace_ids.into_iter().collect(),
         root_ids: vocabulary.root_ids.into_iter().collect(),
         review_queue: vocabulary
@@ -1102,6 +1053,12 @@ pub fn vocabulary_to_dto(vocabulary: Vocabulary) -> SemanticVocabularyDto {
             })
             .collect(),
         revision: vocabulary.revision,
+        labelling_config: fm_transport_dto::LabellingConfigDto {
+            spread_factor: vocabulary.labelling_config.spread_factor,
+            min_score: vocabulary.labelling_config.min_score,
+            max_concepts_per_chunk: vocabulary.labelling_config.max_concepts_per_chunk,
+            lexical_fuzzy_distance: vocabulary.labelling_config.lexical_fuzzy_distance,
+        },
     }
 }
 
@@ -1125,37 +1082,6 @@ pub fn library_error(error: crate::semantic_library::SemanticLibraryError) -> Kn
 mod tests {
     use super::*;
     use tempfile::tempdir;
-
-    const VALID_VOCABULARY: &str = r#"{
-      "format": "procyon-skos-1",
-      "id": "research-topics",
-      "name": "Research topics",
-      "concepts": [
-        {
-          "uri": "https://example.test/concepts/ai",
-          "prefLabels": {"en": "Artificial intelligence", "nl": "Kunstmatige intelligentie"},
-          "altLabels": {"en": ["AI"]},
-          "definitions": {"en": "Systems performing tasks associated with intelligence."},
-          "scopeNotes": {"en": "Use for documents substantially about AI."},
-          "broader": [],
-          "narrower": ["https://example.test/concepts/ml"],
-          "related": [],
-          "extensions": {"https://example.test/source": "curated"}
-        },
-        {
-          "uri": "https://example.test/concepts/ml",
-          "prefLabels": {"en": "Machine learning"},
-          "altLabels": {},
-          "definitions": {},
-          "scopeNotes": {},
-          "broader": ["https://example.test/concepts/ai"],
-          "narrower": [],
-          "related": [],
-          "extensions": {}
-        }
-      ],
-      "extensions": {"https://example.test/license": "CC0"}
-    }"#;
 
     #[test]
     fn skos_subset_round_trips_multilingual_labels_and_safe_extensions() {
@@ -1204,6 +1130,84 @@ mod tests {
 
         let round_trip = import_skos_json(&exported).expect("round trip");
         assert_eq!(round_trip, vocabulary);
+    }
+
+    #[test]
+    fn exact_alt_labels_and_camel_case_labelling_config_round_trip() {
+        let source = VALID_VOCABULARY
+            .replace(
+                "\"altLabels\": {\"en\": [\"AI\"]},",
+                r#""altLabels": {"en": [{"text": "AI", "exact": true}, "machine learning"]},
+          "exactAltLabels": {"nl": ["exact verborgen"]},
+          "hiddenLabel": ["coded label"],"#,
+            )
+            .replace(
+                "      \"extensions\": {\"https://example.test/license\": \"CC0\"}",
+                "      \"labellingConfig\": {\n        \"spreadFactor\": 4.5,\n        \"minScore\": 0.35,\n        \"maxConceptsPerChunk\": 5,\n        \"lexicalFuzzyDistance\": 1\n      },\n      \"extensions\": {\"https://example.test/license\": \"CC0\"}",
+            );
+        let vocabulary = import_skos_json(&source).expect("valid vocabulary");
+        let concept = &vocabulary.concepts["https://example.test/concepts/ai"];
+        assert_eq!(concept.alt_labels["en"], vec!["machine learning"]);
+        assert_eq!(concept.exact_alt_labels["en"], vec!["AI"]);
+        assert_eq!(concept.exact_alt_labels["nl"], vec!["exact verborgen"]);
+        assert_eq!(vocabulary.labelling_config.spread_factor, 4.5);
+        assert_eq!(vocabulary.labelling_config.min_score, 0.35);
+        assert_eq!(vocabulary.labelling_config.max_concepts_per_chunk, 5);
+        assert_eq!(vocabulary.labelling_config.lexical_fuzzy_distance, 1);
+
+        let exported = export_skos_json(&vocabulary).expect("export");
+        let document: Value = serde_json::from_str(&exported).expect("exported JSON");
+        assert_eq!(document["labellingConfig"]["spreadFactor"], 4.5);
+        assert!(document.get("labelling_config").is_none());
+        assert_eq!(
+            document["concepts"][0]["altLabels"]["en"],
+            serde_json::json!(["machine learning"])
+        );
+        assert_eq!(
+            document["concepts"][0]["exactAltLabels"]["en"],
+            serde_json::json!(["AI"])
+        );
+        assert_eq!(import_skos_json(&exported).expect("round trip"), vocabulary);
+    }
+
+    #[test]
+    fn legacy_snake_case_labelling_config_is_accepted() {
+        let source = VALID_VOCABULARY.replace(
+            "      \"extensions\": {\"https://example.test/license\": \"CC0\"}",
+            "      \"labelling_config\": {\n        \"spread_factor\": 3.25,\n        \"min_score\": 0.4,\n        \"max_concepts_per_chunk\": 2,\n        \"lexical_fuzzy_distance\": 2\n      },\n      \"extensions\": {\"https://example.test/license\": \"CC0\"}",
+        );
+        let vocabulary = import_skos_json(&source).expect("legacy config");
+        assert_eq!(vocabulary.labelling_config.spread_factor, 3.25);
+        assert_eq!(vocabulary.labelling_config.min_score, 0.4);
+        assert_eq!(vocabulary.labelling_config.max_concepts_per_chunk, 2);
+        assert_eq!(vocabulary.labelling_config.lexical_fuzzy_distance, 2);
+    }
+
+    #[test]
+    fn lexical_label_limit_is_actionable_and_matches_the_worker_bound() {
+        let too_long = "x".repeat(257);
+        let source = VALID_VOCABULARY.replace(
+            "\"altLabels\": {\"en\": [\"AI\"]},",
+            &format!(
+                "\"altLabels\": {{\"en\": [\"AI\"]}},\n          \"hiddenLabel\": [\"{too_long}\"],"
+            ),
+        );
+        assert!(matches!(
+            import_skos_json(&source),
+            Err(VocabularyError::InvalidLexicalLabel {
+                bytes: 257,
+                maximum: 256
+            })
+        ));
+
+        let accepted = "x".repeat(256);
+        let source = VALID_VOCABULARY.replace(
+            "\"altLabels\": {\"en\": [\"AI\"]},",
+            &format!(
+                "\"altLabels\": {{\"en\": [\"AI\"]}},\n          \"hiddenLabel\": [\"{accepted}\"],"
+            ),
+        );
+        import_skos_json(&source).expect("the worker's maximum lexical label is accepted");
     }
 
     #[test]
@@ -1331,35 +1335,6 @@ mod tests {
             vocabulary.review_queue["candidate-neural"].status,
             CandidateStatus::Accepted
         );
-    }
-
-    #[test]
-    fn deterministic_labelling_separates_active_matches_from_review_suggestions() {
-        let concepts = vec![
-            EmbeddedConcept::new("concept-b", vec![1.0, 0.0]).expect("concept"),
-            EmbeddedConcept::new("concept-a", vec![0.0, 1.0]).expect("concept"),
-        ];
-        let chunks = vec![
-            EmbeddedChunk::new("chunk-2", "doc-b", vec![0.8, 0.6]).expect("chunk"),
-            EmbeddedChunk::new("chunk-1", "doc-a", vec![0.01, 0.99]).expect("chunk"),
-        ];
-        let result = label_chunks(
-            &chunks,
-            &concepts,
-            LabellingPolicy {
-                active_threshold: 0.95,
-                suggestion_threshold: 0.75,
-                maximum_candidates_per_chunk: 2,
-            },
-        )
-        .expect("labels");
-
-        assert_eq!(result.active.len(), 1);
-        assert_eq!(result.active[0].chunk_id, "chunk-1");
-        assert_eq!(result.active[0].concept_uri, "concept-a");
-        assert_eq!(result.suggestions.len(), 1);
-        assert_eq!(result.suggestions[0].chunk_id, "chunk-2");
-        assert_eq!(result.suggestions[0].concept_uri, "concept-b");
     }
 
     #[test]

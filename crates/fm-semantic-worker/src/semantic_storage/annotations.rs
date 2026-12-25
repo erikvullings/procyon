@@ -48,6 +48,13 @@ impl SemanticCatalog {
             validate_identifier(&annotation.concept_uri, "concept_uri")?;
             if !annotation.confidence.is_finite()
                 || !(0.0..=1.0).contains(&annotation.confidence)
+                || !annotation.score.is_finite()
+                || !(0.0..=1.0).contains(&annotation.score)
+                || !annotation.threshold.is_finite()
+                || annotation.threshold < 0.0
+                || annotation.best_label_text.len()
+                    > crate::vocabulary_labelling::MAX_CONCEPT_TEXT_BYTES
+                || annotation.best_label_text.contains('\0')
                 || annotation.supporting_chunk_ids.len() > 32
             {
                 return Err(StorageError::InvalidConceptAnnotation);
@@ -73,8 +80,9 @@ impl SemanticCatalog {
             transaction.execute(
                 "INSERT INTO concept_annotations
                  (tenant_id, library_id, vocabulary_id, label_generation,
-                  record_id, concept_uri, confidence, supporting_chunk_ids_json)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                  record_id, concept_uri, confidence, supporting_chunk_ids_json,
+                  evidence_kind, best_label_text, score, threshold)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
                 params![
                     staged.tenant_id,
                     staged.library_id,
@@ -83,7 +91,11 @@ impl SemanticCatalog {
                     annotation.record_id,
                     annotation.concept_uri,
                     annotation.confidence,
-                    serde_json::to_string(&annotation.supporting_chunk_ids)?
+                    serde_json::to_string(&annotation.supporting_chunk_ids)?,
+                    annotation.evidence_kind.as_str(),
+                    annotation.best_label_text,
+                    annotation.score,
+                    annotation.threshold
                 ],
             )?;
         }
@@ -182,6 +194,66 @@ impl SemanticCatalog {
             params![tenant_id, library_id, vocabulary_id],
         )?;
         Ok(())
+    }
+
+    /// Returns the complete active annotation generation, including evidence provenance.
+    pub fn active_concept_annotations(
+        &self,
+        tenant_id: &str,
+        library_id: &str,
+        vocabulary_id: &str,
+    ) -> Result<Vec<ConceptAnnotation>, StorageError> {
+        validate_identifier(tenant_id, "tenant_id")?;
+        validate_identifier(library_id, "library_id")?;
+        validate_identifier(vocabulary_id, "vocabulary_id")?;
+        let connection = self.connection()?;
+        let mut statement = connection.prepare(
+            "SELECT a.record_id, a.concept_uri, a.confidence, a.supporting_chunk_ids_json,
+                    a.evidence_kind, a.best_label_text, a.score, a.threshold
+             FROM concept_annotations a
+             JOIN concept_annotation_generations ag
+               ON ag.tenant_id = a.tenant_id AND ag.library_id = a.library_id
+              AND ag.vocabulary_id = a.vocabulary_id
+              AND ag.generation = a.label_generation AND ag.state = 'complete'
+             WHERE a.tenant_id = ?1 AND a.library_id = ?2 AND a.vocabulary_id = ?3
+             ORDER BY a.record_id, a.concept_uri",
+        )?;
+        let rows = statement.query_map(params![tenant_id, library_id, vocabulary_id], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, f32>(2)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, String>(4)?,
+                row.get::<_, String>(5)?,
+                row.get::<_, f32>(6)?,
+                row.get::<_, f32>(7)?,
+            ))
+        })?;
+        rows.map(|row| {
+            let (
+                record_id,
+                concept_uri,
+                confidence,
+                supporting_json,
+                evidence_kind,
+                best_label_text,
+                score,
+                threshold,
+            ) = row?;
+            Ok(ConceptAnnotation {
+                record_id,
+                concept_uri,
+                confidence,
+                supporting_chunk_ids: serde_json::from_str(&supporting_json)?,
+                evidence_kind: ConceptEvidenceKind::from_str(&evidence_kind)
+                    .ok_or(StorageError::CorruptCatalog)?,
+                best_label_text,
+                score,
+                threshold,
+            })
+        })
+        .collect()
     }
 
     /// Returns stable, paged concept-folder documents from active labels only.

@@ -87,9 +87,10 @@ use fm_transport_dto::{
     SwitchGitBranchResponseDto, SyncPlanDto, UninstallSemanticComponentsRequestDto,
     UpdateConnectionRequestDto, UpdateGemmaMediaRequestDto,
     UpdateSemanticEligibilityOverridesRequestDto, UpdateSemanticRootWorkspacesRequestDto,
-    UpdateStructuredViewRequestDto, ValidateRenameBatchRequestDto, ValidateRenameBatchResponseDto,
-    VerificationReportDto, VerifyChecksumFileRequestDto, VocabularyIdRequestDto,
-    WorkspaceCommandDto, WorkspaceDto, WorkspaceSummaryDto,
+    UpdateSemanticVocabularyLabellingRequestDto, UpdateStructuredViewRequestDto,
+    ValidateRenameBatchRequestDto, ValidateRenameBatchResponseDto, VerificationReportDto,
+    VerifyChecksumFileRequestDto, VocabularyIdRequestDto, WorkspaceCommandDto, WorkspaceDto,
+    WorkspaceSummaryDto,
 };
 
 #[cfg(target_os = "windows")]
@@ -1278,6 +1279,10 @@ service_command! {
 
 service_command! {
     [async result] import_semantic_vocabulary(request: ImportSemanticVocabularyRequestDto) -> SemanticVocabularyDto = import_semantic_vocabulary(&desktop_semantic_access(), request);
+}
+
+service_command! {
+    [async result] update_semantic_vocabulary_labelling(request: UpdateSemanticVocabularyLabellingRequestDto) -> SemanticVocabularyDto = update_semantic_vocabulary_labelling(&desktop_semantic_access(), request);
 }
 
 service_command! {

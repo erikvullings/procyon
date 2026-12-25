@@ -1,3 +1,5 @@
+use std::sync::{Arc, Barrier};
+
 use tempfile::tempdir;
 
 use super::*;
@@ -598,6 +600,171 @@ fn version_three_catalog_adds_complete_structural_chunk_columns() {
 }
 
 #[test]
+fn legacy_annotation_json_is_snake_case_and_defaults_evidence_fields() {
+    let payload = r#"{"record_id":"chunk-1","concept_uri":"urn:concept:a","confidence":0.75,"supporting_chunk_ids":["chunk-1"]}"#;
+    let annotation: ConceptAnnotation = serde_json::from_str(payload).expect("legacy annotation");
+    assert_eq!(annotation.record_id, "chunk-1");
+    assert_eq!(annotation.concept_uri, "urn:concept:a");
+    assert_eq!(annotation.confidence, 0.75);
+    assert_eq!(annotation.score, 0.75);
+    assert_eq!(annotation.evidence_kind, ConceptEvidenceKind::Vector);
+    assert_eq!(annotation.best_label_text, "");
+    assert_eq!(annotation.threshold, 0.0);
+
+    let generation_payload = format!(
+        r#"{{"tenant_id":"tenant-a","library_id":"library-a","vocabulary_id":"topics","generation":1,"annotations":[{payload}]}}"#
+    );
+    let generation: ConceptAnnotationGeneration =
+        serde_json::from_str(&generation_payload).expect("legacy generation");
+    assert_eq!(generation.annotations, vec![annotation]);
+    let encoded = serde_json::to_value(generation).expect("encode generation");
+    assert!(encoded["annotations"][0].get("record_id").is_some());
+    assert!(encoded["annotations"][0].get("recordId").is_none());
+    assert_eq!(encoded["annotations"][0]["evidence_kind"], "vector");
+    assert_eq!(encoded["annotations"][0]["score"], 0.75);
+
+    let camel_with_zero: ConceptAnnotationGeneration = serde_json::from_str(
+        r#"{
+            "tenantId":"tenant-a","libraryId":"library-a","vocabularyId":"topics","generation":2,
+            "annotations":[{
+                "recordId":"chunk-1","conceptUri":"urn:concept:a","confidence":0.0,
+                "supportingChunkIds":["chunk-1"],"evidenceKind":"lexical",
+                "bestLabelText":"coded","score":0.0,"threshold":0.0
+            }]
+        }"#,
+    )
+    .expect("camelCase generation with an explicit zero score");
+    assert_eq!(camel_with_zero.tenant_id, "tenant-a");
+    assert_eq!(camel_with_zero.annotations[0].score, 0.0);
+    assert_eq!(
+        camel_with_zero.annotations[0].evidence_kind,
+        ConceptEvidenceKind::Lexical
+    );
+}
+
+#[test]
+fn schema_v12_backfill_preserves_zero_and_nonzero_scores_across_reopens() {
+    let (directory, catalog) = catalog();
+    catalog
+        .register_library("tenant-a", "library-a", &manifest())
+        .expect("register");
+    let staged = generation(
+        "tenant-a",
+        "library-a",
+        "document-a",
+        1,
+        vec![occurrence("occurrence-a", "root-a")],
+        "machine learning",
+    );
+    let record_id = staged.records[0].record_id.clone();
+    catalog.stage_generation(&staged).expect("stage source");
+    catalog
+        .publish_generation("tenant-a", "library-a", "document-a", 1)
+        .expect("publish source");
+    let annotation = |concept_uri: &str, confidence: f32| ConceptAnnotation {
+        record_id: record_id.clone(),
+        concept_uri: concept_uri.into(),
+        confidence,
+        supporting_chunk_ids: vec![record_id.clone()],
+        evidence_kind: ConceptEvidenceKind::Vector,
+        best_label_text: concept_uri.into(),
+        score: confidence,
+        threshold: 0.2,
+    };
+    catalog
+        .stage_concept_annotations(&ConceptAnnotationGeneration {
+            tenant_id: "tenant-a".into(),
+            library_id: "library-a".into(),
+            vocabulary_id: "topics".into(),
+            generation: 1,
+            annotations: vec![annotation("urn:zero", 0.0), annotation("urn:nonzero", 0.8)],
+        })
+        .expect("stage annotations");
+    catalog
+        .publish_concept_annotations("tenant-a", "library-a", "topics", 1)
+        .expect("publish annotations");
+    drop(catalog);
+
+    let path = directory.path().join("catalog.sqlite");
+    let connection = Connection::open(&path).expect("raw legacy catalog");
+    for column in ["evidence_kind", "best_label_text", "score", "threshold"] {
+        connection
+            .execute_batch(&format!(
+                "ALTER TABLE concept_annotations DROP COLUMN {column}"
+            ))
+            .expect("remove phase C column");
+    }
+    connection
+        .execute_batch("UPDATE catalog_meta SET schema_version = 11")
+        .expect("mark legacy schema");
+    drop(connection);
+
+    let barrier = Arc::new(Barrier::new(2));
+    let mut openers = Vec::new();
+    for _ in 0..2 {
+        let path = path.clone();
+        let barrier = Arc::clone(&barrier);
+        openers.push(std::thread::spawn(move || {
+            barrier.wait();
+            SemanticCatalog::open(path)
+        }));
+    }
+    let migrated = openers
+        .remove(0)
+        .join()
+        .expect("first concurrent opener")
+        .expect("first schema v12 migration");
+    let second = openers
+        .remove(0)
+        .join()
+        .expect("second concurrent opener")
+        .expect("second schema v12 migration");
+    drop(second);
+    let annotations = migrated
+        .active_concept_annotations("tenant-a", "library-a", "topics")
+        .expect("read migrated annotations");
+    let score = |uri: &str| {
+        annotations
+            .iter()
+            .find(|annotation| annotation.concept_uri == uri)
+            .expect("annotation")
+            .score
+    };
+    assert_eq!(score("urn:zero"), 0.0);
+    assert_eq!(score("urn:nonzero"), 0.8);
+    drop(migrated);
+
+    let connection = Connection::open(&path).expect("raw migrated catalog");
+    connection
+        .execute_batch(
+            "UPDATE concept_annotations SET score = CASE concept_uri
+               WHEN 'urn:zero' THEN 0.65 ELSE 0.0 END",
+        )
+        .expect("set legitimate scores");
+    drop(connection);
+    let reopened = SemanticCatalog::open(&path).expect("reopen without backfill");
+    let annotations = reopened
+        .active_concept_annotations("tenant-a", "library-a", "topics")
+        .expect("read reopened annotations");
+    assert_eq!(
+        annotations
+            .iter()
+            .find(|annotation| annotation.concept_uri == "urn:zero")
+            .expect("zero annotation")
+            .score,
+        0.65
+    );
+    assert_eq!(
+        annotations
+            .iter()
+            .find(|annotation| annotation.concept_uri == "urn:nonzero")
+            .expect("nonzero annotation")
+            .score,
+        0.0
+    );
+}
+
+#[test]
 fn concept_labels_publish_atomically_and_drive_scoped_virtual_folders() {
     let (_directory, catalog) = catalog();
     catalog
@@ -627,6 +794,10 @@ fn concept_labels_publish_atomically_and_drive_scoped_virtual_folders() {
             concept_uri: "https://example.test/concepts/ml".into(),
             confidence: 0.97,
             supporting_chunk_ids: vec![record_id.clone()],
+            evidence_kind: ConceptEvidenceKind::Vector,
+            best_label_text: String::new(),
+            score: 0.97,
+            threshold: 0.2,
         }],
     };
     catalog
@@ -713,6 +884,10 @@ fn concept_labels_publish_atomically_and_drive_scoped_virtual_folders() {
                 concept_uri: "https://example.test/concepts/ml".into(),
                 confidence: 0.96,
                 supporting_chunk_ids: vec![record_id],
+                evidence_kind: ConceptEvidenceKind::Vector,
+                best_label_text: String::new(),
+                score: 0.96,
+                threshold: 0.2,
             }],
         })
         .expect("stage labels after threshold change");

@@ -94,6 +94,7 @@ fn theme_requests() -> Vec<ThemeRequest> {
                 text: "concept a".to_owned(),
                 vector: vec![0.5, 0.5],
             }],
+            lexical_labels: Vec::new(),
             config: LabellingConfig::default(),
         },
     ]
@@ -139,8 +140,40 @@ fn multi_vector_label_request() -> ThemeRequest {
                 vector: vec![0.5, 0.5],
             },
         ],
+        lexical_labels: Vec::new(),
         config: LabellingConfig::default(),
     }
+}
+
+fn lexical_only_response() -> [v1::server_frame::Payload; 3] {
+    [
+        v1::server_frame::Payload::ThemeEvent(v1::ThemeEvent {
+            payload: Some(v1::theme_event::Payload::Header(v1::ThemeResponseHeader {
+                kind: v1::ThemeResponseKind::LabelConcepts as i32,
+            })),
+        }),
+        v1::server_frame::Payload::ThemeEvent(v1::ThemeEvent {
+            payload: Some(v1::theme_event::Payload::Page(v1::ThemeResponsePage {
+                payload: Some(v1::theme_response_page::Payload::LabelConcepts(
+                    v1::LabelConceptsResponse {
+                        generation: 1,
+                        unchanged: false,
+                        chunks: 1,
+                        annotations: 0,
+                        matched_concepts: 0,
+                    },
+                )),
+            })),
+        }),
+        v1::server_frame::Payload::ThemeEvent(v1::ThemeEvent {
+            payload: Some(v1::theme_event::Payload::End(v1::ThemeResponseEnd {
+                truncated: false,
+                page_count: 1,
+                non_sampleable_truncated: false,
+                map_points_truncated: false,
+            })),
+        }),
+    ]
 }
 
 async fn start_old_worker() -> (
@@ -264,6 +297,39 @@ async fn start_old_worker_with_capabilities(
                 break;
             };
             server_received.lock().unwrap().push(frame.clone());
+            let lexical_only = match &frame.payload {
+                Some(v1::client_frame::Payload::TypedCorpusThemes(request)) => {
+                    request.label_concepts.as_ref().is_some_and(|label| {
+                        label.concepts.is_empty() && !label.lexical_labels.is_empty()
+                    })
+                }
+                _ => false,
+            };
+            if lexical_only {
+                for payload in lexical_only_response() {
+                    write_frame(
+                        &mut stream,
+                        &v1::ServerFrame {
+                            correlation_id: frame.correlation_id,
+                            payload: Some(payload),
+                        },
+                        MAX_MESSAGE_BYTES,
+                    )
+                    .await
+                    .unwrap();
+                }
+                write_frame(
+                    &mut stream,
+                    &v1::ServerFrame {
+                        correlation_id: frame.correlation_id,
+                        payload: Some(v1::server_frame::Payload::StreamEnd(v1::StreamEnd {})),
+                    },
+                    MAX_MESSAGE_BYTES,
+                )
+                .await
+                .unwrap();
+                continue;
+            }
             // Unblock a broken client so the regression reports the unexpected remote
             // response rather than hanging until its deadline.
             write_frame(
@@ -334,6 +400,70 @@ async fn phase_a_workers_reject_example_aware_labelling_before_rpc() {
 }
 
 #[tokio::test]
+async fn phase_b_workers_reject_lexical_labels_and_non_default_config_before_rpc() {
+    let (_directory, endpoint, secret, received, task) = start_old_worker_with_capabilities(vec![
+        v1::Capability::CorpusThemes,
+        v1::Capability::TypedCorpusThemes,
+        v1::Capability::MultiVectorLabelling,
+        v1::Capability::ExampleVectorLabelling,
+    ])
+    .await;
+    let client = WorkerClient::connect(&endpoint, secret).await.unwrap();
+    let mut lexical = multi_vector_label_request();
+    let ThemeRequest::LabelConcepts { lexical_labels, .. } = &mut lexical else {
+        panic!("expected labelling request");
+    };
+    *lexical_labels = vec![
+        fm_semantic_worker::vocabulary_labelling::ConceptLexicalLabel {
+            uri: "urn:concept:a".into(),
+            text: "hidden coded".into(),
+        },
+    ];
+    assert!(matches!(
+        client.corpus_themes("old-lexical", &lexical).await,
+        Err(ClientError::CapabilityUnavailable {
+            capability: v1::Capability::LexicalLabelling
+        })
+    ));
+
+    let mut configured = multi_vector_label_request();
+    let ThemeRequest::LabelConcepts { config, .. } = &mut configured else {
+        panic!("expected labelling request");
+    };
+    config.spread_factor = 4.5;
+    assert!(matches!(
+        client.corpus_themes("old-config", &configured).await,
+        Err(ClientError::CapabilityUnavailable {
+            capability: v1::Capability::LexicalLabelling
+        })
+    ));
+    assert!(received.lock().unwrap().is_empty());
+    drop(client);
+    task.abort();
+}
+
+#[tokio::test]
+async fn invalid_legacy_fuzzy_config_is_invalid_request_before_capability_negotiation() {
+    let (_directory, endpoint, secret, received, task) = start_old_worker().await;
+    let client = WorkerClient::connect(&endpoint, secret).await.unwrap();
+    let mut request = multi_vector_label_request();
+    let ThemeRequest::LabelConcepts { config, .. } = &mut request else {
+        panic!("expected labelling request");
+    };
+    config.lexical_fuzzy_distance = 3;
+    assert!(matches!(
+        client.corpus_themes("invalid-fuzzy", &request).await,
+        Err(ClientError::Remote {
+            code: v1::ErrorCode::InvalidRequest,
+            ..
+        })
+    ));
+    assert!(received.lock().unwrap().is_empty());
+    drop(client);
+    task.abort();
+}
+
+#[tokio::test]
 async fn legacy_only_workers_reject_multi_vector_labelling_before_rpc() {
     let (_directory, endpoint, secret, received, task) =
         start_old_worker_with_capabilities(vec![v1::Capability::CorpusThemes]).await;
@@ -348,6 +478,49 @@ async fn legacy_only_workers_reject_multi_vector_labelling_before_rpc() {
     );
 
     assert!(received.lock().unwrap().is_empty());
+    drop(client);
+    task.abort();
+}
+
+#[tokio::test]
+async fn lexical_only_old_worker_receives_request_without_vector_capabilities() {
+    let (_directory, endpoint, secret, received, task) = start_old_worker_with_capabilities(vec![
+        v1::Capability::CorpusThemes,
+        v1::Capability::TypedCorpusThemes,
+        v1::Capability::LexicalLabelling,
+    ])
+    .await;
+    let client = WorkerClient::connect(&endpoint, secret).await.unwrap();
+    assert!(!client.supports(v1::Capability::MultiVectorLabelling));
+    assert!(!client.supports(v1::Capability::ExampleVectorLabelling));
+
+    let mut request = multi_vector_label_request();
+    let ThemeRequest::LabelConcepts {
+        concepts,
+        lexical_labels,
+        ..
+    } = &mut request
+    else {
+        panic!("expected labelling request");
+    };
+    concepts.clear();
+    *lexical_labels = vec![
+        fm_semantic_worker::vocabulary_labelling::ConceptLexicalLabel {
+            uri: "urn:concept:a".into(),
+            text: "hidden coded".into(),
+        },
+    ];
+
+    let response = client
+        .corpus_themes("old-lexical-only", &request)
+        .await
+        .expect("a lexical-only request must not require vector capabilities");
+    assert!(matches!(
+        response,
+        fm_semantic_worker::corpus_theme_ipc::ThemeResponse::Labelled(outcome)
+            if outcome.chunks == 1
+    ));
+    assert_eq!(received.lock().unwrap().len(), 1);
     drop(client);
     task.abort();
 }

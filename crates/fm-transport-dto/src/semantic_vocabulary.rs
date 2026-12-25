@@ -13,10 +13,43 @@ pub struct SemanticVocabularyDto {
     pub id: String,
     pub name: String,
     pub concepts: Vec<SkosConceptDto>,
+    #[serde(default)]
+    #[schema(value_type = Object)]
+    pub extensions: BTreeMap<String, Value>,
     pub workspace_ids: Vec<String>,
     pub root_ids: Vec<String>,
     pub review_queue: Vec<ConceptCandidateDto>,
     pub revision: u64,
+    #[serde(default)]
+    pub labelling_config: LabellingConfigDto,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(default, rename_all = "camelCase")]
+pub struct LabellingConfigDto {
+    #[serde(alias = "spread_factor")]
+    #[schema(minimum = 0.0, maximum = 100.0)]
+    pub spread_factor: f32,
+    #[serde(alias = "min_score")]
+    #[schema(minimum = 0.0, maximum = 1.0)]
+    pub min_score: f32,
+    #[serde(alias = "max_concepts_per_chunk")]
+    #[schema(minimum = 1, maximum = 32)]
+    pub max_concepts_per_chunk: usize,
+    #[serde(alias = "lexical_fuzzy_distance")]
+    #[schema(minimum = 0, maximum = 2)]
+    pub lexical_fuzzy_distance: u8,
+}
+
+impl Default for LabellingConfigDto {
+    fn default() -> Self {
+        Self {
+            spread_factor: 6.0,
+            min_score: 0.2,
+            max_concepts_per_chunk: 3,
+            lexical_fuzzy_distance: 0,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -25,6 +58,8 @@ pub struct SkosConceptDto {
     pub uri: String,
     pub pref_labels: BTreeMap<String, String>,
     pub alt_labels: BTreeMap<String, Vec<String>>,
+    #[serde(default)]
+    pub exact_alt_labels: BTreeMap<String, Vec<String>>,
     pub definitions: BTreeMap<String, String>,
     pub scope_notes: BTreeMap<String, String>,
     #[serde(rename = "example", default)]
@@ -64,6 +99,13 @@ pub struct ConceptCandidateDto {
 #[serde(rename_all = "camelCase")]
 pub struct ImportSemanticVocabularyRequestDto {
     pub skos_json: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateSemanticVocabularyLabellingRequestDto {
+    pub vocabulary_id: String,
+    pub labelling_config: LabellingConfigDto,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

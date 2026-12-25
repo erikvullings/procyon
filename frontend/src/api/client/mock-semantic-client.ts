@@ -63,6 +63,7 @@ import type {
   KnowledgeSearchPlan,
   KnowledgeSearchResult,
   KnowledgeSourceLocation,
+  LabellingConfig,
   ListKnowledgeRootsRequest,
   LlmDiscoveryChoice,
   LlmDiscoveryStatus,
@@ -128,8 +129,14 @@ import type {
   UpdateGemmaMediaRequest,
   UpdateSemanticEligibilityOverridesRequest,
   UpdateSemanticRootWorkspacesRequest,
+  UpdateSemanticVocabularyLabellingRequest,
   VocabularyThemesResponse,
   WorkspaceId,
+} from '../../models';
+import {
+  DEFAULT_LABELLING_CONFIG,
+  isLabellingConfigValid,
+  labellingConfigOrDefault,
 } from '../../models';
 import type { FacetFilterDto } from '../generated/models';
 import type { MockContext } from './mock-context';
@@ -145,6 +152,7 @@ import {
   mockImageSave,
   mockSourceProblem,
 } from './mock-image-generation';
+import { mockJsonDuplicateKeys, mockJsonRawNumber, parseMockJson } from './mock-json';
 import {
   buildMockKnowledgeAnswer,
   executeMockKnowledgeSearch,
@@ -310,6 +318,456 @@ function mockVocabularyThemeAnalysis(
   return themes.chunkCount === 0
     ? { outcome: 'noContent', themes: null }
     : { outcome: 'ready', themes };
+}
+
+function mockRecord(value: unknown, description: string): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new MockClientError('invalidRequest', `${description} must be an object`);
+  }
+  return value as Record<string, unknown>;
+}
+
+function utf8Length(value: string): number {
+  return new TextEncoder().encode(value).length;
+}
+
+function compareUtf8(left: string, right: string): number {
+  const leftBytes = new TextEncoder().encode(left);
+  const rightBytes = new TextEncoder().encode(right);
+  for (let index = 0; index < Math.min(leftBytes.length, rightBytes.length); index += 1) {
+    const difference = (leftBytes[index] ?? 0) - (rightBytes[index] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return leftBytes.length - rightBytes.length;
+}
+
+function sortedRecord<T>(source: Readonly<Record<string, T>>): Record<string, T> {
+  const result = Object.create(null) as Record<string, T>;
+  const entries = Object.entries(source).sort(([left], [right]) => compareUtf8(left, right));
+  for (const [key, value] of entries) {
+    result[key] = value;
+  }
+  return result;
+}
+
+function mockInvalid(message: string): never {
+  throw new MockClientError('invalidRequest', message);
+}
+
+function mockStruct(
+  value: unknown,
+  description: string,
+  recognized: readonly string[],
+): Record<string, unknown> {
+  const source = mockRecord(value, description);
+  const duplicates = mockJsonDuplicateKeys(source);
+  if (recognized.some((field) => duplicates.has(field))) {
+    mockInvalid(`${description} contains a duplicate recognized field`);
+  }
+  return source;
+}
+
+function mockField(source: Record<string, unknown>, camel: string, snake?: string): unknown {
+  const hasCamel = Object.hasOwn(source, camel);
+  const hasSnake = snake !== undefined && Object.hasOwn(source, snake);
+  if (hasCamel && hasSnake) {
+    mockInvalid(`${camel} and ${snake ?? camel} are duplicate aliases`);
+  }
+  return hasCamel ? source[camel] : hasSnake ? source[snake] : undefined;
+}
+
+const CONFIG_FIELDS = [
+  'spreadFactor',
+  'spread_factor',
+  'minScore',
+  'min_score',
+  'maxConceptsPerChunk',
+  'max_concepts_per_chunk',
+  'lexicalFuzzyDistance',
+  'lexical_fuzzy_distance',
+] as const;
+
+function mockConfigValue(value: unknown): LabellingConfig {
+  const source = mockStruct(value === undefined ? {} : value, 'labellingConfig', CONFIG_FIELDS);
+  const number = (camel: string, snake: string, fallback: number, integer = false): number => {
+    const aliased = mockField(source, camel, snake);
+    const raw = aliased === undefined ? fallback : aliased;
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+      mockInvalid(`${camel} must be a finite number`);
+    }
+    const key = Object.hasOwn(source, camel) ? camel : snake;
+    const rawNumber = mockJsonRawNumber(source, key);
+    if (integer && rawNumber !== undefined && /[.eE]/u.test(rawNumber)) {
+      mockInvalid(`${camel} must use integer JSON syntax`);
+    }
+    return raw;
+  };
+  const config: LabellingConfig = {
+    spreadFactor: number('spreadFactor', 'spread_factor', DEFAULT_LABELLING_CONFIG.spreadFactor),
+    minScore: number('minScore', 'min_score', DEFAULT_LABELLING_CONFIG.minScore),
+    maxConceptsPerChunk: number(
+      'maxConceptsPerChunk',
+      'max_concepts_per_chunk',
+      DEFAULT_LABELLING_CONFIG.maxConceptsPerChunk,
+      true,
+    ),
+    lexicalFuzzyDistance: number(
+      'lexicalFuzzyDistance',
+      'lexical_fuzzy_distance',
+      DEFAULT_LABELLING_CONFIG.lexicalFuzzyDistance,
+      true,
+    ),
+  };
+  if (!isLabellingConfigValid(config)) {
+    mockInvalid('labellingConfig is outside the supported bounds');
+  }
+  return config;
+}
+
+function mockConfig(value: unknown): LabellingConfig {
+  return mockConfigValue(value);
+}
+
+function mockUpdateConfig(value: unknown): LabellingConfig {
+  if (value === undefined || value === null) {
+    mockInvalid('labellingConfig is required');
+  }
+  return mockConfigValue(value);
+}
+
+function isVariationSelector(character: string): boolean {
+  const code = character.codePointAt(0) ?? 0;
+  return (code >= 0xfe00 && code <= 0xfe0f) || (code >= 0xe0100 && code <= 0xe01ef);
+}
+
+function isUnicodeWhitespace(character: string): boolean {
+  const code = character.codePointAt(0) ?? 0;
+  return (
+    (code >= 0x09 && code <= 0x0d) ||
+    code === 0x20 ||
+    code === 0x85 ||
+    code === 0xa0 ||
+    code === 0x1680 ||
+    (code >= 0x2000 && code <= 0x200a) ||
+    code === 0x2028 ||
+    code === 0x2029 ||
+    code === 0x202f ||
+    code === 0x205f ||
+    code === 0x3000 ||
+    code === 0xfeff
+  );
+}
+
+function normalizedTextIsEmpty(value: string): boolean {
+  const folded = value.normalize('NFD').replace(/\p{M}/gu, (character) => {
+    const code = character.codePointAt(0) ?? 0;
+    return isVariationSelector(character) || code === 0x20e3 ? character : '';
+  });
+  return Array.from(folded).every(isUnicodeWhitespace);
+}
+
+function mockUri(value: unknown): string {
+  if (typeof value !== 'string') {
+    throw new MockClientError('invalidRequest', 'concept uri must be a string');
+  }
+  if (value.startsWith('urn:')) return value;
+  try {
+    if (new URL(value).host !== '') return value;
+  } catch {
+    // The common invalid-request error below is more useful than a URL parser detail.
+  }
+  throw new MockClientError('invalidRequest', 'concept uri is invalid');
+}
+
+function mockVocabularyId(value: unknown): string {
+  if (
+    typeof value !== 'string' ||
+    value.length === 0 ||
+    value.length > 128 ||
+    !/^[A-Za-z0-9._-]+$/u.test(value)
+  ) {
+    mockInvalid('vocabulary id is invalid');
+  }
+  return value;
+}
+
+function mockUriArray(value: unknown, description: string): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    throw new MockClientError('invalidRequest', `${description} must be an array`);
+  }
+  return Array.from(new Set(value.map((entry) => mockUri(entry)))).sort(compareUtf8);
+}
+
+function mockLanguage(language: string): void {
+  if (
+    language !== 'und' &&
+    (language.length === 0 || language.length > 35 || !/^[A-Za-z0-9-]+$/u.test(language))
+  ) {
+    throw new MockClientError('invalidRequest', `Invalid language tag: ${language}`);
+  }
+}
+
+function mockText(value: unknown, lexical: boolean): string {
+  if (typeof value !== 'string' || normalizedTextIsEmpty(value) || value.includes('\0')) {
+    throw new MockClientError('invalidRequest', 'labels must be non-empty strings');
+  }
+  const bytes = utf8Length(value);
+  if (bytes > 32 * 1024 || (lexical && bytes > 256)) {
+    throw new MockClientError(
+      'invalidRequest',
+      lexical ? 'lexical labels must be at most 256 bytes' : 'label is too long',
+    );
+  }
+  return value;
+}
+
+function mockTextMap(value: unknown, description: string): Record<string, string> {
+  const source = mockRecord(value, description);
+  const result = Object.create(null) as Record<string, string>;
+  for (const [language, text] of Object.entries(source)) {
+    mockLanguage(language);
+    result[language] = mockText(text, false);
+  }
+  return sortedRecord(result);
+}
+
+function mockStringArray(value: unknown, lexical = false): string[] {
+  if (!Array.isArray(value)) {
+    throw new MockClientError('invalidRequest', 'label arrays must be arrays');
+  }
+  return value.map((entry) => mockText(entry, lexical));
+}
+
+function mockLabels(
+  altValue: unknown,
+  exactValue: unknown,
+): { altLabels: Record<string, string[]>; exactAltLabels: Record<string, string[]> } {
+  const altLabels = Object.create(null) as Record<string, string[]>;
+  const exactAltLabels = Object.create(null) as Record<string, string[]>;
+  const consume = (value: unknown, forceExact: boolean): void => {
+    if (value === undefined) return;
+    const labels = mockRecord(value, 'altLabels');
+    for (const [language, entries] of Object.entries(labels)) {
+      mockLanguage(language);
+      if (!Array.isArray(entries)) {
+        throw new MockClientError('invalidRequest', 'altLabels must contain arrays');
+      }
+      for (const entry of entries) {
+        let text: string;
+        let exact = forceExact;
+        if (typeof entry === 'string') {
+          text = entry;
+        } else {
+          const detailed = mockStruct(entry, 'alt label', ['text', 'label', 'exact']);
+          if (detailed.exact !== undefined && typeof detailed.exact !== 'boolean') {
+            throw new MockClientError('invalidRequest', 'alt label exact must be a boolean');
+          }
+          const rawText = mockField(detailed, 'text', 'label');
+          text = mockText(rawText, false);
+          exact ||= detailed.exact === true;
+        }
+        text = mockText(text, exact);
+        const target = exact ? exactAltLabels : altLabels;
+        const labels = Object.hasOwn(target, language) ? target[language] : [];
+        if (labels === undefined) mockInvalid('label accumulator is invalid');
+        labels.push(text);
+        target[language] = labels;
+      }
+    }
+  };
+  // Match the backend's canonical order: explicit exactAltLabels first, then detailed exact
+  // labels from altLabels, independently for each language.
+  consume(exactValue, true);
+  consume(altValue, false);
+  return {
+    altLabels: sortedRecord(altLabels),
+    exactAltLabels: sortedRecord(exactAltLabels),
+  };
+}
+
+const MAX_VOCABULARY_SOURCE_BYTES = 16 * 1024 * 1024;
+const MAX_EXTENSION_BYTES = 256 * 1024;
+
+function mockExtensions(value: unknown): Record<string, unknown> {
+  const source = value === undefined ? {} : mockRecord(value, 'extensions');
+  const result = Object.create(null) as Record<string, unknown>;
+  for (const [uri, extension] of Object.entries(source)) {
+    mockUri(uri);
+    let serialized: string | undefined;
+    try {
+      serialized = JSON.stringify(extension);
+    } catch {
+      throw new MockClientError('invalidRequest', 'extension must be JSON serializable');
+    }
+    if (serialized === undefined || utf8Length(serialized) > MAX_EXTENSION_BYTES) {
+      throw new MockClientError('invalidRequest', 'extension exceeds the 256 KiB limit');
+    }
+    result[uri] = extension;
+  }
+  return sortedRecord(result);
+}
+
+function mockValidateRelationships(
+  concepts: ReadonlyArray<SemanticVocabulary['concepts'][number]>,
+): void {
+  const byUri = new Map(concepts.map((concept) => [concept.uri, concept]));
+  const invalid = (message: string): never => {
+    throw new MockClientError('invalidRequest', message);
+  };
+  for (const concept of concepts) {
+    for (const target of [...concept.broader, ...concept.narrower, ...concept.related]) {
+      if (target === concept.uri || !byUri.has(target)) {
+        invalid(`relationship from ${concept.uri} points to missing or self concept ${target}`);
+      }
+    }
+    for (const narrower of concept.narrower) {
+      if (!byUri.get(narrower)?.broader.includes(concept.uri)) {
+        invalid(`broader/narrower relationship ${concept.uri} -> ${narrower} is not reciprocal`);
+      }
+    }
+    for (const broader of concept.broader) {
+      if (!byUri.get(broader)?.narrower.includes(concept.uri)) {
+        invalid(`broader/narrower relationship ${broader} -> ${concept.uri} is not reciprocal`);
+      }
+    }
+  }
+  const complete = new Set<string>();
+  const visiting = new Set<string>();
+  const visit = (uri: string): void => {
+    if (complete.has(uri)) return;
+    if (visiting.has(uri)) invalid(`broader hierarchy contains a cycle at ${uri}`);
+    visiting.add(uri);
+    for (const broader of byUri.get(uri)?.broader ?? []) visit(broader);
+    visiting.delete(uri);
+    complete.add(uri);
+  };
+  for (const uri of byUri.keys()) visit(uri);
+}
+
+function mockConcept(value: unknown): SemanticVocabulary['concepts'][number] {
+  const concept = mockStruct(value, 'concept', [
+    'uri',
+    'prefLabels',
+    'altLabels',
+    'exactAltLabels',
+    'exact_alt_labels',
+    'definitions',
+    'scopeNotes',
+    'example',
+    'hiddenLabel',
+    'procyonNegativeExample',
+    'broader',
+    'narrower',
+    'related',
+    'extensions',
+  ]);
+  const uri = mockUri(concept.uri);
+  const prefLabels = mockTextMap(concept.prefLabels, 'prefLabels');
+  if (Object.keys(prefLabels).length === 0) {
+    throw new MockClientError('invalidRequest', 'prefLabels must not be empty');
+  }
+  const { altLabels, exactAltLabels } = mockLabels(
+    mockField(concept, 'altLabels'),
+    mockField(concept, 'exactAltLabels', 'exact_alt_labels'),
+  );
+  const hiddenValue = mockField(concept, 'hiddenLabel');
+  const hiddenLabel = hiddenValue === undefined ? [] : mockStringArray(hiddenValue, true);
+  const definitions = mockTextMap(
+    concept.definitions === undefined ? {} : concept.definitions,
+    'definitions',
+  );
+  const scopeNotes = mockTextMap(
+    concept.scopeNotes === undefined ? {} : concept.scopeNotes,
+    'scopeNotes',
+  );
+  const examples = concept.example === undefined ? [] : mockStringArray(concept.example, false);
+  const negativeExamples =
+    concept.procyonNegativeExample === undefined
+      ? []
+      : mockStringArray(concept.procyonNegativeExample, false);
+  const broader = mockUriArray(concept.broader, 'broader');
+  const narrower = mockUriArray(concept.narrower, 'narrower');
+  const related = mockUriArray(concept.related, 'related');
+  return {
+    uri,
+    prefLabels,
+    altLabels,
+    exactAltLabels,
+    definitions,
+    scopeNotes,
+    example: examples,
+    hiddenLabel,
+    procyonNegativeExample: negativeExamples,
+    broader,
+    narrower,
+    related,
+    extensions: mockExtensions(concept.extensions),
+  } as SemanticVocabulary['concepts'][number];
+}
+
+function mockVocabulary(source: string): SemanticVocabulary {
+  if (typeof source !== 'string' || utf8Length(source) > MAX_VOCABULARY_SOURCE_BYTES) {
+    throw new MockClientError('invalidRequest', 'vocabulary document exceeds the 16 MiB limit');
+  }
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = mockStruct(parseMockJson(source), 'vocabulary', [
+      'format',
+      'id',
+      'name',
+      'concepts',
+      'extensions',
+      'labellingConfig',
+      'labelling_config',
+    ]);
+  } catch (cause) {
+    if (cause instanceof MockClientError) throw cause;
+    throw new MockClientError('invalidRequest', 'vocabulary JSON is malformed');
+  }
+  if (parsed.format !== 'procyon-skos-1') {
+    throw new MockClientError('invalidRequest', 'unsupported SKOS format');
+  }
+  if (
+    typeof parsed.id !== 'string' ||
+    parsed.id.length === 0 ||
+    parsed.id.length > 128 ||
+    !/^[A-Za-z0-9._-]+$/u.test(parsed.id) ||
+    typeof parsed.name !== 'string'
+  ) {
+    throw new MockClientError('invalidRequest', 'vocabulary id and name are required');
+  }
+  mockText(parsed.name, false);
+  if (
+    !Array.isArray(parsed.concepts) ||
+    parsed.concepts.length === 0 ||
+    parsed.concepts.length > 100_000
+  ) {
+    throw new MockClientError('invalidRequest', 'vocabulary concepts must be a non-empty array');
+  }
+  const extensions = mockExtensions(parsed.extensions);
+  const concepts = parsed.concepts
+    .map(mockConcept)
+    .sort((left, right) => compareUtf8(left.uri, right.uri));
+  const conceptUris = new Set<string>();
+  for (const concept of concepts) {
+    if (conceptUris.has(concept.uri)) {
+      throw new MockClientError('invalidRequest', 'duplicate concept uri');
+    }
+    conceptUris.add(concept.uri);
+  }
+  mockValidateRelationships(concepts);
+  return {
+    id: parsed.id,
+    name: parsed.name,
+    concepts,
+    extensions,
+    workspaceIds: [],
+    rootIds: [],
+    reviewQueue: [],
+    revision: 1,
+    labellingConfig: mockConfig(mockField(parsed, 'labellingConfig', 'labelling_config')),
+  };
 }
 
 export class MockSemanticClient implements SemanticClient {
@@ -855,20 +1313,10 @@ export class MockSemanticClient implements SemanticClient {
 
   importSemanticVocabulary(skosJson: string, signal?: AbortSignal): Promise<SemanticVocabulary> {
     return this.ctx.perform('importSemanticVocabulary', signal, () => {
-      const parsed = JSON.parse(skosJson) as {
-        id: string;
-        name: string;
-        concepts?: SemanticVocabulary['concepts'];
-      };
-      const vocabulary: SemanticVocabulary = {
-        id: parsed.id,
-        name: parsed.name,
-        concepts: parsed.concepts ?? [],
-        workspaceIds: [],
-        rootIds: [],
-        reviewQueue: [],
-        revision: 0,
-      };
+      const vocabulary = mockVocabulary(skosJson);
+      if (this.ctx.semanticVocabularies.some(({ id }) => id === vocabulary.id)) {
+        throw new MockClientError('invalidRequest', 'Vocabulary already exists');
+      }
       this.ctx.semanticVocabularies.push(vocabulary);
       return structuredClone(vocabulary);
     });
@@ -878,7 +1326,35 @@ export class MockSemanticClient implements SemanticClient {
     return this.ctx.perform('exportSemanticVocabulary', signal, () => {
       const vocabulary = this.ctx.semanticVocabularies.find(({ id }) => id === vocabularyId);
       if (!vocabulary) throw new MockClientError('notFound', 'Vocabulary not found');
-      return JSON.stringify({ format: 'procyon-skos-1', ...vocabulary });
+      return JSON.stringify({
+        format: 'procyon-skos-1',
+        id: vocabulary.id,
+        name: vocabulary.name,
+        concepts: vocabulary.concepts,
+        extensions: vocabulary.extensions,
+        labellingConfig: labellingConfigOrDefault(vocabulary.labellingConfig),
+      });
+    });
+  }
+
+  updateSemanticVocabularyLabelling(
+    request: UpdateSemanticVocabularyLabellingRequest,
+    signal?: AbortSignal,
+  ): Promise<SemanticVocabulary> {
+    return this.ctx.perform('updateSemanticVocabularyLabelling', signal, () => {
+      const source = mockRecord(request, 'updateSemanticVocabularyLabellingRequest');
+      const vocabularyId = mockVocabularyId(source.vocabularyId);
+      const labellingConfig = mockUpdateConfig(source.labellingConfig);
+      const index = this.ctx.semanticVocabularies.findIndex(({ id }) => id === vocabularyId);
+      const current = this.ctx.semanticVocabularies[index];
+      if (!current) throw new MockClientError('invalidRequest', 'Vocabulary not found');
+      const updated: SemanticVocabulary = {
+        ...current,
+        labellingConfig,
+        revision: current.revision + 1,
+      };
+      this.ctx.semanticVocabularies[index] = updated;
+      return structuredClone(updated);
     });
   }
 

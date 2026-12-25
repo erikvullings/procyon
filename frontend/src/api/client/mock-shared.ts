@@ -97,6 +97,7 @@ export type MockClientMethod =
   | 'updateGemmaMedia'
   | 'listSemanticVocabularies'
   | 'importSemanticVocabulary'
+  | 'updateSemanticVocabularyLabelling'
   | 'exportSemanticVocabulary'
   | 'attachSemanticVocabulary'
   | 'reviewSemanticConceptCandidate'

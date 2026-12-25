@@ -12162,6 +12162,53 @@
         }
       }
     },
+    "/api/v1/semantic/vocabularies/labelling": {
+      "post": {
+        "operationId": "updateSemanticVocabularyLabelling",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSemanticVocabularyLabellingRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SemanticVocabularyDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/semantic/vocabularies/review": {
       "post": {
         "operationId": "reviewSemanticConceptCandidate",
@@ -26361,6 +26408,38 @@
           }
         }
       },
+      "LabellingConfigDto": {
+        "type": "object",
+        "properties": {
+          "lexicalFuzzyDistance": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0,
+            "maximum": 2,
+            "minimum": 0
+          },
+          "maxConceptsPerChunk": {
+            "type": "integer",
+            "default": 3,
+            "maximum": 32,
+            "minimum": 1
+          },
+          "minScore": {
+            "type": "number",
+            "format": "float",
+            "default": 0.20000000298023224,
+            "maximum": 1,
+            "minimum": 0
+          },
+          "spreadFactor": {
+            "type": "number",
+            "format": "float",
+            "default": 6.0,
+            "maximum": 100,
+            "minimum": 0
+          }
+        }
+      },
       "LanguageDto": {
         "type": "string",
         "description": "UI language.",
@@ -38838,8 +38917,14 @@
               "$ref": "#/components/schemas/SkosConceptDto"
             }
           },
+          "extensions": {
+            "type": "object"
+          },
           "id": {
             "type": "string"
+          },
+          "labellingConfig": {
+            "$ref": "#/components/schemas/LabellingConfigDto"
           },
           "name": {
             "type": "string"
@@ -39403,6 +39488,18 @@
             "type": "object",
             "additionalProperties": {
               "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "exactAltLabels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             },
             "propertyNames": {
               "type": "string"
@@ -42626,6 +42723,21 @@
           }
         },
         "additionalProperties": false
+      },
+      "UpdateSemanticVocabularyLabellingRequestDto": {
+        "type": "object",
+        "required": [
+          "vocabularyId",
+          "labellingConfig"
+        ],
+        "properties": {
+          "labellingConfig": {
+            "$ref": "#/components/schemas/LabellingConfigDto"
+          },
+          "vocabularyId": {
+            "type": "string"
+          }
+        }
       },
       "UpdateStructuredViewRequestDto": {
         "type": "object",

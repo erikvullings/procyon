@@ -278,6 +278,7 @@ fn label_request() -> ThemeRequest {
             text: "concept a".to_owned(),
             vector: vec![0.5, 0.5],
         }],
+        lexical_labels: Vec::new(),
         config: LabellingConfig::default(),
     }
 }
@@ -301,6 +302,7 @@ fn typed_label_wire(session: v1::SessionContext) -> v1::CorpusThemesRequest {
                 kind: v1::ConceptVectorKind::PrefLabel as i32,
                 text: "concept a".to_owned(),
             }],
+            lexical_labels: Vec::new(),
             config: Some(v1::LabellingConfig::default()),
         }),
         ..Default::default()
@@ -336,6 +338,16 @@ async fn start_server() -> (
     tokio::task::JoinHandle<Result<(), fm_semantic_worker::ServerError>>,
 ) {
     start_server_with_backend(Arc::new(StubBackend)).await
+}
+
+#[tokio::test]
+async fn custom_backend_does_not_advertise_lexical_labelling_by_default() {
+    let (_directory, endpoint, secret, task) = start_server().await;
+    let client = WorkerClient::connect(&endpoint, secret).await.unwrap();
+    assert!(client.supports(v1::Capability::MultiVectorLabelling));
+    assert!(!client.supports(v1::Capability::LexicalLabelling));
+    drop(client);
+    task.abort();
 }
 
 #[tokio::test]

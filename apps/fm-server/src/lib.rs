@@ -225,6 +225,9 @@ fn api_router() -> OpenApiRouter<AppState> {
         .merge(semantic_library_router())
         .routes(utoipa_axum::routes!(routes::semantic_vocabulary::list))
         .routes(utoipa_axum::routes!(routes::semantic_vocabulary::import))
+        .routes(utoipa_axum::routes!(
+            routes::semantic_vocabulary::update_labelling
+        ))
         .routes(utoipa_axum::routes!(routes::semantic_vocabulary::export))
         .routes(utoipa_axum::routes!(routes::semantic_vocabulary::attach))
         .routes(utoipa_axum::routes!(routes::semantic_vocabulary::review))

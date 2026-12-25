@@ -161,3 +161,80 @@ lexical matching. Phase D: evaluation and default switch.
   - `pnpm --dir frontend exec vitest run src/features/semantic` — 18 files and 285 tests passed.
   - `pnpm --dir frontend run typecheck` — passed.
   - `pnpm run api:export` and `pnpm run api:generate` — passed; generated API artifacts updated.
+- 2026-12-24 Phase C (Status remains open for Phase D; changes intentionally uncommitted): added
+  opt-in lexical labels for `hiddenLabel` and `exactAltLabels`, separate from embedded `alt_labels`.
+  Detailed alt-label objects normalize on import; matching uses authorized FTS candidates plus a
+  complete-text normalized fallback, symbol-aware boundaries, case/accent folding and bounded fuzzy
+  distance. FTS IDs are reauthorized against the exact `CorpusScope.source_ids` on one SQLite read
+  snapshot before ranking, and labels beyond 4096 characters are verified over full chunk text.
+  Vector and lexical scores fuse with `max((cosine+1)/2, lexical_rank_score)` and annotations retain
+  `evidence_kind`, `best_label_text`, `score`, and `threshold`. Schema v12 adds those columns with a
+  guarded one-time backfill and preserves legacy snake_case annotation JSON. Combined input bounds,
+  cancellation, negative-example veto, emoji/`C++` behavior, and old-worker/config negotiation have
+  regressions. The legacy `fm-knowledge::semantic_vocabulary::label_chunks` labeller was removed.
+  Vocabulary-level `labellingConfig` is persisted and editable in advanced settings on both hosts;
+  SKOS uses camelCase while legacy RPC/store JSON retains snake_case aliases. Mock import/export
+  normalizes detailed labels and preserves config. Per-concept `spreadFactor` overrides are explicitly
+  deferred to Phase D evaluation/default-switch work; no per-concept value is silently applied.
+  OpenAPI/Orval artifacts were regenerated through the existing scripts. The oversized corpus-theme
+  and SKOS modules were split by responsibility to satisfy the 0487 architecture line limit.
+  Verification on this tree:
+  - `PATH="$HOME/.cargo/bin:$PATH" cargo nextest run -p fm-semantic-worker labelling` — 21 passed,
+    314 skipped; additional lexical, authorization, long-text, cancellation and fusion regressions
+    passed individually.
+  - `PATH="$HOME/.cargo/bin:$PATH" cargo nextest run -p fm-knowledge vocabulary` — 13 passed,
+    326 skipped.
+  - `PATH="$HOME/.cargo/bin:$PATH" cargo nextest run -p fm-knowledge corpus_themes::tests::labelling`
+    — 14 passed, 325 skipped.
+  - `PATH="$HOME/.cargo/bin:$PATH" cargo nextest run -p fm-semantic-worker semantic_storage` —
+    23 passed, 312 skipped.
+  - `PATH="$HOME/.cargo/bin:$PATH" cargo nextest run --workspace --no-fail-fast` — 5,958 passed,
+    34 skipped (1 slow).
+  - `PATH="$HOME/.cargo/bin:$PATH" cargo test --doc --workspace` — passed.
+  - `PATH="$HOME/.cargo/bin:$PATH" cargo check -p fm-semantic-protocol` — passed.
+  - `pnpm --dir frontend exec vitest run src/features/semantic` — 18 files and 285 tests passed;
+    settings and mock vocabulary tests brought the combined run to 20 files and 293 tests passed.
+  - `pnpm --dir frontend run typecheck` — passed.
+  - `pnpm run lint` — passed (rustfmt, workspace clippy and Biome; 1,138 files checked).
+  - `pnpm run api:export` and `pnpm run api:generate` — passed. `pnpm run api:check` was also run;
+    it regenerates successfully but its final `git diff --exit-code` fails because this review tree
+    is intentionally uncommitted, not because generated artifacts are stale. It can be rerun after
+    an independent review commit.
+  - Native Zvec feature-runtime and Windows CI were not run locally.
+- 2026-12-25 Phase C simplification (Status remains open; changes intentionally uncommitted):
+  replaced the FTS candidate/rank path with authorized full-chunk streaming directly into lexical
+  scoring (the vector-background pass remains separate), with no 64-hit candidate cap. Exact normalized matches score 1.0, accent-folded
+  matches 0.9, and bounded fuzzy/edit-distance matches score below those exact forms; document
+  order no longer affects confidence. Fusion considers only fired vector evidence and derives
+  score, label, and evidence kind from the winning channel. Cancellation is polled during setup,
+  SQLite document enumeration, chunk scans, and before empty/memo returns. Backend and mock SKOS
+  validation now agree on nulls, detailed-label booleans, language tags, required format/concepts,
+  normalized-empty text, identifiers, and config bounds; DTO numeric annotations and generated
+  OpenAPI/Orval artifacts were updated. Phase C importer tests were split to satisfy the architecture
+  line limit. Final verification: scoped worker/knowledge/frontend tests passed; `pnpm run lint`
+  passed; full workspace nextest passed 5,966 tests with 34 skipped; workspace doctests passed;
+  full frontend Vitest passed 409 files and 4,886 tests; frontend typecheck passed. Native Zvec
+  feature-runtime and Windows CI remain unrun. No commit or push was made.
+- 2026-12-25 Phase C exact-only simplification (Status remains open; changes intentionally
+  uncommitted): removed fuzzy/edit-distance scoring. Lexical matching now precomputes Unicode
+  grapheme clusters and scans authorized complete chunk text with exact normalized matches at 1.0
+  and accent-folded matches at 0.9, with no document-order relevance or hit cap. Keycap U+20E3,
+  emoji modifiers, ZWJ/tag sequences and coded punctuation are preserved. Legacy
+  `lexicalFuzzyDistance` remains wire-compatible but is ignored for matching, negotiation and
+  digests. Unified bounded concept text for embedding/evidence and enforced vector dimensions/norms
+  plus the shared 32 KiB evidence bound. Ported mock relationship/extension/16 MiB validation,
+  canonical exact-label ordering and FEFF/whitespace/normalized-empty parity; updated docs and added
+  regressions. Final verification: scoped worker/knowledge/frontend tests, `pnpm run lint`, frontend
+  typecheck, full workspace nextest passed 5,973 tests with 34 skipped, workspace doctests, architecture
+  tests passed 13, and full frontend Vitest passed 409 files and 4,899 tests. Native Zvec
+  feature-runtime and Windows CI remain unrun. No commit or push was made.
+- 2026-12-25 Phase C review fixes (Status remains open for Phase D; changes intentionally
+  uncommitted): preserved root vocabulary extensions through DTO/OpenAPI/Orval and frontend mapping;
+  restored 4096-character back-matter eligibility for snapshot counts/chunk visits while retaining
+  complete text for lexical matching; gated vector capability checks on actual vector inputs at host
+  and RPC; canonicalized mock map key order. Added regressions for legacy DTO defaults, indicators
+  beyond the prefix, zero-text host inputs, and lexical-only old workers. Verification: scoped
+  worker/knowledge suites passed 703 tests (1 skipped); focused frontend suites passed 44 tests;
+  `pnpm run lint` and frontend typecheck passed; full frontend Vitest passed 410 files and 4,910
+  tests; full workspace nextest passed 5,988 tests with 34 skipped; workspace doctests passed.
+  Native Zvec feature-runtime and Windows CI remain unrun. No commit or push was made.

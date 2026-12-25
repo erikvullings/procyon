@@ -348,6 +348,11 @@ export interface SemanticClient {
 
   importSemanticVocabulary(skosJson: string, signal?: AbortSignal): Promise<SemanticVocabulary>;
 
+  updateSemanticVocabularyLabelling(
+    request: import('../../models/semantic-vocabulary').UpdateSemanticVocabularyLabellingRequest,
+    signal?: AbortSignal,
+  ): Promise<SemanticVocabulary>;
+
   initializeGemmaLibrary(
     request: import('../../models/semantic-components').InitializeGemmaLibraryRequest,
     signal?: AbortSignal,

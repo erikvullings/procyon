@@ -56,6 +56,7 @@ fn label_request() -> ThemeRequest {
             text: "concept a".to_owned(),
             vector: vec![0.5],
         }],
+        lexical_labels: Vec::new(),
         config: LabellingConfig::default(),
     }
 }

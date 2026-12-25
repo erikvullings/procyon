@@ -3034,6 +3034,12 @@ export const en = {
     reject: 'Reject',
     delete: 'Delete vocabulary',
     confirmDelete: 'Confirm deletion and detach folders',
+    advancedLabelling: 'Advanced labelling',
+    spreadFactor: 'Spread factor',
+    minScore: 'Minimum score',
+    maxConceptsPerChunk: 'Maximum concepts per chunk',
+    saveLabelling: 'Save labelling settings',
+    labellingInvalid: 'Enter valid labelling values: spread 0–100, score 0–1, concepts 1–32.',
   },
   llmProfileCheck: {
     authRequired:

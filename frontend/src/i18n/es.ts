@@ -2638,6 +2638,13 @@ export const es = {
     reject: 'Rechazar',
     delete: 'Eliminar vocabulario',
     confirmDelete: 'Confirmar eliminación y desvincular carpetas',
+    advancedLabelling: 'Etiquetado avanzado',
+    spreadFactor: 'Factor de dispersión',
+    minScore: 'Puntuación mínima',
+    maxConceptsPerChunk: 'Conceptos máximos por fragmento',
+    saveLabelling: 'Guardar configuración de etiquetado',
+    labellingInvalid:
+      'Introduzca valores válidos: dispersión 0–100, puntuación 0–1, conceptos 1–32.',
   },
   llmProfileCheck: {
     authRequired:

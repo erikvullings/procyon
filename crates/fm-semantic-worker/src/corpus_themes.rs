@@ -356,6 +356,7 @@ impl From<StorageError> for CorpusThemeError {
     fn from(error: StorageError) -> Self {
         match error {
             StorageError::InvalidFacetFilter(_) => Self::InvalidFacetFilter,
+            StorageError::Cancelled => Self::Cancelled,
             other => Self::Storage(other),
         }
     }

@@ -2663,6 +2663,12 @@ export const de = {
     reject: 'Ablehnen',
     delete: 'Vokabular löschen',
     confirmDelete: 'Löschen bestätigen und Ordner trennen',
+    advancedLabelling: 'Erweitertes Labeling',
+    spreadFactor: 'Streak-Faktor',
+    minScore: 'Mindestscore',
+    maxConceptsPerChunk: 'Maximale Konzepte pro Chunk',
+    saveLabelling: 'Labeling-Einstellungen speichern',
+    labellingInvalid: 'Gültige Werte eingeben: Streak 0–100, Score 0–1, Konzepte 1–32.',
   },
   llmProfileCheck: {
     authRequired:

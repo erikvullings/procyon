@@ -1,9 +1,55 @@
 export type ConceptCandidateStatus = 'pending' | 'accepted' | 'rejected';
 
+export interface LabellingConfig {
+  readonly spreadFactor: number;
+  readonly minScore: number;
+  readonly maxConceptsPerChunk: number;
+  /** @deprecated Legacy wire compatibility; exact lexical matching ignores this value. */
+  readonly lexicalFuzzyDistance: number;
+}
+
+export const DEFAULT_LABELLING_CONFIG: Readonly<LabellingConfig> = Object.freeze({
+  spreadFactor: 6,
+  minScore: 0.2,
+  maxConceptsPerChunk: 3,
+  lexicalFuzzyDistance: 0,
+});
+
+export function labellingConfigOrDefault(
+  config: Partial<LabellingConfig> | undefined,
+): LabellingConfig {
+  return {
+    spreadFactor: config?.spreadFactor ?? DEFAULT_LABELLING_CONFIG.spreadFactor,
+    minScore: config?.minScore ?? DEFAULT_LABELLING_CONFIG.minScore,
+    maxConceptsPerChunk:
+      config?.maxConceptsPerChunk ?? DEFAULT_LABELLING_CONFIG.maxConceptsPerChunk,
+    lexicalFuzzyDistance:
+      config?.lexicalFuzzyDistance ?? DEFAULT_LABELLING_CONFIG.lexicalFuzzyDistance,
+  };
+}
+
+export function isLabellingConfigValid(config: LabellingConfig): boolean {
+  return (
+    Number.isFinite(config.spreadFactor) &&
+    config.spreadFactor >= 0 &&
+    config.spreadFactor <= 100 &&
+    Number.isFinite(config.minScore) &&
+    config.minScore >= 0 &&
+    config.minScore <= 1 &&
+    Number.isInteger(config.maxConceptsPerChunk) &&
+    config.maxConceptsPerChunk >= 1 &&
+    config.maxConceptsPerChunk <= 32 &&
+    Number.isInteger(config.lexicalFuzzyDistance) &&
+    config.lexicalFuzzyDistance >= 0 &&
+    config.lexicalFuzzyDistance <= 2
+  );
+}
+
 export interface SkosConcept {
   readonly uri: string;
   readonly prefLabels: Readonly<Record<string, string>>;
   readonly altLabels: Readonly<Record<string, readonly string[]>>;
+  readonly exactAltLabels?: Readonly<Record<string, readonly string[]>>;
   readonly definitions: Readonly<Record<string, string>>;
   readonly scopeNotes: Readonly<Record<string, string>>;
   readonly example?: readonly string[];
@@ -33,6 +79,13 @@ export interface SemanticVocabulary {
   readonly rootIds: readonly string[];
   readonly reviewQueue: readonly ConceptCandidate[];
   readonly revision: number;
+  readonly extensions?: Readonly<Record<string, unknown>>;
+  readonly labellingConfig?: LabellingConfig;
+}
+
+export interface UpdateSemanticVocabularyLabellingRequest {
+  readonly vocabularyId: string;
+  readonly labellingConfig: LabellingConfig;
 }
 
 export interface AttachSemanticVocabularyRequest {

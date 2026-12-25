@@ -28,11 +28,14 @@ pub(crate) async fn handle_frame(
             if state.text_embedding_backend.is_some() {
                 capabilities.push(v1::Capability::TextEmbeddings);
             }
-            if state.corpus_theme_backend.is_some() {
+            if let Some(backend) = state.corpus_theme_backend.as_ref() {
                 capabilities.push(v1::Capability::CorpusThemes);
                 capabilities.push(v1::Capability::TypedCorpusThemes);
                 capabilities.push(v1::Capability::MultiVectorLabelling);
                 capabilities.push(v1::Capability::ExampleVectorLabelling);
+                if backend.supports_lexical_labelling() {
+                    capabilities.push(v1::Capability::LexicalLabelling);
+                }
             }
             if state.knowledge_backend.is_some() || state.corpus_theme_backend.is_some() {
                 capabilities.push(v1::Capability::StructuredFacetFilters);

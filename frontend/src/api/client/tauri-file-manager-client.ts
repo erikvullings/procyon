@@ -334,6 +334,7 @@ import type {
   UpdateGemmaMediaRequest,
   UpdateSemanticEligibilityOverridesRequest,
   UpdateSemanticRootWorkspacesRequest,
+  UpdateSemanticVocabularyLabellingRequest,
   UpdateStructuredViewRequest,
   ValidateRenameBatchRequest,
   ValidateRenameBatchResult,
@@ -370,6 +371,7 @@ import type { EntryMetadataDto } from '../generated/models/entryMetadataDto';
 import type { EntrySummaryDto } from '../generated/models/entrySummaryDto';
 import type { HydrationOutcomeDto } from '../generated/models/hydrationOutcomeDto';
 import type { OperationDto } from '../generated/models/operationDto';
+import type { SemanticVocabularyDto } from '../generated/models/semanticVocabularyDto';
 import type { SettingsDto } from '../generated/models/settingsDto';
 import type { StartPhotoWriteBackResponseDto } from '../generated/models/startPhotoWriteBackResponseDto';
 import type { ToolbarLayoutDto } from '../generated/models/toolbarLayoutDto';
@@ -379,6 +381,7 @@ import type { FileManagerClient, NativeFileDrop } from './file-manager-client';
 import { trustedOneDriveAuthorizationUrl } from './onedrive-authorization-url';
 import { operationFromDto } from './operation-mapping';
 import type { PhotoJobOptions } from './photos-client';
+import { semanticVocabularyFromDto } from './semantic-vocabulary-mapping';
 import { settingsFromDto, settingsToDto } from './settings-mapping';
 import { toCommandError } from './tauri-command-error';
 import { tauriTerminalClient } from './tauri-terminal-client';
@@ -795,20 +798,38 @@ export class TauriFileManagerClient implements FileManagerClient {
   }
 
   async listSemanticVocabularies(signal?: AbortSignal): Promise<readonly SemanticVocabulary[]> {
-    return invoke<SemanticVocabulary[]>('list_semantic_vocabularies', undefined, signal);
+    const vocabularies = await invoke<SemanticVocabularyDto[]>(
+      'list_semantic_vocabularies',
+      undefined,
+      signal,
+    );
+    return vocabularies.map(semanticVocabularyFromDto);
   }
 
   async importSemanticVocabulary(
     skosJson: string,
     signal?: AbortSignal,
   ): Promise<SemanticVocabulary> {
-    return invoke<SemanticVocabulary>(
+    const vocabulary = await invoke<SemanticVocabularyDto>(
       'import_semantic_vocabulary',
       {
         request: { skosJson },
       },
       signal,
     );
+    return semanticVocabularyFromDto(vocabulary);
+  }
+
+  async updateSemanticVocabularyLabelling(
+    request: UpdateSemanticVocabularyLabellingRequest,
+    signal?: AbortSignal,
+  ): Promise<SemanticVocabulary> {
+    const vocabulary = await invoke<SemanticVocabularyDto>(
+      'update_semantic_vocabulary_labelling',
+      { request },
+      signal,
+    );
+    return semanticVocabularyFromDto(vocabulary);
   }
 
   async exportSemanticVocabulary(vocabularyId: string, signal?: AbortSignal): Promise<string> {
@@ -826,14 +847,24 @@ export class TauriFileManagerClient implements FileManagerClient {
     request: AttachSemanticVocabularyRequest,
     signal?: AbortSignal,
   ): Promise<SemanticVocabulary> {
-    return invoke<SemanticVocabulary>('attach_semantic_vocabulary', { request }, signal);
+    const vocabulary = await invoke<SemanticVocabularyDto>(
+      'attach_semantic_vocabulary',
+      { request },
+      signal,
+    );
+    return semanticVocabularyFromDto(vocabulary);
   }
 
   async reviewSemanticConceptCandidate(
     request: ReviewConceptCandidateRequest,
     signal?: AbortSignal,
   ): Promise<SemanticVocabulary> {
-    return invoke<SemanticVocabulary>('review_semantic_concept_candidate', { request }, signal);
+    const vocabulary = await invoke<SemanticVocabularyDto>(
+      'review_semantic_concept_candidate',
+      { request },
+      signal,
+    );
+    return semanticVocabularyFromDto(vocabulary);
   }
 
   async deleteSemanticVocabulary(

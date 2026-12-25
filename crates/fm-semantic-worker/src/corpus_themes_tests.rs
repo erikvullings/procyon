@@ -1,6 +1,7 @@
 use tempfile::tempdir;
 
 use super::*;
+use crate::corpus_theme_ipc::WorkerCorpusThemeBackend;
 use crate::embedding::EmbeddingCacheKey;
 use crate::facet_filter::{FacetFilter, FacetFilterOp, FacetFilterValue};
 use crate::semantic_storage::{
@@ -16,6 +17,12 @@ use tokio_util::sync::CancellationToken;
 const DIMENSIONS: usize = 8;
 const TENANT: &str = "tenant-a";
 const LIBRARY: &str = "library-a";
+
+#[test]
+fn corpus_theme_service_explicitly_opts_into_lexical_backend_capability() {
+    let service = CorpusThemeService::new(open_catalog(), identity());
+    assert!(service.supports_lexical_labelling());
+}
 
 fn identity() -> EmbeddingModelIdentity {
     EmbeddingModelIdentity {
@@ -51,6 +58,8 @@ struct ChunkSpec {
     word: &'static str,
     /// Overrides the structural heading of the chunk.
     section: Option<&'static str>,
+    /// Overrides the complete chunk content while retaining the standard vector fixture.
+    content: Option<&'static str>,
 }
 
 const TOPIC_WORDS: [&str; 4] = ["harbour", "mortgage", "volcano", "violin"];
@@ -60,6 +69,7 @@ fn spec(topic: usize) -> ChunkSpec {
         topic,
         word: TOPIC_WORDS[topic],
         section: None,
+        content: None,
     }
 }
 
@@ -108,9 +118,14 @@ fn stage_document(
         .iter()
         .enumerate()
         .map(|(position, chunk)| {
-            let content = format!(
-                "{} {} notes {document} part {position} generation {generation}",
-                chunk.word, chunk.word
+            let content = chunk.content.map_or_else(
+                || {
+                    format!(
+                        "{} {} notes {document} part {position} generation {generation}",
+                        chunk.word, chunk.word
+                    )
+                },
+                str::to_owned,
             );
             let (unix_ms, raw_date, source, views) = match document {
                 "doc-a" => (1_672_531_200_000, "2023-01-01", "news", 5.0),
@@ -954,6 +969,10 @@ fn annotate(catalog: &SemanticCatalog, generation: u64, labels: &[(&str, &str, f
                     concept_uri: (*concept_uri).into(),
                     confidence: *confidence,
                     supporting_chunk_ids: vec![(*record_id).into()],
+                    evidence_kind: crate::semantic_storage::ConceptEvidenceKind::Vector,
+                    best_label_text: String::new(),
+                    score: *confidence,
+                    threshold: 0.2,
                 })
                 .collect(),
         })
@@ -1230,8 +1249,8 @@ fn vocabulary_themes_refuse_bad_input_and_cancellation() {
 }
 
 use crate::vocabulary_labelling::{
-    ConceptVector, ConceptVectorKind, LabellingConfig, LabellingOutcome, MAX_LABEL_CONCEPTS,
-    MAX_LABEL_VECTORS, MAX_LABEL_VECTORS_PER_CONCEPT,
+    ConceptLexicalLabel, ConceptVector, ConceptVectorKind, LabellingConfig, LabellingOutcome,
+    MAX_LABEL_CONCEPTS, MAX_LABEL_VECTORS, MAX_LABEL_VECTORS_PER_CONCEPT,
 };
 
 fn concept_vector(uri: &str, topic: usize) -> ConceptVector {
@@ -1856,4 +1875,694 @@ fn empty_membership_facet_returns_no_vocabulary_theme_population() {
         ),
         Err(CorpusThemeError::EmptyScope)
     ));
+}
+
+#[test]
+fn lexical_hidden_label_matches_without_vector_evidence_and_records_provenance() {
+    let catalog = open_catalog();
+    stage_document(&catalog, "doc-a", 1, &[spec(0)]);
+    let service = CorpusThemeService::new(catalog.clone(), identity());
+    let vector = ConceptVector {
+        uri: CONCEPT_A.into(),
+        kind: ConceptVectorKind::PrefLabel,
+        text: "vector label".into(),
+        vector: vec![0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    };
+    let config = LabellingConfig {
+        spread_factor: 0.0,
+        min_score: 1.0,
+        ..LabellingConfig::default()
+    };
+    let outcome = service
+        .label_vocabulary_with_lexical(
+            &scope_of(&["doc-a"]),
+            "topics",
+            "lexical-digest",
+            &[vector],
+            &[crate::vocabulary_labelling::ConceptLexicalLabel {
+                uri: CONCEPT_A.into(),
+                text: "harbour".into(),
+            }],
+            &config,
+            &CancellationToken::new(),
+        )
+        .expect("lexical hit labels the chunk");
+
+    assert_eq!(outcome.annotations, 1);
+    let annotations = catalog
+        .active_concept_annotations(TENANT, LIBRARY, "topics")
+        .expect("stored annotations");
+    assert_eq!(annotations.len(), 1);
+    let annotation = &annotations[0];
+    assert_eq!(
+        annotation.evidence_kind,
+        crate::semantic_storage::ConceptEvidenceKind::Lexical
+    );
+    assert_eq!(annotation.best_label_text, "harbour");
+    assert_eq!(annotation.score, 1.0);
+    assert_eq!(annotation.confidence, annotation.score);
+}
+
+fn lexical_annotations_for_word(
+    word: &'static str,
+    label: &str,
+    fuzzy_distance: u8,
+) -> Vec<ConceptAnnotation> {
+    let catalog = open_catalog();
+    stage_document(
+        &catalog,
+        "doc-a",
+        1,
+        &[ChunkSpec {
+            topic: 0,
+            word,
+            section: None,
+            content: None,
+        }],
+    );
+    let service = CorpusThemeService::new(catalog.clone(), identity());
+    let vector = ConceptVector {
+        uri: CONCEPT_A.into(),
+        kind: ConceptVectorKind::PrefLabel,
+        text: "vector label".into(),
+        vector: vec![0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    };
+    let config = LabellingConfig {
+        spread_factor: 0.0,
+        min_score: 1.0,
+        lexical_fuzzy_distance: fuzzy_distance,
+        ..LabellingConfig::default()
+    };
+    service
+        .label_vocabulary_with_lexical(
+            &scope_of(&["doc-a"]),
+            "topics",
+            "lexical-word-digest",
+            &[vector],
+            &[crate::vocabulary_labelling::ConceptLexicalLabel {
+                uri: CONCEPT_A.into(),
+                text: label.into(),
+            }],
+            &config,
+            &CancellationToken::new(),
+        )
+        .unwrap_or_else(|error| panic!("lexical labelling for {word:?}: {error:?}"));
+    catalog
+        .active_concept_annotations(TENANT, LIBRARY, "topics")
+        .expect("stored annotations")
+}
+
+#[test]
+fn lexical_scan_only_visits_authorized_sources() {
+    let catalog = open_catalog();
+    stage_document(&catalog, "doc-a", 1, &[spec(0)]);
+    stage_document(
+        &catalog,
+        "doc-b",
+        1,
+        &[ChunkSpec {
+            topic: 0,
+            word: "harbour",
+            section: None,
+            content: None,
+        }],
+    );
+    let service = CorpusThemeService::new(catalog.clone(), identity());
+    let vector = ConceptVector {
+        uri: CONCEPT_A.into(),
+        kind: ConceptVectorKind::PrefLabel,
+        text: "vector label".into(),
+        vector: vec![0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    };
+    let config = LabellingConfig {
+        spread_factor: 0.0,
+        min_score: 1.0,
+        ..LabellingConfig::default()
+    };
+    service
+        .label_vocabulary_with_lexical(
+            &scope_of(&["doc-a"]),
+            "topics",
+            "authorized-lexical-digest",
+            &[vector],
+            &[crate::vocabulary_labelling::ConceptLexicalLabel {
+                uri: CONCEPT_A.into(),
+                text: "harbour".into(),
+            }],
+            &config,
+            &CancellationToken::new(),
+        )
+        .expect("authorized lexical labelling");
+
+    let annotations = catalog
+        .active_concept_annotations(TENANT, LIBRARY, "topics")
+        .expect("stored annotations");
+    assert_eq!(annotations.len(), 1);
+    assert_eq!(annotations[0].record_id, "doc-a-g1-c0");
+    assert_eq!(annotations[0].score, 1.0);
+}
+
+#[test]
+fn lexical_label_beyond_4096_characters_is_verified_over_complete_chunk_text() {
+    let word = Box::leak(format!("{} harbour", "x".repeat(5_000)).into_boxed_str());
+    let annotations = lexical_annotations_for_word(word, "harbour", 0);
+    assert_eq!(annotations.len(), 1);
+    assert_eq!(annotations[0].best_label_text, "harbour");
+}
+
+#[test]
+fn snapshot_labelling_preserves_prefix_eligibility_and_full_text_lexical_matching() {
+    let content: &'static str = Box::leak(
+        format!(
+            "{}(1986). Kelly, J. Title one. (1987). Pittman, K. Title two. (1988). Rutter, M. Title three. zyxcal",
+            "The harbour study describes enough ordinary prose for corpus analysis. ".repeat(150)
+        )
+        .into_boxed_str(),
+    );
+    let catalog = open_catalog();
+    stage_document(
+        &catalog,
+        "doc-a",
+        1,
+        &[ChunkSpec {
+            content: Some(content),
+            ..spec(0)
+        }],
+    );
+    let service = CorpusThemeService::new(catalog.clone(), identity());
+    let scope = scope_of(&["doc-a"]);
+    assert_eq!(
+        service.status(&scope).expect("legacy counts").chunk_count,
+        1
+    );
+
+    let outcome = service
+        .label_vocabulary_with_lexical(
+            &scope,
+            "topics",
+            "prefix-eligibility-digest",
+            &[],
+            &[ConceptLexicalLabel {
+                uri: CONCEPT_A.into(),
+                text: "zyxcal".into(),
+            }],
+            &LabellingConfig::default(),
+            &CancellationToken::new(),
+        )
+        .expect("the prefix remains eligible and later text remains lexical evidence");
+    assert_eq!(outcome.chunks, 1);
+    assert_eq!(outcome.annotations, 1);
+    let annotations = catalog
+        .active_concept_annotations(TENANT, LIBRARY, "topics")
+        .expect("stored annotations");
+    assert_eq!(annotations[0].best_label_text, "zyxcal");
+}
+
+#[test]
+fn lexical_matching_handles_accents_boundaries_and_symbols_without_fuzzy_fallback() {
+    assert_eq!(lexical_annotations_for_word("CAFÉ", "cafe", 0).len(), 1);
+    assert!(lexical_annotations_for_word("harbourfront", "harbour", 0).is_empty());
+    assert!(lexical_annotations_for_word("harbour", "harbou", 0).is_empty());
+    assert!(
+        lexical_annotations_for_word("harbour", "harbou", 2).is_empty(),
+        "the legacy fuzzy setting must not enable edit-distance matching"
+    );
+    assert_eq!(lexical_annotations_for_word("C++", "C++", 0).len(), 1);
+    assert!(lexical_annotations_for_word("C", "C++", 0).is_empty());
+    assert!(lexical_annotations_for_word("C++", "C", 0).is_empty());
+    assert!(lexical_annotations_for_word("C#", "C", 0).is_empty());
+    assert!(lexical_annotations_for_word("C", "C#", 0).is_empty());
+    assert_eq!(
+        lexical_annotations_for_word(
+            "🕵️ coded signals in a sufficiently long prose passage",
+            "🕵️",
+            0,
+        )
+        .len(),
+        1
+    );
+}
+
+#[test]
+fn vector_only_labelling_does_not_require_lexical_labels() {
+    let catalog = open_catalog();
+    stage_document(&catalog, "doc-a", 1, &[spec(0)]);
+    let service = CorpusThemeService::new(catalog, identity());
+    let vector = ConceptVector {
+        uri: CONCEPT_A.into(),
+        kind: ConceptVectorKind::PrefLabel,
+        text: "vector label".into(),
+        vector: vec![1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    };
+    service
+        .label_vocabulary(
+            &scope_of(&["doc-a"]),
+            "topics",
+            "vector-only-digest",
+            &[vector],
+            &LabellingConfig::default(),
+            &CancellationToken::new(),
+        )
+        .expect("vector-only labelling");
+}
+
+#[test]
+fn combined_vector_and_lexical_bounds_are_checked_before_scan() {
+    let catalog = open_catalog();
+    stage_document(&catalog, "doc-a", 1, &[spec(0)]);
+    let service = CorpusThemeService::new(catalog, identity());
+    let vectors = (0..MAX_LABEL_VECTORS_PER_CONCEPT)
+        .map(|_| ConceptVector {
+            uri: CONCEPT_A.into(),
+            kind: ConceptVectorKind::PrefLabel,
+            text: "vector label".into(),
+            vector: vec![1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        })
+        .collect::<Vec<_>>();
+    let error = service
+        .label_vocabulary_with_lexical(
+            &scope_of(&["doc-a"]),
+            "topics",
+            "combined-bound-digest",
+            &vectors,
+            &[crate::vocabulary_labelling::ConceptLexicalLabel {
+                uri: CONCEPT_A.into(),
+                text: "hidden coded".into(),
+            }],
+            &LabellingConfig::default(),
+            &CancellationToken::new(),
+        )
+        .expect_err("the combined per-concept bound must be enforced");
+    assert!(matches!(error, CorpusThemeError::InvalidConfiguration));
+}
+
+#[test]
+fn document_enumeration_observes_cancellation_between_rows() {
+    let catalog = open_catalog();
+    stage_document(&catalog, "doc-a", 1, &[spec(0)]);
+    stage_document(&catalog, "doc-b", 1, &[spec(0)]);
+    let reader = catalog.begin_read().expect("read snapshot");
+    let mut checks = 0;
+    let error = reader
+        .corpus_documents_snapshot(&scope_of(&["doc-a", "doc-b"]), || {
+            checks += 1;
+            checks > 2
+        })
+        .expect_err("cancellation must interrupt document enumeration");
+    assert!(matches!(
+        error,
+        crate::semantic_storage::StorageError::Cancelled
+    ));
+    assert_eq!(checks, 3, "the second row must be observed");
+}
+
+#[test]
+fn cancellation_prevents_a_memo_early_return() {
+    let catalog = open_catalog();
+    stage_document(&catalog, "doc-a", 1, &[spec(0)]);
+    let service = CorpusThemeService::new(catalog.clone(), identity());
+    let concepts = [concept_vector(CONCEPT_A, 0)];
+    service
+        .label_vocabulary(
+            &scope_of(&["doc-a"]),
+            "topics",
+            "memo-cancellation",
+            &concepts,
+            &LabellingConfig::default(),
+            &CancellationToken::new(),
+        )
+        .expect("initial labelling");
+    let cancellation = CancellationToken::new();
+    let error = service
+        .label_vocabulary_with_progress(
+            &scope_of(&["doc-a"]),
+            "topics",
+            "memo-cancellation",
+            &concepts,
+            &LabellingConfig::default(),
+            &cancellation,
+            &|completed, _| {
+                if completed == 0 {
+                    cancellation.cancel();
+                }
+            },
+        )
+        .expect_err("cancellation must precede the unchanged return");
+    assert!(matches!(error, CorpusThemeError::Cancelled));
+}
+
+#[test]
+fn cancellation_after_the_final_memo_progress_callback_is_an_error() {
+    let catalog = open_catalog();
+    stage_document(&catalog, "doc-a", 1, &[spec(0)]);
+    let service = CorpusThemeService::new(catalog, identity());
+    let concepts = [concept_vector(CONCEPT_A, 0)];
+    let scope = scope_of(&["doc-a"]);
+    service
+        .label_vocabulary(
+            &scope,
+            "topics",
+            "memo-final-cancellation",
+            &concepts,
+            &LabellingConfig::default(),
+            &CancellationToken::new(),
+        )
+        .expect("initial labelling");
+    let cancellation = CancellationToken::new();
+    let error = service
+        .label_vocabulary_with_progress(
+            &scope,
+            "topics",
+            "memo-final-cancellation",
+            &concepts,
+            &LabellingConfig::default(),
+            &cancellation,
+            &|completed, total| {
+                if completed == total && total > 0 {
+                    cancellation.cancel();
+                }
+            },
+        )
+        .expect_err("the final callback must be observed before the memo return");
+    assert!(matches!(error, CorpusThemeError::Cancelled));
+}
+
+#[test]
+fn cancellation_after_the_final_new_generation_progress_callback_is_an_error() {
+    let catalog = open_catalog();
+    stage_document(&catalog, "doc-a", 1, &[spec(0)]);
+    let service = CorpusThemeService::new(catalog, identity());
+    let cancellation = CancellationToken::new();
+    let error = service
+        .label_vocabulary_with_progress(
+            &scope_of(&["doc-a"]),
+            "topics",
+            "new-final-cancellation",
+            &[concept_vector(CONCEPT_A, 0)],
+            &LabellingConfig::default(),
+            &cancellation,
+            &|completed, total| {
+                if completed == total && total > 0 {
+                    cancellation.cancel();
+                }
+            },
+        )
+        .expect_err("the final callback must be observed before the success return");
+    assert!(matches!(error, CorpusThemeError::Cancelled));
+}
+
+#[test]
+fn vector_and_lexical_evidence_fuses_with_the_maximum_score() {
+    let catalog = open_catalog();
+    stage_document(&catalog, "doc-a", 1, &[spec(0)]);
+    let service = CorpusThemeService::new(catalog.clone(), identity());
+    let vector = ConceptVector {
+        uri: CONCEPT_A.into(),
+        kind: ConceptVectorKind::PrefLabel,
+        text: "vector label".into(),
+        vector: vec![1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    };
+    let config = LabellingConfig {
+        spread_factor: 0.0,
+        min_score: 0.0,
+        ..LabellingConfig::default()
+    };
+    service
+        .label_vocabulary_with_lexical(
+            &scope_of(&["doc-a"]),
+            "topics",
+            "fused-digest",
+            &[vector],
+            &[crate::vocabulary_labelling::ConceptLexicalLabel {
+                uri: CONCEPT_A.into(),
+                text: "harbour".into(),
+            }],
+            &config,
+            &CancellationToken::new(),
+        )
+        .expect("fused labelling");
+    let annotations = catalog
+        .active_concept_annotations(TENANT, LIBRARY, "topics")
+        .expect("stored annotations");
+    assert_eq!(annotations.len(), 1);
+    let annotation = &annotations[0];
+    assert_eq!(
+        annotation.evidence_kind,
+        crate::semantic_storage::ConceptEvidenceKind::Both
+    );
+    assert_eq!(annotation.score, 1.0);
+    assert_eq!(annotation.confidence, 1.0);
+    assert_eq!(annotation.best_label_text, "harbour");
+    assert!(annotation.threshold > 0.0);
+}
+
+#[test]
+fn negative_example_vetoes_an_otherwise_matching_lexical_hit() {
+    let catalog = open_catalog();
+    stage_document(&catalog, "doc-a", 1, &[spec(0)]);
+    let service = CorpusThemeService::new(catalog.clone(), identity());
+    let positive = ConceptVector {
+        uri: CONCEPT_A.into(),
+        kind: ConceptVectorKind::PrefLabel,
+        text: "positive label".into(),
+        vector: vec![0.8, 0.6, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    };
+    let chunk_seed = "doc-a".bytes().map(u64::from).sum::<u64>() * 97 + 7;
+    let negative = ConceptVector {
+        uri: CONCEPT_A.into(),
+        kind: ConceptVectorKind::NegativeExample,
+        text: "explicit non-example".into(),
+        vector: topic_vector(0, chunk_seed),
+    };
+    let outcome = service
+        .label_vocabulary_with_lexical(
+            &scope_of(&["doc-a"]),
+            "topics",
+            "negative-lexical-digest",
+            &[positive, negative],
+            &[crate::vocabulary_labelling::ConceptLexicalLabel {
+                uri: CONCEPT_A.into(),
+                text: "harbour".into(),
+            }],
+            &LabellingConfig::default(),
+            &CancellationToken::new(),
+        )
+        .expect("negative veto labelling");
+    assert_eq!(outcome.annotations, 0);
+}
+
+fn lexical_only_annotations(
+    word: &'static str,
+    labels: &[ConceptLexicalLabel],
+    fuzzy_distance: u8,
+) -> Vec<ConceptAnnotation> {
+    let catalog = open_catalog();
+    stage_document(
+        &catalog,
+        "doc-a",
+        1,
+        &[ChunkSpec {
+            topic: 0,
+            word,
+            section: None,
+            content: None,
+        }],
+    );
+    let service = CorpusThemeService::new(catalog.clone(), identity());
+    service
+        .label_vocabulary_with_lexical(
+            &scope_of(&["doc-a"]),
+            "topics",
+            "lexical-only-digest",
+            &[],
+            labels,
+            &LabellingConfig {
+                lexical_fuzzy_distance: fuzzy_distance,
+                ..LabellingConfig::default()
+            },
+            &CancellationToken::new(),
+        )
+        .expect("lexical-only labelling");
+    catalog
+        .active_concept_annotations(TENANT, LIBRARY, "topics")
+        .expect("stored annotations")
+}
+
+#[test]
+fn exact_and_accent_folded_only_lexical_evidence_reaches_annotations() {
+    let exact = lexical_only_annotations(
+        "harbour",
+        &[ConceptLexicalLabel {
+            uri: CONCEPT_A.into(),
+            text: "harbour".into(),
+        }],
+        0,
+    );
+    assert_eq!(exact.len(), 1);
+    assert_eq!(exact[0].score, 1.0);
+    assert_eq!(
+        exact[0].evidence_kind,
+        crate::semantic_storage::ConceptEvidenceKind::Lexical
+    );
+
+    let accent = lexical_only_annotations(
+        "CAFÉ",
+        &[ConceptLexicalLabel {
+            uri: CONCEPT_A.into(),
+            text: "cafe".into(),
+        }],
+        0,
+    );
+    assert_eq!(accent.len(), 1);
+    assert_eq!(accent[0].score, 0.9);
+    assert_eq!(accent[0].best_label_text, "cafe");
+
+    let near = lexical_only_annotations(
+        "harbour",
+        &[ConceptLexicalLabel {
+            uri: CONCEPT_A.into(),
+            text: "harbou".into(),
+        }],
+        2,
+    );
+    assert!(near.is_empty());
+}
+
+#[test]
+fn lexical_relevance_order_is_not_label_or_document_order() {
+    let annotations = lexical_only_annotations(
+        "harbour",
+        &[
+            ConceptLexicalLabel {
+                uri: CONCEPT_A.into(),
+                text: "harbou".into(),
+            },
+            ConceptLexicalLabel {
+                uri: CONCEPT_A.into(),
+                text: "harbour".into(),
+            },
+        ],
+        1,
+    );
+    assert_eq!(annotations.len(), 1);
+    assert_eq!(annotations[0].best_label_text, "harbour");
+    assert_eq!(annotations[0].score, 1.0);
+
+    let accent = lexical_only_annotations(
+        "CAFÉ",
+        &[
+            ConceptLexicalLabel {
+                uri: CONCEPT_A.into(),
+                text: "cafe".into(),
+            },
+            ConceptLexicalLabel {
+                uri: CONCEPT_A.into(),
+                text: "CAFÉ".into(),
+            },
+        ],
+        0,
+    );
+    assert_eq!(accent[0].best_label_text, "CAFÉ");
+    assert_eq!(accent[0].score, 1.0);
+}
+
+#[test]
+fn every_authorized_lexical_hit_is_annotated_beyond_the_old_cap() {
+    let catalog = open_catalog();
+    let documents = (0..70)
+        .map(|index| format!("doc-{index:02}"))
+        .collect::<Vec<_>>();
+    for document in &documents {
+        stage_document(
+            &catalog,
+            document,
+            1,
+            &[ChunkSpec {
+                topic: 0,
+                word: "harbour",
+                section: None,
+                content: None,
+            }],
+        );
+    }
+    let document_refs = documents.iter().map(String::as_str).collect::<Vec<_>>();
+    let service = CorpusThemeService::new(catalog.clone(), identity());
+    let outcome = service
+        .label_vocabulary_with_lexical(
+            &scope_of(&document_refs),
+            "topics",
+            "all-authorized-hits",
+            &[],
+            &[ConceptLexicalLabel {
+                uri: CONCEPT_A.into(),
+                text: "harbour".into(),
+            }],
+            &LabellingConfig::default(),
+            &CancellationToken::new(),
+        )
+        .expect("complete lexical generation");
+    assert_eq!(outcome.annotations, 70);
+    let annotations = catalog
+        .active_concept_annotations(TENANT, LIBRARY, "topics")
+        .expect("stored annotations");
+    assert_eq!(annotations.len(), 70);
+    assert!(annotations.iter().all(|annotation| annotation.score == 1.0));
+}
+
+#[test]
+fn below_threshold_vector_cannot_supply_score_for_a_weaker_lexical_hit() {
+    let catalog = open_catalog();
+    for document in ["doc-a", "doc-b"] {
+        stage_document(
+            &catalog,
+            document,
+            1,
+            &[ChunkSpec {
+                topic: 0,
+                word: "CAFÉ",
+                section: None,
+                content: None,
+            }],
+        );
+    }
+    let service = CorpusThemeService::new(catalog.clone(), identity());
+    service
+        .label_vocabulary_with_lexical(
+            &scope_of(&["doc-a", "doc-b"]),
+            "topics",
+            "below-threshold-vector",
+            &[concept_vector(CONCEPT_A, 0)],
+            &[ConceptLexicalLabel {
+                uri: CONCEPT_A.into(),
+                text: "cafe".into(),
+            }],
+            &LabellingConfig {
+                spread_factor: 0.0,
+                min_score: 1.0,
+                ..LabellingConfig::default()
+            },
+            &CancellationToken::new(),
+        )
+        .expect("accent-folded lexical generation");
+    let annotations = catalog
+        .active_concept_annotations(TENANT, LIBRARY, "topics")
+        .expect("stored annotations");
+    assert_eq!(annotations.len(), 2);
+    let first = annotations
+        .iter()
+        .find(|annotation| annotation.record_id == "doc-a-g1-c0")
+        .expect("first hit");
+    let second = annotations
+        .iter()
+        .find(|annotation| annotation.record_id == "doc-b-g1-c0")
+        .expect("second hit");
+    assert_eq!(first.score, 0.9);
+    assert_eq!(second.score, 0.9);
+    for annotation in [first, second] {
+        assert_eq!(annotation.best_label_text, "cafe");
+        assert_eq!(
+            annotation.evidence_kind,
+            crate::semantic_storage::ConceptEvidenceKind::Lexical
+        );
+    }
 }
