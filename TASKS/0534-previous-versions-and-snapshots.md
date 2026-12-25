@@ -123,7 +123,7 @@ One PR per source: ZFS/Btrfs (pure Rust, testable), S3 versions, macOS, Windows.
 - 2026-12-24 claude: CI's Windows job now takes a real shadow copy and looks it up
   (`a_real_shadow_copy_holds_the_earlier_content`). File History and Time Machine stay unverified:
   neither can be set up on a runner.
-- 2026-12-25 claude: **shadow copies of local drives never worked; fixed, not yet run on Windows.**
+- 2026-12-25 claude: **shadow copies of local drives never worked; fixed and passing on a Windows runner.**
   A drive's administrative share rejects `FSCTL_SRV_ENUMERATE_SNAPSHOTS` (error 1) and has no
   `@GMT-` paths (probed on CI's runner). Local drives now ask CIM (`Win32_ShadowCopy`) and reach
   each copy through a folder link (`local_shadows.rs`), removed on shutdown. Elevated processes
