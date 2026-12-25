@@ -18,6 +18,7 @@ mod fast_copy;
 mod filing;
 #[cfg(windows)]
 mod junction;
+mod local_shadows;
 mod online_only;
 mod remove_tree;
 #[cfg(any(target_os = "linux", target_vendor = "apple", windows))]

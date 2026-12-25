@@ -18,6 +18,8 @@ use crate::snapshots::{SnapshotKind, SnapshotVersion, copy_at, newest_first, sna
 pub fn release_mounted_snapshots() {
     #[cfg(target_os = "macos")]
     macos::release_own();
+    #[cfg(windows)]
+    crate::local_shadows::release();
 }
 
 /// Every copy of `path` on this machine: snapshot folders plus what the system keeps.
@@ -356,8 +358,7 @@ mod windows {
         versions
     }
 
-    /// The share holding `path` and the path below it. A local drive is reached through its
-    /// administrative share, which answers only an elevated process.
+    /// The network share holding `path` and the path below it.
     fn share_of(path: &Path) -> Option<(PathBuf, PathBuf)> {
         let mut components = path.components();
         let Component::Prefix(prefix) = components.next()? else {
@@ -367,18 +368,24 @@ mod windows {
             Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share) => {
                 PathBuf::from(format!(r"\\{}\{}", server.to_str()?, share.to_str()?))
             }
-            Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => {
-                PathBuf::from(format!(r"\\localhost\{}$", char::from(letter)))
-            }
             _ => return None,
         };
-        let relative = components
+        Some((share, below(components)))
+    }
+
+    fn below<'a>(components: impl Iterator<Item = Component<'a>>) -> PathBuf {
+        components
             .filter(|component| !matches!(component, Component::RootDir))
-            .collect();
-        Some((share, relative))
+            .collect()
     }
 
     fn shadow_copies(path: &Path) -> Vec<SnapshotVersion> {
+        let mut components = path.components();
+        if let Some(Component::Prefix(prefix)) = components.next()
+            && let Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) = prefix.kind()
+        {
+            return crate::local_shadows::versions(char::from(letter), &below(components));
+        }
         let Some((share, relative)) = share_of(path) else {
             return Vec::new();
         };
@@ -576,13 +583,18 @@ mod tests {
 
         let versions = all_versions(&file).expect("lookup");
 
-        assert!(
-            versions.iter().any(|version| {
+        let copy = versions
+            .iter()
+            .find(|version| {
                 version.kind == SnapshotKind::ShadowCopy
                     && std::fs::read_to_string(&version.path).is_ok_and(|text| text == "before")
-            }),
-            "{versions:?}"
-        );
+            })
+            .unwrap_or_else(|| panic!("no shadow copy with the earlier content: {versions:?}"));
+        // The application works with locations, which a device path cannot be.
+        fm_domain::Location::from_native_path(&copy.path).expect("an ordinary path");
+
+        release_mounted_snapshots();
+        assert!(!copy.path.exists(), "the link is still there");
     }
 
     /// Manual check against this machine's real snapshots and backups:
