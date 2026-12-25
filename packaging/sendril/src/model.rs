@@ -270,10 +270,14 @@ impl<T: LlmProbeTransport> EndpointHost<T> {
         let mut thinking = Thinking::default();
         let mut show = |line: &str| notices.thinking(line);
         let mut on_piece = |piece: StreamPiece<'_>| {
-            if let Some(live) = &live {
+            // What is shown says the reply is arriving; a call being written is not shown.
+            if let Some(live) = &live
+                && !matches!(piece, StreamPiece::ToolInput(_))
+            {
                 live.heard();
             }
             match piece {
+                StreamPiece::ToolInput(_) => thinking.end(&mut show),
                 StreamPiece::Reasoning(fragment) => thinking.push(fragment, &mut show),
                 StreamPiece::Text(fragment) => {
                     thinking.end(&mut show);

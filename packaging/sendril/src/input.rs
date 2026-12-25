@@ -32,6 +32,8 @@ pub enum Typed {
 pub trait Lines: Send {
     /// Shows `prompt` (on `output`, unless the source draws its own) and reads one line.
     fn read(&mut self, prompt: &str, output: &mut dyn Write) -> Typed;
+    /// Starts the next line read with `text`, begun while nothing was read.
+    fn prefill(&mut self, _text: String) {}
     /// Keeps a message in the history.
     fn remember(&mut self, _message: &str) {}
     /// The words Tab completes at the start of a line, such as `/help`.
@@ -52,6 +54,7 @@ pub struct PlainLines<R>(pub R);
 
 impl<R: BufRead + Send> Lines for PlainLines<R> {
     fn read(&mut self, prompt: &str, output: &mut dyn Write) -> Typed {
+        crate::notebar::lower();
         let _ = write!(output, "{prompt}");
         let _ = output.flush();
         let mut line = String::new();
@@ -157,6 +160,7 @@ impl Helper for Words {}
 pub struct EditedLines {
     editor: Editor<Words, DefaultHistory>,
     history: Option<PathBuf>,
+    begun: String,
 }
 
 impl EditedLines {
@@ -177,17 +181,24 @@ impl EditedLines {
         Ok(Self {
             editor,
             history: history.map(Path::to_path_buf),
+            begun: String::new(),
         })
     }
 }
 
 impl Lines for EditedLines {
     fn read(&mut self, prompt: &str, _output: &mut dyn Write) -> Typed {
-        match self.editor.readline(prompt) {
+        crate::notebar::lower();
+        let begun = std::mem::take(&mut self.begun);
+        match self.editor.readline_with_initial(prompt, (&begun, "")) {
             Ok(line) => Typed::Line(line),
             Err(ReadlineError::Interrupted) => Typed::Interrupted,
             Err(_) => Typed::End,
         }
+    }
+
+    fn prefill(&mut self, text: String) {
+        self.begun = text;
     }
 
     fn remember(&mut self, message: &str) {

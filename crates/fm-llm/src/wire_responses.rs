@@ -249,6 +249,15 @@ pub(crate) fn responses_reasoning(line: &str) -> Option<String> {
     .filter(|text| !text.is_empty())
 }
 
+/// The fragment of a call's arguments a streamed line carries.
+pub(crate) fn responses_tool_input(line: &str) -> Option<String> {
+    let value: Value = serde_json::from_str(line.trim().strip_prefix("data:")?.trim()).ok()?;
+    (value.get("type")?.as_str()? == "response.function_call_arguments.delta")
+        .then(|| value.get("delta")?.as_str().map(str::to_owned))
+        .flatten()
+        .filter(|text| !text.is_empty())
+}
+
 /// The fragment of answer text a streamed line carries, for live display.
 pub(crate) fn responses_fragment(line: &str) -> Option<String> {
     let value: Value = serde_json::from_str(line.trim().strip_prefix("data:")?.trim()).ok()?;

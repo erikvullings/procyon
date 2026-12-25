@@ -970,3 +970,32 @@ fn a_refusal_for_length_is_told_apart_from_other_refusals() {
     ));
     assert!(says_context_too_long(413, ""));
 }
+
+#[test]
+fn the_arguments_of_a_tool_call_are_reported_as_they_arrive() {
+    let cases = [
+        (
+            crate::WireProtocol::default(),
+            r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"abc"}}]}}]}"#,
+        ),
+        (
+            crate::WireProtocol::AnthropicMessages,
+            r#"data: {"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"abc"}}"#,
+        ),
+        (
+            crate::WireProtocol::OpenAiResponses,
+            r#"data: {"type":"response.function_call_arguments.delta","delta":"abc"}"#,
+        ),
+    ];
+    for (protocol, line) in cases {
+        let mut fragments = Vec::new();
+        let mut on_piece = |piece: crate::StreamPiece<'_>| fragments.push(format!("{piece:?}"));
+        let mut stream = crate::transport::StreamedContent {
+            pending: Vec::new(),
+            protocol,
+            on_piece: &mut on_piece,
+        };
+        stream.push(format!("{line}\n").as_bytes());
+        assert_eq!(fragments, [r#"ToolInput("abc")"#], "{protocol:?}");
+    }
+}

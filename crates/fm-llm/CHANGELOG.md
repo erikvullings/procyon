@@ -7,7 +7,7 @@ workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain
 ## 0.1.3
 
 - `generate_chat_pieces` and `StreamPiece`: the model's reasoning is reported as it arrives, apart
-  from the answer.
+  from the answer, as are the arguments of a tool call it is writing.
 
 ## 0.1.2
 

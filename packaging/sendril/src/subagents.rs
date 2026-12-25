@@ -33,6 +33,7 @@ use crate::model::{Endpoint, generation, read_reply};
 use crate::report::{MemberUse, Usage};
 use crate::roles::{Access, Persona};
 use crate::session::{Console, RunOptions, agent_limit, policy_for, sandbox_for};
+use crate::steer::as_member;
 use crate::steer::{Live, with_notes};
 use crate::stop::Stop;
 use crate::team::{Seat, public_url};
@@ -404,7 +405,8 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
             // A job that writes is not cut short by a number the lead guessed: what it has not
             // finished by then is lost or redone.
             let steps = job.max_steps.filter(|_| access == Access::Read);
-            let outcome: ToolOutcome<()> = run_sub_agent(&worker, ctx, &step, &prompt, steps).await;
+            let run = run_sub_agent(&worker, ctx, &step, &prompt, steps);
+            let outcome: ToolOutcome<()> = as_member(name.to_owned(), run).await;
             self.count(name, &profile, &worker);
             let unreachable = worker.unreachable.load(Ordering::SeqCst);
             if unreachable {

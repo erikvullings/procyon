@@ -16,6 +16,19 @@ const QUIET: Duration = Duration::from_secs(15);
 const EVERY: Duration = Duration::from_secs(30);
 /// How long one look for typed input lasts.
 const LOOK: Duration = Duration::from_millis(200);
+/// How long the input is left free between looks. A lock is not handed over in turn: without this a
+/// question waiting for it may never get it.
+const GAP: Duration = Duration::from_millis(10);
+
+tokio::task_local! {
+    /// The team member whose calls these are.
+    static MEMBER: String;
+}
+
+/// Runs `work` with its model calls reported as `member`'s.
+pub async fn as_member<F: Future>(member: String, work: F) -> F::Output {
+    MEMBER.scope(member, work).await
+}
 
 /// What the person typed while a turn ran, and the model calls now open.
 #[derive(Debug, Default)]
@@ -34,6 +47,8 @@ struct State {
     calls: BTreeMap<u64, Call>,
     /// When a reply was last arriving.
     heard: Option<Instant>,
+    /// Stopping and steering have been explained.
+    hinted: bool,
     last_call: u64,
 }
 
@@ -42,6 +57,9 @@ struct Call {
     model: String,
     since: Instant,
     queued: bool,
+    member: Option<String>,
+    /// Characters of the reply that have arrived.
+    written: usize,
 }
 
 /// One open model call, until dropped.
@@ -56,6 +74,15 @@ impl Busy {
     pub fn sent(&self) {
         if let Some(call) = self.live.state().calls.get_mut(&self.call) {
             call.queued = false;
+        }
+    }
+}
+
+impl Busy {
+    /// More of the reply has arrived.
+    pub fn arrived(&self, characters: usize) {
+        if let Some(call) = self.live.state().calls.get_mut(&self.call) {
+            call.written += characters;
         }
     }
 }
@@ -133,6 +160,8 @@ impl Live {
                 model: model.to_owned(),
                 since: Instant::now(),
                 queued: true,
+                member: MEMBER.try_with(Clone::clone).ok(),
+                written: 0,
             },
         );
         drop(state);
@@ -144,7 +173,7 @@ impl Live {
 
     /// What is being waited for at `now`, once it has taken a while.
     pub fn waiting(&self, now: Instant) -> Option<String> {
-        let state = self.state();
+        let mut state = self.state();
         let age = |call: &Call| now.saturating_duration_since(call.since);
         let arriving = state
             .heard
@@ -157,19 +186,30 @@ impl Live {
             .values()
             .map(|call| {
                 let seconds = age(call).as_secs();
-                let queued = if call.queued { ", in the queue" } else { "" };
+                let member = call
+                    .member
+                    .as_ref()
+                    .map_or_else(String::new, |member| format!("{member} on "));
+                let progress = match call.written {
+                    _ if call.queued => ", in the queue".to_owned(),
+                    0 => String::new(),
+                    few @ ..1000 => format!(", {few} characters so far"),
+                    many => format!(", {}.{}k characters so far", many / 1000, many % 1000 / 100),
+                };
                 format!(
-                    "{} {}:{:02}{queued}",
+                    "{member}{} {}:{:02}{progress}",
                     call.model,
                     seconds / 60,
                     seconds % 60
                 )
             })
             .collect();
-        Some(format!(
-            "still waiting for {} (type a note, or Ctrl-C to stop)",
-            calls.join("; ")
-        ))
+        let hint = if std::mem::replace(&mut state.hinted, true) {
+            ""
+        } else {
+            " (type a note, or Ctrl-C to stop)"
+        };
+        Some(format!("still waiting for {}{hint}", calls.join("; ")))
     }
 }
 
@@ -220,6 +260,7 @@ impl Drop for Listening {
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
+        crate::notebar::lower();
     }
 }
 
@@ -227,21 +268,44 @@ fn listen(lines: &SharedLines, live: &Live, done: &AtomicBool) {
     let mut told = Instant::now();
     let mut over = false;
     while !done.load(Ordering::SeqCst) {
+        std::thread::sleep(GAP);
         let Ok(_free) = lines.try_lock() else {
             std::thread::sleep(LOOK);
             continue;
         };
+        // Raised only while the lines are held: a question takes them, and the terminal back.
+        #[cfg(unix)]
+        let pinned = !over && crate::notebar::raise();
+        #[cfg(not(unix))]
+        let pinned = false;
         match (!over).then(|| typed_within(LOOK)).flatten() {
-            Some(Some(text)) => {
-                let mut noted = false;
-                for line in text.lines() {
-                    noted |= live.typed(line);
-                }
-                if noted {
-                    eprintln!("· noted: the model gets it at its next step");
+            Some(Some(bytes)) => {
+                #[cfg(unix)]
+                let lines = if pinned {
+                    crate::notebar::keys(&bytes)
+                } else {
+                    String::from_utf8_lossy(&bytes)
+                        .lines()
+                        .map(str::to_owned)
+                        .collect()
+                };
+                #[cfg(not(unix))]
+                let lines: Vec<String> = Vec::new();
+                for line in lines {
+                    if live.typed(&line) {
+                        eprintln!(
+                            "· noted, the model gets it at its next step: {}",
+                            line.trim()
+                        );
+                    } else if !line.trim().is_empty() {
+                        eprintln!("· after this turn: {}", line.trim());
+                    }
                 }
             }
-            Some(None) => over = true,
+            Some(None) => {
+                over = true;
+                crate::notebar::lower();
+            }
             None => {
                 if over {
                     std::thread::sleep(LOOK);
@@ -259,7 +323,7 @@ fn listen(lines: &SharedLines, live: &Live, done: &AtomicBool) {
 
 /// What was typed, if anything was within `wait`; `Some(None)` once the input is over.
 #[cfg(unix)]
-fn typed_within(wait: Duration) -> Option<Option<String>> {
+fn typed_within(wait: Duration) -> Option<Option<Vec<u8>>> {
     use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
     let stdin = rustix::stdio::stdin();
@@ -268,17 +332,17 @@ fn typed_within(wait: Duration) -> Option<Option<String>> {
     if poll(&mut watched, Some(&timeout)).ok()? == 0 {
         return None;
     }
-    // A terminal hands over whole lines, so nothing is left in a buffer of ours.
+    // Nothing is left in a buffer of ours: what is not read now is still there to poll.
     let mut buffer = [0_u8; 4096];
     match rustix::io::read(stdin, &mut buffer) {
         Ok(0) | Err(_) => Some(None),
-        Ok(read) => Some(Some(String::from_utf8_lossy(&buffer[..read]).into_owned())),
+        Ok(read) => Some(Some(buffer[..read].to_vec())),
     }
 }
 
 /// Elsewhere the input cannot be looked at without blocking: notes are not taken.
 #[cfg(not(unix))]
-fn typed_within(wait: Duration) -> Option<Option<String>> {
+fn typed_within(wait: Duration) -> Option<Option<Vec<u8>>> {
     std::thread::sleep(wait);
     None
 }
@@ -320,6 +384,22 @@ mod tests {
         assert!(!live.waiting(later).expect("waiting").contains("queue"));
         drop(call);
         assert_eq!(live.waiting(later), None);
+    }
+
+    #[tokio::test]
+    async fn a_members_call_is_named_shows_what_arrived_and_the_hint_comes_once() {
+        let live = Arc::new(Live::default());
+        let call = as_member("executor".to_owned(), async { live.calls("nano") }).await;
+        call.sent();
+        call.arrived(3000);
+        call.arrived(200);
+        let later = Instant::now() + Duration::from_secs(75);
+        let first = live.waiting(later).expect("waiting");
+        assert!(first.contains("executor on nano 1:1"), "{first}");
+        assert!(first.contains("3.2k characters so far"), "{first}");
+        assert!(first.contains("Ctrl-C"), "{first}");
+        let second = live.waiting(later).expect("waiting");
+        assert!(!second.contains("Ctrl-C"), "{second}");
     }
 
     #[test]

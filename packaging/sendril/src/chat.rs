@@ -332,6 +332,8 @@ fn typed(lines: &SharedLines) -> Option<String> {
     let mut output = std::io::stderr();
     let mut message = String::new();
     let mut leaving = false;
+    // A note begun at the bar and not entered goes on here.
+    lines.prefill(crate::notebar::take_unsent());
     loop {
         let prompt = if message.is_empty() { "> " } else { ". " };
         let line = match lines.read(prompt, &mut output) {

@@ -30,6 +30,9 @@ pub enum StreamPiece<'a> {
     Text(&'a str),
     /// What the model reasons before it.
     Reasoning(&'a str),
+    /// The arguments of a tool call it is writing. Gemini and Ollama send a call whole, so they
+    /// report none.
+    ToolInput(&'a str),
 }
 
 #[async_trait]
@@ -847,6 +850,9 @@ impl StreamedContent<'_> {
             if let Some(fragment) = native_fragment(native, line) {
                 (self.on_piece)(StreamPiece::Text(&fragment));
             }
+            if let Some(fragment) = native_tool_input(native, line) {
+                (self.on_piece)(StreamPiece::ToolInput(&fragment));
+            }
             return;
         }
         let Some(data) = line.trim().strip_prefix("data:") else {
@@ -871,6 +877,16 @@ impl StreamedContent<'_> {
             let content = delta.get("content").and_then(Value::as_str);
             if let Some(fragment) = content.filter(|fragment| !fragment.is_empty()) {
                 (self.on_piece)(StreamPiece::Text(fragment));
+            }
+            let calls = delta.get("tool_calls").and_then(Value::as_array);
+            for call in calls.into_iter().flatten() {
+                let arguments = call
+                    .get("function")
+                    .and_then(|function| function.get("arguments"))
+                    .and_then(Value::as_str);
+                if let Some(fragment) = arguments.filter(|fragment| !fragment.is_empty()) {
+                    (self.on_piece)(StreamPiece::ToolInput(fragment));
+                }
             }
         }
     }
@@ -937,6 +953,15 @@ fn report_reasoning(
         && !reasoning.text.is_empty()
     {
         on_piece(StreamPiece::Reasoning(&reasoning.text));
+    }
+}
+
+/// The fragment of a tool call's arguments a streamed line of a vendor protocol carries.
+fn native_tool_input(native: NativeProtocol, line: &str) -> Option<String> {
+    match native {
+        NativeProtocol::Responses => crate::wire_responses::responses_tool_input(line),
+        NativeProtocol::Gemini => None,
+        NativeProtocol::Anthropic => crate::wire_anthropic::anthropic_tool_input(line),
     }
 }
 

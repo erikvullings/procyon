@@ -45,3 +45,11 @@ shell, where every program started from it can read them.
   steps live and reports model calls that last.
 - 2026-12-24 claude: the lead's reasoning is shown live (`thinking.rs`, `generate_chat_pieces` in
   `sendril-llm` 0.1.3, which needs publishing before the next sendril release).
+- 2026-12-25 waiting line: names the member (task-local in `steer.rs`), says how much of the reply has
+  arrived (new `StreamPiece::ToolInput` in `fm-llm`, so a call being written counts; Gemini and Ollama
+  send calls whole), and gives the type/Ctrl-C hint only once. Not tried against a live model.
+- 2026-12-25 pinned note line: `packaging/sendril/src/notebar.rs` keeps the bottom row out of the
+  terminal's scroll region and reads keys itself during a turn (unix, terminals only). Found and fixed:
+  an approval question could be starved of the input lock by the note reader, so the answer became a
+  note (`GAP` in `steer.rs`). Checked in a pseudo-terminal with a fake model; resize and a real
+  terminal app not tried.

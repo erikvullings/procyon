@@ -17,6 +17,8 @@ mod input;
 mod limit;
 mod mcp;
 mod model;
+#[cfg_attr(not(unix), allow(dead_code))]
+mod notebar;
 mod pick;
 mod piped;
 mod refresh;

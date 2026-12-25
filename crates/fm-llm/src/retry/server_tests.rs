@@ -349,6 +349,7 @@ async fn reasoning_is_reported_apart_from_the_answer_as_it_arrives() {
                 pieces.push(match piece {
                     StreamPiece::Text(text) => format!("text {text}"),
                     StreamPiece::Reasoning(text) => format!("thought {text}"),
+                    StreamPiece::ToolInput(text) => format!("call {text}"),
                 });
             },
         )

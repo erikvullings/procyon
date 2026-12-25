@@ -141,6 +141,18 @@ struct Held {
     _busy: Option<Busy>,
 }
 
+impl Held {
+    /// Counts what has arrived of this call's reply.
+    fn count(&self, piece: StreamPiece<'_>) {
+        let (StreamPiece::Text(fragment)
+        | StreamPiece::Reasoning(fragment)
+        | StreamPiece::ToolInput(fragment)) = piece;
+        if let Some(busy) = &self._busy {
+            busy.arrived(fragment.chars().count());
+        }
+    }
+}
+
 impl<T> Limited<T> {
     /// `inner`, held to `machines` when there are limits.
     pub fn new(inner: T, machines: Option<Arc<Machines>>) -> Self {
@@ -269,9 +281,15 @@ impl<T: LlmProbeTransport> LlmProbeTransport for Limited<T> {
         cancellation: &CancellationToken,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<ChatOutcome, LlmError> {
-        let _room = self.enter(request, cancellation).await?;
+        let room = self.enter(request, cancellation).await?;
+        let mut on_piece = |piece: StreamPiece<'_>| {
+            room.count(piece);
+            if let StreamPiece::Text(text) = piece {
+                on_delta(text);
+            }
+        };
         self.inner
-            .generate_chat_streamed(request, generation, cancellation, on_delta)
+            .generate_chat_pieces(request, generation, cancellation, &mut on_piece)
             .await
     }
 
@@ -282,9 +300,13 @@ impl<T: LlmProbeTransport> LlmProbeTransport for Limited<T> {
         cancellation: &CancellationToken,
         on_piece: &mut (dyn for<'a> FnMut(StreamPiece<'a>) + Send),
     ) -> Result<ChatOutcome, LlmError> {
-        let _room = self.enter(request, cancellation).await?;
+        let room = self.enter(request, cancellation).await?;
+        let mut counted = |piece: StreamPiece<'_>| {
+            room.count(piece);
+            on_piece(piece);
+        };
         self.inner
-            .generate_chat_pieces(request, generation, cancellation, on_piece)
+            .generate_chat_pieces(request, generation, cancellation, &mut counted)
             .await
     }
 }
