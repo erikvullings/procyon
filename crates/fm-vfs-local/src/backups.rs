@@ -133,20 +133,36 @@ fn file_history_versions(folder: &Path, file_name: &str) -> Vec<SnapshotVersion>
         .collect()
 }
 
-/// The folder holding File History's copies, from the text of its `Config1.xml`.
+/// The folder holding File History's copies, from the text of its `Config1.xml`. Windows names it
+/// below the target in `TargetBackupStorePath`: `FileHistory\<user>\<PC>\Data` on a drive,
+/// `<user>\<PC>\Data` on a network share.
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 fn file_history_data_folder(config: &str) -> Option<String> {
     let tag = |name: &str| {
         let start = config.find(&format!("<{name}>"))? + name.len() + 2;
         let end = start + config[start..].find(&format!("</{name}>"))?;
-        Some(config[start..end].trim())
+        Some(unescape_xml(config[start..end].trim()))
     };
-    let target = tag("TargetUrl")?.trim_end_matches('\\');
-    Some(format!(
-        "{target}\\FileHistory\\{}\\{}\\Data",
-        tag("UserName")?,
-        tag("PCName")?
-    ))
+    let target = tag("TargetUrl")?;
+    let store = match tag("TargetBackupStorePath") {
+        Some(store) => store,
+        None => format!(
+            "FileHistory\\{}\\{}\\Data",
+            tag("UserName")?,
+            tag("PCName")?
+        ),
+    };
+    Some(format!("{}\\{store}", target.trim_end_matches('\\')))
+}
+
+/// The five predefined XML entities, which a folder or user name may need.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn unescape_xml(text: &str) -> String {
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
 }
 
 /// The snapshot names in a `SRV_SNAPSHOT_ARRAY`: three counts, then NUL-separated UTF-16
@@ -451,6 +467,11 @@ mod windows {
         };
         let config =
             PathBuf::from(local).join(r"Microsoft\Windows\FileHistory\Configuration\Config1.xml");
+        file_history_in(&config, path)
+    }
+
+    /// The copies of `path` that the File History configured by `config` keeps.
+    pub(super) fn file_history_in(config: &Path, path: &Path) -> Vec<SnapshotVersion> {
         let Some(data) = std::fs::read_to_string(config)
             .ok()
             .and_then(|text| file_history_data_folder(&text))
@@ -544,6 +565,51 @@ mod tests {
     }
 
     #[test]
+    fn the_file_history_store_is_the_one_windows_names() {
+        let network = "<DataProtectionUserConfig><UserName>A &amp; B</UserName>\
+             <PCName>BOX</PCName><Target><TargetUrl>\\\\nas\\history\\</TargetUrl>\
+             <TargetBackupStorePath>A &amp; B\\BOX\\Data</TargetBackupStorePath>\
+             </Target></DataProtectionUserConfig>";
+
+        assert_eq!(
+            file_history_data_folder(network).as_deref(),
+            Some("\\\\nas\\history\\A & B\\BOX\\Data")
+        );
+    }
+
+    /// The whole lookup, over a File History laid out in a temporary folder.
+    #[cfg(windows)]
+    #[test]
+    fn file_history_copies_of_a_local_file_are_found_on_the_target() {
+        let target = tempfile::tempdir().expect("target");
+        let config = target.path().join("Config1.xml");
+        write(
+            &config,
+            &format!(
+                "<DataProtectionUserConfig><Target><TargetUrl>{}</TargetUrl>\
+                 <TargetBackupStorePath>me\\BOX\\Data</TargetBackupStorePath></Target>\
+                 </DataProtectionUserConfig>",
+                target.path().display()
+            ),
+        );
+        write(
+            &target
+                .path()
+                .join(r"me\BOX\Data\C\Users\me\report (2026_01_02 10_00_00 UTC).txt"),
+            "then",
+        );
+
+        let versions = windows::file_history_in(&config, Path::new(r"C:\Users\me\report.txt"));
+
+        assert_eq!(versions.len(), 1, "{versions:?}");
+        assert_eq!(versions[0].kind, SnapshotKind::FileHistory);
+        assert_eq!(
+            std::fs::read_to_string(&versions[0].path).expect("copy"),
+            "then"
+        );
+    }
+
+    #[test]
     fn shadow_copy_names_are_read_from_the_snapshot_array() {
         let mut buffer = vec![0_u8; 12];
         for unit in "@GMT-2026.01.02-10.00.00\0@GMT-2026.01.03-11.00.00\0\0".encode_utf16() {
@@ -555,6 +621,41 @@ mod tests {
             ["@GMT-2026.01.02-10.00.00", "@GMT-2026.01.03-11.00.00"]
         );
         assert!(shadow_copy_names(&[0; 4]).is_empty());
+    }
+
+    /// A network share of a folder on this machine, removed again when dropped.
+    #[cfg(windows)]
+    struct Share(String);
+
+    #[cfg(windows)]
+    impl Share {
+        fn new(folder: &Path) -> Self {
+            let name = format!("procyon-test-{}", std::process::id());
+            let shared = std::process::Command::new("net")
+                .arg("share")
+                .arg(format!("{name}={}", folder.display()))
+                .output()
+                .expect("run net share");
+            assert!(
+                shared.status.success(),
+                "{}",
+                String::from_utf8_lossy(&shared.stderr)
+            );
+            Self(name)
+        }
+
+        fn path(&self) -> PathBuf {
+            PathBuf::from(format!(r"\\localhost\{}", self.0))
+        }
+    }
+
+    #[cfg(windows)]
+    impl Drop for Share {
+        fn drop(&mut self) {
+            let _ = std::process::Command::new("net")
+                .args(["share", &self.0, "/delete", "/y"])
+                .output();
+        }
     }
 
     /// A real shadow copy, taken and looked up (task 0534). Needs an elevated process on a
@@ -569,6 +670,7 @@ mod tests {
         let folder = tempfile::tempdir().expect("folder");
         let file = folder.path().join("report.txt");
         write(&file, "before");
+        let share = Share::new(folder.path());
         let drive: String = file.to_string_lossy().chars().take(2).collect();
         let created = std::process::Command::new("vssadmin")
             .args(["create", "shadow", &format!("/for={drive}")])
@@ -595,6 +697,16 @@ mod tests {
 
         release_mounted_snapshots();
         assert!(!copy.path.exists(), "the link is still there");
+
+        // A network share goes the other way: its server is asked for previous versions.
+        let shared = all_versions(&share.path().join("report.txt")).expect("lookup on the share");
+        assert!(
+            shared.iter().any(|version| {
+                version.kind == SnapshotKind::ShadowCopy
+                    && std::fs::read_to_string(&version.path).is_ok_and(|text| text == "before")
+            }),
+            "no shadow copy with the earlier content on the share: {shared:?}"
+        );
     }
 
     /// Manual check against this machine's real snapshots and backups:

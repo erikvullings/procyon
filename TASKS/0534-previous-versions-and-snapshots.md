@@ -128,3 +128,13 @@ One PR per source: ZFS/Btrfs (pure Rust, testable), S3 versions, macOS, Windows.
   `@GMT-` paths (probed on CI's runner). Local drives now ask CIM (`Win32_ShadowCopy`) and reach
   each copy through a folder link (`local_shadows.rs`), removed on shutdown. Elevated processes
   only, as before. Network shares keep the FSCTL route, which no test reaches.
+- 2026-12-25 claude: **File History on a network target looked in the wrong folder; network share
+  and File History tests added, not yet run on Windows.**
+  - The store is `TargetUrl` + `TargetBackupStorePath` as `Config1.xml` names it (a share has no
+    `FileHistory` level); XML entities in names are decoded.
+  - Tests: a whole File History lookup over a temporary layout (any Windows), and the real shadow
+    copy is now also looked up through a network share.
+  - Not testable here: Time Machine (needs a backup destination and, on some systems, Full Disk
+    Access) and File History written by Windows itself (the runner is a Server). Manual check:
+    Time Machine: `PROCYON_VERSIONS_PATH=<file> cargo test -p fm-vfs-local --lib real_system --
+    --ignored --nocapture` on a Mac with a finished backup.
