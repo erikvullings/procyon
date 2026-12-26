@@ -787,7 +787,7 @@ these tasks repeats this in its own **Model guidance** section.
 
 ## Implementation order for 0463–0542
 
-Work in waves (waves 1 and 2 are finished apart from the leftovers below). Within a wave, follow the numbered order; tasks in different **tracks** can run in
+Work in waves (waves 1 to 3 are finished apart from the leftovers below). Within a wave, follow the numbered order; tasks in different **tracks** can run in
 parallel (the agent and semantic tracks touch different crates from the file-manager waves). Never
 start a task before everything in its `Depends on` line is `done`; the order below already respects
 those lines and the ordering notes inside the tasks' Steps. Tasks marked † need a stronger model or
@@ -829,18 +829,14 @@ Both waves are otherwise finished. None of this blocks wave 3.
 11. 0483 Standard SKOS import and larger vocabularies.
 12. 0486 Discovered themes suggest concepts.
 
-### Wave 3 — Remote providers and archives
-1. 0505 SSH keyboard-interactive, jump hosts, config import, certificates.
-2. 0506† Server-side operations over SSH (needs 0504).
-3. 0507 OneDrive server copy, shared files, links, versions.
-4. 0508 FTP MLSD and WebDAV chunked uploads (needs 0494).
-5. 0497 More archive formats; fixes single-file `.bz2`/`.xz`.
-6. 0499 Remote archives without downloading (needs 0493).
-7. 0498 Archive creation: encryption, split, progress.
-8. 0516 Disk usage for remote locations and history (after 0506 for SFTP `du`).
-9. 0534 Previous versions and snapshots.
-10. 0541 Network discovery.
-11. 0509 Google Drive and Dropbox (needs 0507).
+### Wave 3 — Remote providers and archives (finished apart from these)
+- 0509 Google Drive and Dropbox: the providers are written and tested, not connected to the app
+  (sign-in needs a Google OAuth client id and a Dropbox app key from the owner; registration,
+  connection form, server copy, change feed).
+- 0534 Manual checks: Time Machine with a real backup drive; File History written by Windows.
+- 0505 The SSH agent offering certificates; jump host chains link only the nearest hop.
+- 0506 Extracting and packing archives on the server, and pausing: blocked, reasons in the task.
+- 0541 Manual check of discovery on real network hardware.
 
 ### Wave 4 — Viewing, editing, compare and UI
 1. 0511 Themes: palettes, live updates, custom themes.
