@@ -22,9 +22,10 @@ export interface ViewerWindowAttrs {
 
 function applyAppearance(settings: Settings): void {
   setLocale(settings.language);
-  applyActiveTheme(settings.theme);
   document.documentElement.style.setProperty('--fm-font-size', `${settings.fontSize}px`);
   document.documentElement.style.setProperty('--fm-row-height', `${settings.rowHeight}px`);
+  // Last: subscribers read the metrics above when they are told about the theme.
+  applyActiveTheme(settings.theme);
 }
 
 async function closeThisWindow(client: FileManagerClient): Promise<void> {

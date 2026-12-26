@@ -41,7 +41,7 @@ import type {
 } from '../../models';
 import { isThinkingEffort } from '../../models/llm-profile';
 import type { TerminalShellIntegration } from '../../models/settings';
-import { activeTheme } from '../../themes/active-theme';
+import { activeTheme, subscribeActiveTheme } from '../../themes/active-theme';
 import { handleTextareaLineKey } from '../../utilities/textarea-line-key';
 import { chatModelName } from '../chat/chat-model-name';
 import { dangerText, effectsList } from '../file-approval/command-assessment';
@@ -83,7 +83,7 @@ import {
   slashNames,
   typedSlash,
 } from './slash-commands';
-import { terminalFontSize, xtermTheme } from './terminal-appearance';
+import { repaintTerminal, terminalFontSize, xtermTheme } from './terminal-appearance';
 import {
   assistContext,
   type ContextChip,
@@ -638,6 +638,19 @@ type AssistPanel =
 export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
   const terminals = new Map<string, LiveTerminal>();
   let observer: ResizeObserver | undefined;
+  /** Where terminals are shown; running ones take their font size from it. */
+  let terminalElement: HTMLElement | undefined;
+  const unsubscribeTheme = subscribeActiveTheme((theme) => {
+    for (const live of terminals.values()) {
+      if (!repaintTerminal(live.terminal, theme, terminalElement)) continue;
+      // Hidden terminals are fitted when they are next shown.
+      if (!live.surface.isConnected) continue;
+      live.fit.fit();
+      if (live.sessionId !== undefined && currentAttrs !== undefined) {
+        void currentAttrs.client.resize(live.sessionId, live.terminal.cols, live.terminal.rows);
+      }
+    }
+  });
   let currentAttrs: TerminalDrawerAttrs | undefined;
   let panel: AssistPanel | undefined;
   /** The command being edited with Ctrl+E before it is inserted; `undefined` when not editing. */
@@ -2216,6 +2229,7 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
     const location = attrs.location;
     const key = attrs.tabKey;
     if (location === undefined || key === undefined) return;
+    terminalElement = element;
     const host = terminalHost(location);
     let live = terminals.get(key);
     if (live !== undefined && live.host !== host) {
@@ -2351,6 +2365,7 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
       terminal.open(surface);
     } else {
       showTerminalSurface(element, live.surface);
+      repaintTerminal(live.terminal, activeTheme(), element);
     }
     live.fit.fit();
     paneFolderChanged(live, attrs);
@@ -3110,6 +3125,7 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
       });
     },
     onremove: () => {
+      unsubscribeTheme();
       observer?.disconnect();
       for (const live of terminals.values()) disposeLive(live);
     },

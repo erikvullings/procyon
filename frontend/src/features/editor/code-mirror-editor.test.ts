@@ -1,6 +1,9 @@
 import m from 'mithril';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { publishActiveTheme } from '../../themes/active-theme';
+import { THEMES } from '../../themes/theme-registry';
 import { CodeMirrorEditor } from './code-mirror-editor';
+import { languageExtension } from './editor-language';
 
 let root: HTMLElement;
 
@@ -23,6 +26,18 @@ describe('CodeMirrorEditor', () => {
     // override and makes the viewed text impossible to select/copy with the mouse (the actual bug
     // this guards against). Blocking edits is `EditorState.readOnly`'s job, not `editable`'s.
     expect(content?.getAttribute('contenteditable')).toBe('true');
+  });
+
+  it('recolours an open editor when the theme changes, without a redraw', () => {
+    const language = languageExtension('javascript');
+    m.mount(root, { view: () => m(CodeMirrorEditor, { content: 'const a = 1;', language }) });
+    const keywordClass = () => root.querySelector('.cm-line span')?.className;
+    publishActiveTheme(THEMES.light);
+    const light = keywordClass();
+    publishActiveTheme(THEMES.dracula);
+    expect(keywordClass()).not.toBe(light);
+    publishActiveTheme(THEMES.light);
+    expect(keywordClass()).toBe(light);
   });
 
   it('is DOM-editable in normal (non-read-only) mode too', () => {

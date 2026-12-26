@@ -11,7 +11,7 @@ import {
   lineNumbers,
 } from '@codemirror/view';
 import m, { type FactoryComponent } from 'mithril';
-import { activeTheme } from '../../themes/active-theme';
+import { activeTheme, subscribeActiveTheme } from '../../themes/active-theme';
 import { highlightStyleFor } from '../../themes/highlight-style';
 import { FindPanel, openReplace } from './find-panel';
 import { type DetectedLink, detectLinkInLine } from './link-detection';
@@ -90,6 +90,8 @@ export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
   let view: EditorView | undefined;
   let currentContent = '';
   let currentSelection: { readonly from: number; readonly to: number } | undefined;
+  let latestAttrs: CodeMirrorEditorAttrs | undefined;
+  let unsubscribeTheme: (() => void) | undefined;
   const extensions = (attrs: CodeMirrorEditorAttrs): Extension[] => [
     EditorView.theme({
       '&': {
@@ -359,9 +361,17 @@ export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
         parent: dom as HTMLElement,
       });
       applySelection(attrs.selection);
+      latestAttrs = attrs;
+      // A theme or font change does not always redraw this component.
+      unsubscribeTheme = subscribeActiveTheme(() => {
+        if (view === undefined || latestAttrs === undefined) return;
+        view.dispatch({ effects: StateEffect.reconfigure.of(extensions(latestAttrs)) });
+        view.requestMeasure();
+      });
     },
     onbeforeupdate: ({ attrs }) => {
       if (view === undefined) return false;
+      latestAttrs = attrs;
       view.dispatch({ effects: StateEffect.reconfigure.of(extensions(attrs)) });
       if (attrs.content !== currentContent) {
         currentContent = attrs.content;
@@ -375,6 +385,7 @@ export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
       return false;
     },
     onremove: () => {
+      unsubscribeTheme?.();
       view?.destroy();
       view = undefined;
     },
