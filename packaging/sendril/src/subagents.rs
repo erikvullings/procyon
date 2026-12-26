@@ -93,8 +93,6 @@ pub struct Job {
     pub description: String,
     /// The whole job.
     pub prompt: String,
-    /// Most rounds of tool calls.
-    pub max_steps: Option<u32>,
 }
 
 /// An approver whose questions say which sub-agent asks.
@@ -402,10 +400,8 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
                 Ok(worker) => worker,
                 Err(reason) => return ToolOutput::error(step, reason),
             };
-            // A job that writes is not cut short by a number the lead guessed: what it has not
-            // finished by then is lost or redone.
-            let steps = job.max_steps.filter(|_| access == Access::Read);
-            let run = run_sub_agent(&worker, ctx, &step, &prompt, steps);
+            // No number guessed by the lead cuts a job short: only the run's own limit does.
+            let run = run_sub_agent(&worker, ctx, &step, &prompt, None);
             let _job = self.shop.live.job(name);
             let outcome: ToolOutcome<()> = as_member(name.to_owned(), run).await;
             self.count(name, &profile, &worker);
@@ -761,13 +757,8 @@ impl<T: LlmProbeTransport> SubAgents for Worker<T> {
     }
 
     fn max_steps(&self) -> usize {
-        // A job that changes things has the run's limit, a search a short one.
-        let most = if self.edits || self.exec {
-            usize::MAX
-        } else {
-            24
-        };
-        self.max_steps.map_or(most, |limit| limit.min(most))
+        // The run's limit, if it has one; whether the member only reads makes no difference.
+        self.max_steps.unwrap_or(usize::MAX)
     }
 
     fn registry(&self) -> ToolRegistry<()> {
@@ -848,8 +839,6 @@ pub struct TaskArgs {
     /// The whole job: the sub-agent sees nothing of this conversation, so include every detail it
     /// needs (paths, names, which files are its to change, what to report back).
     prompt: String,
-    /// Most steps (rounds of tool calls) it may take; a limit applies.
-    max_steps: Option<u32>,
     /// The team member to do it, as the instructions name them.
     agent: Option<String>,
     /// Do not wait for it: the turn can end, and its report comes with a later message.
@@ -916,7 +905,6 @@ impl<T: LlmProbeTransport + 'static> TypedTool<Interrupt> for Delegate<T> {
             agent: args.agent.filter(|agent| !agent.trim().is_empty()),
             description: args.description,
             prompt: args.prompt,
-            max_steps: args.max_steps,
         };
         let Some(background) = self
             .background

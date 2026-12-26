@@ -942,7 +942,6 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
                     } else {
                         arguments
                     },
-                    max_steps: None,
                 };
                 let output = serving(
                     crew.run(&ctx, &job, &stop, Arc::clone(&approver)),

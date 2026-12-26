@@ -217,7 +217,7 @@ async fn an_executor_changes_files_in_a_worktree_and_the_reviewer_sees_the_diff(
 }
 
 #[tokio::test]
-async fn a_member_that_writes_is_not_stopped_by_the_step_limit_the_lead_gives() {
+async fn a_member_that_writes_takes_the_steps_it_needs() {
     let folder = folder();
     let run = crewed(
         folder.path(),
@@ -226,7 +226,7 @@ async fn a_member_that_writes_is_not_stopped_by_the_step_limit_the_lead_gives() 
         vec![
             does(
                 "task",
-                json!({"agent": "executor", "description": "d", "prompt": "p", "max_steps": 1}),
+                json!({"agent": "executor", "description": "d", "prompt": "p"}),
             ),
             does("write_file", json!({"path": "b.txt", "content": "three\n"})),
             does("write_file", json!({"path": "c.txt", "content": "four\n"})),
@@ -241,6 +241,35 @@ async fn a_member_that_writes_is_not_stopped_by_the_step_limit_the_lead_gives() 
     let lead = format!("{:?}", run.call(4).followups);
     assert!(
         lead.contains("Wrote both.") && !lead.contains("ran out of steps"),
+        "{lead}"
+    );
+}
+
+#[tokio::test]
+async fn a_member_that_only_reads_has_no_step_limit_of_its_own() {
+    let folder = folder();
+    let mut outcomes = vec![does(
+        "task",
+        json!({"agent": "reviewer", "description": "d", "prompt": "p"}),
+    )];
+    for n in 0..30 {
+        outcomes.push(does(
+            "list_dir",
+            json!({"path": format!("./{}", "./".repeat(n))}),
+        ));
+    }
+    outcomes.extend([says("Reviewed."), says("Done.")]);
+    let run = crewed(
+        folder.path(),
+        |_| {},
+        team(&[("reviewer", &["fast"])]),
+        outcomes,
+    )
+    .await;
+    assert_eq!(run.outcome.exit, Exit::Answered);
+    let lead = format!("{:?}", run.call(32).followups);
+    assert!(
+        lead.contains("Reviewed.") && !lead.contains("ran out of steps"),
         "{lead}"
     );
 }

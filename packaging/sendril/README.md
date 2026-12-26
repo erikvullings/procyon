@@ -212,8 +212,8 @@ tools, not what it may do. Without a role's name, a file's member may do what th
   folder's secret files either. When it finishes, its changes are merged into your folder; what
   overlaps with other changes is **not** written but reported to the lead, and the worktree is kept.
   Outside git (or before the first commit) there are none.
-- **Steps.** A member that changes things or runs commands is held to `max_steps` of the run only
-  (none by default); one that only reads takes at most 24.
+- **Steps.** A member is held to `max_steps` of the run only (none by default); the lead cannot
+  give a job a smaller one.
 - **Background.** In a chat the lead may start a task in the background: you go on talking, its
   report joins the conversation with your next message, and it asks for approvals when you press
   Enter. Leaving the chat stops it.
