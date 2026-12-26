@@ -19,7 +19,7 @@ export type Block =
       readonly ordered: boolean;
       readonly items: readonly (readonly Inline[])[];
     }
-  | { readonly kind: 'code'; readonly text: string };
+  | { readonly kind: 'code'; readonly text: string; readonly language?: string };
 
 const isWordChar = (character: string | undefined): boolean =>
   character !== undefined && /[\p{L}\p{N}]/u.test(character);
@@ -85,6 +85,11 @@ const HEADING = /^\s{0,3}#{1,6}\s+(.*)$/;
 const BULLET = /^\s*[-*+]\s+(.*)$/;
 const NUMBERED = /^\s*\d+[.)]\s+(.*)$/;
 
+/** The language named after an opening fence, or `''`. */
+export function fenceInfo(line: string): string {
+  return /^\s*```\s*([\w+#-]*)/.exec(line)?.[1] ?? '';
+}
+
 /** Reads Markdown into blocks. Blank text gives no blocks. */
 export function parseMarkdown(text: string): Block[] {
   const blocks: Block[] = [];
@@ -112,7 +117,12 @@ export function parseMarkdown(text: string): Block[] {
         code.push(lines[index] ?? '');
         index += 1;
       }
-      blocks.push({ kind: 'code', text: code.join('\n') });
+      const language = fenceInfo(line);
+      blocks.push({
+        kind: 'code',
+        text: code.join('\n'),
+        ...(language === '' ? {} : { language }),
+      });
       continue;
     }
     if (line.trim() === '') {

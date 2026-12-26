@@ -1,5 +1,5 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+import { syntaxHighlighting } from '@codemirror/language';
 import { search, searchKeymap } from '@codemirror/search';
 import { EditorSelection, EditorState, type Extension, StateEffect } from '@codemirror/state';
 import {
@@ -10,22 +10,11 @@ import {
   keymap,
   lineNumbers,
 } from '@codemirror/view';
-import { tags } from '@lezer/highlight';
 import m, { type FactoryComponent } from 'mithril';
+import { activeTheme } from '../../themes/active-theme';
+import { highlightStyleFor } from '../../themes/highlight-style';
 import { FindPanel, openReplace } from './find-panel';
 import { type DetectedLink, detectLinkInLine } from './link-detection';
-
-const fmHighlightStyle = HighlightStyle.define([
-  { tag: [tags.keyword, tags.operatorKeyword, tags.bool, tags.null], color: 'var(--fm-accent)' },
-  { tag: [tags.string, tags.regexp], color: 'var(--fm-success)' },
-  { tag: [tags.number, tags.integer, tags.float], color: 'var(--fm-warning)' },
-  { tag: [tags.comment, tags.lineComment, tags.blockComment], color: 'var(--fm-text-muted)' },
-  { tag: [tags.heading, tags.typeName, tags.className], color: 'var(--fm-accent)' },
-  { tag: [tags.link, tags.url], color: 'var(--fm-accent)', textDecoration: 'underline' },
-  { tag: tags.emphasis, fontStyle: 'italic' },
-  { tag: tags.strong, fontWeight: 'bold' },
-  { tag: tags.invalid, color: 'var(--fm-error)' },
-]);
 
 export interface CodeMirrorEditorAttrs {
   readonly content: string;
@@ -251,7 +240,7 @@ export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
     // programmatically selecting a search match (see `selection` below) rendered nothing at all
     // while the user was typing in the toolbar search input rather than the editor.
     drawSelection(),
-    syntaxHighlighting(fmHighlightStyle, { fallback: true }),
+    syntaxHighlighting(highlightStyleFor(activeTheme()), { fallback: true }),
     ...(attrs.enableBuiltInSearch === false
       ? []
       : [

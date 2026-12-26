@@ -25,7 +25,7 @@ describe('renderAnswerAnsi', () => {
 
   it('indents code blocks and shows headings in bold', () => {
     expect(renderAnswerAnsi('## Title\n```sh\nls -la\n```', 80)).toBe(
-      '  \x1b[1;4mTitle\x1b[22;24m\r\n\r\n    \x1b[36mls -la\x1b[39m\r\n',
+      '  \x1b[1;4mTitle\x1b[22;24m\r\n\r\n    \x1b[35mls\x1b[39m \x1b[34m-la\x1b[39m\r\n',
     );
   });
 
@@ -103,6 +103,10 @@ describe('createAnswerStream', () => {
     );
   });
 
+  it('leaves a code block without a language in one colour', () => {
+    expect(feed(['```', 'ls -la', '```'])).toBe('    \x1b[36mls -la\x1b[39m\r\n');
+  });
+
   it('keeps the numbers of a numbered list and wraps with a hanging indent', () => {
     expect(feed(['1. aaa bbb ccc ddd', '2. eee'], 12)).toBe(
       '  1. aaa bbb\r\n     ccc ddd\r\n  2. eee\r\n',
@@ -111,7 +115,7 @@ describe('createAnswerStream', () => {
 
   it('indents code between fences and separates it from the text around it', () => {
     expect(feed(['Run:', '```sh', 'ls -la', '', 'echo hi', '```', 'Done'])).toBe(
-      '  Run:\r\n\r\n    \x1b[36mls -la\x1b[39m\r\n\r\n    \x1b[36mecho hi\x1b[39m\r\n\r\n  Done\r\n',
+      '  Run:\r\n\r\n    \x1b[35mls\x1b[39m \x1b[34m-la\x1b[39m\r\n\r\n    \x1b[35mecho\x1b[39m hi\x1b[39m\r\n\r\n  Done\r\n',
     );
   });
 

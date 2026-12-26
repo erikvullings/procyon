@@ -65,7 +65,7 @@ describe('parseMarkdown', () => {
   it('reads fenced code blocks verbatim', () => {
     expect(parseMarkdown('Run:\n```sh\nls -la\n  echo **x**\n```\nDone')).toEqual<Block[]>([
       { kind: 'paragraph', inline: [{ kind: 'text', text: 'Run:' }] },
-      { kind: 'code', text: 'ls -la\n  echo **x**' },
+      { kind: 'code', text: 'ls -la\n  echo **x**', language: 'sh' },
       { kind: 'paragraph', inline: [{ kind: 'text', text: 'Done' }] },
     ]);
   });

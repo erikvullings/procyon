@@ -1,4 +1,5 @@
 import { ThemeManager } from 'mithril-materialized';
+import { publishActiveTheme } from './active-theme';
 import { iconFillPaletteFor, setIconFillPalette } from './icon-fill';
 import { applyThemeDefinition, resolveTheme, THEMES, type ThemeSetting } from './theme-registry';
 
@@ -13,4 +14,5 @@ export function applyActiveTheme(setting: ThemeSetting): void {
   const definition = resolveTheme(setting, systemPrefersDark);
   applyThemeDefinition(definition);
   setIconFillPalette(iconFillPaletteFor(definition.colours));
+  publishActiveTheme(definition);
 }

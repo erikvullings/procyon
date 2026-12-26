@@ -4,7 +4,8 @@
  * The model's text is cleaned of control characters first: it can style its answer through
  * Markdown only, never send the terminal an escape sequence.
  */
-import { type Block, type Inline, parseInline, parseMarkdown } from './markdown';
+import { fenceLanguage, highlightedCodeAnsi } from './code-ansi';
+import { type Block, fenceInfo, type Inline, parseInline, parseMarkdown } from './markdown';
 
 const RESET = '\x1b[0m';
 const BOLD = ['\x1b[1m', '\x1b[22m'] as const;
@@ -85,6 +86,14 @@ function plain(parts: readonly Inline[]): string {
   return parts.map((part) => part.text).join('');
 }
 
+/** One line of a code block: highlighted when the fence names a known language. */
+function codeRow(line: string, info: string): string {
+  const language = fenceLanguage(info);
+  const body =
+    language === 'text' ? `${CODE[0]}${line}${CODE[1]}` : highlightedCodeAnsi(line, language);
+  return `${INDENT}${INDENT}${body}`;
+}
+
 function renderBlock(block: Block, width: number): string[] {
   switch (block.kind) {
     case 'paragraph':
@@ -99,7 +108,7 @@ function renderBlock(block: Block, width: number): string[] {
     case 'code':
       return block.text
         .split('\n')
-        .map((line) => (line === '' ? '' : `${INDENT}${INDENT}${CODE[0]}${line}${CODE[1]}`));
+        .map((line) => (line === '' ? '' : codeRow(line, block.language ?? '')));
   }
 }
 
@@ -156,6 +165,7 @@ export function createAnswerStream(width: number): AnswerStream {
   type Kind = 'blank' | 'paragraph' | 'list' | 'code' | 'heading' | 'command';
   let kind: Kind | undefined;
   let inFence = false;
+  let fence = '';
   /** A blank line when a different kind of block starts after one that has begun. */
   const start = (next: Exclude<Kind, 'blank'>): string => {
     const gap = kind !== undefined && kind !== 'blank' && kind !== next ? NEWLINE : '';
@@ -168,10 +178,11 @@ export function createAnswerStream(width: number): AnswerStream {
       const text = clean(raw).replace(/\n/g, ' ');
       if (FENCE.test(text)) {
         inFence = !inFence;
+        fence = fenceInfo(text);
         return inFence ? start('code') : '';
       }
       if (inFence) {
-        return text === '' ? NEWLINE : rows([`${INDENT}${INDENT}${CODE[0]}${text}${CODE[1]}`]);
+        return text === '' ? NEWLINE : rows([codeRow(text, fence)]);
       }
       if (text.trim() === '') {
         if (kind === undefined || kind === 'blank') return '';

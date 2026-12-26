@@ -8,8 +8,22 @@
  *
  * `light` and `dark` are written out in full. Named palettes (Claude Code, Solarized, ...) are
  * described by a small `Palette` and expanded by `paletteColours`, so adding a theme means
- * choosing about two dozen colours rather than sixty tokens.
+ * choosing about two dozen colours rather than sixty tokens. Syntax and terminal colours come
+ * from `builtin-palettes.ts`.
  */
+
+import {
+  type BuiltinPalette,
+  CLAUDE_CODE_PALETTE,
+  DARK_PALETTE,
+  DRACULA_PALETTE,
+  GRUVBOX_DARK_PALETTE,
+  LIGHT_PALETTE,
+  NORD_PALETTE,
+  SOLARIZED_DARK_PALETTE,
+  SOLARIZED_LIGHT_PALETTE,
+} from './builtin-palettes';
+import type { SyntaxPalette, TerminalPalette } from './syntax-tokens';
 
 /** Ids are the serialized settings values; they match the Rust `Theme` serde names. */
 export const THEME_IDS = [
@@ -92,13 +106,16 @@ export type MaterializedVariable = `--mm-${string}`;
 export type ThemeBase = 'light' | 'dark';
 
 export interface ThemeDefinition {
-  readonly id: ThemeId;
+  /** A `ThemeId` for built-ins, `custom:…` for a person's own theme. */
+  readonly id: string;
   /** Human-readable name shown in the settings picker. */
   readonly name: string;
   /** Light or dark: drives `color-scheme`, the `data-theme` attribute and `resolvedTheme()`. */
   readonly base: ThemeBase;
   readonly colours: Readonly<Record<ColourToken, string>>;
   readonly materialized: Readonly<Record<MaterializedVariable, string>>;
+  readonly syntax: SyntaxPalette;
+  readonly terminal: TerminalPalette;
 }
 
 /** Colours that do not change with the theme (brand swatches and categorical palettes). */
@@ -284,77 +301,89 @@ export function paletteColours(p: Palette): Readonly<Record<ColourToken, string>
   };
 }
 
-function paletteTheme(id: ThemeId, name: string, palette: Palette): ThemeDefinition {
+/** Terminal colours sit in the app's surface, so foreground and background follow its tokens. */
+function terminalFor(
+  colours: Readonly<Record<ColourToken, string>>,
+  palette: BuiltinPalette,
+): TerminalPalette {
   return {
-    id,
-    name,
-    base: palette.base,
-    colours: paletteColours(palette),
-    materialized: materializedFor(palette.base),
+    foreground: colours['--fm-text'],
+    background: colours['--fm-surface'],
+    ...palette.terminal,
   };
 }
 
-const LIGHT: ThemeDefinition = {
-  id: 'light',
-  name: 'Light',
-  base: 'light',
-  colours: LIGHT_COLOURS,
-  materialized: materializedFor('light'),
+function theme(
+  id: ThemeId,
+  name: string,
+  base: ThemeBase,
+  colours: Readonly<Record<ColourToken, string>>,
+  palette: BuiltinPalette,
+): ThemeDefinition {
+  return {
+    id,
+    name,
+    base,
+    colours,
+    materialized: materializedFor(base),
+    syntax: palette.syntax,
+    terminal: terminalFor(colours, palette),
+  };
+}
+
+const DARK_COLOURS: Readonly<Record<ColourToken, string>> = {
+  ...LIGHT_COLOURS,
+  '--fm-background': '#11151a',
+  '--fm-surface': '#1b2129',
+  '--fm-surface-elevated': '#252d38',
+  '--fm-text': '#d3dae3',
+  '--fm-text-muted': '#98a3b0',
+  '--fm-icon': '#c4cbd5',
+  '--fm-icon-hover': '#f5f7fa',
+  '--fm-focus-ring': '#79b8ff',
+  '--fm-border': '#485463',
+  '--fm-accent': '#79b8ff',
+  '--fm-on-accent': '#11151a',
+  '--fm-default-folder-icon': '#e5b864',
+  '--fm-selection': '#244f78',
+  '--fm-editor-selection': '#203851',
+  '--fm-selection-inactive': '#343e4b',
+  '--fm-tab-inactive-background': '#1d2026',
+  '--fm-hover': '#29333f',
+  '--fm-error': '#ff8a80',
+  '--fm-warning': '#ffc46b',
+  '--fm-success': '#72d69a',
+  '--fm-selected-row-text': '#fbbf24',
+  '--fm-cursor-row-background': '#285fa8',
+  '--fm-cursor-selected-row-text': '#fde68a',
+  '--fm-shadow': '0 8px 24px rgb(0 0 0 / 45%)',
+  '--fm-directory-row-base': '#21252d',
+  '--fm-directory-row-highlight': '#232730',
+  '--fm-disk-usage-video': '#d8703a',
+  '--fm-disk-usage-image': '#aa6fcc',
+  '--fm-disk-usage-audio': '#52a862',
+  '--fm-disk-usage-archive': '#d2a23e',
+  '--fm-disk-usage-binary': '#4f7fcf',
+  '--fm-disk-usage-code': '#3fa597',
+  '--fm-disk-usage-document': '#7892c2',
+  '--fm-disk-usage-database': '#c95f58',
+  '--fm-disk-usage-system': '#a8977e',
+  '--fm-disk-usage-other': '#8f897f',
+  '--fm-disk-usage-directory': '#9ea3a8',
+  '--fm-disk-usage-strip': '#1b1b1f',
 };
 
-const DARK: ThemeDefinition = {
-  id: 'dark',
-  name: 'Dark',
-  base: 'dark',
-  colours: {
-    ...LIGHT_COLOURS,
-    '--fm-background': '#11151a',
-    '--fm-surface': '#1b2129',
-    '--fm-surface-elevated': '#252d38',
-    '--fm-text': '#d3dae3',
-    '--fm-text-muted': '#98a3b0',
-    '--fm-icon': '#c4cbd5',
-    '--fm-icon-hover': '#f5f7fa',
-    '--fm-focus-ring': '#79b8ff',
-    '--fm-border': '#485463',
-    '--fm-accent': '#79b8ff',
-    '--fm-default-folder-icon': '#e5b864',
-    '--fm-selection': '#244f78',
-    '--fm-editor-selection': '#203851',
-    '--fm-selection-inactive': '#343e4b',
-    '--fm-tab-inactive-background': '#1d2026',
-    '--fm-hover': '#29333f',
-    '--fm-error': '#ff8a80',
-    '--fm-warning': '#ffc46b',
-    '--fm-success': '#72d69a',
-    '--fm-selected-row-text': '#fbbf24',
-    '--fm-cursor-row-background': '#285fa8',
-    '--fm-cursor-selected-row-text': '#fde68a',
-    '--fm-shadow': '0 8px 24px rgb(0 0 0 / 45%)',
-    '--fm-directory-row-base': '#21252d',
-    '--fm-directory-row-highlight': '#232730',
-    '--fm-disk-usage-video': '#d8703a',
-    '--fm-disk-usage-image': '#aa6fcc',
-    '--fm-disk-usage-audio': '#52a862',
-    '--fm-disk-usage-archive': '#d2a23e',
-    '--fm-disk-usage-binary': '#4f7fcf',
-    '--fm-disk-usage-code': '#3fa597',
-    '--fm-disk-usage-document': '#7892c2',
-    '--fm-disk-usage-database': '#c95f58',
-    '--fm-disk-usage-system': '#a8977e',
-    '--fm-disk-usage-other': '#8f897f',
-    '--fm-disk-usage-directory': '#9ea3a8',
-    '--fm-disk-usage-strip': '#1b1b1f',
-  },
-  materialized: materializedFor('dark'),
-};
+const LIGHT = theme('light', 'Light', 'light', LIGHT_COLOURS, LIGHT_PALETTE);
+const DARK = theme('dark', 'Dark', 'dark', DARK_COLOURS, DARK_PALETTE);
 
 /**
  * Named palettes. Values are hand-picked from each scheme's published colours and tuned so text
  * clears WCAG AA on surfaces and selections (checked by theme.test.ts). Claude Code's palette is
  * an approximation of its warm terminal look, not an extracted copy.
  */
-const NAMED_PALETTES: Readonly<Record<Exclude<ThemeId, 'light' | 'dark'>, [string, Palette]>> = {
+const NAMED_PALETTES: Readonly<
+  Record<Exclude<ThemeId, 'light' | 'dark'>, [string, Palette, BuiltinPalette]>
+> = {
   claudeCode: [
     'Claude Code',
     {
@@ -399,6 +428,7 @@ const NAMED_PALETTES: Readonly<Record<Exclude<ThemeId, 'light' | 'dark'>, [strin
         '#2a2723',
       ],
     },
+    CLAUDE_CODE_PALETTE,
   ],
   solarizedLight: [
     'Solarized Light',
@@ -444,6 +474,7 @@ const NAMED_PALETTES: Readonly<Record<Exclude<ThemeId, 'light' | 'dark'>, [strin
         '#c9c2aa',
       ],
     },
+    SOLARIZED_LIGHT_PALETTE,
   ],
   solarizedDark: [
     'Solarized Dark',
@@ -489,6 +520,7 @@ const NAMED_PALETTES: Readonly<Record<Exclude<ThemeId, 'light' | 'dark'>, [strin
         '#001f27',
       ],
     },
+    SOLARIZED_DARK_PALETTE,
   ],
   dracula: [
     'Dracula',
@@ -534,6 +566,7 @@ const NAMED_PALETTES: Readonly<Record<Exclude<ThemeId, 'light' | 'dark'>, [strin
         '#1d1e27',
       ],
     },
+    DRACULA_PALETTE,
   ],
   nord: [
     'Nord',
@@ -579,6 +612,7 @@ const NAMED_PALETTES: Readonly<Record<Exclude<ThemeId, 'light' | 'dark'>, [strin
         '#262b35',
       ],
     },
+    NORD_PALETTE,
   ],
   gruvboxDark: [
     'Gruvbox Dark',
@@ -624,6 +658,7 @@ const NAMED_PALETTES: Readonly<Record<Exclude<ThemeId, 'light' | 'dark'>, [strin
         '#1d2021',
       ],
     },
+    GRUVBOX_DARK_PALETTE,
   ],
 };
 
@@ -631,9 +666,9 @@ export const THEMES: Readonly<Record<ThemeId, ThemeDefinition>> = {
   light: LIGHT,
   dark: DARK,
   ...Object.fromEntries(
-    Object.entries(NAMED_PALETTES).map(([id, [name, palette]]) => [
+    Object.entries(NAMED_PALETTES).map(([id, [name, palette, extra]]) => [
       id,
-      paletteTheme(id as ThemeId, name, palette),
+      theme(id as ThemeId, name, palette.base, paletteColours(palette), extra),
     ]),
   ),
 } as Readonly<Record<ThemeId, ThemeDefinition>>;

@@ -41,6 +41,7 @@ import type {
 } from '../../models';
 import { isThinkingEffort } from '../../models/llm-profile';
 import type { TerminalShellIntegration } from '../../models/settings';
+import { activeTheme } from '../../themes/active-theme';
 import { handleTextareaLineKey } from '../../utilities/textarea-line-key';
 import { chatModelName } from '../chat/chat-model-name';
 import { dangerText, effectsList } from '../file-approval/command-assessment';
@@ -82,6 +83,7 @@ import {
   slashNames,
   typedSlash,
 } from './slash-commands';
+import { terminalFontSize, xtermTheme } from './terminal-appearance';
 import {
   assistContext,
   type ContextChip,
@@ -511,31 +513,6 @@ export function handleTerminalKeyEvent(
     else handlers.onSwitchPane?.();
   }
   return false;
-}
-
-const ANSI_COLORS = [
-  ['red', '--fm-error'],
-  ['green', '--fm-success'],
-  ['yellow', '--fm-warning'],
-  ['blue', '--fm-accent'],
-] as const;
-
-/**
- * Theme-aware ANSI colours so `ls --color`, git, compiler output and shell-side syntax
- * highlighters (zsh-syntax-highlighting, fish) stay legible in both light and dark themes.
- * Colours come from the app's semantic tokens; anything unresolved falls back to xterm's default.
- */
-export function ansiPalette(style: CSSStyleDeclaration): Record<string, string> {
-  const palette: Record<string, string> = {};
-  for (const [name, token] of ANSI_COLORS) {
-    const value = style.getPropertyValue(token).trim();
-    if (value === '') continue;
-    palette[name] = value;
-    palette[`bright${name[0]?.toUpperCase()}${name.slice(1)}`] = value;
-  }
-  const muted = style.getPropertyValue('--fm-text-muted').trim();
-  if (muted !== '') palette.brightBlack = muted;
-  return palette;
 }
 
 /** Shows one location-owned terminal surface without confusing it with the shared drawer host. */
@@ -2249,7 +2226,6 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
       live = undefined;
     }
     if (live === undefined) {
-      const inheritedFontSize = Number.parseFloat(getComputedStyle(element).fontSize);
       const style = getComputedStyle(element);
       // xterm.js otherwise defaults to "courier-new, courier, monospace", which renders
       // noticeably larger than the app's own text at the same nominal font size.
@@ -2262,15 +2238,9 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
         // Lighter than xterm's 400/700, closer to the weight of the panes' proportional text.
         fontWeight: 300,
         fontWeightBold: 500,
-        fontSize: Number.isFinite(inheritedFontSize) ? inheritedFontSize : 12.88,
+        fontSize: terminalFontSize(element),
         ...(inheritedFontFamily === '' ? {} : { fontFamily: inheritedFontFamily }),
-        theme: {
-          background: style.getPropertyValue('--fm-surface').trim(),
-          foreground: style.getPropertyValue('--fm-text').trim(),
-          cursor: style.getPropertyValue('--fm-accent').trim(),
-          selectionBackground: style.getPropertyValue('--fm-selection').trim(),
-          ...ansiPalette(style),
-        },
+        theme: xtermTheme(activeTheme()),
       });
       const fit = new FitAddon();
       terminal.loadAddon(fit);

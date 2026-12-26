@@ -8,6 +8,10 @@ import { adjacentChange, changeBlockAt } from './file-diff-actions';
 import './file-diff.css';
 import { tickBox } from '../../components/tick-box';
 import { formatBytes } from '../../i18n/format';
+import { activeTheme } from '../../themes/active-theme';
+import { type EditableLanguage, editableLanguageForExtension } from '../editor/editor-language';
+import { highlightLine } from '../editor/line-highlight';
+import { diffSpans } from './diff-spans';
 
 /** The two files to diff, with the names shown in the header. */
 export interface FileDiffRequest {
@@ -26,29 +30,45 @@ export const DIFF_ROW_HEIGHT = 20;
 const OVERSCAN = 12;
 const DEFAULT_VIEWPORT_HEIGHT = 480;
 
+function languageOf(name: string): EditableLanguage {
+  const dot = name.lastIndexOf('.');
+  return editableLanguageForExtension(dot < 0 ? undefined : name.slice(dot + 1), name);
+}
+
 function textCell(
   text: string | null | undefined,
   segments: readonly DiffSegment[],
   side: 'left' | 'right',
+  language: EditableLanguage,
 ): m.Children {
   if (text == null) return undefined;
-  if (segments.length === 0) return text;
-  return segments.map((segment) =>
-    segment.changed ? m(`mark.fm-diff-mark.fm-diff-mark-${side}`, segment.text) : segment.text,
-  );
+  const { syntax } = activeTheme();
+  return diffSpans(highlightLine(text, language), segments).map((span) => {
+    const style = span.token === undefined ? {} : { style: { color: syntax[span.token] } };
+    if (span.changed) return m(`mark.fm-diff-mark.fm-diff-mark-${side}`, style, span.text);
+    return span.token === undefined ? span.text : m('span', style, span.text);
+  });
 }
 
-function diffRow(row: DiffRow, index: number): m.Vnode {
+interface SideLanguages {
+  readonly left: EditableLanguage;
+  readonly right: EditableLanguage;
+}
+
+function diffRow(row: DiffRow, index: number, languages: SideLanguages): m.Vnode {
   return m(
     `.fm-diff-row.fm-diff-${row.kind}`,
     { key: index, role: 'row', style: { height: `${DIFF_ROW_HEIGHT}px` } },
     [
       m('span.fm-diff-line', row.leftLine ?? ''),
-      m('span.fm-diff-text.fm-diff-text-left', textCell(row.leftText, row.leftSegments, 'left')),
+      m(
+        'span.fm-diff-text.fm-diff-text-left',
+        textCell(row.leftText, row.leftSegments, 'left', languages.left),
+      ),
       m('span.fm-diff-line', row.rightLine ?? ''),
       m(
         'span.fm-diff-text.fm-diff-text-right',
-        textCell(row.rightText, row.rightSegments, 'right'),
+        textCell(row.rightText, row.rightSegments, 'right', languages.right),
       ),
     ],
   );
@@ -134,7 +154,7 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
     return tickBox({ className: 'fm-diff-option', checked, onToggle: onchange, label });
   }
 
-  function body(): m.Children {
+  function body(languages: SideLanguages): m.Children {
     if (failure !== undefined) {
       return m(
         'p.fm-field-error',
@@ -225,7 +245,7 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
             { style: { transform: `translateY(${visible.offsetTop}px)` } },
             result.rows
               .slice(visible.start, visible.end)
-              .map((row, offset) => diffRow(row, visible.start + offset)),
+              .map((row, offset) => diffRow(row, visible.start + offset, languages)),
           ),
         ),
       ),
@@ -270,7 +290,10 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
                     ignoreCase = value;
                   }),
                 ]),
-                body(),
+                body({
+                  left: languageOf(request.left.name),
+                  right: languageOf(request.right.name),
+                }),
               ]),
         isOpen: request !== undefined,
         closeOnEsc: true,
