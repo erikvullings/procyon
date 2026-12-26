@@ -92,6 +92,9 @@ import type {
   EditableFile,
   EditableFileSave,
   EnableFacesRequest,
+  EncryptedFolder,
+  EncryptedFolderProof,
+  EncryptedFolders,
   EntryMetadata,
   EntryMetadataRequest,
   EntrySummary,
@@ -1450,6 +1453,42 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   getVaultStatus(signal?: AbortSignal): Promise<VaultStatus> {
     return invoke<VaultStatus>('get_vault_status', undefined, signal);
+  }
+
+  getEncryptedFolders(): Promise<EncryptedFolders> {
+    return invoke<EncryptedFolders>('get_encrypted_folders');
+  }
+
+  unlockEncryptedFolder(
+    folder: Location,
+    passphrase: string | undefined,
+    remember: boolean,
+  ): Promise<EncryptedFolder> {
+    return invoke<EncryptedFolder>('unlock_encrypted_folder', {
+      request: { folder, passphrase, remember },
+    });
+  }
+
+  createEncryptedFolder(folder: Location, passphrase: string, remember: boolean) {
+    return invoke<{ location: Location; recoveryKey: string }>('create_encrypted_folder', {
+      request: { folder, passphrase, remember },
+    });
+  }
+
+  async changeEncryptedFolderPassphrase(
+    folder: Location,
+    proof: EncryptedFolderProof,
+    next: string,
+  ): Promise<void> {
+    await invoke('change_encrypted_folder_passphrase', { request: { folder, ...proof, next } });
+  }
+
+  lockEncryptedFolder(location: Location): Promise<EncryptedFolders> {
+    return invoke<EncryptedFolders>('lock_encrypted_folder', { request: { location } });
+  }
+
+  setEncryptedFolderIdleMinutes(idleMinutes: number): Promise<EncryptedFolders> {
+    return invoke<EncryptedFolders>('set_encrypted_folder_settings', { request: { idleMinutes } });
   }
 
   createVault(path: string, password: string): Promise<VaultStatus> {

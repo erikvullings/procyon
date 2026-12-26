@@ -387,6 +387,22 @@ Unavailable entries are excluded from actions. The basket survives navigation an
 For remote providers with path-based identities, the recheck also compares known size and
 modification time; a replacement with identical metadata cannot be distinguished.
 
+## Cryptomator vaults
+
+Show a folder in a pane and run **Cryptomator vault…** from the command palette: it creates a vault
+there, or unlocks the one it holds (format 8, the folder has a `vault.cryptomator` file). The
+cleartext then browses, views, edits, copies and searches like any folder, on any location
+(local, SFTP, WebDAV, OneDrive, ...); only ciphertext is stored.
+
+- Creating shows a recovery key once. It sets a new passphrase if you forget yours, and only
+  Procyon accepts it (it is not Cryptomator's word-list format).
+- **Remember on this device** keeps the unwrapped keys, never the passphrase, in the system
+  credential store.
+- A vault locks from the same command, after 15 idle minutes (configurable there) and after sleep.
+- Deleting inside a vault is permanent (no trash), folders do not refresh by themselves, and an
+  archive inside a vault cannot be opened.
+- `fm-server` takes passphrases over loopback or TLS only, for folders inside its accessible roots.
+
 ## Vault
 
 **Open vault** in the command palette keeps logins for computers and websites, authenticator

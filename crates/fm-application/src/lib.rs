@@ -24,6 +24,7 @@ pub use media::preview::{
     ReducedImage, ReducedImageSource, read_reduced_image, reduced_image_support,
 };
 mod agent;
+mod encrypted_folders;
 mod files;
 mod media;
 mod operations;

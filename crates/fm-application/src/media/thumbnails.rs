@@ -107,7 +107,12 @@ impl ThumbnailService {
 
         // Task 0500: a file with a known size and modification time is keyed by that identity, so
         // a cache hit reads no source bytes at all (scrolling back over a NAS re-downloads nothing).
-        let identity = identity_key(providers, location, size).await;
+        // A vault's pictures are never cached: the cache is unencrypted (task 0535).
+        let cacheable = location.provider_id.as_str() != fm_vfs_vault::SCHEME;
+        let identity = match cacheable {
+            true => identity_key(providers, location, size).await,
+            false => None,
+        };
         if let Some(key) = &identity
             && let Some(cached) = self.cache.get(key)
         {
@@ -144,7 +149,7 @@ impl ThumbnailService {
                 }
             }
         };
-        if let Some(cached) = self.cache.get(&key) {
+        if cacheable && let Some(cached) = self.cache.get(&key) {
             return Ok(GeneratedThumbnail {
                 content_type: thumbnail_content_type(&cached),
                 bytes: cached,
@@ -163,7 +168,9 @@ impl ThumbnailService {
         // Best-effort: a cache-write failure (e.g. a full disk) must not
         // fail the request, since the caller already has the bytes it asked
         // for. The next request for the same key just regenerates.
-        let _ = self.cache.put(&key, &generated.bytes);
+        if cacheable {
+            let _ = self.cache.put(&key, &generated.bytes);
+        }
 
         Ok(generated)
     }

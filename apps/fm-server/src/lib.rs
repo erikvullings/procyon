@@ -466,6 +466,24 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::notes::set_notes_root))
         .routes(utoipa_axum::routes!(routes::notes::search_notes))
         .routes(utoipa_axum::routes!(routes::notes::read_note))
+        .routes(utoipa_axum::routes!(
+            routes::encrypted_folders::get_encrypted_folders
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::encrypted_folders::unlock_encrypted_folder
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::encrypted_folders::create_encrypted_folder
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::encrypted_folders::change_encrypted_folder_passphrase
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::encrypted_folders::lock_encrypted_folder
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::encrypted_folders::set_encrypted_folder_settings
+        ))
         .routes(utoipa_axum::routes!(routes::vault::get_vault_status))
         .routes(utoipa_axum::routes!(routes::vault::lock_vault))
         .routes(utoipa_axum::routes!(routes::vault::create_vault))

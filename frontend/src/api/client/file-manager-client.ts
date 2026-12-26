@@ -1,5 +1,6 @@
 import type { OrganizerRequest, OrganizerResponse } from '../../models/watched-folders';
 import type { ConnectionClient } from './connection-client';
+import type { EncryptedFolderClient } from './encrypted-folder-client';
 import type { NotesClient } from './notes-client';
 import type { OperationClient } from './operation-client';
 import type { PhotosClient } from './photos-client';
@@ -19,6 +20,7 @@ export type {
   WindowChrome,
 } from './client-types';
 export type { ConnectionClient } from './connection-client';
+export type { EncryptedFolderClient } from './encrypted-folder-client';
 export type { NotesClient } from './notes-client';
 export type { OperationClient } from './operation-client';
 export type { PhotosClient } from './photos-client';
@@ -51,6 +53,7 @@ export interface FileManagerClient
     NotesClient,
     PhotosClient,
     ToolbarLayoutClient,
+    EncryptedFolderClient,
     VaultClient {
   /** The host window (title, chrome, native menu, controls, full screen); see {@link WindowHostClient}. */
   readonly windowHost: WindowHostClient;

@@ -320,6 +320,15 @@ export function createActionsWiring(shellState: ShellState) {
         source: { kind: 'core' },
       },
       {
+        id: 'client.openEncryptedFolder',
+        title: t('encryptedFolder', 'action'),
+        description: t('encryptedFolder', 'description'),
+        category: 'tools',
+        defaultShortcuts: [],
+        contextRequirements: {},
+        source: { kind: 'core' },
+      },
+      {
         id: 'client.diskUsage',
         title: t('diskUsage', 'tabTitle'),
         description: t('diskUsage', 'description'),

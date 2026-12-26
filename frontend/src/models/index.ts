@@ -9,6 +9,7 @@ export * from './connection';
 export * from './corpus-themes';
 export * from './disk-usage';
 export * from './document-summary';
+export * from './encrypted-folder';
 export * from './entry';
 export * from './events';
 export * from './faces';

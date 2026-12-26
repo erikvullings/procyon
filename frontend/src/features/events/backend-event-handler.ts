@@ -191,6 +191,9 @@ export interface BackendEventContext {
     skippedByIgnoreRules?: number,
   ): void;
 
+  /** Moves every pane inside a locked vault back to the vault's folder (task 0535). */
+  leaveLockedFolder(location: Location, folder: Location): void;
+
   // Remote archive listings (task 0499)
   applyArchiveScan(location: Location, scan: ArchiveScan, done: boolean): void;
 
@@ -521,6 +524,12 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
           payload.warningsCount,
         ),
       );
+      ctx.redraw();
+      return;
+    }
+
+    if (payload.type === 'encryptedFolder.locked') {
+      ctx.leaveLockedFolder(payload.location, payload.folder);
       ctx.redraw();
       return;
     }

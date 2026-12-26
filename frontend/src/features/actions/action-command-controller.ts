@@ -149,6 +149,7 @@ export interface ActionCommandControllerContext {
   /** Opens the settings dialog, so the command palette can reach it. */
   openSettings?(): void;
   openVault?(): void;
+  openEncryptedFolder?(): void;
   /** Opens the image generation pane (task 0325). */
   openImage?(): void;
   /** Opens search-only Structured Knowledge Search (task 0206). */
@@ -605,6 +606,10 @@ export function createActionCommandController(
     }
     if (action.id === 'client.openSettings') {
       context.openSettings?.();
+      return;
+    }
+    if (action.id === 'client.openEncryptedFolder') {
+      context.openEncryptedFolder?.();
       return;
     }
     if (action.id === 'client.openVault') {

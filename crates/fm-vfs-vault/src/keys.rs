@@ -11,8 +11,9 @@ use zeroize::Zeroizing;
 use crate::VaultError;
 
 const KEY_ID: &str = "masterkeyfile:masterkey.cryptomator";
-/// Above this a `masterkey.cryptomator` could make unlocking exhaust memory.
-const MAX_SCRYPT_N: u32 = 1 << 20;
+/// Above this a `masterkey.cryptomator` could make unlocking exhaust memory. scrypt needs
+/// `128 * N * r` bytes; Cryptomator writes N = 2^15 and r = 8 (32 MiB).
+const MAX_SCRYPT_MEMORY: u64 = 1 << 30;
 
 pub(crate) fn random<const N: usize>() -> Result<[u8; N], VaultError> {
     let mut bytes = [0; N];
@@ -214,9 +215,9 @@ fn derive(passphrase: &str, salt: &[u8], cost: ScryptCost) -> Result<KwAes256, V
     let unsupported = VaultError::Unsupported("scrypt parameters");
     if !cost.n.is_power_of_two()
         || cost.n < 2
-        || cost.n > MAX_SCRYPT_N
         || cost.r == 0
         || cost.r > 64
+        || 128 * u64::from(cost.n) * u64::from(cost.r) > MAX_SCRYPT_MEMORY
     {
         return Err(unsupported);
     }

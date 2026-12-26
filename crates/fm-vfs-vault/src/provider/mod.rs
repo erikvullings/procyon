@@ -8,6 +8,7 @@ mod tree;
 use std::collections::HashMap;
 use std::io::{self, Cursor};
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll, ready};
 use std::time::{Duration, Instant};
@@ -57,6 +58,8 @@ struct Vault {
     keys: MasterKeys,
     threshold: usize,
     used: Mutex<Instant>,
+    /// Set on locking, so streams already open stop too.
+    locked: AtomicBool,
 }
 
 /// Where a name lives: its directory's ciphertext folder and its encrypted form.
@@ -334,6 +337,7 @@ impl VaultProvider {
             keys,
             threshold: 220,
             used: Mutex::new(Instant::now()),
+            locked: AtomicBool::new(false),
         };
         vault.create_content_folder("", &cancellation).await?;
         write_new(
@@ -353,15 +357,6 @@ impl VaultProvider {
         )
         .await?;
         Ok(vault.keys.recovery_key())
-    }
-
-    /// Whether the folder holds a vault.
-    pub async fn is_vault(&self, root: &Location) -> Result<bool, VfsError> {
-        let files = self.files(root)?;
-        let cancellation = CancellationToken::new();
-        Ok(probe(&*files, &child(root, CONFIG)?, &cancellation)
-            .await?
-            .is_some())
     }
 
     /// Opens the vault in `root` and returns its location.
@@ -389,6 +384,7 @@ impl VaultProvider {
             keys,
             threshold: config.shortening_threshold,
             used: Mutex::new(Instant::now()),
+            locked: AtomicBool::new(false),
         };
         lock(&self.open).insert(id.clone(), Arc::new(vault));
         Ok(vault_location(&id))
@@ -412,28 +408,43 @@ impl VaultProvider {
             .collect()
     }
 
-    /// Forgets the keys of the vault holding `location`. Whether it was unlocked.
-    pub fn lock(&self, location: &Location) -> bool {
-        id_of(location).is_ok_and(|id| lock(&self.open).remove(id).is_some())
+    /// The folder of the unlocked vault holding `location`.
+    #[must_use]
+    pub fn folder_of(&self, location: &Location) -> Option<Location> {
+        let id = id_of(location).ok()?;
+        lock(&self.open).get(id).map(|vault| vault.root.clone())
     }
 
-    /// Locks every vault and returns their locations.
-    pub fn lock_all(&self) -> Vec<Location> {
+    /// Forgets the keys of the vault holding `location`. Whether it was unlocked.
+    pub fn lock(&self, location: &Location) -> bool {
+        let removed = id_of(location)
+            .ok()
+            .and_then(|id| lock(&self.open).remove(id));
+        removed
+            .inspect(|vault| vault.locked.store(true, Ordering::Release))
+            .is_some()
+    }
+
+    /// Locks every vault and returns each as (vault location, underlying folder).
+    pub fn lock_all(&self) -> Vec<(Location, Location)> {
         lock(&self.open)
             .drain()
-            .map(|(id, _)| vault_location(&id))
+            .map(|(id, vault)| {
+                vault.locked.store(true, Ordering::Release);
+                (vault_location(&id), vault.root.clone())
+            })
             .collect()
     }
 
-    /// Locks the vaults nothing has used for `idle`.
-    pub fn lock_idle(&self, idle: Duration) -> Vec<Location> {
+    /// Locks the vaults nothing has used for `idle`, returned like [`Self::lock_all`].
+    pub fn lock_idle(&self, idle: Duration) -> Vec<(Location, Location)> {
         let mut locked = Vec::new();
         lock(&self.open).retain(|id, vault| {
             // A stream or operation still holds the vault.
             let busy = Arc::strong_count(vault) > 1;
             let keep = busy || lock(&vault.used).elapsed() < idle;
             if !keep {
-                locked.push(vault_location(id));
+                locked.push((vault_location(id), vault.root.clone()));
             }
             keep
         });

@@ -138,6 +138,14 @@ fn normalized_path(location: &Location) -> Result<PathBuf, SafetyError> {
                 })
                 .ok_or(SafetyError::IncomparableLocations)?,
         )
+    } else if location.provider_id.as_str() == "vault" {
+        // `vault://<vault-id>/<cleartext-path>` (task 0535), same reasoning as `sftp`.
+        PathBuf::from(
+            location
+                .uri
+                .strip_prefix("vault://")
+                .ok_or(SafetyError::IncomparableLocations)?,
+        )
     } else if location.provider_id.as_str() == "webdav" {
         // `webdav://<connection-id>/<remote-path>` has no native path (task
         // 0147), same reasoning as the `sftp` branch above.

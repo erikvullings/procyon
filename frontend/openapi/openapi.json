@@ -2840,6 +2840,221 @@
         }
       }
     },
+    "/api/v1/encrypted-folders": {
+      "get": {
+        "operationId": "getEncryptedFolders",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EncryptedFoldersDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/encrypted-folders/create": {
+      "post": {
+        "operationId": "createEncryptedFolder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EncryptedFolderOpenRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EncryptedFolderCreatedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/encrypted-folders/lock": {
+      "post": {
+        "operationId": "lockEncryptedFolder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EncryptedFolderLockRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EncryptedFoldersDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/encrypted-folders/passphrase": {
+      "post": {
+        "operationId": "changeEncryptedFolderPassphrase",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EncryptedFolderPassphraseRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/encrypted-folders/settings": {
+      "post": {
+        "operationId": "setEncryptedFolderSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EncryptedFolderSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EncryptedFoldersDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/encrypted-folders/unlock": {
+      "post": {
+        "operationId": "unlockEncryptedFolder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EncryptedFolderOpenRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EncryptedFolderDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/entries/download": {
       "post": {
         "summary": "Downloads an online-only file by reading it through its provider, so the operating system\nmaterialises it. Local files are not read.",
@@ -20738,6 +20953,157 @@
           "pack": {
             "$ref": "#/components/schemas/FacePackDto",
             "description": "The pack to turn on."
+          }
+        }
+      },
+      "EncryptedFolderCreatedDto": {
+        "type": "object",
+        "description": "A vault just made.",
+        "required": [
+          "location",
+          "recoveryKey"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The `vault://` location."
+          },
+          "recoveryKey": {
+            "type": "string",
+            "description": "Shown once; it is not stored anywhere."
+          }
+        }
+      },
+      "EncryptedFolderDto": {
+        "type": "object",
+        "description": "One unlocked vault.",
+        "required": [
+          "location",
+          "folder"
+        ],
+        "properties": {
+          "folder": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The folder holding the vault."
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The `vault://` location showing the cleartext."
+          }
+        }
+      },
+      "EncryptedFolderLockRequestDto": {
+        "type": "object",
+        "description": "Locks one vault.",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The `vault://` location."
+          }
+        }
+      },
+      "EncryptedFolderOpenRequestDto": {
+        "type": "object",
+        "description": "Opens or creates the vault in a folder.",
+        "required": [
+          "folder"
+        ],
+        "properties": {
+          "folder": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The folder holding the vault."
+          },
+          "passphrase": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent to open with remembered keys."
+          },
+          "remember": {
+            "type": "boolean",
+            "description": "Keep the unwrapped keys (never the passphrase) in the credential store."
+          }
+        }
+      },
+      "EncryptedFolderPassphraseRequestDto": {
+        "type": "object",
+        "description": "Sets a new passphrase, proven by the current one or by the recovery key.",
+        "required": [
+          "folder",
+          "next"
+        ],
+        "properties": {
+          "current": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The current passphrase."
+          },
+          "folder": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The folder holding the vault."
+          },
+          "next": {
+            "type": "string",
+            "description": "The new passphrase."
+          },
+          "recoveryKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Or the recovery key, for a forgotten one."
+          }
+        }
+      },
+      "EncryptedFolderSettingsDto": {
+        "type": "object",
+        "description": "How long a vault may stay unused before it locks.",
+        "required": [
+          "idleMinutes"
+        ],
+        "properties": {
+          "idleMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Minutes of disuse before a vault locks.",
+            "minimum": 0
+          }
+        }
+      },
+      "EncryptedFoldersDto": {
+        "type": "object",
+        "description": "What is unlocked, and when vaults lock themselves.",
+        "required": [
+          "unlocked",
+          "remembered",
+          "idleMinutes"
+        ],
+        "properties": {
+          "idleMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Minutes of disuse before a vault locks.",
+            "minimum": 0
+          },
+          "remembered": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Folders whose keys this device remembers."
+          },
+          "unlocked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EncryptedFolderDto"
+            },
+            "description": "The unlocked vaults."
           }
         }
       },

@@ -84,6 +84,11 @@ fm-vfs-onedrive = {path = "crates/fm-vfs-onedrive"}
 fm-vfs-s3 = {path = "crates/fm-vfs-s3"}
 fm-vfs-sftp = {path = "crates/fm-vfs-sftp"}
 fm-vfs-vault = { path = "crates/fm-vfs-vault" }
+aes-gcm = "0.11.1"
+aes-kw = "0.3.1"
+aes-siv = "0.8.0"
+data-encoding = "2.11.1"
+scrypt = "0.12.0"
 fm-vfs-webdav = {path = "crates/fm-vfs-webdav"}
 
 # External dependencies. Versions are coordinated here; member crates opt in

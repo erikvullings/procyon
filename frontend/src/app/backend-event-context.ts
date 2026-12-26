@@ -228,6 +228,17 @@ export function createBackendEventContext(deps: BackendEventContextDeps): Backen
             .filter(([, pane]) => pane.tabsById[pane.activeTabId]?.location.uri === uri)
             .map(([paneId]) => paneId);
     },
+    leaveLockedFolder: (location, folder) => {
+      const current = ui(shellState).workspace;
+      if (current === undefined) return;
+      for (const [paneId, pane] of Object.entries(current.panesById) as Array<
+        [PaneId, WorkspaceProjection['panesById'][PaneId]]
+      >) {
+        if (pane.tabsById[pane.activeTabId]?.location.uri.startsWith(location.uri)) {
+          void shellState.navigation.navigate(paneId, folder);
+        }
+      }
+    },
     revealSearchResults: async (searchId) => {
       const searchUri = `search://local/${searchId}`;
       const paneId = shellState.findFilesTargetPaneBySearchId.get(searchId);

@@ -391,7 +391,7 @@ async fn an_idle_vault_locks_itself() {
     assert!(fixture.provider.lock_idle(hour).is_empty());
     assert_eq!(
         fixture.provider.lock_idle(std::time::Duration::ZERO),
-        std::slice::from_ref(&fixture.vault)
+        [(fixture.vault.clone(), fixture.root.clone())]
     );
 }
 
@@ -423,4 +423,57 @@ async fn the_passphrase_changes_and_the_recovery_key_resets_it() {
 
     let again = provider.create(&fixture.root, "x").await;
     assert!(again.is_err(), "an existing vault is never overwritten");
+}
+
+#[tokio::test]
+async fn locking_stops_what_was_already_open() {
+    let fixture = fixture().await;
+    let at = fixture.vault.join("big").unwrap();
+    fixture.write(&at, &[7; 100_000]).await;
+    let mut reader = fixture
+        .provider
+        .open_read(&entry(&at), token())
+        .await
+        .unwrap();
+    let mut first = [0; 16];
+    reader.read_exact(&mut first).await.unwrap();
+    let mut writer = fixture
+        .provider
+        .open_write(
+            &fixture.vault.join("new").unwrap(),
+            WriteOptions::default(),
+            token(),
+        )
+        .await
+        .unwrap();
+
+    assert!(fixture.provider.lock(&fixture.vault));
+
+    let mut rest = Vec::new();
+    assert!(reader.read_to_end(&mut rest).await.is_err());
+    let written = async {
+        writer.write_all(&[7; 100_000]).await?;
+        writer.shutdown().await
+    };
+    assert!(written.await.is_err());
+}
+
+#[tokio::test]
+async fn a_folder_cannot_move_into_itself() {
+    let fixture = fixture().await;
+    let outer = fixture
+        .provider
+        .create_directory(&fixture.vault, "outer", token())
+        .await
+        .unwrap()
+        .location;
+    let moved = fixture
+        .provider
+        .rename(&entry(&outer), &outer.join("inner").unwrap(), token())
+        .await;
+    assert!(
+        matches!(moved, Err(VfsError::PathTraversalName)),
+        "{moved:?}"
+    );
+    assert_eq!(fixture.names(&fixture.vault).await.len(), 1);
 }

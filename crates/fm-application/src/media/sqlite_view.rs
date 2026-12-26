@@ -168,6 +168,13 @@ impl SqliteViewService {
         }
         let (path, temp) = match location.to_native_path() {
             Ok(path) => (path, None),
+            // Copying a database out of a vault would leave its cleartext on disk (task 0535).
+            Err(_) if location.provider_id.as_str() == "vault" => {
+                return Err(ApplicationError::from(Rejection::new(
+                    reason::ENCRYPTED_FOLDER_NO_PLAINTEXT_COPY,
+                    "a database inside a vault cannot be opened",
+                )));
+            }
             Err(_) => {
                 let temp = copy_to_temp(&provider, &entry, source_bytes, cancellation).await?;
                 (temp.to_path_buf(), Some(temp))

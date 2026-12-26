@@ -90,6 +90,13 @@ import type {
   DownloadZipParams,
   DuplicatePageDto,
   EnableFacesRequestDto,
+  EncryptedFolderCreatedDto,
+  EncryptedFolderDto,
+  EncryptedFolderLockRequestDto,
+  EncryptedFolderOpenRequestDto,
+  EncryptedFolderPassphraseRequestDto,
+  EncryptedFolderSettingsDto,
+  EncryptedFoldersDto,
   EntryLocationRequestDto,
   EntryMetadataDto,
   EntryMetadataRequest,
@@ -3554,6 +3561,247 @@ export const cancelDuplicateScan = async (scanId: string, options?: Parameters<t
     method: 'POST'
 
 
+  }
+);}
+
+
+
+export type getEncryptedFoldersResponse200 = {
+  data: EncryptedFoldersDto
+  status: 200
+}
+
+export type getEncryptedFoldersResponseSuccess = (getEncryptedFoldersResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getEncryptedFoldersResponse = (getEncryptedFoldersResponseSuccess)
+
+export const getGetEncryptedFoldersUrl = () => {
+
+
+
+
+  return `/api/v1/encrypted-folders`
+}
+
+export const getEncryptedFolders = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<getEncryptedFoldersResponse> => {
+
+  return fetchMutator<getEncryptedFoldersResponse>(getGetEncryptedFoldersUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type createEncryptedFolderResponse201 = {
+  data: EncryptedFolderCreatedDto
+  status: 201
+}
+
+export type createEncryptedFolderResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type createEncryptedFolderResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type createEncryptedFolderResponseSuccess = (createEncryptedFolderResponse201) & {
+  headers: Headers;
+};
+export type createEncryptedFolderResponseError = (createEncryptedFolderResponse400 | createEncryptedFolderResponse403) & {
+  headers: Headers;
+};
+
+export type createEncryptedFolderResponse = (createEncryptedFolderResponseSuccess | createEncryptedFolderResponseError)
+
+export const getCreateEncryptedFolderUrl = () => {
+
+
+
+
+  return `/api/v1/encrypted-folders/create`
+}
+
+export const createEncryptedFolder = async (encryptedFolderOpenRequestDto: EncryptedFolderOpenRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<createEncryptedFolderResponse> => {
+
+  return fetchMutator<createEncryptedFolderResponse>(getCreateEncryptedFolderUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(encryptedFolderOpenRequestDto)
+  }
+);}
+
+
+
+export type lockEncryptedFolderResponse200 = {
+  data: EncryptedFoldersDto
+  status: 200
+}
+
+export type lockEncryptedFolderResponseSuccess = (lockEncryptedFolderResponse200) & {
+  headers: Headers;
+};
+;
+
+export type lockEncryptedFolderResponse = (lockEncryptedFolderResponseSuccess)
+
+export const getLockEncryptedFolderUrl = () => {
+
+
+
+
+  return `/api/v1/encrypted-folders/lock`
+}
+
+export const lockEncryptedFolder = async (encryptedFolderLockRequestDto: EncryptedFolderLockRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<lockEncryptedFolderResponse> => {
+
+  return fetchMutator<lockEncryptedFolderResponse>(getLockEncryptedFolderUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(encryptedFolderLockRequestDto)
+  }
+);}
+
+
+
+export type changeEncryptedFolderPassphraseResponse204 = {
+  data: void
+  status: 204
+}
+
+export type changeEncryptedFolderPassphraseResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type changeEncryptedFolderPassphraseResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type changeEncryptedFolderPassphraseResponseSuccess = (changeEncryptedFolderPassphraseResponse204) & {
+  headers: Headers;
+};
+export type changeEncryptedFolderPassphraseResponseError = (changeEncryptedFolderPassphraseResponse400 | changeEncryptedFolderPassphraseResponse403) & {
+  headers: Headers;
+};
+
+export type changeEncryptedFolderPassphraseResponse = (changeEncryptedFolderPassphraseResponseSuccess | changeEncryptedFolderPassphraseResponseError)
+
+export const getChangeEncryptedFolderPassphraseUrl = () => {
+
+
+
+
+  return `/api/v1/encrypted-folders/passphrase`
+}
+
+export const changeEncryptedFolderPassphrase = async (encryptedFolderPassphraseRequestDto: EncryptedFolderPassphraseRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<changeEncryptedFolderPassphraseResponse> => {
+
+  return fetchMutator<changeEncryptedFolderPassphraseResponse>(getChangeEncryptedFolderPassphraseUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(encryptedFolderPassphraseRequestDto)
+  }
+);}
+
+
+
+export type setEncryptedFolderSettingsResponse200 = {
+  data: EncryptedFoldersDto
+  status: 200
+}
+
+export type setEncryptedFolderSettingsResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type setEncryptedFolderSettingsResponseSuccess = (setEncryptedFolderSettingsResponse200) & {
+  headers: Headers;
+};
+export type setEncryptedFolderSettingsResponseError = (setEncryptedFolderSettingsResponse400) & {
+  headers: Headers;
+};
+
+export type setEncryptedFolderSettingsResponse = (setEncryptedFolderSettingsResponseSuccess | setEncryptedFolderSettingsResponseError)
+
+export const getSetEncryptedFolderSettingsUrl = () => {
+
+
+
+
+  return `/api/v1/encrypted-folders/settings`
+}
+
+export const setEncryptedFolderSettings = async (encryptedFolderSettingsDto: EncryptedFolderSettingsDto, options?: Parameters<typeof fetchMutator>[1]): Promise<setEncryptedFolderSettingsResponse> => {
+
+  return fetchMutator<setEncryptedFolderSettingsResponse>(getSetEncryptedFolderSettingsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(encryptedFolderSettingsDto)
+  }
+);}
+
+
+
+export type unlockEncryptedFolderResponse200 = {
+  data: EncryptedFolderDto
+  status: 200
+}
+
+export type unlockEncryptedFolderResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type unlockEncryptedFolderResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type unlockEncryptedFolderResponseSuccess = (unlockEncryptedFolderResponse200) & {
+  headers: Headers;
+};
+export type unlockEncryptedFolderResponseError = (unlockEncryptedFolderResponse400 | unlockEncryptedFolderResponse403) & {
+  headers: Headers;
+};
+
+export type unlockEncryptedFolderResponse = (unlockEncryptedFolderResponseSuccess | unlockEncryptedFolderResponseError)
+
+export const getUnlockEncryptedFolderUrl = () => {
+
+
+
+
+  return `/api/v1/encrypted-folders/unlock`
+}
+
+export const unlockEncryptedFolder = async (encryptedFolderOpenRequestDto: EncryptedFolderOpenRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<unlockEncryptedFolderResponse> => {
+
+  return fetchMutator<unlockEncryptedFolderResponse>(getUnlockEncryptedFolderUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(encryptedFolderOpenRequestDto)
   }
 );}
 

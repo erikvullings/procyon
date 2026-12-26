@@ -142,6 +142,13 @@ export type BackendEventPayload =
       done: boolean;
     }
   | {
+      type: 'encryptedFolder.locked';
+      /** The `vault://` location that stopped working. */
+      location: Location;
+      /** The folder holding the vault. */
+      folder: Location;
+    }
+  | {
       type: 'diskUsage.progress';
       scanId: string;
       tree: DiskUsageTree;

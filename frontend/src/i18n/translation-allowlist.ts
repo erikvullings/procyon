@@ -348,6 +348,7 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'vault.fieldSoftware': ['nl', 'de', 'es', 'it', 'pt'],
   'vault.fieldDocument': ['nl', 'fr'],
   'vault.fieldPassphrase': ['de', 'it'],
+  'encryptedFolder.passphrase': ['de', 'it'],
   'vault.fieldService': ['fr'],
   'vault.fieldPassword': ['it'],
   'vault.fieldPin': ['de', 'es', 'it', 'pt', 'pl'],

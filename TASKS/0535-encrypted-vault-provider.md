@@ -1,6 +1,6 @@
 # 0535 Encrypted vaults (Cryptomator format) as a provider
 
-Status: open
+Status: blocked
 Priority: medium
 Subsystem: backend, vfs, security, frontend
 Depends on: 0522
@@ -70,3 +70,30 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
 - 2026-12-20 claude: drafted from the feature suggestions.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-26 claude: implemented (`fm-vfs-vault`, `EncryptedFolderService`, routes, Tauri commands,
+  dialog, "Cryptomator vault…" command). Format notes: `docs/architecture/vault-format.md`.
+  **Blocked on two things only a person can do:**
+  1. Interop: no vault made by the official app is in the repo, and there is no known-answer vector
+     for file names or directory paths, so byte compatibility of names is unproven. Create a small
+     vault with Cryptomator (throwaway passphrase), commit it as a fixture, and open a
+     Procyon-made vault in Cryptomator.
+  2. Human sign-off of the security review below.
+- 2026-12-26 claude: security review by a separate agent (read-only, code reading; not a human).
+  No cryptographic or path-traversal defect found: AES-SIV key order and AD, header/chunk AAD,
+  random nonces, config signature checked before claims, hostile decrypted names rejected, roots and
+  secure transport on unlock/create/passphrase, no secrets in config or events.
+  Fixed from it: copy/move inside a vault failed; a folder could move into itself; open streams
+  survived a lock; scrypt memory was unbounded (now 1 GiB); SQLite viewing wrote cleartext to temp.
+  Also fixed: unlocking with "remember" unticked silently forgot remembered keys.
+  **Open, to decide before release:**
+  - Lock moves only panes whose active tab is inside; background tabs, open viewers and converted
+    previews keep what they already loaded. Sleep is noticed after waking, not before.
+  - Saved tab locations (`vault://<id>/…`) keep cleartext path names after locking.
+  - Unlock is process-wide: every authenticated server session can read an unlocked vault, and can
+    reopen a remembered one.
+  - Assistant tools can be pointed at a `vault://` folder and would send cleartext to the model.
+  - `aes-siv` has no published audit that we know of.
+  - Not checked: symlinks inside a vault folder pointing outside the accessible roots, MCP exposure,
+    clipboard, operation journal contents.
+- 2026-12-26 claude: differences from the plan: the recovery key is Procyon's own (Cryptomator's word
+  list is GPL); no `dirId` cache; a vault inside a vault is refused.

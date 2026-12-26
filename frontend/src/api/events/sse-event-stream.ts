@@ -35,6 +35,7 @@ const EVENT_TYPES = [
   'search.resultsBatch',
   'comparison.resultsBatch',
   'archive.scanProgress',
+  'encryptedFolder.locked',
   'diskUsage.progress',
   'diskUsage.finalizing',
   'diskUsage.failed',

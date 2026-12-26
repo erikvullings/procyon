@@ -3867,6 +3867,45 @@ pub(crate) async fn get_vault_status(
     Ok(state.service.vault_status().await)
 }
 
+/// The unlocked Cryptomator vaults (task 0535).
+#[tauri::command]
+pub(crate) async fn get_encrypted_folders(
+    state: tauri::State<'_, AppState>,
+) -> Result<fm_transport_dto::EncryptedFoldersDto, fm_transport_dto::ApplicationErrorDto> {
+    Ok(state.service.encrypted_folders())
+}
+
+/// Drops a Cryptomator vault's keys.
+#[tauri::command]
+pub(crate) async fn lock_encrypted_folder(
+    state: tauri::State<'_, AppState>,
+    request: fm_transport_dto::EncryptedFolderLockRequestDto,
+) -> Result<fm_transport_dto::EncryptedFoldersDto, fm_transport_dto::ApplicationErrorDto> {
+    Ok(state.service.lock_encrypted_folder(request.location))
+}
+
+/// Sets how long an unused Cryptomator vault stays open.
+#[tauri::command]
+pub(crate) async fn set_encrypted_folder_settings(
+    state: tauri::State<'_, AppState>,
+    request: fm_transport_dto::EncryptedFolderSettingsDto,
+) -> Result<fm_transport_dto::EncryptedFoldersDto, fm_transport_dto::ApplicationErrorDto> {
+    state
+        .service
+        .set_encrypted_folder_idle_minutes(request.idle_minutes)
+        .map_err(|error| error.into_dto(uuid::Uuid::new_v4()))
+}
+
+service_command! {
+    [async result] unlock_encrypted_folder(request: fm_transport_dto::EncryptedFolderOpenRequestDto) -> fm_transport_dto::EncryptedFolderDto;
+}
+service_command! {
+    [async result] create_encrypted_folder(request: fm_transport_dto::EncryptedFolderOpenRequestDto) -> fm_transport_dto::EncryptedFolderCreatedDto;
+}
+service_command! {
+    [async result] change_encrypted_folder_passphrase(request: fm_transport_dto::EncryptedFolderPassphraseRequestDto) -> ();
+}
+
 /// Forgets the open vault.
 #[tauri::command]
 pub(crate) async fn lock_vault(

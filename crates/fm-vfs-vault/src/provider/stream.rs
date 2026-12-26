@@ -14,6 +14,17 @@ async fn fill(reader: &mut ProviderReadStream, buffer: &mut [u8]) -> io::Result<
     Ok(filled)
 }
 
+/// Fails once the vault is locked, so what was opened before does not outlive the lock.
+fn check_unlocked(vault: &Vault) -> io::Result<()> {
+    if vault.locked.load(Ordering::Acquire) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "the vault was locked",
+        ));
+    }
+    Ok(())
+}
+
 /// The cleartext of the chunks of `reader`, which starts at chunk `number`.
 pub(super) fn decrypting(
     reader: ProviderReadStream,
@@ -25,6 +36,7 @@ pub(super) fn decrypting(
     let state = (reader, header, number, skip, vault);
     let chunks = futures::stream::try_unfold(state, |state| async move {
         let (mut reader, header, number, skip, vault) = state;
+        check_unlocked(&vault)?;
         let mut sealed = vec![0; SEALED_CHUNK_LEN];
         let read = fill(&mut reader, &mut sealed).await?;
         if read == 0 {
@@ -72,6 +84,7 @@ impl Encrypting {
     }
 
     fn seal_chunk(&mut self) -> io::Result<()> {
+        check_unlocked(&self.vault)?;
         let nonce = keys::random().map_err(io::Error::other)?;
         let sealed = content::encrypt_chunk(
             &self.key,

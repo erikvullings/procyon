@@ -22,6 +22,7 @@ pub(super) struct Providers {
     /// provider (browsing), its dialer (connect/test) and the authorization service (re-verifying
     /// `/me/drive`), for every code path that needs a currently valid Graph bearer token.
     pub(super) onedrive_tokens: Arc<crate::remote::onedrive::OneDriveTokenResolver>,
+    pub(super) vaults: Arc<fm_vfs_vault::VaultProvider>,
 }
 
 /// Registers every provider. `known_hosts` is a sibling of `connections` under the settings
@@ -100,9 +101,16 @@ pub(super) fn build_providers(
             }),
     );
     registry.register(archive.clone());
+    // Vaults sit on any of the providers above, archives included (task 0535).
+    let vault_files = registry.clone();
+    let vaults = Arc::new(fm_vfs_vault::VaultProvider::new(Arc::new(
+        move |location| vault_files.resolve(location),
+    )));
+    registry.register(vaults.clone());
     Providers {
         registry,
         archive,
+        vaults,
         search_store,
         ssh_connections,
         ssh_prompts,

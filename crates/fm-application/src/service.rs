@@ -7,6 +7,7 @@ mod agent_rewind;
 mod build;
 mod chat;
 mod connections;
+mod encrypted_folders;
 mod faces;
 mod files;
 mod headless;
@@ -234,6 +235,8 @@ pub struct FileManagerService {
     notes: crate::agent::notes::NotesService,
     /// The person's own encrypted vault (task 0555).
     vault: crate::vault::VaultService,
+    /// Cryptomator vaults opened as locations (task 0535).
+    encrypted_folders: crate::encrypted_folders::EncryptedFolderService,
     chat_conversations: crate::agent::chat_conversations::ChatConversationService,
     image_prompts: crate::agent::image_prompts::ImagePromptService,
     toolbar_layout: crate::settings::toolbar_layout::ToolbarLayoutService,
@@ -542,6 +545,12 @@ impl FileManagerService {
             pptx_preview: PptxPreviewService::new(registry.clone()),
             structured_view: StructuredViewService::new(registry.clone()),
             sqlite_view: SqliteViewService::new(registry.clone()),
+            encrypted_folders: crate::encrypted_folders::EncryptedFolderService::new(
+                &settings_directory,
+                providers.vaults.clone(),
+                credentials.clone(),
+                events.clone(),
+            ),
             vault: crate::vault::VaultService::new(
                 &settings_directory,
                 match runtime {

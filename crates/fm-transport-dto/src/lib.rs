@@ -20,6 +20,7 @@ pub mod corpus_themes;
 pub mod diagnostics;
 pub mod disk_usage;
 pub mod document_summary;
+mod encrypted_folder;
 pub mod entry;
 pub mod error;
 pub mod faces;
@@ -163,6 +164,11 @@ pub use document_summary::{
     DocumentSummaryDto, DocumentSummaryPreviewDto, DocumentSummarySelectionModeDto,
     DocumentSummaryTargetDto, GenerateDocumentSummaryRequestDto, GetDocumentSummaryRequestDto,
     PreviewDocumentSummaryRequestDto, SummaryKeyPassageDto, SummaryProfileDisclosureDto,
+};
+pub use encrypted_folder::{
+    EncryptedFolderCreatedDto, EncryptedFolderDto, EncryptedFolderLockRequestDto,
+    EncryptedFolderOpenRequestDto, EncryptedFolderPassphraseRequestDto, EncryptedFolderSettingsDto,
+    EncryptedFoldersDto,
 };
 pub use entry::{
     ArchiveInfoDto, CloudProviderDto, EntryKindDto, EntryLocationRequestDto, EntryMetadataDto,

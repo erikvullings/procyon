@@ -1208,6 +1208,14 @@ pub enum BackendEventPayload {
         /// Whether the pass is over, completed or not.
         done: bool,
     },
+    /// A Cryptomator vault was locked; panes inside it must leave (task 0535).
+    #[serde(rename = "encryptedFolder.locked")]
+    EncryptedFolderLocked {
+        /// The `vault://` location that stopped working.
+        location: LocationPayload,
+        /// The folder holding the vault.
+        folder: LocationPayload,
+    },
     /// A complete snapshot of currently known disk-usage scan results.
     #[serde(rename = "diskUsage.progress")]
     DiskUsageProgress {
@@ -1441,6 +1449,7 @@ impl BackendEventPayload {
             Self::PluginChanged { .. } => "plugin.changed",
             Self::NotificationCreated { .. } => "notification.created",
             Self::ArchiveScanProgress { .. } => "archive.scanProgress",
+            Self::EncryptedFolderLocked { .. } => "encryptedFolder.locked",
             Self::DiskUsageProgress { .. } => "diskUsage.progress",
             Self::DiskUsageFinalizing { .. } => "diskUsage.finalizing",
             Self::DiskUsageFailed { .. } => "diskUsage.failed",

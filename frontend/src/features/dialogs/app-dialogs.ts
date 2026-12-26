@@ -47,6 +47,10 @@ import {
 import { SshPromptDialog } from '../connections/ssh-prompt-dialog';
 import type { DialogUIController } from '../dialogs/dialog-ui-controller';
 import type { FinderTagsLoader } from '../directory-table/finder-tags-loader';
+import {
+  EncryptedFolderDialog,
+  type EncryptedFolderTarget,
+} from '../encrypted-folders/encrypted-folder-dialog';
 import type { EntryFormatSettings } from '../entry-formatting/entry-formatting';
 import { ColorTagsDialog } from '../entry-metadata/color-tags-dialog';
 import { FinderTagsDialog } from '../entry-metadata/finder-tags-dialog';
@@ -111,6 +115,9 @@ export interface AppDialogsState {
   readonly connections: readonly Connection[];
   readonly connectionsManagerOpen: boolean;
   readonly vaultOpen: boolean;
+  readonly encryptedFolderOpen: boolean;
+  encryptedFolderTarget(): EncryptedFolderTarget | undefined;
+  navigateActivePane(location: Location): void;
   /** A discovered server the next new connection starts from (task 0541). */
   readonly connectionPrefill: NetworkConnectionPrefill | undefined;
   readonly credentialStorage: CredentialStorage;
@@ -158,6 +165,7 @@ export interface AppDialogsContext {
   setCredentialStorage(storage: CredentialStorage): void;
   setConnectionsManagerOpen(open: boolean): void;
   closeVault(): void;
+  closeEncryptedFolder(): void;
   setConnectionPrefill(prefill: NetworkConnectionPrefill | undefined): void;
   setCloseTabConfirmation(conf?: { readonly paneId: PaneId; readonly tabId: TabId }): void;
   /** Resolves the pending confirmation: a conflict policy to proceed, `undefined` to cancel. */
@@ -574,6 +582,16 @@ export function renderAppDialogs(
       onSave: () => ctx.resolveArchiveEditPrompt('save'),
       onDiscard: () => ctx.resolveArchiveEditPrompt('discard'),
       onLater: () => ctx.resolveArchiveEditPrompt('later'),
+    }),
+    m(EncryptedFolderDialog, {
+      open: ctx.state().encryptedFolderOpen,
+      client,
+      target: () => ctx.state().encryptedFolderTarget(),
+      navigate: (location) => ctx.state().navigateActivePane(location),
+      onClose: () => {
+        ctx.closeEncryptedFolder();
+        ctx.redraw();
+      },
     }),
     m(VaultDialog, {
       open: ctx.state().vaultOpen,

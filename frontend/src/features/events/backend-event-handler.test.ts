@@ -133,6 +133,7 @@ function makeContext(overrides: ContextOverrides = {}): BackendEventContext {
     reportSearchCompletion: vi.fn(),
     reportSearchWithoutResults: vi.fn(),
     applyArchiveScan: vi.fn(),
+    leaveLockedFolder: vi.fn(),
     applyDiskUsageProgress: vi.fn(),
     applyDiskUsageFinalizing: vi.fn(),
     applyDiskUsageFailure: vi.fn(),

@@ -110,6 +110,7 @@ const KNOWN_EVENT_TYPES = new Set([
   'search.resultsBatch',
   'comparison.resultsBatch',
   'archive.scanProgress',
+  'encryptedFolder.locked',
   'diskUsage.progress',
   'diskUsage.finalizing',
   'diskUsage.failed',

@@ -72,6 +72,12 @@ pub mod reason {
     pub const VAULT_FILE_FAILED: &str = "vaultFileFailed";
     /// A server reached over an unencrypted network connection refuses vault requests.
     pub const VAULT_INSECURE_TRANSPORT: &str = "vaultInsecureTransport";
+    /// The passphrase or recovery key does not open the Cryptomator vault (task 0535).
+    pub const ENCRYPTED_FOLDER_WRONG_SECRET: &str = "encryptedFolderWrongSecret";
+    /// The folder already holds a vault, or holds none.
+    pub const ENCRYPTED_FOLDER_UNAVAILABLE: &str = "encryptedFolderUnavailable";
+    /// A feature that would write vault cleartext to disk is refused.
+    pub const ENCRYPTED_FOLDER_NO_PLAINTEXT_COPY: &str = "encryptedFolderNoPlaintextCopy";
     /// The vault would become too large to open again.
     pub const VAULT_TOO_LARGE: &str = "vaultTooLarge";
     /// The file is not an export that can be imported.

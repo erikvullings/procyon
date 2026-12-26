@@ -175,6 +175,7 @@ export type OverlayId =
   | 'shortcutsHelp'
   | 'syncProfiles'
   | 'vault'
+  | 'encryptedFolder'
   | 'walkthroughs';
 
 export type OverlaysState = Readonly<Record<OverlayId, boolean>>;
@@ -384,6 +385,7 @@ export function createInitialAppState(kind: RuntimeKind): AppState {
       checksum: false,
       commandPalette: false,
       vault: false,
+      encryptedFolder: false,
       connectionsManager: false,
       duplicates: false,
       shortcutsHelp: false,

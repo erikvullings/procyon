@@ -414,6 +414,12 @@ impl VaultProvider {
         if from.node == to.node {
             return Ok(moved);
         }
+        // Ciphertext folders are not nested, so nothing below would stop a folder from moving
+        // into itself and becoming unreachable.
+        let inside = format!("{}/", source.location.uri.trim_end_matches('/'));
+        if destination.uri.starts_with(&inside) {
+            return Err(VfsError::PathTraversalName);
+        }
         let occupant = vault.node(&to, &cancellation).await?;
         if let Some(occupant) = &occupant {
             let replaceable =

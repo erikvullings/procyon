@@ -14,6 +14,7 @@ pub(crate) mod diagnostics;
 pub(crate) mod directory;
 pub(crate) mod document_summary;
 pub(crate) mod download_zip;
+pub(crate) mod encrypted_folders;
 pub(crate) mod events;
 pub(crate) mod extended_attributes;
 pub(crate) mod faces;

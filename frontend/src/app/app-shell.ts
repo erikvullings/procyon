@@ -2082,6 +2082,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openChat: () => void chatWiring.openChat(),
     openSettings: () => settingsWiring.openSettingsDialog(),
     openVault: () => setOverlay(shellState, 'vault', true),
+    openEncryptedFolder: () => setOverlay(shellState, 'encryptedFolder', true),
     openImage: () => void imageWiring.openImage(),
     openKnowledgeSearch: knowledgeWiring.openKnowledgeSearch,
     openThemes: knowledgeWiring.openThemes,
@@ -2592,6 +2593,20 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       connections: environment(shellState).connections,
       connectionsManagerOpen: isOverlayOpen(shellState, 'connectionsManager'),
       vaultOpen: isOverlayOpen(shellState, 'vault'),
+      encryptedFolderOpen: isOverlayOpen(shellState, 'encryptedFolder'),
+      encryptedFolderTarget: () => {
+        const active = activeDirectory();
+        if (active === undefined) return undefined;
+        const entries = shellState.directories.get(activeTabKey(active.paneId))?.entries ?? [];
+        return {
+          location: active.location,
+          holdsVault: entries.some((entry) => entry.name === 'vault.cryptomator'),
+        };
+      },
+      navigateActivePane: (location: Location) => {
+        const paneId = activeDirectory()?.paneId;
+        if (paneId !== undefined) void shellState.navigation.navigate(paneId, location);
+      },
       connectionPrefill: environment(shellState).connectionPrefill,
       credentialStorage: capabilities(shellState).credentialStorage,
       findFilesOpen: panels(shellState).findFilesOpen,
@@ -2650,6 +2665,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     },
     closeVault: () => {
       setOverlay(shellState, 'vault', false);
+    },
+    closeEncryptedFolder: () => {
+      setOverlay(shellState, 'encryptedFolder', false);
     },
     setConnectionsManagerOpen: (open) => {
       setOverlay(shellState, 'connectionsManager', open);

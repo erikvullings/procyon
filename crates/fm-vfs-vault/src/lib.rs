@@ -8,5 +8,5 @@ pub mod names;
 mod provider;
 
 pub use error::VaultError;
-pub use keys::ScryptCost;
+pub use keys::{MasterKeys, ScryptCost};
 pub use provider::{SCHEME, Underlying, VaultProvider};

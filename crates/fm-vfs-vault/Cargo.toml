@@ -7,18 +7,18 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-aes-gcm = "0.11.1"
-aes-kw = "0.3.1"
-aes-siv = "0.8.0"
+aes-gcm.workspace = true
+aes-kw.workspace = true
+aes-siv.workspace = true
 async-trait.workspace = true
 chrono.workspace = true
-data-encoding = "2.11.1"
+data-encoding.workspace = true
 fm-domain.workspace = true
 fm-vfs.workspace = true
 futures.workspace = true
 getrandom.workspace = true
 hmac.workspace = true
-scrypt = "0.12.0"
+scrypt.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha1.workspace = true

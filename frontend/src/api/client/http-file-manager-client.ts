@@ -79,6 +79,9 @@ import type {
   EditableFile,
   EditableFileSave,
   EnableFacesRequest,
+  EncryptedFolder,
+  EncryptedFolderProof,
+  EncryptedFolders,
   EntryMetadata,
   EntryMetadataRequest,
   EntrySummary,
@@ -691,6 +694,12 @@ import {
   unlockVaultWithKeychain as requestUnlockVaultWithKeychainCall,
   updateFileTag as requestUpdateFileTag,
   validateRenameBatch as requestValidateRenameBatch,
+  createEncryptedFolder as requestVaultFolderCreate,
+  lockEncryptedFolder as requestVaultFolderLock,
+  changeEncryptedFolderPassphrase as requestVaultFolderPassphrase,
+  setEncryptedFolderSettings as requestVaultFolderSettings,
+  getEncryptedFolders as requestVaultFolders,
+  unlockEncryptedFolder as requestVaultFolderUnlock,
   analyzeVocabularyThemes as requestVocabularyThemesAnalysis,
   getVolumes as requestVolumes,
   manageWatchedFolders as requestWatchedFolders,
@@ -1862,6 +1871,61 @@ export class HttpFileManagerClient implements FileManagerClient {
       ),
     );
     return data.hits.map(photoHitFromDto);
+  }
+
+  getEncryptedFolders(): Promise<EncryptedFolders> {
+    return expectStatus('getEncryptedFolders', 200, requestVaultFolders(init(undefined)));
+  }
+
+  unlockEncryptedFolder(
+    folder: Location,
+    passphrase: string | undefined,
+    remember: boolean,
+  ): Promise<EncryptedFolder> {
+    return expectStatus(
+      'unlockEncryptedFolder',
+      200,
+      requestVaultFolderUnlock(
+        { folder, passphrase: passphrase ?? null, remember },
+        init(undefined),
+      ),
+    );
+  }
+
+  createEncryptedFolder(folder: Location, passphrase: string, remember: boolean) {
+    return expectStatus(
+      'createEncryptedFolder',
+      201,
+      requestVaultFolderCreate({ folder, passphrase, remember }, init(undefined)),
+    );
+  }
+
+  async changeEncryptedFolderPassphrase(
+    folder: Location,
+    proof: EncryptedFolderProof,
+    next: string,
+  ): Promise<void> {
+    await expectStatus(
+      'changeEncryptedFolderPassphrase',
+      204,
+      requestVaultFolderPassphrase({ folder, ...proof, next }, init(undefined)),
+    );
+  }
+
+  lockEncryptedFolder(location: Location): Promise<EncryptedFolders> {
+    return expectStatus(
+      'lockEncryptedFolder',
+      200,
+      requestVaultFolderLock({ location }, init(undefined)),
+    );
+  }
+
+  setEncryptedFolderIdleMinutes(idleMinutes: number): Promise<EncryptedFolders> {
+    return expectStatus(
+      'setEncryptedFolderSettings',
+      200,
+      requestVaultFolderSettings({ idleMinutes }, init(undefined)),
+    );
   }
 
   getVaultStatus(signal?: AbortSignal): Promise<VaultStatus> {
