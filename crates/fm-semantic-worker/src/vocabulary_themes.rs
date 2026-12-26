@@ -429,6 +429,26 @@ fn descendants(children: &BTreeMap<&str, Vec<&str>>, concept: &str) -> Vec<Strin
     seen.into_iter().collect()
 }
 
+/// Builds the public passage projection used by vocabulary analysis and sampled review.
+pub(crate) fn concept_passage_from_hit(hit: &ConceptHit) -> ConceptPassage {
+    ConceptPassage {
+        confidence: hit.confidence,
+        chunk_hash: hit.chunk_hash.clone(),
+        original_concept_uri: hit.original_concept_uri.clone(),
+        decision: hit.decision,
+        passage: ThemePassage {
+            chunk_id: hit.chunk_id.clone(),
+            document_id: hit.document_id.clone(),
+            source_id: hit.source_id.clone(),
+            source_position: hit.source_position,
+            section_path: hit.section_path.clone(),
+            provenance: hit.provenance.clone(),
+            excerpt: truncate_at_word(&excerpt_of(&hit.text), PASSAGE_CHARS),
+            distance: 0.0,
+        },
+    }
+}
+
 impl CorpusThemeService {
     /// Records one analyst decision after checking the vocabulary identity and exact source.
     pub fn record_analyst_decision(
@@ -553,22 +573,7 @@ impl CorpusThemeService {
                 document_index,
                 hit.confidence,
             );
-            let passage = ConceptPassage {
-                confidence: hit.confidence,
-                chunk_hash: hit.chunk_hash.clone(),
-                original_concept_uri: hit.original_concept_uri,
-                decision: hit.decision,
-                passage: ThemePassage {
-                    chunk_id: hit.chunk_id.clone(),
-                    document_id: hit.document_id.clone(),
-                    source_id: hit.source_id.clone(),
-                    source_position: hit.source_position,
-                    section_path: hit.section_path.clone(),
-                    provenance: hit.provenance.clone(),
-                    excerpt: truncate_at_word(&excerpt_of(&hit.text), PASSAGE_CHARS),
-                    distance: 0.0,
-                },
-            };
+            let passage = concept_passage_from_hit(&hit);
             passages
                 .entry(hit.concept_uri.clone())
                 .or_insert_with(|| TopDocuments::new(config.passages_per_concept))

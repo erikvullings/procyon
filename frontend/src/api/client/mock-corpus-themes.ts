@@ -1,10 +1,12 @@
 import type {
   AnalystDecision,
   AnalystDecisionKind,
+  ConceptPrecisionEstimate,
   CorpusThemeStatus,
   CorpusThemes,
   ThemeMapPoint,
   ThemePassage,
+  VocabularyConceptPassage,
   VocabularyConceptTheme,
   VocabularyMapPoint,
   VocabularyThemes,
@@ -290,6 +292,181 @@ export const mockAnalystDecisionKey = (
   recordId: string,
   chunkHash: string,
 ): string => JSON.stringify([vocabularyId, conceptUri, recordId, chunkHash]);
+
+/** All original concept passages, including rows hidden by analyst overrides. */
+export const mockConceptReviewPassages = (
+  vocabularyId: string,
+  conceptUri: string,
+  facets: readonly FacetFilterDto[] = [],
+  decisions: readonly AnalystDecision[] = [],
+): VocabularyConceptPassage[] =>
+  filteredChunks(facets)
+    .filter((chunk) => chunk.conceptUri === conceptUri)
+    .map((chunk) => {
+      const chunkHash = mockChunkHash(chunk.passage.chunkId);
+      const decision = decisions.find(
+        (candidate) =>
+          candidate.vocabularyId === vocabularyId &&
+          candidate.conceptUri === conceptUri &&
+          candidate.recordId === chunk.passage.chunkId &&
+          candidate.chunkHash === chunkHash,
+      );
+      return {
+        confidence: 0.5 + (chunk.passage.sourcePosition % 10) * 0.05,
+        passage: chunk.passage,
+        chunkHash,
+        originalConceptUri: conceptUri,
+        ...(decision === undefined ? {} : { decision: decision.decision }),
+      };
+    })
+    .sort((left, right) =>
+      left.passage.chunkId < right.passage.chunkId
+        ? -1
+        : left.passage.chunkId > right.passage.chunkId
+          ? 1
+          : 0,
+    );
+
+const MOCK_U64_MASK = (1n << 64n) - 1n;
+const MOCK_SPLITMIX_INCREMENT = 0x9e3779b97f4a7c15n;
+
+function mockSplitMix64(seed: bigint): () => bigint {
+  let state = seed;
+  return () => {
+    state = (state + MOCK_SPLITMIX_INCREMENT) & MOCK_U64_MASK;
+    let value = state;
+    value = ((value ^ (value >> 30n)) * 0xbf58476d1ce45eb9n) & MOCK_U64_MASK;
+    value = ((value ^ (value >> 27n)) * 0x94d049bb133111ebn) & MOCK_U64_MASK;
+    return (value ^ (value >> 31n)) & MOCK_U64_MASK;
+  };
+}
+
+function mockStratumSeed(seed: bigint, decile: number): bigint {
+  return (seed ^ (BigInt(decile) * MOCK_SPLITMIX_INCREMENT)) & MOCK_U64_MASK;
+}
+
+function mockAllocation(sizes: readonly number[], requested: number): number[] {
+  const allocation = sizes.map(() => 0);
+  let remaining = requested;
+  while (remaining > 0) {
+    const capacities = sizes.map((size, index) => size - (allocation[index] ?? 0));
+    const total = capacities.reduce((sum, capacity) => sum + capacity, 0);
+    if (total === 0) break;
+    if (remaining >= total) {
+      for (let index = 0; index < sizes.length; index += 1) {
+        allocation[index] = sizes[index] ?? 0;
+      }
+      break;
+    }
+    const quotas = capacities
+      .map((capacity, decile) => {
+        const numerator = remaining * capacity;
+        return {
+          decile,
+          taken: Math.min(Math.floor(numerator / total), capacity),
+          remainder: numerator % total,
+        };
+      })
+      .filter((quota) => quota.taken > 0 || quota.remainder > 0);
+    const assigned = quotas.reduce((sum, quota) => sum + quota.taken, 0);
+    let leftover = remaining - assigned;
+    quotas.sort((left, right) => right.remainder - left.remainder || left.decile - right.decile);
+    for (const quota of quotas) {
+      if (leftover === 0) break;
+      if ((allocation[quota.decile] ?? 0) + quota.taken < (sizes[quota.decile] ?? 0)) {
+        quota.taken += 1;
+        leftover -= 1;
+      }
+    }
+    let progress = 0;
+    for (const quota of quotas) {
+      allocation[quota.decile] = (allocation[quota.decile] ?? 0) + quota.taken;
+      progress += quota.taken;
+    }
+    remaining -= progress;
+    if (progress === 0 && remaining > 0) {
+      const decile = capacities.findIndex((capacity) => capacity > 0);
+      if (decile < 0) break;
+      allocation[decile] = (allocation[decile] ?? 0) + 1;
+      remaining -= 1;
+    }
+  }
+  return allocation;
+}
+
+/** Deterministic decile-stratified draw used by the in-process semantic client. */
+export const mockDrawReviewSample = (
+  passages: readonly VocabularyConceptPassage[],
+  requested: number,
+  seed: bigint,
+): VocabularyConceptPassage[] => {
+  if (requested >= passages.length) {
+    return [...passages].sort(
+      (left, right) =>
+        right.confidence - left.confidence ||
+        (left.passage.chunkId < right.passage.chunkId ? -1 : 1),
+    );
+  }
+  const strata: VocabularyConceptPassage[][] = Array.from({ length: 10 }, () => []);
+  for (const passage of passages) {
+    const confidence = Number.isNaN(passage.confidence)
+      ? 0
+      : Math.min(1, Math.max(0, passage.confidence));
+    strata[Math.min(9, Math.floor(confidence * 10))]?.push(passage);
+  }
+  const allocation = mockAllocation(
+    strata.map((stratum) => stratum.length),
+    requested,
+  );
+  const sampled: VocabularyConceptPassage[] = [];
+  for (let decile = 0; decile < strata.length; decile += 1) {
+    const stratum = [...(strata[decile] ?? [])].sort((left, right) =>
+      left.passage.chunkId < right.passage.chunkId
+        ? -1
+        : left.passage.chunkId > right.passage.chunkId
+          ? 1
+          : (left.chunkHash ?? '') < (right.chunkHash ?? '')
+            ? -1
+            : 1,
+    );
+    const random = mockSplitMix64(mockStratumSeed(seed, decile));
+    for (let index = stratum.length - 1; index > 0; index -= 1) {
+      const other = Number(random() % BigInt(index + 1));
+      const held = stratum[index];
+      const otherPassage = stratum[other];
+      if (held === undefined || otherPassage === undefined) continue;
+      stratum[index] = otherPassage;
+      stratum[other] = held;
+    }
+    sampled.push(...stratum.slice(0, allocation[decile] ?? 0));
+  }
+  return sampled.sort(
+    (left, right) =>
+      right.confidence - left.confidence || (left.passage.chunkId < right.passage.chunkId ? -1 : 1),
+  );
+};
+
+/** Wilson 95% interval for the mock's cohort-only precision estimate. */
+export const mockWilsonPrecision = (
+  confirmed: number,
+  reviewed: number,
+): ConceptPrecisionEstimate | null => {
+  if (reviewed === 0) return null;
+  const z = 1.959963984540054;
+  const n = reviewed;
+  const p = confirmed / n;
+  const zSquared = z * z;
+  const denominator = 1 + zSquared / n;
+  const centre = (p + zSquared / (2 * n)) / denominator;
+  const margin = (z * Math.sqrt((p * (1 - p)) / n + zSquared / (4 * n * n))) / denominator;
+  return {
+    confirmed,
+    reviewed,
+    estimate: p,
+    lower: Math.max(0, centre - margin),
+    upper: Math.min(1, centre + margin),
+  };
+};
 
 /** Deterministic concept themes derived from the same canonical chunk stream. */
 export const mockVocabularyThemes = (

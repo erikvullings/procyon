@@ -663,7 +663,7 @@ fn schema_v12_adds_analyst_decisions_on_open() {
             row.get(0)
         })
         .expect("schema version");
-    assert_eq!(version, 13);
+    assert_eq!(version, CATALOG_SCHEMA_VERSION);
     let tables: i64 = connection
         .query_row(
             "SELECT COUNT(*) FROM sqlite_master
@@ -2126,4 +2126,176 @@ fn a_rejected_or_reassigned_label_no_longer_names_a_corpus_chunk() {
     assert_ne!(concepts[0].1.as_deref(), Some("urn:concept:a"));
     assert_eq!(concepts[1].1.as_deref(), Some("urn:concept:b"));
     assert_eq!(concepts[2].1.as_deref(), Some("urn:concept:b"));
+}
+
+#[test]
+fn review_samples_are_seeded_and_precision_uses_only_the_stored_cohort() {
+    for (sampled_kind, other_kind, target) in [
+        (
+            AnalystDecisionKind::Confirm,
+            AnalystDecisionKind::Reject,
+            None,
+        ),
+        (
+            AnalystDecisionKind::Reject,
+            AnalystDecisionKind::Confirm,
+            None,
+        ),
+        (
+            AnalystDecisionKind::Reassign,
+            AnalystDecisionKind::Confirm,
+            Some("urn:concept:b"),
+        ),
+    ] {
+        let (_directory, catalog, scope, body, records) = analyst_fixture();
+        let hash = chunk_hash(&body);
+        let first = catalog
+            .review_concept_sample(&scope, "topics", "urn:concept:a", 1, Some(77))
+            .expect("draw review sample");
+        assert_eq!(first.seed, 77);
+        assert_eq!(first.requested, 1);
+        assert_eq!(first.drawn, 1);
+        assert_eq!(first.eligible, 2);
+        assert_eq!(first.passages.len(), 1);
+        assert_eq!(first.precision, None);
+        assert!(first.passages.iter().all(|passage| {
+            passage.original_concept_uri == "urn:concept:a" && passage.decision.is_none()
+        }));
+        let repeated = catalog
+            .review_concept_sample(&scope, "topics", "urn:concept:a", 1, Some(77))
+            .expect("repeat review sample");
+        assert_eq!(repeated, first);
+
+        let sampled = &first.passages[0];
+        let sampled_record = &sampled.passage.chunk_id;
+        catalog
+            .record_analyst_decision(
+                &scope,
+                &analyst_decision(
+                    &scope,
+                    "urn:concept:a",
+                    sampled_record,
+                    &sampled.chunk_hash,
+                    sampled_kind,
+                    target,
+                    10,
+                ),
+            )
+            .expect("decide sampled hit");
+        let other_record = records
+            .iter()
+            .find(|record| record.as_str() != sampled_record.as_str())
+            .expect("other concept-a hit");
+        catalog
+            .record_analyst_decision(
+                &scope,
+                &analyst_decision(
+                    &scope,
+                    "urn:concept:a",
+                    other_record,
+                    &hash,
+                    other_kind,
+                    None,
+                    11,
+                ),
+            )
+            .expect("decide non-cohort hit");
+
+        let reviewed = catalog
+            .review_concept_sample(&scope, "topics", "urn:concept:a", 1, Some(77))
+            .expect("re-read reviewed cohort");
+        assert_eq!(reviewed.seed, first.seed);
+        assert_eq!(reviewed.passages.len(), 1);
+        let precision = reviewed.precision.as_ref().expect("reviewed precision");
+        assert_eq!(precision.reviewed, 1);
+        assert_eq!(
+            precision.confirmed,
+            u64::from(sampled_kind == AnalystDecisionKind::Confirm)
+        );
+        assert_eq!(
+            precision.estimate,
+            if sampled_kind == AnalystDecisionKind::Confirm {
+                1.0
+            } else {
+                0.0
+            }
+        );
+        assert!(reviewed.passages[0].decision == Some(sampled_kind));
+
+        // Coming back later without a seed re-reads the stored cohort and its precision.
+        let reopened = catalog
+            .review_concept_sample(&scope, "topics", "urn:concept:a", 30, None)
+            .expect("reopen stored cohort");
+        assert_eq!(reopened, reviewed);
+    }
+}
+
+#[test]
+fn review_sample_without_a_seed_follows_the_latest_draw() {
+    let (_directory, catalog, scope, _body, _records) = analyst_fixture();
+    let review = |seed| {
+        catalog
+            .review_concept_sample(&scope, "topics", "urn:concept:a", 1, seed)
+            .expect("review sample")
+    };
+    let drawn = review(None);
+    assert_eq!(drawn.drawn, 1);
+    assert_eq!(review(None), drawn);
+
+    let redrawn = review(Some(drawn.seed.wrapping_add(1)));
+    assert_eq!(redrawn.seed, drawn.seed.wrapping_add(1));
+    assert_eq!(review(None), redrawn);
+}
+
+#[test]
+fn review_sample_validation_and_schema_13_migration() {
+    let (_directory, catalog, scope, _body, _records) = analyst_fixture();
+    for size in [0, MAX_REVIEW_SAMPLE + 1] {
+        assert!(matches!(
+            catalog.review_concept_sample(&scope, "topics", "urn:concept:a", size, None),
+            Err(StorageError::InvalidReviewSample)
+        ));
+    }
+    for vocabulary in ["", "bad\nidentifier"] {
+        assert!(matches!(
+            catalog.review_concept_sample(&scope, vocabulary, "urn:concept:a", 1, None),
+            Err(StorageError::InvalidReviewSample)
+        ));
+    }
+    assert!(matches!(
+        catalog.review_concept_sample(&scope, "topics", "", 1, None),
+        Err(StorageError::InvalidReviewSample)
+    ));
+    drop(catalog);
+
+    let directory = tempdir().expect("migration directory");
+    let path = directory.path().join("catalog.sqlite");
+    let catalog = SemanticCatalog::open(&path).expect("current catalog");
+    drop(catalog);
+    let connection = Connection::open(&path).expect("raw catalog");
+    connection
+        .execute_batch(
+            "DROP TABLE analyst_review_samples;
+             UPDATE catalog_meta SET schema_version = 13;",
+        )
+        .expect("schema-13 fixture");
+    drop(connection);
+    let migrated = SemanticCatalog::open(&path).expect("migrate schema 13");
+    drop(migrated);
+    let connection = Connection::open(path).expect("migrated catalog");
+    let version = connection
+        .query_row("SELECT schema_version FROM catalog_meta", [], |row| {
+            row.get::<_, i64>(0)
+        })
+        .expect("schema version");
+    assert_eq!(version, 14);
+    let table = connection
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master
+             WHERE type = 'table' AND name = 'analyst_review_samples'",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .expect("review table");
+    assert_eq!(table, 1);
 }

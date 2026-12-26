@@ -112,6 +112,9 @@ fn corpus_themes_router() -> OpenApiRouter<AppState> {
             routes::corpus_themes::apply_analyst_examples
         ))
         .routes(utoipa_axum::routes!(
+            routes::corpus_themes::sample_concept_hits
+        ))
+        .routes(utoipa_axum::routes!(
             routes::corpus_themes::export_corpus_themes
         ))
 }

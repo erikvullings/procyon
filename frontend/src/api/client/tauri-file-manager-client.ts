@@ -55,6 +55,7 @@ import type {
   CompareDiskUsageScanRequest,
   ComparisonPage,
   CompleteSemanticModelMigrationRequest,
+  ConceptReviewSample,
   ConfirmSemanticEnrolmentRequest,
   ConfirmSemanticExclusionRequest,
   ConfirmSemanticIndexRemovalRequest,
@@ -256,6 +257,7 @@ import type {
   ReviewConceptCandidateRequest,
   RewindAgentFilesRequest,
   RuntimeCapabilities,
+  SampleConceptHitsRequest,
   SaveChecksumFileRequest,
   SaveDiskUsageScanRequest,
   SavedChecksumFile,
@@ -3099,6 +3101,13 @@ export class TauriFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<VocabularyThemesResponse> {
     return invoke<VocabularyThemesResponse>('analyze_vocabulary_themes', { request }, signal);
+  }
+
+  sampleConceptHits(
+    request: SampleConceptHitsRequest,
+    signal?: AbortSignal,
+  ): Promise<ConceptReviewSample> {
+    return invoke<ConceptReviewSample>('sample_concept_hits', { request }, signal);
   }
 
   recordAnalystDecision(

@@ -98,4 +98,21 @@ impl CorpusThemeCapability for CorpusThemeService {
         .map_err(|_| CorpusThemeError::Cancelled)?
         .map_err(CorpusThemeCapabilityError::from)
     }
+
+    async fn review_concept_sample(
+        &self,
+        scope: CorpusScope,
+        vocabulary_id: String,
+        concept_uri: String,
+        sample_size: usize,
+        seed: Option<u64>,
+    ) -> Result<ConceptReviewSample, CorpusThemeCapabilityError> {
+        let service = self.clone();
+        tokio::task::spawn_blocking(move || {
+            service.review_concept_sample(&scope, &vocabulary_id, &concept_uri, sample_size, seed)
+        })
+        .await
+        .map_err(|_| CorpusThemeError::Cancelled)?
+        .map_err(CorpusThemeCapabilityError::from)
+    }
 }

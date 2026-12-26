@@ -350,6 +350,64 @@ pub struct AnalystDecisionAckDto {
     pub decisions_for_concept: u64,
 }
 
+/// Draws or re-reads a seeded, stratified sample of one concept's unreviewed hits.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SampleConceptHitsRequestDto {
+    /// Visible authorized scope; re-authorized on every request.
+    pub scope: RagScopeDto,
+    /// Vocabulary owning the original annotations.
+    pub vocabulary_id: String,
+    /// Original concept to review.
+    pub concept_uri: String,
+    /// Number to draw; defaults to 30 and is bounded by the worker.
+    #[serde(default)]
+    #[schema(minimum = 1, maximum = 200)]
+    pub sample_size: Option<usize>,
+    /// Reproducible seed. Omitted re-reads the concept's stored sample, or draws one if there is
+    /// none; a new value draws a new sample.
+    #[serde(default)]
+    pub seed: Option<String>,
+    /// Typed record-facet predicates used to authorize the hits.
+    #[serde(default)]
+    pub facets: Vec<FacetFilterDto>,
+}
+
+/// Wilson 95% interval and point estimate for a reviewed sample cohort.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConceptPrecisionEstimateDto {
+    /// Confirmed sampled passages.
+    pub confirmed: u64,
+    /// Reviewed sampled passages (Confirm, Reject, or Reassign).
+    pub reviewed: u64,
+    /// Confirmed divided by reviewed.
+    pub estimate: f64,
+    /// Lower Wilson 95% bound.
+    pub lower: f64,
+    /// Upper Wilson 95% bound.
+    pub upper: f64,
+}
+
+/// A reproducible concept review sample and its cohort-only precision.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConceptReviewSampleDto {
+    /// Authoritative seed, including a generated seed.
+    pub seed: String,
+    /// Requested sample size.
+    pub requested: u64,
+    /// Number of passages in the stored cohort.
+    pub drawn: u64,
+    /// Current number of eligible unreviewed hits.
+    pub eligible: u64,
+    /// Sampled passages, strongest confidence first.
+    pub passages: Vec<VocabularyConceptPassageDto>,
+    /// Precision from decisions on this cohort only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub precision: Option<ConceptPrecisionEstimateDto>,
+}
+
 /// Applies confirmed/rejected passages as examples of one concept.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

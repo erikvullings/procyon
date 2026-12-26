@@ -402,4 +402,278 @@ describe('VocabularyThemesPanel', () => {
     );
     expect(root.querySelector('.fm-vocab-layout')).toBeNull();
   });
+
+  it('re-fetches the exact seed string after a regular-list decision updates precision', async () => {
+    const client = new MockFileManagerClient();
+    const rootUri = 'https://example.test/concepts/radicalisation';
+    const childUri = 'https://example.test/concepts/conspiracy';
+    await client.importSemanticVocabulary(
+      JSON.stringify({
+        format: 'procyon-skos-1',
+        id: 'v1',
+        name: 'Subversief',
+        concepts: [
+          {
+            uri: rootUri,
+            prefLabels: { en: 'Radicalisering' },
+            broader: [],
+            narrower: [childUri],
+          },
+          {
+            uri: childUri,
+            prefLabels: { en: 'Complotdenken' },
+            broader: [rootUri],
+            narrower: [],
+          },
+        ],
+      }),
+    );
+    const sampleConceptHits = client.sampleConceptHits.bind(client);
+    const maximumSeed = '18446744073709551615';
+    const sample = vi
+      .spyOn(client, 'sampleConceptHits')
+      .mockImplementationOnce((request) => sampleConceptHits({ ...request, seed: maximumSeed }));
+    const record = vi.spyOn(client, 'recordAnalystDecision');
+    m.mount(root, {
+      view: () =>
+        m(VocabularyThemesPanel, {
+          client,
+          scope: SCOPE,
+          renderPassage: (passage, _failed, decision) =>
+            m('li.fm-themes-passage', [
+              m('span', passage.title),
+              decision === undefined
+                ? undefined
+                : m(
+                    'button',
+                    {
+                      type: 'button',
+                      'data-decision-confirm': '',
+                      onclick: () => decision.onDecision('confirm'),
+                    },
+                    'Confirm',
+                  ),
+            ]),
+          onSearchSources: vi.fn(),
+        }),
+    });
+    await vi.waitFor(() => expect(root.textContent).toContain('Complotdenken'));
+    const label = [...root.querySelectorAll<HTMLButtonElement>('.fm-vocab-label')].find(
+      (button) => button.textContent === 'Complotdenken',
+    );
+    if (label === undefined) throw new Error('missing child concept');
+    label.click();
+    m.redraw.sync();
+    const review = root.querySelector<HTMLButtonElement>('.fm-review-sample');
+    if (review === null) throw new Error('missing review-sample action');
+    review.click();
+    await vi.waitFor(() => expect(sample).toHaveBeenCalledTimes(1));
+    const first = await sample.mock.results[0]?.value;
+    if (first === undefined) throw new Error('missing sample response');
+    expect(first.seed).toBe(maximumSeed);
+    expect(typeof first.seed).toBe('string');
+    await vi.waitFor(() => expect(root.textContent).toContain('Not yet reviewed'));
+    const confirm = root.querySelector<HTMLButtonElement>(
+      '.fm-vocab-details > ul.fm-themes-passages [data-decision-confirm]',
+    );
+    if (confirm === null) throw new Error('missing sampled decision action');
+    confirm.click();
+    await vi.waitFor(() => expect(record).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(sample).toHaveBeenCalledTimes(2));
+    expect(sample.mock.calls[1]?.[0]).toMatchObject({
+      seed: maximumSeed,
+      sampleSize: first.requested,
+    });
+    expect(typeof sample.mock.calls[1]?.[0].seed).toBe('string');
+    await vi.waitFor(() => expect(root.textContent).toContain('Precision 100%'));
+    expect(root.textContent).toContain('n = 1');
+
+    // Leaving the concept and coming back re-reads the stored sample and its precision.
+    const other = [...root.querySelectorAll<HTMLButtonElement>('.fm-vocab-label')].find(
+      (button) => button.textContent === 'Radicalisering',
+    );
+    if (other === undefined) throw new Error('missing root concept');
+    other.click();
+    m.redraw.sync();
+    expect(root.textContent).not.toContain('Precision 100%');
+    [...root.querySelectorAll<HTMLButtonElement>('.fm-vocab-label')]
+      .find((button) => button.textContent === 'Complotdenken')
+      ?.click();
+    m.redraw.sync();
+    root.querySelector<HTMLButtonElement>('button.fm-review-sample')?.click();
+    await vi.waitFor(() => expect(sample).toHaveBeenCalledTimes(3));
+    expect(sample.mock.calls[2]?.[0].seed).toBeUndefined();
+    await vi.waitFor(() => expect(root.textContent).toContain('Precision 100%'));
+
+    // A new sample is an explicit choice.
+    const redraw = root.querySelector<HTMLButtonElement>('button.fm-redraw-sample');
+    if (redraw === null) throw new Error('missing new-sample action');
+    redraw.click();
+    await vi.waitFor(() => expect(sample).toHaveBeenCalledTimes(4));
+    const seed = sample.mock.calls[3]?.[0].seed;
+    expect(seed).toMatch(/^[0-9]+$/u);
+    expect(seed).not.toBe(maximumSeed);
+    await vi.waitFor(() => expect(root.textContent).toContain('Not yet reviewed'));
+  });
+
+  it('does not refresh a sample when the decision belongs to another concept', async () => {
+    const client = new MockFileManagerClient();
+    const rootUri = 'https://example.test/concepts/radicalisation';
+    const childUri = 'https://example.test/concepts/conspiracy';
+    await client.importSemanticVocabulary(
+      JSON.stringify({
+        format: 'procyon-skos-1',
+        id: 'v1',
+        name: 'Subversief',
+        concepts: [
+          {
+            uri: rootUri,
+            prefLabels: { en: 'Radicalisering' },
+            broader: [],
+            narrower: [childUri],
+          },
+          {
+            uri: childUri,
+            prefLabels: { en: 'Complotdenken' },
+            broader: [rootUri],
+            narrower: [],
+          },
+        ],
+      }),
+    );
+    const sample = vi.spyOn(client, 'sampleConceptHits');
+    const record = vi.spyOn(client, 'recordAnalystDecision');
+    m.mount(root, {
+      view: () =>
+        m(VocabularyThemesPanel, {
+          client,
+          scope: SCOPE,
+          renderPassage: (passage, _failed, decision) =>
+            m('li.fm-themes-passage', [
+              m('span', passage.title),
+              decision === undefined
+                ? undefined
+                : m(
+                    'button',
+                    {
+                      type: 'button',
+                      'data-decision-confirm': '',
+                      onclick: () => decision.onDecision('confirm'),
+                    },
+                    'Confirm',
+                  ),
+            ]),
+          onSearchSources: vi.fn(),
+        }),
+    });
+    await vi.waitFor(() => expect(root.textContent).toContain('Radicalisering'));
+    const label = [...root.querySelectorAll<HTMLButtonElement>('.fm-vocab-label')].find(
+      (button) => button.textContent === 'Radicalisering',
+    );
+    if (label === undefined) throw new Error('missing root concept');
+    label.click();
+    m.redraw.sync();
+    root.querySelector<HTMLButtonElement>('.fm-review-sample')?.click();
+    await vi.waitFor(() => expect(sample).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(root.querySelector('.fm-review-sample')).not.toBeNull());
+
+    // The root's regular passages retain the child as their original concept. Deciding one
+    // must not refresh the root sample, because that is a different review cohort.
+    const confirm = root.querySelector<HTMLButtonElement>(
+      '.fm-vocab-details > ul.fm-themes-passages [data-decision-confirm]',
+    );
+    if (confirm === null) throw new Error('missing regular-list decision action');
+    confirm.click();
+    await vi.waitFor(() => expect(record).toHaveBeenCalledOnce());
+    expect(record.mock.calls[0]?.[0]).toMatchObject({ conceptUri: childUri });
+    await vi.waitFor(() =>
+      expect(root.querySelector<HTMLButtonElement>('.fm-review-sample')?.disabled).toBe(false),
+    );
+    expect(sample).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not re-fetch an old sample after the scope changes during a decision', async () => {
+    const client = new MockFileManagerClient();
+    const rootUri = 'https://example.test/concepts/radicalisation';
+    const childUri = 'https://example.test/concepts/conspiracy';
+    await client.importSemanticVocabulary(
+      JSON.stringify({
+        format: 'procyon-skos-1',
+        id: 'v1',
+        name: 'Subversief',
+        concepts: [
+          {
+            uri: rootUri,
+            prefLabels: { en: 'Radicalisering' },
+            broader: [],
+            narrower: [childUri],
+          },
+          {
+            uri: childUri,
+            prefLabels: { en: 'Complotdenken' },
+            broader: [rootUri],
+            narrower: [],
+          },
+        ],
+      }),
+    );
+    const sample = vi.spyOn(client, 'sampleConceptHits');
+    let resolveDecision!: (value: never) => void;
+    const pendingDecision = new Promise<never>((resolve) => {
+      resolveDecision = resolve;
+    });
+    const record = vi.spyOn(client, 'recordAnalystDecision').mockReturnValue(pendingDecision);
+    const analyse = vi.spyOn(client, 'analyzeVocabularyThemes');
+    let scope = SCOPE;
+    m.mount(root, {
+      view: () =>
+        m(VocabularyThemesPanel, {
+          client,
+          scope,
+          renderPassage: (passage, _failed, decision) =>
+            m('li.fm-themes-passage', [
+              m('span', passage.title),
+              decision === undefined
+                ? undefined
+                : m(
+                    'button',
+                    {
+                      type: 'button',
+                      'data-decision-confirm': '',
+                      onclick: () => decision.onDecision('confirm'),
+                    },
+                    'Confirm',
+                  ),
+            ]),
+          onSearchSources: vi.fn(),
+        }),
+    });
+    await vi.waitFor(() => expect(root.textContent).toContain('Complotdenken'));
+    const label = [...root.querySelectorAll<HTMLButtonElement>('.fm-vocab-label')].find(
+      (button) => button.textContent === 'Complotdenken',
+    );
+    if (label === undefined) throw new Error('missing child concept');
+    label.click();
+    m.redraw.sync();
+    root.querySelector<HTMLButtonElement>('.fm-review-sample')?.click();
+    await vi.waitFor(() => expect(sample).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() =>
+      expect(root.querySelector('.fm-review-passages [data-decision-confirm]')).not.toBeNull(),
+    );
+    const confirm = root.querySelector<HTMLButtonElement>(
+      '.fm-review-passages [data-decision-confirm]',
+    );
+    if (confirm === null) throw new Error('missing sampled decision action');
+    confirm.click();
+    await vi.waitFor(() => expect(record).toHaveBeenCalledOnce());
+
+    scope = { ...SCOPE, label: 'Changed library' };
+    m.redraw.sync();
+    resolveDecision({ decisionsForConcept: 1 } as never);
+    await vi.waitFor(() => expect(analyse).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() =>
+      expect(root.querySelector<HTMLButtonElement>('.fm-review-sample')?.disabled).toBe(false),
+    );
+    expect(sample).toHaveBeenCalledTimes(1);
+  });
 });

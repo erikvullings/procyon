@@ -23,6 +23,7 @@ import type {
   ChatSkill,
   CheckpointSemanticModelMigrationRequest,
   CompleteSemanticModelMigrationRequest,
+  ConceptReviewSample,
   ConfirmSemanticEnrolmentRequest,
   ConfirmSemanticExclusionRequest,
   ConfirmSemanticIndexRemovalRequest,
@@ -99,6 +100,7 @@ import type {
   ResumeSemanticCleanupRequest,
   ReviewConceptCandidateRequest,
   RewindAgentFilesRequest,
+  SampleConceptHitsRequest,
   SavedRagConversation,
   SaveGeneratedImageRequest,
   SaveGeneratedImageResponse,
@@ -149,9 +151,12 @@ import {
   mockAnalystDecisionKey,
   mockChunkHash,
   mockConceptPassage,
+  mockConceptReviewPassages,
   mockCorpusThemeStatus,
   mockCorpusThemes,
+  mockDrawReviewSample,
   mockVocabularyThemes,
+  mockWilsonPrecision,
 } from './mock-corpus-themes';
 import {
   batchIsLive,
@@ -299,6 +304,7 @@ const MOCK_JSONL_INSPECTION: SemanticJsonlInspection = {
 };
 
 const MOCK_CORPUS_THEME_MODEL_ID = 'mock-embedding-model';
+const MOCK_U64_MAX = (1n << 64n) - 1n;
 /** The worker's default CorpusThemeConfig minimum before clustering. */
 const MOCK_MIN_CORPUS_THEME_CHUNKS = 6;
 
@@ -782,6 +788,9 @@ function mockVocabulary(source: string): SemanticVocabulary {
 export class MockSemanticClient implements SemanticClient {
   /** Latest analyst decision per (vocabulary, original concept, record, content hash). */
   private readonly analystDecisions = new Map<string, AnalystDecision>();
+  /** Current stored review cohort per vocabulary, original concept, and facet scope. */
+  private readonly reviewSamples = new Map<string, ConceptReviewSample>();
+  private reviewSeedSequence = 1;
   /** How far each generation the mock is drawing has got, counted from when it started. */
   private readonly imageProgress = new Map<string, { startedAt: number; total: number }>();
   /** The lessons the mock assistants learned, newest first (task 0410). */
@@ -2774,6 +2783,83 @@ export class MockSemanticClient implements SemanticClient {
         ...this.analystDecisions.values(),
       ]),
     );
+  }
+
+  sampleConceptHits(
+    request: SampleConceptHitsRequest,
+    signal?: AbortSignal,
+  ): Promise<ConceptReviewSample> {
+    return this.ctx.perform('sampleConceptHits', signal, () => {
+      const vocabulary = this.ctx.semanticVocabularies.find(
+        ({ id }) => id === request.vocabularyId,
+      );
+      if (
+        vocabulary === undefined ||
+        !vocabulary.concepts.some(({ uri }) => uri === request.conceptUri)
+      ) {
+        throw new MockClientError('notFound', 'Vocabulary concept not found');
+      }
+      const requested = request.sampleSize ?? 30;
+      if (!Number.isInteger(requested) || requested < 1 || requested > 200) {
+        throw new MockClientError('invalidRequest', 'Review sample size must be between 1 and 200');
+      }
+      if (
+        request.seed != null &&
+        (typeof request.seed !== 'string' || !/^[0-9]+$/u.test(request.seed))
+      ) {
+        throw new MockClientError('invalidRequest', 'Review sample seed is invalid');
+      }
+      const seedValue = BigInt(request.seed ?? String(this.reviewSeedSequence++));
+      if (seedValue > MOCK_U64_MAX) {
+        throw new MockClientError('invalidRequest', 'Review sample seed is invalid');
+      }
+      const facets = request.facets ?? [];
+      const decisions = [...this.analystDecisions.values()];
+      const all = mockConceptReviewPassages(
+        request.vocabularyId,
+        request.conceptUri,
+        facets,
+        decisions,
+      );
+      const eligible = all.filter((passage) => passage.decision == null);
+      const key = JSON.stringify([request.vocabularyId, request.conceptUri, facets]);
+      const seed = seedValue.toString();
+      const existing = this.reviewSamples.get(key);
+      const reread =
+        request.seed == null
+          ? existing !== undefined && existing.drawn > 0
+          : existing?.seed === seed && existing.requested === requested;
+      if (existing !== undefined && reread) {
+        const current = new Map(
+          all.map((passage) => [`${passage.passage.chunkId}\0${passage.chunkHash}`, passage]),
+        );
+        const passages = existing.passages.map((passage) => {
+          const updated = current.get(`${passage.passage.chunkId}\0${passage.chunkHash}`);
+          return updated ?? passage;
+        });
+        const reviewed = passages.filter((passage) => passage.decision != null).length;
+        const confirmed = passages.filter((passage) => passage.decision === 'confirm').length;
+        const sample: ConceptReviewSample = {
+          ...existing,
+          eligible: eligible.length,
+          passages,
+          precision: mockWilsonPrecision(confirmed, reviewed),
+        };
+        this.reviewSamples.set(key, sample);
+        return structuredClone(sample);
+      }
+      const passages = mockDrawReviewSample(eligible, requested, seedValue);
+      const sample: ConceptReviewSample = {
+        seed,
+        requested,
+        drawn: passages.length,
+        eligible: eligible.length,
+        passages,
+        precision: null,
+      };
+      this.reviewSamples.set(key, sample);
+      return structuredClone(sample);
+    });
   }
 
   recordAnalystDecision(

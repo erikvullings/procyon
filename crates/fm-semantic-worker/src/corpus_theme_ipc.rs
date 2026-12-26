@@ -14,7 +14,7 @@ use crate::corpus_themes::{
     ThemeSources,
 };
 use crate::semantic_storage::{
-    AnalystDecision, AnalystDecisionAck, StorageError, VerifiedAnalystText,
+    AnalystDecision, AnalystDecisionAck, ConceptReviewSample, StorageError, VerifiedAnalystText,
 };
 use crate::vocabulary_labelling::{
     ConceptLexicalLabel, ConceptVector, LabellingConfig, LabellingOutcome,
@@ -97,6 +97,19 @@ pub enum ThemeRequest {
         /// Maximum texts in this page (at most 16).
         limit: usize,
     },
+    /// Draws or re-reads a seeded, stratified sample for per-concept precision review.
+    ConceptReviewSample {
+        /// Authorized scope containing the hits.
+        scope: CorpusScope,
+        /// Vocabulary owning the original annotations and decisions.
+        vocabulary_id: String,
+        /// Original concept whose unreviewed own hits are sampled.
+        concept_uri: String,
+        /// Number requested, bounded by `MAX_REVIEW_SAMPLE`.
+        sample_size: usize,
+        /// Reproducible seed; `None` generates and returns a new one.
+        seed: Option<u64>,
+    },
 }
 
 /// Typed outcome of a corpus-theme operation.
@@ -117,6 +130,8 @@ pub enum ThemeResponse {
     AnalystDecision(AnalystDecisionAck),
     /// Answer to [`ThemeRequest::AnalystExamples`].
     AnalystExamples(Vec<VerifiedAnalystText>),
+    /// Answer to [`ThemeRequest::ConceptReviewSample`].
+    ConceptReviewSample(ConceptReviewSample),
     /// The operation failed in a way the host maps to a typed rejection.
     Failure(ThemeFailure),
 }
@@ -396,6 +411,15 @@ impl WorkerCorpusThemeBackend for CorpusThemeService {
             } => self
                 .analyst_examples(&scope, &vocabulary_id, &concept_uri, offset, limit)
                 .map(ThemeResponse::AnalystExamples),
+            ThemeRequest::ConceptReviewSample {
+                scope,
+                vocabulary_id,
+                concept_uri,
+                sample_size,
+                seed,
+            } => self
+                .review_concept_sample(&scope, &vocabulary_id, &concept_uri, sample_size, seed)
+                .map(ThemeResponse::ConceptReviewSample),
         }
     }
 
@@ -456,7 +480,9 @@ pub fn failure_of(error: CorpusThemeError) -> Result<ThemeFailure, ThemeWireErro
         CorpusThemeError::Storage(
             StorageError::InvalidAnalystDecision
             | StorageError::AnalystDecisionSourceNotFound
-            | StorageError::AnalystDecisionContentMismatch,
+            | StorageError::AnalystDecisionContentMismatch
+            | StorageError::InvalidReviewSample
+            | StorageError::InvalidIdentifier(_),
         ) => ThemeFailure::InvalidConfiguration,
         CorpusThemeError::Storage(error) => {
             eprintln!("Procyon semantic worker: corpus themes storage failure: {error}");
@@ -478,6 +504,8 @@ mod tests {
             StorageError::InvalidAnalystDecision,
             StorageError::AnalystDecisionSourceNotFound,
             StorageError::AnalystDecisionContentMismatch,
+            StorageError::InvalidReviewSample,
+            StorageError::InvalidIdentifier("concept_uri"),
         ] {
             assert_eq!(
                 failure_of(CorpusThemeError::Storage(storage_error)).unwrap(),

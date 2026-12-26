@@ -72,6 +72,9 @@ pub enum StorageError {
     /// Analyst feedback names content other than the stored full chunk.
     #[error("analyst decision chunk content hash does not match")]
     AnalystDecisionContentMismatch,
+    /// A review-sample request has an invalid size or identifier.
+    #[error("concept review sample request is invalid")]
+    InvalidReviewSample,
     /// Concept score or evidence exceeds the bounded annotation contract.
     #[error("concept annotation is invalid")]
     InvalidConceptAnnotation,
@@ -349,6 +352,27 @@ pub(crate) fn initialize_schema(connection: &Connection) -> Result<(), StorageEr
          );
          CREATE INDEX IF NOT EXISTS analyst_decision_concept
            ON analyst_decisions (tenant_id, library_id, vocabulary_id, concept_uri);
+         CREATE TABLE IF NOT EXISTS analyst_review_samples (
+           tenant_id TEXT NOT NULL,
+           library_id TEXT NOT NULL,
+           vocabulary_id TEXT NOT NULL,
+           concept_uri TEXT NOT NULL,
+           seed INTEGER NOT NULL,
+           requested INTEGER NOT NULL,
+           drawn INTEGER NOT NULL,
+           original_concept_uri TEXT NOT NULL,
+           record_id TEXT NOT NULL,
+           chunk_hash TEXT NOT NULL,
+           confidence REAL NOT NULL,
+           drawn_at_ms INTEGER NOT NULL,
+           PRIMARY KEY (
+             tenant_id, library_id, vocabulary_id, concept_uri, record_id, chunk_hash, seed
+           ),
+           FOREIGN KEY (tenant_id, library_id)
+             REFERENCES libraries (tenant_id, library_id)
+         );
+         CREATE INDEX IF NOT EXISTS analyst_review_sample_concept
+           ON analyst_review_samples (tenant_id, library_id, vocabulary_id, concept_uri, seed);
          CREATE INDEX IF NOT EXISTS concept_annotation_lookup
            ON concept_annotations (tenant_id, vocabulary_id, concept_uri);
          COMMIT;",
@@ -586,6 +610,35 @@ pub(crate) fn initialize_schema(connection: &Connection) -> Result<(), StorageEr
              COMMIT;",
         )?;
         version = 13;
+    }
+    if version == 13 {
+        connection.execute_batch(
+            "BEGIN IMMEDIATE;
+             CREATE TABLE IF NOT EXISTS analyst_review_samples (
+               tenant_id TEXT NOT NULL,
+               library_id TEXT NOT NULL,
+               vocabulary_id TEXT NOT NULL,
+               concept_uri TEXT NOT NULL,
+               seed INTEGER NOT NULL,
+               requested INTEGER NOT NULL,
+               drawn INTEGER NOT NULL,
+               original_concept_uri TEXT NOT NULL,
+               record_id TEXT NOT NULL,
+               chunk_hash TEXT NOT NULL,
+               confidence REAL NOT NULL,
+               drawn_at_ms INTEGER NOT NULL,
+               PRIMARY KEY (
+                 tenant_id, library_id, vocabulary_id, concept_uri, record_id, chunk_hash, seed
+               ),
+               FOREIGN KEY (tenant_id, library_id)
+                 REFERENCES libraries (tenant_id, library_id)
+             );
+             CREATE INDEX IF NOT EXISTS analyst_review_sample_concept
+               ON analyst_review_samples (tenant_id, library_id, vocabulary_id, concept_uri, seed);
+             UPDATE catalog_meta SET schema_version = 14;
+             COMMIT;",
+        )?;
+        version = 14;
     }
     if version != CATALOG_SCHEMA_VERSION {
         return Err(StorageError::MigrationRequired {

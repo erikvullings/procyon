@@ -192,7 +192,8 @@ impl WorkerCorpusThemeBackend for StubBackend {
             ))),
             ThemeRequest::Sources { .. }
             | ThemeRequest::RecordAnalystDecision { .. }
-            | ThemeRequest::AnalystExamples { .. } => Err(CorpusThemeError::ThemesStale),
+            | ThemeRequest::AnalystExamples { .. }
+            | ThemeRequest::ConceptReviewSample { .. } => Err(CorpusThemeError::ThemesStale),
         }
     }
 

@@ -2961,6 +2961,13 @@ export const pl = {
     conceptDetail:
       '{documents} dokumentów, {chunks} fragmentów, najlepsze dopasowanie {confidence}%',
     searchConcept: 'Szukaj w tym pojęciu',
+    reviewSample: 'Przejrzyj próbkę',
+    redrawSample: 'Nowa próbka',
+    reviewSampleHeading: 'Próbka do przeglądu',
+    reviewPrecisionPending: 'Jeszcze nieprzejrzana',
+    reviewPrecision: 'Precyzja {percent}% (95% CI {lower}–{upper}%), n = {n}',
+    reviewSampleEmpty: 'Brak nieprzejrzanych trafień.',
+    sampleFailed: 'Nie udało się utworzyć próbki.',
     conceptTruncated: 'Wyszukiwanie obejmuje {count} najlepiej pasujących dokumentów.',
     exportTitle: 'Eksportuj…',
     exportFormat: 'Format',

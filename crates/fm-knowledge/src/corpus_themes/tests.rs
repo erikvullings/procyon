@@ -1,3 +1,4 @@
+use fm_semantic_worker::corpus_themes::{DocumentThemeMixture, NoTheme};
 use fm_semantic_worker::corpus_themes::{MapPoint, ThemeShare};
 
 use super::*;
@@ -102,6 +103,20 @@ fn analyst_validation_storage_failures_are_invalid_requests() {
     }
 }
 
+#[test]
+fn review_sample_validation_storage_failures_are_invalid_requests() {
+    for storage in [
+        fm_semantic_worker::semantic_storage::StorageError::InvalidReviewSample,
+        fm_semantic_worker::semantic_storage::StorageError::InvalidIdentifier("concept_uri"),
+    ] {
+        let error = CorpusThemeError::from(storage);
+        assert!(matches!(
+            theme_error_to_application(CorpusThemeCapabilityError::Worker(error)),
+            KnowledgeError::InvalidRequest(_)
+        ));
+    }
+}
+
 #[tokio::test]
 async fn coordinator_rejects_unexpected_target_before_calling_capability() {
     let vocabulary = crate::semantic_vocabulary::import_skos_json(
@@ -139,6 +154,143 @@ async fn coordinator_rejects_unexpected_target_before_calling_capability() {
         .await
         .expect_err("unexpected target must be rejected");
     assert!(matches!(error, KnowledgeError::InvalidRequest(_)));
+}
+
+#[tokio::test]
+async fn coordinator_rejects_unknown_review_sample_concept() {
+    let vocabulary = crate::semantic_vocabulary::import_skos_json(
+        r#"{
+          "format":"procyon-skos-1", "id":"topics", "name":"Topics",
+          "concepts":[{"uri":"urn:concept:a", "prefLabels":{"en":"A"}}]
+        }"#,
+    )
+    .expect("vocabulary");
+    let coordinator = CorpusThemeCoordinator::new(Arc::new(UnavailableCorpusThemeCapability));
+    let error = coordinator
+        .review_concept_sample(
+            CorpusScope {
+                tenant_id: "tenant".into(),
+                library_id: "library".into(),
+                source_ids: vec!["source".into()],
+                facet_filters: Vec::new(),
+            },
+            &vocabulary,
+            "urn:concept:unknown",
+            None,
+            None,
+            &HashMap::new(),
+        )
+        .await
+        .expect_err("unknown concept must be rejected before capability access");
+    assert!(matches!(error, KnowledgeError::InvalidRequest(_)));
+}
+
+#[derive(Default)]
+struct ReviewSampleCapability {
+    seeds: std::sync::Mutex<Vec<Option<u64>>>,
+}
+
+#[async_trait]
+impl CorpusThemeCapability for ReviewSampleCapability {
+    async fn status(
+        &self,
+        _scope: CorpusScope,
+    ) -> Result<CorpusThemeStatus, CorpusThemeCapabilityError> {
+        Err(CorpusThemeCapabilityError::Unavailable)
+    }
+
+    async fn analyze(
+        &self,
+        _scope: CorpusScope,
+        _config: CorpusThemeConfig,
+        _cancellation: &CancellationToken,
+    ) -> Result<CorpusThemes, CorpusThemeCapabilityError> {
+        Err(CorpusThemeCapabilityError::Unavailable)
+    }
+
+    async fn theme_sources(
+        &self,
+        _scope: CorpusScope,
+        _theme: Option<u32>,
+        _fingerprint: String,
+        _limit: usize,
+        _cancellation: &CancellationToken,
+    ) -> Result<ThemeSources, CorpusThemeCapabilityError> {
+        Err(CorpusThemeCapabilityError::Unavailable)
+    }
+
+    async fn review_concept_sample(
+        &self,
+        _scope: CorpusScope,
+        _vocabulary_id: String,
+        _concept_uri: String,
+        sample_size: usize,
+        seed: Option<u64>,
+    ) -> Result<ConceptReviewSample, CorpusThemeCapabilityError> {
+        self.seeds.lock().unwrap().push(seed);
+        Ok(ConceptReviewSample {
+            seed: seed.unwrap_or(1),
+            requested: u64::try_from(sample_size).unwrap_or(u64::MAX),
+            drawn: 0,
+            eligible: 0,
+            passages: Vec::new(),
+            precision: None,
+        })
+    }
+}
+
+#[tokio::test]
+async fn coordinator_validates_decimal_review_sample_seeds() {
+    let vocabulary = crate::semantic_vocabulary::import_skos_json(
+        r#"{
+          "format":"procyon-skos-1", "id":"topics", "name":"Topics",
+          "concepts":[{"uri":"urn:concept:a", "prefLabels":{"en":"A"}}]
+        }"#,
+    )
+    .expect("vocabulary");
+    let capability = Arc::new(ReviewSampleCapability::default());
+    let coordinator = CorpusThemeCoordinator::new(capability.clone());
+    let scope = || CorpusScope {
+        tenant_id: "tenant".into(),
+        library_id: "library".into(),
+        source_ids: vec!["source".into()],
+        facet_filters: Vec::new(),
+    };
+
+    for value in ["12a", "-1", "", "18446744073709551616", " 1", "+1", "１２"] {
+        let error = coordinator
+            .review_concept_sample(
+                scope(),
+                &vocabulary,
+                "urn:concept:a",
+                None,
+                Some(value.to_owned()),
+                &HashMap::new(),
+            )
+            .await
+            .expect_err("malformed seed must be rejected");
+        assert!(matches!(error, KnowledgeError::InvalidRequest(_)));
+    }
+    assert!(capability.seeds.lock().unwrap().is_empty());
+
+    const MAX_SEED: &str = "18446744073709551615";
+    let sample = coordinator
+        .review_concept_sample(
+            scope(),
+            &vocabulary,
+            "urn:concept:a",
+            None,
+            Some(MAX_SEED.to_owned()),
+            &HashMap::new(),
+        )
+        .await
+        .expect("u64::MAX is a valid seed");
+    assert_eq!(sample.seed, MAX_SEED);
+    assert_eq!(*capability.seeds.lock().unwrap(), vec![Some(u64::MAX)]);
+    assert_eq!(
+        serde_json::to_value(sample).unwrap()["seed"],
+        serde_json::json!(MAX_SEED)
+    );
 }
 
 #[test]

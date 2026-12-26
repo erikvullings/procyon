@@ -12102,6 +12102,63 @@
         }
       }
     },
+    "/api/v1/semantic/themes/review-sample": {
+      "post": {
+        "operationId": "sampleConceptHits",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SampleConceptHitsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConceptReviewSampleDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/semantic/themes/sources": {
       "post": {
         "operationId": "getCorpusThemeSources",
@@ -18129,6 +18186,99 @@
           "broader",
           "broaderAndNarrower"
         ]
+      },
+      "ConceptPrecisionEstimateDto": {
+        "type": "object",
+        "description": "Wilson 95% interval and point estimate for a reviewed sample cohort.",
+        "required": [
+          "confirmed",
+          "reviewed",
+          "estimate",
+          "lower",
+          "upper"
+        ],
+        "properties": {
+          "confirmed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Confirmed sampled passages.",
+            "minimum": 0
+          },
+          "estimate": {
+            "type": "number",
+            "format": "double",
+            "description": "Confirmed divided by reviewed."
+          },
+          "lower": {
+            "type": "number",
+            "format": "double",
+            "description": "Lower Wilson 95% bound."
+          },
+          "reviewed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Reviewed sampled passages (Confirm, Reject, or Reassign).",
+            "minimum": 0
+          },
+          "upper": {
+            "type": "number",
+            "format": "double",
+            "description": "Upper Wilson 95% bound."
+          }
+        }
+      },
+      "ConceptReviewSampleDto": {
+        "type": "object",
+        "description": "A reproducible concept review sample and its cohort-only precision.",
+        "required": [
+          "seed",
+          "requested",
+          "drawn",
+          "eligible",
+          "passages"
+        ],
+        "properties": {
+          "drawn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Number of passages in the stored cohort.",
+            "minimum": 0
+          },
+          "eligible": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Current number of eligible unreviewed hits.",
+            "minimum": 0
+          },
+          "passages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VocabularyConceptPassageDto"
+            },
+            "description": "Sampled passages, strongest confidence first."
+          },
+          "precision": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConceptPrecisionEstimateDto",
+                "description": "Precision from decisions on this cohort only."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requested": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requested sample size.",
+            "minimum": 0
+          },
+          "seed": {
+            "type": "string",
+            "description": "Authoritative seed, including a generated seed."
+          }
+        }
       },
       "ConfirmSemanticEnrolmentRequestDto": {
         "type": "object",
@@ -35633,6 +35783,52 @@
               "null"
             ],
             "description": "Optional key prefix to browse as this connection's root."
+          }
+        }
+      },
+      "SampleConceptHitsRequestDto": {
+        "type": "object",
+        "description": "Draws or re-reads a seeded, stratified sample of one concept's unreviewed hits.",
+        "required": [
+          "scope",
+          "vocabularyId",
+          "conceptUri"
+        ],
+        "properties": {
+          "conceptUri": {
+            "type": "string",
+            "description": "Original concept to review."
+          },
+          "facets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetFilterDto"
+            },
+            "description": "Typed record-facet predicates used to authorize the hits."
+          },
+          "sampleSize": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Number to draw; defaults to 30 and is bounded by the worker.",
+            "maximum": 200,
+            "minimum": 1
+          },
+          "scope": {
+            "$ref": "#/components/schemas/RagScopeDto",
+            "description": "Visible authorized scope; re-authorized on every request."
+          },
+          "seed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Reproducible seed. Omitted re-reads the concept's stored sample, or draws one if there is\nnone; a new value draws a new sample."
+          },
+          "vocabularyId": {
+            "type": "string",
+            "description": "Vocabulary owning the original annotations."
           }
         }
       },

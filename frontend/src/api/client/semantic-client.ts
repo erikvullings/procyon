@@ -22,6 +22,7 @@ import type {
   ChatSkill,
   CheckpointSemanticModelMigrationRequest,
   CompleteSemanticModelMigrationRequest,
+  ConceptReviewSample,
   ConfirmSemanticEnrolmentRequest,
   ConfirmSemanticExclusionRequest,
   ConfirmSemanticIndexRemovalRequest,
@@ -95,6 +96,7 @@ import type {
   ResumeSemanticCleanupRequest,
   ReviewConceptCandidateRequest,
   RewindAgentFilesRequest,
+  SampleConceptHitsRequest,
   SavedRagConversation,
   SaveGeneratedImageRequest,
   SaveGeneratedImageResponse,
@@ -170,6 +172,12 @@ export interface SemanticClient {
     request: AnalyzeVocabularyThemesRequest,
     signal?: AbortSignal,
   ): Promise<VocabularyThemesResponse>;
+
+  /** Draws or re-reads a seeded, stratified sample for per-concept precision review. */
+  sampleConceptHits(
+    request: SampleConceptHitsRequest,
+    signal?: AbortSignal,
+  ): Promise<ConceptReviewSample>;
 
   /** Records Confirm, Reject, or Reassign on an exact vocabulary passage identity. */
   recordAnalystDecision(

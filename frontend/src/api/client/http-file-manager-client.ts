@@ -42,6 +42,7 @@ import type {
   CompareDiskUsageScanRequest,
   ComparisonPage,
   CompleteSemanticModelMigrationRequest,
+  ConceptReviewSample,
   ConfirmSemanticEnrolmentRequest,
   ConfirmSemanticExclusionRequest,
   ConfirmSemanticIndexRemovalRequest,
@@ -244,6 +245,7 @@ import type {
   ReviewConceptCandidateRequest,
   RewindAgentFilesRequest,
   RuntimeCapabilities,
+  SampleConceptHitsRequest,
   SaveChecksumFileRequest,
   SaveDiskUsageScanRequest,
   SavedChecksumFile,
@@ -614,6 +616,7 @@ import {
   resolveLinkTarget as requestResolveLinkTarget,
   revealVaultSecret as requestRevealVaultSecretCall,
   getRuntimeCapabilities as requestRuntimeCapabilities,
+  sampleConceptHits as requestSampleConceptHits,
   listSavedDiskUsageScans as requestSavedDiskUsageScans,
   saveEditableFile as requestSaveEditableFile,
   saveVaultItem as requestSaveVaultItemCall,
@@ -3977,6 +3980,13 @@ export class HttpFileManagerClient implements FileManagerClient {
       200,
       requestVocabularyThemesAnalysis(request, init(signal)),
     );
+  }
+
+  async sampleConceptHits(
+    request: SampleConceptHitsRequest,
+    signal?: AbortSignal,
+  ): Promise<ConceptReviewSample> {
+    return expectStatus('sampleConceptHits', 200, requestSampleConceptHits(request, init(signal)));
   }
 
   async recordAnalystDecision(

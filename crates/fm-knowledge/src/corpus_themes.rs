@@ -16,10 +16,10 @@ use fm_semantic_worker::corpus_theme_ipc::{ThemeRequest, ThemeResponse};
 use fm_semantic_worker::corpus_theme_storage::CorpusScope;
 use fm_semantic_worker::corpus_themes::{
     CorpusThemeConfig, CorpusThemeError, CorpusThemeService, CorpusThemeStatus, CorpusThemes,
-    DocumentThemeMixture, NoTheme, Theme, ThemePassage, ThemeSources,
+    ThemePassage, ThemeSources,
 };
 use fm_semantic_worker::semantic_storage::{
-    AnalystDecision, AnalystDecisionAck, StorageError, VerifiedAnalystText,
+    AnalystDecision, AnalystDecisionAck, ConceptReviewSample, StorageError, VerifiedAnalystText,
 };
 use fm_semantic_worker::vocabulary_labelling::{
     ConceptLexicalLabel, ConceptVector, ConceptVectorKind, LabellingConfig, LabellingOutcome,
@@ -30,16 +30,15 @@ use fm_semantic_worker::vocabulary_themes::{
     VocabularyConceptNode, VocabularyThemeConfig, VocabularyThemes,
 };
 use fm_transport_dto::{
-    CorpusThemeDto, CorpusThemeOutcomeDto, CorpusThemeSourcesDto, CorpusThemeStatusDto,
-    CorpusThemesDto, CorpusThemesResponseDto, DocumentThemeMixtureDto, NoThemeDto, ThemeConceptDto,
-    ThemeKeywordDto, ThemeMapPointDto, ThemeShareDto, VocabularyThemesResponseDto,
+    CorpusThemeOutcomeDto, CorpusThemeSourcesDto, CorpusThemeStatusDto, CorpusThemesResponseDto,
+    VocabularyThemesResponseDto,
 };
 use tokio_util::sync::CancellationToken;
 
 mod analyst;
 mod dto;
 mod in_process;
-use dto::{passage_to_dto, vocabulary_themes_to_dto};
+use dto::{themes_to_dto, vocabulary_themes_to_dto};
 
 use crate::error::KnowledgeError;
 use crate::rejection::{Rejection, reason};
@@ -216,6 +215,18 @@ pub trait CorpusThemeCapability: Send + Sync {
         _offset: usize,
         _limit: usize,
     ) -> Result<Vec<VerifiedAnalystText>, CorpusThemeCapabilityError> {
+        Err(CorpusThemeCapabilityError::Unavailable)
+    }
+
+    /// Draws or re-reads a seeded, stratified concept review sample.
+    async fn review_concept_sample(
+        &self,
+        _scope: CorpusScope,
+        _vocabulary_id: String,
+        _concept_uri: String,
+        _sample_size: usize,
+        _seed: Option<u64>,
+    ) -> Result<ConceptReviewSample, CorpusThemeCapabilityError> {
         Err(CorpusThemeCapabilityError::Unavailable)
     }
 }
@@ -616,6 +627,32 @@ impl CorpusThemeCapability for SemanticCorpusThemeCapability {
             .await?
         {
             ThemeResponse::AnalystExamples(texts) => Ok(texts),
+            _ => Err(CorpusThemeError::Remote.into()),
+        }
+    }
+
+    async fn review_concept_sample(
+        &self,
+        scope: CorpusScope,
+        vocabulary_id: String,
+        concept_uri: String,
+        sample_size: usize,
+        seed: Option<u64>,
+    ) -> Result<ConceptReviewSample, CorpusThemeCapabilityError> {
+        match self
+            .call(
+                ThemeRequest::ConceptReviewSample {
+                    scope,
+                    vocabulary_id,
+                    concept_uri,
+                    sample_size,
+                    seed,
+                },
+                None,
+            )
+            .await?
+        {
+            ThemeResponse::ConceptReviewSample(sample) => Ok(sample),
             _ => Err(CorpusThemeError::Remote.into()),
         }
     }
@@ -1362,6 +1399,8 @@ pub fn theme_error_to_application(error: CorpusThemeCapabilityError) -> Knowledg
                     StorageError::InvalidAnalystDecision
                         | StorageError::AnalystDecisionSourceNotFound
                         | StorageError::AnalystDecisionContentMismatch
+                        | StorageError::InvalidReviewSample
+                        | StorageError::InvalidIdentifier(_)
                 ) =>
             {
                 KnowledgeError::InvalidRequest(storage.to_string())
@@ -1374,117 +1413,6 @@ pub fn theme_error_to_application(error: CorpusThemeCapabilityError) -> Knowledg
             | CorpusThemeError::CorruptRun
             | CorpusThemeError::Storage(_) => theme_failed(error.to_string()),
         },
-    }
-}
-
-fn themes_to_dto(
-    themes: CorpusThemes,
-    titles: &HashMap<String, String>,
-    concept_labels: &HashMap<String, String>,
-) -> CorpusThemesDto {
-    let title = |source_id: &str| titles.get(source_id).cloned().unwrap_or_default();
-    CorpusThemesDto {
-        index_revision: themes.index_revision,
-        fingerprint: themes.fingerprint,
-        algorithm_version: themes.algorithm_version,
-        model_id: themes.model_tag,
-        chunk_count: themes.chunk_count,
-        document_count: themes.document_count,
-        sampled: themes.sampled,
-        incremental: themes.incremental,
-        themes: themes
-            .themes
-            .into_iter()
-            .map(|theme| theme_to_dto(theme, &title, concept_labels))
-            .collect(),
-        no_theme: no_theme_to_dto(themes.no_theme, &title),
-        document_mixtures: themes
-            .document_mixtures
-            .into_iter()
-            .map(|mixture| mixture_to_dto(mixture, &title))
-            .collect(),
-        mixtures_truncated: themes.mixtures_truncated,
-        map_points: themes
-            .map_points
-            .into_iter()
-            .map(|point| ThemeMapPointDto {
-                x: point.x,
-                y: point.y,
-                theme: point.theme,
-                passage: passage_to_dto(point.passage, &title),
-            })
-            .collect(),
-        map_sampled: themes.map_sampled,
-        response_truncated: themes.response_truncated,
-        map_points_truncated: themes.map_points_truncated,
-    }
-}
-
-fn theme_to_dto(
-    theme: Theme,
-    title: &impl Fn(&str) -> String,
-    concept_labels: &HashMap<String, String>,
-) -> CorpusThemeDto {
-    CorpusThemeDto {
-        id: theme.id,
-        chunk_count: theme.chunk_count,
-        document_count: theme.document_count,
-        share: theme.share,
-        keywords: theme
-            .keywords
-            .into_iter()
-            .map(|keyword| ThemeKeywordDto {
-                term: keyword.term,
-                score: keyword.score,
-            })
-            .collect(),
-        passages: theme
-            .passages
-            .into_iter()
-            .map(|passage| passage_to_dto(passage, title))
-            .collect(),
-        concepts: theme
-            .concepts
-            .into_iter()
-            .map(|concept| ThemeConceptDto {
-                label: concept_labels.get(&concept.concept_id).cloned(),
-                concept_id: concept.concept_id,
-                chunk_count: concept.chunk_count,
-            })
-            .collect(),
-    }
-}
-
-fn no_theme_to_dto(no_theme: NoTheme, title: &impl Fn(&str) -> String) -> NoThemeDto {
-    NoThemeDto {
-        chunk_count: no_theme.chunk_count,
-        document_count: no_theme.document_count,
-        share: no_theme.share,
-        passages: no_theme
-            .passages
-            .into_iter()
-            .map(|passage| passage_to_dto(passage, title))
-            .collect(),
-    }
-}
-
-fn mixture_to_dto(
-    mixture: DocumentThemeMixture,
-    title: &impl Fn(&str) -> String,
-) -> DocumentThemeMixtureDto {
-    DocumentThemeMixtureDto {
-        title: title(&mixture.source_id),
-        source_id: mixture.source_id,
-        chunk_count: mixture.chunk_count,
-        shares: mixture
-            .shares
-            .into_iter()
-            .map(|share| ThemeShareDto {
-                theme: share.theme,
-                chunk_count: share.chunk_count,
-                share: share.share,
-            })
-            .collect(),
     }
 }
 

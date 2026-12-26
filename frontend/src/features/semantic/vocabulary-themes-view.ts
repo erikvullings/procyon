@@ -3,10 +3,12 @@ import type { SemanticClient } from '../../api/client/semantic-client.ts';
 import { t } from '../../i18n';
 import type {
   AnalystDecisionKind,
+  ConceptReviewSample,
   CorpusThemeOutcome,
   RagScope,
   SemanticVocabulary,
   ThemePassage,
+  VocabularyConceptPassage,
   VocabularyConceptTheme,
   VocabularyThemes,
 } from '../../models';
@@ -102,6 +104,9 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
   let busy = false;
   let error: string | undefined;
   let selectedUri: string | undefined;
+  let reviewSample: ConceptReviewSample | undefined;
+  let reviewSampleFor: { readonly vocabularyId: string; readonly conceptUri: string } | undefined;
+  let latestAttrs: VocabularyThemesAttrs | undefined;
   let expanded = new Set<string>();
   let analysedScope: string | undefined;
   let analysedFilters: string | undefined;
@@ -115,6 +120,21 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
   let skippedExamples = 0;
   const offeredExamples = new Set<string>();
   const declinedExamples = new Set<string>();
+
+  function clearReviewSample(): void {
+    reviewSample = undefined;
+    reviewSampleFor = undefined;
+  }
+
+  /** A fresh seed, which is what asks the backend to replace the stored sample. */
+  function newSampleSeed(): string {
+    return String(crypto.getRandomValues(new BigUint64Array(1))[0]);
+  }
+
+  function selectConcept(uri: string): void {
+    if (selectedUri !== uri) clearReviewSample();
+    selectedUri = uri;
+  }
 
   function filtersFor(attrs: VocabularyThemesAttrs): readonly FacetFilter[] {
     return attrs.appliedFilters ?? localAppliedFilters;
@@ -139,8 +159,12 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
     filters: readonly FacetFilter[] = filtersFor(attrs),
     options: { preserveSelection?: boolean } = {},
   ): Promise<void> {
-    if (vocabularyId.length === 0 || attrs.scope === undefined) return;
     const preserveSelection = options.preserveSelection === true;
+    if (!preserveSelection) {
+      selectedUri = undefined;
+      clearReviewSample();
+    }
+    if (vocabularyId.length === 0 || attrs.scope === undefined) return;
     const previousSelectedUri = selectedUri;
     const previousExpanded = new Set(expanded);
     const current = ++generation;
@@ -151,7 +175,6 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
     // while the replacement analysis is still in flight. Triage re-analysis retains tree state.
     result = undefined;
     map = undefined;
-    if (!preserveSelection) selectedUri = undefined;
     mapGroup = undefined;
     hovered = undefined;
     if (!preserveSelection) expanded = new Set();
@@ -178,6 +201,7 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
         conceptUris.has(previousSelectedUri)
           ? previousSelectedUri
           : undefined;
+      if (selectedUri === undefined) clearReviewSample();
       mapGroup = undefined;
       hovered = undefined;
       map = result === undefined ? undefined : conceptMap(result.concepts, result.mapPoints);
@@ -246,7 +270,7 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
               type: 'button',
               disabled: concept.chunkCount === 0,
               onclick: () => {
-                selectedUri = concept.conceptUri;
+                selectConcept(concept.conceptUri);
               },
             },
             concept.label,
@@ -288,7 +312,7 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
         },
         onPick: (point) => {
           mapGroup = point.theme ?? undefined;
-          if (point.conceptUri !== undefined) selectedUri = point.conceptUri;
+          if (point.conceptUri !== undefined) selectConcept(point.conceptUri);
         },
       }),
       m(
@@ -338,10 +362,81 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
     ]);
   }
 
+  async function fetchReviewSample(
+    attrs: VocabularyThemesAttrs,
+    conceptUri: string,
+    seed: string | undefined,
+    requested: number,
+  ): Promise<void> {
+    const currentAttrs = latestAttrs ?? attrs;
+    if (
+      busy ||
+      attrs.scope === undefined ||
+      scopeSignature(currentAttrs.scope) !== scopeSignature(attrs.scope) ||
+      JSON.stringify(filtersFor(currentAttrs)) !== JSON.stringify(filtersFor(attrs))
+    ) {
+      return;
+    }
+    const ticket = generation;
+    const sourceResult = result;
+    const sourceConcept = selectedUri;
+    const sourceVocabulary = vocabularyId;
+    const sourceScope = scopeSignature(attrs.scope);
+    const sourceFilters = JSON.stringify(filtersFor(attrs));
+    if (seed === undefined) clearReviewSample();
+    busy = true;
+    error = undefined;
+    m.redraw();
+    try {
+      const sample = await attrs.client.sampleConceptHits(
+        withFacetFilters(
+          {
+            scope: attrs.scope,
+            vocabularyId,
+            conceptUri,
+            sampleSize: requested,
+            ...(seed === undefined ? {} : { seed }),
+          },
+          filtersFor(attrs),
+        ),
+      );
+      const current = latestAttrs ?? attrs;
+      if (
+        ticket !== generation ||
+        result !== sourceResult ||
+        selectedUri !== sourceConcept ||
+        sourceConcept !== conceptUri ||
+        vocabularyId !== sourceVocabulary ||
+        scopeSignature(current.scope) !== sourceScope ||
+        JSON.stringify(filtersFor(current)) !== sourceFilters
+      ) {
+        return;
+      }
+      reviewSample = sample;
+      reviewSampleFor = { vocabularyId: sourceVocabulary, conceptUri };
+    } catch (cause) {
+      const current = latestAttrs ?? attrs;
+      if (
+        ticket !== generation ||
+        result !== sourceResult ||
+        selectedUri !== conceptUri ||
+        vocabularyId !== sourceVocabulary ||
+        scopeSignature(current.scope) !== sourceScope ||
+        JSON.stringify(filtersFor(current)) !== sourceFilters
+      ) {
+        return;
+      }
+      error = errorText(cause, t('themes', 'sampleFailed'));
+    } finally {
+      if (ticket === generation) busy = false;
+      m.redraw();
+    }
+  }
+
   async function decide(
     attrs: VocabularyThemesAttrs,
     concept: VocabularyConceptTheme,
-    hit: VocabularyConceptTheme['passages'][number],
+    hit: VocabularyConceptPassage,
     decision: AnalystDecisionKind,
     targetConceptUri?: string,
   ): Promise<void> {
@@ -350,6 +445,23 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
     }
     const originalConceptUri = hit.originalConceptUri || concept.conceptUri;
     const ticket = generation;
+    const decisionVocabulary = vocabularyId;
+    const decisionScope = scopeSignature(attrs.scope);
+    const decisionFilters = JSON.stringify(filtersFor(attrs));
+    const sampleRequest =
+      reviewSample !== undefined &&
+      reviewSampleFor !== undefined &&
+      reviewSampleFor.vocabularyId === decisionVocabulary &&
+      reviewSampleFor.conceptUri === originalConceptUri &&
+      selectedUri === reviewSampleFor.conceptUri &&
+      concept.conceptUri === reviewSampleFor.conceptUri
+        ? {
+            vocabularyId: reviewSampleFor.vocabularyId,
+            conceptUri: reviewSampleFor.conceptUri,
+            seed: reviewSample.seed,
+            requested: reviewSample.requested,
+          }
+        : undefined;
     busy = true;
     error = undefined;
     m.redraw();
@@ -383,7 +495,26 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
           count: ack.decisionsForConcept,
         };
       }
-      await analyse(attrs, filtersFor(attrs), { preserveSelection: true });
+      const current = latestAttrs ?? attrs;
+      await analyse(current, filtersFor(current), { preserveSelection: true });
+      if (
+        sampleRequest !== undefined &&
+        reviewSample !== undefined &&
+        reviewSampleFor?.vocabularyId === sampleRequest.vocabularyId &&
+        reviewSampleFor.conceptUri === sampleRequest.conceptUri &&
+        selectedUri === sampleRequest.conceptUri &&
+        vocabularyId === decisionVocabulary &&
+        scopeSignature(current.scope) === decisionScope &&
+        JSON.stringify(filtersFor(current)) === decisionFilters &&
+        result !== undefined
+      ) {
+        await fetchReviewSample(
+          current,
+          sampleRequest.conceptUri,
+          sampleRequest.seed,
+          sampleRequest.requested,
+        );
+      }
     } catch (cause) {
       if (ticket !== generation) return;
       error = errorText(cause, t('themes', 'decisionFailed'));
@@ -426,9 +557,86 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
     }
   }
 
+  function passageKeydown(event: KeyboardEvent): void {
+    if (busy || !['y', 'n', 'c'].includes(event.key)) return;
+    const target = event.target as HTMLElement;
+    if (target.closest('select, input, textarea') !== null) return;
+    const row = target.closest<HTMLElement>('li.fm-themes-passage');
+    if (row === null) return;
+    const selector =
+      event.key === 'y'
+        ? '[data-decision-confirm]'
+        : event.key === 'n'
+          ? '[data-decision-reject]'
+          : '[data-decision-reassign]';
+    const button = row.querySelector<HTMLButtonElement>(selector);
+    if (button !== null) {
+      event.preventDefault();
+      button.click();
+    }
+  }
+
+  function passageRow(
+    hit: VocabularyConceptPassage,
+    concept: VocabularyConceptTheme,
+    attrs: VocabularyThemesAttrs,
+    sourceResult: VocabularyThemes | undefined,
+    sourceGeneration: number,
+  ): Vnode {
+    return attrs.renderPassage(
+      hit.passage,
+      (message) => {
+        error = message;
+      },
+      {
+        vocabularyId,
+        conceptUri: hit.originalConceptUri || concept.conceptUri,
+        chunkHash: hit.chunkHash ?? '',
+        decision: hit.decision,
+        concepts: sourceResult?.concepts ?? [],
+        busy,
+        onDecision: (decision, targetConceptUri) => {
+          const current = latestAttrs ?? attrs;
+          if (
+            busy ||
+            generation !== sourceGeneration ||
+            result !== sourceResult ||
+            scopeSignature(current.scope) !== scopeSignature(attrs.scope) ||
+            JSON.stringify(filtersFor(current)) !== JSON.stringify(filtersFor(attrs))
+          ) {
+            return;
+          }
+          void decide(attrs, concept, hit, decision, targetConceptUri);
+        },
+      },
+    );
+  }
+
   function details(concept: VocabularyConceptTheme, attrs: VocabularyThemesAttrs): Vnode {
     const sourceResult = result;
     const sourceGeneration = generation;
+    const sample =
+      selectedUri === concept.conceptUri &&
+      reviewSampleFor !== undefined &&
+      reviewSampleFor.vocabularyId === vocabularyId &&
+      reviewSampleFor.conceptUri === concept.conceptUri
+        ? reviewSample
+        : undefined;
+    const precision = sample?.precision;
+    // A click queued from an old details view must not sample after its analysis was replaced.
+    const requestSample = (seed: string | undefined): void => {
+      const current = latestAttrs ?? attrs;
+      if (
+        busy ||
+        generation !== sourceGeneration ||
+        result !== sourceResult ||
+        scopeSignature(current.scope) !== scopeSignature(attrs.scope) ||
+        JSON.stringify(filtersFor(current)) !== JSON.stringify(filtersFor(attrs))
+      ) {
+        return;
+      }
+      void fetchReviewSample(attrs, concept.conceptUri, seed, 30);
+    };
     return m('section.fm-vocab-details', [
       m('h4', concept.label),
       m(
@@ -455,77 +663,91 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
             },
             t('themes', 'searchConcept'),
           ),
+      m(
+        'button.btn-flat.fm-themes-action.fm-review-sample',
+        {
+          type: 'button',
+          disabled: busy || result !== sourceResult,
+          onclick: () => requestSample(undefined),
+        },
+        t('themes', 'reviewSample'),
+      ),
       concept.sourcesTruncated
         ? m(
             'p.fm-themes-muted',
             t('themes', 'conceptTruncated', { count: concept.sourceIds.length }),
           )
         : undefined,
+      sample === undefined
+        ? undefined
+        : m('section.fm-review-sample', [
+            m('h5', t('themes', 'reviewSampleHeading')),
+            m(
+              'p.fm-themes-muted.fm-review-precision',
+              precision == null
+                ? t('themes', 'reviewPrecisionPending')
+                : t('themes', 'reviewPrecision', {
+                    percent: Math.round(precision.estimate * 100),
+                    lower: Math.round(precision.lower * 100),
+                    upper: Math.round(precision.upper * 100),
+                    n: precision.reviewed,
+                  }),
+            ),
+            m(
+              'button.btn-flat.fm-themes-action.fm-redraw-sample',
+              {
+                type: 'button',
+                // With nothing left to draw, a new sample would only discard the reviewed one.
+                disabled: busy || result !== sourceResult || sample.eligible === 0,
+                onclick: () => requestSample(newSampleSeed()),
+              },
+              t('themes', 'redrawSample'),
+            ),
+            sample.passages.length === 0
+              ? m('p.fm-themes-muted', t('themes', 'reviewSampleEmpty'))
+              : m(
+                  'ul.fm-themes-passages.fm-review-passages',
+                  { onkeydown: passageKeydown },
+                  sample.passages.map((hit) =>
+                    passageRow(hit, concept, attrs, sourceResult, sourceGeneration),
+                  ),
+                ),
+          ]),
       m(
         'ul.fm-themes-passages',
-        {
-          onkeydown: (event: KeyboardEvent) => {
-            if (busy || !['y', 'n', 'c'].includes(event.key)) return;
-            const target = event.target as HTMLElement;
-            if (target.closest('select, input, textarea') !== null) return;
-            const row = target.closest<HTMLElement>('li.fm-themes-passage');
-            if (row === null) return;
-            const selector =
-              event.key === 'y'
-                ? '[data-decision-confirm]'
-                : event.key === 'n'
-                  ? '[data-decision-reject]'
-                  : '[data-decision-reassign]';
-            const button = row.querySelector<HTMLButtonElement>(selector);
-            if (button !== null) {
-              event.preventDefault();
-              button.click();
-            }
-          },
-        },
+        { onkeydown: passageKeydown },
         concept.passages.map((hit) =>
-          attrs.renderPassage(
-            hit.passage,
-            (message) => {
-              error = message;
-            },
-            {
-              vocabularyId,
-              conceptUri: hit.originalConceptUri || concept.conceptUri,
-              chunkHash: hit.chunkHash ?? '',
-              decision: hit.decision,
-              concepts: sourceResult?.concepts ?? [],
-              busy,
-              onDecision: (decision, targetConceptUri) => {
-                if (busy || generation !== sourceGeneration || result !== sourceResult) return;
-                void decide(attrs, concept, hit, decision, targetConceptUri);
-              },
-            },
-          ),
+          passageRow(hit, concept, attrs, sourceResult, sourceGeneration),
         ),
       ),
     ]);
   }
 
   return {
-    oncreate: ({ attrs }) => void load(attrs),
+    oncreate: ({ attrs }) => {
+      latestAttrs = attrs;
+      void load(attrs);
+    },
     onupdate: ({ attrs }) => {
+      latestAttrs = attrs;
       // The scope or controlled filters changed under us (folders dialog or parent state).
       const filtersChanged =
         analysedFilters !== undefined && JSON.stringify(filtersFor(attrs)) !== analysedFilters;
-      if (
-        vocabularies !== undefined &&
-        !busy &&
-        (scopeSignature(attrs.scope) !== analysedScope || filtersChanged)
-      ) {
+      const analysisChanged = scopeSignature(attrs.scope) !== analysedScope || filtersChanged;
+      if (analysisChanged) {
+        clearReviewSample();
         examplePrompt = undefined;
+      }
+      if (vocabularies !== undefined && !busy && analysisChanged) {
         void analyse(attrs);
       }
     },
     onremove: () => {
       generation += 1;
+      latestAttrs = undefined;
     },
     view: ({ attrs }) => {
+      latestAttrs = attrs;
       if (vocabularies === undefined)
         return m('.fm-vocab', m('p.fm-themes-muted', t('themes', 'analyzing')));
       if (vocabularies.length === 0)

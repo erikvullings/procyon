@@ -2975,6 +2975,13 @@ export const it = {
     conceptDetail:
       '{documents} documenti, {chunks} passaggi, corrispondenza migliore {confidence}%',
     searchConcept: 'Cerca in questo concetto',
+    reviewSample: 'Revisione di un campione',
+    redrawSample: 'Nuovo campione',
+    reviewSampleHeading: 'Campione di revisione',
+    reviewPrecisionPending: 'Non ancora revisionato',
+    reviewPrecision: 'Precisione {percent}% (IC 95% {lower}–{upper}%), n = {n}',
+    reviewSampleEmpty: 'Nessun risultato non revisionato.',
+    sampleFailed: 'Impossibile creare il campione.',
     conceptTruncated: 'La ricerca copre i {count} documenti più rilevanti.',
     exportTitle: 'Esporta…',
     exportFormat: 'Formato',

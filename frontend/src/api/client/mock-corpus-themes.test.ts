@@ -532,4 +532,80 @@ describe('mock corpus themes', () => {
       client.getCorpusThemeSources({ scope: SCOPE, theme: 1, fingerprint: 'old' }),
     ).rejects.toMatchObject({ details: { reason: 'corpusThemesStale' } });
   });
+
+  it('draws deterministic review samples and updates precision for the stored cohort', async () => {
+    const client = new MockFileManagerClient();
+    const rootUri = 'https://example.test/concepts/radicalisation';
+    const childUri = 'https://example.test/concepts/conspiracy';
+    await client.importSemanticVocabulary(
+      JSON.stringify({
+        format: 'procyon-skos-1',
+        id: 'v1',
+        name: 'Subversief',
+        concepts: [
+          {
+            uri: rootUri,
+            prefLabels: { en: 'Radicalisering' },
+            broader: [],
+            narrower: [childUri],
+          },
+          {
+            uri: childUri,
+            prefLabels: { en: 'Complotdenken' },
+            broader: [rootUri],
+            narrower: [],
+          },
+        ],
+      }),
+    );
+    const request = {
+      scope: SCOPE,
+      vocabularyId: 'v1',
+      conceptUri: childUri,
+      sampleSize: 3,
+      seed: '42',
+    };
+    const first = await client.sampleConceptHits(request);
+    const repeated = await client.sampleConceptHits(request);
+    expect(repeated).toEqual(first);
+    const sampled = first.passages[0];
+    if (sampled === undefined) throw new Error('missing sampled passage');
+    await client.recordAnalystDecision({
+      scope: SCOPE,
+      vocabularyId: 'v1',
+      conceptUri: childUri,
+      recordId: sampled.passage.chunkId,
+      chunkHash: sampled.chunkHash ?? '',
+      decision: 'confirm',
+    });
+    const reviewed = await client.sampleConceptHits(request);
+    expect(reviewed.passages.map((passage) => passage.passage.chunkId)).toEqual(
+      first.passages.map((passage) => passage.passage.chunkId),
+    );
+    expect(reviewed.precision).toMatchObject({ reviewed: 1, confirmed: 1, estimate: 1 });
+    const different = await client.sampleConceptHits({ ...request, seed: '43' });
+    expect(different.passages.map((passage) => passage.passage.chunkId)).not.toEqual(
+      first.passages.map((passage) => passage.passage.chunkId),
+    );
+
+    const maximumSeed = '18446744073709551615';
+    const maximum = await client.sampleConceptHits({ ...request, seed: maximumSeed });
+    const maximumRepeated = await client.sampleConceptHits({ ...request, seed: maximumSeed });
+    expect(maximum.seed).toBe(maximumSeed);
+    expect(maximumRepeated).toEqual(maximum);
+
+    const generated = await client.sampleConceptHits({
+      scope: request.scope,
+      vocabularyId: request.vocabularyId,
+      conceptUri: request.conceptUri,
+      sampleSize: request.sampleSize,
+    });
+    expect(generated.seed).toMatch(/^[0-9]+$/u);
+    await expect(client.sampleConceptHits({ ...request, seed: '12a' })).rejects.toMatchObject({
+      code: 'invalidRequest',
+    });
+    await expect(
+      client.sampleConceptHits({ ...request, seed: '18446744073709551616' }),
+    ).rejects.toMatchObject({ code: 'invalidRequest' });
+  });
 });

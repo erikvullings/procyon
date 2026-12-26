@@ -2978,6 +2978,13 @@ export const pt = {
     conceptDetail:
       '{documents} documentos, {chunks} passagens, melhor correspondência {confidence}%',
     searchConcept: 'Pesquisar neste conceito',
+    reviewSample: 'Rever uma amostra',
+    redrawSample: 'Nova amostra',
+    reviewSampleHeading: 'Amostra de revisão',
+    reviewPrecisionPending: 'Ainda não revista',
+    reviewPrecision: 'Precisão {percent}% (IC 95% {lower}–{upper}%), n = {n}',
+    reviewSampleEmpty: 'Nenhum resultado por rever.',
+    sampleFailed: 'Não foi possível criar a amostra.',
     conceptTruncated: 'A pesquisa abrange os {count} documentos mais relevantes.',
     exportTitle: 'Exportar…',
     exportFormat: 'Formato',

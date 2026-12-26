@@ -3222,6 +3222,14 @@ async fn attached_desktop_host_cannot_mutate_analyst_feedback_or_examples() {
         note: None,
         facets: Vec::new(),
     };
+    let sample = fm_transport_dto::SampleConceptHitsRequestDto {
+        scope: scope.clone(),
+        vocabulary_id: "topics".into(),
+        concept_uri: "urn:concept:a".into(),
+        sample_size: None,
+        seed: None,
+        facets: Vec::new(),
+    };
     let examples = fm_transport_dto::ApplyAnalystExamplesRequestDto {
         scope,
         vocabulary_id: "topics".into(),
@@ -3232,6 +3240,15 @@ async fn attached_desktop_host_cannot_mutate_analyst_feedback_or_examples() {
     assert!(
         service
             .record_analyst_decision(&HOST, decision)
+            .await
+            .is_err_and(|error| matches!(
+                error,
+                fm_application::ApplicationError::PermissionDenied
+            ))
+    );
+    assert!(
+        service
+            .sample_concept_hits(&HOST, sample)
             .await
             .is_err_and(|error| matches!(
                 error,

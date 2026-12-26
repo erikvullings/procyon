@@ -5,9 +5,10 @@ use axum::extract::{Extension, State};
 use fm_transport_dto::{
     AnalystDecisionAckDto, AnalyzeCorpusThemesRequestDto, AnalyzeVocabularyThemesRequestDto,
     ApplicationErrorDto, ApplyAnalystExamplesRequestDto, ApplyAnalystExamplesResponseDto,
-    CorpusThemeSourcesDto, CorpusThemeStatusDto, CorpusThemesResponseDto,
+    ConceptReviewSampleDto, CorpusThemeSourcesDto, CorpusThemeStatusDto, CorpusThemesResponseDto,
     ExportCorpusThemesRequestDto, ExportCorpusThemesResponseDto, GetCorpusThemeSourcesRequestDto,
-    GetCorpusThemeStatusRequestDto, RecordAnalystDecisionRequestDto, VocabularyThemesResponseDto,
+    GetCorpusThemeStatusRequestDto, RecordAnalystDecisionRequestDto, SampleConceptHitsRequestDto,
+    VocabularyThemesResponseDto,
 };
 use tower_http::request_id::RequestId;
 
@@ -160,6 +161,31 @@ pub(crate) async fn apply_analyst_examples(
     state
         .service
         .apply_analyst_examples(state.semantic_access(), request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/semantic/themes/review-sample",
+    operation_id = "sampleConceptHits",
+    request_body = SampleConceptHitsRequestDto,
+    responses(
+        (status = 200, body = ConceptReviewSampleDto),
+        (status = 400, body = ApplicationErrorDto),
+        (status = 403, body = ApplicationErrorDto),
+        (status = 503, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn sample_concept_hits(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<SampleConceptHitsRequestDto>,
+) -> Result<Json<ConceptReviewSampleDto>, ApiError> {
+    state
+        .service
+        .sample_concept_hits(state.semantic_access(), request)
         .await
         .map(Json)
         .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))

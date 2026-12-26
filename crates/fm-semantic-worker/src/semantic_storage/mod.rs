@@ -25,6 +25,7 @@ mod catalog_ops;
 mod annotations;
 
 pub(crate) mod analyst_decisions;
+pub(crate) mod review_sample;
 
 mod generations;
 
@@ -51,6 +52,10 @@ pub use reader::CatalogReader;
 pub use reader::DeletedOccurrence;
 pub use reader::ReclaimStats;
 pub use reader::StoredJob;
+pub use review_sample::{
+    ConceptPrecisionEstimate, ConceptReviewSample, MAX_REVIEW_SAMPLE, draw_stratified,
+    precision_estimate, stratified_allocation, wilson_interval,
+};
 pub use types::AnalystDecision;
 pub use types::AnalystDecisionAck;
 pub use types::AnalystDecisionKind;

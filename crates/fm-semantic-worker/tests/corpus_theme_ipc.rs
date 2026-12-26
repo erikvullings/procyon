@@ -15,6 +15,7 @@ use fm_semantic_worker::corpus_themes::{
     CorpusThemeConfig, CorpusThemeError, CorpusThemeStatus, CorpusThemes, MapPoint, NoTheme,
     ThemePassage,
 };
+use fm_semantic_worker::semantic_storage::ConceptReviewSample;
 use fm_semantic_worker::{
     ClientError, Endpoint, LaunchSecret, WorkerClient, WorkerConfig, WorkerServer,
 };
@@ -141,6 +142,16 @@ impl WorkerCorpusThemeBackend for StubBackend {
                     matched_concepts: 1,
                 },
             )),
+            ThemeRequest::ConceptReviewSample {
+                sample_size, seed, ..
+            } => Ok(ThemeResponse::ConceptReviewSample(ConceptReviewSample {
+                seed: seed.unwrap_or(99),
+                requested: u64::try_from(sample_size).unwrap(),
+                drawn: 0,
+                eligible: 0,
+                passages: Vec::new(),
+                precision: None,
+            })),
             ThemeRequest::Sources { .. }
             | ThemeRequest::Concepts { .. }
             | ThemeRequest::RecordAnalystDecision { .. }
@@ -169,6 +180,24 @@ async fn corpus_themes_round_trip_typed_results_failures_and_preserve_the_map() 
         .await
         .unwrap();
     assert!(matches!(status, ThemeResponse::Status(s) if s.chunk_count == 7));
+
+    let sample = client
+        .corpus_themes(
+            "sample-1",
+            &ThemeRequest::ConceptReviewSample {
+                scope: scope(),
+                vocabulary_id: "topics".to_owned(),
+                concept_uri: "urn:concept:a".to_owned(),
+                sample_size: 30,
+                seed: Some(42),
+            },
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        sample,
+        ThemeResponse::ConceptReviewSample(sample) if sample.seed == 42 && sample.requested == 30
+    ));
 
     let labelled = client
         .corpus_themes(

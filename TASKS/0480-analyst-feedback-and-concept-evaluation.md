@@ -133,3 +133,52 @@ Phase A: decisions stored and shown. Phase B: sampling and precision. Phase C: e
   the limit. lint, typecheck, full Vitest (4,958), nextest (6,142, 35 skipped) and doctests pass.
   Still open against the acceptance criteria: no decision buttons on discovered-theme or
   knowledge-search rows. HTTP/Tauri routes and the mock were not reviewed line by line.
+- Phase B direct executor/tester/reviewer pass (status remains open; no commit/push; no delegation
+  tools were available): implemented seeded decile-stratified sampling, durable cohort storage,
+  cohort-only precision/Wilson intervals, legacy JSON IPC, host/application/HTTP/Tauri transports,
+  deterministic mock, details-pane review UI, and all eight locales. Reviewer found and fixed two
+  real defects: stale async attrs could re-fetch an old sample after a scope/filter change during a
+  decision (latest-attrs tracking plus decision/sample guards and a scope-change regression), and
+  in-process `InvalidReviewSample`/`InvalidIdentifier` errors fell through to the generic theme
+  failure instead of `InvalidRequest` (mapping and regression added). Final verification: full
+  `pnpm run lint` passed; worker `review_sample` 5 passed and legacy IPC round-trip 1 passed;
+  knowledge `corpus_themes` 35 passed; attached-host authorization 1 passed; semantic/i18n Vitest
+  26 files / 445 tests passed; frontend typecheck passed. Open findings: Phase C evaluation harness
+  remains unimplemented by instruction; Windows CI was not run; the existing Phase A limitation that
+  triage controls are only on By-vocabulary rows remains. No known Phase B defects remain after this
+  pass.
+- 2026-12-26 final Phase B re-verification (status remains open; no commit/push): re-reviewed the
+  decimal-string seed boundary and regular-list sample refresh; no additional real defects found.
+  Full `pnpm run lint` passed on the stable tree (an earlier run during concurrent edits hit transient
+  unresolved DTO imports; direct workspace clippy and the final full lint passed without source
+  changes). Affected tests: knowledge `corpus_themes` 36 passed; semantic Vitest 19 files / 297 tests
+  passed; mock corpus-theme tests 15 passed; frontend typecheck passed. Open findings: Phase C
+  evaluation harness remains unimplemented by instruction; Windows CI was not run; the existing Phase
+  A limitation that triage controls are only on By-vocabulary rows remains.
+- 2026-12-26 repeated open-items pass (no commit/push): no real defects found to return to the
+  executor. Full `pnpm run lint` passed; knowledge `corpus_themes` 36 passed; semantic Vitest 19 files
+  / 297 tests passed; mock corpus-theme tests 15 passed; frontend typecheck passed. Open findings
+  remain Phase C (not implemented by instruction), Windows CI (not run), and the documented Phase A
+  triage-scope limitation.
+- 2026-12-26 leader final verification (single review round; status remains open; no commit/push):
+  the two reviewer-confirmed defects were fixed — decimal-string seed boundary at the transport
+  (coordinator validates ASCII decimal u64 strings; frontend and mock keep seeds as strings) and
+  same-concept sample refresh after decisions from either passage list. `pnpm run lint` passed;
+  affected tests passed once — worker `review_sample` 5, `decisions` 3, `labelling` 33,
+  `semantic_storage` 33; knowledge `corpus_themes` 36; attached-host authorization 1; frontend
+  semantic Vitest 19 files / 297 tests; frontend typecheck passed. Open findings: Phase C
+  evaluation harness remains unimplemented by instruction; Windows CI was not run; triage controls
+  remain By-vocabulary-only (Phase A scope decision). No known Phase B defects remain.
+- 2026-12-26 claude: verified Phase B. Fixed one defect: `corpus_themes.rs` was over the 1500-line
+  limit (`non_test_source_files_stay_under_the_line_limit`); theme-to-DTO mapping moved to
+  `corpus_themes/dto.rs`. Open, not fixed: the precision of a reviewed sample cannot be read again
+  once the analyst leaves the concept. The UI never keeps or sends the seed, so "Review a sample"
+  draws a new cohort, deletes the old one, excludes already reviewed passages and shows "pending".
+  Suggested fix: return the concept's latest stored cohort when no new draw is asked for.
+
+- 2026-12-26 (Claude, review-sample reload): closes the precision gap noted above. A request without
+  a seed now re-reads the concept's stored cohort (draws only if none, or empty), so "Review a
+  sample" shows the earlier precision. A new draw is explicit: the "New sample" button sends a fresh
+  seed, disabled when nothing is left to draw. No protocol/DTO shape change; mock mirrors it.
+  The stored cohort is per concept, not per scope/filters: a narrower scope shows fewer of its
+  passages while precision still counts the whole cohort.

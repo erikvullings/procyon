@@ -49,6 +49,7 @@ import type {
   CompareDiskUsageScanResponseDto,
   ComparisonPageDto,
   CompleteSemanticModelMigrationRequestDto,
+  ConceptReviewSampleDto,
   ConfirmSemanticEnrolmentRequestDto,
   ConfirmSemanticExclusionRequestDto,
   ConfirmSemanticIndexRemovalRequestDto,
@@ -325,6 +326,7 @@ import type {
   RewindAgentFilesRequestDto,
   RewindChatConversationRequestDto,
   RuntimeCapabilitiesDto,
+  SampleConceptHitsRequestDto,
   SaveChecksumFileRequestDto,
   SaveChecksumFileResponseDto,
   SaveDiskUsageScanRequestDto,
@@ -13252,6 +13254,56 @@ export const exportCorpusThemes = async (exportCorpusThemesRequestDto: ExportCor
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(exportCorpusThemesRequestDto)
+  }
+);}
+
+
+
+export type sampleConceptHitsResponse200 = {
+  data: ConceptReviewSampleDto
+  status: 200
+}
+
+export type sampleConceptHitsResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type sampleConceptHitsResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type sampleConceptHitsResponse503 = {
+  data: ApplicationErrorDto
+  status: 503
+}
+
+export type sampleConceptHitsResponseSuccess = (sampleConceptHitsResponse200) & {
+  headers: Headers;
+};
+export type sampleConceptHitsResponseError = (sampleConceptHitsResponse400 | sampleConceptHitsResponse403 | sampleConceptHitsResponse503) & {
+  headers: Headers;
+};
+
+export type sampleConceptHitsResponse = (sampleConceptHitsResponseSuccess | sampleConceptHitsResponseError)
+
+export const getSampleConceptHitsUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/themes/review-sample`
+}
+
+export const sampleConceptHits = async (sampleConceptHitsRequestDto: SampleConceptHitsRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<sampleConceptHitsResponse> => {
+
+  return fetchMutator<sampleConceptHitsResponse>(getSampleConceptHitsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(sampleConceptHitsRequestDto)
   }
 );}
 

@@ -3463,6 +3463,11 @@ service_command! {
 }
 
 service_command! {
+/// Draws or re-reads a seeded concept review sample.
+    [async result] sample_concept_hits(request: fm_transport_dto::SampleConceptHitsRequestDto) -> fm_transport_dto::ConceptReviewSampleDto = sample_concept_hits(&desktop_semantic_access(), request);
+}
+
+service_command! {
 /// Exports the themes of a scope to a file.
     [async result] export_corpus_themes(request: fm_transport_dto::ExportCorpusThemesRequestDto) -> fm_transport_dto::ExportCorpusThemesResponseDto = export_corpus_themes(&desktop_semantic_access(), request);
 }

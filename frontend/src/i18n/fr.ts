@@ -2993,6 +2993,13 @@ export const fr = {
     conceptDetail:
       '{documents} documents, {chunks} passages, meilleure correspondance {confidence} %',
     searchConcept: 'Rechercher dans ce concept',
+    reviewSample: 'Réviser un échantillon',
+    redrawSample: 'Nouvel échantillon',
+    reviewSampleHeading: 'Échantillon de révision',
+    reviewPrecisionPending: 'Pas encore révisé',
+    reviewPrecision: 'Précision {percent} % (IC 95 % {lower}–{upper} %), n = {n}',
+    reviewSampleEmpty: 'Aucun résultat non révisé.',
+    sampleFailed: 'Impossible de créer l’échantillon.',
     conceptTruncated: 'La recherche couvre les {count} documents les plus pertinents.',
     exportTitle: 'Exporter…',
     exportFormat: 'Format',
