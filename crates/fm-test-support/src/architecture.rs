@@ -92,6 +92,7 @@ const CRATE_LAYERS: &[(&str, u8)] = &[
     ("fm-vfs-gdrive", 2),
     ("fm-vfs-onedrive", 2),
     ("fm-vfs-s3", 2),
+    ("fm-vfs-vault", 2),
     ("fm-vfs-sftp", 2),
     ("fm-vfs-webdav", 2),
     // Layer 3 - composite engines built from the layer-2 primitives.

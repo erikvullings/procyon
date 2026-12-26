@@ -1,0 +1,39 @@
+[package]
+name = "fm-vfs-vault"
+description = "Cryptomator vault (format 8) as a provider stacked on another location (task 0535)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+aes-gcm = "0.11.1"
+aes-kw = "0.3.1"
+aes-siv = "0.8.0"
+async-trait.workspace = true
+chrono.workspace = true
+data-encoding = "2.11.1"
+fm-domain.workspace = true
+fm-vfs.workspace = true
+futures.workspace = true
+getrandom.workspace = true
+hmac.workspace = true
+scrypt = "0.12.0"
+serde.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util = { workspace = true, features = ["io"] }
+unicode-normalization.workspace = true
+uuid.workspace = true
+zeroize.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+fm-vfs-local.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
