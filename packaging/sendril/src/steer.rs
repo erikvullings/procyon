@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use sendril_agent::Message;
 
 use crate::input::SharedLines;
+use crate::timing::{self, Turn};
 
 /// A call this young is not worth a line yet, and the lines are this far apart.
 const QUIET: Duration = Duration::from_secs(15);
@@ -49,6 +50,15 @@ struct State {
     heard: Option<Instant>,
     /// Stopping and steering have been explained.
     hinted: bool,
+    /// Times and speeds are not shown.
+    untimed: bool,
+    /// What each has spent since the turn began, and when that was.
+    turn: Turn,
+    began: Option<Instant>,
+    /// Member jobs running, since when any did, and for how long some did before.
+    jobs: usize,
+    delegating: Option<Instant>,
+    delegated: Duration,
     last_call: u64,
 }
 
@@ -58,8 +68,10 @@ struct Call {
     since: Instant,
     queued: bool,
     member: Option<String>,
-    /// Characters of the reply that have arrived.
+    /// Characters of the reply that have arrived, and when the first did.
     written: usize,
+    first: Option<Instant>,
+    sent: Option<Instant>,
 }
 
 /// One open model call, until dropped.
@@ -74,6 +86,7 @@ impl Busy {
     pub fn sent(&self) {
         if let Some(call) = self.live.state().calls.get_mut(&self.call) {
             call.queued = false;
+            call.sent = Some(Instant::now());
         }
     }
 }
@@ -83,14 +96,75 @@ impl Busy {
     pub fn arrived(&self, characters: usize) {
         if let Some(call) = self.live.state().calls.get_mut(&self.call) {
             call.written += characters;
+            call.first.get_or_insert_with(Instant::now);
         }
+    }
+
+    /// The tokens the server counted for this call.
+    pub fn used(&self, input: u64, cached: u64, output: u64) {
+        let mut state = self.live.state();
+        let Some(member) = state.calls.get(&self.call).map(|call| call.member.clone()) else {
+            return;
+        };
+        let times = state.turn.entry(member).or_default();
+        times.input += input;
+        times.cached += cached;
+        times.output += output;
     }
 }
 
 impl Drop for Busy {
     fn drop(&mut self) {
-        self.live.state().calls.remove(&self.call);
+        let mut state = self.live.state();
+        let Some(call) = state.calls.remove(&self.call) else {
+            return;
+        };
+        let now = Instant::now();
+        let times = state.turn.entry(call.member).or_default();
+        times.model = call.model;
+        times.queued += call
+            .sent
+            .unwrap_or(now)
+            .saturating_duration_since(call.since);
+        if let Some(sent) = call.sent {
+            times.calls += 1;
+            times.generating += now.saturating_duration_since(sent);
+        }
+        if let Some(first) = call.first {
+            times.replying += now.saturating_duration_since(first);
+        }
     }
+}
+
+/// One member's job, until dropped.
+#[derive(Debug)]
+pub struct Working {
+    live: Arc<Live>,
+    member: String,
+    since: Instant,
+}
+
+impl Drop for Working {
+    fn drop(&mut self) {
+        let mut state = self.live.state();
+        let member = Some(std::mem::take(&mut self.member));
+        state.turn.entry(member).or_default().jobs += self.since.elapsed();
+        state.jobs = state.jobs.saturating_sub(1);
+        if state.jobs == 0
+            && let Some(since) = state.delegating.take()
+        {
+            state.delegated += since.elapsed();
+        }
+    }
+}
+
+/// Tokens a second, guessed from what has arrived: about four characters are one.
+fn speed(call: &Call, now: Instant) -> Option<usize> {
+    let millis = now.saturating_duration_since(call.first?).as_millis();
+    let millis = usize::try_from(millis)
+        .ok()
+        .filter(|millis| *millis >= 1000)?;
+    Some(call.written * 250 / millis)
 }
 
 impl Live {
@@ -149,6 +223,66 @@ impl Live {
         self.state().heard = Some(Instant::now());
     }
 
+    /// Whether times and speeds are shown.
+    pub fn timed(&self, timed: bool) {
+        self.state().untimed = !timed;
+    }
+
+    /// Records a job of `member`.
+    pub fn job(self: &Arc<Self>, member: &str) -> Working {
+        let mut state = self.state();
+        state.jobs += 1;
+        state.delegating.get_or_insert_with(Instant::now);
+        drop(state);
+        Working {
+            live: Arc::clone(self),
+            member: member.to_owned(),
+            since: Instant::now(),
+        }
+    }
+
+    /// Starts counting anew.
+    pub fn begin_turn(&self) {
+        let mut state = self.state();
+        state.turn.clear();
+        state.delegated = Duration::ZERO;
+        state.began = Some(Instant::now());
+    }
+
+    /// Where the turn went; nothing when it asked no model or times are off.
+    pub fn end_turn(&self) -> Vec<String> {
+        let mut state = self.state();
+        let Some(began) = state.began.take() else {
+            return Vec::new();
+        };
+        if state.untimed || state.turn.values().all(|times| times.calls == 0) {
+            return Vec::new();
+        }
+        let delegated = state.delegated
+            + state
+                .delegating
+                .map_or(Duration::ZERO, |since| since.elapsed());
+        timing::summary(&state.turn, began.elapsed(), delegated)
+    }
+
+    /// One line on what is at work now: how long the turn has run, and each open call's speed.
+    pub fn status(&self, now: Instant) -> Option<String> {
+        let state = self.state();
+        if state.untimed {
+            return None;
+        }
+        let mut parts = vec![timing::span(now.saturating_duration_since(state.began?))];
+        parts.extend(state.calls.values().map(|call| {
+            let who = call.member.as_deref().unwrap_or("lead");
+            match speed(call, now) {
+                _ if call.queued => format!("{who} queued"),
+                Some(speed) => format!("{who} ~{speed} tok/s"),
+                None => format!("{who} reading"),
+            }
+        }));
+        Some(parts.join(" · "))
+    }
+
     /// Records a call of `model`, waiting for room until [`Busy::sent`].
     pub fn calls(self: &Arc<Self>, model: &str) -> Busy {
         let mut state = self.state();
@@ -162,6 +296,8 @@ impl Live {
                 queued: true,
                 member: MEMBER.try_with(Clone::clone).ok(),
                 written: 0,
+                first: None,
+                sent: None,
             },
         );
         drop(state);
@@ -181,6 +317,7 @@ impl Live {
         if arriving || !state.calls.values().any(|call| age(call) >= QUIET) {
             return None;
         }
+        let timed = !state.untimed;
         let calls: Vec<String> = state
             .calls
             .values()
@@ -195,6 +332,10 @@ impl Live {
                     0 => String::new(),
                     few @ ..1000 => format!(", {few} characters so far"),
                     many => format!(", {}.{}k characters so far", many / 1000, many % 1000 / 100),
+                };
+                let progress = match speed(call, now).filter(|_| timed) {
+                    Some(speed) => format!("{progress}, ~{speed} tok/s"),
+                    None => progress,
                 };
                 format!(
                     "{member}{} {}:{:02}{progress}",
@@ -310,6 +451,10 @@ fn listen(lines: &SharedLines, live: &Live, done: &AtomicBool) {
                 if over {
                     std::thread::sleep(LOOK);
                 }
+                #[cfg(unix)]
+                if pinned {
+                    crate::notebar::status(live.status(Instant::now()).unwrap_or_default());
+                }
                 if told.elapsed() >= EVERY
                     && let Some(waiting) = live.waiting(Instant::now())
                 {
@@ -400,6 +545,32 @@ mod tests {
         assert!(first.contains("Ctrl-C"), "{first}");
         let second = live.waiting(later).expect("waiting");
         assert!(!second.contains("Ctrl-C"), "{second}");
+    }
+
+    #[tokio::test]
+    async fn a_turn_counts_each_members_calls_and_tokens_and_can_be_left_untold() {
+        let live = Arc::new(Live::default());
+        live.begin_turn();
+        let job = live.job("executor");
+        let call = as_member("executor".to_owned(), async { live.calls("nano") }).await;
+        call.sent();
+        call.arrived(400);
+        call.used(1000, 0, 100);
+        let status = live
+            .status(Instant::now() + Duration::from_secs(2))
+            .expect("status");
+        assert!(status.contains("executor ~"), "{status}");
+        drop((call, job));
+        let lines = live.end_turn();
+        assert!(lines[0].starts_with("Turn took "), "{lines:?}");
+        assert!(lines[1].contains("executor (nano)"), "{lines:?}");
+        assert!(lines[1].contains("1 call, 1.0k in, 100 out"), "{lines:?}");
+
+        live.timed(false);
+        live.begin_turn();
+        drop(live.calls("muse"));
+        assert_eq!(live.status(Instant::now()), None);
+        assert!(live.end_turn().is_empty());
     }
 
     #[test]

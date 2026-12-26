@@ -68,6 +68,12 @@ that lasts is reported every half minute, with the member's name, how much of it
 arrived, or `in the queue` while it waits for its machine. The reasoning
 of the lead (or of the single model) is shown dimmed as it arrives, when the endpoint sends it.
 
+**Where the time goes.** While a turn runs, the right end of the note line shows how long it has
+run and each open call's speed (`~` marks a guess from what has arrived). After the turn, a summary
+tells for the lead and each member the time waiting for a machine, in the model, and on tools and
+approvals, with calls, tokens and tokens per second. Members that work side by side add up to more
+than the turn took. `timing = false` in the config file turns both off.
+
 | Command | |
 |---|---|
 | `/help` | list the commands, agents and skills |
@@ -193,7 +199,7 @@ tools, not what it may do. Without a role's name, a file's member may do what th
 | `architect` | read | designs, or gives a second opinion |
 | `executor` | change files, run commands | |
 | `reviewer` | read | is shown the diffs sub-agents made; waits for those still writing |
-| `tester` | run commands | waits for the executors; in a worktree, what it changes is thrown away |
+| `tester` | run commands | waits for the executors, not for a reviewer; in a worktree, what it changes is thrown away |
 
 - **Nobody gets more than the run.** Without `--allow-edits` and `--allow-exec` every sub-agent only
   reads. Each change and command is asked about as yours are, naming who asks.

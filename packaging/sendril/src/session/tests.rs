@@ -42,6 +42,7 @@ fn options(folder: &Path) -> RunOptions {
         workspace: folder.to_path_buf(),
         agent: None,
         skill_list: true,
+        timing: true,
         allow_edits: false,
         allow_exec: false,
         unsandboxed: false,

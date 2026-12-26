@@ -53,3 +53,8 @@ shell, where every program started from it can read them.
   an approval question could be starved of the input lock by the note reader, so the answer became a
   note (`GAP` in `steer.rs`). Checked in a pseudo-terminal with a fake model; resize and a real
   terminal app not tried.
+- 2026-12-26 reviewer and tester now work at the same time (`turns.rs`: a reviewer waits for writers
+  only). Per-member time and tokens (`timing.rs`, recorded from each model call in `steer.rs`), live
+  `~tok/s` at the right of the note line, a summary after each turn; `timing = false` turns both off.
+  Tools time is what a job or turn took outside the model, so it includes approval questions. Checked
+  in a pseudo-terminal with a fake model; a real team run not tried.

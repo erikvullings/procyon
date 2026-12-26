@@ -153,6 +153,19 @@ impl Held {
     }
 }
 
+impl Held {
+    /// Notes the tokens of a finished call.
+    fn spent(&self, outcome: &Result<ChatOutcome, LlmError>) {
+        if let Some(busy) = &self._busy
+            && let Ok(ChatOutcome::Generated {
+                usage: Some(usage), ..
+            }) = outcome
+        {
+            busy.used(usage.input, usage.cached, usage.output);
+        }
+    }
+}
+
 impl<T> Limited<T> {
     /// `inner`, held to `machines` when there are limits.
     pub fn new(inner: T, machines: Option<Arc<Machines>>) -> Self {
@@ -268,10 +281,13 @@ impl<T: LlmProbeTransport> LlmProbeTransport for Limited<T> {
         generation: &LlmChatGeneration,
         cancellation: &CancellationToken,
     ) -> Result<ChatOutcome, LlmError> {
-        let _room = self.enter(request, cancellation).await?;
-        self.inner
+        let room = self.enter(request, cancellation).await?;
+        let outcome = self
+            .inner
             .generate_chat_adaptive(request, generation, cancellation)
-            .await
+            .await;
+        room.spent(&outcome);
+        outcome
     }
 
     async fn generate_chat_streamed(
@@ -288,9 +304,12 @@ impl<T: LlmProbeTransport> LlmProbeTransport for Limited<T> {
                 on_delta(text);
             }
         };
-        self.inner
+        let outcome = self
+            .inner
             .generate_chat_pieces(request, generation, cancellation, &mut on_piece)
-            .await
+            .await;
+        room.spent(&outcome);
+        outcome
     }
 
     async fn generate_chat_pieces(
@@ -305,9 +324,12 @@ impl<T: LlmProbeTransport> LlmProbeTransport for Limited<T> {
             room.count(piece);
             on_piece(piece);
         };
-        self.inner
+        let outcome = self
+            .inner
             .generate_chat_pieces(request, generation, cancellation, &mut counted)
-            .await
+            .await;
+        room.spent(&outcome);
+        outcome
     }
 }
 

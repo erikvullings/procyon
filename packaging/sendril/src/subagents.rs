@@ -37,6 +37,7 @@ use crate::steer::as_member;
 use crate::steer::{Live, with_notes};
 use crate::stop::Stop;
 use crate::team::{Seat, public_url};
+use crate::turns::Turns;
 use crate::window::context_window;
 use crate::workspace::Workspace;
 use crate::worktree::{Changed, Worktree, merge};
@@ -176,7 +177,7 @@ pub struct Crew<T: LlmProbeTransport> {
     /// The diffs sub-agents merged or made, for the reviewer.
     ledger: Mutex<Vec<String>>,
     /// Held shared by those who change files and alone by a tester.
-    writing: tokio::sync::RwLock<()>,
+    turns: Turns,
     merging: tokio::sync::Mutex<()>,
 }
 
@@ -224,7 +225,7 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
             busy: Mutex::default(),
             spent: Mutex::default(),
             ledger: Mutex::default(),
-            writing: tokio::sync::RwLock::default(),
+            turns: Turns::default(),
             merging: tokio::sync::Mutex::default(),
         }
     }
@@ -331,20 +332,19 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
             who: name.to_owned(),
         });
         let access = self.access(persona);
-        // A tester waits until nobody is changing files, and keeps it so while it tests; a
-        // reviewer only waits.
+        // Who may work at the same time: see `Turns`.
         let waits = async {
             // The executors named in the same reply start first, wherever they are listed.
             if job.agent.is_some() && access != Access::Write {
                 tokio::task::yield_now().await;
             }
             match persona.map(|persona| persona.access) {
-                Some(Access::Test) => (None, Some(self.writing.write().await)),
+                Some(Access::Test) => (None, Some(self.turns.test().await)),
                 _ if job.agent.as_deref() == Some("reviewer") => {
-                    drop(self.writing.write().await);
+                    self.turns.review().await;
                     (None, None)
                 }
-                _ if access == Access::Write => (Some(self.writing.read().await), None),
+                _ if access == Access::Write => (Some(self.turns.write().await), None),
                 _ => (None, None),
             }
         };
@@ -406,6 +406,7 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
             // finished by then is lost or redone.
             let steps = job.max_steps.filter(|_| access == Access::Read);
             let run = run_sub_agent(&worker, ctx, &step, &prompt, steps);
+            let _job = self.shop.live.job(name);
             let outcome: ToolOutcome<()> = as_member(name.to_owned(), run).await;
             self.count(name, &profile, &worker);
             let unreachable = worker.unreachable.load(Ordering::SeqCst);

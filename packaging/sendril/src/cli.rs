@@ -332,6 +332,7 @@ impl RunArgs {
         RunOptions {
             agent: self.agent.clone(),
             skill_list: settings.skill_list.unwrap_or(true),
+            timing: settings.timing.unwrap_or(true),
             workspace: self.workspace.clone(),
             allow_edits: permissions.allow_edits,
             allow_exec: permissions.allow_exec,

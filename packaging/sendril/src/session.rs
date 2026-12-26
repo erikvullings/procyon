@@ -52,6 +52,8 @@ pub struct RunOptions {
     pub agent: Option<String>,
     /// Whether the prompt lists the skills by name.
     pub skill_list: bool,
+    /// Tell the speed while working and, after a turn, where its time went.
+    pub timing: bool,
     /// The folder the agent works in.
     pub workspace: PathBuf,
     /// Offer the tools that change files.
@@ -641,6 +643,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         .as_ref()
         .map(|team| Arc::new(Machines::new(team.calls_per_machine).with(&team.servers)));
     let live = dialogue.live();
+    live.timed(options.timing);
     let transport = Arc::new(Limited::new(transport, machines.clone()).watched(Arc::clone(&live)));
     let window = context_window(options.context_window, &*transport, &request, &stop.token()).await;
     console.info(&window.describe());
@@ -902,6 +905,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         let Some(input) = next else {
             break;
         };
+        live.begin_turn();
         // What the person said, for the skills it may match; the rules of an invoked agent.
         let mut asked = None;
         let mut limit = Vec::new();
@@ -975,6 +979,9 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
                         Exit::Unfinished,
                     )
                 };
+                for line in live.end_turn() {
+                    console.info(&line);
+                }
                 dialogue.turn_done(host.conversation(), None);
                 ran = Some(ended);
                 if stop.is_stopped() && !dialogue.survives_stop() {
@@ -1157,6 +1164,9 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
             }
         };
         host.settle();
+        for line in live.end_turn() {
+            console.info(&line);
+        }
         dialogue.turn_done(host.conversation(), ended.2.as_deref());
         ran = Some(ended);
         if stop.is_stopped() && (!dialogue.survives_stop() || timed_out) {

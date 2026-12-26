@@ -33,6 +33,8 @@ mod team;
 #[cfg(test)]
 mod testing;
 mod thinking;
+mod timing;
+mod turns;
 mod web;
 mod window;
 mod workspace;

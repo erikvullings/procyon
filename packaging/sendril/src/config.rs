@@ -124,6 +124,8 @@ pub struct Table {
     pub vision: Option<bool>,
     /// Whether the prompt lists the skills by name (the default); without, the model searches them.
     pub skill_list: Option<bool>,
+    /// Whether speeds and times are shown (the default).
+    pub timing: Option<bool>,
     /// `[[permissions]]`: rules for single calls.
     #[serde(default)]
     pub permissions: Vec<Rule>,
@@ -451,6 +453,8 @@ pub struct Settings {
     pub rules: Vec<PermissionRule>,
     /// Whether the prompt lists the skills; `None` is yes.
     pub skill_list: Option<bool>,
+    /// Whether speeds and times are shown (the default).
+    pub timing: Option<bool>,
     /// Most model calls with tool calls.
     pub max_steps: Option<usize>,
     /// The MCP server list.
@@ -727,6 +731,7 @@ pub fn resolve(
     Ok(Settings {
         vision: first([asked.vision, profile.vision, defaults.vision]).unwrap_or(false),
         skill_list: profile.skill_list.or(defaults.skill_list),
+        timing: profile.timing.or(defaults.timing),
         protocol,
         team,
         max_steps: first([flags.max_steps, profile.max_steps, defaults.max_steps])

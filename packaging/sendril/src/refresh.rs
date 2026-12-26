@@ -48,6 +48,7 @@ const TEMPLATE: &str = "\
 # search_url = \"http://127.0.0.1:8888\"   # SearXNG, for web searches
 # mcp = \"mcp.json\"                 # MCP servers, relative to this folder
 # skill_list = false               # no skill names in the prompt; the model searches them
+# timing = false                   # no speeds while working, no times after a turn
 #
 # More servers for `config refresh` to ask:
 # [[endpoints]]

@@ -86,7 +86,7 @@ impl Editor {
 }
 
 #[cfg(unix)]
-pub use terminal::{keys, lower, raise, take_unsent};
+pub use terminal::{keys, lower, raise, status, take_unsent};
 
 /// Elsewhere there is no bar.
 #[cfg(not(unix))]
@@ -123,6 +123,8 @@ mod terminal {
     struct Screen {
         raised: Option<Raised>,
         editor: Editor,
+        /// Shown at the right end, when there is room.
+        status: String,
     }
 
     static SCREEN: Mutex<Option<Screen>> = Mutex::new(None);
@@ -138,10 +140,19 @@ mod terminal {
         let _ = std::io::stderr().lock().write_all(text.as_bytes());
     }
 
-    fn draw(editor: &Editor, rows: u16, columns: u16) {
+    fn draw(editor: &Editor, status: &str, rows: u16, columns: u16) {
+        let columns = usize::from(columns);
+        let length = status.chars().count();
+        // Never more than half the line, so that the note stays readable.
+        let status = (length > 0 && length + 1 < columns / 2).then(|| {
+            let column = columns - length;
+            format!("\x1b[{rows};{column}H\x1b[2m{status}\x1b[0m")
+        });
+        let room = columns - status.as_ref().map_or(0, |_| length + 2);
         write(&format!(
-            "\x1b7\x1b[{rows};1H\x1b[2K{}\x1b8",
-            editor.shown(usize::from(columns))
+            "\x1b7\x1b[{rows};1H\x1b[2K{}{}\x1b8",
+            editor.shown(room),
+            status.unwrap_or_default()
         ));
     }
 
@@ -175,7 +186,7 @@ mod terminal {
             Some(raised) => {
                 (raised.rows, raised.columns) = (rows, columns);
                 reserve(rows);
-                draw(&screen.editor, rows, columns);
+                draw(&screen.editor, &screen.status, rows, columns);
             }
             None => {
                 let stdin = rustix::stdio::stdin();
@@ -195,7 +206,7 @@ mod terminal {
                     return false;
                 }
                 reserve(rows);
-                draw(&screen.editor, rows, columns);
+                draw(&screen.editor, &screen.status, rows, columns);
                 screen.raised = Some(Raised {
                     before,
                     rows,
@@ -223,9 +234,23 @@ mod terminal {
         };
         let entered = screen.editor.keys(bytes);
         if let Some(raised) = &screen.raised {
-            draw(&screen.editor, raised.rows, raised.columns);
+            draw(&screen.editor, &screen.status, raised.rows, raised.columns);
         }
         entered
+    }
+
+    /// Puts `text` at the right end of the bar.
+    pub fn status(text: String) {
+        let mut screen = screen();
+        let Some(screen) = screen.as_mut() else {
+            return;
+        };
+        if screen.status != text {
+            screen.status = text;
+            if let Some(raised) = &screen.raised {
+                draw(&screen.editor, &screen.status, raised.rows, raised.columns);
+            }
+        }
     }
 
     /// The note begun and not entered, which is taken off the bar.
