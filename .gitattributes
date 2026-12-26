@@ -1,6 +1,9 @@
 # Normalize line endings to LF for everything; deterministic diffs on Windows.
 * text=auto eol=lf
 
+# Ciphertext from the official Cryptomator app: never convert line endings.
+crates/fm-vfs-vault/tests/fixtures/** binary
+
 *.png binary
 *.jpg binary
 *.jpeg binary

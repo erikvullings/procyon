@@ -97,3 +97,6 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
     clipboard, operation journal contents.
 - 2026-12-26 claude: differences from the plan: the recovery key is Procyon's own (Cryptomator's word
   list is GPL); no `dirId` cache; a vault inside a vault is refused.
+- 2026-12-26 claude: official → Procyon interop proven: `tests/fixtures/official` (made by hand with
+  the Cryptomator app) is checked name by name and byte by byte in `tests/interop.rs`. Still to do:
+  open a Procyon-made vault in Cryptomator, and the sign-off.
