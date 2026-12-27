@@ -57,6 +57,22 @@ describe('ThumbnailLoader', () => {
     await vi.waitFor(() => expect(redraw).toHaveBeenCalledTimes(2));
   });
 
+  it('asks for the preview of a RAW photo, in list rows only when it is tiny', () => {
+    const getThumbnail = vi.fn<WorkspaceClient['getThumbnail']>().mockResolvedValue(undefined);
+    const loader = new ThumbnailLoader({ getThumbnail, readFileRange: noopReadFileRange }, vi.fn());
+    const photo = { ...entry('shot.dng', 'dng'), size: 30_000_000 };
+
+    loader.thumbnailDataUri(photo, 'small');
+    loader.thumbnailDataUri(photo, 'medium');
+
+    expect(getThumbnail).toHaveBeenCalledTimes(1);
+    expect(getThumbnail).toHaveBeenCalledWith(
+      'file:///tmp/shot.dng',
+      'medium',
+      expect.any(AbortSignal),
+    );
+  });
+
   it('fetches the same file again for a different requested size', async () => {
     const getThumbnail = vi
       .fn<WorkspaceClient['getThumbnail']>()

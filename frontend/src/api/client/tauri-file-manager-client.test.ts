@@ -314,6 +314,32 @@ describe('TauriFileManagerClient', () => {
     expect(invoke).toHaveBeenNthCalledWith(2, 'cancel_rag', { operationId });
   });
 
+  it('tells the desktop host to drop a thumbnail whose request was aborted', async () => {
+    let rejectThumbnail: ((reason: Error) => void) | undefined;
+    invoke.mockImplementation((command: string) => {
+      if (command === 'get_thumbnail') {
+        return new Promise((_resolve, reject) => {
+          rejectThumbnail = reject;
+        });
+      }
+      rejectThumbnail?.(new Error('cancelled'));
+      return Promise.resolve();
+    });
+    const controller = new AbortController();
+    const thumbnail = new TauriFileManagerClient().getThumbnail(
+      'file:///tmp/clip.mp4',
+      'medium',
+      controller.signal,
+    );
+
+    controller.abort();
+
+    await expect(thumbnail).resolves.toBeUndefined();
+    const requestId = invoke.mock.calls[0]?.[1]?.requestId;
+    expect(requestId).toEqual(expect.any(String));
+    expect(invoke).toHaveBeenNthCalledWith(2, 'cancel_thumbnail', { requestId });
+  });
+
   it("propagates knowledge search cancellation with the caller's own request id", async () => {
     let rejectSearch: ((reason: Error) => void) | undefined;
     invoke.mockImplementation((command: string) => {

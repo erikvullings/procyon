@@ -16,7 +16,7 @@ type ThumbnailClient = Pick<WorkspaceClient, 'getThumbnail' | 'readFileRange'>;
  * embedded image (not a real page render - see `fm_metadata::pdf`'s module
  * docs for that tradeoff). Kept in sync with
  * `fm_metadata::SUPPORTED_IMAGE_EXTENSIONS`/`SUPPORTED_VIDEO_EXTENSIONS`/
- * `SUPPORTED_PDF_EXTENSIONS` plus the cbz/cbr special case. `svg` is handled
+ * `SUPPORTED_PDF_EXTENSIONS`/`SUPPORTED_RAW_PREVIEW_EXTENSIONS` plus the cbz/cbr special case. `svg` is handled
  * separately below - it never goes through the (JPEG-only) thumbnail endpoint
  * since the browser already renders it natively. */
 const THUMBNAILABLE_EXTENSIONS = new Set([
@@ -33,6 +33,18 @@ const THUMBNAILABLE_EXTENSIONS = new Set([
   'mov',
   'pdf',
   'svg',
+  // TIFF-based and Fuji RAW photos: the preview they carry (task 0500).
+  'tif',
+  'tiff',
+  'dng',
+  'cr2',
+  'nef',
+  'nrw',
+  'arw',
+  'sr2',
+  'pef',
+  'orf',
+  'raf',
 ]);
 
 /** Audio formats whose embedded cover picture the backend can extract (task 0346). Kept in sync
@@ -62,7 +74,25 @@ const LIST_THUMBNAIL_SIZE_LIMIT_BYTES = 3 * 1024;
  * its whole markup would be held in memory as the cached image, so it keeps the generic icon. */
 const SVG_THUMBNAIL_SIZE_LIMIT_BYTES = 4 * 1024;
 
-const SIZE_GATED_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf']);
+const SIZE_GATED_EXTENSIONS = new Set([
+  'jpg',
+  'jpeg',
+  'png',
+  'gif',
+  'webp',
+  'pdf',
+  'tif',
+  'tiff',
+  'dng',
+  'cr2',
+  'nef',
+  'nrw',
+  'arw',
+  'sr2',
+  'pef',
+  'orf',
+  'raf',
+]);
 
 function exceedsThumbnailSizeLimit(entry: EntrySummary, size: ThumbnailSize): boolean {
   // The SVG limit applies at every size: a big SVG is never inlined, whatever the tile size.

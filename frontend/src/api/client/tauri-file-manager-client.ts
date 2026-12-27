@@ -1111,12 +1111,22 @@ export class TauriFileManagerClient implements FileManagerClient {
     size: 'small' | 'medium' | 'large',
     signal?: AbortSignal,
   ): Promise<Uint8Array | undefined> {
+    // A desktop command cannot be aborted from here, so the backend is told to drop the work.
+    const requestId = crypto.randomUUID();
+    const cancel = () => {
+      void invoke<void>('cancel_thumbnail', { requestId }).catch((error: unknown) => {
+        console.warn('Failed to cancel a thumbnail request', error);
+      });
+    };
+    signal?.addEventListener('abort', cancel, { once: true });
     try {
       return new Uint8Array(
-        await invoke<number[]>('get_thumbnail', { uri: locationUri, size }, signal),
+        await invoke<number[]>('get_thumbnail', { uri: locationUri, size, requestId }, signal),
       );
     } catch {
       return undefined;
+    } finally {
+      signal?.removeEventListener('abort', cancel);
     }
   }
 

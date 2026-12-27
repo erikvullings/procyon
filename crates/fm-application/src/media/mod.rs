@@ -1,6 +1,7 @@
 //! The media area of the application layer.
 
 pub(crate) mod archive_summary;
+pub(crate) mod cancellable_requests;
 pub(crate) mod content_streaming;
 pub(crate) mod docx_preview;
 pub(crate) mod geo_files;

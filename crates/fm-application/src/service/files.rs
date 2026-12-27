@@ -55,6 +55,34 @@ impl FileManagerService {
         Ok(thumbnail.bytes)
     }
 
+    /// [`Self::thumbnail`] that [`Self::cancel_thumbnail`] can stop, for a host whose requests
+    /// cannot simply be dropped (the desktop's commands).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::thumbnail`], and [`ApplicationError::OperationCancelled`] when cancelled.
+    pub async fn thumbnail_for_request(
+        &self,
+        uri: &str,
+        size: &str,
+        request_id: Option<Uuid>,
+    ) -> Result<Vec<u8>, ApplicationError> {
+        let work = self.thumbnail(uri, size);
+        match request_id {
+            Some(id) => self
+                .thumbnail_requests
+                .run(id, work)
+                .await
+                .unwrap_or(Err(ApplicationError::OperationCancelled)),
+            None => work.await,
+        }
+    }
+
+    /// Stops a [`Self::thumbnail_for_request`] whose tile is no longer wanted.
+    pub fn cancel_thumbnail(&self, request_id: Uuid) {
+        self.thumbnail_requests.cancel(request_id);
+    }
+
     /// Deletes every cached thumbnail; tiles are made again when scrolled into view.
     ///
     /// # Errors

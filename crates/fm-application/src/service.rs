@@ -108,6 +108,7 @@ use crate::knowledge_search::{
     KnowledgeRetrievalCapability, UnavailableKnowledgeRetrievalCapability,
 };
 use crate::knowledge_service::KnowledgeService;
+use crate::media::cancellable_requests::CancellableRequests;
 use crate::media::content_streaming;
 use crate::media::docx_preview::DocxPreviewService;
 use crate::media::pptx_preview::PptxPreviewService;
@@ -288,6 +289,8 @@ pub struct FileManagerService {
     disk_usage: DiskUsageCoordinator,
     saved_scans: crate::files::disk_usage_saved::SavedScans,
     thumbnails: ThumbnailService,
+    /// Thumbnail requests a desktop window may still cancel.
+    thumbnail_requests: CancellableRequests,
     semantic: SemanticService,
     semantic_indexing: Arc<SemanticIndexingService>,
     semantic_ocr: SemanticOcrCoordinator,
@@ -591,6 +594,7 @@ impl FileManagerService {
             model_files: providers.model_files,
             cleanup_jobs: crate::files::watched_folders::CleanupJobs::default(),
             map_tiles: crate::media::map_tiles::MapTileService::new(settings.clone()),
+            thumbnail_requests: CancellableRequests::default(),
             thumbnails: {
                 let thumbnails = ThumbnailService::new(settings_directory.join("thumbnails"));
                 let current = settings.lock().unwrap_or_else(|error| error.into_inner());
