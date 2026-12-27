@@ -842,7 +842,7 @@ Both waves are otherwise finished. None of this blocks wave 3.
 1. 0511 Themes: palettes, live updates, custom themes. **Done.**
 2. 0515 Terminal behaviour (needs 0511). **Done.**
 3. 0512 Editor essentials. **Done.**
-4. 0513 File compare merge and large files (needs 0511).
+4. 0513 File compare merge and large files (needs 0511). **Done.**
 5. 0501 More thumbnail formats (needs 0500).
 6. 0502 Viewer renditions for HEIC/TIFF/RAW (needs 0501).
 7. 0519 Video remux and subtitles.
@@ -967,7 +967,7 @@ From the 2026-12-20 review. Numbers 0511–0520.
 
 - [x] 0511 Custom themes, per-theme syntax and terminal colours, live updates *(frontend, themes, medium — open terminals keep old colours; syntax uses five tokens for every theme)*
 - [x] 0512 Editor essentials: brackets, folding, multiple cursors, modern parsers *(frontend, editor, medium — lazy languages, `.editorconfig`, 3 MB limit)*
-- [ ] 0513 File compare: merge, syntax colours, larger files, images and binary *(frontend, backend, comparison, medium — needs 0511)*
+- [x] 0513 File compare: merge, syntax colours, larger files, images and binary *(frontend, backend, comparison, medium — needs 0511)*
 - [ ] 0514 Folder compare: Unicode and case matching, DST shifts, moved files *(backend, comparison, medium — NFD vs NFC names pair as two files today; needs 0495)*
 - [x] 0515 Terminal behaviour: line endings, scrollback, search, rendering, links *(frontend, desktop, terminal, medium — `convertEol` on a PTY; 1 000-line scrollback; needs 0511)*
 - [x] 0516 Disk usage: remote locations, history, shared extents *(backend, frontend, medium)*

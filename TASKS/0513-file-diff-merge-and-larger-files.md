@@ -1,6 +1,6 @@
 # 0513 File compare: merge, syntax colours, larger files, images and binary
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: frontend, backend, comparison
 Depends on: 0511
@@ -60,3 +60,21 @@ One PR each: navigation + syntax, merge, large files, binary, images, three-way.
 - 2026-12-20 claude: drafted from the compare review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-27 claude: implemented all seven steps (`frontend/src/features/file-diff/`,
+  `crates/fm-application/src/files/file_diff/`). Choices and limits:
+  - Files above 2 MB or 100 000 lines are windowed (`diff.max_file_mb`, default 200, up to 4096;
+    at most 30 million lines). Raise the setting to compare 1 GB logs; not measured at that size
+    (the index takes 16 bytes per line and side, more while aligning).
+  - Merge is offered only for files small enough to diff whole (both are held in an editor, which
+    also has its own `editor.max_file_mb` limit). Copy shortcuts: Ctrl+Alt+Left/Right. The overview
+    ruler is shown in the compare view, not the merge view.
+  - Saving keeps encoding, BOM and line endings as the editor does (0503): a file with mixed line
+    endings is written with its dominant one, without a warning.
+  - Difference blend uses CSS `mix-blend-mode`, not a canvas. EXIF differences cover camera, date
+    taken and GPS.
+  - Three-way: "Resolve merge conflicts" on a file with markers; with two files selected in one
+    pane and one in the other, the dialog offers that one as base and writes into the left file.
+  - Folder-compare rows do not exist yet (0514); it passes its pair as a `FileDiffRequest`.
+  - Also fixed: `CodeMirrorEditor` added a new theme's CSS rules on every redraw.
+  - Not tried in the Tauri desktop app or against a real backend in a browser; only the text diff
+    and merge were tried by hand (mock runtime).
