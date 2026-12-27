@@ -102,7 +102,23 @@ function availabilityBadge(availability: EntrySummary['availability']): m.Childr
   }
 }
 
-const LIST_VIEW_THUMBNAIL_SKIP_EXTENSIONS = new Set(['pdf', 'mp4', 'm4v', 'mov', 'cbz', 'cbr']);
+/** Formats whose thumbnail is too costly to make for a 16px list icon. */
+const LIST_VIEW_THUMBNAIL_SKIP_EXTENSIONS = new Set([
+  'pdf',
+  'mp4',
+  'm4v',
+  'mov',
+  'mkv',
+  'webm',
+  'avi',
+  'wmv',
+  'mpg',
+  'mpeg',
+  '3gp',
+  'flv',
+  'cbz',
+  'cbr',
+]);
 
 function listEntryIcon(
   entry: EntrySummary,

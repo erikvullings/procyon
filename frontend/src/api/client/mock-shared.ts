@@ -63,6 +63,21 @@ export const THUMBNAILABLE_MOCK_EXTENSIONS = new Set([
   'm4v',
   'mov',
   'pdf',
+  'svg',
+  'bmp',
+  'tif',
+  'tiff',
+  'dng',
+  'cr3',
+  'heic',
+  'avif',
+  'psd',
+  'docx',
+  'xlsx',
+  'pptx',
+  'mkv',
+  'webm',
+  'avi',
 ]);
 
 export type MockClientMethod =

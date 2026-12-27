@@ -210,24 +210,56 @@ describe('ThumbnailLoader', () => {
     expect(loader.thumbnailDataUri(truncated, 'small')).toBeUndefined();
   });
 
-  it('shows a big svg with the generic icon at every size, and inlines one just under the limit', () => {
-    const getThumbnail = vi.fn<WorkspaceClient['getThumbnail']>();
+  it('inlines a small svg, has the backend draw a bigger one for tiles, and keeps a huge one an icon', () => {
+    const getThumbnail = vi.fn<WorkspaceClient['getThumbnail']>().mockResolvedValue(undefined);
     const readFileRange = vi
       .fn<WorkspaceClient['readFileRange']>()
       .mockResolvedValue({ data: [60], eof: true, length: 1, offset: 0 });
     const loader = new ThumbnailLoader({ getThumbnail, readFileRange }, vi.fn());
-    const oversized = entry('illustration.svg', 'svg');
-    oversized.size = 4 * 1024 + 1;
+    const drawing = { ...entry('illustration.svg', 'svg'), size: 4 * 1024 + 1 };
+    const huge = { ...entry('poster.svg', 'svg'), size: 2 * 1024 * 1024 + 1 };
 
+    loader.thumbnailDataUri(drawing, 'small');
     for (const size of ['small', 'medium', 'large'] as const) {
-      expect(loader.thumbnailDataUri(oversized, size)).toBeUndefined();
+      loader.thumbnailDataUri(huge, size);
     }
+    expect(getThumbnail).not.toHaveBeenCalled();
+    loader.thumbnailDataUri(drawing, 'large');
+    expect(getThumbnail).toHaveBeenCalledWith(
+      'file:///tmp/illustration.svg',
+      'large',
+      expect.any(AbortSignal),
+    );
     expect(readFileRange).not.toHaveBeenCalled();
 
-    const icon = entry('tabler-icon.svg', 'svg');
-    icon.size = 4 * 1024;
-    expect(loader.thumbnailDataUri(icon, 'large')).toBeUndefined();
+    loader.thumbnailDataUri({ ...entry('tabler-icon.svg', 'svg'), size: 4 * 1024 }, 'large');
     expect(readFileRange).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for tiles of the formats added in task 0501', () => {
+    const getThumbnail = vi.fn<WorkspaceClient['getThumbnail']>().mockResolvedValue(undefined);
+    const loader = new ThumbnailLoader({ getThumbnail, readFileRange: noopReadFileRange }, vi.fn());
+    const extensions = [
+      'heic',
+      'avif',
+      'bmp',
+      'psd',
+      'cr3',
+      'docx',
+      'xlsx',
+      'pptx',
+      'mkv',
+      'webm',
+      'avi',
+    ];
+
+    for (const extension of extensions) {
+      loader.thumbnailDataUri(entry(`file.${extension}`, extension), 'medium');
+    }
+
+    // Requests run a few at a time; the rest wait their turn.
+    expect(getThumbnail.mock.calls.length).toBeGreaterThan(0);
+    return vi.waitFor(() => expect(getThumbnail).toHaveBeenCalledTimes(extensions.length));
   });
 
   it('skips large raster images in list rows but loads them for the thumbnail grid', () => {

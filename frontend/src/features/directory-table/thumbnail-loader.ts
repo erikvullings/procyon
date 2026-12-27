@@ -10,34 +10,40 @@ export type ThumbnailSize = 'small' | 'medium' | 'large';
 
 type ThumbnailClient = Pick<WorkspaceClient, 'getThumbnail' | 'readFileRange'>;
 
-/** Extensions the backend can generate a preview for (task 0134): plain images
- * (including `ico`) directly, CBZ/CBR comic archives via their first page,
- * MP4/MOV/M4V video via its first H.264 keyframe, and PDF via a first-page
- * embedded image (not a real page render - see `fm_metadata::pdf`'s module
- * docs for that tradeoff). Kept in sync with
- * `fm_metadata::SUPPORTED_IMAGE_EXTENSIONS`/`SUPPORTED_VIDEO_EXTENSIONS`/
- * `SUPPORTED_PDF_EXTENSIONS`/`SUPPORTED_RAW_PREVIEW_EXTENSIONS` plus the cbz/cbr special case. `svg` is handled
- * separately below - it never goes through the (JPEG-only) thumbnail endpoint
- * since the browser already renders it natively. */
-const THUMBNAILABLE_EXTENSIONS = new Set([
+/** Video containers beyond the bundled H.264/MP4 decoder; only a platform generator draws them
+ * (task 0501), and the backend answers 404 where there is none. */
+const PLATFORM_VIDEO_EXTENSIONS = ['mkv', 'webm', 'avi', 'wmv', 'mpg', 'mpeg', '3gp', 'flv'];
+/** Documents only a platform generator draws (task 0501). */
+const OFFICE_EXTENSIONS = [
+  'doc',
+  'docx',
+  'xls',
+  'xlsx',
+  'ppt',
+  'pptx',
+  'odt',
+  'ods',
+  'odp',
+  'rtf',
+  'pages',
+  'numbers',
+  'key',
+];
+/** Still pictures whose thumbnail may need the whole file, so list rows only ask for tiny ones:
+ * plain images, PDF, TIFF-based and Fuji/Canon RAW, HEIF and Photoshop (tasks 0500, 0501). */
+const PICTURE_EXTENSIONS = [
   'jpg',
   'jpeg',
   'png',
   'gif',
   'webp',
-  'ico',
-  'cbz',
-  'cbr',
-  'mp4',
-  'm4v',
-  'mov',
+  'bmp',
   'pdf',
-  'svg',
-  // TIFF-based and Fuji RAW photos: the preview they carry (task 0500).
   'tif',
   'tiff',
   'dng',
   'cr2',
+  'cr3',
   'nef',
   'nrw',
   'arw',
@@ -45,6 +51,29 @@ const THUMBNAILABLE_EXTENSIONS = new Set([
   'pef',
   'orf',
   'raf',
+  'heic',
+  'heif',
+  'hif',
+  'avif',
+  'psd',
+  'psb',
+];
+
+/** Extensions the backend can generate a preview for (tasks 0134, 0501). Kept in sync with the
+ * `SUPPORTED_*_EXTENSIONS` lists of `fm_metadata`, the platform-only list in `fm_application`'s
+ * thumbnail module and the cbz/cbr special case. A small `svg` is the exception: the browser
+ * draws its markup itself. */
+const THUMBNAILABLE_EXTENSIONS = new Set([
+  ...PICTURE_EXTENSIONS,
+  ...PLATFORM_VIDEO_EXTENSIONS,
+  ...OFFICE_EXTENSIONS,
+  'ico',
+  'cbz',
+  'cbr',
+  'mp4',
+  'm4v',
+  'mov',
+  'svg',
 ]);
 
 /** Audio formats whose embedded cover picture the backend can extract (task 0346). Kept in sync
@@ -69,35 +98,18 @@ const AUDIO_THUMBNAIL_EXTENSIONS = new Set([
 /** Large images are not useful as 16px list-row previews, but grid tiles must request them:
  * opening a cloud-backed placeholder is what lets OneDrive produce the visible thumbnail. */
 const LIST_THUMBNAIL_SIZE_LIMIT_BYTES = 3 * 1024;
-/** An SVG is only ever shown as an inline icon, and only when it is icon-sized (tabler-style icons
- * are 1-2 KB). A larger SVG is almost certainly an illustration too complex to read as a tile, and
- * its whole markup would be held in memory as the cached image, so it keeps the generic icon. */
-const SVG_THUMBNAIL_SIZE_LIMIT_BYTES = 4 * 1024;
+/** An SVG this small (tabler-style icons are 1-2 KB) is inlined as it is. A larger one is drawn by
+ * the backend for grid tiles, up to its own source limit, so its markup is never held here. */
+const INLINE_SVG_SIZE_LIMIT_BYTES = 4 * 1024;
+/** Matches `fm_metadata::MAX_SVG_BYTES`. */
+const DRAWN_SVG_SIZE_LIMIT_BYTES = 2 * 1024 * 1024;
 
-const SIZE_GATED_EXTENSIONS = new Set([
-  'jpg',
-  'jpeg',
-  'png',
-  'gif',
-  'webp',
-  'pdf',
-  'tif',
-  'tiff',
-  'dng',
-  'cr2',
-  'nef',
-  'nrw',
-  'arw',
-  'sr2',
-  'pef',
-  'orf',
-  'raf',
-]);
+const SIZE_GATED_EXTENSIONS = new Set([...PICTURE_EXTENSIONS, ...OFFICE_EXTENSIONS]);
 
 function exceedsThumbnailSizeLimit(entry: EntrySummary, size: ThumbnailSize): boolean {
-  // The SVG limit applies at every size: a big SVG is never inlined, whatever the tile size.
   if (isSvg(entry)) {
-    return entry.size !== undefined && entry.size > SVG_THUMBNAIL_SIZE_LIMIT_BYTES;
+    if (isInlineSvg(entry)) return false;
+    return size === 'small' || (entry.size ?? 0) > DRAWN_SVG_SIZE_LIMIT_BYTES;
   }
   if (size !== 'small') return false;
   const extension = (entry.extension ?? '').toLocaleLowerCase();
@@ -122,10 +134,14 @@ function isSvg(entry: EntrySummary): boolean {
   return (entry.extension ?? '').toLocaleLowerCase() === 'svg';
 }
 
+function isInlineSvg(entry: EntrySummary): boolean {
+  return isSvg(entry) && (entry.size === undefined || entry.size <= INLINE_SVG_SIZE_LIMIT_BYTES);
+}
+
 function cacheKey(entry: EntrySummary, size: ThumbnailSize): string {
-  // An SVG's rendering doesn't depend on the requested tile size (the browser scales the vector
+  // An inlined SVG's rendering doesn't depend on the requested tile size (the browser scales the vector
   // markup itself), so it's fetched and cached once per file rather than once per size.
-  return isSvg(entry) ? entry.location.uri : `${entry.location.uri}:${size}`;
+  return isInlineSvg(entry) ? entry.location.uri : `${entry.location.uri}:${size}`;
 }
 
 function bytesToDataUri(bytes: Uint8Array, mimeType: string): string {
@@ -193,7 +209,7 @@ export class ThumbnailLoader {
 
   /** Grid-size rasters are the big ones; list-row thumbnails and SVG icons are tiny. */
   private cacheFor(entry: EntrySummary, size: ThumbnailSize): WeightedLru<string | undefined> {
-    return size === 'small' || isSvg(entry) ? this.thumbnails : this.gridThumbnails;
+    return size === 'small' || isInlineSvg(entry) ? this.thumbnails : this.gridThumbnails;
   }
 
   /** Frees idle grid thumbnails on a timer, since nothing else touches them once the grid is gone;
@@ -273,7 +289,7 @@ export class ThumbnailLoader {
   private startRequest(request: PendingThumbnail): void {
     this.activeRequestCount += 1;
     const signal = request.controller.signal;
-    const result = isSvg(request.entry)
+    const result = isInlineSvg(request.entry)
       ? this.readSvgDataUri(request.entry, signal)
       : this.client
           .getThumbnail(request.entry.location.uri, request.size, signal)
@@ -311,18 +327,17 @@ export class ThumbnailLoader {
     }
   }
 
-  /** SVGs render natively in the browser, so this reads the raw markup directly rather than
-   * routing through the (JPEG-only) thumbnail endpoint - no server-side rasterization needed. */
+  /** Small SVGs render natively in the browser, so this reads the raw markup directly rather
+   * than asking the backend to rasterize them. */
   private async readSvgDataUri(
     entry: EntrySummary,
     signal: AbortSignal,
   ): Promise<string | undefined> {
-    if (entry.size !== undefined && entry.size > SVG_THUMBNAIL_SIZE_LIMIT_BYTES) return undefined;
     const chunk = await this.client.readFileRange(
       {
         location: entry.location,
         offset: 0,
-        length: SVG_THUMBNAIL_SIZE_LIMIT_BYTES,
+        length: INLINE_SVG_SIZE_LIMIT_BYTES,
       },
       signal,
     );
