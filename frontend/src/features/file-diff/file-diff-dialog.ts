@@ -221,7 +221,9 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
       if (merge !== undefined) merge.go(direction);
       else if (conflicts !== undefined) conflicts.go(direction);
       else if (imageSession !== undefined && !showContent) return false;
-      else if (hexSession !== undefined) hexSession.next();
+      // Differences in bytes are only searched forward.
+      else if (hexSession !== undefined && direction > 0) hexSession.next();
+      else if (hexSession !== undefined) return false;
       else goToChange(direction);
       return true;
     }

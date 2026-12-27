@@ -77,7 +77,10 @@ export const MergeView: FactoryComponent<MergeViewAttrs> = () => {
     const line = view.state.doc.lineAt(block.from).number - 1;
     const target = correspondingLine(session.hunks(), line, side);
     const clamped = Math.min(Math.max(target, 0), other.state.doc.lines - 1);
-    const top = other.lineBlockAt(other.state.doc.line(clamped + 1).from).top;
+    // Keeping how far the line is scrolled past, so the sides stay level between lines.
+    const top =
+      other.lineBlockAt(other.state.doc.line(clamped + 1).from).top +
+      (view.scrollDOM.scrollTop - block.top);
     if (Math.abs(other.scrollDOM.scrollTop - top) <= 1) return;
     following[otherSide] = true;
     other.scrollDOM.scrollTop = top;
