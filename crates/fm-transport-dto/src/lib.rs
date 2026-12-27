@@ -197,8 +197,8 @@ pub use file_assistant::{
     FileAssistantMessageDto, FileAssistantRequestDto, FileAssistantRoleDto,
 };
 pub use file_diff::{
-    DiffFilesRequestDto, DiffFilesResponseDto, DiffRowDto, DiffRowKindDto, DiffSegmentDto,
-    FileDiffOutcomeDto,
+    CloseDiffRequestDto, DiffFilesRequestDto, DiffFilesResponseDto, DiffRowDto, DiffRowKindDto,
+    DiffRowsRequestDto, DiffRowsResponseDto, DiffSegmentDto, FileDiffOutcomeDto,
 };
 pub use file_tags::{
     AssignFileTagRequestDto, CreateFileTagRequestDto, DeleteFileTagRequestDto, FileTagDto,

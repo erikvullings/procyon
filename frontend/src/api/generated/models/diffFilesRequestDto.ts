@@ -8,6 +8,12 @@ import type { LocationDto } from './locationDto.ts';
  * Asks for a diff between two files (`POST /api/v1/file-diff`).
  */
 export interface DiffFilesRequestDto {
+  /**
+     * Binary files only: report the first difference at or after this offset.
+     * @minimum 0
+     * @nullable
+     */
+  fromOffset?: number | null;
   /** Treat lines that differ only in letter case as equal. */
   ignoreCase?: boolean;
   /** Treat lines that differ only in whitespace as equal. */

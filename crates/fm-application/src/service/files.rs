@@ -418,7 +418,29 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::DiffFilesRequestDto,
     ) -> Result<fm_transport_dto::DiffFilesResponseDto, ApplicationError> {
-        self.file_diff.diff(request).await
+        self.file_diff.diff(request, self.diff_limit_bytes()).await
+    }
+
+    /// Further rows of a windowed diff.
+    pub async fn diff_rows(
+        &self,
+        request: fm_transport_dto::DiffRowsRequestDto,
+    ) -> Result<fm_transport_dto::DiffRowsResponseDto, ApplicationError> {
+        self.file_diff.rows(request).await
+    }
+
+    /// Releases a windowed diff.
+    pub fn close_diff(&self, request: fm_transport_dto::CloseDiffRequestDto) {
+        self.file_diff.close(request);
+    }
+
+    /// The largest text file that is compared, from the settings.
+    fn diff_limit_bytes(&self) -> u64 {
+        let settings = self
+            .settings
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        u64::from(settings.diff_max_file_mb) * 1024 * 1024
     }
 
     /// The largest file the in-app editor opens or writes, from the settings.

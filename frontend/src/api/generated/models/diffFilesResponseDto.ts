@@ -10,6 +10,11 @@ import type { FileDiffOutcomeDto } from './fileDiffOutcomeDto.ts';
  */
 export interface DiffFilesResponseDto {
   /**
+     * Number of rows of each change block, in the order of `changeStarts`.
+     * @items.minimum 0
+     */
+  changeLengths: number[];
+  /**
      * Text diff only: index in `rows` of the first row of every change block.
      * @items.minimum 0
      */
@@ -42,11 +47,24 @@ export interface DiffFilesResponseDto {
      * @minimum 0
      */
   rightSize: number;
-  /** Text diff only: the aligned rows, in display order. */
+  /**
+     * Text diff only: the aligned rows, in display order. A windowed diff sends only the first
+     * of its `totalRows`.
+     */
   rows: DiffRowDto[];
   /**
-     * Per-file size limit of the text diff.
+     * Per-file size limit of the text diff, from the settings.
      * @minimum 0
      */
   sizeLimitBytes: number;
+  /**
+     * Text diff only: number of aligned rows.
+     * @minimum 0
+     */
+  totalRows: number;
+  /**
+     * Present for large files: ask for further rows with it, and close it when done.
+     * @nullable
+     */
+  windowId?: string | null;
 }

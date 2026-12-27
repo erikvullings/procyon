@@ -5,6 +5,7 @@ import type {
   ChecksumFile,
   ChecksumPage,
   ComparisonPage,
+  DiffRow,
   DuplicatePage,
   EntrySummary,
   FileDiffOptions,
@@ -83,6 +84,17 @@ export interface OperationClient {
     options?: FileDiffOptions,
     signal?: AbortSignal,
   ): Promise<FileDiffResult>;
+
+  /** Rows `start..start + count` of a large diff, identified by its `windowId`. */
+  diffRows(
+    windowId: string,
+    start: number,
+    count: number,
+    signal?: AbortSignal,
+  ): Promise<readonly DiffRow[]>;
+
+  /** Releases the index the backend holds for a large diff. */
+  closeDiff(windowId: string): Promise<void>;
 
   /** Searches for files that could replace a missing link target. */
   findLinkReplacements(

@@ -619,6 +619,7 @@ export const pl = {
     templateNewLabel: 'Nowy szablon',
     editor: 'Edytor',
     editorMaxFileMb: 'Największy edytowalny plik (MB)',
+    diffMaxFileMb: 'Największy porównywany plik (MB)',
     editorAutoCloseBrackets: 'Automatycznie zamykaj nawiasy',
     editorShowWhitespace: 'Pokaż białe znaki',
     editorAutocomplete: 'Podpowiadaj słowa podczas pisania',
@@ -4274,6 +4275,8 @@ export const pl = {
     rootAndTargetRequired: 'Wybierz foldery i wprowadź nazwę docelową.',
     localArchiveRequired: 'Podsumowanie wymaga lokalnego pliku archiwum.',
     diffFailed: 'Porównanie nie powiodło się: {detail}',
+    diffFileChanged: 'Plik zmienił się podczas porównywania. Porównaj pliki ponownie.',
+    diffSessionExpired: 'Porównanie nie jest już przechowywane. Porównaj pliki ponownie.',
     summaryConfirmationStale: 'Potwierdzenie podsumowania jest nieaktualne. Przejrzyj je ponownie.',
     knowledgeScopeTooBroad:
       'Wyszukiwanie w całej bibliotece obejmuje więcej niż {max} partycji obszarów roboczych. Zawęź zakres.',

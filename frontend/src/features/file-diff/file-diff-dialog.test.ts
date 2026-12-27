@@ -59,6 +59,8 @@ function textResult(overrides: Partial<FileDiffResult> = {}): FileDiffResult {
     lineLimit: 100_000,
     rows,
     changeStarts: [100, 3_000],
+    changeLengths: [1, 1],
+    totalRows: 5_000,
     ...overrides,
   };
 }
@@ -72,7 +74,13 @@ async function open(result: FileDiffResult) {
       root,
       m(FileDiffDialog, {
         request: req,
-        client: { diffFiles, loadEditableFile, saveEditableFile },
+        client: {
+          diffFiles,
+          diffRows: vi.fn(),
+          closeDiff: vi.fn(),
+          loadEditableFile,
+          saveEditableFile,
+        },
         onClose: vi.fn(),
       }),
     );
@@ -170,7 +178,13 @@ describe('FileDiffDialog', () => {
         root,
         m(FileDiffDialog, {
           request: req,
-          client: { diffFiles, loadEditableFile, saveEditableFile },
+          client: {
+            diffFiles,
+            diffRows: vi.fn(),
+            closeDiff: vi.fn(),
+            loadEditableFile,
+            saveEditableFile,
+          },
           onClose: vi.fn(),
         }),
       );

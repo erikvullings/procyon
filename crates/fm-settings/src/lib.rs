@@ -432,6 +432,15 @@ pub const DEFAULT_EDITOR_MAX_FILE_MB: u32 = 20;
 /// The accepted editor limit; the whole file is held in memory while it is edited.
 pub const EDITOR_MAX_FILE_MB_RANGE: (u32, u32) = (1, 64);
 
+/// Largest text file a new installation compares, in MiB.
+pub const DEFAULT_DIFF_MAX_FILE_MB: u32 = 200;
+/// The accepted comparison limit; large files are indexed, not held in memory.
+pub const DIFF_MAX_FILE_MB_RANGE: (u32, u32) = (2, 4096);
+
+fn sanitize_diff_max_file_mb(megabytes: &mut u32) {
+    *megabytes = (*megabytes).clamp(DIFF_MAX_FILE_MB_RANGE.0, DIFF_MAX_FILE_MB_RANGE.1);
+}
+
 fn sanitize_editor_max_file_mb(megabytes: &mut u32) {
     *megabytes = (*megabytes).clamp(EDITOR_MAX_FILE_MB_RANGE.0, EDITOR_MAX_FILE_MB_RANGE.1);
 }
@@ -1214,6 +1223,8 @@ pub struct Settings {
     pub terminal_scrollback: u32,
     /// Largest file the in-app editor opens, in MiB (task 0512).
     pub editor_max_file_mb: u32,
+    /// Largest text file the file comparison reads, in MiB (task 0513).
+    pub diff_max_file_mb: u32,
     /// Whether the editor closes brackets and quotes as they are typed.
     pub editor_auto_close_brackets: bool,
     /// Whether the editor marks spaces and tabs.
@@ -1372,6 +1383,7 @@ impl Default for Settings {
             terminal_follow_pane: true,
             terminal_scrollback: DEFAULT_TERMINAL_SCROLLBACK,
             editor_max_file_mb: DEFAULT_EDITOR_MAX_FILE_MB,
+            diff_max_file_mb: DEFAULT_DIFF_MAX_FILE_MB,
             editor_auto_close_brackets: true,
             editor_show_whitespace: true,
             editor_autocomplete: true,
@@ -1480,6 +1492,7 @@ impl SettingsStore {
                 sanitize_terminal_apps(&mut settings.terminal_apps);
                 sanitize_terminal_scrollback(&mut settings.terminal_scrollback);
                 sanitize_editor_max_file_mb(&mut settings.editor_max_file_mb);
+                sanitize_diff_max_file_mb(&mut settings.diff_max_file_mb);
                 sanitize_file_templates(&mut settings.file_templates);
                 sanitize_template_folder(&mut settings.template_folder);
                 settings.picture_info.sanitize();
@@ -1544,6 +1557,7 @@ impl SettingsStore {
         sanitize_terminal_apps(&mut current.terminal_apps);
         sanitize_terminal_scrollback(&mut current.terminal_scrollback);
         sanitize_editor_max_file_mb(&mut current.editor_max_file_mb);
+        sanitize_diff_max_file_mb(&mut current.diff_max_file_mb);
         sanitize_file_templates(&mut current.file_templates);
         sanitize_template_folder(&mut current.template_folder);
         current.picture_info.sanitize();

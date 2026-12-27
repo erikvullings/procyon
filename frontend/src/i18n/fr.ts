@@ -623,6 +623,7 @@ export const fr = {
     templateNewLabel: 'Nouveau modèle',
     editor: 'Éditeur',
     editorMaxFileMb: 'Taille maximale des fichiers à modifier (Mo)',
+    diffMaxFileMb: 'Taille maximale des fichiers à comparer (Mo)',
     editorAutoCloseBrackets: 'Fermer automatiquement les parenthèses',
     editorShowWhitespace: 'Afficher les espaces',
     editorAutocomplete: 'Suggérer des mots pendant la saisie',
@@ -4329,6 +4330,8 @@ export const fr = {
     rootAndTargetRequired: 'Choisissez les dossiers et saisissez un nom cible.',
     localArchiveRequired: 'Le résumé nécessite un fichier d’archive local.',
     diffFailed: 'La comparaison a échoué : {detail}',
+    diffFileChanged: 'Un fichier a changé pendant la comparaison. Comparez à nouveau les fichiers.',
+    diffSessionExpired: 'La comparaison n’est plus conservée. Comparez à nouveau les fichiers.',
     summaryConfirmationStale: 'La confirmation du résumé est obsolète. Vérifiez-la de nouveau.',
     knowledgeScopeTooBroad:
       'Une recherche dans toute la bibliothèque couvre plus de {max} partitions d’espace de travail. Réduisez la portée.',

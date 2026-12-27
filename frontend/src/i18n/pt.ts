@@ -622,6 +622,7 @@ export const pt = {
     templateNewLabel: 'Novo modelo',
     editor: 'Editor',
     editorMaxFileMb: 'Maior ficheiro editável (MB)',
+    diffMaxFileMb: 'Maior ficheiro a comparar (MB)',
     editorAutoCloseBrackets: 'Fechar parênteses automaticamente',
     editorShowWhitespace: 'Mostrar espaços em branco',
     editorAutocomplete: 'Sugerir palavras ao escrever',
@@ -4308,6 +4309,8 @@ export const pt = {
     rootAndTargetRequired: 'Escolha as pastas e introduza um nome de destino.',
     localArchiveRequired: 'O resumo precisa de um ficheiro de arquivo local.',
     diffFailed: 'A comparação falhou: {detail}',
+    diffFileChanged: 'Um ficheiro mudou enquanto era comparado. Compare os ficheiros novamente.',
+    diffSessionExpired: 'A comparação já não está guardada. Compare os ficheiros novamente.',
     summaryConfirmationStale: 'A confirmação do resumo está desatualizada. Reveja-a novamente.',
     knowledgeScopeTooBroad:
       'Uma pesquisa em toda a biblioteca abrange mais de {max} partições de espaços de trabalho. Restrinja o âmbito.',

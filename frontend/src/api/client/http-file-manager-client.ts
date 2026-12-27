@@ -66,6 +66,7 @@ import type {
   DeleteSemanticVocabularyImpact,
   DetectedLlmServer,
   DiagnosticsResult,
+  DiffRow,
   DirectorySnapshot,
   DiscoverApplicationUninstallCandidatesRequest,
   DiscoverApplicationUninstallCandidatesResult,
@@ -410,6 +411,7 @@ import {
   verifyChecksumFile as requestChecksumFileVerify,
   getChecksums as requestChecksumGet,
   startChecksums as requestChecksumStart,
+  closeDiff as requestCloseDiff,
   closeSqliteView as requestCloseSqliteView,
   cancelComparison as requestComparisonCancel,
   getComparison as requestComparisonGet,
@@ -434,6 +436,7 @@ import {
   deleteVaultItem as requestDeleteVaultItemCall,
   getDiagnostics as requestDiagnostics,
   diffFiles as requestDiffFiles,
+  diffRows as requestDiffRows,
   listDirectory as requestDirectory,
   listDirectoryChildren as requestDirectoryChildren,
   cancelDiskUsage as requestDiskUsageCancel,
@@ -2405,6 +2408,24 @@ export class HttpFileManagerClient implements FileManagerClient {
     );
   }
 
+  async diffRows(
+    windowId: string,
+    start: number,
+    count: number,
+    signal?: AbortSignal,
+  ): Promise<readonly DiffRow[]> {
+    const response = await expectStatus(
+      'diffRows',
+      200,
+      requestDiffRows({ windowId, start, count }, init(signal)),
+    );
+    return response.rows as readonly DiffRow[];
+  }
+
+  async closeDiff(windowId: string): Promise<void> {
+    await expectStatus('closeDiff', 204, requestCloseDiff({ windowId }));
+  }
+
   async diffFiles(
     left: Location,
     right: Location,
@@ -2420,6 +2441,7 @@ export class HttpFileManagerClient implements FileManagerClient {
           right,
           ignoreWhitespace: options?.ignoreWhitespace ?? false,
           ignoreCase: options?.ignoreCase ?? false,
+          ...(options?.fromOffset === undefined ? {} : { fromOffset: options.fromOffset }),
         },
         init(signal),
       ),

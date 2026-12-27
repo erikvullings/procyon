@@ -6,6 +6,7 @@ import type {
   ChecksumFile,
   ChecksumPage,
   ComparisonPage,
+  DiffRow,
   DuplicatePage,
   EntrySummary,
   FileDiffOptions,
@@ -75,6 +76,15 @@ export class MockOperationClient implements OperationClient {
     return this.ctx.perform('diffFiles', signal, () =>
       mockFileDiff(this.ctx.fileContentFor(left.uri), this.ctx.fileContentFor(right.uri), options),
     );
+  }
+
+  // The mock's fixtures are small, so its diffs are never windowed.
+  diffRows(): Promise<readonly DiffRow[]> {
+    return Promise.resolve([]);
+  }
+
+  closeDiff(): Promise<void> {
+    return Promise.resolve();
   }
 
   startOperation(request: StartOperationRequest, signal?: AbortSignal): Promise<Operation> {

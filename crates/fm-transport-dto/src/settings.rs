@@ -232,6 +232,10 @@ const fn editor_max_file_mb_default() -> u32 {
     20
 }
 
+const fn diff_max_file_mb_default() -> u32 {
+    200
+}
+
 const fn editor_preference_default() -> bool {
     true
 }
@@ -667,6 +671,9 @@ pub struct SettingsDto {
     /// Largest file the in-app editor opens, in MiB (task 0512).
     #[serde(default = "editor_max_file_mb_default")]
     pub editor_max_file_mb: u32,
+    /// Largest text file the file comparison reads, in MiB (task 0513).
+    #[serde(default = "diff_max_file_mb_default")]
+    pub diff_max_file_mb: u32,
     /// Whether the editor closes brackets and quotes as they are typed.
     #[serde(default = "editor_preference_default")]
     pub editor_auto_close_brackets: bool,

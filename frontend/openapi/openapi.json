@@ -3797,6 +3797,65 @@
         }
       }
     },
+    "/api/v1/file-diff/close": {
+      "post": {
+        "summary": "Releases a windowed diff.",
+        "operationId": "closeDiff",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseDiffRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/v1/file-diff/rows": {
+      "post": {
+        "summary": "Further rows of a windowed diff (task 0513). The window id comes from a diff whose files were\nalready checked against the accessible roots.",
+        "operationId": "diffRows",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiffRowsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiffRowsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The window expired or a file changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/file-templates": {
       "get": {
         "summary": "Lists \"New file from template\" entries across app, folder and plugin sources (task 0312).",
@@ -17782,6 +17841,20 @@
           }
         }
       },
+      "CloseDiffRequestDto": {
+        "type": "object",
+        "description": "Releases a windowed diff (`POST /api/v1/file-diff/close`).",
+        "required": [
+          "windowId"
+        ],
+        "properties": {
+          "windowId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The `windowId` of the diff."
+          }
+        }
+      },
       "CloudProviderDto": {
         "type": "string",
         "description": "The cloud service that owns an entry (task 0164, phase 4).",
@@ -19824,6 +19897,15 @@
           "right"
         ],
         "properties": {
+          "fromOffset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Binary files only: report the first difference at or after this offset.",
+            "minimum": 0
+          },
           "ignoreCase": {
             "type": "boolean",
             "description": "Treat lines that differ only in letter case as equal."
@@ -19853,9 +19935,20 @@
           "sizeLimitBytes",
           "lineLimit",
           "rows",
-          "changeStarts"
+          "changeStarts",
+          "changeLengths",
+          "totalRows"
         ],
         "properties": {
+          "changeLengths": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "Number of rows of each change block, in the order of `changeStarts`."
+          },
           "changeStarts": {
             "type": "array",
             "items": {
@@ -19905,13 +19998,27 @@
             "items": {
               "$ref": "#/components/schemas/DiffRowDto"
             },
-            "description": "Text diff only: the aligned rows, in display order."
+            "description": "Text diff only: the aligned rows, in display order. A windowed diff sends only the first\nof its `totalRows`."
           },
           "sizeLimitBytes": {
             "type": "integer",
             "format": "int64",
-            "description": "Per-file size limit of the text diff.",
+            "description": "Per-file size limit of the text diff, from the settings.",
             "minimum": 0
+          },
+          "totalRows": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Text diff only: number of aligned rows.",
+            "minimum": 0
+          },
+          "windowId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Present for large files: ask for further rows with it, and close it when done."
           }
         }
       },
@@ -19985,6 +20092,57 @@
           "insert",
           "replace"
         ]
+      },
+      "DiffRowsRequestDto": {
+        "type": "object",
+        "description": "Asks for more rows of a windowed diff (`POST /api/v1/file-diff/rows`).",
+        "required": [
+          "windowId",
+          "start",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of rows wanted; at most 2000 are returned.",
+            "minimum": 0
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Index of the first row.",
+            "minimum": 0
+          },
+          "windowId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The `windowId` of the diff."
+          }
+        }
+      },
+      "DiffRowsResponseDto": {
+        "type": "object",
+        "description": "Rows of a windowed diff.",
+        "required": [
+          "start",
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiffRowDto"
+            },
+            "description": "The rows, in display order."
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Index of the first row returned.",
+            "minimum": 0
+          }
+        }
       },
       "DiffSegmentDto": {
         "type": "object",
@@ -40306,6 +40464,12 @@
               "type": "string"
             },
             "description": "Locations inherited by new panes."
+          },
+          "diffMaxFileMb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Largest text file the file comparison reads, in MiB (task 0513).",
+            "minimum": 0
           },
           "documentHub": {
             "$ref": "#/components/schemas/DocumentHubSettingsDto",

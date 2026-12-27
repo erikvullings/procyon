@@ -621,6 +621,7 @@ export const it = {
     templateNewLabel: 'Nuovo modello',
     editor: 'Editor',
     editorMaxFileMb: 'File più grande modificabile (MB)',
+    diffMaxFileMb: 'File più grande da confrontare (MB)',
     editorAutoCloseBrackets: 'Chiudi automaticamente le parentesi',
     editorShowWhitespace: 'Mostra spazi bianchi',
     editorAutocomplete: 'Suggerisci parole durante la digitazione',
@@ -4292,6 +4293,8 @@ export const it = {
     rootAndTargetRequired: 'Scegli le cartelle e inserisci un nome di destinazione.',
     localArchiveRequired: 'Il riepilogo richiede un file di archivio locale.',
     diffFailed: 'Il confronto non è riuscito: {detail}',
+    diffFileChanged: 'Un file è cambiato durante il confronto. Confronta di nuovo i file.',
+    diffSessionExpired: 'Il confronto non è più conservato. Confronta di nuovo i file.',
     summaryConfirmationStale: 'La conferma del riepilogo non è aggiornata. Controllala di nuovo.',
     knowledgeScopeTooBroad:
       'Una ricerca nell’intera libreria copre più di {max} partizioni di spazi di lavoro. Restringi l’ambito.',

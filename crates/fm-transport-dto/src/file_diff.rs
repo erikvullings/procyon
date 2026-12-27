@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 use crate::LocationDto;
 
@@ -19,6 +20,39 @@ pub struct DiffFilesRequestDto {
     /// Treat lines that differ only in letter case as equal.
     #[serde(default)]
     pub ignore_case: bool,
+    /// Binary files only: report the first difference at or after this offset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_offset: Option<u64>,
+}
+
+/// Asks for more rows of a windowed diff (`POST /api/v1/file-diff/rows`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DiffRowsRequestDto {
+    /// The `windowId` of the diff.
+    pub window_id: Uuid,
+    /// Index of the first row.
+    pub start: u32,
+    /// Number of rows wanted; at most 2000 are returned.
+    pub count: u32,
+}
+
+/// Rows of a windowed diff.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DiffRowsResponseDto {
+    /// Index of the first row returned.
+    pub start: u32,
+    /// The rows, in display order.
+    pub rows: Vec<DiffRowDto>,
+}
+
+/// Releases a windowed diff (`POST /api/v1/file-diff/close`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CloseDiffRequestDto {
+    /// The `windowId` of the diff.
+    pub window_id: Uuid,
 }
 
 /// How the pair was compared.
@@ -30,7 +64,8 @@ pub enum FileDiffOutcomeDto {
     /// At least one file is binary; only identical/different and the first differing offset are
     /// reported.
     Binary,
-    /// Both files are text but at least one exceeds `sizeLimitBytes`; no diff was computed.
+    /// Both files are text but at least one exceeds `sizeLimitBytes` or `lineLimit`; no diff was
+    /// computed.
     TooLarge,
 }
 
@@ -93,12 +128,19 @@ pub struct DiffFilesResponseDto {
     pub identical: bool,
     /// Binary files only: zero-based offset of the first differing byte.
     pub first_difference_offset: Option<u64>,
-    /// Per-file size limit of the text diff.
+    /// Per-file size limit of the text diff, from the settings.
     pub size_limit_bytes: u64,
     /// Per-file line limit of the text diff.
     pub line_limit: u32,
-    /// Text diff only: the aligned rows, in display order.
+    /// Text diff only: the aligned rows, in display order. A windowed diff sends only the first
+    /// of its `totalRows`.
     pub rows: Vec<DiffRowDto>,
     /// Text diff only: index in `rows` of the first row of every change block.
     pub change_starts: Vec<u32>,
+    /// Number of rows of each change block, in the order of `changeStarts`.
+    pub change_lengths: Vec<u32>,
+    /// Text diff only: number of aligned rows.
+    pub total_rows: u32,
+    /// Present for large files: ask for further rows with it, and close it when done.
+    pub window_id: Option<Uuid>,
 }

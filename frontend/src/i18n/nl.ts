@@ -616,6 +616,7 @@ export const nl = {
     templateNewLabel: 'Nieuw sjabloon',
     editor: 'Bewerker',
     editorMaxFileMb: 'Grootste te bewerken bestand (MB)',
+    diffMaxFileMb: 'Grootste te vergelijken bestand (MB)',
     editorAutoCloseBrackets: 'Haakjes automatisch sluiten',
     editorShowWhitespace: 'Witruimte tonen',
     editorAutocomplete: 'Woorden voorstellen tijdens het typen',
@@ -4297,6 +4298,9 @@ export const nl = {
     rootAndTargetRequired: 'Kies de mappen en voer een doelnaam in.',
     localArchiveRequired: 'De samenvatting heeft een lokaal archiefbestand nodig.',
     diffFailed: 'De vergelijking is mislukt: {detail}',
+    diffFileChanged:
+      'Een bestand is gewijzigd tijdens het vergelijken. Vergelijk de bestanden opnieuw.',
+    diffSessionExpired: 'De vergelijking wordt niet meer bewaard. Vergelijk de bestanden opnieuw.',
     summaryConfirmationStale:
       'De bevestiging van de samenvatting is verouderd. Bekijk haar opnieuw.',
     knowledgeScopeTooBroad:

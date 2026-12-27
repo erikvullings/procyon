@@ -316,6 +316,10 @@ pub mod reason {
     pub const LOCAL_ARCHIVE_REQUIRED: &str = "localArchiveRequired";
     /// Rejection reason `diffFailed` (see the frontend `rejectionReason` catalogue).
     pub const DIFF_FAILED: &str = "diffFailed";
+    /// Rejection reason `diffFileChanged` (see the frontend `rejectionReason` catalogue).
+    pub const DIFF_FILE_CHANGED: &str = "diffFileChanged";
+    /// Rejection reason `diffSessionExpired` (see the frontend `rejectionReason` catalogue).
+    pub const DIFF_SESSION_EXPIRED: &str = "diffSessionExpired";
     /// Rejection reason `summaryConfirmationStale` (see the frontend `rejectionReason` catalogue).
     pub const SUMMARY_CONFIRMATION_STALE: &str = "summaryConfirmationStale";
     /// Rejection reason `knowledgeScopeTooBroad` (see the frontend `rejectionReason` catalogue).

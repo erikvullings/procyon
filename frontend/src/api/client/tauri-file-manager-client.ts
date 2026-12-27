@@ -79,6 +79,7 @@ import type {
   DeleteSemanticVocabularyImpact,
   DetectedLlmServer,
   DiagnosticsResult,
+  DiffRow,
   DirectorySnapshot,
   DiscoverApplicationUninstallCandidatesRequest,
   DiscoverApplicationUninstallCandidatesResult,
@@ -1904,6 +1905,24 @@ export class TauriFileManagerClient implements FileManagerClient {
     );
   }
 
+  async diffRows(
+    windowId: string,
+    start: number,
+    count: number,
+    signal?: AbortSignal,
+  ): Promise<readonly DiffRow[]> {
+    const response = await invoke<{ rows: DiffRow[] }>(
+      'diff_rows',
+      { request: { windowId, start, count } },
+      signal,
+    );
+    return response.rows;
+  }
+
+  closeDiff(windowId: string): Promise<void> {
+    return invoke<void>('close_diff', { request: { windowId } });
+  }
+
   diffFiles(
     left: Location,
     right: Location,
@@ -1918,6 +1937,7 @@ export class TauriFileManagerClient implements FileManagerClient {
           right,
           ignoreWhitespace: options?.ignoreWhitespace ?? false,
           ignoreCase: options?.ignoreCase ?? false,
+          ...(options?.fromOffset === undefined ? {} : { fromOffset: options.fromOffset }),
         },
       },
       signal,

@@ -1,9 +1,13 @@
 //! Read-only two-file diff capability (task 0256).
 //!
-//! Text files (bounded by [`MAX_DIFF_FILE_BYTES`] and [`MAX_DIFF_LINES`]) are aligned into
-//! side-by-side rows with intra-line highlights. Binary files are compared as streams and report
-//! only identical/different plus the first differing offset. Oversized text files are reported
-//! as such instead of being diffed. Nothing is written.
+//! Text files are aligned into side-by-side rows with intra-line highlights. Those within
+//! [`MAX_DIFF_FILE_BYTES`] and [`MAX_DIFF_LINES`] come back whole; larger ones, up to the
+//! configured limit, are indexed and read back a window of rows at a time (task 0513). Binary
+//! files are compared as streams and report identical/different plus the next differing offset.
+//! Nothing is written.
+
+mod align;
+mod windowed;
 
 use crate::rejection::{Rejection, reason};
 use std::sync::Arc;
@@ -12,8 +16,8 @@ use std::time::{Duration, Instant};
 use fm_comparison::{ByteComparison, ContentCompareError, compare_streams};
 use fm_domain::{EntryId, EntryKind, Location};
 use fm_transport_dto::{
-    DiffFilesRequestDto, DiffFilesResponseDto, DiffRowDto, DiffRowKindDto, DiffSegmentDto,
-    FileDiffOutcomeDto,
+    CloseDiffRequestDto, DiffFilesRequestDto, DiffFilesResponseDto, DiffRowDto, DiffRowKindDto,
+    DiffRowsRequestDto, DiffRowsResponseDto, DiffSegmentDto, FileDiffOutcomeDto,
 };
 use fm_vfs::{EntryRef, FileSystemProvider, ProviderCapabilities, ProviderRegistry};
 use similar::{Algorithm, DiffOp, capture_diff_slices_deadline};
@@ -22,9 +26,9 @@ use tokio_util::sync::CancellationToken;
 
 use crate::error::ApplicationError;
 
-/// Largest text file, per side, that is diffed.
+/// Largest text file, per side, whose rows are sent all at once.
 pub(crate) const MAX_DIFF_FILE_BYTES: u64 = 2 * 1024 * 1024;
-/// Largest line count, per side, that is diffed.
+/// Largest line count, per side, whose rows are sent all at once.
 pub(crate) const MAX_DIFF_LINES: usize = 100_000;
 /// Bytes sampled to decide whether a file that is too large to read whole is binary.
 const SNIFF_BYTES: usize = 8 * 1024;
@@ -32,9 +36,15 @@ const SNIFF_BYTES: usize = 8 * 1024;
 /// coarser (still correct) alignment.
 const DIFF_DEADLINE: Duration = Duration::from_secs(5);
 
+/// Rows sent with the answer of a windowed diff.
+const FIRST_WINDOW_ROWS: u32 = 500;
+/// Most rows one request returns.
+const MAX_WINDOW_ROWS: u32 = 2000;
+
 /// Computes read-only diffs between two files.
 pub(crate) struct FileDiffService {
     providers: ProviderRegistry,
+    windows: windowed::Sessions,
 }
 
 struct Side {
@@ -51,78 +61,93 @@ struct DiffOptions {
 
 impl FileDiffService {
     pub(crate) fn new(providers: ProviderRegistry) -> Self {
-        Self { providers }
+        Self {
+            providers,
+            windows: windowed::Sessions::default(),
+        }
     }
 
+    pub(crate) async fn rows(
+        &self,
+        request: DiffRowsRequestDto,
+    ) -> Result<DiffRowsResponseDto, ApplicationError> {
+        let session = self.windows.get(request.window_id)?;
+        let cancellation = CancellationToken::new();
+        let _guard = cancellation.clone().drop_guard();
+        let count = request.count.min(MAX_WINDOW_ROWS);
+        let rows = windowed::rows(&session, request.start, count, &cancellation).await?;
+        Ok(DiffRowsResponseDto {
+            start: request.start,
+            rows,
+        })
+    }
+
+    pub(crate) fn close(&self, request: CloseDiffRequestDto) {
+        self.windows.remove(request.window_id);
+    }
+
+    /// `limit_bytes` is the largest text file compared at all, from the settings.
     pub(crate) async fn diff(
         &self,
         request: DiffFilesRequestDto,
+        limit_bytes: u64,
     ) -> Result<DiffFilesResponseDto, ApplicationError> {
         let options = DiffOptions {
             ignore_whitespace: request.ignore_whitespace,
             ignore_case: request.ignore_case,
         };
+        let from = request.from_offset.unwrap_or(0);
         // Dropping this future (a disconnected client, a cancelled invoke) cancels the reads.
         let cancellation = CancellationToken::new();
         let _guard = cancellation.clone().drop_guard();
         let left = self.open_side(request.left.into(), &cancellation).await?;
         let right = self.open_side(request.right.into(), &cancellation).await?;
+        let sizes = Sizes {
+            left: left.size,
+            right: right.size,
+            limit: limit_bytes,
+        };
 
-        let both_within_limit =
-            left.size <= MAX_DIFF_FILE_BYTES && right.size <= MAX_DIFF_FILE_BYTES;
-        if both_within_limit {
+        let small = left.size <= MAX_DIFF_FILE_BYTES && right.size <= MAX_DIFF_FILE_BYTES;
+        if small {
             let left_bytes = read_all(&left, &cancellation).await?;
             let right_bytes = read_all(&right, &cancellation).await?;
             if fm_vfs::looks_like_binary(&left_bytes) || fm_vfs::looks_like_binary(&right_bytes) {
-                return Ok(binary_response(
-                    &left,
-                    &right,
-                    first_difference(&left_bytes, &right_bytes),
-                ));
+                let offset = first_difference(&left_bytes, &right_bytes, from);
+                return Ok(sizes.binary(offset));
             }
-            return tokio::task::spawn_blocking(move || {
-                text_response(left.size, right.size, &left_bytes, &right_bytes, options)
+            let whole = tokio::task::spawn_blocking(move || {
+                text_response(sizes, &left_bytes, &right_bytes, options)
             })
             .await
-            .map_err(|error| {
-                ApplicationError::from(
-                    Rejection::new(
-                        reason::DIFF_FAILED,
-                        format!("the diff task failed: {error}"),
-                    )
-                    .with("detail", &error),
-                )
-            })?;
-        }
-
-        let left_binary = fm_vfs::looks_like_binary(&sniff(&left, &cancellation).await?);
-        let right_binary = fm_vfs::looks_like_binary(&sniff(&right, &cancellation).await?);
-        if !(left_binary || right_binary) {
-            return Ok(DiffFilesResponseDto {
-                outcome: FileDiffOutcomeDto::TooLarge,
-                left_size: left.size,
-                right_size: right.size,
-                identical: false,
-                first_difference_offset: None,
-                size_limit_bytes: MAX_DIFF_FILE_BYTES,
-                line_limit: line_limit(),
-                rows: Vec::new(),
-                change_starts: Vec::new(),
-            });
-        }
-        let left_stream = open_stream(&left, &cancellation).await?;
-        let right_stream = open_stream(&right, &cancellation).await?;
-        let offset = match compare_streams(left_stream, right_stream, &cancellation).await {
-            Ok(ByteComparison::Identical) => None,
-            Ok(ByteComparison::DiffersAt { offset }) => Some(offset),
-            Err(ContentCompareError::Cancelled) => {
-                return Err(ApplicationError::OperationCancelled);
+            .map_err(task_failed)?;
+            // Too many lines to send at once: compared window by window instead.
+            if let Some(response) = whole {
+                return Ok(response);
             }
-            Err(ContentCompareError::Io(error)) => {
-                return Err(crate::files::file_editor::read_stream_error(error));
+        } else {
+            let left_binary = fm_vfs::looks_like_binary(&sniff(&left, &cancellation).await?);
+            let right_binary = fm_vfs::looks_like_binary(&sniff(&right, &cancellation).await?);
+            if left_binary || right_binary {
+                let offset = stream_difference(&left, &right, from, &cancellation).await?;
+                return Ok(sizes.binary(offset));
             }
+            if left.size > limit_bytes || right.size > limit_bytes {
+                return Ok(sizes.too_large());
+            }
+        }
+        let Some(session) = windowed::build(left, right, options, &cancellation).await? else {
+            return Ok(sizes.too_large());
         };
-        Ok(binary_response(&left, &right, offset))
+        let rows = windowed::rows(&session, 0, FIRST_WINDOW_ROWS, &cancellation).await?;
+        let mut response = sizes.response(FileDiffOutcomeDto::Text);
+        response.identical = session.change_starts.is_empty();
+        response.total_rows = session.total_rows;
+        response.change_starts = session.change_starts.clone();
+        response.change_lengths = session.change_lengths.clone();
+        response.rows = rows;
+        response.window_id = Some(self.windows.insert(Arc::new(session)));
+        Ok(response)
     }
 
     async fn open_side(
@@ -154,8 +179,76 @@ impl FileDiffService {
     }
 }
 
-fn line_limit() -> u32 {
-    u32::try_from(MAX_DIFF_LINES).unwrap_or(u32::MAX)
+fn task_failed(error: tokio::task::JoinError) -> ApplicationError {
+    Rejection::new(
+        reason::DIFF_FAILED,
+        format!("the diff task failed: {error}"),
+    )
+    .with("detail", &error)
+    .into()
+}
+
+#[derive(Clone, Copy)]
+struct Sizes {
+    left: u64,
+    right: u64,
+    limit: u64,
+}
+
+impl Sizes {
+    fn response(self, outcome: FileDiffOutcomeDto) -> DiffFilesResponseDto {
+        DiffFilesResponseDto {
+            outcome,
+            left_size: self.left,
+            right_size: self.right,
+            identical: false,
+            first_difference_offset: None,
+            size_limit_bytes: self.limit,
+            line_limit: u32::try_from(windowed::MAX_WINDOWED_LINES).unwrap_or(u32::MAX),
+            rows: Vec::new(),
+            change_starts: Vec::new(),
+            change_lengths: Vec::new(),
+            total_rows: 0,
+            window_id: None,
+        }
+    }
+
+    fn too_large(self) -> DiffFilesResponseDto {
+        self.response(FileDiffOutcomeDto::TooLarge)
+    }
+
+    fn binary(self, offset: Option<u64>) -> DiffFilesResponseDto {
+        let mut response = self.response(FileDiffOutcomeDto::Binary);
+        response.identical = offset.is_none();
+        response.first_difference_offset = offset;
+        response
+    }
+}
+
+/// The first differing offset at or after `from` of two files read as streams.
+async fn stream_difference(
+    left: &Side,
+    right: &Side,
+    from: u64,
+    cancellation: &CancellationToken,
+) -> Result<Option<u64>, ApplicationError> {
+    let mut left_stream = open_stream(left, cancellation).await?;
+    let mut right_stream = open_stream(right, cancellation).await?;
+    if from > 0 {
+        for stream in [&mut left_stream, &mut right_stream] {
+            crate::media::content_streaming::skip_bytes(stream, from)
+                .await
+                .map_err(crate::files::file_editor::read_stream_error)?;
+        }
+    }
+    match compare_streams(left_stream, right_stream, cancellation).await {
+        Ok(ByteComparison::Identical) => Ok(None),
+        Ok(ByteComparison::DiffersAt { offset }) => Ok(Some(from + offset)),
+        Err(ContentCompareError::Cancelled) => Err(ApplicationError::OperationCancelled),
+        Err(ContentCompareError::Io(error)) => {
+            Err(crate::files::file_editor::read_stream_error(error))
+        }
+    }
 }
 
 async fn open_stream(
@@ -192,61 +285,54 @@ async fn sniff(side: &Side, cancellation: &CancellationToken) -> Result<Vec<u8>,
     Ok(sample)
 }
 
-fn first_difference(left: &[u8], right: &[u8]) -> Option<u64> {
+/// The first offset at or after `from` where the two differ.
+fn first_difference(left: &[u8], right: &[u8], from: u64) -> Option<u64> {
     let common = left.len().min(right.len());
-    let offset = left[..common]
+    let longest = left.len().max(right.len());
+    let from = usize::try_from(from).unwrap_or(usize::MAX);
+    if from >= longest {
+        return None;
+    }
+    let offset = left[from.min(common)..common]
         .iter()
-        .zip(&right[..common])
+        .zip(&right[from.min(common)..common])
         .position(|(l, r)| l != r)
-        .or((left.len() != right.len()).then_some(common))?;
+        .map(|position| position + from)
+        .or((left.len() != right.len()).then_some(common.max(from)))?;
     Some(offset as u64)
 }
 
-fn binary_response(left: &Side, right: &Side, offset: Option<u64>) -> DiffFilesResponseDto {
-    DiffFilesResponseDto {
-        outcome: FileDiffOutcomeDto::Binary,
-        left_size: left.size,
-        right_size: right.size,
-        identical: offset.is_none(),
-        first_difference_offset: offset,
-        size_limit_bytes: MAX_DIFF_FILE_BYTES,
-        line_limit: line_limit(),
-        rows: Vec::new(),
-        change_starts: Vec::new(),
-    }
-}
-
+/// The whole diff of two small files; `None` when one has too many lines to send at once.
 fn text_response(
-    left_size: u64,
-    right_size: u64,
+    sizes: Sizes,
     left_bytes: &[u8],
     right_bytes: &[u8],
     options: DiffOptions,
-) -> Result<DiffFilesResponseDto, ApplicationError> {
+) -> Option<DiffFilesResponseDto> {
     let left_text = String::from_utf8_lossy(left_bytes);
     let right_text = String::from_utf8_lossy(right_bytes);
     let left_lines: Vec<&str> = left_text.lines().collect();
     let right_lines: Vec<&str> = right_text.lines().collect();
-    let mut response = DiffFilesResponseDto {
-        outcome: FileDiffOutcomeDto::Text,
-        left_size,
-        right_size,
-        identical: false,
-        first_difference_offset: None,
-        size_limit_bytes: MAX_DIFF_FILE_BYTES,
-        line_limit: line_limit(),
-        rows: Vec::new(),
-        change_starts: Vec::new(),
-    };
     if left_lines.len() > MAX_DIFF_LINES || right_lines.len() > MAX_DIFF_LINES {
-        response.outcome = FileDiffOutcomeDto::TooLarge;
-        return Ok(response);
+        return None;
     }
     let (rows, change_starts) = align_lines(&left_lines, &right_lines, options);
+    let mut response = sizes.response(FileDiffOutcomeDto::Text);
     response.identical = change_starts.is_empty();
+    response.total_rows = u32::try_from(rows.len()).unwrap_or(u32::MAX);
+    response.change_lengths = change_starts
+        .iter()
+        .map(|&start| {
+            let changed = rows[start as usize..]
+                .iter()
+                .take_while(|row| row.kind != DiffRowKindDto::Equal)
+                .count();
+            u32::try_from(changed).unwrap_or(u32::MAX)
+        })
+        .collect();
     response.rows = rows;
     response.change_starts = change_starts;
-    Ok(response)
+    Some(response)
 }
 
 /// Normalises a line into the key that decides equality under the ignore options.
@@ -522,8 +608,11 @@ mod tests {
                 .into(),
             ignore_whitespace,
             ignore_case,
+            from_offset: None,
         }
     }
+
+    const LIMIT: u64 = 8 * 1024 * 1024;
 
     async fn diff(
         left: &[u8],
@@ -533,7 +622,10 @@ mod tests {
     ) -> DiffFilesResponseDto {
         let dir = tempfile::tempdir().unwrap();
         service()
-            .diff(request(&dir, left, right, ignore_whitespace, ignore_case))
+            .diff(
+                request(&dir, left, right, ignore_whitespace, ignore_case),
+                LIMIT,
+            )
             .await
             .unwrap()
     }
@@ -675,20 +767,156 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn oversized_text_is_reported_not_diffed() {
-        let big = vec![b'a'; (MAX_DIFF_FILE_BYTES + 1) as usize];
+    async fn text_over_the_configured_limit_is_reported_not_diffed() {
+        let big = vec![b'a'; (LIMIT + 1) as usize];
         let response = diff(&big, b"small\n", false, false).await;
         assert_eq!(response.outcome, FileDiffOutcomeDto::TooLarge);
-        assert_eq!(response.size_limit_bytes, MAX_DIFF_FILE_BYTES);
-        assert_eq!(response.left_size, MAX_DIFF_FILE_BYTES + 1);
+        assert_eq!(response.size_limit_bytes, LIMIT);
+        assert_eq!(response.left_size, LIMIT + 1);
         assert!(response.rows.is_empty());
     }
 
+    /// Numbered lines, enough to be compared window by window.
+    fn long_file() -> Vec<String> {
+        (0..MAX_DIFF_LINES + 5_000)
+            .map(|n| format!("record {n}"))
+            .collect()
+    }
+
     #[tokio::test]
-    async fn too_many_lines_is_reported_not_diffed() {
-        let many = "x\n".repeat(MAX_DIFF_LINES + 1);
-        let response = diff(many.as_bytes(), b"x\n", false, false).await;
-        assert_eq!(response.outcome, FileDiffOutcomeDto::TooLarge);
+    async fn long_files_are_compared_window_by_window() {
+        let left = long_file();
+        let mut right = left.clone();
+        right[3] = "changed".to_owned();
+        right.remove(50_000);
+        right.push("appended".to_owned());
+        let dir = tempfile::tempdir().unwrap();
+        let service = service();
+        let response = service
+            .diff(
+                request(
+                    &dir,
+                    left.join("\r\n").as_bytes(),
+                    (right.join("\n") + "\n").as_bytes(),
+                    false,
+                    false,
+                ),
+                LIMIT,
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.outcome, FileDiffOutcomeDto::Text);
+        assert_eq!(response.change_starts, vec![3, 50_000, left.len() as u32]);
+        assert_eq!(response.change_lengths, vec![1, 1, 1]);
+        assert_eq!(response.total_rows, left.len() as u32 + 1);
+        assert_eq!(response.rows.len(), FIRST_WINDOW_ROWS as usize);
+        assert_eq!(response.rows[3].kind, DiffRowKindDto::Replace);
+        assert_eq!(response.rows[3].right_text.as_deref(), Some("changed"));
+        let window_id = response.window_id.expect("a windowed diff has a session");
+        let window = service
+            .rows(DiffRowsRequestDto {
+                window_id,
+                start: 49_999,
+                count: 3,
+            })
+            .await
+            .unwrap();
+        let summary: Vec<_> = window
+            .rows
+            .iter()
+            .map(|row| {
+                (
+                    row.kind,
+                    row.left_line,
+                    row.right_line,
+                    row.left_text.clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            summary,
+            vec![
+                (
+                    DiffRowKindDto::Equal,
+                    Some(50_000),
+                    Some(50_000),
+                    Some("record 49999".to_owned())
+                ),
+                (
+                    DiffRowKindDto::Delete,
+                    Some(50_001),
+                    None,
+                    Some("record 50000".to_owned())
+                ),
+                (
+                    DiffRowKindDto::Equal,
+                    Some(50_002),
+                    Some(50_001),
+                    Some("record 50001".to_owned())
+                ),
+            ]
+        );
+        let tail = service
+            .rows(DiffRowsRequestDto {
+                window_id,
+                start: response.total_rows - 1,
+                count: 50,
+            })
+            .await
+            .unwrap();
+        assert_eq!(tail.rows.len(), 1);
+        assert_eq!(tail.rows[0].right_text.as_deref(), Some("appended"));
+        service.close(CloseDiffRequestDto { window_id });
+        let gone = service
+            .rows(DiffRowsRequestDto {
+                window_id,
+                start: 0,
+                count: 1,
+            })
+            .await;
+        assert!(gone.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_windowed_diff_notices_that_a_file_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = service();
+        let text = long_file().join("\n");
+        let response = service
+            .diff(
+                request(&dir, text.as_bytes(), text.as_bytes(), false, false),
+                LIMIT,
+            )
+            .await
+            .unwrap();
+        assert!(response.identical);
+        std::fs::write(dir.path().join("left"), "other").unwrap();
+        let rows = service
+            .rows(DiffRowsRequestDto {
+                window_id: response.window_id.unwrap(),
+                start: 0,
+                count: 1,
+            })
+            .await;
+        assert!(rows.is_err());
+    }
+
+    #[tokio::test]
+    async fn the_next_binary_difference_is_found_from_an_offset() {
+        let dir = tempfile::tempdir().unwrap();
+        for size in [8, MAX_DIFF_FILE_BYTES as usize + 100] {
+            let left = vec![0_u8; size];
+            let mut right = left.clone();
+            right[2] = 1;
+            right[6] = 1;
+            let mut next = request(&dir, &left, &right, false, false);
+            next.from_offset = Some(3);
+            let response = service().diff(next.clone(), LIMIT).await.unwrap();
+            assert_eq!(response.first_difference_offset, Some(6));
+            next.from_offset = Some(7);
+            let response = service().diff(next, LIMIT).await.unwrap();
+            assert_eq!(response.first_difference_offset, None);
+        }
     }
 
     #[tokio::test]
@@ -710,7 +938,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut req = request(&dir, b"a", b"b", false, false);
         req.left = Location::from_native_path(dir.path()).unwrap().into();
-        let error = service().diff(req).await.unwrap_err();
+        let error = service().diff(req, LIMIT).await.unwrap_err();
         assert!(matches!(
             error,
             ApplicationError::InvalidRequest(_) | ApplicationError::Rejected(_)
@@ -724,7 +952,7 @@ mod tests {
         req.right = Location::from_native_path(&dir.path().join("missing"))
             .unwrap()
             .into();
-        let error = service().diff(req).await.unwrap_err();
+        let error = service().diff(req, LIMIT).await.unwrap_err();
         assert_eq!(error, ApplicationError::NotFound);
     }
 }

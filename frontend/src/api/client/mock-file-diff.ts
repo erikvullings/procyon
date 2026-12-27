@@ -49,11 +49,18 @@ export function mockFileDiff(
     lineLimit: LINE_LIMIT,
     rows: [] as DiffRow[],
     changeStarts: [] as number[],
+    changeLengths: [] as number[],
+    totalRows: 0,
   };
   if (left.includes(0) || right.includes(0)) {
     const common = Math.min(left.length, right.length);
-    let offset = left.findIndex((byte, index) => index < common && byte !== right[index]);
-    if (offset < 0 && left.length !== right.length) offset = common;
+    const from = options.fromOffset ?? 0;
+    let offset = left.findIndex(
+      (byte, index) => index >= from && index < common && byte !== right[index],
+    );
+    if (offset < 0 && left.length !== right.length && from < Math.max(left.length, right.length)) {
+      offset = Math.max(common, from);
+    }
     return {
       ...base,
       outcome: 'binary',
@@ -153,5 +160,10 @@ export function mockFileDiff(
     identical: changeStarts.length === 0,
     rows,
     changeStarts,
+    changeLengths: changeStarts.map((start) => {
+      const end = rows.findIndex((row, index) => index >= start && row.kind === 'equal');
+      return (end < 0 ? rows.length : end) - start;
+    }),
+    totalRows: rows.length,
   };
 }

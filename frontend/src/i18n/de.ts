@@ -627,6 +627,7 @@ export const de = {
     templateNewLabel: 'Neue Vorlage',
     editor: 'Editor',
     editorMaxFileMb: 'Größte bearbeitbare Datei (MB)',
+    diffMaxFileMb: 'Größte zu vergleichende Datei (MB)',
     editorAutoCloseBrackets: 'Klammern automatisch schließen',
     editorShowWhitespace: 'Leerraum anzeigen',
     editorAutocomplete: 'Wörter beim Tippen vorschlagen',
@@ -4344,6 +4345,9 @@ export const de = {
     rootAndTargetRequired: 'Wählen Sie die Ordner aus und geben Sie einen Zielnamen ein.',
     localArchiveRequired: 'Die Zusammenfassung benötigt eine lokale Archivdatei.',
     diffFailed: 'Der Vergleich ist fehlgeschlagen: {detail}',
+    diffFileChanged:
+      'Eine Datei wurde während des Vergleichs geändert. Vergleiche die Dateien erneut.',
+    diffSessionExpired: 'Der Vergleich wird nicht mehr vorgehalten. Vergleiche die Dateien erneut.',
     summaryConfirmationStale:
       'Die Bestätigung der Zusammenfassung ist veraltet. Prüfen Sie sie erneut.',
     knowledgeScopeTooBroad:

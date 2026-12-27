@@ -82,6 +82,11 @@ export interface SettingsDto {
   defaultPaneLayout: DefaultPaneLayoutDto;
   /** Locations inherited by new panes. */
   defaultStartLocations: string[];
+  /**
+     * Largest text file the file comparison reads, in MiB (task 0513).
+     * @minimum 0
+     */
+  diffMaxFileMb?: number;
   /** The document hub virtual folder (task 0357). */
   documentHub?: DocumentHubSettingsDto;
   /** Whether the editor closes brackets and quotes as they are typed. */

@@ -45,6 +45,7 @@ import type {
   ChecksumFileDto,
   ChecksumPageDto,
   ClassifyLlmEndpointRequestDto,
+  CloseDiffRequestDto,
   CompareDiskUsageScanRequestDto,
   CompareDiskUsageScanResponseDto,
   ComparisonPageDto,
@@ -80,6 +81,8 @@ import type {
   DiagnosticsDto,
   DiffFilesRequestDto,
   DiffFilesResponseDto,
+  DiffRowsRequestDto,
+  DiffRowsResponseDto,
   DirectorySnapshotDto,
   DiscardImageBatchRequestDto,
   DiscoverApplicationUninstallCandidatesRequestDto,
@@ -4675,6 +4678,86 @@ export const diffFiles = async (diffFilesRequestDto: DiffFilesRequestDto, option
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(diffFilesRequestDto)
+  }
+);}
+
+
+
+export type closeDiffResponse204 = {
+  data: void
+  status: 204
+}
+
+export type closeDiffResponseSuccess = (closeDiffResponse204) & {
+  headers: Headers;
+};
+;
+
+export type closeDiffResponse = (closeDiffResponseSuccess)
+
+export const getCloseDiffUrl = () => {
+
+
+
+
+  return `/api/v1/file-diff/close`
+}
+
+/**
+ * @summary Releases a windowed diff.
+ */
+export const closeDiff = async (closeDiffRequestDto: CloseDiffRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<closeDiffResponse> => {
+
+  return fetchMutator<closeDiffResponse>(getCloseDiffUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(closeDiffRequestDto)
+  }
+);}
+
+
+
+export type diffRowsResponse200 = {
+  data: DiffRowsResponseDto
+  status: 200
+}
+
+export type diffRowsResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type diffRowsResponseSuccess = (diffRowsResponse200) & {
+  headers: Headers;
+};
+export type diffRowsResponseError = (diffRowsResponse400) & {
+  headers: Headers;
+};
+
+export type diffRowsResponse = (diffRowsResponseSuccess | diffRowsResponseError)
+
+export const getDiffRowsUrl = () => {
+
+
+
+
+  return `/api/v1/file-diff/rows`
+}
+
+/**
+ * @summary Further rows of a windowed diff (task 0513). The window id comes from a diff whose files were
+already checked against the accessible roots.
+ */
+export const diffRows = async (diffRowsRequestDto: DiffRowsRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<diffRowsResponse> => {
+
+  return fetchMutator<diffRowsResponse>(getDiffRowsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(diffRowsRequestDto)
   }
 );}
 

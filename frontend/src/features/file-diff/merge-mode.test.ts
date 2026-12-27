@@ -26,6 +26,8 @@ const result: FileDiffResult = {
   lineLimit: 1,
   rows: [],
   changeStarts: [],
+  changeLengths: [],
+  totalRows: 0,
 };
 
 async function openMerge(files: Record<string, string>) {
@@ -41,6 +43,8 @@ async function openMerge(files: Record<string, string>) {
   const saveEditableFile = vi.fn().mockResolvedValue({ revision: 'next' });
   const client = {
     diffFiles: vi.fn().mockResolvedValue(result),
+    diffRows: vi.fn(),
+    closeDiff: vi.fn(),
     loadEditableFile,
     saveEditableFile,
   };

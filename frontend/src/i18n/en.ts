@@ -611,6 +611,7 @@ export const en = {
     templateNewLabel: 'New template',
     editor: 'Editor',
     editorMaxFileMb: 'Largest file to edit (MB)',
+    diffMaxFileMb: 'Largest file to compare (MB)',
     editorAutoCloseBrackets: 'Close brackets automatically',
     editorShowWhitespace: 'Show whitespace',
     editorAutocomplete: 'Suggest words while typing',
@@ -4198,6 +4199,8 @@ export const en = {
     rootAndTargetRequired: 'Choose the folders and enter a target name.',
     localArchiveRequired: 'The summary needs a local archive file.',
     diffFailed: 'The comparison failed: {detail}',
+    diffFileChanged: 'A file changed while it was being compared. Compare the files again.',
+    diffSessionExpired: 'The comparison is no longer held. Compare the files again.',
     summaryConfirmationStale: 'The summary confirmation is out of date. Review it again.',
     knowledgeScopeTooBroad:
       'An entire-library search spans more than {max} workspace partitions. Narrow the scope.',

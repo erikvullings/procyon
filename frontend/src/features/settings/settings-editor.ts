@@ -1392,6 +1392,17 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                                   update(current, { editorMaxFileMb: value });
                               },
                             }),
+                            m(NumberInput, {
+                              className: 'col s12 m6',
+                              label: t('settings', 'diffMaxFileMb'),
+                              value: activeDraft.diffMaxFileMb,
+                              min: 2,
+                              max: 4096,
+                              onchange: (value: number) => {
+                                if (Number.isInteger(value) && value >= 2 && value <= 4096)
+                                  update(current, { diffMaxFileMb: value });
+                              },
+                            }),
                             m(Switch, {
                               className: 'col s12 m6',
                               label: t('settings', 'editorAutoCloseBrackets'),

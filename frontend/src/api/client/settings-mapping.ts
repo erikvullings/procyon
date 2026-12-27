@@ -116,6 +116,7 @@ export function settingsFromDto(settings: SettingsDto): Settings {
     terminalAssistant: settings.terminalAssistant ?? true,
     terminalScrollback: settings.terminalScrollback ?? 10_000,
     editorMaxFileMb: settings.editorMaxFileMb ?? 20,
+    diffMaxFileMb: settings.diffMaxFileMb ?? 200,
     editorAutoCloseBrackets: settings.editorAutoCloseBrackets ?? true,
     editorShowWhitespace: settings.editorShowWhitespace ?? true,
     editorAutocomplete: settings.editorAutocomplete ?? true,

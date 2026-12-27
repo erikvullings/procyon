@@ -620,6 +620,7 @@ export const es = {
     templateNewLabel: 'Nueva plantilla',
     editor: 'Editor',
     editorMaxFileMb: 'Archivo editable más grande (MB)',
+    diffMaxFileMb: 'Archivo más grande que se compara (MB)',
     editorAutoCloseBrackets: 'Cerrar paréntesis automáticamente',
     editorShowWhitespace: 'Mostrar espacios en blanco',
     editorAutocomplete: 'Sugerir palabras al escribir',
@@ -4300,6 +4301,8 @@ export const es = {
     rootAndTargetRequired: 'Elija las carpetas e introduzca un nombre de destino.',
     localArchiveRequired: 'El resumen necesita un archivo comprimido local.',
     diffFailed: 'Falló la comparación: {detail}',
+    diffFileChanged: 'Un archivo cambió mientras se comparaba. Vuelve a comparar los archivos.',
+    diffSessionExpired: 'La comparación ya no se conserva. Vuelve a comparar los archivos.',
     summaryConfirmationStale: 'La confirmación del resumen está desactualizada. Revísela de nuevo.',
     knowledgeScopeTooBroad:
       'Una búsqueda en toda la biblioteca abarca más de {max} particiones de espacios de trabajo. Reduzca el alcance.',

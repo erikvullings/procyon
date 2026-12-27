@@ -14,6 +14,7 @@ import { diffSpans } from './diff-spans';
 import type { EditableFileClient, EditSession } from './edit-session';
 import { createMergeSession, type MergeSession } from './merge-session';
 import { MergeView } from './merge-view';
+import { createRowSource, type RowSource } from './row-source';
 import { type RevealRow, VirtualRows } from './virtual-rows';
 import type { ChangeBlock } from './virtual-scroll';
 
@@ -25,19 +26,19 @@ export interface FileDiffRequest {
 
 export interface FileDiffDialogAttrs {
   readonly request: FileDiffRequest | undefined;
-  readonly client: Pick<OperationClient, 'diffFiles'> & EditableFileClient;
+  readonly client: Pick<OperationClient, 'diffFiles' | 'diffRows' | 'closeDiff'> &
+    EditableFileClient;
   readonly onClose: () => void;
 }
 
 /** Height of one diff row in pixels; fixed so the list can be virtualized. */
 export const DIFF_ROW_HEIGHT = 20;
-/** The runs of changed rows that start at each of `changeStarts`. */
-function changeBlocks(rows: readonly DiffRow[], changeStarts: readonly number[]): ChangeBlock[] {
-  return changeStarts.map((start) => {
-    let end = start;
-    while (end < rows.length && rows[end]?.kind !== 'equal') end++;
-    return { start, length: end - start };
-  });
+/** The runs of changed rows, for the overview ruler. */
+function changeBlocks(result: FileDiffResult): ChangeBlock[] {
+  return result.changeStarts.map((start, index) => ({
+    start,
+    length: result.changeLengths[index] ?? 1,
+  }));
 }
 
 function languageOf(name: string): EditableLanguage {
@@ -102,6 +103,7 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
   let blocksOfResult: readonly ChangeBlock[] = [];
   let keyListener: ((event: KeyboardEvent) => void) | undefined;
   let merge: MergeSession | undefined;
+  let rowSource: RowSource | undefined;
   /** The session whose edits are at risk, if any. */
   const session = (): EditSession | undefined => merge;
   /** What the person asked for while there were unsaved edits. */
@@ -189,6 +191,7 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
     abort?.abort();
     const controller = new AbortController();
     abort = controller;
+    releaseRows();
     result = undefined;
     failure = undefined;
     currentRow = -1;
@@ -201,9 +204,14 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
         controller.signal,
       )
       .then((response) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          // An answer nobody waits for still holds an index on the backend.
+          createRowSource(attrs.client, response, () => {}).dispose();
+          return;
+        }
         result = response;
-        blocksOfResult = changeBlocks(response.rows, response.changeStarts);
+        blocksOfResult = changeBlocks(response);
+        rowSource = createRowSource(attrs.client, response, () => m.redraw());
         m.redraw();
       })
       .catch((error: unknown) => {
@@ -211,6 +219,11 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
         failure = errorText(error);
         m.redraw();
       });
+  }
+
+  function releaseRows(): void {
+    rowSource?.dispose();
+    rowSource = undefined;
   }
 
   function requestKey(attrs: FileDiffDialogAttrs): string {
@@ -303,6 +316,8 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
   function modeSwitch(attrs: FileDiffDialogAttrs): m.Children {
     const request = attrs.request;
     if (request === undefined || result?.outcome !== 'text') return undefined;
+    // Merging holds both files in an editor, which large files are too big for.
+    if (result.windowId != null) return undefined;
     return m(
       'button.fm-diff-mode',
       {
@@ -350,7 +365,11 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
     }
     const blocks = result.changeStarts.length;
     const position = changeBlockAt(result.changeStarts, currentRow);
-    const rows = result.rows;
+    const source = rowSource;
+    const failed = source?.failure();
+    if (failed !== undefined) {
+      return m('p.fm-field-error', { role: 'alert' }, t('fileDiff', 'failed', { message: failed }));
+    }
     return [
       m('.fm-diff-toolbar', [
         m(
@@ -386,15 +405,18 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
         ),
       ]),
       m(VirtualRows, {
-        rowCount: rows.length,
+        rowCount: result.totalRows,
         rowHeight: DIFF_ROW_HEIGHT,
         label: t('fileDiff', 'title'),
         reveal,
         changes: blocksOfResult,
         rulerLabel: t('fileDiff', 'overview'),
+        onRange: (start, end) => source?.ensure(start, end),
         renderRow: (index) => {
-          const row = rows[index];
-          return row === undefined ? undefined : diffRow(row, index, languages);
+          const row = source?.row(index);
+          return row === undefined
+            ? m('.fm-diff-row', { key: index, style: { height: `${DIFF_ROW_HEIGHT}px` } })
+            : diffRow(row, index, languages);
         },
       }),
     ];
@@ -415,6 +437,7 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
       if (!open) {
         leaveEditing();
         abort?.abort();
+        releaseRows();
         result = undefined;
         failure = undefined;
         loadedKey = '';
@@ -423,6 +446,7 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
     },
     onremove: () => {
       abort?.abort();
+      releaseRows();
       leaveEditing();
       stopListening();
     },

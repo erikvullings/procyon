@@ -11,9 +11,10 @@ use axum::{
     http::StatusCode,
 };
 use fm_transport_dto::{
-    ApplicationErrorDto, ApplySyncPlanRequestDto, ApplySyncPlanResponseDto, ComparisonPageDto,
-    DiffFilesRequestDto, DiffFilesResponseDto, GenerateSyncPlanRequestDto,
-    StartComparisonRequestDto, StartComparisonResponseDto, SyncPlanDto,
+    ApplicationErrorDto, ApplySyncPlanRequestDto, ApplySyncPlanResponseDto, CloseDiffRequestDto,
+    ComparisonPageDto, DiffFilesRequestDto, DiffFilesResponseDto, DiffRowsRequestDto,
+    DiffRowsResponseDto, GenerateSyncPlanRequestDto, StartComparisonRequestDto,
+    StartComparisonResponseDto, SyncPlanDto,
 };
 use serde::Deserialize;
 use tower_http::request_id::RequestId;
@@ -184,4 +185,46 @@ pub(crate) async fn diff_files(
         .await
         .map(Json)
         .map_err(|error| ApiError::new(error, correlation_id))
+}
+
+/// Further rows of a windowed diff (task 0513). The window id comes from a diff whose files were
+/// already checked against the accessible roots.
+#[utoipa::path(
+    post,
+    path = "/api/v1/file-diff/rows",
+    operation_id = "diffRows",
+    request_body = DiffRowsRequestDto,
+    responses(
+        (status = 200, body = DiffRowsResponseDto),
+        (status = 400, description = "The window expired or a file changed", body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn diff_rows(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<DiffRowsRequestDto>,
+) -> Result<Json<DiffRowsResponseDto>, ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    state
+        .service
+        .diff_rows(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, correlation_id))
+}
+
+/// Releases a windowed diff.
+#[utoipa::path(
+    post,
+    path = "/api/v1/file-diff/close",
+    operation_id = "closeDiff",
+    request_body = CloseDiffRequestDto,
+    responses((status = 204))
+)]
+pub(crate) async fn close_diff(
+    State(state): State<AppState>,
+    Json(request): Json<CloseDiffRequestDto>,
+) -> StatusCode {
+    state.service.close_diff(request);
+    StatusCode::NO_CONTENT
 }

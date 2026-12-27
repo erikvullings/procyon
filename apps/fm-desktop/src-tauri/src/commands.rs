@@ -2959,6 +2959,16 @@ service_command! {
 }
 
 service_command! {
+/// Further rows of a windowed diff, identical to `POST /api/v1/file-diff/rows`.
+    [async result] diff_rows(request: fm_transport_dto::DiffRowsRequestDto) -> fm_transport_dto::DiffRowsResponseDto;
+}
+
+service_command! {
+/// Releases a windowed diff, identical to `POST /api/v1/file-diff/close`.
+    [sync plain] close_diff(request: fm_transport_dto::CloseDiffRequestDto) -> ();
+}
+
+service_command! {
 /// Returns a bounded, optionally differences-only page of a comparison's
 /// results, identical in shape to `GET /api/v1/comparisons/{comparisonId}`.
     [sync result] get_comparison(comparison_id: Uuid, offset: Option<u64>, limit: Option<u16>, differences_only: Option<bool>) -> ComparisonPageDto = get_comparison_page(comparison_id, offset.unwrap_or(0), limit.unwrap_or(200), differences_only.unwrap_or(false));

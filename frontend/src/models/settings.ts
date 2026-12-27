@@ -444,6 +444,8 @@ export interface Settings {
   readonly terminalScrollback: number;
   /** Largest file the in-app editor opens, in MiB. */
   readonly editorMaxFileMb: number;
+  /** Largest text file the file comparison reads, in MiB (task 0513). */
+  readonly diffMaxFileMb: number;
   readonly editorAutoCloseBrackets: boolean;
   readonly editorShowWhitespace: boolean;
   readonly editorAutocomplete: boolean;
