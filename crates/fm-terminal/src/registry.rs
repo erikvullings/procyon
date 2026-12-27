@@ -5,21 +5,59 @@
 //! [`FileManagerService::open_remote_shell`] instead.
 
 use std::collections::HashMap;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
+use std::time::Duration;
 
+use crate::session::{Backend, LocalBackend, RemoteBackend, Session, lock};
 use crate::shell_integration;
-use fm_application::{FileManagerService, RemoteShellChannel, RemoteShellEvent, RemoteShellWriter};
-use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
+use fm_application::{FileManagerService, RemoteShellChannel, RemoteShellEvent};
+use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 use serde::Serialize;
 use uuid::Uuid;
 
 /// Where a session's events go. Returns `false` once the listener is gone, which drops it.
+/// It is called while the session's output is locked, so it must neither block nor call back
+/// into the registry.
 pub type TerminalSink = Box<dyn Fn(TerminalEvent) -> bool + Send>;
 
-/// The most output kept per session to replay into a view that attaches later.
-const HISTORY_LIMIT: usize = 4 * 1024 * 1024;
+/// What a host with remote clients bounds. Without limits (the desktop app) shells live until
+/// they exit or are closed.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TerminalLimits {
+    /// The most shells alive at once.
+    pub max_sessions: usize,
+    /// A shell with no view and no input or output for this long is ended.
+    pub idle_timeout: Duration,
+}
+
+/// The longest time between two looks for idle shells.
+const REAP_INTERVAL: Duration = Duration::from_secs(60);
+
+/// What to open.
+#[derive(Clone, Copy, Debug)]
+pub struct OpenTerminal<'a> {
+    /// The folder, as a `file:` or `sftp:` URI.
+    pub location_uri: &'a str,
+    /// The folder's native path; required for a `file:` URI.
+    pub native_path: Option<&'a Path>,
+    /// The view's grid.
+    pub size: TerminalSize,
+    /// Whether a new shell gets the command-block hooks.
+    pub shell_integration: bool,
+    /// Who the view belongs to, for [`TerminalRegistry::close_owned_by`].
+    pub owner: Option<Uuid>,
+}
+
+/// One view of one shell.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TerminalAttachment {
+    /// The shell's id, unique for every started shell.
+    pub session: String,
+    /// The view, for [`TerminalRegistry::detach`].
+    pub view: u64,
+}
 
 /// A terminal grid in character cells.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -31,7 +69,7 @@ pub struct TerminalSize {
 }
 
 impl TerminalSize {
-    fn pty(self) -> PtySize {
+    pub(crate) fn pty(self) -> PtySize {
         PtySize {
             rows: self.rows,
             cols: self.columns,
@@ -109,6 +147,12 @@ pub enum TerminalError {
     /// No live session has this id.
     #[error("terminal session `{0}` does not exist")]
     UnknownSession(String),
+    /// [`TerminalLimits::max_sessions`] shells are already running.
+    #[error("too many shells are open; close one first")]
+    TooManyShells,
+    /// The shell has not read the input already waiting for it.
+    #[error("the shell is not reading its input")]
+    InputOverflow,
     /// The PTY or SSH channel failed.
     #[error("terminal backend failed: {0}")]
     Backend(String),
@@ -210,51 +254,69 @@ fn hex_value(byte: u8) -> Option<u8> {
     }
 }
 
-enum SessionBackend {
-    Local {
-        master: Box<dyn MasterPty + Send>,
-        writer: Box<dyn Write + Send>,
-        _child: Box<dyn portable_pty::Child + Send + Sync>,
-    },
-    Remote {
-        writer: RemoteShellWriter,
-    },
+#[derive(Default)]
+struct Table {
+    sessions: HashMap<String, Arc<Session>>,
+    /// Location key to the id of its one live session.
+    keys: HashMap<String, String>,
 }
 
-struct Session {
-    /// Identifies this session even after a later one reuses its key, so an exiting reader only
-    /// removes the session it was reading.
-    id: Uuid,
-    backend: SessionBackend,
-    subscribers: Arc<Mutex<Vec<TerminalSink>>>,
-    history: Arc<Mutex<Vec<u8>>>,
+#[derive(Default)]
+struct Shared {
+    table: Mutex<Table>,
 }
 
-/// What happened when [`TerminalRegistry::reuse_existing`] looked up a key.
-enum ReuseOutcome {
-    /// No session yet; the sink comes back for the new one.
-    NotFound(TerminalSink),
-    /// A local session was found, subscribed and resized synchronously.
-    ReusedLocal,
-    /// A remote session was found and subscribed; its resize still needs an
-    /// async round trip, left to the caller.
-    ReusedRemote(RemoteShellWriter),
+impl Shared {
+    fn session(&self, id: &str) -> Option<Arc<Session>> {
+        lock(&self.table).sessions.get(id).cloned()
+    }
+
+    fn of_key(&self, key: &str) -> Option<(String, Arc<Session>)> {
+        let table = lock(&self.table);
+        let id = table.keys.get(key)?;
+        Some((id.clone(), Arc::clone(table.sessions.get(id)?)))
+    }
+
+    /// Forgets the session and ends its shell; every view is told it exited.
+    fn end(&self, id: &str) -> bool {
+        let session = {
+            let mut table = lock(&self.table);
+            let Some(session) = table.sessions.remove(id) else {
+                return false;
+            };
+            if table.keys.get(session.key()).is_some_and(|kept| kept == id) {
+                table.keys.remove(session.key());
+            }
+            session
+        };
+        session.end();
+        true
+    }
+
+    fn end_matching(&self, matches: impl Fn(&Session) -> bool) -> usize {
+        let ids: Vec<String> = lock(&self.table)
+            .sessions
+            .iter()
+            .filter(|(_, session)| matches(session))
+            .map(|(id, _)| id.clone())
+            .collect();
+        ids.iter().filter(|id| self.end(id)).count()
+    }
 }
 
 /// Owns one live terminal session per backing location, independent of UI
 /// panes.
 ///
-/// `sessions` is `Arc`-wrapped so the background reader (a thread for a
-/// local PTY, a tokio task for a remote SSH channel) can remove its own
-/// entry once the process/channel ends - without this, a location whose
-/// remote connection dropped would keep matching [`Self::reuse_existing`]
-/// forever, reusing a permanently dead writer instead of genuinely
-/// reconnecting on the next open (task 0105's "surfaces a clear
-/// disconnected state" acceptance criterion needs a real redial path, not
-/// just a UI message).
+/// A session that ends (its process or SSH channel closes, or it is closed) is removed, so the
+/// next open of its location starts a fresh shell (task 0105's "surfaces a clear disconnected
+/// state" acceptance criterion needs a real redial path, not just a UI message). Every shell has
+/// its own id, so a view of an ended shell cannot type into its successor.
 #[derive(Default)]
 pub struct TerminalRegistry {
-    sessions: Arc<Mutex<HashMap<String, Session>>>,
+    shared: Arc<Shared>,
+    /// Serialises the opens of one location, so that it gets one shell.
+    opening: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    limits: Option<TerminalLimits>,
     /// Folder for the shell-integration wrapper files (task 0333). `None` disables integration.
     wrapper_dir: Option<PathBuf>,
 }
@@ -264,52 +326,100 @@ impl TerminalRegistry {
     /// wrapper files kept in `wrapper_dir`.
     pub fn with_wrapper_dir(wrapper_dir: PathBuf) -> Self {
         Self {
-            sessions: Arc::default(),
             wrapper_dir: Some(wrapper_dir),
+            ..Self::default()
         }
+    }
+
+    /// Bounds the number of shells and ends unattended ones.
+    #[must_use]
+    pub fn with_limits(mut self, limits: TerminalLimits) -> Self {
+        self.limits = Some(limits);
+        let shared: Weak<Shared> = Arc::downgrade(&self.shared);
+        // Ends with the registry: the weak reference stops upgrading.
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(REAP_INTERVAL.min(limits.idle_timeout));
+                let Some(shared) = shared.upgrade() else {
+                    break;
+                };
+                shared.end_matching(|session| session.is_idle(limits.idle_timeout));
+            }
+        });
+        self
+    }
+
+    /// Ends the shells that no view shows and that have been quiet for the idle timeout. Returns
+    /// how many.
+    pub fn reap_idle(&self) -> usize {
+        self.limits.map_or(0, |limits| {
+            self.shared
+                .end_matching(|session| session.is_idle(limits.idle_timeout))
+        })
     }
 
     /// Ends one session and its shell. Returns whether a session with that id existed.
     pub fn close(&self, id: &str) -> bool {
-        self.sessions
-            .lock()
-            .expect("terminal registry poisoned")
-            .remove(id)
-            .is_some()
+        self.shared.end(id)
     }
 
-    /// Opens (or reuses) the terminal session for `location_uri`, dispatching
+    /// Ends every shell that `owner` opened or attached to. Returns how many.
+    pub fn close_owned_by(&self, owner: Uuid) -> usize {
+        self.shared
+            .end_matching(|session| session.is_owned_by(owner))
+    }
+
+    /// Stops sending a shell's events to one view. The shell keeps running.
+    pub fn detach(&self, attachment: &TerminalAttachment) {
+        if let Some(session) = self.shared.session(&attachment.session) {
+            session.detach(attachment.view);
+        }
+    }
+
+    /// Opens (or reuses) the terminal session for a location, dispatching
     /// to a local PTY (`native_path` must be `Some`) or a remote SSH shell
     /// channel (opened through `service`, task 0105) depending on the
     /// location's scheme.
     pub async fn open(
         &self,
         service: &FileManagerService,
-        location_uri: &str,
-        native_path: Option<&Path>,
-        size: TerminalSize,
-        shell_integration: bool,
+        request: OpenTerminal<'_>,
         sink: TerminalSink,
-    ) -> Result<String, TerminalError> {
-        let location = TerminalLocation::parse(location_uri)?;
+    ) -> Result<TerminalAttachment, TerminalError> {
+        let location = TerminalLocation::parse(request.location_uri)?;
         let key = location.key();
+        let gate = self.gate(&key);
+        let _opening = gate.lock().await;
 
-        let sink = match self.reuse_existing(&key, size, sink)? {
-            ReuseOutcome::ReusedLocal => return Ok(key),
-            ReuseOutcome::ReusedRemote(writer) => {
-                writer
-                    .resize(u32::from(size.columns), u32::from(size.rows))
-                    .await
-                    .map_err(backend)?;
-                return Ok(key);
+        let mut sink = sink;
+        if let Some((id, session)) = self.shared.of_key(&key) {
+            match session.attach(sink, request.owner) {
+                Ok(view) => {
+                    if let Err(error) = session.resize(&id, request.size).await {
+                        session.detach(view);
+                        return Err(error);
+                    }
+                    return Ok(TerminalAttachment { session: id, view });
+                }
+                // It ended just now; start the next one.
+                Err(returned) => sink = returned,
             }
-            ReuseOutcome::NotFound(sink) => sink,
-        };
+        }
+        self.check_room()?;
 
         match location {
             TerminalLocation::Local(_) => {
-                let cwd = native_path.ok_or(TerminalError::UnsupportedLocation)?;
-                self.open_local(key, cwd, size, shell_integration, sink)
+                let cwd = request
+                    .native_path
+                    .ok_or(TerminalError::UnsupportedLocation)?;
+                let command = if request.shell_integration {
+                    self.integrated_shell_command(cwd)
+                        .or_else(|| windows_cmd_command(cwd))
+                        .unwrap_or_else(|| local_shell_command(cwd))
+                } else {
+                    local_shell_command(cwd)
+                };
+                self.start_local(key, command, request.size, request.owner, sink)
             }
             TerminalLocation::Remote {
                 connection_id,
@@ -320,127 +430,134 @@ impl TerminalRegistry {
                         connection_id,
                         Some(&remote_path),
                         "xterm-256color",
-                        size.columns,
-                        size.rows,
+                        request.size.columns,
+                        request.size.rows,
                     )
                     .await
                     .map_err(|error| TerminalError::Backend(error.to_string()))?;
-                self.open_remote(key, remote_channel, shell_integration, sink)
+                self.start_remote(
+                    key,
+                    remote_channel,
+                    request.shell_integration,
+                    request.owner,
+                    sink,
+                )
             }
         }
     }
 
-    /// If a session already exists for `key`, replays its history into
-    /// `sink`, subscribes it, and reports which backend it is (a local
-    /// session is resized synchronously here; a remote one still needs an
-    /// async resize the caller performs).
-    fn reuse_existing(
-        &self,
-        key: &str,
-        size: TerminalSize,
-        sink: TerminalSink,
-    ) -> Result<ReuseOutcome, TerminalError> {
-        let mut sessions = self.sessions.lock().expect("terminal registry poisoned");
-        let Some(session) = sessions.get_mut(key) else {
-            return Ok(ReuseOutcome::NotFound(sink));
+    /// The lock that opens of `key` hold.
+    fn gate(&self, key: &str) -> Arc<tokio::sync::Mutex<()>> {
+        let mut opening = lock(&self.opening);
+        opening.retain(|_, gate| Arc::strong_count(gate) > 1);
+        Arc::clone(opening.entry(key.to_owned()).or_default())
+    }
+
+    fn check_room(&self) -> Result<(), TerminalError> {
+        let Some(limits) = self.limits else {
+            return Ok(());
         };
-        let history = session
-            .history
-            .lock()
-            .expect("terminal history poisoned")
-            .clone();
-        if !history.is_empty() {
-            let _ = sink(TerminalEvent::Output(history));
+        self.reap_idle();
+        if lock(&self.shared.table).sessions.len() >= limits.max_sessions {
+            return Err(TerminalError::TooManyShells);
         }
-        session
-            .subscribers
-            .lock()
-            .expect("terminal subscribers poisoned")
-            .push(sink);
-        match &session.backend {
-            SessionBackend::Local { master, .. } => {
-                master.resize(size.pty()).map_err(backend)?;
-                Ok(ReuseOutcome::ReusedLocal)
-            }
-            SessionBackend::Remote { writer } => Ok(ReuseOutcome::ReusedRemote(writer.clone())),
-        }
+        Ok(())
     }
 
-    fn open_local(
+    /// Lists a new session with its first view. This happens before its reader starts, so a shell
+    /// that exits at once is not listed after it ended.
+    fn insert(
+        &self,
+        session: Session,
+        owner: Option<Uuid>,
+        sink: TerminalSink,
+    ) -> Result<(TerminalAttachment, Weak<Session>), TerminalError> {
+        let Ok(view) = session.attach(sink, owner) else {
+            unreachable!("a new session has not ended");
+        };
+        let session = Arc::new(session);
+        let id = Uuid::new_v4().to_string();
+        let mut table = lock(&self.shared.table);
+        // Opens of other locations may have taken the last places meanwhile.
+        if self
+            .limits
+            .is_some_and(|limits| table.sessions.len() >= limits.max_sessions)
+        {
+            drop(table);
+            session.end();
+            return Err(TerminalError::TooManyShells);
+        }
+        table.keys.insert(session.key().to_owned(), id.clone());
+        table.sessions.insert(id.clone(), Arc::clone(&session));
+        Ok((
+            TerminalAttachment { session: id, view },
+            Arc::downgrade(&session),
+        ))
+    }
+
+    fn start_local(
         &self,
         key: String,
-        cwd: &Path,
+        command: CommandBuilder,
         size: TerminalSize,
-        shell_integration: bool,
+        owner: Option<Uuid>,
         sink: TerminalSink,
-    ) -> Result<String, TerminalError> {
+    ) -> Result<TerminalAttachment, TerminalError> {
         let pair = native_pty_system().openpty(size.pty()).map_err(backend)?;
-        let command = if shell_integration {
-            self.integrated_shell_command(cwd)
-                .or_else(|| windows_cmd_command(cwd))
-                .unwrap_or_else(|| local_shell_command(cwd))
-        } else {
-            local_shell_command(cwd)
-        };
-        let child = pair.slave.spawn_command(command).map_err(backend)?;
-        let writer = pair.master.take_writer().map_err(backend)?;
         let mut reader = pair.master.try_clone_reader().map_err(backend)?;
-        let subscribers = Arc::new(Mutex::new(vec![sink]));
-        let history = Arc::new(Mutex::new(Vec::new()));
-        let thread_subscribers = Arc::clone(&subscribers);
-        let thread_history = Arc::clone(&history);
-        let cleanup_sessions = Arc::clone(&self.sessions);
-        let cleanup_key = key.clone();
-        let session_id = Uuid::new_v4();
+        let writer = pair.master.take_writer().map_err(backend)?;
+        let child = pair.slave.spawn_command(command).map_err(backend)?;
+        drop(pair.slave);
+        let session = Session::new(
+            key,
+            Backend::Local(LocalBackend::new(child, pair.master, writer)),
+        );
+        let (attachment, session) = self.insert(session, owner, sink)?;
+        let shared = Arc::downgrade(&self.shared);
+        let id = attachment.session.clone();
         std::thread::spawn(move || {
             let mut buffer = [0_u8; 8192];
             loop {
                 match reader.read(&mut buffer) {
                     Ok(0) | Err(_) => break,
+                    // A closed session's output is read and dropped, or its shell could not exit.
                     Ok(read) => {
-                        record_and_broadcast(&thread_history, &thread_subscribers, &buffer[..read]);
+                        if let Some(session) = session.upgrade() {
+                            session.record_and_broadcast(&buffer[..read]);
+                        }
                     }
                 }
             }
-            broadcast_exit(&thread_subscribers);
-            remove_if_current(&cleanup_sessions, &cleanup_key, session_id);
+            if let Some(shared) = shared.upgrade() {
+                shared.end(&id);
+            }
         });
-        self.sessions
-            .lock()
-            .expect("terminal registry poisoned")
-            .insert(
-                key.clone(),
-                Session {
-                    id: session_id,
-                    backend: SessionBackend::Local {
-                        master: pair.master,
-                        writer,
-                        _child: child,
-                    },
-                    subscribers,
-                    history,
-                },
-            );
-        Ok(key)
+        Ok(attachment)
     }
 
-    fn open_remote(
+    fn start_remote(
         &self,
         key: String,
         remote_channel: RemoteShellChannel,
         shell_integration: bool,
+        owner: Option<Uuid>,
         sink: TerminalSink,
-    ) -> Result<String, TerminalError> {
+    ) -> Result<TerminalAttachment, TerminalError> {
         let RemoteShellChannel { mut reader, writer } = remote_channel;
         let hook_writer = writer.clone();
-        let subscribers = Arc::new(Mutex::new(vec![sink]));
-        let history = Arc::new(Mutex::new(Vec::new()));
-        let thread_subscribers = Arc::clone(&subscribers);
-        let thread_history = Arc::clone(&history);
-        let cleanup_sessions = Arc::clone(&self.sessions);
-        let cleanup_key = key.clone();
-        let session_id = Uuid::new_v4();
-        tokio::spawn(async move {
+        let (stop, mut stopped) = tokio::sync::oneshot::channel();
+        let session = Session::new(
+            key,
+            Backend::Remote(RemoteBackend {
+                writer,
+                runtime: tokio::runtime::Handle::current(),
+                _stop: stop,
+            }),
+        );
+        let (attachment, session) = self.insert(session, owner, sink)?;
+        let shared = Arc::downgrade(&self.shared);
+        let id = attachment.session.clone();
+        let pump = async move {
             // With integration on, the hook line goes in once the shell has been quiet for a
             // moment after its first output (its prompt), so MOTD text is not hidden.
             let mut pending_hook = shell_integration;
@@ -451,11 +568,10 @@ impl TerminalRegistry {
                         Ok(event) => event,
                         Err(_) => {
                             pending_hook = false;
-                            record_and_broadcast(
-                                &thread_history,
-                                &thread_subscribers,
-                                shell_integration::HIDE_ECHO,
-                            );
+                            let Some(session) = session.upgrade() else {
+                                break;
+                            };
+                            session.record_and_broadcast(shell_integration::HIDE_ECHO);
                             let _ = hook_writer
                                 .write(shell_integration::REMOTE_HOOK_LINE.as_bytes())
                                 .await;
@@ -469,24 +585,22 @@ impl TerminalRegistry {
                     break;
                 };
                 seen_output = true;
-                record_and_broadcast(&thread_history, &thread_subscribers, &bytes);
+                let Some(session) = session.upgrade() else {
+                    break;
+                };
+                session.record_and_broadcast(&bytes);
             }
-            broadcast_exit(&thread_subscribers);
-            remove_if_current(&cleanup_sessions, &cleanup_key, session_id);
+        };
+        tokio::spawn(async move {
+            tokio::select! {
+                () = pump => {}
+                _ = &mut stopped => {}
+            }
+            if let Some(shared) = shared.upgrade() {
+                shared.end(&id);
+            }
         });
-        self.sessions
-            .lock()
-            .expect("terminal registry poisoned")
-            .insert(
-                key.clone(),
-                Session {
-                    id: session_id,
-                    backend: SessionBackend::Remote { writer },
-                    subscribers,
-                    history,
-                },
-            );
-        Ok(key)
+        Ok(attachment)
     }
 
     /// The shell started with command-block integration, or `None` when integration is not
@@ -509,95 +623,22 @@ impl TerminalRegistry {
 
     /// Sends typed bytes to a session's shell.
     pub async fn write(&self, id: &str, data: &[u8]) -> Result<(), TerminalError> {
-        let remote_writer = {
-            let mut sessions = self.sessions.lock().expect("terminal registry poisoned");
-            let session = sessions
-                .get_mut(id)
-                .ok_or_else(|| TerminalError::UnknownSession(id.into()))?;
-            match &mut session.backend {
-                SessionBackend::Local { writer, .. } => {
-                    writer
-                        .write_all(data)
-                        .and_then(|_| writer.flush())
-                        .map_err(backend)?;
-                    None
-                }
-                SessionBackend::Remote { writer } => Some(writer.clone()),
-            }
-        };
-        if let Some(writer) = remote_writer {
-            writer.write(data).await.map_err(backend)?;
-        }
-        Ok(())
+        self.existing(id)?.write(id, data).await
     }
 
     /// Changes a session's grid.
     pub async fn resize(&self, id: &str, size: TerminalSize) -> Result<(), TerminalError> {
-        let remote_writer = {
-            let sessions = self.sessions.lock().expect("terminal registry poisoned");
-            let session = sessions
-                .get(id)
-                .ok_or_else(|| TerminalError::UnknownSession(id.into()))?;
-            match &session.backend {
-                SessionBackend::Local { master, .. } => {
-                    master.resize(size.pty()).map_err(backend)?;
-                    None
-                }
-                SessionBackend::Remote { writer } => Some(writer.clone()),
-            }
-        };
-        if let Some(writer) = remote_writer {
-            writer
-                .resize(u32::from(size.columns), u32::from(size.rows))
-                .await
-                .map_err(backend)?;
-        }
-        Ok(())
+        self.existing(id)?.resize(id, size).await
+    }
+
+    fn existing(&self, id: &str) -> Result<Arc<Session>, TerminalError> {
+        self.shared
+            .session(id)
+            .ok_or_else(|| TerminalError::UnknownSession(id.into()))
     }
 }
 
-/// Removes the session under `key` only when it is still the session `id`: a closed session's
-/// reader must not remove a newer session that reused the same location.
-fn remove_if_current(sessions: &Mutex<HashMap<String, Session>>, key: &str, id: Uuid) {
-    let mut sessions = sessions.lock().expect("terminal registry poisoned");
-    if sessions.get(key).is_some_and(|session| session.id == id) {
-        sessions.remove(key);
-    }
-}
-
-fn record_and_broadcast(
-    history: &Mutex<Vec<u8>>,
-    subscribers: &Mutex<Vec<TerminalSink>>,
-    bytes: &[u8],
-) {
-    append_history(
-        &mut history.lock().expect("terminal history poisoned"),
-        bytes,
-    );
-    let mut listeners = subscribers.lock().expect("terminal subscribers poisoned");
-    listeners.retain(|listener| listener(TerminalEvent::Output(bytes.to_vec())));
-}
-
-/// Keeps the newest [`HISTORY_LIMIT`] bytes, cutting after a line feed so the replay does not
-/// start inside an escape sequence or a UTF-8 character.
-fn append_history(history: &mut Vec<u8>, bytes: &[u8]) {
-    history.extend_from_slice(bytes);
-    let Some(excess) = history.len().checked_sub(HISTORY_LIMIT) else {
-        return;
-    };
-    let cut = history[excess..]
-        .iter()
-        .position(|&byte| byte == b'\n')
-        .map_or(excess, |offset| excess + offset + 1);
-    history.drain(..cut);
-}
-
-fn broadcast_exit(subscribers: &Mutex<Vec<TerminalSink>>) {
-    let mut listeners = subscribers.lock().expect("terminal subscribers poisoned");
-    listeners.retain(|listener| listener(TerminalEvent::Exited));
-}
-
-fn backend(error: impl std::fmt::Display) -> TerminalError {
+pub(crate) fn backend(error: impl std::fmt::Display) -> TerminalError {
     TerminalError::Backend(error.to_string())
 }
 
@@ -723,20 +764,237 @@ mod tests {
     }
 }
 
-#[cfg(test)]
-mod history_tests {
-    use super::{HISTORY_LIMIT, append_history};
+#[cfg(all(test, unix))]
+mod lifecycle_tests {
+    use super::*;
+    use std::sync::mpsc;
+    use std::time::Instant;
+
+    const SIZE: TerminalSize = TerminalSize {
+        columns: 80,
+        rows: 24,
+    };
+
+    /// `/bin/sh` running `script` (interactive without one), and everything it prints.
+    fn shell(
+        registry: &TerminalRegistry,
+        folder: &Path,
+        key: &str,
+        script: Option<&str>,
+    ) -> (
+        Result<TerminalAttachment, TerminalError>,
+        mpsc::Receiver<TerminalEvent>,
+    ) {
+        let mut command = CommandBuilder::new("/bin/sh");
+        match script {
+            Some(script) => command.args(["-c", script]),
+            None => command.arg("-i"),
+        }
+        command.cwd(folder);
+        let (sender, events) = mpsc::channel();
+        let sink: TerminalSink = Box::new(move |event| sender.send(event).is_ok());
+        let attachment = registry.start_local(key.into(), command, SIZE, None, sink);
+        (attachment, events)
+    }
+
+    fn started(
+        registry: &TerminalRegistry,
+        folder: &Path,
+        key: &str,
+        script: Option<&str>,
+    ) -> (TerminalAttachment, mpsc::Receiver<TerminalEvent>) {
+        let (attachment, events) = shell(registry, folder, key, script);
+        (attachment.expect("the shell starts"), events)
+    }
+
+    fn read_until(events: &mpsc::Receiver<TerminalEvent>, text: &str) -> String {
+        let mut seen = String::new();
+        while !seen.contains(text) {
+            match events.recv_timeout(Duration::from_secs(20)) {
+                Ok(TerminalEvent::Output(bytes)) => seen.push_str(&String::from_utf8_lossy(&bytes)),
+                other => panic!("waiting for {text:?} after {seen:?}: {other:?}"),
+            }
+        }
+        seen
+    }
+
+    fn eventually(what: &str, done: impl Fn() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !done() {
+            assert!(Instant::now() < deadline, "{what}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// Whether the process exists, as a zombie too.
+    fn exists(pid: &str) -> bool {
+        std::process::Command::new("kill")
+            .args(["-0", pid])
+            .stderr(std::process::Stdio::null())
+            .status()
+            .expect("kill runs")
+            .success()
+    }
+
+    fn block_on<T>(future: impl Future<Output = T>) -> T {
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("runtime")
+            .block_on(future)
+    }
 
     #[test]
-    fn history_is_bounded_and_cut_at_a_line_start() {
-        let mut history = Vec::new();
-        let line = b"0123456789abcde\n";
-        for _ in 0..(HISTORY_LIMIT / line.len() + 100) {
-            append_history(&mut history, line);
+    fn close_kills_and_reaps_the_child() {
+        let folder = tempfile::tempdir().unwrap();
+        let registry = TerminalRegistry::default();
+        let script = "trap '' HUP; echo pid=$$; while :; do sleep 1; done";
+        let (attachment, events) = started(&registry, folder.path(), "a", Some(script));
+        let seen = read_until(&events, "\r\n");
+        let pid = seen.trim().trim_start_matches("pid=").to_owned();
+        assert!(exists(&pid));
+
+        assert!(registry.close(&attachment.session));
+        eventually("the child is gone", || !exists(&pid));
+    }
+
+    #[test]
+    fn close_does_not_run_a_half_typed_command() {
+        let folder = tempfile::tempdir().unwrap();
+        let registry = TerminalRegistry::default();
+        let (attachment, events) = started(&registry, folder.path(), "a", None);
+        block_on(registry.write(&attachment.session, b"echo ready\n")).unwrap();
+        read_until(&events, "ready\r\n");
+        block_on(registry.write(&attachment.session, b"touch marker")).unwrap();
+        read_until(&events, "touch marker");
+
+        registry.close(&attachment.session);
+        std::thread::sleep(Duration::from_secs(1));
+        assert!(!folder.path().join("marker").exists());
+    }
+
+    #[test]
+    fn a_shell_that_does_not_read_blocks_neither_the_writer_nor_the_registry() {
+        let folder = tempfile::tempdir().unwrap();
+        let registry = Arc::new(TerminalRegistry::default());
+        let script = "stty raw -echo; echo ready; exec sleep 60";
+        let (attachment, events) = started(&registry, folder.path(), "a", Some(script));
+        read_until(&events, "ready");
+
+        let (done, finished) = mpsc::channel();
+        let worker = Arc::clone(&registry);
+        let id = attachment.session.clone();
+        std::thread::spawn(move || {
+            let paste = vec![b'x'; 1024 * 1024];
+            let refused = (0..16).any(|_| {
+                matches!(
+                    block_on(worker.write(&id, &paste)),
+                    Err(TerminalError::InputOverflow)
+                )
+            });
+            worker.close(&id);
+            done.send(refused).unwrap();
+        });
+        assert!(
+            finished
+                .recv_timeout(Duration::from_secs(20))
+                .expect("writing returns"),
+            "the backlog is bounded"
+        );
+    }
+
+    #[test]
+    fn every_shell_has_its_own_id_and_every_view_hears_it_closed() {
+        let folder = tempfile::tempdir().unwrap();
+        let registry = TerminalRegistry::default();
+        let (first, events) = started(&registry, folder.path(), "a", None);
+        let (sender, other) = mpsc::channel();
+        let session = registry.existing(&first.session).unwrap();
+        assert!(
+            session
+                .attach(Box::new(move |event| sender.send(event).is_ok()), None)
+                .is_ok()
+        );
+
+        registry.close(&first.session);
+        for view in [events, other] {
+            assert!(
+                view.iter()
+                    .any(|event| matches!(event, TerminalEvent::Exited))
+            );
         }
-        assert!(history.len() <= HISTORY_LIMIT);
-        assert!(history.starts_with(b"0123"));
-        assert!(history.ends_with(line));
+        let (second, _events) = started(&registry, folder.path(), "a", None);
+        assert_ne!(first.session, second.session);
+        assert!(matches!(
+            block_on(registry.write(&first.session, b"x")),
+            Err(TerminalError::UnknownSession(_))
+        ));
+    }
+
+    #[test]
+    fn a_shell_that_exits_at_once_is_not_kept() {
+        let folder = tempfile::tempdir().unwrap();
+        let registry = TerminalRegistry::default();
+        for _ in 0..20 {
+            let (attachment, _events) = started(&registry, folder.path(), "a", Some("true"));
+            eventually("the session is forgotten", || {
+                registry.existing(&attachment.session).is_err()
+            });
+        }
+    }
+
+    #[test]
+    fn a_replay_neither_repeats_nor_loses_live_output() {
+        let folder = tempfile::tempdir().unwrap();
+        let registry = TerminalRegistry::default();
+        let script = "i=0; while [ $i -lt 3000 ]; do echo line-$i.; i=$((i+1)); done; sleep 60";
+        let (attachment, events) = started(&registry, folder.path(), "a", Some(script));
+        read_until(&events, "line-100.");
+        let (sender, late) = mpsc::channel();
+        let session = registry.existing(&attachment.session).unwrap();
+        assert!(
+            session
+                .attach(Box::new(move |event| sender.send(event).is_ok()), None)
+                .is_ok()
+        );
+        let seen = read_until(&late, "line-2999.");
+        let lines: Vec<&str> = seen.split_whitespace().collect();
+        let expected: Vec<String> = (0..3000).map(|i| format!("line-{i}.")).collect();
+        assert_eq!(lines, expected);
+    }
+
+    #[test]
+    fn the_number_of_shells_is_limited_and_unattended_idle_ones_are_ended() {
+        let folder = tempfile::tempdir().unwrap();
+        let registry = TerminalRegistry::default().with_limits(TerminalLimits {
+            max_sessions: 1,
+            idle_timeout: Duration::from_secs(2),
+        });
+        let (first, _events) = started(&registry, folder.path(), "a", None);
+        let (refused, _refused_events) = shell(&registry, folder.path(), "b", None);
+        assert!(matches!(refused, Err(TerminalError::TooManyShells)));
+
+        std::thread::sleep(Duration::from_secs(3));
+        assert_eq!(registry.reap_idle(), 0, "a viewed shell stays");
+        registry.detach(&first);
+        assert_eq!(registry.reap_idle(), 0, "it has only just been left");
+        eventually("the idle shell is ended", || {
+            registry.existing(&first.session).is_err()
+        });
+    }
+
+    #[test]
+    fn closing_by_owner_ends_the_shells_that_owner_saw() {
+        let folder = tempfile::tempdir().unwrap();
+        let registry = TerminalRegistry::default();
+        let owner = Uuid::new_v4();
+        let (mine, _a) = started(&registry, folder.path(), "a", None);
+        let (other, _b) = started(&registry, folder.path(), "b", None);
+        let session = registry.existing(&mine.session).unwrap();
+        assert!(session.attach(Box::new(|_| true), Some(owner)).is_ok());
+
+        assert_eq!(registry.close_owned_by(owner), 1);
+        assert!(registry.existing(&mine.session).is_err());
+        assert!(registry.existing(&other.session).is_ok());
     }
 }
 

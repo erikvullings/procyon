@@ -4,6 +4,8 @@
 //!
 //! Input and output travel as binary frames, everything else as JSON text frames. A shell outlives
 //! its socket, as in the desktop app: opening the same folder again reattaches and replays it.
+//! Shells and sockets are limited, unattended idle shells are ended, and revoking a paired device
+//! ends every shell it saw, connected or not.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -13,7 +15,10 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Extension, State};
 use axum::http::{HeaderMap, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
-use fm_terminal::{TerminalEvent, TerminalRegistry, TerminalSink, TerminalSize};
+use fm_terminal::{
+    OpenTerminal, TerminalAttachment, TerminalEvent, TerminalLimits, TerminalRegistry,
+    TerminalSink, TerminalSize,
+};
 use fm_transport_dto::LocationDto;
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
@@ -30,6 +35,15 @@ const MAX_QUEUED_BYTES: usize = 32 * 1024 * 1024;
 const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
 /// How often a connection checks that its device has not been revoked.
 const REVOCATION_CHECK: Duration = Duration::from_secs(15);
+/// A client that takes longer than this to accept one frame is dropped.
+const SEND_TIMEOUT: Duration = Duration::from_secs(30);
+/// The most terminal connections served at once.
+pub(crate) const MAX_SOCKETS: usize = 64;
+/// How many shells a server keeps, and how long an unattended quiet one lasts.
+pub(crate) const LIMITS: TerminalLimits = TerminalLimits {
+    max_sessions: 32,
+    idle_timeout: Duration::from_secs(60 * 60),
+};
 
 #[derive(Debug, Deserialize)]
 #[serde(
@@ -74,10 +88,16 @@ pub(crate) async fn connect(
     if !origin_is_allowed(&state.cors_allowed_origins, &headers, &uri) {
         return StatusCode::FORBIDDEN.into_response();
     }
+    let Ok(permit) = Arc::clone(&state.terminal_sockets).try_acquire_owned() else {
+        return StatusCode::TOO_MANY_REQUESTS.into_response();
+    };
     let device = device.map(|Extension(device)| device);
     upgrade
         .max_message_size(MAX_MESSAGE_BYTES)
-        .on_upgrade(move |socket| serve(socket, state, registry, device))
+        .on_upgrade(move |socket| async move {
+            serve(socket, state, registry, device).await;
+            drop(permit);
+        })
 }
 
 /// No `Origin` (not a browser), a configured CORS origin, or the server's own.
@@ -98,9 +118,29 @@ fn origin_is_allowed(allowed: &[String], headers: &HeaderMap, uri: &Uri) -> bool
             .is_some_and(|(_, authority)| Some(authority) == host)
 }
 
-async fn reply(socket: &mut WebSocket, message: &Reply) -> Result<(), axum::Error> {
+/// Sends one frame; `false` when the client is gone or too slow to take it.
+async fn send(socket: &mut WebSocket, message: Message) -> bool {
+    matches!(
+        tokio::time::timeout(SEND_TIMEOUT, socket.send(message)).await,
+        Ok(Ok(()))
+    )
+}
+
+async fn reply(socket: &mut WebSocket, message: &Reply) -> bool {
     let text = serde_json::to_string(message).expect("a terminal reply serialises");
-    socket.send(Message::Text(text.into())).await
+    send(socket, Message::Text(text.into())).await
+}
+
+/// Takes the connection's view off its shell however the connection ends.
+struct View {
+    registry: Arc<TerminalRegistry>,
+    attachment: TerminalAttachment,
+}
+
+impl Drop for View {
+    fn drop(&mut self) {
+        self.registry.detach(&self.attachment);
+    }
 }
 
 /// The first message: which shell to open.
@@ -153,18 +193,15 @@ async fn serve(
     let uri = location.uri.clone();
     let native_path = fm_domain::Location::from(location).to_native_path().ok();
     let size = TerminalSize { columns, rows };
-    let opened = registry
-        .open(
-            &state.service,
-            &uri,
-            native_path.as_deref(),
-            size,
-            shell_integration,
-            sink,
-        )
-        .await;
-    let session = match opened {
-        Ok(session) => session,
+    let request = OpenTerminal {
+        location_uri: &uri,
+        native_path: native_path.as_deref(),
+        size,
+        shell_integration,
+        owner: device.map(|device| device.0),
+    };
+    let attachment = match registry.open(&state.service, request, sink).await {
+        Ok(attachment) => attachment,
         Err(error) => {
             let _ = reply(
                 &mut socket,
@@ -177,7 +214,18 @@ async fn serve(
         }
     };
     tracing::info!(location = %uri, "terminal attached");
-    if reply(&mut socket, &Reply::Opened).await.is_err() {
+    let view = View {
+        registry: Arc::clone(&registry),
+        attachment,
+    };
+    let session = view.attachment.session.as_str();
+    let revoked = || device.filter(|device| state.session_manager.is_revoked(*device));
+    // A device revoked while its shell was opening was not yet listed as an owner of it.
+    if let Some(device) = revoked() {
+        registry.close_owned_by(device.0);
+        return;
+    }
+    if !reply(&mut socket, &Reply::Opened).await {
         return;
     }
 
@@ -186,15 +234,16 @@ async fn serve(
         tokio::select! {
             () = state.session_end.cancelled() => break,
             _ = revocation.tick() => {
-                if device.is_some_and(|device| state.session_manager.is_revoked(device)) {
-                    registry.close(&session);
+                if let Some(device) = revoked() {
+                    registry.close_owned_by(device.0);
                     break;
                 }
             }
             event = events.recv() => match event {
                 Some(TerminalEvent::Output(bytes)) => {
                     queued.fetch_sub(bytes.len(), Ordering::Relaxed);
-                    if socket.send(Message::Binary(bytes.into())).await.is_err() {
+                    // Output already waiting is not for a device revoked meanwhile.
+                    if revoked().is_some() || !send(&mut socket, Message::Binary(bytes.into())).await {
                         break;
                     }
                 }
@@ -208,13 +257,13 @@ async fn serve(
             message = socket.recv() => {
                 let Some(Ok(message)) = message else { break };
                 let result = match message {
-                    Message::Binary(bytes) => registry.write(&session, &bytes).await,
+                    Message::Binary(bytes) => registry.write(session, &bytes).await,
                     Message::Text(text) => match serde_json::from_str::<Request>(&text) {
                         Ok(Request::Resize { columns, rows }) => {
-                            registry.resize(&session, TerminalSize { columns, rows }).await
+                            registry.resize(session, TerminalSize { columns, rows }).await
                         }
                         Ok(Request::Close) => {
-                            registry.close(&session);
+                            registry.close(session);
                             break;
                         }
                         Ok(Request::Open { .. }) | Err(_) => break,
@@ -228,7 +277,7 @@ async fn serve(
             }
         }
     }
-    let _ = socket.send(Message::Close(None)).await;
+    let _ = send(&mut socket, Message::Close(None)).await;
 }
 
 #[cfg(test)]

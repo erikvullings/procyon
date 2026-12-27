@@ -666,6 +666,7 @@ type AssistPanel =
 /** A bottom drawer whose xterm instances remain mounted and keyed by backing location. */
 export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
   const terminals = new Map<string, LiveTerminal>();
+  const disposed = new WeakSet<LiveTerminal>();
   let observer: ResizeObserver | undefined;
   /** Where terminals are shown; running ones take their font size from it. */
   let terminalElement: HTMLElement | undefined;
@@ -1178,8 +1179,14 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
     askAboutBlock(live, FIX_REQUEST, t('terminal', 'blockFix'), block);
   }
 
-  /** Ends a tab's terminal and forgets its assistant conversation. */
+  /**
+   * Drops a tab's terminal view and forgets its assistant conversation. The shell keeps running,
+   * to be reattached by the next view of its folder.
+   */
   function disposeLive(live: LiveTerminal): void {
+    disposed.add(live);
+    live.openToken = undefined;
+    if (live.sessionId !== undefined) currentAttrs?.client.detach?.(live.sessionId);
     live.search.dispose();
     live.terminal.dispose();
     live.awaiting = undefined;
@@ -2458,8 +2465,10 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
         .then((id) => {
           session.opening = undefined;
           if (session.openToken !== token) {
-            // The session was restarted while it opened: this one is no longer wanted.
-            void attrs.client.close(id);
+            // The view went away while it opened; or the session was restarted, and this one
+            // is no longer wanted.
+            if (disposed.has(session)) attrs.client.detach?.(id);
+            else void attrs.client.close(id);
             return;
           }
           session.sessionId = id;

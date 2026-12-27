@@ -1042,6 +1042,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn closing_a_shell_reaches_the_server() {
+        let fixture = SshFixture::start().await;
+        let session = connected_session(&fixture).await;
+        let channel = session
+            .open_shell("xterm-256color", 80, 24, None)
+            .await
+            .expect("opening a shell channel must succeed");
+
+        channel.writer.close().await.expect("closing must succeed");
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while fixture
+            .closed_channels
+            .load(std::sync::atomic::Ordering::SeqCst)
+            == 0
+        {
+            assert!(std::time::Instant::now() < deadline, "no close arrived");
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    }
+
+    #[tokio::test]
     async fn open_shell_with_a_cwd_execs_a_quoted_cd_prefixed_login_shell() {
         let fixture = SshFixture::start().await;
         let session = connected_session(&fixture).await;

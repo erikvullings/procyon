@@ -153,13 +153,18 @@ impl ServerConfig {
     }
 
     /// Whether the embedded terminal is served. On by default only for a plain local server:
-    /// loopback bind, no public host name (which means a reverse proxy publishes it) and no
-    /// restriction to accessible roots (which a shell would walk straight out of). Anything else
-    /// needs [`Self::enable_terminal`].
+    /// loopback bind, authentication enabled, no public host name (which means a reverse proxy
+    /// publishes it), no extra CORS origin (whose pages could drive it) and no restriction to
+    /// accessible roots (which a shell would walk straight out of). Anything else needs
+    /// [`Self::enable_terminal`].
     #[must_use]
     pub fn terminal_enabled(&self) -> bool {
         self.enable_terminal
-            || (self.is_loopback() && self.public_hosts.is_empty() && self.roots.is_empty())
+            || (self.is_loopback()
+                && !self.dev_mode_auth_disabled
+                && self.public_hosts.is_empty()
+                && self.cors_allowed_origins.is_empty()
+                && self.roots.is_empty())
     }
 
     /// Validates the opt-in desktop semantic-library attachment.
@@ -356,6 +361,14 @@ mod tests {
             },
             ServerConfig {
                 roots: vec![std::env::temp_dir()],
+                ..ServerConfig::default()
+            },
+            ServerConfig {
+                cors_allowed_origins: vec!["https://app.example.com".into()],
+                ..ServerConfig::default()
+            },
+            ServerConfig {
+                dev_mode_auth_disabled: true,
                 ..ServerConfig::default()
             },
         ];

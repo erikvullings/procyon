@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::auth::{DeviceId, DeviceRecord, MEDIA_TOKEN_SECONDS};
+use crate::auth::{DeviceId, DeviceRecord, media_token_seconds};
 use crate::state::AppState;
 
 /// Exchanges the pairing code for a device token.
@@ -103,7 +103,7 @@ pub(crate) async fn issue_media_token(
         .map_err(|_| StatusCode::BAD_REQUEST)?;
     Ok(Json(MediaTokenResponse {
         token: token.as_str().to_owned(),
-        expires_in_seconds: MEDIA_TOKEN_SECONDS,
+        expires_in_seconds: media_token_seconds(&request.path),
     }))
 }
 
@@ -134,7 +134,14 @@ pub(crate) async fn revoke_device(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> StatusCode {
-    match state.session_manager.revoke_device(id) {
+    let revoked = state.session_manager.revoke_device(id);
+    // Refused from now on even when the list could not be saved; its shells end either way.
+    if !matches!(revoked, Ok(false))
+        && let Some(terminal) = &state.terminal
+    {
+        terminal.close_owned_by(id);
+    }
+    match revoked {
         Ok(true) => StatusCode::NO_CONTENT,
         Ok(false) => StatusCode::NOT_FOUND,
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR,

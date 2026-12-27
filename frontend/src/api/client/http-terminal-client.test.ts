@@ -89,6 +89,20 @@ describe('the browser terminal client', () => {
     expect(dropped.events).toEqual([{ type: 'exited' }]);
   });
 
+  it('detaches by closing the socket, not the shell, and says nothing more', async () => {
+    const { client, socket, events, id } = await opened();
+    socket.reply({ type: 'opened' });
+    const session = await id;
+
+    client.detach?.(session);
+    socket.onclose?.();
+
+    expect(socket.closed).toBe(true);
+    expect(socket.sent).toHaveLength(1);
+    expect(events).toEqual([]);
+    await expect(client.close(session)).resolves.toBe(false);
+  });
+
   it('rejects when the server refuses the shell', async () => {
     const { socket, id } = await opened();
     socket.reply({ type: 'error', message: 'outside the accessible roots' });

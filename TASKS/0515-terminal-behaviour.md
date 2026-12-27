@@ -81,3 +81,10 @@ The embedded terminal (0126) uses xterm.js 6 with only the fit addon. From `term
     Cmd+click links, bare LF. Not checked: desktop app, Windows, real starship/oh-my-posh prompts.
   - There were no path links in the terminal; only URL links were added.
   - Optional items (split, copy-on-select setting, visual bell) not done.
+- 2026-12-28 claude: review fixes. A closed shell is killed and reaped before its PTY writer drops
+  (dropping it types `\n` + EOF, which ran half-typed input); SSH channels are closed. Each shell
+  has its own id (`fm-terminal/src/session.rs`); replay and live output share one lock; local input
+  is written by a per-shell thread with a bounded backlog. Server: revocation closes the device's
+  shells, 32 shells / 64 sockets / 1 h idle reaping, terminal token single-use for 30 s, and the
+  default-on rule also needs authentication and no CORS origins. Browser views `detach` on
+  disposal. Not checked: Windows, a real `sshd`, the desktop app by hand.

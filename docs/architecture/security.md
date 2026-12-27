@@ -313,17 +313,24 @@ only needs to set what it wants to override.
 **`GET /api/v1/terminal` is remote code execution**: it is a shell on the server for anyone who
 holds a session token. Accessible roots limit the folder a shell starts in, not where it goes.
 
-- Off unless the server binds to loopback with no `publicHosts` and no `roots`, or
-  `--enable-terminal` / `enableTerminal` is set. Disabled means `404` and
-  `embeddedTerminal: false` in the runtime capabilities.
+- Off unless the server binds to loopback with authentication enabled and no `publicHosts`,
+  `corsOrigins` or `roots`, or `--enable-terminal` / `enableTerminal` is set. Disabled means `404`
+  and `embeddedTerminal: false` in the runtime capabilities.
 - Behind a reverse proxy, set `publicHosts`: a proxy that rewrites `Host` to a loopback name would
   otherwise make the server look local.
-- Authentication is the session token: `Authorization: Bearer` from a non-browser client, a
-  short-lived media token bound to `/api/v1/terminal` as `?token=` from a browser.
+- Authentication is the session token: `Authorization: Bearer` from a non-browser client. A
+  browser passes `?token=`, a media token bound to `/api/v1/terminal` that lives 30 seconds and
+  works once.
 - Browsers apply no CORS to WebSockets, so an `Origin` that is neither the request's `Host` nor in
   `corsOrigins` gets `403`.
-- A revoked device loses its connection and its shell within 15 seconds.
-- A shell outlives its connection; it ends when it exits or the server stops.
+- Revoking a device ends every shell it opened or attached to at once, connected or not, also
+  when another device shares that shell. An open connection of the device gets no more output.
+- A shell outlives its connection; it ends when it exits, is closed or the server stops. One that
+  no connection shows and that had no input or output for an hour is ended, so a long silent job
+  needs an open view (or `nohup`/`tmux`).
+- At most 32 shells and 64 terminal connections; a connection that accepts no data for 30 seconds
+  is dropped. The desktop app has no such limits.
+- Ending a shell kills and reaps it before its PTY is closed, so half-typed input never runs.
 - Keystrokes and output are not written to the audit log.
 
 ## Threat Model

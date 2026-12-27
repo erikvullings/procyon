@@ -118,6 +118,41 @@ describe('TerminalDrawer', () => {
     ).not.toThrow();
   });
 
+  it('detaches a shell that finishes opening after its view was removed', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: false, addListener: vi.fn(), removeListener: vi.fn() })),
+    );
+    let resolveOpen: ((sessionId: string) => void) | undefined;
+    const client = new MockTerminalClient();
+    vi.spyOn(client, 'open').mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveOpen = resolve;
+        }),
+    );
+    const close = vi.spyOn(client, 'close');
+    const detach = vi.spyOn(client, 'detach');
+    m.mount(root, {
+      view: () =>
+        m(TerminalDrawer, {
+          open: true,
+          tabKey: 'pane-1:tab-1',
+          location: { providerId: 'local', uri: 'file:///home' },
+          client,
+          onToggle: vi.fn(),
+        }),
+    });
+    await vi.waitFor(() => expect(resolveOpen).toBeDefined());
+
+    m.mount(root, null);
+    resolveOpen?.('late-session');
+
+    await vi.waitFor(() => expect(detach).toHaveBeenCalledWith('late-session'));
+    expect(close).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it('opens one PTY while terminal startup is still pending across redraws', () => {
     vi.stubGlobal(
       'matchMedia',
@@ -996,6 +1031,7 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
   let autoRunReadOnly = true;
   let folderNames: readonly string[] = ['README.md'];
   const saveNote = vi.fn();
+  const detach = vi.fn();
 
   const bytes = (text: string) => [...new TextEncoder().encode(text)];
   const textarea = () => {
@@ -1051,6 +1087,7 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
             write,
             resize: vi.fn(async () => undefined),
             close: vi.fn(async () => true),
+            detach,
             assist,
             assistClose,
           },
@@ -2395,6 +2432,14 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
     disposeTab?.('pane-1:tab-1');
 
     expect(assistClose).toHaveBeenCalledWith(sentAt(0)?.sessionId);
+  });
+
+  it('detaches from the shell, without ending it, when the tab closes', async () => {
+    await mount();
+
+    disposeTab?.('pane-1:tab-1');
+
+    expect(detach).toHaveBeenCalledWith('session-1');
   });
 
   it('explains from the visible output when the shell reports no command blocks', async () => {

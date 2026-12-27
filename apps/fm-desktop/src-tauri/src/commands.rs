@@ -96,7 +96,7 @@ use fm_transport_dto::{
 #[cfg(target_os = "windows")]
 use std::any::Any;
 
-use fm_terminal::{TerminalError, TerminalEvent, TerminalRegistry, TerminalSize};
+use fm_terminal::{OpenTerminal, TerminalError, TerminalEvent, TerminalRegistry, TerminalSize};
 
 use crate::{
     AppState, event_stream::EventSubscriptionRegistry, native_menu::NativeMenuActionChannel,
@@ -122,16 +122,16 @@ pub(crate) async fn open_embedded_terminal(
 ) -> Result<String, TerminalError> {
     let location_uri = location.uri.clone();
     let native_path = fm_domain::Location::from(location).to_native_path().ok();
-    registry
-        .open(
-            &state.service,
-            &location_uri,
-            native_path.as_deref(),
-            TerminalSize { columns, rows },
-            shell_integration,
-            Box::new(move |event| channel.send(event).is_ok()),
-        )
-        .await
+    let request = OpenTerminal {
+        location_uri: &location_uri,
+        native_path: native_path.as_deref(),
+        size: TerminalSize { columns, rows },
+        shell_integration,
+        owner: None,
+    };
+    let sink = Box::new(move |event| channel.send(event).is_ok());
+    let attachment = registry.open(&state.service, request, sink).await?;
+    Ok(attachment.session)
 }
 
 /// Ends one embedded terminal session, so its shell can restart with command-block integration

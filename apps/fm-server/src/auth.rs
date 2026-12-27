@@ -13,6 +13,7 @@
 //! A device token is also accepted as `?token=` on the SSE stream, the one place a browser
 //! `EventSource` cannot send a header.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -42,6 +43,10 @@ const DAY_SECONDS: u64 = 24 * 60 * 60;
 pub const DEFAULT_DEVICE_TOKEN_DAYS: u64 = 30;
 /// Lifetime of a media token, in seconds.
 pub const MEDIA_TOKEN_SECONDS: u64 = 10 * 60;
+/// A terminal token opens a shell, so it is good for one connection made at once.
+pub const TERMINAL_TOKEN_SECONDS: u64 = 30;
+/// The path whose media tokens are short-lived and single-use.
+const TERMINAL_TOKEN_PATH: &str = "/api/v1/terminal";
 const PAIRING_CODE_SECONDS: u64 = 10 * 60;
 const PAIRING_MAX_ATTEMPTS: u8 = 5;
 const PAIRING_LOCKOUT_SECONDS: u64 = 60;
@@ -96,6 +101,9 @@ pub enum SessionValidationError {
     /// The token is valid but not for this kind of request or path.
     #[error("session token not valid here")]
     WrongScope,
+    /// A single-use token was presented again.
+    #[error("token already used")]
+    AlreadyUsed,
     /// The pairing code is unknown, used, expired or locked.
     #[error("pairing code rejected")]
     PairingRejected,
@@ -158,6 +166,8 @@ pub struct SessionManager {
     devices_path: Option<PathBuf>,
     devices: Mutex<Vec<DeviceRecord>>,
     pairing: Mutex<Option<PairingCode>>,
+    /// Signatures of the terminal tokens already used, with their expiry.
+    used_tokens: Mutex<HashMap<String, u64>>,
 }
 
 /// Builds the session manager a server with `config` uses.
@@ -167,6 +177,15 @@ pub fn session_manager_for(config: &crate::config::ServerConfig) -> SessionManag
     match &config.device_store_path {
         Some(path) => manager.with_device_store(path.clone()),
         None => manager,
+    }
+}
+
+/// How long a media token for `path` lives.
+pub(crate) fn media_token_seconds(path: &str) -> u64 {
+    if within(path, TERMINAL_TOKEN_PATH) {
+        TERMINAL_TOKEN_SECONDS
+    } else {
+        MEDIA_TOKEN_SECONDS
     }
 }
 
@@ -213,6 +232,7 @@ impl SessionManager {
             devices_path: None,
             devices: Mutex::new(Vec::new()),
             pairing: Mutex::new(None),
+            used_tokens: Mutex::new(HashMap::new()),
         }
     }
 
@@ -315,12 +335,19 @@ impl SessionManager {
             .iter()
             .any(|prefix| within(path, prefix))
             || !within(path, scope)
-            || media_scope(scope, resource) != verified.scope
         {
+            return Err(SessionValidationError::WrongScope);
+        }
+        // A terminal token's scope ends in a nonce instead of a resource digest.
+        let single_use = within(scope, TERMINAL_TOKEN_PATH);
+        if !single_use && media_scope(scope, resource) != verified.scope {
             return Err(SessionValidationError::WrongScope);
         }
         // Revoking a device ends the tokens issued for it.
         self.check_device(&verified.id, now)?;
+        if single_use {
+            self.use_up(token, now)?;
+        }
         Ok(verified.id.parse().ok().map(DeviceId))
     }
 
@@ -331,6 +358,16 @@ impl SessionManager {
             .unwrap_or_else(|e| e.into_inner())
             .iter()
             .any(|record| record.id == device.0 && record.revoked)
+    }
+
+    /// Remembers a single-use token until it expires, refusing it the second time.
+    fn use_up(&self, token: &str, now: u64) -> Result<(), SessionValidationError> {
+        let mut used = self.used_tokens.lock().unwrap_or_else(|e| e.into_inner());
+        used.retain(|_, expires| *expires > now);
+        match used.insert(token.to_owned(), now + TERMINAL_TOKEN_SECONDS) {
+            None => Ok(()),
+            Some(_) => Err(SessionValidationError::AlreadyUsed),
+        }
     }
 
     fn verify_device(&self, token: &str, now: u64) -> Result<(), SessionValidationError> {
@@ -411,11 +448,17 @@ impl SessionManager {
             return Err(SessionValidationError::WrongScope);
         }
         let id = device.map_or_else(Uuid::new_v4, |device| device.0);
+        let scope = if within(path, TERMINAL_TOKEN_PATH) {
+            // The nonce keeps two tokens of the same second apart.
+            format!("{path}#{}", Uuid::new_v4())
+        } else {
+            media_scope(path, resource)
+        };
         Ok(self.sign(
             Kind::Media,
             &id.to_string(),
-            now + MEDIA_TOKEN_SECONDS,
-            &media_scope(path, resource),
+            now + media_token_seconds(path),
+            &scope,
         ))
     }
 

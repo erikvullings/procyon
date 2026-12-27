@@ -47,6 +47,15 @@ impl RemoteShellWriter {
             .map_err(|error| SshError::Session(error.to_string()))
     }
 
+    /// Closes the channel, which hangs up the remote shell. The reader is not told: stop polling
+    /// it.
+    pub async fn close(&self) -> Result<(), SshError> {
+        self.write
+            .close()
+            .await
+            .map_err(|error| SshError::Session(error.to_string()))
+    }
+
     /// Reports a new terminal size to the remote PTY.
     pub async fn resize(&self, cols: u32, rows: u32) -> Result<(), SshError> {
         self.write

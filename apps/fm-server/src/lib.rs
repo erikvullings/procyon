@@ -924,10 +924,13 @@ pub fn build_router_with_auth(
         )),
         semantic_access: Arc::new(semantic_access_context(config)),
         terminal: config.terminal_enabled().then(|| {
-            Arc::new(fm_terminal::TerminalRegistry::with_wrapper_dir(
-                fm_terminal::wrapper_dir(&config.settings_directory),
-            ))
+            let wrappers = fm_terminal::wrapper_dir(&config.settings_directory);
+            Arc::new(
+                fm_terminal::TerminalRegistry::with_wrapper_dir(wrappers)
+                    .with_limits(routes::terminal::LIMITS),
+            )
         }),
+        terminal_sockets: Arc::new(tokio::sync::Semaphore::new(routes::terminal::MAX_SOCKETS)),
     };
 
     let (router, api) = api_router().split_for_parts();

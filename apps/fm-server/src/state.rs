@@ -120,6 +120,8 @@ pub(crate) struct AppState {
     pub(crate) semantic_access: Arc<SemanticAccessContext>,
     /// The embedded terminal's shells; `None` when this server offers no terminal.
     pub(crate) terminal: Option<Arc<TerminalRegistry>>,
+    /// One permit per terminal connection.
+    pub(crate) terminal_sockets: Arc<tokio::sync::Semaphore>,
 }
 
 impl AppState {

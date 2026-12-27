@@ -59,6 +59,10 @@ export class MockTerminalClient implements TerminalClient {
     return this.sessions.delete(sessionId);
   }
 
+  detach(_sessionId: string): void {
+    // A mock session has no connection to drop.
+  }
+
   async write(sessionId: string, data: Uint8Array): Promise<void> {
     const session = this.sessions.get(sessionId);
     if (session === undefined) return;

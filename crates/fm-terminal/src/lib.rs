@@ -3,10 +3,11 @@
 //! over a Tauri channel, `fm-server` over a WebSocket.
 
 mod registry;
+mod session;
 mod shell_integration;
 
 pub use registry::{
-    TerminalError, TerminalEvent, TerminalRegistry, TerminalSink, TerminalSize, default_shell_name,
-    shell_name_from,
+    OpenTerminal, TerminalAttachment, TerminalError, TerminalEvent, TerminalLimits,
+    TerminalRegistry, TerminalSink, TerminalSize, default_shell_name, shell_name_from,
 };
 pub use shell_integration::wrapper_dir;

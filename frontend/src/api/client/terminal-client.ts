@@ -41,6 +41,11 @@ export interface TerminalClient {
   ): Promise<string>;
   /** Ends one session, so its shell can restart with different startup settings. */
   close(sessionId: string): Promise<boolean>;
+  /**
+   * Stops listening to a session whose view is gone; its shell keeps running. Absent where a
+   * view holds no connection of its own (the desktop app).
+   */
+  detach?(sessionId: string): void;
   write(sessionId: string, data: Uint8Array): Promise<void>;
   resize(sessionId: string, columns: number, rows: number): Promise<void>;
   /**

@@ -235,13 +235,15 @@ set through `cross-env`.
 
 `fm-server` serves the embedded terminal over a WebSocket, with the same session-token
 authentication as the rest of the API. It is on by default only for a plain local server: loopback
-bind, no `--public-host` and no `--root`. Anything else needs `--enable-terminal`
+bind, authentication enabled, no `--public-host`, `--cors-origin` or `--root`. Anything else
+(including `pnpm dev:server`, which passes it) needs `--enable-terminal`
 (`FM_SERVER_ENABLE_TERMINAL=true`, or `enableTerminal = true` in the config file). A reverse proxy
 that rewrites `Host` to a loopback name makes a published server look local, so set `--public-host`
 behind a proxy. A browser page from another origin is refused, unless listed in `--cors-origin`.
 
 A shell keeps running when the browser tab closes, and opening the same folder again reattaches to
-it, as in the desktop app. The browser terminal has no `#` assistant; that needs the desktop app.
+it, as in the desktop app. The server ends a shell that nobody watches after an hour without input
+or output, keeps at most 32, and ends a device's shells when it is revoked. The browser terminal has no `#` assistant; that needs the desktop app.
 
 ### AI endpoints, and which hosts the server may reach
 

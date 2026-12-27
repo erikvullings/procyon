@@ -97,6 +97,8 @@ pub struct SshFixture {
     /// shell-channel tests use this to verify a `cd <dir>`-prefixed command
     /// was sent, and that it was quoted correctly).
     pub last_exec_command: Arc<std::sync::Mutex<Option<Vec<u8>>>>,
+    /// How many channels clients have closed.
+    pub closed_channels: Arc<std::sync::atomic::AtomicUsize>,
     /// How many `direct-tcpip` channels this fixture has opened as a jump host.
     pub forwarded_connections: Arc<std::sync::atomic::AtomicUsize>,
     exec: Arc<ExecBehaviour>,
@@ -151,6 +153,7 @@ impl SshFixture {
         let authorized_public_key = authorized_client_key.public_key().clone();
         let last_exec_command = Arc::new(std::sync::Mutex::new(None));
         let forwarded_connections = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let closed_channels = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let exec = Arc::new(ExecBehaviour::default());
         let mut server = FixtureServer {
             exec: exec.clone(),
@@ -159,6 +162,7 @@ impl SshFixture {
             last_exec_command: last_exec_command.clone(),
             read_delay,
             forwarded_connections: forwarded_connections.clone(),
+            closed_channels: closed_channels.clone(),
         };
 
         let accept_task = tokio::spawn(async move {
@@ -172,6 +176,7 @@ impl SshFixture {
             host_key_fingerprint,
             authorized_client_key,
             last_exec_command,
+            closed_channels,
             forwarded_connections,
             exec,
             accept_task,
@@ -238,6 +243,7 @@ struct FixtureServer {
     last_exec_command: Arc<std::sync::Mutex<Option<Vec<u8>>>>,
     read_delay: std::time::Duration,
     forwarded_connections: Arc<std::sync::atomic::AtomicUsize>,
+    closed_channels: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl ServerTrait for FixtureServer {
@@ -254,6 +260,7 @@ impl ServerTrait for FixtureServer {
             keyboard_round: 0,
             unechoed_channels: std::collections::HashSet::new(),
             forwarded_connections: self.forwarded_connections.clone(),
+            closed_channels: self.closed_channels.clone(),
         }
     }
 }
@@ -269,6 +276,7 @@ struct FixtureSshHandler {
     /// Tunnel and SFTP channels: their data is protocol, so it is never echoed back.
     unechoed_channels: std::collections::HashSet<ChannelId>,
     forwarded_connections: Arc<std::sync::atomic::AtomicUsize>,
+    closed_channels: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl ServerHandler for FixtureSshHandler {
@@ -506,6 +514,17 @@ impl ServerHandler for FixtureSshHandler {
         session: &mut russh::server::Session,
     ) -> Result<(), Self::Error> {
         session.channel_success(channel)?;
+        Ok(())
+    }
+
+    /// Counts closed channels (task 0515: an ended terminal closes its own).
+    async fn channel_close(
+        &mut self,
+        _channel: ChannelId,
+        _session: &mut russh::server::Session,
+    ) -> Result<(), Self::Error> {
+        self.closed_channels
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Ok(())
     }
 

@@ -119,6 +119,12 @@ export function createHttpTerminalClient(options: HttpTerminalOptions = {}): Ter
       send(sessionId, { type: 'close' });
       return true;
     },
+    detach: (sessionId) => {
+      const socket = sockets.get(sessionId);
+      // Forgotten first, so that closing the socket is not reported as the shell exiting.
+      sockets.delete(sessionId);
+      socket?.close();
+    },
     write: async (sessionId, data) => send(sessionId, data),
     resize: async (sessionId, columns, rows) => send(sessionId, { type: 'resize', columns, rows }),
     assist: () => Promise.reject(desktopHostRequiredError()),
