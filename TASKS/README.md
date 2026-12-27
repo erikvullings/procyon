@@ -839,8 +839,8 @@ Both waves are otherwise finished. None of this blocks wave 3.
 - 0541 Manual check of discovery on real network hardware.
 
 ### Wave 4 — Viewing, editing, compare and UI
-1. 0511 Themes: palettes, live updates, custom themes.
-2. 0515 Terminal behaviour (needs 0511).
+1. 0511 Themes: palettes, live updates, custom themes. **Done.**
+2. 0515 Terminal behaviour (needs 0511). **Done.**
 3. 0512 Editor essentials.
 4. 0513 File compare merge and large files (needs 0511).
 5. 0501 More thumbnail formats (needs 0500).
