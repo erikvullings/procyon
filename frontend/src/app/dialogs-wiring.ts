@@ -5,6 +5,7 @@ import { CHANGE_ATTRIBUTES_ACTION_ID } from '../features/attributes/attribute-fo
 import {
   COMPARE_BY_CONTENT_ACTION_ID,
   COMPARE_FILES_ACTION_ID,
+  RESOLVE_CONFLICTS_ACTION_ID,
   resolveDiffPair,
 } from '../features/file-diff/file-diff-actions';
 import { CONVERT_GEO_ACTION_ID, isConvertibleGeoFile } from '../features/geo/convert-geo-actions';
@@ -431,6 +432,23 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     setRequest(shellState, 'fileDiffRequest', {
       left: { location: pair.left.location, name: pair.left.name },
       right: { location: pair.right.location, name: pair.right.name },
+      ...(pair.base === undefined
+        ? {}
+        : { base: { location: pair.base.location, name: pair.base.name } }),
+    });
+    m.redraw();
+  }
+
+  function beginResolveConflicts(invocation: ActionInvocationContext | undefined): void {
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
+    if (paneId === undefined) return;
+    const [entry, more] = selectedEntriesOf(paneId, invocation?.selectedEntryIds);
+    if (entry === undefined || more !== undefined || entry.kind !== 'file') {
+      toast({ html: t('fileDiff', 'selectOneFile') });
+      return;
+    }
+    setRequest(shellState, 'fileDiffRequest', {
+      conflicted: { location: entry.location, name: entry.name },
     });
     m.redraw();
   }
@@ -849,6 +867,10 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     }
     if (actionId === COMPARE_FILES_ACTION_ID) {
       beginCompareFiles(invocation);
+      return true;
+    }
+    if (actionId === RESOLVE_CONFLICTS_ACTION_ID) {
+      beginResolveConflicts(invocation);
       return true;
     }
     if (actionId === SYNC_PROFILES_ACTION_ID) {

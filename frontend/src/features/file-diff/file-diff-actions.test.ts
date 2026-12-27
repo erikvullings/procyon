@@ -30,7 +30,9 @@ describe('resolveDiffPair', () => {
     expect(resolveDiffPair([a, b, entry('c')], [], true)).toBeUndefined();
     expect(resolveDiffPair([a, dir], [], true)).toBeUndefined();
     expect(resolveDiffPair([a], [dir], true)).toBeUndefined();
-    expect(resolveDiffPair([a, b], [entry('c')], true)).toEqual({ left: a, right: b });
+    const c = entry('c');
+    expect(resolveDiffPair([a, b], [c], true)).toEqual({ left: a, right: b, base: c });
+    expect(resolveDiffPair([a, b], [dir], true)).toEqual({ left: a, right: b });
   });
 });
 

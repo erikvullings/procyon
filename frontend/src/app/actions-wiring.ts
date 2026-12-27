@@ -3,6 +3,7 @@ import {
   COMPARE_BY_CONTENT_ACTION_ID,
   COMPARE_FILES_ACTION_ID,
   COMPARE_FILES_SHORTCUT,
+  RESOLVE_CONFLICTS_ACTION_ID,
 } from '../features/file-diff/file-diff-actions';
 import { CONVERT_GEO_ACTION_ID } from '../features/geo/convert-geo-actions';
 import { MINIFY_GEO_ACTION_ID } from '../features/geo/minify-geo-actions';
@@ -113,6 +114,9 @@ export function createActionsWiring(shellState: ShellState) {
         }),
         defaultShortcuts: [COMPARE_FILES_SHORTCUT],
       },
+      descriptor(RESOLVE_CONFLICTS_ACTION_ID, t('fileDiff', 'resolveAction'), {
+        requiresSelection: true,
+      }),
       {
         // Without a selection it looks up the folder shown, to browse it as it was.
         ...descriptor(PREVIOUS_VERSIONS_ACTION_ID, t('previousVersions', 'action'), {}),

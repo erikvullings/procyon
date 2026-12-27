@@ -12,6 +12,9 @@ const request: FileDiffRequest = {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 let root: HTMLElement;
 
+// jsdom measures no text; CodeMirror asks for it when it draws the selection.
+Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+
 afterEach(() => {
   m.mount(root, null);
   document.body.replaceChildren();
@@ -45,6 +48,7 @@ async function openMerge(files: Record<string, string>) {
     diffFiles: vi.fn().mockResolvedValue(result),
     diffRows: vi.fn(),
     closeDiff: vi.fn(),
+    readFileRange: vi.fn(),
     loadEditableFile,
     saveEditableFile,
   };

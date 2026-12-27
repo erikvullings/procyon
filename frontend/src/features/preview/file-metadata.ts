@@ -46,7 +46,7 @@ function isNonEmptyString(value: unknown): value is string {
  * with all fields `undefined` for images without EXIF (e.g. PNG, or JPEGs with stripped EXIF)
  * rather than throwing - EXIF is optional enrichment, never load-bearing. */
 export async function readImageExif(
-  dataUri: string,
+  image: string | Uint8Array,
 ): Promise<
   Pick<
     FileViewerImageMetadata,
@@ -54,7 +54,7 @@ export async function readImageExif(
   >
 > {
   try {
-    const tags = (await parseExif(dataUri, { gps: true })) as Record<string, unknown> | undefined;
+    const tags = (await parseExif(image, { gps: true })) as Record<string, unknown> | undefined;
     return {
       cameraMake: isNonEmptyString(tags?.Make) ? tags.Make : undefined,
       cameraModel: isNonEmptyString(tags?.Model) ? tags.Model : undefined,

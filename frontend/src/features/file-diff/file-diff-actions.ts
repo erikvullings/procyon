@@ -10,10 +10,15 @@ export const COMPARE_FILES_SHORTCUT: KeyChord = { key: 'F2', alt: true, shift: t
 /** Compares the two panes' folders byte for byte (task 0256). */
 export const COMPARE_BY_CONTENT_ACTION_ID = 'client.compareByContent';
 
+/** Resolves the merge conflict blocks of one file (task 0513). */
+export const RESOLVE_CONFLICTS_ACTION_ID = 'client.resolveConflicts';
+
 /** The two files to diff, in left/right order. */
 export interface FileDiffPair {
   readonly left: EntrySummary;
   readonly right: EntrySummary;
+  /** Offered for a three-way merge: the file selected in the other pane beside a selected pair. */
+  readonly base?: EntrySummary;
 }
 
 /**
@@ -27,10 +32,15 @@ export function resolveDiffPair(
 ): FileDiffPair | undefined {
   const isFile = (entry: EntrySummary) => entry.kind === 'file';
   const [first, second] = activeSelected;
-  if (activeSelected.length === 2 && first !== undefined && second !== undefined) {
-    return isFile(first) && isFile(second) ? { left: first, right: second } : undefined;
-  }
   const [counterpart] = otherSelected;
+  if (activeSelected.length === 2 && first !== undefined && second !== undefined) {
+    if (!(isFile(first) && isFile(second))) return undefined;
+    const base =
+      otherSelected.length === 1 && counterpart !== undefined && isFile(counterpart)
+        ? counterpart
+        : undefined;
+    return { left: first, right: second, ...(base === undefined ? {} : { base }) };
+  }
   if (
     activeSelected.length === 1 &&
     otherSelected.length === 1 &&

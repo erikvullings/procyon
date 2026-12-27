@@ -1,38 +1,63 @@
+/**
+ * Side-by-side comparison of two files (tasks 0256 and 0513): text rows, hex or images, merging
+ * the two, and resolving conflicts.
+ */
 import m, { type FactoryComponent } from 'mithril';
 import type { OperationClient } from '../../api/client/operation-client.ts';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
-import { errorText, t } from '../../i18n';
-import type { DiffRow, DiffSegment, FileDiffResult, Location } from '../../models';
-import { adjacentChange, changeBlockAt } from './file-diff-actions';
-import './file-diff.css';
 import { tickBox } from '../../components/tick-box';
+import { errorText, t } from '../../i18n';
 import { formatBytes } from '../../i18n/format';
-import { activeTheme } from '../../themes/active-theme';
-import { type EditableLanguage, editableLanguageForExtension } from '../editor/editor-language';
-import { highlightLine } from '../editor/line-highlight';
-import { diffSpans } from './diff-spans';
-import type { EditableFileClient, EditSession } from './edit-session';
+import type { FileDiffResult } from '../../models';
+import type { RangeClient } from './byte-source';
+import { createCloseGuard } from './close-guard';
+import { type ConflictSession, createConflictSession } from './conflict-session';
+import { ConflictView } from './conflict-view';
+import type { EditableFileClient, EditSession, NamedLocation } from './edit-session';
+import { adjacentChange, changeBlockAt } from './file-diff-actions';
+import { createHexDiffSession, type HexDiffSession } from './hex-diff-session';
+import { HexDiffView } from './hex-diff-view';
+import {
+  createImageDiffSession,
+  type ImageDiffSession,
+  imageMediaType,
+  MAX_IMAGE_BYTES,
+} from './image-diff-session';
+import { ImageDiffView } from './image-diff-view';
 import { createMergeSession, type MergeSession } from './merge-session';
 import { MergeView } from './merge-view';
 import { createRowSource, type RowSource } from './row-source';
+import { DIFF_ROW_HEIGHT, diffRow, languageOf, type SideLanguages } from './text-rows';
 import { type RevealRow, VirtualRows } from './virtual-rows';
 import type { ChangeBlock } from './virtual-scroll';
+import './file-diff.css';
 
-/** The two files to diff, with the names shown in the header. */
-export interface FileDiffRequest {
-  readonly left: { readonly location: Location; readonly name: string };
-  readonly right: { readonly location: Location; readonly name: string };
+export { DIFF_ROW_HEIGHT };
+
+/** Two files to compare, optionally with the base both were changed from. */
+export interface FilePairRequest {
+  readonly left: NamedLocation;
+  readonly right: NamedLocation;
+  readonly base?: NamedLocation;
 }
+
+/** One file holding conflict markers. */
+export interface ConflictFileRequest {
+  readonly conflicted: NamedLocation;
+}
+
+export type FileDiffRequest = FilePairRequest | ConflictFileRequest;
+
+export type FileDiffClient = Pick<OperationClient, 'diffFiles' | 'diffRows' | 'closeDiff'> &
+  EditableFileClient &
+  RangeClient;
 
 export interface FileDiffDialogAttrs {
   readonly request: FileDiffRequest | undefined;
-  readonly client: Pick<OperationClient, 'diffFiles' | 'diffRows' | 'closeDiff'> &
-    EditableFileClient;
+  readonly client: FileDiffClient;
   readonly onClose: () => void;
 }
 
-/** Height of one diff row in pixels; fixed so the list can be virtualized. */
-export const DIFF_ROW_HEIGHT = 20;
 /** The runs of changed rows, for the overview ruler. */
 function changeBlocks(result: FileDiffResult): ChangeBlock[] {
   return result.changeStarts.map((start, index) => ({
@@ -41,159 +66,88 @@ function changeBlocks(result: FileDiffResult): ChangeBlock[] {
   }));
 }
 
-function languageOf(name: string): EditableLanguage {
-  const dot = name.lastIndexOf('.');
-  return editableLanguageForExtension(dot < 0 ? undefined : name.slice(dot + 1), name);
-}
-
-function textCell(
-  text: string | null | undefined,
-  segments: readonly DiffSegment[],
-  side: 'left' | 'right',
-  language: EditableLanguage,
-): m.Children {
-  if (text == null) return undefined;
-  const { syntax } = activeTheme();
-  return diffSpans(highlightLine(text, language), segments).map((span) => {
-    const style = span.token === undefined ? {} : { style: { color: syntax[span.token] } };
-    if (span.changed) return m(`mark.fm-diff-mark.fm-diff-mark-${side}`, style, span.text);
-    return span.token === undefined ? span.text : m('span', style, span.text);
-  });
-}
-
-interface SideLanguages {
-  readonly left: EditableLanguage;
-  readonly right: EditableLanguage;
-}
-
-function diffRow(row: DiffRow, index: number, languages: SideLanguages): m.Vnode {
-  return m(
-    `.fm-diff-row.fm-diff-${row.kind}`,
-    { key: index, role: 'row', style: { height: `${DIFF_ROW_HEIGHT}px` } },
-    [
-      m('span.fm-diff-line', row.leftLine ?? ''),
-      m(
-        'span.fm-diff-text.fm-diff-text-left',
-        textCell(row.leftText, row.leftSegments, 'left', languages.left),
-      ),
-      m('span.fm-diff-line', row.rightLine ?? ''),
-      m(
-        'span.fm-diff-text.fm-diff-text-right',
-        textCell(row.rightText, row.rightSegments, 'right', languages.right),
-      ),
-    ],
+function canShowImages(request: FilePairRequest, result: FileDiffResult): boolean {
+  return (
+    imageMediaType(request.left.name) !== undefined &&
+    imageMediaType(request.right.name) !== undefined &&
+    result.leftSize <= MAX_IMAGE_BYTES &&
+    result.rightSize <= MAX_IMAGE_BYTES
   );
 }
 
-/**
- * Read-only side-by-side file diff (task 0256). The backend aligns the lines and marks the
- * intra-line changes; this view only mounts the rows near the scroll position, so large diffs
- * stay cheap, and offers next/previous change navigation plus the ignore options.
- */
 export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
-  let result: FileDiffResult | undefined;
-  let failure: string | undefined;
-  let ignoreWhitespace = false;
-  let ignoreCase = false;
+  let latest: FileDiffDialogAttrs | undefined;
   let loadedKey = '';
   let wasOpen = false;
+  let ignoreWhitespace = false;
+  let ignoreCase = false;
+  let keyListener: ((event: KeyboardEvent) => void) | undefined;
+
+  // What the comparison shows.
+  let result: FileDiffResult | undefined;
+  let failure: string | undefined;
   let abort: AbortController | undefined;
+  let rowSource: RowSource | undefined;
+  let hexSession: HexDiffSession | undefined;
+  let imageSession: ImageDiffSession | undefined;
+  /** Images that are also text or bytes can be shown that way instead. */
+  let showContent = false;
+  let blocks: readonly ChangeBlock[] = [];
   let reveal: RevealRow | undefined;
   let currentRow = -1;
-  let blocksOfResult: readonly ChangeBlock[] = [];
-  let keyListener: ((event: KeyboardEvent) => void) | undefined;
+
+  // What is being edited.
   let merge: MergeSession | undefined;
-  let rowSource: RowSource | undefined;
-  /** The session whose edits are at risk, if any. */
-  const session = (): EditSession | undefined => merge;
-  /** What the person asked for while there were unsaved edits. */
-  let pending: (() => void) | undefined;
-  let latest: FileDiffDialogAttrs | undefined;
+  let conflicts: ConflictSession | undefined;
+  const editing = (): EditSession | undefined => merge ?? conflicts;
+  const guard = createCloseGuard(editing);
 
   const unloadGuard = (event: BeforeUnloadEvent) => {
-    if (session()?.dirty === true) event.preventDefault();
+    if (editing()?.dirty === true) event.preventDefault();
   };
 
-  /** Runs `proceed` now, or once the person has decided about unsaved edits. */
-  function guarded(proceed: () => void): void {
-    if (session()?.dirty === true) pending = proceed;
-    else proceed();
+  function releaseComparison(): void {
+    abort?.abort();
+    rowSource?.dispose();
+    hexSession?.dispose();
+    imageSession?.dispose();
+    rowSource = undefined;
+    hexSession = undefined;
+    imageSession = undefined;
+    result = undefined;
+    failure = undefined;
   }
 
-  function leaveEditing(): void {
+  function releaseEditing(): void {
     merge?.dispose();
+    conflicts?.dispose();
     merge = undefined;
-    pending = undefined;
+    conflicts = undefined;
+    guard.reset();
   }
 
-  // The files may have changed while editing them, so the comparison is read again.
-  function backToCompare(): void {
-    leaveEditing();
-    if (latest !== undefined) load(latest);
-  }
-
-  function close(): void {
-    guarded(() => {
-      leaveEditing();
-      latest?.onClose();
-    });
-  }
-
-  function unsavedPrompt(): m.Children {
-    const proceed = pending;
-    if (proceed === undefined) return undefined;
-    return m('.fm-diff-guard', { role: 'alertdialog', 'aria-label': t('fileDiff', 'unsaved') }, [
-      m('strong', t('fileDiff', 'unsaved')),
-      m(
-        'button.fm-diff-guard-save',
-        {
-          type: 'button',
-          onclick: () => {
-            void session()
-              ?.saveAll()
-              .then((saved) => {
-                pending = undefined;
-                // A conflict or error stays visible beside its file.
-                if (saved) proceed();
-                m.redraw();
-              });
-          },
-        },
-        t('fileDiff', 'saveAndContinue'),
-      ),
-      m(
-        'button.fm-diff-guard-discard',
-        {
-          type: 'button',
-          onclick: () => {
-            pending = undefined;
-            proceed();
-          },
-        },
-        t('fileDiff', 'discard'),
-      ),
-      m(
-        'button.fm-diff-guard-cancel',
-        {
-          type: 'button',
-          onclick: () => {
-            pending = undefined;
-          },
-        },
-        t('fileDiff', 'keepEditing'),
-      ),
-    ]);
+  function openConflicts(attrs: FileDiffDialogAttrs, request: FileDiffRequest): void {
+    const redraw = () => m.redraw();
+    if ('conflicted' in request) {
+      conflicts = createConflictSession(attrs.client, request.conflicted, redraw);
+    } else if (request.base !== undefined) {
+      conflicts = createConflictSession(attrs.client, request.left, redraw, {
+        base: request.base,
+        theirs: request.right,
+      });
+    }
   }
 
   function load(attrs: FileDiffDialogAttrs): void {
     const request = attrs.request;
     if (request === undefined) return;
-    abort?.abort();
+    releaseComparison();
+    if ('conflicted' in request) {
+      openConflicts(attrs, request);
+      return;
+    }
     const controller = new AbortController();
     abort = controller;
-    releaseRows();
-    result = undefined;
-    failure = undefined;
     currentRow = -1;
     reveal = { row: 0 };
     attrs.client
@@ -204,15 +158,23 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
         controller.signal,
       )
       .then((response) => {
+        const redraw = () => m.redraw();
+        const source = createRowSource(attrs.client, response, redraw);
+        // An answer nobody waits for still holds an index on the backend.
         if (controller.signal.aborted) {
-          // An answer nobody waits for still holds an index on the backend.
-          createRowSource(attrs.client, response, () => {}).dispose();
+          source.dispose();
           return;
         }
         result = response;
-        blocksOfResult = changeBlocks(response);
-        rowSource = createRowSource(attrs.client, response, () => m.redraw());
-        m.redraw();
+        blocks = changeBlocks(response);
+        rowSource = source;
+        if (response.outcome === 'binary') {
+          hexSession = createHexDiffSession(attrs.client, request, response, redraw);
+        }
+        if (canShowImages(request, response)) {
+          imageSession = createImageDiffSession(attrs.client, request, redraw);
+        }
+        redraw();
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -221,14 +183,22 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
       });
   }
 
-  function releaseRows(): void {
-    rowSource?.dispose();
-    rowSource = undefined;
+  // The files may have changed while editing them, so the comparison is read again.
+  function backToCompare(): void {
+    releaseEditing();
+    if (latest !== undefined) load(latest);
   }
 
-  function requestKey(attrs: FileDiffDialogAttrs): string {
-    const request = attrs.request;
+  function close(): void {
+    guard.guarded(() => {
+      releaseEditing();
+      latest?.onClose();
+    });
+  }
+
+  function requestKey(request: FileDiffRequest | undefined): string {
     if (request === undefined) return '';
+    if ('conflicted' in request) return request.conflicted.location.uri;
     return [
       request.left.location.uri,
       request.right.location.uri,
@@ -248,21 +218,30 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
   function handleKey(event: KeyboardEvent): boolean {
     if (event.key === 'F7' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       const direction = event.shiftKey ? -1 : 1;
-      if (merge === undefined) goToChange(direction);
-      else merge.go(direction);
+      if (merge !== undefined) merge.go(direction);
+      else if (conflicts !== undefined) conflicts.go(direction);
+      else if (imageSession !== undefined && !showContent) return false;
+      else if (hexSession !== undefined) hexSession.next();
+      else goToChange(direction);
       return true;
     }
-    if (merge === undefined) return false;
-    if (event.ctrlKey && event.altKey && event.key === 'ArrowRight') merge.copy('right');
-    else if (event.ctrlKey && event.altKey && event.key === 'ArrowLeft') merge.copy('left');
+    if (merge !== undefined && event.ctrlKey && event.altKey) {
+      if (event.key === 'ArrowRight') merge.copy('right');
+      else if (event.key === 'ArrowLeft') merge.copy('left');
+      else return false;
+      return true;
+    }
     // With unsaved edits the dialog does not close by itself, so Escape asks first.
-    else if (event.key === 'Escape' && merge.dirty) close();
-    else return false;
-    return true;
+    if (event.key === 'Escape' && editing()?.dirty === true) {
+      close();
+      return true;
+    }
+    return false;
   }
 
-  // F7 / Shift+F7, taken in the capture phase so the panes behind never see them.
-  function listenForKeys(): void {
+  // Taken in the capture phase, so the panes behind never see these keys.
+  function listen(): void {
+    if (keyListener !== undefined) return;
     keyListener = (event) => {
       if (!handleKey(event)) return;
       event.preventDefault();
@@ -275,65 +254,80 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
 
   function stopListening(): void {
     if (keyListener !== undefined) window.removeEventListener('keydown', keyListener, true);
-    window.removeEventListener('beforeunload', unloadGuard);
     keyListener = undefined;
+    window.removeEventListener('beforeunload', unloadGuard);
   }
 
   function option(label: string, checked: boolean, onchange: (value: boolean) => void): m.Vnode {
     return tickBox({ className: 'fm-diff-option', checked, onToggle: onchange, label });
   }
 
-  function mergeToolbar(current: MergeSession): m.Vnode {
-    current.setOptions({ ignoreWhitespace, ignoreCase });
-    const blocks = current.hunks().length;
-    const position = current.current();
-    return m('.fm-diff-toolbar', [
+  function navigation(
+    disabled: boolean,
+    summary: string,
+    go: (direction: 1 | -1) => void,
+  ): m.Vnode {
+    const button = (label: string, shortcut: string, direction: 1 | -1) =>
       m(
         'button.fm-diff-nav',
         {
           type: 'button',
-          disabled: blocks === 0,
-          title: 'Shift+F7',
-          onclick: () => current.go(-1),
+          disabled,
+          title: shortcut,
+          'aria-keyshortcuts': shortcut,
+          onclick: () => go(direction),
         },
-        t('fileDiff', 'previousChange'),
-      ),
-      m(
-        'button.fm-diff-nav',
-        { type: 'button', disabled: blocks === 0, title: 'F7', onclick: () => current.go(1) },
-        t('fileDiff', 'nextChange'),
-      ),
-      m(
-        'span.fm-diff-summary',
-        { role: 'status' },
-        position < 0
-          ? t('fileDiff', 'changes', blocks)
-          : t('fileDiff', 'changePosition', { current: position + 1, total: blocks }),
-      ),
+        label,
+      );
+    return m('.fm-diff-toolbar', [
+      button(t('fileDiff', 'previousChange'), 'Shift+F7', -1),
+      button(t('fileDiff', 'nextChange'), 'F7', 1),
+      m('span.fm-diff-summary', { role: 'status' }, summary),
     ]);
   }
 
-  function modeSwitch(attrs: FileDiffDialogAttrs): m.Children {
-    const request = attrs.request;
-    if (request === undefined || result?.outcome !== 'text') return undefined;
-    // Merging holds both files in an editor, which large files are too big for.
-    if (result.windowId != null) return undefined;
-    return m(
-      'button.fm-diff-mode',
-      {
-        type: 'button',
-        'aria-pressed': merge !== undefined ? 'true' : 'false',
-        onclick: () => {
-          if (merge === undefined) {
-            merge = createMergeSession(attrs.client, request, () => m.redraw());
-          } else guarded(backToCompare);
-        },
-      },
-      merge === undefined ? t('fileDiff', 'merge') : t('fileDiff', 'compareView'),
-    );
+  function changeSummary(count: number, position: number): string {
+    return position < 0
+      ? t('fileDiff', 'changes', count)
+      : t('fileDiff', 'changePosition', { current: position + 1, total: count });
   }
 
-  function body(languages: SideLanguages): m.Children {
+  function modeButtons(attrs: FileDiffDialogAttrs, request: FilePairRequest): m.Children {
+    const button = (className: string, pressed: boolean, label: string, onclick: () => void) =>
+      m(
+        `button.${className}`,
+        { type: 'button', 'aria-pressed': pressed ? 'true' : 'false', onclick },
+        label,
+      );
+    if (editing() !== undefined) {
+      return button('fm-diff-mode', true, t('fileDiff', 'compareView'), () =>
+        guard.guarded(backToCompare),
+      );
+    }
+    return [
+      // Merging holds both files in an editor, which large files are too big for.
+      result?.outcome === 'text' && result.windowId == null
+        ? button('fm-diff-mode', false, t('fileDiff', 'merge'), () => {
+            merge = createMergeSession(attrs.client, request, () => m.redraw());
+          })
+        : undefined,
+      request.base === undefined
+        ? undefined
+        : button(
+            'fm-diff-threeway',
+            false,
+            t('fileDiff', 'mergeWithBase', { name: request.base.name }),
+            () => openConflicts(attrs, request),
+          ),
+      imageSession === undefined
+        ? undefined
+        : button('fm-diff-content', showContent, t('fileDiff', 'showContent'), () => {
+            showContent = !showContent;
+          }),
+    ];
+  }
+
+  function comparison(request: FilePairRequest, languages: SideLanguages): m.Children {
     if (failure !== undefined) {
       return m(
         'p.fm-field-error',
@@ -342,6 +336,12 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
       );
     }
     if (result === undefined) return m('p', { role: 'status' }, t('fileDiff', 'loading'));
+    if (imageSession !== undefined && !showContent) {
+      return m(ImageDiffView, {
+        session: imageSession,
+        names: { left: request.left.name, right: request.right.name },
+      });
+    }
     if (result.outcome === 'tooLarge') {
       return m(
         'p.fm-diff-notice',
@@ -354,140 +354,119 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
         }),
       );
     }
-    if (result.outcome === 'binary') {
+    if (hexSession !== undefined) return m(HexDiffView, { session: hexSession });
+    const source = rowSource;
+    const unreadable = source?.failure();
+    if (unreadable !== undefined) {
       return m(
-        'p.fm-diff-notice',
-        { role: 'status' },
-        result.identical
-          ? t('fileDiff', 'binaryIdentical')
-          : t('fileDiff', 'binaryDifferent', { offset: result.firstDifferenceOffset ?? 0 }),
+        'p.fm-field-error',
+        { role: 'alert' },
+        t('fileDiff', 'failed', { message: unreadable }),
       );
     }
-    const blocks = result.changeStarts.length;
-    const position = changeBlockAt(result.changeStarts, currentRow);
-    const source = rowSource;
-    const failed = source?.failure();
-    if (failed !== undefined) {
-      return m('p.fm-field-error', { role: 'alert' }, t('fileDiff', 'failed', { message: failed }));
-    }
+    const count = result.changeStarts.length;
     return [
-      m('.fm-diff-toolbar', [
-        m(
-          'button.fm-diff-nav',
-          {
-            type: 'button',
-            disabled: blocks === 0,
-            'aria-keyshortcuts': 'Shift+F7',
-            title: 'Shift+F7',
-            onclick: () => goToChange(-1),
-          },
-          t('fileDiff', 'previousChange'),
-        ),
-        m(
-          'button.fm-diff-nav',
-          {
-            type: 'button',
-            disabled: blocks === 0,
-            'aria-keyshortcuts': 'F7',
-            title: 'F7',
-            onclick: () => goToChange(1),
-          },
-          t('fileDiff', 'nextChange'),
-        ),
-        m(
-          'span.fm-diff-summary',
-          { role: 'status' },
-          result.identical
-            ? t('fileDiff', 'identical')
-            : position < 0
-              ? t('fileDiff', 'changes', blocks)
-              : t('fileDiff', 'changePosition', { current: position + 1, total: blocks }),
-        ),
-      ]),
+      navigation(
+        count === 0,
+        result.identical
+          ? t('fileDiff', 'identical')
+          : changeSummary(count, changeBlockAt(result.changeStarts, currentRow)),
+        goToChange,
+      ),
       m(VirtualRows, {
         rowCount: result.totalRows,
         rowHeight: DIFF_ROW_HEIGHT,
         label: t('fileDiff', 'title'),
         reveal,
-        changes: blocksOfResult,
+        changes: blocks,
         rulerLabel: t('fileDiff', 'overview'),
         onRange: (start, end) => source?.ensure(start, end),
-        renderRow: (index) => {
-          const row = source?.row(index);
-          return row === undefined
-            ? m('.fm-diff-row', { key: index, style: { height: `${DIFF_ROW_HEIGHT}px` } })
-            : diffRow(row, index, languages);
-        },
+        renderRow: (index) => diffRow(source?.row(index), index, languages),
       }),
     ];
+  }
+
+  function content(attrs: FileDiffDialogAttrs, request: FileDiffRequest): m.Children {
+    if ('conflicted' in request) {
+      return m('.fm-file-diff', [
+        m('.fm-diff-name', request.conflicted.name),
+        guard.prompt(),
+        conflicts === undefined ? undefined : m(ConflictView, { session: conflicts }),
+      ]);
+    }
+    const names = { left: request.left.name, right: request.right.name };
+    let body: m.Children;
+    if (conflicts !== undefined) body = m(ConflictView, { session: conflicts });
+    else if (merge !== undefined) {
+      const session = merge;
+      session.setOptions({ ignoreWhitespace, ignoreCase });
+      const count = session.hunks().length;
+      body = [
+        navigation(count === 0, changeSummary(count, session.current()), (direction) =>
+          session.go(direction),
+        ),
+        m(MergeView, { session, names }),
+      ];
+    } else {
+      body = comparison(request, {
+        left: languageOf(names.left),
+        right: languageOf(names.right),
+      });
+    }
+    return m('.fm-file-diff', [
+      m('.fm-diff-header', [
+        m('span.fm-diff-name', names.left),
+        m('span.fm-diff-name', names.right),
+      ]),
+      m('.fm-diff-options', [
+        option(t('fileDiff', 'ignoreWhitespace'), ignoreWhitespace, (value) => {
+          ignoreWhitespace = value;
+        }),
+        option(t('fileDiff', 'ignoreCase'), ignoreCase, (value) => {
+          ignoreCase = value;
+        }),
+        modeButtons(attrs, request),
+      ]),
+      guard.prompt(),
+      body,
+    ]);
   }
 
   return {
     onupdate: ({ attrs }) => {
       latest = attrs;
       const open = attrs.request !== undefined;
-      const key = requestKey(attrs);
-      if (open && keyListener === undefined) listenForKeys();
-      if (!open) stopListening();
-      // While editing, the merge view computes its own changes from the buffers.
-      if (open && merge === undefined && (!wasOpen || key !== loadedKey)) {
+      const key = requestKey(attrs.request);
+      if (open) listen();
+      else stopListening();
+      // While editing, the changes are computed from the buffers instead.
+      if (open && editing() === undefined && (!wasOpen || key !== loadedKey)) {
         loadedKey = key;
         load(attrs);
+        // The request was made in a redraw that has already drawn the dialog.
+        m.redraw();
       }
       if (!open) {
-        leaveEditing();
-        abort?.abort();
-        releaseRows();
-        result = undefined;
-        failure = undefined;
+        releaseEditing();
+        releaseComparison();
         loadedKey = '';
+        showContent = false;
       }
       wasOpen = open;
     },
     onremove: () => {
-      abort?.abort();
-      releaseRows();
-      leaveEditing();
+      releaseEditing();
+      releaseComparison();
       stopListening();
     },
     view: ({ attrs }) => {
       latest = attrs;
       const request = attrs.request;
-      const dirty = session()?.dirty === true;
+      const dirty = editing()?.dirty === true;
       return m(LazyModalPanel, {
         title: t('fileDiff', 'title'),
         className: 'fm-dense-modal fm-file-diff-modal',
-        description:
-          request === undefined
-            ? undefined
-            : m('.fm-file-diff', [
-                m('.fm-diff-header', [
-                  m('span.fm-diff-name', request.left.name),
-                  m('span.fm-diff-name', request.right.name),
-                ]),
-                m('.fm-diff-options', [
-                  option(t('fileDiff', 'ignoreWhitespace'), ignoreWhitespace, (value) => {
-                    ignoreWhitespace = value;
-                  }),
-                  option(t('fileDiff', 'ignoreCase'), ignoreCase, (value) => {
-                    ignoreCase = value;
-                  }),
-                  modeSwitch(attrs),
-                ]),
-                unsavedPrompt(),
-                merge === undefined
-                  ? body({
-                      left: languageOf(request.left.name),
-                      right: languageOf(request.right.name),
-                    })
-                  : [
-                      mergeToolbar(merge),
-                      m(MergeView, {
-                        session: merge,
-                        names: { left: request.left.name, right: request.right.name },
-                      }),
-                    ],
-              ]),
+        description: request === undefined ? undefined : content(attrs, request),
         isOpen: request !== undefined,
         closeOnEsc: !dirty,
         closeOnBackdropClick: !dirty,

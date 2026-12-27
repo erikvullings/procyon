@@ -1,6 +1,9 @@
 import { t } from '../../i18n';
 import type { ActionDescriptor, EntrySummary, PluginDescriptor } from '../../models';
-import { COMPARE_FILES_ACTION_ID } from '../file-diff/file-diff-actions';
+import {
+  COMPARE_FILES_ACTION_ID,
+  RESOLVE_CONFLICTS_ACTION_ID,
+} from '../file-diff/file-diff-actions';
 import { CONVERT_GEO_ACTION_ID, isConvertibleGeoFile } from '../geo/convert-geo-actions';
 import { MINIFY_GEO_ACTION_ID } from '../geo/minify-geo-actions';
 import { isGeoCandidate } from '../image-map/gps-scan';
@@ -112,6 +115,7 @@ const SELECTION_ACTION_IDS = new Set([
   SPLIT_FILE_ACTION_ID,
   COMBINE_FILES_ACTION_ID,
   COMPARE_FILES_ACTION_ID,
+  RESOLVE_CONFLICTS_ACTION_ID,
   JSONL_INDEX_ACTION_ID,
   SKOS_IMPORT_ACTION_ID,
 ]);
@@ -163,7 +167,12 @@ const CONTEXT_MENU_SELECTION_GROUPS: readonly (readonly string[])[] = [
     CONVERT_GEO_ACTION_ID,
     MINIFY_GEO_ACTION_ID,
   ],
-  [COMPARE_FILES_ACTION_ID, SPLIT_FILE_ACTION_ID, COMBINE_FILES_ACTION_ID],
+  [
+    COMPARE_FILES_ACTION_ID,
+    RESOLVE_CONFLICTS_ACTION_ID,
+    SPLIT_FILE_ACTION_ID,
+    COMBINE_FILES_ACTION_ID,
+  ],
   ['core.trash', 'core.delete', 'core.uninstallApplication'],
 ];
 
@@ -228,6 +237,7 @@ const CONTEXT_SUBMENU_BY_ACTION: ReadonlyMap<string, ContextSubmenuId> = new Map
   ['core.extract', 'archive'],
   ['core.documentSummary', 'tools'],
   [COMPARE_FILES_ACTION_ID, 'tools'],
+  [RESOLVE_CONFLICTS_ACTION_ID, 'tools'],
   [SPLIT_FILE_ACTION_ID, 'tools'],
   [COMBINE_FILES_ACTION_ID, 'tools'],
   [JSONL_INDEX_ACTION_ID, 'tools'],
@@ -399,6 +409,13 @@ export function evaluateActionAvailability(
     (context.selectedEntries.length > 2 || !context.selectedEntries.every(isSplittable))
   ) {
     return notForThisSelection(action, t('fileDiff', 'selectTwoFiles'));
+  }
+  if (
+    action.id === RESOLVE_CONFLICTS_ACTION_ID &&
+    context.selectedEntries.length > 0 &&
+    (context.selectedEntries.length > 1 || !context.selectedEntries.every(isSplittable))
+  ) {
+    return notForThisSelection(action, t('fileDiff', 'selectOneFile'));
   }
   if (
     action.id === SPLIT_FILE_ACTION_ID &&

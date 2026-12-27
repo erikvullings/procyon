@@ -18,6 +18,8 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'photoLabel.whiteboard': ['nl'],
   'photoLabel.ticket': ['nl'],
   'photoLabel.sticker': ['nl'],
+  'fileDiff.factLatitude': ['fr', 'pt'],
+  'fileDiff.factLongitude': ['fr', 'pt'],
   'action.lightbox': 'all',
   'previousVersions.snapshot': ['nl', 'de', 'it'],
   'previousVersions.source': ['fr'],
