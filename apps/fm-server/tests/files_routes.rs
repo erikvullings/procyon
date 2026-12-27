@@ -235,6 +235,45 @@ async fn cancel_disk_usage_interrupts_a_running_scan() {
 }
 
 #[tokio::test]
+async fn saves_an_edited_file_larger_than_the_default_body_limits() {
+    let root = tempfile::tempdir().expect("must create a temp directory");
+    let target = root.path().join("big.txt");
+    std::fs::write(&target, b"small").expect("must create fixture");
+    let server = TestServer::spawn().await;
+    let client = reqwest::Client::new();
+    let loaded: Value = client
+        .post(format!("{}/api/v1/files/editable/load", server.base_url))
+        .json(&json!({ "location": location_json(&target) }))
+        .send()
+        .await
+        .expect("load request")
+        .json()
+        .await
+        .expect("load body");
+
+    // Over axum's 2 MiB and the server's general 10 MiB.
+    let content = "line of text\n".repeat(1024 * 1024);
+    let response = client
+        .post(format!("{}/api/v1/files/editable/save", server.base_url))
+        .json(&json!({
+            "location": location_json(&target),
+            "content": content,
+            "expectedRevision": loaded["revision"],
+            "overwriteConflict": false,
+            "byteOrderMark": false,
+        }))
+        .send()
+        .await
+        .expect("save request");
+
+    assert_eq!(response.status(), reqwest::StatusCode::OK);
+    assert_eq!(
+        std::fs::metadata(&target).expect("saved file").len(),
+        content.len() as u64
+    );
+}
+
+#[tokio::test]
 async fn reads_a_byte_range_from_a_file() {
     let root = tempfile::tempdir().expect("must create a temp directory");
     let target = root.path().join("report.txt");

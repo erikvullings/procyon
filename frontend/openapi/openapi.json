@@ -21209,6 +21209,73 @@
           }
         }
       },
+      "EditorConfigDto": {
+        "type": "object",
+        "description": "The `.editorconfig` properties the editor applies (task 0512). `charset` is already applied to\nthe load response's `encoding` and `byteOrderMark`.",
+        "properties": {
+          "charset": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`charset`."
+          },
+          "endOfLine": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TextLineEndingDto",
+                "description": "`end_of_line`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "indentSize": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "`indent_size`, in columns.",
+            "minimum": 0
+          },
+          "indentStyle": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IndentStyleDto",
+                "description": "`indent_style`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "insertFinalNewline": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`insert_final_newline`."
+          },
+          "tabWidth": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "`tab_width`, which follows `indent_size` when not set.",
+            "minimum": 0
+          },
+          "trimTrailingWhitespace": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`trim_trailing_whitespace`."
+          }
+        }
+      },
       "EnableFacesRequestDto": {
         "type": "object",
         "description": "Turns the faces component on (`POST /api/v1/faces/component`). The models are downloaded by\na separate call after this one.",
@@ -25626,6 +25693,14 @@
           }
         }
       },
+      "IndentStyleDto": {
+        "type": "string",
+        "description": "How a line is indented.",
+        "enum": [
+          "tab",
+          "space"
+        ]
+      },
       "InspectAttributesRequestDto": {
         "type": "object",
         "description": "Reads the editable state of a selection (`POST /api/v1/attributes/inspect`).",
@@ -28557,6 +28632,17 @@
           "content": {
             "type": "string",
             "description": "Editable text, decoded from `encoding`, with every line ending as `\\n`."
+          },
+          "editorConfig": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EditorConfigDto",
+                "description": "What the folder's `.editorconfig` files say about this file, when they say anything."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "encoding": {
             "type": "string",
@@ -40225,12 +40311,30 @@
             "$ref": "#/components/schemas/DocumentHubSettingsDto",
             "description": "The document hub virtual folder (task 0357)."
           },
+          "editorAutoCloseBrackets": {
+            "type": "boolean",
+            "description": "Whether the editor closes brackets and quotes as they are typed."
+          },
+          "editorAutocomplete": {
+            "type": "boolean",
+            "description": "Whether the editor suggests words from the document while typing."
+          },
           "editorCommand": {
             "type": [
               "string",
               "null"
             ],
             "description": "Optional text-editor command for `core.edit`; `None` uses the platform default."
+          },
+          "editorMaxFileMb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Largest file the in-app editor opens, in MiB (task 0512).",
+            "minimum": 0
+          },
+          "editorShowWhitespace": {
+            "type": "boolean",
+            "description": "Whether the editor marks spaces and tabs."
           },
           "enabledPlugins": {
             "type": "array",

@@ -421,12 +421,21 @@ impl FileManagerService {
         self.file_diff.diff(request).await
     }
 
+    /// The largest file the in-app editor opens or writes, from the settings.
+    fn editor_limit_bytes(&self) -> u64 {
+        let settings = self
+            .settings
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        u64::from(settings.editor_max_file_mb) * 1024 * 1024
+    }
+
     /// Loads a complete text file only when it fits the bounded editor budget.
     pub async fn load_editable_file(
         &self,
         request: fm_transport_dto::LoadEditableFileRequestDto,
     ) -> Result<fm_transport_dto::LoadEditableFileResponseDto, ApplicationError> {
-        self.editor.load(request).await
+        self.editor.load(request, self.editor_limit_bytes()).await
     }
 
     /// Safely replaces editable content through a sibling temporary file and optimistic revision.
@@ -434,7 +443,7 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::SaveEditableFileRequestDto,
     ) -> Result<fm_transport_dto::SaveEditableFileResponseDto, ApplicationError> {
-        self.editor.save(request).await
+        self.editor.save(request, self.editor_limit_bytes()).await
     }
 
     /// Searches a single file's content for a substring or regex, for the

@@ -6,6 +6,7 @@
 pub mod accessible_roots;
 pub mod audit;
 pub mod auth;
+mod body_limit;
 pub mod config;
 pub mod credentials;
 mod error;
@@ -29,7 +30,6 @@ use tokio_util::sync::CancellationToken;
 use tower::ServiceBuilder;
 use tower_http::ServiceBuilderExt;
 use tower_http::cors::CorsLayer;
-use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::request_id::{MakeRequestUuid, RequestId};
 use tower_http::trace::TraceLayer;
 use utoipa_axum::router::OpenApiRouter;
@@ -303,7 +303,12 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::files::query_sqlite_view))
         .routes(utoipa_axum::routes!(routes::files::close_sqlite_view))
         .routes(utoipa_axum::routes!(routes::files::load_editable_file))
-        .routes(utoipa_axum::routes!(routes::files::save_editable_file))
+        .merge(
+            OpenApiRouter::new()
+                .routes(utoipa_axum::routes!(routes::files::save_editable_file))
+                // The whole document; axum's default would refuse anything over 2 MiB.
+                .layer(DefaultBodyLimit::max(body_limit::EDITOR_SAVE_BODY_BYTES)),
+        )
         .routes(utoipa_axum::routes!(routes::files::search_in_file))
         .routes(utoipa_axum::routes!(routes::files::calculate_folder_size))
         .routes(utoipa_axum::routes!(routes::files::archive_summary))
@@ -953,7 +958,10 @@ pub fn build_router_with_auth(
     router
         .merge(SwaggerUi::new("/api/v1/docs").url("/api/v1/openapi.json", api))
         .fallback(error::not_found)
-        .layer(RequestBodyLimitLayer::new(config.max_body_bytes))
+        .layer(axum::middleware::from_fn_with_state(
+            body_limit::BodyLimits::new(config),
+            body_limit::limit_request_body,
+        ))
         .layer(request_id_and_trace)
         .layer(cors_layer(config))
         .layer(axum::middleware::from_fn(security::response_headers))

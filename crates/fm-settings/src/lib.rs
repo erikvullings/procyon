@@ -427,6 +427,15 @@ fn sanitize_terminal_scrollback(lines: &mut u32) {
     *lines = (*lines).clamp(TERMINAL_SCROLLBACK_RANGE.0, TERMINAL_SCROLLBACK_RANGE.1);
 }
 
+/// Largest file a new installation opens in the in-app editor, in MiB.
+pub const DEFAULT_EDITOR_MAX_FILE_MB: u32 = 20;
+/// The accepted editor limit; the whole file is held in memory while it is edited.
+pub const EDITOR_MAX_FILE_MB_RANGE: (u32, u32) = (1, 64);
+
+fn sanitize_editor_max_file_mb(megabytes: &mut u32) {
+    *megabytes = (*megabytes).clamp(EDITOR_MAX_FILE_MB_RANGE.0, EDITOR_MAX_FILE_MB_RANGE.1);
+}
+
 /// Most external terminal applications kept in the "Open Terminal With..." list (task 0127).
 pub const MAX_TERMINAL_APPS: usize = 20;
 /// Longest accepted terminal application name or launch command.
@@ -1203,6 +1212,14 @@ pub struct Settings {
     pub terminal_follow_pane: bool,
     /// Lines the embedded terminal keeps above the screen (task 0515).
     pub terminal_scrollback: u32,
+    /// Largest file the in-app editor opens, in MiB (task 0512).
+    pub editor_max_file_mb: u32,
+    /// Whether the editor closes brackets and quotes as they are typed.
+    pub editor_auto_close_brackets: bool,
+    /// Whether the editor marks spaces and tabs.
+    pub editor_show_whitespace: bool,
+    /// Whether the editor suggests words from the document while typing.
+    pub editor_autocomplete: bool,
     /// Whether strictly read-only commands the assistant proposes run without asking.
     pub terminal_auto_run_read_only: bool,
     /// Whether the assistant may create files after approval (task 0338).
@@ -1354,6 +1371,10 @@ impl Default for Settings {
             terminal_assistant: true,
             terminal_follow_pane: true,
             terminal_scrollback: DEFAULT_TERMINAL_SCROLLBACK,
+            editor_max_file_mb: DEFAULT_EDITOR_MAX_FILE_MB,
+            editor_auto_close_brackets: true,
+            editor_show_whitespace: true,
+            editor_autocomplete: true,
             terminal_auto_run_read_only: true,
             terminal_allow_file_writes: true,
             assistant_web_access: true,
@@ -1458,6 +1479,7 @@ impl SettingsStore {
                 sanitize_filter_presets(&mut settings.filter_presets);
                 sanitize_terminal_apps(&mut settings.terminal_apps);
                 sanitize_terminal_scrollback(&mut settings.terminal_scrollback);
+                sanitize_editor_max_file_mb(&mut settings.editor_max_file_mb);
                 sanitize_file_templates(&mut settings.file_templates);
                 sanitize_template_folder(&mut settings.template_folder);
                 settings.picture_info.sanitize();
@@ -1521,6 +1543,7 @@ impl SettingsStore {
         sanitize_filter_presets(&mut current.filter_presets);
         sanitize_terminal_apps(&mut current.terminal_apps);
         sanitize_terminal_scrollback(&mut current.terminal_scrollback);
+        sanitize_editor_max_file_mb(&mut current.editor_max_file_mb);
         sanitize_file_templates(&mut current.file_templates);
         sanitize_template_folder(&mut current.template_folder);
         current.picture_info.sanitize();
@@ -2145,6 +2168,25 @@ mod tests {
 
         assert_eq!(loaded.settings.schema_version, CURRENT_SCHEMA_VERSION);
         assert_eq!(loaded.settings.language, Settings::default().language);
+    }
+
+    #[test]
+    fn editor_limit_defaults_and_is_kept_in_range() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let store = SettingsStore::new(directory.path());
+        assert_eq!(Settings::default().editor_max_file_mb, 20);
+        for (asked, kept) in [(0, 1), (5, 5), (4096, 64)] {
+            store
+                .save(&Settings {
+                    editor_max_file_mb: asked,
+                    ..Settings::default()
+                })
+                .expect("save");
+            assert_eq!(
+                store.load().expect("load").settings.editor_max_file_mb,
+                kept
+            );
+        }
     }
 
     #[test]

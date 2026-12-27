@@ -12,6 +12,7 @@ pub(crate) mod disk_usage_coordinator;
 pub(crate) mod disk_usage_remote;
 pub(crate) mod disk_usage_saved;
 pub mod download_tree;
+pub(crate) mod editorconfig;
 pub(crate) mod file_diff;
 pub(crate) mod file_editor;
 pub(crate) mod file_tags;

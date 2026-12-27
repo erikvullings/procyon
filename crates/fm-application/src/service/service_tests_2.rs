@@ -12,7 +12,6 @@ use fm_transport_dto::{LoadEditableFileRequestDto, SaveEditableFileRequestDto};
 
 use fm_platform::PlatformCapabilities;
 
-use crate::files::file_editor::MAX_EDITABLE_FILE_BYTES;
 use crate::media::content_streaming::MAX_RANGE_LENGTH;
 
 #[tokio::test]
@@ -586,7 +585,7 @@ async fn editable_file_load_rejects_binary_and_oversized_files() {
     let large = dir.path().join("large.txt");
     std::fs::File::create(&large)
         .expect("create large fixture")
-        .set_len(MAX_EDITABLE_FILE_BYTES + 1)
+        .set_len(u64::from(fm_settings::DEFAULT_EDITOR_MAX_FILE_MB) * 1024 * 1024 + 1)
         .expect("size fixture");
     assert!(matches!(
         service
@@ -1282,4 +1281,35 @@ async fn list_directory_children_returns_only_directories() {
 
     assert_eq!(children.len(), 1);
     assert_eq!(children[0].name, "child");
+}
+
+#[tokio::test]
+async fn editable_file_load_applies_the_folders_editorconfig() {
+    let (dir, service) = service();
+    std::fs::write(
+        dir.path().join(".editorconfig"),
+        "root = true\n[*.py]\nindent_style = space\nindent_size = 2\ncharset = utf-8-bom\n",
+    )
+    .expect("write configuration");
+    let target = dir.path().join("main.py");
+    std::fs::write(&target, b"pass\n").expect("write fixture");
+
+    let loaded = service
+        .load_editable_file(LoadEditableFileRequestDto {
+            location: location_dto_for(&target),
+            encoding: None,
+        })
+        .await
+        .expect("load");
+
+    let config = loaded.editor_config.expect("configuration");
+    assert_eq!(config.indent_size, Some(2));
+    assert_eq!(
+        config.indent_style,
+        Some(fm_transport_dto::IndentStyleDto::Space)
+    );
+    assert!(
+        loaded.byte_order_mark,
+        "the declared charset is kept on save"
+    );
 }

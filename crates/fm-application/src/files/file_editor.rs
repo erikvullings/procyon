@@ -26,6 +26,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::error::ApplicationError;
+use crate::files::editorconfig;
 use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE};
 use fm_transport_dto::TextLineEndingDto;
 use fm_vfs::detect_text_encoding;
@@ -102,9 +103,6 @@ fn encode_text(
     bytes.extend_from_slice(&encoded);
     Ok(bytes)
 }
-
-/// Whole-file editor ceiling. Large files remain on the ranged-viewer path.
-pub(crate) const MAX_EDITABLE_FILE_BYTES: u64 = 3 * 1024 * 1024;
 
 async fn local_save_target(location: &Location) -> Result<PathBuf, ApplicationError> {
     let path = location
@@ -264,10 +262,11 @@ impl FileEditorService {
         }
     }
 
-    /// Loads a complete text file only when it fits the bounded editor budget.
+    /// Loads a complete text file only when it fits `limit_bytes`, the editor's budget.
     pub(crate) async fn load(
         &self,
         request: LoadEditableFileRequestDto,
+        limit_bytes: u64,
     ) -> Result<LoadEditableFileResponseDto, ApplicationError> {
         let location: Location = request.location.into();
         let provider = self
@@ -299,9 +298,18 @@ impl FileEditorService {
             .file_size(&entry, cancellation.clone())
             .await
             .map_err(ApplicationError::from)?;
-        if size > MAX_EDITABLE_FILE_BYTES {
-            return Err(ApplicationError::from(Rejection::new(reason::EDITOR_FILE_TOO_LARGE, format!("file is too large for the editor ({size} bytes; limit is {MAX_EDITABLE_FILE_BYTES}); use the large-file viewer or external editor")).with("sizeBytes", size)
- .with("limitBytes", MAX_EDITABLE_FILE_BYTES)));
+        if size > limit_bytes {
+            return Err(ApplicationError::from(
+                Rejection::new(
+                    reason::EDITOR_FILE_TOO_LARGE,
+                    format!(
+                        "file is too large for the editor ({size} bytes; limit is {limit_bytes}); \
+                         use the large-file viewer or external editor"
+                    ),
+                )
+                .with("sizeBytes", size)
+                .with("limitBytes", limit_bytes),
+            ));
         }
         let mut reader = provider
             .open_read(&entry, cancellation)
@@ -318,6 +326,8 @@ impl FileEditorService {
                 "binary files cannot be edited in-app; use the external editor",
             )));
         }
+        let editor_config = editorconfig::load(provider.as_ref(), &entry.location).await;
+        let mut declared_mark = None;
         let (encoding, bom_len) = match request.encoding.as_deref() {
             Some(label) => {
                 let encoding = encoding_for_label(label)?;
@@ -328,7 +338,24 @@ impl FileEditorService {
             }
             None => {
                 let detected = detect_text_encoding(&bytes, false);
-                (detected.encoding, detected.bom_len)
+                let declared = editor_config
+                    .as_ref()
+                    .and_then(|config| config.charset.as_deref())
+                    .and_then(|charset| {
+                        editorconfig::charset_override(
+                            charset,
+                            &bytes,
+                            detected.encoding,
+                            detected.bom_len,
+                        )
+                    });
+                match declared {
+                    Some((encoding, mark)) => {
+                        declared_mark = Some(mark);
+                        (encoding, 0)
+                    }
+                    None => (detected.encoding, detected.bom_len),
+                }
             }
         };
         let decoded = encoding
@@ -349,7 +376,8 @@ impl FileEditorService {
             size,
             encoding: encoding.name().to_ascii_lowercase(),
             line_ending,
-            byte_order_mark: bom_len > 0,
+            byte_order_mark: declared_mark.unwrap_or(bom_len > 0),
+            editor_config,
         })
     }
 
@@ -358,6 +386,7 @@ impl FileEditorService {
     pub(crate) async fn save(
         &self,
         request: SaveEditableFileRequestDto,
+        limit_bytes: u64,
     ) -> Result<SaveEditableFileResponseDto, ApplicationError> {
         let location: Location = request.location.into();
         let destination: Option<Location> = request.destination.map(Into::into);
@@ -406,9 +435,18 @@ impl FileEditorService {
             .file_size(&entry, cancellation.clone())
             .await
             .map_err(ApplicationError::from)?;
-        if existing_size > MAX_EDITABLE_FILE_BYTES {
-            return Err(ApplicationError::from(Rejection::new(reason::EDITOR_FILE_TOO_LARGE, format!("file is too large for the editor ({existing_size} bytes; limit is {MAX_EDITABLE_FILE_BYTES})")).with("sizeBytes", existing_size)
- .with("limitBytes", MAX_EDITABLE_FILE_BYTES)));
+        if existing_size > limit_bytes {
+            return Err(ApplicationError::from(
+                Rejection::new(
+                    reason::EDITOR_FILE_TOO_LARGE,
+                    format!(
+                        "file is too large for the editor ({existing_size} bytes; limit is \
+                         {limit_bytes})"
+                    ),
+                )
+                .with("sizeBytes", existing_size)
+                .with("limitBytes", limit_bytes),
+            ));
         }
         let mut reader = provider
             .open_read(&entry, cancellation.clone())
@@ -433,13 +471,13 @@ impl FileEditorService {
             request.line_ending,
             request.byte_order_mark,
         )?;
-        if bytes.len() as u64 > MAX_EDITABLE_FILE_BYTES {
+        if bytes.len() as u64 > limit_bytes {
             return Err(ApplicationError::from(
                 Rejection::new(
                     reason::EDITOR_CONTENT_TOO_LARGE,
-                    format!("edited content exceeds the {MAX_EDITABLE_FILE_BYTES}-byte limit"),
+                    format!("edited content exceeds the {limit_bytes}-byte limit"),
                 )
-                .with("limitBytes", MAX_EDITABLE_FILE_BYTES),
+                .with("limitBytes", limit_bytes),
             ));
         }
         let save_location = destination.as_ref().unwrap_or(&location);
@@ -548,6 +586,8 @@ pub(crate) fn read_stream_error(error: std::io::Error) -> ApplicationError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const LIMIT: u64 = 1024 * 1024;
     use fm_vfs_local::LocalFileSystemProvider;
 
     fn editor(root: &tempfile::TempDir) -> FileEditorService {
@@ -569,10 +609,13 @@ mod tests {
         std::fs::write(&target, [1, 0, 2]).expect("write binary fixture");
 
         let error = editor(&dir)
-            .load(LoadEditableFileRequestDto {
-                location: location_dto_for(&target),
-                encoding: None,
-            })
+            .load(
+                LoadEditableFileRequestDto {
+                    location: location_dto_for(&target),
+                    encoding: None,
+                },
+                LIMIT,
+            )
             .await
             .expect_err("binary file must be rejected");
 
@@ -588,14 +631,17 @@ mod tests {
         let target = dir.path().join("large.txt");
         std::fs::File::create(&target)
             .expect("create large fixture")
-            .set_len(MAX_EDITABLE_FILE_BYTES + 1)
+            .set_len(LIMIT + 1)
             .expect("size fixture");
 
         let error = editor(&dir)
-            .load(LoadEditableFileRequestDto {
-                location: location_dto_for(&target),
-                encoding: None,
-            })
+            .load(
+                LoadEditableFileRequestDto {
+                    location: location_dto_for(&target),
+                    encoding: None,
+                },
+                LIMIT,
+            )
             .await
             .expect_err("oversized file must be rejected");
 
@@ -612,10 +658,13 @@ mod tests {
         std::fs::write(&target, b"hello world").expect("write fixture");
 
         let result = editor(&dir)
-            .load(LoadEditableFileRequestDto {
-                location: location_dto_for(&target),
-                encoding: None,
-            })
+            .load(
+                LoadEditableFileRequestDto {
+                    location: location_dto_for(&target),
+                    encoding: None,
+                },
+                LIMIT,
+            )
             .await
             .expect("load must succeed");
 
@@ -633,10 +682,13 @@ mod tests {
 
         let editor = editor(&dir);
         let loaded = editor
-            .load(LoadEditableFileRequestDto {
-                location: location.clone(),
-                encoding: None,
-            })
+            .load(
+                LoadEditableFileRequestDto {
+                    location: location.clone(),
+                    encoding: None,
+                },
+                LIMIT,
+            )
             .await
             .expect("load must succeed");
 
@@ -644,16 +696,19 @@ mod tests {
         std::fs::write(&target, b"external change").expect("external edit");
 
         let error = editor
-            .save(SaveEditableFileRequestDto {
-                location,
-                destination: None,
-                content: "editor content".to_owned(),
-                expected_revision: loaded.revision,
-                overwrite_conflict: false,
-                encoding: None,
-                line_ending: None,
-                byte_order_mark: false,
-            })
+            .save(
+                SaveEditableFileRequestDto {
+                    location,
+                    destination: None,
+                    content: "editor content".to_owned(),
+                    expected_revision: loaded.revision,
+                    overwrite_conflict: false,
+                    encoding: None,
+                    line_ending: None,
+                    byte_order_mark: false,
+                },
+                LIMIT,
+            )
             .await
             .expect_err("revision conflict must be detected");
 
@@ -677,26 +732,32 @@ mod tests {
 
         let editor = editor(&dir);
         let loaded = editor
-            .load(LoadEditableFileRequestDto {
-                location: location.clone(),
-                encoding: None,
-            })
+            .load(
+                LoadEditableFileRequestDto {
+                    location: location.clone(),
+                    encoding: None,
+                },
+                LIMIT,
+            )
             .await
             .expect("load");
 
         std::fs::write(&target, b"two").expect("external edit");
 
         let saved = editor
-            .save(SaveEditableFileRequestDto {
-                location,
-                destination: None,
-                content: "three".to_owned(),
-                expected_revision: loaded.revision,
-                overwrite_conflict: true,
-                encoding: None,
-                line_ending: None,
-                byte_order_mark: false,
-            })
+            .save(
+                SaveEditableFileRequestDto {
+                    location,
+                    destination: None,
+                    content: "three".to_owned(),
+                    expected_revision: loaded.revision,
+                    overwrite_conflict: true,
+                    encoding: None,
+                    line_ending: None,
+                    byte_order_mark: false,
+                },
+                LIMIT,
+            )
             .await
             .expect("explicit overwrite");
 
@@ -719,24 +780,30 @@ mod tests {
 
         let editor = editor(&dir);
         let loaded = editor
-            .load(LoadEditableFileRequestDto {
-                location: location.clone(),
-                encoding: None,
-            })
+            .load(
+                LoadEditableFileRequestDto {
+                    location: location.clone(),
+                    encoding: None,
+                },
+                LIMIT,
+            )
             .await
             .expect("load");
 
         editor
-            .save(SaveEditableFileRequestDto {
-                location,
-                destination: Some(location_dto_for(&destination)),
-                content: "copy content".to_owned(),
-                expected_revision: loaded.revision,
-                overwrite_conflict: false,
-                encoding: None,
-                line_ending: None,
-                byte_order_mark: false,
-            })
+            .save(
+                SaveEditableFileRequestDto {
+                    location,
+                    destination: Some(location_dto_for(&destination)),
+                    content: "copy content".to_owned(),
+                    expected_revision: loaded.revision,
+                    overwrite_conflict: false,
+                    encoding: None,
+                    line_ending: None,
+                    byte_order_mark: false,
+                },
+                LIMIT,
+            )
             .await
             .expect("save as");
 
@@ -767,24 +834,30 @@ mod tests {
         let location = location_dto_for(&second);
         let editor = editor(&dir);
         let loaded = editor
-            .load(LoadEditableFileRequestDto {
-                location: location.clone(),
-                encoding: None,
-            })
+            .load(
+                LoadEditableFileRequestDto {
+                    location: location.clone(),
+                    encoding: None,
+                },
+                LIMIT,
+            )
             .await
             .expect("load second file");
         tokio::time::timeout(
             std::time::Duration::from_secs(2),
-            editor.save(SaveEditableFileRequestDto {
-                location,
-                destination: None,
-                content: "<svg id=\"second\"/>".into(),
-                expected_revision: loaded.revision,
-                overwrite_conflict: false,
-                encoding: None,
-                line_ending: None,
-                byte_order_mark: false,
-            }),
+            editor.save(
+                SaveEditableFileRequestDto {
+                    location,
+                    destination: None,
+                    content: "<svg id=\"second\"/>".into(),
+                    expected_revision: loaded.revision,
+                    overwrite_conflict: false,
+                    encoding: None,
+                    line_ending: None,
+                    byte_order_mark: false,
+                },
+                LIMIT,
+            ),
         )
         .await
         .expect("unrelated save must not wait")
@@ -809,24 +882,30 @@ mod tests {
         let editor = editor(&dir);
         let location = location_dto_for(&source);
         let loaded = editor
-            .load(LoadEditableFileRequestDto {
-                location: location.clone(),
-                encoding: None,
-            })
+            .load(
+                LoadEditableFileRequestDto {
+                    location: location.clone(),
+                    encoding: None,
+                },
+                LIMIT,
+            )
             .await
             .expect("load");
 
         editor
-            .save(SaveEditableFileRequestDto {
-                location,
-                destination: Some(location_dto_for(&destination)),
-                content: "replacement".to_owned(),
-                expected_revision: loaded.revision,
-                overwrite_conflict: false,
-                encoding: None,
-                line_ending: None,
-                byte_order_mark: false,
-            })
+            .save(
+                SaveEditableFileRequestDto {
+                    location,
+                    destination: Some(location_dto_for(&destination)),
+                    content: "replacement".to_owned(),
+                    expected_revision: loaded.revision,
+                    overwrite_conflict: false,
+                    encoding: None,
+                    line_ending: None,
+                    byte_order_mark: false,
+                },
+                LIMIT,
+            )
             .await
             .expect_err("save as cannot replace existing destination");
 
@@ -872,10 +951,13 @@ mod tests {
         encoding: Option<&str>,
     ) -> Result<LoadEditableFileResponseDto, ApplicationError> {
         editor(dir)
-            .load(LoadEditableFileRequestDto {
-                location: location_dto_for(path),
-                encoding: encoding.map(str::to_owned),
-            })
+            .load(
+                LoadEditableFileRequestDto {
+                    location: location_dto_for(path),
+                    encoding: encoding.map(str::to_owned),
+                },
+                LIMIT,
+            )
             .await
     }
 
@@ -888,16 +970,19 @@ mod tests {
         byte_order_mark: bool,
     ) -> Result<SaveEditableFileResponseDto, ApplicationError> {
         editor(dir)
-            .save(SaveEditableFileRequestDto {
-                location: location_dto_for(path),
-                destination: None,
-                content: content.to_owned(),
-                encoding: encoding.map(str::to_owned),
-                line_ending: Some(loaded.line_ending),
-                byte_order_mark,
-                expected_revision: loaded.revision.clone(),
-                overwrite_conflict: false,
-            })
+            .save(
+                SaveEditableFileRequestDto {
+                    location: location_dto_for(path),
+                    destination: None,
+                    content: content.to_owned(),
+                    encoding: encoding.map(str::to_owned),
+                    line_ending: Some(loaded.line_ending),
+                    byte_order_mark,
+                    expected_revision: loaded.revision.clone(),
+                    overwrite_conflict: false,
+                },
+                LIMIT,
+            )
             .await
     }
 

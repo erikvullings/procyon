@@ -3859,6 +3859,7 @@ dependencies = [
  "fm-platform-macos",
  "fm-platform-windows",
  "fm-search-acceleration",
+ "fm-settings",
  "fm-terminal",
  "fm-transport-dto",
  "fs2",

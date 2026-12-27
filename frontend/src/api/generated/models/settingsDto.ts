@@ -84,11 +84,22 @@ export interface SettingsDto {
   defaultStartLocations: string[];
   /** The document hub virtual folder (task 0357). */
   documentHub?: DocumentHubSettingsDto;
+  /** Whether the editor closes brackets and quotes as they are typed. */
+  editorAutoCloseBrackets?: boolean;
+  /** Whether the editor suggests words from the document while typing. */
+  editorAutocomplete?: boolean;
   /**
      * Optional text-editor command for `core.edit`; `None` uses the platform default.
      * @nullable
      */
   editorCommand?: string | null;
+  /**
+     * Largest file the in-app editor opens, in MiB (task 0512).
+     * @minimum 0
+     */
+  editorMaxFileMb?: number;
+  /** Whether the editor marks spaces and tabs. */
+  editorShowWhitespace?: boolean;
   /** Enabled plugin identifiers. */
   enabledPlugins: string[];
   /** User-managed named locations, in the order shown by the favourites menu. */

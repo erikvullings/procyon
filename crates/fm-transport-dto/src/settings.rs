@@ -228,6 +228,14 @@ const fn terminal_scrollback_default() -> u32 {
     10_000
 }
 
+const fn editor_max_file_mb_default() -> u32 {
+    20
+}
+
+const fn editor_preference_default() -> bool {
+    true
+}
+
 const fn terminal_auto_run_read_only_default() -> bool {
     true
 }
@@ -656,6 +664,18 @@ pub struct SettingsDto {
     /// Lines the embedded terminal keeps above the screen.
     #[serde(default = "terminal_scrollback_default")]
     pub terminal_scrollback: u32,
+    /// Largest file the in-app editor opens, in MiB (task 0512).
+    #[serde(default = "editor_max_file_mb_default")]
+    pub editor_max_file_mb: u32,
+    /// Whether the editor closes brackets and quotes as they are typed.
+    #[serde(default = "editor_preference_default")]
+    pub editor_auto_close_brackets: bool,
+    /// Whether the editor marks spaces and tabs.
+    #[serde(default = "editor_preference_default")]
+    pub editor_show_whitespace: bool,
+    /// Whether the editor suggests words from the document while typing.
+    #[serde(default = "editor_preference_default")]
+    pub editor_autocomplete: bool,
     /// Whether strictly read-only commands the assistant proposes run without asking.
     #[serde(default = "terminal_auto_run_read_only_default")]
     pub terminal_auto_run_read_only: bool,

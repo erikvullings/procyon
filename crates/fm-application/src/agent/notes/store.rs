@@ -15,7 +15,7 @@ use tokio_util::sync::CancellationToken;
 use sendril_agent::paths::{is_credential_folder, is_secret_name};
 
 /// Largest note read, in bytes; the editor's limit.
-pub(crate) const MAX_NOTE_BYTES: u64 = crate::files::file_editor::MAX_EDITABLE_FILE_BYTES;
+pub(crate) const MAX_NOTE_BYTES: u64 = 3 * 1024 * 1024;
 /// Most note files a walk returns.
 pub(crate) const MAX_WALK_FILES: usize = 2000;
 /// Deepest folder level a walk enters below the notes folder.

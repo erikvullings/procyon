@@ -17,6 +17,7 @@ fm-domain.workspace = true
 fm-events.workspace = true
 fm-platform.workspace = true
 fm-search-acceleration.workspace = true
+fm-settings.workspace = true
 fm-terminal.workspace = true
 fm-transport-dto.workspace = true
 base64.workspace = true

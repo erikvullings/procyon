@@ -140,6 +140,47 @@ pub struct LoadEditableFileResponseDto {
     pub line_ending: TextLineEndingDto,
     /// Whether the file starts with a byte order mark.
     pub byte_order_mark: bool,
+    /// What the folder's `.editorconfig` files say about this file, when they say anything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub editor_config: Option<EditorConfigDto>,
+}
+
+/// How a line is indented.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum IndentStyleDto {
+    /// Tab characters.
+    Tab,
+    /// Spaces.
+    Space,
+}
+
+/// The `.editorconfig` properties the editor applies (task 0512). `charset` is already applied to
+/// the load response's `encoding` and `byteOrderMark`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EditorConfigDto {
+    /// `indent_style`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub indent_style: Option<IndentStyleDto>,
+    /// `indent_size`, in columns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub indent_size: Option<u32>,
+    /// `tab_width`, which follows `indent_size` when not set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tab_width: Option<u32>,
+    /// `end_of_line`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_of_line: Option<TextLineEndingDto>,
+    /// `insert_final_newline`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub insert_final_newline: Option<bool>,
+    /// `trim_trailing_whitespace`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trim_trailing_whitespace: Option<bool>,
+    /// `charset`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub charset: Option<String>,
 }
 
 /// Atomically replaces a text file after an optimistic revision check.

@@ -63,10 +63,13 @@ impl FileManagerService {
         let path = store.path_of(&location).await.unwrap_or(request.path);
         let loaded = self
             .editor
-            .load(fm_transport_dto::LoadEditableFileRequestDto {
-                location: location.clone().into(),
-                encoding: None,
-            })
+            .load(
+                fm_transport_dto::LoadEditableFileRequestDto {
+                    location: location.clone().into(),
+                    encoding: None,
+                },
+                crate::agent::notes::MAX_NOTE_BYTES,
+            )
             .await?;
         Ok(fm_transport_dto::NoteDto {
             location: location.into(),
