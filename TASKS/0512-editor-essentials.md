@@ -1,6 +1,6 @@
 # 0512 Editor essentials: brackets, folding, multiple cursors, modern parsers
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: frontend, editor
 Depends on: none
@@ -69,3 +69,18 @@ the document), `highlightSelectionMatches`, go to line, and visible whitespace. 
 - 2026-12-20 claude: drafted from the editor review. Syntax colours per theme are in 0511.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-27 claude: **done.**
+  - Editing aids in `features/editor/editor-extensions.ts` (editable editor only; the F3 viewer is
+    unchanged). Completion preselects nothing, so Enter never swaps a typed word for a suggestion.
+    Mod-G is go to line; F3 is still find next.
+  - Lezer parsers, all dynamic imports (`editor-language.ts`); `.html` is now its own language.
+    `editor-bundle.test.ts` rejects static parser imports; `pnpm build` shows separate chunks.
+  - `.editorconfig` in `fm-application/src/files/editorconfig.rs`, returned by the load response.
+    `charset` applies only where the bytes do not contradict it. `insert_final_newline = false`
+    removes nothing. Indentation detection in `indentation.ts`.
+  - Settings `editorMaxFileMb` (20, range 1-64), auto-close, whitespace (on, as the criteria say),
+    autocomplete. Above 5 MB: a warning, no JSON lint, Markdown preview rendered on demand.
+  - Fixed on the way: text typed while a save was in flight was replaced by the saved text;
+    saving more than 2 MB over HTTP got 413 (axum's JSON limit); a redraw closed dialogs that
+    CodeMirror commands had added (full reconfiguration, now a compartment).
+  - Not done: no manual check in the Tauri app or on Windows; 64 MB files not tried for speed.
