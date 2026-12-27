@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { publishActiveTheme } from '../../themes/active-theme';
 import { THEMES } from '../../themes/theme-registry';
 import { CodeMirrorEditor } from './code-mirror-editor';
-import { languageExtension } from './editor-language';
+import { loadLanguage } from './editor-language';
 
 let root: HTMLElement;
 
@@ -28,9 +28,11 @@ describe('CodeMirrorEditor', () => {
     expect(content?.getAttribute('contenteditable')).toBe('true');
   });
 
-  it('recolours an open editor when the theme changes, without a redraw', () => {
-    const language = languageExtension('javascript');
-    m.mount(root, { view: () => m(CodeMirrorEditor, { content: 'const a = 1;', language }) });
+  it('recolours an open editor when the theme changes, without a redraw', async () => {
+    await loadLanguage('javascript');
+    m.mount(root, {
+      view: () => m(CodeMirrorEditor, { content: 'const a = 1;', language: 'javascript' }),
+    });
     const keywordClass = () => root.querySelector('.cm-line span')?.className;
     publishActiveTheme(THEMES.light);
     const light = keywordClass();

@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { loadLanguage } from './editor-language';
 import { highlightLine } from './line-highlight';
+
+beforeAll(async () => {
+  await Promise.all([loadLanguage('javascript'), loadLanguage('rust')]);
+});
 
 describe('highlightLine', () => {
   it('tokenizes a line and keeps its text', () => {
@@ -10,7 +15,7 @@ describe('highlightLine', () => {
     expect(spans.find((span) => span.text === '// b')?.token).toBe('comment');
   });
 
-  it('highlights stream-parsed languages', () => {
+  it('highlights Rust', () => {
     expect(highlightLine('fn main() {}', 'rust')[0]).toEqual({ text: 'fn', token: 'keyword' });
   });
 

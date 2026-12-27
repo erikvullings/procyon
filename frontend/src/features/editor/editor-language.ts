@@ -1,52 +1,11 @@
-import { javascript } from '@codemirror/lang-javascript';
-import { json, jsonParseLinter } from '@codemirror/lang-json';
-import { markdown } from '@codemirror/lang-markdown';
-import { php } from '@codemirror/lang-php';
-import { xml } from '@codemirror/lang-xml';
 import { StreamLanguage, type StreamParser } from '@codemirror/language';
-import {
-  c,
-  cpp,
-  csharp,
-  dart,
-  java,
-  kotlin,
-  objectiveC,
-  objectiveCpp,
-  scala,
-} from '@codemirror/legacy-modes/mode/clike';
-import { cmake } from '@codemirror/legacy-modes/mode/cmake';
-import { css } from '@codemirror/legacy-modes/mode/css';
-import { diff } from '@codemirror/legacy-modes/mode/diff';
-import { dockerFile } from '@codemirror/legacy-modes/mode/dockerfile';
-import { erlang } from '@codemirror/legacy-modes/mode/erlang';
-import { go } from '@codemirror/legacy-modes/mode/go';
-import { groovy } from '@codemirror/legacy-modes/mode/groovy';
-import { haskell } from '@codemirror/legacy-modes/mode/haskell';
-import { julia } from '@codemirror/legacy-modes/mode/julia';
-import { lua } from '@codemirror/legacy-modes/mode/lua';
-import { nginx } from '@codemirror/legacy-modes/mode/nginx';
-import { pascal } from '@codemirror/legacy-modes/mode/pascal';
-import { perl } from '@codemirror/legacy-modes/mode/perl';
-import { powerShell } from '@codemirror/legacy-modes/mode/powershell';
-import { properties } from '@codemirror/legacy-modes/mode/properties';
-import { protobuf } from '@codemirror/legacy-modes/mode/protobuf';
-import { python } from '@codemirror/legacy-modes/mode/python';
-import { r } from '@codemirror/legacy-modes/mode/r';
-import { ruby } from '@codemirror/legacy-modes/mode/ruby';
-import { rust } from '@codemirror/legacy-modes/mode/rust';
-import { shell } from '@codemirror/legacy-modes/mode/shell';
-import { sql } from '@codemirror/legacy-modes/mode/sql';
-import { swift } from '@codemirror/legacy-modes/mode/swift';
-import { toml } from '@codemirror/legacy-modes/mode/toml';
-import { vb } from '@codemirror/legacy-modes/mode/vb';
-import { yaml } from '@codemirror/legacy-modes/mode/yaml';
 import type { Extension } from '@codemirror/state';
 
 export type EditableLanguage =
   | 'text'
   | 'markdown'
   | 'xml'
+  | 'html'
   | 'json'
   | 'toml'
   | 'yaml'
@@ -104,10 +63,11 @@ export function editableLanguageForExtension(
     case 'markdown':
       return 'markdown';
     case 'xml':
-    case 'html':
-    case 'htm':
     case 'svg':
       return 'xml';
+    case 'html':
+    case 'htm':
+      return 'html';
     case 'json':
     case 'geojson':
     case 'jsonc':
@@ -220,55 +180,118 @@ export function editableLanguageForExtension(
   }
 }
 
-const STREAM_PARSERS = {
-  c,
-  cpp,
-  java,
-  csharp,
-  kotlin,
-  scala,
-  dart,
-  objectivec: objectiveC,
-  objectivecpp: objectiveCpp,
-  swift,
-  lua,
-  perl,
-  powershell: powerShell,
-  r,
-  haskell,
-  groovy,
-  julia,
-  erlang,
-  cmake,
-  protobuf,
-  diff,
-  vb,
-  pascal,
-  dockerfile: dockerFile,
-  nginx,
-} satisfies Partial<Record<EditableLanguage, StreamParser<unknown>>>;
+type Loader = () => Promise<Extension>;
 
-export function languageExtension(language: EditableLanguage): Extension {
-  if (language === 'json') return json();
-  if (language === 'markdown') return markdown();
-  if (language === 'xml') return xml();
-  if (language === 'javascript') return javascript({ jsx: true });
-  if (language === 'typescript') return javascript({ jsx: true, typescript: true });
-  if (language === 'toml') return StreamLanguage.define(toml);
-  if (language === 'yaml') return StreamLanguage.define(yaml);
-  if (language === 'properties') return StreamLanguage.define(properties);
-  if (language === 'shell') return StreamLanguage.define(shell);
-  if (language === 'python') return StreamLanguage.define(python);
-  if (language === 'rust') return StreamLanguage.define(rust);
-  if (language === 'css') return StreamLanguage.define(css);
-  if (language === 'go') return StreamLanguage.define(go);
-  if (language === 'ruby') return StreamLanguage.define(ruby);
-  if (language === 'sql') return StreamLanguage.define(sql({}));
-  if (language === 'php') return php();
-  if (language in STREAM_PARSERS) {
-    return StreamLanguage.define(STREAM_PARSERS[language as keyof typeof STREAM_PARSERS]);
-  }
-  return [];
+/** A legacy stream mode, for the languages without a Lezer parser. */
+function stream<State>(load: () => Promise<StreamParser<State>>): Loader {
+  return async () => StreamLanguage.define(await load());
 }
 
-export { jsonParseLinter };
+// Every parser is a dynamic import, so a language costs nothing until a file of it is shown.
+const clike = () => import('@codemirror/legacy-modes/mode/clike');
+const lezerCpp: Loader = async () => (await import('@codemirror/lang-cpp')).cpp();
+const javascript =
+  (typescript: boolean): Loader =>
+  async () =>
+    (await import('@codemirror/lang-javascript')).javascript({ jsx: true, typescript });
+
+const LOADERS: Record<Exclude<EditableLanguage, 'text'>, Loader> = {
+  markdown: async () => (await import('@codemirror/lang-markdown')).markdown(),
+  xml: async () => (await import('@codemirror/lang-xml')).xml(),
+  html: async () => (await import('@codemirror/lang-html')).html(),
+  json: async () => (await import('@codemirror/lang-json')).json(),
+  javascript: javascript(false),
+  typescript: javascript(true),
+  python: async () => (await import('@codemirror/lang-python')).python(),
+  rust: async () => (await import('@codemirror/lang-rust')).rust(),
+  c: lezerCpp,
+  cpp: lezerCpp,
+  java: async () => (await import('@codemirror/lang-java')).java(),
+  go: async () => (await import('@codemirror/lang-go')).go(),
+  css: async () => (await import('@codemirror/lang-css')).css(),
+  sql: async () => (await import('@codemirror/lang-sql')).sql(),
+  yaml: async () => (await import('@codemirror/lang-yaml')).yaml(),
+  php: async () => (await import('@codemirror/lang-php')).php(),
+  toml: stream(async () => (await import('@codemirror/legacy-modes/mode/toml')).toml),
+  properties: stream(
+    async () => (await import('@codemirror/legacy-modes/mode/properties')).properties,
+  ),
+  shell: stream(async () => (await import('@codemirror/legacy-modes/mode/shell')).shell),
+  ruby: stream(async () => (await import('@codemirror/legacy-modes/mode/ruby')).ruby),
+  csharp: stream(async () => (await clike()).csharp),
+  kotlin: stream(async () => (await clike()).kotlin),
+  scala: stream(async () => (await clike()).scala),
+  dart: stream(async () => (await clike()).dart),
+  objectivec: stream(async () => (await clike()).objectiveC),
+  objectivecpp: stream(async () => (await clike()).objectiveCpp),
+  swift: stream(async () => (await import('@codemirror/legacy-modes/mode/swift')).swift),
+  lua: stream(async () => (await import('@codemirror/legacy-modes/mode/lua')).lua),
+  perl: stream(async () => (await import('@codemirror/legacy-modes/mode/perl')).perl),
+  powershell: stream(
+    async () => (await import('@codemirror/legacy-modes/mode/powershell')).powerShell,
+  ),
+  r: stream(async () => (await import('@codemirror/legacy-modes/mode/r')).r),
+  haskell: stream(async () => (await import('@codemirror/legacy-modes/mode/haskell')).haskell),
+  groovy: stream(async () => (await import('@codemirror/legacy-modes/mode/groovy')).groovy),
+  julia: stream(async () => (await import('@codemirror/legacy-modes/mode/julia')).julia),
+  erlang: stream(async () => (await import('@codemirror/legacy-modes/mode/erlang')).erlang),
+  cmake: stream(async () => (await import('@codemirror/legacy-modes/mode/cmake')).cmake),
+  protobuf: stream(async () => (await import('@codemirror/legacy-modes/mode/protobuf')).protobuf),
+  diff: stream(async () => (await import('@codemirror/legacy-modes/mode/diff')).diff),
+  vb: stream(async () => (await import('@codemirror/legacy-modes/mode/vb')).vb),
+  pascal: stream(async () => (await import('@codemirror/legacy-modes/mode/pascal')).pascal),
+  dockerfile: stream(
+    async () => (await import('@codemirror/legacy-modes/mode/dockerfile')).dockerFile,
+  ),
+  nginx: stream(async () => (await import('@codemirror/legacy-modes/mode/nginx')).nginx),
+};
+
+// One instance per language: reconfiguring an editor with a new one would reparse the document
+// and unfold everything.
+const loaded = new Map<EditableLanguage, Extension>([['text', []]]);
+const pending = new Map<EditableLanguage, Promise<Extension>>();
+
+/** The language's extension when it has been loaded, without loading it. */
+export function loadedLanguage(language: EditableLanguage): Extension | undefined {
+  return loaded.get(language);
+}
+
+/** Loads the language's parser on first use. A failed load can be tried again. */
+export function loadLanguage(language: EditableLanguage): Promise<Extension> {
+  const ready = loaded.get(language);
+  if (ready !== undefined || language === 'text') return Promise.resolve(ready ?? []);
+  let promise = pending.get(language);
+  if (promise === undefined) {
+    promise = LOADERS[language]()
+      .then((extension) => {
+        loaded.set(language, extension);
+        return extension;
+      })
+      .finally(() => pending.delete(language));
+    pending.set(language, promise);
+  }
+  return promise;
+}
+
+let jsonLint: Extension | undefined;
+let jsonLintPending: Promise<Extension> | undefined;
+
+/** The linter's extension when it has been loaded; languages without one have an empty one. */
+export function loadedLinter(language: EditableLanguage): Extension | undefined {
+  return language === 'json' ? jsonLint : [];
+}
+
+/** The problem markers shown while editing; only JSON has a linter. */
+export function loadLinter(language: EditableLanguage): Promise<Extension> {
+  const ready = loadedLinter(language);
+  if (ready !== undefined) return Promise.resolve(ready);
+  jsonLintPending ??= Promise.all([import('@codemirror/lint'), import('@codemirror/lang-json')])
+    .then(([lint, json]) => {
+      jsonLint = lint.linter(json.jsonParseLinter());
+      return jsonLint;
+    })
+    .finally(() => {
+      jsonLintPending = undefined;
+    });
+  return jsonLintPending;
+}

@@ -1,4 +1,3 @@
-import { linter } from '@codemirror/lint';
 import m, { type Component, type FactoryComponent } from 'mithril';
 import { FlatButton, IconButton } from 'mithril-materialized';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
@@ -10,7 +9,7 @@ import { looksLikeGeoJson } from '../geo/geo-document';
 import { GeoMapEditor, type GeoMapEditorAttrs } from '../geo-editor/geo-map-editor';
 import { newTabButton } from '../panes/tab-strip';
 import { COMMON_ENCODINGS, isDecodableLabel } from '../preview/text-encoding';
-import { jsonParseLinter, languageExtension } from './editor-language';
+import type { EditorPreferences } from './editor-extensions';
 import type { FileEditorController, FileEditorState } from './file-editor-controller';
 import type { EditorLinkHandlers } from './link-actions';
 import { markdownLinkClickHandler } from './markdown-links';
@@ -31,6 +30,8 @@ export interface FileEditorAttrs {
   readonly state: FileEditorState;
   readonly controller: FileEditorController;
   readonly paneId?: PaneId;
+  /** The editor settings; the defaults apply without them. */
+  readonly preferences?: EditorPreferences;
   readonly onClose: () => void;
   /** Opens a new tab beside this one; the header shows it in place of the close button when set. */
   readonly onNewTab?: () => void;
@@ -281,6 +282,9 @@ export const FileEditor: Component<FileEditorAttrs> = {
           attrs.onNewTab === undefined ? undefined : newTabButton(attrs.onNewTab),
         ]),
         state.error ? m('.fm-file-editor-error', { role: 'alert' }, state.error) : undefined,
+        state.large === true
+          ? m('.fm-file-editor-warning', { role: 'status' }, t('editor', 'largeFileWarning'))
+          : undefined,
         state.conflict
           ? m(
               '.fm-file-editor-conflict',
@@ -328,8 +332,11 @@ export const FileEditor: Component<FileEditorAttrs> = {
                 })
               : m(LinkAwareEditor, {
                   content: state.content,
-                  language: languageExtension(state.language),
-                  extensions: state.language === 'json' ? [linter(jsonParseLinter())] : [],
+                  language: state.language,
+                  // Re-linting megabytes after every pause stalls typing.
+                  lint: state.large !== true,
+                  ...(state.indentation === undefined ? {} : { indentation: state.indentation }),
+                  ...(attrs.preferences === undefined ? {} : { preferences: attrs.preferences }),
                   onChange: (content) => controller.setContent(content),
                   onSave: () => void controller.save(),
                   onCursorChange: (offset) => controller.setCursor(offset),

@@ -1,10 +1,19 @@
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
 import { t } from '../../i18n';
-import type { EntrySummary } from '../../models';
-import { type EditableLanguage, editableLanguageForExtension } from './editor-language';
+import type { EditorConfig, EntrySummary } from '../../models';
+import {
+  type EditableLanguage,
+  editableLanguageForExtension,
+  loadLanguage,
+} from './editor-language';
+import { type Indentation, resolveIndentation } from './indentation';
 import { lineRange } from './link-actions';
 import { type DetectedLink, detectLinkAt } from './link-detection';
 import { safeMarkdownHtml } from './markdown-preview';
+import { prepareForSave } from './save-format';
+
+/** Above this the editor warns, and skips work that runs over the whole text on every change. */
+export const LARGE_FILE_BYTES = 5 * 1024 * 1024;
 
 export type FileEditorState =
   | { readonly status: 'loading'; readonly entry: EntrySummary }
@@ -20,6 +29,11 @@ export type FileEditorState =
       readonly encoding?: string;
       readonly lineEnding?: 'lf' | 'crlf' | 'cr';
       readonly byteOrderMark?: boolean;
+      /** What `.editorconfig` asks of this file (task 0512). */
+      readonly editorConfig?: EditorConfig;
+      readonly indentation?: Indentation;
+      /** The file is big enough for editing to be slow. */
+      readonly large?: boolean;
       readonly dirty: boolean;
       readonly saving: boolean;
       readonly previewHtml?: string;
@@ -87,6 +101,8 @@ export function createFileEditorController(options: {
   let request: AbortController | undefined;
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
   let cursorOffset = 0;
+  /** Bumped by every load, so a save that outlives its document does not touch the new one. */
+  let generation = 0;
   const publish = (next: FileEditorState) => {
     state = next;
     if (!disposed) options.update(next);
@@ -94,6 +110,7 @@ export function createFileEditorController(options: {
   const schedulePreview = () => {
     if (previewTimer !== undefined) clearTimeout(previewTimer);
     if (state.status !== 'ready' || state.language !== 'markdown') return;
+    if (state.large === true && !state.previewVisible) return;
     previewTimer = setTimeout(() => {
       if (state.status === 'ready')
         publish({ ...state, previewHtml: safeMarkdownHtml(state.content) });
@@ -107,12 +124,20 @@ export function createFileEditorController(options: {
   const reload = async (encoding?: string) => {
     request?.abort();
     request = new AbortController();
+    generation += 1;
     publish({ status: 'loading', entry: options.entry });
     try {
-      const loaded = await options.client.loadEditableFile(
-        { location: options.entry.location, ...(encoding === undefined ? {} : { encoding }) },
-        request.signal,
-      );
+      // The parser is fetched alongside, so the text appears already coloured.
+      const [loaded] = await Promise.all([
+        options.client.loadEditableFile(
+          { location: options.entry.location, ...(encoding === undefined ? {} : { encoding }) },
+          request.signal,
+        ),
+        loadLanguage(language).catch(() => undefined),
+      ]);
+      const editorConfig = loaded.editorConfig ?? undefined;
+      const large = loaded.size > LARGE_FILE_BYTES;
+      const lineEnding = editorConfig?.endOfLine ?? loaded.lineEnding;
       publish({
         status: 'ready',
         entry: options.entry,
@@ -121,13 +146,18 @@ export function createFileEditorController(options: {
         savedContent: loaded.content,
         revision: loaded.revision,
         encoding: loaded.encoding,
-        lineEnding: loaded.lineEnding,
+        lineEnding,
         byteOrderMark: loaded.byteOrderMark,
+        ...(editorConfig === undefined ? {} : { editorConfig }),
+        indentation: resolveIndentation(loaded.content, editorConfig),
+        ...(large ? { large } : {}),
         dirty: false,
         saving: false,
         previewVisible: false,
         lineWrap: storedLineWrap(),
-        ...(language === 'markdown' ? { previewHtml: safeMarkdownHtml(loaded.content) } : {}),
+        ...(language === 'markdown' && !large
+          ? { previewHtml: safeMarkdownHtml(loaded.content) }
+          : {}),
         conflict: false,
         closePending: false,
         ...selectionPatch(loaded.content),
@@ -148,42 +178,53 @@ export function createFileEditorController(options: {
   };
   const save = async (overwrite = false, destinationUri?: string, asUtf8 = false) => {
     if (state.status !== 'ready' || state.saving) return false;
-    const snapshot = state;
     const { error: _error, ...current } = state;
-    publish({ ...current, saving: true });
+    const content = prepareForSave(state.content, state.editorConfig);
+    const snapshot = { ...current, content, dirty: content !== state.savedContent };
+    const saving = generation;
+    publish({ ...snapshot, saving: true });
+    /** The state as it is now: the person keeps typing while a save is in flight. */
+    const latest = () => (saving === generation && state.status === 'ready' ? state : undefined);
     try {
       const result = await options.client.saveEditableFile({
-        location: state.entry.location,
+        location: snapshot.entry.location,
         ...(destinationUri === undefined
           ? {}
-          : { destination: { ...state.entry.location, uri: destinationUri } }),
-        content: state.content,
+          : { destination: { ...snapshot.entry.location, uri: destinationUri } }),
+        content,
         ...(asUtf8
           ? { encoding: 'utf-8', byteOrderMark: false }
           : {
-              ...(state.encoding === undefined ? {} : { encoding: state.encoding }),
-              byteOrderMark: state.byteOrderMark === true,
+              ...(snapshot.encoding === undefined ? {} : { encoding: snapshot.encoding }),
+              byteOrderMark: snapshot.byteOrderMark === true,
             }),
-        ...(state.lineEnding === undefined ? {} : { lineEnding: state.lineEnding }),
-        expectedRevision: state.revision,
+        ...(snapshot.lineEnding === undefined ? {} : { lineEnding: snapshot.lineEnding }),
+        expectedRevision: snapshot.revision,
         overwriteConflict: overwrite,
       });
-      publish({
-        ...snapshot,
-        ...(asUtf8 ? { encoding: 'utf-8', byteOrderMark: false } : {}),
-        revision: result.revision,
-        savedContent: snapshot.content,
-        dirty: false,
-        saving: false,
-        conflict: false,
-        closePending: false,
-      });
-      return true;
+      const now = latest();
+      if (now !== undefined) {
+        const dirty = now.content !== content;
+        publish({
+          ...now,
+          ...(asUtf8 ? { encoding: 'utf-8', byteOrderMark: false } : {}),
+          revision: result.revision,
+          savedContent: content,
+          dirty,
+          saving: false,
+          conflict: false,
+          closePending: dirty && now.closePending,
+        });
+      }
+      // Text typed during the save is not on disk yet, so the editor must not close over it.
+      return now === undefined || now.content === content;
     } catch (error: unknown) {
+      const now = latest();
+      if (now === undefined) return false;
       const conflict = failureReason(error) === 'fileRevisionConflict';
-      const { error: _previousError, ...current } = snapshot;
+      const { error: _previousError, ...rest } = now;
       publish({
-        ...current,
+        ...rest,
         saving: false,
         conflict,
         ...(conflict
@@ -207,7 +248,16 @@ export function createFileEditorController(options: {
     }
   };
   const togglePreview = () => {
-    if (state.status === 'ready') publish({ ...state, previewVisible: !state.previewVisible });
+    if (state.status !== 'ready') return;
+    const previewVisible = !state.previewVisible;
+    publish({
+      ...state,
+      previewVisible,
+      // Large files render their preview only when it is asked for.
+      ...(previewVisible && state.large === true
+        ? { previewHtml: safeMarkdownHtml(state.content) }
+        : {}),
+    });
   };
   const toggleLineWrap = () => {
     if (state.status !== 'ready') return;

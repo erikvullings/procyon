@@ -8,6 +8,8 @@ overrides:
   # One @lezer/highlight for the parsers and @codemirror/language: two copies give mismatched
   # tags, so no token is ever styled.
   '@lezer/highlight': 1.2.5
+  # One completion module, so closeBrackets and the languages' completions share their state.
+  '@codemirror/autocomplete': 6.20.3
 minimumReleaseAgeExclude:
   - jsdom@30.0.1
   - mithril-materialized@3.17.7 || 3.17.9 || 4.0.0

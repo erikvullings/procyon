@@ -1,5 +1,6 @@
+import { StreamLanguage } from '@codemirror/language';
 import { describe, expect, it } from 'vitest';
-import { editableLanguageForExtension, languageExtension } from './editor-language';
+import { editableLanguageForExtension, loadedLanguage, loadLanguage } from './editor-language';
 
 describe('editableLanguageForExtension', () => {
   it.each([
@@ -7,7 +8,8 @@ describe('editableLanguageForExtension', () => {
     ['md', 'markdown'],
     ['markdown', 'markdown'],
     ['xml', 'xml'],
-    ['html', 'xml'],
+    ['html', 'html'],
+    ['svg', 'xml'],
     ['json', 'json'],
     ['geojson', 'json'],
     ['toml', 'toml'],
@@ -76,11 +78,12 @@ describe('editableLanguageForExtension', () => {
     expect(editableLanguageForExtension('unknown')).toBe('text'));
 });
 
-describe('languageExtension', () => {
+describe('loadLanguage', () => {
   it.each([
     'text',
     'markdown',
     'xml',
+    'html',
     'json',
     'toml',
     'yaml',
@@ -120,7 +123,16 @@ describe('languageExtension', () => {
     'pascal',
     'dockerfile',
     'nginx',
-  ] as const)('builds a CodeMirror extension for %s without throwing', (language) => {
-    expect(() => languageExtension(language)).not.toThrow();
+  ] as const)('loads a CodeMirror extension for %s', async (language) => {
+    const extension = await loadLanguage(language);
+    expect(extension).toBeDefined();
+    expect(loadedLanguage(language)).toBe(extension);
   });
+
+  it.each(['python', 'rust', 'c', 'cpp', 'java', 'go', 'css', 'html', 'sql', 'yaml'] as const)(
+    'parses %s with a syntax tree rather than a stream mode',
+    async (language) => {
+      expect(await loadLanguage(language)).not.toBeInstanceOf(StreamLanguage);
+    },
+  );
 });

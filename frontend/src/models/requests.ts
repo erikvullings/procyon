@@ -6,6 +6,7 @@ import type { CreateShareLinkRequestDto } from '../api/generated/models/createSh
 import type { DiagnosticsDto } from '../api/generated/models/diagnosticsDto';
 import type { DiscoverApplicationUninstallCandidatesResponseDto } from '../api/generated/models/discoverApplicationUninstallCandidatesResponseDto';
 import type { DocxPreviewSessionRequestDto } from '../api/generated/models/docxPreviewSessionRequestDto';
+import type { EditorConfigDto } from '../api/generated/models/editorConfigDto';
 import type { GetFileGitHistoryResponseDto } from '../api/generated/models/getFileGitHistoryResponseDto';
 import type { GetGitRepositoryResponseDto } from '../api/generated/models/getGitRepositoryResponseDto';
 import type { GitLogEntryDto } from '../api/generated/models/gitLogEntryDto';
@@ -312,6 +313,7 @@ export interface LoadEditableFileRequest {
   encoding?: string;
 }
 export type EditableFile = LoadEditableFileResponseDto;
+export type EditorConfig = EditorConfigDto;
 export interface SaveEditableFileRequest {
   location: Location;
   destination?: Location;

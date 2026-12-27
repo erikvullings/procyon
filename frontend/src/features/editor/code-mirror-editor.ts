@@ -1,7 +1,7 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { syntaxHighlighting } from '@codemirror/language';
 import { search, searchKeymap } from '@codemirror/search';
-import { EditorSelection, EditorState, type Extension, StateEffect } from '@codemirror/state';
+import { Compartment, EditorSelection, EditorState, type Extension } from '@codemirror/state';
 import {
   drawSelection,
   EditorView,
@@ -13,12 +13,34 @@ import {
 import m, { type FactoryComponent } from 'mithril';
 import { activeTheme, subscribeActiveTheme } from '../../themes/active-theme';
 import { highlightStyleFor } from '../../themes/highlight-style';
+import { contentChanges } from './content-changes';
+import {
+  DEFAULT_EDITOR_PREFERENCES,
+  type EditorPreferences,
+  editingExtensions,
+  indentationExtensions,
+} from './editor-extensions';
+import {
+  type EditableLanguage,
+  loadedLanguage,
+  loadedLinter,
+  loadLanguage,
+  loadLinter,
+} from './editor-language';
+import { editorPhrases } from './editor-phrases';
 import { FindPanel, openReplace } from './find-panel';
+import type { Indentation } from './indentation';
 import { type DetectedLink, detectLinkInLine } from './link-detection';
 
 export interface CodeMirrorEditorAttrs {
   readonly content: string;
-  readonly language?: Extension;
+  /** Loaded on first use; the text shows uncoloured until then. */
+  readonly language?: EditableLanguage;
+  /** Marks problems in the language, where it has a linter. */
+  readonly lint?: boolean;
+  /** Editing aids, ignored when read-only. */
+  readonly preferences?: EditorPreferences;
+  readonly indentation?: Indentation;
   readonly readOnly?: boolean;
   /** Wraps long lines instead of scrolling sideways. */
   readonly lineWrapping?: boolean;
@@ -92,6 +114,9 @@ export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
   let currentSelection: { readonly from: number; readonly to: number } | undefined;
   let latestAttrs: CodeMirrorEditorAttrs | undefined;
   let unsubscribeTheme: (() => void) | undefined;
+  // Reconfiguring the compartment, not the whole state: a full reconfiguration drops what commands
+  // added themselves, so the go-to-line dialog would close on the next redraw.
+  const configuration = new Compartment();
   const extensions = (attrs: CodeMirrorEditorAttrs): Extension[] => [
     EditorView.theme({
       '&': {
@@ -120,6 +145,39 @@ export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
       },
       '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'var(--fm-hover)' },
       '.cm-activeLineGutter': { color: 'var(--fm-text)' },
+      '.cm-tooltip': {
+        backgroundColor: 'var(--fm-surface-elevated)',
+        color: 'var(--fm-text)',
+        border: '1px solid var(--fm-border)',
+      },
+      '.cm-tooltip-autocomplete > ul > li[aria-selected]': {
+        backgroundColor: 'var(--fm-accent)',
+        color: 'var(--fm-on-accent)',
+      },
+      '.cm-foldPlaceholder': {
+        backgroundColor: 'var(--fm-hover)',
+        color: 'var(--fm-text-muted)',
+        borderColor: 'var(--fm-border)',
+      },
+      '.cm-selectionMatch': { backgroundColor: 'var(--fm-hover)' },
+      // The go-to-line dialog; the app's form styling would make its input several lines high.
+      '.cm-dialog input.cm-textfield': {
+        height: 'auto',
+        width: 'auto',
+        margin: '0 4px',
+        padding: '2px 4px',
+        color: 'var(--fm-text)',
+        backgroundColor: 'var(--fm-surface)',
+        border: '1px solid var(--fm-border)',
+      },
+      '.cm-dialog button.cm-button': {
+        padding: '2px 10px',
+        color: 'var(--fm-on-accent)',
+        backgroundColor: 'var(--fm-accent)',
+        backgroundImage: 'none',
+        border: 'none',
+      },
+      '.cm-dialog-close': { color: 'var(--fm-text)' },
       '.cm-panels': {
         backgroundColor: 'var(--fm-surface-elevated)',
         color: 'var(--fm-text)',
@@ -235,6 +293,7 @@ export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
         backgroundColor: 'var(--fm-search-highlight-active)',
       },
     }),
+    editorPhrases(),
     lineNumbers(),
     // Paints the selection as a decoration independent of native browser selection/focus state.
     // Without this, CodeMirror only syncs its selection into the real DOM `Selection` object
@@ -270,8 +329,13 @@ export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
           highlightActiveLine(),
           highlightActiveLineGutter(),
           keymap.of([...defaultKeymap, ...historyKeymap]),
+          editingExtensions(attrs.preferences ?? DEFAULT_EDITOR_PREFERENCES),
         ]),
-    ...(attrs.language === undefined ? [] : [attrs.language]),
+    ...(attrs.indentation === undefined ? [] : indentationExtensions(attrs.indentation)),
+    ...(attrs.language === undefined ? [] : [loadedLanguage(attrs.language) ?? []]),
+    ...(attrs.lint === true && attrs.language !== undefined
+      ? [loadedLinter(attrs.language) ?? []]
+      : []),
     ...(attrs.extensions ?? []),
     EditorView.domEventHandlers({
       contextmenu: (event, editor) => {
@@ -307,7 +371,7 @@ export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
         }
         // Keeps these chords from bubbling to the app-wide keymap, which would otherwise
         // intercept them (save/undo/redo, and Mod-F for the in-editor find panel).
-        if (isMod && ['a', 'c', 's', 'z', 'y', 'f'].includes(event.key.toLowerCase()))
+        if (isMod && ['a', 'c', 'd', 's', 'z', 'y', 'f', 'g'].includes(event.key.toLowerCase()))
           event.stopPropagation();
         return false;
       },
@@ -352,30 +416,50 @@ export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
     });
     scrollPositionIntoView(view, selection.from);
   }
+  function reconfigure(): void {
+    if (view === undefined || latestAttrs === undefined) return;
+    view.dispatch({ effects: configuration.reconfigure(extensions(latestAttrs)) });
+    view.requestMeasure();
+  }
+  /** Fetches the parser and linter `attrs` asks for, and applies them when they arrive. */
+  function loadParsers(attrs: CodeMirrorEditorAttrs): void {
+    const { language } = attrs;
+    if (language === undefined) return;
+    // A chunk that cannot be fetched leaves plain text; the next redraw tries again.
+    const ignore = () => {};
+    if (loadedLanguage(language) === undefined) {
+      void loadLanguage(language).then(reconfigure, ignore);
+    }
+    if (attrs.lint === true && loadedLinter(language) === undefined) {
+      void loadLinter(language).then(reconfigure, ignore);
+    }
+  }
   return {
     view: () => m('.fm-code-mirror'),
     oncreate: ({ dom, attrs }) => {
       currentContent = attrs.content;
       view = new EditorView({
-        state: EditorState.create({ doc: attrs.content, extensions: extensions(attrs) }),
+        state: EditorState.create({
+          doc: attrs.content,
+          extensions: configuration.of(extensions(attrs)),
+        }),
         parent: dom as HTMLElement,
       });
       applySelection(attrs.selection);
       latestAttrs = attrs;
+      loadParsers(attrs);
       // A theme or font change does not always redraw this component.
-      unsubscribeTheme = subscribeActiveTheme(() => {
-        if (view === undefined || latestAttrs === undefined) return;
-        view.dispatch({ effects: StateEffect.reconfigure.of(extensions(latestAttrs)) });
-        view.requestMeasure();
-      });
+      unsubscribeTheme = subscribeActiveTheme(reconfigure);
     },
     onbeforeupdate: ({ attrs }) => {
       if (view === undefined) return false;
       latestAttrs = attrs;
-      view.dispatch({ effects: StateEffect.reconfigure.of(extensions(attrs)) });
+      view.dispatch({ effects: configuration.reconfigure(extensions(attrs)) });
+      loadParsers(attrs);
       if (attrs.content !== currentContent) {
+        const changes = [...contentChanges(currentContent, attrs.content)];
         currentContent = attrs.content;
-        view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: attrs.content } });
+        view.dispatch({ changes });
       }
       if (attrs.selection === undefined) {
         currentSelection = undefined;

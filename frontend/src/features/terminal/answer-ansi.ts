@@ -4,6 +4,7 @@
  * The model's text is cleaned of control characters first: it can style its answer through
  * Markdown only, never send the terminal an escape sequence.
  */
+import { loadLanguage } from '../editor/editor-language';
 import { fenceLanguage, highlightedCodeAnsi } from './code-ansi';
 import { type Block, fenceInfo, type Inline, parseInline, parseMarkdown } from './markdown';
 
@@ -86,6 +87,12 @@ function plain(parts: readonly Inline[]): string {
   return parts.map((part) => part.text).join('');
 }
 
+/** Parsers load on first use, and written terminal text is never recoloured: fetch these early. */
+function preloadCommonLanguages(): void {
+  const common = ['shell', 'python', 'javascript', 'typescript', 'json', 'rust'] as const;
+  for (const language of common) void loadLanguage(language).catch(() => {});
+}
+
 /** One line of a code block: highlighted when the fence names a known language. */
 function codeRow(line: string, info: string): string {
   const language = fenceLanguage(info);
@@ -162,6 +169,7 @@ export interface AnswerStream {
  * between different kinds of block. A hard-wrapped paragraph therefore stays on separate lines.
  */
 export function createAnswerStream(width: number): AnswerStream {
+  preloadCommonLanguages();
   type Kind = 'blank' | 'paragraph' | 'list' | 'code' | 'heading' | 'command';
   let kind: Kind | undefined;
   let inFence = false;
@@ -179,6 +187,7 @@ export function createAnswerStream(width: number): AnswerStream {
       if (FENCE.test(text)) {
         inFence = !inFence;
         fence = fenceInfo(text);
+        if (inFence) void loadLanguage(fenceLanguage(fence)).catch(() => {});
         return inFence ? start('code') : '';
       }
       if (inFence) {

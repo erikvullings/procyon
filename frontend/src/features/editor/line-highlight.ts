@@ -5,9 +5,10 @@
  */
 import { Language, LanguageSupport } from '@codemirror/language';
 import { highlightTree } from '@lezer/highlight';
+import m from 'mithril';
 import { syntaxTokenOf, tokenHighlighter } from '../../themes/highlight-style';
 import type { SyntaxToken } from '../../themes/syntax-tokens';
-import { type EditableLanguage, languageExtension } from './editor-language';
+import { type EditableLanguage, loadedLanguage, loadLanguage } from './editor-language';
 
 export interface TokenSpan {
   readonly text: string;
@@ -17,21 +18,18 @@ export interface TokenSpan {
 /** Longer lines stay plain: minified files would stall the view. */
 const MAX_HIGHLIGHTED_LINE = 2000;
 
-const parsers = new Map<EditableLanguage, Language | undefined>();
-
+/** The parser, or `undefined` while it loads; the view is redrawn once it has. */
 function languageFor(name: EditableLanguage): Language | undefined {
-  if (!parsers.has(name)) {
-    const extension = languageExtension(name);
-    parsers.set(
-      name,
-      extension instanceof Language
-        ? extension
-        : extension instanceof LanguageSupport
-          ? extension.language
-          : undefined,
+  const extension = loadedLanguage(name);
+  if (extension === undefined) {
+    void loadLanguage(name).then(
+      () => m.redraw(),
+      () => {},
     );
+    return undefined;
   }
-  return parsers.get(name);
+  if (extension instanceof Language) return extension;
+  return extension instanceof LanguageSupport ? extension.language : undefined;
 }
 
 /** Splits `line` into spans whose texts concatenate back to it. */

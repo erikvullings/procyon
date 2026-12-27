@@ -65,6 +65,7 @@ import {
   resolveDropTarget,
   validateDropTarget,
 } from '../drag-drop/drag-drop';
+import type { EditorPreferences } from '../editor/editor-extensions';
 import { FileEditor } from '../editor/file-editor';
 import type { FileEditorController, FileEditorState } from '../editor/file-editor-controller';
 import type { EditorLinkHandlers } from '../editor/link-actions';
@@ -144,6 +145,19 @@ export interface KnowledgeSearchTabState {
 /** The folder themes were opened from, where an export is saved. */
 function exportFolderOf(scopes: readonly RagScope[]): Location | undefined {
   return scopes.find((scope) => scope.kind === 'currentFolder')?.folder ?? undefined;
+}
+
+/** The editor's settings, once loaded; the editor has its own defaults until then. */
+function editorPreferences(settings: Settings | undefined): { preferences?: EditorPreferences } {
+  return settings === undefined
+    ? {}
+    : {
+        preferences: {
+          autoCloseBrackets: settings.editorAutoCloseBrackets,
+          showWhitespace: settings.editorShowWhitespace,
+          autocomplete: settings.editorAutocomplete,
+        },
+      };
 }
 
 /** Shown before settings finish loading, mirroring the backend's own default (`core.gitStatus`
@@ -1543,6 +1557,7 @@ export function createPaneContentBuilder(
                           state: editor.state,
                           controller: editor.controller,
                           paneId,
+                          ...editorPreferences(context.state().currentSettings),
                           onClose: () => context.closeEditorTab(paneId, editor.tabId),
                           onNewTab: () => context.openNewTab?.(paneId),
                           mapClient: client,

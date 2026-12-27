@@ -16,11 +16,7 @@ import { t } from '../../i18n';
 import type { CsvGeoOptions, EntrySummary, GitLogEntry, GpsPosition, Location } from '../../models';
 import { DEFAULT_LIGHTBOX_SETTINGS, type LightboxSettings } from '../../models/settings';
 import { calculateVisibleWindow } from '../directory-table/windowing';
-import {
-  type EditableLanguage,
-  editableLanguageForExtension,
-  languageExtension,
-} from '../editor/editor-language';
+import { type EditableLanguage, editableLanguageForExtension } from '../editor/editor-language';
 import type { EditorLinkHandlers } from '../editor/link-actions';
 import { LinkAwareEditor } from '../editor/link-aware-editor';
 import { markdownLinkClickHandler } from '../editor/markdown-links';
@@ -677,7 +673,7 @@ const TextContent: FactoryComponent<TextContentAttrs> = () => {
           content: attrs.text,
           readOnly: true,
           ...(attrs.viewerAttrs.links === undefined ? {} : { links: attrs.viewerAttrs.links }),
-          language: languageExtension(attrs.language),
+          language: attrs.language,
           extensions: [EditorView.lineWrapping],
           // The viewer only ever holds a lazily-loaded window of a large file in memory (see
           // `TEXT_WINDOW_BYTES`), so CodeMirror's own find panel - which only searches that

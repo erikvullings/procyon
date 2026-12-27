@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { loadLanguage } from '../editor/editor-language';
 import {
   createAnswerStream,
   diffAnsi,
@@ -9,6 +10,10 @@ import {
 } from './answer-ansi';
 
 const BOLD = (text: string) => `\x1b[1m${text}\x1b[22m`;
+
+beforeAll(async () => {
+  await loadLanguage('shell');
+});
 
 describe('renderAnswerAnsi', () => {
   it('styles bold, italic and code inline', () => {

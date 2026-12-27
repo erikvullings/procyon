@@ -442,6 +442,11 @@ export interface Settings {
   readonly terminalFollowPane: boolean;
   /** Lines the terminal keeps above the screen (task 0515). */
   readonly terminalScrollback: number;
+  /** Largest file the in-app editor opens, in MiB. */
+  readonly editorMaxFileMb: number;
+  readonly editorAutoCloseBrackets: boolean;
+  readonly editorShowWhitespace: boolean;
+  readonly editorAutocomplete: boolean;
   /** Whether strictly read-only commands the assistant proposes run without asking. */
   readonly terminalAutoRunReadOnly: boolean;
   /** Whether the assistant may create files after approval (task 0338). */

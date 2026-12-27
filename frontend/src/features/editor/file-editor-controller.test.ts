@@ -242,4 +242,98 @@ describe('editor links (task 0271)', () => {
     controller.setCursor(1);
     expect(controller.linkAtCursor()).toBeUndefined();
   });
+
+  const loadedFile = {
+    content: 'a  \nb',
+    revision: 'r1',
+    size: 4,
+    encoding: 'utf-8',
+    lineEnding: 'lf',
+    byteOrderMark: false,
+  };
+
+  it('applies .editorconfig to the indentation and to what is saved', async () => {
+    const states: FileEditorState[] = [];
+    const client = {
+      loadEditableFile: vi.fn().mockResolvedValue({
+        ...loadedFile,
+        editorConfig: {
+          indentStyle: 'space',
+          indentSize: 2,
+          endOfLine: 'crlf',
+          insertFinalNewline: true,
+          trimTrailingWhitespace: true,
+        },
+      }),
+      saveEditableFile: vi
+        .fn()
+        .mockResolvedValue({ revision: 'r2', size: 6, overwroteConflict: false }),
+    };
+    const controller = createFileEditorController({
+      client,
+      entry,
+      update: (state) => states.push(state),
+    });
+    await vi.waitFor(() => expect(states.at(-1)?.status).toBe('ready'));
+    expect(states.at(-1)).toMatchObject({ indentation: { useTabs: false, width: 2 } });
+    await controller.save();
+    expect(client.saveEditableFile).toHaveBeenCalledWith(
+      expect.objectContaining({ content: 'a\nb\n', lineEnding: 'crlf' }),
+    );
+    expect(states.at(-1)).toMatchObject({ content: 'a\nb\n', dirty: false });
+    controller.dispose();
+  });
+
+  it('keeps what is typed while a save is in flight, and does not report it saved', async () => {
+    const states: FileEditorState[] = [];
+    let finish = (): void => {};
+    const client = {
+      loadEditableFile: vi.fn().mockResolvedValue(loadedFile),
+      saveEditableFile: vi.fn().mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve({ revision: 'r2', size: 1, overwroteConflict: false });
+          }),
+      ),
+    };
+    const controller = createFileEditorController({
+      client,
+      entry,
+      update: (state) => states.push(state),
+    });
+    await vi.waitFor(() => expect(states.at(-1)?.status).toBe('ready'));
+    controller.setContent('first');
+    const saved = controller.save();
+    controller.setContent('first and more');
+    finish();
+    await expect(saved).resolves.toBe(false);
+    expect(states.at(-1)).toMatchObject({
+      content: 'first and more',
+      savedContent: 'first',
+      revision: 'r2',
+      dirty: true,
+      saving: false,
+    });
+    controller.dispose();
+  });
+
+  it('flags a file above 5 MB and renders its preview only on demand', async () => {
+    const states: FileEditorState[] = [];
+    const controller = createFileEditorController({
+      client: {
+        loadEditableFile: vi
+          .fn()
+          .mockResolvedValue({ ...loadedFile, content: '# Big', size: 6 * 1024 * 1024 }),
+        saveEditableFile: vi.fn(),
+      },
+      entry: { ...entry, name: 'big.md', extension: 'md' },
+      update: (state) => states.push(state),
+    });
+    await vi.waitFor(() => expect(states.at(-1)?.status).toBe('ready'));
+    expect(states.at(-1)).toMatchObject({ large: true });
+    expect(states.at(-1)).not.toHaveProperty('previewHtml');
+    controller.togglePreview();
+    expect(states.at(-1)).toHaveProperty('previewHtml');
+    controller.dispose();
+  });
 });

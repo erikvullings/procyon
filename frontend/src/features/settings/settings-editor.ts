@@ -1380,6 +1380,46 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                                 }),
                             }),
                           ]),
+                          m('.row', [
+                            m(NumberInput, {
+                              className: 'col s12 m6',
+                              label: t('settings', 'editorMaxFileMb'),
+                              value: activeDraft.editorMaxFileMb,
+                              min: 1,
+                              max: 64,
+                              onchange: (value: number) => {
+                                if (Number.isInteger(value) && value >= 1 && value <= 64)
+                                  update(current, { editorMaxFileMb: value });
+                              },
+                            }),
+                            m(Switch, {
+                              className: 'col s12 m6',
+                              label: t('settings', 'editorAutoCloseBrackets'),
+                              checked: activeDraft.editorAutoCloseBrackets,
+                              left: t('settings', 'off'),
+                              right: t('settings', 'on'),
+                              onchange: (checked: boolean) =>
+                                update(current, { editorAutoCloseBrackets: checked }),
+                            }),
+                            m(Switch, {
+                              className: 'col s12 m6',
+                              label: t('settings', 'editorShowWhitespace'),
+                              checked: activeDraft.editorShowWhitespace,
+                              left: t('settings', 'off'),
+                              right: t('settings', 'on'),
+                              onchange: (checked: boolean) =>
+                                update(current, { editorShowWhitespace: checked }),
+                            }),
+                            m(Switch, {
+                              className: 'col s12 m6',
+                              label: t('settings', 'editorAutocomplete'),
+                              checked: activeDraft.editorAutocomplete,
+                              left: t('settings', 'off'),
+                              right: t('settings', 'on'),
+                              onchange: (checked: boolean) =>
+                                update(current, { editorAutocomplete: checked }),
+                            }),
+                          ]),
                         ]
                       : undefined,
                   ]
