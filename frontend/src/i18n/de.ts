@@ -1332,7 +1332,8 @@ export const de = {
     orRecoveryKey: 'Oder der Wiederherstellungsschlüssel, falls vergessen',
     remember: 'Auf diesem Gerät merken',
     unlock: 'Entsperren',
-    unlockRemembered: 'Mit gemerkten Schlüsseln entsperren',
+    unlockRemembered: 'Mit Schlüsselbund entsperren',
+    unlockMenu: 'Tresor entsperren…',
     create: 'Tresor anlegen',
     createHint:
       'Legt in diesem Ordner einen verschlüsselten Tresor an. Ohne Passphrase oder Wiederherstellungsschlüssel sind die Dateien verloren.',
@@ -1347,6 +1348,20 @@ export const de = {
     tooShort: 'Mindestens {n} Zeichen verwenden.',
     noFolder: 'Öffnen Sie zuerst einen Ordner.',
     idleMinutes: 'Sperren nach (Minuten ohne Nutzung)',
+    folderName: 'Ordnername',
+    defaultName: 'Tresor',
+    notEmpty:
+      'Dieser Ordner ist nicht leer, daher erhält der Tresor darin einen neuen Ordner. Für einen eigenen Ordner setzen Sie den Cursor auf einen leeren.',
+    openVault: 'Öffnen',
+    keySaved: 'Wiederherstellungsschlüssel in Ihrem Tresor gespeichert.',
+    keyOffer: 'Speichern Sie den Wiederherstellungsschlüssel auch in Ihrem Tresor.',
+    keySave: 'In meinem Tresor speichern',
+    keyCreateAndSave: 'Tresor erstellen und speichern',
+    keyVaultPassword: 'Master-Passwort Ihres Tresors',
+    keyVaultNewPassword: 'Neues Master-Passwort für Ihren Tresor',
+    keyTitle: 'Wiederherstellungsschlüssel von {name}',
+    keyField: 'Wiederherstellungsschlüssel',
+    within: 'Dieser Ordner liegt in diesem Tresor:',
   },
   vault: {
     heading: 'Tresor',
@@ -4125,6 +4140,8 @@ export const de = {
     encryptedFolderWrongSecret: 'Passphrase oder Wiederherstellungsschlüssel ist falsch.',
     encryptedFolderNoPlaintextCopy:
       'Eine Datenbank in einem Tresor wird nicht geöffnet, weil sie dafür unverschlüsselt auf die Festplatte geschrieben würde. Kopieren Sie sie zuerst heraus.',
+    encryptedFolderNotEmpty: 'Ein Tresor braucht einen leeren Ordner.',
+    encryptedFolderNested: 'Ein Tresor kann nicht in einem anderen Tresor angelegt werden.',
     encryptedFolderUnavailable: 'Dieser Ordner enthält bereits einen Tresor oder keinen.',
     vaultTooLarge:
       'Der Tresor würde zu groß, daher wurde nichts geschrieben. Er fasst höchstens 16 MB.',

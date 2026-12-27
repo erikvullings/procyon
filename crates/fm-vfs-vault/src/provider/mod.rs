@@ -312,6 +312,42 @@ impl VaultProvider {
         .to_json())
     }
 
+    /// The nearest folder, `folder` itself or one above it, that holds a vault.
+    pub async fn vault_folder(&self, folder: &Location) -> Result<Option<Location>, VfsError> {
+        let files = self.files(folder)?;
+        let cancellation = CancellationToken::new();
+        let mut at = folder.clone();
+        loop {
+            match probe(&*files, &child(&at, CONFIG)?, &cancellation).await {
+                Ok(Some(_)) => return Ok(Some(at)),
+                Ok(None) => {}
+                // A folder above that may not be looked into holds nothing we could open.
+                Err(error) if at == *folder => return Err(error),
+                Err(_) => return Ok(None),
+            }
+            match at.parent().map_err(|_| invalid(folder))? {
+                Some(parent) => at = parent,
+                None => return Ok(None),
+            }
+        }
+    }
+
+    /// Whether `folder` holds nothing but hidden files.
+    pub async fn is_empty(&self, folder: &Location) -> Result<bool, VfsError> {
+        let files = self.files(folder)?;
+        let entries = list_all(&*files, folder, &CancellationToken::new()).await?;
+        Ok(entries.iter().all(|entry| entry.name.starts_with('.')))
+    }
+
+    /// Makes the plain folder `name` in `parent`, for a new vault.
+    pub async fn new_folder(&self, parent: &Location, name: &str) -> Result<Location, VfsError> {
+        let files = self.files(parent)?;
+        let created = files
+            .create_directory(parent, name, CancellationToken::new())
+            .await?;
+        Ok(created.location)
+    }
+
     /// Makes a vault in the folder `root` and returns its recovery key, which is not kept.
     pub async fn create(
         &self,

@@ -51,6 +51,7 @@ async fn files_are_copied_moved_and_duplicated_inside_a_vault() {
                 .into(),
             passphrase: Some("correct horse".to_owned()),
             remember: false,
+            name: None,
         })
         .await
         .unwrap()
@@ -108,4 +109,52 @@ async fn files_are_copied_moved_and_duplicated_inside_a_vault() {
     .await;
     assert_eq!(fs::read(out.join("kept/letter.txt")).unwrap(), b"dear");
     assert_eq!(fs::read(out.join("kept/letter (1).txt")).unwrap(), b"dear");
+}
+
+#[tokio::test]
+async fn the_assistant_does_not_see_into_an_unlocked_vault() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("safe");
+    fs::create_dir(&folder).unwrap();
+    let outside = root.path().join("letter.txt");
+    fs::write(&outside, b"dear").unwrap();
+    let service = FileManagerService::new(
+        RuntimeKindDto::BrowserServer,
+        root.path().join("workspaces"),
+        root.path().join("settings"),
+    );
+    let vault = service
+        .create_encrypted_folder(EncryptedFolderOpenRequestDto {
+            folder: Location::from_native_path(&folder.canonicalize().unwrap())
+                .unwrap()
+                .into(),
+            passphrase: Some("correct horse".to_owned()),
+            remember: false,
+            name: None,
+        })
+        .await
+        .unwrap()
+        .location;
+    let outside: LocationDto = Location::from_native_path(&outside).unwrap().into();
+    run(
+        &service,
+        json!({
+            "type": "copy",
+            "sources": [outside],
+            "destination": vault,
+            "conflictPolicy": "ask",
+        }),
+    )
+    .await;
+
+    let plain = Location::from_native_path(root.path()).unwrap();
+    assert!(!service.chat_files(&plain.uri).await.files.is_empty());
+    assert!(service.chat_files(&vault.uri).await.files.is_empty());
+    assert!(
+        service
+            .terminal_assist_files(&vault.uri)
+            .await
+            .files
+            .is_empty()
+    );
 }

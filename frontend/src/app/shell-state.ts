@@ -19,6 +19,7 @@ import type { ChatTabEntry } from '../features/chat/chat-tab-state';
 import type { ChecksumController } from '../features/checksums/checksum-controller';
 import { readChecksumAutoOpen } from '../features/checksums/checksum-state';
 import { createOsFileClipboard } from '../features/clipboard/os-file-clipboard';
+import { CommandRecency } from '../features/command-palette/recency';
 import type { ComparisonController } from '../features/comparison/comparison-controller';
 import { createDialogUIController } from '../features/dialogs/dialog-ui-controller';
 import type { FileTagsLoader } from '../features/directory-table/file-tags-loader';
@@ -231,7 +232,7 @@ export function createShellState(client: FileManagerClient) {
     gitRepositoryLoader: undefined as unknown as GitRepositoryLoader | undefined,
     /** Runtime capabilities discovered once at bootstrap (task 0145), used to capability-gate
      * affordances like the Properties dialog's Tags/Comment sections. */
-    commandPaletteRecency: new Map<string, number>(),
+    commandPaletteRecency: new CommandRecency(),
     /**
      * Every per-tab runtime cache below is keyed by a composite `${paneId}:${tabId}`
      * string (see {@link tabKey}) rather than by `PaneId` alone, so switching tabs

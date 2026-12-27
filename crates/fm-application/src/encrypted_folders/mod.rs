@@ -5,7 +5,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
@@ -15,8 +15,8 @@ use fm_credentials::{CredentialRef, CredentialStore, SecretMaterial, StoreCreden
 use fm_domain::Location;
 use fm_events::{BackendEventPayload, EventAudience, EventBus, LocationPayload};
 use fm_transport_dto::{
-    EncryptedFolderCreatedDto, EncryptedFolderDto, EncryptedFolderOpenRequestDto,
-    EncryptedFolderPassphraseRequestDto, EncryptedFoldersDto,
+    EncryptedFolderCreatedDto, EncryptedFolderDto, EncryptedFolderInspectionDto,
+    EncryptedFolderOpenRequestDto, EncryptedFolderPassphraseRequestDto, EncryptedFoldersDto,
 };
 use fm_vfs::VfsError;
 use fm_vfs_vault::{MasterKeys, VaultProvider};
@@ -38,6 +38,8 @@ struct Config {
     idle_minutes: Option<u32>,
     /// Folder URI to the credential holding its keys.
     remembered: BTreeMap<String, String>,
+    /// Folders seen to hold a vault.
+    known: BTreeSet<String>,
 }
 
 pub(crate) struct EncryptedFolderService {
@@ -153,6 +155,7 @@ impl EncryptedFolderService {
         self.with_config(|config| EncryptedFoldersDto {
             unlocked,
             remembered: config.remembered.keys().cloned().collect(),
+            known: config.known.iter().cloned().collect(),
             idle_minutes: config.idle_minutes.unwrap_or(DEFAULT_IDLE_MINUTES),
         })
     }
@@ -165,6 +168,58 @@ impl EncryptedFolderService {
         }
         self.with_config(|config| config.idle_minutes = Some(minutes));
         self.save()
+    }
+
+    /// Keeps `folder` in the list of folders shown as vaults. Failing only costs the icon.
+    fn note_vault(&self, folder: &Location) {
+        if self.with_config(|config| config.known.insert(folder.uri.clone())) {
+            let _ = self.save();
+        }
+    }
+
+    pub(crate) async fn inspect(
+        &self,
+        folder: Location,
+    ) -> Result<EncryptedFolderInspectionDto, ApplicationError> {
+        let vault_folder = self.provider.vault_folder(&folder).await?;
+        if let Some(found) = &vault_folder {
+            self.note_vault(found);
+        }
+        Ok(EncryptedFolderInspectionDto {
+            empty: self.provider.is_empty(&folder).await?,
+            vault_folder: vault_folder.map(Into::into),
+        })
+    }
+
+    /// Where a new vault goes: an empty folder, or a new one, outside any other vault. Files
+    /// already beside a vault would stay readable while looking like part of it.
+    async fn new_vault_folder(
+        &self,
+        folder: Location,
+        name: Option<&str>,
+    ) -> Result<Location, ApplicationError> {
+        match self.provider.vault_folder(&folder).await? {
+            Some(found) if found == folder && name.is_none() => {
+                return Err(folder_error(VfsError::AlreadyExists {
+                    location: folder.uri,
+                }));
+            }
+            Some(_) => {
+                return Err(rejected(
+                    reason::ENCRYPTED_FOLDER_NESTED,
+                    "a vault cannot be made inside another vault",
+                ));
+            }
+            None => {}
+        }
+        match name {
+            Some(name) => Ok(self.provider.new_folder(&folder, name).await?),
+            None if self.provider.is_empty(&folder).await? => Ok(folder),
+            None => Err(rejected(
+                reason::ENCRYPTED_FOLDER_NOT_EMPTY,
+                "a vault needs an empty folder",
+            )),
+        }
     }
 
     /// Locks idle vaults, and every vault when the clock shows the computer slept.
@@ -287,6 +342,7 @@ impl EncryptedFolderService {
                     .map_err(folder_error)?
             }
         };
+        self.note_vault(&folder);
         self.watch();
         Ok(EncryptedFolderDto {
             location: location.into(),
@@ -301,6 +357,9 @@ impl EncryptedFolderService {
         let folder = Location::from(request.folder);
         let passphrase = Zeroizing::new(request.passphrase.unwrap_or_default());
         require_passphrase(&passphrase)?;
+        let folder = self
+            .new_vault_folder(folder, request.name.as_deref())
+            .await?;
         let recovery_key = self
             .provider
             .create(&folder, &passphrase)
@@ -314,6 +373,7 @@ impl EncryptedFolderService {
         if request.remember {
             self.remember(&folder, &location).await?;
         }
+        self.note_vault(&folder);
         self.watch();
         Ok(EncryptedFolderCreatedDto {
             location: location.into(),

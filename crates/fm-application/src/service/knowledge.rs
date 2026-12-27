@@ -261,7 +261,7 @@ impl FileManagerService {
                 &titles,
                 &self.vocabularies.concept_labels(),
                 request,
-                &self.providers,
+                &self.model_files,
             )
             .await
             .map_err(ApplicationError::from)

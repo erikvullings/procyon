@@ -19,7 +19,7 @@ impl FileManagerService {
         match &request.model {
             HeadlessModel::ChatRole => {
                 run_with(
-                    &self.providers,
+                    &self.model_files,
                     &self.llm_profiles,
                     &request,
                     "chat role",
@@ -36,7 +36,7 @@ impl FileManagerService {
                 )
                 .map_err(HeadlessError::Endpoint)?;
                 run_with(
-                    &self.providers,
+                    &self.model_files,
                     &generator,
                     &request,
                     &settings.model,
@@ -48,14 +48,14 @@ impl FileManagerService {
                 let cassette = sendril_agent::cassette::Cassette::read(path)
                     .map_err(HeadlessError::Cassette)?;
                 let generator = crate::agent::model_cassette::ReplayGenerator::new(cassette);
-                run_with(&self.providers, &generator, &request, "replay", on_step).await
+                run_with(&self.model_files, &generator, &request, "replay", on_step).await
             }
             HeadlessModel::SavedProfile(wanted) => {
                 let profiles = &self.llm_profiles;
                 let generator = profiles
                     .profile_generator(wanted)
                     .map_err(|error| unknown_profile(wanted, error, profiles.profile_names()))?;
-                run_with(&self.providers, &generator, &request, wanted, on_step).await
+                run_with(&self.model_files, &generator, &request, wanted, on_step).await
             }
         }
     }

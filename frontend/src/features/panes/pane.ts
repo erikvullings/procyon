@@ -19,6 +19,7 @@ import { actionTooltip, tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
 import type { TagSummary } from '../../models/file-tags';
 import { finderTagColorSwatch } from '../directory-table/finder-tag-colors';
+import { vaultFolderOf, vaultNameOf } from '../encrypted-folders/vault-names';
 import {
   remoteArchiveOf,
   remoteLocationFromUri,
@@ -124,6 +125,7 @@ import type { DropEventState, DropModifiers } from '../drag-drop/drag-drop';
 import { type EntryFormatSettings, formatEntrySize } from '../entry-formatting/entry-formatting';
 import { isRestorableRecentLocation, truncateLocationForDisplay } from '../favourites/favourites';
 import { GitBranchControl, type GitBranchControlAttrs } from '../git/git-branch-control';
+import { parentLocation } from '../navigation/navigation';
 import { activeCriteriaIds } from '../quick-filter/advanced-filter';
 import { type AdvancedFilterAttrs, AdvancedFilterBar } from '../quick-filter/advanced-filter-bar';
 import { matchesGlobMask, type QuickFilterMatchMode } from '../quick-filter/quick-filter';
@@ -865,6 +867,18 @@ function isTypedCharacterNotMaskKey(
   return typeaheadActive || !event.shiftKey;
 }
 
+/** The folders leading to `folder`, outermost first. */
+function foldersAbove(folder: Location | undefined): readonly Location[] {
+  if (folder === undefined) return [];
+  const up = parentLocation(folder);
+  return up.uri === folder.uri ? [] : [...foldersAbove(up), up];
+}
+
+function folderLabel(folder: Location): string {
+  const path = decodeURIComponent(new URL(folder.uri).pathname).replace(/\/+$/, '');
+  return path.split('/').at(-1) || '/';
+}
+
 export const Pane: FactoryComponent<PaneAttrs> = () => {
   let editing = false;
   let draftPath = '';
@@ -1261,6 +1275,7 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
         visibleSearchEntryIndices = undefined;
       }
       const activeLocationUri = attrs.locationUri ?? attrs.path;
+      const vaultName = vaultNameOf(activeLocationUri);
       const isSearchLocation = activeLocationUri.startsWith('search://');
       const searchScope = isSearchLocation ? searchScopeLabel(attrs.searchPresentation) : undefined;
       // An archive on a server belongs to that server's connection.
@@ -2202,6 +2217,29 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                         ondblclick: isSearchLocation ? undefined : () => beginEditing(attrs.path),
                       },
                       [
+                        vaultName !== undefined
+                          ? [
+                              foldersAbove(vaultFolderOf(activeLocationUri)).map((above) => [
+                                m(
+                                  'button.fm-breadcrumb-segment',
+                                  {
+                                    type: 'button',
+                                    onclick: () => void navigateFavourite(above, attrs),
+                                  },
+                                  folderLabel(above),
+                                ),
+                                m('span.fm-breadcrumb-scheme', { 'aria-hidden': 'true' }, '›'),
+                              ]),
+                              m(
+                                'button.fm-breadcrumb-scheme',
+                                { type: 'button', onclick: () => void navigate('/', attrs, false) },
+                                vaultName,
+                              ),
+                              attrs.path === '/'
+                                ? undefined
+                                : m('span.fm-breadcrumb-scheme', { 'aria-hidden': 'true' }, '›'),
+                            ]
+                          : undefined,
                         remoteScheme === undefined
                           ? undefined
                           : breadcrumbRoot === undefined ||
@@ -2238,7 +2276,8 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                                       searchScope,
                                     ),
                               ]
-                            : (remoteScheme !== undefined && attrs.path !== '/'
+                            : (vaultName !== undefined ||
+                              (remoteScheme !== undefined && attrs.path !== '/')
                                 ? breadcrumbSegments(attrs.path).slice(1)
                                 : breadcrumbSegments(attrs.path)
                               ).map((segment, index, segments) =>

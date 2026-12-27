@@ -9,6 +9,8 @@ use super::*;
 /// Every file system the application can reach, and the handles other areas share with them.
 pub(super) struct Providers {
     pub(super) registry: ProviderRegistry,
+    /// `registry` without vaults, for what a model reads.
+    pub(super) model_files: ProviderRegistry,
     pub(super) archive: Arc<ArchiveFileSystemProvider>,
     pub(super) search_store: Arc<SearchResultsStore>,
     /// Shared between the connection dialer (connect/test from the Connections UI), the SFTP
@@ -107,7 +109,11 @@ pub(super) fn build_providers(
         move |location| vault_files.resolve(location),
     )));
     registry.register(vaults.clone());
+    // Everything that hands file contents to a model works from this one, so an unlocked vault
+    // stays between the person and their own panes (task 0535).
+    let model_files = registry.without(&fm_vfs::FileSystemProvider::id(vaults.as_ref()));
     Providers {
+        model_files,
         registry,
         archive,
         vaults,

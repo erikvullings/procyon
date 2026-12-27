@@ -68,6 +68,7 @@ import {
 import { FileEditor } from '../editor/file-editor';
 import type { FileEditorController, FileEditorState } from '../editor/file-editor-controller';
 import type { EditorLinkHandlers } from '../editor/link-actions';
+import { isVaultRoot } from '../encrypted-folders/vault-names';
 import type { EntryFormatSettings } from '../entry-formatting/entry-formatting';
 import { isRestorableFavouriteLocation, reorderFavourites } from '../favourites/favourites';
 import { isConvertibleGeoFile } from '../geo/convert-geo-actions';
@@ -511,7 +512,7 @@ export function createPaneContentBuilder(
     const entries =
       tab === undefined || isBasket
         ? filtered
-        : withParentEntry(pathFromUri(tab.location.uri), filtered);
+        : withParentEntry(pathFromUri(tab.location.uri), filtered, isVaultRoot(tab.location.uri));
     const entryIds = entries.map((entry) => entry.id);
     // Shared by the "moveCursorTo last" and typeahead-no-match background flows below: both need
     // the fully-loaded, correctly sorted/filtered/parent-prefixed entry list once `loadAllPages`
@@ -571,7 +572,11 @@ export function createPaneContentBuilder(
           : context.entriesFilteredFor(key, sortedFresh, context.quickFilterQueryFor(key, tab));
       return tab === undefined || isBasket
         ? filteredFresh
-        : withParentEntry(pathFromUri(tab.location.uri), filteredFresh);
+        : withParentEntry(
+            pathFromUri(tab.location.uri),
+            filteredFresh,
+            isVaultRoot(tab.location.uri),
+          );
     }
     /** Esc / clear: drops the text filter, the structured criteria and closes the box. */
     function closeFilter(): void {

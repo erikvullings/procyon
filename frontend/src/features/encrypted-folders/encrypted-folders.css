@@ -1,5 +1,7 @@
-/* The dialog stacks its actions; keep each button as wide as its label. */
-#encrypted-folder-dialog .fm-vault-form > button,
-#encrypted-folder-dialog .fm-vault > button {
-  align-self: flex-start;
+.fm-encrypted-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
 }

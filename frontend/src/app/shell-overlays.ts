@@ -14,6 +14,7 @@ import { CommandPalette } from '../features/command-palette/command-palette';
 import { menuActionsForContext } from '../features/commands/availability';
 import { ContextMenu as DirectoryContextMenu } from '../features/commands/context-menu';
 import { type AppDialogsContext, renderAppDialogs } from '../features/dialogs/app-dialogs';
+import { vaultMenuActions } from '../features/encrypted-folders/vault-menu';
 import { ShortcutsHelpDialog } from '../features/keybindings/shortcuts-help-dialog';
 import {
   requestSkippingSpaceCheck,
@@ -263,16 +264,22 @@ export function shellOverlays(ctx: ShellOverlaysContext): readonly ShellDialog[]
           actions:
             contextMenu === undefined
               ? []
-              : menuActionsForContext(
-                  [
-                    ...actionsWiring.localisedRegisteredActions(),
-                    ...actionsWiring.mediaQueueActions(),
-                  ],
-                  shellState.actionCommandController.commandAvailabilityContext(
-                    contextMenu.entries,
-                    contextMenu.paneId,
+              : [
+                  ...menuActionsForContext(
+                    [
+                      ...actionsWiring.localisedRegisteredActions(),
+                      ...actionsWiring.mediaQueueActions(),
+                    ],
+                    shellState.actionCommandController.commandAvailabilityContext(
+                      contextMenu.entries,
+                      contextMenu.paneId,
+                    ),
                   ),
-                ),
+                  ...vaultMenuActions(
+                    contextMenu.entries,
+                    shellState.directories.get(activeTabKey(contextMenu.paneId))?.location,
+                  ),
+                ],
           onClose: () => {
             setRequest(shellState, 'contextMenu', undefined);
           },

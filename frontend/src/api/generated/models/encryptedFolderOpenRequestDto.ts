@@ -11,6 +11,11 @@ export interface EncryptedFolderOpenRequestDto {
   /** The folder holding the vault. */
   folder: LocationDto;
   /**
+     * On creation: make the vault in a new folder of this name inside `folder`.
+     * @nullable
+     */
+  name?: string | null;
+  /**
      * Absent to open with remembered keys.
      * @nullable
      */

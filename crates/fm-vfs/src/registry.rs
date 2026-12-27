@@ -34,6 +34,15 @@ impl ProviderRegistry {
         self.providers.insert(provider_id, provider);
     }
 
+    /// A copy that does not reach `provider_id`, for a caller that must not see what it serves.
+    #[must_use]
+    pub fn without(&self, provider_id: &ProviderId) -> Self {
+        let mut limited = self.clone();
+        limited.providers.remove(provider_id);
+        limited.schemes.retain(|_, owner| owner != provider_id);
+        limited
+    }
+
     /// Parses an opaque URI and validates it with the provider registered for
     /// its scheme.
     pub fn parse(&self, uri: &str) -> Result<Location, VfsError> {

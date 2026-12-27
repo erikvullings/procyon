@@ -14,12 +14,16 @@ export function isParentEntry(entryId: EntryId | undefined): boolean {
   return entryId?.startsWith(PARENT_ENTRY_PREFIX) ?? false;
 }
 
-/** Prepends `..` outside filesystem roots without mutating backend entries. */
+/**
+ * Prepends `..` outside filesystem roots without mutating backend entries. A vault's root has a
+ * way up too (`aboveRoot`): to the folder holding the vault.
+ */
 export function withParentEntry(
   path: string,
   entries: readonly EntrySummary[],
+  aboveRoot = false,
 ): readonly EntrySummary[] {
-  if (isRootPath(path)) {
+  if (isRootPath(path) && !aboveRoot) {
     return entries;
   }
   return [

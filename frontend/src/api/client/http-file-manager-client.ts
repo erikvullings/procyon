@@ -81,6 +81,7 @@ import type {
   EditableFileSave,
   EnableFacesRequest,
   EncryptedFolder,
+  EncryptedFolderInspection,
   EncryptedFolderProof,
   EncryptedFolders,
   EntryMetadata,
@@ -698,6 +699,7 @@ import {
   updateFileTag as requestUpdateFileTag,
   validateRenameBatch as requestValidateRenameBatch,
   createEncryptedFolder as requestVaultFolderCreate,
+  inspectEncryptedFolder as requestVaultFolderInspect,
   lockEncryptedFolder as requestVaultFolderLock,
   changeEncryptedFolderPassphrase as requestVaultFolderPassphrase,
   setEncryptedFolderSettings as requestVaultFolderSettings,
@@ -1895,11 +1897,22 @@ export class HttpFileManagerClient implements FileManagerClient {
     );
   }
 
-  createEncryptedFolder(folder: Location, passphrase: string, remember: boolean) {
+  inspectEncryptedFolder(folder: Location): Promise<EncryptedFolderInspection> {
+    return expectStatus(
+      'inspectEncryptedFolder',
+      200,
+      requestVaultFolderInspect({ folder }, init(undefined)),
+    );
+  }
+
+  createEncryptedFolder(folder: Location, passphrase: string, remember: boolean, name?: string) {
     return expectStatus(
       'createEncryptedFolder',
       201,
-      requestVaultFolderCreate({ folder, passphrase, remember }, init(undefined)),
+      requestVaultFolderCreate(
+        { folder, passphrase, remember, name: name ?? null },
+        init(undefined),
+      ),
     );
   }
 

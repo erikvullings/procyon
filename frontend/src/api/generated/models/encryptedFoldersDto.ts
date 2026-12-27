@@ -13,6 +13,8 @@ export interface EncryptedFoldersDto {
      * @minimum 0
      */
   idleMinutes: number;
+  /** Folders seen to hold a vault, to show them as such. */
+  known: string[];
   /** Folders whose keys this device remembers. */
   remembered: string[];
   /** The unlocked vaults. */

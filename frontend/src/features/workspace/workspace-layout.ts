@@ -40,6 +40,7 @@ import type { PhotosViewState } from '../directory-table/photos-layout';
 import type { GridPictureInfo } from '../directory-table/picture-info';
 import type { ThumbnailLoader } from '../directory-table/thumbnail-loader';
 import type { DropEventState, DropModifiers } from '../drag-drop/drag-drop';
+import { vaultNameOf, vaultRootName } from '../encrypted-folders/vault-names';
 import type { EntryFormatSettings } from '../entry-formatting/entry-formatting';
 import type { GitBranchControlAttrs } from '../git/git-branch-control';
 import { tabStaysWithin } from '../keybindings/tab-traversal';
@@ -297,7 +298,8 @@ export function pathFromUri(uri: string): string {
     const path = decodeURIComponent(uri.slice('mock://'.length));
     return path.length === 0 ? '/' : path;
   }
-  if (remoteSchemeOf(uri) !== undefined) {
+  // A vault's address is an opaque id; its paths are shown from its own root.
+  if (remoteSchemeOf(uri) !== undefined || vaultNameOf(uri) !== undefined) {
     const withoutScheme = uri.slice(uri.indexOf('://') + 3);
     const slashIndex = withoutScheme.indexOf('/');
     if (slashIndex === -1) {
@@ -334,7 +336,7 @@ function displayTabTitle(
 ): string {
   return uri.startsWith('search://') && presentation !== undefined
     ? `search: ${presentation.label ?? presentation.term}`
-    : title;
+    : (vaultRootName(uri) ?? title);
 }
 
 /** Bare (unprefixed) tab title for `search://` tabs - the tab strip shows a search icon instead
@@ -348,6 +350,8 @@ function bareTabTitle(
   if (uri.startsWith('search://') && presentation !== undefined) {
     return presentation.label ?? presentation.term;
   }
+  const vaultName = vaultRootName(uri);
+  if (vaultName !== undefined) return vaultName;
   // The root of a remote archive is named after its file, not its encoded address.
   const remote = remoteArchiveOf(uri);
   return remote !== undefined && remote.inner === '/'

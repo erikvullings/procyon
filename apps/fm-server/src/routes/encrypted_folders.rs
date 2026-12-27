@@ -10,9 +10,9 @@ use fm_application::ApplicationError;
 use fm_application::rejection::{Rejection, reason};
 use fm_transport_dto::{
     ApplicationErrorDto, EncryptedFolderCreatedDto, EncryptedFolderDto,
-    EncryptedFolderLockRequestDto, EncryptedFolderOpenRequestDto,
-    EncryptedFolderPassphraseRequestDto, EncryptedFolderSettingsDto, EncryptedFoldersDto,
-    LocationDto,
+    EncryptedFolderInspectRequestDto, EncryptedFolderInspectionDto, EncryptedFolderLockRequestDto,
+    EncryptedFolderOpenRequestDto, EncryptedFolderPassphraseRequestDto, EncryptedFolderSettingsDto,
+    EncryptedFoldersDto, LocationDto,
 };
 use tower_http::request_id::RequestId;
 use uuid::Uuid;
@@ -44,6 +44,35 @@ pub(crate) async fn get_encrypted_folders(
     State(state): State<AppState>,
 ) -> Json<EncryptedFoldersDto> {
     Json(state.service.encrypted_folders())
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/encrypted-folders/inspect",
+    operation_id = "inspectEncryptedFolder",
+    request_body = EncryptedFolderInspectRequestDto,
+    responses(
+        (status = 200, body = EncryptedFolderInspectionDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn inspect_encrypted_folder(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<EncryptedFolderInspectRequestDto>,
+) -> Result<Json<EncryptedFolderInspectionDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    require_within_roots(&request.folder, &state.accessible_roots, request_id)?;
+    let mut inspection = state
+        .service
+        .inspect_encrypted_folder(request)
+        .await
+        .map_err(|error| ApiError::new(error, request_id))?;
+    // A vault above the accessible roots is not this session's to see.
+    inspection.vault_folder = inspection
+        .vault_folder
+        .filter(|folder| require_within_roots(folder, &state.accessible_roots, request_id).is_ok());
+    Ok(Json(inspection))
 }
 
 #[utoipa::path(

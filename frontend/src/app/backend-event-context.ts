@@ -2,7 +2,10 @@ import m from 'mithril';
 import { toast } from 'mithril-materialized';
 import type { ChecksumState } from '../features/checksums/checksum-state';
 import { differingEntryIds } from '../features/comparison/comparison-state';
+import { tabsInside } from '../features/encrypted-folders/locked-tabs';
+import { forgetUnlockedVault } from '../features/encrypted-folders/vault-names';
 import type { BackendEventContext } from '../features/events/backend-event-handler';
+import { parentLocation } from '../features/navigation/navigation';
 import { summariseActiveOperations } from '../features/operations/operation-state';
 import { emptySelection, reduceSelection } from '../features/selection/selection';
 import { t } from '../i18n';
@@ -229,14 +232,14 @@ export function createBackendEventContext(deps: BackendEventContextDeps): Backen
             .map(([paneId]) => paneId);
     },
     leaveLockedFolder: (location, folder) => {
+      forgetUnlockedVault(location);
       const current = ui(shellState).workspace;
       if (current === undefined) return;
-      for (const [paneId, pane] of Object.entries(current.panesById) as Array<
-        [PaneId, WorkspaceProjection['panesById'][PaneId]]
-      >) {
-        if (pane.tabsById[pane.activeTabId]?.location.uri.startsWith(location.uri)) {
-          void shellState.navigation.navigate(paneId, folder);
-        }
+      for (const { paneId, tabId, active } of tabsInside(current, location)) {
+        // A hidden tab still holds its listing, so it goes; a shown one moves out.
+        // Not to the vault's own folder: entering that asks for the passphrase again.
+        if (active) void shellState.navigation.navigate(paneId, parentLocation(folder));
+        else shellState.tabController.performCloseTab(paneId, tabId);
       }
     },
     revealSearchResults: async (searchId) => {

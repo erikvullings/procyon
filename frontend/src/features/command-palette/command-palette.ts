@@ -106,7 +106,7 @@ export interface PaletteEntry extends PaletteAction {
   readonly detail?: string;
 }
 
-const RECENT_LIMIT = 5;
+const RECENT_LIMIT = 10;
 const CATEGORY_ORDER = [
   'fileOperations',
   'navigation',

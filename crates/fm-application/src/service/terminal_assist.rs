@@ -48,7 +48,7 @@ impl FileManagerService {
         records: Option<&'a crate::agent::notes::SessionRecords>,
     ) -> crate::agent::terminal_assist::TerminalHost<'a> {
         crate::agent::terminal_assist::TerminalHost {
-            providers: &self.providers,
+            providers: &self.model_files,
             sessions: &self.terminal_sessions,
             approvals: &self.file_approvals,
             sources: self.mcp.sources(),
@@ -80,7 +80,7 @@ impl FileManagerService {
             .settings
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        crate::agent::notes::SessionRecords::for_settings(&settings, &self.providers)
+        crate::agent::notes::SessionRecords::for_settings(&settings, &self.model_files)
     }
 
     /// The files under a terminal session's root, for `@` completion (task 0343).
@@ -88,7 +88,7 @@ impl FileManagerService {
         &self,
         root: &str,
     ) -> fm_transport_dto::TerminalAssistFilesDto {
-        crate::agent::terminal_assist::files(&self.providers, root).await
+        crate::agent::terminal_assist::files(&self.model_files, root).await
     }
 
     /// The skills (folder skills and notes) `/` can invoke in a terminal's folder (task 0343).
@@ -183,7 +183,7 @@ impl FileManagerService {
     ) -> Option<String> {
         crate::agent::terminal_assist::describe_command(
             &self.llm_profiles,
-            &self.providers,
+            &self.model_files,
             command,
             working_directory,
         )

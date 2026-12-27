@@ -2904,6 +2904,43 @@
         }
       }
     },
+    "/api/v1/encrypted-folders/inspect": {
+      "post": {
+        "operationId": "inspectEncryptedFolder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EncryptedFolderInspectRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EncryptedFolderInspectionDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/encrypted-folders/lock": {
       "post": {
         "operationId": "lockEncryptedFolder",
@@ -21142,6 +21179,43 @@
           }
         }
       },
+      "EncryptedFolderInspectRequestDto": {
+        "type": "object",
+        "description": "Asks what a folder is, before offering to unlock or create.",
+        "required": [
+          "folder"
+        ],
+        "properties": {
+          "folder": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "Any folder."
+          }
+        }
+      },
+      "EncryptedFolderInspectionDto": {
+        "type": "object",
+        "description": "What a folder is to the vault dialog.",
+        "required": [
+          "empty"
+        ],
+        "properties": {
+          "empty": {
+            "type": "boolean",
+            "description": "Nothing but hidden files, so a vault can be made right here."
+          },
+          "vaultFolder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LocationDto",
+                "description": "The folder itself or the nearest one above it that holds a vault."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "EncryptedFolderLockRequestDto": {
         "type": "object",
         "description": "Locks one vault.",
@@ -21165,6 +21239,13 @@
           "folder": {
             "$ref": "#/components/schemas/LocationDto",
             "description": "The folder holding the vault."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "On creation: make the vault in a new folder of this name inside `folder`."
           },
           "passphrase": {
             "type": [
@@ -21232,6 +21313,7 @@
         "required": [
           "unlocked",
           "remembered",
+          "known",
           "idleMinutes"
         ],
         "properties": {
@@ -21240,6 +21322,13 @@
             "format": "int32",
             "description": "Minutes of disuse before a vault locks.",
             "minimum": 0
+          },
+          "known": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Folders seen to hold a vault, to show them as such."
           },
           "remembered": {
             "type": "array",

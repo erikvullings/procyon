@@ -17,6 +17,12 @@ import type {
 } from '../../models';
 import type { OperationId } from '../../models/ids';
 import { perfEnd, perfEndAfterPaint, perfMarkOnce, perfStart } from '../../utilities/perf';
+import {
+  isVaultListing,
+  isVaultRoot,
+  unlockedLocationOf,
+  vaultFolderOf,
+} from '../encrypted-folders/vault-names';
 import { dispatchWorkspaceCommand } from '../workspace/dispatch-workspace-command';
 import { remoteArchiveOf } from './archive-location';
 
@@ -59,6 +65,8 @@ export interface NavigationControllerOptions {
   readonly replaceWorkspace: (workspace: WorkspaceProjection) => void;
   /** Called after a location has been successfully opened through navigation history. */
   readonly onLocationVisited?: (workspaceId: string, location: Location) => void;
+  /** A locked vault's folder was entered: the pane stays put and the person is asked to unlock. */
+  readonly onLockedVault?: (paneId: PaneId, folder: Location) => void;
   /** Called when a requested location cannot be opened. */
   readonly onLocationUnavailable?: (workspaceId: string, location: Location) => void;
   /** Prompts for a session-only archive password; resolves false when cancelled. */
@@ -203,7 +211,14 @@ function activeTab(workspace: WorkspaceProjection, paneId: PaneId) {
 }
 
 /** Returns a provider-preserving lexical parent; roots map to themselves. */
+/** What the parent listing shows for `location`: a vault is listed as its folder. */
+function childOfParent(location: Location): Location {
+  return (isVaultRoot(location.uri) ? vaultFolderOf(location.uri) : undefined) ?? location;
+}
+
 export function parentLocation(location: Location): Location {
+  const vaultFolder = isVaultRoot(location.uri) ? vaultFolderOf(location.uri) : undefined;
+  if (vaultFolder !== undefined) return parentLocation(vaultFolder);
   try {
     if (location.providerId === 'archive' && location.uri.startsWith('archive://')) {
       const [outer = '', ...layers] = location.uri.slice('archive://'.length).split('!');
@@ -799,6 +814,23 @@ export function createNavigationController(
       if (!isCurrent(paneId, tab.id, request)) {
         return;
       }
+      // Entering a vault's folder means entering the vault, never its encrypted files.
+      if (
+        location !== undefined &&
+        navigationMode === 'push' &&
+        pendingSnapshot !== undefined &&
+        isVaultListing(pendingSnapshot.entries)
+      ) {
+        const cleartext = unlockedLocationOf(location);
+        if (cleartext !== undefined) {
+          return navigateHistory(paneId, 'push', cleartext);
+        }
+        if (options.onLockedVault !== undefined) {
+          if (previousView !== undefined) publish(paneId, tab.id, previousView);
+          options.onLockedVault(paneId, location);
+          return;
+        }
+      }
       const resolvedLocation = pendingSnapshot?.location ?? location;
       const command: WorkspaceCommand = {
         type: 'navigateTab',
@@ -1032,7 +1064,7 @@ export function createNavigationController(
       destination.providerId === tab.location.providerId
     ) {
       const parent = parentLocation(tab.location);
-      await navigateHistory(paneId, 'push', parent, lastPathSegment(tab.location));
+      await navigateHistory(paneId, 'push', parent, lastPathSegment(childOfParent(tab.location)));
       return;
     }
     await load(paneId);
@@ -1053,7 +1085,7 @@ export function createNavigationController(
       }
       const parent = parentLocation(tab.location);
       if (parent.uri !== tab.location.uri) {
-        await navigateHistory(paneId, 'push', parent, lastPathSegment(tab.location));
+        await navigateHistory(paneId, 'push', parent, lastPathSegment(childOfParent(tab.location)));
       }
     },
     back: (paneId) => navigateHistory(paneId, 'back'),

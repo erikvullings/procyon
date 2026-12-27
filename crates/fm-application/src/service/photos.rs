@@ -82,7 +82,7 @@ impl FileManagerService {
             .resolve(key.clone(), &library, || {
                 PhotoCapability::build(
                     key,
-                    self.providers.clone(),
+                    self.model_files.clone(),
                     self.semantic.clone(),
                     Arc::clone(&library),
                     self.llm_profiles.clone(),

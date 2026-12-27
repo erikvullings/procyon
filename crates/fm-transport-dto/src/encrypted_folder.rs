@@ -24,6 +24,8 @@ pub struct EncryptedFoldersDto {
     pub unlocked: Vec<EncryptedFolderDto>,
     /// Folders whose keys this device remembers.
     pub remembered: Vec<String>,
+    /// Folders seen to hold a vault, to show them as such.
+    pub known: Vec<String>,
     /// Minutes of disuse before a vault locks.
     pub idle_minutes: u32,
 }
@@ -39,6 +41,27 @@ pub struct EncryptedFolderOpenRequestDto {
     /// Keep the unwrapped keys (never the passphrase) in the credential store.
     #[serde(default)]
     pub remember: bool,
+    /// On creation: make the vault in a new folder of this name inside `folder`.
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+/// Asks what a folder is, before offering to unlock or create.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EncryptedFolderInspectRequestDto {
+    /// Any folder.
+    pub folder: LocationDto,
+}
+
+/// What a folder is to the vault dialog.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EncryptedFolderInspectionDto {
+    /// The folder itself or the nearest one above it that holds a vault.
+    pub vault_folder: Option<LocationDto>,
+    /// Nothing but hidden files, so a vault can be made right here.
+    pub empty: bool,
 }
 
 /// A vault just made.

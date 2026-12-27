@@ -1,6 +1,6 @@
 # 0535 Encrypted vaults (Cryptomator format) as a provider
 
-Status: blocked
+Status: done
 Priority: medium
 Subsystem: backend, vfs, security, frontend
 Depends on: 0522
@@ -100,3 +100,28 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
 - 2026-12-26 claude: official → Procyon interop proven: `tests/fixtures/official` (made by hand with
   the Cryptomator app) is checked name by name and byte by byte in `tests/interop.rs`. Still to do:
   open a Procyon-made vault in Cryptomator, and the sign-off.
+- 2026-12-26 claude: fixes from first use. A vault was made in the home folder (the pane's folder),
+  beside the person's files. Now: the backend refuses a non-empty or nested place (the dialog offers
+  a subfolder), `inspect` finds the vault at or above a folder, an unlocked one offers Open/Lock,
+  known vault folders get an icon, and a new recovery key can be saved to the person's vault (0555).
+- 2026-12-27 claude: second round from use: an empty folder under the cursor is the create target;
+  `vault://` locations are named after their folder (tab, path bar, window title); locking also
+  closes hidden tabs inside the vault (this narrows the first open point above: open viewers and
+  previews still keep content); saving the recovery key by button closes the dialog.
+- 2026-12-27 claude: third round: entering a vault folder redirects to `vault://` or asks for the
+  passphrase (`onLockedVault`, push navigations only, detected from the listing); the path bar shows
+  the folders above the vault and `..` leads out; after unlock the other pane follows; lock goes to
+  the parent; recovery-key notes are dated, so two keys for one folder can be told apart. Gaps: a
+  restored tab still on the raw folder lists ciphertext; ciphertext can no longer be browsed in
+  Procyon (deliberate, from use). Desktop app not tried.
+- 2026-12-27 claude: fourth round: user confirms the vault works in Procyon and opens in the
+  official Cryptomator app. Added: passphrase autofocus, "Unlock with keystore" (default on Enter
+  when the field is empty), Lock/Unlock in the context menu (`vault-menu.ts`). Alongside: the
+  palette's recently used list is persisted and records every palette command (10 shown);
+  checkbox geometry now lives only in `themes/checkboxes.css`.
+- 2026-12-27 claude: sign-off from the user: fix the assistant access, accept the other open points
+  (content kept by open viewers and previews after a lock, cleartext names in saved tabs,
+  process-wide unlock, unaudited `aes-siv`). Fixed: model-fed services read through
+  `ProviderRegistry::without(vault)` (chat and terminal assistant, headless runs, notes, lessons,
+  semantic indexing and summaries, knowledge, photos, watched folders, filing, image references).
+  A feature that sends file contents to a model must use `model_files`, not `providers`.

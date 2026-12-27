@@ -11,7 +11,7 @@ impl FileManagerService {
         cancellation: tokio_util::sync::CancellationToken,
     ) -> Result<crate::CleanupPreview, ApplicationError> {
         crate::files::watched_folders::preview_cleanup(
-            &self.providers,
+            &self.model_files,
             root,
             model.input_bytes(),
             cancellation,
@@ -28,7 +28,7 @@ impl FileManagerService {
     /// Starts a read-only cleanup preview through the configured chat role.
     pub fn start_watched_folder_cleanup(&self, root: Location) -> Result<Uuid, ApplicationError> {
         self.cleanup_jobs
-            .start(self.providers.clone(), self.llm_profiles.clone(), root)
+            .start(self.model_files.clone(), self.llm_profiles.clone(), root)
     }
 
     /// Collects a finished cleanup preview once, or returns no preview while the job is running.

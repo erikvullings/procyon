@@ -49,6 +49,7 @@ impl Fixture {
             folder: self.folder.clone(),
             passphrase: passphrase.map(str::to_owned),
             remember,
+            name: None,
         }
     }
 }
@@ -152,4 +153,43 @@ async fn weak_and_wrong_passphrases_are_refused() {
         .unlock(fixture.open(Some("battery staple"), false))
         .await
         .expect("unlocked");
+}
+
+#[tokio::test]
+async fn a_vault_is_only_made_in_an_empty_or_new_folder_outside_other_vaults() {
+    let fixture = Fixture::new();
+    let service = fixture.service();
+    let folder = Location::from(fixture.folder.clone());
+    let path = folder.to_native_path().expect("path");
+    std::fs::write(path.join("notes.txt"), "plain").expect("file");
+
+    let here = service
+        .create(fixture.open(Some("correct horse"), false))
+        .await;
+    assert_eq!(
+        reason(here.map(drop).unwrap_err()),
+        "encryptedFolderNotEmpty"
+    );
+    assert!(!path.join("vault.cryptomator").exists());
+
+    let mut request = fixture.open(Some("correct horse"), false);
+    request.name = Some("Safe".to_owned());
+    service.create(request).await.expect("created");
+    assert!(path.join("Safe/vault.cryptomator").exists());
+
+    let safe = folder.join("Safe").expect("location");
+    assert_eq!(service.status().known, std::slice::from_ref(&safe.uri));
+    let below = safe.join("d").expect("location");
+    let seen = service.inspect(below.clone()).await.expect("inspected");
+    assert_eq!(seen.vault_folder.map(|found| found.uri), Some(safe.uri));
+    assert!(!seen.empty);
+
+    let mut nested = fixture.open(Some("correct horse"), false);
+    nested.folder = below.into();
+    nested.name = Some("Inner".to_owned());
+    let nested = service.create(nested).await;
+    assert_eq!(
+        reason(nested.map(drop).unwrap_err()),
+        "encryptedFolderNested"
+    );
 }

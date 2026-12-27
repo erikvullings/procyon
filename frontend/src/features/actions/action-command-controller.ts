@@ -22,6 +22,11 @@ import {
 import type { CommandAvailabilityContext } from '../commands/availability';
 import { evaluateActionAvailability, svgoRequiresLocalFile } from '../commands/availability';
 import type { ArchiveCreateRequest } from '../dialogs/dialog-ui-controller';
+import {
+  LOCK_VAULT_ACTION_ID,
+  UNLOCK_VAULT_ACTION_ID,
+  vaultMenuTarget,
+} from '../encrypted-folders/vault-menu';
 import { archiveRootForEntry } from '../navigation/archive-location';
 import type { NavigationController, PaneDirectoryView } from '../navigation/navigation';
 import type { OperationsController } from '../operations/operations-controller';
@@ -150,6 +155,9 @@ export interface ActionCommandControllerContext {
   openSettings?(): void;
   openVault?(): void;
   openEncryptedFolder?(): void;
+  /** Asks to unlock the vault kept in `folder`, then shows it in the pane. */
+  unlockVault?(paneId: PaneId, folder: Location): void;
+  lockVault?(location: Location): void;
   /** Opens the image generation pane (task 0325). */
   openImage?(): void;
   /** Opens search-only Structured Knowledge Search (task 0206). */
@@ -519,6 +527,9 @@ export function createActionCommandController(
     contextParam = actionContext(),
   ): void {
     if (action.id === 'core.palette') return;
+    if (action.id !== 'core.favourites') {
+      context.state().commandPaletteRecency.set(action.id, Date.now());
+    }
     // Selection lives in the frontend state tree; the backend's generic action invoke has no
     // selection to change, so these must be applied to the pane directly.
     const selectionAction = PALETTE_SELECTION_ACTIONS[action.id];
@@ -771,6 +782,13 @@ export function createActionCommandController(
     if (menu === undefined) return;
     const action = context.state().registeredActions.find((candidate) => candidate.id === actionId);
     const directory = context.state().directories.get(context.getActiveTabKey(menu.paneId));
+    if (actionId === LOCK_VAULT_ACTION_ID || actionId === UNLOCK_VAULT_ACTION_ID) {
+      if (directory?.location === undefined) return;
+      const target = vaultMenuTarget(menu.entries, directory.location);
+      if (target?.type === 'lock') context.lockVault?.(target.location);
+      if (target?.type === 'unlock') context.unlockVault?.(menu.paneId, target.folder);
+      return;
+    }
     if (action === undefined || directory === undefined) return;
     if (
       !evaluateActionAvailability(action, commandAvailabilityContext(menu.entries, menu.paneId))

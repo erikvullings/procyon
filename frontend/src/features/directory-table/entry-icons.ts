@@ -9,6 +9,7 @@ import {
   lockedFileIcon,
   pdfIcon,
   symlinkIcon,
+  vaultFolderIcon,
   videoIcon,
 } from '../../components/icons';
 import type { EntryKind, EntrySummary } from '../../models';
@@ -71,6 +72,24 @@ function registerAll(
   }
 }
 
+/** The files that make a folder a Cryptomator vault (task 0535). */
+const VAULT_FILES = ['vault.cryptomator', 'masterkey.cryptomator'];
+
+/** Folder URIs known to hold a vault; an icon theme names their icon after the vault's file. */
+let vaultFolders: ReadonlySet<string> = new Set();
+
+export function setVaultFolders(uris: readonly string[]): void {
+  vaultFolders = new Set(uris);
+}
+
+export function isKnownVaultFolder(uri: string): boolean {
+  return vaultFolders.has(uri);
+}
+
+function isVaultFolder(entry: EntrySummary): boolean {
+  return iconKind(entry) === 'directory' && vaultFolders.has(entry.location.uri);
+}
+
 /** Builds a fresh, independently mutable copy of the built-in default registry. */
 export function createDefaultEntryIconRegistry(): EntryIconRegistry {
   const extensionIcons = new Map<string, EntryIconRenderer>();
@@ -100,7 +119,9 @@ export function createDefaultEntryIconRegistry(): EntryIconRegistry {
     kindIcons,
     folderNameIcons: new Map<string, EntryIconRenderer>(),
     extensionIcons,
-    fileNameIcons: new Map<string, EntryIconRenderer>(),
+    fileNameIcons: new Map<string, EntryIconRenderer>(
+      VAULT_FILES.map((name) => [name, lockedFileIcon]),
+    ),
     mimePrefixIcons,
   };
 }
@@ -123,6 +144,7 @@ export function hasSpecificEntryIcon(
     kind === 'directory' ? folderIcon : kind === 'symlink' ? symlinkIcon : fileIcon;
   if ((registry.kindIcons.get(kind) ?? fileIcon) !== defaultKindRenderer) return true;
   if (kind === 'directory') {
+    if (isVaultFolder(entry)) return true;
     if (registry.folderNameIcons.has(entry.name)) return true;
     const lowerName = entry.name.toLowerCase();
     return lowerName !== entry.name && registry.folderNameIcons.has(lowerName);
@@ -152,6 +174,9 @@ export function restoreDefaultIconTheme(registry: EntryIconRegistry = entryIconR
     registry.extensionIcons.set(extension, renderer);
   }
   registry.fileNameIcons.clear();
+  for (const [name, renderer] of defaults.fileNameIcons) {
+    registry.fileNameIcons.set(name, renderer);
+  }
   registry.mimePrefixIcons.clear();
   for (const [prefix, renderer] of defaults.mimePrefixIcons) {
     registry.mimePrefixIcons.set(prefix, renderer);
@@ -179,6 +204,9 @@ export function resolveEntryIcon(
   const kind = iconKind(entry);
   if (kind !== 'file') {
     if (kind === 'directory') {
+      if (isVaultFolder(entry)) {
+        return registry.folderNameIcons.get('vault.cryptomator') ?? vaultFolderIcon;
+      }
       const byFolderName = registry.folderNameIcons.get(entry.name);
       if (byFolderName !== undefined) return byFolderName;
       const byFolderNameLower = registry.folderNameIcons.get(entry.name.toLowerCase());

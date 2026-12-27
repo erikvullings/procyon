@@ -1321,7 +1321,8 @@ export const it = {
     orRecoveryKey: 'O la chiave di recupero, se dimenticata',
     remember: 'Ricorda su questo dispositivo',
     unlock: 'Sblocca',
-    unlockRemembered: 'Sblocca con le chiavi ricordate',
+    unlockRemembered: 'Sblocca con il portachiavi',
+    unlockMenu: 'Sblocca la cassaforte…',
     create: 'Crea cassaforte',
     createHint:
       'Crea una cassaforte cifrata in questa cartella. Senza passphrase o chiave di recupero i file non si possono recuperare.',
@@ -1336,6 +1337,20 @@ export const it = {
     tooShort: 'Usa almeno {n} caratteri.',
     noFolder: 'Apri prima una cartella.',
     idleMinutes: 'Blocca dopo (minuti di inattività)',
+    folderName: 'Nome della cartella',
+    defaultName: 'Cassaforte',
+    notEmpty:
+      'Questa cartella non è vuota, quindi la cassaforte riceve una nuova cartella al suo interno. Per usare una tua cartella, metti il cursore su una vuota.',
+    openVault: 'Apri',
+    keySaved: 'Chiave di recupero salvata nella tua cassaforte.',
+    keyOffer: 'Salva la chiave di recupero anche nella tua cassaforte.',
+    keySave: 'Salva nella mia cassaforte',
+    keyCreateAndSave: 'Crea cassaforte e salva',
+    keyVaultPassword: 'Password principale della tua cassaforte',
+    keyVaultNewPassword: 'Nuova password principale per la tua cassaforte',
+    keyTitle: 'Chiave di recupero di {name}',
+    keyField: 'Chiave di recupero',
+    within: 'Questa cartella è dentro questa cassaforte:',
   },
   vault: {
     heading: 'Cassaforte',
@@ -4082,6 +4097,8 @@ export const it = {
     encryptedFolderWrongSecret: 'La passphrase o la chiave di recupero è errata.',
     encryptedFolderNoPlaintextCopy:
       'Un database in una cassaforte non viene aperto, perché andrebbe scritto in chiaro su disco. Prima copialo fuori.',
+    encryptedFolderNotEmpty: 'Una cassaforte richiede una cartella vuota.',
+    encryptedFolderNested: 'Non si può creare una cassaforte dentro un’altra.',
     encryptedFolderUnavailable: 'Questa cartella contiene già una cassaforte, o non ne contiene.',
     vaultTooLarge:
       'La cassaforte diventerebbe troppo grande: non è stato scritto nulla. Contiene al massimo 16 MB.',

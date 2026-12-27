@@ -1,5 +1,6 @@
 import type {
   EncryptedFolder,
+  EncryptedFolderInspection,
   EncryptedFolderProof,
   EncryptedFolders,
   Location,
@@ -22,12 +23,25 @@ export class MockEncryptedFolderClient implements EncryptedFolderClient {
   private readonly unlocked = new Map<string, EncryptedFolder>();
   private readonly remembered = new Set<string>();
   private idleMinutes = 15;
+  /** Folder URIs that count as holding files. */
+  readonly occupied = new Set<string>();
 
   async getEncryptedFolders(): Promise<EncryptedFolders> {
     return {
       unlocked: [...this.unlocked.values()],
       remembered: [...this.remembered],
+      known: [...this.vaults.keys()],
       idleMinutes: this.idleMinutes,
+    };
+  }
+
+  async inspectEncryptedFolder(folder: Location): Promise<EncryptedFolderInspection> {
+    const holds = [...this.vaults.keys()].find(
+      (uri) => folder.uri === uri || folder.uri.startsWith(`${uri}/`),
+    );
+    return {
+      vaultFolder: holds === undefined ? null : { providerId: folder.providerId, uri: holds },
+      empty: holds === undefined && !this.occupied.has(folder.uri),
     };
   }
 
@@ -70,7 +84,14 @@ export class MockEncryptedFolderClient implements EncryptedFolderClient {
     return this.openFolder(folder);
   }
 
-  async createEncryptedFolder(folder: Location, passphrase: string, remember: boolean) {
+  async createEncryptedFolder(
+    parent: Location,
+    passphrase: string,
+    remember: boolean,
+    name?: string,
+  ) {
+    const folder =
+      name === undefined ? parent : { providerId: parent.providerId, uri: `${parent.uri}/${name}` };
     if (this.vaults.has(folder.uri)) {
       throw rejection('encryptedFolderUnavailable', 'this folder already holds a vault');
     }

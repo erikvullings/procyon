@@ -72,7 +72,7 @@ impl FileManagerService {
 
     /// The paths under a chat's folder, for `@` completion (task 0377).
     pub async fn chat_files(&self, folder: &str) -> fm_transport_dto::TerminalAssistFilesDto {
-        crate::agent::terminal_assist::files(&self.providers, folder).await
+        crate::agent::terminal_assist::files(&self.model_files, folder).await
     }
 
     /// The skills a chat in a folder can invoke with `/name` (task 0377).
@@ -84,7 +84,7 @@ impl FileManagerService {
         let notes = self.assistant_notes(access, None).await;
         crate::agent::agent_host::list_skills(
             &self.skill_index,
-            &self.providers,
+            &self.model_files,
             Some(&notes),
             working_directory,
             chat_skill_scope(access),
@@ -154,7 +154,7 @@ impl FileManagerService {
             .await;
         let invoked = crate::agent::agent_host::invoked_skill_text(
             &self.skill_index,
-            &self.providers,
+            &self.model_files,
             Some(&notes),
             request.tools_folder.as_deref(),
             crate::agent::agent_host::Invocation {
@@ -191,7 +191,7 @@ impl FileManagerService {
         notes: &'a crate::agent::notes::AssistantNotes<'a>,
     ) -> crate::agent::chat_agent::ChatTooling<'a> {
         crate::agent::chat_agent::ChatTooling {
-            providers: &self.providers,
+            providers: &self.model_files,
             notes: Some(notes as &dyn sendril_agent::NotesAccess),
             skill_scope: chat_skill_scope(access),
             skills: &self.skill_index,

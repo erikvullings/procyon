@@ -94,6 +94,7 @@ import type {
   EditableFileSave,
   EnableFacesRequest,
   EncryptedFolder,
+  EncryptedFolderInspection,
   EncryptedFolderProof,
   EncryptedFolders,
   EntryMetadata,
@@ -1471,9 +1472,13 @@ export class TauriFileManagerClient implements FileManagerClient {
     });
   }
 
-  createEncryptedFolder(folder: Location, passphrase: string, remember: boolean) {
+  inspectEncryptedFolder(folder: Location): Promise<EncryptedFolderInspection> {
+    return invoke<EncryptedFolderInspection>('inspect_encrypted_folder', { request: { folder } });
+  }
+
+  createEncryptedFolder(folder: Location, passphrase: string, remember: boolean, name?: string) {
     return invoke<{ location: Location; recoveryKey: string }>('create_encrypted_folder', {
-      request: { folder, passphrase, remember },
+      request: { folder, passphrase, remember, name },
     });
   }
 

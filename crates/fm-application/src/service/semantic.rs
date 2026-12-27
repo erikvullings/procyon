@@ -775,7 +775,7 @@ impl FileManagerService {
         location: &Location,
     ) -> Result<JsonlSample, fm_vfs::VfsError> {
         use tokio::io::AsyncReadExt as _;
-        let provider = self.providers.resolve(location)?;
+        let provider = self.model_files.resolve(location)?;
         let cancellation = tokio_util::sync::CancellationToken::new();
         let entry = fm_vfs::EntryRef {
             id: fm_domain::EntryId::new(),

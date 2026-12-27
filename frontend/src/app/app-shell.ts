@@ -50,12 +50,15 @@ import {
   createComparisonController,
 } from '../features/comparison/comparison-controller';
 import type { AppDialogsContext } from '../features/dialogs/app-dialogs';
+import { setVaultFolders } from '../features/directory-table/entry-icons';
 import { DirectoryTree, type DirectoryTreeAttrs } from '../features/directory-tree/directory-tree';
 import {
   type DropModifiers,
   operationForDrop,
   validateDropTarget,
 } from '../features/drag-drop/drag-drop';
+import { panesShowing } from '../features/encrypted-folders/locked-tabs';
+import { setUnlockedVaults, vaultFolderOf } from '../features/encrypted-folders/vault-names';
 import type { EntryFormatSettings } from '../features/entry-formatting/entry-formatting';
 import {
   type BackendEventContext,
@@ -296,6 +299,14 @@ export interface AppShellAttrs {
 }
 
 export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
+  /** The vault folder a pane tried to enter, for the unlock dialog. */
+  let lockedVaultFolder: Location | undefined;
+  function askToUnlock(paneId: PaneId, folder: Location): void {
+    shellState.focusPane?.(paneId);
+    lockedVaultFolder = folder;
+    setOverlay(shellState, 'encryptedFolder', true);
+    m.redraw();
+  }
   let openFirstRunCloudEndpoint = false;
   const shellState = createShellState(vnode.attrs.client);
   const directoryView = createDirectoryViewModel({
@@ -2083,6 +2094,12 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openSettings: () => settingsWiring.openSettingsDialog(),
     openVault: () => setOverlay(shellState, 'vault', true),
     openEncryptedFolder: () => setOverlay(shellState, 'encryptedFolder', true),
+    unlockVault: askToUnlock,
+    lockVault: (location) => {
+      void shellState.client.lockEncryptedFolder(location).catch((error: unknown) => {
+        toast({ html: errorText(error) });
+      });
+    },
     openImage: () => void imageWiring.openImage(),
     openKnowledgeSearch: knowledgeWiring.openKnowledgeSearch,
     openThemes: knowledgeWiring.openThemes,
@@ -2595,17 +2612,30 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       vaultOpen: isOverlayOpen(shellState, 'vault'),
       encryptedFolderOpen: isOverlayOpen(shellState, 'encryptedFolder'),
       encryptedFolderTarget: () => {
+        if (lockedVaultFolder !== undefined) return { location: lockedVaultFolder };
         const active = activeDirectory();
         if (active === undefined) return undefined;
-        const entries = shellState.directories.get(activeTabKey(active.paneId))?.entries ?? [];
+        const key = activeTabKey(active.paneId);
+        const cursorId = shellState.selections.get(key)?.cursorEntryId;
+        const cursor = shellState.directories
+          .get(key)
+          ?.entries.find((entry) => entry.id === cursorId && !isParentEntry(entry.id));
         return {
           location: active.location,
-          holdsVault: entries.some((entry) => entry.name === 'vault.cryptomator'),
+          ...(cursor?.kind === 'directory' ? { cursorFolder: cursor.location } : {}),
         };
       },
       navigateActivePane: (location: Location) => {
         const paneId = activeDirectory()?.paneId;
-        if (paneId !== undefined) void shellState.navigation.navigate(paneId, location);
+        if (paneId === undefined) return;
+        void shellState.navigation.navigate(paneId, location);
+        // A vault just opened: the other pane must not go on showing its encrypted files.
+        const folder = vaultFolderOf(location.uri);
+        const workspace = ui(shellState).workspace;
+        if (folder === undefined || workspace === undefined) return;
+        for (const other of panesShowing(workspace, folder)) {
+          if (other !== paneId) void shellState.navigation.navigate(other, location);
+        }
       },
       connectionPrefill: environment(shellState).connectionPrefill,
       credentialStorage: capabilities(shellState).credentialStorage,
@@ -2667,6 +2697,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       setOverlay(shellState, 'vault', false);
     },
     closeEncryptedFolder: () => {
+      lockedVaultFolder = undefined;
       setOverlay(shellState, 'encryptedFolder', false);
     },
     setConnectionsManagerOpen: (open) => {
@@ -3003,6 +3034,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 client: attrs.client,
                 getWorkspace: () => ui(shellState).workspace,
                 replaceWorkspace: (next) => replaceWorkspace(next),
+                onLockedVault: askToUnlock,
                 onLocationVisited: (workspaceId, location) => {
                   void reviewArchiveEdits();
                   const visited = new Set(environment(shellState).unavailableLocations);
@@ -3189,6 +3221,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         })
         .catch(() => undefined);
       if (attrs.runtime === 'tauri') void windowHost.initialize();
+      void attrs.client
+        .getEncryptedFolders()
+        .then((folders) => {
+          setVaultFolders(folders.known);
+          setUnlockedVaults(folders.unlocked);
+          m.redraw();
+        })
+        .catch(() => undefined);
       void attrs.client
         .listPlugins()
         .then((listed) => {

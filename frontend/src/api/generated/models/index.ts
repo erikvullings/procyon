@@ -189,6 +189,8 @@ export * from './duplicateStatsDto.ts';
 export * from './enableFacesRequestDto.ts';
 export * from './encryptedFolderCreatedDto.ts';
 export * from './encryptedFolderDto.ts';
+export * from './encryptedFolderInspectionDto.ts';
+export * from './encryptedFolderInspectRequestDto.ts';
 export * from './encryptedFolderLockRequestDto.ts';
 export * from './encryptedFolderOpenRequestDto.ts';
 export * from './encryptedFolderPassphraseRequestDto.ts';

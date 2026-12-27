@@ -1770,7 +1770,8 @@ export const en = {
     orRecoveryKey: 'Or the recovery key, if you forgot it',
     remember: 'Remember on this device',
     unlock: 'Unlock',
-    unlockRemembered: 'Unlock with remembered keys',
+    unlockRemembered: 'Unlock with keystore',
+    unlockMenu: 'Unlock vault…',
     create: 'Create vault',
     createHint:
       'Create an encrypted vault in this folder. Without the passphrase or the recovery key its files cannot be recovered.',
@@ -1785,6 +1786,20 @@ export const en = {
     tooShort: 'Use at least {n} characters.',
     noFolder: 'Open a folder first.',
     idleMinutes: 'Lock after (minutes unused)',
+    folderName: 'Folder name',
+    defaultName: 'Vault',
+    notEmpty:
+      'This folder is not empty, so the vault gets a new folder inside it. To use a folder of your own, put the cursor on an empty one.',
+    openVault: 'Open',
+    keySaved: 'Recovery key saved in your vault.',
+    keyOffer: 'Save the recovery key in your vault too.',
+    keySave: 'Save to my vault',
+    keyCreateAndSave: 'Create vault and save',
+    keyVaultPassword: 'Master password of your vault',
+    keyVaultNewPassword: 'New master password for your vault',
+    keyTitle: 'Recovery key of {name}',
+    keyField: 'Recovery key',
+    within: 'This folder is inside this vault:',
   },
   vault: {
     heading: 'Vault',
@@ -3998,6 +4013,8 @@ export const en = {
     encryptedFolderWrongSecret: 'The passphrase or recovery key is wrong.',
     encryptedFolderNoPlaintextCopy:
       'A database inside a vault is not opened, because that would write it unencrypted to disk. Copy it out first.',
+    encryptedFolderNotEmpty: 'A vault needs an empty folder.',
+    encryptedFolderNested: 'A vault cannot be made inside another vault.',
     encryptedFolderUnavailable: 'This folder already holds a vault, or holds none.',
     vaultTooLarge:
       'The vault would become too large, so nothing was written. It holds at most 16 MB.',

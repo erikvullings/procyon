@@ -1324,7 +1324,8 @@ export const es = {
     orRecoveryKey: 'O la clave de recuperación, si la olvidó',
     remember: 'Recordar en este dispositivo',
     unlock: 'Desbloquear',
-    unlockRemembered: 'Desbloquear con las claves recordadas',
+    unlockRemembered: 'Desbloquear con el llavero',
+    unlockMenu: 'Desbloquear la bóveda…',
     create: 'Crear bóveda',
     createHint:
       'Crea una bóveda cifrada en esta carpeta. Sin la frase de contraseña o la clave de recuperación no se pueden recuperar los archivos.',
@@ -1339,6 +1340,20 @@ export const es = {
     tooShort: 'Use al menos {n} caracteres.',
     noFolder: 'Abra primero una carpeta.',
     idleMinutes: 'Bloquear tras (minutos sin uso)',
+    folderName: 'Nombre de la carpeta',
+    defaultName: 'Bóveda',
+    notEmpty:
+      'Esta carpeta no está vacía, así que la bóveda recibe una carpeta nueva dentro. Para usar una carpeta propia, ponga el cursor en una vacía.',
+    openVault: 'Abrir',
+    keySaved: 'Clave de recuperación guardada en su bóveda.',
+    keyOffer: 'Guarde también la clave de recuperación en su bóveda.',
+    keySave: 'Guardar en mi bóveda',
+    keyCreateAndSave: 'Crear bóveda y guardar',
+    keyVaultPassword: 'Contraseña maestra de su bóveda',
+    keyVaultNewPassword: 'Nueva contraseña maestra para su bóveda',
+    keyTitle: 'Clave de recuperación de {name}',
+    keyField: 'Clave de recuperación',
+    within: 'Esta carpeta está dentro de esta bóveda:',
   },
   vault: {
     heading: 'Caja fuerte',
@@ -4087,6 +4102,8 @@ export const es = {
     encryptedFolderWrongSecret: 'La frase de contraseña o la clave de recuperación es incorrecta.',
     encryptedFolderNoPlaintextCopy:
       'Una base de datos dentro de una bóveda no se abre, porque habría que escribirla sin cifrar en el disco. Cópiela fuera primero.',
+    encryptedFolderNotEmpty: 'Una bóveda necesita una carpeta vacía.',
+    encryptedFolderNested: 'No se puede crear una bóveda dentro de otra.',
     encryptedFolderUnavailable: 'Esta carpeta ya contiene una bóveda o no contiene ninguna.',
     vaultTooLarge:
       'La caja fuerte quedaría demasiado grande y no se ha escrito nada. Admite 16 MB como máximo.',

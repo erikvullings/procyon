@@ -1324,7 +1324,8 @@ export const pt = {
     orRecoveryKey: 'Ou a chave de recuperação, se a esqueceu',
     remember: 'Lembrar neste dispositivo',
     unlock: 'Desbloquear',
-    unlockRemembered: 'Desbloquear com as chaves guardadas',
+    unlockRemembered: 'Desbloquear com o porta-chaves',
+    unlockMenu: 'Desbloquear o cofre…',
     create: 'Criar cofre',
     createHint:
       'Cria um cofre cifrado nesta pasta. Sem a frase-passe ou a chave de recuperação os ficheiros não podem ser recuperados.',
@@ -1339,6 +1340,20 @@ export const pt = {
     tooShort: 'Use pelo menos {n} caracteres.',
     noFolder: 'Abra primeiro uma pasta.',
     idleMinutes: 'Bloquear após (minutos sem uso)',
+    folderName: 'Nome da pasta',
+    defaultName: 'Cofre',
+    notEmpty:
+      'Esta pasta não está vazia, por isso o cofre recebe uma pasta nova dentro dela. Para usar uma pasta sua, coloque o cursor numa vazia.',
+    openVault: 'Abrir',
+    keySaved: 'Chave de recuperação guardada no seu cofre.',
+    keyOffer: 'Guarde também a chave de recuperação no seu cofre.',
+    keySave: 'Guardar no meu cofre',
+    keyCreateAndSave: 'Criar cofre e guardar',
+    keyVaultPassword: 'Palavra-passe principal do seu cofre',
+    keyVaultNewPassword: 'Nova palavra-passe principal para o seu cofre',
+    keyTitle: 'Chave de recuperação de {name}',
+    keyField: 'Chave de recuperação',
+    within: 'Esta pasta está dentro deste cofre:',
   },
   vault: {
     heading: 'Cofre',
@@ -4093,6 +4108,8 @@ export const pt = {
     encryptedFolderWrongSecret: 'A frase-passe ou a chave de recuperação está errada.',
     encryptedFolderNoPlaintextCopy:
       'Uma base de dados dentro de um cofre não é aberta, porque seria escrita sem cifra no disco. Copie-a primeiro para fora.',
+    encryptedFolderNotEmpty: 'Um cofre precisa de uma pasta vazia.',
+    encryptedFolderNested: 'Não é possível criar um cofre dentro de outro.',
     encryptedFolderUnavailable: 'Esta pasta já tem um cofre, ou não tem nenhum.',
     vaultTooLarge:
       'O cofre ficaria demasiado grande, por isso nada foi escrito. Leva 16 MB no máximo.',

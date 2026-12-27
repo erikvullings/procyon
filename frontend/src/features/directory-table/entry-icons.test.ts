@@ -1,6 +1,13 @@
 import m from 'mithril';
-import { describe, expect, it } from 'vitest';
-import { archiveIcon, fileIcon, folderIcon, imageIcon, symlinkIcon } from '../../components/icons';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  archiveIcon,
+  fileIcon,
+  folderIcon,
+  imageIcon,
+  symlinkIcon,
+  vaultFolderIcon,
+} from '../../components/icons';
 import type { EntrySummary } from '../../models';
 import {
   createDefaultEntryIconRegistry,
@@ -9,6 +16,7 @@ import {
   hasSpecificEntryIcon,
   isFolderLink,
   resolveEntryIcon,
+  setVaultFolders,
 } from './entry-icons';
 
 function entry(overrides: Partial<EntrySummary> = {}): EntrySummary {
@@ -129,5 +137,26 @@ describe('entryIcon', () => {
       if (previous !== undefined) entryIconRegistry.kindIcons.set('directory', previous);
       entryIconRegistry.fileNameIcons.delete('report.txt');
     }
+  });
+});
+
+describe('vault folders', () => {
+  afterEach(() => setVaultFolders([]));
+
+  const folder = {
+    id: 'safe',
+    location: { providerId: 'local', uri: 'file:///tmp/safe' },
+    name: 'safe',
+    kind: 'directory',
+    hidden: false,
+    readOnly: false,
+    metadataRevision: 0,
+  } as const;
+
+  it('draws a folder known to hold a vault differently', () => {
+    expect(resolveEntryIcon(folder)).toBe(folderIcon);
+    setVaultFolders([folder.location.uri]);
+    expect(resolveEntryIcon(folder)).toBe(vaultFolderIcon);
+    expect(hasSpecificEntryIcon(folder)).toBe(true);
   });
 });

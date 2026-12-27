@@ -47,6 +47,17 @@ export function folderIcon(attrs?: IconAttrs) {
   );
 }
 
+/** Folder with a padlock cut out of it, for folders holding an encrypted vault. */
+export function vaultFolderIcon(attrs?: IconAttrs) {
+  // The padlock is wound against the folder, which leaves it open.
+  return icon(
+    '0 0 24 24',
+    'M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2Z M12 9a2.5 2.5 0 0 0-2.5 2.5V13H9v5h6v-5h-.5v-1.5A2.5 2.5 0 0 0 12 9Zm0 1.2a1.3 1.3 0 0 1 1.3 1.3V13h-2.6v-1.5a1.3 1.3 0 0 1 1.3-1.3Z',
+    'fm-icon-vault-folder',
+    attrs,
+  );
+}
+
 /** Generic document glyph, for file entries. */
 export function fileIcon(attrs?: IconAttrs) {
   return icon(

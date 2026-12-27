@@ -272,6 +272,8 @@ let fullToolbarSpy: ReturnType<typeof vi.spyOn> | undefined;
 
 beforeEach(() => {
   vi.stubGlobal('EventSource', TestEventSource);
+  // Recently used commands are kept between runs and would lead the command palette.
+  localStorage.removeItem('fm.recentCommands');
   // The real default is the compact toolbar; most tests drive the full set of toolbar buttons.
   const originalGetSettings = MockFileManagerClient.prototype.getSettings;
   fullToolbarSpy = vi

@@ -1800,7 +1800,8 @@ export const nl = {
     orRecoveryKey: 'Of de herstelsleutel, als je die vergeten bent',
     remember: 'Onthouden op dit apparaat',
     unlock: 'Ontgrendelen',
-    unlockRemembered: 'Ontgrendelen met onthouden sleutels',
+    unlockRemembered: 'Ontgrendelen met sleutelbos',
+    unlockMenu: 'Kluis ontgrendelen…',
     create: 'Kluis maken',
     createHint:
       'Maak een versleutelde kluis in deze map. Zonder wachtwoordzin of herstelsleutel zijn de bestanden niet te herstellen.',
@@ -1815,6 +1816,20 @@ export const nl = {
     tooShort: 'Gebruik minstens {n} tekens.',
     noFolder: 'Open eerst een map.',
     idleMinutes: 'Vergrendelen na (minuten ongebruikt)',
+    folderName: 'Mapnaam',
+    defaultName: 'Kluis',
+    notEmpty:
+      'Deze map is niet leeg, dus de kluis krijgt er een nieuwe map in. Zet de cursor op een lege map om een eigen map te gebruiken.',
+    openVault: 'Openen',
+    keySaved: 'Herstelsleutel opgeslagen in uw kluis.',
+    keyOffer: 'Bewaar de herstelsleutel ook in uw kluis.',
+    keySave: 'In mijn kluis opslaan',
+    keyCreateAndSave: 'Kluis maken en opslaan',
+    keyVaultPassword: 'Hoofdwachtwoord van uw kluis',
+    keyVaultNewPassword: 'Nieuw hoofdwachtwoord voor uw kluis',
+    keyTitle: 'Herstelsleutel van {name}',
+    keyField: 'Herstelsleutel',
+    within: 'Deze map ligt in deze kluis:',
   },
   vault: {
     heading: 'Kluis',
@@ -4082,6 +4097,8 @@ export const nl = {
     encryptedFolderWrongSecret: 'De wachtwoordzin of herstelsleutel klopt niet.',
     encryptedFolderNoPlaintextCopy:
       'Een database in een kluis wordt niet geopend, omdat die dan onversleuteld op schijf komt. Kopieer hem eerst uit de kluis.',
+    encryptedFolderNotEmpty: 'Een kluis heeft een lege map nodig.',
+    encryptedFolderNested: 'Een kluis kan niet in een andere kluis worden gemaakt.',
     encryptedFolderUnavailable: 'Deze map bevat al een kluis, of geen kluis.',
     vaultTooLarge:
       'De kluis zou te groot worden, dus er is niets geschreven. Er past hooguit 16 MB in.',

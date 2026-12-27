@@ -1,5 +1,6 @@
 import type { Location, PaneId, PaneProjection, WorkspaceProjection } from '../../models';
 import type { DeepReadonly } from '../../state/model';
+import { vaultRootName } from '../encrypted-folders/vault-names';
 import { remoteArchiveOf } from '../navigation/archive-location';
 
 /** Product name shown at the end of every window title. */
@@ -68,6 +69,8 @@ export function locationLabel(location: Location): string | undefined {
     return innerLeaf.length > 0 ? innerLeaf : fileLeaf(remoteArchiveOf(uri)?.file.uri ?? outer);
   }
   if (uri.startsWith('search://')) return undefined;
+  const vaultName = vaultRootName(uri);
+  if (vaultName !== undefined) return vaultName;
   const file = /^file:\/\/[^/]*(\/.*)?$/u.exec(uri);
   if (file !== null) return fileLeaf(file[1] ?? '/');
   const remote = /^([a-z][a-z0-9+.-]*):\/\/[^/]*(\/.*)?$/iu.exec(uri);

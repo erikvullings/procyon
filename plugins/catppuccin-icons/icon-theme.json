@@ -66,6 +66,9 @@
     "folder-dist-open": {
       "iconPath": "icons/folder_dist_open.svg"
     },
+    "folder-vault": {
+      "iconPath": "icons/folder_vault.svg"
+    },
     "folder-download": {
       "iconPath": "icons/folder_download.svg"
     },
@@ -509,6 +512,8 @@
     "bun.lock": "bun-lock",
     "bun.lockb": "bun-lock",
     "cargo.lock": "cargo-lock",
+    "masterkey.cryptomator": "lock",
+    "vault.cryptomator": "lock",
     "cargo.toml": "cargo",
     "Cargo.lock": "cargo-lock",
     "Cargo.toml": "cargo",
@@ -606,6 +611,7 @@
     "yarn.lock": "yarn-lock"
   },
   "folderNames": {
+    "vault.cryptomator": "folder-vault",
     ".cargo": "folder-cargo",
     ".git": "folder-git",
     "Downloads": "folder-download",

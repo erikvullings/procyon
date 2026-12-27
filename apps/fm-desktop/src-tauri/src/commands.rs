@@ -3902,6 +3902,9 @@ pub(crate) async fn set_encrypted_folder_settings(
 }
 
 service_command! {
+    [async result] inspect_encrypted_folder(request: fm_transport_dto::EncryptedFolderInspectRequestDto) -> fm_transport_dto::EncryptedFolderInspectionDto;
+}
+service_command! {
     [async result] unlock_encrypted_folder(request: fm_transport_dto::EncryptedFolderOpenRequestDto) -> fm_transport_dto::EncryptedFolderDto;
 }
 service_command! {

@@ -266,6 +266,8 @@ pub struct FileManagerService {
     structured_view: StructuredViewService,
     sqlite_view: SqliteViewService,
     providers: ProviderRegistry,
+    /// What assistants and other model-fed features read through: no vaults.
+    model_files: ProviderRegistry,
     archive_provider: Arc<ArchiveFileSystemProvider>,
     events: EventBus,
     cleanup_jobs: crate::files::watched_folders::CleanupJobs,
@@ -453,8 +455,12 @@ impl FileManagerService {
             &settings_directory,
             &events,
         );
-        let semantic =
-            build::build_semantic(&providers.registry, &platform, &settings_directory, &events);
+        let semantic = build::build_semantic(
+            &providers.model_files,
+            &platform,
+            &settings_directory,
+            &events,
+        );
         let scans = build::build_scans(
             &providers,
             search_accelerator,
@@ -472,7 +478,7 @@ impl FileManagerService {
         );
         let registry = &providers.registry;
         let agent_lessons = Arc::new(crate::agent::lessons::Lessons::new(
-            registry.clone(),
+            providers.model_files.clone(),
             settings.clone(),
             &settings_directory,
             Some(Arc::new(crate::agent::lessons::OwnedSideModel(
@@ -561,7 +567,7 @@ impl FileManagerService {
                 },
             ),
             notes: crate::agent::notes::NotesService::new(
-                registry.clone(),
+                providers.model_files.clone(),
                 settings.clone(),
                 settings_store.clone(),
                 match runtime {
@@ -574,7 +580,7 @@ impl FileManagerService {
             ),
             folder_filing: Arc::new(crate::files::folder_filing::FolderFiling::new(
                 settings_store.clone(),
-                registry.clone(),
+                providers.model_files.clone(),
                 operations.directories,
                 operations.operations.clone(),
                 events.clone(),
@@ -582,6 +588,7 @@ impl FileManagerService {
             )),
             archive_provider: providers.archive,
             providers: providers.registry,
+            model_files: providers.model_files,
             cleanup_jobs: crate::files::watched_folders::CleanupJobs::default(),
             map_tiles: crate::media::map_tiles::MapTileService::new(settings.clone()),
             thumbnails: {

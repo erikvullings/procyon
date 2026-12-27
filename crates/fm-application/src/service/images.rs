@@ -22,7 +22,7 @@ impl FileManagerService {
             crate::agent::image_generation_transport::ImageEndpointTransport::new(endpoint);
         Ok(self
             .image_generation
-            .generate(&provider, &self.providers, request)
+            .generate(&provider, &self.model_files, request)
             .await?)
     }
 

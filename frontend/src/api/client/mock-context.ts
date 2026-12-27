@@ -609,7 +609,10 @@ export class MockContext {
     signal: AbortSignal | undefined,
     method: 'navigatePane' | 'listDirectory',
   ): Promise<DirectorySnapshot> {
-    const fixtures = directories[request.location.uri];
+    // A new mock vault is empty.
+    const fixtures =
+      directories[request.location.uri] ??
+      (request.location.uri.startsWith('vault://mock-') ? [] : undefined);
     const generatedSize = this.generatedSize(request.location.uri);
     const searchId = request.location.uri.startsWith('search://local/')
       ? request.location.uri.slice('search://local/'.length)

@@ -167,9 +167,9 @@ pub use document_summary::{
     PreviewDocumentSummaryRequestDto, SummaryKeyPassageDto, SummaryProfileDisclosureDto,
 };
 pub use encrypted_folder::{
-    EncryptedFolderCreatedDto, EncryptedFolderDto, EncryptedFolderLockRequestDto,
-    EncryptedFolderOpenRequestDto, EncryptedFolderPassphraseRequestDto, EncryptedFolderSettingsDto,
-    EncryptedFoldersDto,
+    EncryptedFolderCreatedDto, EncryptedFolderDto, EncryptedFolderInspectRequestDto,
+    EncryptedFolderInspectionDto, EncryptedFolderLockRequestDto, EncryptedFolderOpenRequestDto,
+    EncryptedFolderPassphraseRequestDto, EncryptedFolderSettingsDto, EncryptedFoldersDto,
 };
 pub use entry::{
     ArchiveInfoDto, CloudProviderDto, EntryKindDto, EntryLocationRequestDto, EntryMetadataDto,

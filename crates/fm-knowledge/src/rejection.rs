@@ -76,6 +76,10 @@ pub mod reason {
     pub const ENCRYPTED_FOLDER_WRONG_SECRET: &str = "encryptedFolderWrongSecret";
     /// The folder already holds a vault, or holds none.
     pub const ENCRYPTED_FOLDER_UNAVAILABLE: &str = "encryptedFolderUnavailable";
+    /// Files beside a new vault would stay readable.
+    pub const ENCRYPTED_FOLDER_NOT_EMPTY: &str = "encryptedFolderNotEmpty";
+    /// A vault inside a vault.
+    pub const ENCRYPTED_FOLDER_NESTED: &str = "encryptedFolderNested";
     /// A feature that would write vault cleartext to disk is refused.
     pub const ENCRYPTED_FOLDER_NO_PLAINTEXT_COPY: &str = "encryptedFolderNoPlaintextCopy";
     /// The vault would become too large to open again.

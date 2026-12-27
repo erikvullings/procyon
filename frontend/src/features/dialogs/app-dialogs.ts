@@ -586,6 +586,7 @@ export function renderAppDialogs(
     m(EncryptedFolderDialog, {
       open: ctx.state().encryptedFolderOpen,
       client,
+      secrets: client,
       target: () => ctx.state().encryptedFolderTarget(),
       navigate: (location) => ctx.state().navigateActivePane(location),
       onClose: () => {

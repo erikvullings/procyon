@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-
 import { ApiError } from '../../api/fetch-mutator';
-import type { DirectorySnapshot, EntryId, WorkspaceProjection } from '../../models';
+import type {
+  DirectorySnapshot,
+  EntryId,
+  Location,
+  PaneId,
+  WorkspaceProjection,
+} from '../../models';
+import { setUnlockedVaults } from '../encrypted-folders/vault-names';
 import {
   createNavigationController,
   lastPathSegment,
@@ -1392,5 +1398,71 @@ describe('remote archive full pass (task 0499)', () => {
     client.cancelOperation = cancelOperation;
     await controller.cancelReading('left');
     expect(cancelOperation.mock.calls).toEqual([['other']]);
+  });
+});
+
+describe('entering the folder of a vault', () => {
+  const folder = { providerId: 'local', uri: 'file:///home/erik/safe' };
+  const cleartext = { providerId: 'vault', uri: 'vault://abc/' };
+
+  function enter(onLockedVault: (paneId: PaneId, target: Location) => void) {
+    const context = setup();
+    vi.mocked(context.client.navigatePane).mockImplementation(async (request) =>
+      snapshot(
+        request.requestId,
+        request.location.uri,
+        request.location.uri === folder.uri ? ['vault.cryptomator', 'masterkey.cryptomator'] : [],
+        {
+          location: request.location,
+          entries: (request.location.uri === folder.uri
+            ? ['vault.cryptomator', 'masterkey.cryptomator']
+            : []
+          ).map((name) => ({
+            id: name as EntryId,
+            location: { providerId: 'local', uri: `${folder.uri}/${name}` },
+            name,
+            kind: 'file' as const,
+            hidden: false,
+            readOnly: false,
+            metadataRevision: 1,
+          })),
+        },
+      ),
+    );
+    vi.mocked(context.client.dispatchWorkspaceCommand).mockResolvedValue(workspace());
+    const controller = createNavigationController({
+      client: context.client,
+      getWorkspace: context.getWorkspace,
+      replaceWorkspace: context.replaceWorkspace,
+      updatePane: (_paneId, _tabId, view) => context.views.push(view),
+      onLockedVault,
+    });
+    return { context, controller };
+  }
+
+  it('stays put and asks to unlock while the vault is locked', async () => {
+    setUnlockedVaults([]);
+    const onLockedVault = vi.fn();
+    const { context, controller } = enter(onLockedVault);
+
+    await controller.navigate('left', folder);
+
+    expect(onLockedVault).toHaveBeenCalledWith('left', folder);
+    expect(context.client.dispatchWorkspaceCommand).not.toHaveBeenCalled();
+  });
+
+  it('opens the vault instead once it is unlocked', async () => {
+    setUnlockedVaults([{ location: cleartext, folder }]);
+    const onLockedVault = vi.fn();
+    const { context, controller } = enter(onLockedVault);
+
+    await controller.navigate('left', folder);
+
+    expect(onLockedVault).not.toHaveBeenCalled();
+    expect(context.client.dispatchWorkspaceCommand).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ location: cleartext }),
+      expect.anything(),
+    );
+    setUnlockedVaults([]);
   });
 });

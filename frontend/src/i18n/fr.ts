@@ -1327,7 +1327,8 @@ export const fr = {
     orRecoveryKey: 'Ou la clé de récupération, en cas d’oubli',
     remember: 'Mémoriser sur cet appareil',
     unlock: 'Déverrouiller',
-    unlockRemembered: 'Déverrouiller avec les clés mémorisées',
+    unlockRemembered: 'Déverrouiller avec le trousseau',
+    unlockMenu: 'Déverrouiller le coffre…',
     create: 'Créer le coffre',
     createHint:
       'Crée un coffre chiffré dans ce dossier. Sans la phrase secrète ni la clé de récupération, les fichiers sont irrécupérables.',
@@ -1342,6 +1343,20 @@ export const fr = {
     tooShort: 'Utilisez au moins {n} caractères.',
     noFolder: 'Ouvrez d’abord un dossier.',
     idleMinutes: 'Verrouiller après (minutes d’inactivité)',
+    folderName: 'Nom du dossier',
+    defaultName: 'Coffre',
+    notEmpty:
+      'Ce dossier n’est pas vide : le coffre reçoit un nouveau dossier à l’intérieur. Pour utiliser votre propre dossier, placez le curseur sur un dossier vide.',
+    openVault: 'Ouvrir',
+    keySaved: 'Clé de récupération enregistrée dans votre coffre.',
+    keyOffer: 'Enregistrez aussi la clé de récupération dans votre coffre.',
+    keySave: 'Enregistrer dans mon coffre',
+    keyCreateAndSave: 'Créer le coffre et enregistrer',
+    keyVaultPassword: 'Mot de passe principal de votre coffre',
+    keyVaultNewPassword: 'Nouveau mot de passe principal de votre coffre',
+    keyTitle: 'Clé de récupération de {name}',
+    keyField: 'Clé de récupération',
+    within: 'Ce dossier se trouve dans ce coffre :',
   },
   vault: {
     heading: 'Coffre',
@@ -4114,6 +4129,8 @@ export const fr = {
     encryptedFolderWrongSecret: 'La phrase secrète ou la clé de récupération est incorrecte.',
     encryptedFolderNoPlaintextCopy:
       'Une base de données dans un coffre n’est pas ouverte, car elle serait écrite en clair sur le disque. Copiez-la d’abord hors du coffre.',
+    encryptedFolderNotEmpty: 'Un coffre a besoin d’un dossier vide.',
+    encryptedFolderNested: 'Un coffre ne peut pas être créé dans un autre coffre.',
     encryptedFolderUnavailable: 'Ce dossier contient déjà un coffre, ou n’en contient pas.',
     vaultTooLarge:
       'Le coffre deviendrait trop grand : rien n’a été écrit. Il contient 16 Mo au plus.',

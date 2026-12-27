@@ -389,15 +389,27 @@ modification time; a replacement with identical metadata cannot be distinguished
 
 ## Cryptomator vaults
 
-Show a folder in a pane and run **Cryptomator vault…** from the command palette: it creates a vault
-there, or unlocks the one it holds (format 8, the folder has a `vault.cryptomator` file). The
+Show a folder in a pane and run **Cryptomator vault…** from the command palette: it unlocks the
+vault the folder is or lies in (format 8, a `vault.cryptomator` file), or creates one there. A new
+vault needs an empty folder; otherwise it gets a new folder inside. Known vault folders have their
+own icon. An empty folder under the cursor is where a new one is made. The
 cleartext then browses, views, edits, copies and searches like any folder, on any location
 (local, SFTP, WebDAV, OneDrive, ...); only ciphertext is stored.
 
 - Creating shows a recovery key once. It sets a new passphrase if you forget yours, and only
-  Procyon accepts it (it is not Cryptomator's word-list format).
+  Procyon accepts it (it is not Cryptomator's word-list format). The same screen can keep a copy in
+  your own Procyon vault, creating that one if needed.
+- The assistant, semantic indexing and the other AI features cannot read inside a vault, unlocked
+  or not. Text you copy out of a vault into a chat yourself is still sent.
 - **Remember on this device** keeps the unwrapped keys, never the passphrase, in the system
   credential store.
+- Entering a vault's folder opens the vault: its files when unlocked, otherwise the passphrase
+  prompt. `..` at the vault's top leads back to the folder holding it. A tab already on that folder
+  at start-up still lists the encrypted files until it is entered again.
+- Right-clicking on or inside a vault folder offers **Lock vault** or **Unlock vault…**.
+- **Remember on this device** keeps the vault's keys in the system keystore, so the prompt offers
+  **Unlock with keystore** (or Enter on the empty field). Cryptomator opens a vault made here by
+  choosing its `vault.cryptomator` file.
 - A vault locks from the same command, after 15 idle minutes (configurable there) and after sleep.
 - Deleting inside a vault is permanent (no trash), folders do not refresh by themselves, and an
   archive inside a vault cannot be opened.

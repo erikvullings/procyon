@@ -93,6 +93,8 @@ import type {
   EnableFacesRequestDto,
   EncryptedFolderCreatedDto,
   EncryptedFolderDto,
+  EncryptedFolderInspectRequestDto,
+  EncryptedFolderInspectionDto,
   EncryptedFolderLockRequestDto,
   EncryptedFolderOpenRequestDto,
   EncryptedFolderPassphraseRequestDto,
@@ -3641,6 +3643,46 @@ export const createEncryptedFolder = async (encryptedFolderOpenRequestDto: Encry
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(encryptedFolderOpenRequestDto)
+  }
+);}
+
+
+
+export type inspectEncryptedFolderResponse200 = {
+  data: EncryptedFolderInspectionDto
+  status: 200
+}
+
+export type inspectEncryptedFolderResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type inspectEncryptedFolderResponseSuccess = (inspectEncryptedFolderResponse200) & {
+  headers: Headers;
+};
+export type inspectEncryptedFolderResponseError = (inspectEncryptedFolderResponse403) & {
+  headers: Headers;
+};
+
+export type inspectEncryptedFolderResponse = (inspectEncryptedFolderResponseSuccess | inspectEncryptedFolderResponseError)
+
+export const getInspectEncryptedFolderUrl = () => {
+
+
+
+
+  return `/api/v1/encrypted-folders/inspect`
+}
+
+export const inspectEncryptedFolder = async (encryptedFolderInspectRequestDto: EncryptedFolderInspectRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<inspectEncryptedFolderResponse> => {
+
+  return fetchMutator<inspectEncryptedFolderResponse>(getInspectEncryptedFolderUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(encryptedFolderInspectRequestDto)
   }
 );}
 

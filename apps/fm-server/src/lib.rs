@@ -473,6 +473,9 @@ fn api_router() -> OpenApiRouter<AppState> {
             routes::encrypted_folders::get_encrypted_folders
         ))
         .routes(utoipa_axum::routes!(
+            routes::encrypted_folders::inspect_encrypted_folder
+        ))
+        .routes(utoipa_axum::routes!(
             routes::encrypted_folders::unlock_encrypted_folder
         ))
         .routes(utoipa_axum::routes!(
