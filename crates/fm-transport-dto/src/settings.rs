@@ -31,6 +31,59 @@ pub enum ThemeDto {
     Nord,
     /// Gruvbox dark.
     GruvboxDark,
+    /// High contrast on white.
+    HighContrastLight,
+    /// High contrast on black.
+    HighContrastDark,
+}
+
+/// Terminal colours of a custom theme.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomTerminalColoursDto {
+    /// Text colour.
+    pub foreground: String,
+    /// Background colour.
+    pub background: String,
+    /// Cursor colour.
+    pub cursor: String,
+    /// Selection background.
+    pub selection: String,
+    /// The sixteen ANSI colours in index order.
+    pub ansi: Vec<String>,
+}
+
+/// A theme copied from a built-in one or imported from another program.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomThemeDto {
+    /// Stable identifier.
+    pub id: String,
+    /// Name shown in the picker.
+    pub name: String,
+    /// The built-in theme that supplies every colour not overridden here.
+    pub based_on: ThemeDto,
+    /// Interface colours by token name.
+    #[serde(default)]
+    pub colours: BTreeMap<String, String>,
+    /// Syntax colours by token name.
+    #[serde(default)]
+    pub syntax: BTreeMap<String, String>,
+    /// Terminal colours.
+    #[serde(default)]
+    pub terminal: CustomTerminalColoursDto,
+}
+
+/// Custom themes and which of them is in use.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ThemeSettingsDto {
+    /// The person's own themes.
+    #[serde(default)]
+    pub custom: Vec<CustomThemeDto>,
+    /// The custom theme shown instead of the built-in choice, if any.
+    #[serde(default)]
+    pub active_custom_id: Option<String>,
 }
 
 /// UI language.
@@ -645,6 +698,9 @@ pub struct SettingsDto {
     /// Photo tags and caption reuse (task 0433).
     #[serde(default)]
     pub photo_tags: PhotoTagSettingsDto,
+    /// The person's own colour themes (task 0511).
+    #[serde(default)]
+    pub themes: ThemeSettingsDto,
 }
 
 /// What a photo label of the tagger is about (task 0433).

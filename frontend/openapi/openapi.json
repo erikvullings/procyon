@@ -19453,6 +19453,89 @@
           }
         }
       },
+      "CustomTerminalColoursDto": {
+        "type": "object",
+        "description": "Terminal colours of a custom theme.",
+        "required": [
+          "foreground",
+          "background",
+          "cursor",
+          "selection",
+          "ansi"
+        ],
+        "properties": {
+          "ansi": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The sixteen ANSI colours in index order."
+          },
+          "background": {
+            "type": "string",
+            "description": "Background colour."
+          },
+          "cursor": {
+            "type": "string",
+            "description": "Cursor colour."
+          },
+          "foreground": {
+            "type": "string",
+            "description": "Text colour."
+          },
+          "selection": {
+            "type": "string",
+            "description": "Selection background."
+          }
+        }
+      },
+      "CustomThemeDto": {
+        "type": "object",
+        "description": "A theme copied from a built-in one or imported from another program.",
+        "required": [
+          "id",
+          "name",
+          "basedOn"
+        ],
+        "properties": {
+          "basedOn": {
+            "$ref": "#/components/schemas/ThemeDto",
+            "description": "The built-in theme that supplies every colour not overridden here."
+          },
+          "colours": {
+            "type": "object",
+            "description": "Interface colours by token name.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable identifier."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name shown in the picker."
+          },
+          "syntax": {
+            "type": "object",
+            "description": "Syntax colours by token name.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "terminal": {
+            "$ref": "#/components/schemas/CustomTerminalColoursDto",
+            "description": "Terminal colours."
+          }
+        }
+      },
       "DateFormatDto": {
         "type": "string",
         "description": "Timestamp presentation.",
@@ -40378,6 +40461,10 @@
             "$ref": "#/components/schemas/ThemeDto",
             "description": "Application theme."
           },
+          "themes": {
+            "$ref": "#/components/schemas/ThemeSettingsDto",
+            "description": "The person's own colour themes (task 0511)."
+          },
           "thumbnailCacheMib": {
             "type": "integer",
             "format": "int32",
@@ -43049,7 +43136,9 @@
           "solarizedDark",
           "dracula",
           "nord",
-          "gruvboxDark"
+          "gruvboxDark",
+          "highContrastLight",
+          "highContrastDark"
         ]
       },
       "ThemeExportLabelDto": {
@@ -43170,6 +43259,26 @@
           "title": {
             "type": "string",
             "description": "User-visible file title."
+          }
+        }
+      },
+      "ThemeSettingsDto": {
+        "type": "object",
+        "description": "Custom themes and which of them is in use.",
+        "properties": {
+          "activeCustomId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The custom theme shown instead of the built-in choice, if any."
+          },
+          "custom": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomThemeDto"
+            },
+            "description": "The person's own themes."
           }
         }
       },

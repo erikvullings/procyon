@@ -27,7 +27,6 @@ import {
   type PhotoLabelGroup,
 } from '../../models/settings';
 import type { ToolbarLayout } from '../../models/toolbar-layout';
-import { THEME_IDS, THEMES, type ThemeSetting } from '../../themes/theme-registry';
 import { perfEndAfterRender, perfStart } from '../../utilities/perf';
 import { DiagnosticsViewComponent } from '../diagnostics/diagnostics-view';
 import {
@@ -69,6 +68,7 @@ import {
   setKeybindingOverride,
   validateSettingsDraft,
 } from './settings-model';
+import { ThemeSettings } from './theme-settings';
 import { ToolCallingStatus } from './tool-calling-status';
 import { WatchedFoldersSettings } from './watched-folders-settings';
 
@@ -496,18 +496,12 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                         onchange: ([value]) =>
                           value !== undefined && update(current, { language: value }),
                       }),
-                      m(Select<ThemeSetting>, {
-                        className: 'col s12',
-                        label: t('settings', 'theme'),
-                        options: [
-                          { id: 'auto', label: t('settings', 'systemDefault') },
-                          ...THEME_IDS.map((id) => ({ id, label: THEMES[id].name })),
-                        ],
-                        checkedId: activeDraft.theme,
-                        onchange: ([value]) =>
-                          value !== undefined && update(current, { theme: value }),
-                      }),
                     ]),
+                    m(ThemeSettings, {
+                      theme: activeDraft.theme,
+                      themes: activeDraft.themes,
+                      onChange: (patch) => update(current, patch),
+                    }),
                     m('.row', [
                       m(NumberInput, {
                         className: 'col s6',

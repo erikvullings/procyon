@@ -965,7 +965,7 @@ Remote:
 
 From the 2026-12-20 review. Numbers 0511–0520.
 
-- [ ] 0511 Custom themes, per-theme syntax and terminal colours, live updates *(frontend, themes, medium — open terminals keep old colours; syntax uses five tokens for every theme)*
+- [x] 0511 Custom themes, per-theme syntax and terminal colours, live updates *(frontend, themes, medium — open terminals keep old colours; syntax uses five tokens for every theme)*
 - [ ] 0512 Editor essentials: brackets, folding, multiple cursors, modern parsers *(frontend, editor, medium — lazy languages, `.editorconfig`, 3 MB limit)*
 - [ ] 0513 File compare: merge, syntax colours, larger files, images and binary *(frontend, backend, comparison, medium — needs 0511)*
 - [ ] 0514 Folder compare: Unicode and case matching, DST shifts, moved files *(backend, comparison, medium — NFD vs NFC names pair as two files today; needs 0495)*

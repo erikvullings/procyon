@@ -25,7 +25,7 @@ function applyAppearance(settings: Settings): void {
   document.documentElement.style.setProperty('--fm-font-size', `${settings.fontSize}px`);
   document.documentElement.style.setProperty('--fm-row-height', `${settings.rowHeight}px`);
   // Last: subscribers read the metrics above when they are told about the theme.
-  applyActiveTheme(settings.theme);
+  applyActiveTheme(settings.theme, settings.themes);
 }
 
 async function closeThisWindow(client: FileManagerClient): Promise<void> {

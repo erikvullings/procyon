@@ -1,0 +1,54 @@
+.fm-theme-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* The label is the button; the input stays focusable for the keyboard. */
+.fm-theme-import {
+  position: relative;
+}
+
+.fm-theme-import input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.fm-theme-import:focus-within {
+  outline: 2px solid var(--fm-focus-ring);
+}
+
+.fm-theme-group {
+  border: 1px solid var(--fm-border);
+  border-radius: var(--fm-radius);
+}
+
+.fm-theme-tokens {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.25rem 0.75rem;
+}
+
+.fm-theme-token {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--fm-text);
+  font-size: var(--fm-type-label);
+}
+
+.fm-theme-token input {
+  width: 2rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid var(--fm-border);
+  background: none;
+}
+
+.fm-theme-guessed {
+  color: var(--fm-text-muted);
+  font-size: var(--fm-type-label);
+}

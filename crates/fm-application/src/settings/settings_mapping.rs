@@ -5,41 +5,111 @@
 
 use crate::settings::sync_profile_mapping::{sync_profile_from_dto, sync_profile_to_dto};
 use fm_settings::{
-    CompareCase, ConflictPolicy, DateFormat, DefaultPaneLayout, DocumentHubSettings,
-    FilterCriteria, FilterKind, FilterPreset, FilterToggle, Language, LightboxSettings, MapBasemap,
-    MapSettings, MultiRenameCaseTransform, MultiRenamePreset, MultiRenameRules,
-    MultiRenameSequence, NameSorting, PhotoLabelGroup, PhotoLabelSetting, PhotoTagSettings,
-    PictureInfoSettings, QuickFilterMatchMode, Settings, SizeFormat, TerminalShellIntegration,
-    Theme,
+    CompareCase, ConflictPolicy, CustomTerminalColours, CustomTheme, DateFormat, DefaultPaneLayout,
+    DocumentHubSettings, FilterCriteria, FilterKind, FilterPreset, FilterToggle, Language,
+    LightboxSettings, MapBasemap, MapSettings, MultiRenameCaseTransform, MultiRenamePreset,
+    MultiRenameRules, MultiRenameSequence, NameSorting, PhotoLabelGroup, PhotoLabelSetting,
+    PhotoTagSettings, PictureInfoSettings, QuickFilterMatchMode, Settings, SizeFormat,
+    TerminalShellIntegration, Theme, ThemeSettings,
 };
 use fm_transport_dto::{
-    CompareCaseDto, ConceptHierarchyScopeDto, ConflictPolicyDto, DateFormatDto,
-    DefaultPaneLayoutDto, DocumentHubSettingsDto, FilterCriteriaDto, FilterKindDto,
-    FilterPresetDto, FilterToggleDto, LanguageDto, LightboxSettingsDto, MapBasemapKindDto,
-    MapSettingsDto, McpSecretSettingDto, McpServerSettingsDto, McpTransportSettingsDto,
-    MultiRenameCaseTransformDto, MultiRenamePresetDto, MultiRenameRulesDto, MultiRenameSequenceDto,
-    NameSortingDto, PhotoLabelGroupDto, PhotoLabelSettingDto, PhotoTagSettingsDto,
-    PictureInfoSettingsDto, QuickFilterMatchModeDto, SavedSearchDto, SearchConceptPredicateDto,
-    SearchContentPredicateDto, SearchEntryKindDto, SearchGitStatusDto, SearchModeDto,
-    SearchNameModeDto, SearchNamePredicateDto, SearchQueryDto, SearchScopeDto,
-    SearchSemanticPredicateDto, SemanticSearchScopeDto, SettingsDto, SizeFormatDto,
-    TerminalShellIntegrationDto, ThemeDto,
+    CompareCaseDto, ConceptHierarchyScopeDto, ConflictPolicyDto, CustomTerminalColoursDto,
+    CustomThemeDto, DateFormatDto, DefaultPaneLayoutDto, DocumentHubSettingsDto, FilterCriteriaDto,
+    FilterKindDto, FilterPresetDto, FilterToggleDto, LanguageDto, LightboxSettingsDto,
+    MapBasemapKindDto, MapSettingsDto, McpSecretSettingDto, McpServerSettingsDto,
+    McpTransportSettingsDto, MultiRenameCaseTransformDto, MultiRenamePresetDto,
+    MultiRenameRulesDto, MultiRenameSequenceDto, NameSortingDto, PhotoLabelGroupDto,
+    PhotoLabelSettingDto, PhotoTagSettingsDto, PictureInfoSettingsDto, QuickFilterMatchModeDto,
+    SavedSearchDto, SearchConceptPredicateDto, SearchContentPredicateDto, SearchEntryKindDto,
+    SearchGitStatusDto, SearchModeDto, SearchNameModeDto, SearchNamePredicateDto, SearchQueryDto,
+    SearchScopeDto, SearchSemanticPredicateDto, SemanticSearchScopeDto, SettingsDto, SizeFormatDto,
+    TerminalShellIntegrationDto, ThemeDto, ThemeSettingsDto,
 };
+
+fn theme_to_dto(theme: Theme) -> ThemeDto {
+    match theme {
+        Theme::Auto => ThemeDto::Auto,
+        Theme::Light => ThemeDto::Light,
+        Theme::Dark => ThemeDto::Dark,
+        Theme::ClaudeCode => ThemeDto::ClaudeCode,
+        Theme::SolarizedLight => ThemeDto::SolarizedLight,
+        Theme::SolarizedDark => ThemeDto::SolarizedDark,
+        Theme::Dracula => ThemeDto::Dracula,
+        Theme::Nord => ThemeDto::Nord,
+        Theme::GruvboxDark => ThemeDto::GruvboxDark,
+        Theme::HighContrastLight => ThemeDto::HighContrastLight,
+        Theme::HighContrastDark => ThemeDto::HighContrastDark,
+    }
+}
+
+fn theme_from_dto(theme: ThemeDto) -> Theme {
+    match theme {
+        ThemeDto::Auto => Theme::Auto,
+        ThemeDto::Light => Theme::Light,
+        ThemeDto::Dark => Theme::Dark,
+        ThemeDto::ClaudeCode => Theme::ClaudeCode,
+        ThemeDto::SolarizedLight => Theme::SolarizedLight,
+        ThemeDto::SolarizedDark => Theme::SolarizedDark,
+        ThemeDto::Dracula => Theme::Dracula,
+        ThemeDto::Nord => Theme::Nord,
+        ThemeDto::GruvboxDark => Theme::GruvboxDark,
+        ThemeDto::HighContrastLight => Theme::HighContrastLight,
+        ThemeDto::HighContrastDark => Theme::HighContrastDark,
+    }
+}
+
+fn themes_to_dto(settings: ThemeSettings) -> ThemeSettingsDto {
+    ThemeSettingsDto {
+        custom: settings
+            .custom
+            .into_iter()
+            .map(|theme| CustomThemeDto {
+                id: theme.id,
+                name: theme.name,
+                based_on: theme_to_dto(theme.based_on),
+                colours: theme.colours,
+                syntax: theme.syntax,
+                terminal: CustomTerminalColoursDto {
+                    foreground: theme.terminal.foreground,
+                    background: theme.terminal.background,
+                    cursor: theme.terminal.cursor,
+                    selection: theme.terminal.selection,
+                    ansi: theme.terminal.ansi,
+                },
+            })
+            .collect(),
+        active_custom_id: settings.active_custom_id,
+    }
+}
+
+fn themes_from_dto(settings: ThemeSettingsDto) -> ThemeSettings {
+    ThemeSettings {
+        custom: settings
+            .custom
+            .into_iter()
+            .map(|theme| CustomTheme {
+                id: theme.id,
+                name: theme.name,
+                based_on: theme_from_dto(theme.based_on),
+                colours: theme.colours,
+                syntax: theme.syntax,
+                terminal: CustomTerminalColours {
+                    foreground: theme.terminal.foreground,
+                    background: theme.terminal.background,
+                    cursor: theme.terminal.cursor,
+                    selection: theme.terminal.selection,
+                    ansi: theme.terminal.ansi,
+                },
+            })
+            .collect(),
+        active_custom_id: settings.active_custom_id,
+    }
+}
 
 pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
     SettingsDto {
         schema_version: settings.schema_version,
-        theme: match settings.theme {
-            Theme::Auto => ThemeDto::Auto,
-            Theme::Light => ThemeDto::Light,
-            Theme::Dark => ThemeDto::Dark,
-            Theme::ClaudeCode => ThemeDto::ClaudeCode,
-            Theme::SolarizedLight => ThemeDto::SolarizedLight,
-            Theme::SolarizedDark => ThemeDto::SolarizedDark,
-            Theme::Dracula => ThemeDto::Dracula,
-            Theme::Nord => ThemeDto::Nord,
-            Theme::GruvboxDark => ThemeDto::GruvboxDark,
-        },
+        theme: theme_to_dto(settings.theme),
         language: match settings.language {
             Language::En => LanguageDto::En,
             Language::Nl => LanguageDto::Nl,
@@ -263,6 +333,7 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
             .collect(),
         agent_permissions: agent_permissions_to_dto(settings.agent_permissions),
         photo_tags: photo_tags_to_dto(settings.photo_tags),
+        themes: themes_to_dto(settings.themes),
     }
 }
 
@@ -445,17 +516,7 @@ fn mcp_server_from_dto(server: McpServerSettingsDto) -> fm_settings::McpServerSe
 pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
     Settings {
         schema_version: fm_settings::CURRENT_SCHEMA_VERSION,
-        theme: match settings.theme {
-            ThemeDto::Auto => Theme::Auto,
-            ThemeDto::Light => Theme::Light,
-            ThemeDto::Dark => Theme::Dark,
-            ThemeDto::ClaudeCode => Theme::ClaudeCode,
-            ThemeDto::SolarizedLight => Theme::SolarizedLight,
-            ThemeDto::SolarizedDark => Theme::SolarizedDark,
-            ThemeDto::Dracula => Theme::Dracula,
-            ThemeDto::Nord => Theme::Nord,
-            ThemeDto::GruvboxDark => Theme::GruvboxDark,
-        },
+        theme: theme_from_dto(settings.theme),
         language: match settings.language {
             LanguageDto::En => Language::En,
             LanguageDto::Nl => Language::Nl,
@@ -682,6 +743,7 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
             .collect(),
         agent_permissions: agent_permissions_from_dto(settings.agent_permissions),
         photo_tags: photo_tags_from_dto(settings.photo_tags),
+        themes: themes_from_dto(settings.themes),
     }
 }
 

@@ -21,16 +21,51 @@ import {
   DEFAULT_PICTURE_INFO_SETTINGS,
   DEFAULT_QUICK_FILTER_MATCH_MODE,
 } from '../../models/settings';
+import type { ThemeSettings } from '../../themes/custom-theme';
 import type { AgentPermissionSettingsDto } from '../generated/models/agentPermissionSettingsDto';
 import type { FilterCriteriaDto } from '../generated/models/filterCriteriaDto';
 import type { McpServerSettingsDto } from '../generated/models/mcpServerSettingsDto';
 import type { SearchScopeDto } from '../generated/models/searchScopeDto';
 import type { SettingsDto } from '../generated/models/settingsDto';
 import type { SyncProfileDto } from '../generated/models/syncProfileDto';
+import type { ThemeSettingsDto } from '../generated/models/themeSettingsDto';
+
+function themesFromDto(themes: ThemeSettingsDto | undefined): ThemeSettings {
+  return {
+    activeCustomId: themes?.activeCustomId ?? null,
+    custom: (themes?.custom ?? []).map(({ id, name, basedOn, colours, syntax, terminal }) => ({
+      id,
+      name,
+      basedOn,
+      colours: { ...colours },
+      syntax: { ...syntax },
+      terminal: {
+        foreground: terminal?.foreground ?? '',
+        background: terminal?.background ?? '',
+        cursor: terminal?.cursor ?? '',
+        selection: terminal?.selection ?? '',
+        ansi: [...(terminal?.ansi ?? [])],
+      },
+    })),
+  };
+}
+
+function themesToDto(themes: ThemeSettings): ThemeSettingsDto {
+  return {
+    activeCustomId: themes.activeCustomId ?? null,
+    custom: themes.custom.map((theme) => ({
+      ...theme,
+      colours: { ...theme.colours },
+      syntax: { ...theme.syntax },
+      terminal: { ...theme.terminal, ansi: [...theme.terminal.ansi] },
+    })),
+  };
+}
 
 export function settingsFromDto(settings: SettingsDto): Settings {
   return {
     ...settings,
+    themes: themesFromDto(settings.themes),
     semanticMaxSourceMib: settings.semanticMaxSourceMib ?? 64,
     semanticThemeRootIds: settings.semanticThemeRootIds ?? [],
     multiRenamePresets: settings.multiRenamePresets.map((preset) => ({
@@ -265,9 +300,10 @@ export function agentPermissionsFromDto(
   };
 }
 
-export function settingsToDto(settings: Settings): SettingsDto {
+export function settingsToDto({ themes, ...settings }: Settings): SettingsDto {
   return {
     ...settings,
+    ...(themes === undefined ? {} : { themes: themesToDto(themes) }),
     defaultColumns: [...settings.defaultColumns],
     defaultStartLocations: [...settings.defaultStartLocations],
     terminalApps: settings.terminalApps.map((app) => ({ ...app })),

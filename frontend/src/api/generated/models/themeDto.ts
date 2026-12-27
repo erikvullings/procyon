@@ -19,4 +19,6 @@ export const ThemeDto = {
   dracula: 'dracula',
   nord: 'nord',
   gruvboxDark: 'gruvboxDark',
+  highContrastLight: 'highContrastLight',
+  highContrastDark: 'highContrastDark',
 } as const;

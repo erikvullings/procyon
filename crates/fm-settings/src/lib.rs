@@ -16,6 +16,7 @@ mod agent_permissions;
 mod map;
 mod mcp;
 mod sync_profile;
+mod themes;
 
 pub use agent_permissions::{
     AgentPermission, AgentPermissionMode, AgentPermissionRule, AgentPermissionSettings,
@@ -39,6 +40,7 @@ pub use sync_profile::{
     SyncProfileMode, SyncRunOutcome, SyncRunSummary, SyncRunTrigger, SyncSchedule,
     SyncScheduleConfirmation,
 };
+pub use themes::{CustomTerminalColours, CustomTheme, MAX_CUSTOM_THEMES, ThemeSettings};
 
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
@@ -139,6 +141,10 @@ pub enum Theme {
     Nord,
     /// Gruvbox dark.
     GruvboxDark,
+    /// High contrast on white.
+    HighContrastLight,
+    /// High contrast on black.
+    HighContrastDark,
 }
 
 /// How file names are ordered (task 0529).
@@ -1226,6 +1232,8 @@ pub struct Settings {
     pub agent_permissions: AgentPermissionSettings,
     /// Photo tags and caption reuse (task 0433).
     pub photo_tags: PhotoTagSettings,
+    /// The person's own colour themes (task 0511).
+    pub themes: ThemeSettings,
 }
 
 impl Settings {
@@ -1349,6 +1357,7 @@ impl Default for Settings {
             mcp_servers: Vec::new(),
             document_hub: DocumentHubSettings::default(),
             photo_tags: PhotoTagSettings::default(),
+            themes: ThemeSettings::default(),
             agent_permissions: AgentPermissionSettings::default(),
         }
     }
@@ -1444,6 +1453,7 @@ impl SettingsStore {
                 settings.agent_permissions.sanitize();
                 settings.document_hub.sanitize();
                 settings.photo_tags.sanitize();
+                settings.themes.sanitize();
                 sync_profile::sanitize_sync_profiles(&mut settings.sync_profiles);
                 Ok(LoadOutcome {
                     settings,
@@ -1505,6 +1515,7 @@ impl SettingsStore {
         current.agent_permissions.sanitize();
         current.document_hub.sanitize();
         current.photo_tags.sanitize();
+        current.themes.sanitize();
         sync_profile::sanitize_sync_profiles(&mut current.sync_profiles);
         let bytes = serde_json::to_vec_pretty(&current)?;
         atomic_write(&self.directory, SETTINGS_FILE_NAME, &bytes)?;
@@ -2036,6 +2047,8 @@ mod tests {
             ("dracula", Theme::Dracula),
             ("nord", Theme::Nord),
             ("gruvboxDark", Theme::GruvboxDark),
+            ("highContrastLight", Theme::HighContrastLight),
+            ("highContrastDark", Theme::HighContrastDark),
         ] {
             let parsed: Theme = serde_json::from_str(&format!("\"{name}\"")).expect("theme");
             assert_eq!(parsed, theme);

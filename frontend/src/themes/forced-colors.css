@@ -1,0 +1,92 @@
+/*
+ * Forced colours (Windows contrast themes, task 0511). The system replaces every colour and drops
+ * box shadows, so state shown only by a fill or a shadow is redrawn here with system colours.
+ */
+@media (forced-colors: active) {
+  /* Panes: cursor, marked rows and tiles, and selected tabs. */
+  .fm-pane[data-active="true"] :is(.fm-cursor-row, .fm-cursor-tile) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .fm-pane:not([data-active="true"]) :is(.fm-cursor-row, .fm-cursor-tile) {
+    outline: 1px solid GrayText;
+    outline-offset: -1px;
+  }
+
+  .fm-pane :is(.fm-selected-row, .fm-selected-tile),
+  .fm-pane :is(.fm-selected-row, .fm-selected-tile) * {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+
+  .fm-pane :is(.fm-selected-row.fm-cursor-row, .fm-selected-tile.fm-cursor-tile) {
+    outline-color: CanvasText;
+  }
+
+  :is(.fm-context-target-row, .fm-context-target-tile) {
+    outline: 2px dashed Highlight;
+    outline-offset: -2px;
+  }
+
+  .fm-pane-tab[aria-selected="true"] {
+    border-bottom: 2px solid Highlight;
+  }
+
+  /* Dialogs and menus lose the shadow that separated them from the page. */
+  .modal,
+  :is(
+    .fm-context-menu,
+    .fm-command-palette,
+    .fm-composer-menu,
+    .fm-favourites-menu,
+    .fm-view-mode-menu,
+    .fm-toolbar-overflow-menu,
+    .fm-link-menu,
+    .fm-subfolder-menu
+  ) {
+    border: 1px solid CanvasText;
+  }
+
+  /* Focus rings, including where a fill or shadow stands in for the outline. */
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: -1px;
+  }
+
+  /* The pane itself is marked by the active-pane outline. */
+  .fm-pane:focus-visible {
+    outline: none !important;
+  }
+
+  /* Selected options and toggles. */
+  :is(.is-selected, .is-active, [aria-selected="true"]:not(.fm-pane-tab), [aria-pressed="true"]) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  /* Text selection, search matches and diff changes. */
+  ::selection,
+  .cm-selectionBackground {
+    forced-color-adjust: none;
+    background-color: Highlight !important;
+    color: HighlightText !important;
+  }
+
+  .cm-searchMatch,
+  .fm-file-viewer-highlight,
+  .fm-file-viewer-pdf-highlight,
+  .fm-diff-mark {
+    forced-color-adjust: none;
+    background-color: Mark !important;
+    color: MarkText !important;
+  }
+
+  .fm-diff-delete .fm-diff-text-left,
+  .fm-diff-replace .fm-diff-text-left,
+  .fm-diff-insert .fm-diff-text-right,
+  .fm-diff-replace .fm-diff-text-right {
+    text-decoration: underline;
+  }
+}

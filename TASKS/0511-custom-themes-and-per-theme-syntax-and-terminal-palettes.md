@@ -1,6 +1,6 @@
 # 0511 Custom themes, per-theme syntax and terminal colours, live updates
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: frontend, themes
 Depends on: none
@@ -73,3 +73,12 @@ One PR each: palettes, live updates, custom themes, high contrast.
 - 2026-12-20 claude: drafted from the theme/editor/terminal review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-26 claude: implemented. Palettes in `themes/builtin-palettes.ts`; `highlightStyleFor` in
+  `themes/highlight-style.ts`; live updates via `themes/active-theme.ts`; custom themes in
+  `themes/custom-theme.ts`, `themes/importers/`, `features/settings/theme-settings.ts`, stored as
+  `themes` in settings; `themes/forced-colors.css`. Built-ins are named `highContrastLight` and
+  `highContrastDark`. Diff and terminal code are highlighted line by line. Terminal code blocks use
+  the ANSI colour nearest to each syntax colour, so scrollback repaints with the theme. Token names
+  in the editor are untranslated identifiers. Named upstream schemes keep their syntax colours, some
+  below AA; the AA test covers syntax only for light, dark and high contrast. Not checked: theme
+  export/import in the Tauri webview, and forced colours on Windows.

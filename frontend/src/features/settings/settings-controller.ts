@@ -95,7 +95,7 @@ export function createSettingsController(context: SettingsControllerContext): Se
       setNameSorting(settings.nameSorting, settings.nameSortingLocale);
       document.documentElement.style.setProperty('--fm-font-size', `${settings.fontSize}px`);
       document.documentElement.style.setProperty('--fm-row-height', `${settings.rowHeight}px`);
-      applyActiveTheme(settings.theme);
+      applyActiveTheme(settings.theme, settings.themes);
       this.applyIconTheme(settings.iconTheme);
       this.syncTauriWindowBackground();
     },
@@ -213,6 +213,7 @@ export function createSettingsController(context: SettingsControllerContext): Se
       const background = styles.getPropertyValue('--fm-surface-elevated').trim();
       if (background.length === 0) return;
       // 'auto' -> null lets the OS decide, matching the CSS @media fallback.
+      // Choosing a custom theme also sets `theme` to the built-in it is based on.
       const theme = context.state().currentSettings?.theme;
       void context.state().client.windowHost.setWindowChrome({
         background,

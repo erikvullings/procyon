@@ -30,6 +30,7 @@ import type { SyncProfileDto } from './syncProfileDto.ts';
 import type { TerminalAppDto } from './terminalAppDto.ts';
 import type { TerminalShellIntegrationDto } from './terminalShellIntegrationDto.ts';
 import type { ThemeDto } from './themeDto.ts';
+import type { ThemeSettingsDto } from './themeSettingsDto.ts';
 
 /**
  * Versioned global settings. Live workspace content is deliberately absent.
@@ -202,6 +203,8 @@ export interface SettingsDto {
   terminalShellIntegration?: TerminalShellIntegrationDto;
   /** Application theme. */
   theme: ThemeDto;
+  /** The person's own colour themes (task 0511). */
+  themes?: ThemeSettingsDto;
   /**
      * Size of the thumbnail cache in MiB.
      * @minimum 0

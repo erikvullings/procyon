@@ -1,3 +1,4 @@
+import type { ThemeSettings } from '../themes/custom-theme';
 import type { ThemeSetting } from '../themes/theme-registry';
 import type { ComparisonCriteria, SyncMode } from './comparison';
 import type { Location } from './location';
@@ -355,6 +356,8 @@ export const DEFAULT_DOCUMENT_HUB_SETTINGS: DocumentHubSettings = {
 export interface Settings {
   readonly schemaVersion: number;
   readonly theme: ThemeSetting;
+  /** The person's own themes; absent in settings saved before they existed. */
+  readonly themes?: ThemeSettings;
   readonly language: 'en' | 'nl' | 'de' | 'fr' | 'es' | 'it' | 'pt' | 'pl';
   readonly fontSize: number;
   readonly rowHeight: number;

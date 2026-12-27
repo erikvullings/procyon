@@ -6,6 +6,7 @@ import 'mithril-materialized/presets/compact-minimal.css';
 import './themes/theme.css';
 import './themes/checkboxes.css';
 import './themes/mithril-materialized-procyon.css';
+import './themes/forced-colors.css';
 
 import m from 'mithril';
 

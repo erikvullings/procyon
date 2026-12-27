@@ -380,6 +380,7 @@ pub use settings::{
     SyncRunOutcomeDto, SyncRunSummaryDto, SyncRunTriggerDto, SyncScheduleConfirmationDto,
     SyncScheduleDto, TerminalAppDto, TerminalShellIntegrationDto, ThemeDto,
 };
+pub use settings::{CustomTerminalColoursDto, CustomThemeDto, ThemeSettingsDto};
 pub use snapshot::{DirectorySnapshotDto, LoadingStateDto, VolumeCapacityDto};
 pub use snapshots::{
     SnapshotDiffCountsDto, SnapshotDiffEntryDto, SnapshotDiffKindDto, SnapshotJobKindDto,
