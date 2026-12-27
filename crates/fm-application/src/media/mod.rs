@@ -15,6 +15,7 @@ pub(crate) mod new_output;
 pub(crate) mod pdf_edit;
 pub(crate) mod pptx_preview;
 pub(crate) mod preview;
+pub(crate) mod rendition;
 pub(crate) mod sqlite_view;
 pub(crate) mod structured_view;
 mod thumbnail_partial;

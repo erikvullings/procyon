@@ -30,6 +30,8 @@ fn to_hex(bytes: &[u8]) -> String {
 
 /// Version of how thumbnails are made; bump it when their pixels change.
 const THUMBNAIL_GENERATION: &[u8] = b"thumbnail-oriented-v3";
+/// The same for viewer renditions.
+const RENDITION_GENERATION: &[u8] = b"rendition-v1";
 
 impl ThumbnailCache {
     /// Creates a cache rooted at `root` (created lazily on first [`Self::put`]),
@@ -103,6 +105,38 @@ impl ThumbnailCache {
             hasher.update(part);
         }
         format!("id-{}-{}", to_hex(&hasher.finalize()), size.as_str())
+    }
+
+    /// The key of a viewer rendition (task 0502), from the same identity as a thumbnail's.
+    /// `variant` names what was made of the file (its size and format).
+    pub fn rendition_key(
+        provider_id: &str,
+        location_uri: &str,
+        length: u64,
+        modified_unix_ms: i64,
+        revision: Option<&str>,
+        variant: &str,
+    ) -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(RENDITION_GENERATION);
+        for part in [
+            provider_id.as_bytes(),
+            location_uri.as_bytes(),
+            &length.to_le_bytes(),
+            &modified_unix_ms.to_le_bytes(),
+            revision.unwrap_or_default().as_bytes(),
+            variant.as_bytes(),
+        ] {
+            hasher.update((part.len() as u64).to_le_bytes());
+            hasher.update(part);
+        }
+        format!("view-{}", to_hex(&hasher.finalize()))
+    }
+
+    /// The size bound in bytes.
+    pub fn max_total_bytes(&self) -> u64 {
+        self.max_total_bytes
+            .load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// The file extension is historical: transparent thumbnails are PNG bytes stored under it, and
@@ -250,6 +284,16 @@ mod tests {
                 ThumbnailSize::Small
             )
         );
+    }
+
+    #[test]
+    fn a_rendition_key_changes_with_its_variant_and_is_not_a_thumbnail_key() {
+        let key = |variant| {
+            ThumbnailCache::rendition_key("local", "file:///a.psd", 10, 1000, None, variant)
+        };
+        assert_ne!(key("full-jpeg"), key("2048-jpeg"));
+        assert_eq!(key("full-jpeg"), key("full-jpeg"));
+        assert!(key("full-jpeg").starts_with("view-"));
     }
 
     #[test]

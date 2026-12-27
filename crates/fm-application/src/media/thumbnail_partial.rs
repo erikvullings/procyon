@@ -42,16 +42,27 @@ enum Format {
     Psd,
 }
 
-/// A [`RangeReader`] that stops once it has fetched [`MAX_RANGED_BYTES`].
-struct Budgeted {
+/// A [`RangeReader`] that stops once it has fetched `budget` bytes.
+pub(super) struct Budgeted {
     reader: RangeReader,
     stats: Arc<RangeReadStats>,
+    budget: u64,
+}
+
+impl Budgeted {
+    pub(super) fn new(reader: RangeReader, budget: u64) -> Self {
+        Self {
+            stats: reader.stats(),
+            reader,
+            budget,
+        }
+    }
 }
 
 impl Read for Budgeted {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        if self.stats.bytes() > MAX_RANGED_BYTES {
-            return Err(io::Error::other("thumbnail read budget exceeded"));
+        if self.stats.bytes() > self.budget {
+            return Err(io::Error::other("read budget exceeded"));
         }
         self.reader.read(buffer)
     }
@@ -108,10 +119,7 @@ pub(super) async fn partial_thumbnail(
     let Ok(reader) = RangeReader::new(provider, entry, length, cancellation) else {
         return Partial::FullRead;
     };
-    let reader = Budgeted {
-        stats: reader.stats(),
-        reader,
-    };
+    let reader = Budgeted::new(reader, MAX_RANGED_BYTES);
     // A plain TIFF carries no preview, but is an image we can decode.
     let plain_image = matches!(extension, "tif" | "tiff");
     tokio::task::spawn_blocking(move || {

@@ -103,3 +103,16 @@ fn a_file_without_a_generator_or_that_is_not_there_is_an_error() {
             .is_err()
     );
 }
+
+/// Viewer renditions (task 0502) ask for the largest edge there is and expect the picture's own
+/// size, not an enlargement of it.
+#[test]
+fn a_huge_size_request_gives_the_picture_at_its_own_size() {
+    let adapter = MacosPlatformAdapter::new();
+    let path = fixture("two-colour.heic");
+    let png = adapter
+        .thumbnail(&path, 16_384)
+        .or_else(|_| adapter.thumbnail(&path, 16_384))
+        .expect("a full-size picture");
+    assert_eq!(png_size(&png), (96, 64));
+}

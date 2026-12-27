@@ -286,7 +286,7 @@ fn decode<R: Read + Seek>(
     reader: &mut R,
     candidate: Candidate,
     orientation: Option<Orientation>,
-) -> Option<DynamicImage> {
+) -> Option<(DynamicImage, Option<Vec<u8>>)> {
     let bytes = read_up_to(reader, candidate.offset, candidate.length).ok()?;
     let mut decoder = ImageReader::with_format(Cursor::new(bytes), ImageFormat::Jpeg)
         .into_decoder()
@@ -296,25 +296,77 @@ fn decode<R: Read + Seek>(
         Some(orientation) => orientation,
         None => decoder.orientation().ok()?,
     };
+    let icc = decoder.icc_profile().ok().flatten();
     let mut image = DynamicImage::from_decoder(decoder).ok()?;
     image.apply_orientation(orientation);
-    Some(image)
+    Some((image, icc))
 }
 
-/// The thumbnail of a TIFF-based, RAF or CR3 photo, from the smallest embedded JPEG that covers
-/// `size`, else the largest one (there is nothing else to show).
-pub fn generate_raw_thumbnail<R: Read + Seek>(
-    mut reader: R,
-    size: ThumbnailSize,
-) -> Result<GeneratedThumbnail, ThumbnailError> {
+/// Canon keeps the full-size JPEG of a CR3 as the only sample of a media track.
+fn cr3_tracks<R: Read + Seek>(reader: &mut R) -> Vec<Candidate> {
+    let Ok(length) = reader.seek(SeekFrom::End(0)) else {
+        return Vec::new();
+    };
+    let top = boxes(reader, 0, length);
+    let Some(movie) = find(&top, b"moov") else {
+        return Vec::new();
+    };
+    boxes(reader, movie.start, movie.end)
+        .into_iter()
+        .filter(|child| &child.kind == b"trak")
+        .take(MAX_DIRECTORIES)
+        .filter_map(|track| {
+            let mut span = track;
+            for kind in [b"mdia", b"minf", b"stbl"] {
+                let children = boxes(reader, span.start, span.end);
+                span = find(&children, kind)?;
+            }
+            let table = boxes(reader, span.start, span.end);
+            let sizes = find(&table, b"stsz")?;
+            let [_, _, _, _, a, b, c, d, _, _, _, _] =
+                read_array::<R, 12>(reader, sizes.start).ok()?;
+            let mut length = u32::from_be_bytes([a, b, c, d]);
+            if length == 0 {
+                length = u32::from_be_bytes(read_array(reader, sizes.start + 12).ok()?);
+            }
+            // Version and flags, the entry count, then the first chunk.
+            let offset = match find(&table, b"co64") {
+                Some(chunks) => u64::from_be_bytes(read_array(reader, chunks.start + 8).ok()?),
+                None => {
+                    let chunks = find(&table, b"stco")?;
+                    u64::from(u32::from_be_bytes(
+                        read_array(reader, chunks.start + 8).ok()?,
+                    ))
+                }
+            };
+            Some(Candidate {
+                offset,
+                length: u64::from(length),
+            })
+        })
+        .collect()
+}
+
+/// The embedded JPEG that suits `max_edge` best, turned upright, with its ICC profile: the
+/// smallest covering it, else the largest. With `full_size` the CR3 media track counts too.
+fn best_preview<R: Read + Seek>(
+    reader: &mut R,
+    max_edge: u32,
+    full_size: bool,
+) -> Result<(DynamicImage, Option<Vec<u8>>), ThumbnailError> {
     let unsupported = |_| ThumbnailError::UnsupportedFormat;
-    let magic: [u8; 15] = read_array(&mut reader, 0).map_err(unsupported)?;
+    let magic: [u8; 15] = read_array(reader, 0).map_err(unsupported)?;
     let found = if &magic == b"FUJIFILMCCD-RAW" {
-        scan_raf(&mut reader)
+        scan_raf(reader)
     } else if &magic[4..12] == b"ftypcrx " {
-        scan_cr3(&mut reader)
+        scan_cr3(reader).map(|mut found| {
+            if full_size {
+                found.candidates.extend(cr3_tracks(reader));
+            }
+            found
+        })
     } else {
-        scan_tiff(&mut reader)
+        scan_tiff(reader)
     }
     .map_err(unsupported)?;
 
@@ -322,9 +374,8 @@ pub fn generate_raw_thumbnail<R: Read + Seek>(
         .candidates
         .iter()
         .filter(|candidate| candidate.length <= MAX_PREVIEW_BYTES)
-        .filter_map(|candidate| Some((long_edge(&mut reader, *candidate)?, *candidate)))
+        .filter_map(|candidate| Some((long_edge(reader, *candidate)?, *candidate)))
         .collect();
-    let max_edge = size.max_dimension();
     // Big enough first, smallest of those leading; then the rest, largest first.
     candidates.sort_by_key(|(edge, _)| {
         if *edge >= max_edge {
@@ -333,11 +384,30 @@ pub fn generate_raw_thumbnail<R: Read + Seek>(
             (1, u32::MAX - *edge)
         }
     });
-    let image = candidates
+    candidates
         .into_iter()
         // A lossless-JPEG sensor image parses but does not decode: try the next one.
-        .find_map(|(_, candidate)| decode(&mut reader, candidate, found.orientation))
-        .ok_or(ThumbnailError::UnsupportedFormat)?;
+        .find_map(|(_, candidate)| decode(reader, candidate, found.orientation))
+        .ok_or(ThumbnailError::UnsupportedFormat)
+}
+
+/// The preview of a RAW photo for viewing, at least `max_edge` long when one is; `None` asks for
+/// the largest the file carries. No demosaicing.
+pub(crate) fn decode_raw_preview<R: Read + Seek>(
+    mut reader: R,
+    max_edge: Option<u32>,
+) -> Result<(DynamicImage, Option<Vec<u8>>), ThumbnailError> {
+    best_preview(&mut reader, max_edge.unwrap_or(u32::MAX), true)
+}
+
+/// The thumbnail of a TIFF-based, RAF or CR3 photo, from the smallest embedded JPEG that covers
+/// `size`, else the largest one (there is nothing else to show).
+pub fn generate_raw_thumbnail<R: Read + Seek>(
+    mut reader: R,
+    size: ThumbnailSize,
+) -> Result<GeneratedThumbnail, ThumbnailError> {
+    let max_edge = size.max_dimension();
+    let (image, _) = best_preview(&mut reader, max_edge, false)?;
 
     let thumbnail = image.thumbnail(max_edge, max_edge);
     let mut bytes = Vec::new();
@@ -403,6 +473,51 @@ pub fn cr3_with_preview_for_tests(small: &[u8], large: &[u8], orientation: u16) 
         boxed(b"uuid", &preview),
     ]
     .concat()
+}
+
+/// [`cr3_with_preview_for_tests`] with `full` as the sample of a media track, where a camera
+/// keeps its full-size JPEG.
+#[doc(hidden)]
+#[must_use]
+pub fn cr3_with_full_size_for_tests(small: &[u8], large: &[u8], full: &[u8]) -> Vec<u8> {
+    use crate::bmff::box_bytes_for_tests as boxed;
+
+    let mut file = cr3_with_preview_for_tests(small, large, 1);
+    let data_at = file.len() as u64 + 8;
+    file.extend_from_slice(&boxed(b"mdat", full));
+    let sizes = [
+        &[0; 4][..],
+        &(full.len() as u32).to_be_bytes(),
+        &1_u32.to_be_bytes(),
+    ]
+    .concat();
+    let chunks = [&[0; 4][..], &1_u32.to_be_bytes(), &data_at.to_be_bytes()].concat();
+    let table = [boxed(b"stsz", &sizes), boxed(b"co64", &chunks)].concat();
+    let track = boxed(
+        b"trak",
+        &boxed(b"mdia", &boxed(b"minf", &boxed(b"stbl", &table))),
+    );
+    // A second `moov` would be ignored, so the track goes into the first one.
+    let at = file
+        .windows(4)
+        .position(|kind| kind == b"moov")
+        .expect("a moov box")
+        - 4;
+    let length = u32::from_be_bytes([file[at], file[at + 1], file[at + 2], file[at + 3]]) as usize;
+    let grown = (length + track.len()) as u32;
+    file[at..at + 4].copy_from_slice(&grown.to_be_bytes());
+    let shift = track.len() as u64;
+    let mut out = file[..at + length].to_vec();
+    out.extend_from_slice(&track);
+    out.extend_from_slice(&file[at + length..]);
+    // The data moved by the size of the track.
+    let pointer = out
+        .windows(4)
+        .position(|kind| kind == b"co64")
+        .expect("a co64 box")
+        + 12;
+    out[pointer..pointer + 8].copy_from_slice(&(data_at + shift).to_be_bytes());
+    out
 }
 
 #[cfg(test)]

@@ -7,6 +7,7 @@
 mod audio;
 mod bmff;
 mod cache;
+mod color;
 mod embedded_thumbnail;
 mod heif;
 mod image_batch;
@@ -21,6 +22,7 @@ mod photo;
 mod photo_source;
 mod psd;
 mod raw_preview;
+mod rendition;
 mod svg;
 mod thumbnail;
 mod video;
@@ -74,8 +76,13 @@ pub use psd::{
     is_supported_psd_extension, psd_for_tests,
 };
 pub use raw_preview::{
-    SUPPORTED_RAW_PREVIEW_EXTENSIONS, cr3_with_preview_for_tests, generate_raw_thumbnail,
-    is_supported_raw_preview_extension, tiff_with_previews_for_tests,
+    SUPPORTED_RAW_PREVIEW_EXTENSIONS, cr3_with_full_size_for_tests, cr3_with_preview_for_tests,
+    generate_raw_thumbnail, is_supported_raw_preview_extension, tiff_with_previews_for_tests,
+};
+pub use rendition::{
+    MAX_RENDITION_EDGE, RENDITION_EXTENSIONS, RenditionError, RenditionFormat, cmyk_tiff_for_tests,
+    is_platform_rendition_extension, is_rendition_extension, render_picture, render_rendition,
+    tiff_16_bit_for_tests,
 };
 pub use svg::{
     MAX_SVG_BYTES, SUPPORTED_SVG_EXTENSIONS, generate_svg_thumbnail, is_supported_svg_extension,

@@ -370,7 +370,7 @@ async fn read_first_comic_page(
 
 /// A thumbnail never downloads a cloud placeholder: browsing an iCloud Drive or OneDrive photo
 /// folder in grid view would otherwise fetch every picture in it. The tile keeps its icon.
-pub(super) async fn refuse_online_only(
+pub(in crate::media) async fn refuse_online_only(
     providers: &ProviderRegistry,
     location: &Location,
 ) -> Result<(), ApplicationError> {
@@ -402,7 +402,7 @@ pub(crate) async fn read_whole_file(
 }
 
 /// [`read_whole_file`] with a size limit other than [`MAX_SOURCE_BYTES`].
-async fn read_whole_file_within(
+pub(in crate::media) async fn read_whole_file_within(
     providers: &ProviderRegistry,
     location: &Location,
     limit: u64,

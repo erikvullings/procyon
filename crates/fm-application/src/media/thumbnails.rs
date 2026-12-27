@@ -41,9 +41,8 @@ use platform::Platform;
 pub(crate) use platform::is_platform_only_extension;
 pub(in crate::media) use sources::read_file_prefix;
 pub(crate) use sources::read_whole_file;
-use sources::{
-    SourceKind, extension_of, is_known_file_extension, read_source_bytes, refuse_online_only,
-};
+use sources::{SourceKind, extension_of, is_known_file_extension, read_source_bytes};
+pub(super) use sources::{read_whole_file_within, refuse_online_only};
 
 /// Maximum thumbnail generations allowed to run concurrently, so scrolling a
 /// directory of thousands of images doesn't spawn unbounded CPU-bound decode
@@ -55,7 +54,7 @@ const MAX_CACHE_BYTES: u64 = 1024 * 1024 * 1024;
 
 /// Owns the on-disk thumbnail cache and the generation concurrency budget.
 pub(crate) struct ThumbnailService {
-    cache: ThumbnailCache,
+    cache: Arc<ThumbnailCache>,
     semaphore: Arc<Semaphore>,
     /// Largest file read whole to make a tile (the `thumbnailMaxSourceMib` setting).
     max_source_bytes: AtomicU64,
@@ -68,7 +67,7 @@ pub(crate) struct ThumbnailService {
 impl ThumbnailService {
     pub(crate) fn new(cache_root: impl Into<std::path::PathBuf>) -> Self {
         Self {
-            cache: ThumbnailCache::new(cache_root, MAX_CACHE_BYTES),
+            cache: Arc::new(ThumbnailCache::new(cache_root, MAX_CACHE_BYTES)),
             semaphore: Arc::new(Semaphore::new(MAX_CONCURRENT_GENERATIONS)),
             max_source_bytes: AtomicU64::new(MAX_SOURCE_BYTES),
             platform: Arc::new(FallbackPlatformAdapter),
@@ -80,6 +79,11 @@ impl ThumbnailService {
     pub(crate) fn with_platform(mut self, platform: Arc<dyn PlatformAdapter>) -> Self {
         self.platform = platform;
         self
+    }
+
+    /// The on-disk cache, which viewer renditions share (task 0502): one size bound, one "clear".
+    pub(crate) fn cache(&self) -> Arc<ThumbnailCache> {
+        Arc::clone(&self.cache)
     }
 
     /// Applies the thumbnail settings: the largest file read whole and the cache size, in MiB.
@@ -293,7 +297,7 @@ struct Request<'a> {
 
 /// The extension and identity of a plain file with a known extension. `None` for a folder (its
 /// cover depends on its contents), another kind of file, or a failed request.
-async fn plain_file(
+pub(super) async fn plain_file(
     providers: &ProviderRegistry,
     location: &Location,
 ) -> Option<(String, FileIdentity)> {

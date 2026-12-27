@@ -3570,6 +3570,7 @@ dependencies = [
  "little_exif",
  "lofty",
  "lopdf 0.47.0",
+ "moxcms",
  "mp4",
  "openh264",
  "quick-xml 0.42.0",
@@ -3578,6 +3579,7 @@ dependencies = [
  "sha2 0.11.1",
  "tempfile",
  "thiserror 2.0.21",
+ "tiff",
 ]
 
 [[package]]

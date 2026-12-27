@@ -7,7 +7,7 @@
 use std::io::{self, Cursor, Read, Seek, SeekFrom};
 
 use image::metadata::Orientation;
-use image::{DynamicImage, ImageFormat, ImageReader};
+use image::{DynamicImage, ImageDecoder as _, ImageFormat, ImageReader};
 
 use crate::bmff::{BoxSpan, boxes, find, read_array};
 use crate::raw_preview::exif_jpeg_previews;
@@ -306,25 +306,38 @@ fn dimensions(jpeg: &[u8]) -> Option<(u32, u32)> {
     (pixels <= MAX_PREVIEW_PIXELS && pixels * 3 <= MAX_DECODED_BYTES).then_some((width, height))
 }
 
-/// The thumbnail of a HEIF file from a JPEG it carries: the smallest covering `size`, else the
-/// largest.
-pub fn generate_heif_thumbnail<R: Read + Seek>(
+/// The JPEG of a HEIF file that suits `max_edge` best, turned upright, with its ICC profile.
+pub(crate) fn decode_heif_preview<R: Read + Seek>(
     mut reader: R,
-    size: ThumbnailSize,
-) -> Result<GeneratedThumbnail, ThumbnailError> {
-    let max_edge = size.max_dimension();
-    let (mut image, rotation) = previews(&mut reader, max_edge)
+    max_edge: u32,
+) -> Result<(DynamicImage, Option<Vec<u8>>), ThumbnailError> {
+    let (mut image, icc, rotation) = previews(&mut reader, max_edge)
         .map_err(|_| ThumbnailError::UnsupportedFormat)?
         .into_iter()
         .find_map(|preview| {
-            let image: DynamicImage =
-                image::load_from_memory_with_format(&preview.bytes, ImageFormat::Jpeg).ok()?;
-            Some((image, preview.rotation))
+            let mut decoder =
+                ImageReader::with_format(Cursor::new(&preview.bytes), ImageFormat::Jpeg)
+                    .into_decoder()
+                    .ok()?;
+            let icc = decoder.icc_profile().ok().flatten();
+            let image = DynamicImage::from_decoder(decoder).ok()?;
+            Some((image, icc, preview.rotation))
         })
         .ok_or(ThumbnailError::UnsupportedFormat)?;
     if let Some(orientation) = rotation {
         image.apply_orientation(orientation);
     }
+    Ok((image, icc))
+}
+
+/// The thumbnail of a HEIF file from a JPEG it carries: the smallest covering `size`, else the
+/// largest.
+pub fn generate_heif_thumbnail<R: Read + Seek>(
+    reader: R,
+    size: ThumbnailSize,
+) -> Result<GeneratedThumbnail, ThumbnailError> {
+    let max_edge = size.max_dimension();
+    let (image, _) = decode_heif_preview(reader, max_edge)?;
     encode_tile(&image, max_edge)
 }
 

@@ -83,6 +83,54 @@ impl FileManagerService {
         self.thumbnail_requests.cancel(request_id);
     }
 
+    /// A JPEG, PNG or WebP copy of a picture the client cannot decode itself (task 0502), at
+    /// most `max_px` long or in full size.
+    ///
+    /// # Errors
+    ///
+    /// [`ApplicationError::InvalidRequest`] for a bad location, size, format or kind of file,
+    /// [`ApplicationError::NotFound`] when the picture cannot be drawn.
+    pub async fn image_rendition(
+        &self,
+        uri: &str,
+        max_px: Option<u32>,
+        format: &str,
+    ) -> Result<Vec<u8>, ApplicationError> {
+        let location = Location::parse(uri)
+            .map_err(|error| ApplicationError::InvalidRequest(format!("invalid `uri`: {error}")))?;
+        let format = fm_metadata::RenditionFormat::parse(format).ok_or_else(|| {
+            ApplicationError::InvalidRequest(format!(
+                "invalid `format`: must be `jpeg`, `png` or `webp`, got {format:?}"
+            ))
+        })?;
+        self.renditions
+            .render(&self.providers, &location, max_px, format)
+            .await
+    }
+
+    /// [`Self::image_rendition`] that [`Self::cancel_thumbnail`] can stop.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::image_rendition`], and [`ApplicationError::OperationCancelled`] when cancelled.
+    pub async fn image_rendition_for_request(
+        &self,
+        uri: &str,
+        max_px: Option<u32>,
+        format: &str,
+        request_id: Option<Uuid>,
+    ) -> Result<Vec<u8>, ApplicationError> {
+        let work = self.image_rendition(uri, max_px, format);
+        match request_id {
+            Some(id) => self
+                .thumbnail_requests
+                .run(id, work)
+                .await
+                .unwrap_or(Err(ApplicationError::OperationCancelled)),
+            None => work.await,
+        }
+    }
+
     /// Deletes every cached thumbnail; tiles are made again when scrolled into view.
     ///
     /// # Errors

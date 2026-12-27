@@ -6,9 +6,10 @@
 
 use std::io::{self, Read, Seek, SeekFrom};
 
-use image::{DynamicImage, RgbImage};
+use image::{DynamicImage, RgbImage, RgbaImage};
 
 use crate::bmff::read_array;
+use crate::color::{MAX_ICC_BYTES, cmyk_to_srgb, to_srgb};
 use crate::thumbnail::{GeneratedThumbnail, ThumbnailError, ThumbnailSize, encode_tile};
 
 /// Extensions of Photoshop documents (without the leading dot, case-insensitive).
@@ -24,6 +25,9 @@ pub fn is_supported_psd_extension(extension: &str) -> bool {
 const MAX_DIMENSION: u32 = 300_000;
 /// Most pixels decoded into memory.
 const MAX_OUTPUT_PIXELS: u64 = 100_000_000;
+/// Image resource blocks looked through for the profile, and the profile's id.
+const MAX_RESOURCES: usize = 4096;
+const ICC_RESOURCE: u16 = 0x040F;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -74,7 +78,82 @@ fn unpack_bits(mut packed: &[u8], out: &mut Vec<u8>, length: usize) {
     out.resize(length, 0);
 }
 
-fn composite<R: Read + Seek>(reader: &mut R, max_edge: Option<u32>) -> io::Result<RgbImage> {
+/// The sampled planes of a composite, before they become colours.
+struct Composite {
+    width: u32,
+    height: u32,
+    mode: Mode,
+    planes: Vec<Vec<u8>>,
+    palette: Option<[u8; 768]>,
+}
+
+impl Composite {
+    /// The picture as RGB, with CMYK inks mixed naively.
+    fn into_rgb(self) -> RgbImage {
+        let Composite {
+            width,
+            height,
+            mode,
+            planes,
+            palette,
+        } = self;
+        RgbImage::from_fn(width, height, |x, y| {
+            let at = y as usize * width as usize + x as usize;
+            let value = |channel: usize| planes[channel][at];
+            image::Rgb(match mode {
+                Mode::Gray => [value(0); 3],
+                Mode::Rgb => [value(0), value(1), value(2)],
+                Mode::Indexed => palette.map_or([0; 3], |palette| {
+                    let index = usize::from(value(0));
+                    [palette[index], palette[256 + index], palette[512 + index]]
+                }),
+                // Stored inverted: 255 is no ink.
+                Mode::Cmyk => [0, 1, 2]
+                    .map(|channel| (u16::from(value(channel)) * u16::from(value(3)) / 255) as u8),
+            })
+        })
+    }
+
+    /// The ink amounts of a CMYK picture, 0 being no ink.
+    fn inks(&self) -> RgbaImage {
+        RgbaImage::from_fn(self.width, self.height, |x, y| {
+            let at = y as usize * self.width as usize + x as usize;
+            image::Rgba([0, 1, 2, 3].map(|channel: usize| 255 - self.planes[channel][at]))
+        })
+    }
+}
+
+/// The ICC profile among the image resources (the section at `offset`), if there is one.
+fn icc_profile<R: Read + Seek>(reader: &mut R, offset: u64) -> Option<Vec<u8>> {
+    let end = offset + 4 + number(reader, offset, 4).ok()?;
+    let mut at = offset + 4;
+    for _ in 0..MAX_RESOURCES {
+        if at + 12 > end {
+            break;
+        }
+        let head: [u8; 7] = read_array(reader, at).ok()?;
+        if &head[..4] != b"8BIM" {
+            break;
+        }
+        // A Pascal string padded to an even length, its length byte included.
+        let name = (u64::from(head[6]) + 2) & !1;
+        let length = number(reader, at + 6 + name, 4).ok()?;
+        let data = at + 10 + name;
+        if u16::from_be_bytes([head[4], head[5]]) == ICC_RESOURCE {
+            if length > MAX_ICC_BYTES as u64 {
+                return None;
+            }
+            reader.seek(SeekFrom::Start(data)).ok()?;
+            let mut bytes = Vec::new();
+            reader.take(length).read_to_end(&mut bytes).ok()?;
+            return Some(bytes);
+        }
+        at = data + length + (length & 1);
+    }
+    None
+}
+
+fn composite<R: Read + Seek>(reader: &mut R, max_edge: Option<u32>) -> io::Result<Composite> {
     let invalid = || io::Error::from(io::ErrorKind::InvalidData);
     let header: [u8; 26] = read_array(reader, 0)?;
     let big = |at: usize| {
@@ -204,21 +283,13 @@ fn composite<R: Read + Seek>(reader: &mut R, max_edge: Option<u32>) -> io::Resul
         }
     }
 
-    Ok(RgbImage::from_fn(out_width, out_height, |x, y| {
-        let at = y as usize * out_width as usize + x as usize;
-        let value = |channel: usize| planes[channel][at];
-        image::Rgb(match mode {
-            Mode::Gray => [value(0); 3],
-            Mode::Rgb => [value(0), value(1), value(2)],
-            Mode::Indexed => palette.map_or([0; 3], |palette| {
-                let index = usize::from(value(0));
-                [palette[index], palette[256 + index], palette[512 + index]]
-            }),
-            // Stored inverted: 255 is no ink.
-            Mode::Cmyk => [0, 1, 2]
-                .map(|channel| (u16::from(value(channel)) * u16::from(value(3)) / 255) as u8),
-        })
-    }))
+    Ok(Composite {
+        width: out_width,
+        height: out_height,
+        mode,
+        planes,
+        palette,
+    })
 }
 
 /// The flattened picture of a PSD or PSB. With `max_edge`, rows and columns are skipped down to
@@ -228,8 +299,27 @@ pub fn decode_psd_composite<R: Read + Seek>(
     max_edge: Option<u32>,
 ) -> Result<DynamicImage, ThumbnailError> {
     composite(&mut reader, max_edge)
-        .map(DynamicImage::ImageRgb8)
+        .map(|composite| DynamicImage::ImageRgb8(composite.into_rgb()))
         .map_err(|_| ThumbnailError::UnsupportedFormat)
+}
+
+/// [`decode_psd_composite`] with the colours converted to sRGB by the document's ICC profile.
+pub(crate) fn decode_psd_rendition<R: Read + Seek>(
+    mut reader: R,
+    max_edge: Option<u32>,
+) -> Result<DynamicImage, ThumbnailError> {
+    let composite =
+        composite(&mut reader, max_edge).map_err(|_| ThumbnailError::UnsupportedFormat)?;
+    // The resources follow the header and the colour mode data.
+    let icc = number(&mut reader, 26, 4)
+        .ok()
+        .and_then(|palette| icc_profile(&mut reader, 30 + palette));
+    let icc = icc.as_deref();
+    Ok(if composite.mode == Mode::Cmyk {
+        DynamicImage::ImageRgb8(cmyk_to_srgb(&composite.inks(), icc))
+    } else {
+        to_srgb(DynamicImage::ImageRgb8(composite.into_rgb()), icc)
+    })
 }
 
 /// The thumbnail of a PSD or PSB, from its composite image.
@@ -296,6 +386,30 @@ mod tests {
             let tile = image::load_from_memory(&tile.bytes).expect("decode tile");
             assert_eq!((tile.width(), tile.height()), (64, 32), "rle: {rle}");
         }
+    }
+
+    #[test]
+    fn the_profile_of_the_document_is_applied() {
+        let p3 = moxcms::ColorProfile::new_display_p3()
+            .encode()
+            .expect("encode");
+        let plain = psd_for_tests(8, 8, [200, 100, 50], false);
+        let mut block = b"8BIM\x04\x0f\0\0".to_vec();
+        block.extend_from_slice(&(p3.len() as u32).to_be_bytes());
+        block.extend_from_slice(&p3);
+        if p3.len() % 2 == 1 {
+            block.push(0);
+        }
+        // Header (26), empty palette (4), then the resource section.
+        let mut file = plain[..30].to_vec();
+        file.extend_from_slice(&(block.len() as u32).to_be_bytes());
+        file.extend_from_slice(&block);
+        file.extend_from_slice(&plain[34..]);
+        let converted = decode_psd_rendition(Cursor::new(&file), None).expect("decode");
+        let [red, green, _] = converted.to_rgb8().get_pixel(0, 0).0;
+        assert!(red > 205 && green < 100, "{red} {green}");
+        let untouched = decode_psd_rendition(Cursor::new(&plain), None).expect("decode");
+        assert_eq!(untouched.to_rgb8().get_pixel(0, 0).0, [200, 100, 50]);
     }
 
     #[test]

@@ -112,6 +112,7 @@ use crate::media::cancellable_requests::CancellableRequests;
 use crate::media::content_streaming;
 use crate::media::docx_preview::DocxPreviewService;
 use crate::media::pptx_preview::PptxPreviewService;
+use crate::media::rendition::RenditionService;
 use crate::media::sqlite_view::SqliteViewService;
 use crate::media::structured_view::StructuredViewService;
 use crate::media::thumbnails::ThumbnailService;
@@ -289,6 +290,7 @@ pub struct FileManagerService {
     disk_usage: DiskUsageCoordinator,
     saved_scans: crate::files::disk_usage_saved::SavedScans,
     thumbnails: ThumbnailService,
+    renditions: RenditionService,
     /// Thumbnail requests a desktop window may still cancel.
     thumbnail_requests: CancellableRequests,
     semantic: SemanticService,
@@ -488,6 +490,16 @@ impl FileManagerService {
                 llm_profiles.clone(),
             ))),
         ));
+        let thumbnails = ThumbnailService::new(settings_directory.join("thumbnails"))
+            .with_platform(Arc::clone(&platform));
+        {
+            let current = settings.lock().unwrap_or_else(|error| error.into_inner());
+            thumbnails.configure(
+                current.thumbnail_max_source_mib,
+                current.thumbnail_cache_mib,
+            );
+        }
+        let renditions = RenditionService::new(thumbnails.cache(), Arc::clone(&platform));
         let service = Self {
             runtime,
             fresh_install,
@@ -595,16 +607,8 @@ impl FileManagerService {
             cleanup_jobs: crate::files::watched_folders::CleanupJobs::default(),
             map_tiles: crate::media::map_tiles::MapTileService::new(settings.clone()),
             thumbnail_requests: CancellableRequests::default(),
-            thumbnails: {
-                let thumbnails = ThumbnailService::new(settings_directory.join("thumbnails"))
-                    .with_platform(Arc::clone(&platform));
-                let current = settings.lock().unwrap_or_else(|error| error.into_inner());
-                thumbnails.configure(
-                    current.thumbnail_max_source_mib,
-                    current.thumbnail_cache_mib,
-                );
-                thumbnails
-            },
+            thumbnails,
+            renditions,
             music_duplicates: crate::files::music_duplicates::MusicDuplicateCoordinator::default(),
             link_doctor: crate::files::link_doctor::LinkDoctorCoordinator::default(),
             snapshots: crate::files::snapshots::SnapshotCoordinator::default(),
