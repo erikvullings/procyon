@@ -1233,51 +1233,46 @@ test('package-manager generator creates a Homebrew cask and Chocolatey installer
   assert.match(install, new RegExp(`checksum64\\s+= '${checksum}'`));
 });
 
-test(
-  'the procyon launcher hands its arguments and working directory to the bundle binary',
-  { skip: process.platform === 'win32' },
-  async (t) => {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), 'procyon-launcher-')));
-    t.after(() => rmSync(root, { recursive: true, force: true }));
-    const contents = join(root, 'Procyon.app', 'Contents');
-    mkdirSync(join(contents, 'MacOS'), { recursive: true });
-    mkdirSync(join(contents, 'Resources'));
-    mkdirSync(join(root, 'bin'));
-    mkdirSync(join(root, 'work'));
-    const launcher = join(contents, 'Resources', 'procyon');
-    copyFileSync(join(repoRoot, 'apps/fm-desktop/src-tauri/resources/procyon'), launcher);
-    chmodSync(launcher, 0o755);
-    const record = join(root, 'record');
-    writeFileSync(
-      join(contents, 'MacOS', 'Procyon'),
-      `#!/bin/sh\n{ pwd; printf '%s\\n' "$@"; } > "${record}.tmp" && mv "${record}.tmp" "${record}"\n`,
-      { mode: 0o755 },
-    );
-    // Homebrew and "Install command line tool" both reach the script through a symlink.
-    symlinkSync(launcher, join(root, 'bin', 'procyon'));
+test('the procyon launcher hands its arguments and working directory to the bundle binary', {
+  skip: process.platform === 'win32',
+}, async (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'procyon-launcher-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const contents = join(root, 'Procyon.app', 'Contents');
+  mkdirSync(join(contents, 'MacOS'), { recursive: true });
+  mkdirSync(join(contents, 'Resources'));
+  mkdirSync(join(root, 'bin'));
+  mkdirSync(join(root, 'work'));
+  const launcher = join(contents, 'Resources', 'procyon');
+  copyFileSync(join(repoRoot, 'apps/fm-desktop/src-tauri/resources/procyon'), launcher);
+  chmodSync(launcher, 0o755);
+  const record = join(root, 'record');
+  writeFileSync(
+    join(contents, 'MacOS', 'Procyon'),
+    `#!/bin/sh\n{ pwd; printf '%s\\n' "$@"; } > "${record}.tmp" && mv "${record}.tmp" "${record}"\n`,
+    { mode: 0o755 },
+  );
+  // Homebrew and "Install command line tool" both reach the script through a symlink.
+  symlinkSync(launcher, join(root, 'bin', 'procyon'));
 
-    execFileSync(join(root, 'bin', 'procyon'), ['--new-window', 'a folder'], {
-      cwd: join(root, 'work'),
-    });
+  execFileSync(join(root, 'bin', 'procyon'), ['--new-window', 'a folder'], {
+    cwd: join(root, 'work'),
+  });
 
-    for (let attempt = 0; attempt < 100 && !existsSync(record); attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    assert.deepEqual(readFileSync(record, 'utf8').trimEnd().split('\n'), [
-      join(root, 'work'),
-      '--new-window',
-      'a folder',
-    ]);
-  },
-);
+  for (let attempt = 0; attempt < 100 && !existsSync(record); attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.deepEqual(readFileSync(record, 'utf8').trimEnd().split('\n'), [
+    join(root, 'work'),
+    '--new-window',
+    'a folder',
+  ]);
+});
 
 test('the Debian package puts a procyon command on PATH', () => {
   const tauriConfig = JSON.parse(read('apps', 'fm-desktop', 'src-tauri', 'tauri.conf.json'));
 
-  assert.equal(
-    tauriConfig.bundle.linux.deb.files['/usr/bin/procyon'],
-    'resources/procyon-linux',
-  );
+  assert.equal(tauriConfig.bundle.linux.deb.files['/usr/bin/procyon'], 'resources/procyon-linux');
   const launcher = join(repoRoot, 'apps/fm-desktop/src-tauri/resources/procyon-linux');
   assert.match(readFileSync(launcher, 'utf8'), /exec "\$\(dirname "\$0"\)\/Procyon" "\$@"/);
   assert.notEqual(statSync(launcher).mode & 0o111, 0);
