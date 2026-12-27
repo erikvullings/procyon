@@ -164,6 +164,16 @@ objc2 = "0.6.4"
 objc2-app-kit = "0.3.2"
 objc2-foundation = "0.3.2"
 objc2-local-authentication = "0.3.2"
+objc2-quick-look-thumbnailing = {version = "0.3.2", default-features = false, features = [
+  "std",
+  "QLThumbnailGenerationRequest",
+  "QLThumbnailGenerator",
+  "QLThumbnailRepresentation",
+  "bitflags",
+  "block2",
+  "objc2-app-kit",
+  "objc2-core-foundation",
+]}
 ort = {version = "2.0.0-rc.13", default-features = false}
 quicklook = "0.2.2"
 openh264 = "0.9.8"
@@ -190,6 +200,8 @@ reqwest = {version = "0.13.4", default-features = false, features = [
   "stream",
 ]}
 rustix = {version = "1.1.4", features = ["fs", "process"]}
+# SVG thumbnails: no text, raster images or system fonts, so nothing outside the file is read.
+resvg = {version = "0.47.0", default-features = false}
 rusqlite = {version = "0.43.0", features = ["bundled", "functions", "hooks", "limits"]}
 russh = "0.65.1"
 # russh-sftp 3.x fails SFTP sessions against the russh 0.65 server ("sender dropped"); stay on 2.x.

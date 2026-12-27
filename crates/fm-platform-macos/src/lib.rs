@@ -4,9 +4,10 @@
 //! and terminal integration. The crate is a workspace member everywhere but
 //! compiles to nothing off macOS.
 //!
-//! Deliberately unimplemented (capability bits stay unset, per specification
-//! §23/§35): thumbnails and macOS alias resolution (no capability flag exists
-//! for this in [`fm_platform::PlatformCapabilities`]; aliases are simply not
+//! Thumbnails come from Quick Look (see `thumbnail`, task 0501).
+//!
+//! Deliberately unimplemented (per specification §23/§35): macOS alias resolution (no capability
+//! flag exists for this in [`fm_platform::PlatformCapabilities`]; aliases are simply not
 //! resolved). Finder tags and the Spotlight
 //! "Finder comment" extended attribute are implemented (task 0136), via the
 //! `xattr`/`plist` crates rather than AppKit - see [`read_finder_tags`] and
@@ -45,6 +46,7 @@ pub mod search;
 mod services;
 pub use services::register_open_service;
 pub mod spaces;
+mod thumbnail;
 pub use authentication::{can_confirm_presence, confirm_presence};
 pub(crate) mod uninstall;
 
@@ -58,9 +60,9 @@ use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use fm_platform::{
-    ApplicationUninstallPlan, FallbackPlatformAdapter, FinderTag, FinderTagColor, MountedVolume,
-    PlatformAdapter, PlatformCapabilities, PlatformError, SystemLocation, SystemLocationKind,
-    VolumeCapacity, cloud_provider_hint,
+    ApplicationUninstallPlan, FinderTag, FinderTagColor, MountedVolume, PlatformAdapter,
+    PlatformCapabilities, PlatformError, SystemLocation, SystemLocationKind, VolumeCapacity,
+    cloud_provider_hint,
 };
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Imp, NSObject, ProtocolObject, Sel};
@@ -128,7 +130,6 @@ fn quick_look_session() -> Result<QuickLookSession, PlatformError> {
 /// never persisted to disk.
 #[derive(Debug)]
 pub struct MacosPlatformAdapter {
-    fallback: FallbackPlatformAdapter,
     icon_cache: Mutex<HashMap<String, Vec<u8>>>,
     onedrive_cli: PathBuf,
     onedrive_settle_timeout: Duration,
@@ -141,7 +142,6 @@ const ONEDRIVE_CLI: &str = "/Applications/OneDrive.app/Contents/MacOS/OneDrive";
 impl Default for MacosPlatformAdapter {
     fn default() -> Self {
         Self {
-            fallback: FallbackPlatformAdapter,
             icon_cache: Mutex::new(HashMap::new()),
             onedrive_cli: PathBuf::from(ONEDRIVE_CLI),
             onedrive_settle_timeout: ONEDRIVE_SETTLE_TIMEOUT,
@@ -689,6 +689,7 @@ impl PlatformAdapter for MacosPlatformAdapter {
 
     fn capabilities(&self) -> PlatformCapabilities {
         PlatformCapabilities::FILE_ICONS
+            | PlatformCapabilities::THUMBNAILS
             | PlatformCapabilities::REVEAL_IN_FILE_MANAGER
             | PlatformCapabilities::TRASH
             | PlatformCapabilities::FREE_LOCAL_SPACE
@@ -726,7 +727,7 @@ impl PlatformAdapter for MacosPlatformAdapter {
     }
 
     fn thumbnail(&self, path: &Path, max_size: u32) -> Result<Vec<u8>, PlatformError> {
-        self.fallback.thumbnail(path, max_size)
+        thumbnail::quick_look_thumbnail(path, max_size)
     }
 
     fn reveal_in_file_manager(&self, path: &Path) -> Result<(), PlatformError> {
@@ -1964,7 +1965,7 @@ mod tests {
             assert!(capabilities.contains(expected), "{expected:?}");
         }
 
-        assert!(!capabilities.contains(PlatformCapabilities::THUMBNAILS));
+        assert!(capabilities.contains(PlatformCapabilities::THUMBNAILS));
     }
 
     #[test]
@@ -1972,18 +1973,6 @@ mod tests {
         assert!(services_send_type_supported("public.file-url"));
         assert!(services_send_type_supported("NSFilenamesPboardType"));
         assert!(!services_send_type_supported("public.utf8-plain-text"));
-    }
-
-    #[test]
-    fn thumbnail_still_delegates_to_fallback() {
-        let adapter = MacosPlatformAdapter::new();
-        let fallback = FallbackPlatformAdapter;
-        let path = Path::new("/tmp/fm-platform-macos-test.txt");
-
-        assert_eq!(
-            adapter.thumbnail(path, 64).unwrap_err().to_string(),
-            fallback.thumbnail(path, 64).unwrap_err().to_string()
-        );
     }
 
     #[test]

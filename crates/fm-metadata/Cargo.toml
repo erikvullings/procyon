@@ -8,7 +8,7 @@ license.workspace = true
 
 [dependencies]
 flate2.workspace = true
-image.workspace = true
+image = { workspace = true, features = ["bmp", "tiff"] }
 kamadak-exif.workspace = true
 little_exif.workspace = true
 lofty.workspace = true
@@ -17,6 +17,7 @@ mp4.workspace = true
 openh264.workspace = true
 quick-xml.workspace = true
 regex.workspace = true
+resvg.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 
