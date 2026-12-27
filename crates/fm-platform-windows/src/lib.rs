@@ -5,15 +5,14 @@
 //! 0131). The crate is a workspace member everywhere but compiles to nothing
 //! off Windows. Native drag-to-Explorer is provided by the Tauri window host
 //! (task 0062). Clipboard file references use `CF_HDROP` (see `clipboard`).
-//!
-//! Deliberately unimplemented (capability bit stays unset, per specification
-//! §23/§35): shell thumbnails.
+//! Shell thumbnails: see `thumbnail` (task 0501).
 
 #![cfg(target_os = "windows")]
 #![allow(unsafe_code)]
 
 mod clipboard;
 pub mod search;
+mod thumbnail;
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -24,8 +23,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use fm_platform::{
-    FallbackPlatformAdapter, MountedVolume, PlatformAdapter, PlatformCapabilities, PlatformError,
-    SystemLocation, SystemLocationKind, VolumeCapacity,
+    MountedVolume, PlatformAdapter, PlatformCapabilities, PlatformError, SystemLocation,
+    SystemLocationKind, VolumeCapacity,
 };
 use windows_sys::Win32::Foundation::{HWND, MAX_PATH, POINT};
 use windows_sys::Win32::Graphics::Dwm::{
@@ -1005,12 +1004,9 @@ pub fn set_caption_colours(hwnd: isize, background: u32, foreground: u32) {
 ///
 /// Native drag-to-Explorer is provided by the Tauri window host; native
 /// menus are created from an HWND set by the desktop host after window
-/// creation (task 0131). Icons, thumbnails, and clipboard file references
-/// stay delegated to [`FallbackPlatformAdapter`] and their capability bits
-/// stay unset.
+/// creation (task 0131).
 #[derive(Debug, Default)]
 pub struct WindowsPlatformAdapter {
-    fallback: FallbackPlatformAdapter,
     icon_cache: Mutex<HashMap<String, Vec<u8>>>,
     /// Window handle for native menu bar installation (task 0131). Set by
     /// [`Self::set_window_handle`] after the Tauri window is created;
@@ -1023,7 +1019,6 @@ impl WindowsPlatformAdapter {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            fallback: FallbackPlatformAdapter,
             icon_cache: Mutex::default(),
             window_handle: Mutex::default(),
         }
@@ -1117,6 +1112,7 @@ impl PlatformAdapter for WindowsPlatformAdapter {
             | PlatformCapabilities::MOUNTED_VOLUMES
             | PlatformCapabilities::VOLUME_CAPACITY
             | PlatformCapabilities::FILE_ICONS
+            | PlatformCapabilities::THUMBNAILS
             | PlatformCapabilities::NATIVE_MENUS
             | PlatformCapabilities::PLATFORM_CONTEXT_MENU
             | PlatformCapabilities::CREATE_SHORTCUT
@@ -1133,7 +1129,7 @@ impl PlatformAdapter for WindowsPlatformAdapter {
     }
 
     fn thumbnail(&self, path: &Path, max_size: u32) -> Result<Vec<u8>, PlatformError> {
-        self.fallback.thumbnail(path, max_size)
+        thumbnail::shell_thumbnail(path, max_size)
     }
 
     fn reveal_in_file_manager(&self, path: &Path) -> Result<(), PlatformError> {
@@ -1709,14 +1705,8 @@ mod tests {
     }
 
     #[test]
-    fn unimplemented_integrations_still_delegate_to_the_fallback_adapter() {
+    fn installing_a_native_menu_needs_the_window_handle() {
         let adapter = WindowsPlatformAdapter::new();
-        let fallback = FallbackPlatformAdapter;
-        let path = Path::new("C:\\fm-platform-windows-test.txt");
-        assert_eq!(
-            adapter.thumbnail(path, 64).unwrap_err().to_string(),
-            fallback.thumbnail(path, 64).unwrap_err().to_string()
-        );
         // Note: native menu installation requires the window handle to be set first
         // (task 0131). The adapter returns PlatformError::Io when HWND is not initialized.
         let spec = fm_domain::NativeMenuSpec::default();
@@ -1768,20 +1758,6 @@ mod tests {
             "expected the system drive among {volumes:?}"
         );
         assert!(volumes.iter().all(|volume| !volume.name.is_empty()));
-    }
-
-    #[test]
-    fn thumbnails_remain_an_explicitly_unsupported_capability() {
-        let adapter = WindowsPlatformAdapter::new();
-        assert!(
-            !adapter
-                .capabilities()
-                .contains(PlatformCapabilities::THUMBNAILS)
-        );
-        assert!(matches!(
-            adapter.thumbnail(Path::new(r"C:\any.png"), 64),
-            Err(PlatformError::Unsupported { .. })
-        ));
     }
 
     #[test]

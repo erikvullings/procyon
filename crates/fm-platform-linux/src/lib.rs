@@ -8,6 +8,7 @@
 #![cfg(unix)]
 
 mod mounts;
+mod thumbnail;
 mod trash;
 
 use std::path::{Path, PathBuf};
@@ -95,6 +96,11 @@ impl PlatformAdapter for LinuxPlatformAdapter {
             | PlatformCapabilities::OPEN_TERMINAL
             | PlatformCapabilities::MOUNTED_VOLUMES
             | PlatformCapabilities::VOLUME_CAPACITY
+            | thumbnail::capability()
+    }
+
+    fn thumbnail(&self, path: &Path, max_size: u32) -> Result<Vec<u8>, PlatformError> {
+        thumbnail::video_thumbnail(path, max_size)
     }
 
     fn trash(&self, path: &Path) -> Result<(), PlatformError> {
@@ -258,7 +264,6 @@ mod tests {
         }
         for missing in [
             PlatformCapabilities::FILE_ICONS,
-            PlatformCapabilities::THUMBNAILS,
             PlatformCapabilities::EXTENDED_ATTRIBUTES,
             PlatformCapabilities::CLIPBOARD_FILE_REFERENCES,
         ] {
