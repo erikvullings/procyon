@@ -108,6 +108,183 @@ function scrollPositionIntoView(view: EditorView, pos: number): void {
   }
 }
 
+// Built once: every new theme adds its rules to the document for good.
+const editorTheme = EditorView.theme({
+  '&': {
+    backgroundColor: 'var(--fm-surface)',
+    color: 'var(--fm-text)',
+    // Same face and size as the viewer's JSON/hex blocks. `.cm-scroller` sets its own generic
+    // `monospace`, which would otherwise win over the `&` rule.
+    fontFamily: 'var(--fm-font-mono)',
+    fontSize: 'var(--fm-font-size)',
+  },
+  // CodeMirror's base theme draws a dotted focus outline that overpaints the header's border
+  // above it; the caret and the pane cursor already show where focus is.
+  '&.cm-focused': { outline: 'none' },
+  '.cm-scroller': { fontFamily: 'var(--fm-font-mono)' },
+  '.cm-content': { caretColor: 'var(--fm-accent)' },
+  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--fm-accent)' },
+  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection':
+    {
+      backgroundColor: 'var(--fm-editor-selection)',
+      color: 'var(--fm-text)',
+    },
+  '.cm-gutters': {
+    backgroundColor: 'var(--fm-surface)',
+    color: 'var(--fm-text-muted)',
+    borderRightColor: 'var(--fm-border)',
+  },
+  '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'var(--fm-hover)' },
+  '.cm-activeLineGutter': { color: 'var(--fm-text)' },
+  '.cm-tooltip': {
+    backgroundColor: 'var(--fm-surface-elevated)',
+    color: 'var(--fm-text)',
+    border: '1px solid var(--fm-border)',
+  },
+  '.cm-tooltip-autocomplete > ul > li[aria-selected]': {
+    backgroundColor: 'var(--fm-accent)',
+    color: 'var(--fm-on-accent)',
+  },
+  '.cm-foldPlaceholder': {
+    backgroundColor: 'var(--fm-hover)',
+    color: 'var(--fm-text-muted)',
+    borderColor: 'var(--fm-border)',
+  },
+  '.cm-selectionMatch': { backgroundColor: 'var(--fm-hover)' },
+  // The go-to-line dialog; the app's form styling would make its input several lines high.
+  '.cm-dialog input.cm-textfield': {
+    height: 'auto',
+    width: 'auto',
+    margin: '0 4px',
+    padding: '2px 4px',
+    color: 'var(--fm-text)',
+    backgroundColor: 'var(--fm-surface)',
+    border: '1px solid var(--fm-border)',
+  },
+  '.cm-dialog button.cm-button': {
+    padding: '2px 10px',
+    color: 'var(--fm-on-accent)',
+    backgroundColor: 'var(--fm-accent)',
+    backgroundImage: 'none',
+    border: 'none',
+  },
+  '.cm-dialog-close': { color: 'var(--fm-text)' },
+  '.cm-panels': {
+    backgroundColor: 'var(--fm-surface-elevated)',
+    color: 'var(--fm-text)',
+  },
+  // The find widget floats over the top right corner, like VS Code's.
+  '.cm-panels.cm-panels-top': {
+    position: 'absolute',
+    top: '0',
+    right: '14px',
+    left: 'auto',
+    height: '0',
+    overflow: 'visible',
+    backgroundColor: 'transparent',
+    border: 'none',
+  },
+  // Grid: [field | prev | next | all | close] over [replace | replace one | replace all | count].
+  '.fm-find-panel': {
+    display: 'grid',
+    gridTemplateColumns: '210px 20px 20px 24px 24px',
+    gridAutoRows: 'min-content',
+    alignItems: 'center',
+    rowGap: '2px',
+    width: 'max-content',
+    maxWidth: 'calc(100vw - 40px)',
+    padding: '4px 6px',
+    fontFamily: 'var(--fm-font-family)',
+    fontSize: 'var(--fm-font-size)',
+    backgroundColor: 'var(--fm-surface-elevated)',
+    color: 'var(--fm-text)',
+    border: '1px solid var(--fm-border)',
+    borderTop: 'none',
+    borderRadius: '0 0 6px 6px',
+    boxShadow: 'var(--fm-shadow)',
+  },
+  '.fm-find-field': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0',
+    minWidth: '0',
+    marginRight: '6px',
+    borderBottom: '1px solid var(--fm-border)',
+  },
+  '.fm-find-field:focus-within, .fm-find-panel > .fm-find-input:focus': {
+    borderBottomColor: 'var(--fm-accent)',
+  },
+  '.fm-find-panel .fm-find-input': {
+    flex: '1 1 auto',
+    width: '100%',
+    minWidth: '0',
+    height: 'auto',
+    margin: '0',
+    padding: '2px 2px',
+    font: 'inherit',
+    color: 'var(--fm-text)',
+    backgroundColor: 'transparent',
+    border: 'none',
+    borderRadius: '0',
+    boxShadow: 'none',
+    outline: 'none',
+  },
+  '.fm-find-panel > .fm-find-input': {
+    gridColumn: '1',
+    width: 'auto',
+    marginRight: '6px',
+    borderBottom: '1px solid var(--fm-border)',
+  },
+  '.fm-find-input::placeholder': { color: 'var(--fm-text-muted)' },
+  '.fm-find-button': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '20px',
+    height: '20px',
+    padding: '0',
+    color: 'var(--fm-icon)',
+    backgroundColor: 'transparent',
+    backgroundImage: 'none',
+    border: 'none',
+    borderRadius: '3px',
+    cursor: 'pointer',
+  },
+  '.fm-find-field .fm-find-button': { width: '18px', height: '18px' },
+  '.fm-find-button:hover:not(:disabled), .fm-find-button:focus-visible': {
+    color: 'var(--fm-icon-hover)',
+    backgroundColor: 'var(--fm-hover)',
+  },
+  '.fm-find-button:disabled': { opacity: '0.35', cursor: 'default' },
+  '.fm-find-button.is-on': {
+    color: 'var(--fm-on-accent)',
+    backgroundColor: 'var(--fm-accent)',
+  },
+  '.fm-find-status': {
+    gridColumn: '4 / 6',
+    justifySelf: 'stretch',
+    textAlign: 'center',
+    whiteSpace: 'nowrap',
+    fontSize: '11px',
+    color: 'var(--fm-text-muted)',
+  },
+  '.fm-find-status.is-empty': { color: 'var(--fm-error)' },
+  // The same tokens the viewer's search highlights use, each paired with its readable text.
+  // Syntax-highlight spans carry their own colour: force the readable one on every part of a
+  // match, or a yellowish string token vanishes against the yellow highlight.
+  '.cm-searchMatch, .cm-searchMatch span': {
+    color: 'var(--fm-search-highlight-text) !important',
+  },
+  '.cm-searchMatch': {
+    backgroundColor: 'var(--fm-search-highlight)',
+    outline: 'none',
+  },
+  '.cm-searchMatch .cm-selectionMatch': { backgroundColor: 'transparent' },
+  '.cm-searchMatch.cm-searchMatch-selected': {
+    backgroundColor: 'var(--fm-search-highlight-active)',
+  },
+});
+
 export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
   let view: EditorView | undefined;
   let currentContent = '';
@@ -118,181 +295,7 @@ export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
   // added themselves, so the go-to-line dialog would close on the next redraw.
   const configuration = new Compartment();
   const extensions = (attrs: CodeMirrorEditorAttrs): Extension[] => [
-    EditorView.theme({
-      '&': {
-        backgroundColor: 'var(--fm-surface)',
-        color: 'var(--fm-text)',
-        // Same face and size as the viewer's JSON/hex blocks. `.cm-scroller` sets its own generic
-        // `monospace`, which would otherwise win over the `&` rule.
-        fontFamily: 'var(--fm-font-mono)',
-        fontSize: 'var(--fm-font-size)',
-      },
-      // CodeMirror's base theme draws a dotted focus outline that overpaints the header's border
-      // above it; the caret and the pane cursor already show where focus is.
-      '&.cm-focused': { outline: 'none' },
-      '.cm-scroller': { fontFamily: 'var(--fm-font-mono)' },
-      '.cm-content': { caretColor: 'var(--fm-accent)' },
-      '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--fm-accent)' },
-      '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection':
-        {
-          backgroundColor: 'var(--fm-editor-selection)',
-          color: 'var(--fm-text)',
-        },
-      '.cm-gutters': {
-        backgroundColor: 'var(--fm-surface)',
-        color: 'var(--fm-text-muted)',
-        borderRightColor: 'var(--fm-border)',
-      },
-      '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'var(--fm-hover)' },
-      '.cm-activeLineGutter': { color: 'var(--fm-text)' },
-      '.cm-tooltip': {
-        backgroundColor: 'var(--fm-surface-elevated)',
-        color: 'var(--fm-text)',
-        border: '1px solid var(--fm-border)',
-      },
-      '.cm-tooltip-autocomplete > ul > li[aria-selected]': {
-        backgroundColor: 'var(--fm-accent)',
-        color: 'var(--fm-on-accent)',
-      },
-      '.cm-foldPlaceholder': {
-        backgroundColor: 'var(--fm-hover)',
-        color: 'var(--fm-text-muted)',
-        borderColor: 'var(--fm-border)',
-      },
-      '.cm-selectionMatch': { backgroundColor: 'var(--fm-hover)' },
-      // The go-to-line dialog; the app's form styling would make its input several lines high.
-      '.cm-dialog input.cm-textfield': {
-        height: 'auto',
-        width: 'auto',
-        margin: '0 4px',
-        padding: '2px 4px',
-        color: 'var(--fm-text)',
-        backgroundColor: 'var(--fm-surface)',
-        border: '1px solid var(--fm-border)',
-      },
-      '.cm-dialog button.cm-button': {
-        padding: '2px 10px',
-        color: 'var(--fm-on-accent)',
-        backgroundColor: 'var(--fm-accent)',
-        backgroundImage: 'none',
-        border: 'none',
-      },
-      '.cm-dialog-close': { color: 'var(--fm-text)' },
-      '.cm-panels': {
-        backgroundColor: 'var(--fm-surface-elevated)',
-        color: 'var(--fm-text)',
-      },
-      // The find widget floats over the top right corner, like VS Code's.
-      '.cm-panels.cm-panels-top': {
-        position: 'absolute',
-        top: '0',
-        right: '14px',
-        left: 'auto',
-        height: '0',
-        overflow: 'visible',
-        backgroundColor: 'transparent',
-        border: 'none',
-      },
-      // Grid: [field | prev | next | all | close] over [replace | replace one | replace all | count].
-      '.fm-find-panel': {
-        display: 'grid',
-        gridTemplateColumns: '210px 20px 20px 24px 24px',
-        gridAutoRows: 'min-content',
-        alignItems: 'center',
-        rowGap: '2px',
-        width: 'max-content',
-        maxWidth: 'calc(100vw - 40px)',
-        padding: '4px 6px',
-        fontFamily: 'var(--fm-font-family)',
-        fontSize: 'var(--fm-font-size)',
-        backgroundColor: 'var(--fm-surface-elevated)',
-        color: 'var(--fm-text)',
-        border: '1px solid var(--fm-border)',
-        borderTop: 'none',
-        borderRadius: '0 0 6px 6px',
-        boxShadow: 'var(--fm-shadow)',
-      },
-      '.fm-find-field': {
-        display: 'flex',
-        alignItems: 'center',
-        gap: '0',
-        minWidth: '0',
-        marginRight: '6px',
-        borderBottom: '1px solid var(--fm-border)',
-      },
-      '.fm-find-field:focus-within, .fm-find-panel > .fm-find-input:focus': {
-        borderBottomColor: 'var(--fm-accent)',
-      },
-      '.fm-find-panel .fm-find-input': {
-        flex: '1 1 auto',
-        width: '100%',
-        minWidth: '0',
-        height: 'auto',
-        margin: '0',
-        padding: '2px 2px',
-        font: 'inherit',
-        color: 'var(--fm-text)',
-        backgroundColor: 'transparent',
-        border: 'none',
-        borderRadius: '0',
-        boxShadow: 'none',
-        outline: 'none',
-      },
-      '.fm-find-panel > .fm-find-input': {
-        gridColumn: '1',
-        width: 'auto',
-        marginRight: '6px',
-        borderBottom: '1px solid var(--fm-border)',
-      },
-      '.fm-find-input::placeholder': { color: 'var(--fm-text-muted)' },
-      '.fm-find-button': {
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        width: '20px',
-        height: '20px',
-        padding: '0',
-        color: 'var(--fm-icon)',
-        backgroundColor: 'transparent',
-        backgroundImage: 'none',
-        border: 'none',
-        borderRadius: '3px',
-        cursor: 'pointer',
-      },
-      '.fm-find-field .fm-find-button': { width: '18px', height: '18px' },
-      '.fm-find-button:hover:not(:disabled), .fm-find-button:focus-visible': {
-        color: 'var(--fm-icon-hover)',
-        backgroundColor: 'var(--fm-hover)',
-      },
-      '.fm-find-button:disabled': { opacity: '0.35', cursor: 'default' },
-      '.fm-find-button.is-on': {
-        color: 'var(--fm-on-accent)',
-        backgroundColor: 'var(--fm-accent)',
-      },
-      '.fm-find-status': {
-        gridColumn: '4 / 6',
-        justifySelf: 'stretch',
-        textAlign: 'center',
-        whiteSpace: 'nowrap',
-        fontSize: '11px',
-        color: 'var(--fm-text-muted)',
-      },
-      '.fm-find-status.is-empty': { color: 'var(--fm-error)' },
-      // The same tokens the viewer's search highlights use, each paired with its readable text.
-      // Syntax-highlight spans carry their own colour: force the readable one on every part of a
-      // match, or a yellowish string token vanishes against the yellow highlight.
-      '.cm-searchMatch, .cm-searchMatch span': {
-        color: 'var(--fm-search-highlight-text) !important',
-      },
-      '.cm-searchMatch': {
-        backgroundColor: 'var(--fm-search-highlight)',
-        outline: 'none',
-      },
-      '.cm-searchMatch .cm-selectionMatch': { backgroundColor: 'transparent' },
-      '.cm-searchMatch.cm-searchMatch-selected': {
-        backgroundColor: 'var(--fm-search-highlight-active)',
-      },
-    }),
+    editorTheme,
     editorPhrases(),
     lineNumbers(),
     // Paints the selection as a decoration independent of native browser selection/focus state.

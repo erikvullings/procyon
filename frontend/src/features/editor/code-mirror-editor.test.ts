@@ -92,3 +92,22 @@ describe('CodeMirrorEditor', () => {
     expect(onFindShortcut).toHaveBeenCalledOnce();
   });
 });
+
+describe('CodeMirrorEditor styles', () => {
+  it('adds no style rules on a redraw', () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    const rules = () =>
+      [...document.querySelectorAll('style')].reduce(
+        (total, style) => total + (style.textContent?.length ?? 0),
+        0,
+      );
+    m.render(root, m(CodeMirrorEditor, { content: 'a' }));
+    const before = rules();
+    m.render(root, m(CodeMirrorEditor, { content: 'b' }));
+    m.render(root, m(CodeMirrorEditor, { content: 'c' }));
+    expect(rules()).toBe(before);
+    m.render(root, []);
+    root.remove();
+  });
+});
