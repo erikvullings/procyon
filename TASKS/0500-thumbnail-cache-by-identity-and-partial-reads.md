@@ -1,6 +1,6 @@
 # 0500 Thumbnail cache keyed by identity, with partial reads
 
-Status: in-progress
+Status: done
 Priority: high
 Subsystem: backend, media, performance
 Depends on: none
@@ -97,3 +97,21 @@ its bytes (`ThumbnailCache::cache_key(&source_bytes, size)`). So:
     and PDF partial reads (video and PDF still read whole, up to the setting); TIFF/RAW previews;
     cancelling backend work for scrolled-out rows (the frontend aborts the request; the server
     keeps generating; the generation permit is held per request).
+- 2026-12-27 claude: **finished.**
+  - Revision: `FileSystemProvider::identity` (size, mtime, revision in one request). S3 (`HEAD`,
+    ETag), WebDAV (`PROPFIND` depth 0, getetag), OneDrive (cTag), Google Drive (md5), Dropbox
+    (content_hash) override it. Key: provider id, location, size class, length, mtime, revision.
+  - Partial reads (`media/thumbnail_partial.rs`, over `fm_archive::RangeReader`, 64 MiB budget, no
+    size cap): MP4/MOV (`moov` plus one keyframe), PDF (`fm-metadata/pdf_partial.rs`: xref tables
+    and streams, object streams, largest image of page 1; damaged or encrypted files fall back to a
+    capped full read), TIFF/DNG/CR2/NEF/NRW/ARW/SR2/PEF/ORF/RAF embedded preview
+    (`raw_preview.rs`). Without random access the full read and its cap still apply.
+  - Cancelling: a dropped request leaves the queue and stops its reads; a running decode keeps its
+    slot until done. HTTP relies on hyper dropping the handler when the browser aborts (not tested
+    over a socket); desktop has `cancel_thumbnail` with a per-call request id.
+  - Fixed: the JPEG preview range read downloaded online-only cloud placeholders; video decoding
+    read every sample until one decoded.
+  - The desktop command wiring was committed inside the 0540 commit (shared working tree).
+  - For 0501: CR3 and decoding a TIFF without an embedded JPEG are not done; RAW preview
+    extraction (0501 step 4) is. For 0502: `raw_preview.rs` finds the embedded JPEGs but returns
+    only thumbnails.

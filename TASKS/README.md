@@ -807,8 +807,6 @@ Both waves are otherwise finished. None of this blocks wave 3.
 - 0494 Birth time, macOS and Windows ACLs, Windows alternate data streams (need `unsafe`).
 - 0492, 0495 Windows kernel copy offload and unbuffered read-back (need `unsafe`).
 - 0496 "Open with…", USB eject, file-type icons, a Trash view; first CI run of the Linux desktop test.
-- 0500 Provider revision in the cache key, partial video and PDF reads, TIFF/RAW previews,
-  cancelling server work.
 - 0514 Provider hashes in hash mode; per-provider case sensitivity.
 - 0523 Content search over SSH still streams files instead of running `grep`.
 - 0524 Name rules of SMB and exFAT destinations.
@@ -947,7 +945,7 @@ Archives:
 
 Thumbnails and viewers:
 
-- [ ] 0500 Thumbnail cache keyed by identity, with partial reads *(media, high — every hit reads the whole file; nothing above 25 MB gets a thumbnail)*
+- [x] 0500 Thumbnail cache keyed by identity, with partial reads *(media, high — every hit reads the whole file; nothing above 25 MB gets a thumbnail)*
 - [ ] 0501 Thumbnails for HEIC, RAW, more video, rendered PDF and Office *(media, platform, medium — needs 0500)*
 - [ ] 0502 Viewer renditions for images the web view cannot show *(media, frontend, medium — needs 0501)*
 - [x] 0503 Text viewer and editor: encodings beyond UTF-8 *(viewers, medium)*
