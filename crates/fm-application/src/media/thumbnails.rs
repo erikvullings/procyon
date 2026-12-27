@@ -16,23 +16,25 @@
 //! (`frontend/src/features/navigation/archive-location.ts`).
 
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use fm_domain::{EntryId, EntryKind, Location};
 use fm_metadata::{
-    EMBEDDED_PREVIEW_PREFIX_BYTES, GeneratedThumbnail, MAX_SOURCE_BYTES, ThumbnailCache,
-    ThumbnailError, ThumbnailSize, generate_image_thumbnail_within, generate_pdf_thumbnail_within,
+    GeneratedThumbnail, MAX_SOURCE_BYTES, ThumbnailCache, ThumbnailError, ThumbnailSize,
+    generate_image_thumbnail_within, generate_pdf_thumbnail_within,
     generate_video_thumbnail_within, is_supported_audio_extension, is_supported_image_extension,
-    is_supported_pdf_extension, is_supported_video_extension, read_embedded_picture,
-    thumbnail_content_type, thumbnail_from_embedded_preview,
+    is_supported_pdf_extension, is_supported_raw_preview_extension, is_supported_video_extension,
+    read_embedded_picture, thumbnail_content_type,
 };
-use fm_vfs::{EntryRef, ListOptions, ProviderCapabilities, ProviderRegistry};
+use fm_vfs::{EntryRef, FileIdentity, ListOptions, ProviderCapabilities, ProviderRegistry};
 use tokio::io::AsyncReadExt;
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 
 use crate::error::ApplicationError;
 use crate::files::file_editor::read_stream_error;
+use crate::media::thumbnail_partial::{Partial, partial_thumbnail, raw_thumbnail_of};
 
 /// Maximum thumbnail generations allowed to run concurrently, so scrolling a
 /// directory of thousands of images doesn't spawn unbounded CPU-bound decode
@@ -64,7 +66,7 @@ const MAX_CACHE_BYTES: u64 = 1024 * 1024 * 1024;
 /// Owns the on-disk thumbnail cache and the generation concurrency budget.
 pub(crate) struct ThumbnailService {
     cache: ThumbnailCache,
-    semaphore: Semaphore,
+    semaphore: Arc<Semaphore>,
     /// Largest file read whole to make a tile (the `thumbnailMaxSourceMib` setting).
     max_source_bytes: AtomicU64,
 }
@@ -73,7 +75,7 @@ impl ThumbnailService {
     pub(crate) fn new(cache_root: impl Into<std::path::PathBuf>) -> Self {
         Self {
             cache: ThumbnailCache::new(cache_root, MAX_CACHE_BYTES),
-            semaphore: Semaphore::new(MAX_CONCURRENT_GENERATIONS),
+            semaphore: Arc::new(Semaphore::new(MAX_CONCURRENT_GENERATIONS)),
             max_source_bytes: AtomicU64::new(MAX_SOURCE_BYTES),
         }
     }
@@ -93,26 +95,32 @@ impl ThumbnailService {
     }
 
     /// Generates (or reuses a cached) thumbnail for `location` at `size`.
+    ///
+    /// Dropping the future (the caller went away, for example a row scrolled out of view) drops
+    /// the work: a queued request leaves the queue and reads stop. A decode already running
+    /// finishes, holding its slot until then.
     pub(crate) async fn thumbnail(
         &self,
         providers: &ProviderRegistry,
         location: &Location,
         size: ThumbnailSize,
     ) -> Result<GeneratedThumbnail, ApplicationError> {
-        let _permit = self
-            .semaphore
-            .acquire()
-            .await
-            .map_err(|_| ApplicationError::Internal)?;
+        let permit = Arc::new(
+            Arc::clone(&self.semaphore)
+                .acquire_owned()
+                .await
+                .map_err(|_| ApplicationError::Internal)?,
+        );
 
         // Task 0500: a file with a known size and modification time is keyed by that identity, so
         // a cache hit reads no source bytes at all (scrolling back over a NAS re-downloads nothing).
         // A vault's pictures are never cached: the cache is unencrypted (task 0535).
         let cacheable = location.provider_id.as_str() != fm_vfs_vault::SCHEME;
-        let identity = match cacheable {
-            true => identity_key(providers, location, size).await,
-            false => None,
-        };
+        let file = plain_file(providers, location).await;
+        let identity = file
+            .as_ref()
+            .filter(|_| cacheable)
+            .and_then(|(_, identity)| identity_key(location, identity, size));
         if let Some(key) = &identity
             && let Some(cached) = self.cache.get(key)
         {
@@ -123,13 +131,31 @@ impl ThumbnailService {
         }
 
         let limit = self.max_source_bytes.load(Ordering::Relaxed);
-        // Task 0500: a JPEG usually carries a small preview in its first bytes; a range read of
-        // those is enough for a tile, and nothing else of the photo is downloaded.
-        if let Some(key) = &identity
-            && let Some(generated) = embedded_preview(providers, location, size).await
+        // Task 0500: formats that hold a preview, or can be navigated, are read in parts; the
+        // size cap does not apply to them.
+        if let Some((extension, facts)) = &file
+            && let Some(length) = facts.size
         {
-            let _ = self.cache.put(key, &generated.bytes);
-            return Ok(generated);
+            refuse_online_only(providers, location).await?;
+            match partial_thumbnail(
+                providers,
+                location,
+                extension,
+                length,
+                size,
+                Arc::clone(&permit),
+            )
+            .await
+            {
+                Partial::Made(generated) => {
+                    if let Some(key) = &identity {
+                        let _ = self.cache.put(key, &generated.bytes);
+                    }
+                    return Ok(generated);
+                }
+                Partial::Nothing => return Err(ApplicationError::NotFound),
+                Partial::FullRead => {}
+            }
         }
 
         let (source_bytes, kind) = read_source_bytes(providers, location, size, limit).await?;
@@ -156,10 +182,14 @@ impl ThumbnailService {
             });
         }
 
-        let generated = tokio::task::spawn_blocking(move || match kind {
-            SourceKind::Image => generate_image_thumbnail_within(&source_bytes, size, limit),
-            SourceKind::Video => generate_video_thumbnail_within(&source_bytes, size, limit),
-            SourceKind::Pdf => generate_pdf_thumbnail_within(&source_bytes, size, limit),
+        let generated = tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            match kind {
+                SourceKind::Image => generate_image_thumbnail_within(&source_bytes, size, limit),
+                SourceKind::Video => generate_video_thumbnail_within(&source_bytes, size, limit),
+                SourceKind::Pdf => generate_pdf_thumbnail_within(&source_bytes, size, limit),
+                SourceKind::Raw => raw_thumbnail_of(&source_bytes, size),
+            }
         })
         .await
         .map_err(|_| ApplicationError::Internal)?
@@ -176,16 +206,14 @@ impl ThumbnailService {
     }
 }
 
-/// The identity cache key of a plain file (task 0500), or `None` when it cannot be known without
-/// reading it: a folder (its cover depends on its contents), an unknown extension, or a provider
-/// that reports no size or modification time.
-async fn identity_key(
+/// The extension and identity of a plain file with a known extension. `None` for a folder (its
+/// cover depends on its contents), another kind of file, or a failed request.
+async fn plain_file(
     providers: &ProviderRegistry,
     location: &Location,
-    size: ThumbnailSize,
-) -> Option<String> {
-    let name = location.name().ok()?;
-    if !extension_of(&name).is_some_and(|extension| is_known_file_extension(&extension)) {
+) -> Option<(String, FileIdentity)> {
+    let extension = extension_of(&location.name().ok()?)?;
+    if !is_known_file_extension(&extension) {
         return None;
     }
     let provider = providers.resolve(location).ok()?;
@@ -193,66 +221,28 @@ async fn identity_key(
         id: EntryId::new(),
         location: location.clone(),
     };
-    let summary = provider
-        .inspect(&entry, CancellationToken::new())
+    let identity = provider
+        .identity(&entry, CancellationToken::new())
         .await
         .ok()?;
-    if summary.kind != EntryKind::File {
-        return None;
-    }
-    let (length, modified) = (summary.size?, summary.modified_at?);
+    (identity.kind == EntryKind::File).then_some((extension, identity))
+}
+
+/// The identity cache key (task 0500), or `None` when the provider reports no size or
+/// modification time and the content has to be hashed instead.
+fn identity_key(
+    location: &Location,
+    identity: &FileIdentity,
+    size: ThumbnailSize,
+) -> Option<String> {
     Some(ThumbnailCache::identity_key(
+        &location.provider_id.to_string(),
         &location.uri,
-        length,
-        modified.timestamp_millis(),
-        None,
+        identity.size?,
+        identity.modified_at?.timestamp_millis(),
+        identity.revision.as_deref(),
         size,
     ))
-}
-
-/// The tile of a JPEG made from the preview in its EXIF block, from a range read of its first
-/// bytes; `None` for other formats, a file without a big enough preview, or a failed read.
-async fn embedded_preview(
-    providers: &ProviderRegistry,
-    location: &Location,
-    size: ThumbnailSize,
-) -> Option<GeneratedThumbnail> {
-    let extension = extension_of(&location.name().ok()?)?;
-    if !matches!(extension.as_str(), "jpg" | "jpeg") {
-        return None;
-    }
-    let prefix = read_range_prefix(providers, location, EMBEDDED_PREVIEW_PREFIX_BYTES).await?;
-    let max_edge = size.max_dimension();
-    tokio::task::spawn_blocking(move || thumbnail_from_embedded_preview(&prefix, max_edge))
-        .await
-        .ok()?
-}
-
-/// The first `limit` bytes of a file by a range read, or by reading from the start when the
-/// provider has no random access.
-async fn read_range_prefix(
-    providers: &ProviderRegistry,
-    location: &Location,
-    limit: usize,
-) -> Option<Vec<u8>> {
-    let provider = providers.resolve(location).ok()?;
-    let entry = EntryRef {
-        id: EntryId::new(),
-        location: location.clone(),
-    };
-    if let Ok(reader) = provider
-        .read_range(&entry, 0, Some(limit as u64), CancellationToken::new())
-        .await
-    {
-        let mut bytes = Vec::new();
-        reader
-            .take(limit as u64)
-            .read_to_end(&mut bytes)
-            .await
-            .ok()?;
-        return Some(bytes);
-    }
-    read_file_prefix(providers, location, limit).await.ok()
 }
 
 /// Which `fm-metadata` generator [`read_source_bytes`] resolved for a
@@ -262,6 +252,7 @@ enum SourceKind {
     Image,
     Video,
     Pdf,
+    Raw,
 }
 
 /// Reads the raw source bytes to thumbnail: direct bytes for a supported
@@ -323,6 +314,11 @@ async fn read_source_bytes(
             read_whole_file_within(providers, location, limit).await?,
             SourceKind::Pdf,
         ))
+    } else if is_supported_raw_preview_extension(&extension) {
+        Ok((
+            read_whole_file_within(providers, location, limit).await?,
+            SourceKind::Raw,
+        ))
     } else if is_supported_audio_extension(&extension) {
         let picture = tokio::time::timeout(PROBE_TIMEOUT, read_audio_picture(providers, location))
             .await
@@ -341,6 +337,7 @@ fn is_known_file_extension(extension: &str) -> bool {
         || extension.eq_ignore_ascii_case("cbr")
         || is_supported_video_extension(extension)
         || is_supported_pdf_extension(extension)
+        || is_supported_raw_preview_extension(extension)
         || is_supported_audio_extension(extension)
 }
 
@@ -456,7 +453,7 @@ async fn read_audio_picture(
 }
 
 /// Reads at most `limit` leading bytes of a file; a longer file is cut, not rejected.
-async fn read_file_prefix(
+pub(super) async fn read_file_prefix(
     providers: &ProviderRegistry,
     location: &Location,
     limit: usize,
@@ -681,8 +678,20 @@ mod tests {
         let mut providers = ProviderRegistry::new();
         providers.register(placeholders.clone());
 
+        // Formats read in parts must not fetch a placeholder either.
+        let parts: Vec<_> = ["a.jpg", "b.mp4", "c.pdf", "d.dng"]
+            .map(|name| {
+                let path = dir.path().join(name);
+                std::fs::write(&path, png_bytes(64, 64)).expect("write fixture");
+                location_for(&path)
+            })
+            .into();
+
         let service = ThumbnailService::new(dir.path().join("cache"));
-        for location in [location_for(&photo), location_for(&album)] {
+        for location in [location_for(&photo), location_for(&album)]
+            .into_iter()
+            .chain(parts)
+        {
             assert!(
                 service
                     .thumbnail(&providers, &location, ThumbnailSize::Small)
@@ -1340,5 +1349,259 @@ mod tests {
         assert_eq!(thumbnail.content_type, "image/jpeg");
         let decoded = image::load_from_memory(&thumbnail.bytes).expect("decode result");
         assert_eq!(decoded.width(), decoded.height() * 2);
+    }
+
+    const MIB: u64 = 1024 * 1024;
+
+    fn counting() -> (
+        Arc<crate::media::thumbnail_test_provider::CountingProvider>,
+        ProviderRegistry,
+    ) {
+        let provider = Arc::new(crate::media::thumbnail_test_provider::CountingProvider::default());
+        let mut providers = ProviderRegistry::new();
+        providers.register(provider.clone());
+        (provider, providers)
+    }
+
+    /// The `(offset, size)` of a top-level MP4 box.
+    fn mp4_box(bytes: &[u8], name: &[u8; 4]) -> (usize, usize) {
+        let mut at = 0;
+        loop {
+            let size = u32::from_be_bytes(bytes[at..at + 4].try_into().expect("size")) as usize;
+            if &bytes[at + 4..at + 8] == name {
+                return (at, size);
+            }
+            at += size.max(8);
+        }
+    }
+
+    /// Writes [`mp4_bytes`] (`moov` at the end) as a "faststart" file (`moov` before the media) whose `mdat` claims
+    /// `media_length` bytes; the file is extended sparsely to match.
+    fn write_faststart_mp4(path: &std::path::Path, media_length: u32) {
+        let bytes = mp4_bytes(64, 64);
+        let (ftyp_at, ftyp_size) = mp4_box(&bytes, b"ftyp");
+        let (moov_at, moov_size) = mp4_box(&bytes, b"moov");
+        let (mdat_at, mdat_size) = mp4_box(&bytes, b"mdat");
+        let mut moov = bytes[moov_at..moov_at + moov_size].to_vec();
+        let new_mdat_at = ftyp_size + moov_size;
+        let table = moov
+            .windows(4)
+            .position(|window| window == b"stco")
+            .expect("chunk offsets");
+        let count = u32::from_be_bytes(moov[table + 8..table + 12].try_into().expect("count"));
+        for index in 0..count as usize {
+            let at = table + 12 + index * 4;
+            let old = u32::from_be_bytes(moov[at..at + 4].try_into().expect("offset")) as usize;
+            let new = (old - mdat_at + new_mdat_at) as u32;
+            moov[at..at + 4].copy_from_slice(&new.to_be_bytes());
+        }
+        let mut file = bytes[ftyp_at..ftyp_at + ftyp_size].to_vec();
+        file.extend_from_slice(&moov);
+        file.extend_from_slice(&media_length.to_be_bytes());
+        file.extend_from_slice(&bytes[mdat_at + 4..mdat_at + mdat_size]);
+        std::fs::write(path, &file).expect("write mp4");
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .and_then(|file| file.set_len(new_mdat_at as u64 + u64::from(media_length)))
+            .expect("extend");
+    }
+
+    #[tokio::test]
+    async fn a_second_request_reads_no_bytes_and_a_new_revision_reads_again() {
+        let dir = tempfile::tempdir().expect("dir");
+        let path = dir.path().join("photo.png");
+        std::fs::write(&path, png_bytes(200, 100)).expect("write");
+        let (provider, providers) = counting();
+        let service = ThumbnailService::new(dir.path().join("cache"));
+        let location = location_for(&path);
+        let request = || service.thumbnail(&providers, &location, ThumbnailSize::Small);
+
+        request().await.expect("first");
+        assert!(provider.take_bytes() > 0);
+        request().await.expect("second");
+        assert_eq!(provider.take_bytes(), 0);
+
+        *provider.revision.lock().expect("revision") = Some("v2".to_owned());
+        request().await.expect("third");
+        assert!(provider.take_bytes() > 0);
+    }
+
+    #[tokio::test]
+    async fn a_two_gigabyte_video_reads_only_its_index_and_one_keyframe() {
+        let dir = tempfile::tempdir().expect("dir");
+        let path = dir.path().join("long.mp4");
+        write_faststart_mp4(&path, 2 * 1024 * 1024 * 1024);
+        let (provider, providers) = counting();
+        let service = ThumbnailService::new(dir.path().join("cache"));
+
+        let thumbnail = service
+            .thumbnail(&providers, &location_for(&path), ThumbnailSize::Small)
+            .await
+            .expect("a thumbnail");
+
+        image::load_from_memory(&thumbnail.bytes).expect("decode");
+        let read = provider.take_bytes();
+        assert!(read > 0 && read < 5 * MIB, "read {read} bytes");
+    }
+
+    #[tokio::test]
+    async fn a_video_with_its_index_at_the_end_is_read_in_parts_too() {
+        let dir = tempfile::tempdir().expect("dir");
+        let path = dir.path().join("camera.mov");
+        // Grow the media box of the writer's own layout, so `moov` stays behind it.
+        let bytes = mp4_bytes(64, 64);
+        let (mdat_at, mdat_size) = mp4_box(&bytes, b"mdat");
+        let padding = 32 * MIB as usize;
+        let mut file = bytes[..mdat_at + mdat_size].to_vec();
+        file[mdat_at..mdat_at + 4].copy_from_slice(&((mdat_size + padding) as u32).to_be_bytes());
+        file.resize(file.len() + padding, 0);
+        file.extend_from_slice(&bytes[mdat_at + mdat_size..]);
+        std::fs::write(&path, file).expect("write");
+        let (provider, providers) = counting();
+        let service = ThumbnailService::new(dir.path().join("cache"));
+
+        service
+            .thumbnail(&providers, &location_for(&path), ThumbnailSize::Small)
+            .await
+            .expect("a thumbnail");
+
+        let read = provider.take_bytes();
+        assert!(read < 5 * MIB, "read {read} bytes");
+    }
+
+    #[tokio::test]
+    async fn a_raw_photo_and_a_scanned_pdf_over_the_cap_are_read_in_parts() {
+        let dir = tempfile::tempdir().expect("dir");
+        let jpeg = {
+            let mut bytes = Vec::new();
+            image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+                320,
+                240,
+                image::Rgb([0, 200, 0]),
+            ))
+            .write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Jpeg)
+            .expect("encode");
+            bytes
+        };
+        let raw = dir.path().join("shot.dng");
+        std::fs::write(
+            &raw,
+            fm_metadata::tiff_with_previews_for_tests(&jpeg, &jpeg, 1),
+        )
+        .expect("write");
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&raw)
+            .and_then(|file| file.set_len(MAX_SOURCE_BYTES + MIB))
+            .expect("pad");
+        let pdf = dir.path().join("scan.pdf");
+        std::fs::write(&pdf, scanned_pdf(&jpeg, MAX_SOURCE_BYTES as usize)).expect("write");
+        let (provider, providers) = counting();
+        let service = ThumbnailService::new(dir.path().join("cache"));
+
+        for path in [&raw, &pdf] {
+            service
+                .thumbnail(&providers, &location_for(path), ThumbnailSize::Medium)
+                .await
+                .expect("a thumbnail");
+            let read = provider.take_bytes();
+            assert!(read > 0 && read < 5 * MIB, "{path:?}: read {read} bytes");
+        }
+    }
+
+    /// A one-page scan followed by `padding` bytes that the first page does not use.
+    fn scanned_pdf(jpeg: &[u8], padding: usize) -> Vec<u8> {
+        use lopdf::{Document, Object, Stream, dictionary};
+        let mut doc = Document::with_version("1.5");
+        let pages = doc.new_object_id();
+        let image = doc.add_object(Object::Stream(Stream::new(
+            dictionary! {
+                "Type" => "XObject", "Subtype" => "Image", "Width" => 320, "Height" => 240,
+                "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8, "Filter" => "DCTDecode",
+            },
+            jpeg.to_vec(),
+        )));
+        let page = doc.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages,
+            "Resources" => dictionary! { "XObject" => dictionary! { "Im1" => image } },
+        });
+        doc.add_object(Stream::new(dictionary! {}, vec![b'x'; padding]));
+        doc.objects.insert(
+            pages,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1,
+            }),
+        );
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+        doc.trailer.set("Root", catalog);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).expect("save");
+        bytes
+    }
+
+    #[tokio::test]
+    async fn without_random_access_small_files_are_read_whole_and_large_ones_are_left() {
+        let dir = tempfile::tempdir().expect("dir");
+        let small = dir.path().join("clip.mp4");
+        std::fs::write(&small, mp4_bytes(64, 64)).expect("write");
+        let large = dir.path().join("long.mp4");
+        write_faststart_mp4(&large, 64 * 1024 * 1024);
+        let (provider, providers) = counting();
+        provider
+            .no_random_access
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let service = ThumbnailService::new(dir.path().join("cache"));
+
+        service
+            .thumbnail(&providers, &location_for(&small), ThumbnailSize::Small)
+            .await
+            .expect("read whole");
+        provider.take_bytes();
+        let refused = service
+            .thumbnail(&providers, &location_for(&large), ThumbnailSize::Small)
+            .await;
+
+        assert_eq!(refused.unwrap_err(), ApplicationError::NotFound);
+        assert_eq!(provider.take_bytes(), 0);
+    }
+
+    #[tokio::test]
+    async fn dropping_requests_frees_their_slots() {
+        let dir = tempfile::tempdir().expect("dir");
+        let (provider, providers) = counting();
+        provider
+            .stall
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let service = ThumbnailService::new(dir.path().join("cache"));
+        let videos: Vec<_> = (0..MAX_CONCURRENT_GENERATIONS)
+            .map(|index| {
+                let path = dir.path().join(format!("{index}.mp4"));
+                std::fs::write(&path, mp4_bytes(64, 64)).expect("write");
+                location_for(&path)
+            })
+            .collect();
+        let photo = dir.path().join("photo.png");
+        std::fs::write(&photo, png_bytes(64, 64)).expect("write");
+
+        // Every slot is taken by a request that never gets its bytes; the caller then gives up.
+        let stalled = futures::future::join_all(
+            videos
+                .iter()
+                .map(|video| service.thumbnail(&providers, video, ThumbnailSize::Small)),
+        );
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(200), stalled)
+                .await
+                .is_err()
+        );
+
+        tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            service.thumbnail(&providers, &location_for(&photo), ThumbnailSize::Small),
+        )
+        .await
+        .expect("a slot is free again")
+        .expect("a thumbnail");
     }
 }

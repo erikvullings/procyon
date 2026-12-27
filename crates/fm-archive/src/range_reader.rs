@@ -224,7 +224,8 @@ impl RangeReader {
         let provider = Arc::clone(&self.provider);
         let entry = self.entry.clone();
         let cancellation = self.cancellation.clone();
-        let bytes = self.runtime.block_on(async move {
+        let stop = cancellation.clone();
+        let fetch = async move {
             let mut stream = provider
                 .read_range(&entry, offset, Some(length), cancellation)
                 .await
@@ -232,6 +233,13 @@ impl RangeReader {
             let mut bytes = Vec::with_capacity(usize::try_from(length).unwrap_or_default());
             (&mut stream).take(length).read_to_end(&mut bytes).await?;
             Ok::<_, io::Error>(bytes)
+        };
+        // A request that is already waiting on the network is dropped, not waited for.
+        let bytes = self.runtime.block_on(async move {
+            tokio::select! {
+                () = stop.cancelled() => Err(io::Error::other("cancelled")),
+                bytes = fetch => bytes,
+            }
         })?;
         self.stats.requests.fetch_add(1, Ordering::Relaxed);
         self.stats

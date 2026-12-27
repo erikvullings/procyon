@@ -13,6 +13,9 @@ pub(crate) mod pptx_preview;
 pub(crate) mod preview;
 pub(crate) mod sqlite_view;
 pub(crate) mod structured_view;
+mod thumbnail_partial;
+#[cfg(test)]
+mod thumbnail_test_provider;
 pub(crate) mod thumbnails;
 pub(crate) mod viewer_session;
 pub(crate) mod viewer_warning;

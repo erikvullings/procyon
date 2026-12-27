@@ -105,6 +105,18 @@ impl FileSystemProvider for CloudPlaceholderProvider {
         self.reads.fetch_add(1, Ordering::SeqCst);
         self.inner.open_read(entry, cancellation).await
     }
+    async fn read_range(
+        &self,
+        entry: &EntryRef,
+        offset: u64,
+        length: Option<u64>,
+        cancellation: CancellationToken,
+    ) -> Result<ProviderReadStream, VfsError> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        self.inner
+            .read_range(entry, offset, length, cancellation)
+            .await
+    }
     async fn open_write(
         &self,
         destination: &Location,

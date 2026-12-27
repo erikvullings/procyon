@@ -82,6 +82,7 @@ impl ThumbnailCache {
     /// last changed, and its provider revision when there is one. A hit then needs no source read.
     /// The `id-` prefix keeps these apart from content keys.
     pub fn identity_key(
+        provider_id: &str,
         location_uri: &str,
         length: u64,
         modified_unix_ms: i64,
@@ -91,6 +92,7 @@ impl ThumbnailCache {
         let mut hasher = Sha256::new();
         hasher.update(THUMBNAIL_GENERATION);
         for part in [
+            provider_id.as_bytes(),
             location_uri.as_bytes(),
             &length.to_le_bytes(),
             &modified_unix_ms.to_le_bytes(),
@@ -185,26 +187,68 @@ mod tests {
 
     #[test]
     fn identity_key_changes_with_length_time_location_or_size_class() {
-        let base =
-            ThumbnailCache::identity_key("file:///a.png", 10, 1000, None, ThumbnailSize::Small);
+        let base = ThumbnailCache::identity_key(
+            "local",
+            "file:///a.png",
+            10,
+            1000,
+            None,
+            ThumbnailSize::Small,
+        );
         for other in [
-            ThumbnailCache::identity_key("file:///b.png", 10, 1000, None, ThumbnailSize::Small),
-            ThumbnailCache::identity_key("file:///a.png", 11, 1000, None, ThumbnailSize::Small),
-            ThumbnailCache::identity_key("file:///a.png", 10, 1001, None, ThumbnailSize::Small),
             ThumbnailCache::identity_key(
+                "local",
+                "file:///b.png",
+                10,
+                1000,
+                None,
+                ThumbnailSize::Small,
+            ),
+            ThumbnailCache::identity_key(
+                "local",
+                "file:///a.png",
+                11,
+                1000,
+                None,
+                ThumbnailSize::Small,
+            ),
+            ThumbnailCache::identity_key(
+                "local",
+                "file:///a.png",
+                10,
+                1001,
+                None,
+                ThumbnailSize::Small,
+            ),
+            ThumbnailCache::identity_key(
+                "local",
                 "file:///a.png",
                 10,
                 1000,
                 Some("v2"),
                 ThumbnailSize::Small,
             ),
-            ThumbnailCache::identity_key("file:///a.png", 10, 1000, None, ThumbnailSize::Large),
+            ThumbnailCache::identity_key(
+                "local",
+                "file:///a.png",
+                10,
+                1000,
+                None,
+                ThumbnailSize::Large,
+            ),
         ] {
             assert_ne!(base, other);
         }
         assert_eq!(
             base,
-            ThumbnailCache::identity_key("file:///a.png", 10, 1000, None, ThumbnailSize::Small)
+            ThumbnailCache::identity_key(
+                "local",
+                "file:///a.png",
+                10,
+                1000,
+                None,
+                ThumbnailSize::Small
+            )
         );
     }
 
