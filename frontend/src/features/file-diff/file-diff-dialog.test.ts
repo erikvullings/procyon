@@ -15,6 +15,8 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+const loadEditableFile = vi.fn();
+const saveEditableFile = vi.fn();
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function equalRow(line: number): DiffRow {
@@ -66,7 +68,14 @@ async function open(result: FileDiffResult) {
   const root = document.createElement('div');
   document.body.append(root);
   const render = (req: FileDiffRequest | undefined) =>
-    m.render(root, m(FileDiffDialog, { request: req, client: { diffFiles }, onClose: vi.fn() }));
+    m.render(
+      root,
+      m(FileDiffDialog, {
+        request: req,
+        client: { diffFiles, loadEditableFile, saveEditableFile },
+        onClose: vi.fn(),
+      }),
+    );
   render(undefined);
   render(request);
   render(request);
@@ -157,7 +166,14 @@ describe('FileDiffDialog', () => {
     const root = document.createElement('div');
     document.body.append(root);
     const render = (req: FileDiffRequest | undefined) =>
-      m.render(root, m(FileDiffDialog, { request: req, client: { diffFiles }, onClose: vi.fn() }));
+      m.render(
+        root,
+        m(FileDiffDialog, {
+          request: req,
+          client: { diffFiles, loadEditableFile, saveEditableFile },
+          onClose: vi.fn(),
+        }),
+      );
     render(undefined);
     render(request);
     render(request);

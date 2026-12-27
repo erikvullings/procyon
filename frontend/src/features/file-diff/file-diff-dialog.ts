@@ -11,6 +11,9 @@ import { activeTheme } from '../../themes/active-theme';
 import { type EditableLanguage, editableLanguageForExtension } from '../editor/editor-language';
 import { highlightLine } from '../editor/line-highlight';
 import { diffSpans } from './diff-spans';
+import type { EditableFileClient, EditSession } from './edit-session';
+import { createMergeSession, type MergeSession } from './merge-session';
+import { MergeView } from './merge-view';
 import { type RevealRow, VirtualRows } from './virtual-rows';
 import type { ChangeBlock } from './virtual-scroll';
 
@@ -22,7 +25,7 @@ export interface FileDiffRequest {
 
 export interface FileDiffDialogAttrs {
   readonly request: FileDiffRequest | undefined;
-  readonly client: Pick<OperationClient, 'diffFiles'>;
+  readonly client: Pick<OperationClient, 'diffFiles'> & EditableFileClient;
   readonly onClose: () => void;
 }
 
@@ -98,6 +101,87 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
   let currentRow = -1;
   let blocksOfResult: readonly ChangeBlock[] = [];
   let keyListener: ((event: KeyboardEvent) => void) | undefined;
+  let merge: MergeSession | undefined;
+  /** The session whose edits are at risk, if any. */
+  const session = (): EditSession | undefined => merge;
+  /** What the person asked for while there were unsaved edits. */
+  let pending: (() => void) | undefined;
+  let latest: FileDiffDialogAttrs | undefined;
+
+  const unloadGuard = (event: BeforeUnloadEvent) => {
+    if (session()?.dirty === true) event.preventDefault();
+  };
+
+  /** Runs `proceed` now, or once the person has decided about unsaved edits. */
+  function guarded(proceed: () => void): void {
+    if (session()?.dirty === true) pending = proceed;
+    else proceed();
+  }
+
+  function leaveEditing(): void {
+    merge?.dispose();
+    merge = undefined;
+    pending = undefined;
+  }
+
+  // The files may have changed while editing them, so the comparison is read again.
+  function backToCompare(): void {
+    leaveEditing();
+    if (latest !== undefined) load(latest);
+  }
+
+  function close(): void {
+    guarded(() => {
+      leaveEditing();
+      latest?.onClose();
+    });
+  }
+
+  function unsavedPrompt(): m.Children {
+    const proceed = pending;
+    if (proceed === undefined) return undefined;
+    return m('.fm-diff-guard', { role: 'alertdialog', 'aria-label': t('fileDiff', 'unsaved') }, [
+      m('strong', t('fileDiff', 'unsaved')),
+      m(
+        'button.fm-diff-guard-save',
+        {
+          type: 'button',
+          onclick: () => {
+            void session()
+              ?.saveAll()
+              .then((saved) => {
+                pending = undefined;
+                // A conflict or error stays visible beside its file.
+                if (saved) proceed();
+                m.redraw();
+              });
+          },
+        },
+        t('fileDiff', 'saveAndContinue'),
+      ),
+      m(
+        'button.fm-diff-guard-discard',
+        {
+          type: 'button',
+          onclick: () => {
+            pending = undefined;
+            proceed();
+          },
+        },
+        t('fileDiff', 'discard'),
+      ),
+      m(
+        'button.fm-diff-guard-cancel',
+        {
+          type: 'button',
+          onclick: () => {
+            pending = undefined;
+          },
+        },
+        t('fileDiff', 'keepEditing'),
+      ),
+    ]);
+  }
 
   function load(attrs: FileDiffDialogAttrs): void {
     const request = attrs.request;
@@ -148,25 +232,90 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
     reveal = { row: target };
   }
 
+  function handleKey(event: KeyboardEvent): boolean {
+    if (event.key === 'F7' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const direction = event.shiftKey ? -1 : 1;
+      if (merge === undefined) goToChange(direction);
+      else merge.go(direction);
+      return true;
+    }
+    if (merge === undefined) return false;
+    if (event.ctrlKey && event.altKey && event.key === 'ArrowRight') merge.copy('right');
+    else if (event.ctrlKey && event.altKey && event.key === 'ArrowLeft') merge.copy('left');
+    // With unsaved edits the dialog does not close by itself, so Escape asks first.
+    else if (event.key === 'Escape' && merge.dirty) close();
+    else return false;
+    return true;
+  }
+
   // F7 / Shift+F7, taken in the capture phase so the panes behind never see them.
   function listenForKeys(): void {
     keyListener = (event) => {
-      if (event.key !== 'F7' || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (!handleKey(event)) return;
       event.preventDefault();
       event.stopPropagation();
-      goToChange(event.shiftKey ? -1 : 1);
       m.redraw();
     };
     window.addEventListener('keydown', keyListener, true);
+    window.addEventListener('beforeunload', unloadGuard);
   }
 
   function stopListening(): void {
     if (keyListener !== undefined) window.removeEventListener('keydown', keyListener, true);
+    window.removeEventListener('beforeunload', unloadGuard);
     keyListener = undefined;
   }
 
   function option(label: string, checked: boolean, onchange: (value: boolean) => void): m.Vnode {
     return tickBox({ className: 'fm-diff-option', checked, onToggle: onchange, label });
+  }
+
+  function mergeToolbar(current: MergeSession): m.Vnode {
+    current.setOptions({ ignoreWhitespace, ignoreCase });
+    const blocks = current.hunks().length;
+    const position = current.current();
+    return m('.fm-diff-toolbar', [
+      m(
+        'button.fm-diff-nav',
+        {
+          type: 'button',
+          disabled: blocks === 0,
+          title: 'Shift+F7',
+          onclick: () => current.go(-1),
+        },
+        t('fileDiff', 'previousChange'),
+      ),
+      m(
+        'button.fm-diff-nav',
+        { type: 'button', disabled: blocks === 0, title: 'F7', onclick: () => current.go(1) },
+        t('fileDiff', 'nextChange'),
+      ),
+      m(
+        'span.fm-diff-summary',
+        { role: 'status' },
+        position < 0
+          ? t('fileDiff', 'changes', blocks)
+          : t('fileDiff', 'changePosition', { current: position + 1, total: blocks }),
+      ),
+    ]);
+  }
+
+  function modeSwitch(attrs: FileDiffDialogAttrs): m.Children {
+    const request = attrs.request;
+    if (request === undefined || result?.outcome !== 'text') return undefined;
+    return m(
+      'button.fm-diff-mode',
+      {
+        type: 'button',
+        'aria-pressed': merge !== undefined ? 'true' : 'false',
+        onclick: () => {
+          if (merge === undefined) {
+            merge = createMergeSession(attrs.client, request, () => m.redraw());
+          } else guarded(backToCompare);
+        },
+      },
+      merge === undefined ? t('fileDiff', 'merge') : t('fileDiff', 'compareView'),
+    );
   }
 
   function body(languages: SideLanguages): m.Children {
@@ -253,15 +402,18 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
 
   return {
     onupdate: ({ attrs }) => {
+      latest = attrs;
       const open = attrs.request !== undefined;
       const key = requestKey(attrs);
       if (open && keyListener === undefined) listenForKeys();
       if (!open) stopListening();
-      if (open && (!wasOpen || key !== loadedKey)) {
+      // While editing, the merge view computes its own changes from the buffers.
+      if (open && merge === undefined && (!wasOpen || key !== loadedKey)) {
         loadedKey = key;
         load(attrs);
       }
       if (!open) {
+        leaveEditing();
         abort?.abort();
         result = undefined;
         failure = undefined;
@@ -271,10 +423,13 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
     },
     onremove: () => {
       abort?.abort();
+      leaveEditing();
       stopListening();
     },
     view: ({ attrs }) => {
+      latest = attrs;
       const request = attrs.request;
+      const dirty = session()?.dirty === true;
       return m(LazyModalPanel, {
         title: t('fileDiff', 'title'),
         className: 'fm-dense-modal fm-file-diff-modal',
@@ -293,18 +448,30 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
                   option(t('fileDiff', 'ignoreCase'), ignoreCase, (value) => {
                     ignoreCase = value;
                   }),
+                  modeSwitch(attrs),
                 ]),
-                body({
-                  left: languageOf(request.left.name),
-                  right: languageOf(request.right.name),
-                }),
+                unsavedPrompt(),
+                merge === undefined
+                  ? body({
+                      left: languageOf(request.left.name),
+                      right: languageOf(request.right.name),
+                    })
+                  : [
+                      mergeToolbar(merge),
+                      m(MergeView, {
+                        session: merge,
+                        names: { left: request.left.name, right: request.right.name },
+                      }),
+                    ],
               ]),
         isOpen: request !== undefined,
-        closeOnEsc: true,
+        closeOnEsc: !dirty,
+        closeOnBackdropClick: !dirty,
+        showCloseButton: !dirty,
         onToggle: (open: boolean) => {
-          if (!open) attrs.onClose();
+          if (!open) close();
         },
-        buttons: [{ label: t('button', 'close'), onclick: attrs.onClose }],
+        buttons: [{ label: t('button', 'close'), onclick: close }],
       });
     },
   };

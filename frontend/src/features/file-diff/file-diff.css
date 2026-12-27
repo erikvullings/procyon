@@ -134,3 +134,67 @@
 .fm-diff-mark-right {
   background: color-mix(in srgb, var(--fm-success) 38%, transparent);
 }
+
+.fm-merge {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  height: 60vh;
+}
+
+.fm-merge-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: 0.25rem;
+}
+
+.fm-merge-header,
+.fm-merge-problem,
+.fm-diff-guard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.fm-merge-header .fm-diff-name {
+  flex: 1 1 auto;
+}
+
+.fm-merge-pane .fm-code-mirror {
+  flex: 1 1 auto;
+  min-height: 0;
+  border: 1px solid var(--fm-border);
+  border-radius: var(--fm-radius);
+}
+
+.fm-merge-pane .cm-editor {
+  height: 100%;
+}
+
+.fm-merge-changed-left {
+  background: color-mix(in srgb, var(--fm-error) 14%, transparent);
+}
+
+.fm-merge-changed-right {
+  background: color-mix(in srgb, var(--fm-success) 14%, transparent);
+}
+
+.fm-merge-current {
+  box-shadow: inset 2px 0 0 var(--fm-accent);
+}
+
+.fm-merge-gutter {
+  min-width: 1.6rem;
+}
+
+.fm-merge-copy {
+  width: 1.4rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--fm-accent);
+  cursor: pointer;
+}
