@@ -1512,7 +1512,13 @@ service_command! {
 service_command! {
 /// Returns the same thumbnail bytes as `GET /api/v1/thumbnails` (JPEG, or PNG for icons)
 /// (task 0134). `size` must be `"small"`, `"medium"` or `"large"`.
-    [async result] get_thumbnail(uri: String, size: String) -> Vec<u8> = thumbnail(&uri, &size);
+    [async result] get_thumbnail(uri: String, size: String, request_id: Option<Uuid>) -> Vec<u8> = thumbnail_for_request(&uri, &size, request_id);
+}
+
+service_command! {
+/// Stops a `get_thumbnail` call whose row scrolled out of view (task 0500). The browser host
+/// does the same by closing the request.
+    [sync plain] cancel_thumbnail(request_id: Uuid) -> () = cancel_thumbnail(request_id);
 }
 
 /// Downloads an online-only file, the same as `POST /api/v1/entries/download` (task 0164).
@@ -2078,7 +2084,12 @@ pub(crate) fn build_workspace_window<R: Runtime>(
     let mut config = declared_window_config(app);
     config.label = workspace_window_label(workspace_id);
     config.url = tauri::WebviewUrl::App(format!("index.html?workspaceId={workspace_id}").into());
-    tauri::WebviewWindowBuilder::from_config(app, &config)?.build()
+    let window = tauri::WebviewWindowBuilder::from_config(app, &config)?.build()?;
+    // Recorded now so a launch can be opened in it before its frontend has started.
+    if let Some(session) = app.try_state::<crate::window_session::WindowSession>() {
+        session.record(window.label(), workspace_id);
+    }
+    Ok(window)
 }
 
 /// Opens one window per surviving ephemeral workspace, or a single default window if none
@@ -2187,7 +2198,10 @@ pub(crate) async fn open_window_on_active_space_if_none<R: Runtime>(app: &AppHan
     if has_workspace_window_on_active_space(app) {
         return false;
     }
-    let source = app.state::<crate::window_session::WindowSession>().latest();
+    let source = app
+        .state::<crate::window_session::WindowSession>()
+        .latest()
+        .map(|(_, workspace_id)| workspace_id);
     match open_forked_window(app, source).await {
         Ok(()) => true,
         Err(error) => {
@@ -2283,6 +2297,15 @@ pub(crate) async fn start_workspace<R: Runtime>(
         .map_err(|error| error.into_dto(Uuid::new_v4()))?;
     record_window_workspace(&window, &session, workspace.id);
     Ok(workspace)
+}
+
+/// The entries a launch asked this workspace's window to put the cursor on (task 0540), once.
+#[tauri::command]
+pub(crate) fn take_launch_reveals(
+    reveals: State<'_, crate::launch::PendingReveals>,
+    workspace_id: Uuid,
+) -> Vec<crate::launch::LaunchReveal> {
+    reveals.take(workspace_id)
 }
 
 /// Remembers which workspace `window` shows so the next launch restores it there.

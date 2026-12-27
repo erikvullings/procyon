@@ -70,11 +70,17 @@ impl WindowSession {
             .unwrap_or_default()
     }
 
-    /// The workspace of the most recently opened window still open, if any: the shape a window
-    /// opened later (a warm start on another desktop) should be forked from.
-    #[cfg(target_os = "macos")]
-    pub(crate) fn latest(&self) -> Option<Uuid> {
-        self.lock().last().map(|(_, id)| *id)
+    /// The most recently opened window still open and its workspace, if any.
+    pub(crate) fn latest(&self) -> Option<(String, Uuid)> {
+        self.lock().last().cloned()
+    }
+
+    /// The workspace `label`'s window shows.
+    pub(crate) fn workspace_of(&self, label: &str) -> Option<Uuid> {
+        self.lock()
+            .iter()
+            .find(|(existing, _)| existing == label)
+            .map(|(_, id)| *id)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Entries> {
@@ -118,7 +124,6 @@ mod tests {
         assert_eq!(second.take_saved(), vec![a, b]);
     }
 
-    #[cfg(target_os = "macos")]
     #[test]
     fn latest_is_the_newest_open_window_workspace() {
         let session = WindowSession::at(None);
@@ -126,9 +131,10 @@ mod tests {
         let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
         session.record("main", a);
         session.record("w2", b);
-        assert_eq!(session.latest(), Some(b));
+        assert_eq!(session.latest(), Some(("w2".to_owned(), b)));
+        assert_eq!(session.workspace_of("main"), Some(a));
         session.forget("w2");
-        assert_eq!(session.latest(), Some(a));
+        assert_eq!(session.latest(), Some(("main".to_owned(), a)));
     }
 
     #[test]

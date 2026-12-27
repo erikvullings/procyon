@@ -51,10 +51,11 @@ const HTTP_ONLY: &[&str] = &[
 
 /// Tauri commands without an HTTP operation: windows, terminals, native menus and clipboard,
 /// drag-out, the updater, plugin panels and a few semantic/OCR controls that have no REST route
-/// yet (those last are parity gaps, not design: `cancel_rag`, `*_semantic_*`, `draft_note`).
+/// yet. `cancel_thumbnail` needs none: a browser aborts the request. (Those last are parity gaps, not design: `cancel_rag`, `*_semantic_*`, `draft_note`).
 const DESKTOP_ONLY: &[&str] = &[
     "cancel_rag",
     "cancel_semantic_ocr_remediation",
+    "cancel_thumbnail",
     "check_app_update",
     "clear_clipboard_text",
     "close_embedded_terminal",
@@ -93,6 +94,7 @@ const DESKTOP_ONLY: &[&str] = &[
     "set_semantic_ocr_consent",
     "set_semantic_ocr_replace_original",
     "set_window_decorations",
+    "take_launch_reveals",
     "show_platform_context_menu",
     "start_native_drag",
     "start_semantic_ocr_remediation",

@@ -6,6 +6,7 @@ import type {
   DiagnosticsResult,
   FileTemplateEntry,
   FrontendDiagnostic,
+  LaunchReveal,
   Location,
   NetworkHosts,
   RuntimeCapabilities,
@@ -124,6 +125,13 @@ export interface ConnectionClient {
 
   /** Subscribes to Finder/Explorer file drops over the desktop window. */
   subscribeNativeFileDrops(listener: (drop: NativeFileDrop) => void): Promise<Unsubscribe>;
+
+  /** Fires when the desktop host opened tabs for a launch (command line, "Open With",
+   * `procyon://`). Never fires in a browser. */
+  subscribeLaunches(listener: () => void): Promise<Unsubscribe>;
+
+  /** The entries a launch wants the cursor on in `workspaceId`, handed out once. */
+  takeLaunchReveals(workspaceId: WorkspaceId): Promise<readonly LaunchReveal[]>;
 
   updateSettings(settings: Settings, signal?: AbortSignal): Promise<Settings>;
 

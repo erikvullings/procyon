@@ -345,6 +345,9 @@ export function createShellState(client: FileManagerClient) {
     unsubscribeNativeFileDrops: undefined as unknown as (() => void) | undefined,
     unsubscribeConnection: undefined as unknown as (() => void) | undefined,
     unsubscribeResynchronise: undefined as unknown as (() => void) | undefined,
+    unsubscribeLaunches: undefined as unknown as (() => void) | undefined,
+    /** Names a launch wants the cursor on, by tab key, until that tab is listed. */
+    pendingLaunchReveals: new Map<string, string>(),
     /** The state tree; a placeholder until `oninit` re-keys it to the host's runtime. */
     appState: applyAppPatches(
       createInitialAppState('http'),

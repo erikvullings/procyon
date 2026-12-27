@@ -6,6 +6,7 @@
 
 mod app_data_removal;
 mod app_update;
+mod cli_args;
 mod command_failure;
 #[cfg(test)]
 mod command_parity;
@@ -16,6 +17,8 @@ mod crash_log;
 mod credentials;
 mod event_stream;
 mod exit_dialog;
+mod launch;
+mod launch_host;
 #[cfg(any(target_os = "linux", all(test, unix)))]
 mod linux_clipboard;
 mod main_thread_watchdog;
@@ -506,6 +509,7 @@ pub fn run() {
             stamp("before-open-windows");
             tauri::async_runtime::block_on(commands::open_startup_windows(app.handle()))?;
             stamp("windows-created");
+            launch_host::handle_first_launch(app.handle());
             #[cfg(feature = "native-spa-smoke")]
             native_spa_smoke::stage("trusted-window-created");
 
@@ -519,28 +523,15 @@ pub fn run() {
         // (restoring ephemeral workspaces at startup, phase 2, may open only `workspace-<id>`
         // windows) - any currently open window satisfies "the app came back to the foreground",
         // so this just focuses the first one Tauri hands back.
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            // macOS: a second launch from another desktop (Space) must not pull the user back to
-            // the Space of the running instance, which is what focusing its window does. A new
-            // window opens on the desktop the user is looking at.
-            #[cfg(target_os = "macos")]
-            {
-                let app = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Err(error) = commands::open_forked_window(&app, None).await {
-                        tracing::warn!(%error, "could not open a window for the second launch");
-                        if let Some(window) = app.webview_windows().values().next() {
-                            let _ = window.unminimize();
-                            let _ = window.set_focus();
-                        }
-                    }
-                });
-            }
-            #[cfg(not(target_os = "macos"))]
-            if let Some(window) = app.webview_windows().values().next() {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let arguments = argv.into_iter().skip(1).collect();
+                let cwd = std::path::PathBuf::from(cwd);
+                if !launch_host::handle_arguments(&app, arguments, &cwd).await {
+                    bring_forward(&app).await;
+                }
+            });
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -575,6 +566,7 @@ pub fn run() {
         .manage(app_update::PendingAppUpdate::default())
         .manage(QuittingFlag::default())
         .manage(window_session::WindowSession::default())
+        .manage(launch::PendingReveals::default())
         .manage(ExitWarning::default())
         .manage(WindowStateSaveDebouncer::default())
         .on_window_event(|window, event| {
@@ -743,6 +735,7 @@ pub fn run() {
             commands::native_drag_locations,
             commands::get_file_icon,
             commands::get_thumbnail,
+            commands::cancel_thumbnail,
             commands::download_entry,
             commands::free_local_space,
             commands::keep_downloaded,
@@ -823,6 +816,7 @@ pub fn run() {
             commands::list_archive_edits,
             commands::resolve_archive_edit,
             commands::list_workspaces,
+            commands::take_launch_reveals,
             commands::start_workspace,
             commands::open_workspace_window,
             commands::open_viewer_window,
@@ -1157,6 +1151,16 @@ pub fn run() {
             // without this handler the app silently failed to reopen at all). `has_visible_windows
             // == true` needs no action - the system already brings existing windows forward.
             //
+            // Folders dropped on the Dock icon, "Open With" and `procyon://` links.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = &event {
+                let app_handle = app_handle.clone();
+                let arguments = urls.iter().map(ToString::to_string).collect();
+                tauri::async_runtime::spawn(async move {
+                    launch_host::handle_arguments(&app_handle, arguments, std::path::Path::new("/"))
+                        .await;
+                });
+            }
             // With visible windows the system normally brings them forward - unless they are all
             // on another Space and the user's Mission Control setting keeps them there; then
             // none is on the active Space and a window is opened here instead.
@@ -1180,6 +1184,27 @@ pub fn run() {
                 }
             }
         });
+}
+
+/// A second launch that asked for nothing in particular.
+async fn bring_forward<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    // macOS: a second launch from another desktop (Space) must not pull the user back to the
+    // Space of the running instance, which is what focusing its window does. A new window opens
+    // on the desktop the user is looking at.
+    #[cfg(target_os = "macos")]
+    if let Err(error) = commands::open_forked_window(app, None).await {
+        tracing::warn!(%error, "could not open a window for the second launch");
+        focus_any_window(app);
+    }
+    #[cfg(not(target_os = "macos"))]
+    focus_any_window(app);
+}
+
+fn focus_any_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    if let Some(window) = app.webview_windows().values().next() {
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
 }
 
 /// Holds the log writer's flush guard for the life of the process; dropping it flushes.
@@ -1418,6 +1443,7 @@ mod tests {
                 commands::native_drag_locations,
                 commands::get_file_icon,
                 commands::get_thumbnail,
+                commands::cancel_thumbnail,
                 commands::download_entry,
                 commands::free_local_space,
                 commands::keep_downloaded,

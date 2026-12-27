@@ -151,6 +151,7 @@ import type {
   KnowledgeSearchPlan,
   KnowledgeSearchResult,
   KnowledgeSourceLocation,
+  LaunchReveal,
   LinkDoctorPage,
   LinkOptions,
   LinkOptionsRequest,
@@ -811,6 +812,14 @@ export class HttpFileManagerClient implements FileManagerClient {
 
   openWithAnyApplication(_location: FileLocation): Promise<void> {
     return Promise.reject(desktopHostRequiredError());
+  }
+
+  subscribeLaunches(_listener: () => void): Promise<Unsubscribe> {
+    return Promise.resolve(() => undefined);
+  }
+
+  takeLaunchReveals(_workspaceId: WorkspaceId): Promise<readonly LaunchReveal[]> {
+    return Promise.resolve([]);
   }
 
   subscribeNativeFileDrops(_listener: (drop: NativeFileDrop) => void): Promise<Unsubscribe> {

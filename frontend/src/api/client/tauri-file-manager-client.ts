@@ -164,6 +164,7 @@ import type {
   KnowledgeSearchPlan,
   KnowledgeSearchResult,
   KnowledgeSourceLocation,
+  LaunchReveal,
   LinkDoctorPage,
   LinkOptions,
   LinkOptionsRequest,
@@ -1057,6 +1058,14 @@ export class TauriFileManagerClient implements FileManagerClient {
         targetWorkspaceId,
       }),
     );
+  }
+
+  subscribeLaunches(listener: () => void): Promise<Unsubscribe> {
+    return getCurrentWebview().listen('launch-opened', () => listener());
+  }
+
+  takeLaunchReveals(workspaceId: WorkspaceId): Promise<readonly LaunchReveal[]> {
+    return invoke<LaunchReveal[]>('take_launch_reveals', { workspaceId });
   }
 
   subscribeNativeFileDrops(listener: (drop: NativeFileDrop) => void): Promise<Unsubscribe> {

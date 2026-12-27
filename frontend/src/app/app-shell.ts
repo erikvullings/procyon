@@ -246,6 +246,7 @@ import { createGitWiring } from './git-wiring';
 import { createImageMapWiring } from './image-map-wiring';
 import { createImageWiring } from './image-wiring';
 import { createKnowledgeWiring } from './knowledge-wiring';
+import { consumeReveal, createLaunchWiring } from './launch-wiring';
 import { createMiscWiring } from './misc-wiring';
 import { createOperationsWiring } from './operations-wiring';
 import { isOverlayOpen, setOverlay } from './overlays';
@@ -1076,6 +1077,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   }
 
   /** Loads every pane's active tab, the currently active pane first (task 0084). */
+  let launchWiring: ReturnType<typeof createLaunchWiring> | undefined;
+
   function loadPanesActiveFirst(loaded: WorkspaceProjection): void {
     void shellState.navigation.load(loaded.activePaneId);
     for (const paneId of loaded.paneOrder) {
@@ -1353,6 +1356,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       flushPendingLayoutUpdate: shellState.flushPendingLayoutUpdate,
     }),
     onInitialWorkspaceReady: (freshInstall) => {
+      void launchWiring?.takeReveals();
       if (!freshInstall) return;
       try {
         const key = 'procyon.walkthroughInvitationShown';
@@ -3090,6 +3094,12 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                   ) {
                     shellState.pendingCursorRestorations.delete(key);
                   }
+                  const revealName = consumeReveal(
+                    shellState.pendingLaunchReveals,
+                    key,
+                    view.entries,
+                  );
+                  const cursorName = revealName ?? preferredCursorName;
                   shellState.directories.set(
                     key,
                     respectSystemLocationReadOnly(view, environment(shellState).systemLocations),
@@ -3110,7 +3120,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                       });
                     }
                   } else if (
-                    preferredCursorName !== undefined ||
+                    cursorName !== undefined ||
                     shellState.selections.get(key)?.cursorEntryId === undefined ||
                     previous?.location?.uri !== view.location?.uri
                   ) {
@@ -3136,9 +3146,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                       shellState.findFilesController.isDocumentHub(tab?.location.uri ?? ''),
                     );
                     const filtered = entriesFilteredFor(key, sorted, quickFilterQueryFor(key, tab));
-                    const preferredEntry = filtered.find(
-                      (entry) => entry.name === preferredCursorName,
-                    );
+                    const preferredEntry = filtered.find((entry) => entry.name === cursorName);
                     const firstEntry = preferredEntry ?? filtered[0];
                     shellState.selections.set(key, {
                       selectedEntryIds: [],
@@ -3268,6 +3276,22 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         }
         m.redraw();
       });
+      launchWiring = createLaunchWiring({
+        client: attrs.client,
+        workspaceId: () => ui(shellState).workspace?.id,
+        applyWorkspace: (workspace) => {
+          setUi(shellState, 'workspace', workspace);
+          loadPanesActiveFirst(workspace);
+        },
+        entriesOf: (key) => shellState.directories.get(key)?.entries,
+        selections: shellState.selections,
+        pending: shellState.pendingLaunchReveals,
+        redraw: () => m.redraw(),
+      });
+      void launchWiring.start().then((unsubscribe) => {
+        if (shellState.removed) unsubscribe();
+        else shellState.unsubscribeLaunches = unsubscribe;
+      });
       shellState.unsubscribeResynchronise = attrs.client.onResynchronise(() =>
         refetchAffectedPanes(),
       );
@@ -3302,6 +3326,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.unsubscribeNativeFileDrops?.();
       shellState.unsubscribeConnection?.();
       shellState.unsubscribeResynchronise?.();
+      shellState.unsubscribeLaunches?.();
       shellState.client.disconnect();
       disposeShellControllers?.();
       document.documentElement.style.removeProperty('--fm-font-size');

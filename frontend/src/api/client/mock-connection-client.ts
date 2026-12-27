@@ -4,6 +4,7 @@ import type {
   DiagnosticsResult,
   FileTemplateEntry,
   FrontendDiagnostic,
+  LaunchReveal,
   Location,
   NetworkHosts,
   RuntimeCapabilities,
@@ -11,6 +12,7 @@ import type {
   SystemLocation,
   Unsubscribe,
   Volume,
+  WorkspaceId,
 } from '../../models';
 import { sanitizeFrontendDiagnostic } from '../../models';
 import { ApiError, desktopHostRequiredError } from '../fetch-mutator';
@@ -185,6 +187,14 @@ export class MockConnectionClient implements ConnectionClient {
 
   openWithAnyApplication(_location: Location): Promise<void> {
     return Promise.reject(desktopHostRequiredError());
+  }
+
+  subscribeLaunches(_listener: () => void): Promise<Unsubscribe> {
+    return Promise.resolve(() => undefined);
+  }
+
+  takeLaunchReveals(_workspaceId: WorkspaceId): Promise<readonly LaunchReveal[]> {
+    return Promise.resolve([]);
   }
 
   subscribeNativeFileDrops(_listener: (drop: NativeFileDrop) => void): Promise<Unsubscribe> {
