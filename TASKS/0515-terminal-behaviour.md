@@ -1,6 +1,6 @@
 # 0515 Terminal behaviour: line endings, scrollback, search, rendering, links
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: frontend, desktop, terminal
 Depends on: 0511
@@ -67,3 +67,17 @@ The embedded terminal (0126) uses xterm.js 6 with only the fit addon. From `term
 - 2026-12-20 claude: drafted from the terminal review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-27 claude: implemented.
+  - `convertEol`: replayed real PTY captures into xterm with the option on and off. `printf`, `vim`,
+    `less`, `top`: identical screens (no bare LF reaches the terminal). With `stty -opost`,
+    `printf 'abc\ndef'` differs: on shows `def` at column 0, off keeps the column, as the program
+    meant. No reason to keep it; removed. `htop` and `tmux` were not installed.
+  - PTY and SSH sessions moved to `crates/fm-terminal`, shared by desktop and server. Replay history
+    is now capped at 4 MiB (was unbounded).
+  - Browser terminal: `/api/v1/terminal` WebSocket. Enabled on loopback only when no public hosts or
+    roots are configured; otherwise needs `--enable-terminal` (stricter than step 9). No `#`
+    assistant, shell history or save-as-note there.
+  - Checked by hand in the browser host (macOS): WebGL active, emoji/CJK widths line up, find bar,
+    Cmd+click links, bare LF. Not checked: desktop app, Windows, real starship/oh-my-posh prompts.
+  - There were no path links in the terminal; only URL links were added.
+  - Optional items (split, copy-on-select setting, visual bell) not done.
