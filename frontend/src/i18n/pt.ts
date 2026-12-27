@@ -5240,6 +5240,7 @@ export const pt = {
     ignoreWhitespace: 'Ignorar espaços em branco',
     ignoreCase: 'Ignorar maiúsculas',
     selectTwoFiles: 'Selecione dois ficheiros, ou um em cada painel, para comparar.',
+    overview: 'Visão geral das alterações',
   },
   splitCombine: {
     splitAction: 'Dividir ficheiro...',

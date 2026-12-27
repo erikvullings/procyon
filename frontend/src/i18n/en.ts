@@ -5102,6 +5102,7 @@ export const en = {
     ignoreWhitespace: 'Ignore whitespace',
     ignoreCase: 'Ignore case',
     selectTwoFiles: 'Select two files, or one file in each pane, to compare.',
+    overview: 'Change overview',
   },
   splitCombine: {
     splitAction: 'Split file...',

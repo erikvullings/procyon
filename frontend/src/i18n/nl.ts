@@ -5238,6 +5238,7 @@ export const nl = {
     ignoreWhitespace: 'Witruimte negeren',
     ignoreCase: 'Hoofdletters negeren',
     selectTwoFiles: 'Selecteer twee bestanden, of één bestand in elk paneel, om te vergelijken.',
+    overview: 'Overzicht van wijzigingen',
   },
   splitCombine: {
     splitAction: 'Bestand splitsen...',

@@ -5238,6 +5238,7 @@ export const es = {
     ignoreWhitespace: 'Ignorar espacios en blanco',
     ignoreCase: 'Ignorar mayúsculas',
     selectTwoFiles: 'Selecciona dos archivos, o uno en cada panel, para compararlos.',
+    overview: 'Resumen de cambios',
   },
   splitCombine: {
     splitAction: 'Dividir archivo...',

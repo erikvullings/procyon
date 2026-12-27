@@ -5282,6 +5282,7 @@ export const fr = {
     ignoreWhitespace: 'Ignorer les espaces',
     ignoreCase: 'Ignorer la casse',
     selectTwoFiles: 'Sélectionnez deux fichiers, ou un fichier dans chaque panneau, à comparer.',
+    overview: 'Aperçu des modifications',
   },
   splitCombine: {
     splitAction: 'Fractionner le fichier...',

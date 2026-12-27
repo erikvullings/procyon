@@ -43,8 +43,33 @@
   font-size: var(--fm-type-label);
 }
 
-.fm-diff-scroll {
+.fm-diff-body {
+  display: flex;
+  gap: 2px;
   height: 60vh;
+}
+
+.fm-diff-ruler {
+  position: relative;
+  flex: 0 0 12px;
+  border: 1px solid var(--fm-border);
+  border-radius: var(--fm-radius);
+}
+
+.fm-diff-ruler-mark {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  min-height: 2px;
+  padding: 0;
+  border: none;
+  background: var(--fm-accent);
+  cursor: pointer;
+}
+
+.fm-diff-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: auto;
   border: 1px solid var(--fm-border);
   border-radius: var(--fm-radius);

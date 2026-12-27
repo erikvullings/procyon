@@ -5231,6 +5231,7 @@ export const it = {
     ignoreWhitespace: 'Ignora spazi',
     ignoreCase: 'Ignora maiuscole',
     selectTwoFiles: 'Seleziona due file, o un file in ciascun pannello, da confrontare.',
+    overview: 'Panoramica delle modifiche',
   },
   splitCombine: {
     splitAction: 'Dividi file...',

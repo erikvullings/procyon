@@ -166,3 +166,18 @@ describe('FileDiffDialog', () => {
     expect(root.textContent).toContain('Could not compare the files: boom');
   });
 });
+
+describe('FileDiffDialog change navigation', () => {
+  it('moves between changes with F7 and Shift+F7 and marks them in the overview ruler', async () => {
+    const { root, render } = await open(textResult());
+    expect(root.querySelectorAll('.fm-diff-ruler-mark')).toHaveLength(2);
+    const press = (shiftKey: boolean) => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F7', shiftKey }));
+      render();
+      return root.querySelector('.fm-diff-summary')?.textContent;
+    };
+    expect(press(false)).toBe('Change 1 of 2');
+    expect(press(false)).toBe('Change 2 of 2');
+    expect(press(true)).toBe('Change 1 of 2');
+  });
+});

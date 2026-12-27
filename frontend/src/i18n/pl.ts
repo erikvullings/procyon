@@ -5195,6 +5195,7 @@ export const pl = {
     ignoreWhitespace: 'Ignoruj białe znaki',
     ignoreCase: 'Ignoruj wielkość liter',
     selectTwoFiles: 'Zaznacz dwa pliki lub po jednym w każdym panelu, aby je porównać.',
+    overview: 'Przegląd zmian',
   },
   splitCombine: {
     splitAction: 'Podziel plik...',

@@ -3,7 +3,6 @@ import type { OperationClient } from '../../api/client/operation-client.ts';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { errorText, t } from '../../i18n';
 import type { DiffRow, DiffSegment, FileDiffResult, Location } from '../../models';
-import { calculateVisibleWindow, scrollOffsetForIndex } from '../directory-table/windowing';
 import { adjacentChange, changeBlockAt } from './file-diff-actions';
 import './file-diff.css';
 import { tickBox } from '../../components/tick-box';
@@ -12,6 +11,8 @@ import { activeTheme } from '../../themes/active-theme';
 import { type EditableLanguage, editableLanguageForExtension } from '../editor/editor-language';
 import { highlightLine } from '../editor/line-highlight';
 import { diffSpans } from './diff-spans';
+import { type RevealRow, VirtualRows } from './virtual-rows';
+import type { ChangeBlock } from './virtual-scroll';
 
 /** The two files to diff, with the names shown in the header. */
 export interface FileDiffRequest {
@@ -27,8 +28,14 @@ export interface FileDiffDialogAttrs {
 
 /** Height of one diff row in pixels; fixed so the list can be virtualized. */
 export const DIFF_ROW_HEIGHT = 20;
-const OVERSCAN = 12;
-const DEFAULT_VIEWPORT_HEIGHT = 480;
+/** The runs of changed rows that start at each of `changeStarts`. */
+function changeBlocks(rows: readonly DiffRow[], changeStarts: readonly number[]): ChangeBlock[] {
+  return changeStarts.map((start) => {
+    let end = start;
+    while (end < rows.length && rows[end]?.kind !== 'equal') end++;
+    return { start, length: end - start };
+  });
+}
 
 function languageOf(name: string): EditableLanguage {
   const dot = name.lastIndexOf('.');
@@ -87,10 +94,10 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
   let loadedKey = '';
   let wasOpen = false;
   let abort: AbortController | undefined;
-  let scrollTop = 0;
-  let viewportHeight = DEFAULT_VIEWPORT_HEIGHT;
-  let scroller: HTMLElement | undefined;
+  let reveal: RevealRow | undefined;
   let currentRow = -1;
+  let blocksOfResult: readonly ChangeBlock[] = [];
+  let keyListener: ((event: KeyboardEvent) => void) | undefined;
 
   function load(attrs: FileDiffDialogAttrs): void {
     const request = attrs.request;
@@ -101,8 +108,7 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
     result = undefined;
     failure = undefined;
     currentRow = -1;
-    scrollTop = 0;
-    if (scroller !== undefined) scroller.scrollTop = 0;
+    reveal = { row: 0 };
     attrs.client
       .diffFiles(
         request.left.location,
@@ -113,6 +119,7 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
       .then((response) => {
         if (controller.signal.aborted) return;
         result = response;
+        blocksOfResult = changeBlocks(response.rows, response.changeStarts);
         m.redraw();
       })
       .catch((error: unknown) => {
@@ -138,16 +145,24 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
     const target = adjacentChange(result.changeStarts, currentRow, direction);
     if (target === undefined) return;
     currentRow = target;
-    const offset = scrollOffsetForIndex({
-      entryCount: result.rows.length,
-      rowHeight: DIFF_ROW_HEIGHT,
-      scrollTop,
-      viewportHeight,
-      index: target,
-      alignment: 'center',
-    });
-    scrollTop = offset;
-    if (scroller !== undefined) scroller.scrollTop = offset;
+    reveal = { row: target };
+  }
+
+  // F7 / Shift+F7, taken in the capture phase so the panes behind never see them.
+  function listenForKeys(): void {
+    keyListener = (event) => {
+      if (event.key !== 'F7' || event.ctrlKey || event.metaKey || event.altKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      goToChange(event.shiftKey ? -1 : 1);
+      m.redraw();
+    };
+    window.addEventListener('keydown', keyListener, true);
+  }
+
+  function stopListening(): void {
+    if (keyListener !== undefined) window.removeEventListener('keydown', keyListener, true);
+    keyListener = undefined;
   }
 
   function option(label: string, checked: boolean, onchange: (value: boolean) => void): m.Vnode {
@@ -184,15 +199,9 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
           : t('fileDiff', 'binaryDifferent', { offset: result.firstDifferenceOffset ?? 0 }),
       );
     }
-    const visible = calculateVisibleWindow({
-      entryCount: result.rows.length,
-      rowHeight: DIFF_ROW_HEIGHT,
-      scrollTop,
-      viewportHeight,
-      overscan: OVERSCAN,
-    });
     const blocks = result.changeStarts.length;
     const position = changeBlockAt(result.changeStarts, currentRow);
+    const rows = result.rows;
     return [
       m('.fm-diff-toolbar', [
         m(
@@ -200,13 +209,21 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
           {
             type: 'button',
             disabled: blocks === 0,
+            'aria-keyshortcuts': 'Shift+F7',
+            title: 'Shift+F7',
             onclick: () => goToChange(-1),
           },
           t('fileDiff', 'previousChange'),
         ),
         m(
           'button.fm-diff-nav',
-          { type: 'button', disabled: blocks === 0, onclick: () => goToChange(1) },
+          {
+            type: 'button',
+            disabled: blocks === 0,
+            'aria-keyshortcuts': 'F7',
+            title: 'F7',
+            onclick: () => goToChange(1),
+          },
           t('fileDiff', 'nextChange'),
         ),
         m(
@@ -219,36 +236,18 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
               : t('fileDiff', 'changePosition', { current: position + 1, total: blocks }),
         ),
       ]),
-      m(
-        '.fm-diff-scroll[role=table]',
-        {
-          tabindex: 0,
-          'aria-label': t('fileDiff', 'title'),
-          onscroll: (event: Event) => {
-            const element = event.currentTarget as HTMLElement;
-            scrollTop = element.scrollTop;
-            viewportHeight = element.clientHeight || viewportHeight;
-          },
-          oncreate: ({ dom }) => {
-            scroller = dom as HTMLElement;
-            viewportHeight = scroller.clientHeight || viewportHeight;
-          },
-          onremove: () => {
-            scroller = undefined;
-          },
+      m(VirtualRows, {
+        rowCount: rows.length,
+        rowHeight: DIFF_ROW_HEIGHT,
+        label: t('fileDiff', 'title'),
+        reveal,
+        changes: blocksOfResult,
+        rulerLabel: t('fileDiff', 'overview'),
+        renderRow: (index) => {
+          const row = rows[index];
+          return row === undefined ? undefined : diffRow(row, index, languages);
         },
-        m(
-          '.fm-diff-spacer',
-          { style: { height: `${visible.totalHeight}px` } },
-          m(
-            '.fm-diff-window',
-            { style: { transform: `translateY(${visible.offsetTop}px)` } },
-            result.rows
-              .slice(visible.start, visible.end)
-              .map((row, offset) => diffRow(row, visible.start + offset, languages)),
-          ),
-        ),
-      ),
+      }),
     ];
   }
 
@@ -256,6 +255,8 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
     onupdate: ({ attrs }) => {
       const open = attrs.request !== undefined;
       const key = requestKey(attrs);
+      if (open && keyListener === undefined) listenForKeys();
+      if (!open) stopListening();
       if (open && (!wasOpen || key !== loadedKey)) {
         loadedKey = key;
         load(attrs);
@@ -268,7 +269,10 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
       }
       wasOpen = open;
     },
-    onremove: () => abort?.abort(),
+    onremove: () => {
+      abort?.abort();
+      stopListening();
+    },
     view: ({ attrs }) => {
       const request = attrs.request;
       return m(LazyModalPanel, {

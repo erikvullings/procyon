@@ -5297,6 +5297,7 @@ export const de = {
     ignoreWhitespace: 'Leerraum ignorieren',
     ignoreCase: 'Gross-/Kleinschreibung ignorieren',
     selectTwoFiles: 'Wähle zwei Dateien oder je eine Datei pro Fenster zum Vergleichen.',
+    overview: 'Änderungsübersicht',
   },
   splitCombine: {
     splitAction: 'Datei teilen...',
