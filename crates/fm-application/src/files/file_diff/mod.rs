@@ -776,6 +776,20 @@ mod tests {
         assert!(response.rows.is_empty());
     }
 
+    #[tokio::test]
+    async fn an_endless_line_is_too_large_instead_of_buffered_whole() {
+        let endless = vec![b'a'; windowed::MAX_LINE_BYTES + 2 * 1024 * 1024];
+        let dir = tempfile::tempdir().unwrap();
+        let response = service()
+            .diff(
+                request(&dir, &endless, b"small\n", false, false),
+                64 * 1024 * 1024,
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.outcome, FileDiffOutcomeDto::TooLarge);
+    }
+
     /// Numbered lines, enough to be compared window by window.
     fn long_file() -> Vec<String> {
         (0..MAX_DIFF_LINES + 5_000)

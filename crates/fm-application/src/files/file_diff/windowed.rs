@@ -26,7 +26,11 @@ pub(super) const MAX_WINDOWED_LINES: usize = 30_000_000;
 /// Longest stretch of one line sent to the view.
 const MAX_ROW_CHARS: usize = 4096;
 /// Indexes kept at once; the oldest is dropped, and its view asks again.
-const MAX_SESSIONS: usize = 2;
+const MAX_SESSIONS: usize = 4;
+/// Most lines (both sides) the kept indexes hold together; the newest is always kept.
+const MAX_SESSION_LINES: usize = 2 * MAX_WINDOWED_LINES;
+/// Longest line the indexer holds to hash it; a file with a longer one is not compared.
+pub(super) const MAX_LINE_BYTES: usize = 8 * 1024 * 1024;
 const READ_CHUNK: usize = 256 * 1024;
 
 /// Where each line of one file starts, and the hash of what it is compared by.
@@ -62,8 +66,12 @@ impl Sessions {
         let id = Uuid::new_v4();
         let mut sessions = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         sessions.push_back((id, session));
-        while sessions.len() > MAX_SESSIONS {
-            sessions.pop_front();
+        let lines = |session: &Session| session.left.offsets.len() + session.right.offsets.len();
+        let mut held: usize = sessions.iter().map(|(_, session)| lines(session)).sum();
+        while sessions.len() > 1 && (sessions.len() > MAX_SESSIONS || held > MAX_SESSION_LINES) {
+            if let Some((_, oldest)) = sessions.pop_front() {
+                held -= lines(&oldest);
+            }
         }
         id
     }
@@ -103,7 +111,8 @@ fn hash_line(line: &[u8], options: DiffOptions) -> u64 {
     hasher.finish()
 }
 
-/// Indexes a stream; `None` when it has more than `max_lines` lines. Lines are those of
+/// Indexes a stream; `None` when it has more than `max_lines` lines or a line over
+/// [`MAX_LINE_BYTES`] that continues past a read. Lines are those of
 /// `str::lines`: a final newline starts no further line.
 async fn index_lines(
     mut reader: ProviderReadStream,
@@ -139,7 +148,7 @@ async fn index_lines(
         }
         pending.extend_from_slice(&buffer[start..read]);
         base += read as u64;
-        if index.hashes.len() > max_lines {
+        if index.hashes.len() > max_lines || pending.len() > MAX_LINE_BYTES {
             return Ok(None);
         }
     }

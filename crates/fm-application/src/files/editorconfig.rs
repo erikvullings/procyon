@@ -20,6 +20,12 @@ const MAX_WIDTH: u32 = 16;
 const MAX_VARIANTS: usize = 64;
 /// The most numbers a `{from..to}` glob range expands to.
 const MAX_RANGE_ITEMS: i64 = 1000;
+/// A longer section pattern is ignored: no real one comes close.
+const MAX_PATTERN_BYTES: usize = 1024;
+/// The longest a pattern may grow by writing out its ranges.
+const MAX_EXPANDED_BYTES: usize = 16 * 1024;
+/// The most `**` glued to other text in one pattern; each doubles the globs and recurses once.
+const MAX_GLUED_STARS: usize = 6;
 
 #[derive(Debug)]
 struct Section {
@@ -64,8 +70,9 @@ fn parse(text: &str) -> ConfigFile {
     config
 }
 
-/// `{1..3}` written out as `{1,2,3}`; globset has no numeric ranges.
-fn expand_ranges(pattern: &str) -> String {
+/// `{1..3}` written out as `{1,2,3}`; globset has no numeric ranges. `None` once the result would
+/// pass [`MAX_EXPANDED_BYTES`].
+fn expand_ranges(pattern: &str) -> Option<String> {
     let mut expanded = String::with_capacity(pattern.len());
     let mut rest = pattern;
     while let Some(open) = rest.find('{') {
@@ -83,20 +90,27 @@ fn expand_ranges(pattern: &str) -> String {
             expanded.push_str(&items.join(","));
             rest = &rest[close..];
         }
+        if expanded.len() > MAX_EXPANDED_BYTES {
+            return None;
+        }
     }
     expanded.push_str(rest);
-    expanded
+    (expanded.len() <= MAX_EXPANDED_BYTES).then_some(expanded)
+}
+
+/// A `**` that is not a whole path segment.
+fn is_glued(pattern: &str, at: usize) -> bool {
+    let before = &pattern[..at];
+    let after = &pattern[at + 2..];
+    !(before.is_empty() || before.ends_with('/')) || !(after.is_empty() || after.starts_with('/'))
 }
 
 /// An editorconfig `**` crosses folders wherever it stands, while globset only does so as a whole
 /// path segment: a glued one is written as both "within a name" and "across folders".
 fn glob_variants(pattern: &str) -> Vec<String> {
-    let glued = pattern.match_indices("**").find(|(at, _)| {
-        let before = &pattern[..*at];
-        let after = &pattern[at + 2..];
-        !(before.is_empty() || before.ends_with('/'))
-            || !(after.is_empty() || after.starts_with('/'))
-    });
+    let glued = pattern
+        .match_indices("**")
+        .find(|(at, _)| is_glued(pattern, *at));
     let Some((at, _)) = glued else {
         return vec![pattern.to_owned()];
     };
@@ -112,20 +126,32 @@ fn glob_variants(pattern: &str) -> Vec<String> {
 /// Whether a section's glob covers `path`, the file relative to the `.editorconfig`'s folder. A
 /// pattern without a `/` matches the name at any depth.
 fn matches(pattern: &str, path: &str) -> bool {
+    // A hostile file must not exhaust the stack or the memory.
+    if pattern.len() > MAX_PATTERN_BYTES {
+        return false;
+    }
     let anchored = if pattern.contains('/') {
         pattern.trim_start_matches('/').to_owned()
     } else {
         format!("**/{pattern}")
     };
-    glob_variants(&expand_ranges(&anchored))
-        .iter()
-        .any(|variant| {
-            globset::GlobBuilder::new(variant)
-                .literal_separator(true)
-                .backslash_escape(true)
-                .build()
-                .is_ok_and(|glob| glob.compile_matcher().is_match(path))
-        })
+    let Some(expanded) = expand_ranges(&anchored) else {
+        return false;
+    };
+    let glued = expanded
+        .match_indices("**")
+        .filter(|(at, _)| is_glued(&expanded, *at))
+        .count();
+    if glued > MAX_GLUED_STARS {
+        return false;
+    }
+    glob_variants(&expanded).iter().any(|variant| {
+        globset::GlobBuilder::new(variant)
+            .literal_separator(true)
+            .backslash_escape(true)
+            .build()
+            .is_ok_and(|glob| glob.compile_matcher().is_match(path))
+    })
 }
 
 fn width(value: Option<&String>) -> Option<u32> {
@@ -304,6 +330,18 @@ mod tests {
         assert!(!matches("file{1..3}.txt", "file4.txt"));
         assert!(matches("[!a]?.c", "bz.c"));
         assert!(matches("{package.json,.travis.yml}", "package.json"));
+    }
+
+    #[test]
+    fn hostile_patterns_are_skipped() {
+        let stars = "a**".repeat(21_000);
+        assert!(!matches(&stars, "a"));
+        assert!(!matches(&format!("{}*", "a**".repeat(7)), "aaaaaaa"));
+        assert!(matches(&"a**".repeat(6), "aaaaaa"));
+        let ranges = "{0..999}".repeat(100);
+        assert!(expand_ranges(&ranges).is_none());
+        assert!(!matches(&ranges, "0"));
+        assert!(!matches(&"a".repeat(2000), &"a".repeat(2000)));
     }
 
     #[test]
