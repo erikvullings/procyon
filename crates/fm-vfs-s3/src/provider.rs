@@ -854,6 +854,42 @@ impl FileSystemProvider for S3FileSystemProvider {
         self.read_range(entry, 0, None, cancellation).await
     }
 
+    /// One `HEAD` of the object, rather than a listing of its whole prefix.
+    async fn identity(
+        &self,
+        entry: &EntryRef,
+        cancellation: CancellationToken,
+    ) -> Result<fm_vfs::FileIdentity, VfsError> {
+        cancelled(&cancellation)?;
+        let parsed = Parsed::parse(&entry.location)?;
+        let (bucket, credentials) = self.bucket_and_credentials(&parsed.connection_id).await?;
+        let url = rusty_s3::actions::HeadObject::new(&bucket, Some(&credentials), &parsed.key)
+            .sign(SIGNED_URL_TTL);
+        let response = self.http.head(url).send().await.map_err(map_reqwest)?;
+        let response = ensure_success(response).await?;
+        let header = |name: &str| {
+            response
+                .headers()
+                .get(name)
+                .and_then(|value| value.to_str().ok())
+                .map(str::trim)
+        };
+        let modified_at = header("x-amz-meta-mtime")
+            .and_then(|text| text.parse().ok())
+            .and_then(|seconds| chrono::DateTime::from_timestamp(seconds, 0))
+            .or_else(|| {
+                header("last-modified")
+                    .and_then(|text| chrono::DateTime::parse_from_rfc2822(text).ok())
+                    .map(|time| time.with_timezone(&chrono::Utc))
+            });
+        Ok(fm_vfs::FileIdentity {
+            kind: EntryKind::File,
+            size: header("content-length").and_then(|text| text.parse().ok()),
+            modified_at,
+            revision: header("etag").map(str::to_owned),
+        })
+    }
+
     fn native_hash_algorithms(&self) -> &'static [fm_vfs::HashAlgorithm] {
         &[fm_vfs::HashAlgorithm::Md5]
     }

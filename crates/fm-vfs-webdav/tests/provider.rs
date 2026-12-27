@@ -648,3 +648,29 @@ async fn an_upload_carries_the_modification_time() {
         );
     }
 }
+
+/// Task 0500: a thumbnail's cache key needs the file's revision, from one request.
+#[tokio::test]
+async fn identity_reports_the_etag_which_changes_with_the_content() {
+    let fixture = WebDavFixture::start(FixtureAuth::Basic).await;
+    fixture.put("/photo.jpg", b"first").await;
+    let provider = provider(&fixture.base_url, WebDavAuthScheme::Basic);
+    let entry = EntryRef {
+        id: EntryId::new(),
+        location: root().join("photo.jpg").unwrap(),
+    };
+
+    let before = provider
+        .identity(&entry, CancellationToken::new())
+        .await
+        .unwrap();
+    fixture.put("/photo.jpg", b"other").await;
+    let after = provider
+        .identity(&entry, CancellationToken::new())
+        .await
+        .unwrap();
+
+    assert_eq!(before.size, Some(5));
+    assert!(before.revision.is_some());
+    assert_ne!(before.revision, after.revision);
+}

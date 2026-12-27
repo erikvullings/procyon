@@ -450,7 +450,14 @@ fn head_object(request: &Request, key: &str, store: &Store) -> Response {
     let Some(bytes) = found else {
         return not_found();
     };
-    let mut headers = vec![("ETag".to_owned(), "\"fixture\"".to_owned())];
+    let mut headers = vec![
+        ("ETag".to_owned(), "\"fixture\"".to_owned()),
+        // The date listings report (`LastModified`), in the header's format.
+        (
+            "Last-Modified".to_owned(),
+            "Thu, 01 Jan 2026 00:00:00 GMT".to_owned(),
+        ),
+    ];
     if let Some(mtime) = store.mtimes.get(key) {
         headers.push(("x-amz-meta-mtime".to_owned(), mtime.clone()));
     }

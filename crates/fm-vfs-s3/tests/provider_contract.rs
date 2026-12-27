@@ -949,3 +949,30 @@ async fn an_object_above_the_copy_limit_is_copied_in_parts_with_its_time() {
 
     wait_for_content(&provider, &renamed, b"0123456789").await;
 }
+
+/// Task 0500: a thumbnail's cache key needs the object's revision, from one `HEAD`.
+#[tokio::test]
+async fn identity_reports_size_time_and_etag() {
+    let (_fixture, provider) = provider().await;
+    let location = root().join("photo.jpg").expect("location");
+    write_all(&provider, &location, b"first", false).await;
+    let entry = fm_vfs::EntryRef {
+        id: fm_domain::EntryId::new(),
+        location,
+    };
+
+    let identity = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        loop {
+            if let Ok(found) = provider.identity(&entry, CancellationToken::new()).await {
+                break found;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the upload becomes visible");
+
+    assert_eq!(identity.size, Some(5));
+    assert!(identity.modified_at.is_some());
+    assert!(identity.revision.is_some());
+}

@@ -450,6 +450,17 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         Ok(to_entry_summary(entry.location.clone(), name, &item))
     }
 
+    async fn identity(
+        &self,
+        entry: &EntryRef,
+        cancellation: CancellationToken,
+    ) -> Result<fm_vfs::FileIdentity, VfsError> {
+        cancelled(&cancellation)?;
+        let item = self.fetch_item(&entry.location, &cancellation).await?;
+        let summary = to_entry_summary(entry.location.clone(), String::new(), &item);
+        Ok(fm_vfs::FileIdentity::new(&summary, item.c_tag))
+    }
+
     async fn folder_size(
         &self,
         location: &Location,

@@ -633,6 +633,50 @@ impl FileSystemProvider for WebDavFileSystemProvider {
             })
     }
 
+    /// One `PROPFIND` of the file itself, rather than a listing of its whole folder.
+    async fn identity(
+        &self,
+        entry: &EntryRef,
+        cancellation: CancellationToken,
+    ) -> Result<fm_vfs::FileIdentity, VfsError> {
+        cancelled(&cancellation)?;
+        let parsed = Parsed::parse(&entry.location)?;
+        let parameters = self.resolve(&parsed).await?;
+        let url = self.url_for(&parsed, &parameters)?;
+        let response = self
+            .request(
+                &parameters,
+                propfind_method(),
+                url,
+                Some(("Depth", "0")),
+                Some(PROPFIND_BODY.as_bytes().to_vec()),
+            )
+            .await?;
+        if !(response.status().is_success() || response.status() == StatusCode::MULTI_STATUS) {
+            return Err(map_status(response.status(), &entry.location.uri));
+        }
+        let body = response.bytes().await.map_err(map_reqwest)?;
+        let found = parse_multistatus(&body)
+            .map_err(|error| VfsError::Io {
+                message: error.to_string(),
+            })?
+            .into_iter()
+            .next()
+            .ok_or_else(|| VfsError::NotFound {
+                location: entry.location.uri.clone(),
+            })?;
+        Ok(fm_vfs::FileIdentity {
+            kind: if found.is_collection {
+                EntryKind::Directory
+            } else {
+                EntryKind::File
+            },
+            size: (!found.is_collection).then_some(found.content_length.unwrap_or(0)),
+            modified_at: found.last_modified,
+            revision: found.etag,
+        })
+    }
+
     fn native_hash_algorithms(&self) -> &'static [fm_vfs::HashAlgorithm] {
         &[fm_vfs::HashAlgorithm::Sha1, fm_vfs::HashAlgorithm::Md5]
     }

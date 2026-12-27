@@ -498,6 +498,15 @@ fn href_for(layout: &Layout, key: &str) -> String {
     }
 }
 
+/// The `getetag` a file is listed with: it changes exactly when the content does.
+fn etag_of(bytes: &[u8]) -> String {
+    let digest: String = Md5::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("\"{digest}\"")
+}
+
 fn propfind_response(
     entries: &HashMap<String, StoredEntry>,
     mtimes: &HashMap<String, String>,
@@ -522,8 +531,9 @@ fn propfind_response(
         ));
     } else if let Some(StoredEntry::File(bytes)) = entries.get(request_path) {
         body.push_str(&format!(
-            "<D:response><D:href>{base}</D:href><D:propstat><D:prop><D:resourcetype/><D:getcontentlength>{}</D:getcontentlength>{}</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>",
+            "<D:response><D:href>{base}</D:href><D:propstat><D:prop><D:resourcetype/><D:getcontentlength>{}</D:getcontentlength><D:getetag>{}</D:getetag>{}</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>",
             bytes.len(),
+            etag_of(bytes),
             modified(request_path)
         ));
     }
@@ -545,8 +555,9 @@ fn propfind_response(
                 "<D:response><D:href>{child_base}/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"
             )),
             StoredEntry::File(bytes) => body.push_str(&format!(
-                "<D:response><D:href>{child_base}</D:href><D:propstat><D:prop><D:resourcetype/><D:getcontentlength>{}</D:getcontentlength>{}</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>",
+                "<D:response><D:href>{child_base}</D:href><D:propstat><D:prop><D:resourcetype/><D:getcontentlength>{}</D:getcontentlength><D:getetag>{}</D:getetag>{}</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>",
                 bytes.len(),
+                etag_of(bytes),
                 modified(path)
             )),
         }

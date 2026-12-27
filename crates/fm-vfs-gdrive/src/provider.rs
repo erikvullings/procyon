@@ -675,6 +675,22 @@ impl FileSystemProvider for GoogleDriveFileSystemProvider {
         Ok(self.summary(entry.location.clone(), &node))
     }
 
+    async fn identity(
+        &self,
+        entry: &EntryRef,
+        cancellation: CancellationToken,
+    ) -> Result<fm_vfs::FileIdentity, VfsError> {
+        let (_, node) = self.resolve(&entry.location, &cancellation).await?;
+        let revision = node
+            .file
+            .as_ref()
+            .and_then(|file| file.md5_checksum.clone());
+        Ok(fm_vfs::FileIdentity::new(
+            &self.summary(entry.location.clone(), &node),
+            revision,
+        ))
+    }
+
     async fn file_size(
         &self,
         entry: &EntryRef,

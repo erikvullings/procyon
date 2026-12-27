@@ -2513,3 +2513,20 @@ async fn a_scoped_connection_addresses_its_own_drive_and_folder() {
         .unwrap();
     assert_eq!(names(listing), vec!["deep.txt".to_owned()]);
 }
+
+/// Task 0500: a thumbnail's cache key needs the item's content tag.
+#[tokio::test]
+async fn identity_reports_the_content_tag_which_changes_with_the_content() {
+    let fixture = GraphFixture::start().await;
+    fixture.create_file("", "photo.jpg", b"first").await;
+    let provider = provider(&fixture).await;
+    let file = entry(root(CONNECTION_A).join("photo.jpg").unwrap());
+
+    let before = provider.identity(&file, cancel()).await.unwrap();
+    assert!(fixture.update_file("photo.jpg", b"other").await);
+    let after = provider.identity(&file, cancel()).await.unwrap();
+
+    assert_eq!(before.size, Some(5));
+    assert!(before.revision.is_some());
+    assert_ne!(before.revision, after.revision);
+}

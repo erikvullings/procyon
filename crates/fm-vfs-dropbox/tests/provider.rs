@@ -561,3 +561,25 @@ async fn a_cancelled_call_does_nothing() {
     assert!(matches!(result, Err(VfsError::Cancelled)), "{result:?}");
     assert!(fixture.requests().is_empty());
 }
+
+/// Task 0500: a thumbnail's cache key needs the file's content hash.
+#[tokio::test]
+async fn identity_reports_the_content_hash_which_changes_with_the_content() {
+    let fixture = DropboxFixture::start().await;
+    let provider = provider(&fixture);
+    let location = at("photo.jpg");
+    write_all(&provider, &location, b"first", true, false)
+        .await
+        .expect("write");
+    let file = entry(location.clone());
+
+    let before = provider.identity(&file, cancel()).await.expect("identity");
+    write_all(&provider, &location, b"other", true, true)
+        .await
+        .expect("overwrite");
+    let after = provider.identity(&file, cancel()).await.expect("identity");
+
+    assert_eq!(before.size, Some(5));
+    assert!(before.revision.is_some());
+    assert_ne!(before.revision, after.revision);
+}

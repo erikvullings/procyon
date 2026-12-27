@@ -6,10 +6,10 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     AttributeChange, AttributeSnapshot, AttributeSupport, ChangeBatch, ChangeTracking,
-    CopyCommitOptions, DirectoryPage, EntryRef, EntryRevision, ItemDescriptionSupport, ListOptions,
-    PhotoFacet, PreviewRequest, ProviderCapabilities, ProviderChangeStream, ProviderPreview,
-    ProviderReadStream, ProviderWriteStream, RemoveOptions, RemoveReport, TransferCapabilities,
-    TransferEndpoint, VfsError, WriteOptions,
+    CopyCommitOptions, DirectoryPage, EntryRef, EntryRevision, FileIdentity,
+    ItemDescriptionSupport, ListOptions, PhotoFacet, PreviewRequest, ProviderCapabilities,
+    ProviderChangeStream, ProviderPreview, ProviderReadStream, ProviderWriteStream, RemoveOptions,
+    RemoveReport, TransferCapabilities, TransferEndpoint, VfsError, WriteOptions,
 };
 
 /// Provider-neutral asynchronous filesystem interface.
@@ -242,6 +242,18 @@ pub trait FileSystemProvider: Send + Sync {
         Err(VfsError::UnsupportedCapability {
             capability: ProviderCapabilities::LIST,
         })
+    }
+
+    /// Returns what identifies a file's content (size, time, revision) without reading it.
+    /// Providers with a revision, or a cheaper request than [`inspect`](Self::inspect),
+    /// override this; the default has no revision.
+    async fn identity(
+        &self,
+        entry: &EntryRef,
+        cancellation: CancellationToken,
+    ) -> Result<FileIdentity, VfsError> {
+        let summary = self.inspect(entry, cancellation).await?;
+        Ok(FileIdentity::new(&summary, None))
     }
 
     /// Returns a regular file's logical byte length for operation planning.

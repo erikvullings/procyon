@@ -23,6 +23,8 @@ pub(crate) struct DavEntry {
     /// `getlastmodified`, parsed from its RFC 1123 text, when present and
     /// well-formed.
     pub last_modified: Option<DateTime<Utc>>,
+    /// `getetag`, as the server wrote it (quotes included), when present.
+    pub etag: Option<String>,
 }
 
 /// A malformed or unparseable `multistatus` response body.
@@ -47,6 +49,7 @@ pub(crate) fn parse_multistatus(body: &[u8]) -> Result<Vec<DavEntry>, XmlError> 
     let mut current_collection = false;
     let mut current_length: Option<u64> = None;
     let mut current_modified: Option<DateTime<Utc>> = None;
+    let mut current_etag: Option<String> = None;
     let mut text_target: Option<&'static str> = None;
     let mut buffer = Vec::new();
 
@@ -62,11 +65,13 @@ pub(crate) fn parse_multistatus(body: &[u8]) -> Result<Vec<DavEntry>, XmlError> 
                     current_collection = false;
                     current_length = None;
                     current_modified = None;
+                    current_etag = None;
                 }
                 "collection" => current_collection = true,
                 "href" => text_target = Some("href"),
                 "getcontentlength" => text_target = Some("length"),
                 "getlastmodified" => text_target = Some("modified"),
+                "getetag" => text_target = Some("etag"),
                 _ => {}
             },
             Event::Text(text) => {
@@ -76,6 +81,7 @@ pub(crate) fn parse_multistatus(body: &[u8]) -> Result<Vec<DavEntry>, XmlError> 
                         .into_owned();
                     match target {
                         "href" => current_href = Some(value),
+                        "etag" => current_etag = Some(value.trim().to_owned()),
                         "length" => current_length = value.trim().parse().ok(),
                         "modified" => {
                             current_modified = DateTime::parse_from_rfc2822(value.trim())
@@ -90,7 +96,7 @@ pub(crate) fn parse_multistatus(body: &[u8]) -> Result<Vec<DavEntry>, XmlError> 
                 let name = local_name(tag.name());
                 if matches!(
                     name.as_str(),
-                    "href" | "getcontentlength" | "getlastmodified"
+                    "href" | "getcontentlength" | "getlastmodified" | "getetag"
                 ) {
                     text_target = None;
                 }
@@ -101,6 +107,7 @@ pub(crate) fn parse_multistatus(body: &[u8]) -> Result<Vec<DavEntry>, XmlError> 
                             is_collection: current_collection,
                             content_length: current_length.take(),
                             last_modified: current_modified.take(),
+                            etag: current_etag.take(),
                         });
                     }
                     current_collection = false;

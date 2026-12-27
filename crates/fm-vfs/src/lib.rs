@@ -11,6 +11,7 @@ mod change_tracking;
 mod content;
 mod copy_control;
 mod error;
+mod identity;
 mod location_validation;
 mod native_hash;
 mod preview;
@@ -31,6 +32,7 @@ pub use content::{
 };
 pub use copy_control::CopyControl;
 pub use error::VfsError;
+pub use identity::FileIdentity;
 pub use location_validation::validate_connection_location;
 pub use native_hash::{HashAlgorithm, NativeHash, decode_hex};
 pub use preview::{DEFAULT_PREVIEW_MAX_BYTES, MAX_PREVIEW_EDGE, PreviewRequest, ProviderPreview};

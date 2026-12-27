@@ -444,6 +444,25 @@ impl FileSystemProvider for DropboxFileSystemProvider {
         Ok(Self::summary(entry.location.clone(), &metadata))
     }
 
+    async fn identity(
+        &self,
+        entry: &EntryRef,
+        cancellation: CancellationToken,
+    ) -> Result<fm_vfs::FileIdentity, VfsError> {
+        check(&cancellation)?;
+        let parsed = Self::parse(&entry.location)?;
+        if parsed.path.is_empty() {
+            let summary = self.inspect(entry, cancellation).await?;
+            return Ok(fm_vfs::FileIdentity::new(&summary, None));
+        }
+        let token = self.token(&parsed).await?;
+        let metadata = self
+            .metadata_of(&token, &parsed.path, &entry.location.uri, &cancellation)
+            .await?;
+        let summary = Self::summary(entry.location.clone(), &metadata);
+        Ok(fm_vfs::FileIdentity::new(&summary, metadata.content_hash))
+    }
+
     async fn file_size(
         &self,
         entry: &EntryRef,
