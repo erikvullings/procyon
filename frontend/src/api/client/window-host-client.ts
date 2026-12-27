@@ -17,6 +17,12 @@ export interface WindowHostClient {
   /** Applies theme-derived chrome colours to the host window. Cosmetic; never rejects. */
   setWindowChrome(chrome: WindowChrome): Promise<void>;
 
+  /**
+   * Tells the host whether this window holds unsaved editor text, so that closing it or quitting
+   * asks first. A browser host guards with `beforeunload` instead. Never rejects.
+   */
+  setUnsavedChanges(dirty: boolean): Promise<void>;
+
   /** Sets the host window title (what the macOS Dock menu lists). Never rejects. */
   setWindowTitle(title: string): Promise<void>;
 

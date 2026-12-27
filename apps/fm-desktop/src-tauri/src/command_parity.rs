@@ -95,6 +95,7 @@ const DESKTOP_ONLY: &[&str] = &[
     "set_semantic_ocr_consent",
     "set_semantic_ocr_replace_original",
     "set_shell_integration",
+    "set_unsaved_changes",
     "set_window_decorations",
     "shell_integrations",
     "take_launch_reveals",

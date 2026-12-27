@@ -68,6 +68,9 @@ export interface ThemeSettings {
   readonly activeCustomId?: string | null;
 }
 
+/** Most custom themes the settings keep; the backend drops any past it. */
+export const MAX_CUSTOM_THEMES = 64;
+
 export const NO_CUSTOM_THEMES: ThemeSettings = { custom: [] };
 
 function builtin(setting: ThemeSetting): ThemeDefinition {

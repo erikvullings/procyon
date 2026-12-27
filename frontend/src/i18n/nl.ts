@@ -445,6 +445,7 @@ export const nl = {
     delete: 'Thema verwijderen',
     name: 'Themanaam',
     guessed: 'Niet in het bestand, dus voor je gekozen: {tokens}',
+    limitReached: 'Er kunnen niet meer dan {max} thema’s worden bewaard. Verwijder er eerst een.',
     importFailed: 'Dit bestand is geen leesbaar thema.',
     interfaceColours: 'Interfacekleuren',
     syntaxColours: 'Syntaxiskleuren',

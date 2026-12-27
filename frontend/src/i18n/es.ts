@@ -441,6 +441,7 @@ export const es = {
     delete: 'Eliminar tema',
     name: 'Nombre del tema',
     guessed: 'No están en el archivo, así que se eligieron por ti: {tokens}',
+    limitReached: 'No se pueden conservar más de {max} temas. Elimina uno primero.',
     importFailed: 'Este archivo no es un tema legible.',
     interfaceColours: 'Colores de la interfaz',
     syntaxColours: 'Colores de sintaxis',

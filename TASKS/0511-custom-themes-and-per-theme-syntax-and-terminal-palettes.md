@@ -82,3 +82,5 @@ One PR each: palettes, live updates, custom themes, high contrast.
   in the editor are untranslated identifiers. Named upstream schemes keep their syntax colours, some
   below AA; the AA test covers syntax only for light, dark and high contrast. Not checked: theme
   export/import in the Tauri webview, and forced colours on Windows.
+- 2026-12-28 claude (review fixes): a 65th custom theme was selected and then silently dropped by
+  the backend's bound; creating or importing past 64 is now refused with a message.

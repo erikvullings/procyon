@@ -33,6 +33,7 @@ mod semantic_production;
 mod shell_history;
 mod shell_integration;
 mod tile_protocol;
+mod unsaved_changes;
 /// Other desktops have no key store for the vault yet.
 #[cfg(target_os = "macos")]
 mod vault_keychain;
@@ -109,6 +110,15 @@ fn warn_before_quit<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     on_confirm: impl FnOnce() + Send + 'static,
 ) -> bool {
+    // Asked even for an approved exit (an update): the text would be lost just the same.
+    if app.state::<unsaved_changes::UnsavedChanges>().any() {
+        let handle = app.clone();
+        unsaved_changes::confirm_discard(app, move || {
+            handle.state::<unsaved_changes::UnsavedChanges>().clear();
+            on_confirm();
+        });
+        return true;
+    }
     let warning = app.state::<ExitWarning>();
     if warning.approved.load(Ordering::SeqCst) {
         return false;
@@ -497,6 +507,15 @@ pub fn run() {
                 "New Window",
                 "ui.newWorkspaceWindow",
             );
+            // Cmd+Q, the Dock's Quit and logging out terminate without `ExitRequested`.
+            #[cfg(target_os = "macos")]
+            {
+                let handle = app.handle().clone();
+                fm_platform_macos::install_terminate_guard(move || {
+                    let app = handle.clone();
+                    warn_before_quit(&handle, move || app.exit(0))
+                });
+            }
 
             // `tauri.conf.json`'s declared window carries `"create": false` so it is never
             // auto-built here: this app must instead check, at every launch, whether one or more
@@ -571,6 +590,7 @@ pub fn run() {
         .manage(window_session::WindowSession::default())
         .manage(launch::PendingReveals::default())
         .manage(ExitWarning::default())
+        .manage(unsaved_changes::UnsavedChanges::default())
         .manage(WindowStateSaveDebouncer::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)) {
@@ -586,6 +606,22 @@ pub fn run() {
                 tracing::info!(label = window.label(), event = ?event, "window lifecycle");
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window
+                    .state::<unsaved_changes::UnsavedChanges>()
+                    .contains(window.label())
+                {
+                    api.prevent_close();
+                    let closing_window = window.clone();
+                    unsaved_changes::confirm_discard(window.app_handle(), move || {
+                        closing_window
+                            .state::<unsaved_changes::UnsavedChanges>()
+                            .set(closing_window.label(), false);
+                        if let Err(error) = closing_window.close() {
+                            tracing::warn!(%error, "could not close window after discarding");
+                        }
+                    });
+                    return;
+                }
                 #[cfg(not(target_os = "macos"))]
                 if (window.label() == "main" || window.label().starts_with("workspace-"))
                     && window
@@ -629,6 +665,9 @@ pub fn run() {
                 }
             }
             if matches!(event, tauri::WindowEvent::Destroyed) {
+                window
+                    .state::<unsaved_changes::UnsavedChanges>()
+                    .set(window.label(), false);
                 let registry = window.state::<Arc<plugin_spa::PanelRegistry>>();
                 registry.end_window_close(window.label());
                 for label in registry.labels_for_window(window.label()) {
@@ -1073,6 +1112,7 @@ pub fn run() {
             commands::resize_embedded_terminal,
             commands::close_embedded_terminal,
             commands::set_caption_colours,
+            unsaved_changes::set_unsaved_changes,
             commands::set_window_decorations,
             commands::get_diagnostics,
             commands::open_devtools,

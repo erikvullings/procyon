@@ -72,8 +72,28 @@ export interface FileEditorController {
   dispose(): void;
 }
 
+/** The same file as `entry`, now at `uri` (a Save As). */
+function entryAt(entry: EntrySummary, uri: string): EntrySummary {
+  const segment = uri.replace(/\/+$/u, '').split('/').pop() ?? uri;
+  let name = segment;
+  try {
+    name = decodeURIComponent(segment);
+  } catch {
+    // Typed by hand and not an escape sequence: shown as written.
+  }
+  const dot = name.lastIndexOf('.');
+  const { extension: _extension, ...rest } = entry;
+  return {
+    ...rest,
+    id: uri,
+    name,
+    location: { ...entry.location, uri },
+    ...(dot > 0 ? { extension: name.slice(dot + 1) } : {}),
+  };
+}
+
 /** The stable rejection reason (or error code) a backend failure carries, when it has one. */
-function failureReason(error: unknown): string | undefined {
+export function failureReason(error: unknown): string | undefined {
   if (typeof error !== 'object' || error === null) return undefined;
   const { code, details } = error as { code?: unknown; details?: unknown };
   const reason = (details as { reason?: unknown } | null | undefined)?.reason;
@@ -96,7 +116,9 @@ export function createFileEditorController(options: {
   update: (state: FileEditorState) => void;
 }): FileEditorController {
   const language = editableLanguageForExtension(options.entry.extension, options.entry.name);
-  let state: FileEditorState = { status: 'loading', entry: options.entry };
+  /** The file being edited; a Save As moves it to the copy. */
+  let entry = options.entry;
+  let state: FileEditorState = { status: 'loading', entry };
   let disposed = false;
   let request: AbortController | undefined;
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
@@ -125,12 +147,12 @@ export function createFileEditorController(options: {
     request?.abort();
     request = new AbortController();
     generation += 1;
-    publish({ status: 'loading', entry: options.entry });
+    publish({ status: 'loading', entry });
     try {
       // The parser is fetched alongside, so the text appears already coloured.
       const [loaded] = await Promise.all([
         options.client.loadEditableFile(
-          { location: options.entry.location, ...(encoding === undefined ? {} : { encoding }) },
+          { location: entry.location, ...(encoding === undefined ? {} : { encoding }) },
           request.signal,
         ),
         loadLanguage(language).catch(() => undefined),
@@ -140,7 +162,7 @@ export function createFileEditorController(options: {
       const lineEnding = editorConfig?.endOfLine ?? loaded.lineEnding;
       publish({
         status: 'ready',
-        entry: options.entry,
+        entry,
         language,
         content: loaded.content,
         savedContent: loaded.content,
@@ -165,7 +187,7 @@ export function createFileEditorController(options: {
     } catch (error: unknown) {
       publish({
         status: 'error',
-        entry: options.entry,
+        entry,
         message: loadErrorMessage(error),
       });
     }
@@ -205,8 +227,12 @@ export function createFileEditorController(options: {
       const now = latest();
       if (now !== undefined) {
         const dirty = now.content !== content;
+        // The revision is the copy's, so the editor follows it: paired with the original it
+        // would let a later "Overwrite" clobber the change that caused the conflict.
+        if (destinationUri !== undefined) entry = entryAt(snapshot.entry, destinationUri);
         publish({
           ...now,
+          entry,
           ...(asUtf8 ? { encoding: 'utf-8', byteOrderMark: false } : {}),
           revision: result.revision,
           savedContent: content,

@@ -1,3 +1,5 @@
+import { openSearchPanel } from '@codemirror/search';
+import { EditorView } from '@codemirror/view';
 import m from 'mithril';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FileDiffResult, Location } from '../../models';
@@ -136,5 +138,33 @@ describe('merge mode', () => {
     await view.step();
     expect(view.onClose).not.toHaveBeenCalled();
     expect(root.textContent).toContain('changed on disk');
+  });
+
+  it('leaves Escape to CodeMirror while it has something of its own to close', async () => {
+    const view = await openMerge(files);
+    await view.click('[data-side=left] button.fm-merge-copy');
+    const editor = root.querySelector<HTMLElement>('[data-side=right] .cm-editor');
+    const codeMirror = EditorView.findFromDOM(editor as HTMLElement) as EditorView;
+    const pressEscape = async () => {
+      codeMirror.contentDOM.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+      await view.step();
+    };
+
+    openSearchPanel(codeMirror);
+    await view.step();
+    await pressEscape();
+    expect(root.querySelector('.fm-diff-guard')).toBeNull();
+    expect(editor?.querySelector('.cm-panel')).toBeNull();
+
+    codeMirror.dispatch({ selection: { anchor: 0, head: 3 } });
+    await pressEscape();
+    expect(root.querySelector('.fm-diff-guard')).toBeNull();
+    expect(codeMirror.state.selection.main.empty).toBe(true);
+
+    await pressEscape();
+    expect(root.querySelector('.fm-diff-guard')).not.toBeNull();
+    expect(view.onClose).not.toHaveBeenCalled();
   });
 });

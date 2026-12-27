@@ -445,6 +445,7 @@ export const pt = {
     delete: 'Eliminar tema',
     name: 'Nome do tema',
     guessed: 'Não estão no ficheiro, por isso foram escolhidos por si: {tokens}',
+    limitReached: 'Não é possível guardar mais de {max} temas. Elimine um primeiro.',
     importFailed: 'Este ficheiro não é um tema legível.',
     interfaceColours: 'Cores da interface',
     syntaxColours: 'Cores de sintaxe',

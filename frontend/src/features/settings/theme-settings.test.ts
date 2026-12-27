@@ -1,6 +1,10 @@
 import m from 'mithril';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { copyTheme, type ThemeSettings as StoredThemes } from '../../themes/custom-theme';
+import {
+  copyTheme,
+  MAX_CUSTOM_THEMES,
+  type ThemeSettings as StoredThemes,
+} from '../../themes/custom-theme';
 import { THEMES, type ThemeSetting } from '../../themes/theme-registry';
 import { ThemeSettings } from './theme-settings';
 
@@ -75,5 +79,18 @@ describe('ThemeSettings', () => {
     await vi.waitFor(() => expect(themes.custom[0]?.name).toBe('Imp'));
     m.redraw.sync();
     expect(root.querySelector('.fm-theme-guessed')?.textContent).toContain('keyword');
+  });
+
+  it('refuses a theme past the limit instead of letting the backend drop it', () => {
+    themes = {
+      custom: Array.from({ length: MAX_CUSTOM_THEMES }, (_, i) =>
+        copyTheme(THEMES.nord, `t${i}`, `T${i}`),
+      ),
+    };
+    mount();
+    click('.fm-theme-create');
+    expect(themes.custom).toHaveLength(MAX_CUSTOM_THEMES);
+    expect(themes.activeCustomId).toBeUndefined();
+    expect(root.querySelector('[role=alert]')?.textContent).toContain('64');
   });
 });

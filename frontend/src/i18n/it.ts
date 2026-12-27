@@ -443,6 +443,7 @@ export const it = {
     delete: 'Elimina tema',
     name: 'Nome del tema',
     guessed: 'Non presenti nel file, quindi scelti per te: {tokens}',
+    limitReached: 'Non si possono conservare più di {max} temi. Eliminane prima uno.',
     importFailed: 'Questo file non è un tema leggibile.',
     interfaceColours: 'Colori dell’interfaccia',
     syntaxColours: 'Colori della sintassi',

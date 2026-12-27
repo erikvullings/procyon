@@ -11,6 +11,7 @@ import {
   copyTheme,
   definitionFromCustom,
   EDITABLE_COLOUR_TOKENS,
+  MAX_CUSTOM_THEMES,
   NO_CUSTOM_THEMES,
   type ThemeSettings as StoredThemes,
 } from '../../themes/custom-theme';
@@ -53,11 +54,14 @@ export const ThemeSettings: FactoryComponent<ThemeSettingsAttrs> = () => {
   let source: ThemeId = 'dark';
   let guessed: readonly string[] = [];
   let failed = false;
+  let full = false;
 
   /** Stores `custom` and makes it the theme shown. */
   function show(attrs: ThemeSettingsAttrs, custom: CustomTheme): void {
     const themes = attrs.themes ?? NO_CUSTOM_THEMES;
     const exists = themes.custom.some((theme) => theme.id === custom.id);
+    full = !exists && themes.custom.length >= MAX_CUSTOM_THEMES;
+    if (full) return;
     attrs.onChange({
       theme: custom.basedOn,
       themes: {
@@ -91,8 +95,8 @@ export const ThemeSettings: FactoryComponent<ThemeSettingsAttrs> = () => {
     guessed = [];
     try {
       const result = importTheme(file.name, await file.text(), crypto.randomUUID());
-      guessed = result.guessed;
       show(attrs, result.theme);
+      if (!full) guessed = result.guessed;
     } catch {
       failed = true;
     }
@@ -127,6 +131,7 @@ export const ThemeSettings: FactoryComponent<ThemeSettingsAttrs> = () => {
               onclick: () => {
                 const themes = attrs.themes ?? NO_CUSTOM_THEMES;
                 guessed = [];
+                full = false;
                 attrs.onChange({
                   themes: {
                     custom: themes.custom.filter((theme) => theme.id !== custom.id),
@@ -232,6 +237,13 @@ export const ThemeSettings: FactoryComponent<ThemeSettingsAttrs> = () => {
         ]),
         failed
           ? m('p.fm-field-error', { role: 'alert' }, t('themeEditor', 'importFailed'))
+          : undefined,
+        full
+          ? m(
+              'p.fm-field-error',
+              { role: 'alert' },
+              t('themeEditor', 'limitReached', { max: MAX_CUSTOM_THEMES }),
+            )
           : undefined,
         guessed.length === 0
           ? undefined

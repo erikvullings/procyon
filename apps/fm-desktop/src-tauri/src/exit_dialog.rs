@@ -1,4 +1,4 @@
-//! Localised text of the native "background work is running" quit confirmation.
+//! Localised text of the native close and quit confirmations.
 //!
 //! The dialog is raised by the Rust shell, outside the web view, so it cannot use the frontend
 //! catalogues; it follows the language stored in the settings instead.
@@ -20,6 +20,12 @@ pub(crate) struct ExitDialogText {
     pub quit_anyway: &'static str,
     /// Label of the button that keeps the app open.
     pub keep_working: &'static str,
+    /// Title when a window holds unsaved editor text.
+    pub unsaved_title: &'static str,
+    /// Body of that confirmation.
+    pub unsaved_message: &'static str,
+    /// Label of the button that throws the text away.
+    pub discard_changes: &'static str,
 }
 
 const EN: ExitDialogText = ExitDialogText {
@@ -29,6 +35,9 @@ const EN: ExitDialogText = ExitDialogText {
     indexing: "Semantic indexing will stop and reconcile enrolled folders on restart.",
     quit_anyway: "Quit anyway",
     keep_working: "Keep working",
+    unsaved_title: "Unsaved changes",
+    unsaved_message: "Text you have not saved will be lost.",
+    discard_changes: "Discard changes",
 };
 
 const NL: ExitDialogText = ExitDialogText {
@@ -38,6 +47,9 @@ const NL: ExitDialogText = ExitDialogText {
     indexing: "Semantisch indexeren wordt gestopt en de opgenomen mappen worden bij het herstarten bijgewerkt.",
     quit_anyway: "Toch afsluiten",
     keep_working: "Doorgaan met werken",
+    unsaved_title: "Niet-opgeslagen wijzigingen",
+    unsaved_message: "Tekst die u niet hebt opgeslagen gaat verloren.",
+    discard_changes: "Wijzigingen verwerpen",
 };
 
 const DE: ExitDialogText = ExitDialogText {
@@ -47,6 +59,9 @@ const DE: ExitDialogText = ExitDialogText {
     indexing: "Die semantische Indexierung wird beendet und gleicht die aufgenommenen Ordner beim Neustart ab.",
     quit_anyway: "Trotzdem beenden",
     keep_working: "Weiterarbeiten",
+    unsaved_title: "Nicht gespeicherte Änderungen",
+    unsaved_message: "Nicht gespeicherter Text geht verloren.",
+    discard_changes: "Änderungen verwerfen",
 };
 
 const FR: ExitDialogText = ExitDialogText {
@@ -56,6 +71,9 @@ const FR: ExitDialogText = ExitDialogText {
     indexing: "L'indexation sémantique s'arrêtera et rapprochera les dossiers inclus au redémarrage.",
     quit_anyway: "Quitter quand même",
     keep_working: "Continuer à travailler",
+    unsaved_title: "Modifications non enregistrées",
+    unsaved_message: "Le texte non enregistré sera perdu.",
+    discard_changes: "Abandonner les modifications",
 };
 
 const ES: ExitDialogText = ExitDialogText {
@@ -65,6 +83,9 @@ const ES: ExitDialogText = ExitDialogText {
     indexing: "La indexación semántica se detendrá y conciliará las carpetas incluidas al reiniciar.",
     quit_anyway: "Salir de todos modos",
     keep_working: "Seguir trabajando",
+    unsaved_title: "Cambios sin guardar",
+    unsaved_message: "El texto que no haya guardado se perderá.",
+    discard_changes: "Descartar cambios",
 };
 
 const IT: ExitDialogText = ExitDialogText {
@@ -74,6 +95,9 @@ const IT: ExitDialogText = ExitDialogText {
     indexing: "L'indicizzazione semantica si interromperà e riallineerà le cartelle incluse al riavvio.",
     quit_anyway: "Esci comunque",
     keep_working: "Continua a lavorare",
+    unsaved_title: "Modifiche non salvate",
+    unsaved_message: "Il testo non salvato andrà perso.",
+    discard_changes: "Annulla le modifiche",
 };
 
 const PT: ExitDialogText = ExitDialogText {
@@ -83,6 +107,9 @@ const PT: ExitDialogText = ExitDialogText {
     indexing: "A indexação semântica será interrompida e reconciliará as pastas incluídas ao reiniciar.",
     quit_anyway: "Sair mesmo assim",
     keep_working: "Continuar a trabalhar",
+    unsaved_title: "Alterações não guardadas",
+    unsaved_message: "O texto que não guardou será perdido.",
+    discard_changes: "Descartar alterações",
 };
 
 const PL: ExitDialogText = ExitDialogText {
@@ -92,6 +119,9 @@ const PL: ExitDialogText = ExitDialogText {
     indexing: "Indeksowanie semantyczne zostanie zatrzymane, a uwzględnione foldery zostaną uzgodnione po ponownym uruchomieniu.",
     quit_anyway: "Mimo to zakończ",
     keep_working: "Kontynuuj pracę",
+    unsaved_title: "Niezapisane zmiany",
+    unsaved_message: "Niezapisany tekst zostanie utracony.",
+    discard_changes: "Odrzuć zmiany",
 };
 
 /// The dialog text for the user's language.
@@ -127,6 +157,8 @@ mod tests {
             let text = text_for(language);
             assert_ne!(text, &EN, "{language:?} must not fall back to English");
             assert_ne!(text.quit_anyway, text.keep_working);
+            assert_ne!(text.discard_changes, text.keep_working);
+            assert_ne!(text.unsaved_message, EN.unsaved_message);
             assert!(!text.title.is_empty() && !text.indexing.is_empty());
         }
     }

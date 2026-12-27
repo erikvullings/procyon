@@ -2,6 +2,7 @@
  * Side-by-side comparison of two files (tasks 0256 and 0513): text rows, hex or images, merging
  * the two, and resolving conflicts.
  */
+import { EditorView } from '@codemirror/view';
 import m, { type FactoryComponent } from 'mithril';
 import type { OperationClient } from '../../api/client/operation-client.ts';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
@@ -9,6 +10,7 @@ import { tickBox } from '../../components/tick-box';
 import { errorText, t } from '../../i18n';
 import { formatBytes } from '../../i18n/format';
 import type { FileDiffResult } from '../../models';
+import { addUnsavedSource } from '../editor/unsaved-work';
 import type { RangeClient } from './byte-source';
 import { createCloseGuard } from './close-guard';
 import { type ConflictSession, createConflictSession } from './conflict-session';
@@ -75,6 +77,19 @@ function canShowImages(request: FilePairRequest, result: FileDiffResult): boolea
   );
 }
 
+/**
+ * Whether Escape closes something of an editor's first: its find or go-to-line panel, the
+ * completion list, or an extended selection.
+ */
+function isForCodeMirror(event: KeyboardEvent): boolean {
+  if (!(event.target instanceof Element)) return false;
+  const editor = event.target.closest<HTMLElement>('.cm-editor');
+  if (editor === null) return false;
+  if (editor.querySelector('.cm-panel, .cm-tooltip-autocomplete') !== null) return true;
+  const selection = EditorView.findFromDOM(editor)?.state.selection;
+  return selection !== undefined && (selection.ranges.length > 1 || !selection.main.empty);
+}
+
 export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
   let latest: FileDiffDialogAttrs | undefined;
   let loadedKey = '';
@@ -95,6 +110,8 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
   let blocks: readonly ChangeBlock[] = [];
   let reveal: RevealRow | undefined;
   let currentRow = -1;
+  /** The comparison was made again and no rows have been read from it yet. */
+  let comparedAgain = false;
 
   // What is being edited.
   let merge: MergeSession | undefined;
@@ -102,9 +119,7 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
   const editing = (): EditSession | undefined => merge ?? conflicts;
   const guard = createCloseGuard(editing);
 
-  const unloadGuard = (event: BeforeUnloadEvent) => {
-    if (editing()?.dirty === true) event.preventDefault();
-  };
+  const removeUnsaved = addUnsavedSource(() => editing()?.dirty === true);
 
   function releaseComparison(): void {
     abort?.abort();
@@ -138,7 +153,16 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
     }
   }
 
-  function load(attrs: FileDiffDialogAttrs): void {
+  // Few indexes are held by the backend, so another view may have pushed this one out.
+  function compareAgain(row: number): boolean {
+    if (comparedAgain || latest === undefined) return false;
+    comparedAgain = true;
+    load(latest, row);
+    m.redraw();
+    return true;
+  }
+
+  function load(attrs: FileDiffDialogAttrs, row = 0): void {
     const request = attrs.request;
     if (request === undefined) return;
     releaseComparison();
@@ -149,7 +173,7 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
     const controller = new AbortController();
     abort = controller;
     currentRow = -1;
-    reveal = { row: 0 };
+    reveal = { row };
     attrs.client
       .diffFiles(
         request.left.location,
@@ -159,7 +183,12 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
       )
       .then((response) => {
         const redraw = () => m.redraw();
-        const source = createRowSource(attrs.client, response, redraw);
+        const source = createRowSource(attrs.client, response, redraw, {
+          onExpired: compareAgain,
+          onFetched: () => {
+            comparedAgain = false;
+          },
+        });
         // An answer nobody waits for still holds an index on the backend.
         if (controller.signal.aborted) {
           source.dispose();
@@ -234,7 +263,7 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
       return true;
     }
     // With unsaved edits the dialog does not close by itself, so Escape asks first.
-    if (event.key === 'Escape' && editing()?.dirty === true) {
+    if (event.key === 'Escape' && editing()?.dirty === true && !isForCodeMirror(event)) {
       close();
       return true;
     }
@@ -251,13 +280,11 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
       m.redraw();
     };
     window.addEventListener('keydown', keyListener, true);
-    window.addEventListener('beforeunload', unloadGuard);
   }
 
   function stopListening(): void {
     if (keyListener !== undefined) window.removeEventListener('keydown', keyListener, true);
     keyListener = undefined;
-    window.removeEventListener('beforeunload', unloadGuard);
   }
 
   function option(label: string, checked: boolean, onchange: (value: boolean) => void): m.Vnode {
@@ -444,6 +471,7 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
       // While editing, the changes are computed from the buffers instead.
       if (open && editing() === undefined && (!wasOpen || key !== loadedKey)) {
         loadedKey = key;
+        comparedAgain = false;
         load(attrs);
         // The request was made in a redraw that has already drawn the dialog.
         m.redraw();
@@ -460,6 +488,7 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
       releaseEditing();
       releaseComparison();
       stopListening();
+      removeUnsaved();
     },
     view: ({ attrs }) => {
       latest = attrs;

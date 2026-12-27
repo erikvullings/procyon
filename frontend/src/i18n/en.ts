@@ -441,6 +441,7 @@ export const en = {
     delete: 'Delete theme',
     name: 'Theme name',
     guessed: 'Not in the file, so chosen for you: {tokens}',
+    limitReached: 'No more than {max} themes can be kept. Delete one first.',
     importFailed: 'This file is not a theme that can be read.',
     interfaceColours: 'Interface colours',
     syntaxColours: 'Syntax colours',

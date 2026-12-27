@@ -1145,6 +1145,55 @@ pub fn install_dock_menu(menu_title: &str, new_window_title: &str, new_window_ac
     }
 }
 
+type TerminateGuard = Box<dyn Fn() -> bool + Send + Sync>;
+
+static TERMINATE_GUARD: std::sync::OnceLock<TerminateGuard> = std::sync::OnceLock::new();
+
+/// Lets the host hold back `-terminate:` (the Quit menu item and Cmd+Q, the Dock's Quit, logging
+/// out), which otherwise ends the process with nothing to intercept it. `should_cancel` runs on the
+/// main thread; returning true cancels the termination, and the host then quits by its own means
+/// once the person agrees.
+///
+/// A no-op off the main thread or without an application delegate, as [`install_dock_menu`]; only
+/// the first guard installed is kept.
+pub fn install_terminate_guard(should_cancel: impl Fn() -> bool + Send + Sync + 'static) {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    let Some(delegate) = app.delegate() else {
+        return;
+    };
+    if TERMINATE_GUARD.set(Box::new(should_cancel)).is_err() {
+        return;
+    }
+    let delegate_object: &AnyObject = delegate.as_ref();
+    let delegate_class: *mut AnyClass = delegate_object.class() as *const AnyClass as *mut AnyClass;
+    // SAFETY: `types` describes a method returning an `NSApplicationTerminateReply` (an
+    // `NSUInteger`, `Q`) and taking `self`, `_cmd` and the sending application, matching
+    // `should_terminate_imp`. `class_addMethod` leaves an existing implementation alone.
+    unsafe {
+        objc2::ffi::class_addMethod(
+            delegate_class,
+            sel!(applicationShouldTerminate:),
+            core::mem::transmute::<
+                unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject) -> usize,
+                Imp,
+            >(should_terminate_imp),
+            c"Q@:@".as_ptr(),
+        );
+    }
+}
+
+/// `NSTerminateCancel` or `NSTerminateNow`, as the installed guard decides.
+unsafe extern "C-unwind" fn should_terminate_imp(
+    _this: *mut AnyObject,
+    _cmd: Sel,
+    _sender: *mut AnyObject,
+) -> usize {
+    usize::from(!TERMINATE_GUARD.get().is_some_and(|guard| guard()))
+}
+
 /// Process-wide slot for the menu [`install_dock_menu`] built, read back by [`dock_menu_imp`].
 /// Stored as a raw pointer (rather than `Retained<NSMenu>`) because `NSMenu` isn't `Send`/`Sync`
 /// and both are only ever touched from the main thread anyway - see [`install_dock_menu`]'s doc

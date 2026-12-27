@@ -17,6 +17,11 @@ export const tauriWindowHost: WindowHostClient = {
     }
   },
 
+  async setUnsavedChanges(dirty: boolean) {
+    // The desktop window closes without a `beforeunload`, so the shell has to know.
+    await invoke('set_unsaved_changes', { dirty }).catch(() => undefined);
+  },
+
   async setWindowChrome(chrome: WindowChrome) {
     try {
       const win = getCurrentWindow();

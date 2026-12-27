@@ -450,6 +450,7 @@ export const de = {
     delete: 'Design löschen',
     name: 'Name des Designs',
     guessed: 'Nicht in der Datei, daher ergänzt: {tokens}',
+    limitReached: 'Es können höchstens {max} Designs gespeichert werden. Löschen Sie zuerst eines.',
     importFailed: 'Diese Datei ist kein lesbares Design.',
     interfaceColours: 'Oberflächenfarben',
     syntaxColours: 'Syntaxfarben',

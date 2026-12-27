@@ -57,6 +57,11 @@ import {
   operationForDrop,
   validateDropTarget,
 } from '../features/drag-drop/drag-drop';
+import {
+  addUnsavedSource,
+  guardUnsavedWork,
+  type UnsavedGuard,
+} from '../features/editor/unsaved-work';
 import { panesShowing } from '../features/encrypted-folders/locked-tabs';
 import { setUnlockedVaults, vaultFolderOf } from '../features/encrypted-folders/vault-names';
 import type { EntryFormatSettings } from '../features/entry-formatting/entry-formatting';
@@ -1334,6 +1339,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
 
   /** `dispose()` of the `buildControllers` registry set up in `oninit` (controller-registry.ts). */
   let disposeShellControllers: (() => void) | undefined;
+  // Closing the window must not silently drop text typed into an editor.
+  let unsavedGuard: UnsavedGuard | undefined;
+  let removeUnsavedEditors: (() => void) | undefined;
 
   const workspaceControllerContext: WorkspaceControllerContext = {
     state: () => ({
@@ -3201,6 +3209,15 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         settingsWiring.handleSystemThemeChange,
       );
       windowActivity.start();
+      removeUnsavedEditors = addUnsavedSource(() =>
+        [...shellState.editorByTab.values()].some(
+          (editor) => editor.state.status === 'ready' && editor.state.dirty,
+        ),
+      );
+      unsavedGuard = guardUnsavedWork((dirty) => {
+        void attrs.client.windowHost.setUnsavedChanges(dirty);
+      });
+      unsavedGuard.sync();
       document.addEventListener('keydown', miscWiring.updateFunctionKeyModifiers);
       document.addEventListener('keyup', miscWiring.updateFunctionKeyModifiers);
       window.addEventListener('blur', miscWiring.resetFunctionKeyModifiers);
@@ -3301,7 +3318,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       });
     },
 
+    onupdate: () => unsavedGuard?.sync(),
+
     onremove: () => {
+      removeUnsavedEditors?.();
+      unsavedGuard?.dispose();
       document.removeEventListener('pointerdown', closeActivityOnOutsidePointer);
       shellState.removed = true;
       shellState.settleOperationConfirmation?.(undefined);

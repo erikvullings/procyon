@@ -70,7 +70,13 @@ export function createMergeSession(
     hunks,
     current: index,
     setOptions: (next) => {
-      options = next;
+      // The view sets them on every redraw; a new object alone must not diff again.
+      if (
+        next.ignoreWhitespace !== options.ignoreWhitespace ||
+        next.ignoreCase !== options.ignoreCase
+      ) {
+        options = next;
+      }
     },
     go: (direction) => {
       const count = hunks().length;
@@ -98,6 +104,8 @@ export function createMergeSession(
       if (hunk === undefined || text === undefined) return;
       files[to].controller.setContent(copyHunk(text.left, text.right, hunk, to));
       current = at;
+      // The next change takes this one's place, possibly out of sight.
+      reveal = hunks().length > 0 ? index() : undefined;
     },
     get dirty() {
       return isDirty(files.left) || isDirty(files.right);

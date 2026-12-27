@@ -445,6 +445,7 @@ export const fr = {
     delete: 'Supprimer le thème',
     name: 'Nom du thème',
     guessed: 'Absents du fichier, donc choisis pour vous : {tokens}',
+    limitReached: 'Impossible de conserver plus de {max} thèmes. Supprimez-en un d’abord.',
     importFailed: 'Ce fichier n’est pas un thème lisible.',
     interfaceColours: 'Couleurs de l’interface',
     syntaxColours: 'Couleurs de syntaxe',

@@ -55,4 +55,27 @@ describe('createRowSource', () => {
     await settle();
     expect(source.failure()).toContain('gone');
   });
+
+  it('asks for a new comparison when the backend no longer holds this one', async () => {
+    const expired = { details: { reason: 'diffSessionExpired' } };
+    const diffRows = vi.fn().mockRejectedValue(expired);
+    const onExpired = vi.fn().mockReturnValue(true);
+    const source = createRowSource({ diffRows, closeDiff: vi.fn() }, windowed, () => {}, {
+      onExpired,
+    });
+    source.ensure(5_000, 5_410);
+    await settle();
+    expect(onExpired).toHaveBeenCalledExactlyOnceWith(5_205);
+    expect(source.failure()).toBeUndefined();
+  });
+
+  it('says so when a new comparison is not to be had', async () => {
+    const diffRows = vi.fn().mockRejectedValue({ details: { reason: 'diffSessionExpired' } });
+    const source = createRowSource({ diffRows, closeDiff: vi.fn() }, windowed, () => {}, {
+      onExpired: () => false,
+    });
+    source.ensure(5_000, 5_010);
+    await settle();
+    expect(source.failure()).toBeDefined();
+  });
 });

@@ -78,3 +78,8 @@ One PR each: navigation + syntax, merge, large files, binary, images, three-way.
   - Also fixed: `CodeMirrorEditor` added a new theme's CSS rules on every redraw.
   - Not tried in the Tauri desktop app or against a real backend in a browser; only the text diff
     and merge were tried by hand (mock runtime).
+- 2026-12-28 claude (review fixes): a line over 8 MiB spanning reads reports `tooLarge` instead of
+  being buffered whole; up to 4 window indexes are held (bounded by total lines) and an expired one
+  is compared again once; Escape goes to CodeMirror first (panel, completion, selection); copying a
+  hunk reveals the next one; the merge no longer re-diffs on every redraw. Closing the desktop
+  window with unsaved merge text now asks (see 0512).

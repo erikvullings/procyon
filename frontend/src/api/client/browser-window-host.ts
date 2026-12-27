@@ -15,6 +15,10 @@ export class BrowserWindowHost implements WindowHostClient {
     document.title = title;
   }
 
+  async setUnsavedChanges(_dirty: boolean): Promise<void> {
+    // The page's `beforeunload` guard covers it.
+  }
+
   async setWindowChrome(_chrome: WindowChrome): Promise<void> {
     // Cosmetic desktop chrome; a page has none.
   }

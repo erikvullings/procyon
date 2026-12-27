@@ -84,3 +84,11 @@ the document), `highlightSelectionMatches`, go to line, and visible whitespace. 
     saving more than 2 MB over HTTP got 413 (axum's JSON limit); a redraw closed dialogs that
     CodeMirror commands had added (full reconfiguration, now a compartment).
   - Not done: no manual check in the Tauri app or on Windows; 64 MB files not tried for speed.
+- 2026-12-28 claude (review fixes): `.editorconfig` section patterns over 1 KiB, with more than 6
+  glued `**`, or growing past 16 KiB through `{a..b}` are ignored (stack overflow, huge
+  allocations). Save As from the conflict bar now moves the editor to the copy; before, it kept the
+  original with the copy's revision, so "Overwrite" after a second conflict clobbered the external
+  change. Unsaved text in F4 editors had no close guard at all: `unsaved-work.ts` now holds
+  `beforeunload`, and the desktop shell (`set_unsaved_changes`, `unsaved_changes.rs`) confirms on
+  window close and quit, including macOS `-terminate:`. Not tried by hand in the Tauri app. On
+  Windows/Linux an update's restart may not be preventable.

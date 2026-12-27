@@ -17,6 +17,10 @@ export class MockWindowHost extends BrowserWindowHost {
   fullscreen = false;
   private menuListener: ((id: string) => void) | undefined;
 
+  override async setUnsavedChanges(dirty: boolean): Promise<void> {
+    this.windowCalls.push(`unsaved:${dirty}`);
+  }
+
   override async setWindowTitle(title: string): Promise<void> {
     this.windowTitles.push(title);
     await super.setWindowTitle(title);

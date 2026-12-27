@@ -336,4 +336,44 @@ describe('editor links (task 0271)', () => {
     expect(states.at(-1)).toHaveProperty('previewHtml');
     controller.dispose();
   });
+
+  it('moves to the copy made with Save As, never pairing its revision with the original', async () => {
+    const states: FileEditorState[] = [];
+    const destination = 'file:///tmp/my%20copy.json';
+    const client = {
+      loadEditableFile: vi.fn().mockResolvedValue({ content: '{}', revision: 'r1', size: 2 }),
+      saveEditableFile: vi
+        .fn()
+        .mockRejectedValueOnce({ code: 'fileRevisionConflict' })
+        .mockResolvedValueOnce({ revision: 'copy-1', size: 3 })
+        .mockResolvedValueOnce({ revision: 'copy-2', size: 4 }),
+    };
+    const controller = createFileEditorController({
+      client,
+      entry,
+      update: (state) => states.push(state),
+    });
+    await vi.waitFor(() => expect(states.at(-1)?.status).toBe('ready'));
+    controller.setContent('{1}');
+    await controller.save();
+    expect(states.at(-1)).toMatchObject({ conflict: true });
+
+    await controller.save(false, destination);
+    expect(states.at(-1)).toMatchObject({
+      dirty: false,
+      conflict: false,
+      revision: 'copy-1',
+      entry: { name: 'my copy.json', location: { uri: destination } },
+    });
+
+    controller.setContent('{12}');
+    await controller.save();
+    const last = client.saveEditableFile.mock.lastCall?.[0];
+    expect(last).toMatchObject({
+      location: { uri: destination },
+      expectedRevision: 'copy-1',
+    });
+    expect(last).not.toHaveProperty('destination');
+    controller.dispose();
+  });
 });

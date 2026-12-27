@@ -443,6 +443,7 @@ export const pl = {
     delete: 'Usuń motyw',
     name: 'Nazwa motywu',
     guessed: 'Brak w pliku, więc dobrano: {tokens}',
+    limitReached: 'Można przechowywać najwyżej {max} motywów. Najpierw usuń któryś.',
     importFailed: 'Ten plik nie jest motywem, który można odczytać.',
     interfaceColours: 'Kolory interfejsu',
     syntaxColours: 'Kolory składni',
