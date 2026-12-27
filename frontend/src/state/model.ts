@@ -193,6 +193,8 @@ export interface CapabilitiesState {
   readonly imageGenerationAvailable: boolean;
   readonly imageGenerationChecked: boolean;
   readonly openTerminalSupported: boolean;
+  /** Whether this host can show a shell inside the window (task 0515). */
+  readonly embeddedTerminalSupported: boolean;
   readonly platformContextMenuSupported: boolean;
   readonly nativeDragOutSupported: boolean;
   /** The runtime is the browser server: upload and download replace native drag (task 0527). */
@@ -447,6 +449,7 @@ export function createInitialAppState(kind: RuntimeKind): AppState {
       imageGenerationAvailable: false,
       imageGenerationChecked: false,
       openTerminalSupported: false,
+      embeddedTerminalSupported: false,
       platformContextMenuSupported: false,
       nativeDragOutSupported: false,
       browserTransferSupported: false,

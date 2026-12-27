@@ -1,7 +1,13 @@
 import { mithrilInspector } from '@mithril-inspector/vite';
 import { defineConfig } from 'vite';
 
-import { API_PREFIX, createApiProxyOptions, DEFAULT_BACKEND_ORIGIN } from './config/api-proxy.ts';
+import {
+  API_PREFIX,
+  createApiProxyOptions,
+  createTerminalProxyOptions,
+  DEFAULT_BACKEND_ORIGIN,
+  TERMINAL_PROXY_PATH,
+} from './config/api-proxy.ts';
 
 const backendOrigin = process.env.FM_SERVER_ORIGIN ?? DEFAULT_BACKEND_ORIGIN;
 
@@ -20,6 +26,8 @@ export default defineConfig({
     port: 5180,
     strictPort: true,
     proxy: {
+      // First, so it wins over the general prefix.
+      [TERMINAL_PROXY_PATH]: createTerminalProxyOptions(backendOrigin),
       [API_PREFIX]: createApiProxyOptions(backendOrigin),
     },
   },

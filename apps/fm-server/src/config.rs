@@ -107,6 +107,9 @@ pub struct ServerConfig {
     /// [`Self::semantic_library_user_id`]. Only valid with a loopback bind and
     /// authentication enabled; see [`Self::semantic_desktop_attachment`].
     pub semantic_desktop_profile: Option<PathBuf>,
+    /// Offers the embedded terminal even where it is off by default (task 0515). It gives a shell
+    /// to anyone who holds a session token. See [`Self::terminal_enabled`].
+    pub enable_terminal: bool,
 }
 
 /// Why an operator-requested attachment to the desktop's semantic library
@@ -147,6 +150,16 @@ impl ServerConfig {
             IpAddr::V4(address) => address.octets()[0] == 127,
             IpAddr::V6(address) => address.is_loopback(),
         }
+    }
+
+    /// Whether the embedded terminal is served. On by default only for a plain local server:
+    /// loopback bind, no public host name (which means a reverse proxy publishes it) and no
+    /// restriction to accessible roots (which a shell would walk straight out of). Anything else
+    /// needs [`Self::enable_terminal`].
+    #[must_use]
+    pub fn terminal_enabled(&self) -> bool {
+        self.enable_terminal
+            || (self.is_loopback() && self.public_hosts.is_empty() && self.roots.is_empty())
     }
 
     /// Validates the opt-in desktop semantic-library attachment.
@@ -220,6 +233,7 @@ impl Default for ServerConfig {
             semantic_library_tenant_id: "private".to_owned(),
             semantic_library_user_id: "administrator".to_owned(),
             semantic_desktop_profile: None,
+            enable_terminal: false,
         }
     }
 }
@@ -241,6 +255,7 @@ impl Default for ServerConfig {
 /// semanticLibraryTenantId = "private"
 /// semanticLibraryUserId = "administrator"
 /// semanticDesktopProfile = "/Users/me/Library/Application Support/procyon"
+/// enableTerminal = false
 /// tlsCert = "/etc/fm-server/cert.pem"
 /// tlsKey = "/etc/fm-server/key.pem"
 /// ```
@@ -274,6 +289,8 @@ pub struct ServerFileConfig {
     pub semantic_library_user_id: Option<String>,
     /// See [`ServerConfig::semantic_desktop_profile`].
     pub semantic_desktop_profile: Option<PathBuf>,
+    /// See [`ServerConfig::enable_terminal`].
+    pub enable_terminal: Option<bool>,
     /// PEM certificate chain path for direct TLS termination (task 0064).
     /// Requires `tls_key` to also be set.
     pub tls_cert: Option<PathBuf>,
@@ -323,6 +340,31 @@ impl ServerFileConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_terminal_is_on_by_default_only_for_a_plain_local_server() {
+        let local = ServerConfig::default();
+        assert!(local.terminal_enabled());
+        let exposed = [
+            ServerConfig {
+                bind_address: IpAddr::from([0, 0, 0, 0]),
+                ..ServerConfig::default()
+            },
+            ServerConfig {
+                public_hosts: vec!["files.example.com".into()],
+                ..ServerConfig::default()
+            },
+            ServerConfig {
+                roots: vec![std::env::temp_dir()],
+                ..ServerConfig::default()
+            },
+        ];
+        for mut config in exposed {
+            assert!(!config.terminal_enabled());
+            config.enable_terminal = true;
+            assert!(config.terminal_enabled());
+        }
+    }
 
     #[test]
     fn default_port_matches_the_browser_frontend_proxy() {

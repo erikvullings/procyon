@@ -224,6 +224,10 @@ const fn terminal_follow_pane_default() -> bool {
     true
 }
 
+const fn terminal_scrollback_default() -> u32 {
+    10_000
+}
+
 const fn terminal_auto_run_read_only_default() -> bool {
     true
 }
@@ -649,6 +653,9 @@ pub struct SettingsDto {
     /// Whether the terminal and the active pane keep to the same folder.
     #[serde(default = "terminal_follow_pane_default")]
     pub terminal_follow_pane: bool,
+    /// Lines the embedded terminal keeps above the screen.
+    #[serde(default = "terminal_scrollback_default")]
+    pub terminal_scrollback: u32,
     /// Whether strictly read-only commands the assistant proposes run without asking.
     #[serde(default = "terminal_auto_run_read_only_default")]
     pub terminal_auto_run_read_only: bool,

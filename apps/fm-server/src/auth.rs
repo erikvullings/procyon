@@ -53,9 +53,11 @@ pub const MEDIA_PATH_PREFIXES: &[&str] = &[
     "/api/v1/map/tiles",
     "/api/v1/download",
     "/api/v1/events",
+    "/api/v1/terminal",
 ];
 /// Media paths that name no file, so their tokens are bound to the path alone.
-const PATHS_WITHOUT_RESOURCE: &[&str] = &["/api/v1/map/tiles", "/api/v1/events"];
+const PATHS_WITHOUT_RESOURCE: &[&str] =
+    &["/api/v1/map/tiles", "/api/v1/events", "/api/v1/terminal"];
 
 /// A session token issued by this server.
 #[derive(Debug, Clone, Eq, PartialEq)]

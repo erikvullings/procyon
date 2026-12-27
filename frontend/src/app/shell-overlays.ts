@@ -35,10 +35,10 @@ import {
 import { isTerminalVisible } from '../features/terminal/terminal-state';
 import { WalkthroughPanel } from '../features/walkthroughs/walkthrough-panel';
 import { errorText, t } from '../i18n';
-import type { Location, Operation, PaneId, Settings } from '../models';
+import type { DraftNoteRequest, Location, Operation, PaneId, Settings } from '../models';
 import { CHECKSUM_ALGORITHMS, checksumAlgorithmLabel } from '../models';
 import type { createActionsWiring } from './actions-wiring';
-import { capabilities } from './capabilities';
+import { capabilities, terminalAvailable } from './capabilities';
 import type { createKnowledgeWiring } from './knowledge-wiring';
 import { isOverlayOpen, setOverlay } from './overlays';
 import { panels, setPanel, setUi, ui } from './panels';
@@ -111,7 +111,7 @@ export function shellOverlays(ctx: ShellOverlaysContext): readonly ShellDialog[]
   return [
     {
       id: 'TerminalDrawer',
-      when: () => ui(shellState).runtimeKind === 'tauri',
+      when: () => terminalAvailable(shellState),
       render: () =>
         m(TerminalDrawer, {
           open: isTerminalVisible(
@@ -129,11 +129,15 @@ export function shellOverlays(ctx: ShellOverlaysContext): readonly ShellDialog[]
           permissions: terminal.permissions,
           remember: terminal.remember,
           followPane: currentSettings?.terminalFollowPane ?? true,
+          scrollback: currentSettings?.terminalScrollback,
+          onOpenUrl: (url: string) => void shellState.client.openExternalUrl(url),
           autoRunReadOnly: currentSettings?.terminalAutoRunReadOnly ?? true,
           allowFileWrites: currentSettings?.terminalAllowFileWrites ?? true,
           allowWeb: currentSettings?.assistantWebAccess ?? true,
           onFollowFolder: terminal.followFolder,
-          assistantEnabled: currentSettings?.terminalAssistant ?? true,
+          assistantEnabled:
+            shellState.client.terminal.hasAssistant !== false &&
+            (currentSettings?.terminalAssistant ?? true),
           registerInsert: (insert) => {
             shellState.insertIntoTerminal = insert;
           },
@@ -141,7 +145,13 @@ export function shellOverlays(ctx: ShellOverlaysContext): readonly ShellDialog[]
           registerSaveAsNote: (save) => {
             shellState.saveTerminalNote = save;
           },
-          onSaveAsNote: (request) => void shellState.notesController?.saveTerminalSession(request),
+          // Drafting a note needs the assistant, which only the desktop terminal has.
+          ...(shellState.client.terminal.hasAssistant === false
+            ? {}
+            : {
+                onSaveAsNote: (request: DraftNoteRequest) =>
+                  void shellState.notesController?.saveTerminalSession(request),
+              }),
           onNoteProposal: (proposal) => void shellState.notesController?.showProposal(proposal),
           onShellIntegrationChoice: async (choice) => {
             await updateLocationSettings(shellState.client, (settings) => ({

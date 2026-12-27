@@ -598,6 +598,7 @@ export const de = {
     networkDiscovery: 'Server im lokalen Netzwerk suchen',
     networkDiscoveryHelp:
       'Sendet solange aktiv Multicast-Anfragen (mDNS, WS-Discovery). Gefundene Server erscheinen unter Netzwerk; gespeichert wird erst beim Anlegen einer Verbindung.',
+    terminalScrollback: 'Terminal-Verlauf (Zeilen)',
     terminalHideFunctionKeys: 'Funktionstastenleiste ausblenden, solange das Terminal offen ist',
     toolCalling: 'Native Werkzeugaufrufe',
     toolCalling_pending: 'noch nicht geprüft',
@@ -3758,6 +3759,15 @@ export const de = {
     drawer: 'Terminal-Leiste',
     selectDirectory: 'Wählen Sie ein Verzeichnis aus, um ein Terminal zu öffnen.',
     sessionEnded: 'Terminalsitzung beendet',
+    findPlaceholder: 'Im Terminal suchen',
+    findCaseSensitive: 'Groß-/Kleinschreibung beachten',
+    findRegex: 'Regulärer Ausdruck',
+    findPrevious: 'Vorheriger Treffer',
+    findNext: 'Nächster Treffer',
+    findClose: 'Suche schließen',
+    findNoResults: 'Keine Treffer',
+    findInvalidRegex: 'Ungültiger Ausdruck',
+    findCount: '{current} von {total}',
     close: 'Terminal schließen',
     assistBusy: 'Denkt nach…',
     assistInsert: 'Am Prompt einfügen',
@@ -3795,6 +3805,8 @@ export const de = {
     consentTitle: 'Befehlsblöcke',
     consentText:
       'Befehlsblöcke aktivieren? Procyon startet zsh und bash mit eigenen Hooks und lädt weiterhin Ihre eigenen Startdateien. Ihre Dotfiles bleiben unverändert. Fragen mit # funktionieren in beiden Fällen.',
+    consentTextWithoutAssistant:
+      'Befehlsblöcke aktivieren? Procyon startet zsh und bash mit eigenen Hooks und lädt weiterhin Ihre eigenen Startdateien. Ihre Dotfiles bleiben unverändert.',
     consentEnable: 'Aktivieren',
     consentDecline: 'Nicht jetzt',
     assistEdit: 'Bearbeiten',

@@ -16,10 +16,10 @@ use crate::state::AppState;
 pub(crate) async fn get_runtime_capabilities(
     State(state): State<AppState>,
 ) -> Json<RuntimeCapabilitiesDto> {
-    Json(
-        state
-            .service
-            .runtime_capabilities_with_semantic_components()
-            .await,
-    )
+    let mut capabilities = state
+        .service
+        .runtime_capabilities_with_semantic_components()
+        .await;
+    capabilities.embedded_terminal = state.terminal.is_some();
+    Json(capabilities)
 }

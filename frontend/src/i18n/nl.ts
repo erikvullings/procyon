@@ -587,6 +587,7 @@ export const nl = {
     networkDiscovery: 'Servers op het lokale netwerk zoeken',
     networkDiscoveryHelp:
       'Verstuurt multicast-vragen (mDNS, WS-Discovery) zolang dit aan staat. Gevonden servers staan onder Netwerk; er wordt niets bewaard tot u een verbinding toevoegt.',
+    terminalScrollback: 'Terminalgeschiedenis (regels)',
     terminalHideFunctionKeys: 'Functietoetsenbalk verbergen zolang de terminal open is',
     toolCalling: 'Native tool-aanroepen',
     toolCalling_pending: 'nog niet gecontroleerd',
@@ -3723,6 +3724,15 @@ export const nl = {
     drawer: 'Terminalvenster',
     selectDirectory: 'Selecteer een map om een terminal te openen.',
     sessionEnded: 'Terminalsessie beëindigd',
+    findPlaceholder: 'Zoeken in terminal',
+    findCaseSensitive: 'Hoofdlettergevoelig',
+    findRegex: 'Reguliere expressie',
+    findPrevious: 'Vorige overeenkomst',
+    findNext: 'Volgende overeenkomst',
+    findClose: 'Zoeken sluiten',
+    findNoResults: 'Geen resultaten',
+    findInvalidRegex: 'Ongeldige expressie',
+    findCount: '{current} van {total}',
     close: 'Terminal sluiten',
     assistBusy: 'Denken…',
     assistInsert: 'Invoegen bij prompt',
@@ -3758,6 +3768,8 @@ export const nl = {
     consentTitle: 'Opdrachtblokken',
     consentText:
       'Opdrachtblokken inschakelen? Procyon start zsh en bash met eigen hooks en laadt je eigen opstartbestanden zoals gebruikelijk. Je dotfiles blijven ongewijzigd. Vragen met # werken in beide gevallen.',
+    consentTextWithoutAssistant:
+      'Opdrachtblokken inschakelen? Procyon start zsh en bash met eigen hooks en laadt je eigen opstartbestanden zoals gebruikelijk. Je dotfiles blijven ongewijzigd.',
     consentEnable: 'Inschakelen',
     consentDecline: 'Niet nu',
     assistEdit: 'Bewerken',

@@ -728,9 +728,10 @@ import {
   type UploadFileOptions,
   uploadFileInChunks,
 } from './browser-transfer';
-import { BrowserWindowHost, unsupportedTerminalClient } from './browser-window-host';
+import { BrowserWindowHost } from './browser-window-host';
 import type { FileManagerClient, NativeFileDrop } from './file-manager-client';
 import { expectStatus, init } from './http-call';
+import { createHttpTerminalClient } from './http-terminal-client';
 import { buildMediaUrl, locationParameter } from './media-url';
 import { trustedOneDriveAuthorizationUrl } from './onedrive-authorization-url';
 import { operationFromDto } from './operation-mapping';
@@ -754,7 +755,7 @@ export class HttpFileManagerClient implements FileManagerClient {
   readonly supportsAppUpdates = false;
   readonly supportsAppDataRemoval = false;
   readonly windowHost = new BrowserWindowHost();
-  readonly terminal = unsupportedTerminalClient;
+  readonly terminal = createHttpTerminalClient();
   async openExternalUrl(url: string): Promise<void> {
     const opened = globalThis.open(url, '_blank', 'noopener,noreferrer');
     if (opened === null)

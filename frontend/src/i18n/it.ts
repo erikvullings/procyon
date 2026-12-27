@@ -592,6 +592,7 @@ export const it = {
     networkDiscovery: 'Cerca server nella rete locale',
     networkDiscoveryHelp:
       'Invia richieste multicast (mDNS, WS-Discovery) finché è attivo. I server trovati compaiono sotto Rete; nulla viene salvato finché non aggiungi una connessione.',
+    terminalScrollback: 'Righe di scorrimento del terminale',
     terminalHideFunctionKeys: 'Nascondi la barra dei tasti funzione quando il terminale è aperto',
     toolCalling: 'Chiamata nativa degli strumenti',
     toolCalling_pending: 'non ancora verificato',
@@ -3730,6 +3731,15 @@ export const it = {
     drawer: 'Pannello del terminale',
     selectDirectory: 'Seleziona una cartella per aprire un terminale.',
     sessionEnded: 'Sessione del terminale terminata',
+    findPlaceholder: 'Cerca nel terminale',
+    findCaseSensitive: 'Maiuscole/minuscole',
+    findRegex: 'Espressione regolare',
+    findPrevious: 'Corrispondenza precedente',
+    findNext: 'Corrispondenza successiva',
+    findClose: 'Chiudi ricerca',
+    findNoResults: 'Nessun risultato',
+    findInvalidRegex: 'Espressione non valida',
+    findCount: '{current} di {total}',
     close: 'Chiudi terminale',
     assistBusy: 'Sto pensando…',
     assistInsert: 'Inserisci al prompt',
@@ -3765,6 +3775,8 @@ export const it = {
     consentTitle: 'Blocchi di comandi',
     consentText:
       'Attivare i blocchi di comandi? Procyon avvia zsh e bash con i propri hook e carica comunque i tuoi file di avvio. I tuoi dotfile non cambiano. Le domande con # funzionano in entrambi i casi.',
+    consentTextWithoutAssistant:
+      'Attivare i blocchi di comandi? Procyon avvia zsh e bash con i propri hook e carica comunque i tuoi file di avvio. I tuoi dotfile non cambiano.',
     consentEnable: 'Attiva',
     consentDecline: 'Non ora',
     assistEdit: 'Modifica',

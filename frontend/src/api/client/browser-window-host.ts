@@ -1,7 +1,6 @@
 import type { NativeMenuSpec } from '../../models/native-menu';
 import { desktopHostRequiredError } from '../fetch-mutator';
 import type { WindowChrome } from './client-types';
-import type { TerminalClient } from './terminal-client';
 import type { WindowHostClient } from './window-host-client';
 
 /**
@@ -64,13 +63,3 @@ export class BrowserWindowHost implements WindowHostClient {
     return Promise.reject(desktopHostRequiredError());
   }
 }
-
-/** A {@link TerminalClient} for hosts without a PTY: every session call rejects. */
-export const unsupportedTerminalClient: TerminalClient = {
-  open: () => Promise.reject(desktopHostRequiredError()),
-  close: () => Promise.reject(desktopHostRequiredError()),
-  write: () => Promise.reject(desktopHostRequiredError()),
-  resize: () => Promise.reject(desktopHostRequiredError()),
-  assist: () => Promise.reject(desktopHostRequiredError()),
-  assistClose: () => Promise.reject(desktopHostRequiredError()),
-};

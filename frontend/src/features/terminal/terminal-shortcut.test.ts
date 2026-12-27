@@ -23,4 +23,10 @@ describe('embedded terminal shortcut', () => {
     expect(isTerminalToggleShortcut(key('F12'), 'desktop')).toBe(true);
     expect(isTerminalToggleShortcut(key('F12'), 'browser')).toBe(false);
   });
+
+  it('opens with Ctrl+` in a browser whose server offers a terminal, leaving F12 to it', () => {
+    expect(isTerminalToggleShortcut(key('`', true), 'browser')).toBe(false);
+    expect(isTerminalToggleShortcut(key('`', true), 'browser', true)).toBe(true);
+    expect(isTerminalToggleShortcut(key('F12'), 'browser', true)).toBe(false);
+  });
 });

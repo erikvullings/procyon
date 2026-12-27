@@ -582,6 +582,7 @@ export const en = {
     networkDiscovery: 'Discover servers on the local network',
     networkDiscoveryHelp:
       'Sends multicast queries (mDNS, WS-Discovery) while on. Found servers are listed under Network; nothing is saved until you add a connection.',
+    terminalScrollback: 'Terminal scrollback (lines)',
     terminalHideFunctionKeys: 'Hide the function-key bar while the terminal is open',
     toolCalling: 'Native tool calling',
     toolCalling_pending: 'not checked yet',
@@ -3656,6 +3657,15 @@ export const en = {
     drawer: 'Terminal drawer',
     selectDirectory: 'Select a directory to open a terminal.',
     sessionEnded: 'Terminal session ended',
+    findPlaceholder: 'Find in terminal',
+    findCaseSensitive: 'Match case',
+    findRegex: 'Regular expression',
+    findPrevious: 'Previous match',
+    findNext: 'Next match',
+    findClose: 'Close find',
+    findNoResults: 'No results',
+    findInvalidRegex: 'Invalid expression',
+    findCount: '{current} of {total}',
     close: 'Close terminal',
     assistBusy: 'Thinking…',
     assistInsert: 'Insert at prompt',
@@ -3690,6 +3700,8 @@ export const en = {
     consentTitle: 'Command blocks',
     consentText:
       'Enable command blocks? Procyon starts zsh and bash with its hooks and still loads your own startup files. Your dotfiles stay unchanged. # questions work either way.',
+    consentTextWithoutAssistant:
+      'Enable command blocks? Procyon starts zsh and bash with its hooks and still loads your own startup files. Your dotfiles stay unchanged.',
     consentEnable: 'Enable',
     consentDecline: 'Not now',
     assistEdit: 'Edit',

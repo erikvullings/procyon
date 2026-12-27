@@ -16,6 +16,17 @@ function isEventStream(contentType: string | string[] | undefined): boolean {
   return value.includes('text/event-stream');
 }
 
+/** The WebSocket behind the browser host's terminal (task 0515). */
+export const TERMINAL_PROXY_PATH = `${API_PREFIX}/v1/terminal`;
+
+/**
+ * Proxies the terminal WebSocket. The `Host` header is kept (`changeOrigin` off), so the server
+ * sees it match the page's `Origin`, which it checks before opening a shell.
+ */
+export function createTerminalProxyOptions(target: string): ProxyOptions {
+  return { target, ws: true, changeOrigin: false };
+}
+
 /**
  * Builds the dev-server proxy for `/api`.
  *

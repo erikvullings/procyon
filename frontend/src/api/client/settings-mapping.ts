@@ -114,6 +114,7 @@ export function settingsFromDto(settings: SettingsDto): Settings {
     quickFilterMatchMode: settings.quickFilterMatchMode ?? DEFAULT_QUICK_FILTER_MATCH_MODE,
     terminalShellIntegration: settings.terminalShellIntegration ?? 'unset',
     terminalAssistant: settings.terminalAssistant ?? true,
+    terminalScrollback: settings.terminalScrollback ?? 10_000,
     terminalFollowPane: settings.terminalFollowPane ?? true,
     terminalAutoRunReadOnly: settings.terminalAutoRunReadOnly ?? true,
     terminalAllowFileWrites: settings.terminalAllowFileWrites ?? true,

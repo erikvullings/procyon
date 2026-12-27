@@ -199,6 +199,11 @@ export interface SettingsDto {
   terminalFollowPane?: boolean;
   /** Whether the function-key bar is hidden while the terminal is open. */
   terminalHideFunctionKeys?: boolean;
+  /**
+     * Lines the embedded terminal keeps above the screen.
+     * @minimum 0
+     */
+  terminalScrollback?: number;
   /** Command-block shell integration for new terminals (task 0333). */
   terminalShellIntegration?: TerminalShellIntegrationDto;
   /** Application theme. */

@@ -11,6 +11,7 @@ import {
   folderLabel,
   handleTerminalKeyEvent,
   isCopyChord,
+  isFindChord,
   isPasteChord,
   lineEditSequence,
   questionAtPrompt,
@@ -330,6 +331,23 @@ describe('TerminalDrawer', () => {
     const shifted = new KeyboardEvent('keydown', { key: 'C', ctrlKey: true, shiftKey: true });
     expect(isCopyChord(shifted)).toBe(true);
     expect(isCopyChord(new KeyboardEvent('keydown', { key: 'c', metaKey: true }))).toBe(false);
+  });
+
+  it('opens find on the platform chord, and leaves the key when find declines it', () => {
+    const key = (init: KeyboardEventInit) =>
+      new KeyboardEvent('keydown', { key: 'f', cancelable: true, ...init });
+    expect(isFindChord(key({ metaKey: true }), true)).toBe(true);
+    expect(isFindChord(key({ ctrlKey: true }), true)).toBe(false);
+    expect(isFindChord(key({ ctrlKey: true }), false)).toBe(true);
+    expect(isFindChord(key({ ctrlKey: true, shiftKey: true }), false)).toBe(false);
+
+    const taken = key({ ctrlKey: true });
+    expect(handleTerminalKeyEvent(taken, { onToggle: vi.fn(), onFind: () => true })).toBe(false);
+    expect(taken.defaultPrevented).toBe(true);
+    // A full-screen program keeps Ctrl+F.
+    expect(
+      handleTerminalKeyEvent(key({ ctrlKey: true }), { onToggle: vi.fn(), onFind: () => false }),
+    ).toBe(true);
   });
 
   it('sends a line-edit chord to the shell and keeps it from xterm', () => {

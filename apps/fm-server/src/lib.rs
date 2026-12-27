@@ -916,10 +916,20 @@ pub fn build_router_with_auth(
             config.settings_directory.join("uploads"),
         )),
         semantic_access: Arc::new(semantic_access_context(config)),
+        terminal: config.terminal_enabled().then(|| {
+            Arc::new(fm_terminal::TerminalRegistry::with_wrapper_dir(
+                fm_terminal::wrapper_dir(&config.settings_directory),
+            ))
+        }),
     };
 
     let (router, api) = api_router().split_for_parts();
     let router = router
+        // A WebSocket, so it is not part of the OpenAPI document. HTTP/2 upgrades use CONNECT.
+        .route(
+            "/api/v1/terminal",
+            axum::routing::any(routes::terminal::connect),
+        )
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             rate_limit::limit_mutations,

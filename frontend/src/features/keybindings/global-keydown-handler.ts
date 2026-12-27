@@ -78,6 +78,8 @@ export interface GlobalKeydownState {
   readonly commandPaletteOpen: boolean;
   readonly platform: SelectionPlatform;
   readonly keybindingRuntime: KeybindingRuntime;
+  /** The server behind a browser host offers a terminal (task 0515). */
+  readonly embeddedTerminalSupported: boolean;
   readonly currentSettings: Settings | undefined;
   readonly workspace: WorkspaceProjection | undefined;
   readonly selections: Map<string, SelectionState>;
@@ -508,7 +510,10 @@ const EARLY_KEYDOWN_ROUTES = [
   {
     id: 'terminal-toggle',
     tryHandle: (context, event) => {
-      if (!isTerminalToggleShortcut(event, context.state().keybindingRuntime)) return false;
+      const { keybindingRuntime, embeddedTerminalSupported } = context.state();
+      if (!isTerminalToggleShortcut(event, keybindingRuntime, embeddedTerminalSupported)) {
+        return false;
+      }
       event.preventDefault();
       context.toggleTerminal();
       context.redraw();
@@ -2231,19 +2236,23 @@ export function dispatchGlobalKeydown(
   return route;
 }
 
-/** Cross-platform embedded-terminal chord, with F12 reserved for the desktop host. */
+/**
+ * Cross-platform embedded-terminal chord. A browser host gets Ctrl+` only when its server offers a
+ * terminal; F12 stays with the browser.
+ */
 export function isTerminalToggleShortcut(
   event: Pick<KeyboardEvent, 'key' | 'code' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>,
   runtime: KeybindingRuntime,
+  embeddedTerminalSupported = false,
 ): boolean {
-  const bareModifiers = !event.altKey && !event.metaKey && !event.shiftKey;
-  const backquoteKey = event.key === '`' || event.code === 'Backquote';
-  const f12Key = event.key === 'F12' || event.code === 'F12';
-  return (
-    runtime === 'desktop' &&
-    ((bareModifiers && event.ctrlKey && backquoteKey) ||
-      (bareModifiers && !event.ctrlKey && f12Key))
-  );
+  if (event.altKey || event.metaKey || event.shiftKey) return false;
+  if (event.ctrlKey) {
+    return (
+      (runtime === 'desktop' || embeddedTerminalSupported) &&
+      (event.key === '`' || event.code === 'Backquote')
+    );
+  }
+  return runtime === 'desktop' && (event.key === 'F12' || event.code === 'F12');
 }
 
 /** Pastes the resolved clipboard into the active directory through the operation engine. */

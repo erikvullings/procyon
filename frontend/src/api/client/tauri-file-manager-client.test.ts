@@ -65,6 +65,7 @@ function fixtureCapabilities() {
     platformContextMenu: false,
     nativeThumbnails: false,
     openTerminal: false,
+    embeddedTerminal: false,
     freeLocalSpace: false,
     platform: 'macos',
     plugins: false,

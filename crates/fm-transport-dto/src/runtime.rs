@@ -64,6 +64,7 @@ pub enum PlatformKindDto {
     "systemTrash": false,
     "revealInSystemFileManager": false,
     "openTerminal": false,
+    "embeddedTerminal": false,
     "freeLocalSpace": false,
     "clipboard": true,
     "plugins": false,
@@ -99,6 +100,9 @@ pub struct RuntimeCapabilitiesDto {
     pub reveal_in_system_file_manager: bool,
     /// Whether opening a terminal at a location is supported.
     pub open_terminal: bool,
+    /// Whether a shell can be shown inside the window (task 0515): always in the desktop app,
+    /// in the browser only when the server offers its terminal.
+    pub embedded_terminal: bool,
     /// Whether the local copy of an iCloud Drive file can be freed, keeping it in the cloud
     /// (task 0164).
     pub free_local_space: bool,
@@ -144,6 +148,7 @@ mod tests {
             system_trash: false,
             reveal_in_system_file_manager: false,
             open_terminal: false,
+            embedded_terminal: false,
             free_local_space: false,
             clipboard: true,
             plugins: false,

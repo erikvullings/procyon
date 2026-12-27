@@ -30,3 +30,8 @@ export function setCapability<K extends keyof CapabilitiesState>(
   if (host.appState === undefined || host.appState.capabilities[key] === value) return;
   host.appState = applyAppPatches(host.appState, capabilitiesPatch({ [key]: value }));
 }
+
+/** The desktop app always has a shell; another host says whether its server offers one. */
+export function terminalAvailable(host: Pick<CapabilitiesHost, 'appState'>): boolean {
+  return host.appState?.ui.runtimeKind === 'tauri' || capabilities(host).embeddedTerminalSupported;
+}

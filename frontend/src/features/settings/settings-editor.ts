@@ -1185,6 +1185,18 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                           ]),
 
                           m('.row', [
+                            m(NumberInput, {
+                              className: 'col s12 m6',
+                              label: t('settings', 'terminalScrollback'),
+                              value: activeDraft.terminalScrollback,
+                              min: 100,
+                              max: 200_000,
+                              step: 1000,
+                              onchange: (value: number) => {
+                                if (Number.isInteger(value) && value >= 100 && value <= 200_000)
+                                  update(current, { terminalScrollback: value });
+                              },
+                            }),
                             m(Switch, {
                               className: 'col s12 m6',
                               label: t('settings', 'terminalAssistant'),

@@ -7,6 +7,7 @@ use std::time::SystemTime;
 use fm_application::FileManagerService;
 use fm_application::diagnostics::DiagnosticErrorBuffer;
 use fm_application::semantic_library::SemanticAccessContext;
+use fm_terminal::TerminalRegistry;
 use tokio_util::sync::CancellationToken;
 
 use crate::auth::SessionManager;
@@ -117,6 +118,8 @@ pub(crate) struct AppState {
     /// library. `Anonymous` when the configured values are structurally
     /// invalid, which denies every semantic-library call.
     pub(crate) semantic_access: Arc<SemanticAccessContext>,
+    /// The embedded terminal's shells; `None` when this server offers no terminal.
+    pub(crate) terminal: Option<Arc<TerminalRegistry>>,
 }
 
 impl AppState {

@@ -593,6 +593,7 @@ export const pt = {
     networkDiscovery: 'Descobrir servidores na rede local',
     networkDiscoveryHelp:
       'Envia consultas multicast (mDNS, WS-Discovery) enquanto estiver ativo. Os servidores encontrados aparecem em Rede; nada é guardado até adicionar uma ligação.',
+    terminalScrollback: 'Histórico do terminal (linhas)',
     terminalHideFunctionKeys: 'Ocultar a barra de teclas de função enquanto o terminal está aberto',
     toolCalling: 'Chamada nativa de ferramentas',
     toolCalling_pending: 'ainda não verificado',
@@ -3740,6 +3741,15 @@ export const pt = {
     drawer: 'Painel do terminal',
     selectDirectory: 'Selecione uma pasta para abrir um terminal.',
     sessionEnded: 'Sessão do terminal terminada',
+    findPlaceholder: 'Localizar no terminal',
+    findCaseSensitive: 'Diferenciar maiúsculas de minúsculas',
+    findRegex: 'Expressão regular',
+    findPrevious: 'Correspondência anterior',
+    findNext: 'Correspondência seguinte',
+    findClose: 'Fechar localização',
+    findNoResults: 'Sem resultados',
+    findInvalidRegex: 'Expressão inválida',
+    findCount: '{current} de {total}',
     close: 'Fechar terminal',
     assistBusy: 'A pensar…',
     assistInsert: 'Inserir no prompt',
@@ -3775,6 +3785,8 @@ export const pt = {
     consentTitle: 'Blocos de comandos',
     consentText:
       'Ativar os blocos de comandos? O Procyon inicia o zsh e o bash com os seus hooks e continua a carregar os seus ficheiros de arranque. Os seus dotfiles não mudam. As perguntas com # funcionam em ambos os casos.',
+    consentTextWithoutAssistant:
+      'Ativar os blocos de comandos? O Procyon inicia o zsh e o bash com os seus hooks e continua a carregar os seus ficheiros de arranque. Os seus dotfiles não mudam.',
     consentEnable: 'Ativar',
     consentDecline: 'Agora não',
     assistEdit: 'Editar',

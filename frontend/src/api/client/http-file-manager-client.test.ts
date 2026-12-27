@@ -214,6 +214,7 @@ function fixtureCapabilities() {
     platformContextMenu: false,
     nativeThumbnails: false,
     openTerminal: false,
+    embeddedTerminal: false,
     freeLocalSpace: false,
     platform: 'macos',
     plugins: false,
@@ -352,15 +353,8 @@ describe('HttpFileManagerClient', () => {
     await expect(client.windowHost.openDevtools()).rejects.toMatchObject({
       code: 'desktopHostRequired',
     });
-    await expect(
-      client.terminal.open(
-        { providerId: 'local', uri: 'file:///x' },
-        80,
-        24,
-        () => undefined,
-        false,
-      ),
-    ).rejects.toMatchObject({ code: 'desktopHostRequired' });
+    // The terminal is a WebSocket to the server, without the desktop assistant.
+    expect(client.terminal.hasAssistant).toBe(false);
   });
 
   it('keeps copies inside Procyon because a browser has no OS file clipboard', async () => {

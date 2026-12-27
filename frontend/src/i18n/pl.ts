@@ -590,6 +590,7 @@ export const pl = {
     networkDiscovery: 'Wykrywaj serwery w sieci lokalnej',
     networkDiscoveryHelp:
       'Wysyła zapytania multicast (mDNS, WS-Discovery), gdy włączone. Znalezione serwery są w sekcji Sieć; nic nie jest zapisywane, dopóki nie dodasz połączenia.',
+    terminalScrollback: 'Historia terminala (wiersze)',
     terminalHideFunctionKeys: 'Ukryj pasek klawiszy funkcyjnych, gdy terminal jest otwarty',
     toolCalling: 'Natywne wywołania narzędzi',
     toolCalling_pending: 'jeszcze nie sprawdzono',
@@ -3717,6 +3718,15 @@ export const pl = {
     drawer: 'Panel terminala',
     selectDirectory: 'Wybierz katalog, aby otworzyć terminal.',
     sessionEnded: 'Sesja terminala zakończona',
+    findPlaceholder: 'Szukaj w terminalu',
+    findCaseSensitive: 'Uwzględnij wielkość liter',
+    findRegex: 'Wyrażenie regularne',
+    findPrevious: 'Poprzednie dopasowanie',
+    findNext: 'Następne dopasowanie',
+    findClose: 'Zamknij wyszukiwanie',
+    findNoResults: 'Brak wyników',
+    findInvalidRegex: 'Nieprawidłowe wyrażenie',
+    findCount: '{current} z {total}',
     close: 'Zamknij terminal',
     assistBusy: 'Myślę…',
     assistInsert: 'Wstaw w wierszu poleceń',
@@ -3753,6 +3763,8 @@ export const pl = {
     consentTitle: 'Bloki poleceń',
     consentText:
       'Włączyć bloki poleceń? Procyon uruchamia zsh i bash z własnymi hookami i nadal wczytuje Twoje pliki startowe. Twoje pliki dotfiles się nie zmieniają. Pytania z # działają w obu przypadkach.',
+    consentTextWithoutAssistant:
+      'Włączyć bloki poleceń? Procyon uruchamia zsh i bash z własnymi hookami i nadal wczytuje Twoje pliki startowe. Twoje pliki dotfiles się nie zmieniają.',
     consentEnable: 'Włącz',
     consentDecline: 'Nie teraz',
     assistEdit: 'Edytuj',

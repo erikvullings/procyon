@@ -24,10 +24,12 @@ export type TerminalAgentFilesClient = Pick<
 
 /**
  * The embedded terminal: PTY sessions plus the terminal assistant (task 0333). `FileManagerClient`
- * exposes it as `terminal`. The browser host has no PTY: its `open` rejects with
- * `desktopHostRequiredError` and the drawer is not offered there.
+ * exposes it as `terminal`. The browser host reaches a shell on the server over a WebSocket
+ * (task 0515), when the server allows it; it has no assistant.
  */
 export interface TerminalClient {
+  /** `false` where the host has a shell but no terminal assistant (the browser host). */
+  readonly hasAssistant?: boolean;
   /** Starts (or reuses) the location's shell. `shellIntegration` wraps zsh and bash with the
    * command-block hooks (task 0333); it only applies when the shell starts. */
   open(

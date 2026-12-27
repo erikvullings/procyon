@@ -593,6 +593,7 @@ export const fr = {
     networkDiscovery: 'Rechercher les serveurs du réseau local',
     networkDiscoveryHelp:
       'Envoie des requêtes multicast (mDNS, WS-Discovery) tant que c’est activé. Les serveurs trouvés apparaissent sous Réseau ; rien n’est enregistré avant l’ajout d’une connexion.',
+    terminalScrollback: 'Historique du terminal (lignes)',
     terminalHideFunctionKeys:
       'Masquer la barre des touches de fonction quand le terminal est ouvert',
     toolCalling: 'Appel natif d’outils',
@@ -3758,6 +3759,15 @@ export const fr = {
     drawer: 'Tiroir de terminal',
     selectDirectory: 'Sélectionnez un répertoire pour ouvrir un terminal.',
     sessionEnded: 'Session de terminal terminée',
+    findPlaceholder: 'Rechercher dans le terminal',
+    findCaseSensitive: 'Respecter la casse',
+    findRegex: 'Expression régulière',
+    findPrevious: 'Occurrence précédente',
+    findNext: 'Occurrence suivante',
+    findClose: 'Fermer la recherche',
+    findNoResults: 'Aucun résultat',
+    findInvalidRegex: 'Expression non valide',
+    findCount: '{current} sur {total}',
     close: 'Fermer le terminal',
     assistBusy: 'Réflexion…',
     assistInsert: "Insérer à l'invite",
@@ -3794,6 +3804,8 @@ export const fr = {
     consentTitle: 'Blocs de commandes',
     consentText:
       'Activer les blocs de commandes ? Procyon lance zsh et bash avec ses crochets et charge toujours vos propres fichiers de démarrage. Vos fichiers de configuration restent inchangés. Les questions avec # fonctionnent dans les deux cas.',
+    consentTextWithoutAssistant:
+      'Activer les blocs de commandes ? Procyon lance zsh et bash avec ses crochets et charge toujours vos propres fichiers de démarrage. Vos fichiers de configuration restent inchangés.',
     consentEnable: 'Activer',
     consentDecline: 'Pas maintenant',
     assistEdit: 'Modifier',

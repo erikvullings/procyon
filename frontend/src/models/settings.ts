@@ -440,6 +440,8 @@ export interface Settings {
   readonly terminalAssistant: boolean;
   /** Whether the terminal and the active pane keep to the same folder. */
   readonly terminalFollowPane: boolean;
+  /** Lines the terminal keeps above the screen (task 0515). */
+  readonly terminalScrollback: number;
   /** Whether strictly read-only commands the assistant proposes run without asking. */
   readonly terminalAutoRunReadOnly: boolean;
   /** Whether the assistant may create files after approval (task 0338). */

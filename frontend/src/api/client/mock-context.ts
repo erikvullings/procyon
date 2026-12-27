@@ -270,6 +270,7 @@ export class MockContext {
     photoTags: DEFAULT_PHOTO_TAG_SETTINGS,
     terminalShellIntegration: 'unset',
     terminalAssistant: true,
+    terminalScrollback: 10_000,
     terminalFollowPane: true,
     terminalAutoRunReadOnly: true,
     terminalAllowFileWrites: true,

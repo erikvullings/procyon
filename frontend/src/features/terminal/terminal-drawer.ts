@@ -11,6 +11,7 @@ import {
 import '@xterm/xterm/css/xterm.css';
 
 import { FitAddon } from '@xterm/addon-fit';
+import { SearchAddon } from '@xterm/addon-search';
 import { type IDecoration, type IMarker, Terminal } from '@xterm/xterm';
 import m, { type FactoryComponent } from 'mithril';
 import type {
@@ -42,6 +43,7 @@ import type {
 import { isThinkingEffort } from '../../models/llm-profile';
 import type { TerminalShellIntegration } from '../../models/settings';
 import { activeTheme, subscribeActiveTheme } from '../../themes/active-theme';
+import { searchColours } from '../../themes/search-colours';
 import { handleTextareaLineKey } from '../../utilities/textarea-line-key';
 import { chatModelName } from '../chat/chat-model-name';
 import { dangerText, effectsList } from '../file-approval/command-assessment';
@@ -106,7 +108,16 @@ import {
   type TerminalToolResult,
   transcriptTail,
 } from './terminal-assist';
+import { findBar } from './terminal-find-bar';
 import { absolutePathOf, cdCommand, fileUriOfPath } from './terminal-paths';
+import { createTerminalSearch, type TerminalSearch } from './terminal-search';
+import {
+  DEFAULT_SCROLLBACK,
+  loadTextAddons,
+  terminalLinkOpener,
+  terminalOptions,
+  useWebglRenderer,
+} from './terminal-setup';
 import {
   applyTypedInput,
   EMPTY_INPUT,
@@ -147,6 +158,10 @@ export interface TerminalDrawerAttrs {
   /** The names in a folder (folders end with `/`), for `@name` completion in the terminal's folder. */
   /** Whether the terminal and the active pane keep to the same folder. */
   readonly followPane?: boolean;
+  /** Lines kept above the screen. */
+  readonly scrollback?: number | undefined;
+  /** Opens a web address the person clicked with the platform modifier. */
+  readonly onOpenUrl?: (url: string) => void;
   /** Whether a strictly read-only command the assistant proposes runs without asking. */
   readonly autoRunReadOnly?: boolean;
   /** Whether the assistant may offer to create files after approval (task 0338). */
@@ -278,6 +293,7 @@ type LiveTerminal = {
   readonly host: string;
   readonly terminal: Terminal;
   readonly fit: FitAddon;
+  readonly search: TerminalSearch;
   readonly surface: HTMLElement;
   readonly blocks: BlockTracker<IMarker>;
   readonly decorations: Map<number, IDecoration>;
@@ -394,6 +410,8 @@ export interface TerminalKeyHandlers {
   readonly onCopySelection?: () => boolean;
   /** Pastes the clipboard (Ctrl+V, Ctrl+Shift+V, Shift+Insert on Windows and Linux). */
   readonly onPaste?: () => void;
+  /** Opens the find bar. Returns whether it did; a full-screen program keeps the key. */
+  readonly onFind?: () => boolean;
 }
 
 /**
@@ -441,6 +459,12 @@ export function isPasteChord(event: KeyboardEvent): boolean {
   return event.ctrlKey && event.key.toLowerCase() === 'v';
 }
 
+/** Cmd+F on a Mac, where Ctrl+F stays the shell's; Ctrl+F elsewhere. */
+export function isFindChord(event: KeyboardEvent, mac: boolean = IS_MAC): boolean {
+  if (event.altKey || event.shiftKey || event.key.toLowerCase() !== 'f') return false;
+  return mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+}
+
 /** Ctrl+C and Ctrl+Shift+C: copy when text is selected (Windows/Linux terminal convention). */
 export function isCopyChord(event: KeyboardEvent): boolean {
   return event.ctrlKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === 'c';
@@ -479,6 +503,11 @@ export function handleTerminalKeyEvent(
       event.stopPropagation();
       handlers.onPaste();
     }
+    return false;
+  }
+  if (isFindChord(event) && handlers.onFind?.() === true) {
+    event.preventDefault();
+    event.stopPropagation();
     return false;
   }
   if (isCopyChord(event) && handlers.onCopySelection?.() === true) {
@@ -1151,9 +1180,29 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
 
   /** Ends a tab's terminal and forgets its assistant conversation. */
   function disposeLive(live: LiveTerminal): void {
+    live.search.dispose();
     live.terminal.dispose();
     live.awaiting = undefined;
     void currentAttrs?.client.assistClose(live.assistSession).catch(() => undefined);
+  }
+
+  /** Returns whether the find bar took the key; full-screen programs keep it (Ctrl+F pages). */
+  function openFind(live: LiveTerminal): boolean {
+    if (live.terminal.buffer.active.type !== 'normal') return false;
+    live.search.open();
+    m.redraw();
+    // A bar that is already open is not created again, so it is focused here.
+    live.surface
+      .closest('.fm-terminal-drawer')
+      ?.querySelector<HTMLInputElement>('.fm-terminal-find-input')
+      ?.select();
+    return true;
+  }
+
+  function closeFind(live: LiveTerminal): void {
+    live.search.close();
+    live.terminal.focus();
+    m.redraw();
   }
 
   /** Types a command at the prompt without pressing Enter: the person runs it. */
@@ -2244,20 +2293,26 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
       // xterm.js otherwise defaults to "courier-new, courier, monospace", which renders
       // noticeably larger than the app's own text at the same nominal font size.
       const inheritedFontFamily = style.getPropertyValue('--fm-font-mono').trim();
-      const terminal = new Terminal({
-        // `registerDecoration` (the block icons) is proposed API in xterm.js and throws without it.
-        allowProposedApi: true,
-        cursorBlink: true,
-        convertEol: true,
-        // Lighter than xterm's 400/700, closer to the weight of the panes' proportional text.
-        fontWeight: 300,
-        fontWeightBold: 500,
-        fontSize: terminalFontSize(element),
-        ...(inheritedFontFamily === '' ? {} : { fontFamily: inheritedFontFamily }),
-        theme: xtermTheme(activeTheme()),
-      });
+      const openLink = terminalLinkOpener(IS_MAC, (url) => currentAttrs?.onOpenUrl?.(url));
+      const terminal = new Terminal(
+        terminalOptions({
+          fontSize: terminalFontSize(element),
+          fontFamily: inheritedFontFamily,
+          theme: xtermTheme(activeTheme()),
+          scrollback: attrs.scrollback ?? DEFAULT_SCROLLBACK,
+          openLink,
+        }),
+      );
       const fit = new FitAddon();
       terminal.loadAddon(fit);
+      loadTextAddons(terminal, openLink);
+      const searchAddon = new SearchAddon();
+      terminal.loadAddon(searchAddon);
+      const search = createTerminalSearch(
+        searchAddon,
+        () => searchColours(activeTheme().terminal),
+        () => m.redraw(),
+      );
       const surface = document.createElement('div');
       surface.className = 'fm-terminal-surface';
       const decorations = new Map<number, IDecoration>();
@@ -2274,6 +2329,7 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
         host,
         terminal,
         fit,
+        search,
         surface,
         blocks,
         decorations,
@@ -2345,6 +2401,7 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
           ...(attrs.onFocusFolder === undefined ? {} : { onFocusFolder: attrs.onFocusFolder }),
           onAcceptSuggestion: () => acceptSuggestion(current),
           onAssistantKey: (event) => assistantKey(event),
+          onFind: () => openFind(current),
           onShellInput: (data) => typeInput(current, wordDeleteInput(current, data)),
           ...(IS_MAC ? {} : { onCopySelection: () => copySelection(current) }),
           ...(IS_MAC ? {} : { onPaste: () => pasteClipboard(current) }),
@@ -2363,10 +2420,12 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
       }
       showTerminalSurface(element, surface);
       terminal.open(surface);
+      useWebglRenderer(terminal);
     } else {
       showTerminalSurface(element, live.surface);
       repaintTerminal(live.terminal, activeTheme(), element);
     }
+    live.terminal.options.scrollback = attrs.scrollback ?? DEFAULT_SCROLLBACK;
     live.fit.fit();
     paneFolderChanged(live, attrs);
     const session = live;
@@ -3089,7 +3148,10 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
       '.fm-terminal-consent',
       { role: 'region', 'aria-label': t('terminal', 'consentTitle') },
       [
-        m('p.fm-terminal-consent-text', t('terminal', 'consentText')),
+        m(
+          'p.fm-terminal-consent-text',
+          t('terminal', assistantOn() ? 'consentText' : 'consentTextWithoutAssistant'),
+        ),
         m('.fm-terminal-assist-buttons', [
           shortcutButton(t('terminal', 'consentEnable'), 'Alt+Y', () =>
             chooseShellIntegration(live, 'enabled'),
@@ -3131,6 +3193,7 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
     },
     view: ({ attrs }) => {
       currentAttrs = attrs;
+      const shownLive = attrs.tabKey === undefined ? undefined : terminals.get(attrs.tabKey);
       return m(
         '.fm-terminal-drawer',
         { hidden: !attrs.open, 'aria-label': t('terminal', 'drawer') },
@@ -3172,6 +3235,9 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
             '×',
           ),
           helpOpen && assistantOn() ? helpDialog() : undefined,
+          shownLive?.search.state.open === true
+            ? findBar(shownLive.search, () => closeFind(shownLive))
+            : undefined,
           tip === undefined
             ? undefined
             : m(

@@ -60,6 +60,7 @@ export interface WorkspaceControllerContext {
   subscribeNativeFileDrops(callback: (drop: NativeFileDrop) => void): Promise<() => void>;
   setNativeDragSourceInternal(v: boolean): void;
   setOpenTerminalSupported(v: boolean): void;
+  setEmbeddedTerminalSupported(v: boolean): void;
   setBrowserTransferSupported(v: boolean): void;
   setCredentialStorage(v: CredentialStorage): void;
   setPlatformContextMenuSupported(v: boolean): void;
@@ -286,6 +287,7 @@ export function createWorkspaceController(
         context.setUnsubscribeNativeFileDrops(unsub);
       }
       context.setOpenTerminalSupported(capabilities.openTerminal);
+      context.setEmbeddedTerminalSupported(capabilities.embeddedTerminal);
       context.setBrowserTransferSupported(capabilities.runtime === 'browserServer');
       context.setCredentialStorage(capabilities.credentialStorage);
       context.setPlatformContextMenuSupported(capabilities.platformContextMenu);

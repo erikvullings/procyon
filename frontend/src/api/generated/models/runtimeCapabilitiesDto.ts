@@ -19,6 +19,11 @@ export interface RuntimeCapabilitiesDto {
   /** Where saved credentials are kept by this host. */
   credentialStorage: CredentialStorageDto;
   /**
+     * Whether a shell can be shown inside the window (task 0515): always in the desktop app,
+     * in the browser only when the server offers its terminal.
+     */
+  embeddedTerminal: boolean;
+  /**
      * Whether generic extended attributes (currently: the Spotlight
      * "Finder comment") can be read/written (task 0136).
      */

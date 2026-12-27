@@ -261,6 +261,12 @@ server {
 
     location / {
         proxy_pass http://fm_server;
+        # The server only answers to its public host names (--public-host).
+        proxy_set_header Host $host;
+        # Only for the terminal's WebSocket (--enable-terminal).
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
         proxy_set_header Authorization $http_authorization;
         proxy_pass_header Authorization;
     }
@@ -293,6 +299,7 @@ roots = ["/home/user/documents", "/mnt/shared/public"]
 maxBodyBytes = 10485760
 maxMutationsPerSecond = 20
 devModeAuthDisabled = false
+enableTerminal = false
 tlsCert = "/etc/fm-server/cert.pem"
 tlsKey = "/etc/fm-server/key.pem"
 ```
@@ -300,6 +307,24 @@ tlsKey = "/etc/fm-server/key.pem"
 Precedence, highest to lowest: CLI flag or environment variable, then the
 config file, then the built-in default. Every field is optional — a file
 only needs to set what it wants to override.
+
+### 9. Browser Terminal (Task 0515)
+
+**`GET /api/v1/terminal` is remote code execution**: it is a shell on the server for anyone who
+holds a session token. Accessible roots limit the folder a shell starts in, not where it goes.
+
+- Off unless the server binds to loopback with no `publicHosts` and no `roots`, or
+  `--enable-terminal` / `enableTerminal` is set. Disabled means `404` and
+  `embeddedTerminal: false` in the runtime capabilities.
+- Behind a reverse proxy, set `publicHosts`: a proxy that rewrites `Host` to a loopback name would
+  otherwise make the server look local.
+- Authentication is the session token: `Authorization: Bearer` from a non-browser client, a
+  short-lived media token bound to `/api/v1/terminal` as `?token=` from a browser.
+- Browsers apply no CORS to WebSockets, so an `Origin` that is neither the request's `Host` nor in
+  `corsOrigins` gets `403`.
+- A revoked device loses its connection and its shell within 15 seconds.
+- A shell outlives its connection; it ends when it exits or the server stops.
+- Keystrokes and output are not written to the audit log.
 
 ## Threat Model
 
@@ -332,6 +357,7 @@ only needs to set what it wants to override.
 - [ ] **CORS origins**: Configured to known, trusted domains only (no wildcard).
 - [ ] **Accessible roots**: Configured to user-owned directories only (`--root`).
 - [ ] **TLS**: Either `--tls-cert`/`--tls-key` are set, or a reverse proxy terminates TLS in front of the server.
+- [ ] **Terminal**: `--enable-terminal` only where every token holder may have a shell.
 - [ ] **Request limits**: `--max-body-bytes` and `--max-mutations-per-second` set appropriately for your use case.
 - [ ] **Audit logs**: Shipped to a centralized logging service.
 - [ ] **Monitoring**: Alerting on auth failures, path traversal attempts (`403`/`401` rates).

@@ -39,6 +39,7 @@ function fixtureSettings(overrides: Partial<Settings> = {}): Settings {
     quickFilterMatchMode: 'fuzzy',
     terminalShellIntegration: 'unset',
     terminalAssistant: true,
+    terminalScrollback: 10_000,
     terminalFollowPane: true,
     terminalAutoRunReadOnly: true,
     terminalAllowFileWrites: true,

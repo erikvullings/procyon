@@ -230,7 +230,7 @@ import { createAssistantWiring } from './assistant-wiring';
 import { createBackendEventContext } from './backend-event-context';
 import { createBasketWiring } from './basket-wiring';
 import { createBrowserTransferWiring } from './browser-transfer-wiring';
-import { capabilities, setCapability } from './capabilities';
+import { capabilities, setCapability, terminalAvailable } from './capabilities';
 import { createChatWiring } from './chat-wiring';
 import { buildControllers } from './controller-registry';
 import { createDialogWiring } from './dialogs-wiring';
@@ -1394,6 +1394,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setOpenTerminalSupported: (v) => {
       setCapability(shellState, 'openTerminalSupported', v);
     },
+    setEmbeddedTerminalSupported: (v) => {
+      setCapability(shellState, 'embeddedTerminalSupported', v);
+    },
     setBrowserTransferSupported: (v) => {
       setCapability(shellState, 'browserTransferSupported', v);
     },
@@ -1548,6 +1551,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       commandPaletteOpen: isOverlayOpen(shellState, 'commandPalette'),
       platform: ui(shellState).platform,
       keybindingRuntime: ui(shellState).keybindingRuntime,
+      embeddedTerminalSupported: capabilities(shellState).embeddedTerminalSupported,
       currentSettings: ui(shellState).currentSettings,
       workspace: ui(shellState).workspace,
       selections: shellState.selections,
@@ -1698,7 +1702,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     focusViewerSearch: miscWiring.focusViewerSearch,
     scrollViewer: miscWiring.scrollViewer,
     toggleTerminal: () => {
-      if (ui(shellState).runtimeKind !== 'tauri') return;
+      if (!terminalAvailable(shellState)) return;
       const key = treeWiring.activeTerminalTabKey();
       if (key === undefined) return;
       if (shellState.openTerminalTabKeys.has(key)) {
@@ -3388,7 +3392,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       };
       // The terminal gets the room of the function-key bar while it is open (a setting).
       const hideFunctionKeys =
-        ui(shellState).runtimeKind === 'tauri' &&
+        terminalAvailable(shellState) &&
         (currentSettings?.terminalHideFunctionKeys ?? true) &&
         isTerminalVisible(shellState.openTerminalTabKeys, treeWiring.activeTerminalTabKey());
       const footerBindings = footerFunctionKeyBindings(

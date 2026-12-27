@@ -35783,6 +35783,7 @@
           "systemTrash",
           "revealInSystemFileManager",
           "openTerminal",
+          "embeddedTerminal",
           "freeLocalSpace",
           "clipboard",
           "plugins",
@@ -35803,6 +35804,10 @@
           "credentialStorage": {
             "$ref": "#/components/schemas/CredentialStorageDto",
             "description": "Where saved credentials are kept by this host."
+          },
+          "embeddedTerminal": {
+            "type": "boolean",
+            "description": "Whether a shell can be shown inside the window (task 0515): always in the desktop app,\nin the browser only when the server offers its terminal."
           },
           "extendedAttributes": {
             "type": "boolean",
@@ -35897,6 +35902,7 @@
           "systemTrash": false,
           "revealInSystemFileManager": false,
           "openTerminal": false,
+          "embeddedTerminal": false,
           "freeLocalSpace": false,
           "clipboard": true,
           "plugins": false,
@@ -40452,6 +40458,12 @@
           "terminalHideFunctionKeys": {
             "type": "boolean",
             "description": "Whether the function-key bar is hidden while the terminal is open."
+          },
+          "terminalScrollback": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Lines the embedded terminal keeps above the screen.",
+            "minimum": 0
           },
           "terminalShellIntegration": {
             "$ref": "#/components/schemas/TerminalShellIntegrationDto",

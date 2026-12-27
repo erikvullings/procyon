@@ -215,6 +215,7 @@ function makeContext(overrides: ContextOverrides = {}): GlobalKeydownContext {
     commandPaletteOpen: false,
     platform: 'linux',
     keybindingRuntime: 'browser',
+    embeddedTerminalSupported: false,
     currentSettings: undefined,
     workspace: workspace(),
     selections: new Map<string, SelectionState>(),

@@ -418,6 +418,15 @@ pub struct FilterPreset {
     pub criteria: FilterCriteria,
 }
 
+/// Scrollback of a new installation, in lines.
+pub const DEFAULT_TERMINAL_SCROLLBACK: u32 = 10_000;
+/// The accepted scrollback range; every kept line costs memory.
+const TERMINAL_SCROLLBACK_RANGE: (u32, u32) = (100, 200_000);
+
+fn sanitize_terminal_scrollback(lines: &mut u32) {
+    *lines = (*lines).clamp(TERMINAL_SCROLLBACK_RANGE.0, TERMINAL_SCROLLBACK_RANGE.1);
+}
+
 /// Most external terminal applications kept in the "Open Terminal With..." list (task 0127).
 pub const MAX_TERMINAL_APPS: usize = 20;
 /// Longest accepted terminal application name or launch command.
@@ -1192,6 +1201,8 @@ pub struct Settings {
     pub terminal_assistant: bool,
     /// Whether the terminal and the active pane keep to the same folder.
     pub terminal_follow_pane: bool,
+    /// Lines the embedded terminal keeps above the screen (task 0515).
+    pub terminal_scrollback: u32,
     /// Whether strictly read-only commands the assistant proposes run without asking.
     pub terminal_auto_run_read_only: bool,
     /// Whether the assistant may create files after approval (task 0338).
@@ -1342,6 +1353,7 @@ impl Default for Settings {
             notes_root: None,
             terminal_assistant: true,
             terminal_follow_pane: true,
+            terminal_scrollback: DEFAULT_TERMINAL_SCROLLBACK,
             terminal_auto_run_read_only: true,
             terminal_allow_file_writes: true,
             assistant_web_access: true,
@@ -1445,6 +1457,7 @@ impl SettingsStore {
                 settings.normalise_folder_views();
                 sanitize_filter_presets(&mut settings.filter_presets);
                 sanitize_terminal_apps(&mut settings.terminal_apps);
+                sanitize_terminal_scrollback(&mut settings.terminal_scrollback);
                 sanitize_file_templates(&mut settings.file_templates);
                 sanitize_template_folder(&mut settings.template_folder);
                 settings.picture_info.sanitize();
@@ -1507,6 +1520,7 @@ impl SettingsStore {
         current.normalise_folder_views();
         sanitize_filter_presets(&mut current.filter_presets);
         sanitize_terminal_apps(&mut current.terminal_apps);
+        sanitize_terminal_scrollback(&mut current.terminal_scrollback);
         sanitize_file_templates(&mut current.file_templates);
         sanitize_template_folder(&mut current.template_folder);
         current.picture_info.sanitize();
@@ -2131,6 +2145,25 @@ mod tests {
 
         assert_eq!(loaded.settings.schema_version, CURRENT_SCHEMA_VERSION);
         assert_eq!(loaded.settings.language, Settings::default().language);
+    }
+
+    #[test]
+    fn terminal_scrollback_defaults_and_is_kept_in_range() {
+        let temp = tempfile::tempdir().expect("temporary directory");
+        let store = SettingsStore::new(temp.path());
+        assert_eq!(Settings::default().terminal_scrollback, 10_000);
+        for (asked, kept) in [(0, 100), (50_000, 50_000), (u32::MAX, 200_000)] {
+            store
+                .save(&Settings {
+                    terminal_scrollback: asked,
+                    ..Settings::default()
+                })
+                .expect("save");
+            assert_eq!(
+                store.load().expect("load").settings.terminal_scrollback,
+                kept
+            );
+        }
     }
 
     #[test]

@@ -95,6 +95,10 @@ struct Cli {
     /// multicast once a person turns it on in Settings). Off by default (task 0541).
     #[arg(long = "enable-discovery", env = "FM_SERVER_ENABLE_DISCOVERY")]
     enable_discovery: bool,
+    /// Offer the embedded terminal on a server that would not by default (non-loopback bind,
+    /// public host or restricted roots). It gives a shell to anyone holding a session token.
+    #[arg(long = "enable-terminal", env = "FM_SERVER_ENABLE_TERMINAL")]
+    enable_terminal: bool,
 }
 
 /// `--credentials` values.
@@ -225,6 +229,8 @@ fn resolve_config(cli: &Cli, file: Option<&ServerFileConfig>) -> (ServerConfig, 
         semantic_library_tenant_id,
         semantic_library_user_id,
         semantic_desktop_profile,
+        enable_terminal: cli.enable_terminal
+            || file.and_then(|f| f.enable_terminal).unwrap_or(false),
         ..defaults
     };
     if let Err(error) = config.semantic_desktop_attachment() {
@@ -307,6 +313,12 @@ async fn main() {
         println!(
             "fm-server pairing code (valid 10 minutes, works once): {code}\n\
              Enter it in the browser, or POST it to /api/v1/auth/pair with a device name."
+        );
+    }
+
+    if config.terminal_enabled() {
+        tracing::warn!(
+            "the terminal is enabled: anyone holding a session token has a shell on this machine"
         );
     }
 
