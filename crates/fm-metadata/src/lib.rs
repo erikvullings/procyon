@@ -11,8 +11,10 @@ mod image_edit;
 mod image_summary;
 mod image_tags;
 mod pdf;
+mod pdf_partial;
 mod photo;
 mod photo_source;
+mod raw_preview;
 mod thumbnail;
 mod video;
 mod video_info;
@@ -40,11 +42,16 @@ pub use pdf::{
     SUPPORTED_PDF_EXTENSIONS, generate_pdf_thumbnail, generate_pdf_thumbnail_within,
     is_supported_pdf_extension,
 };
+pub use pdf_partial::{PartialPdfError, generate_pdf_thumbnail_from};
 pub use photo::{CaptureTime, PhotoInfo, read_photo_info};
 pub use photo_source::{
     CONTENT_SCORE_THRESHOLD, ContentSignals, Decision, Evidence, ExifSignals, HeaderSignals,
     PhotoSource, RULE_TABLE_VERSION, SOURCE_HEADER_BYTES, SourceClassification, SourceInputs,
     Strength, classify_source, read_source_signals, rule_names,
+};
+pub use raw_preview::{
+    SUPPORTED_RAW_PREVIEW_EXTENSIONS, generate_raw_thumbnail, is_supported_raw_preview_extension,
+    tiff_with_previews_for_tests,
 };
 pub use thumbnail::{
     GeneratedThumbnail, MAX_SOURCE_BYTES, SUPPORTED_IMAGE_EXTENSIONS, ThumbnailError,
@@ -53,8 +60,8 @@ pub use thumbnail::{
 };
 pub use video::{
     SUPPORTED_VIDEO_EXTENSIONS, SampledVideoFrame, VideoSamplingError, generate_video_thumbnail,
-    generate_video_thumbnail_within, is_supported_video_extension, sample_video_frames,
-    sample_video_frames_cancellable,
+    generate_video_thumbnail_from, generate_video_thumbnail_within, is_supported_video_extension,
+    sample_video_frames, sample_video_frames_cancellable,
 };
 pub use video_info::{VideoInfo, read_video_info};
 pub use xmp_import::{

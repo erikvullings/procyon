@@ -13,7 +13,7 @@
 // The sampling API stays private until its caller is integrated in lib.rs.
 #![allow(dead_code)]
 
-use std::io::Cursor;
+use std::io::{Cursor, Read, Seek};
 
 use openh264::decoder::Decoder;
 use openh264::formats::YUVSource;
@@ -94,7 +94,21 @@ pub fn generate_video_thumbnail_within(
         });
     }
 
-    let mut reader = mp4::Mp4Reader::read_header(Cursor::new(bytes), bytes.len() as u64)
+    generate_video_thumbnail_from(Cursor::new(bytes), bytes.len() as u64, size)
+}
+
+/// Keyframes tried before giving up, so a stream the decoder cannot handle does not make a
+/// partial read walk the whole file.
+const MAX_KEYFRAMES_TRIED: usize = 3;
+
+/// [`generate_video_thumbnail`] over a seekable source of `length` bytes (task 0500): only the
+/// `moov` box and the sample of one keyframe are read, wherever in the file they are.
+pub fn generate_video_thumbnail_from<R: Read + Seek>(
+    reader: R,
+    length: u64,
+    size: ThumbnailSize,
+) -> Result<GeneratedThumbnail, ThumbnailError> {
+    let mut reader = mp4::Mp4Reader::read_header(reader, length)
         .map_err(|_| ThumbnailError::UnsupportedFormat)?;
 
     let track_id = reader
@@ -133,8 +147,33 @@ pub fn generate_video_thumbnail_within(
         .sample_count(track_id)
         .map_err(|_| ThumbnailError::UnsupportedFormat)?;
 
+    // Sync samples (keyframes) as the index lists them; without an index every sample is one.
+    let stbl = &reader.tracks()[&track_id].trak.mdia.minf.stbl;
+    let keyframes: Vec<u32> = match &stbl.stss {
+        Some(stss) => stss
+            .entries
+            .iter()
+            .copied()
+            .take(MAX_KEYFRAMES_TRIED)
+            .collect(),
+        None => (1..=sample_count).take(MAX_KEYFRAMES_TRIED).collect(),
+    };
+    // The reader allocates a sample's declared size before reading it, so check that first.
+    let too_big = |sample_id: u32| {
+        let declared = match stbl.stsz.sample_size {
+            0 => stbl
+                .stsz
+                .sample_sizes
+                .get(sample_id.saturating_sub(1) as usize)
+                .copied(),
+            uniform => Some(uniform),
+        };
+        declared.is_some_and(|size| size as usize > MAX_KEYFRAME_BYTES)
+    };
+    let keyframes: Vec<u32> = keyframes.into_iter().filter(|id| !too_big(*id)).collect();
+
     let mut decoder = Decoder::new().map_err(|_| ThumbnailError::UnsupportedFormat)?;
-    for sample_id in 1..=sample_count {
+    for sample_id in keyframes {
         let Ok(Some(sample)) = reader.read_sample(track_id, sample_id) else {
             continue;
         };
@@ -164,6 +203,8 @@ pub fn generate_video_thumbnail_within(
     Err(ThumbnailError::UnsupportedFormat)
 }
 
+/// Largest keyframe a thumbnail reads (a 4K intra frame is a few MiB at most).
+const MAX_KEYFRAME_BYTES: usize = 16 * 1024 * 1024;
 const MAX_VIDEO_DURATION_MS: u128 = 600_000;
 const MAX_VIDEO_FRAMES: usize = 32;
 const MAX_DECODED_SAMPLES: u32 = 2048;

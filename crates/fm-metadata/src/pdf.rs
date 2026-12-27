@@ -19,6 +19,9 @@ use lopdf::xobject::PdfImage;
 
 use crate::thumbnail::{GeneratedThumbnail, MAX_SOURCE_BYTES, ThumbnailError, ThumbnailSize};
 
+/// Largest decoded sample buffer of an uncompressed or Flate image.
+const MAX_IMAGE_SAMPLE_BYTES: u64 = 256 * 1024 * 1024;
+
 /// Extensions this module will attempt to open (without the leading dot,
 /// case-insensitive).
 pub const SUPPORTED_PDF_EXTENSIONS: &[&str] = &["pdf"];
@@ -30,18 +33,76 @@ pub fn is_supported_pdf_extension(extension: &str) -> bool {
     SUPPORTED_PDF_EXTENSIONS.contains(&lower.as_str())
 }
 
-/// Decodes a `PdfImage`'s raw stream bytes into a raster image.
+/// What decoding an embedded image needs, however the document was read.
+pub(crate) struct PdfImageParts<'a> {
+    /// The stream exactly as stored (still filtered).
+    content: &'a [u8],
+    filters: Vec<String>,
+    color_space: Option<String>,
+    bits_per_component: Option<i64>,
+    width: i64,
+    height: i64,
+}
+
+impl<'a> PdfImageParts<'a> {
+    fn from_image(image: &PdfImage<'a>) -> Self {
+        Self {
+            content: image.content,
+            filters: image.filters.clone().unwrap_or_default(),
+            color_space: image.color_space.clone(),
+            bits_per_component: image.bits_per_component,
+            width: image.width,
+            height: image.height,
+        }
+    }
+
+    /// The same facts from an image `XObject`'s stream.
+    pub(crate) fn from_stream(stream: &'a lopdf::Stream) -> Option<Self> {
+        let name = |object: &lopdf::Object| {
+            object
+                .as_name()
+                .ok()
+                .map(|name| String::from_utf8_lossy(name).into_owned())
+        };
+        let integer = |key: &[u8]| stream.dict.get(key).and_then(lopdf::Object::as_i64).ok();
+        let color_space =
+            stream
+                .dict
+                .get(b"ColorSpace")
+                .ok()
+                .and_then(|value| match value.as_array() {
+                    Ok(array) => array.first().and_then(name),
+                    Err(_) => name(value),
+                });
+        let filters = match stream.dict.get(b"Filter").ok() {
+            Some(value) => match value.as_array() {
+                Ok(array) => array.iter().map(name).collect::<Option<Vec<_>>>()?,
+                Err(_) => vec![name(value)?],
+            },
+            None => Vec::new(),
+        };
+        Some(Self {
+            content: &stream.content,
+            filters,
+            color_space,
+            bits_per_component: integer(b"BitsPerComponent"),
+            width: integer(b"Width")?,
+            height: integer(b"Height")?,
+        })
+    }
+}
+
+/// Decodes an embedded image's raw stream bytes into a raster image.
 ///
-/// `PdfImage::content` is the stream exactly as stored (still filtered) -
-/// `lopdf::Document::get_page_images` does not decode it, since the right
-/// decoding step depends on the filter chain. Handles the two common cases:
-/// `DCTDecode` (the stream bytes already *are* a complete JPEG file - decode
-/// directly), and `FlateDecode` producing raw 8-bit `DeviceRGB`/`DeviceGray`
-/// samples (zlib-inflate, then reconstruct). Anything else (JPEG2000,
-/// CCITT fax, JBIG2, indexed/palette colour, non-8-bit samples) is reported
-/// unsupported rather than guessed at.
-fn decode_pdf_image(image: &PdfImage<'_>) -> Result<image::DynamicImage, ThumbnailError> {
-    let filters = image.filters.as_deref().unwrap_or(&[]);
+/// The content is the stream exactly as stored, since the right decoding step
+/// depends on the filter chain. Handles the two common cases: `DCTDecode` (the
+/// stream bytes already *are* a complete JPEG file - decode directly), and
+/// `FlateDecode` producing raw 8-bit `DeviceRGB`/`DeviceGray` samples
+/// (zlib-inflate, then reconstruct). Anything else (JPEG2000, CCITT fax, JBIG2,
+/// indexed/palette colour, non-8-bit samples) is reported unsupported rather
+/// than guessed at.
+fn decode_pdf_image(image: &PdfImageParts<'_>) -> Result<image::DynamicImage, ThumbnailError> {
+    let filters = &image.filters;
     if filters.iter().any(|filter| filter == "DCTDecode") {
         return Ok(image::load_from_memory(image.content)?);
     }
@@ -56,40 +117,57 @@ fn decode_pdf_image(image: &PdfImage<'_>) -> Result<image::DynamicImage, Thumbna
     }
     let width = u32::try_from(image.width).map_err(|_| ThumbnailError::UnsupportedFormat)?;
     let height = u32::try_from(image.height).map_err(|_| ThumbnailError::UnsupportedFormat)?;
+    let channels: u64 = match image.color_space.as_deref() {
+        Some("DeviceRGB") => 3,
+        Some("DeviceGray") => 1,
+        // DeviceCMYK, Indexed and ICC-based colour spaces are not reconstructed.
+        _ => return Err(ThumbnailError::UnsupportedFormat),
+    };
+    // The declared size is untrusted: it bounds both the inflate and the allocation.
+    let expected = u64::from(width)
+        .checked_mul(u64::from(height))
+        .and_then(|pixels| pixels.checked_mul(channels))
+        .filter(|bytes| *bytes <= MAX_IMAGE_SAMPLE_BYTES)
+        .ok_or(ThumbnailError::UnsupportedFormat)?;
 
     let mut inflated = Vec::new();
     let samples: &[u8] = if filters.iter().any(|filter| filter == "FlateDecode") {
-        let mut decoder = flate2::read::ZlibDecoder::new(image.content);
-        decoder
+        flate2::read::ZlibDecoder::new(image.content)
+            .take(expected)
             .read_to_end(&mut inflated)
             .map_err(|_| ThumbnailError::UnsupportedFormat)?;
         &inflated
     } else {
         image.content
     };
+    let buffer = samples
+        .get(..expected as usize)
+        .ok_or(ThumbnailError::UnsupportedFormat)?
+        .to_vec();
 
-    match image.color_space.as_deref() {
-        Some("DeviceRGB") => {
-            let expected = (width as usize) * (height as usize) * 3;
-            let buffer = samples
-                .get(..expected)
-                .ok_or(ThumbnailError::UnsupportedFormat)?;
-            image::RgbImage::from_raw(width, height, buffer.to_vec())
-                .map(image::DynamicImage::ImageRgb8)
-                .ok_or(ThumbnailError::UnsupportedFormat)
-        }
-        Some("DeviceGray") => {
-            let expected = (width as usize) * (height as usize);
-            let buffer = samples
-                .get(..expected)
-                .ok_or(ThumbnailError::UnsupportedFormat)?;
-            image::GrayImage::from_raw(width, height, buffer.to_vec())
-                .map(image::DynamicImage::ImageLuma8)
-                .ok_or(ThumbnailError::UnsupportedFormat)
-        }
-        // DeviceCMYK, Indexed and ICC-based colour spaces are not reconstructed.
-        _ => Err(ThumbnailError::UnsupportedFormat),
+    if channels == 3 {
+        image::RgbImage::from_raw(width, height, buffer).map(image::DynamicImage::ImageRgb8)
+    } else {
+        image::GrayImage::from_raw(width, height, buffer).map(image::DynamicImage::ImageLuma8)
     }
+    .ok_or(ThumbnailError::UnsupportedFormat)
+}
+
+/// Decodes, downscales and re-encodes an embedded image.
+pub(crate) fn thumbnail_of_image(
+    image: &PdfImageParts<'_>,
+    size: ThumbnailSize,
+) -> Result<GeneratedThumbnail, ThumbnailError> {
+    let decoded = decode_pdf_image(image)?;
+    let thumbnail = decoded.thumbnail(size.max_dimension(), size.max_dimension());
+    let mut out = Vec::new();
+    thumbnail
+        .write_to(&mut Cursor::new(&mut out), image::ImageFormat::Jpeg)
+        .map_err(ThumbnailError::Encode)?;
+    Ok(GeneratedThumbnail {
+        bytes: out,
+        content_type: "image/jpeg",
+    })
 }
 
 /// Thumbnails the largest embedded raster image on a PDF's first page. See
@@ -129,16 +207,7 @@ pub fn generate_pdf_thumbnail_within(
         .max_by_key(|image| image.width.saturating_mul(image.height))
         .ok_or(ThumbnailError::UnsupportedFormat)?;
 
-    let decoded = decode_pdf_image(largest)?;
-    let thumbnail = decoded.thumbnail(size.max_dimension(), size.max_dimension());
-    let mut out = Vec::new();
-    thumbnail
-        .write_to(&mut Cursor::new(&mut out), image::ImageFormat::Jpeg)
-        .map_err(ThumbnailError::Encode)?;
-    Ok(GeneratedThumbnail {
-        bytes: out,
-        content_type: "image/jpeg",
-    })
+    thumbnail_of_image(&PdfImageParts::from_image(largest), size)
 }
 
 #[cfg(test)]
