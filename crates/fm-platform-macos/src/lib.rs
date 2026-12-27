@@ -42,6 +42,8 @@ pub(crate) mod clipboard;
 mod clipboard_staging;
 pub(crate) mod dock;
 pub mod search;
+mod services;
+pub use services::register_open_service;
 pub mod spaces;
 pub use authentication::{can_confirm_presence, confirm_presence};
 pub(crate) mod uninstall;

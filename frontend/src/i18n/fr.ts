@@ -656,6 +656,12 @@ export const fr = {
     downloadingUpdate: 'Téléchargement de la mise à jour signée…',
     updateDownloadProgress: '{downloaded} octets sur {total} téléchargés.',
     updateFailed: 'La mise à jour de l’application a échoué.',
+    integrationHeading: 'Intégration au système',
+    integrationCommandLine: 'La commande « procyon » dans les terminaux',
+    integrationFolderMenu: '« Ouvrir dans Procyon » dans le gestionnaire de fichiers',
+    integrationDefaultFolderHandler: 'Ouvrir les dossiers avec Procyon par défaut',
+    integrationLinks: 'Ouvrir les liens procyon://',
+    integrationFailed: 'Impossible de modifier l’intégration au système.',
     updatesDesktopOnly:
       'Les mises à jour de l’application sont disponibles uniquement dans l’application de bureau.',
     removeDataHeading: 'Supprimer les données de Procyon',

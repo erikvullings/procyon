@@ -2299,6 +2299,39 @@ pub(crate) async fn start_workspace<R: Runtime>(
     Ok(workspace)
 }
 
+/// The system hooks this installation can switch on (task 0540).
+#[tauri::command]
+pub(crate) async fn shell_integrations()
+-> Result<Vec<crate::shell_integration::IntegrationStatus>, CommandFailure> {
+    on_blocking_thread(|host| Ok(host.statuses())).await
+}
+
+/// Switches one hook on or off; returns the resulting state of all of them.
+#[tauri::command]
+pub(crate) async fn set_shell_integration(
+    integration: crate::shell_integration::Integration,
+    enabled: bool,
+) -> Result<Vec<crate::shell_integration::IntegrationStatus>, CommandFailure> {
+    on_blocking_thread(move |host| {
+        host.apply(integration, enabled)
+            .map_err(CommandFailure::platform)?;
+        Ok(host.statuses())
+    })
+    .await
+}
+
+/// Registry queries, system prompts and file writes stay off the UI thread.
+async fn on_blocking_thread<T: Send + 'static>(
+    work: impl FnOnce(&crate::shell_integration::Host) -> Result<T, CommandFailure> + Send + 'static,
+) -> Result<T, CommandFailure> {
+    tauri::async_runtime::spawn_blocking(move || match crate::shell_integration::Host::current() {
+        Some(host) => work(&host),
+        None => Err(CommandFailure::platform("no home directory")),
+    })
+    .await
+    .map_err(CommandFailure::platform)?
+}
+
 /// The entries a launch asked this workspace's window to put the cursor on (task 0540), once.
 #[tauri::command]
 pub(crate) fn take_launch_reveals(

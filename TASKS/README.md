@@ -854,7 +854,7 @@ Both waves are otherwise finished. None of this blocks wave 3.
 15. 0532 GIS formats and place search.
 
 ### Wave 5 — New features
-1. 0540 Shell integration (needs 0496).
+1. 0540 Shell integration (needs 0496). **Done** (platform checks by hand pending).
 2. 0536 Image batch tools.
 3. 0537 PDF tools.
 4. 0533 Automation rules (needs 0167).

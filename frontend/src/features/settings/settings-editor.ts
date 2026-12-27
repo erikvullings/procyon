@@ -68,6 +68,7 @@ import {
   setKeybindingOverride,
   validateSettingsDraft,
 } from './settings-model';
+import { ShellIntegrationSettings } from './shell-integration-settings';
 import { ThemeSettings } from './theme-settings';
 import { ToolCallingStatus } from './tool-calling-status';
 import { WatchedFoldersSettings } from './watched-folders-settings';
@@ -1721,6 +1722,7 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                       onIncludeBetaChange: (enabled) =>
                         update(current, { checkForBetaUpdates: enabled }),
                     }),
+                    m(ShellIntegrationSettings, { client: current.client }),
                   ]
                 : undefined,
 

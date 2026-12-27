@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -1166,8 +1178,6 @@ test('package-manager generator creates a Homebrew cask and Chocolatey installer
   const tauriConfig = JSON.parse(read('apps', 'fm-desktop', 'src-tauri', 'tauri.conf.json'));
   assert.equal(tauriConfig.bundle.resources['resources/procyon'], 'procyon');
   assert.equal(tauriConfig.bundle.resources['resources/semantic'], 'semantic');
-  const launcher = read('apps', 'fm-desktop', 'src-tauri', 'resources', 'procyon');
-  assert.match(launcher, /exec \/usr\/bin\/open .* --args "\$@"/);
   assert.notEqual(
     statSync(join(repoRoot, 'apps/fm-desktop/src-tauri/resources/procyon')).mode & 0o111,
     0,
@@ -1214,8 +1224,63 @@ test('package-manager generator creates a Homebrew cask and Chocolatey installer
   );
   assert.match(nuspec, /releases\/tag\/v1\.2\.3/);
   assert.match(install, /Install-ChocolateyPackage @packageArgs/);
+  assert.match(install, /Install-BinFile -Name 'procyon' -Path \$executable -UseStart/);
+  assert.match(
+    readFileSync(join(chocolateyDir, 'tools', 'chocolateyuninstall.ps1'), 'utf8'),
+    /Uninstall-BinFile -Name 'procyon'/,
+  );
   assert.match(install, /silentArgs\s*= '\/S'/);
   assert.match(install, new RegExp(`checksum64\\s+= '${checksum}'`));
+});
+
+test(
+  'the procyon launcher hands its arguments and working directory to the bundle binary',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'procyon-launcher-')));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const contents = join(root, 'Procyon.app', 'Contents');
+    mkdirSync(join(contents, 'MacOS'), { recursive: true });
+    mkdirSync(join(contents, 'Resources'));
+    mkdirSync(join(root, 'bin'));
+    mkdirSync(join(root, 'work'));
+    const launcher = join(contents, 'Resources', 'procyon');
+    copyFileSync(join(repoRoot, 'apps/fm-desktop/src-tauri/resources/procyon'), launcher);
+    chmodSync(launcher, 0o755);
+    const record = join(root, 'record');
+    writeFileSync(
+      join(contents, 'MacOS', 'Procyon'),
+      `#!/bin/sh\n{ pwd; printf '%s\\n' "$@"; } > "${record}.tmp" && mv "${record}.tmp" "${record}"\n`,
+      { mode: 0o755 },
+    );
+    // Homebrew and "Install command line tool" both reach the script through a symlink.
+    symlinkSync(launcher, join(root, 'bin', 'procyon'));
+
+    execFileSync(join(root, 'bin', 'procyon'), ['--new-window', 'a folder'], {
+      cwd: join(root, 'work'),
+    });
+
+    for (let attempt = 0; attempt < 100 && !existsSync(record); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.deepEqual(readFileSync(record, 'utf8').trimEnd().split('\n'), [
+      join(root, 'work'),
+      '--new-window',
+      'a folder',
+    ]);
+  },
+);
+
+test('the Debian package puts a procyon command on PATH', () => {
+  const tauriConfig = JSON.parse(read('apps', 'fm-desktop', 'src-tauri', 'tauri.conf.json'));
+
+  assert.equal(
+    tauriConfig.bundle.linux.deb.files['/usr/bin/procyon'],
+    'resources/procyon-linux',
+  );
+  const launcher = join(repoRoot, 'apps/fm-desktop/src-tauri/resources/procyon-linux');
+  assert.match(readFileSync(launcher, 'utf8'), /exec "\$\(dirname "\$0"\)\/Procyon" "\$@"/);
+  assert.notEqual(statSync(launcher).mode & 0o111, 0);
 });
 
 test('Chocolatey nuspec uses dotted version identifiers, not our hyphenated pre-release suffix', () => {

@@ -15,5 +15,54 @@
 	     into another app's protected container) when they are pasted. -->
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Procyon asks Finder to copy files that only Finder is allowed to read, such as files copied from a Remote Desktop session.</string>
+	<!-- `procyon://open?path=…` links from other applications (task 0540). -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>nl.erikvullings.procyon</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>procyon</string>
+			</array>
+		</dict>
+	</array>
+	<!-- "Open With → Procyon" on folders, without taking them over from Finder. -->
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Folder</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.folder</string>
+			</array>
+		</dict>
+	</array>
+	<!-- Finder's Services menu: "Open in Procyon" (see `fm-platform-macos/src/services.rs`). -->
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Open in Procyon</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>openInProcyon</string>
+			<key>NSPortName</key>
+			<string>Procyon</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.folder</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

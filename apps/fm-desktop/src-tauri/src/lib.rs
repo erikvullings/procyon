@@ -31,6 +31,7 @@ mod secret_clipboard;
 mod semantic_developer;
 mod semantic_production;
 mod shell_history;
+mod shell_integration;
 mod tile_protocol;
 /// Other desktops have no key store for the vault yet.
 #[cfg(target_os = "macos")]
@@ -510,6 +511,8 @@ pub fn run() {
             tauri::async_runtime::block_on(commands::open_startup_windows(app.handle()))?;
             stamp("windows-created");
             launch_host::handle_first_launch(app.handle());
+            #[cfg(target_os = "macos")]
+            launch_host::register_system_services(app.handle());
             #[cfg(feature = "native-spa-smoke")]
             native_spa_smoke::stage("trusted-window-created");
 
@@ -817,6 +820,8 @@ pub fn run() {
             commands::resolve_archive_edit,
             commands::list_workspaces,
             commands::take_launch_reveals,
+            commands::shell_integrations,
+            commands::set_shell_integration,
             commands::start_workspace,
             commands::open_workspace_window,
             commands::open_viewer_window,

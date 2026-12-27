@@ -645,6 +645,12 @@ export const en = {
     downloadingUpdate: 'Downloading the signed update…',
     updateDownloadProgress: 'Downloaded {downloaded} of {total} bytes.',
     updateFailed: 'The application update failed.',
+    integrationHeading: 'System integration',
+    integrationCommandLine: 'The “procyon” command in terminals',
+    integrationFolderMenu: '“Open in Procyon” in the file manager',
+    integrationDefaultFolderHandler: 'Open folders with Procyon by default',
+    integrationLinks: 'Open procyon:// links',
+    integrationFailed: 'Could not change the system integration.',
     updatesDesktopOnly: 'Application updates are available only in the desktop app.',
     removeDataHeading: 'Remove Procyon data',
     removeDataHint:

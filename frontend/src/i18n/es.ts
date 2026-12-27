@@ -653,6 +653,12 @@ export const es = {
     downloadingUpdate: 'Descargando la actualización firmada…',
     updateDownloadProgress: 'Se descargaron {downloaded} de {total} bytes.',
     updateFailed: 'La actualización de la aplicación ha fallado.',
+    integrationHeading: 'Integración con el sistema',
+    integrationCommandLine: 'El comando «procyon» en terminales',
+    integrationFolderMenu: '«Abrir en Procyon» en el gestor de archivos',
+    integrationDefaultFolderHandler: 'Abrir carpetas con Procyon de forma predeterminada',
+    integrationLinks: 'Abrir enlaces procyon://',
+    integrationFailed: 'No se pudo cambiar la integración con el sistema.',
     updatesDesktopOnly:
       'Las actualizaciones de la aplicación solo están disponibles en la aplicación de escritorio.',
     removeDataHeading: 'Eliminar los datos de Procyon',

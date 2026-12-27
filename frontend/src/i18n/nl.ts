@@ -651,6 +651,12 @@ export const nl = {
     downloadingUpdate: 'De ondertekende update wordt gedownload…',
     updateDownloadProgress: '{downloaded} van {total} bytes gedownload.',
     updateFailed: 'De applicatie-update is mislukt.',
+    integrationHeading: 'Systeemintegratie',
+    integrationCommandLine: 'De opdracht “procyon” in terminals',
+    integrationFolderMenu: '“Openen in Procyon” in de bestandsbeheerder',
+    integrationDefaultFolderHandler: 'Mappen standaard met Procyon openen',
+    integrationLinks: 'procyon://-links openen',
+    integrationFailed: 'Kan de systeemintegratie niet wijzigen.',
     updatesDesktopOnly: 'Applicatie-updates zijn alleen beschikbaar in de desktop-app.',
     removeDataHeading: 'Procyon-gegevens verwijderen',
     removeDataHint:

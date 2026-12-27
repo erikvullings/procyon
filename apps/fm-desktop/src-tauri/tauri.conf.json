@@ -49,6 +49,13 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/bin/procyon": "resources/procyon-linux"
+        }
+      }
+    },
     "windows": {
       "nsis": {
         "installerHooks": "windows/installer-hooks.nsh"

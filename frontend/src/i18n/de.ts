@@ -660,6 +660,12 @@ export const de = {
     downloadingUpdate: 'Die signierte Aktualisierung wird heruntergeladen…',
     updateDownloadProgress: '{downloaded} von {total} Bytes heruntergeladen.',
     updateFailed: 'Die Anwendungsaktualisierung ist fehlgeschlagen.',
+    integrationHeading: 'Systemintegration',
+    integrationCommandLine: 'Der Befehl „procyon“ im Terminal',
+    integrationFolderMenu: '„In Procyon öffnen“ im Dateimanager',
+    integrationDefaultFolderHandler: 'Ordner standardmäßig mit Procyon öffnen',
+    integrationLinks: 'procyon://-Links öffnen',
+    integrationFailed: 'Die Systemintegration konnte nicht geändert werden.',
     updatesDesktopOnly: 'Anwendungsaktualisierungen sind nur in der Desktop-App verfügbar.',
     removeDataHeading: 'Procyon-Daten entfernen',
     removeDataHint:

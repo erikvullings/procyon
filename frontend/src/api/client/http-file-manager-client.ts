@@ -292,6 +292,8 @@ import type {
   SetPaneActivityRequest,
   Settings,
   ShareLink,
+  ShellIntegration,
+  ShellIntegrationStatus,
   SnapshotJobPage,
   SpotlightComment,
   SqliteQueryResult,
@@ -819,6 +821,17 @@ export class HttpFileManagerClient implements FileManagerClient {
   }
 
   takeLaunchReveals(_workspaceId: WorkspaceId): Promise<readonly LaunchReveal[]> {
+    return Promise.resolve([]);
+  }
+
+  getShellIntegrations(): Promise<readonly ShellIntegrationStatus[]> {
+    return Promise.resolve([]);
+  }
+
+  setShellIntegration(
+    _integration: ShellIntegration,
+    _enabled: boolean,
+  ): Promise<readonly ShellIntegrationStatus[]> {
     return Promise.resolve([]);
   }
 

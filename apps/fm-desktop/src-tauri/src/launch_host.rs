@@ -172,6 +172,22 @@ fn current_window_workspace<R: Runtime>(app: &AppHandle<R>) -> Option<(String, U
         })
 }
 
+/// Registers Finder's "Open in Procyon" service.
+#[cfg(target_os = "macos")]
+pub(crate) fn register_system_services<R: Runtime>(app: &AppHandle<R>) {
+    let app = app.clone();
+    fm_platform_macos::register_open_service(move |paths| {
+        let arguments = paths
+            .into_iter()
+            .filter_map(|path| path.into_os_string().into_string().ok())
+            .collect();
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            handle_arguments(&app, arguments, Path::new("/")).await;
+        });
+    });
+}
+
 /// Handles the launch this process was started with. Called from `setup`, after the startup
 /// windows exist and before their frontends run.
 pub(crate) fn handle_first_launch<R: Runtime>(app: &AppHandle<R>) {

@@ -1,6 +1,6 @@
 # 0540 Shell integration: `procyon <path>` and "Open in Procyon"
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: desktop, platform
 Depends on: 0496
@@ -64,3 +64,20 @@ opens it.
 - 2026-12-20 claude: drafted from the feature suggestions.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-27 claude: implemented. 0496 was still `in_progress`; its open items (portal, UDisks2,
+  icons) are not needed here.
+  - `fm-desktop`: `cli_args.rs` (parser and `procyon://open?…`), `launch.rs` (paths, `file://`,
+    saved connections by name or `scheme://name/path`, tabs through workspace commands),
+    `launch_host.rs` (first launch, single-instance hand-off, macOS `Opened`, consent before a
+    link reaches a remote location, UNC included), `shell_integration.rs` (per-platform steps as
+    data; per-user, reversible). Frontend: `app/launch-wiring.ts` reloads the workspace (it ignores
+    `workspace.tabAdded`) and places the cursor; Settings → Updates → System integration.
+  - macOS: `Info.plist` scheme, folder "Open With" and Services entry (`fm-platform-macos/
+    services.rs`); the old launcher used `open --args`, which dropped arguments of a running app.
+  - Launcher: Homebrew cask `binary`, Chocolatey `Install-BinFile`, `.deb` `/usr/bin/procyon`;
+    AppImage, MSI and NSIS users switch it on in settings.
+  - Choices: toggles in settings instead of installer registry entries. Windows 11 modern menu
+    is the follow-up the task allows. Finder Sync extension not done.
+  - **Not verified by hand** on any platform: Services entry and `procyon://` in an installed
+    macOS app; Explorer verbs, default handler and `procyon.cmd` on Windows; Nautilus, Dolphin and
+    `xdg-mime` on Linux.

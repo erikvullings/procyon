@@ -154,11 +154,23 @@ $packageArgs = @{
 }
 
 Install-ChocolateyPackage @packageArgs
+
+# Puts the \`procyon\` command on PATH.
+$installed = Get-UninstallRegistryKey -SoftwareName 'Procyon*' | Select-Object -First 1
+if ($installed.InstallLocation) {
+  $executable = Join-Path $installed.InstallLocation.Trim('"') 'Procyon.exe'
+  if (Test-Path $executable) { Install-BinFile -Name 'procyon' -Path $executable -UseStart }
+}
 `;
   const toolsDir = join(options.output, 'tools');
   mkdirSync(toolsDir, { recursive: true });
   writeFileSync(join(options.output, 'procyon.nuspec'), nuspec, 'utf8');
   writeFileSync(join(toolsDir, 'chocolateyinstall.ps1'), install, 'utf8');
+  writeFileSync(
+    join(toolsDir, 'chocolateyuninstall.ps1'),
+    "Uninstall-BinFile -Name 'procyon'\n",
+    'utf8',
+  );
 }
 
 if (format === 'homebrew') generateHomebrew();

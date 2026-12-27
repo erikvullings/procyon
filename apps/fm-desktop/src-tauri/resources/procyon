@@ -1,3 +1,19 @@
 #!/bin/sh
+# `procyon [--new-window] [--left PATH] [--right PATH] [--select FILE] [PATH…]`
 
-exec /usr/bin/open -a Procyon --args "$@"
+# Plain `procyon` just brings the app up.
+[ "$#" -eq 0 ] && exec /usr/bin/open -a Procyon
+
+# Reached through a symlink (Homebrew, "Install command line tool"): find the bundle it is in.
+self=$0
+while [ -L "$self" ]; do
+  target=$(readlink "$self")
+  case $target in
+    /*) self=$target ;;
+    *) self=$(dirname "$self")/$target ;;
+  esac
+done
+
+# The binary itself, not `open`: `open` drops arguments when the app is already running and
+# changes the working directory relative paths are resolved against.
+nohup "$(dirname "$self")/../MacOS/Procyon" "$@" >/dev/null 2>&1 &

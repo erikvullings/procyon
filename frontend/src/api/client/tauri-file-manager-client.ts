@@ -304,6 +304,8 @@ import type {
   SetPaneActivityRequest,
   Settings,
   ShareLink,
+  ShellIntegration,
+  ShellIntegrationStatus,
   SnapshotJobPage,
   SpotlightComment,
   SqliteQueryResult,
@@ -1066,6 +1068,17 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   takeLaunchReveals(workspaceId: WorkspaceId): Promise<readonly LaunchReveal[]> {
     return invoke<LaunchReveal[]>('take_launch_reveals', { workspaceId });
+  }
+
+  getShellIntegrations(): Promise<readonly ShellIntegrationStatus[]> {
+    return invoke<ShellIntegrationStatus[]>('shell_integrations');
+  }
+
+  setShellIntegration(
+    integration: ShellIntegration,
+    enabled: boolean,
+  ): Promise<readonly ShellIntegrationStatus[]> {
+    return invoke<ShellIntegrationStatus[]>('set_shell_integration', { integration, enabled });
   }
 
   subscribeNativeFileDrops(listener: (drop: NativeFileDrop) => void): Promise<Unsubscribe> {

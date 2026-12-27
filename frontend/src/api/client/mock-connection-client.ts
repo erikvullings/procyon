@@ -9,6 +9,8 @@ import type {
   NetworkHosts,
   RuntimeCapabilities,
   Settings,
+  ShellIntegration,
+  ShellIntegrationStatus,
   SystemLocation,
   Unsubscribe,
   Volume,
@@ -194,6 +196,17 @@ export class MockConnectionClient implements ConnectionClient {
   }
 
   takeLaunchReveals(_workspaceId: WorkspaceId): Promise<readonly LaunchReveal[]> {
+    return Promise.resolve([]);
+  }
+
+  getShellIntegrations(): Promise<readonly ShellIntegrationStatus[]> {
+    return Promise.resolve([]);
+  }
+
+  setShellIntegration(
+    _integration: ShellIntegration,
+    _enabled: boolean,
+  ): Promise<readonly ShellIntegrationStatus[]> {
     return Promise.resolve([]);
   }
 

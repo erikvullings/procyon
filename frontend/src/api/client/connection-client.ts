@@ -11,6 +11,8 @@ import type {
   NetworkHosts,
   RuntimeCapabilities,
   Settings,
+  ShellIntegration,
+  ShellIntegrationStatus,
   SystemLocation,
   Unsubscribe,
   Volume,
@@ -132,6 +134,15 @@ export interface ConnectionClient {
 
   /** The entries a launch wants the cursor on in `workspaceId`, handed out once. */
   takeLaunchReveals(workspaceId: WorkspaceId): Promise<readonly LaunchReveal[]>;
+
+  /** The operating-system hooks this host can switch on; none in a browser. */
+  getShellIntegrations(): Promise<readonly ShellIntegrationStatus[]>;
+
+  /** Switches one on or off and returns the resulting state of all of them. */
+  setShellIntegration(
+    integration: ShellIntegration,
+    enabled: boolean,
+  ): Promise<readonly ShellIntegrationStatus[]>;
 
   updateSettings(settings: Settings, signal?: AbortSignal): Promise<Settings>;
 
