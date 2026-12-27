@@ -3445,11 +3445,11 @@ dependencies = [
  "fm-semantic-components",
  "fm-semantic-library",
  "fm-semantic-worker",
+ "fm-terminal",
  "fm-transport-dto",
  "fs2",
  "image",
  "percent-encoding",
- "portable-pty",
  "raw-window-handle",
  "reqwest",
  "security-framework",
@@ -3923,6 +3923,19 @@ dependencies = [
  "tracing",
  "uuid",
  "zeroize",
+]
+
+[[package]]
+name = "fm-terminal"
+version = "0.8.0-17"
+dependencies = [
+ "fm-application",
+ "portable-pty",
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]

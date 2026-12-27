@@ -112,10 +112,13 @@ const CRATE_LAYERS: &[(&str, u8)] = &[
     ("fm-test-support", 4),
     // Layer 5 - application services.
     ("fm-application", 5),
-    // Layer 6 - hosts.
-    ("fm-cli", 6),
-    ("fm-desktop", 6),
-    ("fm-server", 6),
+    // Layer 6 - the embedded terminal's sessions, shared by the two hosts that show one. It
+    // opens SSH shells through the application service (task 0515).
+    ("fm-terminal", 6),
+    // Layer 7 - hosts.
+    ("fm-cli", 7),
+    ("fm-desktop", 7),
+    ("fm-server", 7),
 ];
 
 /// Third-party crates that only a host application in `apps/` may depend on.

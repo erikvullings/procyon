@@ -13,18 +13,40 @@ use crate::shell_integration;
 use fm_application::{FileManagerService, RemoteShellChannel, RemoteShellEvent, RemoteShellWriter};
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 use serde::Serialize;
-use tauri::ipc::Channel;
 use uuid::Uuid;
 
-/// Builds the user's default shell as a login shell (`-zsh` argv0 on Unix,
-/// `%ComSpec%` on Windows) so it sees the same `PATH` as a regular terminal
-/// rather than the minimal environment a GUI app inherits.
+/// Where a session's events go. Returns `false` once the listener is gone, which drops it.
+pub type TerminalSink = Box<dyn Fn(TerminalEvent) -> bool + Send>;
+
+/// The most output kept per session to replay into a view that attaches later.
+const HISTORY_LIMIT: usize = 4 * 1024 * 1024;
+
+/// A terminal grid in character cells.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TerminalSize {
+    /// Width in cells.
+    pub columns: u16,
+    /// Height in cells.
+    pub rows: u16,
+}
+
+impl TerminalSize {
+    fn pty(self) -> PtySize {
+        PtySize {
+            rows: self.rows,
+            cols: self.columns,
+            pixel_width: 0,
+            pixel_height: 0,
+        }
+    }
+}
+
 /// How long a remote shell must be silent after its first output before the hook line is typed.
 const REMOTE_HOOK_QUIET: std::time::Duration = std::time::Duration::from_millis(400);
 
 /// The shell a local terminal starts, by name, for the assistant's context (task 0333): the
 /// basename of `$SHELL` (`ComSpec` on Windows), or `unknown`.
-pub(crate) fn default_shell_name() -> String {
+pub fn default_shell_name() -> String {
     let program = if cfg!(windows) {
         std::env::var("ComSpec").ok()
     } else {
@@ -34,7 +56,7 @@ pub(crate) fn default_shell_name() -> String {
 }
 
 /// The basename of a shell program path; `unknown` for none or an empty one.
-pub(crate) fn shell_name_from(program: Option<&str>) -> String {
+pub fn shell_name_from(program: Option<&str>) -> String {
     program
         .and_then(|path| Path::new(path).file_name())
         .map(|name| name.to_string_lossy().into_owned())
@@ -42,6 +64,9 @@ pub(crate) fn shell_name_from(program: Option<&str>) -> String {
         .unwrap_or_else(|| "unknown".to_owned())
 }
 
+/// The user's default shell as a login shell (`-zsh` argv0 on Unix, `%ComSpec%` on Windows), so
+/// it sees the same `PATH` as a regular terminal rather than the minimal environment a GUI app
+/// inherits.
 fn local_shell_command(cwd: &Path) -> CommandBuilder {
     with_terminal_env(CommandBuilder::new_default_prog(), cwd)
 }
@@ -65,19 +90,26 @@ fn with_terminal_env(mut command: CommandBuilder, cwd: &Path) -> CommandBuilder 
     command
 }
 
+/// What a session tells its listeners.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase", tag = "type", content = "data")]
-pub(crate) enum TerminalEvent {
+pub enum TerminalEvent {
+    /// Bytes the shell printed.
     Output(Vec<u8>),
+    /// The shell ended.
     Exited,
 }
 
+/// Why a terminal call failed.
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum TerminalError {
+pub enum TerminalError {
+    /// Neither a local folder nor an SSH location.
     #[error("embedded terminals are not available for this location")]
     UnsupportedLocation,
+    /// No live session has this id.
     #[error("terminal session `{0}` does not exist")]
     UnknownSession(String),
+    /// The PTY or SSH channel failed.
     #[error("terminal backend failed: {0}")]
     Backend(String),
 }
@@ -194,13 +226,14 @@ struct Session {
     /// removes the session it was reading.
     id: Uuid,
     backend: SessionBackend,
-    subscribers: Arc<Mutex<Vec<Channel<TerminalEvent>>>>,
+    subscribers: Arc<Mutex<Vec<TerminalSink>>>,
     history: Arc<Mutex<Vec<u8>>>,
 }
 
 /// What happened when [`TerminalRegistry::reuse_existing`] looked up a key.
 enum ReuseOutcome {
-    NotFound,
+    /// No session yet; the sink comes back for the new one.
+    NotFound(TerminalSink),
     /// A local session was found, subscribed and resized synchronously.
     ReusedLocal,
     /// A remote session was found and subscribed; its resize still needs an
@@ -220,7 +253,7 @@ enum ReuseOutcome {
 /// disconnected state" acceptance criterion needs a real redial path, not
 /// just a UI message).
 #[derive(Default)]
-pub(crate) struct TerminalRegistry {
+pub struct TerminalRegistry {
     sessions: Arc<Mutex<HashMap<String, Session>>>,
     /// Folder for the shell-integration wrapper files (task 0333). `None` disables integration.
     wrapper_dir: Option<PathBuf>,
@@ -229,7 +262,7 @@ pub(crate) struct TerminalRegistry {
 impl TerminalRegistry {
     /// A registry whose new local shells may be started with command-block integration, using
     /// wrapper files kept in `wrapper_dir`.
-    pub(crate) fn with_wrapper_dir(wrapper_dir: PathBuf) -> Self {
+    pub fn with_wrapper_dir(wrapper_dir: PathBuf) -> Self {
         Self {
             sessions: Arc::default(),
             wrapper_dir: Some(wrapper_dir),
@@ -237,7 +270,7 @@ impl TerminalRegistry {
     }
 
     /// Ends one session and its shell. Returns whether a session with that id existed.
-    pub(crate) fn close(&self, id: &str) -> bool {
+    pub fn close(&self, id: &str) -> bool {
         self.sessions
             .lock()
             .expect("terminal registry poisoned")
@@ -249,34 +282,34 @@ impl TerminalRegistry {
     /// to a local PTY (`native_path` must be `Some`) or a remote SSH shell
     /// channel (opened through `service`, task 0105) depending on the
     /// location's scheme.
-    pub(crate) async fn open(
+    pub async fn open(
         &self,
         service: &FileManagerService,
         location_uri: &str,
         native_path: Option<&Path>,
-        size: PtySize,
+        size: TerminalSize,
         shell_integration: bool,
-        channel: Channel<TerminalEvent>,
+        sink: TerminalSink,
     ) -> Result<String, TerminalError> {
         let location = TerminalLocation::parse(location_uri)?;
         let key = location.key();
 
-        match self.reuse_existing(&key, size, channel.clone())? {
+        let sink = match self.reuse_existing(&key, size, sink)? {
             ReuseOutcome::ReusedLocal => return Ok(key),
             ReuseOutcome::ReusedRemote(writer) => {
                 writer
-                    .resize(u32::from(size.cols), u32::from(size.rows))
+                    .resize(u32::from(size.columns), u32::from(size.rows))
                     .await
                     .map_err(backend)?;
                 return Ok(key);
             }
-            ReuseOutcome::NotFound => {}
-        }
+            ReuseOutcome::NotFound(sink) => sink,
+        };
 
         match location {
             TerminalLocation::Local(_) => {
                 let cwd = native_path.ok_or(TerminalError::UnsupportedLocation)?;
-                self.open_local(key, cwd, size, shell_integration, channel)
+                self.open_local(key, cwd, size, shell_integration, sink)
             }
             TerminalLocation::Remote {
                 connection_id,
@@ -287,29 +320,29 @@ impl TerminalRegistry {
                         connection_id,
                         Some(&remote_path),
                         "xterm-256color",
-                        size.cols,
+                        size.columns,
                         size.rows,
                     )
                     .await
                     .map_err(|error| TerminalError::Backend(error.to_string()))?;
-                self.open_remote(key, remote_channel, shell_integration, channel)
+                self.open_remote(key, remote_channel, shell_integration, sink)
             }
         }
     }
 
     /// If a session already exists for `key`, replays its history into
-    /// `channel`, subscribes it, and reports which backend it is (a local
+    /// `sink`, subscribes it, and reports which backend it is (a local
     /// session is resized synchronously here; a remote one still needs an
     /// async resize the caller performs).
     fn reuse_existing(
         &self,
         key: &str,
-        size: PtySize,
-        channel: Channel<TerminalEvent>,
+        size: TerminalSize,
+        sink: TerminalSink,
     ) -> Result<ReuseOutcome, TerminalError> {
         let mut sessions = self.sessions.lock().expect("terminal registry poisoned");
         let Some(session) = sessions.get_mut(key) else {
-            return Ok(ReuseOutcome::NotFound);
+            return Ok(ReuseOutcome::NotFound(sink));
         };
         let history = session
             .history
@@ -317,16 +350,16 @@ impl TerminalRegistry {
             .expect("terminal history poisoned")
             .clone();
         if !history.is_empty() {
-            let _ = channel.send(TerminalEvent::Output(history));
+            let _ = sink(TerminalEvent::Output(history));
         }
         session
             .subscribers
             .lock()
             .expect("terminal subscribers poisoned")
-            .push(channel);
+            .push(sink);
         match &session.backend {
             SessionBackend::Local { master, .. } => {
-                master.resize(size).map_err(backend)?;
+                master.resize(size.pty()).map_err(backend)?;
                 Ok(ReuseOutcome::ReusedLocal)
             }
             SessionBackend::Remote { writer } => Ok(ReuseOutcome::ReusedRemote(writer.clone())),
@@ -337,11 +370,11 @@ impl TerminalRegistry {
         &self,
         key: String,
         cwd: &Path,
-        size: PtySize,
+        size: TerminalSize,
         shell_integration: bool,
-        channel: Channel<TerminalEvent>,
+        sink: TerminalSink,
     ) -> Result<String, TerminalError> {
-        let pair = native_pty_system().openpty(size).map_err(backend)?;
+        let pair = native_pty_system().openpty(size.pty()).map_err(backend)?;
         let command = if shell_integration {
             self.integrated_shell_command(cwd)
                 .or_else(|| windows_cmd_command(cwd))
@@ -352,7 +385,7 @@ impl TerminalRegistry {
         let child = pair.slave.spawn_command(command).map_err(backend)?;
         let writer = pair.master.take_writer().map_err(backend)?;
         let mut reader = pair.master.try_clone_reader().map_err(backend)?;
-        let subscribers = Arc::new(Mutex::new(vec![channel]));
+        let subscribers = Arc::new(Mutex::new(vec![sink]));
         let history = Arc::new(Mutex::new(Vec::new()));
         let thread_subscribers = Arc::clone(&subscribers);
         let thread_history = Arc::clone(&history);
@@ -396,11 +429,11 @@ impl TerminalRegistry {
         key: String,
         remote_channel: RemoteShellChannel,
         shell_integration: bool,
-        channel: Channel<TerminalEvent>,
+        sink: TerminalSink,
     ) -> Result<String, TerminalError> {
         let RemoteShellChannel { mut reader, writer } = remote_channel;
         let hook_writer = writer.clone();
-        let subscribers = Arc::new(Mutex::new(vec![channel]));
+        let subscribers = Arc::new(Mutex::new(vec![sink]));
         let history = Arc::new(Mutex::new(Vec::new()));
         let thread_subscribers = Arc::clone(&subscribers);
         let thread_history = Arc::clone(&history);
@@ -474,7 +507,8 @@ impl TerminalRegistry {
         Some(with_terminal_env(command, cwd))
     }
 
-    pub(crate) async fn write(&self, id: &str, data: &[u8]) -> Result<(), TerminalError> {
+    /// Sends typed bytes to a session's shell.
+    pub async fn write(&self, id: &str, data: &[u8]) -> Result<(), TerminalError> {
         let remote_writer = {
             let mut sessions = self.sessions.lock().expect("terminal registry poisoned");
             let session = sessions
@@ -497,7 +531,8 @@ impl TerminalRegistry {
         Ok(())
     }
 
-    pub(crate) async fn resize(&self, id: &str, size: PtySize) -> Result<(), TerminalError> {
+    /// Changes a session's grid.
+    pub async fn resize(&self, id: &str, size: TerminalSize) -> Result<(), TerminalError> {
         let remote_writer = {
             let sessions = self.sessions.lock().expect("terminal registry poisoned");
             let session = sessions
@@ -505,7 +540,7 @@ impl TerminalRegistry {
                 .ok_or_else(|| TerminalError::UnknownSession(id.into()))?;
             match &session.backend {
                 SessionBackend::Local { master, .. } => {
-                    master.resize(size).map_err(backend)?;
+                    master.resize(size.pty()).map_err(backend)?;
                     None
                 }
                 SessionBackend::Remote { writer } => Some(writer.clone()),
@@ -513,7 +548,7 @@ impl TerminalRegistry {
         };
         if let Some(writer) = remote_writer {
             writer
-                .resize(u32::from(size.cols), u32::from(size.rows))
+                .resize(u32::from(size.columns), u32::from(size.rows))
                 .await
                 .map_err(backend)?;
         }
@@ -532,20 +567,34 @@ fn remove_if_current(sessions: &Mutex<HashMap<String, Session>>, key: &str, id: 
 
 fn record_and_broadcast(
     history: &Mutex<Vec<u8>>,
-    subscribers: &Mutex<Vec<Channel<TerminalEvent>>>,
+    subscribers: &Mutex<Vec<TerminalSink>>,
     bytes: &[u8],
 ) {
-    history
-        .lock()
-        .expect("terminal history poisoned")
-        .extend_from_slice(bytes);
+    append_history(
+        &mut history.lock().expect("terminal history poisoned"),
+        bytes,
+    );
     let mut listeners = subscribers.lock().expect("terminal subscribers poisoned");
-    listeners.retain(|listener| listener.send(TerminalEvent::Output(bytes.to_vec())).is_ok());
+    listeners.retain(|listener| listener(TerminalEvent::Output(bytes.to_vec())));
 }
 
-fn broadcast_exit(subscribers: &Mutex<Vec<Channel<TerminalEvent>>>) {
+/// Keeps the newest [`HISTORY_LIMIT`] bytes, cutting after a line feed so the replay does not
+/// start inside an escape sequence or a UTF-8 character.
+fn append_history(history: &mut Vec<u8>, bytes: &[u8]) {
+    history.extend_from_slice(bytes);
+    let Some(excess) = history.len().checked_sub(HISTORY_LIMIT) else {
+        return;
+    };
+    let cut = history[excess..]
+        .iter()
+        .position(|&byte| byte == b'\n')
+        .map_or(excess, |offset| excess + offset + 1);
+    history.drain(..cut);
+}
+
+fn broadcast_exit(subscribers: &Mutex<Vec<TerminalSink>>) {
     let mut listeners = subscribers.lock().expect("terminal subscribers poisoned");
-    listeners.retain(|listener| listener.send(TerminalEvent::Exited).is_ok());
+    listeners.retain(|listener| listener(TerminalEvent::Exited));
 }
 
 fn backend(error: impl std::fmt::Display) -> TerminalError {
@@ -632,9 +681,36 @@ mod tests {
         );
     }
 
+    /// What `command` prints in a PTY, byte for byte.
+    #[cfg(unix)]
+    fn pty_output(script: &str) -> Vec<u8> {
+        let pair = native_pty_system()
+            .openpty(PtySize::default())
+            .expect("open pty");
+        let mut command = CommandBuilder::new("/bin/sh");
+        command.args(["-c", script]);
+        let mut child = pair.slave.spawn_command(command).expect("spawn shell");
+        drop(pair.slave);
+        let mut reader = pair.master.try_clone_reader().unwrap();
+        let mut output = Vec::new();
+        let _ = reader.read_to_end(&mut output);
+        child.wait().unwrap();
+        output
+    }
+
+    /// Why the frontend must not set xterm's `convertEol`: the line discipline already sends
+    /// `\r\n` in cooked mode, and a program that switched output processing off (vim, tmux and
+    /// other full-screen programs) means a bare line feed: down one row, same column.
+    #[cfg(unix)]
+    #[test]
+    fn a_pty_sends_the_carriage_returns_the_program_wants() {
+        assert_eq!(pty_output("printf 'a\\nb'"), b"a\r\nb");
+        assert_eq!(pty_output("stty -opost; printf 'a\\nb'"), b"a\nb");
+    }
+
     #[test]
     fn a_local_shell_uses_the_same_terminal_protocol_as_xterm() {
-        let command = local_shell_command(Path::new("/tmp"));
+        let command = local_shell_command(&std::env::temp_dir());
 
         assert_eq!(
             command.get_env("TERM"),
@@ -644,6 +720,23 @@ mod tests {
             command.get_env("COLORTERM"),
             Some(std::ffi::OsStr::new("truecolor"))
         );
+    }
+}
+
+#[cfg(test)]
+mod history_tests {
+    use super::{HISTORY_LIMIT, append_history};
+
+    #[test]
+    fn history_is_bounded_and_cut_at_a_line_start() {
+        let mut history = Vec::new();
+        let line = b"0123456789abcde\n";
+        for _ in 0..(HISTORY_LIMIT / line.len() + 100) {
+            append_history(&mut history, line);
+        }
+        assert!(history.len() <= HISTORY_LIMIT);
+        assert!(history.starts_with(b"0123"));
+        assert!(history.ends_with(line));
     }
 }
 

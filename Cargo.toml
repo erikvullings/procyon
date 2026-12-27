@@ -72,6 +72,7 @@ fm-semantic-protocol = {path = "crates/fm-semantic-protocol"}
 fm-semantic-worker = {path = "crates/fm-semantic-worker"}
 fm-settings = {path = "crates/fm-settings"}
 fm-ssh = {path = "crates/fm-ssh"}
+fm-terminal = {path = "crates/fm-terminal"}
 fm-transport-dto = {path = "crates/fm-transport-dto"}
 fm-vault = {path = "crates/fm-vault"}
 fm-vcs-status = {path = "crates/fm-vcs-status"}

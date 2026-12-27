@@ -96,11 +96,10 @@ use fm_transport_dto::{
 #[cfg(target_os = "windows")]
 use std::any::Any;
 
+use fm_terminal::{TerminalError, TerminalEvent, TerminalRegistry, TerminalSize};
+
 use crate::{
-    AppState,
-    event_stream::EventSubscriptionRegistry,
-    native_menu::NativeMenuActionChannel,
-    terminal::{TerminalError, TerminalEvent, TerminalRegistry},
+    AppState, event_stream::EventSubscriptionRegistry, native_menu::NativeMenuActionChannel,
 };
 
 const RELOAD_WEBVIEW_MENU_ID: &str = "ui.reloadWebview";
@@ -128,14 +127,9 @@ pub(crate) async fn open_embedded_terminal(
             &state.service,
             &location_uri,
             native_path.as_deref(),
-            portable_pty::PtySize {
-                rows,
-                cols: columns,
-                pixel_width: 0,
-                pixel_height: 0,
-            },
+            TerminalSize { columns, rows },
             shell_integration,
-            channel,
+            Box::new(move |event| channel.send(event).is_ok()),
         )
         .await
 }
@@ -167,15 +161,7 @@ pub(crate) async fn resize_embedded_terminal(
     rows: u16,
 ) -> Result<(), TerminalError> {
     registry
-        .resize(
-            &session_id,
-            portable_pty::PtySize {
-                rows,
-                cols: columns,
-                pixel_width: 0,
-                pixel_height: 0,
-            },
-        )
+        .resize(&session_id, TerminalSize { columns, rows })
         .await
 }
 
@@ -2611,7 +2597,7 @@ fn with_local_shell(
     mut request: fm_transport_dto::TerminalAssistRequestDto,
 ) -> fm_transport_dto::TerminalAssistRequestDto {
     if request.shell.is_none() && request.working_directory.starts_with("file:") {
-        request.shell = Some(crate::terminal::default_shell_name());
+        request.shell = Some(fm_terminal::default_shell_name());
     }
     request
 }
@@ -2641,7 +2627,7 @@ pub(crate) async fn terminal_assist_stream(
 /// (task 0333). Read here and never sent anywhere.
 #[tauri::command]
 pub(crate) fn terminal_shell_history() -> Vec<String> {
-    crate::shell_history::read_history(&crate::terminal::default_shell_name())
+    crate::shell_history::read_history(&fm_terminal::default_shell_name())
 }
 
 /// Forgets a terminal tab's assistant session when the tab closes (task 0336).

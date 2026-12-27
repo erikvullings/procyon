@@ -260,7 +260,7 @@ pub(crate) fn cmd_command(
 }
 
 /// Where the wrapper files live, given the app's data folder.
-pub(crate) fn wrapper_dir(app_data: &Path) -> PathBuf {
+pub fn wrapper_dir(app_data: &Path) -> PathBuf {
     app_data.join("shell-integration")
 }
 

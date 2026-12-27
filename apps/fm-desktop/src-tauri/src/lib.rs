@@ -28,8 +28,6 @@ mod secret_clipboard;
 mod semantic_developer;
 mod semantic_production;
 mod shell_history;
-mod shell_integration;
-mod terminal;
 mod tile_protocol;
 /// Other desktops have no key store for the vault yet.
 #[cfg(target_os = "macos")]
@@ -310,8 +308,8 @@ pub fn run() {
                 .unwrap_or_else(|| std::path::Path::new(".procyon-config/procyon"))
                 .to_path_buf();
             let resource_directory = app.path().resource_dir().ok();
-            app.manage(terminal::TerminalRegistry::with_wrapper_dir(
-                shell_integration::wrapper_dir(&app_data_directory),
+            app.manage(fm_terminal::TerminalRegistry::with_wrapper_dir(
+                fm_terminal::wrapper_dir(&app_data_directory),
             ));
             #[cfg(not(debug_assertions))]
             if std::env::var_os("PROCYON_SEMANTIC_DEVELOPER_BUNDLE").is_some() {
