@@ -10,6 +10,11 @@ import {
 } from '../features/file-diff/file-diff-actions';
 import { CONVERT_GEO_ACTION_ID, isConvertibleGeoFile } from '../features/geo/convert-geo-actions';
 import { MINIFY_GEO_ACTION_ID } from '../features/geo/minify-geo-actions';
+import {
+  IMAGE_BATCH_ACTION_ID,
+  IMAGE_PRESET_ACTION_PREFIX,
+  isTransformableImage,
+} from '../features/image-batch/image-batch-form';
 import { SHOW_ON_MAP_ACTION_ID } from '../features/image-map/image-map-actions';
 import {
   EDIT_IMAGE_METADATA_ACTION_ID,
@@ -22,6 +27,7 @@ import {
   SAVE_TERMINAL_NOTE_ACTION_ID,
   SET_UP_NOTES_ACTION_ID,
 } from '../features/notes/notes-actions';
+import { actionsFor, PDF_TOOLS_ACTION_ID, pdfSources } from '../features/pdf-tools/pdf-tools-form';
 import {
   ANNOTATE_PHOTOS_ACTION_ID,
   CLEAN_UP_SIDECARS_ACTION_ID,
@@ -70,8 +76,10 @@ import type {
   EntrySummary,
   GeoTransform,
   ImageMetadataEdit,
+  ImageTransform,
   Location,
   PaneId,
+  PdfEdit,
   SplitFile,
   TabId,
   WorkspaceProjection,
@@ -612,6 +620,103 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     m.redraw();
   }
 
+  function selectedEntries(invocation: ActionInvocationContext | undefined) {
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
+    if (paneId === undefined) return [];
+    const ids = new Set(
+      invocation?.selectedEntryIds ??
+        shellState.selections.get(core.activeTabKey(paneId))?.selectedEntryIds ??
+        [],
+    );
+    return (shellState.directories.get(core.activeTabKey(paneId))?.entries ?? []).filter((entry) =>
+      ids.has(entry.id),
+    );
+  }
+
+  function selectedImages(invocation: ActionInvocationContext | undefined) {
+    return selectedEntries(invocation)
+      .filter(isTransformableImage)
+      .map((entry) => ({ location: entry.location, name: entry.name }));
+  }
+
+  function beginImageBatch(invocation: ActionInvocationContext | undefined): void {
+    const files = selectedImages(invocation);
+    if (files.length === 0) {
+      toast({ html: t('imageBatch', 'noFiles') });
+      return;
+    }
+    setRequest(shellState, 'imageBatchRequest', { files });
+    m.redraw();
+  }
+
+  function runImageTransform(files: readonly Location[], transform: ImageTransform): void {
+    void shellState.opsController
+      .transformImages(files, transform)
+      .then(() => {
+        toast({ html: t('imageBatch', 'started', files.length) });
+        m.redraw();
+      })
+      .catch((error: unknown) => {
+        toast({ html: t('imageBatch', 'failed', { message: errorText(error) }) });
+      });
+  }
+
+  function confirmImageBatch(transform: ImageTransform): void {
+    const request = requests(shellState).imageBatchRequest;
+    setRequest(shellState, 'imageBatchRequest', undefined);
+    if (request === undefined) return;
+    runImageTransform(
+      request.files.map((file) => file.location),
+      transform,
+    );
+    m.redraw();
+  }
+
+  /** Runs a saved preset on the selection without a dialog (command palette). */
+  function runImagePreset(name: string, invocation: ActionInvocationContext | undefined): void {
+    const preset = ui(shellState).currentSettings?.imagePresets?.find(
+      (candidate) => candidate.name === name,
+    );
+    if (preset === undefined) return;
+    const files = selectedImages(invocation);
+    if (files.length === 0) {
+      toast({ html: t('imageBatch', 'noFiles') });
+      return;
+    }
+    runImageTransform(
+      files.map((file) => file.location),
+      preset.transform,
+    );
+  }
+
+  function beginPdfTools(invocation: ActionInvocationContext | undefined): void {
+    const sources = pdfSources(selectedEntries(invocation));
+    const actions = actionsFor(sources);
+    if (actions.length === 0) {
+      toast({ html: t('pdfTools', 'noFiles') });
+      return;
+    }
+    setRequest(shellState, 'pdfToolsRequest', {
+      files: sources.entries.map((entry) => ({ location: entry.location, name: entry.name })),
+      actions,
+    });
+    m.redraw();
+  }
+
+  function confirmPdfTools(sources: readonly Location[], edit: PdfEdit): void {
+    setRequest(shellState, 'pdfToolsRequest', undefined);
+    void shellState.opsController
+      .editPdf(sources, edit)
+      .then(() => {
+        toast({ html: t('pdfTools', 'started') });
+        m.redraw();
+      })
+      .catch((error: unknown) => {
+        toast({ html: t('pdfTools', 'failed', { message: errorText(error) }) });
+      });
+    m.redraw();
+  }
+
   function beginConvertGeo(invocation: ActionInvocationContext | undefined): void {
     const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
     if (paneId === undefined) return;
@@ -853,6 +958,18 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       beginMinifyGeo(invocation);
       return true;
     }
+    if (actionId === PDF_TOOLS_ACTION_ID) {
+      beginPdfTools(invocation);
+      return true;
+    }
+    if (actionId === IMAGE_BATCH_ACTION_ID) {
+      beginImageBatch(invocation);
+      return true;
+    }
+    if (actionId.startsWith(IMAGE_PRESET_ACTION_PREFIX)) {
+      runImagePreset(actionId.slice(IMAGE_PRESET_ACTION_PREFIX.length), invocation);
+      return true;
+    }
     if (actionId === CONVERT_GEO_ACTION_ID) {
       beginConvertGeo(invocation);
       return true;
@@ -984,6 +1101,8 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     confirmCombineFiles,
     beginConvertGeo,
     confirmConvertGeo,
+    confirmImageBatch,
+    confirmPdfTools,
     beginChangeAttributes,
     openChangeAttributes,
     confirmChangeAttributes,

@@ -12,7 +12,13 @@ use image::{ImageFormat, ImageReader};
 /// without the leading dot). CBZ/CBR are handled one layer up, in
 /// `fm-application`, by extracting a page through the existing archive
 /// provider and feeding its bytes back into [`generate_image_thumbnail`].
-pub const SUPPORTED_IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "gif", "webp", "ico"];
+pub const SUPPORTED_IMAGE_EXTENSIONS: &[&str] = &[
+    "jpg", "jpeg", "png", "gif", "webp", "ico", "bmp", "tif", "tiff",
+];
+
+/// Most memory the decoded pixels of one source may take: a small compressed file can declare
+/// enormous dimensions.
+pub(crate) const MAX_DECODED_BYTES: u64 = 1024 * 1024 * 1024;
 
 /// Largest source file this module will attempt to decode. Guards against a
 /// single huge image stalling the thumbnail budget (task 0134 acceptance
@@ -155,18 +161,34 @@ fn downscale_image(
     // The decoder reports the EXIF orientation; pixels are stored unrotated, so a portrait phone
     // photo would otherwise be thumbnailed sideways.
     let mut decoder = reader.into_decoder()?;
+    if decoder.total_bytes() > MAX_DECODED_BYTES {
+        return Err(ThumbnailError::UnsupportedFormat);
+    }
     let orientation = ImageDecoder::orientation(&mut decoder)?;
     let mut image = image::DynamicImage::from_decoder(decoder)?;
     image.apply_orientation(orientation);
+    encode_tile(&image, max_edge)
+}
+
+/// Downscales decoded pixels to fit `max_edge` and encodes the tile: the shared last step of
+/// every still-image format.
+pub(crate) fn encode_tile(
+    image: &image::DynamicImage,
+    max_edge: u32,
+) -> Result<GeneratedThumbnail, ThumbnailError> {
     let thumbnail = image.thumbnail(max_edge, max_edge);
 
     // JPEG has no alpha channel and would paint every transparent pixel black, so an image that
     // really is transparent (a logo, an icon, a cut-out) is kept as PNG. Everything else, photos
     // included, stays the much smaller JPEG even when its file format could carry transparency.
-    let (format, content_type) = if has_transparency(&thumbnail) {
-        (ImageFormat::Png, "image/png")
+    // Both are written with 8 bits per channel: JPEG has no more, and a 16-bit or float source
+    // (TIFF, PNG) would otherwise fail to encode.
+    let (thumbnail, format, content_type) = if has_transparency(&thumbnail) {
+        let pixels = image::DynamicImage::ImageRgba8(thumbnail.to_rgba8());
+        (pixels, ImageFormat::Png, "image/png")
     } else {
-        (ImageFormat::Jpeg, "image/jpeg")
+        let pixels = image::DynamicImage::ImageRgb8(thumbnail.to_rgb8());
+        (pixels, ImageFormat::Jpeg, "image/jpeg")
     };
     let mut out = Vec::new();
     thumbnail
@@ -575,6 +597,45 @@ mod tests {
             assert_eq!(ThumbnailSize::parse(size.as_str()), Some(size));
         }
         assert_eq!(ThumbnailSize::parse("huge"), None);
+    }
+
+    #[test]
+    fn a_bmp_gets_a_thumbnail() {
+        let bytes = fixture_bytes(ImageFormat::Bmp, 200, 100);
+        let thumbnail = generate_image_thumbnail(&bytes, ThumbnailSize::Small).expect("bmp");
+        let decoded = image::load_from_memory(&thumbnail.bytes).expect("decode");
+        assert_eq!((decoded.width(), decoded.height()), (64, 32));
+    }
+
+    #[test]
+    fn a_tiff_with_16_bit_samples_gets_a_thumbnail() {
+        let deep = DynamicImage::ImageRgb16(image::ImageBuffer::from_pixel(
+            200,
+            100,
+            image::Rgb([u16::MAX, 0, 0]),
+        ));
+        let mut bytes = Vec::new();
+        deep.write_to(&mut Cursor::new(&mut bytes), ImageFormat::Tiff)
+            .expect("encode tiff");
+        let thumbnail = generate_image_thumbnail(&bytes, ThumbnailSize::Small).expect("tiff");
+        let pixel = image::load_from_memory(&thumbnail.bytes)
+            .expect("decode")
+            .to_rgb8()
+            .get_pixel(5, 5)
+            .0;
+        assert!(pixel[0] > 200 && pixel[1] < 60, "{pixel:?}");
+    }
+
+    #[test]
+    fn an_image_that_declares_enormous_dimensions_is_not_decoded() {
+        // A valid BMP header for 60000x60000 pixels with no pixel data behind it.
+        let mut bytes = fixture_bytes(ImageFormat::Bmp, 1, 1);
+        bytes[18..22].copy_from_slice(&60_000_i32.to_le_bytes());
+        bytes[22..26].copy_from_slice(&60_000_i32.to_le_bytes());
+        assert!(matches!(
+            generate_image_thumbnail(&bytes, ThumbnailSize::Small),
+            Err(ThumbnailError::UnsupportedFormat)
+        ));
     }
 
     #[test]

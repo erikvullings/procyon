@@ -5,16 +5,22 @@
 //! checksums, image dimensions and media properties.
 
 mod audio;
+mod bmff;
 mod cache;
 mod embedded_thumbnail;
+mod heif;
+mod image_batch;
 mod image_edit;
 mod image_summary;
 mod image_tags;
 mod pdf;
 mod pdf_partial;
+mod pdf_tools;
 mod photo;
 mod photo_source;
+mod psd;
 mod raw_preview;
+mod svg;
 mod thumbnail;
 mod video;
 mod video_info;
@@ -30,6 +36,14 @@ pub use embedded_thumbnail::{
     EMBEDDED_PREVIEW_PREFIX_BYTES, jpeg_with_embedded_preview_for_tests,
     thumbnail_from_embedded_preview,
 };
+pub use heif::{
+    SUPPORTED_HEIF_EXTENSIONS, generate_heif_thumbnail, heif_with_jpeg_for_tests,
+    is_supported_heif_extension,
+};
+pub use image_batch::{
+    ImageBatchError, ImageNote, ImagePlan, KeptField, MetadataPolicy, OutputFormat, Resize,
+    ResizeTo, TransformedImage, Turn, transform_image,
+};
 pub use image_edit::{
     Change, EditableField, ImageEdit, ImageEditError, apply_image_edit, editable_fields,
     merge_jpeg_xmp, shift_capture_time,
@@ -43,15 +57,27 @@ pub use pdf::{
     is_supported_pdf_extension,
 };
 pub use pdf_partial::{PartialPdfError, generate_pdf_thumbnail_from};
+pub use pdf_tools::{
+    Compression, PageSize, PdfError, PdfSource, check_picture, compress_pdf, delete_pages,
+    every_n_pages, extract_pages, images_to_pdf, load_pdf, merge_pdfs, parse_page_ranges,
+    rotate_pages,
+};
 pub use photo::{CaptureTime, PhotoInfo, read_photo_info};
 pub use photo_source::{
     CONTENT_SCORE_THRESHOLD, ContentSignals, Decision, Evidence, ExifSignals, HeaderSignals,
     PhotoSource, RULE_TABLE_VERSION, SOURCE_HEADER_BYTES, SourceClassification, SourceInputs,
     Strength, classify_source, read_source_signals, rule_names,
 };
+pub use psd::{
+    SUPPORTED_PSD_EXTENSIONS, decode_psd_composite, generate_psd_thumbnail,
+    is_supported_psd_extension, psd_for_tests,
+};
 pub use raw_preview::{
-    SUPPORTED_RAW_PREVIEW_EXTENSIONS, generate_raw_thumbnail, is_supported_raw_preview_extension,
-    tiff_with_previews_for_tests,
+    SUPPORTED_RAW_PREVIEW_EXTENSIONS, cr3_with_preview_for_tests, generate_raw_thumbnail,
+    is_supported_raw_preview_extension, tiff_with_previews_for_tests,
+};
+pub use svg::{
+    MAX_SVG_BYTES, SUPPORTED_SVG_EXTENSIONS, generate_svg_thumbnail, is_supported_svg_extension,
 };
 pub use thumbnail::{
     GeneratedThumbnail, MAX_SOURCE_BYTES, SUPPORTED_IMAGE_EXTENSIONS, ThumbnailError,

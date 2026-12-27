@@ -7,10 +7,12 @@ import type { ArchiveFormatDto } from './archiveFormatDto.ts';
 import type { ChangeAttributesDto } from './changeAttributesDto.ts';
 import type { GeoTransformDto } from './geoTransformDto.ts';
 import type { ImageMetadataEditDto } from './imageMetadataEditDto.ts';
+import type { ImageTransformDto } from './imageTransformDto.ts';
 import type { LinkRequestDto } from './linkRequestDto.ts';
 import type { LocationDto } from './locationDto.ts';
 import type { OperationConflictPolicyDto } from './operationConflictPolicyDto.ts';
 import type { OperationKindDto } from './operationKindDto.ts';
+import type { PdfEditDto } from './pdfEditDto.ts';
 import type { PhotoWriteBackOperationDto } from './photoWriteBackOperationDto.ts';
 import type { SplitFileDto } from './splitFileDto.ts';
 import type { SymlinkPolicyDto } from './symlinkPolicyDto.ts';
@@ -45,6 +47,7 @@ export interface StartOperationRequestDto {
   destinations?: LocationDto[];
   geoTransform?: GeoTransformDto | null;
   imageMetadataEdit?: ImageMetadataEditDto | null;
+  imageTransform?: ImageTransformDto | null;
   /**
      * UTF-8 text written into the new file by a `createFile` operation (task 0264); an empty
      * file is created when absent. Existing files are never overwritten.
@@ -65,6 +68,7 @@ export interface StartOperationRequestDto {
   name?: string | null;
   /** The user explicitly allowed deletion of read-only entries. */
   overrideReadOnly?: boolean;
+  pdfEdit?: PdfEditDto | null;
   /** The user explicitly confirmed an irreversible permanent delete. */
   permanentDeleteConfirmed?: boolean;
   photoWriteBack?: PhotoWriteBackOperationDto | null;

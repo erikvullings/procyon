@@ -1,6 +1,7 @@
 import type { ThemeSettings } from '../themes/custom-theme';
 import type { ThemeSetting } from '../themes/theme-registry';
 import type { ComparisonCriteria, SyncMode } from './comparison';
+import type { ImagePreset } from './image-transform';
 import type { Location } from './location';
 import type { McpServerSettings } from './mcp';
 import type { SavedSearch } from './search';
@@ -358,6 +359,8 @@ export interface Settings {
   readonly theme: ThemeSetting;
   /** The person's own themes; absent in settings saved before they existed. */
   readonly themes?: ThemeSettings;
+  /** Saved image batch actions (task 0536). */
+  readonly imagePresets?: ImagePreset[];
   readonly language: 'en' | 'nl' | 'de' | 'fr' | 'es' | 'it' | 'pt' | 'pl';
   readonly fontSize: number;
   readonly rowHeight: number;

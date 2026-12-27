@@ -217,6 +217,12 @@ impl OperationPlanner {
                 request,
                 crate::files::git_sync::GitSyncKind::Push,
             )?,
+            OperationKindDto::TransformImages => {
+                crate::media::image_batch::plan_transform_images(&self.providers, request)?
+            }
+            OperationKindDto::EditPdf => {
+                crate::media::pdf_edit::plan_edit_pdf(&self.providers, request)?
+            }
             OperationKindDto::TransformGeo => {
                 crate::media::geo_transform::plan_transform_geo(&self.providers, request)?
             }
@@ -653,6 +659,8 @@ impl OperationPlanner {
                 attribute_change: None,
                 split_file: None,
                 geo_transform: None,
+                image_transform: None,
+                pdf_edit: None,
                 symlink_policy: SymlinkPolicyDto::default(),
                 permanent_delete_confirmed: false,
                 override_read_only: false,

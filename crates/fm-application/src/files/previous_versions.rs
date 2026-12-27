@@ -165,6 +165,8 @@ pub(crate) async fn restore_version(
         attribute_change: None,
         split_file: None,
         geo_transform: None,
+        image_transform: None,
+        pdf_edit: None,
         symlink_policy: SymlinkPolicyDto::default(),
         permanent_delete_confirmed: false,
         override_read_only: false,

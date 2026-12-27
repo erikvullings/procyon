@@ -72,8 +72,10 @@ import {
 import type { GeoTransform } from './geo';
 import type { ActionId, EntryId, OperationId, PaneId } from './ids';
 import type { ImageMetadataEdit } from './image-metadata';
+import type { ImageTransform } from './image-transform';
 import type { Location } from './location';
 import type { ConflictPolicy, LinkRequest, OperationKind } from './operation';
+import type { PdfEdit } from './pdf-edit';
 import type { SearchExecutionMode, SearchProviderLimitation, SearchQuery } from './search';
 import type { SplitFile } from './split';
 
@@ -208,6 +210,10 @@ export interface StartOperationRequest {
   attributeChange?: ChangeAttributes;
   /** The options of a `splitFile` operation (task 0257). */
   splitFile?: SplitFile;
+  /** The changes of a `transformImages` operation (task 0536). */
+  imageTransform?: ImageTransform;
+  /** The options of an `editPdf` operation (task 0537). */
+  pdfEdit?: PdfEdit;
   /** The conversion of a `transformGeo` operation (task 0281). */
   geoTransform?: GeoTransform;
   symlinkPolicy?: 'copyLink' | 'copyTarget';

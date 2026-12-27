@@ -6,11 +6,13 @@ import type {
   ConflictPolicy,
   GeoTransform,
   ImageMetadataEdit,
+  ImageTransform,
   LinkRequest,
   Location,
   Operation,
   OperationCompanions,
   OperationKind,
+  PdfEdit,
   SplitFile,
   TransferConflicts,
 } from '../../models';
@@ -105,6 +107,14 @@ export interface OperationsController {
     name?: string,
     signal?: AbortSignal,
   ): Promise<Operation>;
+  /** Resizes, converts, rotates or strips pictures into new files (task 0536). */
+  transformImages(
+    sources: readonly Location[],
+    transform: ImageTransform,
+    signal?: AbortSignal,
+  ): Promise<Operation>;
+  /** Merges, splits, edits or compresses PDFs into new files (task 0537). */
+  editPdf(sources: readonly Location[], edit: PdfEdit, signal?: AbortSignal): Promise<Operation>;
   /** Converts geographic files into new files next to them (task 0281). */
   transformGeo(
     sources: readonly Location[],
@@ -442,6 +452,20 @@ export function createOperationsController(
           conflictPolicy: 'ask',
           name,
         },
+        signal,
+      );
+    },
+
+    transformImages(sources, transform, signal) {
+      return client.startOperation(
+        { type: 'transformImages', sources, conflictPolicy: 'ask', imageTransform: transform },
+        signal,
+      );
+    },
+
+    editPdf(sources, edit, signal) {
+      return client.startOperation(
+        { type: 'editPdf', sources, conflictPolicy: 'ask', pdfEdit: edit },
         signal,
       );
     },

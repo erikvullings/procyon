@@ -7,12 +7,17 @@ import {
 } from '../features/file-diff/file-diff-actions';
 import { CONVERT_GEO_ACTION_ID } from '../features/geo/convert-geo-actions';
 import { MINIFY_GEO_ACTION_ID } from '../features/geo/minify-geo-actions';
+import {
+  IMAGE_BATCH_ACTION_ID,
+  IMAGE_PRESET_ACTION_PREFIX,
+} from '../features/image-batch/image-batch-form';
 import { SHOW_ON_MAP_ACTION_ID } from '../features/image-map/image-map-actions';
 import { EDIT_IMAGE_METADATA_ACTION_ID } from '../features/image-metadata/image-metadata-edit';
 import {
   SAVE_TERMINAL_NOTE_ACTION_ID,
   SET_UP_NOTES_ACTION_ID,
 } from '../features/notes/notes-actions';
+import { PDF_TOOLS_ACTION_ID } from '../features/pdf-tools/pdf-tools-form';
 import {
   ANNOTATE_PHOTOS_ACTION_ID,
   CLEAN_UP_SIDECARS_ACTION_ID,
@@ -141,6 +146,15 @@ export function createActionsWiring(shellState: ShellState) {
             }),
           ]
         : []),
+      descriptor(PDF_TOOLS_ACTION_ID, t('pdfTools', 'action'), { requiresSelection: true }),
+      descriptor(IMAGE_BATCH_ACTION_ID, t('imageBatch', 'action'), { requiresSelection: true }),
+      ...(ui(shellState).currentSettings?.imagePresets ?? []).map((preset) =>
+        descriptor(
+          `${IMAGE_PRESET_ACTION_PREFIX}${preset.name}`,
+          t('imageBatch', 'presetAction', { name: preset.name }),
+          { requiresSelection: true },
+        ),
+      ),
       descriptor(CONVERT_GEO_ACTION_ID, t('geoConvert', 'action'), { requiresSelection: true }),
       descriptor(MINIFY_GEO_ACTION_ID, t('geoMinify', 'action'), { requiresSelection: true }),
     ];

@@ -915,6 +915,8 @@ async fn invoke_action_delegates_create_directory_to_the_operation_engine() {
         attribute_change: None,
         split_file: None,
         geo_transform: None,
+        image_transform: None,
+        pdf_edit: None,
         symlink_policy: fm_transport_dto::SymlinkPolicyDto::default(),
         permanent_delete_confirmed: false,
         override_read_only: false,

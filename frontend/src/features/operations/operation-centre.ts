@@ -206,6 +206,10 @@ export function operationKindLabel(kind: OperationKind | null | undefined): stri
       return t('operation', 'kindCombineFiles');
     case 'changeAttributes':
       return t('operation', 'kindChangeAttributes');
+    case 'editPdf':
+      return t('operation', 'kindEditPdf');
+    case 'transformImages':
+      return t('operation', 'kindTransformImages');
     case 'transformGeo':
       return t('operation', 'kindTransformGeo');
     case 'gitPull':

@@ -65,6 +65,12 @@ pub struct StartOperationRequestDto {
     /// What a `transformGeo` operation does with each file (tasks 0281, 0282).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub geo_transform: Option<crate::GeoTransformDto>,
+    /// What a `transformImages` operation does with each picture (task 0536).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_transform: Option<crate::ImageTransformDto>,
+    /// The options of an `editPdf` operation (task 0537).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pdf_edit: Option<crate::PdfEditDto>,
     /// Policy for symbolic links encountered during recursive copying.
     #[serde(default)]
     pub symlink_policy: SymlinkPolicyDto,
@@ -245,6 +251,10 @@ pub enum OperationKindDto {
     CombineFiles,
     /// Convert or minify geographic files into new files (tasks 0281, 0282).
     TransformGeo,
+    /// Resize, convert, rotate or strip pictures into new files (task 0536).
+    TransformImages,
+    /// Merge, split, edit or compress PDFs into new files (task 0537).
+    EditPdf,
     /// Fast-forward the current git branch from its upstream (task 0331).
     GitPull,
     /// Push the current git branch to its upstream (task 0331).

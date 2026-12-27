@@ -437,6 +437,18 @@ export function operationEntryErrorText(error: CodedMessage): string {
   if (code == null) return error.message;
   const params = messageParams(error.params);
   if (code === 'geoWrittenWithLoss') params.notes = geoNotesText(String(error.params?.notes ?? ''));
+  if (code === 'imageNotTransformed') {
+    params.reason = t('imageBatch', `reason_${params.reason}` as 'reason_unreadable');
+  }
+  if (code === 'pdfNotEdited') {
+    params.reason = t('pdfTools', `reason_${params.reason}` as 'reason_unreadable');
+  }
+  if (code === 'imageWrittenWithLoss') {
+    params.notes = String(params.notes ?? '')
+      .split(',')
+      .map((note) => t('imageBatch', `note_${note}` as 'note_firstFrameOnly'))
+      .join('; ');
+  }
   if (code === 'operationFailed' && params.detail === '') {
     return t('operationFailure', 'operationFailedPlain');
   }

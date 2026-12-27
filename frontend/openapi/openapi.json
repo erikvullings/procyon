@@ -25119,6 +25119,16 @@
           }
         }
       },
+      "ImageFormatDto": {
+        "type": "string",
+        "description": "An output format.",
+        "enum": [
+          "jpeg",
+          "png",
+          "webp",
+          "tiff"
+        ]
+      },
       "ImageGenerationProgressDto": {
         "type": "object",
         "description": "How far one running generation has got, as its endpoint reported it (task 0325). An endpoint\nthat says nothing about its work reports nothing at all, and the pane keeps its own waiting\nsentence - nothing here is ever guessed at.",
@@ -25180,6 +25190,15 @@
             "description": "True when the file could not be read (missing, unreadable)."
           }
         }
+      },
+      "ImageKeptFieldDto": {
+        "type": "string",
+        "description": "Metadata that can survive stripping.",
+        "enum": [
+          "copyright",
+          "author",
+          "dateTaken"
+        ]
       },
       "ImageMetadataDto": {
         "type": "object",
@@ -25338,6 +25357,33 @@
           }
         }
       },
+      "ImageMetadataPolicyDto": {
+        "type": "string",
+        "description": "What happens to the metadata.",
+        "enum": [
+          "keep",
+          "removeLocation",
+          "strip"
+        ]
+      },
+      "ImagePresetDto": {
+        "type": "object",
+        "description": "A named image transform.",
+        "required": [
+          "name",
+          "transform"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Shown in the dialog and the command palette."
+          },
+          "transform": {
+            "$ref": "#/components/schemas/ImageTransformDto",
+            "description": "The options of a `transformImages` operation."
+          }
+        }
+      },
       "ImagePromptDto": {
         "type": "object",
         "description": "One remembered prompt and the settings it was used with.",
@@ -25448,6 +25494,40 @@
           "good",
           "quality",
           "superQuality"
+        ]
+      },
+      "ImageResizeDto": {
+        "type": "object",
+        "description": "A resize that keeps the aspect ratio.",
+        "required": [
+          "mode",
+          "value"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/ImageResizeModeDto",
+            "description": "What `value` measures."
+          },
+          "onlyShrink": {
+            "type": "boolean",
+            "description": "Leave pictures that are already small enough alone."
+          },
+          "value": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Pixels or percent.",
+            "minimum": 0
+          }
+        }
+      },
+      "ImageResizeModeDto": {
+        "type": "string",
+        "description": "What a resize value measures.",
+        "enum": [
+          "longestSide",
+          "width",
+          "height",
+          "percent"
         ]
       },
       "ImageSourceDto": {
@@ -25724,6 +25804,84 @@
             "description": "The tags of the namespace."
           }
         }
+      },
+      "ImageTransformDto": {
+        "type": "object",
+        "description": "What a `transformImages` operation does with each picture. Results are new files.",
+        "required": [
+          "quality"
+        ],
+        "properties": {
+          "format": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImageFormatDto",
+                "description": "Convert; absent keeps the source's format."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "keep": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageKeptFieldDto"
+            },
+            "description": "Fields kept by `strip`."
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/ImageMetadataPolicyDto",
+            "description": "Metadata handling."
+          },
+          "quality": {
+            "type": "integer",
+            "format": "int32",
+            "description": "JPEG quality, 1 to 100.",
+            "minimum": 0
+          },
+          "resize": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImageResizeDto",
+                "description": "Scale."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rotatePixels": {
+            "type": "boolean",
+            "description": "Re-encode a rotated picture instead of only recording its orientation."
+          },
+          "suffix": {
+            "type": "string",
+            "description": "Added to each name before the extension, for example `-small`."
+          },
+          "turn": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImageTurnDto",
+                "description": "Rotate or mirror."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ImageTurnDto": {
+        "type": "string",
+        "description": "A quarter turn or mirroring.",
+        "enum": [
+          "clockwise",
+          "half",
+          "anticlockwise",
+          "flipHorizontal",
+          "flipVertical"
+        ]
       },
       "ImportSemanticLocalModelRequestDto": {
         "type": "object",
@@ -30998,6 +31156,8 @@
           "splitFile",
           "combineFiles",
           "transformGeo",
+          "transformImages",
+          "editPdf",
           "gitPull",
           "gitPush",
           "search",
@@ -31595,6 +31755,98 @@
             "description": "Raw composer or DSL text; never sent to an LLM."
           }
         }
+      },
+      "PdfActionDto": {
+        "type": "string",
+        "description": "What a `editPdf` operation does.",
+        "enum": [
+          "merge",
+          "split",
+          "extract",
+          "delete",
+          "rotate",
+          "imagesToPdf",
+          "compress"
+        ]
+      },
+      "PdfCompressionDto": {
+        "type": "string",
+        "description": "How much to shrink embedded pictures.",
+        "enum": [
+          "screen",
+          "email",
+          "print"
+        ]
+      },
+      "PdfEditDto": {
+        "type": "object",
+        "description": "The options of an `editPdf` operation. Results are new files.",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/PdfActionDto",
+            "description": "What to do."
+          },
+          "compression": {
+            "$ref": "#/components/schemas/PdfCompressionDto",
+            "description": "For `compress`."
+          },
+          "degrees": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Clockwise rotation: 90, 180 or 270.",
+            "minimum": 0
+          },
+          "every": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Split into parts of this many pages instead of by `pages`.",
+            "minimum": 0
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the result of `merge` and `imagesToPdf`."
+          },
+          "pageSize": {
+            "$ref": "#/components/schemas/PdfPageSizeDto",
+            "description": "For `imagesToPdf`."
+          },
+          "pages": {
+            "type": "string",
+            "description": "Page selection such as `1-3, 5, 8-`, for split, extract, delete and rotate."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Opens protected sources."
+          },
+          "removeProtection": {
+            "type": "boolean",
+            "description": "Write the result without the source's protection."
+          }
+        }
+      },
+      "PdfPageSizeDto": {
+        "type": "string",
+        "description": "Page size for pictures turned into pages.",
+        "enum": [
+          "fit",
+          "a4",
+          "letter"
+        ]
       },
       "PermissionsInfoDto": {
         "type": "object",
@@ -40538,6 +40790,13 @@
             "type": "string",
             "description": "Directory-entry icon set: `\"generic\"` for the built-in glyphs, or a discovered plugin's id."
           },
+          "imagePresets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImagePresetDto"
+            },
+            "description": "Saved image batch actions (task 0536)."
+          },
           "keepSidecarsWithPhotos": {
             "type": "boolean",
             "description": "Take a photo's sidecars along when it is deleted, moved, renamed or copied."
@@ -42137,6 +42396,17 @@
               }
             ]
           },
+          "imageTransform": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImageTransformDto",
+                "description": "What a `transformImages` operation does with each picture (task 0536)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "initialContent": {
             "type": [
               "string",
@@ -42172,6 +42442,17 @@
           "overrideReadOnly": {
             "type": "boolean",
             "description": "The user explicitly allowed deletion of read-only entries."
+          },
+          "pdfEdit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PdfEditDto",
+                "description": "The options of an `editPdf` operation (task 0537)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "permanentDeleteConfirmed": {
             "type": "boolean",

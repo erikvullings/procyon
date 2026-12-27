@@ -735,6 +735,19 @@ pub struct SettingsDto {
     /// The person's own colour themes (task 0511).
     #[serde(default)]
     pub themes: ThemeSettingsDto,
+    /// Saved image batch actions (task 0536).
+    #[serde(default)]
+    pub image_presets: Vec<ImagePresetDto>,
+}
+
+/// A named image transform.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ImagePresetDto {
+    /// Shown in the dialog and the command palette.
+    pub name: String,
+    /// The options of a `transformImages` operation.
+    pub transform: crate::ImageTransformDto,
 }
 
 /// What a photo label of the tagger is about (task 0433).

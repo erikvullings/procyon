@@ -6,24 +6,25 @@
 use crate::settings::sync_profile_mapping::{sync_profile_from_dto, sync_profile_to_dto};
 use fm_settings::{
     CompareCase, ConflictPolicy, CustomTerminalColours, CustomTheme, DateFormat, DefaultPaneLayout,
-    DocumentHubSettings, FilterCriteria, FilterKind, FilterPreset, FilterToggle, Language,
-    LightboxSettings, MapBasemap, MapSettings, MultiRenameCaseTransform, MultiRenamePreset,
-    MultiRenameRules, MultiRenameSequence, NameSorting, PhotoLabelGroup, PhotoLabelSetting,
-    PhotoTagSettings, PictureInfoSettings, QuickFilterMatchMode, Settings, SizeFormat,
-    TerminalShellIntegration, Theme, ThemeSettings,
+    DocumentHubSettings, FilterCriteria, FilterKind, FilterPreset, FilterToggle, ImagePreset,
+    Language, LightboxSettings, MapBasemap, MapSettings, MultiRenameCaseTransform,
+    MultiRenamePreset, MultiRenameRules, MultiRenameSequence, NameSorting, PhotoLabelGroup,
+    PhotoLabelSetting, PhotoTagSettings, PictureInfoSettings, QuickFilterMatchMode, Settings,
+    SizeFormat, TerminalShellIntegration, Theme, ThemeSettings,
 };
 use fm_transport_dto::{
     CompareCaseDto, ConceptHierarchyScopeDto, ConflictPolicyDto, CustomTerminalColoursDto,
     CustomThemeDto, DateFormatDto, DefaultPaneLayoutDto, DocumentHubSettingsDto, FilterCriteriaDto,
-    FilterKindDto, FilterPresetDto, FilterToggleDto, LanguageDto, LightboxSettingsDto,
-    MapBasemapKindDto, MapSettingsDto, McpSecretSettingDto, McpServerSettingsDto,
-    McpTransportSettingsDto, MultiRenameCaseTransformDto, MultiRenamePresetDto,
-    MultiRenameRulesDto, MultiRenameSequenceDto, NameSortingDto, PhotoLabelGroupDto,
-    PhotoLabelSettingDto, PhotoTagSettingsDto, PictureInfoSettingsDto, QuickFilterMatchModeDto,
-    SavedSearchDto, SearchConceptPredicateDto, SearchContentPredicateDto, SearchEntryKindDto,
-    SearchGitStatusDto, SearchModeDto, SearchNameModeDto, SearchNamePredicateDto, SearchQueryDto,
-    SearchScopeDto, SearchSemanticPredicateDto, SemanticSearchScopeDto, SettingsDto, SizeFormatDto,
-    TerminalShellIntegrationDto, ThemeDto, ThemeSettingsDto,
+    FilterKindDto, FilterPresetDto, FilterToggleDto, ImagePresetDto, LanguageDto,
+    LightboxSettingsDto, MapBasemapKindDto, MapSettingsDto, McpSecretSettingDto,
+    McpServerSettingsDto, McpTransportSettingsDto, MultiRenameCaseTransformDto,
+    MultiRenamePresetDto, MultiRenameRulesDto, MultiRenameSequenceDto, NameSortingDto,
+    PhotoLabelGroupDto, PhotoLabelSettingDto, PhotoTagSettingsDto, PictureInfoSettingsDto,
+    QuickFilterMatchModeDto, SavedSearchDto, SearchConceptPredicateDto, SearchContentPredicateDto,
+    SearchEntryKindDto, SearchGitStatusDto, SearchModeDto, SearchNameModeDto,
+    SearchNamePredicateDto, SearchQueryDto, SearchScopeDto, SearchSemanticPredicateDto,
+    SemanticSearchScopeDto, SettingsDto, SizeFormatDto, TerminalShellIntegrationDto, ThemeDto,
+    ThemeSettingsDto,
 };
 
 fn theme_to_dto(theme: Theme) -> ThemeDto {
@@ -340,6 +341,17 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
         agent_permissions: agent_permissions_to_dto(settings.agent_permissions),
         photo_tags: photo_tags_to_dto(settings.photo_tags),
         themes: themes_to_dto(settings.themes),
+        image_presets: settings
+            .image_presets
+            .into_iter()
+            // One written by a newer version that this one cannot read is not offered.
+            .filter_map(|preset| {
+                Some(ImagePresetDto {
+                    name: preset.name,
+                    transform: serde_json::from_value(preset.transform).ok()?,
+                })
+            })
+            .collect(),
     }
 }
 
@@ -756,6 +768,16 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
         agent_permissions: agent_permissions_from_dto(settings.agent_permissions),
         photo_tags: photo_tags_from_dto(settings.photo_tags),
         themes: themes_from_dto(settings.themes),
+        image_presets: settings
+            .image_presets
+            .into_iter()
+            .filter_map(|preset| {
+                Some(ImagePreset {
+                    name: preset.name,
+                    transform: serde_json::to_value(preset.transform).ok()?,
+                })
+            })
+            .collect(),
     }
 }
 

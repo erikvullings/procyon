@@ -1,6 +1,6 @@
 # 0536 Image batch tools: resize, convert, rotate, strip metadata
 
-Status: open
+Status: in_progress
 Priority: medium
 Subsystem: backend, frontend, media
 Depends on: none
@@ -59,3 +59,12 @@ One PR per action, strip metadata first (smallest).
 - 2026-12-20 claude: drafted from the feature suggestions.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-27 claude: implemented. Core `crates/fm-metadata/src/image_batch.rs` (`transform_image`);
+  operation `transformImages` (`crates/fm-application/src/media/image_batch.rs`, shared output
+  writer `media/new_output.rs`, also used by geo conversion); presets in settings `imagePresets`;
+  dialog `frontend/src/features/image-batch/`, action plus one palette action per preset.
+  Decisions: results are always new files; pixels unchanged → lossless metadata rewrite, rotation by
+  EXIF orientation; otherwise Lanczos3 re-encode keeping the ICC profile; EXIF goes through the
+  encoder with our own scrubber (little_exif corrupted lossless WebP).
+  Not done: AVIF/HEIC output, conversion to sRGB, DCT-domain rotation, parallel items within a CPU
+  budget (one at a time), recipe steps (needs 0167). TIFF output cannot carry EXIF (reported).

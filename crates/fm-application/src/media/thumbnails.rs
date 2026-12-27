@@ -1,10 +1,9 @@
-//! Thumbnail generation for images, CBZ/CBR comic-archive first pages,
-//! H.264/MP4 video first frames, and PDF first-page embedded images
-//! (task 0134).
+//! Thumbnail generation for images, CBZ/CBR comic-archive first pages, video,
+//! PDF, RAW, PSD, SVG, HEIF and Office files (tasks 0134, 0501).
 //!
-//! Provider-agnostic: decodes already-read bytes with `fm-metadata`'s
-//! pure-Rust pipelines rather than an OS-native API or shelling out to
-//! `ffmpeg`/a PDF renderer, so it works for any [`FileSystemProvider`] that
+//! Local files of some formats are first offered to the platform's generator (see `platform`).
+//! Everything else, and every remote file, is provider-agnostic: decodes already-read bytes with
+//! `fm-metadata`'s pure-Rust pipelines, so it works for any [`FileSystemProvider`] that
 //! supports [`ProviderCapabilities::READ`] (local today; archive entries
 //! reuse the same path; in principle a future remote provider too), not
 //! just local files. CBZ/CBR are not decoded directly here - a `.cbz`/`.cbr`
@@ -15,18 +14,24 @@
 //! frontend browse into these files
 //! (`frontend/src/features/navigation/archive-location.ts`).
 
+mod platform;
+
+use std::io::Cursor;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use fm_domain::{EntryId, EntryKind, Location};
 use fm_metadata::{
-    GeneratedThumbnail, MAX_SOURCE_BYTES, ThumbnailCache, ThumbnailError, ThumbnailSize,
-    generate_image_thumbnail_within, generate_pdf_thumbnail_within,
-    generate_video_thumbnail_within, is_supported_audio_extension, is_supported_image_extension,
-    is_supported_pdf_extension, is_supported_raw_preview_extension, is_supported_video_extension,
+    GeneratedThumbnail, MAX_SOURCE_BYTES, MAX_SVG_BYTES, ThumbnailCache, ThumbnailError,
+    ThumbnailSize, generate_heif_thumbnail, generate_image_thumbnail_within,
+    generate_pdf_thumbnail_within, generate_psd_thumbnail, generate_svg_thumbnail,
+    generate_video_thumbnail_within, is_supported_audio_extension, is_supported_heif_extension,
+    is_supported_image_extension, is_supported_pdf_extension, is_supported_psd_extension,
+    is_supported_raw_preview_extension, is_supported_svg_extension, is_supported_video_extension,
     read_embedded_picture, thumbnail_content_type,
 };
+use fm_platform::{FallbackPlatformAdapter, PlatformAdapter};
 use fm_vfs::{EntryRef, FileIdentity, ListOptions, ProviderCapabilities, ProviderRegistry};
 use tokio::io::AsyncReadExt;
 use tokio::sync::Semaphore;
@@ -35,6 +40,7 @@ use tokio_util::sync::CancellationToken;
 use crate::error::ApplicationError;
 use crate::files::file_editor::read_stream_error;
 use crate::media::thumbnail_partial::{Partial, partial_thumbnail, raw_thumbnail_of};
+pub(crate) use platform::is_platform_only_extension;
 
 /// Maximum thumbnail generations allowed to run concurrently, so scrolling a
 /// directory of thousands of images doesn't spawn unbounded CPU-bound decode
@@ -69,6 +75,8 @@ pub(crate) struct ThumbnailService {
     semaphore: Arc<Semaphore>,
     /// Largest file read whole to make a tile (the `thumbnailMaxSourceMib` setting).
     max_source_bytes: AtomicU64,
+    /// Asked first for some formats of local files.
+    platform: Arc<dyn PlatformAdapter>,
 }
 
 impl ThumbnailService {
@@ -77,7 +85,14 @@ impl ThumbnailService {
             cache: ThumbnailCache::new(cache_root, MAX_CACHE_BYTES),
             semaphore: Arc::new(Semaphore::new(MAX_CONCURRENT_GENERATIONS)),
             max_source_bytes: AtomicU64::new(MAX_SOURCE_BYTES),
+            platform: Arc::new(FallbackPlatformAdapter),
         }
+    }
+
+    /// Uses `platform`'s thumbnail generator where it adds formats.
+    pub(crate) fn with_platform(mut self, platform: Arc<dyn PlatformAdapter>) -> Self {
+        self.platform = platform;
+        self
     }
 
     /// Applies the thumbnail settings: the largest file read whole and the cache size, in MiB.
@@ -131,30 +146,45 @@ impl ThumbnailService {
         }
 
         let limit = self.max_source_bytes.load(Ordering::Relaxed);
-        // Task 0500: formats that hold a preview, or can be navigated, are read in parts; the
-        // size cap does not apply to them.
-        if let Some((extension, facts)) = &file
-            && let Some(length) = facts.size
-        {
+        if let Some((extension, facts)) = &file {
             refuse_online_only(providers, location).await?;
-            match partial_thumbnail(
-                providers,
+            // Task 0501: the platform draws formats we cannot, reading the file itself.
+            if let Some(generated) = platform::thumbnail(
+                &self.platform,
                 location,
                 extension,
-                length,
                 size,
                 Arc::clone(&permit),
             )
             .await
             {
-                Partial::Made(generated) => {
-                    if let Some(key) = &identity {
-                        let _ = self.cache.put(key, &generated.bytes);
-                    }
-                    return Ok(generated);
+                if let Some(key) = &identity {
+                    let _ = self.cache.put(key, &generated.bytes);
                 }
-                Partial::Nothing => return Err(ApplicationError::NotFound),
-                Partial::FullRead => {}
+                return Ok(generated);
+            }
+            // Task 0500: formats that hold a preview, or can be navigated, are read in parts; the
+            // size cap does not apply to them.
+            if let Some(length) = facts.size {
+                match partial_thumbnail(
+                    providers,
+                    location,
+                    extension,
+                    length,
+                    size,
+                    Arc::clone(&permit),
+                )
+                .await
+                {
+                    Partial::Made(generated) => {
+                        if let Some(key) = &identity {
+                            let _ = self.cache.put(key, &generated.bytes);
+                        }
+                        return Ok(generated);
+                    }
+                    Partial::Nothing => return Err(ApplicationError::NotFound),
+                    Partial::FullRead => {}
+                }
             }
         }
 
@@ -189,6 +219,9 @@ impl ThumbnailService {
                 SourceKind::Video => generate_video_thumbnail_within(&source_bytes, size, limit),
                 SourceKind::Pdf => generate_pdf_thumbnail_within(&source_bytes, size, limit),
                 SourceKind::Raw => raw_thumbnail_of(&source_bytes, size),
+                SourceKind::Heif => generate_heif_thumbnail(Cursor::new(&source_bytes), size),
+                SourceKind::Psd => generate_psd_thumbnail(Cursor::new(&source_bytes), size),
+                SourceKind::Svg => generate_svg_thumbnail(&source_bytes, size),
             }
         })
         .await
@@ -253,6 +286,9 @@ enum SourceKind {
     Video,
     Pdf,
     Raw,
+    Heif,
+    Psd,
+    Svg,
 }
 
 /// Reads the raw source bytes to thumbnail: direct bytes for a supported
@@ -319,6 +355,21 @@ async fn read_source_bytes(
             read_whole_file_within(providers, location, limit).await?,
             SourceKind::Raw,
         ))
+    } else if is_supported_heif_extension(&extension) {
+        Ok((
+            read_whole_file_within(providers, location, limit).await?,
+            SourceKind::Heif,
+        ))
+    } else if is_supported_psd_extension(&extension) {
+        Ok((
+            read_whole_file_within(providers, location, limit).await?,
+            SourceKind::Psd,
+        ))
+    } else if is_supported_svg_extension(&extension) {
+        Ok((
+            read_whole_file_within(providers, location, limit.min(MAX_SVG_BYTES)).await?,
+            SourceKind::Svg,
+        ))
     } else if is_supported_audio_extension(&extension) {
         let picture = tokio::time::timeout(PROBE_TIMEOUT, read_audio_picture(providers, location))
             .await
@@ -338,6 +389,10 @@ fn is_known_file_extension(extension: &str) -> bool {
         || is_supported_video_extension(extension)
         || is_supported_pdf_extension(extension)
         || is_supported_raw_preview_extension(extension)
+        || is_supported_heif_extension(extension)
+        || is_supported_psd_extension(extension)
+        || is_supported_svg_extension(extension)
+        || is_platform_only_extension(extension)
         || is_supported_audio_extension(extension)
 }
 
@@ -679,13 +734,15 @@ mod tests {
         providers.register(placeholders.clone());
 
         // Formats read in parts must not fetch a placeholder either.
-        let parts: Vec<_> = ["a.jpg", "b.mp4", "c.pdf", "d.dng"]
-            .map(|name| {
-                let path = dir.path().join(name);
-                std::fs::write(&path, png_bytes(64, 64)).expect("write fixture");
-                location_for(&path)
-            })
-            .into();
+        let parts: Vec<_> = [
+            "a.jpg", "b.mp4", "c.pdf", "d.dng", "e.heic", "f.docx", "g.psd",
+        ]
+        .map(|name| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, png_bytes(64, 64)).expect("write fixture");
+            location_for(&path)
+        })
+        .into();
 
         let service = ThumbnailService::new(dir.path().join("cache"));
         for location in [location_for(&photo), location_for(&album)]
@@ -701,6 +758,157 @@ mod tests {
             );
         }
         assert_eq!(placeholders.reads(), 0, "nothing was downloaded");
+    }
+
+    /// A platform generator that draws a green square for any file it is asked about.
+    #[derive(Default)]
+    struct DrawingPlatform {
+        asked: std::sync::Mutex<Vec<String>>,
+        failing: bool,
+    }
+
+    impl fm_platform::PlatformAdapter for DrawingPlatform {
+        fn capabilities(&self) -> fm_platform::PlatformCapabilities {
+            fm_platform::PlatformCapabilities::THUMBNAILS
+        }
+
+        fn thumbnail(
+            &self,
+            path: &std::path::Path,
+            _max_size: u32,
+        ) -> Result<Vec<u8>, fm_platform::PlatformError> {
+            let name = path
+                .file_name()
+                .expect("name")
+                .to_string_lossy()
+                .into_owned();
+            self.asked.lock().expect("lock").push(name);
+            if self.failing {
+                return Err(fm_platform::PlatformError::Io {
+                    message: "no generator".to_owned(),
+                });
+            }
+            Ok(png_bytes(512, 256))
+        }
+    }
+
+    #[tokio::test]
+    async fn the_platform_draws_local_files_of_formats_it_adds_once() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let platform = Arc::new(DrawingPlatform::default());
+        let service =
+            ThumbnailService::new(dir.path().join("cache")).with_platform(platform.clone());
+        let names = [
+            "a.docx", "b.mkv", "c.heic", "d.pdf", "e.cr3", "f.psd", "g.mov",
+        ];
+        for name in names {
+            let path = dir.path().join(name);
+            std::fs::write(&path, name).expect("write fixture");
+            for _ in 0..2 {
+                let tile = service
+                    .thumbnail(&providers(), &location_for(&path), ThumbnailSize::Small)
+                    .await
+                    .unwrap_or_else(|error| panic!("{name}: {error}"));
+                let decoded = image::load_from_memory(&tile.bytes).expect("decode");
+                assert_eq!((decoded.width(), decoded.height()), (64, 32), "{name}");
+            }
+        }
+        assert_eq!(
+            *platform.asked.lock().expect("lock"),
+            names,
+            "then the cache"
+        );
+    }
+
+    #[tokio::test]
+    async fn formats_decoded_here_do_not_ask_the_platform() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let platform = Arc::new(DrawingPlatform::default());
+        let service =
+            ThumbnailService::new(dir.path().join("cache")).with_platform(platform.clone());
+        let path = dir.path().join("photo.png");
+        std::fs::write(&path, png_bytes(100, 100)).expect("write fixture");
+        service
+            .thumbnail(&providers(), &location_for(&path), ThumbnailSize::Small)
+            .await
+            .expect("thumbnail");
+        assert!(platform.asked.lock().expect("lock").is_empty());
+    }
+
+    #[tokio::test]
+    async fn without_a_platform_thumbnail_our_own_decoders_take_over() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let platform = Arc::new(DrawingPlatform {
+            failing: true,
+            ..DrawingPlatform::default()
+        });
+        let service = ThumbnailService::new(dir.path().join("cache")).with_platform(platform);
+        let jpeg = {
+            let mut bytes = Vec::new();
+            image::DynamicImage::ImageRgb8(image::RgbImage::new(160, 120))
+                .write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Jpeg)
+                .expect("encode");
+            bytes
+        };
+        let mut tiff = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::new(160, 120))
+            .write_to(&mut Cursor::new(&mut tiff), image::ImageFormat::Tiff)
+            .expect("encode");
+        let mut bmp = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::new(160, 120))
+            .write_to(&mut Cursor::new(&mut bmp), image::ImageFormat::Bmp)
+            .expect("encode");
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"/>"#.to_vec();
+        for (name, bytes) in [
+            ("plain.tif", tiff),
+            ("picture.bmp", bmp),
+            ("drawing.svg", svg),
+            (
+                "design.psd",
+                fm_metadata::psd_for_tests(160, 120, [1, 2, 3], true),
+            ),
+            (
+                "photo.heic",
+                fm_metadata::heif_with_jpeg_for_tests(&jpeg, true, 0),
+            ),
+            (
+                "photo.avif",
+                fm_metadata::heif_with_jpeg_for_tests(&jpeg, false, 0),
+            ),
+            (
+                "raw.cr3",
+                fm_metadata::cr3_with_preview_for_tests(&jpeg, &jpeg, 1),
+            ),
+        ] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, bytes).expect("write fixture");
+            let tile = service
+                .thumbnail(&providers(), &location_for(&path), ThumbnailSize::Small)
+                .await
+                .unwrap_or_else(|error| panic!("{name}: {error}"));
+            let decoded = image::load_from_memory(&tile.bytes).expect("decode");
+            assert_eq!((decoded.width(), decoded.height()), (64, 48), "{name}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_format_nothing_can_draw_keeps_its_icon() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let service = ThumbnailService::new(dir.path().join("cache"));
+        for name in [
+            "a.docx", "b.xlsx", "c.pptx", "d.mkv", "e.webm", "f.avi", "g.heic", "h.avif",
+        ] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, name).expect("write fixture");
+            let error = service
+                .thumbnail(&providers(), &location_for(&path), ThumbnailSize::Medium)
+                .await
+                .expect_err(name);
+            assert!(
+                matches!(error, ApplicationError::NotFound),
+                "{name}: {error}"
+            );
+        }
     }
 
     #[tokio::test]

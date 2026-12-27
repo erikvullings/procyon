@@ -28,6 +28,8 @@ export const OperationKindDto = {
   splitFile: 'splitFile',
   combineFiles: 'combineFiles',
   transformGeo: 'transformGeo',
+  transformImages: 'transformImages',
+  editPdf: 'editPdf',
   gitPull: 'gitPull',
   gitPush: 'gitPush',
   search: 'search',

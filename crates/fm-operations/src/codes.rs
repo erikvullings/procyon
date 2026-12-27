@@ -41,6 +41,12 @@ pub mod entry_error {
     pub const IMAGE_FIELD_UNSUPPORTED: &str = "imageFieldUnsupported";
     /// A geo conversion wrote the file but dropped content (`name`, `notes`).
     pub const GEO_WRITTEN_WITH_LOSS: &str = "geoWrittenWithLoss";
+    /// A PDF tool left this file alone; params `name`, `reason`.
+    pub const PDF_NOT_EDITED: &str = "pdfNotEdited";
+    /// A batch image transform left this picture alone; params `name`, `reason`.
+    pub const IMAGE_NOT_TRANSFORMED: &str = "imageNotTransformed";
+    /// A transformed picture lost something; params `name`, `notes`.
+    pub const IMAGE_WRITTEN_WITH_LOSS: &str = "imageWrittenWithLoss";
     /// A split part changed while files were being joined (`name`).
     pub const PART_CHANGED_WHILE_JOINING: &str = "partChangedWhileJoining";
     /// A split part does not match the manifest (`name`).

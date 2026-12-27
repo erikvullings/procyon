@@ -354,4 +354,11 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'vault.fieldService': ['fr'],
   'vault.fieldPassword': ['it'],
   'vault.fieldPin': ['de', 'es', 'it', 'pt', 'pl'],
+  'imageBatch.half': 'all',
+  'imageBatch.percent': ['nl'],
+  'imageBatch.pixels': ['nl', 'fr'],
+  'imageBatch.format': ['de', 'fr', 'pl'],
+  'imageBatch.files.1': ['fr'],
+  'imageBatch.files.n': ['fr'],
+  'pdfTools.files.1': ['it'],
 };

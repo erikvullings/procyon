@@ -841,7 +841,7 @@ Both waves are otherwise finished. None of this blocks wave 3.
 2. 0515 Terminal behaviour (needs 0511). **Done.**
 3. 0512 Editor essentials. **Done.**
 4. 0513 File compare merge and large files (needs 0511). **Done.**
-5. 0501 More thumbnail formats (needs 0500).
+5. 0501 More thumbnail formats (needs 0500). **Done.**
 6. 0502 Viewer renditions for HEIC/TIFF/RAW (needs 0501).
 7. 0519 Video remux and subtitles.
 8. 0518 Photo culling.
@@ -855,8 +855,8 @@ Both waves are otherwise finished. None of this blocks wave 3.
 
 ### Wave 5 — New features
 1. 0540 Shell integration (needs 0496). **Done** (platform checks by hand pending).
-2. 0536 Image batch tools.
-3. 0537 PDF tools.
+2. 0536 Image batch tools. Implemented; see its notes for gaps.
+3. 0537 PDF tools. Actions implemented; viewer page strip open.
 4. 0533 Automation rules (needs 0167).
 5. 0539† Quick sharing (needs 0453, 0521).
 6. 0535† Encrypted vaults (needs 0522).
@@ -946,7 +946,7 @@ Archives:
 Thumbnails and viewers:
 
 - [x] 0500 Thumbnail cache keyed by identity, with partial reads *(media, high — every hit reads the whole file; nothing above 25 MB gets a thumbnail)*
-- [ ] 0501 Thumbnails for HEIC, RAW, more video, rendered PDF and Office *(media, platform, medium — needs 0500)*
+- [x] 0501 Thumbnails for HEIC, RAW, more video, rendered PDF and Office *(media, platform, medium — needs 0500)*
 - [ ] 0502 Viewer renditions for images the web view cannot show *(media, frontend, medium — needs 0501)*
 - [x] 0503 Text viewer and editor: encodings beyond UTF-8 *(viewers, medium)*
 

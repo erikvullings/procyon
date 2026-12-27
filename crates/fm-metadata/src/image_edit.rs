@@ -447,6 +447,25 @@ fn is_xmp(segment: &JpegSegment) -> bool {
     segment.marker == 0xE1 && segment.payload.starts_with(XMP_HEADER)
 }
 
+/// Copies the XMP and IPTC blocks of `original` into the re-encoded JPEG `output`.
+pub(crate) fn copy_jpeg_text_metadata(
+    original: &[u8],
+    output: &[u8],
+) -> Result<Vec<u8>, ImageEditError> {
+    let (source, _) = split_jpeg(original)?;
+    let (mut segments, rest) = split_jpeg(output)?;
+    // After JFIF and EXIF, where readers expect them.
+    let at = segments
+        .iter()
+        .take_while(|segment| matches!(segment.marker, 0xE0 | 0xE1))
+        .count();
+    let text = source.into_iter().filter(|segment| {
+        is_xmp(segment) || (segment.marker == 0xED && segment.payload.starts_with(PHOTOSHOP_HEADER))
+    });
+    segments.splice(at..at, text);
+    join_jpeg(&segments, rest)
+}
+
 fn strip_jpeg_metadata(bytes: &[u8]) -> Result<Vec<u8>, ImageEditError> {
     let (segments, rest) = split_jpeg(bytes)?;
     let kept: Vec<JpegSegment> = segments

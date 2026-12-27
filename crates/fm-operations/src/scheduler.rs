@@ -1449,6 +1449,8 @@ fn operation_payload(operation: &Operation) -> OperationPayload {
             crate::OperationKind::SplitFile => OperationKindPayload::SplitFile,
             crate::OperationKind::CombineFiles => OperationKindPayload::CombineFiles,
             crate::OperationKind::TransformGeo => OperationKindPayload::TransformGeo,
+            crate::OperationKind::TransformImages => OperationKindPayload::TransformImages,
+            crate::OperationKind::EditPdf => OperationKindPayload::EditPdf,
             crate::OperationKind::GitPull => OperationKindPayload::GitPull,
             crate::OperationKind::GitPush => OperationKindPayload::GitPush,
         },

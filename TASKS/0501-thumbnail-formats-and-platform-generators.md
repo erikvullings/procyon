@@ -1,6 +1,6 @@
 # 0501 Thumbnails for HEIC, RAW, more video, rendered PDF and Office
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, media, platform
 Depends on: 0500
@@ -58,3 +58,22 @@ One PR per group.
 - 2026-12-20 claude: drafted from the thumbnail review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-27 claude: **done.** Platform first for local files of HEIC/AVIF, RAW (not plain TIFF),
+  PSD, PDF, video and Office (`media/thumbnails/platform.rs`), then our own decoders.
+  - macOS: `QLThumbnailGenerator`, thumbnails only, 5 s timeout. Tested with HEIC, AVIF, DOCX
+    fixtures and a text PDF (`fm-platform-macos/tests/thumbnails.rs`).
+  - Windows: `IShellItemImageFactory`. The adapter did **not** have it, contrary to this file.
+    Type-checked and linted by cross-compiling; its test runs only in Windows CI.
+  - Linux: `ffmpegthumbnailer` if on `PATH` (tested with a stand-in script, not the real program).
+    Other freedesktop thumbnailers are not used.
+  - Rust: TIFF, BMP, SVG (`resvg`, 2 MiB, no text, no external or embedded images), PSD/PSB
+    composite (own reader, not the `psd` crate: rows are seeked and subsampled), CR3
+    `THMB`/`PRVW` previews.
+  - HEIF without a platform: only a `jpeg` item or the Exif thumbnail. There is no HEVC/AV1 decoder
+    and no `libheif`, so an ordinary iPhone HEIC and AVIF keep the icon on Linux (and on Windows
+    without the codec extensions).
+  - MKV, WebM, AVI, Office: platform only; remote files keep the icon.
+  - Fixed: a small file declaring enormous dimensions was decoded without a memory bound; 16-bit
+    images failed to encode as tiles.
+  - For 0502: `decode_psd_composite(reader, None)` gives the full picture. RAW and HEIF here return
+    thumbnails only; full-size previews are still to do (CR3's is a media track).

@@ -34,8 +34,9 @@ pub mod finder_tags;
 pub mod geo;
 pub mod health;
 pub mod image_generation;
-pub mod image_metadata;
+mod image_metadata;
 pub mod image_prompts;
+pub mod image_transform;
 pub mod knowledge;
 pub mod link_doctor;
 pub mod llm_profile;
@@ -46,6 +47,7 @@ pub mod music_duplicates;
 pub mod network;
 pub mod notes;
 pub mod operation;
+mod pdf_edit;
 pub mod photo_write_back;
 pub mod photos;
 pub mod plugin;
@@ -252,6 +254,10 @@ pub use image_metadata::{
     ReadImageSummariesResponseDto,
 };
 pub use image_prompts::ImagePromptDto;
+pub use image_transform::{
+    ImageFormatDto, ImageKeptFieldDto, ImageMetadataPolicyDto, ImageResizeDto, ImageResizeModeDto,
+    ImageTransformDto, ImageTurnDto,
+};
 pub use knowledge::{
     CancelKnowledgeAnswerRequestDto, CancelKnowledgeSearchRequestDto,
     ExecuteKnowledgeSearchRequestDto, GenerateKnowledgeAnswerRequestDto, KnowledgeActionDto,
@@ -314,6 +320,7 @@ pub use operation::{
     ResolveOperationConflictRequestDto, StartOperationRequestDto, SymlinkPolicyDto,
     TransferConflictsDto, TransferConflictsRequestDto,
 };
+pub use pdf_edit::{PdfActionDto, PdfCompressionDto, PdfEditDto, PdfPageSizeDto};
 pub use photo_write_back::{
     PhotoSidecarNamingDto, PhotoWriteBackAdditionsDto, PhotoWriteBackFieldDto,
     PhotoWriteBackFieldKindDto, PhotoWriteBackItemDto, PhotoWriteBackOperationDto,
@@ -381,7 +388,7 @@ pub use settings::{
     SyncRunOutcomeDto, SyncRunSummaryDto, SyncRunTriggerDto, SyncScheduleConfirmationDto,
     SyncScheduleDto, TerminalAppDto, TerminalShellIntegrationDto, ThemeDto,
 };
-pub use settings::{CustomTerminalColoursDto, CustomThemeDto, ThemeSettingsDto};
+pub use settings::{CustomTerminalColoursDto, CustomThemeDto, ImagePresetDto, ThemeSettingsDto};
 pub use snapshot::{DirectorySnapshotDto, LoadingStateDto, VolumeCapacityDto};
 pub use snapshots::{
     SnapshotDiffCountsDto, SnapshotDiffEntryDto, SnapshotDiffKindDto, SnapshotJobKindDto,

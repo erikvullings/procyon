@@ -1,6 +1,6 @@
 # 0537 PDF tools: merge, split, reorder, rotate, images to PDF
 
-Status: open
+Status: in_progress
 Priority: medium
 Subsystem: backend, frontend, viewers
 Depends on: none
@@ -19,6 +19,7 @@ converts PPTX to PDF.
   - **Extract / delete pages** by range.
   - **Rotate pages** (all or ranges) by 90/180/270.
   - **Images to PDF**: one page per image, page size fit/A4/Letter, EXIF orientation honoured.
+  - ***Compress PDF**: Either by reducing image size, or in other ways, similar to macos offers a PDF 'filter' to compress the size, e.g. to send it by email.
 - A page-thumbnail strip in the PDF viewer to select pages, drag to reorder, rotate and delete, then
   "Save as…".
 - Encrypted PDFs ask for the password; output never silently drops encryption (asks).
@@ -54,3 +55,12 @@ converts PPTX to PDF.
 - 2026-12-20 claude: drafted from the feature suggestions.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-27 claude: implemented. Pure functions in `crates/fm-metadata/src/pdf_tools.rs` (there, not
+  fm-application: `lopdf` was already its dependency); operation `editPdf`
+  (`crates/fm-application/src/media/pdf_edit.rs`); "PDF tools..." action and dialog in
+  `frontend/src/features/pdf-tools/`. Merge keeps each source's bookmarks under a bookmark named after
+  it; named destinations are not carried over. JPEGs go into PDFs byte for byte, orientation by the
+  page matrix. Compress shrinks embedded pictures (screen/email/print); CMYK, masked and other filtered
+  images are left; "cannot be made smaller" is reported. Protection is kept unless removed on request.
+  One password applies to all sources.
+  Not done: page-thumbnail strip in the PDF viewer (select, drag, rotate, delete, Save as).

@@ -21,6 +21,8 @@ export type OperationKind =
   | 'splitFile'
   | 'combineFiles'
   | 'transformGeo'
+  | 'transformImages'
+  | 'editPdf'
   | 'gitPull'
   | 'gitPush'
   | 'search'

@@ -23,21 +23,14 @@ use fm_transport_dto::{
     GeoMinifyDto, PreviewGeoConversionRequestDto, PreviewGeoConversionResponseDto,
     PreviewGeoMinifyRequestDto, PreviewGeoMinifyResponseDto, StartOperationRequestDto,
 };
-use fm_vfs::{
-    CopyCommitOptions, EntryRef, FileSystemProvider, ProviderCapabilities, ProviderRegistry,
-    RemoveOptions,
-};
+use fm_vfs::{EntryRef, FileSystemProvider, ProviderCapabilities, ProviderRegistry, RemoveOptions};
 use tokio_util::sync::CancellationToken;
-use uuid::Uuid;
 
 use crate::error::ApplicationError;
 use crate::media::geo_files::MAX_GEO_FILE_BYTES;
-use crate::media::image_metadata_edit::{
-    entry_of, read_all, replace_content, sibling, write_backup, write_new,
-};
-use crate::operations::operation_planner::{
-    conflict_error, copy_name, effective_resolution, fingerprint,
-};
+use crate::media::image_metadata_edit::{entry_of, read_all, replace_content, write_backup};
+use crate::media::new_output::{NewOutput, Written};
+use crate::operations::operation_planner::fingerprint;
 
 const MAX_SOURCES: usize = 200;
 const MAX_TEXT_BYTES: usize = 2 * 1024 * 1024;
@@ -530,110 +523,35 @@ impl OperationExecutor for TransformGeoExecutor {
         }
 
         let folder_provider = self.providers.resolve(&folder)?;
-        let mut name = output_name(&item.entry.location, &self.spec);
-        let mut destination = folder
-            .join(&name)
-            .map_err(|error| ExecutionError::Failed(error.to_string()))?;
-        let mut overwrite = false;
-        if let Ok(existing) = folder_provider
-            .inspect(&entry_of(&destination), cancellation.clone())
-            .await
-        {
-            let source = source_provider
-                .inspect(&item.entry, cancellation.clone())
-                .await?;
-            match effective_resolution(operation.conflict_policy, resolution) {
-                None => return Err(conflict_error(&source, &existing)),
-                Some(ConflictResolution::Skip) => return Ok(ExecutionOutcome::Skipped),
-                Some(ConflictResolution::Overwrite) => {
-                    if existing.kind != EntryKind::File {
-                        return Err(ExecutionError::from(fm_operations::CodedFailure::new(
-                            fm_operations::codes::failure::FOLDER_REPLACE_BLOCKED,
-                            "a folder cannot be replaced by a converted file",
-                        )));
-                    }
-                    overwrite = true;
-                }
-                Some(ConflictResolution::RenameExisting) => {
-                    return Err(ExecutionError::Failed(
-                        "renaming the existing item is only available for copy and move".into(),
-                    ));
-                }
-                Some(ConflictResolution::Resume) => {
-                    return Err(ExecutionError::Failed(
-                        "resuming a file is only available for copy".into(),
-                    ));
-                }
-                Some(ConflictResolution::RenameNew) => {
-                    let mut suffix = 1;
-                    loop {
-                        name = copy_name(&output_name(&item.entry.location, &self.spec), suffix);
-                        destination = folder
-                            .join(&name)
-                            .map_err(|error| ExecutionError::Failed(error.to_string()))?;
-                        if folder_provider
-                            .inspect(&entry_of(&destination), cancellation.clone())
-                            .await
-                            .is_err()
-                        {
-                            break;
-                        }
-                        suffix += 1;
-                        if suffix > 999 {
-                            return Err(ExecutionError::from(fm_operations::CodedFailure::new(
-                                fm_operations::codes::failure::NAME_COLLISION_LIMIT,
-                                "too many files with this name already exist",
-                            )));
-                        }
-                    }
-                }
+        let written = NewOutput {
+            source_provider: &source_provider,
+            source: &item.entry,
+            folder_provider: &folder_provider,
+            folder: &folder,
+            name: &output_name(&item.entry.location, &self.spec),
+            policy: operation.conflict_policy,
+            resolution,
+            temporary: &self.temporary,
+        }
+        .write(&converted.bytes, cancellation)
+        .await?;
+        let name = match written {
+            Written::Skipped => return Ok(ExecutionOutcome::Skipped),
+            Written::Created { location, name } => {
+                self.created
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .push(location);
+                name
             }
-        }
-
-        let temporary = sibling(&destination, &format!(".fm-geo-{}.tmp", Uuid::new_v4()))?;
-        *self
-            .temporary
-            .lock()
-            .unwrap_or_else(|error| error.into_inner()) = Some(temporary.clone());
-        let written = async {
-            write_new(&folder_provider, &temporary, &converted.bytes, cancellation).await?;
-            folder_provider
-                .commit_copy(
-                    &item.entry,
-                    &temporary,
-                    &destination,
-                    CopyCommitOptions {
-                        overwrite,
-                        preserve_metadata: false,
-                    },
-                    cancellation.clone(),
-                )
-                .await?;
-            Ok::<(), ExecutionError>(())
-        }
-        .await;
-        if written.is_err() {
-            let _ = folder_provider
-                .discard_copy(&temporary, CancellationToken::new())
-                .await;
-        }
-        *self
-            .temporary
-            .lock()
-            .unwrap_or_else(|error| error.into_inner()) = None;
-        written?;
-
-        if overwrite {
-            *self
-                .replaced
-                .lock()
-                .unwrap_or_else(|error| error.into_inner()) = true;
-        } else {
-            self.created
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .push(destination);
-        }
+            Written::Replaced { name } => {
+                *self
+                    .replaced
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) = true;
+                name
+            }
+        };
         progress.report_bytes(item.bytes);
         Ok(Self::outcome(item, &name, &notes))
     }

@@ -15,6 +15,7 @@ import {
 import type { FileDiffRequest } from '../features/file-diff/file-diff-dialog';
 import type { ConvertGeoRequest } from '../features/geo/convert-geo-dialog';
 import type { MinifyGeoRequest } from '../features/geo/minify-geo-dialog';
+import type { ImageBatchRequest } from '../features/image-batch/image-batch-dialog';
 import { type ImageMapState, INITIAL_IMAGE_MAP_STATE } from '../features/image-map/image-map-state';
 import type { EditImageMetadataRequest } from '../features/image-metadata/edit-image-metadata-dialog';
 import {
@@ -29,6 +30,7 @@ import { INITIAL_NOTES_STATE, type NotesState } from '../features/notes/notes-st
 import type { OperationCentreState } from '../features/operations/operation-state';
 import { createOperationsState } from '../features/operations/operation-state';
 import type { OperationConfirmationRequest } from '../features/operations/operations-controller';
+import type { PdfToolsRequest } from '../features/pdf-tools/pdf-tools-dialog';
 import {
   INITIAL_PHOTO_ANNOTATION_STATE,
   type PhotoAnnotationState,
@@ -213,6 +215,8 @@ export interface RequestsState {
   readonly editImageMetadataRequest?: EditImageMetadataRequest;
   readonly changeAttributesRequest?: ChangeAttributesRequest;
   readonly convertGeoRequest?: ConvertGeoRequest;
+  readonly imageBatchRequest?: ImageBatchRequest;
+  readonly pdfToolsRequest?: PdfToolsRequest;
   readonly splitFileRequest?: SplitFileRequest;
   readonly fileDiffRequest?: FileDiffRequest;
   readonly previousVersionsRequest?: PreviousVersionsDialogRequest;

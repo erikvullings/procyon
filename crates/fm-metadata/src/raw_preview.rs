@@ -1,5 +1,5 @@
-//! The preview JPEG a TIFF-based photo (TIFF, DNG, CR2, NEF, ARW, PEF, ORF, ...) or Fuji RAF
-//! carries (task 0500).
+//! The preview JPEG a TIFF-based photo (TIFF, DNG, CR2, NEF, ARW, PEF, ORF, ...), Fuji RAF or
+//! Canon CR3 carries (tasks 0500, 0501).
 //!
 //! These files are tens of megabytes of sensor data with one or more JPEG renditions inside.
 //! Only the directory entries and the chosen rendition are read, so the source is a seekable
@@ -11,11 +11,12 @@ use std::io::{self, Cursor, Read, Seek, SeekFrom};
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder as _, ImageFormat, ImageReader};
 
+use crate::bmff::{boxes, find};
 use crate::thumbnail::{GeneratedThumbnail, ThumbnailError, ThumbnailSize};
 
 /// Extensions this module reads previews from (without the leading dot, case-insensitive).
 pub const SUPPORTED_RAW_PREVIEW_EXTENSIONS: &[&str] = &[
-    "tif", "tiff", "dng", "cr2", "nef", "nrw", "arw", "sr2", "pef", "orf", "raf",
+    "tif", "tiff", "dng", "cr2", "cr3", "nef", "nrw", "arw", "sr2", "pef", "orf", "raf",
 ];
 
 /// Whether `extension` is a format [`generate_raw_thumbnail`] will attempt to open.
@@ -198,6 +199,77 @@ fn scan_raf<R: Read + Seek>(reader: &mut R) -> io::Result<Found> {
     })
 }
 
+/// Canon's boxes inside `moov`, holding the metadata and the small thumbnail.
+const CANON_METADATA: [u8; 16] = [
+    0x85, 0xc0, 0xb6, 0x87, 0x82, 0x0f, 0x11, 0xe0, 0x81, 0x11, 0xf4, 0xce, 0x46, 0x2b, 0x6a, 0x48,
+];
+/// Canon's top-level box holding the screen-sized preview.
+const CANON_PREVIEW: [u8; 16] = [
+    0xea, 0xf4, 0x2b, 0x5e, 0x1c, 0x98, 0x4b, 0x88, 0xb9, 0xfb, 0xb7, 0xdc, 0x40, 0x6e, 0x4d, 0x16,
+];
+/// Largest metadata block read to learn the orientation.
+const MAX_METADATA_BYTES: u64 = 1024 * 1024;
+
+/// The JPEG inside a `THMB` or `PRVW` box, which follows a short header of its own.
+fn canon_jpeg<R: Read + Seek>(reader: &mut R, start: u64, end: u64) -> Option<Candidate> {
+    let head = read_up_to(reader, start, end.saturating_sub(start).min(32)).ok()?;
+    let at = head.windows(2).position(|pair| pair == [0xFF, 0xD8])? as u64;
+    Some(Candidate {
+        offset: start + at,
+        length: end - start - at,
+    })
+}
+
+/// Canon CR3: an ISO media file with the previews in Canon's own `uuid` boxes. The full-size
+/// JPEG is a media track and is not looked for here.
+fn scan_cr3<R: Read + Seek>(reader: &mut R) -> io::Result<Found> {
+    let length = reader.seek(SeekFrom::End(0))?;
+    let mut found = Found::default();
+    let mut containers = boxes(reader, 0, length);
+    if let Some(movie) = find(&containers, b"moov") {
+        containers.extend(boxes(reader, movie.start, movie.end));
+    }
+    for container in containers.iter().filter(|span| &span.kind == b"uuid") {
+        let id: [u8; 16] = read_array(reader, container.start)?;
+        // The preview box has eight more bytes before its child.
+        let first_child = match id {
+            CANON_METADATA => container.start + 16,
+            CANON_PREVIEW => container.start + 24,
+            _ => continue,
+        };
+        for child in boxes(reader, first_child, container.end) {
+            match &child.kind {
+                b"THMB" | b"PRVW" => {
+                    found
+                        .candidates
+                        .extend(canon_jpeg(reader, child.start, child.end));
+                }
+                // A TIFF directory with the camera's tags, the orientation among them.
+                b"CMT1" => {
+                    let tiff = child.read(reader, MAX_METADATA_BYTES)?;
+                    found.orientation = scan_tiff(&mut Cursor::new(tiff))?.orientation;
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// The JPEG thumbnails named by the directories of an EXIF block (a TIFF structure).
+pub(crate) fn exif_jpeg_previews(tiff: &[u8]) -> Vec<Vec<u8>> {
+    let mut reader = Cursor::new(tiff);
+    let Ok(found) = scan_tiff(&mut reader) else {
+        return Vec::new();
+    };
+    found
+        .candidates
+        .iter()
+        .filter(|candidate| candidate.length <= tiff.len() as u64)
+        .filter_map(|candidate| read_up_to(&mut reader, candidate.offset, candidate.length).ok())
+        .collect()
+}
+
 /// The longest edge of the JPEG at `candidate`; `None` when it is not a JPEG.
 fn long_edge<R: Read + Seek>(reader: &mut R, candidate: Candidate) -> Option<u32> {
     let head = read_up_to(reader, candidate.offset, candidate.length.min(PROBE_BYTES)).ok()?;
@@ -229,7 +301,7 @@ fn decode<R: Read + Seek>(
     Some(image)
 }
 
-/// The thumbnail of a TIFF-based or RAF photo, from the smallest embedded JPEG that covers
+/// The thumbnail of a TIFF-based, RAF or CR3 photo, from the smallest embedded JPEG that covers
 /// `size`, else the largest one (there is nothing else to show).
 pub fn generate_raw_thumbnail<R: Read + Seek>(
     mut reader: R,
@@ -239,6 +311,8 @@ pub fn generate_raw_thumbnail<R: Read + Seek>(
     let magic: [u8; 15] = read_array(&mut reader, 0).map_err(unsupported)?;
     let found = if &magic == b"FUJIFILMCCD-RAW" {
         scan_raf(&mut reader)
+    } else if &magic[4..12] == b"ftypcrx " {
+        scan_cr3(&mut reader)
     } else {
         scan_tiff(&mut reader)
     }
@@ -309,6 +383,28 @@ pub fn tiff_with_previews_for_tests(small: &[u8], large: &[u8], orientation: u16
     out
 }
 
+/// A CR3 with a small thumbnail in `moov` and a preview box, for tests here and in other
+/// crates. `orientation` is the EXIF value of its `CMT1` block.
+#[doc(hidden)]
+#[must_use]
+pub fn cr3_with_preview_for_tests(small: &[u8], large: &[u8], orientation: u16) -> Vec<u8> {
+    use crate::bmff::box_bytes_for_tests as boxed;
+
+    let mut tags = b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0".to_vec();
+    tags.extend_from_slice(&u32::from(orientation).to_le_bytes());
+    tags.extend_from_slice(&[0; 4]);
+    let thumbnail = boxed(b"THMB", &[&[0; 16][..], small].concat());
+    let metadata = [&CANON_METADATA[..], &boxed(b"CMT1", &tags), &thumbnail].concat();
+    let preview = boxed(b"PRVW", &[&[0; 16][..], large].concat());
+    let preview = [&CANON_PREVIEW[..], &[0; 8], &preview].concat();
+    [
+        boxed(b"ftyp", b"crx \0\0\0\x01crx isom"),
+        boxed(b"moov", &boxed(b"uuid", &metadata)),
+        boxed(b"uuid", &preview),
+    ]
+    .concat()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -369,6 +465,20 @@ mod tests {
         file.extend_from_slice(&(preview.len() as u32).to_be_bytes());
         file.extend_from_slice(&preview);
         assert!(thumbnail(&file, ThumbnailSize::Medium).get_pixel(5, 5).0[1] > 200);
+    }
+
+    #[test]
+    fn a_canon_cr3_gives_the_preview_that_fits_turned_upright() {
+        let file = cr3_with_preview_for_tests(
+            &jpeg(160, 120, [255, 0, 0]),
+            &jpeg(1024, 768, [0, 0, 255]),
+            6,
+        );
+        let small = thumbnail(&file, ThumbnailSize::Medium);
+        assert!(small.get_pixel(5, 5).0[0] > 200, "the thumbnail box");
+        let large = thumbnail(&file, ThumbnailSize::Large);
+        assert!(large.get_pixel(5, 5).0[2] > 200, "the preview box");
+        assert_eq!((large.width(), large.height()), (192, 256));
     }
 
     #[test]

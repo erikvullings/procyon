@@ -7,7 +7,9 @@ import { SyncPlanDialog } from '../features/comparison/sync-plan-dialog';
 import { FileDiffDialog } from '../features/file-diff/file-diff-dialog';
 import { ConvertGeoDialog } from '../features/geo/convert-geo-dialog';
 import { MinifyGeoDialog } from '../features/geo/minify-geo-dialog';
+import { ImageBatchDialog } from '../features/image-batch/image-batch-dialog';
 import { EditImageMetadataDialog } from '../features/image-metadata/edit-image-metadata-dialog';
+import { PdfToolsDialog } from '../features/pdf-tools/pdf-tools-dialog';
 import { SavePlaylistDialog } from '../features/playlist/save-playlist-dialog';
 import { PreviousVersionsDialog } from '../features/previous-versions/previous-versions-dialog';
 import { JsonlIndexDialog } from '../features/semantic/jsonl-index-dialog';
@@ -18,7 +20,7 @@ import { CombineFilesDialog } from '../features/split/combine-files-dialog';
 import { SplitFileDialog } from '../features/split/split-file-dialog';
 import { SyncProfilesDialog } from '../features/sync-profiles/sync-profiles-dialog';
 import { t } from '../i18n';
-import type { EntrySummary, Location, PaneId } from '../models';
+import type { EntrySummary, Location, PaneId, Settings } from '../models';
 import type { createDialogWiring } from './dialogs-wiring';
 import { isOverlayOpen, setOverlay } from './overlays';
 import { ui } from './panels';
@@ -48,6 +50,7 @@ export interface RequestDialogsContext {
   readonly paneFolderLocations: () => { left?: Location; right?: Location };
   /** Shows a file in the viewer of `paneId`. */
   readonly openViewer: (paneId: PaneId, entry: EntrySummary) => void;
+  readonly updateSettings: (update: (settings: Settings) => Settings) => Promise<void>;
 }
 
 /**
@@ -221,6 +224,40 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
           onCombine: dialogWiring.confirmCombineFiles,
           onCancel: () => {
             setRequest(shellState, 'combineFilesRequest', undefined);
+            m.redraw();
+          },
+        }),
+    },
+    {
+      id: 'PdfToolsDialog',
+      render: () =>
+        m(PdfToolsDialog, {
+          request: requests(shellState).pdfToolsRequest,
+          onRun: dialogWiring.confirmPdfTools,
+          onCancel: () => {
+            setRequest(shellState, 'pdfToolsRequest', undefined);
+            m.redraw();
+          },
+        }),
+    },
+    {
+      id: 'ImageBatchDialog',
+      render: () =>
+        m(ImageBatchDialog, {
+          request: requests(shellState).imageBatchRequest,
+          presets: ui(shellState).currentSettings?.imagePresets ?? [],
+          onRun: dialogWiring.confirmImageBatch,
+          onSavePreset: (name, transform) => {
+            void ctx.updateSettings((settings) => {
+              const others = (settings.imagePresets ?? []).filter((preset) => preset.name !== name);
+              return {
+                ...settings,
+                imagePresets: transform === undefined ? others : [...others, { name, transform }],
+              };
+            });
+          },
+          onCancel: () => {
+            setRequest(shellState, 'imageBatchRequest', undefined);
             m.redraw();
           },
         }),

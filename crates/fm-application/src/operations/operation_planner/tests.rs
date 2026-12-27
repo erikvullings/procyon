@@ -72,6 +72,8 @@ fn empty_request() -> StartOperationRequestDto {
         attribute_change: None,
         split_file: None,
         geo_transform: None,
+        image_transform: None,
+        pdf_edit: None,
         override_read_only: false,
         link: None,
         verify_transfer: false,

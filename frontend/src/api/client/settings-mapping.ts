@@ -6,6 +6,7 @@ import type {
   SearchQuery,
   Settings,
 } from '../../models';
+import type { ImagePreset } from '../../models/image-transform';
 import type {
   AgentPermission,
   AgentPermissionSettings,
@@ -24,6 +25,7 @@ import {
 import type { ThemeSettings } from '../../themes/custom-theme';
 import type { AgentPermissionSettingsDto } from '../generated/models/agentPermissionSettingsDto';
 import type { FilterCriteriaDto } from '../generated/models/filterCriteriaDto';
+import type { ImagePresetDto } from '../generated/models/index.ts';
 import type { McpServerSettingsDto } from '../generated/models/mcpServerSettingsDto';
 import type { SearchScopeDto } from '../generated/models/searchScopeDto';
 import type { SettingsDto } from '../generated/models/settingsDto';
@@ -62,10 +64,25 @@ function themesToDto(themes: ThemeSettings): ThemeSettingsDto {
   };
 }
 
+/** The wire format writes unset options as `null`. */
+function imagePresetFromDto({ name, transform }: ImagePresetDto): ImagePreset {
+  const { turn, resize, format, ...rest } = transform;
+  return {
+    name,
+    transform: {
+      ...rest,
+      ...(turn == null ? {} : { turn }),
+      ...(resize == null ? {} : { resize }),
+      ...(format == null ? {} : { format }),
+    },
+  };
+}
+
 export function settingsFromDto(settings: SettingsDto): Settings {
   return {
     ...settings,
     themes: themesFromDto(settings.themes),
+    imagePresets: (settings.imagePresets ?? []).map(imagePresetFromDto),
     semanticMaxSourceMib: settings.semanticMaxSourceMib ?? 64,
     semanticThemeRootIds: settings.semanticThemeRootIds ?? [],
     multiRenamePresets: settings.multiRenamePresets.map((preset) => ({

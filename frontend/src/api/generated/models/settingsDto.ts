@@ -11,6 +11,7 @@ import type { DocumentHubSettingsDto } from './documentHubSettingsDto.ts';
 import type { FavouriteLocationDto } from './favouriteLocationDto.ts';
 import type { FileTemplateDto } from './fileTemplateDto.ts';
 import type { FilterPresetDto } from './filterPresetDto.ts';
+import type { ImagePresetDto } from './imagePresetDto.ts';
 import type { LanguageDto } from './languageDto.ts';
 import type { LightboxSettingsDto } from './lightboxSettingsDto.ts';
 import type { MapSettingsDto } from './mapSettingsDto.ts';
@@ -120,6 +121,8 @@ export interface SettingsDto {
   fontSize: number;
   /** Directory-entry icon set: `"generic"` for the built-in glyphs, or a discovered plugin's id. */
   iconTheme: string;
+  /** Saved image batch actions (task 0536). */
+  imagePresets?: ImagePresetDto[];
   /** Take a photo's sidecars along when it is deleted, moved, renamed or copied. */
   keepSidecarsWithPhotos: boolean;
   /** Action-to-shortcut mappings. */

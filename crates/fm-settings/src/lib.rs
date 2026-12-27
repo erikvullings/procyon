@@ -13,6 +13,7 @@
 //! stores.
 
 mod agent_permissions;
+mod image_presets;
 mod map;
 mod mcp;
 mod sync_profile;
@@ -33,6 +34,7 @@ pub use mcp::{
     is_valid_mcp_name,
 };
 
+pub use image_presets::{ImagePreset, MAX_IMAGE_PRESETS};
 pub use sync_profile::{
     MAX_SYNC_INTERVAL_MINUTES, MAX_SYNC_PATTERN_CHARS, MAX_SYNC_PATTERNS,
     MAX_SYNC_PROFILE_ID_CHARS, MAX_SYNC_PROFILE_NAME_CHARS, MAX_SYNC_PROFILES,
@@ -1273,6 +1275,9 @@ pub struct Settings {
     pub photo_tags: PhotoTagSettings,
     /// The person's own colour themes (task 0511).
     pub themes: ThemeSettings,
+    /// Saved image batch actions (task 0536).
+    #[serde(default)]
+    pub image_presets: Vec<ImagePreset>,
 }
 
 impl Settings {
@@ -1403,6 +1408,7 @@ impl Default for Settings {
             document_hub: DocumentHubSettings::default(),
             photo_tags: PhotoTagSettings::default(),
             themes: ThemeSettings::default(),
+            image_presets: Vec::new(),
             agent_permissions: AgentPermissionSettings::default(),
         }
     }
@@ -1502,6 +1508,7 @@ impl SettingsStore {
                 settings.document_hub.sanitize();
                 settings.photo_tags.sanitize();
                 settings.themes.sanitize();
+                image_presets::sanitize_image_presets(&mut settings.image_presets);
                 sync_profile::sanitize_sync_profiles(&mut settings.sync_profiles);
                 Ok(LoadOutcome {
                     settings,
@@ -1567,6 +1574,7 @@ impl SettingsStore {
         current.document_hub.sanitize();
         current.photo_tags.sanitize();
         current.themes.sanitize();
+        image_presets::sanitize_image_presets(&mut current.image_presets);
         sync_profile::sanitize_sync_profiles(&mut current.sync_profiles);
         let bytes = serde_json::to_vec_pretty(&current)?;
         atomic_write(&self.directory, SETTINGS_FILE_NAME, &bytes)?;

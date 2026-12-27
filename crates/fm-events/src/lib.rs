@@ -613,6 +613,10 @@ pub enum OperationKindPayload {
     CombineFiles,
     /// Convert or minify geographic files into new files (tasks 0281, 0282).
     TransformGeo,
+    /// Batch image transforms (task 0536).
+    TransformImages,
+    /// PDF tools (task 0537).
+    EditPdf,
     /// Fast-forward the current git branch from its upstream (task 0331).
     GitPull,
     /// Push the current git branch to its upstream (task 0331).

@@ -1,6 +1,6 @@
 //! Thumbnails that read only the parts of a file they need (task 0500): the preview in a JPEG's
 //! EXIF block, the `moov` box and one keyframe of a video, the objects leading to a PDF's first
-//! image, the preview inside a TIFF or RAW photo.
+//! image, the preview inside a TIFF, RAW or HEIF photo, the composite of a PSD.
 
 use std::io::{self, Cursor, Read, Seek, SeekFrom};
 use std::sync::Arc;
@@ -9,14 +9,17 @@ use fm_archive::{RangeReadStats, RangeReader};
 use fm_domain::{EntryId, Location};
 use fm_metadata::{
     EMBEDDED_PREVIEW_PREFIX_BYTES, GeneratedThumbnail, PartialPdfError, ThumbnailSize,
-    generate_pdf_thumbnail_from, generate_raw_thumbnail, generate_video_thumbnail_from,
-    is_supported_pdf_extension, is_supported_raw_preview_extension, is_supported_video_extension,
-    thumbnail_from_embedded_preview,
+    generate_heif_thumbnail, generate_pdf_thumbnail_from, generate_psd_thumbnail,
+    generate_raw_thumbnail, generate_video_thumbnail_from, is_supported_heif_extension,
+    is_supported_pdf_extension, is_supported_psd_extension, is_supported_raw_preview_extension,
+    is_supported_video_extension, thumbnail_from_embedded_preview,
 };
 use fm_vfs::{EntryRef, ProviderRegistry};
 use tokio::io::AsyncReadExt;
 use tokio::sync::OwnedSemaphorePermit;
 use tokio_util::sync::CancellationToken;
+
+use super::thumbnails::is_platform_only_extension;
 
 /// Most bytes one thumbnail may fetch through ranges before it is given up.
 const MAX_RANGED_BYTES: u64 = 64 * 1024 * 1024;
@@ -35,6 +38,8 @@ enum Format {
     Video,
     Raw,
     Pdf,
+    Heif,
+    Psd,
 }
 
 /// A [`RangeReader`] that stops once it has fetched [`MAX_RANGED_BYTES`].
@@ -80,6 +85,13 @@ pub(super) async fn partial_thumbnail(
         Format::Raw
     } else if is_supported_pdf_extension(extension) {
         Format::Pdf
+    } else if is_supported_heif_extension(extension) {
+        Format::Heif
+    } else if is_supported_psd_extension(extension) {
+        Format::Psd
+    } else if is_platform_only_extension(extension) {
+        // The platform was already asked; there is no point in reading the file.
+        return Partial::Nothing;
     } else {
         return Partial::FullRead;
     };
@@ -100,13 +112,23 @@ pub(super) async fn partial_thumbnail(
         stats: reader.stats(),
         reader,
     };
+    // A plain TIFF carries no preview, but is an image we can decode.
+    let plain_image = matches!(extension, "tif" | "tiff");
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
         match format {
             Format::Video => generate_video_thumbnail_from(reader, length, size)
                 .map_or(Partial::Nothing, Partial::Made),
-            Format::Raw => {
-                generate_raw_thumbnail(reader, size).map_or(Partial::Nothing, Partial::Made)
+            Format::Raw => match generate_raw_thumbnail(reader, size) {
+                Ok(generated) => Partial::Made(generated),
+                Err(_) if plain_image => Partial::FullRead,
+                Err(_) => Partial::Nothing,
+            },
+            Format::Heif => {
+                generate_heif_thumbnail(reader, size).map_or(Partial::Nothing, Partial::Made)
+            }
+            Format::Psd => {
+                generate_psd_thumbnail(reader, size).map_or(Partial::Nothing, Partial::Made)
             }
             Format::Pdf => match generate_pdf_thumbnail_from(reader, size) {
                 Ok(generated) => Partial::Made(generated),

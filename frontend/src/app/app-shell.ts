@@ -5127,6 +5127,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               paneFolderLocations,
               openViewer: (paneId, entry) =>
                 previewWiring.openViewer(shellState.client, paneId, entry),
+              updateSettings: (update) => updateLocationSettings(attrs.client, update),
             }),
           ]),
           shellState.appState !== undefined && shellState.playerController !== undefined

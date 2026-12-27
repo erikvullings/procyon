@@ -596,7 +596,8 @@ impl FileManagerService {
             map_tiles: crate::media::map_tiles::MapTileService::new(settings.clone()),
             thumbnail_requests: CancellableRequests::default(),
             thumbnails: {
-                let thumbnails = ThumbnailService::new(settings_directory.join("thumbnails"));
+                let thumbnails = ThumbnailService::new(settings_directory.join("thumbnails"))
+                    .with_platform(Arc::clone(&platform));
                 let current = settings.lock().unwrap_or_else(|error| error.into_inner());
                 thumbnails.configure(
                     current.thumbnail_max_source_mib,
