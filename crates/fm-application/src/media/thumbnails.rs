@@ -14,6 +14,7 @@
 //! frontend browse into these files
 //! (`frontend/src/features/navigation/archive-location.ts`).
 
+mod failures;
 mod platform;
 mod sources;
 
@@ -21,6 +22,7 @@ use std::io::Cursor;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use failures::Failures;
 use fm_domain::{EntryId, EntryKind, Location};
 use fm_metadata::{
     GeneratedThumbnail, MAX_SOURCE_BYTES, ThumbnailCache, ThumbnailError, ThumbnailSize,
@@ -30,11 +32,12 @@ use fm_metadata::{
 };
 use fm_platform::{FallbackPlatformAdapter, PlatformAdapter};
 use fm_vfs::{EntryRef, FileIdentity, ProviderRegistry};
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::ApplicationError;
 use crate::media::thumbnail_partial::{Partial, partial_thumbnail, raw_thumbnail_of};
+use platform::Platform;
 pub(crate) use platform::is_platform_only_extension;
 pub(in crate::media) use sources::read_file_prefix;
 pub(crate) use sources::read_whole_file;
@@ -58,6 +61,8 @@ pub(crate) struct ThumbnailService {
     max_source_bytes: AtomicU64,
     /// Asked first for some formats of local files.
     platform: Arc<dyn PlatformAdapter>,
+    /// Identity keys that had no thumbnail lately.
+    failures: Failures,
 }
 
 impl ThumbnailService {
@@ -67,6 +72,7 @@ impl ThumbnailService {
             semaphore: Arc::new(Semaphore::new(MAX_CONCURRENT_GENERATIONS)),
             max_source_bytes: AtomicU64::new(MAX_SOURCE_BYTES),
             platform: Arc::new(FallbackPlatformAdapter),
+            failures: Failures::default(),
         }
     }
 
@@ -83,10 +89,13 @@ impl ThumbnailService {
             .store(u64::from(max_source_mib.max(1)) * MIB, Ordering::Relaxed);
         self.cache
             .set_max_total_bytes(u64::from(cache_mib.max(16)) * MIB);
+        // A file that was too large may not be any more.
+        self.failures.clear();
     }
 
     /// Deletes every cached thumbnail; returns the bytes freed.
     pub(crate) fn clear_cache(&self) -> u64 {
+        self.failures.clear();
         self.cache.clear()
     }
 
@@ -126,11 +135,53 @@ impl ThumbnailService {
             });
         }
 
-        let limit = self.max_source_bytes.load(Ordering::Relaxed);
-        if let Some((extension, facts)) = &file {
+        if identity
+            .as_deref()
+            .is_some_and(|key| self.failures.contains(key))
+        {
+            return Err(ApplicationError::NotFound);
+        }
+        // Checked here so that a placeholder, which may be downloaded later without changing its
+        // identity, is never remembered as a failure.
+        if file.is_some() {
             refuse_online_only(providers, location).await?;
+        }
+        let mut request = Request {
+            providers,
+            location,
+            size,
+            file,
+            identity,
+            cacheable,
+            gave_up: false,
+        };
+        let result = self.generate(&mut request, permit).await;
+        if matches!(result, Err(ApplicationError::NotFound))
+            && !request.gave_up
+            && let Some(key) = request.identity
+        {
+            self.failures.insert(key);
+        }
+        result
+    }
+
+    /// Makes the thumbnail no cache had, and keeps it.
+    async fn generate(
+        &self,
+        request: &mut Request<'_>,
+        permit: Arc<OwnedSemaphorePermit>,
+    ) -> Result<GeneratedThumbnail, ApplicationError> {
+        let &mut Request {
+            providers,
+            location,
+            size,
+            cacheable,
+            ..
+        } = request;
+        let limit = self.max_source_bytes.load(Ordering::Relaxed);
+        if let Some((extension, facts)) = &request.file {
             // Task 0501: the platform draws formats we cannot, reading the file itself.
-            if let Some(generated) = platform::thumbnail(
+            match platform::thumbnail(
                 &self.platform,
                 location,
                 extension,
@@ -139,10 +190,14 @@ impl ThumbnailService {
             )
             .await
             {
-                if let Some(key) = &identity {
-                    let _ = self.cache.put(key, &generated.bytes);
+                Platform::Made(generated) => {
+                    if let Some(key) = &request.identity {
+                        let _ = self.cache.put(key, &generated.bytes);
+                    }
+                    return Ok(generated);
                 }
-                return Ok(generated);
+                Platform::GaveUp => request.gave_up = true,
+                Platform::Nothing => {}
             }
             // Task 0500: formats that hold a preview, or can be navigated, are read in parts; the
             // size cap does not apply to them.
@@ -158,7 +213,9 @@ impl ThumbnailService {
                 .await
                 {
                     Partial::Made(generated) => {
-                        if let Some(key) = &identity {
+                        if !request.gave_up
+                            && let Some(key) = &request.identity
+                        {
                             let _ = self.cache.put(key, &generated.bytes);
                         }
                         return Ok(generated);
@@ -171,7 +228,7 @@ impl ThumbnailService {
 
         let (source_bytes, kind) = read_source_bytes(providers, location, size, limit).await?;
 
-        let key = match identity {
+        let key = match request.identity.clone() {
             Some(key) => key,
             None => {
                 let key = ThumbnailCache::cache_key(&source_bytes, size);
@@ -206,18 +263,32 @@ impl ThumbnailService {
             }
         })
         .await
-        .map_err(|_| ApplicationError::Internal)?
+        // A decoder that panicked on a hostile file has nothing to offer.
+        .map_err(|_| ApplicationError::NotFound)?
         .map_err(map_thumbnail_error)?;
 
         // Best-effort: a cache-write failure (e.g. a full disk) must not
         // fail the request, since the caller already has the bytes it asked
         // for. The next request for the same key just regenerates.
-        if cacheable {
+        if cacheable && !request.gave_up {
             let _ = self.cache.put(&key, &generated.bytes);
         }
 
         Ok(generated)
     }
+}
+
+/// One thumbnail to make.
+struct Request<'a> {
+    providers: &'a ProviderRegistry,
+    location: &'a Location,
+    size: ThumbnailSize,
+    /// A plain file's extension and identity.
+    file: Option<(String, FileIdentity)>,
+    identity: Option<String>,
+    cacheable: bool,
+    /// The platform did not answer: what is drawn instead is neither cached nor remembered.
+    gave_up: bool,
 }
 
 /// The extension and identity of a plain file with a known extension. `None` for a folder (its

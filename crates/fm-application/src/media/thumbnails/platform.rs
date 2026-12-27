@@ -10,7 +10,7 @@ use fm_metadata::{
     is_supported_pdf_extension, is_supported_psd_extension, is_supported_raw_preview_extension,
     is_supported_video_extension,
 };
-use fm_platform::{PlatformAdapter, PlatformCapabilities};
+use fm_platform::{PlatformAdapter, PlatformCapabilities, PlatformError};
 use tokio::sync::OwnedSemaphorePermit;
 
 /// Extensions only the platform can draw: Office documents and video containers or codecs the
@@ -35,31 +35,46 @@ fn platform_first(extension: &str) -> bool {
         || is_platform_only_extension(extension)
 }
 
-/// The platform's thumbnail of a local file, or `None` when the file is elsewhere, the format is
-/// not one to ask about, or the platform has nothing.
+/// What asking the platform came to.
+pub(super) enum Platform {
+    Made(GeneratedThumbnail),
+    /// The file is elsewhere, the format is not one to ask about, or the platform has nothing.
+    Nothing,
+    /// No answer this time; whatever is drawn instead should not be kept.
+    GaveUp,
+}
+
+/// The platform's thumbnail of a local file.
 pub(super) async fn thumbnail(
     platform: &Arc<dyn PlatformAdapter>,
     location: &Location,
     extension: &str,
     size: ThumbnailSize,
     permit: Arc<OwnedSemaphorePermit>,
-) -> Option<GeneratedThumbnail> {
+) -> Platform {
     if !platform_first(extension)
         || !platform
             .capabilities()
             .contains(PlatformCapabilities::THUMBNAILS)
     {
-        return None;
+        return Platform::Nothing;
     }
-    let path = location.to_native_path().ok()?;
+    let Ok(path) = location.to_native_path() else {
+        return Platform::Nothing;
+    };
     let platform = Arc::clone(platform);
     let max_edge = size.max_dimension();
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        let bytes = platform.thumbnail(&path, max_edge).ok()?;
-        // Re-encoded like every other tile: bounded in size, JPEG unless transparent.
-        generate_image_preview(&bytes, max_edge).ok()
+        match platform.thumbnail(&path, max_edge) {
+            // Re-encoded like every other tile: bounded in size, JPEG unless transparent.
+            Ok(bytes) => {
+                generate_image_preview(&bytes, max_edge).map_or(Platform::Nothing, Platform::Made)
+            }
+            Err(PlatformError::TimedOut { .. }) => Platform::GaveUp,
+            Err(_) => Platform::Nothing,
+        }
     })
     .await
-    .ok()?
+    .unwrap_or(Platform::GaveUp)
 }

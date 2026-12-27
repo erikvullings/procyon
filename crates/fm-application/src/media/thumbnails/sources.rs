@@ -241,6 +241,12 @@ async fn read_folder_cover(
         .collect();
     tracks.sort_by_key(|entry| entry.name.to_lowercase());
     for track in tracks.into_iter().take(MAX_TRACKS_PROBED) {
+        if refuse_online_only(providers, &track.location)
+            .await
+            .is_err()
+        {
+            continue;
+        }
         if let Some(picture) = read_audio_picture(providers, &track.location).await? {
             return Ok(picture);
         }
@@ -258,7 +264,8 @@ async fn read_audio_picture(
         let cut_short = head.len() >= limit;
         let picture = tokio::task::spawn_blocking(move || read_embedded_picture(&head))
             .await
-            .map_err(|_| ApplicationError::Internal)?;
+            // A tag reader that panicked on a hostile file found nothing.
+            .unwrap_or_default();
         if picture.is_some() || !cut_short {
             return Ok(picture);
         }
@@ -370,7 +377,18 @@ pub(super) async fn refuse_online_only(
     let provider = providers
         .resolve(location)
         .map_err(ApplicationError::from)?;
-    if provider.is_online_only(location).await {
+    let mut online_only = provider.is_online_only(location).await;
+    // Reading a link reads its target, which the provider judges without following.
+    if !online_only
+        && location.provider_id.as_str() == "local"
+        && let Ok(path) = location.to_native_path()
+        && let Ok(target) = tokio::fs::canonicalize(&path).await
+        && target != path
+        && let Ok(target) = Location::from_native_path(&target)
+    {
+        online_only = provider.is_online_only(&target).await;
+    }
+    if online_only {
         return Err(map_thumbnail_error(ThumbnailError::UnsupportedFormat));
     }
     Ok(())

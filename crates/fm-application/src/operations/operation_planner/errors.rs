@@ -22,7 +22,7 @@ pub(super) fn platform_entry_error(
         PlatformError::Unsupported { .. } => failure.with_code("unsupportedCapability"),
         PlatformError::NotFound { .. } => failure.with_code("notFound"),
         PlatformError::AlreadyExists { .. } => failure.with_code("alreadyExists"),
-        PlatformError::Io { message } => failure
+        PlatformError::Io { message } | PlatformError::TimedOut { message } => failure
             .with_code(fm_operations::codes::entry_error::PLATFORM_FAILED)
             .with_param("detail", message),
     }

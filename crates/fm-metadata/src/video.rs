@@ -18,6 +18,7 @@ use std::io::{Cursor, Read, Seek};
 use openh264::decoder::Decoder;
 use openh264::formats::YUVSource;
 
+use crate::mp4_guard::{self, sample_size_if_readable};
 use crate::thumbnail::{GeneratedThumbnail, MAX_SOURCE_BYTES, ThumbnailError, ThumbnailSize};
 
 /// Container extensions this module will attempt to demux (without the
@@ -100,6 +101,8 @@ pub fn generate_video_thumbnail_within(
 /// Keyframes tried before giving up, so a stream the decoder cannot handle does not make a
 /// partial read walk the whole file.
 const MAX_KEYFRAMES_TRIED: usize = 3;
+/// Index entries looked through for keyframes that can be read.
+const MAX_KEYFRAMES_LOOKED_AT: usize = 64;
 
 /// [`generate_video_thumbnail`] over a seekable source of `length` bytes (task 0500): only the
 /// `moov` box and the sample of one keyframe are read, wherever in the file they are.
@@ -108,8 +111,8 @@ pub fn generate_video_thumbnail_from<R: Read + Seek>(
     length: u64,
     size: ThumbnailSize,
 ) -> Result<GeneratedThumbnail, ThumbnailError> {
-    let mut reader = mp4::Mp4Reader::read_header(reader, length)
-        .map_err(|_| ThumbnailError::UnsupportedFormat)?;
+    let mut reader =
+        mp4_guard::read_header(reader, length).ok_or(ThumbnailError::UnsupportedFormat)?;
 
     let track_id = reader
         .tracks()
@@ -143,34 +146,26 @@ pub fn generate_video_thumbnail_from<R: Read + Seek>(
         return Err(ThumbnailError::UnsupportedFormat);
     }
 
-    let sample_count = reader
-        .sample_count(track_id)
-        .map_err(|_| ThumbnailError::UnsupportedFormat)?;
-
+    let track = &reader.tracks()[&track_id];
+    let sample_count = track.sample_count();
     // Sync samples (keyframes) as the index lists them; without an index every sample is one.
-    let stbl = &reader.tracks()[&track_id].trak.mdia.minf.stbl;
-    let keyframes: Vec<u32> = match &stbl.stss {
+    let listed: Vec<u32> = match &track.trak.mdia.minf.stbl.stss {
         Some(stss) => stss
             .entries
             .iter()
             .copied()
-            .take(MAX_KEYFRAMES_TRIED)
+            .take(MAX_KEYFRAMES_LOOKED_AT)
             .collect(),
         None => (1..=sample_count).take(MAX_KEYFRAMES_TRIED).collect(),
     };
-    // The reader allocates a sample's declared size before reading it, so check that first.
-    let too_big = |sample_id: u32| {
-        let declared = match stbl.stsz.sample_size {
-            0 => stbl
-                .stsz
-                .sample_sizes
-                .get(sample_id.saturating_sub(1) as usize)
-                .copied(),
-            uniform => Some(uniform),
-        };
-        declared.is_some_and(|size| size as usize > MAX_KEYFRAME_BYTES)
-    };
-    let keyframes: Vec<u32> = keyframes.into_iter().filter(|id| !too_big(*id)).collect();
+    let keyframes: Vec<u32> = listed
+        .into_iter()
+        .filter(|id| {
+            sample_size_if_readable(track, *id)
+                .is_some_and(|size| size as usize <= MAX_KEYFRAME_BYTES)
+        })
+        .take(MAX_KEYFRAMES_TRIED)
+        .collect();
 
     let mut decoder = Decoder::new().map_err(|_| ThumbnailError::UnsupportedFormat)?;
     for sample_id in keyframes {
@@ -480,8 +475,8 @@ pub fn sample_video_frames_cancellable(
             limit: MAX_SOURCE_BYTES,
         });
     }
-    let mut reader = mp4::Mp4Reader::read_header(Cursor::new(bytes), bytes.len() as u64)
-        .map_err(|_| VideoSamplingError::UnsupportedFormat)?;
+    let mut reader = mp4_guard::read_header(Cursor::new(bytes), bytes.len() as u64)
+        .ok_or(VideoSamplingError::UnsupportedFormat)?;
     if reader.is_fragmented() {
         return Err(VideoSamplingError::UnsupportedFormat);
     }
@@ -572,6 +567,11 @@ pub fn sample_video_frames_cancellable(
         if is_cancelled() {
             return Err(VideoSamplingError::Cancelled);
         }
+        let declared = sample_size_if_readable(&reader.tracks()[&track_id], sample_id)
+            .ok_or(VideoSamplingError::DecodeFailed)?;
+        if declared as usize > MAX_SAMPLE_BYTES {
+            return Err(VideoSamplingError::BudgetExceeded);
+        }
         let sample = reader
             .read_sample(track_id, sample_id)
             .map_err(|_| VideoSamplingError::DecodeFailed)?
@@ -592,9 +592,6 @@ pub fn sample_video_frames_cancellable(
                 continue;
             }
             started = true;
-        }
-        if sample.bytes.len() > MAX_SAMPLE_BYTES {
-            return Err(VideoSamplingError::BudgetExceeded);
         }
         let annex_b = checked_annex_b(&sample.bytes, length_size, &sps, &pps)?;
         let decoded = decoder
@@ -918,6 +915,41 @@ mod tests {
             sample_video_frames(&bytes),
             Err(VideoSamplingError::BudgetExceeded)
         ));
+    }
+
+    /// Overwrites the big-endian `u32` at `skip` bytes into the payload of the first `kind` box.
+    fn patch(bytes: &mut [u8], kind: &[u8; 4], skip: usize, value: u32) {
+        let at = bytes
+            .windows(4)
+            .position(|window| window == kind)
+            .expect("box")
+            + 4
+            + skip;
+        bytes[at..at + 4].copy_from_slice(&value.to_be_bytes());
+    }
+
+    #[test]
+    fn a_chunk_without_samples_is_refused_instead_of_dividing_by_zero() {
+        let mut bytes = encode_fixture_mp4(64, 64);
+        // Version and flags, entry count, first chunk, then the samples per chunk.
+        patch(&mut bytes, b"stsc", 12, 0);
+        assert!(matches!(
+            generate_video_thumbnail(&bytes, ThumbnailSize::Small),
+            Err(ThumbnailError::UnsupportedFormat)
+        ));
+        assert!(sample_video_frames(&bytes).is_err());
+    }
+
+    #[test]
+    fn a_keyframe_past_the_last_sample_is_not_looked_for() {
+        let mut bytes = encode_fixture_mp4(64, 64);
+        patch(&mut bytes, b"stss", 8, u32::MAX);
+        // One sample size for every sample, so finding one would walk all those before it.
+        patch(&mut bytes, b"stsz", 4, 1);
+        patch(&mut bytes, b"stsc", 12, u32::MAX);
+        let started = std::time::Instant::now();
+        assert!(generate_video_thumbnail(&bytes, ThumbnailSize::Small).is_err());
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
     }
 
     #[test]

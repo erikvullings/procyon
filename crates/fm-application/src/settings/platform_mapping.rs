@@ -85,7 +85,8 @@ pub(crate) fn platform_failure(error: fm_platform::PlatformError) -> Application
                 .with("path", path)
                 .into_platform()
         }
-        fm_platform::PlatformError::Io { message: detail } => {
+        fm_platform::PlatformError::Io { message: detail }
+        | fm_platform::PlatformError::TimedOut { message: detail } => {
             Rejection::new(reason::PLATFORM_FAILED, message)
                 .with("detail", detail)
                 .into_platform()

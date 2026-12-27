@@ -77,3 +77,13 @@ One PR per group.
     images failed to encode as tiles.
   - For 0502: `decode_psd_composite(reader, None)` gives the full picture. RAW and HEIF here return
     thumbnails only; full-size previews are still to do (CR3's is a media track).
+- 2026-12-28 claude: **parser hardening** (review findings).
+  - HEIF: `iloc` without lengths or with over 16k extents is refused; at most 32 items and 48 MiB
+    are read for previews, two candidates kept.
+  - MP4 (`fm-metadata/mp4_guard.rs`): box tree checked before `mp4` 0.14 parses it (size-0 child
+    looped forever; some payloads were allocated from a declared size); user data, metadata, audio
+    and text sample entries hidden; parsing stops after the index; read/seek budget; sample
+    lookups checked (zero samples per chunk, ids past the last sample). Accepted all 201 local
+    movies the crate itself accepts. Fragmented files: only the first fragment is parsed.
+  - SVG: drawings with filters keep their icon; rendering is abandoned after 5 s, at most 6 render
+    threads alive (a thread cannot be killed).

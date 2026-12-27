@@ -30,4 +30,11 @@ pub enum PlatformError {
         /// Sanitized failure description; never a raw OS error message.
         message: String,
     },
+    /// The native call gave no answer in time, or was not started because earlier ones still
+    /// hang. A later attempt may succeed, so a fallback result should not be kept.
+    #[error("platform operation timed out: {message}")]
+    TimedOut {
+        /// Sanitized description of what was given up on.
+        message: String,
+    },
 }

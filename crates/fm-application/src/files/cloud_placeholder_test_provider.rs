@@ -17,9 +17,21 @@ use tokio_util::sync::CancellationToken;
 pub(crate) struct CloudPlaceholderProvider {
     inner: fm_vfs_local::LocalFileSystemProvider,
     reads: AtomicUsize,
+    /// When not empty, only these files are placeholders, and a link to one is not.
+    only: Vec<std::path::PathBuf>,
 }
 
 impl CloudPlaceholderProvider {
+    /// A provider where just `path` is a placeholder, judged without following links as the
+    /// local one does.
+    #[cfg(unix)]
+    pub(crate) fn only(path: std::path::PathBuf) -> Self {
+        Self {
+            only: vec![path],
+            ..Self::default()
+        }
+    }
+
     /// How many times something opened a file, which on a real placeholder downloads it.
     pub(crate) fn reads(&self) -> usize {
         self.reads.load(Ordering::SeqCst)
@@ -91,6 +103,7 @@ impl FileSystemProvider for CloudPlaceholderProvider {
     async fn is_online_only(&self, location: &Location) -> bool {
         // Every file is a placeholder; folders are listed as usual.
         match location.to_native_path() {
+            Ok(path) if !self.only.is_empty() => self.only.contains(&path),
             Ok(path) => tokio::fs::metadata(path)
                 .await
                 .is_ok_and(|metadata| metadata.is_file()),

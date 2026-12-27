@@ -13,6 +13,7 @@ mod image_batch;
 mod image_edit;
 mod image_summary;
 mod image_tags;
+mod mp4_guard;
 mod pdf;
 mod pdf_partial;
 mod pdf_tools;

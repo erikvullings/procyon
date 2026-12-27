@@ -35,6 +35,12 @@ fn failed(message: impl Into<String>) -> PlatformError {
     }
 }
 
+fn timed_out(message: impl Into<String>) -> PlatformError {
+    PlatformError::TimedOut {
+        message: message.into(),
+    }
+}
+
 /// A PNG of `path` at most `max_size` pixels on its longest side. Blocks for at most
 /// [`TIMEOUT`]; call it off the async runtime.
 pub(crate) fn shell_thumbnail(path: &Path, max_size: u32) -> Result<Vec<u8>, PlatformError> {
@@ -45,7 +51,7 @@ pub(crate) fn shell_thumbnail(path: &Path, max_size: u32) -> Result<Vec<u8>, Pla
     }
     if WORKERS.fetch_add(1, Ordering::SeqCst) >= MAX_WORKERS {
         WORKERS.fetch_sub(1, Ordering::SeqCst);
-        return Err(failed("too many thumbnail handlers are still running"));
+        return Err(timed_out("too many thumbnail handlers are still running"));
     }
     let (sender, receiver) = mpsc::sync_channel(1);
     let path = path.to_path_buf();
@@ -64,7 +70,7 @@ pub(crate) fn shell_thumbnail(path: &Path, max_size: u32) -> Result<Vec<u8>, Pla
     }
     receiver
         .recv_timeout(TIMEOUT)
-        .unwrap_or_else(|_| Err(failed("the thumbnail handler took too long")))
+        .unwrap_or_else(|_| Err(timed_out("the thumbnail handler took too long")))
 }
 
 struct Apartment(bool);

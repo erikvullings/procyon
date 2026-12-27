@@ -25,7 +25,7 @@ pub struct VideoInfo {
 /// the data is not a readable container or its header is not within `reader`.
 #[must_use]
 pub fn read_video_info<R: Read + Seek>(reader: R, size: u64) -> Option<VideoInfo> {
-    let reader = mp4::Mp4Reader::read_header(reader, size).ok()?;
+    let reader = crate::mp4_guard::read_header(reader, size)?;
     let track = reader
         .tracks()
         .values()
@@ -35,8 +35,12 @@ pub fn read_video_info<R: Read + Seek>(reader: R, size: u64) -> Option<VideoInfo
     Some(VideoInfo {
         width: track.and_then(|track| positive(track.width())),
         height: track.and_then(|track| positive(track.height())),
-        duration: Some(reader.duration()).filter(|duration| !duration.is_zero()),
+        // The crate divides by the time scales.
+        duration: (reader.timescale() > 0)
+            .then(|| reader.duration())
+            .filter(|duration| !duration.is_zero()),
         frame_rate: track
+            .filter(|track| track.timescale() > 0)
             .map(mp4::Mp4Track::frame_rate)
             .filter(|rate| rate.is_finite() && *rate > 0.0),
         codec: track

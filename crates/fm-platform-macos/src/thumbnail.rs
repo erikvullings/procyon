@@ -75,7 +75,9 @@ pub(crate) fn quick_look_thumbnail(path: &Path, max_size: u32) -> Result<Vec<u8>
             Ok(None) => Err(failed("Quick Look has no thumbnail for this file")),
             Err(_) => {
                 unsafe { generator.cancelRequest(&request) };
-                Err(failed("Quick Look took too long"))
+                Err(PlatformError::TimedOut {
+                    message: "Quick Look took too long".to_owned(),
+                })
             }
         }
     })

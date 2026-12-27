@@ -27,6 +27,16 @@ pub fn is_supported_heif_extension(extension: &str) -> bool {
 /// Largest item, or index box, read from an untrusted file.
 const MAX_ITEM_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_ITEMS: usize = 4096;
+/// Extents of all items together: an index entry can be a few bytes, or none at all.
+const MAX_EXTENTS: usize = 16 * 1024;
+/// Items read in search of a preview, and the bytes they may hold in all: items can share data.
+const MAX_ITEMS_READ: usize = 32;
+const MAX_PREVIEW_BYTES_READ: u64 = 48 * 1024 * 1024;
+/// Previews held at a time: the best one and a fallback in case it does not decode.
+const MAX_CANDIDATES: usize = 2;
+/// Thumbnails taken from one `Exif` item.
+const MAX_EXIF_PREVIEWS: usize = 4;
+const MAX_ROTATIONS: usize = 4096;
 const MAX_PREVIEW_PIXELS: u64 = 50_000_000;
 
 /// A big-endian cursor over a box payload; `None` once it runs out.
@@ -81,9 +91,14 @@ fn parse_locations(payload: &[u8]) -> Option<Vec<Location>> {
     let width = |shift: u32| ((sizes >> shift) & 0xF) as usize;
     let (offset_size, length_size, base_size) = (width(12), width(8), width(4));
     let index_size = if version == 0 { 0 } else { width(0) };
+    // An extent without a length holds nothing to show, and costs no bytes to repeat.
+    if length_size == 0 {
+        return None;
+    }
     let id_size = if version < 2 { 2 } else { 4 };
     let count = fields.number(id_size)?;
     let mut locations = Vec::new();
+    let mut total_extents = 0_usize;
     for _ in 0..count.min(MAX_ITEMS as u64) {
         let item = fields.number(id_size)?;
         let method = if version == 0 {
@@ -94,7 +109,12 @@ fn parse_locations(payload: &[u8]) -> Option<Vec<Location>> {
         fields.number(2)?;
         let base = fields.number(base_size)?;
         let mut extents = Vec::new();
-        for _ in 0..fields.number(2)? {
+        let count = usize::try_from(fields.number(2)?).ok()?;
+        total_extents = total_extents.checked_add(count)?;
+        if total_extents > MAX_EXTENTS {
+            return None;
+        }
+        for _ in 0..count {
             fields.number(index_size)?;
             let offset = fields.number(offset_size)?;
             extents.push((base.checked_add(offset)?, fields.number(length_size)?));
@@ -151,6 +171,9 @@ fn parse_rotations<R: Read + Seek>(reader: &mut R, properties: BoxSpan) -> Vec<(
                         Some(3) => Orientation::Rotate90,
                         _ => continue,
                     };
+                    if rotations.len() >= MAX_ROTATIONS {
+                        return None;
+                    }
                     rotations.push((item, orientation));
                 }
             }
@@ -160,19 +183,26 @@ fn parse_rotations<R: Read + Seek>(reader: &mut R, properties: BoxSpan) -> Vec<(
     rotations
 }
 
+/// One item's bytes, taken from `budget`; `None` when it is larger than an item or what is left.
 fn read_item<R: Read + Seek>(
     reader: &mut R,
     location: &Location,
     idat: Option<BoxSpan>,
+    budget: &mut u64,
 ) -> Option<Vec<u8>> {
     let base = if location.in_idat { idat?.start } else { 0 };
+    let total = location
+        .extents
+        .iter()
+        .try_fold(0_u64, |total, (_, length)| {
+            (*length > 0).then(|| total.checked_add(*length))?
+        })?;
+    if total > MAX_ITEM_BYTES {
+        return None;
+    }
+    *budget = budget.checked_sub(total)?;
     let mut bytes = Vec::new();
-    let mut total = 0_u64;
     for (offset, length) in &location.extents {
-        total = total.checked_add(*length)?;
-        if *length == 0 || total > MAX_ITEM_BYTES {
-            return None;
-        }
         reader
             .seek(SeekFrom::Start(base.checked_add(*offset)?))
             .ok()?;
@@ -181,8 +211,36 @@ fn read_item<R: Read + Seek>(
     (bytes.len() as u64 == total).then_some(bytes)
 }
 
-/// The JPEG previews of the file, each with the rotation its item asks for.
-fn previews<R: Read + Seek>(reader: &mut R) -> io::Result<Vec<(Vec<u8>, Option<Orientation>)>> {
+/// A JPEG found in the file, with its longest edge and the rotation its item asks for.
+struct Preview {
+    edge: u32,
+    bytes: Vec<u8>,
+    rotation: Option<Orientation>,
+}
+
+/// Keeps the best [`MAX_CANDIDATES`] of the previews seen: the smallest covering `max_edge`,
+/// else the largest.
+fn keep(best: &mut Vec<Preview>, bytes: Vec<u8>, rotation: Option<Orientation>, max_edge: u32) {
+    let Some((width, height)) = dimensions(&bytes) else {
+        return;
+    };
+    best.push(Preview {
+        edge: width.max(height),
+        bytes,
+        rotation,
+    });
+    best.sort_by_key(|preview| {
+        if preview.edge >= max_edge {
+            (0, preview.edge)
+        } else {
+            (1, u32::MAX - preview.edge)
+        }
+    });
+    best.truncate(MAX_CANDIDATES);
+}
+
+/// The best JPEG previews of the file for a tile of `max_edge`, best first.
+fn previews<R: Read + Seek>(reader: &mut R, max_edge: u32) -> io::Result<Vec<Preview>> {
     let length = reader.seek(SeekFrom::End(0))?;
     let top = boxes(reader, 0, length);
     let Some(meta) = find(&top, b"meta") else {
@@ -211,30 +269,30 @@ fn previews<R: Read + Seek>(reader: &mut R) -> io::Result<Vec<(Vec<u8>, Option<O
     let idat = find(&children, b"idat");
 
     let mut found = Vec::new();
-    for (item, kind) in types.iter().take(MAX_ITEMS) {
-        if kind != b"jpeg" && kind != b"Exif" {
-            continue;
-        }
+    let mut budget = MAX_PREVIEW_BYTES_READ;
+    let wanted = types
+        .iter()
+        .filter(|(_, kind)| kind == b"jpeg" || kind == b"Exif")
+        .take(MAX_ITEMS_READ);
+    for (item, kind) in wanted {
         let Some(bytes) = locations
             .iter()
             .find(|location| location.item == *item)
-            .and_then(|location| read_item(reader, location, idat))
+            .and_then(|location| read_item(reader, location, idat, &mut budget))
         else {
             continue;
         };
         if kind == b"jpeg" {
-            found.push((bytes, rotation_of(Some(*item))));
+            keep(&mut found, bytes, rotation_of(Some(*item)), max_edge);
         } else if let Some(offset) = Fields(&bytes).number(4)
             && let Some(tiff) = usize::try_from(offset)
                 .ok()
                 .and_then(|offset| bytes.get(offset.checked_add(4)?..))
         {
             // The Exif thumbnail shows the primary picture, so it turns with it.
-            found.extend(
-                exif_jpeg_previews(tiff)
-                    .into_iter()
-                    .map(|preview| (preview, rotation_of(primary))),
-            );
+            for preview in exif_jpeg_previews(tiff).into_iter().take(MAX_EXIF_PREVIEWS) {
+                keep(&mut found, preview, rotation_of(primary), max_edge);
+            }
         }
     }
     Ok(found)
@@ -255,27 +313,13 @@ pub fn generate_heif_thumbnail<R: Read + Seek>(
     size: ThumbnailSize,
 ) -> Result<GeneratedThumbnail, ThumbnailError> {
     let max_edge = size.max_dimension();
-    let mut candidates: Vec<(u32, Vec<u8>, Option<Orientation>)> = previews(&mut reader)
+    let (mut image, rotation) = previews(&mut reader, max_edge)
         .map_err(|_| ThumbnailError::UnsupportedFormat)?
         .into_iter()
-        .filter_map(|(bytes, rotation)| {
-            let (width, height) = dimensions(&bytes)?;
-            Some((width.max(height), bytes, rotation))
-        })
-        .collect();
-    candidates.sort_by_key(|(edge, ..)| {
-        if *edge >= max_edge {
-            (0, *edge)
-        } else {
-            (1, u32::MAX - *edge)
-        }
-    });
-    let (mut image, rotation) = candidates
-        .into_iter()
-        .find_map(|(_, bytes, rotation)| {
+        .find_map(|preview| {
             let image: DynamicImage =
-                image::load_from_memory_with_format(&bytes, ImageFormat::Jpeg).ok()?;
-            Some((image, rotation))
+                image::load_from_memory_with_format(&preview.bytes, ImageFormat::Jpeg).ok()?;
+            Some((image, preview.rotation))
         })
         .ok_or(ThumbnailError::UnsupportedFormat)?;
     if let Some(orientation) = rotation {
@@ -383,5 +427,75 @@ mod tests {
         for file in [&coded[..], &truncated, b"not a heif", &[0xFF; 64]] {
             assert!(generate_heif_thumbnail(Cursor::new(file), ThumbnailSize::Small).is_err());
         }
+    }
+
+    /// An `iloc` (version 0) of `items` items with `extents` extents each.
+    fn index(length_size: u8, items: u16, extents: u16) -> Vec<u8> {
+        let mut payload = vec![0, 0, 0, 0, length_size, 0];
+        payload.extend_from_slice(&items.to_be_bytes());
+        for item in 0..items {
+            payload.extend_from_slice(&item.to_be_bytes());
+            payload.extend_from_slice(&[0, 0]);
+            payload.extend_from_slice(&extents.to_be_bytes());
+            payload.resize(
+                payload.len() + usize::from(extents) * usize::from(length_size & 0xF),
+                1,
+            );
+        }
+        payload
+    }
+
+    #[test]
+    fn an_index_that_multiplies_out_of_a_few_bytes_is_refused() {
+        // Extents that take no bytes to describe.
+        assert!(parse_locations(&index(0, 2, 3)).is_none());
+        // More extents in all than any picture has.
+        assert!(parse_locations(&index(4, 100, 1000)).is_none());
+        assert!(parse_locations(&index(4, 4, 8)).is_some());
+    }
+
+    /// Counts the bytes handed out.
+    struct Counting<'a>(Cursor<&'a [u8]>, u64);
+
+    impl Read for Counting<'_> {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            let read = self.0.read(buffer)?;
+            self.1 += read as u64;
+            Ok(read)
+        }
+    }
+
+    impl Seek for Counting<'_> {
+        fn seek(&mut self, target: SeekFrom) -> io::Result<u64> {
+            self.0.seek(target)
+        }
+    }
+
+    #[test]
+    fn many_items_sharing_one_large_extent_are_not_all_read() {
+        use crate::bmff::box_bytes_for_tests as boxed;
+        const ITEMS: u16 = 200;
+        let data = boxed(b"mdat", &vec![0; 1024 * 1024]);
+        let mut entries = vec![0, 0, 0, 0];
+        entries.extend_from_slice(&ITEMS.to_be_bytes());
+        let mut locations = vec![0, 0, 0, 0, 0x44, 0];
+        locations.extend_from_slice(&ITEMS.to_be_bytes());
+        for item in 1..=ITEMS {
+            let id = item.to_be_bytes();
+            entries.extend_from_slice(&boxed(
+                b"infe",
+                &[&[2, 0, 0, 0], &id[..], b"\0\0jpeg\0"].concat(),
+            ));
+            locations.extend_from_slice(&id);
+            // No data reference, one extent: the payload of the `mdat` at the start.
+            locations.extend_from_slice(&[0, 0, 0, 1, 0, 0, 0, 8, 0, 0x10, 0, 0]);
+        }
+        let children = [boxed(b"iinf", &entries), boxed(b"iloc", &locations)].concat();
+        let meta = boxed(b"meta", &[&[0; 4][..], &children].concat());
+        let file = [data, meta].concat();
+
+        let mut reader = Counting(Cursor::new(&file), 0);
+        assert!(generate_heif_thumbnail(&mut reader, ThumbnailSize::Small).is_err());
+        assert!(reader.1 < 64 * 1024 * 1024, "read {} bytes", reader.1);
     }
 }

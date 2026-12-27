@@ -115,3 +115,11 @@ its bytes (`ThumbnailCache::cache_key(&source_bytes, size)`). So:
   - For 0501: CR3 and decoding a TIFF without an embedded JPEG are not done; RAW preview
     extraction (0501 step 4) is. For 0502: `raw_preview.rs` finds the embedded JPEGs but returns
     only thumbnails.
+- 2026-12-28 claude: **review fixes.**
+  - Failures (`NotFound`) are remembered per identity key in memory (4096 entries, 10 minutes;
+    cleared with the cache or a settings change). Online-only refusals and platform timeouts are not.
+  - A platform timeout (`PlatformError::TimedOut`) no longer caches the weaker fallback.
+    Cache generation is now `v3`.
+  - Folder covers skip cloud-only tracks; a link to a cloud-only file is not followed into it.
+  - A panicking decoder or tag reader is "no thumbnail", not an internal error.
+  - `media/thumbnails.rs` split: `thumbnails/{sources,failures,platform,tests}.rs`.

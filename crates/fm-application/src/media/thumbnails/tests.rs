@@ -78,6 +78,8 @@ async fn a_photo_that_is_only_in_the_cloud_is_not_downloaded_for_a_thumbnail() {
 struct DrawingPlatform {
     asked: std::sync::Mutex<Vec<String>>,
     failing: bool,
+    /// The first request gets no answer in time.
+    stall_once: std::sync::atomic::AtomicBool,
 }
 
 impl fm_platform::PlatformAdapter for DrawingPlatform {
@@ -96,6 +98,14 @@ impl fm_platform::PlatformAdapter for DrawingPlatform {
             .to_string_lossy()
             .into_owned();
         self.asked.lock().expect("lock").push(name);
+        if self
+            .stall_once
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(fm_platform::PlatformError::TimedOut {
+                message: "too slow".to_owned(),
+            });
+        }
         if self.failing {
             return Err(fm_platform::PlatformError::Io {
                 message: "no generator".to_owned(),
@@ -1116,4 +1126,94 @@ async fn dropping_requests_frees_their_slots() {
     .await
     .expect("a slot is free again")
     .expect("a thumbnail");
+}
+
+#[tokio::test]
+async fn a_folder_cover_does_not_download_a_cloud_only_track() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let album = dir.path().join("album");
+    std::fs::create_dir(&album).expect("album folder");
+    std::fs::write(album.join("track.wav"), wav_with_cover(png_bytes(64, 64))).expect("write");
+    let placeholders = Arc::new(
+        crate::files::cloud_placeholder_test_provider::CloudPlaceholderProvider::default(),
+    );
+    let mut providers = ProviderRegistry::new();
+    providers.register(placeholders.clone());
+
+    let service = ThumbnailService::new(dir.path().join("cache"));
+    let tile = service
+        .thumbnail(&providers, &location_for(&album), ThumbnailSize::Small)
+        .await;
+    assert!(tile.is_err());
+    assert_eq!(placeholders.reads(), 0, "nothing was downloaded");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_to_a_cloud_only_file_is_not_followed_into_a_download() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let root = dir.path().canonicalize().expect("canonical");
+    let photo = root.join("photo.png");
+    std::fs::write(&photo, png_bytes(64, 64)).expect("write");
+    let link = root.join("link.png");
+    std::os::unix::fs::symlink(&photo, &link).expect("link");
+    let placeholders = Arc::new(
+        crate::files::cloud_placeholder_test_provider::CloudPlaceholderProvider::only(photo),
+    );
+    let mut providers = ProviderRegistry::new();
+    providers.register(placeholders.clone());
+
+    let service = ThumbnailService::new(root.join("cache"));
+    let tile = service
+        .thumbnail(&providers, &location_for(&link), ThumbnailSize::Small)
+        .await;
+    assert!(tile.is_err());
+    assert_eq!(placeholders.reads(), 0, "nothing was downloaded");
+}
+
+#[tokio::test]
+async fn a_failure_is_remembered_until_the_file_changes() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (provider, providers) = counting();
+    let path = dir.path().join("broken.png");
+    std::fs::write(&path, b"not a picture").expect("write");
+    let service = ThumbnailService::new(dir.path().join("cache"));
+    let location = location_for(&path);
+    let request = || service.thumbnail(&providers, &location, ThumbnailSize::Small);
+
+    assert!(request().await.is_err());
+    assert!(provider.take_bytes() > 0);
+    assert!(request().await.is_err());
+    assert_eq!(provider.take_bytes(), 0, "not read again");
+
+    std::fs::write(&path, png_bytes(64, 64)).expect("write");
+    assert!(request().await.is_ok());
+}
+
+#[tokio::test]
+async fn a_platform_timeout_does_not_pin_the_weaker_picture() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let platform = Arc::new(DrawingPlatform::default());
+    platform
+        .stall_once
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let service = ThumbnailService::new(dir.path().join("cache")).with_platform(platform.clone());
+    let mut jpeg = Vec::new();
+    image::DynamicImage::ImageRgb8(image::RgbImage::new(160, 120))
+        .write_to(&mut Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
+        .expect("encode");
+    let path = dir.path().join("photo.heic");
+    std::fs::write(&path, fm_metadata::heif_with_jpeg_for_tests(&jpeg, true, 0)).expect("write");
+
+    let location = location_for(&path);
+    let providers = providers();
+    for expected in [(64, 48), (64, 32), (64, 32)] {
+        let tile = service
+            .thumbnail(&providers, &location, ThumbnailSize::Small)
+            .await
+            .expect("thumbnail");
+        let decoded = image::load_from_memory(&tile.bytes).expect("decode");
+        assert_eq!((decoded.width(), decoded.height()), expected);
+    }
+    assert_eq!(platform.asked.lock().expect("lock").len(), 2);
 }

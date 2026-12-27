@@ -29,7 +29,7 @@ fn to_hex(bytes: &[u8]) -> String {
 }
 
 /// Version of how thumbnails are made; bump it when their pixels change.
-const THUMBNAIL_GENERATION: &[u8] = b"thumbnail-oriented-v2";
+const THUMBNAIL_GENERATION: &[u8] = b"thumbnail-oriented-v3";
 
 impl ThumbnailCache {
     /// Creates a cache rooted at `root` (created lazily on first [`Self::put`]),

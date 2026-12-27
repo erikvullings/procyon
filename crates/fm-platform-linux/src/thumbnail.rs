@@ -94,7 +94,9 @@ fn run(
         if Instant::now() >= deadline {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(failed(format!("{PROGRAM} took too long")));
+            return Err(PlatformError::TimedOut {
+                message: format!("{PROGRAM} took too long"),
+            });
         }
         std::thread::sleep(Duration::from_millis(20));
     };
