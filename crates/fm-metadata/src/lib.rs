@@ -23,6 +23,7 @@ mod photo;
 mod photo_source;
 mod psd;
 mod raw_preview;
+mod remux;
 mod rendition;
 mod svg;
 mod thumbnail;
@@ -82,6 +83,10 @@ pub use psd::{
 pub use raw_preview::{
     SUPPORTED_RAW_PREVIEW_EXTENSIONS, cr3_with_full_size_for_tests, cr3_with_preview_for_tests,
     generate_raw_thumbnail, is_supported_raw_preview_extension, tiff_with_previews_for_tests,
+};
+pub use remux::{
+    AacStream, AudioFrames, Codec, Container, Cue, ReadLimits, RemuxError, Remuxer, SubtitleFormat,
+    Track, TrackKind, subtitle_to_webvtt,
 };
 pub use rendition::{
     MAX_RENDITION_EDGE, RENDITION_EXTENSIONS, RenditionError, RenditionFormat, cmyk_tiff_for_tests,
