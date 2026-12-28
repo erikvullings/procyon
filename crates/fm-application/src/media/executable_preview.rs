@@ -143,8 +143,8 @@ async fn package(
     Ok(info)
 }
 
-/// Whether the package carries an APK signing block (scheme v2 or later). Unknown when the
-/// provider cannot read ranges; an older JAR-only signature is not looked for.
+/// `Some(true)` when the package carries an APK signing block (scheme v2 or later). Without one
+/// it stays unknown: an older JAR-only signature is not looked for.
 async fn signed(providers: &ProviderRegistry, location: &Location) -> Option<bool> {
     let provider = providers.resolve(location).ok()?;
     let entry = EntryRef {
@@ -176,7 +176,7 @@ async fn signed(providers: &ProviderRegistry, location: &Location) -> Option<boo
         tail.get(end + 16..end + 20)?.try_into().ok()?,
     ));
     let magic = read(directory.checked_sub(16)?, 16).await?;
-    Some(magic == APK_SIGNING_MAGIC)
+    (magic == APK_SIGNING_MAGIC).then_some(true)
 }
 
 fn field(field: FactField) -> ExecutableFieldDto {
@@ -302,6 +302,28 @@ mod tests {
             read(&app).await,
             Err(ApplicationError::InvalidRequest(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn preview_reports_only_a_signing_block_it_finds() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        for (name, block, expected) in [
+            ("v2.apk", APK_SIGNING_MAGIC, Some(true)),
+            ("other.apk", &[0_u8; 16][..], None),
+        ] {
+            let path = directory.path().join(name);
+            let mut bytes = block.to_vec();
+            // An empty end-of-directory record pointing just past the block.
+            bytes.extend(b"PK\x05\x06");
+            bytes.extend([0; 12]);
+            bytes.extend(16_u32.to_le_bytes());
+            bytes.extend([0; 2]);
+            std::fs::write(&path, bytes).expect("write");
+            let mut providers = ProviderRegistry::new();
+            providers.register(Arc::new(LocalFileSystemProvider));
+            let location = Location::from_native_path(&path).expect("location");
+            assert_eq!(signed(&providers, &location).await, expected, "{name}");
+        }
     }
 
     #[tokio::test]
