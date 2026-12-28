@@ -547,6 +547,8 @@ impl FileEditorService {
             return Err(ApplicationError::from(error));
         }
         temporary_copy.pending = false;
+        // The commit keeps the old file's metadata, its modification time included.
+        touch(&provider, save_location).await;
         if conflicted {
             if let Some(parent) = self.audit_log_path.parent() {
                 let _ = std::fs::create_dir_all(parent);
@@ -569,6 +571,23 @@ impl FileEditorService {
             overwrote_conflict: conflicted,
         })
     }
+}
+
+/// Marks a file as just written, after a commit that kept the replaced file's time. Sync and
+/// compare go by that time.
+pub(crate) async fn touch(provider: &Arc<dyn FileSystemProvider>, location: &Location) {
+    let entry = EntryRef {
+        id: EntryId::new(),
+        location: location.clone(),
+    };
+    // A provider that cannot set times keeps the time of the upload, which is current too.
+    let _ = provider
+        .set_modified_time(
+            &entry,
+            chrono::Utc::now().timestamp(),
+            CancellationToken::new(),
+        )
+        .await;
 }
 
 fn content_revision(bytes: &[u8]) -> String {
@@ -721,6 +740,54 @@ mod tests {
             std::fs::read_to_string(&target).expect("read target"),
             "external change"
         );
+    }
+
+    /// Sync and compare go by the modification time, so a save must not keep the old one.
+    #[tokio::test]
+    async fn save_gives_the_file_a_new_modification_time() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let target = dir.path().join("note.txt");
+        std::fs::write(&target, b"one").expect("write fixture");
+        let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+        std::fs::File::options()
+            .write(true)
+            .open(&target)
+            .and_then(|file| file.set_modified(old))
+            .expect("age fixture");
+        let location = location_dto_for(&target);
+        let editor = editor(&dir);
+        let loaded = editor
+            .load(
+                LoadEditableFileRequestDto {
+                    location: location.clone(),
+                    encoding: None,
+                },
+                LIMIT,
+            )
+            .await
+            .expect("load");
+
+        editor
+            .save(
+                SaveEditableFileRequestDto {
+                    location,
+                    destination: None,
+                    content: "two".to_owned(),
+                    expected_revision: loaded.revision,
+                    overwrite_conflict: false,
+                    encoding: None,
+                    line_ending: None,
+                    byte_order_mark: false,
+                },
+                LIMIT,
+            )
+            .await
+            .expect("save");
+
+        let modified = std::fs::metadata(&target)
+            .and_then(|metadata| metadata.modified())
+            .expect("modification time");
+        assert!(modified > old + std::time::Duration::from_secs(60));
     }
 
     #[tokio::test]
