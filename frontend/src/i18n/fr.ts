@@ -5696,6 +5696,16 @@ export const fr = {
     failed: 'Impossible de lancer la modification des métadonnées : {message}',
   },
   map: {
+    searchPlaces: 'Rechercher des lieux',
+    searchNothing: 'Aucun lieu trouvé.',
+    searchFailed: 'La recherche a échoué.',
+    geocoder: 'Recherche de lieux',
+    geocoderNone: 'Désactivée',
+    geocoderCustom: 'Personnalisée (compatible Photon)',
+    geocoderUrl: 'URL de recherche',
+    geocoderNotice: 'Ce que vous saisissez dans la recherche de la carte est envoyé à {host}.',
+    geocoderUrlInvalid:
+      'Saisissez une URL https pour la recherche de lieux (http uniquement pour localhost).',
     sectionTitle: 'Carte',
     onlineTiles: 'Autoriser les tuiles de carte en ligne',
     preset: 'Service de cartes gratuit',

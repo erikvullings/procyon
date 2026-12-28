@@ -7,7 +7,7 @@ use crate::settings::sync_profile_mapping::{sync_profile_from_dto, sync_profile_
 use fm_settings::{
     CompareCase, ConflictPolicy, CustomTerminalColours, CustomTheme, DateFormat, DefaultPaneLayout,
     DirectoryTreeSettings, DocumentHubSettings, FilterCriteria, FilterKind, FilterPreset,
-    FilterToggle, ImagePreset, Language, LightboxSettings, MapBasemap, MapSettings,
+    FilterToggle, ImagePreset, Language, LightboxSettings, MapBasemap, MapGeocoder, MapSettings,
     MultiRenameCaseTransform, MultiRenamePreset, MultiRenameRules, MultiRenameSequence,
     NameSorting, PhotoLabelGroup, PhotoLabelSetting, PhotoTagSettings, PictureInfoSettings,
     QuickFilterMatchMode, Settings, SizeFormat, TerminalShellIntegration, Theme, ThemeSettings,
@@ -17,8 +17,8 @@ use fm_transport_dto::{
     CompareCaseDto, ConceptHierarchyScopeDto, ConflictPolicyDto, CustomTerminalColoursDto,
     CustomThemeDto, DateFormatDto, DefaultPaneLayoutDto, DirectoryTreeSettingsDto,
     DocumentHubSettingsDto, FilterCriteriaDto, FilterKindDto, FilterPresetDto, FilterToggleDto,
-    ImagePresetDto, LanguageDto, LightboxSettingsDto, MapBasemapKindDto, MapSettingsDto,
-    McpSecretSettingDto, McpServerSettingsDto, McpTransportSettingsDto,
+    ImagePresetDto, LanguageDto, LightboxSettingsDto, MapBasemapKindDto, MapGeocoderDto,
+    MapSettingsDto, McpSecretSettingDto, McpServerSettingsDto, McpTransportSettingsDto,
     MultiRenameCaseTransformDto, MultiRenamePresetDto, MultiRenameRulesDto, MultiRenameSequenceDto,
     NameSortingDto, PhotoLabelGroupDto, PhotoLabelSettingDto, PhotoTagSettingsDto,
     PictureInfoSettingsDto, QuickFilterMatchModeDto, SavedSearchDto, SearchConceptPredicateDto,
@@ -833,6 +833,12 @@ fn map_settings_to_dto(settings: &MapSettings) -> MapSettingsDto {
     let mut dto = MapSettingsDto {
         online_tiles: settings.online_tiles,
         remote_host: settings.basemap.remote_host(),
+        geocoder: match settings.geocoder {
+            MapGeocoder::None => MapGeocoderDto::None,
+            MapGeocoder::Photon => MapGeocoderDto::Photon,
+            MapGeocoder::Custom => MapGeocoderDto::Custom,
+        },
+        geocoder_url: settings.geocoder_url.clone(),
         ..MapSettingsDto::default()
     };
     match &settings.basemap {
@@ -888,6 +894,12 @@ fn map_settings_from_dto(dto: MapSettingsDto) -> MapSettings {
     MapSettings {
         online_tiles: dto.online_tiles,
         basemap,
+        geocoder: match dto.geocoder {
+            MapGeocoderDto::None => MapGeocoder::None,
+            MapGeocoderDto::Photon => MapGeocoder::Photon,
+            MapGeocoderDto::Custom => MapGeocoder::Custom,
+        },
+        geocoder_url: dto.geocoder_url,
     }
 }
 

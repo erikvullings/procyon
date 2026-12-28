@@ -130,6 +130,7 @@ import type {
   GenerateRagAnswerResponse,
   GenerateSyncPlanRequest,
   GeoConversionReport,
+  GeocodeResponse,
   GeoDocument,
   GeoMessage,
   GeoMinify,
@@ -2187,6 +2188,10 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   parseGeoText(text: string, signal?: AbortSignal): Promise<GeoDocument> {
     return invoke<GeoDocument>('parse_geo_text', { request: { text } }, signal);
+  }
+
+  geocodePlaces(query: string, signal?: AbortSignal): Promise<GeocodeResponse> {
+    return invoke<GeocodeResponse>('geocode_places', { request: { query } }, signal);
   }
 
   readGeoFile(

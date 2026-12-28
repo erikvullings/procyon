@@ -3254,6 +3254,11 @@ service_command! {
 }
 
 service_command! {
+/// Searches places with the configured geocoder (task 0532).
+    [async result] geocode_places(request: fm_transport_dto::GeocodeRequestDto) -> fm_transport_dto::GeocodeResponseDto;
+}
+
+service_command! {
 /// The stored automation rules (task 0533).
     [sync result] list_rules() -> Vec<fm_transport_dto::AutomationRuleDto>;
 }

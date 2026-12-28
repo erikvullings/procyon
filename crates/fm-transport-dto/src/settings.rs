@@ -1157,6 +1157,18 @@ pub enum MapBasemapKindDto {
     Pmtiles,
 }
 
+/// Who answers a place search on the map (task 0532).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum MapGeocoderDto {
+    /// No place search.
+    None,
+    /// The public Photon service.
+    Photon,
+    /// A Photon-compatible service.
+    Custom,
+}
+
 /// Map component settings (task 0275). Only the fields of the selected `basemapKind` are used.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -1180,6 +1192,10 @@ pub struct MapSettingsDto {
     /// backend. Absent for local files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote_host: Option<String>,
+    /// Who answers a place search; only used while `onlineTiles` is on.
+    pub geocoder: MapGeocoderDto,
+    /// Search endpoint of a custom geocoder.
+    pub geocoder_url: String,
 }
 
 impl Default for MapSettingsDto {
@@ -1193,6 +1209,8 @@ impl Default for MapSettingsDto {
             attribution: "\u{a9} OpenStreetMap contributors, tiles © Wikimedia".to_owned(),
             max_zoom: 19,
             remote_host: Some("maps.wikimedia.org".to_owned()),
+            geocoder: MapGeocoderDto::Photon,
+            geocoder_url: String::new(),
         }
     }
 }

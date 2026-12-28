@@ -179,3 +179,19 @@ export interface GeoDocument {
   /** Reading again with the bounds of the view shows other features (large FlatGeobuf files). */
   readonly viewportQuery?: boolean;
 }
+
+/** One place found by the configured geocoder (task 0532). */
+export interface GeocodePlace {
+  readonly name: string;
+  readonly detail: string;
+  readonly longitude: number;
+  readonly latitude: number;
+  /** West, south, east, north of an extended place. */
+  readonly bounds?: readonly number[] | null;
+}
+
+export interface GeocodeResponse {
+  readonly places: readonly GeocodePlace[];
+  /** Credit to show with the results. */
+  readonly attribution: string;
+}

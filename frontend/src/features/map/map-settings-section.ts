@@ -1,11 +1,12 @@
 import m, { type FactoryComponent } from 'mithril';
 import { NumberInput, Select, Switch, TextInput } from 'mithril-materialized';
 import { t } from '../../i18n';
-import type { MapBasemapKind, MapSettings } from '../../models';
+import type { MapBasemapKind, MapGeocoder, MapSettings } from '../../models';
 import { resolvedTheme } from '../../utilities/resolved-theme';
 import { applyPreset, MAP_PRESETS, presetFor, presetNoteKey } from './map-presets';
 import {
   DEFAULT_MAP_SETTINGS,
+  geocoderHostOf,
   locationFromPathInput,
   pathInputFromLocation,
   remoteHostOf,
@@ -45,6 +46,7 @@ export const MapSettingsSection: FactoryComponent<MapSettingsSectionAttrs> = () 
       const problem = validateMapSettings(settings);
       const preset = presetFor(settings);
       const raster = settings.basemapKind === 'raster';
+      const geocoderHost = geocoderHostOf(settings);
       return m.fragment({}, [
         m('.row', m('h4.fm-settings-section-heading.col.s12', t('map', 'sectionTitle'))),
         m('.row', [
@@ -129,6 +131,33 @@ export const MapSettingsSection: FactoryComponent<MapSettingsSectionAttrs> = () 
                   })
                 : undefined,
             ]),
+        m('.row', [
+          m(Select<MapGeocoder>, {
+            className: 'col s12 m4',
+            label: t('map', 'geocoder'),
+            options: [
+              { id: 'none', label: t('map', 'geocoderNone') },
+              { id: 'photon', label: 'Photon (komoot)' },
+              { id: 'custom', label: t('map', 'geocoderCustom') },
+            ],
+            checkedId: settings.geocoder,
+            onchange: ([value]) => value !== undefined && change({ geocoder: value }),
+          }),
+          settings.geocoder === 'custom'
+            ? m(TextInput, {
+                className: 'col s12 m8',
+                label: t('map', 'geocoderUrl'),
+                value: settings.geocoderUrl,
+                oninput: (value: string) => change({ geocoderUrl: value }),
+              })
+            : undefined,
+          geocoderHost === undefined
+            ? undefined
+            : m(
+                'p.col.s12.fm-map-geocoder-notice',
+                t('map', 'geocoderNotice', { host: geocoderHost }),
+              ),
+        ]),
         m('.fm-map-settings-footer', [
           m('p.fm-map-network-notice', networkNotice(settings)),
           m(

@@ -5643,6 +5643,16 @@ export const it = {
     failed: 'Impossibile avviare la modifica dei metadati: {message}',
   },
   map: {
+    searchPlaces: 'Cerca luoghi',
+    searchNothing: 'Nessun luogo trovato.',
+    searchFailed: 'La ricerca non è riuscita.',
+    geocoder: 'Ricerca di luoghi',
+    geocoderNone: 'Disattivata',
+    geocoderCustom: 'Personalizzata (compatibile con Photon)',
+    geocoderUrl: 'URL di ricerca',
+    geocoderNotice: 'Ciò che digiti nella casella di ricerca della mappa viene inviato a {host}.',
+    geocoderUrlInvalid:
+      'Inserisci un URL https per la ricerca di luoghi (http solo per localhost).',
     sectionTitle: 'Mappa',
     onlineTiles: 'Consenti le tessere della mappa online',
     preset: 'Servizio di mappe gratuito',

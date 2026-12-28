@@ -5645,6 +5645,16 @@ export const es = {
     failed: 'No se pudo iniciar la edición de metadatos: {message}',
   },
   map: {
+    searchPlaces: 'Buscar lugares',
+    searchNothing: 'No se encontraron lugares.',
+    searchFailed: 'La búsqueda no funcionó.',
+    geocoder: 'Búsqueda de lugares',
+    geocoderNone: 'Desactivada',
+    geocoderCustom: 'Personalizada (compatible con Photon)',
+    geocoderUrl: 'URL de búsqueda',
+    geocoderNotice: 'Lo que escriba en el cuadro de búsqueda del mapa se envía a {host}.',
+    geocoderUrlInvalid:
+      'Introduzca una URL https para la búsqueda de lugares (http solo para localhost).',
     sectionTitle: 'Mapa',
     onlineTiles: 'Permitir teselas de mapa en línea',
     preset: 'Servicio de mapas gratuito',

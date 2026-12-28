@@ -240,6 +240,7 @@ mod tests {
                     attribution: "test".into(),
                     max_zoom: 10,
                 },
+                ..MapSettings::default()
             },
             ..Settings::default()
         };

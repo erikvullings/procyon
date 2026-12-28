@@ -4,14 +4,42 @@
 //! a network exception for the provider and requests carry the application's user agent. The
 //! session token travels as `?token=` because map tile loaders cannot set headers.
 
+use axum::Json;
 use axum::body::Body;
 use axum::extract::{Extension, Path, State};
 use axum::http::{HeaderValue, Response, StatusCode, header};
-use fm_transport_dto::ApplicationErrorDto;
+use fm_transport_dto::{ApplicationErrorDto, GeocodeRequestDto, GeocodeResponseDto};
 use tower_http::request_id::RequestId;
 
 use crate::error::{ApiError, extract_request_id};
 use crate::state::AppState;
+
+/// Searches places with the configured geocoder. A POST, so typed text stays out of URL logs.
+#[utoipa::path(
+    post,
+    path = "/api/v1/map/geocode",
+    operation_id = "geocodePlaces",
+    request_body = GeocodeRequestDto,
+    responses(
+        (status = 200, description = "The places found", body = GeocodeResponseDto),
+        (status = 400, description = "The query is too short or too long", body = ApplicationErrorDto),
+        (status = 403, description = "Place search is disabled", body = ApplicationErrorDto),
+        (status = 503, description = "The geocoder is unavailable", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn geocode_places(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<GeocodeRequestDto>,
+) -> Result<Json<GeocodeResponseDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    state
+        .service
+        .geocode_places(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
 
 /// Returns one tile of the configured raster basemap.
 #[utoipa::path(

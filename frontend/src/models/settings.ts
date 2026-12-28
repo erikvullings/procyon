@@ -511,6 +511,8 @@ export interface Settings {
 
 export type MapBasemapKind = 'raster' | 'style' | 'pmtiles';
 
+export type MapGeocoder = 'none' | 'photon' | 'custom';
+
 /** Where the map component gets its imagery. Only the fields of `basemapKind` are used. */
 export interface MapSettings {
   /** Whether requests to remote tile or style hosts are allowed at all. */
@@ -526,4 +528,8 @@ export interface MapSettings {
   readonly maxZoom: number;
   /** Host that receives requests for the selected basemap, derived by the backend. */
   readonly remoteHost?: string | null;
+  /** Who answers a place search; only used while `onlineTiles` is on. */
+  readonly geocoder: MapGeocoder;
+  /** Search endpoint of a custom geocoder. */
+  readonly geocoderUrl: string;
 }

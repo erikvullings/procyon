@@ -168,6 +168,22 @@ impl MapBasemap {
     }
 }
 
+/// The default place search: Photon, komoot's public geocoder over OpenStreetMap data.
+pub const PHOTON_URL: &str = "https://photon.komoot.io/api";
+
+/// Who answers a place search (task 0532).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MapGeocoder {
+    /// No place search.
+    None,
+    /// The public Photon service.
+    #[default]
+    Photon,
+    /// A Photon-compatible service at [`MapSettings::geocoder_url`].
+    Custom,
+}
+
 /// How the map component gets its imagery.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -177,6 +193,10 @@ pub struct MapSettings {
     pub online_tiles: bool,
     /// The configured basemap.
     pub basemap: MapBasemap,
+    /// Who answers a place search. Searching also needs `online_tiles`.
+    pub geocoder: MapGeocoder,
+    /// The search endpoint of a custom geocoder; `q` and `limit` are appended.
+    pub geocoder_url: String,
 }
 
 impl Default for MapSettings {
@@ -184,6 +204,8 @@ impl Default for MapSettings {
         Self {
             online_tiles: true,
             basemap: MapBasemap::default(),
+            geocoder: MapGeocoder::Photon,
+            geocoder_url: String::new(),
         }
     }
 }
@@ -193,9 +215,28 @@ impl MapSettings {
     ///
     /// # Errors
     ///
-    /// Returns a user-presentable reason when the basemap cannot be used.
+    /// Returns a user-presentable reason when the basemap or geocoder cannot be used.
     pub fn validate(&self) -> Result<(), MapSettingsError> {
+        if self.geocoder == MapGeocoder::Custom {
+            check_url(&self.geocoder_url, false)?;
+        } else if self.geocoder_url.len() > MAX_FIELD_LENGTH {
+            return Err(invalid("the URL is too long"));
+        }
         self.basemap.validate()
+    }
+
+    /// The search endpoint a query may be sent to; `None` when place search is off.
+    #[must_use]
+    pub fn geocoder_endpoint(&self) -> Option<Url> {
+        if !self.online_tiles {
+            return None;
+        }
+        let text = match self.geocoder {
+            MapGeocoder::None => return None,
+            MapGeocoder::Photon => PHOTON_URL,
+            MapGeocoder::Custom => &self.geocoder_url,
+        };
+        check_url(text, false).ok()
     }
 }
 
@@ -297,6 +338,33 @@ mod tests {
         };
         assert!(style("https://maps.example/style.json").validate().is_ok());
         assert!(style("ftp://maps.example/style.json").validate().is_err());
+    }
+
+    #[test]
+    fn a_custom_geocoder_needs_a_safe_url_and_offline_mode_stops_searching() {
+        let mut settings = MapSettings::default();
+        assert_eq!(
+            settings.geocoder_endpoint().map(String::from).as_deref(),
+            Some(PHOTON_URL)
+        );
+        settings.geocoder = MapGeocoder::Custom;
+        for bad in [
+            "",
+            "http://geo.example/api",
+            "file:///etc/hosts",
+            "https://user:pw@geo.example/api",
+        ] {
+            settings.geocoder_url = bad.into();
+            assert!(settings.validate().is_err(), "{bad}");
+            assert_eq!(settings.geocoder_endpoint(), None, "{bad}");
+        }
+        settings.geocoder_url = "http://localhost:2322/api".into();
+        assert!(settings.validate().is_ok());
+        settings.online_tiles = false;
+        assert_eq!(settings.geocoder_endpoint(), None);
+        settings.online_tiles = true;
+        settings.geocoder = MapGeocoder::None;
+        assert_eq!(settings.geocoder_endpoint(), None);
     }
 
     #[test]

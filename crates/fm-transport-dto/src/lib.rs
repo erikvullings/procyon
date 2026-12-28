@@ -262,9 +262,10 @@ pub use finder_tags::{FinderTagColorDto, FinderTagDto, FinderTagsDto, SpotlightC
 pub use geo::{
     ConvertGeoTextRequestDto, ConvertGeoTextResponseDto, CsvGeoInfoDto, CsvGeoOptionsDto,
     GeoConversionReportDto, GeoDocumentDto, GeoErrorDto, GeoIssueDto, GeoLayerDto, GeoMessageDto,
-    GeoMinifyDto, GeoOverlayDto, GeoProfilePointDto, GeoTrackDto, GeoTransformDto,
-    ParseGeoTextRequestDto, PreviewGeoConversionRequestDto, PreviewGeoConversionResponseDto,
-    PreviewGeoMinifyRequestDto, PreviewGeoMinifyResponseDto, ReadGeoFileRequestDto,
+    GeoMinifyDto, GeoOverlayDto, GeoProfilePointDto, GeoTrackDto, GeoTransformDto, GeocodePlaceDto,
+    GeocodeRequestDto, GeocodeResponseDto, ParseGeoTextRequestDto, PreviewGeoConversionRequestDto,
+    PreviewGeoConversionResponseDto, PreviewGeoMinifyRequestDto, PreviewGeoMinifyResponseDto,
+    ReadGeoFileRequestDto,
 };
 pub use git::{
     GitCommitDto, GitCommitRefDto, GitDiffSideDto, GitDiscardRequestDto, GitFileDiffRequestDto,
@@ -429,8 +430,8 @@ pub use settings::{
     CompareCaseDto, ConflictPolicyDto, DateFormatDto, DefaultPaneLayoutDto,
     DirectoryTreeSettingsDto, DocumentHubSettingsDto, FavouriteLocationDto, FileTemplateDto,
     FileTemplateEntryDto, FileTemplateSourceDto, FilterCriteriaDto, FilterKindDto, FilterPresetDto,
-    FilterToggleDto, LanguageDto, LightboxSettingsDto, MapBasemapKindDto, MapSettingsDto,
-    McpSecretSettingDto, McpServerSettingsDto, McpTransportSettingsDto,
+    FilterToggleDto, LanguageDto, LightboxSettingsDto, MapBasemapKindDto, MapGeocoderDto,
+    MapSettingsDto, McpSecretSettingDto, McpServerSettingsDto, McpTransportSettingsDto,
     MultiRenameCaseTransformDto, MultiRenamePresetDto, MultiRenameRulesDto, MultiRenameSequenceDto,
     NameSortingDto, PhotoLabelGroupDto, PhotoLabelSettingDto, PhotoTagSettingsDto,
     PictureInfoSettingsDto, QuickFilterMatchModeDto, SavedSearchDto, SettingsDto, SizeFormatDto,

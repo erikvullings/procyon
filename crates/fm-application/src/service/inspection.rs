@@ -22,6 +22,15 @@ impl FileManagerService {
         self.map_tiles.tile(z, x, y).await
     }
 
+    /// Searches places with the configured geocoder (task 0532). Only the typed text leaves the
+    /// computer, and only while online map access and a geocoder are enabled.
+    pub async fn geocode_places(
+        &self,
+        request: fm_transport_dto::GeocodeRequestDto,
+    ) -> Result<fm_transport_dto::GeocodeResponseDto, ApplicationError> {
+        self.geocoder.search(&request.query).await
+    }
+
     /// Reads a GeoJSON, GPX, KML or KMZ file into GeoJSON features (tasks 0277-0280).
     pub async fn read_geo_file(
         &self,

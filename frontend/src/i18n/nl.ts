@@ -5647,6 +5647,16 @@ export const nl = {
     failed: 'De metadatabewerking kon niet worden gestart: {message}',
   },
   map: {
+    searchPlaces: 'Plaatsen zoeken',
+    searchNothing: 'Geen plaatsen gevonden.',
+    searchFailed: 'Het zoeken is niet gelukt.',
+    geocoder: 'Plaatsen zoeken',
+    geocoderNone: 'Uit',
+    geocoderCustom: 'Aangepast (compatibel met Photon)',
+    geocoderUrl: 'Zoek-URL',
+    geocoderNotice: 'Wat u in het zoekvak van de kaart typt, wordt naar {host} gestuurd.',
+    geocoderUrlInvalid:
+      'Voer een https-URL in voor het zoeken van plaatsen (http alleen voor localhost).',
     sectionTitle: 'Kaart',
     onlineTiles: 'Online kaarttegels toestaan',
     preset: 'Gratis kaartservice',

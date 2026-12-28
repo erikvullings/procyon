@@ -117,6 +117,7 @@ import type {
   GenerateRagAnswerResponse,
   GenerateSyncPlanRequest,
   GeoConversionReport,
+  GeocodeResponse,
   GeoDocument,
   GeoMessage,
   GeoMinify,
@@ -513,6 +514,7 @@ import {
   recordFrontendDiagnostic as requestFrontendDiagnostic,
   updateGemmaMedia as requestGemmaMediaUpdate,
   generateVaultPassword as requestGenerateVaultPasswordCall,
+  geocodePlaces as requestGeocodePlaces,
   readGeoFile as requestGeoFile,
   getRecipeRun as requestGetRecipeRun,
   getVaultItem as requestGetVaultItemCall,
@@ -2802,6 +2804,15 @@ export class HttpFileManagerClient implements FileManagerClient {
       requestGeoFile({ location, ...options }, init(signal)),
     );
     return data as unknown as GeoDocument;
+  }
+
+  async geocodePlaces(query: string, signal?: AbortSignal): Promise<GeocodeResponse> {
+    const data = await expectStatus(
+      'geocodePlaces',
+      200,
+      requestGeocodePlaces({ query }, init(signal)),
+    );
+    return data as unknown as GeocodeResponse;
   }
 
   async readImageGps(

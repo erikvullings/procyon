@@ -861,3 +861,71 @@
   opacity: 0.6;
   outline: none;
 }
+
+.fm-map-search {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  width: min(18rem, calc(100% - 64px));
+}
+
+.fm-map .fm-map-search-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 2rem;
+  margin: 0;
+  padding: 0 8px;
+  border: 1px solid var(--fm-border);
+  border-radius: var(--fm-radius);
+  background: var(--fm-surface-elevated);
+  color: var(--fm-text);
+}
+
+.fm-map-search-results,
+.fm-map-search-status {
+  margin-top: 4px;
+  border: 1px solid var(--fm-border);
+  border-radius: var(--fm-radius);
+  background: var(--fm-surface-elevated);
+  color: var(--fm-text);
+}
+
+.fm-map-search-status {
+  padding: 4px 8px;
+}
+
+.fm-map-search-results ul {
+  max-height: 14rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.fm-map-search-results li button {
+  display: block;
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fm-map-search-results li button:hover,
+.fm-map-search-results li button:focus-visible {
+  background: var(--fm-selection);
+}
+
+.fm-map-search-detail,
+.fm-map-search-credit {
+  display: block;
+  color: var(--fm-text-muted);
+  font-size: 0.8em;
+}
+
+.fm-map-search-credit {
+  padding: 2px 8px;
+}

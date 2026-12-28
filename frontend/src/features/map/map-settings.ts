@@ -13,6 +13,8 @@ export const DEFAULT_MAP_SETTINGS: MapSettings = {
   attribution: DEFAULT_ATTRIBUTION,
   maxZoom: 19,
   remoteHost: 'maps.wikimedia.org',
+  geocoder: 'photon',
+  geocoderUrl: '',
 };
 
 /** i18n keys of the `map` group describing why the settings cannot be saved. */
@@ -21,7 +23,8 @@ export type MapSettingsProblem =
   | 'urlPlaceholders'
   | 'attributionRequired'
   | 'zoomRange'
-  | 'pmtilesFile';
+  | 'pmtilesFile'
+  | 'geocoderUrlInvalid';
 
 function parseUrl(text: string, withPlaceholders: boolean): URL | undefined {
   try {
@@ -43,8 +46,19 @@ function acceptableUrl(url: URL | undefined): url is URL {
   return url.protocol === 'https:' || (url.protocol === 'http:' && local);
 }
 
+/** The host that receives typed place searches; undefined while searching is off. */
+export function geocoderHostOf(settings: MapSettings): string | undefined {
+  if (!settings.onlineTiles || settings.geocoder === 'none') return undefined;
+  if (settings.geocoder === 'photon') return 'photon.komoot.io';
+  const url = parseUrl(settings.geocoderUrl, false);
+  return acceptableUrl(url) ? url.host : undefined;
+}
+
 /** Mirrors the backend's rules so the editor can explain a problem before saving. */
 export function validateMapSettings(settings: MapSettings): MapSettingsProblem | undefined {
+  if (settings.geocoder === 'custom' && !acceptableUrl(parseUrl(settings.geocoderUrl, false))) {
+    return 'geocoderUrlInvalid';
+  }
   if (settings.basemapKind === 'raster') {
     for (const placeholder of ['{z}', '{x}', '{y}']) {
       if (!settings.urlTemplate.includes(placeholder)) return 'urlPlaceholders';

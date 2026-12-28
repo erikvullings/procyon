@@ -7876,6 +7876,64 @@
         }
       }
     },
+    "/api/v1/map/geocode": {
+      "post": {
+        "summary": "Searches places with the configured geocoder. A POST, so typed text stays out of URL logs.",
+        "operationId": "geocodePlaces",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GeocodeRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The places found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeocodeResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query is too short or too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Place search is disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The geocoder is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/map/tiles/{z}/{x}/{y}": {
       "get": {
         "summary": "Returns one tile of the configured raster basemap.",
@@ -27128,6 +27186,82 @@
           }
         }
       },
+      "GeocodePlaceDto": {
+        "type": "object",
+        "description": "One place found.",
+        "required": [
+          "name",
+          "detail",
+          "longitude",
+          "latitude"
+        ],
+        "properties": {
+          "bounds": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "West, south, east, north of an extended place."
+          },
+          "detail": {
+            "type": "string",
+            "description": "Where it lies: street, city, region and country as far as known."
+          },
+          "latitude": {
+            "type": "number",
+            "format": "double",
+            "description": "WGS84 latitude."
+          },
+          "longitude": {
+            "type": "number",
+            "format": "double",
+            "description": "WGS84 longitude."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the place, or its address."
+          }
+        }
+      },
+      "GeocodeRequestDto": {
+        "type": "object",
+        "description": "A place search typed by the person (task 0532).",
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "The text in the search box; 2 to 200 characters."
+          }
+        },
+        "additionalProperties": false
+      },
+      "GeocodeResponseDto": {
+        "type": "object",
+        "description": "The answer of the configured geocoder.",
+        "required": [
+          "places",
+          "attribution"
+        ],
+        "properties": {
+          "attribution": {
+            "type": "string",
+            "description": "Credit to show with the results."
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GeocodePlaceDto"
+            },
+            "description": "Best match first."
+          }
+        }
+      },
       "GetCorpusThemeSourcesRequestDto": {
         "type": "object",
         "description": "Asks which sources contribute to one theme of an analysis the caller is viewing.",
@@ -32162,6 +32296,15 @@
           "pmtiles"
         ]
       },
+      "MapGeocoderDto": {
+        "type": "string",
+        "description": "Who answers a place search on the map (task 0532).",
+        "enum": [
+          "none",
+          "photon",
+          "custom"
+        ]
+      },
       "MapSettingsDto": {
         "type": "object",
         "description": "Map component settings (task 0275). Only the fields of the selected `basemapKind` are used.",
@@ -32171,7 +32314,9 @@
           "urlTemplate",
           "styleUrl",
           "attribution",
-          "maxZoom"
+          "maxZoom",
+          "geocoder",
+          "geocoderUrl"
         ],
         "properties": {
           "attribution": {
@@ -32181,6 +32326,14 @@
           "basemapKind": {
             "$ref": "#/components/schemas/MapBasemapKindDto",
             "description": "Selected basemap kind."
+          },
+          "geocoder": {
+            "$ref": "#/components/schemas/MapGeocoderDto",
+            "description": "Who answers a place search; only used while `onlineTiles` is on."
+          },
+          "geocoderUrl": {
+            "type": "string",
+            "description": "Search endpoint of a custom geocoder."
           },
           "maxZoom": {
             "type": "integer",

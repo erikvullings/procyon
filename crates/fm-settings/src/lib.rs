@@ -32,8 +32,8 @@ pub use bundle::{
     list_backups, preview_import, restore_backup,
 };
 pub use map::{
-    DEFAULT_ATTRIBUTION, DEFAULT_MAX_ZOOM, DEFAULT_TILE_TEMPLATE, MapBasemap, MapSettings,
-    MapSettingsError,
+    DEFAULT_ATTRIBUTION, DEFAULT_MAX_ZOOM, DEFAULT_TILE_TEMPLATE, MapBasemap, MapGeocoder,
+    MapSettings, MapSettingsError, PHOTON_URL,
 };
 pub use mcp::{
     DEFAULT_MCP_CALL_TIMEOUT_SECS, MAX_MCP_CALL_TIMEOUT_SECS, MAX_MCP_NAME_CHARS, MAX_MCP_SERVERS,

@@ -2,16 +2,19 @@ import './map-view.css';
 import type * as MapLibre from 'maplibre-gl';
 import m, { type FactoryComponent } from 'mithril';
 import { errorText, t } from '../../i18n';
-import type { Location, MapSettings } from '../../models';
+import type { GeocodePlace, GeocodeResponse, Location, MapSettings } from '../../models';
 import { prefersReducedMotion } from '../../utilities/reduced-motion';
 import { type BasemapSources, buildBasemapStyle } from './basemap-style';
 import { type MapOverlay, overlayCorners } from './map-overlays';
+import { MapSearch } from './map-search';
 import { boundsOf, type MapMarker, MarkerIndex } from './marker-index';
 
 /** What the map needs from the file-manager client. */
 export interface MapViewClient {
   mapTileUrlTemplate(): Promise<string>;
   mediaUrl(location: Location): Promise<string>;
+  /** Place search; hosts that leave it out show no search box. */
+  geocodePlaces?(query: string, signal?: AbortSignal): Promise<GeocodeResponse>;
 }
 
 export interface MapPosition {
@@ -89,6 +92,8 @@ const INITIAL_CENTER: [number, number] = [0, 20];
 const INITIAL_ZOOM = 1.5;
 const FIT_PADDING = 48;
 const FIT_MAX_ZOOM = 16;
+/** Zoom for a searched place that has no extent. */
+const PLACE_ZOOM = 14;
 
 function defaultMarkerElement(marker: MapMarker, selected: boolean): HTMLElement {
   const element = document.createElement('button');
@@ -269,6 +274,48 @@ export const MapView: FactoryComponent<MapViewAttrs> = (initial) => {
       );
     }
   }
+
+  function showPlace(place: GeocodePlace): void {
+    if (map === undefined) return;
+    const [west, south, east, north] = place.bounds ?? [];
+    if (west !== undefined && south !== undefined && east !== undefined && north !== undefined) {
+      map.fitBounds(
+        [
+          [west, south],
+          [east, north],
+        ],
+        { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, ...motion() },
+      );
+      return;
+    }
+    map.flyTo({
+      center: [place.longitude, place.latitude],
+      zoom: Math.min(PLACE_ZOOM, latest.settings.maxZoom),
+      ...motion(),
+    });
+  }
+
+  /** Searching needs a geocoder, permission to go online and a connection. */
+  function searchBox(attrs: MapViewAttrs): m.Children {
+    const { client, settings } = attrs;
+    if (
+      client.geocodePlaces === undefined ||
+      attrs.directTiles === true ||
+      !settings.onlineTiles ||
+      settings.geocoder === 'none' ||
+      navigator.onLine === false
+    ) {
+      return undefined;
+    }
+    return m(MapSearch, {
+      // Called on the client so that class-based adapters keep `this`.
+      search: (query: string, signal: AbortSignal) =>
+        client.geocodePlaces?.(query, signal) ?? Promise.reject(new Error('no geocoder')),
+      onPick: showPlace,
+    });
+  }
+
+  const onConnectivity = (): void => m.redraw();
 
   function syncCursor(): void {
     const library = lib;
@@ -756,6 +803,8 @@ export const MapView: FactoryComponent<MapViewAttrs> = (initial) => {
 
   return {
     oncreate: ({ dom }) => {
+      window.addEventListener('online', onConnectivity);
+      window.addEventListener('offline', onConnectivity);
       const container = dom.querySelector<HTMLElement>('.fm-map-canvas');
       if (container !== null) void start(container);
     },
@@ -774,6 +823,8 @@ export const MapView: FactoryComponent<MapViewAttrs> = (initial) => {
     },
     onremove: () => {
       destroyed = true;
+      window.removeEventListener('online', onConnectivity);
+      window.removeEventListener('offline', onConnectivity);
       latest.onMapGone?.();
       clearDrawn();
       cursorMarker?.remove();
@@ -808,6 +859,7 @@ export const MapView: FactoryComponent<MapViewAttrs> = (initial) => {
               )
             : undefined,
           blank && status === 'ready' ? m('.fm-map-notice', t('map', 'blankGrid')) : undefined,
+          status === 'ready' ? searchBox(attrs) : undefined,
         ],
       );
     },

@@ -436,3 +436,38 @@ pub struct ConvertGeoTextResponseDto {
     /// What the target format cannot represent.
     pub notes: Vec<GeoMessageDto>,
 }
+
+/// A place search typed by the person (task 0532).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GeocodeRequestDto {
+    /// The text in the search box; 2 to 200 characters.
+    pub query: String,
+}
+
+/// One place found.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GeocodePlaceDto {
+    /// Name of the place, or its address.
+    pub name: String,
+    /// Where it lies: street, city, region and country as far as known.
+    pub detail: String,
+    /// WGS84 longitude.
+    pub longitude: f64,
+    /// WGS84 latitude.
+    pub latitude: f64,
+    /// West, south, east, north of an extended place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bounds: Option<[f64; 4]>,
+}
+
+/// The answer of the configured geocoder.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GeocodeResponseDto {
+    /// Best match first.
+    pub places: Vec<GeocodePlaceDto>,
+    /// Credit to show with the results.
+    pub attribution: String,
+}

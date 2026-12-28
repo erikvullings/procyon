@@ -36,6 +36,7 @@ import type {
   FileTagsResult,
   FinderTags,
   GeoConversionReport,
+  GeocodeResponse,
   GeoDocument,
   GeoMessage,
   GeoMinify,
@@ -556,6 +557,12 @@ export interface WorkspaceClient {
     signal?: AbortSignal,
     options?: GeoReadOptions,
   ): Promise<GeoDocument>;
+
+  /**
+   * Searches places with the configured geocoder (task 0532). Call only for text the person
+   * typed: the query leaves the computer.
+   */
+  geocodePlaces(query: string, signal?: AbortSignal): Promise<GeocodeResponse>;
 
   /**
    * Reads GPS position and capture time of up to 100 images from their leading bytes only

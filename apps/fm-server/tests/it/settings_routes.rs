@@ -89,6 +89,14 @@ async fn map_settings_are_validated_and_gate_the_tile_route() {
         .await
         .expect("tile request");
     assert_eq!(tile.status(), StatusCode::FORBIDDEN);
+    // Offline also stops place search, before anything is sent.
+    let search = client
+        .post(format!("{}/api/v1/map/geocode", server.base_url))
+        .json(&json!({ "query": "Utrecht" }))
+        .send()
+        .await
+        .expect("search request");
+    assert_eq!(search.status(), StatusCode::FORBIDDEN);
     let out_of_range = client
         .get(format!("{}/api/v1/map/tiles/40/0/0", server.base_url))
         .send()

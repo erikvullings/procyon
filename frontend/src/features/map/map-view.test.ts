@@ -75,6 +75,9 @@ const fake = vi.hoisted(() => {
     getZoom(): number {
       return zoom.value;
     }
+    flyTo(...args: unknown[]): void {
+      this.calls.push({ method: 'flyTo', args });
+    }
     easeTo(...args: unknown[]): void {
       this.calls.push({ method: 'easeTo', args });
     }
@@ -527,4 +530,40 @@ describe('MapView reduced motion (task 0530)', () => {
       expect(options?.duration).toBe(reduced ? 0 : undefined);
     });
   }
+});
+
+describe('MapView place search (task 0532)', () => {
+  const places = {
+    places: [{ name: 'Utrecht', detail: '', longitude: 5.12, latitude: 52.09 }],
+    attribution: 'Search by Photon',
+  };
+
+  it('flies to a picked place', async () => {
+    const api = { ...client(), geocodePlaces: vi.fn().mockResolvedValue(places) };
+    mount(() => ({ client: api, settings: DEFAULT_MAP_SETTINGS, dark: false, markers: [] }));
+    const map = await loaded();
+    const input = root.querySelector<HTMLInputElement>('.fm-map-search-input');
+    if (input === null) throw new Error('search box missing');
+    expect(api.geocodePlaces).not.toHaveBeenCalled();
+    input.value = 'Utre';
+    input.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => expect(root.querySelector('li button')).not.toBeNull(), {
+      timeout: 3000,
+    });
+    root.querySelector<HTMLButtonElement>('li button')?.click();
+    expect(map.calls.find((call) => call.method === 'flyTo')?.args[0]).toMatchObject({
+      center: [5.12, 52.09],
+    });
+  });
+
+  it.each<[string, Partial<MapSettings>]>([
+    ['offline', { onlineTiles: false }],
+    ['switched off', { geocoder: 'none' }],
+  ])('offers no search box when %s', async (_, patch) => {
+    const api = { ...client(), geocodePlaces: vi.fn() };
+    const settings = { ...DEFAULT_MAP_SETTINGS, ...patch };
+    mount(() => ({ client: api, settings, dark: false, markers: [] }));
+    await loaded();
+    expect(root.querySelector('.fm-map-search')).toBeNull();
+  });
 });

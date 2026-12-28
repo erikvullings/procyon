@@ -5646,6 +5646,16 @@ export const pt = {
     failed: 'Não foi possível iniciar a edição de metadados: {message}',
   },
   map: {
+    searchPlaces: 'Procurar locais',
+    searchNothing: 'Nenhum local encontrado.',
+    searchFailed: 'A pesquisa falhou.',
+    geocoder: 'Pesquisa de locais',
+    geocoderNone: 'Desativada',
+    geocoderCustom: 'Personalizada (compatível com Photon)',
+    geocoderUrl: 'URL de pesquisa',
+    geocoderNotice: 'O que escrever na caixa de pesquisa do mapa é enviado para {host}.',
+    geocoderUrlInvalid:
+      'Introduza um URL https para a pesquisa de locais (http apenas para localhost).',
     sectionTitle: 'Mapa',
     onlineTiles: 'Permitir mosaicos de mapa online',
     preset: 'Serviço de mapas gratuito',

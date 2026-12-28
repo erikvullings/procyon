@@ -145,6 +145,8 @@ import type {
   GenerateSyncPlanRequestDto,
   GeneratedImageBytesParams,
   GeoDocumentDto,
+  GeocodeRequestDto,
+  GeocodeResponseDto,
   GetChecksumsParams,
   GetComparisonParams,
   GetCorpusThemeSourcesRequestDto,
@@ -9101,6 +9103,59 @@ export const clearLlmRole = async (role: string, options?: Parameters<typeof fet
     method: 'DELETE'
 
 
+  }
+);}
+
+
+
+export type geocodePlacesResponse200 = {
+  data: GeocodeResponseDto
+  status: 200
+}
+
+export type geocodePlacesResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type geocodePlacesResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type geocodePlacesResponse503 = {
+  data: ApplicationErrorDto
+  status: 503
+}
+
+export type geocodePlacesResponseSuccess = (geocodePlacesResponse200) & {
+  headers: Headers;
+};
+export type geocodePlacesResponseError = (geocodePlacesResponse400 | geocodePlacesResponse403 | geocodePlacesResponse503) & {
+  headers: Headers;
+};
+
+export type geocodePlacesResponse = (geocodePlacesResponseSuccess | geocodePlacesResponseError)
+
+export const getGeocodePlacesUrl = () => {
+
+
+
+
+  return `/api/v1/map/geocode`
+}
+
+/**
+ * @summary Searches places with the configured geocoder. A POST, so typed text stays out of URL logs.
+ */
+export const geocodePlaces = async (geocodeRequestDto: GeocodeRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<geocodePlacesResponse> => {
+
+  return fetchMutator<geocodePlacesResponse>(getGeocodePlacesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(geocodeRequestDto)
   }
 );}
 

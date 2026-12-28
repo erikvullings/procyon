@@ -1,4 +1,4 @@
-import type { GeoDocument, GeoReadOptions, Location } from '../../models';
+import type { GeocodeResponse, GeoDocument, GeoReadOptions, Location } from '../../models';
 
 const LAYERS = [
   { name: 'cities', featureCount: 1 },
@@ -34,5 +34,19 @@ export function mockGisDocument(
     warnings: [],
     skipped: [],
     ...(extension === 'gpkg' ? { layers: LAYERS, layer } : {}),
+  };
+}
+
+const MOCK_PLACES = [
+  { name: 'Utrecht', detail: 'Netherlands', longitude: 5.1214, latitude: 52.0907 },
+  { name: 'Delft', detail: 'South Holland, Netherlands', longitude: 4.3571, latitude: 52.0116 },
+];
+
+/** Fixed places for development without a geocoder; nothing is sent anywhere. */
+export function mockPlaces(query: string): GeocodeResponse {
+  const wanted = query.trim().toLowerCase();
+  return {
+    places: MOCK_PLACES.filter((place) => place.name.toLowerCase().includes(wanted)),
+    attribution: 'Mock places',
   };
 }

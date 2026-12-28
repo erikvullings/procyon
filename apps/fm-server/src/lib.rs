@@ -337,6 +337,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::media::download_file))
         .routes(utoipa_axum::routes!(routes::download_zip::download_zip))
         .routes(utoipa_axum::routes!(routes::map::get_map_tile))
+        .routes(utoipa_axum::routes!(routes::map::geocode_places))
         .routes(utoipa_axum::routes!(routes::files::open_docx_preview))
         .routes(utoipa_axum::routes!(
             routes::files::read_docx_preview_resource

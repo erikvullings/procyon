@@ -208,6 +208,7 @@ export type MockClientMethod =
   | 'convertGeoText'
   | 'parseGeoText'
   | 'readGeoFile'
+  | 'geocodePlaces'
   | 'readImageGps'
   | 'readImageSummaries'
   | 'readPhotoCulling'

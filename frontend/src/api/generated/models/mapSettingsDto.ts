@@ -4,6 +4,7 @@
  */
 import type { LocationDto } from './locationDto.ts';
 import type { MapBasemapKindDto } from './mapBasemapKindDto.ts';
+import type { MapGeocoderDto } from './mapGeocoderDto.ts';
 
 /**
  * Map component settings (task 0275). Only the fields of the selected `basemapKind` are used.
@@ -13,6 +14,10 @@ export interface MapSettingsDto {
   attribution: string;
   /** Selected basemap kind. */
   basemapKind: MapBasemapKindDto;
+  /** Who answers a place search; only used while `onlineTiles` is on. */
+  geocoder: MapGeocoderDto;
+  /** Search endpoint of a custom geocoder. */
+  geocoderUrl: string;
   /**
      * Highest zoom level a raster provider serves.
      * @minimum 0

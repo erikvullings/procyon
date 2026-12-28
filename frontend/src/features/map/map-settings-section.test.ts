@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { MapSettings } from '../../models';
 import { DEFAULT_PICTURE_INFO_SETTINGS } from '../../models/settings';
 import { validateSettingsDraft } from '../settings/settings-model';
-import { DEFAULT_MAP_SETTINGS } from './map-settings';
+import { DEFAULT_MAP_SETTINGS, geocoderHostOf, validateMapSettings } from './map-settings';
 import { MapSettingsSection, networkNotice } from './map-settings-section';
 
 describe('networkNotice', () => {
@@ -66,5 +66,19 @@ describe('settings validation', () => {
       map: { ...DEFAULT_MAP_SETTINGS, urlTemplate: 'ftp://x/{z}/{x}/{y}' },
     } as unknown as Parameters<typeof validateSettingsDraft>[0];
     expect(validateSettingsDraft(draft).map((error) => error.field)).toContain('map');
+  });
+});
+
+describe('geocoder settings (task 0532)', () => {
+  it('names the host that receives searches and checks a custom URL', () => {
+    expect(geocoderHostOf(DEFAULT_MAP_SETTINGS)).toBe('photon.komoot.io');
+    expect(geocoderHostOf({ ...DEFAULT_MAP_SETTINGS, onlineTiles: false })).toBeUndefined();
+    const custom = { ...DEFAULT_MAP_SETTINGS, geocoder: 'custom' as const };
+    for (const geocoderUrl of ['', 'http://geo.example/api', 'https://a:b@geo.example/']) {
+      expect(validateMapSettings({ ...custom, geocoderUrl })).toBe('geocoderUrlInvalid');
+    }
+    const valid = { ...custom, geocoderUrl: 'http://localhost:2322/api' };
+    expect(validateMapSettings(valid)).toBeUndefined();
+    expect(geocoderHostOf(valid)).toBe('localhost:2322');
   });
 });

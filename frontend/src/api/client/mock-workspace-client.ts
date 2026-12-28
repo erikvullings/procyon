@@ -43,6 +43,7 @@ import type {
   FileTagsResult,
   FinderTags,
   GeoConversionReport,
+  GeocodeResponse,
   GeoDocument,
   GeoMessage,
   GeoMinify,
@@ -140,7 +141,7 @@ import { desktopHostRequiredError } from '../fetch-mutator';
 import type { HydrationOutcomeDto } from '../generated/models/hydrationOutcomeDto';
 import type { UploadFileOptions } from './browser-transfer';
 import type { MockContext } from './mock-context';
-import { mockGisDocument } from './mock-gis.ts';
+import { mockGisDocument, mockPlaces } from './mock-gis.ts';
 import {
   mockGitDiscard,
   mockGitFileDiff,
@@ -789,6 +790,10 @@ export class MockWorkspaceClient implements WorkspaceClient {
         };
       }
     });
+  }
+
+  geocodePlaces(query: string, signal?: AbortSignal): Promise<GeocodeResponse> {
+    return this.ctx.perform('geocodePlaces', signal, () => mockPlaces(query));
   }
 
   readGeoFile(
