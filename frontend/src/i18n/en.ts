@@ -4433,6 +4433,12 @@ export const en = {
   },
   geoMessage: {
     shpNoPrj: 'There is no .prj file, so the coordinate system was guessed from the extent',
+    gisCannotConvertSystem:
+      'The coordinate system is unknown, so the file cannot be converted to longitude/latitude',
+    gisWalNotShown:
+      'A write-ahead log (-wal) exists next to this GeoPackage; changes not yet written to the file are missing',
+    shpNoPrjUnknown:
+      'There is no .prj file and the coordinate system could not be guessed; coordinates are shown as stored',
     shpNoDbf: 'There is no readable .dbf file, so features have no attributes',
     shpZipNone: 'The archive contains no shapefile',
     gisTooLarge: 'The file is too large to open or convert',

@@ -173,3 +173,83 @@ fn hostile_and_truncated_input_never_panics() {
         }
     }
 }
+
+#[test]
+fn a_failed_guess_is_not_called_a_guess() {
+    let (mut shp, ..) = rd_parcel();
+    // Header extent of a UTM file, which cannot be recognised.
+    for (at, value) in [
+        (36, 583_960.0_f64),
+        (44, 4_507_523.0),
+        (52, 584_960.0),
+        (60, 4_508_523.0),
+    ] {
+        shp[at..at + 8].copy_from_slice(&value.to_le_bytes());
+    }
+    let document = read_shapefile(
+        ShapefileParts {
+            shp: &shp,
+            ..ShapefileParts::default()
+        },
+        Limits::default(),
+    )
+    .expect("read");
+    let codes: Vec<_> = document.warnings.iter().map(|w| w.code).collect();
+    assert_eq!(codes, ["shpNoPrjUnknown", codes::SHP_NO_DBF]);
+}
+
+/// A zip of `count` copies of the parcel.
+fn parcels(count: usize) -> Vec<u8> {
+    let (shp, shx, dbf) = rd_parcel();
+    let names: Vec<[String; 3]> = (0..count)
+        .map(|n| ["shp", "shx", "dbf"].map(|extension| format!("p{n:03}.{extension}")))
+        .collect();
+    let entries: Vec<(&str, &[u8])> = names
+        .iter()
+        .flat_map(|[a, b, c]| {
+            [
+                (a.as_str(), shp.as_slice()),
+                (b.as_str(), shx.as_slice()),
+                (c.as_str(), dbf.as_slice()),
+            ]
+        })
+        .collect();
+    zipped(&entries)
+}
+
+#[test]
+fn the_layers_of_a_zip_share_the_position_limit_and_the_attribute_budget() {
+    let bytes = parcels(2);
+    let mut archive = ShapefileZip::open(&bytes).expect("zip");
+    // One parcel has ten positions.
+    let limits = Limits {
+        max_positions: 15,
+        ..Limits::default()
+    };
+    let first = archive.read(0, limits).expect("first");
+    assert_eq!((first.features.len(), first.truncated), (1, false));
+    let second = archive.read(1, limits).expect("second");
+    assert_eq!((second.features.len(), second.truncated), (0, true));
+
+    let mut archive = ShapefileZip::open(&bytes).expect("zip");
+    let before = archive.property_budget_left(Limits::default());
+    archive.read(0, Limits::default()).expect("first");
+    let between = archive.property_budget_left(Limits::default());
+    archive.read(1, Limits::default()).expect("second");
+    let after = archive.property_budget_left(Limits::default());
+    assert!(
+        before > between && between > after,
+        "{before} {between} {after}"
+    );
+}
+
+#[test]
+fn layers_beyond_the_cap_mark_the_document_truncated() {
+    for (count, cut) in [(MAX_ZIP_LAYERS, false), (MAX_ZIP_LAYERS + 1, true)] {
+        let bytes = parcels(count);
+        let mut archive = ShapefileZip::open(&bytes).expect("zip");
+        assert_eq!(archive.layers().len(), MAX_ZIP_LAYERS);
+        let document = archive.read(0, Limits::default()).expect("layer");
+        assert_eq!(document.truncated, cut, "{count}");
+    }
+}

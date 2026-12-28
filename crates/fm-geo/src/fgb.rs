@@ -405,15 +405,39 @@ fn geometry(
     })
 }
 
-/// The box in the file's system that covers `bounds` (WGS84), or `None` when the whole file has to
-/// be read because the corners do not convert.
-fn area_in(crs: &Crs, bounds: Bounds) -> Option<[f64; 4]> {
+/// `west..east` as ranges within -180..180. A map shows copies of the world, so its bounds can lie
+/// outside that range or cross the antimeridian, which takes two ranges.
+fn longitude_ranges(west: f64, east: f64) -> Vec<(f64, f64)> {
+    let width = east - west;
+    if width >= 360.0 {
+        return vec![(-180.0, 180.0)];
+    }
+    let west = (west + 180.0).rem_euclid(360.0) - 180.0;
+    let east = west + width;
+    if east > 180.0 {
+        vec![(west, 180.0), (-180.0, east - 360.0)]
+    } else {
+        vec![(west, east)]
+    }
+}
+
+/// The boxes in the file's system that cover `bounds` (WGS84), or `None` when the whole file has
+/// to be read because the corners do not convert.
+fn areas_in(crs: &Crs, bounds: Bounds) -> Option<Vec<[f64; 4]>> {
     let [west, south, east, north] = bounds;
-    let (west, east) = (west.max(-180.0), east.min(180.0));
     let (south, north) = (south.max(-90.0), north.min(90.0));
-    if !(west < east && south < north) {
+    if !(west.is_finite() && east.is_finite() && west < east && south < north) {
         return None;
     }
+    longitude_ranges(west, east)
+        .into_iter()
+        .map(|(west, east)| area_in(crs, [west, south, east, north]))
+        .collect()
+}
+
+/// The box in the file's system around a grid of points of `bounds`.
+fn area_in(crs: &Crs, bounds: Bounds) -> Option<[f64; 4]> {
+    let [west, south, east, north] = bounds;
     let mut area = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
     const STEPS: u32 = 4;
     for column in 0..=STEPS {
@@ -531,13 +555,16 @@ pub fn read_fgb<R: Read + Seek>(
         );
     }
     let mut budget = property_budget(limits);
-    let area = bounds
+    let areas = bounds
         .zip(schema.crs.as_ref().ok())
-        .and_then(|(b, crs)| area_in(crs, b));
-    match (&tree, area) {
-        (Some(tree), Some(area)) => {
+        .and_then(|(b, crs)| areas_in(crs, b));
+    match (&tree, areas) {
+        (Some(tree), Some(areas)) => {
             let limit = limits.max_features.saturating_add(1);
-            let mut found = tree.search(&mut source, index_start, area, limit)?;
+            let mut found = Vec::new();
+            for area in areas {
+                found.extend(tree.search(&mut source, index_start, area, limit)?);
+            }
             found.sort_unstable();
             // Features do not overlap, so hostile offsets cannot make bytes be read again.
             let mut end = 0;

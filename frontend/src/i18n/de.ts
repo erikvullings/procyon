@@ -4594,6 +4594,12 @@ export const de = {
   geoMessage: {
     shpNoPrj:
       'Es gibt keine .prj-Datei; das Koordinatensystem wurde anhand der Ausdehnung geschätzt',
+    gisCannotConvertSystem:
+      'Das Koordinatensystem ist unbekannt; die Datei kann nicht in Längen-/Breitengrade umgewandelt werden',
+    gisWalNotShown:
+      'Neben diesem GeoPackage liegt ein Write-Ahead-Log (-wal); noch nicht übertragene Änderungen fehlen',
+    shpNoPrjUnknown:
+      'Es gibt keine .prj-Datei und das Koordinatensystem konnte nicht ermittelt werden; Koordinaten werden wie gespeichert angezeigt',
     shpNoDbf: 'Es gibt keine lesbare .dbf-Datei; die Objekte haben keine Attribute',
     shpZipNone: 'Das Archiv enthält keine Shapefile',
     gisTooLarge: 'Die Datei ist zu groß zum Öffnen oder Konvertieren',

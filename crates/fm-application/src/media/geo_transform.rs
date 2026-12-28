@@ -165,10 +165,33 @@ async fn transform_gis(
         )
         .with("max", conversion_limits().max_features));
     }
+    let warnings = &source.document.warnings;
+    // Stored coordinates of an unknown system must not be written as longitude/latitude.
+    if warnings.iter().any(|warning| {
+        [geo_codes::GIS_UNKNOWN_SYSTEM, geo_codes::SHP_NO_PRJ_UNKNOWN].contains(&warning.code)
+    }) {
+        return Err(GeoMessage::new(
+            geo_codes::GIS_CANNOT_CONVERT_SYSTEM,
+            "the coordinate system is unknown, so the file cannot be converted to \
+             longitude/latitude",
+        ));
+    }
+    let mut notes: Vec<GeoMessage> = warnings
+        .iter()
+        .map(|warning| GeoMessage {
+            code: warning.code,
+            text: warning.message.clone(),
+            params: warning.params.clone(),
+        })
+        .collect();
     let extension = extension_of(location);
-    tokio::task::spawn_blocking(move || transform_document(&extension, source.document, &spec))
-        .await
-        .map_err(|error| read_failed(&error))?
+    let mut transformed =
+        tokio::task::spawn_blocking(move || transform_document(&extension, source.document, &spec))
+            .await
+            .map_err(|error| read_failed(&error))??;
+    notes.append(&mut transformed.notes);
+    transformed.notes = notes;
+    Ok(transformed)
 }
 
 /// Reports what converting each file would lose, without writing anything.

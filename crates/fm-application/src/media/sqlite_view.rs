@@ -287,7 +287,7 @@ async fn copy_to_temp(
 }
 
 /// Warns when a WAL file sits next to a local database, because `immutable` mode ignores it.
-fn wal_warning(path: &Path, copied: bool) -> Option<ViewerWarning> {
+pub(crate) fn wal_warning(path: &Path, copied: bool) -> Option<ViewerWarning> {
     if copied {
         return None;
     }

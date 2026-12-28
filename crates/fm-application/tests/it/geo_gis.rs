@@ -5,7 +5,8 @@ use std::path::Path;
 use fm_application::FileManagerService;
 use fm_domain::Location;
 use fm_transport_dto::{
-    GeoDocumentDto, PreviewGeoConversionRequestDto, ReadGeoFileRequestDto, RuntimeKindDto,
+    GeoConversionReportDto, GeoDocumentDto, PreviewGeoConversionRequestDto, ReadGeoFileRequestDto,
+    RuntimeKindDto,
 };
 use rusqlite::Connection;
 
@@ -314,4 +315,94 @@ async fn conversion_to_geojson_reads_a_flatgeobuf_file() {
     let report = &response.reports[0];
     assert!(report.error.is_none(), "{:?}", report.error);
     assert_eq!(report.output_name.as_deref(), Some("towns.geojson"));
+}
+
+async fn preview(root: &tempfile::TempDir, file: &Path) -> GeoConversionReportDto {
+    let mut response = service(root)
+        .preview_geo_conversion(PreviewGeoConversionRequestDto {
+            locations: vec![Location::from_native_path(file).expect("location").into()],
+            target_format: "geojson".into(),
+            csv_wkt: false,
+        })
+        .await
+        .expect("preview");
+    response.reports.remove(0)
+}
+
+fn note_codes(report: &GeoConversionReportDto) -> Vec<&str> {
+    report.notes.iter().map(|note| note.code.as_str()).collect()
+}
+
+#[tokio::test]
+async fn conversion_is_refused_when_the_coordinate_system_is_unknown() {
+    let root = tempfile::tempdir().expect("root");
+    let gpkg = root.path().join("unknown.gpkg");
+    geopackage(&gpkg);
+    Connection::open(&gpkg)
+        .expect("fixture")
+        .execute_batch(
+            "UPDATE gpkg_spatial_ref_sys SET organization = 'NONE', definition = 'undefined' \
+             WHERE srs_id = 28992",
+        )
+        .expect("fixture");
+
+    let (mut shp, dbf) = shapefile_point();
+    let bad_prj = root.path().join("bad.shp");
+    std::fs::write(&bad_prj, &shp).expect("shp");
+    std::fs::write(root.path().join("bad.prj"), "LOCAL_CS[\"site\"]").expect("prj");
+
+    // A UTM extent without a .prj cannot be guessed.
+    for (at, value) in [
+        (36, 583_960.0_f64),
+        (44, 4_507_523.0),
+        (52, 584_960.0),
+        (60, 4_508_523.0),
+    ] {
+        shp[at..at + 8].copy_from_slice(&value.to_le_bytes());
+    }
+    let no_prj = root.path().join("bare.shp");
+    std::fs::write(&no_prj, &shp).expect("shp");
+    std::fs::write(root.path().join("bare.dbf"), &dbf).expect("dbf");
+
+    for file in [gpkg, bad_prj, no_prj] {
+        let report = preview(&root, &file).await;
+        assert_eq!(report.output_name, None, "{}", file.display());
+        assert_eq!(
+            report.error.map(|error| error.code).as_deref(),
+            Some("gisCannotConvertSystem"),
+            "{}",
+            file.display()
+        );
+    }
+}
+
+#[tokio::test]
+async fn conversion_notes_what_was_skipped_guessed_or_still_in_the_write_ahead_log() {
+    let root = tempfile::tempdir().expect("root");
+    let gpkg = root.path().join("towns.gpkg");
+    geopackage(&gpkg);
+    let report = preview(&root, &gpkg).await;
+    assert!(
+        note_codes(&report).contains(&"gisGeometrySkipped"),
+        "{:?}",
+        report.notes
+    );
+    assert!(!note_codes(&report).contains(&"gisWalNotShown"));
+
+    std::fs::write(root.path().join("towns.gpkg-wal"), b"pending").expect("wal");
+    let report = preview(&root, &gpkg).await;
+    assert!(
+        note_codes(&report).contains(&"gisWalNotShown"),
+        "{:?}",
+        report.notes
+    );
+    let document = read(&root, &gpkg, None).await;
+    assert!(
+        document
+            .warnings
+            .iter()
+            .any(|warning| warning.code.as_deref() == Some("gisWalNotShown")),
+        "{:?}",
+        document.warnings
+    );
 }

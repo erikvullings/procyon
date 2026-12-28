@@ -4542,6 +4542,12 @@ export const es = {
   },
   geoMessage: {
     shpNoPrj: 'No hay archivo .prj; el sistema de coordenadas se ha deducido de la extensión',
+    gisCannotConvertSystem:
+      'El sistema de coordenadas es desconocido; el archivo no se puede convertir a longitud/latitud',
+    gisWalNotShown:
+      'Hay un registro de escritura anticipada (-wal) junto a este GeoPackage; faltan los cambios aún no escritos en el archivo',
+    shpNoPrjUnknown:
+      'No hay archivo .prj y no se pudo deducir el sistema de coordenadas; las coordenadas se muestran tal como están almacenadas',
     shpNoDbf: 'No hay un archivo .dbf legible; los elementos no tienen atributos',
     shpZipNone: 'El archivo comprimido no contiene ningún shapefile',
     gisTooLarge: 'El archivo es demasiado grande para abrirlo o convertirlo',

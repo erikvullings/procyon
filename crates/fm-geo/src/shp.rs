@@ -231,10 +231,6 @@ fn coordinate_system(parts: &ShapefileParts<'_>) -> (Option<Crs>, Vec<GeoMessage
             }
         };
     }
-    warnings.push(GeoMessage::new(
-        codes::SHP_NO_PRJ,
-        "there is no .prj file, so the coordinate system was guessed from the extent",
-    ));
     let number = |at: usize| {
         parts
             .shp
@@ -248,7 +244,20 @@ fn coordinate_system(parts: &ShapefileParts<'_>) -> (Option<Crs>, Vec<GeoMessage
         }
         _ => None,
     };
-    (guessed.and_then(|code| Crs::parse(code).ok()), warnings)
+    let crs = guessed.and_then(|code| Crs::parse(code).ok());
+    warnings.push(if crs.is_some() {
+        GeoMessage::new(
+            codes::SHP_NO_PRJ,
+            "there is no .prj file, so the coordinate system was guessed from the extent",
+        )
+    } else {
+        GeoMessage::new(
+            codes::SHP_NO_PRJ_UNKNOWN,
+            "there is no .prj file and the coordinate system could not be guessed; coordinates \
+             are shown as stored",
+        )
+    });
+    (crs, warnings)
 }
 
 /// Reads one shapefile.
@@ -260,6 +269,16 @@ pub fn read_shapefile(
     parts: ShapefileParts<'_>,
     limits: Limits,
 ) -> Result<GeoDocument, GeoMessage> {
+    read_parts(parts, limits, &mut property_budget(limits)).map(|(document, _)| document)
+}
+
+/// Reads one shapefile against an attribute `budget` shared with other layers; also returns the
+/// number of positions kept.
+fn read_parts(
+    parts: ShapefileParts<'_>,
+    limits: Limits,
+    budget: &mut usize,
+) -> Result<(GeoDocument, usize), GeoMessage> {
     if parts.shp.len() < HEADER_BYTES || i32_at(parts.shp, 0, true) != Some(9994) {
         return Err(damaged("this is not a shapefile"));
     }
@@ -277,7 +296,6 @@ pub fn read_shapefile(
             "there is no readable .dbf file, so features have no attributes",
         ));
     }
-    let mut budget = property_budget(limits);
     let mut total = 0_usize;
     for (index, offset) in record_offsets(parts.shp, parts.shx).enumerate() {
         let Some(content) = content_at(parts.shp, offset) else {
@@ -303,14 +321,15 @@ pub fn read_shapefile(
         };
         let properties = table
             .as_ref()
-            .map(|table| table.record(index, &mut budget))
+            .map(|table| table.record(index, budget))
             .unwrap_or_default();
-        if budget == 0 {
+        if *budget == 0 {
             set.mark_full();
         }
         set.push(geometry, properties);
     }
-    Ok(set.finish(GeoFormat::Shapefile, Some(total)))
+    let positions = limits.max_positions - set.remaining_positions();
+    Ok((set.finish(GeoFormat::Shapefile, Some(total)), positions))
 }
 
 /// A zip archive holding one or more shapefiles.
@@ -318,7 +337,13 @@ pub struct ShapefileZip<'a> {
     zip: ZipArchive<Cursor<&'a [u8]>>,
     /// Entry names of the `.shp` files.
     shapes: Vec<String>,
+    /// Layers beyond [`MAX_ZIP_LAYERS`] were left out.
+    cut: bool,
     remaining: u64,
+    /// Features, positions and attribute memory used up by the layers read so far.
+    features: usize,
+    positions: usize,
+    properties: Option<usize>,
 }
 
 fn no_shapefile() -> GeoMessage {
@@ -349,6 +374,7 @@ impl<'a> ShapefileZip<'a> {
             })
             .collect();
         shapes.sort();
+        let cut = shapes.len() > MAX_ZIP_LAYERS;
         shapes.truncate(MAX_ZIP_LAYERS);
         if shapes.is_empty() {
             return Err(no_shapefile());
@@ -356,7 +382,11 @@ impl<'a> ShapefileZip<'a> {
         Ok(Self {
             zip,
             shapes,
+            cut,
             remaining: MAX_TOTAL_BYTES,
+            features: 0,
+            positions: 0,
+            properties: None,
         })
     }
 
@@ -403,7 +433,14 @@ impl<'a> ShapefileZip<'a> {
         Ok(Some(data))
     }
 
-    /// Reads the layer at `index` of [`Self::layers`].
+    /// Attribute memory still available to the layers not yet read.
+    #[must_use]
+    pub fn property_budget_left(&self, limits: Limits) -> usize {
+        self.properties.unwrap_or_else(|| property_budget(limits))
+    }
+
+    /// Reads the layer at `index` of [`Self::layers`]. All layers read from this archive share
+    /// the feature, position and attribute limits.
     ///
     /// # Errors
     ///
@@ -416,7 +453,8 @@ impl<'a> ShapefileZip<'a> {
         let dbf = self.part(&format!("{base}.dbf"))?;
         let prj = self.part(&format!("{base}.prj"))?;
         let cpg = self.part(&format!("{base}.cpg"))?;
-        read_shapefile(
+        let mut budget = self.property_budget_left(limits);
+        let (mut document, positions) = read_parts(
             ShapefileParts {
                 shp: &shp,
                 shx: shx.as_deref(),
@@ -424,8 +462,18 @@ impl<'a> ShapefileZip<'a> {
                 prj: prj.as_deref(),
                 cpg: cpg.as_deref(),
             },
-            limits,
-        )
+            Limits {
+                max_features: limits.max_features.saturating_sub(self.features),
+                max_positions: limits.max_positions.saturating_sub(self.positions),
+                ..limits
+            },
+            &mut budget,
+        )?;
+        self.features += document.features.len();
+        self.positions += positions;
+        self.properties = Some(budget);
+        document.truncated |= self.cut;
+        Ok(document)
     }
 }
 

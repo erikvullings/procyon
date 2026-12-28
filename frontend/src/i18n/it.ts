@@ -4537,6 +4537,12 @@ export const it = {
   },
   geoMessage: {
     shpNoPrj: 'Manca il file .prj: il sistema di coordinate è stato dedotto dall’estensione',
+    gisCannotConvertSystem:
+      'Il sistema di coordinate è sconosciuto: il file non può essere convertito in longitudine/latitudine',
+    gisWalNotShown:
+      'Accanto a questo GeoPackage c’è un registro write-ahead (-wal): mancano le modifiche non ancora scritte nel file',
+    shpNoPrjUnknown:
+      'Manca il file .prj e non è stato possibile dedurre il sistema di coordinate: le coordinate sono mostrate come memorizzate',
     shpNoDbf: 'Manca un file .dbf leggibile: gli elementi non hanno attributi',
     shpZipNone: 'L’archivio non contiene shapefile',
     gisTooLarge: 'Il file è troppo grande per essere aperto o convertito',

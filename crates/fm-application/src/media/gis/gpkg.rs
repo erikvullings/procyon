@@ -6,7 +6,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use fm_geo::{
-    Crs, FeatureSet, GeoFormat, GeoMessage, charge_property, codes, gpkg_geometry, property_budget,
+    Crs, FeatureSet, GeoFormat, GeoIssue, GeoMessage, charge_property, codes, gpkg_geometry,
+    property_budget,
 };
 use fm_transport_dto::GeoLayerDto;
 use fm_vfs::{EntryRef, FileSystemProvider, ProviderCapabilities};
@@ -18,7 +19,7 @@ use tokio_util::sync::CancellationToken;
 use super::{GisRequest, GisSource, LayerChoice, damaged};
 use crate::error::ApplicationError;
 use crate::media::sqlite_view::{
-    install_authorizer, local_database, open_read_only, quote_identifier,
+    install_authorizer, local_database, open_read_only, quote_identifier, wal_warning,
 };
 
 const MAX_LAYERS: usize = 256;
@@ -54,7 +55,14 @@ pub(super) async fn load(
             Err(error) => return Err(error),
         };
     tokio::task::spawn_blocking(move || {
-        let result = read(&path, &request, &cancellation);
+        let wal = wal_warning(&path, temp.is_some());
+        let mut result = read(&path, &request, &cancellation);
+        if let (Ok(source), Some(warning)) = (&mut result, wal) {
+            source.document.warnings.push(GeoIssue::new(
+                "",
+                GeoMessage::new(codes::GIS_WAL_NOT_SHOWN, warning.text),
+            ));
+        }
         drop(temp);
         result
     })
@@ -78,7 +86,7 @@ fn read(
         )
         .map_err(damaged)?;
 
-    let layers = read_layers(&connection).map_err(damaged)?;
+    let (layers, cut) = read_layers(&connection).map_err(damaged)?;
     if layers.is_empty() {
         return Err(GeoMessage::new(
             codes::GIS_NO_LAYERS,
@@ -130,6 +138,7 @@ fn read(
             .find(|summary| summary.name == layer.table)
             .and_then(|summary| summary.feature_count)
             .and_then(|count| usize::try_from(count).ok());
+        limits.max_positions = set.remaining_positions();
         let document = set.finish(GeoFormat::GeoPackage, total);
         limits.max_features -= document.features.len().min(limits.max_features);
         documents.push(document);
@@ -139,6 +148,7 @@ fn read(
     for document in documents {
         merged.append(document);
     }
+    merged.truncated |= cut;
     Ok(GisSource {
         document: merged,
         layer: (chosen.len() == 1).then(|| chosen[0].table.clone()),
@@ -154,7 +164,8 @@ fn text(value: ValueRef<'_>) -> Option<String> {
     }
 }
 
-fn read_layers(connection: &Connection) -> rusqlite::Result<Vec<Layer>> {
+/// The first [`MAX_LAYERS`] vector layers, and whether there are more.
+fn read_layers(connection: &Connection) -> rusqlite::Result<(Vec<Layer>, bool)> {
     let mut statement = connection.prepare(
         "SELECT c.table_name, g.column_name, s.organization, s.organization_coordsys_id, \
                 s.definition \
@@ -162,9 +173,9 @@ fn read_layers(connection: &Connection) -> rusqlite::Result<Vec<Layer>> {
          JOIN gpkg_geometry_columns g ON g.table_name = c.table_name \
          LEFT JOIN gpkg_spatial_ref_sys s ON s.srs_id = g.srs_id \
          WHERE c.data_type = 'features' \
-         ORDER BY c.table_name COLLATE NOCASE LIMIT ?1",
+         ORDER BY c.table_name COLLATE NOCASE",
     )?;
-    let mut rows = statement.query([MAX_LAYERS as i64])?;
+    let mut rows = statement.query([])?;
     let mut layers: Vec<Layer> = Vec::new();
     while let Some(row) = rows.next()? {
         let (Some(table), Some(geometry_column)) = (text(row.get_ref(0)?), text(row.get_ref(1)?))
@@ -173,6 +184,9 @@ fn read_layers(connection: &Connection) -> rusqlite::Result<Vec<Layer>> {
         };
         if layers.iter().any(|layer| layer.table == table) {
             continue;
+        }
+        if layers.len() == MAX_LAYERS {
+            return Ok((layers, true));
         }
         layers.push(Layer {
             table,
@@ -185,7 +199,7 @@ fn read_layers(connection: &Connection) -> rusqlite::Result<Vec<Layer>> {
             definition: text(row.get_ref(4)?).unwrap_or_default(),
         });
     }
-    Ok(layers)
+    Ok((layers, false))
 }
 
 /// The layer's coordinate system, or the name of one that cannot be used.
@@ -284,4 +298,76 @@ fn read_features(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fm_geo::Limits;
+
+    /// `layers` point tables in WGS 84, one point each.
+    fn geopackage(path: &Path, layers: usize) {
+        let db = Connection::open(path).expect("fixture");
+        db.execute_batch(
+            "BEGIN;
+             CREATE TABLE gpkg_spatial_ref_sys (srs_id INTEGER, organization TEXT,
+                 organization_coordsys_id INTEGER, definition TEXT);
+             INSERT INTO gpkg_spatial_ref_sys VALUES (4326, 'EPSG', 4326, '');
+             CREATE TABLE gpkg_contents (table_name TEXT, data_type TEXT);
+             CREATE TABLE gpkg_geometry_columns (table_name TEXT, column_name TEXT, srs_id INTEGER);",
+        )
+        .expect("fixture");
+        // A point blob without envelope.
+        let mut blob = vec![b'G', b'P', 0, 1];
+        blob.extend(4326_i32.to_le_bytes());
+        blob.extend([1, 1, 0, 0, 0]);
+        blob.extend(5.0_f64.to_le_bytes());
+        blob.extend(52.0_f64.to_le_bytes());
+        for n in 0..layers {
+            let table = format!("layer{n:03}");
+            db.execute_batch(&format!(
+                "INSERT INTO gpkg_contents VALUES ('{table}', 'features');
+                 INSERT INTO gpkg_geometry_columns VALUES ('{table}', 'geom', 4326);
+                 CREATE TABLE {table} (geom BLOB);"
+            ))
+            .expect("fixture");
+            db.execute(&format!("INSERT INTO {table} VALUES (?1)"), [&blob])
+                .expect("fixture");
+        }
+        db.execute_batch("COMMIT").expect("fixture");
+    }
+
+    fn all(path: &Path, limits: Limits) -> GisSource {
+        let request = GisRequest {
+            layer: LayerChoice::All,
+            limits,
+            bounds: None,
+        };
+        read(path, &request, &CancellationToken::new()).expect("read")
+    }
+
+    #[test]
+    fn layers_share_the_position_limit() {
+        let root = tempfile::tempdir().expect("root");
+        let path = root.path().join("a.gpkg");
+        geopackage(&path, 3);
+        let limits = Limits {
+            max_positions: 2,
+            ..Limits::default()
+        };
+        let document = all(&path, limits).document;
+        assert_eq!((document.features.len(), document.truncated), (2, true));
+    }
+
+    #[test]
+    fn layers_beyond_the_cap_mark_the_document_truncated() {
+        for (layers, cut) in [(MAX_LAYERS, false), (MAX_LAYERS + 1, true)] {
+            let root = tempfile::tempdir().expect("root");
+            let path = root.path().join("a.gpkg");
+            geopackage(&path, layers);
+            let source = all(&path, Limits::default());
+            assert_eq!(source.layers.len(), MAX_LAYERS);
+            assert_eq!(source.document.truncated, cut, "{layers}");
+        }
+    }
 }

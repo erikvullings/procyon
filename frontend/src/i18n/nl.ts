@@ -4541,6 +4541,12 @@ export const nl = {
   },
   geoMessage: {
     shpNoPrj: 'Er is geen .prj-bestand; het coördinatensysteem is uit de begrenzing afgeleid',
+    gisCannotConvertSystem:
+      'Het coördinatensysteem is onbekend; het bestand kan niet naar lengte-/breedtegraad worden omgezet',
+    gisWalNotShown:
+      'Naast deze GeoPackage staat een write-ahead log (-wal); nog niet weggeschreven wijzigingen ontbreken',
+    shpNoPrjUnknown:
+      'Er is geen .prj-bestand en het coördinatensysteem kon niet worden afgeleid; coördinaten worden getoond zoals opgeslagen',
     shpNoDbf: 'Er is geen leesbaar .dbf-bestand; objecten hebben geen attributen',
     shpZipNone: 'Het archief bevat geen shapefile',
     gisTooLarge: 'Het bestand is te groot om te openen of te converteren',

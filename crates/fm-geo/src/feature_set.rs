@@ -114,7 +114,12 @@ impl<'a> FeatureSet<'a> {
         }
         let mut geometry = geometry.unwrap_or(Value::Null);
         if let Some(crs) = self.crs {
-            self.failed_positions += reproject_geojson(&mut geometry, crs);
+            let failed = reproject_geojson(&mut geometry, crs);
+            self.failed_positions += failed;
+            // A converted file must never hold stored coordinates as longitude/latitude.
+            if failed > 0 && self.limits.lossless {
+                geometry = Value::Null;
+            }
         }
         let mut count = 0;
         let mut bounds = self.bounds;
@@ -207,5 +212,23 @@ mod tests {
         let document = set.finish(GeoFormat::GeoPackage, Some(10));
         assert_eq!(document.bounds, Some([1.0, 1.0, 3.0, 1.0]));
         assert_eq!((document.total_features, document.truncated), (10, true));
+    }
+
+    #[test]
+    fn a_conversion_never_keeps_positions_that_could_not_be_reprojected() {
+        // A position far outside the disc an orthographic projection can invert.
+        let crs = Crs::parse("+proj=ortho +lat_0=0 +lon_0=0 +ellps=sphere").expect("ortho");
+        let point = json!({"type": "Point", "coordinates": [1e8, 1e8]});
+        for lossless in [true, false] {
+            let limits = Limits {
+                lossless,
+                ..Limits::default()
+            };
+            let mut set = FeatureSet::new(limits, Some(&crs));
+            set.push(Some(point.clone()), Map::new());
+            let document = set.finish(GeoFormat::Shapefile, None);
+            assert_eq!(document.warnings[0].code, codes::GIS_POSITIONS_FAILED);
+            assert_eq!(document.features[0]["geometry"].is_null(), lossless);
+        }
     }
 }

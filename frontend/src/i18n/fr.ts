@@ -4576,6 +4576,12 @@ export const fr = {
   },
   geoMessage: {
     shpNoPrj: 'Aucun fichier .prj : le système de coordonnées a été déduit de l’emprise',
+    gisCannotConvertSystem:
+      'Le système de coordonnées est inconnu : le fichier ne peut pas être converti en longitude/latitude',
+    gisWalNotShown:
+      'Un journal de pré-écriture (-wal) accompagne ce GeoPackage : les modifications pas encore écrites dans le fichier manquent',
+    shpNoPrjUnknown:
+      'Aucun fichier .prj et le système de coordonnées n’a pas pu être déduit : les coordonnées sont affichées telles quelles',
     shpNoDbf: 'Aucun fichier .dbf lisible : les entités n’ont pas d’attributs',
     shpZipNone: 'L’archive ne contient aucun shapefile',
     gisTooLarge: 'Le fichier est trop volumineux pour être ouvert ou converti',

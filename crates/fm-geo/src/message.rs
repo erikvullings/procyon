@@ -224,10 +224,16 @@ pub mod codes {
     pub const GIS_GEOMETRY_SKIPPED: &str = "gisGeometrySkipped";
     /// The coordinate system is unknown, so coordinates are shown as stored (`name`).
     pub const GIS_UNKNOWN_SYSTEM: &str = "gisUnknownSystem";
+    /// A file in an unknown coordinate system is not converted.
+    pub const GIS_CANNOT_CONVERT_SYSTEM: &str = "gisCannotConvertSystem";
+    /// A write-ahead log sits next to the GeoPackage; uncheckpointed writes are not read.
+    pub const GIS_WAL_NOT_SHOWN: &str = "gisWalNotShown";
     /// Positions that could not be converted to longitude/latitude (`count`).
     pub const GIS_POSITIONS_FAILED: &str = "gisPositionsFailed";
     /// The shapefile has no `.prj`, so its coordinate system is guessed.
     pub const SHP_NO_PRJ: &str = "shpNoPrj";
+    /// The shapefile has no `.prj` and no system could be guessed; coordinates are as stored.
+    pub const SHP_NO_PRJ_UNKNOWN: &str = "shpNoPrjUnknown";
     /// The shapefile has no `.dbf`, so features have no attributes.
     pub const SHP_NO_DBF: &str = "shpNoDbf";
     /// The zip archive holds no shapefile.

@@ -4,9 +4,7 @@
 use std::sync::Arc;
 
 use fm_domain::{EntryId, EntryKind, Location};
-use fm_geo::{
-    GeoDocument, GeoMessage, Limits, ShapefileParts, ShapefileZip, codes, read_shapefile,
-};
+use fm_geo::{GeoDocument, GeoMessage, ShapefileParts, ShapefileZip, codes, read_shapefile};
 use fm_transport_dto::GeoLayerDto;
 use fm_vfs::{EntryRef, FileSystemProvider};
 use tokio::io::AsyncReadExt;
@@ -165,11 +163,9 @@ fn read_zip(bytes: &[u8], request: &GisRequest) -> Result<GisSource, GeoMessage>
             })?]
         }
     };
-    let mut limits: Limits = request.limits;
     let mut merged: Option<GeoDocument> = None;
     for index in &chosen {
-        let document = archive.read(*index, limits)?;
-        limits.max_features -= document.features.len().min(limits.max_features);
+        let document = archive.read(*index, request.limits)?;
         match &mut merged {
             Some(merged) => merged.append(document),
             None => merged = Some(document),

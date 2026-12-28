@@ -4514,6 +4514,12 @@ export const pl = {
   },
   geoMessage: {
     shpNoPrj: 'Brak pliku .prj, więc układ współrzędnych odgadnięto na podstawie zasięgu',
+    gisCannotConvertSystem:
+      'Układ współrzędnych jest nieznany, więc pliku nie można przekonwertować na długość i szerokość geograficzną',
+    gisWalNotShown:
+      'Obok tego pliku GeoPackage znajduje się dziennik zapisu z wyprzedzeniem (-wal); brakuje zmian jeszcze niezapisanych w pliku',
+    shpNoPrjUnknown:
+      'Brak pliku .prj i nie udało się odgadnąć układu współrzędnych; współrzędne są pokazane bez zmian',
     shpNoDbf: 'Brak czytelnego pliku .dbf, więc obiekty nie mają atrybutów',
     shpZipNone: 'Archiwum nie zawiera pliku shapefile',
     gisTooLarge: 'Plik jest zbyt duży, aby go otworzyć lub przekonwertować',
