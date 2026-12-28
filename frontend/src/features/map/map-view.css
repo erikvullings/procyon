@@ -870,7 +870,8 @@
   width: min(18rem, calc(100% - 64px));
 }
 
-.fm-map .fm-map-search-input {
+/* Materialize styles text inputs as bare underlines; on a map the box needs a background. */
+.fm-map .fm-map-search input.fm-map-search-input[type="search"] {
   box-sizing: border-box;
   width: 100%;
   height: 2rem;
@@ -941,7 +942,7 @@
   gap: 4px;
 }
 
-.fm-map-measure button,
+.fm-map .fm-map-measure button,
 .fm-map-measure-panel {
   border: 1px solid var(--fm-border);
   border-radius: var(--fm-radius);
@@ -949,17 +950,17 @@
   color: var(--fm-text);
 }
 
-.fm-map-measure button {
+.fm-map .fm-map-measure button {
   padding: 2px 8px;
   cursor: pointer;
 }
 
-.fm-map-measure button:disabled {
+.fm-map .fm-map-measure button:disabled {
   color: var(--fm-text-muted);
   cursor: default;
 }
 
-.fm-map-measure button[aria-pressed="true"] {
+.fm-map .fm-map-measure button[aria-pressed="true"] {
   background: var(--fm-selection);
 }
 
@@ -976,6 +977,6 @@
   display: block;
 }
 
-.fm-map-measure-panel button + button {
+.fm-map .fm-map-measure-panel button + button {
   margin-left: 4px;
 }
