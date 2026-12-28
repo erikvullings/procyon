@@ -92,3 +92,11 @@ the document), `highlightSelectionMatches`, go to line, and visible whitespace. 
   `beforeunload`, and the desktop shell (`set_unsaved_changes`, `unsaved_changes.rs`) confirms on
   window close and quit, including macOS `-terminate:`. Not tried by hand in the Tauri app. On
   Windows/Linux an update's restart may not be preventable.
+- 2026-12-28 claude (second review): "Discard changes" cleared the dirty list before the close or
+  quit happened, so declining the background-work question left a dirty editor unguarded. The
+  agreement is now kept beside the list and revoked when the exit is declined. An update restart
+  cannot be prevented (`RESTART_EXIT_CODE`), so `install_app_update` asks about unsaved text and
+  running file operations before downloading and again before installing, and `relaunch_app`
+  before spawning its helper. macOS `NSTerminateCancel` stays: it aborts a logout, but
+  `NSTerminateLater` could hang the app (see `install_terminate_guard`). Dialog flows not tried
+  by hand.

@@ -1154,6 +1154,12 @@ static TERMINATE_GUARD: std::sync::OnceLock<TerminateGuard> = std::sync::OnceLoc
 /// main thread; returning true cancels the termination, and the host then quits by its own means
 /// once the person agrees.
 ///
+/// Cancelling also aborts a logout or shutdown that asked, which the person then starts again.
+/// `NSTerminateLater` would keep it waiting, but AppKit then runs the loop in modal mode until
+/// `-replyToApplicationShouldTerminate:`: the host's questions come from asynchronous dialogs
+/// through its own event loop, and one that is never shown or never answered (one already on
+/// screen, say) would leave the app hung. Not used for that reason.
+///
 /// A no-op off the main thread or without an application delegate, as [`install_dock_menu`]; only
 /// the first guard installed is kept.
 pub fn install_terminate_guard(should_cancel: impl Fn() -> bool + Send + Sync + 'static) {

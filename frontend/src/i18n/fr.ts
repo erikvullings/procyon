@@ -3979,6 +3979,8 @@ export const fr = {
     unknownFailure: 'Une erreur inconnue s’est produite.',
     invalidRequest: 'La requête n’était pas valide : {detail}',
     platformOperationFailed: 'L’opération système a échoué : {detail}',
+    appUpdateCancelled:
+      'L’application n’a pas redémarré, car vous avez choisi de continuer à travailler.',
     appUpdateUnavailable: 'La mise à jour sélectionnée de l’application n’est plus disponible.',
     appUpdateChannelSilent: 'Le canal de mise à jour n’a signalé aucune version.',
     appUpdateStateUnavailable: 'L’état de la mise à jour de l’application est indisponible.',

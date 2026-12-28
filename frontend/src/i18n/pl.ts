@@ -3938,6 +3938,8 @@ export const pl = {
     unknownFailure: 'Wystąpił nieznany błąd.',
     invalidRequest: 'Żądanie było nieprawidłowe: {detail}',
     platformOperationFailed: 'Operacja systemowa nie powiodła się: {detail}',
+    appUpdateCancelled:
+      'Aplikacja nie została uruchomiona ponownie, ponieważ wybrano dalszą pracę.',
     appUpdateUnavailable: 'Wybrana aktualizacja aplikacji nie jest już dostępna.',
     appUpdateChannelSilent: 'Kanał aktualizacji nie zgłosił żadnej wersji.',
     appUpdateStateUnavailable: 'Stan aktualizacji aplikacji jest niedostępny.',

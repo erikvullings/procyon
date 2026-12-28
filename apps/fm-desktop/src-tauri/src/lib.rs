@@ -106,16 +106,30 @@ fn is_active_operation(state: fm_transport_dto::OperationStateDto) -> bool {
     )
 }
 
+pub(crate) fn has_active_operations(service: &FileManagerService) -> bool {
+    service
+        .list_operations()
+        .iter()
+        .any(|operation| is_active_operation(operation.state))
+}
+
 fn warn_before_quit<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     on_confirm: impl FnOnce() + Send + 'static,
 ) -> bool {
     // Asked even for an approved exit (an update): the text would be lost just the same.
-    if app.state::<unsaved_changes::UnsavedChanges>().any() {
+    if app
+        .state::<unsaved_changes::UnsavedChanges>()
+        .must_ask_any()
+    {
         let handle = app.clone();
-        unsaved_changes::confirm_discard(app, move || {
-            handle.state::<unsaved_changes::UnsavedChanges>().clear();
-            on_confirm();
+        unsaved_changes::ask_discard(app, move |discard| {
+            if discard {
+                handle
+                    .state::<unsaved_changes::UnsavedChanges>()
+                    .approve_all();
+                on_confirm();
+            }
         });
         return true;
     }
@@ -127,10 +141,7 @@ fn warn_before_quit<R: tauri::Runtime>(
         return true;
     }
     let service = &app.state::<AppState>().service;
-    let file_operations = service
-        .list_operations()
-        .iter()
-        .any(|operation| is_active_operation(operation.state));
+    let file_operations = has_active_operations(service);
     let indexing = service.is_semantic_indexing_active();
     if !file_operations && !indexing {
         return false;
@@ -163,6 +174,8 @@ fn warn_before_quit<R: tauri::Runtime>(
                 {
                     warning.approved.store(true, Ordering::SeqCst);
                     on_confirm();
+                } else {
+                    app.state::<unsaved_changes::UnsavedChanges>().revoke();
                 }
             });
     }
@@ -608,14 +621,17 @@ pub fn run() {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window
                     .state::<unsaved_changes::UnsavedChanges>()
-                    .contains(window.label())
+                    .must_ask(window.label())
                 {
                     api.prevent_close();
                     let closing_window = window.clone();
-                    unsaved_changes::confirm_discard(window.app_handle(), move || {
+                    unsaved_changes::ask_discard(window.app_handle(), move |discard| {
+                        if !discard {
+                            return;
+                        }
                         closing_window
                             .state::<unsaved_changes::UnsavedChanges>()
-                            .set(closing_window.label(), false);
+                            .approve(closing_window.label());
                         if let Err(error) = closing_window.close() {
                             tracing::warn!(%error, "could not close window after discarding");
                         }
@@ -1167,7 +1183,10 @@ pub fn run() {
             if let tauri::RunEvent::ExitRequested { api, code, .. } = &event {
                 tracing::info!(?code, "application exit requested");
                 let app = app_handle.clone();
-                if warn_before_quit(app_handle, move || app.exit(0)) {
+                // A restart cannot be held back; its commands ask before they request it.
+                if *code != Some(tauri::RESTART_EXIT_CODE)
+                    && warn_before_quit(app_handle, move || app.exit(0))
+                {
                     api.prevent_exit();
                     return;
                 }

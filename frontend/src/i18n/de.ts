@@ -3981,6 +3981,7 @@ export const de = {
     unknownFailure: 'Ein unbekannter Fehler ist aufgetreten.',
     invalidRequest: 'Die Anfrage war ungültig: {detail}',
     platformOperationFailed: 'Der Systemvorgang ist fehlgeschlagen: {detail}',
+    appUpdateCancelled: 'Die App wurde nicht neu gestartet, weil Sie weiterarbeiten wollten.',
     appUpdateUnavailable: 'Das ausgewählte Anwendungsupdate ist nicht mehr verfügbar.',
     appUpdateChannelSilent: 'Der Update-Kanal hat keine Version gemeldet.',
     appUpdateStateUnavailable: 'Der Status des Anwendungsupdates ist nicht verfügbar.',

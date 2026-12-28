@@ -7,13 +7,18 @@
 //! user was shown, whichever channel offered it.
 
 use crate::command_failure::CommandFailure;
+use crate::unsaved_changes::{self, UnsavedChanges};
 use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::Serialize;
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Runtime, State};
+use tauri::{AppHandle, Manager, Runtime, State};
+use tauri_plugin_dialog::{
+    DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
+};
 use tauri_plugin_updater::{Update, UpdaterBuilder, UpdaterExt};
+use tokio::sync::oneshot;
 
 /// Signed update manifest that carries beta releases as well as stable ones.
 const BETA_ENDPOINT: &str =
@@ -92,12 +97,82 @@ pub(crate) async fn check_app_update<R: Runtime>(
     Ok(metadata)
 }
 
+/// Asks before an update restart throws away unsaved text and, when `operations` is set, stops
+/// running file operations. False when the person keeps working.
+async fn may_restart<R: Runtime>(app: &AppHandle<R>, operations: bool) -> bool {
+    let unsaved = app.state::<UnsavedChanges>();
+    if unsaved.must_ask_for_update() {
+        let (answer, answered) = oneshot::channel();
+        unsaved_changes::ask_discard(app, move |discard| {
+            let _ = answer.send(discard);
+        });
+        if !answered.await.unwrap_or(false) {
+            return false;
+        }
+        unsaved.approve_update();
+    }
+    if operations && crate::has_active_operations(&app.state::<crate::AppState>().service) {
+        let language = app
+            .state::<crate::AppState>()
+            .service
+            .get_settings()
+            .language;
+        let text = crate::exit_dialog::text_for(language);
+        let (answer, answered) = oneshot::channel();
+        let quit_anyway = text.quit_anyway;
+        app.dialog()
+            .message(text.operations)
+            .title(text.title)
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                quit_anyway.into(),
+                text.keep_working.into(),
+            ))
+            .show_with_result(move |result| {
+                let _ = answer.send(
+                    matches!(result, MessageDialogResult::Custom(label) if label == quit_anyway),
+                );
+            });
+        if !answered.await.unwrap_or(false) {
+            unsaved.withdraw_update();
+            return false;
+        }
+    }
+    true
+}
+
+fn cancelled() -> CommandFailure {
+    CommandFailure::new(
+        "appUpdateCancelled",
+        "The app was not restarted because you chose to keep working.",
+    )
+}
+
 /// Downloads and installs the update the last check offered, reporting progress on `on_event`.
+///
+/// Asks about unsaved text and file operations first: on Windows installing ends the process.
 #[tauri::command]
-pub(crate) async fn install_app_update(
+pub(crate) async fn install_app_update<R: Runtime>(
+    app: AppHandle<R>,
     pending: State<'_, PendingAppUpdate>,
-    exit_warning: State<'_, crate::ExitWarning>,
     on_event: Channel<AppUpdateDownloadEvent>,
+) -> Result<(), CommandFailure> {
+    let asked_operations = crate::has_active_operations(&app.state::<crate::AppState>().service);
+    if !may_restart(&app, true).await {
+        return Err(cancelled());
+    }
+    let installed = download_and_install(&app, &pending, on_event, asked_operations).await;
+    if installed.is_err() {
+        app.state::<UnsavedChanges>().withdraw_update();
+    }
+    installed
+}
+
+async fn download_and_install<R: Runtime>(
+    app: &AppHandle<R>,
+    pending: &PendingAppUpdate,
+    on_event: Channel<AppUpdateDownloadEvent>,
+    asked_operations: bool,
 ) -> Result<(), CommandFailure> {
     let mut update = pending
         .0
@@ -114,8 +189,8 @@ pub(crate) async fn install_app_update(
     update.timeout = None;
     let mut first_chunk = true;
     let finished = on_event.clone();
-    update
-        .download_and_install(
+    let bytes = update
+        .download(
             |chunk_length, content_length| {
                 if std::mem::take(&mut first_chunk) {
                     let _ = on_event.send(AppUpdateDownloadEvent::Started { content_length });
@@ -128,9 +203,12 @@ pub(crate) async fn install_app_update(
         )
         .await
         .map_err(CommandFailure::platform)?;
-    // The frontend relaunches next; that restart must not ask about background work.
-    exit_warning.approve_exit();
-    Ok(())
+    // Work may have appeared during the download.
+    if !may_restart(app, !asked_operations).await {
+        *pending.0.lock().map_err(|_| poisoned())? = Some(update);
+        return Err(cancelled());
+    }
+    update.install(bytes).map_err(CommandFailure::platform)
 }
 
 /// Returns the version offered by the channel, newer than this build or not.
@@ -196,33 +274,47 @@ mod tests {
 /// bundle through LaunchServices (`open`), like a launch from Finder; elsewhere it restarts
 /// in place.
 #[tauri::command]
-pub(crate) fn relaunch_app<R: Runtime>(app: AppHandle<R>) -> Result<(), CommandFailure> {
-    #[cfg(target_os = "macos")]
-    {
-        let bundle = std::env::current_exe()
-            .map_err(CommandFailure::platform)?
-            .ancestors()
-            .nth(3)
-            .filter(|path| path.extension().is_some_and(|extension| extension == "app"))
-            .map(std::path::Path::to_path_buf);
-        if let Some(bundle) = bundle {
-            std::process::Command::new("/bin/sh")
-                .arg("-c")
-                // Arguments, not interpolation: the bundle path never passes through the shell.
-                .arg(
-                    "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec /usr/bin/open \"$2\"",
-                )
-                .arg("relaunch")
-                .arg(std::process::id().to_string())
-                .arg(bundle)
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn()
-                .map_err(CommandFailure::platform)?;
-            app.exit(0);
-            return Ok(());
-        }
+pub(crate) async fn relaunch_app<R: Runtime>(app: AppHandle<R>) -> Result<(), CommandFailure> {
+    // Before the helper below is spawned: it reopens the app whenever this process ends.
+    if !may_restart(&app, false).await {
+        return Err(cancelled());
     }
+    app.state::<UnsavedChanges>().approve_restart();
+    let restarted = restart(&app);
+    if restarted.is_err() {
+        app.state::<UnsavedChanges>().revoke();
+    }
+    restarted
+}
+
+fn restart<R: Runtime>(app: &AppHandle<R>) -> Result<(), CommandFailure> {
+    #[cfg(target_os = "macos")]
+    let helper = std::env::current_exe()
+        .map_err(CommandFailure::platform)?
+        .ancestors()
+        .nth(3)
+        .filter(|path| path.extension().is_some_and(|extension| extension == "app"))
+        .map(std::path::Path::to_path_buf);
+    #[cfg(target_os = "macos")]
+    if let Some(bundle) = helper {
+        std::process::Command::new("/bin/sh")
+            .arg("-c")
+            // Arguments, not interpolation: the bundle path never passes through the shell.
+            .arg("while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec /usr/bin/open \"$2\"")
+            .arg("relaunch")
+            .arg(std::process::id().to_string())
+            .arg(bundle)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map_err(CommandFailure::platform)?;
+        // The restart must not ask about background work: asked already, and the workers may
+        // ship new code.
+        app.state::<crate::ExitWarning>().approve_exit();
+        app.exit(0);
+        return Ok(());
+    }
+    app.state::<crate::ExitWarning>().approve_exit();
     app.restart()
 }

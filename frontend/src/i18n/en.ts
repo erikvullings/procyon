@@ -3873,6 +3873,7 @@ export const en = {
     unknownFailure: 'An unknown error occurred.',
     invalidRequest: 'The request was not valid: {detail}',
     platformOperationFailed: 'The system operation failed: {detail}',
+    appUpdateCancelled: 'The app was not restarted because you chose to keep working.',
     appUpdateUnavailable: 'The selected application update is no longer available.',
     appUpdateChannelSilent: 'The update channel did not report a version.',
     appUpdateStateUnavailable: 'The application update state is unavailable.',

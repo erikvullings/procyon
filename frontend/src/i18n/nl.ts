@@ -3943,6 +3943,7 @@ export const nl = {
     unknownFailure: 'Er is een onbekende fout opgetreden.',
     invalidRequest: 'Het verzoek was niet geldig: {detail}',
     platformOperationFailed: 'De systeembewerking is mislukt: {detail}',
+    appUpdateCancelled: 'De app is niet opnieuw gestart omdat u koos om door te werken.',
     appUpdateUnavailable: 'De gekozen app-update is niet meer beschikbaar.',
     appUpdateChannelSilent: 'Het updatekanaal heeft geen versie gemeld.',
     appUpdateStateUnavailable: 'De updatestatus van de app is niet beschikbaar.',

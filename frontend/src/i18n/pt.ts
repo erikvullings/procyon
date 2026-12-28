@@ -3960,6 +3960,7 @@ export const pt = {
     unknownFailure: 'Ocorreu um erro desconhecido.',
     invalidRequest: 'O pedido não era válido: {detail}',
     platformOperationFailed: 'A operação do sistema falhou: {detail}',
+    appUpdateCancelled: 'A aplicação não foi reiniciada porque optou por continuar a trabalhar.',
     appUpdateUnavailable: 'A atualização selecionada da aplicação já não está disponível.',
     appUpdateChannelSilent: 'O canal de atualizações não indicou nenhuma versão.',
     appUpdateStateUnavailable: 'O estado da atualização da aplicação não está disponível.',

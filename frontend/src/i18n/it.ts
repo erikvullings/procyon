@@ -3950,6 +3950,7 @@ export const it = {
     unknownFailure: 'Si è verificato un errore sconosciuto.',
     invalidRequest: 'La richiesta non era valida: {detail}',
     platformOperationFailed: 'L’operazione di sistema non è riuscita: {detail}',
+    appUpdateCancelled: 'L’app non è stata riavviata perché ha scelto di continuare a lavorare.',
     appUpdateUnavailable: 'L’aggiornamento selezionato dell’applicazione non è più disponibile.',
     appUpdateChannelSilent: 'Il canale di aggiornamento non ha segnalato alcuna versione.',
     appUpdateStateUnavailable: 'Lo stato dell’aggiornamento dell’applicazione non è disponibile.',
