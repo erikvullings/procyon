@@ -994,7 +994,7 @@ From the 2026-12-20 review. Numbers 0527–0532. Workspace restore is covered by
 - [x] 0529 Sort names and format numbers and dates in the person's language *(frontend, i18n, medium — collator fixed to `en`)*
 - [ ] 0530 Accessibility: operation announcements, visual views, screen-reader pass *(frontend, accessibility, medium — needs 0066)*
 - [ ] 0531 Notes: backlinks, daily note, quick capture, pasted images *(notes, low — needs 0512)*
-- [ ] 0532 Maps: GeoPackage, Shapefile, FlatGeobuf, and place search *(geo, low)*
+- [x] 0532 Maps: GeoPackage, Shapefile, FlatGeobuf, and place search *(geo, low)*
 
 ## Vault
 

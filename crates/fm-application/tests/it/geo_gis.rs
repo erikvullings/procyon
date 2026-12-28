@@ -297,3 +297,21 @@ async fn a_flatgeobuf_file_is_read_whole_or_by_bounds_and_damage_is_reported() {
         Some("gisDamaged")
     );
 }
+
+#[tokio::test]
+async fn conversion_to_geojson_reads_a_flatgeobuf_file() {
+    let root = tempfile::tempdir().expect("root");
+    let file = root.path().join("towns.fgb");
+    std::fs::write(&file, include_bytes!("fixtures/towns.fgb")).expect("fixture");
+    let response = service(&root)
+        .preview_geo_conversion(PreviewGeoConversionRequestDto {
+            locations: vec![Location::from_native_path(&file).expect("location").into()],
+            target_format: "geojson".into(),
+            csv_wkt: false,
+        })
+        .await
+        .expect("preview");
+    let report = &response.reports[0];
+    assert!(report.error.is_none(), "{:?}", report.error);
+    assert_eq!(report.output_name.as_deref(), Some("towns.geojson"));
+}

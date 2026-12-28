@@ -1,6 +1,6 @@
 # 0532 Maps: GeoPackage, Shapefile, FlatGeobuf, and place search
 
-Status: open
+Status: done
 Priority: low
 Subsystem: frontend, backend, geo
 Depends on: none
@@ -51,3 +51,15 @@ downloads). Missing for anyone who receives GIS data:
 - 2026-12-20 claude: drafted from the map review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-28 claude: all five steps implemented.
+  - Parsers: own bounded WKB/GeoPackage, DBF, shapefile-record and FlatGeobuf index/feature readers in
+    `fm-geo`; the `shapefile` and `flatgeobuf` crates supply shape decoding and message schemas only.
+  - `flatgeobuf` is held at 6.0: 6.1 and later need a newer `byteorder`, which is in the semantic
+    worker's dependency closure. None of the new crates is in that closure.
+  - Place search: backend proxy (`POST /api/v1/map/geocode`, `geocode_places`), default Photon,
+    off with online map access; a custom URL must answer in Photon's format.
+  - Measure: `geographiclib-geodesic` (WGS 84). Hidden on maps with editing tools.
+  - Limits: zipped shapefiles open from local disk only; FlatGeobuf from a remote provider is read
+    into memory (64 MiB) without streaming; converting a file too large to read whole is refused.
+  - Not verified: the packaged desktop app, Windows and Linux, a live Photon request, and files
+    written by GDAL/QGIS (fixtures are built by the tests).
