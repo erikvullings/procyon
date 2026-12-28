@@ -1005,6 +1005,8 @@
  * it (flexbug #12), which would make Arrow-key panning unable to reach the top/left of a zoomed
  * image. */
 .fm-file-viewer-body-image img {
+  /* A flex item would shrink back to the picture's own width, capping the zoom there. */
+  flex: none;
   margin: auto;
 }
 

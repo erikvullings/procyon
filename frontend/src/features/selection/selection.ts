@@ -62,8 +62,28 @@ function cursorIndex(state: SelectionState, entryIds: readonly EntryId[]): numbe
   return Math.max(0, index);
 }
 
-/** Applies one selection transition using the entries in their current visible order. */
+/**
+ * Applies one selection transition using the entries in their current visible order. The `..` row
+ * takes the cursor but is never selected: marked, it would look as if the parent folder is part
+ * of whatever happens to the selection.
+ */
 export function reduceSelection(
+  state: SelectionState,
+  action: SelectionAction,
+  orderedEntryIds: readonly EntryId[],
+): SelectionState {
+  return withoutParentRow(transition(state, action, orderedEntryIds));
+}
+
+function withoutParentRow(state: SelectionState): SelectionState {
+  if (!state.selectedEntryIds.some(isParentEntry)) return state;
+  return {
+    ...state,
+    selectedEntryIds: state.selectedEntryIds.filter((entryId) => !isParentEntry(entryId)),
+  };
+}
+
+function transition(
   state: SelectionState,
   action: SelectionAction,
   orderedEntryIds: readonly EntryId[],

@@ -1337,8 +1337,8 @@ describe('AppShell', () => {
         new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true }),
       );
       m.redraw.sync();
-      // The synthetic parent plus 200 real rows must all have distinct IDs.
-      expect(activePane?.querySelector('.fm-pane-status')?.textContent).toContain('201 selected');
+      // All 200 real rows must have distinct IDs; the `..` row is never selected.
+      expect(activePane?.querySelector('.fm-pane-status')?.textContent).toContain('200 selected');
     });
 
     viewport.scrollTop = 0;

@@ -20,7 +20,7 @@ pub use range_reader::{
     BlockCache, RangeReadStats, RangeReader, RemoteZipEntry, list_remote_archive,
     read_remote_archive,
 };
-use remote_browse::{RemoteTarListing, list_remote};
+use remote_browse::{RemoteTarListing, list_remote, summarize_remote};
 pub use scan::ScanUpdate;
 use scan::Scans;
 
@@ -243,6 +243,14 @@ impl ArchiveFileSystemProvider {
         &self,
         location: &Location,
     ) -> Result<ArchiveSummaryMetadata, VfsError> {
+        if let Some((remote, _)) = ParsedArchiveLocation::parse(location)?.ranged() {
+            let archive = self
+                .remote_archive(&remote, location, &CancellationToken::new())
+                .await?;
+            return tokio::task::spawn_blocking(move || summarize_remote(&archive))
+                .await
+                .map_err(join_error)?;
+        }
         let parsed = self.resolve(location).await?;
         let password = self.password_for(&parsed.archive_path);
         tokio::task::spawn_blocking(move || {
@@ -2444,6 +2452,19 @@ fn detect_format(archive_path: &Path) -> Result<ArchiveFormat, VfsError> {
     }
 }
 
+/// The label of a tar archive, by what it is compressed with.
+fn tar_label(compression: TarCompression) -> &'static str {
+    match compression {
+        TarCompression::None => "tar",
+        TarCompression::Gzip => "tar.gz",
+        TarCompression::Bzip2 => "tar.bz2",
+        TarCompression::Xz => "tar.xz",
+        TarCompression::Zstd => "tar.zst",
+        TarCompression::Lz4 => "tar.lz4",
+        TarCompression::Lzma => "tar.lzma",
+    }
+}
+
 fn summary_metadata_for_path(
     archive_path: &Path,
     window: Option<ByteWindow>,
@@ -2503,16 +2524,7 @@ fn summary_metadata_for_path(
         }
         ArchiveFormat::Tar(TarCompression::None) => ("tar", None),
         ArchiveFormat::Tar(compression) => {
-            let label = match compression {
-                TarCompression::Gzip => "tar.gz",
-                TarCompression::Bzip2 => "tar.bz2",
-                TarCompression::Xz => "tar.xz",
-                TarCompression::Zstd => "tar.zst",
-                TarCompression::Lz4 => "tar.lz4",
-                TarCompression::Lzma => "tar.lzma",
-                TarCompression::None => unreachable!("plain tar handled above"),
-            };
-            (label, Some(archive_size(archive_path)?))
+            (tar_label(compression), Some(archive_size(archive_path)?))
         }
     };
     Ok(ArchiveSummaryMetadata {

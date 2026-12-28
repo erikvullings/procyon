@@ -3,12 +3,12 @@
 //! Everything here blocks and must run on a blocking thread.
 
 use crate::{
-    ArchiveLimits, RawEntry, TarCompression, TarEntry, check_limits, collect_children,
-    copy_rar_entry, decode_stream, list_zip_entries,
+    ArchiveLimits, ArchiveSummaryMetadata, RawEntry, TarCompression, TarEntry, check_limits,
+    collect_children, copy_rar_entry, decode_stream, list_zip_entries,
     range_reader::{FileVersion, RangeReader},
     rar_children, rar_error, safe_stored_path,
     scan::Pass,
-    scan_tar_reader, seven_zip_error,
+    scan_tar_reader, seven_zip_error, tar_label,
     volumes::{PartRead, VolumeSet},
     zip_entry_error,
 };
@@ -284,6 +284,29 @@ fn seven_zip_password(archive: &RemoteArchive) -> sevenz_rust2::Password {
     archive
         .password()
         .map_or_else(sevenz_rust2::Password::empty, sevenz_rust2::Password::from)
+}
+
+/// The format of an archive on a server, and the size of the file that holds it. Summing the
+/// packed entries, as for a local file, would mean reading far more of it.
+pub(crate) fn summarize_remote(
+    archive: &RemoteArchive,
+) -> Result<ArchiveSummaryMetadata, VfsError> {
+    let format = archive.pass.outcome(detect(archive))?;
+    let format = match format {
+        RemoteFormat::Zip => "zip",
+        RemoteFormat::SevenZip => "7z",
+        RemoteFormat::Rar => "rar",
+        RemoteFormat::Iso => "iso",
+        RemoteFormat::Tar(compression) => tar_label(compression),
+    };
+    let compressed_size = match format {
+        "tar" => None,
+        _ => Some(archive.input()?.total),
+    };
+    Ok(ArchiveSummaryMetadata {
+        format,
+        compressed_size,
+    })
 }
 
 /// Lists the children of `requested` of whatever `archive` holds.

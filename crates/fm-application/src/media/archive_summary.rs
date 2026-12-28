@@ -13,17 +13,15 @@ pub(crate) async fn calculate_archive_summary(
     archive_provider: &ArchiveFileSystemProvider,
     archive_file: Location,
 ) -> Result<ArchiveSummaryResponseDto, ApplicationError> {
-    if archive_file.provider_id.as_str() != "local" || !archive_file.uri.starts_with("file://") {
-        return Err(ApplicationError::from(Rejection::new(
-            reason::LOCAL_ARCHIVE_REQUIRED,
-            "archive summary requires a local archive file",
-        )));
-    }
-    let location = Location::parse(&format!(
-        "archive://{}!/",
-        &archive_file.uri["file://".len()..]
-    ))
-    .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
+    let location = match archive_file.provider_id.as_str() {
+        "local" => local_archive_root(&archive_file)?,
+        "archive" => Location::parse(&format!("{}!/", archive_file.uri))
+            .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?,
+        "sftp" | "ftp" | "ftps" | "onedrive" | "webdav" | "s3" => {
+            fm_archive::remote_archive_root(&archive_file)
+        }
+        _ => return Err(unsupported_location()),
+    };
     let provider = providers
         .resolve(&location)
         .map_err(ApplicationError::from)?;
@@ -43,4 +41,21 @@ pub(crate) async fn calculate_archive_summary(
         uncompressed_size: stats.total_bytes,
         compressed_size: metadata.compressed_size,
     })
+}
+
+/// The `archive://` root of a local archive file.
+fn local_archive_root(file: &Location) -> Result<Location, ApplicationError> {
+    let path = file
+        .uri
+        .strip_prefix("file://")
+        .ok_or_else(unsupported_location)?;
+    Location::parse(&format!("archive://{path}!/"))
+        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))
+}
+
+fn unsupported_location() -> ApplicationError {
+    ApplicationError::from(Rejection::new(
+        reason::LOCAL_ARCHIVE_REQUIRED,
+        "archive summary is not available for this location",
+    ))
 }

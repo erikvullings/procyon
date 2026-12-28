@@ -521,3 +521,36 @@ describe('getSelectedEntryLocations', () => {
     expect(state.selectedEntryIds).toEqual(['b', 'c']);
   });
 });
+
+describe('the parent row', () => {
+  const parent = 'fm:parent:/home/me';
+  const rows = [parent, 'a', 'b'];
+  const onParent = { selectedEntryIds: [], cursorEntryId: parent, anchorEntryId: parent };
+
+  it.each([
+    { type: 'selectAll' } as const,
+    { type: 'invert' } as const,
+    { type: 'selectByMask', matchingEntryIds: [parent, 'a', 'b'] } as const,
+    { type: 'extendRangeTo', entryId: 'b' } as const,
+  ])('is left out of $type', (action) => {
+    expect(reduceSelection(onParent, action, rows).selectedEntryIds).toEqual(['a', 'b']);
+  });
+
+  it.each([
+    { type: 'toggle', entryId: parent } as const,
+    { type: 'selectOnly', entryId: parent } as const,
+  ])('takes the cursor but no mark on $type', (action) => {
+    const state = reduceSelection(onParent, action, rows);
+    expect(state.selectedEntryIds).toEqual([]);
+    expect(state.cursorEntryId).toBe(parent);
+  });
+
+  it('is stepped over by Space, which marks nothing', () => {
+    const state = reduceSelection(
+      onParent,
+      { type: 'toggleAndAdvance', entryId: parent, offset: 1 },
+      rows,
+    );
+    expect(state).toMatchObject({ selectedEntryIds: [], cursorEntryId: 'a' });
+  });
+});

@@ -313,17 +313,20 @@ pub(super) fn extension_of(name: &str) -> Option<String> {
         .map(|extension| extension.to_string_lossy().to_lowercase())
 }
 
-/// Builds the `archive://` root location for a local `.cbz`/`.cbr` entry,
-/// mirroring `archiveRootForEntry` in
-/// `frontend/src/features/navigation/archive-location.ts` exactly (same
-/// URI shape, same local-provider-only restriction - a non-local comic
-/// archive isn't browsable as an archive today either).
+/// The `archive://` root of a `.cbz`/`.cbr` file, as `archiveRootForEntry` in the frontend: a
+/// local file, or one on a server, which is read in ranges. A comic inside another archive or a
+/// vault gets no thumbnail (the latter would leave a copy of its cover in the cache).
 fn archive_root_for(location: &Location) -> Option<Location> {
-    if location.provider_id.as_str() != "local" {
-        return None;
+    match location.provider_id.as_str() {
+        "local" => {
+            let stripped = location.uri.strip_prefix("file://")?;
+            Location::parse(&format!("archive://{stripped}!/")).ok()
+        }
+        "sftp" | "ftp" | "ftps" | "onedrive" | "webdav" | "s3" => {
+            Some(fm_archive::remote_archive_root(location))
+        }
+        _ => None,
     }
-    let stripped = location.uri.strip_prefix("file://")?;
-    Location::parse(&format!("archive://{stripped}!/")).ok()
 }
 
 async fn read_first_comic_page(
