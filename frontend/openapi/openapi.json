@@ -13409,6 +13409,163 @@
         }
       }
     },
+    "/api/v1/settings/backups": {
+      "get": {
+        "operationId": "listSettingsBackups",
+        "responses": {
+          "200": {
+            "description": "Newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SettingsBackupDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/backups/restore": {
+      "post": {
+        "operationId": "restoreSettingsBackup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreSettingsBackupRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Restored"
+          },
+          "404": {
+            "description": "No such backup",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/bundle/export": {
+      "post": {
+        "operationId": "exportSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportSettingsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The new bundle file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The folder is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/bundle/import": {
+      "post": {
+        "operationId": "importSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportSettingsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Imported"
+          },
+          "403": {
+            "description": "The file is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/bundle/preview": {
+      "post": {
+        "operationId": "previewSettingsImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsBundleRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What importing would change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SettingsSectionPreviewDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The file is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/snapshot-jobs": {
       "post": {
         "operationId": "startSnapshotJob",
@@ -23065,6 +23222,27 @@
           }
         }
       },
+      "ExportSettingsRequestDto": {
+        "type": "object",
+        "description": "Which sections to export, and where the file goes.",
+        "required": [
+          "sections",
+          "folder"
+        ],
+        "properties": {
+          "folder": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The folder the bundle is written into."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettingsSectionDto"
+            },
+            "description": "The sections to include."
+          }
+        }
+      },
       "ExtractAudioCoverRequestDto": {
         "type": "object",
         "description": "The file whose embedded cover to save.",
@@ -26957,6 +27135,27 @@
         "properties": {
           "skosJson": {
             "type": "string"
+          }
+        }
+      },
+      "ImportSettingsRequestDto": {
+        "type": "object",
+        "description": "What to import from a bundle.",
+        "required": [
+          "file",
+          "choices"
+        ],
+        "properties": {
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettingsImportChoiceDto"
+            },
+            "description": "The sections to take."
+          },
+          "file": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The bundle."
           }
         }
       },
@@ -37637,6 +37836,19 @@
           }
         }
       },
+      "RestoreSettingsBackupRequestDto": {
+        "type": "object",
+        "description": "The backup to put back.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "From the list of backups."
+          }
+        }
+      },
       "ResumeSemanticCleanupRequestDto": {
         "type": "object",
         "description": "Resumes an incomplete cleanup.",
@@ -42606,6 +42818,39 @@
           "active": false
         }
       },
+      "SettingsBackupDto": {
+        "type": "object",
+        "description": "One automatic backup.",
+        "required": [
+          "id",
+          "createdUnix"
+        ],
+        "properties": {
+          "createdUnix": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it was made, in seconds since 1970.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "description": "Names it when restoring."
+          }
+        }
+      },
+      "SettingsBundleRequestDto": {
+        "type": "object",
+        "description": "A settings bundle file.",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The bundle."
+          }
+        }
+      },
       "SettingsDto": {
         "type": "object",
         "description": "Versioned global settings. Live workspace content is deliberately absent.",
@@ -43038,6 +43283,88 @@
           "viewerInSeparateWindow": {
             "type": "boolean",
             "description": "Whether F3 opens the viewer in its own window instead of a tab in the active pane."
+          }
+        }
+      },
+      "SettingsImportChoiceDto": {
+        "type": "object",
+        "description": "One section to import.",
+        "required": [
+          "section",
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/SettingsImportModeDto",
+            "description": "How."
+          },
+          "section": {
+            "$ref": "#/components/schemas/SettingsSectionDto",
+            "description": "The section."
+          }
+        }
+      },
+      "SettingsImportModeDto": {
+        "type": "string",
+        "description": "How an imported section meets what is here.",
+        "enum": [
+          "merge",
+          "replace"
+        ]
+      },
+      "SettingsSectionDto": {
+        "type": "string",
+        "description": "A part of the settings that moves as a whole.",
+        "enum": [
+          "general",
+          "themes",
+          "keybindings",
+          "toolbar",
+          "favourites",
+          "connections",
+          "syncProfiles",
+          "renamePresets",
+          "templates",
+          "agentRules",
+          "mcpServers",
+          "vocabularies",
+          "automation"
+        ]
+      },
+      "SettingsSectionPreviewDto": {
+        "type": "object",
+        "description": "What importing one section would do.",
+        "required": [
+          "section",
+          "added",
+          "changed",
+          "removed"
+        ],
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Entries only the bundle has."
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Entries that differ."
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Entries only this computer has; replacing removes them."
+          },
+          "section": {
+            "$ref": "#/components/schemas/SettingsSectionDto",
+            "description": "The section."
           }
         }
       },

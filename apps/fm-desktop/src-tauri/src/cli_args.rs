@@ -23,6 +23,8 @@ pub(crate) struct LaunchArgs {
     /// Came from a `procyon://` link, so another application wrote it and a remote location
     /// needs the user's consent before connecting.
     pub(crate) untrusted: bool,
+    /// `--data-dir`: the portable data folder. Read at startup, never from a link.
+    pub(crate) data_dir: Option<String>,
 }
 
 impl LaunchArgs {
@@ -78,6 +80,7 @@ where
         match name {
             "--" => options_ended = true,
             "--new-window" => parsed.new_window = true,
+            "--data-dir" => parsed.data_dir = Some(value("--data-dir")?),
             "--left" => parsed.left.push(value("--left")?),
             "--right" => parsed.right.push(value("--right")?),
             "--select" => parsed.select.push(value("--select")?),
@@ -170,6 +173,7 @@ mod tests {
         assert_eq!(
             parsed,
             LaunchArgs {
+                data_dir: None,
                 new_window: true,
                 left: vec!["src".into()],
                 right: vec!["docs".into()],

@@ -63,6 +63,10 @@ import {
   isSkosCandidate,
   SKOS_IMPORT_ACTION_ID,
 } from '../features/semantic/skos-import';
+import {
+  bundleFile,
+  SETTINGS_TRANSFER_ACTION_ID,
+} from '../features/settings-transfer/transfer-form';
 import { canShare, SHARE_LINK_ACTION_ID } from '../features/share-link/share-link-actions';
 import { defaultSnapshotName, isSnapshotFileName } from '../features/snapshots/snapshot-state';
 import {
@@ -732,6 +736,21 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     m.redraw();
   }
 
+  function beginSettingsTransfer(invocation: ActionInvocationContext | undefined): void {
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
+    const folder =
+      paneId === undefined
+        ? undefined
+        : shellState.directories.get(core.activeTabKey(paneId))?.location;
+    if (folder === undefined) return;
+    const file = bundleFile(selectedEntries(invocation));
+    setRequest(shellState, 'settingsTransferRequest', {
+      folder,
+      ...(file === undefined ? {} : { file }),
+    });
+    m.redraw();
+  }
+
   function beginAudioTags(invocation: ActionInvocationContext | undefined): void {
     const locations = selectedEntries(invocation)
       .filter((entry) => entry.kind === 'file' && isAudioName(entry.name))
@@ -1033,6 +1052,10 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     }
     if (actionId === RECIPES_ACTION_ID) {
       beginRecipes(invocation);
+      return true;
+    }
+    if (actionId === SETTINGS_TRANSFER_ACTION_ID) {
+      beginSettingsTransfer(invocation);
       return true;
     }
     if (actionId === AUDIO_TAGS_ACTION_ID) {

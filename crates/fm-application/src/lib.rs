@@ -15,6 +15,7 @@ pub use fm_knowledge::{
 };
 #[cfg(feature = "evaluation")]
 pub use fm_knowledge::{knowledge_evaluation, semantic_evaluation, semantic_production_evaluation};
+pub use fm_settings::data_dirs;
 mod automation;
 mod error;
 /// MIME type of generated thumbnail bytes (PNG for icons, JPEG otherwise).

@@ -531,6 +531,18 @@ git root down to the working folder, plus `~/.claude/CLAUDE.md` on the desktop).
 terminal only the remote working folder's own skill folders and instruction files are read,
 through the connection, alongside your local ones.
 
+## Moving settings and portable mode
+
+"Export and import settings…" (command palette) writes the chosen sections into one zip in the
+current folder, without passwords or tokens. Select such a zip and run it again to preview and
+merge or replace per section; imported MCP servers and automation rules arrive switched off.
+A backup of the settings is kept before a migration and at most daily when they change (last ten).
+
+For portable mode, put a file named `portable` next to the program (or next to `Procyon.app`), or
+start it with `--data-dir <folder>`. Settings, caches, logs and the semantic data live there.
+Credentials are not saved unless `FM_CREDENTIALS_PASSPHRASE` or `FM_CREDENTIALS_KEY_FILE` is set.
+The desktop shell's window state and web view data still use the user profile.
+
 ## Architecture
 
 ```text

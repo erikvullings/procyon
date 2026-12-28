@@ -16,6 +16,7 @@ import { SavePlaylistDialog } from '../features/playlist/save-playlist-dialog';
 import { PreviousVersionsDialog } from '../features/previous-versions/previous-versions-dialog';
 import { RecipesDialog } from '../features/recipes/recipes-dialog';
 import { JsonlIndexDialog } from '../features/semantic/jsonl-index-dialog';
+import { SettingsTransferDialog } from '../features/settings-transfer/transfer-dialog';
 import { ShareLinkDialog } from '../features/share-link/share-link-dialog';
 import { SaveSnapshotDialog } from '../features/snapshots/save-snapshot-dialog';
 import { childLocation } from '../features/snapshots/snapshot-state';
@@ -264,6 +265,24 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
           },
           onClose: () => {
             setRequest(shellState, 'rulesRequest', undefined);
+            m.redraw();
+          },
+        }),
+    },
+    {
+      id: 'SettingsTransferDialog',
+      render: () =>
+        m(SettingsTransferDialog, {
+          request: requests(shellState).settingsTransferRequest,
+          exportSettings: (sections, folder) => shellState.client.exportSettings(sections, folder),
+          preview: (file) => shellState.client.previewSettingsImport(file),
+          importSettings: (file, choices) => shellState.client.importSettings(file, choices),
+          listBackups: () => shellState.client.listSettingsBackups(),
+          restoreBackup: (id) => shellState.client.restoreSettingsBackup(id),
+          // Settings reach into most of the window; starting it again is the reliable refresh.
+          onApplied: () => window.location.reload(),
+          onCancel: () => {
+            setRequest(shellState, 'settingsTransferRequest', undefined);
             m.redraw();
           },
         }),

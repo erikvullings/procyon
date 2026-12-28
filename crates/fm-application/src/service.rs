@@ -29,6 +29,7 @@ mod semantic_components;
 mod semantic_indexing;
 mod semantic_ocr;
 mod settings;
+mod settings_bundle;
 mod terminal_assist;
 mod vault;
 mod volume_sets;

@@ -27,6 +27,10 @@ struct Cli {
     /// desktop app's settings (task 0064).
     #[arg(long = "config", env = "FM_SERVER_CONFIG")]
     config: Option<PathBuf>,
+    /// Portable mode: keep settings, caches and logs in this folder instead of the user profile.
+    /// A file named `portable` next to the program does the same.
+    #[arg(long = "data-dir", env = "FM_SERVER_DATA_DIR")]
+    data_dir: Option<PathBuf>,
     /// Address to bind to. Defaults to loopback (spec §22).
     #[arg(long, env = "FM_SERVER_BIND")]
     bind: Option<IpAddr>,
@@ -262,11 +266,20 @@ async fn main() {
         return;
     }
 
+    if let Ok(executable) = std::env::current_exe()
+        && let Some(root) =
+            fm_application::data_dirs::detect_portable_root(cli.data_dir.clone(), &executable)
+    {
+        fm_application::data_dirs::use_portable_root(root);
+    }
+
     init_tracing();
 
-    if let Err(error) = fm_application::app_data::remove_legacy_data(
-        &fm_application::app_data::DataBases::platform(),
-    ) {
+    if fm_application::data_dirs::portable_root().is_none()
+        && let Err(error) = fm_application::app_data::remove_legacy_data(
+            &fm_application::app_data::DataBases::platform(),
+        )
+    {
         tracing::warn!(%error, "could not fully clean up legacy fm data directories");
     }
 

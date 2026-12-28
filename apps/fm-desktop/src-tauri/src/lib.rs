@@ -268,6 +268,8 @@ pub fn run() {
     #[cfg(feature = "native-spa-smoke")]
     native_spa_smoke::stage("process-started");
     use_large_stack_runtime();
+    // Before anything, the log included, picks a folder.
+    use_portable_mode();
     init_tracing();
     install_panic_log_hook();
     #[cfg(windows)]
@@ -323,9 +325,11 @@ pub fn run() {
             // bundle; only plausible for an unbundled `cargo tauri dev`/test run) leaves the
             // compile-time-default bundled directory in place rather than panicking - one
             // missing plugin source is not worth aborting startup over.
-            if let Err(error) = fm_application::app_data::remove_legacy_data(
-                &fm_application::app_data::DataBases::platform(),
-            ) {
+            if fm_application::data_dirs::portable_root().is_none()
+                && let Err(error) = fm_application::app_data::remove_legacy_data(
+                    &fm_application::app_data::DataBases::platform(),
+                )
+            {
                 tracing::warn!(%error, "could not fully clean up legacy fm data directories");
             }
             let workspace_directory =
@@ -824,6 +828,11 @@ pub fn run() {
             commands::read_image_summaries,
             commands::read_geo_file,
             commands::parse_geo_text,
+            commands::export_settings,
+            commands::preview_settings_import,
+            commands::import_settings,
+            commands::list_settings_backups,
+            commands::restore_settings_backup,
             commands::read_audio_tags,
             commands::extract_audio_cover,
             commands::preview_geo_conversion,
@@ -1304,6 +1313,20 @@ fn flush_logs() {
     );
 }
 
+/// Portable mode (task 0525): `--data-dir`, or a `portable` file next to the program.
+fn use_portable_mode() {
+    let explicit = cli_args::parse(std::env::args().skip(1))
+        .ok()
+        .and_then(|args| args.data_dir)
+        .map(std::path::PathBuf::from);
+    let Ok(executable) = std::env::current_exe() else {
+        return;
+    };
+    if let Some(root) = fm_application::data_dirs::detect_portable_root(explicit, &executable) {
+        fm_application::data_dirs::use_portable_root(root);
+    }
+}
+
 /// Records panics where they can be found after the process is gone.
 ///
 /// Release builds have no console (`windows_subsystem`), and a panic on the main thread ends the
@@ -1317,7 +1340,9 @@ fn install_panic_log_hook() {
         let thread_name = thread.name().unwrap_or("<unnamed>");
         let backtrace = std::backtrace::Backtrace::force_capture();
         tracing::error!(thread = thread_name, %backtrace, "panic: {info}");
-        if let Some(directory) = dirs::data_dir().map(|directory| directory.join("procyon")) {
+        if let Some(directory) =
+            fm_application::data_dirs::data_dir().map(|directory| directory.join("procyon"))
+        {
             use std::io::Write as _;
             let _ = std::fs::create_dir_all(&directory);
             if let Ok(mut file) = std::fs::OpenOptions::new()
@@ -1350,7 +1375,7 @@ fn init_tracing() {
     let format = std::env::var("FM_LOG_FORMAT").unwrap_or_default();
     let log_file = std::env::var("FM_LOG_FILE").ok().or_else(|| {
         // Default desktop log location: OS data dir / procyon / procyon-desktop.log
-        dirs::data_dir().map(|d| {
+        fm_application::data_dirs::data_dir().map(|d| {
             d.join("procyon")
                 .join("procyon-desktop.log")
                 .to_string_lossy()
@@ -1555,6 +1580,11 @@ mod tests {
             commands::read_image_summaries,
             commands::read_geo_file,
             commands::parse_geo_text,
+            commands::export_settings,
+            commands::preview_settings_import,
+            commands::import_settings,
+            commands::list_settings_backups,
+            commands::restore_settings_backup,
             commands::read_audio_tags,
             commands::extract_audio_cover,
             commands::preview_geo_conversion,

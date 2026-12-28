@@ -68,7 +68,7 @@ async fn svgo_file_lock(location: &LocationDto) -> Result<std::fs::File, PanelEr
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>();
-        let cache = dirs::cache_dir()
+        let cache = fm_application::data_dirs::cache_dir()
             .ok_or(PanelError::Unavailable)?
             .join("procyon")
             .join("editor-locks");

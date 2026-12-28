@@ -22,6 +22,7 @@ import type {
   RecipeClient,
   RuleClient,
   SemanticClient,
+  SettingsBundleClient,
   VaultClient,
   WorkspaceClient,
 } from './file-manager-client';
@@ -36,6 +37,7 @@ import { MockPluginClient } from './mock-plugin-client';
 import { MockRecipeClient } from './mock-recipe-client';
 import { MockRuleClient } from './mock-rule-client';
 import { MockSemanticClient } from './mock-semantic-client';
+import { MockSettingsBundleClient } from './mock-settings-bundle-client';
 import { directories, type MockFileManagerClientOptions } from './mock-shared';
 import { MockTerminalClient } from './mock-terminal-client';
 import { MockVaultClient } from './mock-vault-client';
@@ -66,6 +68,7 @@ export interface MockFileManagerClient
     VaultClient,
     RecipeClient,
     AudioTagsClient,
+    SettingsBundleClient,
     RuleClient {}
 
 export class MockFileManagerClient implements FileManagerClient {
@@ -83,6 +86,8 @@ export class MockFileManagerClient implements FileManagerClient {
   protected readonly recipeClient = new MockRecipeClient();
   /** Read by name through `delegateMethods`, hence not `private`. */
   protected readonly audioTagsClient = new MockAudioTagsClient();
+  /** Read by name through `delegateMethods`, hence not `private`. */
+  protected readonly settingsBundleClient = new MockSettingsBundleClient();
   protected readonly ruleClient = new MockRuleClient();
   protected readonly encryptedFolderClient = new MockEncryptedFolderClient();
   private toolbarLayout: ToolbarLayout | undefined;
@@ -224,6 +229,7 @@ delegateMethods(MockFileManagerClient, {
   vaultClient: MockVaultClient,
   recipeClient: MockRecipeClient,
   audioTagsClient: MockAudioTagsClient,
+  settingsBundleClient: MockSettingsBundleClient,
   ruleClient: MockRuleClient,
   encryptedFolderClient: MockEncryptedFolderClient,
   photosClient: MockPhotosClient,

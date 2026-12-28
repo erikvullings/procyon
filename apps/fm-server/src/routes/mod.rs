@@ -49,6 +49,7 @@ pub(crate) mod semantic_components;
 pub(crate) mod semantic_library;
 pub(crate) mod semantic_vocabulary;
 pub(crate) mod settings;
+pub(crate) mod settings_bundle;
 pub(crate) mod snapshots;
 pub(crate) mod split;
 pub(crate) mod system_location;

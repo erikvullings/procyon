@@ -43,6 +43,7 @@ import {
 import { RECIPES_ACTION_ID } from '../features/recipes/recipe-form';
 import { JSONL_INDEX_ACTION_ID } from '../features/semantic/jsonl-index';
 import { SKOS_IMPORT_ACTION_ID } from '../features/semantic/skos-import';
+import { SETTINGS_TRANSFER_ACTION_ID } from '../features/settings-transfer/transfer-form';
 import { SHARE_LINK_ACTION_ID } from '../features/share-link/share-link-actions';
 import { COMBINE_FILES_ACTION_ID, SPLIT_FILE_ACTION_ID } from '../features/split/split-actions';
 import { SYNC_PROFILES_ACTION_ID } from '../features/sync-profiles/sync-profile-actions';
@@ -151,6 +152,7 @@ export function createActionsWiring(shellState: ShellState) {
         : []),
       descriptor(RULES_ACTION_ID, t('rules', 'action'), {}),
       descriptor(RECIPES_ACTION_ID, t('recipes', 'action'), {}),
+      descriptor(SETTINGS_TRANSFER_ACTION_ID, t('settingsTransfer', 'action'), {}),
       descriptor(AUDIO_TAGS_ACTION_ID, t('audioTags', 'action'), { requiresSelection: true }),
       descriptor(PDF_TOOLS_ACTION_ID, t('pdfTools', 'action'), { requiresSelection: true }),
       descriptor(IMAGE_BATCH_ACTION_ID, t('imageBatch', 'action'), { requiresSelection: true }),

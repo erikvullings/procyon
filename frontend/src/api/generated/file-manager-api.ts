@@ -113,6 +113,7 @@ import type {
   ExportCorpusThemesRequestDto,
   ExportCorpusThemesResponseDto,
   ExportSemanticVocabularyResponseDto,
+  ExportSettingsRequestDto,
   ExtractAudioCoverRequestDto,
   FaceClusterPageDto,
   FaceDetailDto,
@@ -172,6 +173,7 @@ import type {
   ImportRulesRequestDto,
   ImportSemanticLocalModelRequestDto,
   ImportSemanticVocabularyRequestDto,
+  ImportSettingsRequestDto,
   ImportSshConfigRequestDto,
   InspectAttributesRequestDto,
   InspectAttributesResponseDto,
@@ -337,6 +339,7 @@ import type {
   ResolveRagCitationRequestDto,
   ResolvedRagCitationDto,
   RestartInterruptedTransferParams,
+  RestoreSettingsBackupRequestDto,
   ResumeSemanticCleanupRequestDto,
   ReviewConceptCandidateRequestDto,
   RewindAgentFilesRequestDto,
@@ -393,7 +396,10 @@ import type {
   SetNotesRootRequestDto,
   SetPaneActivityRequest,
   SetSpotlightCommentParams,
+  SettingsBackupDto,
+  SettingsBundleRequestDto,
   SettingsDto,
+  SettingsSectionPreviewDto,
   ShareLinkDto,
   SnapshotJobPageDto,
   SplitFaceClusterRequestDto,
@@ -14669,6 +14675,199 @@ export const updateSettings = async (settingsDto: SettingsDto, options?: Paramet
     method: 'PUT',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(settingsDto)
+  }
+);}
+
+
+
+export type listSettingsBackupsResponse200 = {
+  data: SettingsBackupDto[]
+  status: 200
+}
+
+export type listSettingsBackupsResponseSuccess = (listSettingsBackupsResponse200) & {
+  headers: Headers;
+};
+;
+
+export type listSettingsBackupsResponse = (listSettingsBackupsResponseSuccess)
+
+export const getListSettingsBackupsUrl = () => {
+
+
+
+
+  return `/api/v1/settings/backups`
+}
+
+export const listSettingsBackups = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<listSettingsBackupsResponse> => {
+
+  return fetchMutator<listSettingsBackupsResponse>(getListSettingsBackupsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type restoreSettingsBackupResponse204 = {
+  data: void
+  status: 204
+}
+
+export type restoreSettingsBackupResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type restoreSettingsBackupResponseSuccess = (restoreSettingsBackupResponse204) & {
+  headers: Headers;
+};
+export type restoreSettingsBackupResponseError = (restoreSettingsBackupResponse404) & {
+  headers: Headers;
+};
+
+export type restoreSettingsBackupResponse = (restoreSettingsBackupResponseSuccess | restoreSettingsBackupResponseError)
+
+export const getRestoreSettingsBackupUrl = () => {
+
+
+
+
+  return `/api/v1/settings/backups/restore`
+}
+
+export const restoreSettingsBackup = async (restoreSettingsBackupRequestDto: RestoreSettingsBackupRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<restoreSettingsBackupResponse> => {
+
+  return fetchMutator<restoreSettingsBackupResponse>(getRestoreSettingsBackupUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(restoreSettingsBackupRequestDto)
+  }
+);}
+
+
+
+export type exportSettingsResponse200 = {
+  data: LocationDto
+  status: 200
+}
+
+export type exportSettingsResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type exportSettingsResponseSuccess = (exportSettingsResponse200) & {
+  headers: Headers;
+};
+export type exportSettingsResponseError = (exportSettingsResponse403) & {
+  headers: Headers;
+};
+
+export type exportSettingsResponse = (exportSettingsResponseSuccess | exportSettingsResponseError)
+
+export const getExportSettingsUrl = () => {
+
+
+
+
+  return `/api/v1/settings/bundle/export`
+}
+
+export const exportSettings = async (exportSettingsRequestDto: ExportSettingsRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<exportSettingsResponse> => {
+
+  return fetchMutator<exportSettingsResponse>(getExportSettingsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(exportSettingsRequestDto)
+  }
+);}
+
+
+
+export type importSettingsResponse204 = {
+  data: void
+  status: 204
+}
+
+export type importSettingsResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type importSettingsResponseSuccess = (importSettingsResponse204) & {
+  headers: Headers;
+};
+export type importSettingsResponseError = (importSettingsResponse403) & {
+  headers: Headers;
+};
+
+export type importSettingsResponse = (importSettingsResponseSuccess | importSettingsResponseError)
+
+export const getImportSettingsUrl = () => {
+
+
+
+
+  return `/api/v1/settings/bundle/import`
+}
+
+export const importSettings = async (importSettingsRequestDto: ImportSettingsRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<importSettingsResponse> => {
+
+  return fetchMutator<importSettingsResponse>(getImportSettingsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(importSettingsRequestDto)
+  }
+);}
+
+
+
+export type previewSettingsImportResponse200 = {
+  data: SettingsSectionPreviewDto[]
+  status: 200
+}
+
+export type previewSettingsImportResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type previewSettingsImportResponseSuccess = (previewSettingsImportResponse200) & {
+  headers: Headers;
+};
+export type previewSettingsImportResponseError = (previewSettingsImportResponse403) & {
+  headers: Headers;
+};
+
+export type previewSettingsImportResponse = (previewSettingsImportResponseSuccess | previewSettingsImportResponseError)
+
+export const getPreviewSettingsImportUrl = () => {
+
+
+
+
+  return `/api/v1/settings/bundle/preview`
+}
+
+export const previewSettingsImport = async (settingsBundleRequestDto: SettingsBundleRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<previewSettingsImportResponse> => {
+
+  return fetchMutator<previewSettingsImportResponse>(getPreviewSettingsImportUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(settingsBundleRequestDto)
   }
 );}
 

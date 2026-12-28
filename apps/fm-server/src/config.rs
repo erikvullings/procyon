@@ -229,7 +229,7 @@ impl Default for ServerConfig {
             roots: Vec::new(),
             workspace_directory:
                 fm_application::workspace::JsonFileWorkspaceRepository::default_directory(),
-            settings_directory: dirs::config_dir()
+            settings_directory: fm_application::data_dirs::config_dir()
                 .unwrap_or_else(|| PathBuf::from(".procyon-config"))
                 .join("procyon"),
             session_secret: SessionSecret::random(),

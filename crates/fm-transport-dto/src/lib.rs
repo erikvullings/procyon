@@ -64,6 +64,7 @@ pub mod semantic_library;
 pub mod semantic_ocr;
 pub mod semantic_vocabulary;
 pub mod settings;
+mod settings_bundle;
 pub mod snapshot;
 pub mod snapshots;
 pub mod split;
@@ -407,6 +408,11 @@ pub use settings::{
     SyncScheduleDto, TerminalAppDto, TerminalShellIntegrationDto, ThemeDto,
 };
 pub use settings::{CustomTerminalColoursDto, CustomThemeDto, ImagePresetDto, ThemeSettingsDto};
+pub use settings_bundle::{
+    ExportSettingsRequestDto, ImportSettingsRequestDto, RestoreSettingsBackupRequestDto,
+    SettingsBackupDto, SettingsBundleRequestDto, SettingsImportChoiceDto, SettingsImportModeDto,
+    SettingsSectionDto, SettingsSectionPreviewDto,
+};
 pub use snapshot::{DirectorySnapshotDto, LoadingStateDto, VolumeCapacityDto};
 pub use snapshots::{
     SnapshotDiffCountsDto, SnapshotDiffEntryDto, SnapshotDiffKindDto, SnapshotJobKindDto,

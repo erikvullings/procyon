@@ -3265,6 +3265,39 @@ service_command! {
 }
 
 service_command! {
+/// Writes a settings bundle into a folder.
+    [async result] export_settings(request: fm_transport_dto::ExportSettingsRequestDto) -> fm_transport_dto::LocationDto;
+}
+
+service_command! {
+/// What importing a bundle would change.
+    [async result] preview_settings_import(request: fm_transport_dto::SettingsBundleRequestDto) -> Vec<fm_transport_dto::SettingsSectionPreviewDto>;
+}
+
+service_command! {
+/// Imports sections of a bundle.
+    [async result] import_settings(request: fm_transport_dto::ImportSettingsRequestDto) -> ();
+}
+
+#[tauri::command]
+pub(crate) fn list_settings_backups(
+    state: tauri::State<'_, crate::AppState>,
+) -> Vec<fm_transport_dto::SettingsBackupDto> {
+    state.service.list_settings_backups()
+}
+
+#[tauri::command]
+pub(crate) fn restore_settings_backup(
+    state: tauri::State<'_, crate::AppState>,
+    request: fm_transport_dto::RestoreSettingsBackupRequestDto,
+) -> Result<(), fm_transport_dto::ApplicationErrorDto> {
+    state
+        .service
+        .restore_settings_backup(&request.id)
+        .map_err(|error| error.into_dto(uuid::Uuid::new_v4()))
+}
+
+service_command! {
 /// The editable tags of audio files (task 0538).
     [async result] read_audio_tags(request: fm_transport_dto::ReadAudioTagsRequestDto) -> Vec<fm_transport_dto::AudioTagsDto>;
 }

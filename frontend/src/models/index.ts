@@ -50,6 +50,7 @@ export * from './semantic-library';
 export * from './semantic-ocr';
 export * from './semantic-vocabulary';
 export * from './settings';
+export * from './settings-bundle';
 export * from './shell-integration';
 export * from './snapshot';
 export * from './snapshots';

@@ -29,7 +29,7 @@ pub(crate) fn install() {
 unsafe extern "system" fn filter(info: *const EXCEPTION_POINTERS) -> i32 {
     // SAFETY: Windows passes a valid pointer (or null) for the faulting thread's exception.
     let record = unsafe { info.as_ref().and_then(|info| info.ExceptionRecord.as_ref()) };
-    if let (Some(record), Some(directory)) = (record, dirs::data_dir()) {
+    if let (Some(record), Some(directory)) = (record, fm_application::data_dirs::data_dir()) {
         let directory = directory.join("procyon");
         let _ = std::fs::create_dir_all(&directory);
         if let Ok(mut file) = std::fs::OpenOptions::new()

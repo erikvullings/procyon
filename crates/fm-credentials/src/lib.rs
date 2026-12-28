@@ -27,7 +27,9 @@ mod secret_service;
 mod session;
 mod store;
 
-pub use encrypted_file::{EncryptedFileCredentialStore, KeySource};
+pub use encrypted_file::{
+    EncryptedFileCredentialStore, KEY_FILE_VARIABLE, KeySource, PASSPHRASE_VARIABLE,
+};
 pub use error::CredentialError;
 pub use ids::{CredentialRef, CredentialRefParseError};
 pub use keyring_key::key_from_keyring;

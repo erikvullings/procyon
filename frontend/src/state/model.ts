@@ -52,6 +52,7 @@ import type { RecipesRequest } from '../features/recipes/recipes-dialog';
 import type { SelectionPlatform } from '../features/selection/keybindings';
 import type { JsonlIndexRequest } from '../features/semantic/jsonl-index-dialog';
 import type { SettingsSection } from '../features/settings/settings-editor';
+import type { SettingsTransferRequest } from '../features/settings-transfer/transfer-dialog';
 import type { ShareLinkDialogRequest } from '../features/share-link/share-link-actions';
 import type { SaveSnapshotRequest } from '../features/snapshots/save-snapshot-dialog';
 import {
@@ -227,6 +228,7 @@ export interface RequestsState {
   readonly imageBatchRequest?: ImageBatchRequest;
   readonly pdfToolsRequest?: PdfToolsRequest;
   readonly audioTagsRequest?: AudioTagsRequest;
+  readonly settingsTransferRequest?: SettingsTransferRequest;
   readonly recipesRequest?: RecipesRequest;
   readonly rulesRequest?: RulesRequest;
   readonly splitFileRequest?: SplitFileRequest;

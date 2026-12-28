@@ -160,7 +160,7 @@ async fn lock_local_save(target: PathBuf) -> Result<std::fs::File, ApplicationEr
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>();
-        let cache = dirs::cache_dir()
+        let cache = fm_settings::data_dirs::cache_dir()
             .ok_or_else(|| {
                 ApplicationError::PlatformOperationFailed(
                     "local editor lock cache unavailable".into(),

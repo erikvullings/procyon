@@ -292,6 +292,10 @@ import type {
   SemanticWorkerPatchResponse,
   SetPaneActivityRequest,
   Settings,
+  SettingsBackup,
+  SettingsImportChoice,
+  SettingsSection,
+  SettingsSectionPreview,
   ShareLink,
   ShellIntegration,
   ShellIntegrationStatus,
@@ -465,6 +469,7 @@ import {
   getDuplicateScan as requestDuplicateScanGet,
   startDuplicateScan as requestDuplicateScanStart,
   getEntryMetadata as requestEntryMetadata,
+  exportSettings as requestExportSettings,
   extractAudioCover as requestExtractAudioCover,
   nameFaceCluster as requestFaceClusterName,
   splitFaceCluster as requestFaceClusterSplit,
@@ -514,6 +519,7 @@ import {
   importIntoVault as requestImportIntoVaultCall,
   importRecipes as requestImportRecipes,
   importRules as requestImportRules,
+  importSettings as requestImportSettings,
   inspectAttributes as requestInspectAttributes,
   inspectSplitSet as requestInspectSplitSet,
   discardInterruptedTransfer as requestInterruptedTransferDiscard,
@@ -537,6 +543,7 @@ import {
   listFileTags as requestListFileTags,
   listRecipes as requestListRecipes,
   listRules as requestListRules,
+  listSettingsBackups as requestListSettingsBackups,
   chooseLlmDiscovery as requestLlmDiscoveryChoice,
   getLlmDiscoveryStatus as requestLlmDiscoveryStatus,
   classifyLlmEndpoint as requestLlmEndpointClassification,
@@ -619,6 +626,7 @@ import {
   previewGeoConversion as requestPreviewGeoConversion,
   previewGeoMinify as requestPreviewGeoMinify,
   previewRecipe as requestPreviewRecipe,
+  previewSettingsImport as requestPreviewSettingsImport,
   previewVaultImport as requestPreviewVaultImportCall,
   savePreviousVersionCopy as requestPreviousVersionCopy,
   openPreviousVersion as requestPreviousVersionOpen,
@@ -637,6 +645,7 @@ import {
   reloadVault as requestReloadVaultCall,
   useRememberedArchivePassword as requestRememberedArchivePassword,
   resolveLinkTarget as requestResolveLinkTarget,
+  restoreSettingsBackup as requestRestoreSettingsBackup,
   revealVaultSecret as requestRevealVaultSecretCall,
   ruleActivity as requestRuleActivity,
   runRecipe as requestRunRecipe,
@@ -2127,6 +2136,48 @@ export class HttpFileManagerClient implements FileManagerClient {
       'extractAudioCover',
       200,
       requestExtractAudioCover({ location }, init(undefined)),
+    );
+  }
+
+  exportSettings(
+    sections: readonly SettingsSection[],
+    folder: FileLocation,
+  ): Promise<FileLocation> {
+    return expectStatus(
+      'exportSettings',
+      200,
+      requestExportSettings({ sections: [...sections], folder }, init(undefined)),
+    );
+  }
+
+  previewSettingsImport(file: FileLocation): Promise<SettingsSectionPreview[]> {
+    return expectStatus(
+      'previewSettingsImport',
+      200,
+      requestPreviewSettingsImport({ file }, init(undefined)),
+    );
+  }
+
+  async importSettings(
+    file: FileLocation,
+    choices: readonly SettingsImportChoice[],
+  ): Promise<void> {
+    await expectStatus(
+      'importSettings',
+      204,
+      requestImportSettings({ file, choices: [...choices] }, init(undefined)),
+    );
+  }
+
+  listSettingsBackups(): Promise<SettingsBackup[]> {
+    return expectStatus('listSettingsBackups', 200, requestListSettingsBackups(init(undefined)));
+  }
+
+  async restoreSettingsBackup(id: string): Promise<void> {
+    await expectStatus(
+      'restoreSettingsBackup',
+      204,
+      requestRestoreSettingsBackup({ id }, init(undefined)),
     );
   }
 

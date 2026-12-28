@@ -1,6 +1,6 @@
 # 0525 Settings export, import, backups and portable mode
 
-Status: open
+Status: done
 Priority: low
 Subsystem: backend, frontend, settings
 Depends on: none
@@ -55,3 +55,5 @@ portable mode for running from a USB stick or a locked-down work machine.
 - 2026-12-20 claude: drafted from the settings review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-28 (Claude): done. `fm-settings/src/bundle.rs` (13 sections, zip with `manifest.json` and one JSON per section; merge/replace; backups in `<settings>/backups`, last 10), `data_dirs.rs` (portable root), service `service/settings_bundle.rs`, dialog `frontend/src/features/settings-transfer/` ("Export and import settings…": export writes into the active folder, import takes the selected .zip). Decisions: imported MCP servers and automation rules arrive disabled (a shared bundle must not run anything); exports drop credential references and MCP env/headers; backups keep references so a restore works. Tried over HTTP against fm-server with `--data-dir` (nothing written to HOME).
+  Gaps: the daily backup is triggered by `settings.json` saves only; after an import the window reloads, a restart may still be needed for some services; portable mode has no passphrase prompt (without `FM_CREDENTIALS_PASSPHRASE`/`_KEY_FILE` credentials last until exit), Tauri's own window-state and webview data stay in the profile, the vault "remember" option can still use the OS keyring, `fm` CLI ignores it, and a running installed desktop app captures a portable launch (single-instance). Desktop app not tried.

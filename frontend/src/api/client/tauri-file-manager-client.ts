@@ -304,6 +304,10 @@ import type {
   SemanticWorkerPatchResponse,
   SetPaneActivityRequest,
   Settings,
+  SettingsBackup,
+  SettingsImportChoice,
+  SettingsSection,
+  SettingsSectionPreview,
   ShareLink,
   ShellIntegration,
   ShellIntegrationStatus,
@@ -1621,6 +1625,26 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   extractAudioCover(location: Location): Promise<Location> {
     return invoke<Location>('extract_audio_cover', { request: { location } });
+  }
+
+  exportSettings(sections: readonly SettingsSection[], folder: Location): Promise<Location> {
+    return invoke<Location>('export_settings', { request: { sections, folder } });
+  }
+
+  previewSettingsImport(file: Location): Promise<SettingsSectionPreview[]> {
+    return invoke<SettingsSectionPreview[]>('preview_settings_import', { request: { file } });
+  }
+
+  importSettings(file: Location, choices: readonly SettingsImportChoice[]): Promise<void> {
+    return invoke<void>('import_settings', { request: { file, choices } });
+  }
+
+  listSettingsBackups(): Promise<SettingsBackup[]> {
+    return invoke<SettingsBackup[]>('list_settings_backups');
+  }
+
+  restoreSettingsBackup(id: string): Promise<void> {
+    return invoke<void>('restore_settings_backup', { request: { id } });
   }
 
   createVault(path: string, password: string): Promise<VaultStatus> {

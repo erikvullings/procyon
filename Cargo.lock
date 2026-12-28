@@ -3914,6 +3914,7 @@ dependencies = [
  "thiserror 2.0.21",
  "url",
  "uuid",
+ "zip 9.8.2",
 ]
 
 [[package]]

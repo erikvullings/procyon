@@ -13,6 +13,8 @@
 //! stores.
 
 mod agent_permissions;
+mod bundle;
+pub mod data_dirs;
 mod image_presets;
 mod map;
 mod mcp;
@@ -23,6 +25,10 @@ pub use agent_permissions::{
     AgentPermission, AgentPermissionMode, AgentPermissionRule, AgentPermissionSettings,
     DEFAULT_RULE_SUGGESTION_THRESHOLD, MAX_AGENT_PERMISSION_PATTERN_CHARS,
     MAX_AGENT_PERMISSION_RULES,
+};
+pub use bundle::{
+    Backup, BundleError, ImportMode, Section, SectionPreview, export_settings, import_settings,
+    list_backups, preview_import, restore_backup,
 };
 pub use map::{
     DEFAULT_ATTRIBUTION, DEFAULT_MAX_ZOOM, DEFAULT_TILE_TEMPLATE, MapBasemap, MapSettings,
@@ -1473,7 +1479,7 @@ impl SettingsStore {
 
     /// Creates the production store under the platform-appropriate config directory.
     pub fn platform_default() -> Result<Self, SettingsError> {
-        let directory = dirs::config_dir()
+        let directory = data_dirs::config_dir()
             .ok_or(SettingsError::ConfigDirectoryUnavailable)?
             .join("procyon");
         Ok(Self::new(directory))
@@ -1544,11 +1550,21 @@ impl SettingsStore {
     /// resurrect consent by replaying an old settings payload.
     pub fn save(&self, settings: &Settings) -> Result<(), SettingsError> {
         let _lock = self.lock_settings()?;
-        match fs::read(self.path()) {
-            Ok(bytes) => reject_newer_settings_schema(&bytes)?,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        let migrating = match fs::read(self.path()) {
+            Ok(bytes) => {
+                reject_newer_settings_schema(&bytes)?;
+                is_older_schema(&bytes)
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
             Err(error) => return Err(error.into()),
-        }
+        };
+        // This write is what makes a migration permanent, so the old file is copied first;
+        // otherwise a copy a day is enough. Best effort: saving matters more than the copy.
+        let _backup = if migrating {
+            bundle::back_up(&self.directory).map(drop)
+        } else {
+            bundle::back_up_daily(&self.directory)
+        };
         let mut current = settings.clone();
         current.schema_version = CURRENT_SCHEMA_VERSION;
         for saved in &mut current.saved_searches {
@@ -1658,6 +1674,17 @@ impl SettingsStore {
         fs2::FileExt::lock_exclusive(&lock)?;
         Ok(lock)
     }
+}
+
+/// Whether loading these bytes will rewrite them in a newer format.
+fn is_older_schema(bytes: &[u8]) -> bool {
+    serde_json::from_slice::<Value>(bytes).is_ok_and(|value| {
+        value
+            .get("schemaVersion")
+            .and_then(Value::as_u64)
+            .unwrap_or(1)
+            < u64::from(CURRENT_SCHEMA_VERSION)
+    })
 }
 
 fn reject_newer_settings_schema(bytes: &[u8]) -> Result<(), SettingsError> {

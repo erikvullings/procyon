@@ -9,6 +9,7 @@ import type { PluginClient } from './plugin-client';
 import type { RecipeClient } from './recipe-client';
 import type { RuleClient } from './rule-client';
 import type { SemanticClient } from './semantic-client';
+import type { SettingsBundleClient } from './settings-bundle-client';
 import type { TerminalClient } from './terminal-client';
 import type { ToolbarLayoutClient } from './toolbar-layout-client';
 import type { VaultClient } from './vault-client';
@@ -32,6 +33,7 @@ export type { PluginClient } from './plugin-client';
 export type { RecipeClient } from './recipe-client';
 export type { RuleClient } from './rule-client';
 export type { SemanticClient } from './semantic-client';
+export type { SettingsBundleClient } from './settings-bundle-client';
 export type { TerminalAgentFilesClient, TerminalClient, TerminalEvent } from './terminal-client';
 export type { ToolbarLayoutClient } from './toolbar-layout-client';
 export type { VaultClient } from './vault-client';
@@ -63,7 +65,8 @@ export interface FileManagerClient
     VaultClient,
     RecipeClient,
     RuleClient,
-    AudioTagsClient {
+    AudioTagsClient,
+    SettingsBundleClient {
   /** The host window (title, chrome, native menu, controls, full screen); see {@link WindowHostClient}. */
   readonly windowHost: WindowHostClient;
   /** The embedded terminal and its assistant; see {@link TerminalClient}. */

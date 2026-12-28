@@ -20,13 +20,8 @@ use std::sync::Arc;
 use fm_credentials::{
     CredentialStore, EncryptedFileCredentialStore, InMemoryCredentialStore, KeySource,
 };
-use zeroize::Zeroizing;
 
-/// Environment variable naming a file with the base64 of 32 random bytes, the key of the
-/// encrypted credential file (task 0522).
-pub const KEY_FILE_VARIABLE: &str = "FM_CREDENTIALS_KEY_FILE";
-/// Environment variable holding a passphrase the encrypted credential file's key is derived from.
-pub const PASSPHRASE_VARIABLE: &str = "FM_CREDENTIALS_PASSPHRASE";
+pub use fm_credentials::{KEY_FILE_VARIABLE, PASSPHRASE_VARIABLE};
 
 /// Where headless hosts keep credentials when the OS has no store of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -37,34 +32,6 @@ pub enum CredentialStorage {
     Auto,
     /// Process memory only; credentials are gone at restart.
     Memory,
-}
-
-/// Reads the encryption key from the environment, key file first.
-fn key_from_environment() -> Result<Option<KeySource>, String> {
-    if let Ok(path) = std::env::var(KEY_FILE_VARIABLE) {
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            if let Ok(metadata) = std::fs::metadata(&path)
-                && metadata.permissions().mode() & 0o077 != 0
-            {
-                return Err(format!(
-                    "{KEY_FILE_VARIABLE} ({path}) is readable by other users; run chmod 600 on it"
-                ));
-            }
-        }
-        let text = Zeroizing::new(
-            std::fs::read_to_string(&path)
-                .map_err(|error| format!("{KEY_FILE_VARIABLE} ({path}) is unreadable: {error}"))?,
-        );
-        return KeySource::from_key_file_text(&text)
-            .map(Some)
-            .map_err(|error| format!("{KEY_FILE_VARIABLE} ({path}): {error}"));
-    }
-    Ok(std::env::var(PASSPHRASE_VARIABLE)
-        .ok()
-        .filter(|passphrase| !passphrase.is_empty())
-        .map(|passphrase| KeySource::Passphrase(Zeroizing::new(passphrase))))
 }
 
 /// Builds the credential store for the current server build target.
@@ -84,7 +51,7 @@ pub(crate) fn build_credential_store(
     // An explicitly configured key always selects the encrypted file, on any OS. A key that is
     // set but wrong or unreadable is an operator mistake, so startup stops instead of silently
     // keeping nothing.
-    match key_from_environment() {
+    match KeySource::from_environment() {
         Ok(Some(key)) => {
             match EncryptedFileCredentialStore::open(data_directory.join("credentials.enc"), key) {
                 Ok(store) => Ok(Arc::new(store)),
@@ -92,6 +59,13 @@ pub(crate) fn build_credential_store(
                     "the encrypted credential file could not be opened: {error}"
                 )),
             }
+        }
+        // A portable install leaves nothing behind on the computer, the OS store included.
+        Ok(None) if fm_application::data_dirs::portable_root().is_some() => {
+            tracing::warn!(
+                "portable mode without {PASSPHRASE_VARIABLE} or {KEY_FILE_VARIABLE}: credentials are kept in memory only"
+            );
+            Ok(Arc::new(InMemoryCredentialStore::new()))
         }
         Ok(None) => Ok(native_or_memory_store(data_directory)),
         Err(error) => Err(format!("the credential key could not be read: {error}")),

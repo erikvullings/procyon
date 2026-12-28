@@ -32,6 +32,12 @@ const CHECK_PLAINTEXT: &[u8] = b"procyon-credentials-v1";
 const SALT_BYTES: usize = 16;
 const NONCE_BYTES: usize = 24;
 
+/// Environment variable naming a file with the base64 of 32 random bytes, the key of the
+/// encrypted credential file (task 0522).
+pub const KEY_FILE_VARIABLE: &str = "FM_CREDENTIALS_KEY_FILE";
+/// Environment variable holding a passphrase the encrypted credential file's key is derived from.
+pub const PASSPHRASE_VARIABLE: &str = "FM_CREDENTIALS_PASSPHRASE";
+
 /// Where the encryption key comes from.
 pub enum KeySource {
     /// A raw 32-byte key, for example read from a key file.
@@ -41,6 +47,37 @@ pub enum KeySource {
 }
 
 impl KeySource {
+    /// Reads the encryption key from the environment, key file first.
+    ///
+    /// # Errors
+    /// A key file is named but unreadable, too widely readable, or not a key.
+    pub fn from_environment() -> Result<Option<Self>, String> {
+        if let Ok(path) = std::env::var(KEY_FILE_VARIABLE) {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt as _;
+                if let Ok(metadata) = std::fs::metadata(&path)
+                    && metadata.permissions().mode() & 0o077 != 0
+                {
+                    return Err(format!(
+                        "{KEY_FILE_VARIABLE} ({path}) is readable by other users; run chmod 600 on it"
+                    ));
+                }
+            }
+            let text =
+                Zeroizing::new(std::fs::read_to_string(&path).map_err(|error| {
+                    format!("{KEY_FILE_VARIABLE} ({path}) is unreadable: {error}")
+                })?);
+            return Self::from_key_file_text(&text)
+                .map(Some)
+                .map_err(|error| format!("{KEY_FILE_VARIABLE} ({path}): {error}"));
+        }
+        Ok(std::env::var(PASSPHRASE_VARIABLE)
+            .ok()
+            .filter(|passphrase| !passphrase.is_empty())
+            .map(|passphrase| Self::Passphrase(Zeroizing::new(passphrase))))
+    }
+
     /// Parses the base64 text of a key file (32 random bytes).
     pub fn from_key_file_text(text: &str) -> Result<Self, CredentialError> {
         let bytes =

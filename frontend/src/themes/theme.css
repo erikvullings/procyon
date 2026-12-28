@@ -8063,3 +8063,29 @@ button.fm-activity-count {
   max-height: 8rem;
   overflow: auto;
 }
+
+/* Settings export, import and backups (task 0525). */
+.fm-settings-modes {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.fm-settings-modes [aria-pressed="true"] {
+  text-decoration: underline;
+}
+
+.fm-settings-sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+}
+
+.fm-settings-changes {
+  max-height: 8rem;
+  overflow: auto;
+}
+
+.fm-settings-backup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}

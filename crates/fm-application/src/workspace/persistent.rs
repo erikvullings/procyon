@@ -60,7 +60,7 @@ impl JsonFileWorkspaceRepository {
     /// with no `$HOME`/`$XDG_CONFIG_HOME`).
     #[must_use]
     pub fn default_directory() -> PathBuf {
-        dirs::config_dir()
+        fm_settings::data_dirs::config_dir()
             .unwrap_or_else(|| PathBuf::from(".procyon-config"))
             .join("procyon")
             .join("workspaces")
