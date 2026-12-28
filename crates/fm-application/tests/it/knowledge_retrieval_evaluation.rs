@@ -11,8 +11,8 @@ use fm_application::knowledge_evaluation::{
     StrategyEvaluation, evaluate_knowledge_retrieval,
 };
 
-const CORPUS: &str = include_str!("fixtures/knowledge-retrieval-corpus-v1.json");
-const REPORT: &str = include_str!("../../../docs/evaluations/knowledge-retrieval-v1.json");
+const CORPUS: &str = include_str!("../fixtures/knowledge-retrieval-corpus-v1.json");
+const REPORT: &str = include_str!("../../../../docs/evaluations/knowledge-retrieval-v1.json");
 
 /// Honest description of what produced the checked-in numbers.
 const MEASUREMENT_BASIS: &str = "Deterministic repository fixture: production planner, \

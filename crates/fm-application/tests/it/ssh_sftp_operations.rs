@@ -1339,7 +1339,7 @@ async fn delaying_proxy(target: std::net::SocketAddr, one_way: Duration) -> std:
 /// Task 0493 benchmark: how fast a streamed copy runs between an SFTP server that is 0, 30 and
 /// 100 ms away (round trip, a delaying proxy) and the disk. Run by hand and read the output:
 ///
-/// `cargo nextest run -p fm-application --test ssh_sftp_operations --run-ignored only \
+/// `cargo nextest run -p fm-application --test it ssh_sftp_operations:: --run-ignored only \
 ///   --no-capture transfer_speed_over_latency`
 ///
 /// `BENCH_BYTES` sets the size (default 16 MiB). Uploads are left out unless `BENCH_UPLOAD` is
