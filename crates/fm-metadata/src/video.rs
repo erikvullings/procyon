@@ -968,4 +968,35 @@ mod tests {
             Err(VideoSamplingError::UnsupportedFormat)
         ));
     }
+
+    #[test]
+    fn a_fragmented_video_reports_no_frame_rate() {
+        use crate::bmff::box_bytes_for_tests as boxed;
+        let mut bytes = encode_fixture_mp4_frames(64, 64, &[0, 500], 500);
+        assert!(read_info(&bytes).frame_rate.is_some());
+        // Make it fragmented: `mvex` in the `moov` the writer put last, then one fragment.
+        let movie = bytes
+            .windows(4)
+            .rposition(|window| window == b"moov")
+            .expect("moov")
+            - 4;
+        let extends = boxed(b"mvex", &boxed(b"trex", &[0; 24]));
+        bytes.extend_from_slice(&extends);
+        let size = u32::try_from(bytes.len() - movie).expect("fits");
+        bytes[movie..movie + 4].copy_from_slice(&size.to_be_bytes());
+        let header = boxed(b"tfhd", &[0, 0, 0, 0, 0, 0, 0, 1]);
+        let run = boxed(b"trun", &[0, 0, 0, 0, 0, 0, 0, 1]);
+        let fragment = [
+            boxed(b"mfhd", &[0; 8]),
+            boxed(b"traf", &[header, run].concat()),
+        ]
+        .concat();
+        bytes.extend_from_slice(&boxed(b"moof", &fragment));
+        let info = read_info(&bytes);
+        assert_eq!((info.width, info.frame_rate), (Some(64), None));
+    }
+
+    fn read_info(bytes: &[u8]) -> crate::VideoInfo {
+        crate::read_video_info(Cursor::new(bytes), bytes.len() as u64).expect("video info")
+    }
 }

@@ -39,8 +39,9 @@ pub fn read_video_info<R: Read + Seek>(reader: R, size: u64) -> Option<VideoInfo
         duration: (reader.timescale() > 0)
             .then(|| reader.duration())
             .filter(|duration| !duration.is_zero()),
+        // Only the first fragments of a fragmented file are read, too few to count its frames.
         frame_rate: track
-            .filter(|track| track.timescale() > 0)
+            .filter(|track| !reader.is_fragmented() && track.timescale() > 0)
             .map(mp4::Mp4Track::frame_rate)
             .filter(|rate| rate.is_finite() && *rate > 0.0),
         codec: track

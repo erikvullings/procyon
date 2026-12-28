@@ -11,6 +11,8 @@ use std::io::{self, Read, Seek, SeekFrom};
 /// Largest `moov` box parsed (hours of video index in a few MiB).
 const MAX_MOOV_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_MOOF_BYTES: u64 = 8 * 1024 * 1024;
+/// Fragment indexes kept while looking for the first one that holds video.
+const MAX_TOTAL_MOOF_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_FTYP_BYTES: u64 = 4 * 1024;
 const MAX_TOP_BOXES: usize = 4096;
 const MAX_DEPTH: usize = 10;
@@ -154,16 +156,51 @@ fn check_box(
     )
 }
 
-/// Walks the top-level boxes up to the end of the index. Returns where parsing may stop and the
-/// boxes to hide.
+/// What the top-level boxes walked so far told.
+#[derive(Default)]
+struct Plan {
+    patches: Vec<u64>,
+    has_type: bool,
+    has_movie: bool,
+    /// Samples of the movie are still to come in fragments.
+    fragmented: bool,
+    video_tracks: Vec<u32>,
+    fragment_bytes: u64,
+}
+
+/// Walks the top-level boxes up to the end of the index, which in a fragmented file is the first
+/// fragment with video samples. Returns where parsing may stop and the boxes to hide.
 fn plan<R: Read + Seek>(reader: &mut R, length: u64) -> Option<(u64, Vec<u64>)> {
-    let mut patches = Vec::new();
+    let mut plan = Plan::default();
     let mut offset = 0_u64;
-    let (mut has_type, mut has_movie, mut fragmented) = (false, false, false);
     for _ in 0..MAX_TOP_BOXES {
         if offset.checked_add(8).is_none_or(|end| end > length) {
             break;
         }
+        match plan.visit(reader, offset, length) {
+            Some(Some(end)) => offset = end,
+            Some(None) => break,
+            // Past the first fragment there is already something to parse: stop before the box
+            // that is broken, cut off or too large.
+            None if plan.fragment_bytes > 0 => break,
+            None => return None,
+        }
+        if plan.has_type && plan.has_movie && !plan.fragmented {
+            break;
+        }
+    }
+    (plan.has_type && plan.has_movie).then_some((offset, plan.patches))
+}
+
+impl Plan {
+    /// Checks the box at `offset`. Returns where it ends, `Some(None)` for one the walk stops at
+    /// and `None` for one that is not safe to parse.
+    fn visit<R: Read + Seek>(
+        &mut self,
+        reader: &mut R,
+        offset: u64,
+        length: u64,
+    ) -> Option<Option<u64>> {
         reader.seek(SeekFrom::Start(offset)).ok()?;
         let mut header = [0; 8];
         reader.read_exact(&mut header).ok()?;
@@ -175,7 +212,7 @@ fn plan<R: Read + Seek>(reader: &mut R, length: u64) -> Option<(u64, Vec<u64>)> 
             (size, head) = (u64::from_be_bytes(large), 16);
         } else if size == 0 {
             // To the end of the file; the crate stops here too.
-            break;
+            return Some(None);
         }
         let end = offset.checked_add(size)?;
         if size < head || end > length {
@@ -186,56 +223,93 @@ fn plan<R: Read + Seek>(reader: &mut R, length: u64) -> Option<(u64, Vec<u64>)> 
                 if head != 8 || !(16..=MAX_FTYP_BYTES).contains(&size) {
                     return None;
                 }
-                has_type = true;
+                self.has_type = true;
             }
             b"moov" | b"moof" => {
-                let limit = if &kind == b"moov" {
+                let movie = &kind == b"moov";
+                let limit = if movie {
                     MAX_MOOV_BYTES
                 } else {
                     MAX_MOOF_BYTES
                 };
-                if size > limit {
+                if size > limit || !movie && self.fragment_bytes + size > MAX_TOTAL_MOOF_BYTES {
                     return None;
                 }
                 let mut payload = vec![0; usize::try_from(size - head).ok()?];
                 reader.read_exact(&mut payload).ok()?;
-                check_children(&payload, offset + head, &kind, 0, &mut patches)?;
-                if &kind == b"moov" {
-                    has_movie = true;
-                    fragmented = has_child(&payload, b"mvex");
+                check_children(&payload, offset + head, &kind, 0, &mut self.patches)?;
+                if movie {
+                    self.has_movie = true;
+                    self.fragmented = children(&payload).any(|(kind, _)| kind == *b"mvex");
+                    self.video_tracks = video_tracks(&payload);
                 } else {
-                    fragmented = false;
+                    self.fragment_bytes += size;
+                    // Without a video track the first fragment is as good as any.
+                    if self.video_tracks.is_empty() || has_samples_of(&payload, &self.video_tracks)
+                    {
+                        self.fragmented = false;
+                    }
                 }
             }
             b"emsg" => {
-                if patches.len() >= MAX_PATCHES {
+                if self.patches.len() >= MAX_PATCHES {
                     return None;
                 }
-                patches.push(offset + 4);
+                self.patches.push(offset + 4);
             }
             _ => {}
         }
-        offset = end;
-        if has_type && has_movie && !fragmented {
-            break;
-        }
+        Some(Some(end))
     }
-    (has_type && has_movie).then_some((offset, patches))
 }
 
-/// Whether the (already checked) children in `payload` include a box of `kind`.
-fn has_child(payload: &[u8], kind: &[u8; 4]) -> bool {
-    let mut at = 0;
-    while let Some(header) = payload.get(at..at + 8) {
-        if &header[4..] == kind {
-            return true;
+/// The type and payload of each of the (already checked) boxes filling `payload`.
+fn children(payload: &[u8]) -> impl Iterator<Item = ([u8; 4], &[u8])> {
+    let mut rest = payload;
+    std::iter::from_fn(move || {
+        let size = usize::try_from(number(rest.get(..4)?)).ok()?;
+        let kind = rest.get(4..8)?.try_into().ok()?;
+        let body = rest.get(8..size)?;
+        rest = &rest[size..];
+        Some((kind, body))
+    })
+}
+
+fn child<'a>(payload: &'a [u8], wanted: &[u8; 4]) -> Option<&'a [u8]> {
+    children(payload)
+        .find(|(kind, _)| kind == wanted)
+        .map(|(_, body)| body)
+}
+
+/// The ids of the video tracks in the payload of a `moov` box.
+fn video_tracks(movie: &[u8]) -> Vec<u32> {
+    let id_of = |track: &[u8]| {
+        let handler = child(child(track, b"mdia")?, b"hdlr")?.get(8..12)?;
+        if handler != b"vide" {
+            return None;
         }
-        match usize::try_from(number(&header[..4])) {
-            Ok(size) if size >= 8 => at += size,
-            _ => break,
-        }
-    }
-    false
+        let header = child(track, b"tkhd")?;
+        // Two times precede the id, 64 bits each in version 1.
+        let at = if header.first() == Some(&1) { 20 } else { 12 };
+        u32::try_from(number(header.get(at..at + 4)?)).ok()
+    };
+    children(movie)
+        .filter(|(kind, _)| kind == b"trak")
+        .filter_map(|(_, track)| id_of(track))
+        .collect()
+}
+
+/// Whether the payload of a `moof` box has samples for one of `tracks`.
+fn has_samples_of(fragment: &[u8], tracks: &[u32]) -> bool {
+    let counts = |run: &[u8]| run.get(4..8).is_some_and(|count| number(count) > 0);
+    children(fragment)
+        .filter(|(kind, _)| kind == b"traf")
+        .any(|(_, traf)| {
+            child(traf, b"tfhd")
+                .and_then(|header| header.get(4..8))
+                .is_some_and(|id| tracks.iter().any(|track| u64::from(*track) == number(id)))
+                && child(traf, b"trun").is_some_and(counts)
+        })
 }
 
 /// The parsed index of the `length`-byte MP4/MOV behind `reader`; `None` when it is not one, or
@@ -264,6 +338,11 @@ pub(crate) fn sample_size_if_readable(track: &mp4::Mp4Track, sample_id: u32) -> 
         return None;
     }
     if !track.trafs.is_empty() {
+        // The crate divides by the samples per fragment to tell whether a later one is a
+        // keyframe.
+        if sample_id != 1 && (track.sample_count() as usize) < track.trafs.len() {
+            return None;
+        }
         let mut index = sample_id - 1;
         for run in track.trafs.iter().filter_map(|traf| traf.trun.as_ref()) {
             if index < run.sample_count {
@@ -388,5 +467,64 @@ mod tests {
             all.extend_from_slice(&piece[..read]);
         }
         assert_eq!(all, b"0123free89");
+    }
+
+    fn words(values: &[u32]) -> Vec<u8> {
+        values
+            .iter()
+            .flat_map(|value| value.to_be_bytes())
+            .collect()
+    }
+
+    fn track(id: u32, handler: &[u8; 4]) -> Vec<u8> {
+        let header = boxed(b"tkhd", &words(&[0, 0, 0, id]));
+        let handler = [&words(&[0, 0])[..], handler].concat();
+        let media = boxed(b"mdia", &boxed(b"hdlr", &handler));
+        boxed(b"trak", &[header, media].concat())
+    }
+
+    fn fragment(track: u32, samples: u32) -> Vec<u8> {
+        let header = boxed(b"tfhd", &words(&[0, track]));
+        let run = boxed(b"trun", &words(&[0, samples]));
+        boxed(b"moof", &boxed(b"traf", &[header, run].concat()))
+    }
+
+    fn fragmented(fragments: &[Vec<u8>]) -> Vec<u8> {
+        let movie = [
+            movie_header(),
+            track(1, b"soun"),
+            track(2, b"vide"),
+            boxed(b"mvex", &[]),
+        ]
+        .concat();
+        let mut bytes = file(&movie);
+        for fragment in fragments {
+            bytes.extend_from_slice(fragment);
+            bytes.extend_from_slice(&boxed(b"mdat", &[0; 16]));
+        }
+        bytes
+    }
+
+    fn planned_end(bytes: &[u8]) -> Option<u64> {
+        plan(&mut Cursor::new(bytes), bytes.len() as u64).map(|(end, _)| end)
+    }
+
+    #[test]
+    fn fragments_are_walked_until_one_holds_video_samples() {
+        let audio = fragment(1, 4);
+        let empty = fragment(2, 0);
+        let video = fragment(2, 3);
+        let bytes = fragmented(&[audio.clone(), empty.clone(), video.clone(), fragment(2, 3)]);
+        let through_video = fragmented(&[audio, empty, video]).len() - 24;
+        assert_eq!(planned_end(&bytes), Some(through_video as u64));
+    }
+
+    #[test]
+    fn a_broken_box_after_a_fragment_ends_the_walk_there() {
+        let audio = fragmented(&[fragment(1, 4)]);
+        let mut bytes = audio.clone();
+        bytes.extend_from_slice(&words(&[4096]));
+        bytes.extend_from_slice(b"mdat");
+        assert_eq!(planned_end(&bytes), Some(audio.len() as u64));
     }
 }

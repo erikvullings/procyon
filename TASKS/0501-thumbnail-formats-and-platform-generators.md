@@ -87,3 +87,8 @@ One PR per group.
     movies the crate itself accepts. Fragmented files: only the first fragment is parsed.
   - SVG: drawings with filters keep their icon; rendering is abandoned after 5 s, at most 6 render
     threads alive (a thread cannot be killed).
+- 2026-12-28 claude (review fix): a fragmented MP4 was read only up to its first `moof`, so no
+  thumbnail when audio came first. The walk now goes on to a fragment with video samples (16 MiB of
+  fragment indexes at most), and no frame rate is reported for fragmented files. Not tried on a
+  real recording; the `mp4` crate still ignores `trun` data offsets, so only a `tfhd` base offset
+  locates a fragment's samples.
