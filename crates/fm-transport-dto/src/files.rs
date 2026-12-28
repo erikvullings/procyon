@@ -993,6 +993,11 @@ pub struct GitLogEntryDto {
     pub committed_at: chrono::DateTime<chrono::Utc>,
     /// The commit message's first line.
     pub summary: String,
+    /// The file's path in this commit, relative to the repository root.
+    pub path: String,
+    /// The path it had before, when this commit renamed it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_path: Option<String>,
 }
 
 /// A file's git history: empty when the file is outside a git working tree, on a non-local
@@ -1086,6 +1091,8 @@ impl From<fm_domain::GitLogEntry> for GitLogEntryDto {
             author_email: entry.author_email,
             committed_at: entry.committed_at,
             summary: entry.summary,
+            path: entry.path,
+            previous_path: entry.previous_path,
         }
     }
 }
@@ -1297,6 +1304,8 @@ mod tests {
                 author_email: "ada@example.com".to_owned(),
                 committed_at: "2026-01-15T09:30:00Z".parse().expect("valid timestamp"),
                 summary: "fix(app): handle empty selection".to_owned(),
+                path: "src/main.rs".to_owned(),
+                previous_path: None,
             }],
         };
         let json = serde_json::to_string(&response).expect("serialization must succeed");

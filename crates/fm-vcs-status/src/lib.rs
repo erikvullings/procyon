@@ -14,14 +14,23 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use fm_domain::{EntryKind, EntrySummary, GitFileStatus};
 use thiserror::Error;
 
 mod branches;
+mod command;
+mod files;
+mod history;
 mod summary;
 
 pub use branches::{BranchList, SwitchError, list_branches, switch_branch};
+pub use files::{
+    CommitContents, DiscardPlan, GitFileError, StagedChanges, StagedFile, StagedKind, commit,
+    commit_contents, discard_plan, head_content, repository_dirs, restore_from_head, stage,
+    staged_changes, unstage,
+};
 pub use summary::{ChangedPath, WorkingTreeSummary, working_tree_summary};
 
 /// Failure to evaluate repository ignore rules during semantic enumeration.
@@ -147,6 +156,15 @@ struct RepoStatus {
     /// Path (relative to the repo root) -> aggregated status, for every
     /// ancestor directory of a non-clean file.
     dirs: HashMap<PathBuf, GitFileStatus>,
+    /// The index file and when it was written, so staging or committing is noticed: neither
+    /// changes a listed file.
+    index: Option<(PathBuf, Option<SystemTime>)>,
+}
+
+fn modified_at(path: &Path) -> Option<SystemTime> {
+    std::fs::metadata(path)
+        .and_then(|metadata| metadata.modified())
+        .ok()
 }
 
 impl GitStatusService {
@@ -250,7 +268,12 @@ impl GitStatusService {
     async fn status_for(&self, repo_root: &Path) -> Arc<RepoStatus> {
         {
             let inner = self.inner.lock().expect("git status lock poisoned");
-            if let Some(cached) = inner.statuses.get(repo_root) {
+            if let Some(cached) = inner.statuses.get(repo_root)
+                && cached
+                    .index
+                    .as_ref()
+                    .is_none_or(|(path, written)| modified_at(path) == *written)
+            {
                 return Arc::clone(cached);
             }
         }
@@ -281,23 +304,10 @@ impl GitStatusService {
         result_limit: usize,
         scan_limit: usize,
     ) -> Vec<fm_domain::GitLogEntry> {
-        let path = canonical(path);
-        let Some(parent) = path.parent() else {
-            return Vec::new();
-        };
-        let Some(repo_root) = self.repo_root_for(parent) else {
-            return Vec::new();
-        };
-        let Ok(rel_path) = path.strip_prefix(&repo_root) else {
-            return Vec::new();
-        };
-        let rel_path = rel_path.to_path_buf();
-        tokio::task::spawn_blocking(move || {
-            compute_file_history(&repo_root, &rel_path, result_limit, scan_limit)
-                .unwrap_or_default()
-        })
-        .await
-        .unwrap_or_default()
+        let path = path.to_path_buf();
+        tokio::task::spawn_blocking(move || history::file_history(&path, result_limit, scan_limit))
+            .await
+            .unwrap_or_default()
     }
 
     #[cfg(test)]
@@ -375,7 +385,13 @@ fn compute_repo_status(repo_root: &Path) -> Option<RepoStatus> {
         }
     }
 
-    Some(RepoStatus { files, dirs })
+    let index = repo.path().join("index");
+    let written = modified_at(&index);
+    Some(RepoStatus {
+        files,
+        dirs,
+        index: Some((index, written)),
+    })
 }
 
 /// Resolves whether each `(index, path relative to the repo root)` pair is
@@ -400,87 +416,6 @@ fn resolve_ignored(repo_root: &Path, unresolved: Vec<(usize, PathBuf)>) -> Vec<(
             (index, ignored)
         })
         .collect()
-}
-
-/// Walks commits reachable from `HEAD`, newest first, collecting the ones whose tree-diff against
-/// each parent (or, for a root commit, against the empty tree) touches `rel_path`.
-fn compute_file_history(
-    repo_root: &Path,
-    rel_path: &Path,
-    result_limit: usize,
-    scan_limit: usize,
-) -> Option<Vec<fm_domain::GitLogEntry>> {
-    let repo = git2::Repository::open(repo_root).ok()?;
-    let mut revwalk = repo.revwalk().ok()?;
-    revwalk.push_head().ok()?;
-    // TOPOLOGICAL keeps parents after children even when several commits share the same
-    // second-resolution author time (common in fast test fixtures and squashed history).
-    revwalk
-        .set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)
-        .ok()?;
-
-    let mut entries = Vec::new();
-    for oid in revwalk.take(scan_limit) {
-        if entries.len() >= result_limit {
-            break;
-        }
-        let oid = oid.ok()?;
-        let commit = repo.find_commit(oid).ok()?;
-        if !commit_touches_path(&repo, &commit, rel_path) {
-            continue;
-        }
-        let author = commit.author();
-        let Some(committed_at) = chrono::DateTime::from_timestamp(commit.time().seconds(), 0)
-        else {
-            continue;
-        };
-        entries.push(fm_domain::GitLogEntry {
-            commit_id: oid.to_string(),
-            short_id: commit
-                .as_object()
-                .short_id()
-                .ok()
-                .and_then(|buf| buf.as_str().ok().map(str::to_owned))
-                .unwrap_or_else(|| oid.to_string()),
-            author_name: author.name().unwrap_or("").to_owned(),
-            author_email: author.email().unwrap_or("").to_owned(),
-            committed_at,
-            summary: commit.summary().ok().flatten().unwrap_or("").to_owned(),
-        });
-    }
-    Some(entries)
-}
-
-/// Whether `commit`'s tree differs from every parent's tree (or, for a root commit, the empty
-/// tree) at `rel_path`. Uses a pathspec-scoped diff so only the one path's delta is computed,
-/// not the whole tree.
-fn commit_touches_path(repo: &git2::Repository, commit: &git2::Commit, rel_path: &Path) -> bool {
-    let Ok(tree) = commit.tree() else {
-        return false;
-    };
-    let mut diff_options = git2::DiffOptions::new();
-    diff_options.pathspec(rel_path.to_string_lossy().as_ref());
-
-    if commit.parent_count() == 0 {
-        return repo
-            .diff_tree_to_tree(None, Some(&tree), Some(&mut diff_options))
-            .is_ok_and(|diff| diff.deltas().len() > 0);
-    }
-    for parent_index in 0..commit.parent_count() {
-        let Ok(parent) = commit.parent(parent_index) else {
-            continue;
-        };
-        let Ok(parent_tree) = parent.tree() else {
-            continue;
-        };
-        let touched = repo
-            .diff_tree_to_tree(Some(&parent_tree), Some(&tree), Some(&mut diff_options))
-            .is_ok_and(|diff| diff.deltas().len() > 0);
-        if touched {
-            return true;
-        }
-    }
-    false
 }
 
 /// Maps `git2`'s bitflags onto the single status the column shows,

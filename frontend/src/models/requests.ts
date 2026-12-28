@@ -9,8 +9,12 @@ import type { DocxPreviewSessionRequestDto } from '../api/generated/models/docxP
 import type { EditorConfigDto } from '../api/generated/models/editorConfigDto';
 import type { GetFileGitHistoryResponseDto } from '../api/generated/models/getFileGitHistoryResponseDto';
 import type { GetGitRepositoryResponseDto } from '../api/generated/models/getGitRepositoryResponseDto';
+import type { GitCommitDto } from '../api/generated/models/gitCommitDto';
+import type { GitFileDiffRequestDto } from '../api/generated/models/gitFileDiffRequestDto';
+import type { GitFileDiffResponseDto } from '../api/generated/models/gitFileDiffResponseDto';
 import type { GitLogEntryDto } from '../api/generated/models/gitLogEntryDto';
 import type { GitRepositoryDto } from '../api/generated/models/gitRepositoryDto';
+import type { GitStagedResponseDto } from '../api/generated/models/gitStagedResponseDto';
 import type { JsonTokenSpanDto } from '../api/generated/models/jsonTokenSpanDto';
 import type { LoadEditableFileResponseDto } from '../api/generated/models/loadEditableFileResponseDto';
 import type { OpenDocxPreviewRequestDto } from '../api/generated/models/openDocxPreviewRequestDto';
@@ -223,6 +227,8 @@ export interface StartOperationRequest {
   splitFile?: SplitFile;
   /** The changes of a `transformImages` operation (task 0536). */
   imageTransform?: ImageTransform;
+  /** The message of a `gitCommit` operation (task 0526). */
+  gitCommit?: GitCommit;
   /** The changes of an `editAudioTags` operation (task 0538). */
   audioTagEdit?: AudioTagEdit;
   /** The options of an `editPdf` operation (task 0537). */
@@ -496,6 +502,32 @@ export type GitLogEntry = GitLogEntryDto;
 
 /** The result of a {@link GitFileHistoryRequest}: empty when the file has no history to show. */
 export type GitFileHistoryResult = GetFileGitHistoryResponseDto;
+
+/** The two sides to compare: `HEAD` against the file, or one commit against its parent. */
+export type GitFileDiffRequest = GitFileDiffRequestDto;
+
+export type GitFileDiffResult = GitFileDiffResponseDto;
+
+/** Stages (`staged`) or unstages entries of one working tree. */
+export interface GitStageRequest {
+  locations: readonly Location[];
+  staged: boolean;
+}
+
+/** Restores a file from `HEAD`; its content goes to the trash first. */
+export interface GitDiscardRequest {
+  location: Location;
+}
+
+export interface GitStagedRequest {
+  location: Location;
+}
+
+/** What the next commit would contain, and the last commit's message to amend. */
+export type GitStagedResult = GitStagedResponseDto;
+
+/** The options of a `gitCommit` operation. */
+export type GitCommit = GitCommitDto;
 
 /** Asks for the git state of the working tree that owns a folder or file (task 0331). */
 export interface GitRepositoryRequest {

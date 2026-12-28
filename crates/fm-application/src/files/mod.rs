@@ -20,6 +20,7 @@ pub(crate) mod file_templates;
 pub(crate) mod folder_filing;
 pub(crate) mod folder_size;
 pub(crate) mod folder_views;
+pub(crate) mod git_files;
 pub(crate) mod git_repository;
 pub(crate) mod git_sync;
 pub(crate) mod hydration;

@@ -140,10 +140,16 @@ import type {
   GetCorpusThemeStatusRequest,
   GetDocumentSummaryRequest,
   GetSemanticFolderStatusRequest,
+  GitDiscardRequest,
+  GitFileDiffRequest,
+  GitFileDiffResult,
   GitFileHistoryRequest,
   GitFileHistoryResult,
   GitRepositoryRequest,
   GitRepositoryResult,
+  GitStagedRequest,
+  GitStagedResult,
+  GitStageRequest,
   HostKeyProbe,
   ImageBatch,
   ImageGenerationProgress,
@@ -2541,6 +2547,22 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   deleteFileTag(request: DeleteFileTagRequest, signal?: AbortSignal): Promise<void> {
     return invoke<void>('delete_file_tag', { request }, signal);
+  }
+
+  gitFileDiff(request: GitFileDiffRequest, signal?: AbortSignal): Promise<GitFileDiffResult> {
+    return invoke<GitFileDiffResult>('get_git_file_diff', { request }, signal);
+  }
+
+  gitStage(request: GitStageRequest, signal?: AbortSignal): Promise<void> {
+    return invoke<void>('stage_git_files', { request }, signal);
+  }
+
+  gitDiscard(request: GitDiscardRequest, signal?: AbortSignal): Promise<void> {
+    return invoke<void>('discard_git_changes', { request }, signal);
+  }
+
+  gitStaged(request: GitStagedRequest, signal?: AbortSignal): Promise<GitStagedResult> {
+    return invoke<GitStagedResult>('get_git_staged_changes', { request }, signal);
   }
 
   switchGitBranch(

@@ -30,7 +30,8 @@ export class GitRepositoryLoader {
 
   /** The folder's git state if it is in a working tree; loads or refreshes it as a side effect. */
   repository(location: Location): GitRepositoryState | undefined {
-    if (location.providerId !== 'local') return undefined;
+    // `file` is the demo tree of the mock runtime; real hosts only have `local` working trees.
+    if (location.providerId !== 'local' && location.providerId !== 'file') return undefined;
     const key = location.uri;
     const cached = this.cache.get(key);
     if (cached === undefined || this.now() - cached.loadedAt > STALE_AFTER_MS) this.load(location);

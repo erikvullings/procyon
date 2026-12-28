@@ -89,6 +89,7 @@ async fn run(service: &FileManagerService, files: &[&Path], edit: PdfEditDto) ->
                 image_transform: None,
                 pdf_edit: Some(edit),
                 audio_tag_edit: None,
+                git_commit: None,
                 symlink_policy: Default::default(),
                 permanent_delete_confirmed: false,
                 override_read_only: false,

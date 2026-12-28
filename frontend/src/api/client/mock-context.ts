@@ -369,6 +369,8 @@ export class MockContext {
   >();
 
   readonly fileContents = new Map<string, Uint8Array>();
+  /** Locations staged in the mock's git working tree. */
+  readonly gitStaged = new Set<string>();
 
   readonly docxSessions = new Map<string, Map<string, DocxPreviewResource>>();
 

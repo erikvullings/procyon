@@ -15,6 +15,13 @@ export interface GitLogEntryDto {
   commitId: string;
   /** When the commit was authored. */
   committedAt: string;
+  /** The file's path in this commit, relative to the repository root. */
+  path: string;
+  /**
+     * The path it had before, when this commit renamed it.
+     * @nullable
+     */
+  previousPath?: string | null;
   /** The commit's abbreviated id, as `git log --oneline` would show it. */
   shortId: string;
   /** The commit message's first line. */

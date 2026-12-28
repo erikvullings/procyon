@@ -1,6 +1,6 @@
 # 0526 Git actions on files: diff, stage, discard, commit, history
 
-Status: open
+Status: done
 Priority: low
 Subsystem: frontend, backend, git
 Depends on: 0513
@@ -47,3 +47,14 @@ leaving for a terminal or a git client.
 - 2026-12-20 claude: drafted from the git review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-28 claude: implemented. Reads use libgit2 (`fm-vcs-status`: `files.rs`, `history.rs`), writes the
+  system `git` (`command.rs`). Commit is the cancellable `gitCommit` operation and the only action
+  that runs hooks. Choices and limits:
+  - Discard needs a trash; without one it is refused. A staged version that differs from both HEAD
+    and the worktree is backed up too.
+  - A `filter.*` program defined by the repository's own config (not the person's) refuses
+    stage/unstage/discard.
+  - Compare shows the raw committed blob (an LFS file shows its pointer). Copies are written to
+    `<gitdir>/procyon-compare/` and pruned after 24 h.
+  - The mock runtime has one working tree, `Documents/Projects`.
+  - Not hand-tested: the Tauri host and the real trash; Windows not run.

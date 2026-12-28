@@ -76,6 +76,7 @@ fn empty_request() -> StartOperationRequestDto {
         image_transform: None,
         pdf_edit: None,
         audio_tag_edit: None,
+        git_commit: None,
         override_read_only: false,
         link: None,
         verify_transfer: false,

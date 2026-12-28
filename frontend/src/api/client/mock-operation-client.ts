@@ -103,6 +103,10 @@ export class MockOperationClient implements OperationClient {
         startedAt: '2026-01-01T00:00:00.000Z',
       };
       this.ctx.operations.set(operation.id, operation);
+      if (request.type === 'gitCommit') {
+        this.ctx.gitStaged.clear();
+        operation.state = 'completed';
+      }
       if (request.type === 'cullPhotos' && request.photoCulling !== undefined) {
         // Nothing to wait for: the values are stored at once.
         operation.state = 'completed';

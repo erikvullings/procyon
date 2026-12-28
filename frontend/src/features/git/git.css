@@ -1,0 +1,27 @@
+.fm-git-list {
+  max-height: 40vh;
+  overflow: auto;
+}
+
+.fm-git-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.fm-git-kind {
+  min-width: 6rem;
+  opacity: 0.7;
+}
+
+.fm-git-commit-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+textarea.fm-git-message {
+  width: 100%;
+  resize: vertical;
+}

@@ -116,6 +116,11 @@ export interface DialogCore {
   readonly activatePane: (client: FileManagerClient, paneId: PaneId) => Promise<void>;
   readonly actOnLinkAtCursor: (mode: 'open' | 'reveal') => void;
   readonly beginShowOnMap: (invocation: ActionInvocationContext | undefined) => void;
+  /** Carries out a git action on files; `false` for any other action. */
+  readonly runGitAction: (
+    actionId: string,
+    invocation: ActionInvocationContext | undefined,
+  ) => boolean;
 }
 
 export function createDialogWiring(shellState: ShellState, core: DialogCore) {
@@ -1121,6 +1126,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       beginPreviousVersions(invocation);
       return true;
     }
+    if (core.runGitAction(actionId, invocation)) return true;
     if (actionId === COMPARE_FILES_ACTION_ID) {
       beginCompareFiles(invocation);
       return true;

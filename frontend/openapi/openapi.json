@@ -6106,6 +6106,184 @@
         }
       }
     },
+    "/api/v1/git/discard": {
+      "post": {
+        "summary": "Restores a file from `HEAD`; what it held is moved to the trash first.",
+        "operationId": "discardGitChanges",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitDiscardRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The file was restored"
+          },
+          "400": {
+            "description": "Nothing to discard, or no usable trash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/git/file-diff": {
+      "post": {
+        "summary": "The two sides to compare: the committed version of a file with the current one, or one commit\nof its history with its parent. A committed version is written to a throwaway copy.",
+        "operationId": "getGitFileDiff",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitFileDiffRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Where to read both sides",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitFileDiffResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a committed file of a working tree",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/git/stage": {
+      "post": {
+        "summary": "Stages or unstages entries of one working tree. No hooks run.",
+        "operationId": "stageGitFiles",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitStageRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The index was updated"
+          },
+          "400": {
+            "description": "Not files of one working tree",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/git/staged": {
+      "post": {
+        "summary": "What the next commit of a working tree would contain. Committing is the `gitCommit` operation.",
+        "operationId": "getGitStagedChanges",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitStagedRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The staged files and the last message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitStagedResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a git working tree",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/health": {
       "get": {
         "summary": "Reports that the backend process is running and able to serve requests.",
@@ -26202,6 +26380,121 @@
         },
         "additionalProperties": false
       },
+      "GitCommitDto": {
+        "type": "object",
+        "description": "The options of a `gitCommit` operation, whose single source is a folder of the working tree.",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "amend": {
+            "type": "boolean",
+            "description": "Replaces the last commit instead of adding one."
+          },
+          "message": {
+            "type": "string",
+            "description": "The commit message."
+          }
+        }
+      },
+      "GitCommitRefDto": {
+        "type": "object",
+        "description": "Which commit of a file's history a comparison shows.",
+        "required": [
+          "commitId",
+          "path"
+        ],
+        "properties": {
+          "commitId": {
+            "type": "string",
+            "description": "The commit's full id."
+          },
+          "path": {
+            "type": "string",
+            "description": "The file's path in that commit, relative to the repository root."
+          },
+          "previousPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The path before the commit, when it renamed the file."
+          }
+        }
+      },
+      "GitDiffSideDto": {
+        "type": "object",
+        "description": "One side to compare.",
+        "required": [
+          "location",
+          "name"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "Where its content can be read; a committed version is a throwaway copy."
+          },
+          "name": {
+            "type": "string",
+            "description": "What to call it, such as `HEAD: main.rs`."
+          }
+        }
+      },
+      "GitDiscardRequestDto": {
+        "type": "object",
+        "description": "Restores a file to its committed version (`POST /api/v1/git/discard`). The current content is\nmoved to the trash first.",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The changed file."
+          }
+        }
+      },
+      "GitFileDiffRequestDto": {
+        "type": "object",
+        "description": "Asks for the two sides of a git comparison of one file\n(`POST /api/v1/git/file-diff`): the committed version against the current one, or, with\n`commit`, a commit against its parent.",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "commit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GitCommitRefDto",
+                "description": "A commit of its history; absent compares `HEAD` with the worktree."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The file."
+          }
+        }
+      },
+      "GitFileDiffResponseDto": {
+        "type": "object",
+        "description": "The two sides of a git comparison.",
+        "required": [
+          "left",
+          "right"
+        ],
+        "properties": {
+          "left": {
+            "$ref": "#/components/schemas/GitDiffSideDto",
+            "description": "The older version."
+          },
+          "right": {
+            "$ref": "#/components/schemas/GitDiffSideDto",
+            "description": "The newer one."
+          }
+        }
+      },
       "GitFileStatusDto": {
         "type": "string",
         "description": "An entry's git working-tree status (task 0135).",
@@ -26222,7 +26515,8 @@
           "authorName",
           "authorEmail",
           "committedAt",
-          "summary"
+          "summary",
+          "path"
         ],
         "properties": {
           "authorEmail": {
@@ -26241,6 +26535,17 @@
             "type": "string",
             "format": "date-time",
             "description": "When the commit was authored."
+          },
+          "path": {
+            "type": "string",
+            "description": "The file's path in this commit, relative to the repository root."
+          },
+          "previousPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The path it had before, when this commit renamed it."
           },
           "shortId": {
             "type": "string",
@@ -26310,6 +26615,103 @@
           "ahead": 1,
           "behind": 0,
           "hasUpstream": true
+        }
+      },
+      "GitStageRequestDto": {
+        "type": "object",
+        "description": "Stages or unstages entries (`POST /api/v1/git/stage`).",
+        "required": [
+          "locations",
+          "staged"
+        ],
+        "properties": {
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationDto"
+            },
+            "description": "Files or folders of one working tree."
+          },
+          "staged": {
+            "type": "boolean",
+            "description": "`true` stages them, `false` takes them out of the index."
+          }
+        }
+      },
+      "GitStagedFileDto": {
+        "type": "object",
+        "description": "One staged file.",
+        "required": [
+          "path",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/GitStagedKindDto",
+            "description": "What happened to it."
+          },
+          "path": {
+            "type": "string",
+            "description": "Path relative to the repository root."
+          }
+        }
+      },
+      "GitStagedKindDto": {
+        "type": "string",
+        "description": "How a staged file differs from the last commit.",
+        "enum": [
+          "added",
+          "modified",
+          "deleted",
+          "renamed"
+        ]
+      },
+      "GitStagedRequestDto": {
+        "type": "object",
+        "description": "Asks what the next commit would contain (`POST /api/v1/git/staged`).",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "A folder or file of the working tree."
+          }
+        }
+      },
+      "GitStagedResponseDto": {
+        "type": "object",
+        "description": "What the next commit would contain.",
+        "required": [
+          "root",
+          "files"
+        ],
+        "properties": {
+          "branch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The checked-out branch; absent on a detached head."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GitStagedFileDto"
+            },
+            "description": "Staged files, sorted by path."
+          },
+          "headMessage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last commit's message, to amend; absent before the first commit."
+          },
+          "root": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The repository root."
+          }
         }
       },
       "GpsPositionDto": {
@@ -32782,6 +33184,7 @@
           "editAudioTags",
           "lanSend",
           "lanReceive",
+          "gitCommit",
           "gitPull",
           "gitPush",
           "search",
@@ -45419,6 +45822,17 @@
               {
                 "$ref": "#/components/schemas/GeoTransformDto",
                 "description": "What a `transformGeo` operation does with each file (tasks 0281, 0282)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gitCommit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GitCommitDto",
+                "description": "The message of a `gitCommit` operation (task 0526)."
               },
               {
                 "type": "null"

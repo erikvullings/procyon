@@ -101,6 +101,29 @@ pub(crate) fn require_uri_within_roots(
     }
 }
 
+/// Rejects a git request whose repository uses a directory outside the accessible roots.
+pub(crate) fn require_repository_within_roots(
+    state: &crate::state::AppState,
+    location: &LocationDto,
+    request_id: Uuid,
+) -> Result<(), ApiError> {
+    if state.accessible_roots.is_empty() {
+        return Ok(());
+    }
+    for directory in state
+        .service
+        .git_repository_dirs(location)
+        .unwrap_or_default()
+    {
+        crate::accessible_roots::validate_within_accessible_roots(
+            &directory,
+            &state.accessible_roots,
+        )
+        .map_err(|_| ApiError::new(ApplicationError::PermissionDenied, request_id))?;
+    }
+    Ok(())
+}
+
 pub(crate) fn require_within_roots(
     location: &LocationDto,
     roots: &[PathBuf],

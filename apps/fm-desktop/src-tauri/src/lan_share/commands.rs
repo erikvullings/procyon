@@ -85,6 +85,7 @@ fn receiver(
                     image_transform: None,
                     pdf_edit: None,
                     audio_tag_edit: None,
+                    git_commit: None,
                     symlink_policy: Default::default(),
                     permanent_delete_confirmed: false,
                     override_read_only: false,

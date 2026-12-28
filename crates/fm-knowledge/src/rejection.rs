@@ -410,6 +410,26 @@ pub mod reason {
     pub const LESSON_WORDS_EMPTY: &str = "lessonWordsEmpty";
     /// The folder is not inside a git working tree.
     pub const NOT_A_GIT_REPOSITORY: &str = "notAGitRepository";
+    /// The path is not a file of the working tree (task 0526).
+    pub const GIT_OUTSIDE_REPOSITORY: &str = "gitOutsideRepository";
+    /// A single file is needed.
+    pub const GIT_NOT_A_FILE: &str = "gitNotAFile";
+    /// The file has no committed version.
+    pub const GIT_NOT_IN_HEAD: &str = "gitNotInHead";
+    /// The file has no changes.
+    pub const GIT_UNCHANGED: &str = "gitUnchanged";
+    /// A commit needs a message.
+    pub const GIT_EMPTY_MESSAGE: &str = "gitEmptyMessage";
+    /// The files belong to different repositories.
+    pub const GIT_MIXED_REPOSITORIES: &str = "gitMixedRepositories";
+    /// The repository configures its own filter program.
+    pub const GIT_UNTRUSTED_FILTER: &str = "gitUntrustedFilter";
+    /// The committed version is too large to compare.
+    pub const GIT_VERSION_TOO_LARGE: &str = "gitVersionTooLarge";
+    /// Discarding needs a trash to keep the current content.
+    pub const GIT_NO_TRASH: &str = "gitNoTrash";
+    /// `git` refused.
+    pub const GIT_FAILED: &str = "gitFailed";
 }
 
 /// Keys of the budget a preview exceeded (`resource` parameter of `previewBudget`).

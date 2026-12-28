@@ -1,0 +1,416 @@
+//! Tests of the per-file git actions (task 0526), in temporary repositories only.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use super::*;
+use crate::history::file_history;
+
+struct Fixture {
+    _dir: tempfile::TempDir,
+    root: PathBuf,
+    repo: git2::Repository,
+}
+
+impl Fixture {
+    /// A repository on `main` that ignores whatever the machine's own git config says about
+    /// identity, signing, hooks and line endings.
+    fn new() -> Self {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dunce::canonicalize(dir.path()).expect("canonical");
+        let repo = git2::Repository::init(&root).expect("init");
+        repo.set_head("refs/heads/main").expect("main");
+        let mut config = repo.config().expect("config");
+        for (key, value) in [
+            ("user.name", "T"),
+            ("user.email", "t@example.com"),
+            ("commit.gpgsign", "false"),
+            ("core.autocrlf", "false"),
+        ] {
+            config.set_str(key, value).expect("config");
+        }
+        let hooks = root.join(".git").join("hooks");
+        config
+            .set_str("core.hooksPath", hooks.to_str().expect("utf8"))
+            .expect("hooks path");
+        Self {
+            _dir: dir,
+            root,
+            repo,
+        }
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.root.join(name)
+    }
+
+    fn write(&self, name: &str, content: &str) {
+        fs::write(self.path(name), content).expect("write");
+    }
+
+    fn read(&self, name: &str) -> String {
+        fs::read_to_string(self.path(name)).expect("read")
+    }
+
+    fn commit(&self, message: &str) {
+        stage(std::slice::from_ref(&self.root)).expect("stage all");
+        commit(&self.root, message, false, &|| false).expect("commit");
+    }
+
+    fn head_message(&self) -> String {
+        let head = self.repo.head().expect("head").peel_to_commit().expect("c");
+        head.message().expect("message").trim_end().to_owned()
+    }
+
+    fn status(&self, name: &str) -> git2::Status {
+        let mut index = self.repo.index().expect("index");
+        index.read(true).expect("reload");
+        self.repo.status_file(Path::new(name)).expect("status")
+    }
+
+    fn set_config(&self, key: &str, value: &str) {
+        self.repo
+            .config()
+            .expect("config")
+            .set_str(key, value)
+            .expect("set");
+    }
+
+    #[cfg(unix)]
+    fn hook(&self, name: &str, script: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        let path = self.root.join(".git").join("hooks").join(name);
+        fs::create_dir_all(path.parent().expect("parent")).expect("hooks dir");
+        fs::write(&path, format!("#!/bin/sh\n{script}\n")).expect("hook");
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("chmod");
+    }
+}
+
+fn staged_paths(dir: &Path) -> Vec<(String, StagedKind)> {
+    staged_changes(dir)
+        .expect("staged")
+        .files
+        .into_iter()
+        .map(|file| (file.path, file.kind))
+        .collect()
+}
+
+#[test]
+fn stages_and_unstages_a_change_and_a_deletion() {
+    let fixture = Fixture::new();
+    fixture.write("a.txt", "1");
+    fixture.write("b.txt", "1");
+    fixture.commit("one");
+    fixture.write("a.txt", "2");
+    fs::remove_file(fixture.path("b.txt")).expect("remove");
+
+    stage(&[fixture.path("a.txt"), fixture.path("b.txt")]).expect("stage");
+    assert_eq!(
+        staged_paths(&fixture.root),
+        [
+            ("a.txt".to_owned(), StagedKind::Modified),
+            ("b.txt".to_owned(), StagedKind::Deleted)
+        ]
+    );
+
+    unstage(&[fixture.path("a.txt")]).expect("unstage");
+    assert_eq!(
+        staged_paths(&fixture.root),
+        [("b.txt".to_owned(), StagedKind::Deleted)]
+    );
+    assert_eq!(fixture.read("a.txt"), "2");
+}
+
+#[test]
+fn unstages_before_the_first_commit() {
+    let fixture = Fixture::new();
+    fixture.write("a.txt", "1");
+    stage(&[fixture.path("a.txt")]).expect("stage");
+    assert_eq!(
+        staged_paths(&fixture.root),
+        [("a.txt".to_owned(), StagedKind::Added)]
+    );
+    unstage(&[fixture.path("a.txt")]).expect("unstage");
+    assert!(staged_paths(&fixture.root).is_empty());
+    assert_eq!(fixture.read("a.txt"), "1");
+}
+
+#[test]
+fn a_name_is_never_read_as_a_pattern_or_an_option() {
+    let fixture = Fixture::new();
+    for name in ["-n.txt", "[a].txt", "a.txt"] {
+        fixture.write(name, "1");
+    }
+    stage(&[fixture.path("-n.txt"), fixture.path("[a].txt")]).expect("stage");
+    let names: Vec<String> = staged_paths(&fixture.root)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(names, ["-n.txt", "[a].txt"]);
+}
+
+#[test]
+fn commits_what_is_staged_and_amends_it() {
+    let fixture = Fixture::new();
+    fixture.write("a.txt", "1");
+    fixture.commit("one");
+    fixture.write("a.txt", "2");
+    fixture.write("new.txt", "new");
+    stage(&[fixture.path("a.txt")]).expect("stage");
+
+    commit(&fixture.root, "two\n\n# kept", false, &|| false).expect("commit");
+    assert_eq!(fixture.head_message(), "two\n\n# kept");
+    assert_eq!(fixture.status("new.txt"), git2::Status::WT_NEW);
+    assert_eq!(
+        staged_changes(&fixture.root).expect("staged").head_message,
+        Some("two\n\n# kept".to_owned())
+    );
+
+    commit(&fixture.root, "two, amended", true, &|| false).expect("amend");
+    assert_eq!(fixture.head_message(), "two, amended");
+    let head = fixture.repo.head().expect("head").peel_to_commit();
+    assert_eq!(head.expect("commit").parent_count(), 1);
+}
+
+#[test]
+fn an_empty_message_or_nothing_staged_does_not_commit() {
+    let fixture = Fixture::new();
+    fixture.write("a.txt", "1");
+    fixture.commit("one");
+    assert!(matches!(
+        commit(&fixture.root, "  \n", false, &|| false),
+        Err(GitFileError::EmptyMessage)
+    ));
+    assert!(matches!(
+        commit(&fixture.root, "nothing", false, &|| false),
+        Err(GitFileError::Failed(_))
+    ));
+    assert_eq!(fixture.head_message(), "one");
+}
+
+#[cfg(unix)]
+#[test]
+fn hooks_run_on_commit_and_on_nothing_else() {
+    let fixture = Fixture::new();
+    fixture.write("a.txt", "1");
+    fixture.commit("one");
+    for name in ["post-index-change", "post-checkout"] {
+        fixture.hook(name, &format!("touch ran-{name}"));
+    }
+    fixture.write("a.txt", "2");
+    stage(&[fixture.path("a.txt")]).expect("stage");
+    unstage(&[fixture.path("a.txt")]).expect("unstage");
+    restore_from_head(&fixture.path("a.txt")).expect("restore");
+    assert!(!fixture.path("ran-post-index-change").exists());
+    assert!(!fixture.path("ran-post-checkout").exists());
+
+    fixture.write("a.txt", "3");
+    stage(&[fixture.path("a.txt")]).expect("stage");
+    fixture.hook("pre-commit", "echo refused by hook >&2; exit 1");
+    let error = commit(&fixture.root, "two", false, &|| false).expect_err("hook");
+    assert!(matches!(&error, GitFileError::Failed(text) if text.contains("refused by hook")));
+    assert_eq!(fixture.head_message(), "one");
+}
+
+#[cfg(unix)]
+#[test]
+fn cancelling_a_commit_stops_its_hook() {
+    let fixture = Fixture::new();
+    fixture.write("a.txt", "1");
+    stage(&[fixture.path("a.txt")]).expect("stage");
+    fixture.hook("pre-commit", "touch started; sleep 30; touch finished");
+    let started = std::time::Instant::now();
+    let marker = fixture.path("started");
+    let error = commit(&fixture.root, "one", false, &|| marker.exists()).expect_err("cancel");
+    assert!(matches!(error, GitFileError::Cancelled));
+    assert!(started.elapsed() < std::time::Duration::from_secs(15));
+    assert!(!fixture.path("finished").exists());
+    assert!(!fixture.path(".git/index.lock").exists());
+    assert!(fixture.repo.head().is_err(), "nothing was committed");
+}
+
+#[cfg(unix)]
+#[test]
+fn reading_and_staging_never_run_programs_named_by_the_repository() {
+    let fixture = Fixture::new();
+    fixture.write("a.txt", "1\n");
+    fixture.write(".gitattributes", "*.txt diff=evil\n");
+    fixture.commit("one");
+    let marker = fixture.path("ran");
+    let script = format!("touch '{}'; false", marker.display());
+    for key in ["core.fsmonitor", "diff.external", "diff.evil.textconv"] {
+        fixture.set_config(key, &script);
+    }
+    fixture.write("a.txt", "2\n");
+
+    assert_eq!(head_content(&fixture.path("a.txt")).expect("head"), b"1\n");
+    assert_eq!(staged_paths(&fixture.root).len(), 0);
+    stage(&[fixture.path("a.txt")]).expect("stage");
+    unstage(&[fixture.path("a.txt")]).expect("unstage");
+    restore_from_head(&fixture.path("a.txt")).expect("restore");
+    assert!(!marker.exists());
+}
+
+#[test]
+fn a_filter_defined_by_the_repository_is_refused() {
+    let fixture = Fixture::new();
+    fixture.write("a.txt", "1");
+    fixture.commit("one");
+    fixture.write(".gitattributes", "*.txt filter=evil\n");
+    fixture.set_config("filter.evil.clean", "definitely-not-run");
+    fixture.write("a.txt", "2");
+    let path = fixture.path("a.txt");
+    for result in [
+        stage(std::slice::from_ref(&path)),
+        unstage(std::slice::from_ref(&path)),
+        restore_from_head(&path),
+        discard_plan(&path).map(drop),
+    ] {
+        assert!(matches!(result, Err(GitFileError::UntrustedFilter(name))
+            if name == "filter.evil.clean"));
+    }
+    assert_eq!(fixture.read("a.txt"), "2");
+}
+
+#[test]
+fn restores_the_committed_version_in_the_worktree_and_the_index() {
+    let fixture = Fixture::new();
+    fixture.write("a.txt", "committed");
+    fixture.commit("one");
+    fixture.write("a.txt", "staged");
+    stage(&[fixture.path("a.txt")]).expect("stage");
+    fixture.write("a.txt", "edited");
+
+    let plan = discard_plan(&fixture.path("a.txt")).expect("plan");
+    assert!(plan.exists);
+    assert_eq!(plan.staged_version.as_deref(), Some(b"staged".as_slice()));
+
+    restore_from_head(&fixture.path("a.txt")).expect("restore");
+    assert_eq!(fixture.read("a.txt"), "committed");
+    assert_eq!(fixture.status("a.txt"), git2::Status::CURRENT);
+}
+
+#[test]
+fn restores_a_deleted_file_and_refuses_what_has_nothing_to_discard() {
+    let fixture = Fixture::new();
+    fixture.write("a.txt", "1");
+    fixture.commit("one");
+    let path = fixture.path("a.txt");
+    assert!(matches!(discard_plan(&path), Err(GitFileError::Unchanged)));
+    fixture.write("new.txt", "new");
+    assert!(matches!(
+        discard_plan(&fixture.path("new.txt")),
+        Err(GitFileError::NotInHead)
+    ));
+    assert!(matches!(
+        discard_plan(&fixture.root.join(".git").join("config")),
+        Err(GitFileError::OutsideRepository)
+    ));
+    fs::remove_file(&path).expect("remove");
+    let plan = discard_plan(&path).expect("plan");
+    assert!(!plan.exists);
+    assert_eq!(plan.staged_version, None);
+    restore_from_head(&path).expect("restore");
+    assert_eq!(fixture.read("a.txt"), "1");
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinks_are_never_followed_out_of_the_repository() {
+    let fixture = Fixture::new();
+    let outside = tempfile::tempdir().expect("tempdir");
+    fs::write(outside.path().join("a.txt"), "outside").expect("write");
+    fixture.write("a.txt", "1");
+    fs::create_dir(fixture.path("sub")).expect("dir");
+    fixture.write("sub/a.txt", "1");
+    fixture.commit("one");
+
+    fs::remove_file(fixture.path("a.txt")).expect("remove");
+    std::os::unix::fs::symlink(outside.path().join("a.txt"), fixture.path("a.txt")).expect("link");
+    restore_from_head(&fixture.path("a.txt")).expect("restore");
+    assert_eq!(fixture.read("a.txt"), "1");
+
+    fs::remove_dir_all(fixture.path("sub")).expect("remove");
+    std::os::unix::fs::symlink(outside.path(), fixture.path("sub")).expect("link");
+    assert!(matches!(
+        discard_plan(&fixture.path("sub/a.txt")),
+        Err(GitFileError::OutsideRepository | GitFileError::NotARepository)
+    ));
+    assert!(restore_from_head(&fixture.path("sub/a.txt")).is_err());
+    assert!(stage(&[fixture.path("sub/a.txt")]).is_err());
+    assert_eq!(
+        fs::read_to_string(outside.path().join("a.txt")).expect("read"),
+        "outside"
+    );
+}
+
+#[test]
+fn history_follows_a_rename_and_reads_each_side_of_a_commit() {
+    let fixture = Fixture::new();
+    let text = "one\ntwo\nthree\nfour\nfive\n";
+    fixture.write("old.txt", text);
+    fixture.commit("add");
+    fs::rename(fixture.path("old.txt"), fixture.path("new.txt")).expect("rename");
+    fixture.commit("rename");
+    fixture.write("new.txt", &format!("{text}six\n"));
+    fixture.commit("edit");
+
+    let history = file_history(&fixture.path("new.txt"), 10, 100);
+    let summaries: Vec<(&str, &str, Option<&str>)> = history
+        .iter()
+        .map(|entry| {
+            (
+                entry.summary.as_str(),
+                entry.path.as_str(),
+                entry.previous_path.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        summaries,
+        [
+            ("edit", "new.txt", None),
+            ("rename", "new.txt", Some("old.txt")),
+            ("add", "old.txt", None)
+        ]
+    );
+
+    let renamed = &history[1];
+    let sides = commit_contents(
+        &fixture.path("new.txt"),
+        &renamed.commit_id,
+        &renamed.path,
+        renamed.previous_path.as_deref(),
+    )
+    .expect("contents");
+    assert_eq!(sides.before.as_deref(), Some(text.as_bytes()));
+    assert_eq!(sides.after.as_deref(), Some(text.as_bytes()));
+    let first = &history[2];
+    let sides = commit_contents(
+        &fixture.path("new.txt"),
+        &first.commit_id,
+        &first.path,
+        None,
+    )
+    .expect("contents");
+    assert_eq!(sides.before, None);
+}
+
+#[test]
+fn every_directory_a_repository_reads_from_is_reported() {
+    let fixture = Fixture::new();
+    let other = tempfile::tempdir().expect("tempdir");
+    let other_root = dunce::canonicalize(other.path()).expect("canonical");
+    let worktree = other_root.join("linked");
+    fixture.write("a.txt", "1");
+    fixture.commit("one");
+    fixture
+        .repo
+        .worktree("linked", &worktree, None)
+        .expect("worktree");
+
+    let dirs = repository_dirs(&worktree.join("a.txt")).expect("dirs");
+    assert!(dirs.contains(&worktree));
+    assert!(dirs.iter().any(|dir| dir == &fixture.root.join(".git")));
+    assert_eq!(repository_dirs(other.path()), None);
+}

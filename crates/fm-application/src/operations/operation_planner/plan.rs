@@ -207,6 +207,9 @@ impl OperationPlanner {
                         .into_bytes(),
                 })
             }
+            OperationKindDto::GitCommit => {
+                crate::files::git_files::plan_git_commit(&self.providers, request)?
+            }
             OperationKindDto::GitPull => crate::files::git_sync::plan_git_sync(
                 &self.providers,
                 request,
@@ -676,6 +679,7 @@ impl OperationPlanner {
                 image_transform: None,
                 pdf_edit: None,
                 audio_tag_edit: None,
+                git_commit: None,
                 symlink_policy: SymlinkPolicyDto::default(),
                 permanent_delete_confirmed: false,
                 override_read_only: false,

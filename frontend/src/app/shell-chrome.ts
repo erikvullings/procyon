@@ -9,6 +9,7 @@ import { SyncPlanDialog } from '../features/comparison/sync-plan-dialog';
 import { FileDiffDialog } from '../features/file-diff/file-diff-dialog';
 import { ConvertGeoDialog } from '../features/geo/convert-geo-dialog';
 import { MinifyGeoDialog } from '../features/geo/minify-geo-dialog';
+import { GitFileDialog } from '../features/git/git-file-dialog';
 import { ImageBatchDialog } from '../features/image-batch/image-batch-dialog';
 import { EditImageMetadataDialog } from '../features/image-metadata/edit-image-metadata-dialog';
 import { LanShareDialog } from '../features/lan-share/lan-share-dialog';
@@ -29,6 +30,7 @@ import { SyncProfilesDialog } from '../features/sync-profiles/sync-profiles-dial
 import { errorText, t } from '../i18n';
 import type { EntrySummary, Location, PaneId, Settings } from '../models';
 import type { createDialogWiring } from './dialogs-wiring';
+import type { GitFilesWiring } from './git-files-wiring';
 import { isOverlayOpen, setOverlay } from './overlays';
 import { ui } from './panels';
 import { requests, setRequest } from './requests';
@@ -54,6 +56,7 @@ export interface RequestDialogsContext {
   readonly shellState: ShellState;
   readonly client: FileManagerClient;
   readonly dialogWiring: ReturnType<typeof createDialogWiring>;
+  readonly gitFiles: GitFilesWiring;
   readonly paneFolderLocations: () => { left?: Location; right?: Location };
   /** Shows a file in the viewer of `paneId`. */
   readonly openViewer: (paneId: PaneId, entry: EntrySummary) => void;
@@ -112,6 +115,18 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
             setRequest(shellState, 'fileDiffRequest', undefined);
             m.redraw();
           },
+        }),
+    },
+    {
+      id: 'GitFileDialog',
+      render: () =>
+        m(GitFileDialog, {
+          request: requests(shellState).gitRequest,
+          client: client,
+          onDiscard: () => void ctx.gitFiles.confirmDiscard(),
+          onCommit: (message, amend) => void ctx.gitFiles.commit(message, amend),
+          onShowCommit: (commit) => void ctx.gitFiles.showCommit(commit),
+          onClose: () => ctx.gitFiles.close(),
         }),
     },
     {

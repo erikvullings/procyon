@@ -27,6 +27,7 @@ import {
   UNLOCK_VAULT_ACTION_ID,
   vaultMenuTarget,
 } from '../encrypted-folders/vault-menu';
+import type { GitRepositoryLoader } from '../git/git-repository-loader';
 import { archiveRootForEntry } from '../navigation/archive-location';
 import type { NavigationController, PaneDirectoryView } from '../navigation/navigation';
 import type { OperationsController } from '../operations/operations-controller';
@@ -76,6 +77,8 @@ export interface ActionCommandControllerState {
   readonly clipboard: ClipboardState;
   readonly openTerminalSupported: boolean;
   readonly browserTransferSupported: boolean;
+  /** Tells whether the folder shown is in a git working tree (task 0526). */
+  readonly gitRepositoryLoader?: GitRepositoryLoader;
 }
 
 export interface ActionCommandControllerContext {
@@ -317,6 +320,9 @@ export function createActionCommandController(
       locationWritable: directory?.writable === true,
       clipboardHasEntries: context.state().clipboard.locations.length > 0,
       openTerminalSupported: context.state().openTerminalSupported,
+      inGitRepository:
+        directory?.location !== undefined &&
+        context.state().gitRepositoryLoader?.repository(directory.location) !== undefined,
       browserTransferSupported: context.state().browserTransferSupported,
     };
   }

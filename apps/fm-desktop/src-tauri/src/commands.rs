@@ -2033,6 +2033,26 @@ service_command! {
     [async result] switch_git_branch(request: SwitchGitBranchRequestDto) -> SwitchGitBranchResponseDto;
 }
 
+service_command! {
+/// The two sides of a git comparison of one file (task 0526).
+    [async result] get_git_file_diff(request: fm_transport_dto::GitFileDiffRequestDto) -> fm_transport_dto::GitFileDiffResponseDto = git_file_diff(request);
+}
+
+service_command! {
+/// Stages or unstages entries (task 0526).
+    [async result] stage_git_files(request: fm_transport_dto::GitStageRequestDto) -> () = git_stage(request);
+}
+
+service_command! {
+/// Restores a file from `HEAD`, keeping its content in the trash (task 0526).
+    [async result] discard_git_changes(request: fm_transport_dto::GitDiscardRequestDto) -> () = git_discard(request);
+}
+
+service_command! {
+/// What the next commit would contain (task 0526).
+    [async result] get_git_staged_changes(request: fm_transport_dto::GitStagedRequestDto) -> fm_transport_dto::GitStagedResponseDto = git_staged(request);
+}
+
 /// A fresh, unique window label for a new window on `workspace_id` (task 0143 sub-task (b)).
 /// Every call returns a different label - "Open in New Window" is meant to always open another
 /// window, even for a workspace that already has one or more windows open, so labels can't be

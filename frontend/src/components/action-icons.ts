@@ -265,6 +265,18 @@ export const ACTION_ICON_MARKUP: Readonly<Record<string, string>> = {
   'client.shellAction': '<path d="M13 3l0 7l6 0l-8 11l0 -7l-6 0l8 -11" />',
   'client.showOnMap':
     '<path d="M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /> <path d="M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0" />',
+  'client.gitCompareHead':
+    '<path d="M5 3h9l5 5v13h-14z" /> <path d="M12 9v6" /> <path d="M9 12h6" /> <path d="M9 18h6" />',
+  'client.gitHistory':
+    '<path d="M3 12a9 9 0 1 0 3 -6.7" /> <path d="M3 4v4h4" /> <path d="M12 8v4l3 2" />',
+  'client.gitStage':
+    '<path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z" /> <path d="M12 8v8" /> <path d="M8 12h8" />',
+  'client.gitUnstage':
+    '<path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z" /> <path d="M8 12h8" />',
+  'client.gitCommit':
+    '<path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" /> <path d="M12 3l0 6" /> <path d="M12 15l0 6" />',
+  'client.gitDiscard':
+    '<path d="M5 3h9l5 5v13h-14z" /> <path d="M9 11l6 6" /> <path d="M15 11l-6 6" />',
   'client.splitFile':
     '<path d="M3 7a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" /> <path d="M3 17a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" /> <path d="M8.6 8.6l10.4 10.4" /> <path d="M8.6 15.4l10.4 -10.4" />',
   'client.syncProfiles':

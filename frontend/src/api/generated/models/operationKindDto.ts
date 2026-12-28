@@ -34,6 +34,7 @@ export const OperationKindDto = {
   editAudioTags: 'editAudioTags',
   lanSend: 'lanSend',
   lanReceive: 'lanReceive',
+  gitCommit: 'gitCommit',
   gitPull: 'gitPull',
   gitPush: 'gitPush',
   search: 'search',

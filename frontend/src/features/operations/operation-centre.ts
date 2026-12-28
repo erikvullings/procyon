@@ -220,6 +220,8 @@ export function operationKindLabel(kind: OperationKind | null | undefined): stri
       return t('operation', 'kindTransformImages');
     case 'transformGeo':
       return t('operation', 'kindTransformGeo');
+    case 'gitCommit':
+      return t('operation', 'kindGitCommit');
     case 'gitPull':
       return t('operation', 'kindGitPull');
     case 'gitPush':

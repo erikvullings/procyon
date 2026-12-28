@@ -30,6 +30,8 @@ export interface GitWiringDeps {
 export interface GitWiring {
   switchBranch(paneId: PaneId, location: Location, branch: string): Promise<void>;
   sync(paneId: PaneId, location: Location, direction: GitSyncDirection): Promise<void>;
+  /** Commits what is staged, as an operation that runs the repository's hooks (task 0526). */
+  commit(paneId: PaneId, location: Location, message: string, amend: boolean): Promise<void>;
 }
 
 /** The status bar's git actions (task 0331): branch switching is an immediate call (refused
@@ -52,6 +54,20 @@ export function createGitWiring(deps: GitWiringDeps): GitWiring {
   }
 
   return {
+    async commit(paneId, location, message, amend) {
+      try {
+        const operation = await deps.client().startOperation({
+          type: 'gitCommit',
+          sources: [location],
+          conflictPolicy: 'ask',
+          gitCommit: { message, amend },
+        });
+        watch(paneId, location, operation.id);
+      } catch (error) {
+        toast({ html: t('gitFiles', 'failed', { error: errorText(error) }) });
+      }
+    },
+
     async switchBranch(paneId, location, branch) {
       try {
         const result = await deps.client().switchGitBranch({ location, branch });

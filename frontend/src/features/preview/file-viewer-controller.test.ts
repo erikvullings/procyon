@@ -2139,6 +2139,7 @@ describe('file viewer controller', () => {
           authorEmail: 'ada@example.com',
           committedAt: '2026-01-15T09:30:00Z',
           summary: 'fix(app): handle empty selection',
+          path: 'src/main.ts',
         },
       ],
     });

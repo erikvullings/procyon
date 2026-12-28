@@ -34,6 +34,7 @@ pub mod file_tags;
 pub mod files;
 pub mod finder_tags;
 pub mod geo;
+pub mod git;
 pub mod health;
 pub mod image_generation;
 mod image_metadata;
@@ -256,6 +257,11 @@ pub use geo::{
     GeoOverlayDto, GeoProfilePointDto, GeoTrackDto, GeoTransformDto, ParseGeoTextRequestDto,
     PreviewGeoConversionRequestDto, PreviewGeoConversionResponseDto, PreviewGeoMinifyRequestDto,
     PreviewGeoMinifyResponseDto, ReadGeoFileRequestDto,
+};
+pub use git::{
+    GitCommitDto, GitCommitRefDto, GitDiffSideDto, GitDiscardRequestDto, GitFileDiffRequestDto,
+    GitFileDiffResponseDto, GitStageRequestDto, GitStagedFileDto, GitStagedKindDto,
+    GitStagedRequestDto, GitStagedResponseDto,
 };
 pub use health::{HealthDto, HealthStatusDto};
 pub use image_generation::{

@@ -127,10 +127,16 @@ import type {
   GetCorpusThemeStatusRequest,
   GetDocumentSummaryRequest,
   GetSemanticFolderStatusRequest,
+  GitDiscardRequest,
+  GitFileDiffRequest,
+  GitFileDiffResult,
   GitFileHistoryRequest,
   GitFileHistoryResult,
   GitRepositoryRequest,
   GitRepositoryResult,
+  GitStagedRequest,
+  GitStagedResult,
+  GitStageRequest,
   HostKeyProbe,
   ImageBatch,
   ImageGenerationProgress,
@@ -506,8 +512,12 @@ import {
   getVaultItem as requestGetVaultItemCall,
   getVaultStatus as requestGetVaultStatusCall,
   getVaultTotpCode as requestGetVaultTotpCodeCall,
+  discardGitChanges as requestGitDiscard,
+  getGitFileDiff as requestGitFileDiff,
   getFileGitHistory as requestGitFileHistory,
   getGitRepository as requestGitRepository,
+  stageGitFiles as requestGitStage,
+  getGitStagedChanges as requestGitStaged,
   discardImageBatch as requestImageBatchDiscard,
   generatedImageBytes as requestImageBytes,
   generateImages as requestImageGeneration,
@@ -3162,6 +3172,23 @@ export class HttpFileManagerClient implements FileManagerClient {
 
   async deleteFileTag(request: DeleteFileTagRequest, signal?: AbortSignal): Promise<void> {
     await expectStatus('deleteFileTag', 204, requestDeleteFileTag(request, init(signal)));
+  }
+
+  async gitFileDiff(request: GitFileDiffRequest, signal?: AbortSignal): Promise<GitFileDiffResult> {
+    return expectStatus('gitFileDiff', 200, requestGitFileDiff(request, init(signal)));
+  }
+
+  async gitStage(request: GitStageRequest, signal?: AbortSignal): Promise<void> {
+    const data = { locations: [...request.locations], staged: request.staged };
+    await expectStatus('gitStage', 204, requestGitStage(data, init(signal)));
+  }
+
+  async gitDiscard(request: GitDiscardRequest, signal?: AbortSignal): Promise<void> {
+    await expectStatus('gitDiscard', 204, requestGitDiscard(request, init(signal)));
+  }
+
+  async gitStaged(request: GitStagedRequest, signal?: AbortSignal): Promise<GitStagedResult> {
+    return expectStatus('gitStaged', 200, requestGitStaged(request, init(signal)));
   }
 
   async switchGitBranch(

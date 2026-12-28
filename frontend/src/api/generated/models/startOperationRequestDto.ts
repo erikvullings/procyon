@@ -7,6 +7,7 @@ import type { ArchiveFormatDto } from './archiveFormatDto.ts';
 import type { AudioTagEditDto } from './audioTagEditDto.ts';
 import type { ChangeAttributesDto } from './changeAttributesDto.ts';
 import type { GeoTransformDto } from './geoTransformDto.ts';
+import type { GitCommitDto } from './gitCommitDto.ts';
 import type { ImageMetadataEditDto } from './imageMetadataEditDto.ts';
 import type { ImageTransformDto } from './imageTransformDto.ts';
 import type { LinkRequestDto } from './linkRequestDto.ts';
@@ -49,6 +50,7 @@ export interface StartOperationRequestDto {
      */
   destinations?: LocationDto[];
   geoTransform?: GeoTransformDto | null;
+  gitCommit?: GitCommitDto | null;
   imageMetadataEdit?: ImageMetadataEditDto | null;
   imageTransform?: ImageTransformDto | null;
   /**

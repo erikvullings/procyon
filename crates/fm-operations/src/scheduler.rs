@@ -1462,6 +1462,7 @@ fn operation_payload(operation: &Operation) -> OperationPayload {
             crate::OperationKind::EditAudioTags => OperationKindPayload::EditAudioTags,
             crate::OperationKind::LanSend => OperationKindPayload::LanSend,
             crate::OperationKind::LanReceive => OperationKindPayload::LanReceive,
+            crate::OperationKind::GitCommit => OperationKindPayload::GitCommit,
             crate::OperationKind::GitPull => OperationKindPayload::GitPull,
             crate::OperationKind::GitPush => OperationKindPayload::GitPush,
         },

@@ -87,6 +87,10 @@ pub struct GitLogEntry {
     pub committed_at: DateTime<Utc>,
     /// The commit message's first line.
     pub summary: String,
+    /// The file's path in this commit, relative to the repository root, with `/` separators.
+    pub path: String,
+    /// The path it had before, when this commit renamed it.
+    pub previous_path: Option<String>,
 }
 
 /// A compact summary of a directory entry, suitable for directory listings.

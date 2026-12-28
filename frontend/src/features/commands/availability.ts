@@ -6,6 +6,7 @@ import {
 } from '../file-diff/file-diff-actions';
 import { CONVERT_GEO_ACTION_ID, isConvertibleGeoFile } from '../geo/convert-geo-actions';
 import { MINIFY_GEO_ACTION_ID } from '../geo/minify-geo-actions';
+import { GIT_ACTION_IDS, GIT_COMMIT_ACTION_ID, GIT_SELECTION_ACTION_IDS } from '../git/git-actions';
 import { isGeoCandidate } from '../image-map/gps-scan';
 import { SHOW_ON_MAP_ACTION_ID } from '../image-map/image-map-actions';
 import {
@@ -29,12 +30,30 @@ import {
   SPLIT_FILE_ACTION_ID,
 } from '../split/split-actions';
 
+function isGitProvider(providerId: string): boolean {
+  // `file` is the demo tree of the mock runtime.
+  return providerId === 'local' || providerId === 'file';
+}
+
+/** A git action needs a local working tree and, apart from committing, fitting entries. */
+function gitActionApplies(actionId: string, context: CommandAvailabilityContext): boolean {
+  if (context.inGitRepository !== true) return false;
+  if (actionId === GIT_COMMIT_ACTION_ID) return true;
+  const entries = context.selectedEntries;
+  if (entries.length === 0 || entries.some((entry) => !isGitProvider(entry.location.providerId)))
+    return false;
+  if (GIT_SELECTION_ACTION_IDS.has(actionId)) return true;
+  return entries.length === 1 && entries[0]?.kind !== 'directory';
+}
+
 /** Context the frontend uses to advise which registered commands can run. */
 export interface CommandAvailabilityContext {
   readonly selectedEntries: readonly EntrySummary[];
   readonly locationWritable: boolean;
   readonly clipboardHasEntries: boolean;
   readonly openTerminalSupported: boolean;
+  /** Whether the folder shown is inside a git working tree (task 0526). */
+  readonly inGitRepository?: boolean;
   /** Browser-server host: files move between the person's computer and the server (task 0527). */
   readonly browserTransferSupported?: boolean;
   /**
@@ -118,6 +137,7 @@ const SELECTION_ACTION_IDS = new Set([
   RESOLVE_CONFLICTS_ACTION_ID,
   JSONL_INDEX_ACTION_ID,
   SKOS_IMPORT_ACTION_ID,
+  ...GIT_ACTION_IDS,
 ]);
 
 /**
@@ -173,6 +193,7 @@ const CONTEXT_MENU_SELECTION_GROUPS: readonly (readonly string[])[] = [
     SPLIT_FILE_ACTION_ID,
     COMBINE_FILES_ACTION_ID,
   ],
+  GIT_ACTION_IDS,
   ['core.trash', 'core.delete', 'core.uninstallApplication'],
 ];
 
@@ -216,7 +237,7 @@ export function contextSubmenuFor(actionId: string): ContextSubmenuId | undefine
   return CONTEXT_SUBMENU_BY_ACTION.get(actionId);
 }
 
-export type ContextSubmenuId = 'media' | 'archive' | 'tools' | 'tags';
+export type ContextSubmenuId = 'media' | 'archive' | 'tools' | 'tags' | 'git';
 
 const CONTEXT_SUBMENU_BY_ACTION: ReadonlyMap<string, ContextSubmenuId> = new Map([
   ['client.play', 'media'],
@@ -244,6 +265,7 @@ const CONTEXT_SUBMENU_BY_ACTION: ReadonlyMap<string, ContextSubmenuId> = new Map
   [SKOS_IMPORT_ACTION_ID, 'tools'],
   [CONVERT_GEO_ACTION_ID, 'tools'],
   [MINIFY_GEO_ACTION_ID, 'tools'],
+  ...GIT_ACTION_IDS.map((actionId) => [actionId, 'git'] as const),
 ]);
 
 export function svgoRequiresLocalFile(pluginId: string, entry: EntrySummary | undefined): boolean {
@@ -401,6 +423,9 @@ export function evaluateActionAvailability(
     (action.id === CONVERT_GEO_ACTION_ID || action.id === MINIFY_GEO_ACTION_ID) &&
     !context.selectedEntries.some(isConvertibleGeoFile)
   ) {
+    return notForThisSelection(action, t('availability', 'selectFiles'));
+  }
+  if (GIT_ACTION_IDS.includes(action.id) && !gitActionApplies(action.id, context)) {
     return notForThisSelection(action, t('availability', 'selectFiles'));
   }
   if (

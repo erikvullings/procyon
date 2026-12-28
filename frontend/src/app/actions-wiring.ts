@@ -10,6 +10,14 @@ import {
 import { CONVERT_GEO_ACTION_ID } from '../features/geo/convert-geo-actions';
 import { MINIFY_GEO_ACTION_ID } from '../features/geo/minify-geo-actions';
 import {
+  GIT_COMMIT_ACTION_ID,
+  GIT_COMPARE_HEAD_ACTION_ID,
+  GIT_DISCARD_ACTION_ID,
+  GIT_HISTORY_ACTION_ID,
+  GIT_STAGE_ACTION_ID,
+  GIT_UNSTAGE_ACTION_ID,
+} from '../features/git/git-actions';
+import {
   IMAGE_BATCH_ACTION_ID,
   IMAGE_PRESET_ACTION_PREFIX,
 } from '../features/image-batch/image-batch-form';
@@ -133,6 +141,16 @@ export function createActionsWiring(shellState: ShellState) {
         defaultShortcuts: [PREVIOUS_VERSIONS_SHORTCUT],
       },
       descriptor(SHARE_ACTION_ID, t('share', 'action'), {}),
+      descriptor(GIT_COMPARE_HEAD_ACTION_ID, t('gitFiles', 'compareHead'), {
+        requiresSelection: true,
+      }),
+      descriptor(GIT_HISTORY_ACTION_ID, t('gitFiles', 'history'), { requiresSelection: true }),
+      descriptor(GIT_STAGE_ACTION_ID, t('gitFiles', 'stage'), { requiresSelection: true }),
+      descriptor(GIT_UNSTAGE_ACTION_ID, t('gitFiles', 'unstage'), { requiresSelection: true }),
+      descriptor(GIT_COMMIT_ACTION_ID, t('gitFiles', 'commitAction'), {}),
+      descriptor(GIT_DISCARD_ACTION_ID, t('gitFiles', 'discardAction'), {
+        requiresSelection: true,
+      }),
       descriptor(COMPARE_BY_CONTENT_ACTION_ID, t('fileDiff', 'compareByContentAction'), {}),
       descriptor(SYNC_PROFILES_ACTION_ID, t('syncProfiles', 'action'), {}),
       descriptor(SPLIT_FILE_ACTION_ID, t('splitCombine', 'splitAction'), {

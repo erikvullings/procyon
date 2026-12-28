@@ -625,6 +625,8 @@ pub enum OperationKindPayload {
     LanSend,
     /// Receiving files a paired device offered (task 0453).
     LanReceive,
+    /// Commits what is staged in a working tree (task 0526).
+    GitCommit,
     /// Fast-forward the current git branch from its upstream (task 0331).
     GitPull,
     /// Push the current git branch to its upstream (task 0331).

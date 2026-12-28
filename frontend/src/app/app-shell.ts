@@ -255,6 +255,7 @@ import {
   type SelectionReconcileContext,
   sortLabel,
 } from './directory-view-model';
+import { createGitFilesWiring } from './git-files-wiring';
 import { createGitWiring } from './git-wiring';
 import { createImageMapWiring } from './image-map-wiring';
 import { createImageWiring } from './image-wiring';
@@ -501,6 +502,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     actOnLinkAtCursor: (mode: 'open' | 'reveal') => previewWiring.actOnLinkAtCursor(mode),
     beginShowOnMap: (invocation: ActionInvocationContext | undefined) =>
       imageMapWiring.beginShowOnMap(invocation),
+    runGitAction: (actionId: string, invocation: ActionInvocationContext | undefined) =>
+      gitFilesWiring.run(actionId, invocation),
     refreshSemanticAssistantAvailability: (currentComponents?: SemanticComponentStatus) =>
       knowledgeWiring.refreshSemanticAssistantAvailability(currentComponents),
     refreshKnowledgeSearchAvailability: () => knowledgeWiring.refreshKnowledgeSearchAvailability(),
@@ -535,6 +538,20 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     reloadPane: (paneId) => {
       void shellState.navigation.load(paneId, { background: true });
     },
+  });
+  const gitFilesWiring = createGitFilesWiring({
+    client: () => shellState.client,
+    activePaneId: () => ui(shellState).workspace?.activePaneId,
+    selectedEntries: (paneId, ids) => dialogWiring.selectedEntriesOf(paneId, ids),
+    paneFolder: (paneId) => shellState.directories.get(core.activeTabKey(paneId))?.location,
+    request: () => requests(shellState).gitRequest,
+    setRequest: (request) => setRequest(shellState, 'gitRequest', request),
+    compare: (pair) => setRequest(shellState, 'fileDiffRequest', pair),
+    refresh: (paneId, location) => {
+      gitRepositoryLoader().invalidate(location);
+      void shellState.navigation.load(paneId, { background: true });
+    },
+    commit: gitWiring.commit,
   });
   const refreshTagSummary = async (): Promise<void> => {
     try {
@@ -2090,6 +2107,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       clipboard: miscWiring.clipboard(),
       openTerminalSupported: capabilities(shellState).openTerminalSupported,
       browserTransferSupported: capabilities(shellState).browserTransferSupported,
+      gitRepositoryLoader: gitRepositoryLoader(),
     }),
     setCommandPaletteOpen: (open) => {
       setOverlay(shellState, 'commandPalette', open);
@@ -5225,6 +5243,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               shellState,
               client: attrs.client,
               dialogWiring,
+              gitFiles: gitFilesWiring,
               paneFolderLocations,
               openViewer: (paneId, entry) =>
                 previewWiring.openViewer(shellState.client, paneId, entry),

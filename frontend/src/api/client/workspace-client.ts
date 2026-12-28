@@ -42,10 +42,16 @@ import type {
   GeoMinify,
   GeoMinifyPreview,
   GeoTargetFormat,
+  GitDiscardRequest,
+  GitFileDiffRequest,
+  GitFileDiffResult,
   GitFileHistoryRequest,
   GitFileHistoryResult,
   GitRepositoryRequest,
   GitRepositoryResult,
+  GitStagedRequest,
+  GitStagedResult,
+  GitStageRequest,
   HostKeyProbe,
   ImageGpsEntry,
   ImageMetadata,
@@ -382,6 +388,19 @@ export interface WorkspaceClient {
 
   /** Deletes a tag and takes it off every entry. */
   deleteFileTag(request: DeleteFileTagRequest, signal?: AbortSignal): Promise<void>;
+
+  /** Where to read the two sides of a git comparison of a file (task 0526). */
+  gitFileDiff(request: GitFileDiffRequest, signal?: AbortSignal): Promise<GitFileDiffResult>;
+
+  /** Stages or unstages entries of one working tree. */
+  gitStage(request: GitStageRequest, signal?: AbortSignal): Promise<void>;
+
+  /** Restores a file from `HEAD`, keeping its content in the trash. Rejects, changing nothing,
+   * when there is nothing to discard or no usable trash. */
+  gitDiscard(request: GitDiscardRequest, signal?: AbortSignal): Promise<void>;
+
+  /** What the next commit would contain. Committing is the `gitCommit` operation. */
+  gitStaged(request: GitStagedRequest, signal?: AbortSignal): Promise<GitStagedResult>;
 
   /** Checks out a local branch. A switch that would overwrite local changes is refused with
    * `switched: false` and the conflicting paths; other failures reject (task 0331). */

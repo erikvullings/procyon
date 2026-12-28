@@ -61,12 +61,13 @@ const NEW_SUBMENU_ACTION_IDS: ReadonlySet<string> = CONTEXT_NEW_ACTION_IDS;
 /** Titles of the grouped submenus (task 0312 follow-up). */
 const SUBMENU_TITLE_KEY: Record<
   ContextSubmenuId,
-  'submenuMedia' | 'submenuArchive' | 'submenuTools' | 'submenuTags'
+  'submenuMedia' | 'submenuArchive' | 'submenuTools' | 'submenuTags' | 'submenuGit'
 > = {
   media: 'submenuMedia',
   archive: 'submenuArchive',
   tools: 'submenuTools',
   tags: 'submenuTags',
+  git: 'submenuGit',
 };
 
 /** The row title of an action; the system file manager is the Finder on macOS. */

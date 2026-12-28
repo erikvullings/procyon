@@ -22,6 +22,7 @@ pub(crate) mod faces;
 pub(crate) mod file_assistant;
 pub(crate) mod files;
 pub(crate) mod folder_views;
+pub(crate) mod git;
 pub(crate) mod health;
 pub(crate) mod hydration;
 pub(crate) mod icons;

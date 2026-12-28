@@ -48,10 +48,16 @@ import type {
   GeoMinify,
   GeoMinifyPreview,
   GeoTargetFormat,
+  GitDiscardRequest,
+  GitFileDiffRequest,
+  GitFileDiffResult,
   GitFileHistoryRequest,
   GitFileHistoryResult,
   GitRepositoryRequest,
   GitRepositoryResult,
+  GitStagedRequest,
+  GitStagedResult,
+  GitStageRequest,
   HostKeyProbe,
   ImageGpsEntry,
   ImageMetadata,
@@ -133,6 +139,14 @@ import { desktopHostRequiredError } from '../fetch-mutator';
 import type { HydrationOutcomeDto } from '../generated/models/hydrationOutcomeDto';
 import type { UploadFileOptions } from './browser-transfer';
 import type { MockContext } from './mock-context';
+import {
+  mockGitDiscard,
+  mockGitFileDiff,
+  mockGitHistory,
+  mockGitRepository,
+  mockGitStage,
+  mockGitStaged,
+} from './mock-git';
 import {
   createMockWorkspace,
   directories,
@@ -1726,16 +1740,27 @@ export class MockWorkspaceClient implements WorkspaceClient {
     request: GitFileHistoryRequest,
     signal?: AbortSignal,
   ): Promise<GitFileHistoryResult> {
-    // The mock fixtures have no notion of a git working tree, so every file simply has no
-    // history to show - the same outcome a real backend reports for a non-git directory.
-    void request;
-    return this.ctx.perform('gitFileHistory', signal, () => ({ commits: [] }));
+    return this.ctx.perform('gitFileHistory', signal, () => mockGitHistory(request.location));
   }
 
   gitRepository(request: GitRepositoryRequest, signal?: AbortSignal): Promise<GitRepositoryResult> {
-    // The mock fixtures are not git working trees.
-    void request;
-    return this.ctx.perform('gitRepository', signal, () => ({}));
+    return this.ctx.perform('gitRepository', signal, () => mockGitRepository(request.location));
+  }
+
+  gitFileDiff(request: GitFileDiffRequest, signal?: AbortSignal): Promise<GitFileDiffResult> {
+    return this.ctx.perform('gitFileDiff', signal, () => mockGitFileDiff(this.ctx, request));
+  }
+
+  gitStage(request: GitStageRequest, signal?: AbortSignal): Promise<void> {
+    return this.ctx.perform('gitStage', signal, () => mockGitStage(this.ctx, request));
+  }
+
+  gitDiscard(request: GitDiscardRequest, signal?: AbortSignal): Promise<void> {
+    return this.ctx.perform('gitDiscard', signal, () => mockGitDiscard(this.ctx, request));
+  }
+
+  gitStaged(request: GitStagedRequest, signal?: AbortSignal): Promise<GitStagedResult> {
+    return this.ctx.perform('gitStaged', signal, () => mockGitStaged(this.ctx, request.location));
   }
 
   fileTags(request: FileTagsRequest, signal?: AbortSignal): Promise<FileTagsResult> {

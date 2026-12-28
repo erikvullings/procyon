@@ -17,6 +17,7 @@ import {
 import type { FileDiffRequest } from '../features/file-diff/file-diff-dialog';
 import type { ConvertGeoRequest } from '../features/geo/convert-geo-dialog';
 import type { MinifyGeoRequest } from '../features/geo/minify-geo-dialog';
+import type { GitRequest } from '../features/git/git-actions';
 import type { ImageBatchRequest } from '../features/image-batch/image-batch-dialog';
 import { type ImageMapState, INITIAL_IMAGE_MAP_STATE } from '../features/image-map/image-map-state';
 import type { EditImageMetadataRequest } from '../features/image-metadata/edit-image-metadata-dialog';
@@ -239,6 +240,7 @@ export interface RequestsState {
   readonly rulesRequest?: RulesRequest;
   readonly splitFileRequest?: SplitFileRequest;
   readonly fileDiffRequest?: FileDiffRequest;
+  readonly gitRequest?: GitRequest;
   readonly previousVersionsRequest?: PreviousVersionsDialogRequest;
   readonly shareLinkRequest?: ShareLinkDialogRequest;
   readonly combineFilesRequest?: CombineFilesRequest;

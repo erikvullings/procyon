@@ -163,6 +163,12 @@ import type {
   GetSnapshotJobParams,
   GetSpotlightCommentParams,
   GetThumbnailParams,
+  GitDiscardRequestDto,
+  GitFileDiffRequestDto,
+  GitFileDiffResponseDto,
+  GitStageRequestDto,
+  GitStagedRequestDto,
+  GitStagedResponseDto,
   HealthDto,
   HostKeyProbeDto,
   HydrationOutcomeDto,
@@ -7142,6 +7148,199 @@ export const parseGeoText = async (parseGeoTextRequestDto: ParseGeoTextRequestDt
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(parseGeoTextRequestDto)
+  }
+);}
+
+
+
+export type discardGitChangesResponse204 = {
+  data: void
+  status: 204
+}
+
+export type discardGitChangesResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type discardGitChangesResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type discardGitChangesResponseSuccess = (discardGitChangesResponse204) & {
+  headers: Headers;
+};
+export type discardGitChangesResponseError = (discardGitChangesResponse400 | discardGitChangesResponse403) & {
+  headers: Headers;
+};
+
+export type discardGitChangesResponse = (discardGitChangesResponseSuccess | discardGitChangesResponseError)
+
+export const getDiscardGitChangesUrl = () => {
+
+
+
+
+  return `/api/v1/git/discard`
+}
+
+/**
+ * @summary Restores a file from `HEAD`; what it held is moved to the trash first.
+ */
+export const discardGitChanges = async (gitDiscardRequestDto: GitDiscardRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<discardGitChangesResponse> => {
+
+  return fetchMutator<discardGitChangesResponse>(getDiscardGitChangesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(gitDiscardRequestDto)
+  }
+);}
+
+
+
+export type getGitFileDiffResponse200 = {
+  data: GitFileDiffResponseDto
+  status: 200
+}
+
+export type getGitFileDiffResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type getGitFileDiffResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type getGitFileDiffResponseSuccess = (getGitFileDiffResponse200) & {
+  headers: Headers;
+};
+export type getGitFileDiffResponseError = (getGitFileDiffResponse400 | getGitFileDiffResponse403) & {
+  headers: Headers;
+};
+
+export type getGitFileDiffResponse = (getGitFileDiffResponseSuccess | getGitFileDiffResponseError)
+
+export const getGetGitFileDiffUrl = () => {
+
+
+
+
+  return `/api/v1/git/file-diff`
+}
+
+/**
+ * @summary The two sides to compare: the committed version of a file with the current one, or one commit
+of its history with its parent. A committed version is written to a throwaway copy.
+ */
+export const getGitFileDiff = async (gitFileDiffRequestDto: GitFileDiffRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<getGitFileDiffResponse> => {
+
+  return fetchMutator<getGitFileDiffResponse>(getGetGitFileDiffUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(gitFileDiffRequestDto)
+  }
+);}
+
+
+
+export type stageGitFilesResponse204 = {
+  data: void
+  status: 204
+}
+
+export type stageGitFilesResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type stageGitFilesResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type stageGitFilesResponseSuccess = (stageGitFilesResponse204) & {
+  headers: Headers;
+};
+export type stageGitFilesResponseError = (stageGitFilesResponse400 | stageGitFilesResponse403) & {
+  headers: Headers;
+};
+
+export type stageGitFilesResponse = (stageGitFilesResponseSuccess | stageGitFilesResponseError)
+
+export const getStageGitFilesUrl = () => {
+
+
+
+
+  return `/api/v1/git/stage`
+}
+
+/**
+ * @summary Stages or unstages entries of one working tree. No hooks run.
+ */
+export const stageGitFiles = async (gitStageRequestDto: GitStageRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<stageGitFilesResponse> => {
+
+  return fetchMutator<stageGitFilesResponse>(getStageGitFilesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(gitStageRequestDto)
+  }
+);}
+
+
+
+export type getGitStagedChangesResponse200 = {
+  data: GitStagedResponseDto
+  status: 200
+}
+
+export type getGitStagedChangesResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type getGitStagedChangesResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type getGitStagedChangesResponseSuccess = (getGitStagedChangesResponse200) & {
+  headers: Headers;
+};
+export type getGitStagedChangesResponseError = (getGitStagedChangesResponse400 | getGitStagedChangesResponse403) & {
+  headers: Headers;
+};
+
+export type getGitStagedChangesResponse = (getGitStagedChangesResponseSuccess | getGitStagedChangesResponseError)
+
+export const getGetGitStagedChangesUrl = () => {
+
+
+
+
+  return `/api/v1/git/staged`
+}
+
+/**
+ * @summary What the next commit of a working tree would contain. Committing is the `gitCommit` operation.
+ */
+export const getGitStagedChanges = async (gitStagedRequestDto: GitStagedRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<getGitStagedChangesResponse> => {
+
+  return fetchMutator<getGitStagedChangesResponse>(getGetGitStagedChangesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(gitStagedRequestDto)
   }
 );}
 

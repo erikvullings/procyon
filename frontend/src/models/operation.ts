@@ -27,6 +27,7 @@ export type OperationKind =
   | 'editAudioTags'
   | 'lanSend'
   | 'lanReceive'
+  | 'gitCommit'
   | 'gitPull'
   | 'gitPush'
   | 'search'

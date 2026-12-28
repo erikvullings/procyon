@@ -77,6 +77,9 @@ pub struct StartOperationRequestDto {
     /// The changes of an `editAudioTags` operation (task 0538).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_tag_edit: Option<crate::AudioTagEditDto>,
+    /// The message of a `gitCommit` operation (task 0526).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git_commit: Option<crate::GitCommitDto>,
     /// Policy for symbolic links encountered during recursive copying.
     #[serde(default)]
     pub symlink_policy: SymlinkPolicyDto,
@@ -269,6 +272,8 @@ pub enum OperationKindDto {
     LanSend,
     /// Receiving files a paired device offered (task 0453).
     LanReceive,
+    /// Commits what is staged in the working tree of one folder (task 0526).
+    GitCommit,
     /// Fast-forward the current git branch from its upstream (task 0331).
     GitPull,
     /// Push the current git branch to its upstream (task 0331).

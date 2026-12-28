@@ -12,6 +12,7 @@ mod connections;
 mod encrypted_folders;
 mod faces;
 mod files;
+mod git;
 mod headless;
 mod images;
 mod inspection;
