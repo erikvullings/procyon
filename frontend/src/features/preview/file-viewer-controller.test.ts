@@ -2993,6 +2993,26 @@ describe('file viewer controller', () => {
       expect(context.states.at(-1)).toMatchObject({ content: { kind: 'geo', selectedIndex: 2 } });
     });
 
+    it('re-reads another GeoPackage layer without leaving the map', async () => {
+      const context = setup();
+      vi.mocked(context.client.readGeoFile).mockResolvedValue({ ...document, format: 'gpkg' });
+      const controller = createFileViewerController({
+        client: context.client,
+        entry: entry({ name: 'two.gpkg', extension: 'gpkg' }),
+        update: (state) => context.states.push(state),
+      });
+      await vi.waitFor(() => expect(context.states.at(-1)).toMatchObject({ geoView: 'map' }));
+      const before = context.states.length;
+      controller.setGeoLayer('towers');
+      await vi.waitFor(() => expect(context.states.length).toBeGreaterThan(before));
+      expect(context.client.readGeoFile).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.anything(),
+        { layer: 'towers' },
+      );
+      expect(context.states.slice(before).every((state) => state.status === 'ready')).toBe(true);
+    });
+
     it('switches to the raw text view and back', async () => {
       const context = setup();
       vi.mocked(context.client.readGeoFile).mockResolvedValue(document);
@@ -3052,7 +3072,7 @@ describe('file viewer controller', () => {
         expect(context.client.readGeoFile).toHaveBeenLastCalledWith(
           expect.anything(),
           expect.anything(),
-          { crs: 'EPSG:25832', xColumn: 'Y', yColumn: 'X' },
+          { csv: { crs: 'EPSG:25832', xColumn: 'Y', yColumn: 'X' } },
         ),
       );
     });

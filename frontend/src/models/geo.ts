@@ -114,7 +114,6 @@ export interface GeoMinifyPreview {
   readonly error?: GeoMessage | null;
 }
 
-/** A geographic file as GeoJSON features, parsed by the backend. */
 /** What the user chose for reading a CSV file as geographic data; omitted fields are detected. */
 export interface CsvGeoOptions {
   readonly xColumn?: string;
@@ -139,8 +138,21 @@ export interface CsvGeoInfo {
   readonly skippedRows: number;
 }
 
+/** One vector layer of a file that can hold several (task 0532). */
+export interface GeoLayerSummary {
+  readonly name: string;
+  readonly featureCount?: number | null;
+}
+
+/** How to read a geographic file; omitted choices are made by the backend. */
+export interface GeoReadOptions {
+  readonly csv?: CsvGeoOptions;
+  readonly layer?: string;
+}
+
+/** A geographic file as GeoJSON features, parsed by the backend. */
 export interface GeoDocument {
-  /** `geojson`, `gpx`, `kml`, `kmz` or `csv`; empty when the file is not a geographic file. */
+  /** `geojson`, `gpx`, `kml`, `kmz`, `csv` or `gpkg`; empty when not a geographic file. */
   readonly format: string;
   readonly collection: GeoJSON.FeatureCollection<GeoJSON.Geometry | null>;
   readonly totalFeatures: number;
@@ -158,4 +170,8 @@ export interface GeoDocument {
   readonly error?: GeoError | null;
   /** How a CSV file was read; with only the columns when the file has no coordinates. */
   readonly csv?: CsvGeoInfo | null;
+  /** The vector layers of a GeoPackage. */
+  readonly layers?: readonly GeoLayerSummary[];
+  /** The layer in `collection`. */
+  readonly layer?: string | null;
 }

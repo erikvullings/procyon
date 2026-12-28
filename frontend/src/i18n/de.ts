@@ -4592,6 +4592,14 @@ export const de = {
     splitManifestName: 'Das Manifest erwartet {expected}, gefunden wurde {found}.',
   },
   geoMessage: {
+    gisDamaged: 'Die Datei ist beschädigt oder nicht lesbar: {detail}',
+    gisNoLayers: 'In dieser Datei wurden keine Vektorebenen gefunden',
+    gisUnknownLayer: 'Es gibt keine Ebene „{name}“',
+    gisGeometrySkipped: '{count} Objekt(e) haben keine lesbare Geometrie',
+    gisUnknownSystem:
+      'Unbekanntes Koordinatensystem „{name}“; Koordinaten werden wie gespeichert angezeigt',
+    gisPositionsFailed:
+      '{count} Position(en) konnten nicht in Längen-/Breitengrade umgerechnet werden',
     kmzImagesDropped: '{count} eingebettete Bild(er) der KMZ-Datei werden nicht übernommen.',
     overlaysDropped: '{count} Boden-Overlay(s) werden nicht übernommen.',
     elementsNeverRead:
@@ -5767,6 +5775,7 @@ export const de = {
     taken: 'Aufgenommen {date}',
   },
   geo: {
+    layer: 'Ebene',
     showCsvOnMap: 'Auf Karte anzeigen…',
     showRaw: 'Als Text anzeigen',
     showMap: 'Auf Karte anzeigen',

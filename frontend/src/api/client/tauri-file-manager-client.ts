@@ -72,7 +72,6 @@ import type {
   CreateSemanticInstallationOfferRequest,
   CreateShareLinkRequest,
   CreateWorkspaceRequest,
-  CsvGeoOptions,
   DeleteFileTagRequest,
   DeleteLlmProfileRequest,
   DeleteRagConversationRequest,
@@ -135,6 +134,7 @@ import type {
   GeoMessage,
   GeoMinify,
   GeoMinifyPreview,
+  GeoReadOptions,
   GeoTargetFormat,
   GetCorpusThemeSourcesRequest,
   GetCorpusThemeStatusRequest,
@@ -2189,11 +2189,15 @@ export class TauriFileManagerClient implements FileManagerClient {
     return invoke<GeoDocument>('parse_geo_text', { request: { text } }, signal);
   }
 
-  readGeoFile(location: Location, signal?: AbortSignal, csv?: CsvGeoOptions): Promise<GeoDocument> {
+  readGeoFile(
+    location: Location,
+    signal?: AbortSignal,
+    options?: GeoReadOptions,
+  ): Promise<GeoDocument> {
     return invoke<GeoDocument>(
       'read_geo_file',
       {
-        request: { location, ...(csv === undefined ? {} : { csv }) },
+        request: { location, ...options },
       },
       signal,
     );

@@ -30,6 +30,7 @@ async fn a_csv_with_rd_coordinates_is_converted_and_reports_how_it_was_read() {
         .read_geo_file(ReadGeoFileRequestDto {
             location: location.clone().into(),
             csv: None,
+            layer: None,
         })
         .await
         .expect("read");
@@ -54,6 +55,7 @@ async fn a_csv_with_rd_coordinates_is_converted_and_reports_how_it_was_read() {
                 crs: Some("EPSG:32631".into()),
                 ..CsvGeoOptionsDto::default()
             }),
+            layer: None,
         })
         .await
         .expect("read");
@@ -70,6 +72,7 @@ async fn a_csv_without_coordinates_still_lists_its_columns() {
         .read_geo_file(ReadGeoFileRequestDto {
             location: Location::from_native_path(&file).unwrap().into(),
             csv: None,
+            layer: None,
         })
         .await
         .expect("read");

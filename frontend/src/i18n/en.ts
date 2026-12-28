@@ -4432,6 +4432,12 @@ export const en = {
     splitManifestName: 'The manifest expects {expected} where {found} was found.',
   },
   geoMessage: {
+    gisDamaged: 'The file is damaged or not readable: {detail}',
+    gisNoLayers: 'No vector layers were found in this file',
+    gisUnknownLayer: "There is no layer '{name}'",
+    gisGeometrySkipped: '{count} feature(s) have no readable geometry',
+    gisUnknownSystem: "Unknown coordinate system '{name}'; coordinates are shown as stored",
+    gisPositionsFailed: '{count} position(s) could not be converted to longitude/latitude',
     kmzImagesDropped: '{count} embedded image(s) of the KMZ are not carried over.',
     overlaysDropped: '{count} ground overlay(s) are not carried over.',
     elementsNeverRead:
@@ -5558,6 +5564,7 @@ export const en = {
     taken: 'Taken {date}',
   },
   geo: {
+    layer: 'Layer',
     showRaw: 'Show as text',
     showMap: 'Show on map',
     showCsvOnMap: 'Show on map…',

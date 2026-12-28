@@ -11,7 +11,8 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use fm_domain::{EntryKind, Location};
 use fm_geo::{
-    GeoMessage, MinifyOptions, Target, TransformSpec, Transformed, codes as geo_codes, transform,
+    GeoMessage, MinifyOptions, Target, TransformSpec, Transformed, codes as geo_codes,
+    conversion_limits, transform, transform_document,
 };
 use fm_operations::{
     ConflictResolution, ExecutionError, ExecutionOutcome, Operation, OperationEntryError,
@@ -28,6 +29,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::error::ApplicationError;
 use crate::media::geo_files::MAX_GEO_FILE_BYTES;
+use crate::media::gis::{GisRequest, LayerChoice, gis_format, load_gis};
 use crate::media::image_metadata_edit::{entry_of, read_all, replace_content, write_backup};
 use crate::media::new_output::{NewOutput, Written};
 use crate::operations::operation_planner::fingerprint;
@@ -127,13 +129,37 @@ async fn transform_bytes(
 }
 
 async fn transform_location(
+    providers: &ProviderRegistry,
     provider: &Arc<dyn FileSystemProvider>,
     location: &Location,
     spec: TransformSpec,
     cancellation: &CancellationToken,
 ) -> Result<Transformed, GeoMessage> {
+    if gis_format(location).is_some() {
+        return transform_gis(providers, location, spec, cancellation).await;
+    }
     let bytes = read_source(provider, location, cancellation).await?;
     transform_bytes(location, bytes, spec).await
+}
+
+/// Formats that need random access or sidecar files are read by [`load_gis`], with every layer.
+async fn transform_gis(
+    providers: &ProviderRegistry,
+    location: &Location,
+    spec: TransformSpec,
+    cancellation: &CancellationToken,
+) -> Result<Transformed, GeoMessage> {
+    let request = GisRequest {
+        layer: LayerChoice::All,
+        limits: conversion_limits(),
+    };
+    let source = load_gis(providers, location, request, cancellation.clone())
+        .await
+        .map_err(|error| read_failed(&error))??;
+    let extension = extension_of(location);
+    tokio::task::spawn_blocking(move || transform_document(&extension, source.document, &spec))
+        .await
+        .map_err(|error| read_failed(&error))?
 }
 
 /// Reports what converting each file would lose, without writing anything.
@@ -159,8 +185,14 @@ pub(crate) async fn preview_conversion(
             target: Some(target),
             minify: None,
         };
-        let outcome =
-            transform_location(&provider, &location, spec, &CancellationToken::new()).await;
+        let outcome = transform_location(
+            providers,
+            &provider,
+            &location,
+            spec,
+            &CancellationToken::new(),
+        )
+        .await;
         reports.push(match outcome {
             Ok(converted) => GeoConversionReportDto {
                 location: dto,
@@ -252,10 +284,11 @@ pub(crate) async fn preview_minify(
         collection: None,
         error: Some(message_dto(message)),
     };
-    let result = match transform_location(&provider, &location, spec, &cancellation).await {
-        Ok(result) => result,
-        Err(message) => return Ok(failed(message)),
-    };
+    let result =
+        match transform_location(providers, &provider, &location, spec, &cancellation).await {
+            Ok(result) => result,
+            Err(message) => return Ok(failed(message)),
+        };
     let stats = result.stats.unwrap_or_default();
     let collection = result
         .document
@@ -458,14 +491,29 @@ impl OperationExecutor for TransformGeoExecutor {
             .map(|(_, folder)| folder.clone())
             .ok_or_else(|| ExecutionError::Failed("transform plan entry is missing".into()))?;
         let source_provider = self.providers.resolve(&item.entry.location)?;
-        let original = read_source(&source_provider, &item.entry.location, cancellation)
+        // GIS sources are read by [`load_gis`]; they have no format of their own, so they are never
+        // replaced in place and `original` stays empty for them.
+        let (original, converted) = if gis_format(&item.entry.location).is_some() {
+            let converted = transform_gis(
+                &self.providers,
+                &item.entry.location,
+                self.spec,
+                cancellation,
+            )
             .await
             .map_err(geo_failure)?;
-        let converted = transform_bytes(&item.entry.location, original.clone(), self.spec)
-            .await
-            .map_err(geo_failure)?;
+            (Vec::new(), converted)
+        } else {
+            let original = read_source(&source_provider, &item.entry.location, cancellation)
+                .await
+                .map_err(geo_failure)?;
+            let converted = transform_bytes(&item.entry.location, original.clone(), self.spec)
+                .await
+                .map_err(geo_failure)?;
+            (original, converted)
+        };
         let mut notes = converted.notes.clone();
-        if self.spec.minify.is_some() {
+        if self.spec.minify.is_some() && !original.is_empty() {
             notes.extend(size_note(original.len(), converted.bytes.len()));
         }
 

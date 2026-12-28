@@ -1,0 +1,157 @@
+//! GeoPackage files read as geographic data through the service (task 0532).
+
+use std::path::Path;
+
+use fm_application::FileManagerService;
+use fm_domain::Location;
+use fm_transport_dto::{
+    GeoDocumentDto, PreviewGeoConversionRequestDto, ReadGeoFileRequestDto, RuntimeKindDto,
+};
+use rusqlite::Connection;
+
+fn service(root: &tempfile::TempDir) -> FileManagerService {
+    FileManagerService::new(
+        RuntimeKindDto::BrowserServer,
+        root.path().join("workspaces"),
+        root.path().join("settings"),
+    )
+}
+
+async fn read(root: &tempfile::TempDir, file: &Path, layer: Option<&str>) -> GeoDocumentDto {
+    service(root)
+        .read_geo_file(ReadGeoFileRequestDto {
+            location: Location::from_native_path(file).expect("fixture").into(),
+            csv: None,
+            layer: layer.map(str::to_owned),
+        })
+        .await
+        .expect("read")
+}
+
+/// A GeoPackage point blob in the given byte order, with an XY envelope.
+fn blob(srs: i32, x: f64, y: f64) -> Vec<u8> {
+    let mut bytes = vec![b'G', b'P', 0, 0b0000_0011];
+    bytes.extend(srs.to_le_bytes());
+    for value in [x, x, y, y] {
+        bytes.extend(value.to_le_bytes());
+    }
+    bytes.extend([1, 1, 0, 0, 0]);
+    bytes.extend(x.to_le_bytes());
+    bytes.extend(y.to_le_bytes());
+    bytes
+}
+
+/// Two feature layers, one in RD New and one in WGS 84, plus a non-spatial table.
+fn geopackage(path: &Path) {
+    let db = Connection::open(path).expect("fixture");
+    db.execute_batch(
+        "CREATE TABLE gpkg_spatial_ref_sys (srs_name TEXT, srs_id INTEGER PRIMARY KEY,
+             organization TEXT, organization_coordsys_id INTEGER, definition TEXT);
+         INSERT INTO gpkg_spatial_ref_sys VALUES
+             ('RD New', 28992, 'EPSG', 28992, ''), ('WGS 84', 4326, 'EPSG', 4326, '');
+         CREATE TABLE gpkg_contents (table_name TEXT, data_type TEXT, identifier TEXT, srs_id INTEGER);
+         INSERT INTO gpkg_contents VALUES
+             ('towers', 'features', 'Towers', 28992),
+             ('cities \"big\"', 'features', 'Cities', 4326),
+             ('notes', 'attributes', 'Notes', 0);
+         CREATE TABLE gpkg_geometry_columns (table_name TEXT, column_name TEXT, srs_id INTEGER);
+         INSERT INTO gpkg_geometry_columns VALUES
+             ('towers', 'geom', 28992), ('cities \"big\"', 'shape', 4326);
+         CREATE TABLE towers (fid INTEGER PRIMARY KEY, geom BLOB, name TEXT, height REAL);
+         CREATE TABLE \"cities \"\"big\"\"\" (fid INTEGER PRIMARY KEY, shape BLOB, name TEXT);
+         CREATE TABLE notes (text TEXT);",
+    )
+    .expect("fixture");
+    db.execute(
+        "INSERT INTO towers VALUES (1, ?1, '<b>Lange Jan</b>', 98.0), (2, x'00', 'broken', NULL)",
+        [blob(28992, 155_000.0, 463_000.0)],
+    )
+    .expect("fixture");
+    db.execute(
+        "INSERT INTO \"cities \"\"big\"\"\" VALUES (1, ?1, 'Utrecht')",
+        [blob(4326, 5.12, 52.09)],
+    )
+    .expect("fixture");
+}
+
+#[tokio::test]
+async fn a_geopackage_lists_its_layers_and_reprojects_the_chosen_one() {
+    let root = tempfile::tempdir().expect("fixture");
+    let file = root.path().join("two layers.gpkg");
+    geopackage(&file);
+
+    let first = read(&root, &file, None).await;
+    assert_eq!(first.format, "gpkg");
+    assert!(first.error.is_none(), "{:?}", first.error);
+    assert_eq!(first.layer.as_deref(), Some("cities \"big\""));
+    let layers: Vec<_> = first
+        .layers
+        .iter()
+        .map(|layer| (layer.name.as_str(), layer.feature_count))
+        .collect();
+    assert_eq!(layers, [("cities \"big\"", Some(1)), ("towers", Some(2))]);
+    assert_eq!(
+        first.collection["features"][0]["properties"]["name"],
+        "Utrecht"
+    );
+
+    let towers = read(&root, &file, Some("towers")).await;
+    assert_eq!(towers.displayed_features, 2);
+    let feature = &towers.collection["features"][0];
+    let longitude = feature["geometry"]["coordinates"][0]
+        .as_f64()
+        .expect("fixture");
+    let latitude = feature["geometry"]["coordinates"][1]
+        .as_f64()
+        .expect("fixture");
+    assert!((longitude - 5.3872).abs() < 0.001, "{longitude}");
+    assert!((latitude - 52.1552).abs() < 0.001, "{latitude}");
+    assert_eq!(feature["properties"]["name"], "<b>Lange Jan</b>");
+    assert_eq!(feature["properties"]["height"], 98.0);
+    assert!(towers.collection["features"][1]["geometry"].is_null());
+    assert_eq!(
+        towers.warnings[0].code.as_deref(),
+        Some("gisGeometrySkipped")
+    );
+
+    let unknown = read(&root, &file, Some("sqlite_master")).await;
+    assert_eq!(
+        unknown.error.unwrap().code.as_deref(),
+        Some("gisUnknownLayer")
+    );
+}
+
+#[tokio::test]
+async fn damaged_or_plain_databases_report_why() {
+    let root = tempfile::tempdir().unwrap();
+    let text = root.path().join("text.gpkg");
+    std::fs::write(&text, "not a database").unwrap();
+    let plain = root.path().join("plain.gpkg");
+    Connection::open(&plain)
+        .unwrap()
+        .execute_batch("CREATE TABLE a (b)")
+        .unwrap();
+    for file in [text, plain] {
+        let document = read(&root, &file, None).await;
+        assert_eq!(document.format, "gpkg");
+        assert_eq!(document.error.unwrap().code.as_deref(), Some("gisDamaged"));
+    }
+}
+
+#[tokio::test]
+async fn conversion_to_geojson_keeps_every_layer() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("towns.gpkg");
+    geopackage(&file);
+    let response = service(&root)
+        .preview_geo_conversion(PreviewGeoConversionRequestDto {
+            locations: vec![Location::from_native_path(&file).unwrap().into()],
+            target_format: "geojson".into(),
+            csv_wkt: false,
+        })
+        .await
+        .expect("preview");
+    let report = &response.reports[0];
+    assert!(report.error.is_none(), "{:?}", report.error);
+    assert_eq!(report.output_name.as_deref(), Some("towns.geojson"));
+}

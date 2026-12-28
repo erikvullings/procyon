@@ -151,35 +151,8 @@ impl SqliteViewService {
             .capabilities_for(&location)
             .map_err(ApplicationError::from)?
             .contains(ProviderCapabilities::RANDOM_ACCESS);
-        let head = read_source_range(
-            &provider,
-            &entry,
-            random_access,
-            0,
-            SQLITE_MAGIC.len() as u64,
-            cancellation.clone(),
-        )
-        .await?;
-        if head.as_slice() != SQLITE_MAGIC {
-            return Err(ApplicationError::from(Rejection::new(
-                reason::NOT_SQLITE,
-                "not a SQLite database",
-            )));
-        }
-        let (path, temp) = match location.to_native_path() {
-            Ok(path) => (path, None),
-            // Copying a database out of a vault would leave its cleartext on disk (task 0535).
-            Err(_) if location.provider_id.as_str() == "vault" => {
-                return Err(ApplicationError::from(Rejection::new(
-                    reason::ENCRYPTED_FOLDER_NO_PLAINTEXT_COPY,
-                    "a database inside a vault cannot be opened",
-                )));
-            }
-            Err(_) => {
-                let temp = copy_to_temp(&provider, &entry, source_bytes, cancellation).await?;
-                (temp.to_path_buf(), Some(temp))
-            }
-        };
+        let (path, temp) =
+            local_database(&provider, &entry, source_bytes, random_access, cancellation).await?;
         let warning = wal_warning(&path, temp.is_some());
         let (connection, objects, version) = tokio::task::spawn_blocking(move || {
             let mut connection = open_read_only(&path)?;
@@ -234,6 +207,46 @@ impl SqliteViewService {
 
     async fn session(&self, id: Uuid) -> Result<Arc<Session>, ApplicationError> {
         self.sessions.get(id).await
+    }
+}
+
+/// A local path of the database at `entry`, after checking the SQLite magic. A file of another
+/// provider is copied into a temporary file that the caller keeps alive while the database is open.
+pub(crate) async fn local_database(
+    provider: &Arc<dyn FileSystemProvider>,
+    entry: &EntryRef,
+    source_bytes: u64,
+    random_access: bool,
+    cancellation: CancellationToken,
+) -> Result<(PathBuf, Option<tempfile::TempPath>), ApplicationError> {
+    let head = read_source_range(
+        provider,
+        entry,
+        random_access,
+        0,
+        SQLITE_MAGIC.len() as u64,
+        cancellation.clone(),
+    )
+    .await?;
+    if head.as_slice() != SQLITE_MAGIC {
+        return Err(ApplicationError::from(Rejection::new(
+            reason::NOT_SQLITE,
+            "not a SQLite database",
+        )));
+    }
+    match entry.location.to_native_path() {
+        Ok(path) => Ok((path, None)),
+        // Copying a database out of a vault would leave its cleartext on disk (task 0535).
+        Err(_) if entry.location.provider_id.as_str() == "vault" => {
+            Err(ApplicationError::from(Rejection::new(
+                reason::ENCRYPTED_FOLDER_NO_PLAINTEXT_COPY,
+                "a database inside a vault cannot be opened",
+            )))
+        }
+        Err(_) => {
+            let temp = copy_to_temp(provider, entry, source_bytes, cancellation).await?;
+            Ok((temp.to_path_buf(), Some(temp)))
+        }
     }
 }
 
@@ -311,7 +324,7 @@ fn sqlite_uri(path: &Path) -> String {
     }
 }
 
-fn open_read_only(path: &Path) -> Result<Connection, ApplicationError> {
+pub(crate) fn open_read_only(path: &Path) -> Result<Connection, ApplicationError> {
     let connection = Connection::open_with_flags(
         sqlite_uri(path),
         OpenFlags::SQLITE_OPEN_READ_ONLY
@@ -341,7 +354,7 @@ fn open_read_only(path: &Path) -> Result<Connection, ApplicationError> {
 }
 
 /// Admits only read statements; everything that could write, attach or reconfigure is denied.
-fn install_authorizer(connection: &mut Connection) -> rusqlite::Result<()> {
+pub(crate) fn install_authorizer(connection: &mut Connection) -> rusqlite::Result<()> {
     connection.authorizer(Some(|context: AuthContext<'_>| match context.action {
         AuthAction::Select | AuthAction::Read { .. } | AuthAction::Recursive => {
             Authorization::Allow
@@ -421,7 +434,7 @@ fn read_columns(connection: &Connection, name: &str) -> rusqlite::Result<Vec<Sql
     .collect()
 }
 
-fn quote_identifier(name: &str) -> String {
+pub(crate) fn quote_identifier(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
 

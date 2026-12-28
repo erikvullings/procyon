@@ -4513,6 +4513,13 @@ export const pl = {
     splitManifestName: 'Manifest oczekuje {expected}, a znaleziono {found}.',
   },
   geoMessage: {
+    gisDamaged: 'Plik jest uszkodzony lub nieczytelny: {detail}',
+    gisNoLayers: 'W tym pliku nie znaleziono warstw wektorowych',
+    gisUnknownLayer: 'Nie ma warstwy „{name}”',
+    gisGeometrySkipped: 'Obiekty bez czytelnej geometrii: {count}',
+    gisUnknownSystem: 'Nieznany układ współrzędnych „{name}”; współrzędne są pokazane bez zmian',
+    gisPositionsFailed:
+      'Pozycje, których nie udało się przeliczyć na długość/szerokość geograficzną: {count}',
     kmzImagesDropped: '{count} osadzony(ch) obraz(ów) z pliku KMZ nie zostanie przeniesionych.',
     overlaysDropped: '{count} nakładek naziemnych nie zostanie przeniesionych.',
     elementsNeverRead:
@@ -5656,6 +5663,7 @@ export const pl = {
     taken: 'Wykonano {date}',
   },
   geo: {
+    layer: 'Warstwa',
     showCsvOnMap: 'Pokaż na mapie…',
     showRaw: 'Pokaż jako tekst',
     showMap: 'Pokaż na mapie',

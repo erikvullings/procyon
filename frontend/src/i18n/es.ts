@@ -4541,6 +4541,13 @@ export const es = {
     splitManifestName: 'El manifiesto espera {expected} donde se encontró {found}.',
   },
   geoMessage: {
+    gisDamaged: 'El archivo está dañado o no se puede leer: {detail}',
+    gisNoLayers: 'No se encontraron capas vectoriales en este archivo',
+    gisUnknownLayer: 'No existe la capa «{name}»',
+    gisGeometrySkipped: '{count} elemento(s) no tienen una geometría legible',
+    gisUnknownSystem:
+      'Sistema de coordenadas desconocido «{name}»; las coordenadas se muestran tal como están guardadas',
+    gisPositionsFailed: 'No se pudieron convertir {count} posición(es) a longitud/latitud',
     kmzImagesDropped: '{count} imagen(es) incrustada(s) del KMZ no se conservan.',
     overlaysDropped: '{count} superposición(es) sobre el terreno no se conservan.',
     elementsNeverRead:
@@ -5702,6 +5709,7 @@ export const es = {
     taken: 'Tomada el {date}',
   },
   geo: {
+    layer: 'Capa',
     showCsvOnMap: 'Mostrar en el mapa…',
     showRaw: 'Mostrar como texto',
     showMap: 'Mostrar en el mapa',

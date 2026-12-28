@@ -214,4 +214,16 @@ pub mod codes {
     pub const READ_FAILED: &str = "readFailed";
     /// Minifying XML failed (`detail`).
     pub const MINIFY_FAILED: &str = "minifyFailed";
+    /// A GeoPackage, Shapefile or FlatGeobuf file is damaged or unreadable (`detail`).
+    pub const GIS_DAMAGED: &str = "gisDamaged";
+    /// The file holds no vector layer.
+    pub const GIS_NO_LAYERS: &str = "gisNoLayers";
+    /// The requested layer does not exist (`name`).
+    pub const GIS_UNKNOWN_LAYER: &str = "gisUnknownLayer";
+    /// Features whose geometry could not be read (`count`).
+    pub const GIS_GEOMETRY_SKIPPED: &str = "gisGeometrySkipped";
+    /// The coordinate system is unknown, so coordinates are shown as stored (`name`).
+    pub const GIS_UNKNOWN_SYSTEM: &str = "gisUnknownSystem";
+    /// Positions that could not be converted to longitude/latitude (`count`).
+    pub const GIS_POSITIONS_FAILED: &str = "gisPositionsFailed";
 }

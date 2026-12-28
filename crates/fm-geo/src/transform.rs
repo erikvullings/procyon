@@ -68,6 +68,12 @@ pub fn transform(
                 GeoMessage::new(codes::MINIFY_FAILED, detail.clone()).with("detail", detail)
             })?,
             GeoFormat::Kmz => repack_kmz(bytes).map_err(|error| error.message())?,
+            GeoFormat::GeoPackage => {
+                return Err(GeoMessage::new(
+                    codes::NO_OUTPUT_FORMAT,
+                    "this file has no output format of its own",
+                ));
+            }
             GeoFormat::Csv => {
                 return Err(GeoMessage::new(
                     codes::CSV_CANNOT_MINIFY,
@@ -84,6 +90,20 @@ pub fn transform(
     }
     let document =
         read_document(extension, bytes, conversion_limits()).map_err(|failure| failure.message)?;
+    transform_document(extension, document, spec)
+}
+
+/// Transforms an already read `document` of a file with `extension`, for sources that need more
+/// than one file or random access (Shapefile, GeoPackage, FlatGeobuf).
+///
+/// # Errors
+///
+/// Returns a user-presentable message when the target format cannot hold the document.
+pub fn transform_document(
+    extension: &str,
+    document: GeoDocument,
+    spec: &TransformSpec,
+) -> Result<Transformed, GeoMessage> {
     let (document, stats, mut notes) = match &spec.minify {
         Some(options) => {
             let (minified, stats, notes) = minify_document(&document, options);

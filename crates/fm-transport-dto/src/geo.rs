@@ -9,14 +9,17 @@ use utoipa::ToSchema;
 use crate::LocationDto;
 
 /// Reads a geographic file (`POST /api/v1/files/geo/read`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ReadGeoFileRequestDto {
-    /// The GeoJSON, GPX, KML, KMZ or delimited-text (CSV) file.
+    /// The GeoJSON, GPX, KML, KMZ, delimited-text (CSV) or GeoPackage file.
     pub location: LocationDto,
     /// Which columns and coordinate system to use for a CSV file; detected when omitted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub csv: Option<CsvGeoOptionsDto>,
+    /// Layer of a file with several (GeoPackage); the first when omitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer: Option<String>,
 }
 
 /// What the user chose for reading a CSV file as geographic data; omitted fields are detected.
@@ -224,7 +227,8 @@ pub struct GeoOverlayDto {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GeoDocumentDto {
-    /// `geojson`, `gpx`, `kml` or `kmz`; empty when the file is not a geographic file.
+    /// `geojson`, `gpx`, `kml`, `kmz`, `csv` or `gpkg`; empty when the file is not a geographic
+    /// file.
     pub format: String,
     /// The displayed features as a GeoJSON `FeatureCollection`.
     #[schema(value_type = Object)]
@@ -257,6 +261,23 @@ pub struct GeoDocumentDto {
     /// How a CSV file was read; also present, with only the columns, when it has no coordinates.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub csv: Option<CsvGeoInfoDto>,
+    /// The vector layers of a file that can hold several.
+    #[serde(default)]
+    pub layers: Vec<GeoLayerDto>,
+    /// The layer in `collection`, one of `layers`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer: Option<String>,
+}
+
+/// One vector layer of a GeoPackage.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GeoLayerDto {
+    /// Layer name.
+    pub name: String,
+    /// Features in the layer; absent when counting would take too long.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feature_count: Option<u64>,
 }
 
 /// How to make a geographic file smaller (task 0282). Omitted options are not applied; with none

@@ -10,6 +10,7 @@ pub(crate) mod executable_preview;
 pub(crate) mod font_preview;
 pub(crate) mod geo_files;
 pub(crate) mod geo_transform;
+pub(crate) mod gis;
 pub(crate) mod image_batch;
 pub(crate) mod image_metadata;
 pub(crate) mod image_metadata_edit;

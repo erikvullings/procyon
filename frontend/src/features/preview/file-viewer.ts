@@ -161,6 +161,8 @@ export interface FileViewerAttrs {
   readonly onToggleGeoRaw?: () => void;
   readonly onOpenCsvOnMap?: () => void;
   readonly onCsvOptions?: (options: CsvGeoOptions) => void;
+  /** Shows another layer of a GeoPackage (task 0532). */
+  readonly onGeoLayer?: (layer: string) => void;
   /** Opens the file in the editor (GeoJSON offers the map editor there, task 0278). */
   readonly onEditGeo?: () => void;
   /** Minifies the viewed geographic file (task 0282). */
@@ -2771,6 +2773,9 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                                                       ...(attrs.onCsvOptions === undefined
                                                         ? {}
                                                         : { onCsvOptions: attrs.onCsvOptions }),
+                                                      ...(attrs.onGeoLayer === undefined
+                                                        ? {}
+                                                        : { onLayer: attrs.onGeoLayer }),
                                                     })
                                                 : state.content.kind === 'playlist'
                                                   ? m(PlaylistView, {

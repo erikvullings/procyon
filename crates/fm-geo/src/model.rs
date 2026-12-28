@@ -13,6 +13,8 @@ pub enum GeoFormat {
     Kmz,
     /// Delimited text with coordinate columns or WKT geometries.
     Csv,
+    /// An OGC GeoPackage (SQLite) vector layer.
+    GeoPackage,
 }
 
 impl GeoFormat {
@@ -25,6 +27,7 @@ impl GeoFormat {
             Self::Kml => "kml",
             Self::Kmz => "kmz",
             Self::Csv => "csv",
+            Self::GeoPackage => "gpkg",
         }
     }
 }

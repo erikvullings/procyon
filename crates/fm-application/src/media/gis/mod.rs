@@ -1,0 +1,82 @@
+//! GIS files that need more than their own bytes to read (task 0532): GeoPackage needs the SQLite
+//! engine. Parsing is in `fm-geo`; this module gets the data out of the VFS within bounds.
+//!
+//! Problems with the file itself come back as a [`GeoMessage`], so the viewer can still offer the
+//! raw view; only provider failures are application errors.
+
+mod gpkg;
+
+use fm_domain::{EntryId, Location};
+use fm_geo::{GeoDocument, GeoMessage, Limits, codes};
+use fm_transport_dto::GeoLayerDto;
+use fm_vfs::{EntryRef, ProviderCapabilities, ProviderRegistry};
+use tokio_util::sync::CancellationToken;
+
+use crate::error::ApplicationError;
+
+/// Which layer of a multi-layer file to read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum LayerChoice {
+    /// The first layer (what the viewer shows when opening).
+    First,
+    Named(String),
+    /// Every layer in one collection (conversion).
+    All,
+}
+
+impl LayerChoice {
+    pub(crate) fn from_request(layer: Option<String>) -> Self {
+        layer.map_or(Self::First, Self::Named)
+    }
+}
+
+/// A read GIS file.
+#[derive(Debug)]
+pub(crate) struct GisSource {
+    pub(crate) document: GeoDocument,
+    pub(crate) layers: Vec<GeoLayerDto>,
+    pub(crate) layer: Option<String>,
+}
+
+/// What to read.
+#[derive(Debug, Clone)]
+pub(crate) struct GisRequest {
+    pub(crate) layer: LayerChoice,
+    pub(crate) limits: Limits,
+}
+
+/// The format identifier when `location` names a file this module reads.
+pub(crate) fn gis_format(location: &Location) -> Option<&'static str> {
+    let name = location.name().ok()?.to_ascii_lowercase();
+    match name.rsplit_once('.')?.1 {
+        "gpkg" => Some("gpkg"),
+        _ => None,
+    }
+}
+
+pub(crate) fn damaged(detail: impl std::fmt::Display) -> GeoMessage {
+    let detail = detail.to_string();
+    GeoMessage::new(
+        codes::GIS_DAMAGED,
+        format!("the file is damaged or not readable: {detail}"),
+    )
+    .with("detail", detail)
+}
+
+/// Reads the file at `location`, whose format [`gis_format`] recognised.
+pub(crate) async fn load_gis(
+    providers: &ProviderRegistry,
+    location: &Location,
+    request: GisRequest,
+    cancellation: CancellationToken,
+) -> Result<Result<GisSource, GeoMessage>, ApplicationError> {
+    let provider = providers.resolve(location)?;
+    provider
+        .capabilities_for(location)?
+        .require(ProviderCapabilities::READ)?;
+    let entry = EntryRef {
+        id: EntryId::new(),
+        location: location.clone(),
+    };
+    gpkg::load(&provider, &entry, request, cancellation).await
+}

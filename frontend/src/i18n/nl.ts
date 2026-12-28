@@ -4540,6 +4540,13 @@ export const nl = {
     splitManifestName: 'Het manifest verwacht {expected} waar {found} is gevonden.',
   },
   geoMessage: {
+    gisDamaged: 'Het bestand is beschadigd of onleesbaar: {detail}',
+    gisNoLayers: 'Geen vectorlagen gevonden in dit bestand',
+    gisUnknownLayer: "Er is geen laag '{name}'",
+    gisGeometrySkipped: '{count} object(en) zonder leesbare geometrie',
+    gisUnknownSystem:
+      "Onbekend coördinatensysteem '{name}'; coördinaten worden getoond zoals opgeslagen",
+    gisPositionsFailed: '{count} positie(s) konden niet naar lengte-/breedtegraad worden omgezet',
     kmzImagesDropped: '{count} ingesloten afbeelding(en) van de KMZ worden niet overgenomen.',
     overlaysDropped: '{count} grondoverlay(s) worden niet overgenomen.',
     elementsNeverRead:
@@ -5705,6 +5712,7 @@ export const nl = {
     taken: 'Genomen op {date}',
   },
   geo: {
+    layer: 'Laag',
     showCsvOnMap: 'Op kaart tonen…',
     showRaw: 'Als tekst tonen',
     showMap: 'Op kaart tonen',

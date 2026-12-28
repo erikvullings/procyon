@@ -35,6 +35,8 @@ export interface GeoViewAttrs {
   readonly onShowRaw: () => void;
   /** Re-reads a CSV file with the chosen columns and coordinate system. */
   readonly onCsvOptions?: (options: CsvGeoOptions) => void;
+  /** Reads another layer of a GeoPackage. */
+  readonly onLayer?: (layer: string) => void;
 }
 
 function describeError(document: GeoDocument): m.Children {
@@ -140,7 +142,36 @@ function trackSummary(track: GeoTrack, onHover: (point: GeoProfilePoint | undefi
   ]);
 }
 
-/** Name and sanitised description of a feature, for the popup (links and images are inert). */
+/** Formats whose `description` is defined to be HTML; other attributes are always plain text. */
+const HTML_DESCRIPTION_FORMATS: ReadonlySet<string> = new Set(['kml', 'kmz']);
+
+/** Choosing which layer of a GeoPackage is drawn. */
+function layerPicker(
+  document: GeoDocument,
+  onLayer: ((layer: string) => void) | undefined,
+): m.Children {
+  const layers = document.layers ?? [];
+  if (layers.length < 2 || onLayer === undefined) return undefined;
+  return m('label.fm-geo-layer-picker', [
+    m('span', t('geo', 'layer')),
+    m(
+      'select.browser-default',
+      {
+        value: document.layer ?? '',
+        onchange: (event: Event) => onLayer((event.target as HTMLSelectElement).value),
+      },
+      layers.map((layer) =>
+        m(
+          'option',
+          { key: layer.name, value: layer.name, selected: layer.name === document.layer },
+          layer.featureCount == null ? layer.name : `${layer.name} (${layer.featureCount})`,
+        ),
+      ),
+    ),
+  ]);
+}
+
+/** Name and description of a feature, for the popup (links and images are inert). */
 function describeFeature(
   document: GeoDocument,
   index: number | undefined,
@@ -160,7 +191,11 @@ function describeFeature(
   }
   if (description !== undefined) {
     const body = window.document.createElement('div');
-    body.innerHTML = sanitizePluginPreviewHtml(description);
+    if (HTML_DESCRIPTION_FORMATS.has(document.format)) {
+      body.innerHTML = sanitizePluginPreviewHtml(description);
+    } else {
+      body.textContent = description;
+    }
     root.append(body);
   }
   return root;
@@ -331,6 +366,7 @@ export const GeoView: FactoryComponent<GeoViewAttrs> = (initial) => {
           : visible.originalIndexes.indexOf(attrs.selectedIndex);
       const layers = layersOf(document);
       const extra: m.Children = [
+        layerPicker(document, attrs.onLayer),
         csvSummary(
           document,
           attrs.onCsvOptions === undefined ? undefined : () => (csvDialogOpen = true),
@@ -447,7 +483,7 @@ export const GeoView: FactoryComponent<GeoViewAttrs> = (initial) => {
                 : describeLabel(document, visible.originalIndexes[index]),
             ...(document.bounds == null ? {} : { dataBounds: document.bounds }),
             ...(shownIndex === undefined || shownIndex < 0 ? {} : { highlightIndex: shownIndex }),
-            fitKey: document.displayedFeatures,
+            fitKey: `${document.layer ?? ''}:${document.displayedFeatures}`,
             ariaLabel: t('geo', 'mapLabel', { name: attrs.name }),
             onFeatureClick: (index) =>
               attrs.onSelect(index === undefined ? undefined : visible.originalIndexes[index]),

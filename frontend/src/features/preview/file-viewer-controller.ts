@@ -19,13 +19,8 @@ import type { VideoDescription } from '../../models/video';
 import { escapeRegExp } from '../../utilities/regex';
 import { IMAGE_EXTENSIONS } from '../directory-table/entry-icons';
 import { editableLanguageForExtension } from '../editor/editor-language';
-import {
-  CSV_AUTO_MAP_MAX_BYTES,
-  geoExtension,
-  isCsvEntry,
-  isGeoCandidate,
-  looksLikeGeoJson,
-} from '../geo/geo-document';
+import { isCsvEntry } from '../geo/geo-document';
+import { readGeoEntry } from '../geo/geo-load';
 import { archiveEntryLocation, archiveRootForEntry } from '../navigation/archive-location';
 import {
   decodePlaylistBytes,
@@ -585,6 +580,8 @@ export interface FileViewerController {
   openCsvOnMap(): void;
   /** Re-reads a CSV file on the map with the chosen columns and coordinate system. */
   setCsvOptions(options: CsvGeoOptions): void;
+  /** Shows another layer of a GeoPackage (task 0532). */
+  setGeoLayer(layer: string): void;
   /** Advances to the next PDF/comic page. No-op for other content kinds or at the last page. */
   nextPage(): void;
   /** Returns to the previous PDF/comic page. No-op for other content kinds or at the first page. */
@@ -1691,41 +1688,12 @@ export function createFileViewerController(
 
   /** Opens a GeoJSON file on the map; false when the file is not a geographic document. */
   async function tryLoadGeo(controller: AbortController): Promise<boolean> {
-    if (!isGeoCandidate(entry)) return false;
-    const csv = isCsvEntry(entry);
-    if (csv && !csvRequested && (entry.size ?? 0) > CSV_AUTO_MAP_MAX_BYTES) return false;
-    if (geoExtension(entry) === 'json') {
-      // A failed sniff only means the file opens as ordinary JSON.
-      let sniffed = false;
-      try {
-        const head = await client.readFileRange(
-          { location: entry.location, offset: 0, length: 4096 },
-          controller.signal,
-        );
-        sniffed = looksLikeGeoJson(new TextDecoder().decode(Uint8Array.from(head.data)));
-      } catch {
-        sniffed = false;
-      }
-      if (!sniffed) return false;
-    }
-    let document: GeoDocument;
-    try {
-      document = await client.readGeoFile(
-        entry.location,
-        controller.signal,
-        csv ? csvOptions : undefined,
-      );
-    } catch (error) {
-      // Trying the map is opportunistic for CSV: the table is still there.
-      if (csv && !csvRequested) return false;
-      throw error;
-    }
+    const document = await readGeoEntry(client, entry, controller.signal, {
+      csvRequested,
+      csvOptions,
+    });
     if (!isCurrent(controller)) return true;
-    // A CSV without coordinates is just a table, unless the user asked for the map.
-    if (csv && document.error != null && !csvRequested) return false;
-    if (document.format === '' && document.error != null && geoExtension(entry) === 'json') {
-      return false;
-    }
+    if (document === undefined) return false;
     geoActive = true;
     publish({
       status: 'ready',
@@ -1734,6 +1702,19 @@ export function createFileViewerController(
       content: { kind: 'geo', document, selectedIndex: undefined },
     });
     return true;
+  }
+
+  /** Shows another layer of the open GeoPackage without rebuilding the map. */
+  async function setGeoLayer(layer: string): Promise<void> {
+    if (current.status !== 'ready' || current.content.kind !== 'geo') return;
+    const controller = beginRequest();
+    try {
+      const document = await client.readGeoFile(entry.location, controller.signal, { layer });
+      if (!isCurrent(controller) || current.status !== 'ready') return;
+      publish({ ...current, content: { kind: 'geo', document, selectedIndex: undefined } });
+    } catch (error: unknown) {
+      if (isCurrent(controller)) publish({ status: 'error', entry, message: errorMessage(error) });
+    }
   }
 
   function selectGeoFeature(index: number | undefined): void {
@@ -3561,6 +3542,7 @@ export function createFileViewerController(
     toggleGeoRaw,
     openCsvOnMap,
     setCsvOptions,
+    setGeoLayer: (layer) => void setGeoLayer(layer),
     nextPage,
     previousPage,
     setPdfSearchQuery,

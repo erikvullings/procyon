@@ -59,7 +59,6 @@ import type {
   CreateSemanticInstallationOfferRequest,
   CreateShareLinkRequest,
   CreateWorkspaceRequest,
-  CsvGeoOptions,
   DeleteFileTagRequest,
   DeleteLlmProfileRequest,
   DeleteRagConversationRequest,
@@ -122,6 +121,7 @@ import type {
   GeoMessage,
   GeoMinify,
   GeoMinifyPreview,
+  GeoReadOptions,
   GeoTargetFormat,
   GetCorpusThemeSourcesRequest,
   GetCorpusThemeStatusRequest,
@@ -2794,12 +2794,12 @@ export class HttpFileManagerClient implements FileManagerClient {
   async readGeoFile(
     location: FileLocation,
     signal?: AbortSignal,
-    csv?: CsvGeoOptions,
+    options?: GeoReadOptions,
   ): Promise<GeoDocument> {
     const data = await expectStatus(
       'readGeoFile',
       200,
-      requestGeoFile({ location, ...(csv === undefined ? {} : { csv }) }, init(signal)),
+      requestGeoFile({ location, ...options }, init(signal)),
     );
     return data as unknown as GeoDocument;
   }

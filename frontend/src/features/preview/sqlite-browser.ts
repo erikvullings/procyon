@@ -15,6 +15,7 @@ export const SQLITE_PAGE_SIZE = 100;
 /** Extensions that may hold a SQLite database. `.db` is ambiguous, so the backend magic-checks. */
 const SQLITE_EXTENSIONS: ReadonlySet<string> = new Set([
   'sqlite',
+  'gpkg',
   'sqlite3',
   'db',
   'db3',

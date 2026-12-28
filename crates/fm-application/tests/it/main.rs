@@ -22,6 +22,7 @@ mod encrypted_folder_operations;
 mod file_tags;
 mod folder_view_memory;
 mod geo_csv;
+mod geo_gis;
 mod knowledge_retrieval_evaluation;
 mod link_doctor_scan;
 mod media_archive;

@@ -4575,6 +4575,13 @@ export const fr = {
     splitManifestName: 'Le manifeste attend {expected} alors que {found} a été trouvé.',
   },
   geoMessage: {
+    gisDamaged: 'Le fichier est endommagé ou illisible : {detail}',
+    gisNoLayers: 'Aucune couche vectorielle trouvée dans ce fichier',
+    gisUnknownLayer: 'La couche « {name} » n’existe pas',
+    gisGeometrySkipped: '{count} entité(s) sans géométrie lisible',
+    gisUnknownSystem:
+      'Système de coordonnées inconnu « {name} » ; les coordonnées sont affichées telles quelles',
+    gisPositionsFailed: '{count} position(s) impossibles à convertir en longitude/latitude',
     kmzImagesDropped: '{count} image(s) intégrée(s) du KMZ ne sont pas reprise(s).',
     overlaysDropped: '{count} superposition(s) au sol n’est/ne sont pas reprise(s).',
     elementsNeverRead:
@@ -5754,6 +5761,7 @@ export const fr = {
     taken: 'Prise le {date}',
   },
   geo: {
+    layer: 'Couche',
     showCsvOnMap: 'Afficher sur la carte…',
     showRaw: 'Afficher comme texte',
     showMap: 'Afficher sur la carte',

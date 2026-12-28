@@ -7,6 +7,7 @@
 mod convert;
 mod crs;
 mod csv_geo;
+mod feature_set;
 mod geojson;
 mod gpx;
 mod kml;
@@ -18,10 +19,12 @@ mod read;
 mod time;
 mod track_stats;
 mod transform;
+mod wkb;
 
 pub use convert::{ConvertError, Converted, Target, convert};
 pub use crs::{Crs, CrsError, guess_crs, reproject_geojson};
 pub use csv_geo::{CsvError, CsvInfo, CsvOptions, parse_wkt, read_csv};
+pub use feature_set::FeatureSet;
 pub use geojson::{GeoJsonError, parse_geojson};
 pub use gpx::{GpxError, parse_gpx};
 pub use kml::{KmlError, NoResources, ResourceSource, parse_kml};
@@ -32,7 +35,8 @@ pub use model::{
     Bounds, GeoDocument, GeoFormat, GeoIssue, GroundOverlay, Limits, ProfilePoint, TrackSummary,
 };
 pub use read::{ReadFailure, conversion_limits, read_document};
-pub use transform::{TransformSpec, Transformed, transform};
+pub use transform::{TransformSpec, Transformed, transform, transform_document};
+pub use wkb::{WkbError, gpkg_geometry, wkb_geometry};
 
 /// Guesses the format of a file from its extension and leading bytes.
 ///

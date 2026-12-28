@@ -16,7 +16,6 @@ import type {
   CreateFileTagRequest,
   CreateShareLinkRequest,
   CreateWorkspaceRequest,
-  CsvGeoOptions,
   DeleteFileTagRequest,
   DeleteSavedDiskUsageScanRequest,
   DirectorySnapshot,
@@ -41,6 +40,7 @@ import type {
   GeoMessage,
   GeoMinify,
   GeoMinifyPreview,
+  GeoReadOptions,
   GeoTargetFormat,
   GitDiscardRequest,
   GitFileDiffRequest,
@@ -551,7 +551,11 @@ export interface WorkspaceClient {
   readFileRange(request: ReadFileRangeRequest, signal?: AbortSignal): Promise<FileRangeChunk>;
 
   /** Reads a GeoJSON, GPX, KML or KMZ file into GeoJSON features (tasks 0277-0280). */
-  readGeoFile(location: Location, signal?: AbortSignal, csv?: CsvGeoOptions): Promise<GeoDocument>;
+  readGeoFile(
+    location: Location,
+    signal?: AbortSignal,
+    options?: GeoReadOptions,
+  ): Promise<GeoDocument>;
 
   /**
    * Reads GPS position and capture time of up to 100 images from their leading bytes only

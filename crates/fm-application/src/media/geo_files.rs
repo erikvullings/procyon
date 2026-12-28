@@ -17,6 +17,7 @@ use tokio::io::AsyncReadExt;
 use tokio_util::sync::CancellationToken;
 
 use crate::error::ApplicationError;
+use crate::media::gis::{GisRequest, LayerChoice, gis_format, load_gis};
 
 /// Largest geographic file parsed.
 pub(crate) const MAX_GEO_FILE_BYTES: u64 = 64 * 1024 * 1024;
@@ -47,6 +48,8 @@ fn empty(format: &str, error: GeoErrorDto) -> GeoDocumentDto {
         overlays: Vec::new(),
         error: Some(error),
         csv: None,
+        layers: Vec::new(),
+        layer: None,
     }
 }
 
@@ -128,6 +131,8 @@ fn document_dto(document: GeoDocument) -> GeoDocumentDto {
             .collect(),
         error: None,
         csv: None,
+        layers: Vec::new(),
+        layer: None,
     }
 }
 
@@ -198,6 +203,9 @@ pub(crate) async fn read_geo_file(
     request: ReadGeoFileRequestDto,
 ) -> Result<GeoDocumentDto, ApplicationError> {
     let location: Location = request.location.into();
+    if let Some(format) = gis_format(&location) {
+        return read_gis(providers, &location, format, request.layer).await;
+    }
     let provider = providers.resolve(&location)?;
     let entry = EntryRef {
         id: EntryId::new(),
@@ -236,6 +244,28 @@ pub(crate) async fn read_geo_file(
             .map_err(|_| ApplicationError::Internal);
     }
     parse_off_thread(extension, bytes).await
+}
+
+async fn read_gis(
+    providers: &ProviderRegistry,
+    location: &Location,
+    format: &str,
+    layer: Option<String>,
+) -> Result<GeoDocumentDto, ApplicationError> {
+    let request = GisRequest {
+        layer: LayerChoice::from_request(layer),
+        limits: Limits::default(),
+    };
+    let loaded = load_gis(providers, location, request, CancellationToken::new()).await?;
+    Ok(match loaded {
+        Ok(source) => {
+            let mut dto = document_dto(source.document);
+            dto.layers = source.layers;
+            dto.layer = source.layer;
+            dto
+        }
+        Err(message) => empty(format, plain_error(message)),
+    })
 }
 
 /// Parses `text` as GeoJSON, for live validation while a document is being edited.

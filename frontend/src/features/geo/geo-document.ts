@@ -1,7 +1,13 @@
 import type { EntrySummary } from '../../models';
 
 /** Extensions that always open on the map. `json` is added only after sniffing its content. */
-export const GEO_EXTENSIONS: ReadonlySet<string> = new Set(['geojson', 'gpx', 'kml', 'kmz']);
+export const GEO_EXTENSIONS: ReadonlySet<string> = new Set([
+  'geojson',
+  'gpx',
+  'kml',
+  'kmz',
+  'gpkg',
+]);
 
 /** Delimited text that may carry coordinates; it opens on the map only when columns are found. */
 export const CSV_EXTENSIONS: ReadonlySet<string> = new Set(['csv', 'tsv']);

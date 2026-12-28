@@ -817,6 +817,18 @@
 }
 
 /* An outlined button, so it reads as something to press rather than as more text. */
+.fm-geo-layer-picker {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.25rem 0;
+}
+
+.fm-geo-layer-picker select {
+  flex: 1;
+  min-width: 0;
+}
+
 .fm-geo-csv-change {
   margin-top: 0.25rem;
   padding: 0.15rem 0.7rem;

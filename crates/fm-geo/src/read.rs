@@ -100,6 +100,14 @@ pub fn read_document(
         GeoFormat::Csv => read_csv(bytes, limits, &CsvOptions::default())
             .map(|(document, _)| document)
             .map_err(|error| ReadFailure::plain(Some(format), error.message())),
+        // Read from a database, not from bytes (see the application's GIS loader).
+        GeoFormat::GeoPackage => Err(ReadFailure::plain(
+            Some(format),
+            GeoMessage::new(
+                codes::UNRECOGNISED_FILE,
+                "this is not a recognised geographic file",
+            ),
+        )),
         GeoFormat::Kmz => parse_kmz(bytes, limits).map_err(|error| match error {
             KmzError::Kml(inner) => ReadFailure::from(inner),
             other => ReadFailure::plain(Some(format), other.message()),

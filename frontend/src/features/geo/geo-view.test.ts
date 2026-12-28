@@ -342,3 +342,45 @@ describe('GeoView feature list', () => {
     expect(root.querySelector('.fm-geo-view')?.classList.contains('is-full')).toBe(true);
   });
 });
+
+describe('GeoView GeoPackage layers (task 0532)', () => {
+  const gpkg: GeoDocument = {
+    ...document_,
+    format: 'gpkg',
+    layers: [{ name: 'cities', featureCount: 2 }, { name: 'towers' }],
+    layer: 'cities',
+  };
+
+  it('offers a layer picker and reports the chosen layer', () => {
+    const onLayer = vi.fn();
+    const root = render(attrs({ document: gpkg, onLayer }));
+    const select = root.querySelector('select') as HTMLSelectElement;
+    expect([...select.options].map((option) => option.textContent)).toEqual([
+      'cities (2)',
+      'towers',
+    ]);
+    select.value = 'towers';
+    select.dispatchEvent(new Event('change'));
+    expect(onLayer).toHaveBeenCalledWith('towers');
+  });
+
+  it('shows attribute text as text, never as markup', () => {
+    const hostile: GeoDocument = {
+      ...gpkg,
+      collection: {
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            geometry: null,
+            properties: { description: '<b>bold</b>' },
+          },
+        ],
+      },
+    };
+    render(attrs({ document: hostile }));
+    const popup = captured.attrs?.renderFeaturePopup?.(0) as HTMLElement;
+    expect(popup.querySelector('b')).toBeNull();
+    expect(popup.textContent).toContain('<b>bold</b>');
+  });
+});

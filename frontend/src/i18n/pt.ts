@@ -4547,6 +4547,13 @@ export const pt = {
     splitManifestName: 'O manifesto espera {expected} onde foi encontrado {found}.',
   },
   geoMessage: {
+    gisDamaged: 'O ficheiro está danificado ou ilegível: {detail}',
+    gisNoLayers: 'Não foram encontradas camadas vetoriais neste ficheiro',
+    gisUnknownLayer: 'Não existe a camada «{name}»',
+    gisGeometrySkipped: '{count} elemento(s) sem geometria legível',
+    gisUnknownSystem:
+      'Sistema de coordenadas desconhecido «{name}»; as coordenadas são mostradas como guardadas',
+    gisPositionsFailed: 'Não foi possível converter {count} posição(ões) para longitude/latitude',
     kmzImagesDropped: '{count} imagem(ns) incorporada(s) do KMZ não é(são) mantida(s).',
     overlaysDropped: '{count} sobreposição(ões) ao solo não é(são) mantida(s).',
     elementsNeverRead:
@@ -5701,6 +5708,7 @@ export const pt = {
     taken: 'Tirada em {date}',
   },
   geo: {
+    layer: 'Camada',
     showCsvOnMap: 'Mostrar no mapa…',
     showRaw: 'Mostrar como texto',
     showMap: 'Mostrar no mapa',

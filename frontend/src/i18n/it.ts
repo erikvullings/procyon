@@ -4536,6 +4536,13 @@ export const it = {
     splitManifestName: 'Il manifesto si aspetta {expected} dove è stato trovato {found}.',
   },
   geoMessage: {
+    gisDamaged: 'Il file è danneggiato o illeggibile: {detail}',
+    gisNoLayers: 'Nessun livello vettoriale trovato in questo file',
+    gisUnknownLayer: 'Il livello «{name}» non esiste',
+    gisGeometrySkipped: '{count} elemento/i senza geometria leggibile',
+    gisUnknownSystem:
+      'Sistema di coordinate sconosciuto «{name}»; le coordinate sono mostrate come salvate',
+    gisPositionsFailed: 'Impossibile convertire {count} posizione/i in longitudine/latitudine',
     kmzImagesDropped: '{count} immagine/i incorporata/e del KMZ non vengono riportata/e.',
     overlaysDropped: '{count} sovrapposizione/i al suolo non viene/vengono riportata/e.',
     elementsNeverRead:
@@ -5700,6 +5707,7 @@ export const it = {
     taken: 'Scattata il {date}',
   },
   geo: {
+    layer: 'Livello',
     showCsvOnMap: 'Mostra sulla mappa…',
     showRaw: 'Mostra come testo',
     showMap: 'Mostra sulla mappa',

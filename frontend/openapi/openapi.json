@@ -26622,7 +26622,21 @@
           },
           "format": {
             "type": "string",
-            "description": "`geojson`, `gpx`, `kml` or `kmz`; empty when the file is not a geographic file."
+            "description": "`geojson`, `gpx`, `kml`, `kmz`, `csv` or `gpkg`; empty when the file is not a geographic\nfile."
+          },
+          "layer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The layer in `collection`, one of `layers`."
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GeoLayerDto"
+            },
+            "description": "The vector layers of a file that can hold several."
           },
           "overlays": {
             "type": "array",
@@ -26761,6 +26775,28 @@
           "path": {
             "type": "string",
             "description": "Where in the document, for example `/features/3/geometry`."
+          }
+        }
+      },
+      "GeoLayerDto": {
+        "type": "object",
+        "description": "One vector layer of a GeoPackage.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "featureCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Features in the layer; absent when counting would take too long.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "Layer name."
           }
         }
       },
@@ -38908,9 +38944,16 @@
               }
             ]
           },
+          "layer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Layer of a file with several (GeoPackage); the first when omitted."
+          },
           "location": {
             "$ref": "#/components/schemas/LocationDto",
-            "description": "The GeoJSON, GPX, KML, KMZ or delimited-text (CSV) file."
+            "description": "The GeoJSON, GPX, KML, KMZ, delimited-text (CSV) or GeoPackage file."
           }
         }
       },

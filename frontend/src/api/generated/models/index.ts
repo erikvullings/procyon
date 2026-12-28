@@ -308,6 +308,7 @@ export * from './geoErrorDto.ts';
 export * from './geoErrorDtoParams.ts';
 export * from './geoIssueDto.ts';
 export * from './geoIssueDtoParams.ts';
+export * from './geoLayerDto.ts';
 export * from './geoMessageDto.ts';
 export * from './geoMessageDtoParams.ts';
 export * from './geoMinifyDto.ts';

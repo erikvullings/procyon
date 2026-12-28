@@ -7,6 +7,7 @@ import type { GeoDocumentDtoCollection } from './geoDocumentDtoCollection.ts';
 import type { GeoDocumentDtoResources } from './geoDocumentDtoResources.ts';
 import type { GeoErrorDto } from './geoErrorDto.ts';
 import type { GeoIssueDto } from './geoIssueDto.ts';
+import type { GeoLayerDto } from './geoLayerDto.ts';
 import type { GeoOverlayDto } from './geoOverlayDto.ts';
 import type { GeoTrackDto } from './geoTrackDto.ts';
 
@@ -28,8 +29,18 @@ export interface GeoDocumentDto {
      */
   displayedFeatures: number;
   error?: GeoErrorDto | null;
-  /** `geojson`, `gpx`, `kml` or `kmz`; empty when the file is not a geographic file. */
+  /**
+     * `geojson`, `gpx`, `kml`, `kmz`, `csv` or `gpkg`; empty when the file is not a geographic
+     * file.
+     */
   format: string;
+  /**
+     * The layer in `collection`, one of `layers`.
+     * @nullable
+     */
+  layer?: string | null;
+  /** The vector layers of a file that can hold several. */
+  layers?: GeoLayerDto[];
   /** Ground overlays whose image is in `resources`. */
   overlays?: GeoOverlayDto[];
   /** Images shipped inside a KMZ as `data:` URIs, by path; features reference them by `_icon`. */
