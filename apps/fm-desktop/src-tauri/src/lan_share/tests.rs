@@ -13,7 +13,7 @@ const MINUTE: Duration = Duration::from_secs(60);
 
 fn folder() -> tempfile::TempDir {
     let root = tempfile::tempdir().expect("temp dir");
-    std::fs::write(root.path().join("a <b>.txt"), "hello").expect("file");
+    std::fs::write(root.path().join("a & b.txt"), "hello").expect("file");
     std::fs::write(root.path().join("secret.txt"), "secret").expect("file");
     std::fs::create_dir_all(root.path().join("photos/deep")).expect("folders");
     std::fs::write(root.path().join("photos/deep/one.txt"), "one").expect("file");
@@ -27,7 +27,7 @@ fn folder() -> tempfile::TempDir {
 }
 
 async fn shared(shares: &LanShares, root: &tempfile::TempDir) -> ShareInfo {
-    let paths = vec![root.path().join("a <b>.txt"), root.path().join("photos")];
+    let paths = vec![root.path().join("a & b.txt"), root.path().join("photos")];
     shares
         .start_on(LOOPBACK, paths, MINUTE, None)
         .await
@@ -50,7 +50,7 @@ async fn serves_the_shared_items_and_nothing_else() {
 
     let index = reqwest::get(&share.url).await.expect("index");
     let index = index.text().await.expect("text");
-    assert!(index.contains("a &lt;b&gt;.txt"), "{index}");
+    assert!(index.contains("a &amp; b.txt"), "{index}");
     assert!(index.contains("photos.zip"), "{index}");
     assert!(!index.contains("secret"), "{index}");
 
