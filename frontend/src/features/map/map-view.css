@@ -929,3 +929,53 @@
 .fm-map-search-credit {
   padding: 2px 8px;
 }
+
+.fm-map-measure {
+  position: absolute;
+  top: 80px;
+  right: 10px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.fm-map-measure button,
+.fm-map-measure-panel {
+  border: 1px solid var(--fm-border);
+  border-radius: var(--fm-radius);
+  background: var(--fm-surface-elevated);
+  color: var(--fm-text);
+}
+
+.fm-map-measure button {
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.fm-map-measure button:disabled {
+  color: var(--fm-text-muted);
+  cursor: default;
+}
+
+.fm-map-measure button[aria-pressed="true"] {
+  background: var(--fm-selection);
+}
+
+.fm-map-measure-panel {
+  max-width: 16rem;
+  padding: 4px 8px;
+}
+
+.fm-map-measure-panel p {
+  margin: 0 0 4px;
+}
+
+.fm-map-measure-panel span {
+  display: block;
+}
+
+.fm-map-measure-panel button + button {
+  margin-left: 4px;
+}

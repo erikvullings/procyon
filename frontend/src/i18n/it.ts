@@ -5643,6 +5643,13 @@ export const it = {
     failed: 'Impossibile avviare la modifica dei metadati: {message}',
   },
   map: {
+    measure: 'Misura',
+    measureHint: 'Fai clic sulla mappa per aggiungere punti.',
+    measureDistance: 'Distanza',
+    measurePerimeter: 'Perimetro',
+    measureArea: 'Superficie',
+    measureClose: 'Chiudi forma',
+    measureUndo: 'Annulla punto',
     searchPlaces: 'Cerca luoghi',
     searchNothing: 'Nessun luogo trovato.',
     searchFailed: 'La ricerca non è riuscita.',

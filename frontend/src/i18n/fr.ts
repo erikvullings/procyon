@@ -5696,6 +5696,13 @@ export const fr = {
     failed: 'Impossible de lancer la modification des métadonnées : {message}',
   },
   map: {
+    measure: 'Mesurer',
+    measureHint: 'Cliquez sur la carte pour ajouter des points.',
+    measureDistance: 'Longueur',
+    measurePerimeter: 'Périmètre',
+    measureArea: 'Surface',
+    measureClose: 'Fermer la forme',
+    measureUndo: 'Annuler le point',
     searchPlaces: 'Rechercher des lieux',
     searchNothing: 'Aucun lieu trouvé.',
     searchFailed: 'La recherche a échoué.',

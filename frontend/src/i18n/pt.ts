@@ -5646,6 +5646,13 @@ export const pt = {
     failed: 'Não foi possível iniciar a edição de metadados: {message}',
   },
   map: {
+    measure: 'Medir',
+    measureHint: 'Clique no mapa para adicionar pontos.',
+    measureDistance: 'Distância',
+    measurePerimeter: 'Perímetro',
+    measureArea: 'Área',
+    measureClose: 'Fechar forma',
+    measureUndo: 'Anular ponto',
     searchPlaces: 'Procurar locais',
     searchNothing: 'Nenhum local encontrado.',
     searchFailed: 'A pesquisa falhou.',

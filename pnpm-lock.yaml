@@ -238,6 +238,9 @@ importers:
       exifr:
         specifier: 7.1.3
         version: 7.1.3
+      geographiclib-geodesic:
+        specifier: ^2.2.0
+        version: 2.2.0
       maplibre-gl:
         specifier: 6.19.0
         version: 6.19.0
@@ -1845,6 +1848,9 @@ packages:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
+
+  geographiclib-geodesic@2.2.0:
+    resolution: {integrity: sha512-cIedo9VTYb0DFufodgibDmVfsWe9EASqb/kUByl09xc6PZYvLvlc89BHCThtGTPf2OII/zWJGxsR3Uz6O7QOVw==}
 
   get-stream@9.0.1:
     resolution: {integrity: sha512-kVCxPF3vQM/N0B1PmoqVUqgHP+EeVjmZSQn+1oCRPxd2P21P2F19lIgbR3HBosbB1PUhOAoctJnfEn2GbN2eZA==}
@@ -3930,6 +3936,8 @@ snapshots:
 
   fsevents@2.3.3:
     optional: true
+
+  geographiclib-geodesic@2.2.0: {}
 
   get-stream@9.0.1:
     dependencies:

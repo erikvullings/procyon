@@ -5647,6 +5647,13 @@ export const nl = {
     failed: 'De metadatabewerking kon niet worden gestart: {message}',
   },
   map: {
+    measure: 'Meten',
+    measureHint: 'Klik op de kaart om punten toe te voegen.',
+    measureDistance: 'Afstand',
+    measurePerimeter: 'Omtrek',
+    measureArea: 'Oppervlakte',
+    measureClose: 'Vorm sluiten',
+    measureUndo: 'Punt ongedaan maken',
     searchPlaces: 'Plaatsen zoeken',
     searchNothing: 'Geen plaatsen gevonden.',
     searchFailed: 'Het zoeken is niet gelukt.',

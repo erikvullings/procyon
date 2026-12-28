@@ -5600,6 +5600,13 @@ export const pl = {
     failed: 'Nie udało się rozpocząć edycji metadanych: {message}',
   },
   map: {
+    measure: 'Mierz',
+    measureHint: 'Klikaj mapę, aby dodawać punkty.',
+    measureDistance: 'Odległość',
+    measurePerimeter: 'Obwód',
+    measureArea: 'Powierzchnia',
+    measureClose: 'Zamknij kształt',
+    measureUndo: 'Cofnij punkt',
     searchPlaces: 'Szukaj miejsc',
     searchNothing: 'Nie znaleziono miejsc.',
     searchFailed: 'Wyszukiwanie nie powiodło się.',

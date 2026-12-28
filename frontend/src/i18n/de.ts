@@ -5711,6 +5711,13 @@ export const de = {
     failed: 'Die Metadatenbearbeitung konnte nicht gestartet werden: {message}',
   },
   map: {
+    measure: 'Messen',
+    measureHint: 'Klicken Sie auf die Karte, um Punkte zu setzen.',
+    measureDistance: 'Entfernung',
+    measurePerimeter: 'Umfang',
+    measureArea: 'Fläche',
+    measureClose: 'Form schließen',
+    measureUndo: 'Punkt entfernen',
     searchPlaces: 'Orte suchen',
     searchNothing: 'Keine Orte gefunden.',
     searchFailed: 'Die Suche ist fehlgeschlagen.',

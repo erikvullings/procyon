@@ -567,3 +567,58 @@ describe('MapView place search (task 0532)', () => {
     expect(root.querySelector('.fm-map-search')).toBeNull();
   });
 });
+
+describe('MapView measuring (task 0532)', () => {
+  const press = (label: string): void => {
+    const button = [...root.querySelectorAll('button')].find((b) => b.textContent === label);
+    if (button === undefined) throw new Error(`no button ${label}`);
+    button.click();
+    m.redraw.sync();
+  };
+
+  it('collects clicked points instead of selecting features, and closes the shape', async () => {
+    const onFeatureClick = vi.fn();
+    const onMapClick = vi.fn();
+    mount(() => ({
+      client: client(),
+      settings: DEFAULT_MAP_SETTINGS,
+      dark: false,
+      markers: [],
+      features: { type: 'FeatureCollection', features: [] },
+      onFeatureClick,
+      onMapClick,
+    }));
+    const map = await loaded();
+    press('Measure');
+    for (const [lng, lat] of [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+    ]) {
+      map.fire('click', { lngLat: { lng, lat }, point: { x: 0, y: 0 } });
+    }
+    m.redraw.sync();
+    expect(onFeatureClick).not.toHaveBeenCalled();
+    expect(onMapClick).not.toHaveBeenCalled();
+    expect(root.querySelector('[role="status"]')?.textContent).toContain('Distance: 222 km');
+    press('Close shape');
+    expect(root.querySelector('[role="status"]')?.textContent).toContain('Area:');
+    expect(JSON.stringify(map.getSource('fm-measure')?.data)).toContain('Polygon');
+    press('Measure');
+    expect(map.getSource('fm-measure')?.data).toMatchObject({ features: [] });
+    map.fire('click', { lngLat: { lng: 0, lat: 0 }, point: { x: 0, y: 0 } });
+    expect(onFeatureClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('is left out where an editor attaches its own tools', async () => {
+    mount(() => ({
+      client: client(),
+      settings: DEFAULT_MAP_SETTINGS,
+      dark: false,
+      markers: [],
+      onMapReady: () => undefined,
+    }));
+    await loaded();
+    expect(root.querySelector('.fm-map-measure')).toBeNull();
+  });
+});

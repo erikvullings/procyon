@@ -5502,6 +5502,13 @@ export const en = {
     failed: 'Could not start the metadata edit: {message}',
   },
   map: {
+    measure: 'Measure',
+    measureHint: 'Click the map to add points.',
+    measureDistance: 'Distance',
+    measurePerimeter: 'Perimeter',
+    measureArea: 'Area',
+    measureClose: 'Close shape',
+    measureUndo: 'Undo point',
     searchPlaces: 'Search places',
     searchNothing: 'No places found.',
     searchFailed: 'The search did not work.',

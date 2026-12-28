@@ -8,6 +8,8 @@ import { type BasemapSources, buildBasemapStyle } from './basemap-style';
 import { type MapOverlay, overlayCorners } from './map-overlays';
 import { MapSearch } from './map-search';
 import { boundsOf, type MapMarker, MarkerIndex } from './marker-index';
+import { measureGeoJson } from './measure';
+import { addMeasurePoint, idleMeasure, measurePanel } from './measure-panel';
 
 /** What the map needs from the file-manager client. */
 export interface MapViewClient {
@@ -115,6 +117,8 @@ function clusterElement(count: number): HTMLElement {
   return element;
 }
 
+const MEASURE_SOURCE = 'fm-measure';
+const MEASURE_COLOUR = 'rgb(213, 0, 109)';
 const FEATURE_SOURCE = 'fm-features';
 const COMPARE_SOURCE = 'fm-compare';
 const FEATURE_LAYERS = [
@@ -316,6 +320,47 @@ export const MapView: FactoryComponent<MapViewAttrs> = (initial) => {
   }
 
   const onConnectivity = (): void => m.redraw();
+
+  const measuring = idleMeasure();
+
+  /** Draws the measured shape; safe to call again after a style swap. */
+  function drawMeasure(): void {
+    const target = map;
+    if (target === undefined) return;
+    const data = measureGeoJson(measuring.points, measuring.closed);
+    const source = target.getSource(MEASURE_SOURCE) as MapLibre.GeoJSONSource | undefined;
+    if (source !== undefined) {
+      source.setData(data);
+      return;
+    }
+    if (measuring.points.length === 0) return;
+    target.addSource(MEASURE_SOURCE, { type: 'geojson', data });
+    target.addLayer({
+      id: 'fm-measure-fill',
+      type: 'fill',
+      source: MEASURE_SOURCE,
+      filter: ['==', ['geometry-type'], 'Polygon'],
+      paint: { 'fill-color': MEASURE_COLOUR, 'fill-opacity': 0.15 },
+    });
+    target.addLayer({
+      id: 'fm-measure-line',
+      type: 'line',
+      source: MEASURE_SOURCE,
+      paint: { 'line-color': MEASURE_COLOUR, 'line-width': 3, 'line-dasharray': [2, 1] },
+    });
+    target.addLayer({
+      id: 'fm-measure-point',
+      type: 'circle',
+      source: MEASURE_SOURCE,
+      filter: ['==', ['geometry-type'], 'Point'],
+      paint: {
+        'circle-color': MEASURE_COLOUR,
+        'circle-radius': 5,
+        'circle-stroke-width': 1.5,
+        'circle-stroke-color': 'rgb(255, 255, 255)',
+      },
+    });
+  }
 
   function syncCursor(): void {
     const library = lib;
@@ -697,6 +742,13 @@ export const MapView: FactoryComponent<MapViewAttrs> = (initial) => {
       created.on('click', (event) => {
         popup?.remove();
         popup = undefined;
+        // While measuring a click only adds a corner.
+        if (measuring.active) {
+          addMeasurePoint(measuring, [event.lngLat.lng, event.lngLat.lat]);
+          drawMeasure();
+          m.redraw();
+          return;
+        }
         if (
           latest.features !== undefined &&
           (latest.onFeatureClick !== undefined || latest.renderFeaturePopup !== undefined)
@@ -754,7 +806,10 @@ export const MapView: FactoryComponent<MapViewAttrs> = (initial) => {
         hoverPopup = next;
       });
       created.on('mouseout', hideHover);
-      created.on('style.load', syncFeatures);
+      created.on('style.load', () => {
+        syncFeatures();
+        drawMeasure();
+      });
       // 'load' also waits for the first tiles, which may never arrive; the style is enough to draw.
       const loadTimer = setTimeout(() => {
         if (status === 'loading' && !destroyed) {
@@ -860,6 +915,10 @@ export const MapView: FactoryComponent<MapViewAttrs> = (initial) => {
             : undefined,
           blank && status === 'ready' ? m('.fm-map-notice', t('map', 'blankGrid')) : undefined,
           status === 'ready' ? searchBox(attrs) : undefined,
+          // Editors attach their own click tools, which measuring would fight with.
+          status === 'ready' && attrs.directTiles !== true && attrs.onMapReady === undefined
+            ? measurePanel(measuring, drawMeasure)
+            : undefined,
         ],
       );
     },
