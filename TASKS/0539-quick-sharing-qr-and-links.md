@@ -1,6 +1,6 @@
 # 0539 Quick sharing: QR code to any device, and share links
 
-Status: open
+Status: in_progress
 Priority: medium
 Subsystem: backend, frontend, desktop, remote
 Depends on: 0453, 0521
@@ -74,3 +74,5 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   pieces where they fit; this task adds the browser-only receiver and links.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-28 (Claude): first slice. S3 presigned links through the existing "Copy share link" action (1 h / 1 day / 7 days; files only). OneDrive links existed (0507). Open: fm-server `/shares` links and list, LAN QR share (needs a QR crate: a new download, not yet approved), receive mode, system share sheet, one "Share" entry offering all of them, "Shared now" list.
+
