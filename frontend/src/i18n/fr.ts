@@ -5871,6 +5871,7 @@ export const fr = {
     matches: { 1: '1 élément', n: '{n} éléments' },
   },
   lanShare: {
+    localOnly: 'Seuls les fichiers de cet ordinateur peuvent être partagés ainsi.',
     action: 'Partager par code QR...',
     title: 'Partager par code QR',
     warning:
@@ -5885,6 +5886,7 @@ export const fr = {
     qrCode: 'Code QR de l’adresse',
   },
   lanTransfer: {
+    saveTo: 'Les fichiers acceptés sont enregistrés dans {folder}',
     title: 'Autres ordinateurs',
     action: 'Envoyer vers un autre ordinateur…',
     exposure:

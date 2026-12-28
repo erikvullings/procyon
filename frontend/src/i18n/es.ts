@@ -5819,6 +5819,7 @@ export const es = {
     matches: { 1: '1 elemento', n: '{n} elementos' },
   },
   lanShare: {
+    localOnly: 'Solo se pueden compartir así los archivos de este equipo.',
     action: 'Compartir con código QR...',
     title: 'Compartir con código QR',
     warning:
@@ -5833,6 +5834,7 @@ export const es = {
     qrCode: 'Código QR de la dirección',
   },
   lanTransfer: {
+    saveTo: 'Los archivos aceptados se guardan en {folder}',
     title: 'Otros equipos',
     action: 'Enviar a otro equipo…',
     exposure:

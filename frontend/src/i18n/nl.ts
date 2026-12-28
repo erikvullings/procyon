@@ -5821,6 +5821,7 @@ export const nl = {
     matches: { 1: '1 item', n: '{n} items' },
   },
   lanShare: {
+    localOnly: 'Alleen bestanden op deze computer kunnen zo gedeeld worden.',
     action: 'Delen via QR-code...',
     title: 'Delen via QR-code',
     warning:
@@ -5835,6 +5836,7 @@ export const nl = {
     qrCode: 'QR-code van het adres',
   },
   lanTransfer: {
+    saveTo: 'Geaccepteerde bestanden worden opgeslagen in {folder}',
     title: 'Andere computers',
     action: 'Naar een andere computer sturen…',
     exposure:

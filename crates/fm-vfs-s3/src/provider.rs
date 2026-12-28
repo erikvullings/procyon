@@ -1855,7 +1855,8 @@ pub(crate) async fn ensure_success(
 
 pub(crate) fn map_reqwest(error: reqwest::Error) -> VfsError {
     VfsError::Io {
-        message: error.to_string(),
+        // The URL carries the request's signature.
+        message: error.without_url().to_string(),
     }
 }
 

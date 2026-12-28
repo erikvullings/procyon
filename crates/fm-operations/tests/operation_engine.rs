@@ -839,3 +839,29 @@ async fn a_conflict_blocks_only_its_item_and_uses_the_requested_resolution() {
     scheduler.wait(id).await.unwrap();
     assert_eq!(scheduler.get(id).unwrap().state, OperationState::Completed);
 }
+
+#[tokio::test]
+async fn a_transfer_waiting_on_another_computer_takes_no_slot() {
+    let scheduler = Scheduler::new(1, EventBus::new(32));
+    let waiting = Arc::new(BlockingExecutor::default());
+    // An item to execute, so that it is under way when the copy arrives.
+    let send = Operation::new(
+        OperationKind::LanSend,
+        vec![entry("file:///tmp/sent")],
+        None,
+        ConflictPolicy::Ask,
+    );
+    let send_id = scheduler.submit(send, waiting.clone()).unwrap();
+    waiting.first_started.notified().await;
+
+    let copy = Arc::new(BlockingExecutor::default());
+    let copy_id = scheduler.submit(operation(), copy.clone()).unwrap();
+
+    tokio::time::timeout(Duration::from_secs(5), copy.first_started.notified())
+        .await
+        .expect("the copy runs while the send waits");
+    waiting.release_first.notify_one();
+    copy.release_first.notify_one();
+    scheduler.wait(send_id).await.unwrap();
+    scheduler.wait(copy_id).await.unwrap();
+}

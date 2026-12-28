@@ -55,7 +55,13 @@ offers from unpaired certificates (`refused {reason: "notPaired"}`).
 4. `finished` → `completed`.
 
 A sender uses the same `transfer` id for the same selection to the same device, so sending again
-after a broken connection continues.
+after a broken connection continues. For a file that had already been placed the receiver answers
+`resume` with the whole size, checks the sender's checksum against it, and does not copy it again.
+A receiver takes one attempt at a transfer at a time, and refuses `finished` while files are
+missing.
+
+Folders merge with folders that are there; the conflict choice applies to files. A file where a
+folder is needed fails the transfer.
 
 ## Receiving safely
 
@@ -66,7 +72,8 @@ after a broken connection continues.
 - Exactly the declared number of bytes is read for each file.
 - Files arrive in `.procyon-incoming-<sender>-<transfer>` inside the chosen folder and are moved
   into place after the checksum. Symbolic links in the way are refused.
-- "Keep both" and "skip" never overwrite (hard link, which fails on a taken name).
+- "Keep both" and "skip" never overwrite (a hard link, or on file systems without them a newly created file,
+  either of which fails on a taken name).
 
 ## Trust
 

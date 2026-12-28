@@ -102,12 +102,15 @@ async fn place(
                 return Ok(Some(candidate));
             }
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-            // Some file systems have no hard links.
-            Err(_) if !exists(&candidate).await => {
-                tokio::fs::rename(staged, &candidate).await?;
-                return Ok(Some(candidate));
-            }
-            Err(_) => {}
+            // Some file systems have no hard links: take the name first, then move onto it.
+            Err(_) => match tokio::fs::File::create_new(&candidate).await {
+                Ok(_) => {
+                    tokio::fs::rename(staged, &candidate).await?;
+                    return Ok(Some(candidate));
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error.into()),
+            },
         }
         if policy == ConflictPolicy::Skip {
             tokio::fs::remove_file(staged).await?;
@@ -167,7 +170,17 @@ pub(crate) async fn transfer(
                     }
                 }
             }
-            Message::Finished => break,
+            Message::Finished => {
+                let missing = manifest
+                    .entries
+                    .iter()
+                    .zip(&done)
+                    .any(|(entry, done)| matches!(entry.kind, EntryKind::File { .. }) && !done);
+                if missing {
+                    return Err(LanError::Protocol("finished before every file".into()));
+                }
+                break;
+            }
             other => return Err(unexpected(&other)),
         }
     }
@@ -175,6 +188,46 @@ pub(crate) async fn transfer(
     channel.write(&Message::Completed).await?;
     channel.close().await;
     Ok(received)
+}
+
+/// Where an earlier attempt put this file, if it is still there with its size.
+async fn already_placed(done: &Path, size: u64) -> Option<PathBuf> {
+    let placed = PathBuf::from(tokio::fs::read_to_string(done).await.ok()?);
+    let metadata = tokio::fs::symlink_metadata(&placed).await.ok()?;
+    (metadata.is_file() && metadata.len() == size).then_some(placed)
+}
+
+/// Asks for only the checksum of a file that is in place. A different one means it changed on
+/// either side, and the file is taken again.
+async fn confirm(
+    channel: &mut Channel,
+    done: &Path,
+    placed: PathBuf,
+    size: u64,
+    name: &str,
+    progress: &dyn Progress,
+) -> Result<Option<Option<PathBuf>>, LanError> {
+    channel
+        .write(&Message::Resume {
+            offset: size,
+            skip: false,
+        })
+        .await?;
+    let mut hasher = Sha256::new();
+    let mut file = tokio::fs::File::open(&placed).await?;
+    hash_prefix(&mut file, size, &mut hasher, &mut vec![0; CHUNK]).await?;
+    let claimed = match channel.read(SMALL_MESSAGE).await? {
+        Message::Checksum { sha256 } => sha256,
+        other => return Err(unexpected(&other)),
+    };
+    let intact = <[u8; 32]>::from(hasher.finalize()) == claimed;
+    if intact {
+        progress.advanced(name, size);
+    } else {
+        tokio::fs::remove_file(done).await?;
+    }
+    channel.write(&Message::Stored { intact }).await?;
+    Ok(intact.then_some(Some(placed)))
 }
 
 /// One file. `None` when it arrived damaged and is to be sent again; `Some(None)` when skipped.
@@ -192,6 +245,12 @@ async fn take_file(
         return Err(LanError::Manifest(name));
     };
     let folder = plain_folders(&staging.target, parents).await?;
+    // Placed before the connection broke: the sender proves it is the same content, and it is
+    // not copied a second time.
+    let done = staging.folder.join(format!("{index}.done"));
+    if let Some(placed) = already_placed(&done, size).await {
+        return confirm(channel, &done, placed, size, &name, progress).await;
+    }
     if policy == ConflictPolicy::Skip && exists(&folder.join(file_name)).await {
         channel
             .write(&Message::Resume {
@@ -253,7 +312,11 @@ async fn take_file(
     };
     let intact = <[u8; 32]>::from(hasher.finalize()) == claimed;
     let outcome = if intact {
-        Some(place(&part, &folder, file_name, policy).await?)
+        let placed = place(&part, &folder, file_name, policy).await?;
+        if let Some(path) = placed.as_ref().and_then(|path| path.to_str()) {
+            tokio::fs::write(&done, path).await?;
+        }
+        Some(placed)
     } else {
         tokio::fs::remove_file(&part).await?;
         None

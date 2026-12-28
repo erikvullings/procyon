@@ -319,3 +319,66 @@ async fn strangers_wrong_codes_and_declined_offers_get_nothing() {
     stranger.node.stop();
     receiver.node.stop();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn continuing_does_not_duplicate_files_that_already_arrived() {
+    let (sender, mut receiver) = paired().await;
+    let (from, into) = (
+        tempfile::tempdir().expect("from"),
+        tempfile::tempdir().expect("into"),
+    );
+    let big: Vec<u8> = (0..8 * 1024 * 1024_u32).map(|n| n as u8).collect();
+    write(&from.path().join("a"), b"first");
+    write(&from.path().join("b"), &big);
+    let source = Source::scan(&[from.path().join("a"), from.path().join("b")]).expect("source");
+    let transfer = Uuid::new_v4();
+    let cancel = CancellationToken::new();
+    let stop = StopAfter(4 * 1024 * 1024, AtomicU64::new(0), cancel.clone());
+
+    let send = async {
+        sender
+            .node
+            .send(
+                receiver.address,
+                receiver.identity.fingerprint(),
+                transfer,
+                &source,
+                &stop,
+                &cancel,
+            )
+            .await
+    };
+    let receive = async {
+        let offer = receiver.offers.recv().await.expect("offer");
+        offer
+            .accept(
+                into.path(),
+                ConflictPolicy::KeepBoth,
+                &Count::default(),
+                &CancellationToken::new(),
+            )
+            .await
+    };
+    let (sent, received) = tokio::join!(send, receive);
+    assert!(sent.is_err() && received.is_err());
+    assert!(into.path().join("a").exists(), "the first file had arrived");
+
+    let (sent, received, _) = exchange(
+        &sender,
+        &mut receiver,
+        transfer,
+        &source,
+        into.path(),
+        ConflictPolicy::KeepBoth,
+    )
+    .await;
+
+    assert_eq!(sent.expect("sent").files, 2);
+    assert_eq!(received.expect("offer").expect("received").files.len(), 2);
+    let mut left: Vec<_> = std::fs::read_dir(into.path())
+        .expect("list")
+        .map(|entry| entry.expect("entry").file_name())
+        .collect();
+    left.sort();
+    assert_eq!(left, ["a", "b"]);
+}

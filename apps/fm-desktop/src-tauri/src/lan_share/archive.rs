@@ -12,18 +12,25 @@ use zip::{CompressionMethod, ZipWriter};
 /// Deepest a folder is followed.
 const MAX_DEPTH: usize = 64;
 
-/// The ZIP of `folder`, its entries under `name`. Symbolic links are left out. Files are stored
-/// uncompressed: the local network is faster than compressing them.
-pub(super) fn zip_folder(folder: PathBuf, name: String, buffer: usize) -> DuplexStream {
+/// The ZIP of `folder`, its entries under `name`, and whether all of it was written. Symbolic
+/// links are left out. Files are stored uncompressed: the local network is faster than
+/// compressing them.
+///
+/// A failed ZIP may still look whole (the writer closes it when dropped), so the caller must
+/// fail the download on `false`.
+pub(super) fn zip_folder(
+    folder: PathBuf,
+    name: String,
+    buffer: usize,
+) -> (DuplexStream, impl Future<Output = bool> + Send) {
     let (into, from) = tokio::io::duplex(buffer);
     let into = SyncIoBridge::new(into);
-    tokio::task::spawn_blocking(move || {
-        if let Err(error) = write_zip(into, &folder, &name) {
-            // Without its central directory the download is visibly incomplete.
-            tracing::debug!(%error, "a shared folder was not sent completely");
-        }
+    let writer = tokio::task::spawn_blocking(move || {
+        write_zip(into, &folder, &name)
+            .inspect_err(|error| tracing::debug!(%error, "a shared folder was not sent completely"))
+            .is_ok()
     });
-    from
+    (from, async { writer.await.unwrap_or(false) })
 }
 
 fn write_zip(into: impl Write, folder: &Path, name: &str) -> io::Result<()> {

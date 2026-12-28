@@ -1,6 +1,9 @@
 /// Why pairing or a transfer failed.
 #[derive(Debug, thiserror::Error)]
 pub enum LanError {
+    /// Another attempt at the same transfer is running.
+    #[error("this transfer is already being received")]
+    AlreadyReceiving,
     /// The network failed or the other device went away.
     #[error("connection to the other device failed: {0}")]
     Connection(String),

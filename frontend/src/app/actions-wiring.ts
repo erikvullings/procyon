@@ -160,7 +160,7 @@ export function createActionsWiring(shellState: ShellState) {
         ? []
         : [
             descriptor(LAN_TRANSFER_ACTION_ID, t('lanTransfer', 'action'), {}),
-            descriptor(LAN_SHARE_ACTION_ID, t('lanShare', 'action'), { requiresSelection: true }),
+            descriptor(LAN_SHARE_ACTION_ID, t('lanShare', 'action'), {}),
           ]),
       descriptor(AUDIO_TAGS_ACTION_ID, t('audioTags', 'action'), { requiresSelection: true }),
       descriptor(PDF_TOOLS_ACTION_ID, t('pdfTools', 'action'), { requiresSelection: true }),

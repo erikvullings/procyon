@@ -1015,12 +1015,19 @@ impl Scheduler {
                 tracing::warn!(%error, "transfer journal begin failed; job is not recoverable");
             }
         }
+        let snapshot_kind = snapshot.kind;
         drop(snapshot);
-        let _permit = self
-            .permits
-            .acquire()
-            .await
-            .map_err(|_| ExecutionError::Failed("scheduler closed".into()))?;
+        // A transfer to or from another computer waits for a person there, for any length of
+        // time; holding a slot while it does would stall every copy, move and delete.
+        let _permit = match snapshot_kind {
+            crate::OperationKind::LanSend | crate::OperationKind::LanReceive => None,
+            _ => Some(
+                self.permits
+                    .acquire()
+                    .await
+                    .map_err(|_| ExecutionError::Failed("scheduler closed".into()))?,
+            ),
+        };
         if job.is_cancelled() {
             self.finish_cancelled(&job, executor.as_ref()).await?;
             return Ok(());

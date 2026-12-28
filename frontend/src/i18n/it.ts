@@ -5813,6 +5813,7 @@ export const it = {
     matches: { 1: '1 elemento', n: '{n} elementi' },
   },
   lanShare: {
+    localOnly: 'Solo i file di questo computer possono essere condivisi così.',
     action: 'Condividi con codice QR...',
     title: 'Condividi con codice QR',
     warning:
@@ -5827,6 +5828,7 @@ export const it = {
     qrCode: 'Codice QR dell’indirizzo',
   },
   lanTransfer: {
+    saveTo: 'I file accettati vengono salvati in {folder}',
     title: 'Altri computer',
     action: 'Invia a un altro computer…',
     exposure:

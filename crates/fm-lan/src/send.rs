@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::Progress;
 use crate::error::LanError;
-use crate::manifest::{Entry, EntryKind, MAX_ENTRIES, Manifest, safe_name};
+use crate::manifest::{Entry, EntryKind, MAX_ENTRIES, Manifest, STAGING_PREFIX, safe_name};
 use crate::wire::{Channel, LARGE_MESSAGE, Message, SMALL_MESSAGE, unexpected};
 
 pub(crate) const CHUNK: usize = 256 * 1024;
@@ -74,6 +74,16 @@ impl Source {
             let mut children = std::fs::read_dir(path)?.collect::<Result<Vec<_>, _>>()?;
             children.sort_by_key(std::fs::DirEntry::file_name);
             for child in children {
+                // Half-received files of other transfers are not the person's to send on.
+                if child
+                    .file_name()
+                    .to_string_lossy()
+                    .to_ascii_lowercase()
+                    .starts_with(STAGING_PREFIX)
+                {
+                    self.skipped.push(child.path());
+                    continue;
+                }
                 let mut below = names.clone();
                 below.push(name_of(&child.path())?);
                 self.add(&child.path(), below)?;

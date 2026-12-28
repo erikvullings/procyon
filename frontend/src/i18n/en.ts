@@ -5678,6 +5678,7 @@ export const en = {
     matches: { 1: '1 item', n: '{n} items' },
   },
   lanShare: {
+    localOnly: 'Only files on this computer can be shared this way.',
     action: 'Share by QR code...',
     title: 'Share by QR code',
     warning:
@@ -5692,6 +5693,7 @@ export const en = {
     qrCode: 'QR code of the address',
   },
   lanTransfer: {
+    saveTo: 'Accepted files are saved in {folder}',
     title: 'Other computers',
     action: 'Send to another computer…',
     exposure:

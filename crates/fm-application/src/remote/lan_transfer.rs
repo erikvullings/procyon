@@ -217,16 +217,25 @@ fn offer_dto(id: Uuid, name: String, offer: &IncomingOffer) -> LanOfferDto {
     }
 }
 
+/// What was kept, or nothing. A file that cannot be read is set aside rather than overwritten by
+/// the next change: it holds this computer's key and pairings.
+fn load(path: &Path) -> Saved {
+    let Ok(bytes) = std::fs::read(path) else {
+        return Saved::default();
+    };
+    serde_json::from_slice(&bytes).unwrap_or_else(|error| {
+        tracing::warn!(%error, "the paired devices cannot be read; starting empty");
+        if let Err(error) = std::fs::rename(path, path.with_extension("json.corrupt")) {
+            tracing::warn!(%error, "the unreadable file could not be set aside");
+        }
+        Saved::default()
+    })
+}
+
 impl LanTransferService {
     pub(crate) fn new(settings_folder: &Path, operations: Arc<OperationsCoordinator>) -> Self {
         let path = settings_folder.join(FILE);
-        let saved = match std::fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
-                tracing::warn!(%error, "the paired devices cannot be read; starting empty");
-                Saved::default()
-            }),
-            Err(_) => Saved::default(),
-        };
+        let saved = load(&path);
         Self {
             book: Arc::new(Book {
                 path,
@@ -440,8 +449,15 @@ impl LanTransferService {
     }
 
     pub(crate) fn remove_peer(&self, device: Uuid) -> Result<(), ApplicationError> {
+        let removed = self.peer(device).ok().map(|peer| peer.fingerprint);
         self.book
-            .change(|saved| saved.peers.retain(|peer| peer.id != device))
+            .change(|saved| saved.peers.retain(|peer| peer.id != device))?;
+        // What it already offered goes with it; dropping an offer declines it.
+        self.offers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|_, offer| Some(offer.fingerprint) != removed);
+        Ok(())
     }
 
     /// Sends files and folders to a paired device, as an operation. Returns the operation.
@@ -676,5 +692,22 @@ impl OperationExecutor for ReceiveExecutor {
     /// What arrived stays in the staging folder, so sending again continues.
     async fn cleanup_partial(&self, _operation: &Operation) -> Result<(), ExecutionError> {
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unreadable_file_is_set_aside_not_lost() {
+        let folder = tempfile::tempdir().expect("temp dir");
+        let path = folder.path().join(FILE);
+        std::fs::write(&path, "not json").expect("write");
+
+        assert!(load(&path).peers.is_empty());
+
+        let kept = std::fs::read_to_string(path.with_extension("json.corrupt")).expect("kept");
+        assert_eq!(kept, "not json");
     }
 }

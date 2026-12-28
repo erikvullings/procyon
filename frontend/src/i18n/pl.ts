@@ -5775,6 +5775,7 @@ export const pl = {
     matches: { 1: '1 element', n: 'Elementy: {n}' },
   },
   lanShare: {
+    localOnly: 'W ten sposób można udostępniać tylko pliki z tego komputera.',
     action: 'Udostępnij kodem QR...',
     title: 'Udostępnij kodem QR',
     warning:
@@ -5789,6 +5790,7 @@ export const pl = {
     qrCode: 'Kod QR adresu',
   },
   lanTransfer: {
+    saveTo: 'Przyjęte pliki są zapisywane w {folder}',
     title: 'Inne komputery',
     action: 'Wyślij na inny komputer…',
     exposure:

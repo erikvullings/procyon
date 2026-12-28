@@ -98,6 +98,29 @@ async fn a_folder_arrives_as_a_zip_without_its_links() {
     assert_eq!(text, "one");
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn a_folder_that_cannot_be_read_whole_is_not_a_finished_download() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let root = folder();
+    let locked = root.path().join("photos/deep/one.txt");
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).expect("lock");
+    if std::fs::File::open(&locked).is_ok() {
+        return; // Running as root, which reads anything.
+    }
+    let shares = LanShares::default();
+    let share = shared(&shares, &root).await;
+
+    let response = reqwest::get(format!("{}1", share.url)).await;
+
+    let whole = match response {
+        Ok(response) => response.bytes().await.is_ok(),
+        Err(_) => false,
+    };
+    assert!(!whole);
+}
+
 #[tokio::test]
 async fn a_stopped_or_expired_share_is_gone() {
     let root = folder();

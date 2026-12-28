@@ -5888,6 +5888,7 @@ export const de = {
     matches: { 1: '1 Element', n: '{n} Elemente' },
   },
   lanShare: {
+    localOnly: 'Nur Dateien auf diesem Computer lassen sich so teilen.',
     action: 'Per QR-Code teilen...',
     title: 'Per QR-Code teilen',
     warning:
@@ -5902,6 +5903,7 @@ export const de = {
     qrCode: 'QR-Code der Adresse',
   },
   lanTransfer: {
+    saveTo: 'Angenommene Dateien werden gespeichert in {folder}',
     title: 'Andere Computer',
     action: 'An anderen Computer senden…',
     exposure:

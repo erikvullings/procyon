@@ -750,7 +750,11 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
 
   function beginLanShare(invocation: ActionInvocationContext | undefined): void {
     const sources = actedOnEntries(invocation).map((entry) => entry.location);
-    if (sources.length === 0) return;
+    if (sources.some((source) => source.providerId !== 'local')) {
+      toast({ html: t('lanShare', 'localOnly') });
+      return;
+    }
+    // Opens with nothing to share too: it is where running shares are stopped.
     setRequest(shellState, 'lanShareRequest', { sources });
     m.redraw();
   }

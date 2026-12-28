@@ -1,5 +1,6 @@
 //! One device on the network: listens, pairs, offers and accepts.
 
+use std::collections::HashSet;
 use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -39,6 +40,40 @@ struct Shared {
     peers: Arc<dyn Peers>,
     pairing: Mutex<Window>,
     offers: mpsc::Sender<IncomingOffer>,
+    /// The transfers being received: two at once would write the same partial files.
+    receiving: Mutex<HashSet<(Fingerprint, Uuid)>>,
+}
+
+/// Marks a transfer as being received for as long as it lives.
+struct Receiving {
+    shared: Arc<Shared>,
+    key: (Fingerprint, Uuid),
+}
+
+impl Receiving {
+    fn claim(shared: &Arc<Shared>, key: (Fingerprint, Uuid)) -> Result<Self, LanError> {
+        let mut receiving = shared
+            .receiving
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if !receiving.insert(key) {
+            return Err(LanError::AlreadyReceiving);
+        }
+        Ok(Self {
+            shared: Arc::clone(shared),
+            key,
+        })
+    }
+}
+
+impl Drop for Receiving {
+    fn drop(&mut self) {
+        self.shared
+            .receiving
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.key);
+    }
 }
 
 impl Shared {
@@ -113,6 +148,7 @@ impl Node {
                 peers,
                 pairing: Mutex::new(Window::default()),
                 offers,
+                receiving: Mutex::default(),
             }),
             stop: CancellationToken::new(),
         };
@@ -253,6 +289,7 @@ pub struct IncomingOffer {
     pub manifest: Manifest,
     channel: Channel,
     connection: quinn::Connection,
+    shared: Arc<Shared>,
 }
 
 impl std::fmt::Debug for IncomingOffer {
@@ -277,6 +314,14 @@ impl IncomingOffer {
         progress: &dyn Progress,
         cancellation: &CancellationToken,
     ) -> Result<Received, LanError> {
+        let claim = Receiving::claim(&self.shared, (self.fingerprint, self.transfer));
+        let _claim = match claim {
+            Ok(claim) => claim,
+            Err(error) => {
+                self.connection.close(1u8.into(), b"busy");
+                return Err(error);
+            }
+        };
         let result = cancellable(
             cancellation,
             receive::transfer(
@@ -333,7 +378,7 @@ async fn accept(endpoint: quinn::Endpoint, shared: Arc<Shared>, stop: Cancellati
     }
 }
 
-async fn serve(incoming: quinn::Incoming, shared: &Shared) -> Result<(), LanError> {
+async fn serve(incoming: quinn::Incoming, shared: &Arc<Shared>) -> Result<(), LanError> {
     let connection = incoming.await?;
     let fingerprint = peer_fingerprint(&connection)?;
     let (send, receive) = connection.accept_bi().await?;
@@ -403,6 +448,7 @@ async fn serve(incoming: quinn::Incoming, shared: &Shared) -> Result<(), LanErro
                 manifest,
                 channel,
                 connection,
+                shared: Arc::clone(shared),
             };
             // A full queue drops the offer, which the sender sees as a lost connection.
             let _ = shared.offers.try_send(offer);

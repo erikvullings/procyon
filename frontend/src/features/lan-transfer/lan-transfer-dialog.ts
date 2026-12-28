@@ -27,13 +27,21 @@ export interface LanTransferDialogAttrs {
 }
 
 const REFRESH_MS = 2000;
+/** How long the other side accepts a code (docs/lan-transfer-protocol.md). */
+const CODE_LASTS_MS = 120_000;
 const POLICIES: readonly LanConflictPolicy[] = ['keepBoth', 'replace', 'skip'];
+
+/** The folder as the person knows it. */
+const folderText = (folder: Location): string =>
+  decodeURIComponent(folder.uri.replace(/^file:\/\//u, ''));
 
 export const LanTransferDialog: FactoryComponent<LanTransferDialogAttrs> = () => {
   let shown: LanTransferRequest | undefined;
   let status: LanStatus | undefined;
   let deviceName = '';
   let code: string | undefined;
+  let codeShown = { at: 0, peers: 0 };
+  let names: Partial<Record<string, string>> = {};
   let codes: Partial<Record<string, string>> = {};
   let policy: LanConflictPolicy = 'keepBoth';
   let message: string | undefined;
@@ -49,6 +57,13 @@ export const LanTransferDialog: FactoryComponent<LanTransferDialogAttrs> = () =>
         // The name being typed is not overwritten by a refresh.
         if (status === undefined) deviceName = result.deviceName;
         status = result;
+        // A code is good for one computer and two minutes; do not keep offering a dead one.
+        if (
+          code !== undefined &&
+          (result.peers.length > codeShown.peers || Date.now() - codeShown.at >= CODE_LASTS_MS)
+        ) {
+          code = undefined;
+        }
       })
       .catch((error: unknown) => {
         if (shown === request) message = errorText(error);
@@ -84,6 +99,7 @@ export const LanTransferDialog: FactoryComponent<LanTransferDialogAttrs> = () =>
     status = undefined;
     code = undefined;
     codes = {};
+    names = {};
     message = undefined;
     busy = false;
     if (shown === undefined) return;
@@ -124,6 +140,9 @@ export const LanTransferDialog: FactoryComponent<LanTransferDialogAttrs> = () =>
     if (current.offers.length === 0) return null;
     return [
       m('h6', t('lanTransfer', 'offers')),
+      shown === undefined
+        ? null
+        : m('p', t('lanTransfer', 'saveTo', { folder: folderText(shown.folder) })),
       m('label', [
         t('lanTransfer', 'conflicts'),
         m(
@@ -161,8 +180,23 @@ export const LanTransferDialog: FactoryComponent<LanTransferDialogAttrs> = () =>
   function peerRow(attrs: LanTransferDialogAttrs, peer: LanPeer): m.Children {
     const trusted = peer.autoAcceptFolder !== undefined && peer.autoAcceptFolder !== null;
     const sources = shown?.sources ?? [];
+    const name = (names[peer.id] ?? peer.name).trim();
     return m('.fm-settings-backup-row', { key: peer.id }, [
-      m('span', `${peer.name} · ${t('lanTransfer', peer.online ? 'online' : 'offline')}`),
+      m('input.browser-default', {
+        type: 'text',
+        'aria-label': peer.name,
+        value: names[peer.id] ?? peer.name,
+        maxlength: 64,
+        oninput: (event: Event) => {
+          names[peer.id] = (event.currentTarget as HTMLInputElement).value;
+        },
+      }),
+      name === peer.name || name === ''
+        ? null
+        : button(t('lanTransfer', 'rename'), () =>
+            run(attrs, () => attrs.updatePeer(peer.id, name, peer.autoAcceptFolder ?? undefined)),
+          ),
+      m('span', t('lanTransfer', peer.online ? 'online' : 'offline')),
       sources.length === 0
         ? null
         : button(
@@ -209,6 +243,7 @@ export const LanTransferDialog: FactoryComponent<LanTransferDialogAttrs> = () =>
         button(t('lanTransfer', 'showCode'), () =>
           run(attrs, async () => {
             code = await attrs.openPairing();
+            codeShown = { at: Date.now(), peers: current.peers.length };
           }),
         ),
       ]),
