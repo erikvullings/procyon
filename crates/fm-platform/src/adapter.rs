@@ -37,6 +37,13 @@ pub trait PlatformAdapter: Send + Sync + std::any::Any {
         })
     }
 
+    /// Whether [`Self::thumbnail`] is worth asking about a file of this name, so that a caller
+    /// need not fetch one it cannot draw. Only the name is looked at.
+    fn can_thumbnail(&self, path: &Path) -> bool {
+        let _ = path;
+        true
+    }
+
     /// Fetches a native thumbnail preview, encoded as PNG bytes, no larger
     /// than `max_size` pixels on its longest side.
     fn thumbnail(&self, path: &Path, max_size: u32) -> Result<Vec<u8>, PlatformError> {

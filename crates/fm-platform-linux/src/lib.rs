@@ -99,6 +99,10 @@ impl PlatformAdapter for LinuxPlatformAdapter {
             | thumbnail::capability()
     }
 
+    fn can_thumbnail(&self, path: &Path) -> bool {
+        thumbnail::is_video(path)
+    }
+
     fn thumbnail(&self, path: &Path, max_size: u32) -> Result<Vec<u8>, PlatformError> {
         thumbnail::video_thumbnail(path, max_size)
     }

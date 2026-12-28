@@ -153,6 +153,20 @@ fn icc_profile<R: Read + Seek>(reader: &mut R, offset: u64) -> Option<Vec<u8>> {
     None
 }
 
+/// Every how manyth pixel is read: at least twice `max_edge` is kept so that scaling still
+/// averages, and never more than [`MAX_OUTPUT_PIXELS`].
+fn sample_step(width: u32, height: u32, max_edge: Option<u32>) -> u32 {
+    let wanted = max_edge.map_or(1, |edge| {
+        (width.max(height) / edge.saturating_mul(2).max(1)).max(1)
+    });
+    let pixels = |step: u32| u64::from(width.div_ceil(step)) * u64::from(height.div_ceil(step));
+    let mut step = wanted;
+    while pixels(step) > MAX_OUTPUT_PIXELS {
+        step += 1;
+    }
+    step
+}
+
 fn composite<R: Read + Seek>(reader: &mut R, max_edge: Option<u32>) -> io::Result<Composite> {
     let invalid = || io::Error::from(io::ErrorKind::InvalidData);
     let header: [u8; 26] = read_array(reader, 0)?;
@@ -206,14 +220,8 @@ fn composite<R: Read + Seek>(reader: &mut R, max_edge: Option<u32>) -> io::Resul
     let compression = u16::from_be_bytes(read_array(reader, offset)?);
     offset += 2;
 
-    // Sample every `step`th pixel, keeping at least twice the tile so scaling still averages.
-    let step = max_edge.map_or(1, |edge| {
-        (width.max(height) / edge.saturating_mul(2).max(1)).max(1)
-    });
+    let step = sample_step(width, height, max_edge);
     let (out_width, out_height) = (width.div_ceil(step), height.div_ceil(step));
-    if u64::from(out_width) * u64::from(out_height) > MAX_OUTPUT_PIXELS {
-        return Err(invalid());
-    }
     let sample = usize::from(depth / 8);
     let row_length = width as usize * sample;
 
@@ -293,7 +301,8 @@ fn composite<R: Read + Seek>(reader: &mut R, max_edge: Option<u32>) -> io::Resul
 }
 
 /// The flattened picture of a PSD or PSB. With `max_edge`, rows and columns are skipped down to
-/// about twice that size; without it the picture is decoded in full.
+/// about twice that size; without it the picture is decoded in full. One over the pixel limit is
+/// scaled down either way.
 pub fn decode_psd_composite<R: Read + Seek>(
     mut reader: R,
     max_edge: Option<u32>,
@@ -410,6 +419,16 @@ mod tests {
         assert!(red > 205 && green < 100, "{red} {green}");
         let untouched = decode_psd_rendition(Cursor::new(&plain), None).expect("decode");
         assert_eq!(untouched.to_rgb8().get_pixel(0, 0).0, [200, 100, 50]);
+    }
+
+    #[test]
+    fn a_picture_over_the_pixel_limit_is_scaled_down() {
+        let file = psd_for_tests(10_001, 10_001, [200, 30, 10], true);
+        let picture = decode_psd_composite(Cursor::new(&file), None).expect("decode");
+        assert_eq!((picture.width(), picture.height()), (5001, 5001));
+        // An edge that would keep every pixel does not lift the limit either.
+        let picture = decode_psd_composite(Cursor::new(&file), Some(16_384)).expect("decode");
+        assert_eq!(picture.width(), 5001);
     }
 
     #[test]

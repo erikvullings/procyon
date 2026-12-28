@@ -130,22 +130,46 @@ fn parse_locations(payload: &[u8]) -> Option<Vec<Location>> {
     Some(locations)
 }
 
-/// The rotation each item asks for: the `irot` properties named by `ipma`.
-fn parse_rotations<R: Read + Seek>(reader: &mut R, properties: BoxSpan) -> Vec<(u64, Orientation)> {
+/// What the `ipma` associations say about the items.
+#[derive(Default)]
+struct Properties {
+    /// The quarter turns `irot` asks for.
+    rotations: Vec<(u64, Orientation)>,
+    /// The longest edge `ispe` declares.
+    edges: Vec<(u64, u32)>,
+}
+
+/// One property of the `ipco` container.
+#[derive(Clone, Copy)]
+enum Property {
+    Turns(u8),
+    Edge(u32),
+    Other,
+}
+
+fn parse_properties<R: Read + Seek>(reader: &mut R, properties: BoxSpan) -> Properties {
+    let mut found = Properties::default();
     let children = boxes(reader, properties.start, properties.end);
     let Some(container) = find(&children, b"ipco") else {
-        return Vec::new();
+        return found;
     };
-    let angles: Vec<Option<u8>> = boxes(reader, container.start, container.end)
+    let declared: Vec<Property> = boxes(reader, container.start, container.end)
         .into_iter()
-        .map(|property| {
-            (&property.kind == b"irot")
-                .then(|| read_array::<R, 1>(reader, property.start).ok())
-                .flatten()
-                .map(|[angle]| angle & 3)
+        .map(|property| match &property.kind {
+            b"irot" => read_array::<R, 1>(reader, property.start)
+                .map_or(Property::Other, |[angle]| Property::Turns(angle & 3)),
+            // Version and flags, then width and height.
+            b"ispe" => {
+                read_array::<R, 12>(reader, property.start).map_or(Property::Other, |bytes| {
+                    let number = |at: usize| {
+                        u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+                    };
+                    Property::Edge(number(4).max(number(8)))
+                })
+            }
+            _ => Property::Other,
         })
         .collect();
-    let mut rotations = Vec::new();
     for associations in children.iter().filter(|child| &child.kind == b"ipma") {
         let Ok(payload) = associations.read(reader, MAX_ITEM_BYTES) else {
             continue;
@@ -160,27 +184,32 @@ fn parse_rotations<R: Read + Seek>(reader: &mut R, properties: BoxSpan) -> Vec<(
                     let width = if flags & 1 == 1 { 2 } else { 1 };
                     // The top bit marks a property as essential; the rest is a 1-based index.
                     let index = fields.number(width)? & ((1 << (width * 8 - 1)) - 1);
-                    let angle = usize::try_from(index)
+                    let property = usize::try_from(index)
                         .ok()
-                        .and_then(|index| angles.get(index.checked_sub(1)?).copied())
-                        .flatten();
-                    // `irot` counts quarter turns anticlockwise.
-                    let orientation = match angle {
-                        Some(1) => Orientation::Rotate270,
-                        Some(2) => Orientation::Rotate180,
-                        Some(3) => Orientation::Rotate90,
-                        _ => continue,
+                        .and_then(|index| declared.get(index.checked_sub(1)?).copied())
+                        .unwrap_or(Property::Other);
+                    let orientation = match property {
+                        // `irot` counts quarter turns anticlockwise.
+                        Property::Turns(1) => Orientation::Rotate270,
+                        Property::Turns(2) => Orientation::Rotate180,
+                        Property::Turns(3) => Orientation::Rotate90,
+                        Property::Edge(edge) => {
+                            if found.edges.len() < MAX_ROTATIONS {
+                                found.edges.push((item, edge));
+                            }
+                            continue;
+                        }
+                        Property::Turns(_) | Property::Other => continue,
                     };
-                    if rotations.len() >= MAX_ROTATIONS {
-                        return None;
+                    if found.rotations.len() < MAX_ROTATIONS {
+                        found.rotations.push((item, orientation));
                     }
-                    rotations.push((item, orientation));
                 }
             }
             Some(())
         })();
     }
-    rotations
+    found
 }
 
 /// One item's bytes, taken from `budget`; `None` when it is larger than an item or what is left.
@@ -239,33 +268,43 @@ fn keep(best: &mut Vec<Preview>, bytes: Vec<u8>, rotation: Option<Orientation>, 
     best.truncate(MAX_CANDIDATES);
 }
 
-/// The best JPEG previews of the file for a tile of `max_edge`, best first.
-fn previews<R: Read + Seek>(reader: &mut R, max_edge: u32) -> io::Result<Vec<Preview>> {
+/// The best JPEG previews of the file for a tile of `max_edge`, best first, and the longest edge
+/// of the picture itself where the file declares it.
+fn previews<R: Read + Seek>(
+    reader: &mut R,
+    max_edge: u32,
+) -> io::Result<(Vec<Preview>, Option<u32>)> {
     let length = reader.seek(SeekFrom::End(0))?;
     let top = boxes(reader, 0, length);
     let Some(meta) = find(&top, b"meta") else {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), None));
     };
     // `meta` is a full box: four bytes of version and flags precede its children.
     let children = boxes(reader, meta.start + 4, meta.end);
     let (Some(info), Some(index)) = (find(&children, b"iinf"), find(&children, b"iloc")) else {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), None));
     };
     let types = parse_item_types(reader, info);
     let locations = parse_locations(&index.read(reader, MAX_ITEM_BYTES)?).unwrap_or_default();
-    let rotations = find(&children, b"iprp")
-        .map(|properties| parse_rotations(reader, properties))
+    let properties = find(&children, b"iprp")
+        .map(|properties| parse_properties(reader, properties))
         .unwrap_or_default();
     let primary = find(&children, b"pitm").and_then(|span| {
         let [version, _, _, _, id @ ..] = read_array::<R, 8>(reader, span.start).ok()?;
         Fields(&id).number(if version == 0 { 2 } else { 4 })
     });
     let rotation_of = |item: Option<u64>| {
-        rotations
+        properties
+            .rotations
             .iter()
             .find(|(candidate, _)| Some(*candidate) == item)
             .map(|(_, orientation)| *orientation)
     };
+    let primary_edge = properties
+        .edges
+        .iter()
+        .find(|(item, _)| Some(*item) == primary)
+        .map(|(_, edge)| *edge);
     let idat = find(&children, b"idat");
 
     let mut found = Vec::new();
@@ -295,7 +334,7 @@ fn previews<R: Read + Seek>(reader: &mut R, max_edge: u32) -> io::Result<Vec<Pre
             }
         }
     }
-    Ok(found)
+    Ok((found, primary_edge))
 }
 
 fn dimensions(jpeg: &[u8]) -> Option<(u32, u32)> {
@@ -306,14 +345,25 @@ fn dimensions(jpeg: &[u8]) -> Option<(u32, u32)> {
     (pixels <= MAX_PREVIEW_PIXELS && pixels * 3 <= MAX_DECODED_BYTES).then_some((width, height))
 }
 
+/// A JPEG stands in for the picture from this share of its longest edge on, unless less was
+/// asked for.
+const PICTURE_SHARE: u32 = 4;
+
 /// The JPEG of a HEIF file that suits `max_edge` best, turned upright, with its ICC profile.
+/// With `as_picture` it is shown as the picture itself, so a tiny thumbnail does not do.
 pub(crate) fn decode_heif_preview<R: Read + Seek>(
     mut reader: R,
     max_edge: u32,
+    as_picture: bool,
 ) -> Result<(DynamicImage, Option<Vec<u8>>), ThumbnailError> {
-    let (mut image, icc, rotation) = previews(&mut reader, max_edge)
-        .map_err(|_| ThumbnailError::UnsupportedFormat)?
+    let (found, primary_edge) =
+        previews(&mut reader, max_edge).map_err(|_| ThumbnailError::UnsupportedFormat)?;
+    let least = primary_edge
+        .filter(|_| as_picture)
+        .map_or(0, |edge| (edge / PICTURE_SHARE).min(max_edge));
+    let (mut image, icc, rotation) = found
         .into_iter()
+        .filter(|preview| preview.edge >= least)
         .find_map(|preview| {
             let mut decoder =
                 ImageReader::with_format(Cursor::new(&preview.bytes), ImageFormat::Jpeg)
@@ -337,7 +387,7 @@ pub fn generate_heif_thumbnail<R: Read + Seek>(
     size: ThumbnailSize,
 ) -> Result<GeneratedThumbnail, ThumbnailError> {
     let max_edge = size.max_dimension();
-    let (image, _) = decode_heif_preview(reader, max_edge)?;
+    let (image, _) = decode_heif_preview(reader, max_edge, false)?;
     encode_tile(&image, max_edge)
 }
 
@@ -347,6 +397,11 @@ pub fn generate_heif_thumbnail<R: Read + Seek>(
 #[doc(hidden)]
 #[must_use]
 pub fn heif_with_jpeg_for_tests(jpeg: &[u8], as_exif: bool, rotate: u8) -> Vec<u8> {
+    heif_file(jpeg, as_exif, rotate, None)
+}
+
+/// [`heif_with_jpeg_for_tests`] whose item also declares the size of the picture (`ispe`).
+fn heif_file(jpeg: &[u8], as_exif: bool, rotate: u8, size: Option<(u32, u32)>) -> Vec<u8> {
     use crate::bmff::box_bytes_for_tests as boxed;
 
     let (kind, item): (&[u8; 4], Vec<u8>) = if as_exif {
@@ -372,8 +427,16 @@ pub fn heif_with_jpeg_for_tests(jpeg: &[u8], as_exif: bool, rotate: u8) -> Vec<u
     };
     let primary = boxed(b"pitm", &[0, 0, 0, 0, 0, 1]);
     let properties = {
-        let container = boxed(b"ipco", &boxed(b"irot", &[rotate]));
-        let associations = boxed(b"ipma", &[0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0x81]);
+        let mut declared = boxed(b"irot", &[rotate]);
+        let mut items = vec![0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0x81];
+        if let Some((width, height)) = size {
+            let body = [[0; 4], width.to_be_bytes(), height.to_be_bytes()].concat();
+            declared.extend(boxed(b"ispe", &body));
+            items[10] = 2;
+            items.push(0x82);
+        }
+        let container = boxed(b"ipco", &declared);
+        let associations = boxed(b"ipma", &items);
         boxed(b"iprp", &[container, associations].concat())
     };
     let meta_with = |offset: u32| {
@@ -409,6 +472,25 @@ mod tests {
             .write_to(&mut Cursor::new(&mut bytes), ImageFormat::Jpeg)
             .expect("encode");
         bytes
+    }
+
+    #[test]
+    fn a_tiny_thumbnail_does_not_pass_for_the_picture() {
+        use crate::rendition::{RenditionFormat, render_rendition};
+
+        let render = |preview: u32, max_edge| {
+            let jpeg = jpeg(preview, preview * 3 / 4);
+            let file = heif_file(&jpeg, true, 0, Some((4032, 3024)));
+            render_rendition(Cursor::new(file), "heic", max_edge, RenditionFormat::Jpeg)
+        };
+        assert!(render(160, None).is_err());
+        assert!(render(160, Some(2048)).is_err());
+        // Large enough for what was asked.
+        assert!(render(160, Some(100)).is_ok());
+        assert!(render(1620, None).is_ok());
+        // A thumbnail tile still takes what there is.
+        let file = heif_file(&jpeg(160, 120), true, 0, Some((4032, 3024)));
+        assert_eq!(size_of_thumbnail(&file), (64, 48));
     }
 
     fn size_of_thumbnail(file: &[u8]) -> (u32, u32) {

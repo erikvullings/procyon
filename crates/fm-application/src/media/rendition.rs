@@ -120,12 +120,6 @@ impl RenditionService {
                 "`maxPx` must be at least 1".to_owned(),
             ));
         }
-        let permit = Arc::new(
-            Arc::clone(&self.semaphore)
-                .acquire_owned()
-                .await
-                .map_err(|_| ApplicationError::Internal)?,
-        );
         let identity = plain_file(providers, location)
             .await
             .map(|(_, identity)| identity);
@@ -144,6 +138,13 @@ impl RenditionService {
         if let Some(cached) = key.as_ref().and_then(|key| self.cache.get(key)) {
             return Ok(cached);
         }
+        // Only drawing waits its turn.
+        let permit = Arc::new(
+            Arc::clone(&self.semaphore)
+                .acquire_owned()
+                .await
+                .map_err(|_| ApplicationError::Internal)?,
+        );
         let (bytes, keep) = self.draw(&request, permit).await?;
         if let Some(key) = key.filter(|_| keep)
             && bytes.len() as u64 <= self.cache.max_total_bytes() / CACHE_SHARE
@@ -209,6 +210,10 @@ impl RenditionService {
                 .platform
                 .capabilities()
                 .contains(PlatformCapabilities::THUMBNAILS)
+            // Asked before a remote file is copied for it.
+            || !location
+                .name()
+                .is_ok_and(|name| self.platform.can_thumbnail(std::path::Path::new(&name)))
         {
             return Drawn::Nothing;
         }

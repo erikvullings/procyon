@@ -44,6 +44,15 @@ pub(crate) fn capability() -> PlatformCapabilities {
     }
 }
 
+/// Whether the program is asked about a file of this name: videos only.
+pub(crate) fn is_video(path: &Path) -> bool {
+    path.extension()
+        .and_then(OsStr::to_str)
+        .is_some_and(|extension| {
+            VIDEO_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
+        })
+}
+
 pub(crate) fn video_thumbnail(path: &Path, max_size: u32) -> Result<Vec<u8>, PlatformError> {
     let program = installed().ok_or(PlatformError::Unsupported {
         capability: PlatformCapabilities::THUMBNAILS,
@@ -58,14 +67,8 @@ fn run(
     timeout: Duration,
 ) -> Result<Vec<u8>, PlatformError> {
     let failed = |message: String| PlatformError::Io { message };
-    let is_video = path
-        .extension()
-        .and_then(OsStr::to_str)
-        .is_some_and(|extension| {
-            VIDEO_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
-        });
     // A relative name could be read as an option or an ffmpeg protocol.
-    if !is_video || !path.is_absolute() {
+    if !is_video(path) || !path.is_absolute() {
         return Err(PlatformError::Unsupported {
             capability: PlatformCapabilities::THUMBNAILS,
         });

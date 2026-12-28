@@ -105,6 +105,10 @@ mod adapter {
             self.system.capabilities() | PlatformCapabilities::CLIPBOARD_FILE_REFERENCES
         }
 
+        fn can_thumbnail(&self, path: &Path) -> bool {
+            self.system.can_thumbnail(path)
+        }
+
         fn thumbnail(&self, path: &Path, max_size: u32) -> Result<Vec<u8>, PlatformError> {
             self.system.thumbnail(path, max_size)
         }

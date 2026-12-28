@@ -226,7 +226,7 @@ pub fn render_rendition<R: Read + Seek>(
         to_srgb(fit(image, max_edge), icc.as_deref())
     } else if is_supported_heif_extension(&extension) {
         let (image, icc) =
-            decode_heif_preview(reader, max_edge.unwrap_or(u32::MAX)).map_err(unsupported)?;
+            decode_heif_preview(reader, max_edge.unwrap_or(u32::MAX), true).map_err(unsupported)?;
         to_srgb(fit(image, max_edge), icc.as_deref())
     } else {
         return Err(RenditionError::Unsupported);

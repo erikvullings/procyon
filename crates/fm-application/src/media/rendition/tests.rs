@@ -79,6 +79,7 @@ fn jpeg(width: u32, height: u32) -> Vec<u8> {
 /// A platform whose generator answers with a PNG, or too late.
 struct Generator {
     answer: Option<Vec<u8>>,
+    draws: bool,
     asked: Mutex<Vec<(std::path::PathBuf, u32)>>,
 }
 
@@ -93,6 +94,7 @@ impl Generator {
         });
         Arc::new(Self {
             answer,
+            draws: true,
             asked: Mutex::new(Vec::new()),
         })
     }
@@ -101,6 +103,10 @@ impl Generator {
 impl PlatformAdapter for Generator {
     fn capabilities(&self) -> PlatformCapabilities {
         PlatformCapabilities::THUMBNAILS
+    }
+
+    fn can_thumbnail(&self, _: &Path) -> bool {
+        self.draws
     }
 
     fn thumbnail(&self, path: &Path, max_size: u32) -> Result<Vec<u8>, PlatformError> {
@@ -162,6 +168,27 @@ async fn a_second_request_reads_nothing() {
 }
 
 #[tokio::test]
+async fn a_cached_rendition_does_not_wait_for_the_slow_ones() {
+    let fixture = Fixture::new();
+    let location = fixture.file("a.psd", &psd_for_tests(64, 64, [1, 2, 3], false));
+    let service = RenditionService::new(
+        Arc::clone(&fixture.cache),
+        Arc::new(FallbackPlatformAdapter),
+    );
+    let render = || service.render(&fixture.providers, &location, None, RenditionFormat::Jpeg);
+    render().await.expect("a rendition");
+
+    let _busy = Arc::clone(&service.semaphore)
+        .acquire_many_owned(MAX_CONCURRENT_RENDITIONS as u32)
+        .await
+        .expect("permits");
+    tokio::time::timeout(std::time::Duration::from_secs(10), render())
+        .await
+        .expect("no permit is needed")
+        .expect("the cached rendition");
+}
+
+#[tokio::test]
 async fn a_provider_without_random_access_is_read_whole() {
     let fixture = Fixture::new();
     fixture
@@ -219,6 +246,23 @@ async fn a_heif_that_is_not_local_reaches_the_platform_through_a_temporary_copy(
     assert_eq!(asked[0].0.extension().expect("extension"), "heic");
     assert_ne!(asked[0].0, path);
     assert!(!asked[0].0.exists(), "the copy is gone");
+}
+
+#[tokio::test]
+async fn no_copy_is_made_for_a_platform_that_cannot_draw_the_kind_of_file() {
+    let fixture = Fixture::new();
+    let file = heif_with_jpeg_for_tests(&jpeg(160, 120), false, 0);
+    let location = fixture.file("a.heic", &file);
+    let generator = Arc::new(Generator {
+        answer: None,
+        draws: false,
+        asked: Mutex::new(Vec::new()),
+    });
+
+    let size = fixture.render(generator.clone(), &location, None).await;
+
+    assert_eq!(size.expect("the embedded JPEG"), (160, 120));
+    assert!(generator.asked.lock().expect("lock").is_empty());
 }
 
 #[tokio::test]
