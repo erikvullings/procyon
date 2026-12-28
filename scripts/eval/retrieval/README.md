@@ -5,7 +5,7 @@ contain) against chunks of the Leiden corpus, embedded with multilingual-e5-smal
 
 ```bash
 PROCYON_DUMP_DIR=~/Downloads/corpus PROCYON_CHUNK_OUT=/tmp/chunks \
-  cargo test --release -p fm-semantic-docling --test corpus_chunk_stats -- --ignored dump_chunks
+  cargo test --release -p fm-semantic-docling --test it -- --ignored corpus_chunk_stats::dump_chunks
 uv run retrieve.py --chunks /tmp/chunks --model target/semantic-model-cache/intfloat--multilingual-e5-small/<rev>
 ```
 

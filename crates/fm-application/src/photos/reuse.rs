@@ -16,7 +16,7 @@ use std::time::Duration;
 
 /// Cosine similarity of two photo vectors above which they count as near-duplicates. High on
 /// purpose: a wrong reused caption is worse than a model call. Not yet measured on a real
-/// library (the harness is `tests/photo_tag_eval.rs`).
+/// library (the harness is `tests/it/photo_tag_eval.rs`).
 pub const DEFAULT_NEAR_DUPLICATE_SIMILARITY: f32 = 0.95;
 
 /// What decides reuse.

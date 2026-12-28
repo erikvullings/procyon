@@ -35,8 +35,8 @@ uv run transcribe.py --pages /tmp/pages --out /tmp/gold --tables tables.json
 
 # 3. Procyon output as JSON lines (text-layer path; no model files needed)
 PROCYON_DUMP_DIR="$CORPUS" PROCYON_DUMP_OUT=/tmp/dump \
-  cargo test --release -p fm-semantic-docling --test corpus_dump -- --ignored dump_text_layer
-#    optional ML path: same command with `--features ml dump_ml` and the ONNX Runtime / PDFium /
+  cargo test --release -p fm-semantic-docling --test it -- --ignored corpus_dump::dump_text_layer
+#    optional ML path: same command with `--features ml` and `corpus_dump::dump_ml` and the ONNX Runtime / PDFium /
 #    model environment from docs/docling-pdf-evaluation.md (ORT_SKIP_DOWNLOAD=1, ORT_LIB_PATH, ...).
 
 # 4. score

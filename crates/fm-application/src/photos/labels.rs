@@ -3,7 +3,7 @@
 //! Everything here is pure: no I/O, no model. The worker returns the cosine similarity of a photo
 //! with each label's text ([`PhotoLabelScores`](fm_knowledge::semantic::PhotoVectorOperation));
 //! this module decides which labels become tags, so thresholds can be tested and tuned offline
-//! (see the measurement harness in `tests/photo_tag_eval.rs`).
+//! (see the measurement harness in `tests/it/photo_tag_eval.rs`).
 //!
 //! The built-in vocabulary is data (`labels.json`, versioned): labels with a group, a prompt
 //! template per group and a threshold per group, overridable per label. The text that is embedded

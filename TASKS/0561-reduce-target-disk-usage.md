@@ -1,6 +1,6 @@
 # 0561 Reduce `target/` disk usage during development
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: build
 Depends on: none
@@ -69,3 +69,21 @@ Phase B (one PR per crate, largest first: `fm-application`, `fm-server`, `fm-sem
 - Sweeping stale artifacts stays a manual step on the developer's machine.
 
 ## Agent Notes
+
+Measured on macOS (arm64), each from an empty `target/debug` after
+`cargo nextest run --workspace --no-run`, in a separate worktree:
+
+| | `target/debug` | `debug/deps` | files in `debug/deps` | test binaries |
+| --- | --- | --- | --- | --- |
+| Before | 54G | 53G | 9,223 | 257 |
+| Phase A (no debug info for dependencies) | 49G | 48G | 6,344 | 257 |
+| Phase B (one test binary per crate) | 12G | 11G | 4,254 | 93 |
+
+- 6,579 tests listed before and after, same count in every crate.
+- One commit per crate on local `main` instead of one PR per crate.
+- `embeddinggemma_vision_parity` shares `src/gemma_compute.rs` from the root of the test binary,
+  because `src/gemma_vision.rs` names it as `crate::gemma_compute`.
+- With `--features gemma-native,experimental-large-pdf`,
+  `isolated_pdf_images_publish_distinct_page_images_without_partial_replacement` fails in
+  `src/ingestion/ingestion_tests_1.rs`, which this task did not change.
+- Windows- and Linux-only tests were not compiled: CI has to confirm them.

@@ -2531,7 +2531,7 @@ mod tests {
     }
 
     /// Parity check (task 0110): the same create/begin/poll/cancel sequence
-    /// the HTTP surface exposes (`apps/fm-server/tests/onedrive_authorization_routes.rs`)
+    /// the HTTP surface exposes (`apps/fm-server/tests/it/onedrive_authorization_routes.rs`)
     /// also works identically through the Tauri IPC surface, over the same
     /// `FileManagerService` methods.
     #[tokio::test]
