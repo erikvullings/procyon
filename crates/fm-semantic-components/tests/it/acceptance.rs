@@ -87,7 +87,7 @@ fn lifecycle_mutations_are_serialized_across_processes() {
     let marker = directory.path().join("child-holds-lock");
     let mut child = std::process::Command::new(std::env::current_exe().unwrap())
         .arg("--exact")
-        .arg("lifecycle_lock_child_process")
+        .arg("acceptance::lifecycle_lock_child_process")
         .arg("--nocapture")
         .env("PROCYON_SEMANTIC_LOCK_TEST_CONFIG", &config)
         .env("PROCYON_SEMANTIC_LOCK_TEST_APP_DATA", &app_data)
