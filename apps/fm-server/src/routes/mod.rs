@@ -40,6 +40,7 @@ pub(crate) mod operation;
 pub(crate) mod photos;
 pub(crate) mod plugin;
 pub(crate) mod rag;
+pub(crate) mod renditions;
 pub(crate) mod runtime;
 pub(crate) mod search;
 pub(crate) mod semantic_components;

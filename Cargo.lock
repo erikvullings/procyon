@@ -3858,6 +3858,7 @@ dependencies = [
  "fm-credentials-windows",
  "fm-domain",
  "fm-events",
+ "fm-metadata",
  "fm-platform",
  "fm-platform-linux",
  "fm-platform-macos",

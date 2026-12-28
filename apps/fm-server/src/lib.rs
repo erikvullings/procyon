@@ -359,6 +359,9 @@ fn api_router() -> OpenApiRouter<AppState> {
             routes::thumbnails::clear_thumbnail_cache
         ))
         .routes(utoipa_axum::routes!(
+            routes::renditions::get_image_rendition
+        ))
+        .routes(utoipa_axum::routes!(
             routes::extended_attributes::get_finder_tags
         ))
         .routes(utoipa_axum::routes!(

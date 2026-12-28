@@ -9431,6 +9431,70 @@
         }
       }
     },
+    "/api/v1/renditions": {
+      "get": {
+        "summary": "Returns a HEIC, AVIF, TIFF, RAW or PSD picture as JPEG, PNG or WebP, turned upright and in\nsRGB. A transparent picture asked for as JPEG is sent as PNG.",
+        "operationId": "getImageRendition",
+        "parameters": [
+          {
+            "name": "uri",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "maxPx",
+            "in": "query",
+            "description": "Longest edge wanted; absent for the picture in full size.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "One of `jpeg`, `png`, `webp`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The rendition",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "400": {
+            "description": "The location, size, format or kind of file was invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The picture cannot be drawn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/runtime": {
       "get": {
         "summary": "Reports the capabilities available for the current runtime and platform.",

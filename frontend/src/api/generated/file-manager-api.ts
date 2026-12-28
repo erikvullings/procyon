@@ -148,6 +148,7 @@ import type {
   GetFinderTagsParams,
   GetGitRepositoryRequestDto,
   GetGitRepositoryResponseDto,
+  GetImageRenditionParams,
   GetLinkDoctorScanParams,
   GetMusicDuplicateScanParams,
   GetPhotoJobFailuresParams,
@@ -10674,6 +10675,62 @@ export const renderPluginPreview = async (pluginId: string,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(renderPluginPreviewRequestDto)
+  }
+);}
+
+
+
+export type getImageRenditionResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type getImageRenditionResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type getImageRenditionResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type getImageRenditionResponseSuccess = (getImageRenditionResponse200) & {
+  headers: Headers;
+};
+export type getImageRenditionResponseError = (getImageRenditionResponse400 | getImageRenditionResponse404) & {
+  headers: Headers;
+};
+
+export type getImageRenditionResponse = (getImageRenditionResponseSuccess | getImageRenditionResponseError)
+
+export const getGetImageRenditionUrl = (params: GetImageRenditionParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/renditions?${stringifiedParams}` : `/api/v1/renditions`
+}
+
+/**
+ * @summary Returns a HEIC, AVIF, TIFF, RAW or PSD picture as JPEG, PNG or WebP, turned upright and in
+sRGB. A transparent picture asked for as JPEG is sent as PNG.
+ */
+export const getImageRendition = async (params: GetImageRenditionParams, options?: Parameters<typeof fetchMutator>[1]): Promise<getImageRenditionResponse> => {
+
+  return fetchMutator<getImageRenditionResponse>(getGetImageRenditionUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

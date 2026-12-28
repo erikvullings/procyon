@@ -308,6 +308,7 @@ export * from './getFileTagsResponseDto.ts';
 export * from './getFinderTagsParams.ts';
 export * from './getGitRepositoryRequestDto.ts';
 export * from './getGitRepositoryResponseDto.ts';
+export * from './getImageRenditionParams.ts';
 export * from './getLinkDoctorScanParams.ts';
 export * from './getMusicDuplicateScanParams.ts';
 export * from './getPhotoJobFailuresParams.ts';

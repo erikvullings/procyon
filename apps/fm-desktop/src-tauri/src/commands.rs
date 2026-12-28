@@ -1521,6 +1521,24 @@ service_command! {
     [sync plain] cancel_thumbnail(request_id: Uuid) -> () = cancel_thumbnail(request_id);
 }
 
+/// The same picture as `GET /api/v1/renditions` (task 0502), sent as raw bytes because a
+/// full-size one is large. `cancel_thumbnail` stops it.
+#[tauri::command]
+pub(crate) async fn get_image_rendition(
+    state: State<'_, AppState>,
+    uri: String,
+    max_px: Option<u32>,
+    format: String,
+    request_id: Option<Uuid>,
+) -> Result<tauri::ipc::Response, ApplicationErrorDto> {
+    state
+        .service
+        .image_rendition_for_request(&uri, max_px, &format, request_id)
+        .await
+        .map(tauri::ipc::Response::new)
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
 /// Downloads an online-only file, the same as `POST /api/v1/entries/download` (task 0164).
 #[tauri::command]
 pub(crate) async fn download_entry(
