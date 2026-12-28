@@ -327,7 +327,8 @@ describe('OperationCentre states', () => {
     });
 
     const failure = root.querySelector('[data-operation-id="failed"] .fm-operation-failure');
-    expect(failure?.getAttribute('role')).toBe('alert');
+    // The app-level live region announces it (task 0530).
+    expect(failure?.getAttribute('role')).toBeNull();
     expect(failure?.textContent).toContain('Permission denied.');
     expect(failure?.textContent).toContain('file:///Documents/The Report (2026).pdf');
     expect(failure?.textContent).toContain('sftp://server/home/demo/The Report (2026).pdf');

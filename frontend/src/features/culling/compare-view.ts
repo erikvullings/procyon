@@ -1,6 +1,7 @@
 import m, { type FactoryComponent } from 'mithril';
 import { errorText, t } from '../../i18n';
 import type { EntrySummary, PhotoCulling } from '../../models';
+import { captureFocus } from '../../utilities/focus-return';
 import { cullingBadges } from './culling-badges';
 import './culling.css';
 
@@ -85,8 +86,13 @@ export const CompareView: FactoryComponent<CompareViewAttrs> = () => {
     event.preventDefault();
   }
 
+  const restoreFocus = captureFocus();
+
   return {
-    onremove: () => abort.abort(),
+    onremove: () => {
+      abort.abort();
+      restoreFocus();
+    },
     view: ({ attrs }) => {
       for (const entry of attrs.entries) load(attrs, entry);
       const chosen = pending === undefined ? undefined : attrs.entries[pending];

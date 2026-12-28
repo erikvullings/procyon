@@ -1,3 +1,4 @@
+import { announce } from '../../components/live-announcer';
 import { apiErrorMessage, operationEntryErrorText, operationFailureText, t } from '../../i18n';
 import type {
   ArchiveScan,
@@ -29,6 +30,7 @@ import {
 } from '../checksums/checksum-state';
 import { type ComparisonState, withComparisonBatch } from '../comparison/comparison-state';
 import { upsertConnection, withoutConnection } from '../connections/connections-model';
+import { createOperationAnnouncer } from '../operations/operation-announcer';
 import {
   dismissOperation,
   type OperationCentreState,
@@ -213,10 +215,18 @@ export interface BackendEventContext {
  * lived in AppShell's `handleBackendEvent` closure now lives here, testable in
  * isolation via a mock {@link BackendEventContext}.
  */
+function operationIdOf({ payload }: BackendEvent): readonly OperationId[] {
+  if ('operationId' in payload && payload.type.startsWith('operation.')) {
+    return [payload.operationId as OperationId];
+  }
+  return 'operation' in payload ? [payload.operation.id] : [];
+}
+
 export function createBackendEventHandler(ctx: BackendEventContext): (event: BackendEvent) => void {
   const searchesWithResults = new Set<string>();
   const revealPromises = new Map<string, Promise<readonly PaneId[]>>();
   const reloads = new Map<string, { dirty: boolean; complete: boolean }>();
+  const operationAnnouncer = createOperationAnnouncer(announce);
 
   function revealSearch(searchId: string): Promise<readonly PaneId[]> {
     const searchUri = `search://local/${searchId}`;
@@ -309,6 +319,7 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
             const events = ctx.clearPendingOperationEvents();
             const previous = ctx.state().operations;
             let next = reduceOperationEvents(previous, events);
+            operationAnnouncer.observe(events.flatMap(operationIdOf), previous, next);
             let panesNeedRefresh = false;
             let forceRefresh = false;
             for (const [id, current] of Object.entries(next.byId) as Array<

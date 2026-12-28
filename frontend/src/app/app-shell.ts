@@ -160,6 +160,7 @@ import { focusOpenedTerminal, isTerminalVisible } from '../features/terminal/ter
 import { applyActiveTheme } from '../themes/apply-theme';
 import '../features/toolbar/command-sidebar.css';
 import { actionIcon } from '../components/action-icons';
+import { LiveAnnouncer } from '../components/live-announcer';
 import {
   closeAllMenus,
   installModalMenuCloser,
@@ -260,6 +261,7 @@ import { createImageWiring } from './image-wiring';
 import { createKnowledgeWiring } from './knowledge-wiring';
 import { consumeReveal, createLaunchWiring } from './launch-wiring';
 import { createMiscWiring } from './misc-wiring';
+import { createModalFocusFallback } from './modal-focus-fallback';
 import { createOperationsWiring } from './operations-wiring';
 import { isOverlayOpen, setOverlay } from './overlays';
 import { environment, panels, setEnvironment, setPanel, setUi, ui } from './panels';
@@ -1371,6 +1373,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   let disposeShellControllers: (() => void) | undefined;
   // Closing the window must not silently drop text typed into an editor.
   let unsavedGuard: UnsavedGuard | undefined;
+  const returnLostFocus = createModalFocusFallback(() => {
+    const paneId = ui(shellState).workspace?.activePaneId;
+    if (paneId !== undefined) shellState.focusPane?.(paneId);
+  });
   let removeUnsavedEditors: (() => void) | undefined;
   let lanOfferTimer: ReturnType<typeof setInterval> | undefined;
 
@@ -3377,7 +3383,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       });
     },
 
-    onupdate: () => unsavedGuard?.sync(),
+    onupdate: () => {
+      unsavedGuard?.sync();
+      returnLostFocus();
+    },
 
     onremove: () => {
       clearInterval(lanOfferTimer);
@@ -3948,6 +3957,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           'data-mm-preset': 'compact-minimal',
         },
         [
+          m(LiveAnnouncer),
           windowHost.windowsTitlebar(),
           m('.fm-workspace-toolbar', { 'data-tauri-drag-region': isMacOverlay ? '' : undefined }, [
             isMacOverlay
@@ -4533,7 +4543,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                             const disclosure = (event.currentTarget as HTMLElement).closest(
                               'details',
                             );
-                            if (disclosure instanceof HTMLDetailsElement) disclosure.open = false;
+                            if (disclosure instanceof HTMLDetailsElement) {
+                              disclosure.open = false;
+                              disclosure.querySelector('summary')?.focus();
+                            }
                           },
                         },
                         closeIcon(),

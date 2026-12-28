@@ -516,7 +516,8 @@ export const OperationCentre: Component<OperationCentreAttrs> = {
                       ]),
                   failure === undefined
                     ? undefined
-                    : m('.fm-operation-failure', { role: 'alert' }, [
+                    : // Announced by the app's live region; a second alert here would repeat it.
+                      m('.fm-operation-failure', [
                         m('strong.fm-operation-failure-message', operationFailureText(failure)),
                         m('dl.fm-operation-failure-context', [
                           operation.sources.length === 0

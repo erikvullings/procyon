@@ -4,6 +4,7 @@ import type { SettingsSection } from '../features/settings/settings-editor';
 import type { SemanticComponentStatus, Settings } from '../models';
 import { applyActiveTheme } from '../themes/apply-theme';
 /** Sets up the settingsWiring feature wiring and returns its functions. */
+import { captureFocus } from '../utilities/focus-return';
 import { perfEndAfterRender, perfStart } from '../utilities/perf';
 import { setUi, ui } from './panels';
 import type { ShellState } from './shell-state';
@@ -36,12 +37,17 @@ export function createSettingsWiring(shellState: ShellState, core: SettingsCore)
     if (wasOpen) settingsClosed();
   }
 
+  let restoreSettingsFocus: (() => void) | undefined;
+
   function settingsClosed(): void {
+    const restore = restoreSettingsFocus;
+    restoreSettingsFocus = undefined;
     shellState.knowledgeAnswerRevision++;
     void core.refreshSemanticAssistantAvailability();
     void core.refreshKnowledgeSearchAvailability();
     void core.refreshImageRoleAvailability();
     m.redraw();
+    restore?.();
   }
 
   function openSettingsDialog(section: SettingsSection = 'appearance'): void {
@@ -52,6 +58,7 @@ export function createSettingsWiring(shellState: ShellState, core: SettingsCore)
       return;
     }
     const openStarted = perfStart();
+    restoreSettingsFocus = captureFocus();
     shellState.settingsDisclosureElement.open = true;
     setUi(shellState, 'settingsDialogOpen', true);
     m.redraw();
