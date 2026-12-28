@@ -2855,6 +2855,44 @@ service_command! {
     [async result] read_note(request: fm_transport_dto::ReadNoteRequestDto) -> fm_transport_dto::NoteDto;
 }
 
+/// Daily note, quick capture and attachment settings (task 0531).
+#[tauri::command]
+pub(crate) async fn get_notes_preferences(
+    state: State<'_, AppState>,
+) -> Result<fm_transport_dto::NotesPreferencesDto, ApplicationErrorDto> {
+    Ok(state.service.notes_preferences())
+}
+
+service_command! {
+/// Which notes link to a note (task 0531).
+    [async result] get_note_backlinks(request: fm_transport_dto::NoteBacklinksRequestDto) -> fm_transport_dto::NoteBacklinksDto = note_backlinks(request);
+}
+
+service_command! {
+/// What renaming a note would change (task 0531).
+    [async result] preview_note_rename(request: fm_transport_dto::NoteRenameRequestDto) -> fm_transport_dto::NoteRenamePreviewDto;
+}
+
+service_command! {
+/// Renames a note and its links as one undoable operation (task 0531).
+    [async result] rename_note(request: fm_transport_dto::ApplyNoteRenameRequestDto) -> fm_transport_dto::OperationDto;
+}
+
+service_command! {
+/// Opens or creates today's note (task 0531).
+    [async result] open_daily_note(request: fm_transport_dto::DailyNoteRequestDto) -> fm_transport_dto::NoteTargetDto;
+}
+
+service_command! {
+/// Appends a captured line to the inbox or today's note (task 0531).
+    [async result] capture_note(request: fm_transport_dto::CaptureNoteRequestDto) -> fm_transport_dto::NoteTargetDto;
+}
+
+service_command! {
+/// Saves an image pasted into a note (task 0531).
+    [async result] save_note_attachment(request: fm_transport_dto::SaveNoteAttachmentRequestDto) -> fm_transport_dto::NoteAttachmentDto;
+}
+
 service_command! {
 /// Drafts a note from a terminal assistant session for review; nothing is written (task 0337).
     [async plain] draft_note(request: fm_transport_dto::DraftNoteRequestDto) -> Result<fm_transport_dto::NoteDraftDto, fm_transport_dto::ChatFailureDto>;

@@ -402,6 +402,20 @@ pub mod reason {
     pub const NOTES_PATH_UNAVAILABLE: &str = "notesPathUnavailable";
     /// A note is not a readable text file (`path`).
     pub const NOTES_NOT_TEXT: &str = "notesNotText";
+    /// Something already has that name (`path`, task 0531).
+    pub const NOTES_EXISTS: &str = "notesExists";
+    /// Not a portable note name inside the notes folder (`path`).
+    pub const NOTES_INVALID_NAME: &str = "notesInvalidName";
+    /// The notes changed since they were previewed or read.
+    pub const NOTES_CHANGED: &str = "notesChanged";
+    /// Too many notes to check every link before a rename.
+    pub const NOTES_TOO_MANY: &str = "notesTooMany";
+    /// The pasted data is not a supported image, or it is too large.
+    pub const NOTES_INVALID_IMAGE: &str = "notesInvalidImage";
+    /// Quick capture without text.
+    pub const NOTES_EMPTY: &str = "notesEmpty";
+    /// A note or attachment could not be written (`path`).
+    pub const NOTES_WRITE_FAILED: &str = "notesWriteFailed";
     /// Learning lessons is off in Settings (task 0410).
     pub const LESSONS_DISABLED: &str = "lessonsDisabled";
     /// There is no lesson with that id (task 0410).

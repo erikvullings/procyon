@@ -38,13 +38,14 @@ const BACKED_UP: [&str; 5] = [
 ];
 
 /// Settings keys that only mean something, or may only be decided, on this computer.
-const LOCAL_KEYS: [&str; 11] = [
+const LOCAL_KEYS: [&str; 12] = [
     "schemaVersion",
     "recentLocationsByWorkspace",
     "folderViews",
     "directoryTree",
     "semanticThemeRootIds",
     "notesRoot",
+    "notesPreferences",
     // Programs to start and what the terminal may do: a bundle must never choose these.
     "editorCommand",
     "terminalCommand",

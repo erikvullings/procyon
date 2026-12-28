@@ -139,6 +139,9 @@ fn relocations(operation: &Operation, reverse: bool) -> Vec<FileChange> {
             let (original, current) = match action {
                 UndoAction::MoveBack {
                     original, current, ..
+                }
+                | UndoAction::RestoreNoteRename {
+                    original, current, ..
                 } => (original, &current.entry.location),
                 UndoAction::CrossProviderMoveBack {
                     original,

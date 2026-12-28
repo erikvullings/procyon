@@ -529,6 +529,21 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::notes::search_notes))
         .routes(utoipa_axum::routes!(routes::notes::read_note))
         .routes(utoipa_axum::routes!(
+            routes::notes::get_notes_preferences,
+            routes::notes::set_notes_preferences
+        ))
+        .routes(utoipa_axum::routes!(routes::notes::note_backlinks))
+        .routes(utoipa_axum::routes!(routes::notes::preview_note_rename))
+        .routes(utoipa_axum::routes!(routes::notes::rename_note))
+        .routes(utoipa_axum::routes!(routes::notes::open_daily_note))
+        .routes(utoipa_axum::routes!(routes::notes::capture_note))
+        .merge(
+            OpenApiRouter::new()
+                .routes(utoipa_axum::routes!(routes::notes::save_note_attachment))
+                // A 10 MiB image as base64; axum's default would refuse over 2 MiB.
+                .layer(DefaultBodyLimit::max(15 * 1024 * 1024)),
+        )
+        .routes(utoipa_axum::routes!(
             routes::encrypted_folders::get_encrypted_folders
         ))
         .routes(utoipa_axum::routes!(

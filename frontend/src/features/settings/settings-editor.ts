@@ -1352,6 +1352,7 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                             ? undefined
                             : m(NotesSettingsSection, {
                                 client: current.client,
+                                desktop: current.runtime === 'desktop',
                                 onChangeFolder: current.onOpenNotesSetup,
                                 onIndexFolder: current.onIndexNotes,
                               }),

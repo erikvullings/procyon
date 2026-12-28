@@ -3797,6 +3797,41 @@ export const de = {
     settingsIndex: 'Notizen indizieren…',
     settingsIndexHelp:
       'Damit findet der Assistent Notizen nach Bedeutung. Du bestätigst, was indiziert wird.',
+    actionToday: 'Heutige Notiz',
+    actionCapture: 'Schnellerfassung',
+    captureTitle: 'Schnellerfassung',
+    captureLabel: 'Zeile hinzufügen',
+    captureAdd: 'Hinzufügen',
+    captured: 'Zu {name} hinzugefügt.',
+    renameTitle: 'Notiz umbenennen oder verschieben',
+    renameAction: 'Umbenennen oder verschieben…',
+    renameLabel: 'Neuer Name',
+    renameHelp: 'Ein Pfad im Notizordner, zum Beispiel ops/nginx.md. Ordner müssen vorhanden sein.',
+    renameOffer: 'Links verweisen auf diese Notiz. Auf {name} aktualisieren?',
+    renameNoLinks: 'Keine Links müssen geändert werden.',
+    renameChanges:
+      'Links werden in {count} Notizen aktualisiert. Einmal Rückgängig stellt alles wieder her.',
+    renameOnly: 'Nur umbenennen',
+    renameConfirm: 'Umbenennen',
+    renamePreview: 'Vorschau',
+    renameUpdate: 'Umbenennen und Links aktualisieren',
+    backlinks: 'Rückverweise',
+    backlinksNone: 'Keine Notizen verweisen hierher.',
+    backlinksTruncated: 'Zu viele Notizen, um alle zu prüfen.',
+    dailyFolder: 'Ordner für Tagesnotizen',
+    dailyFormat: 'Dateiname der Tagesnotiz',
+    dailyFormatHelp: 'YYYY, MM und DD stehen für das Datum.',
+    dailyTemplate: 'Vorlage für Tagesnotizen',
+    dailyTemplateHelp:
+      'Eine Notiz im Notizordner. {{date}}, {{time}} und {{title}} werden ersetzt. Leer für nur einen Titel.',
+    attachmentsFolder: 'Ordner für eingefügte Bilder',
+    captureTarget: 'Schnellerfassung schreibt in',
+    captureInbox: 'Eingangsnotiz',
+    captureDaily: 'Heutige Notiz',
+    inboxPath: 'Pfad der Eingangsnotiz',
+    captureShortcut: 'Tastenkürzel für Schnellerfassung',
+    captureShortcutHelp: 'Systemweit, zum Beispiel CommandOrControl+Alt+N. Leer schaltet es aus.',
+    preferencesSaved: 'Gespeichert.',
   },
   terminal: {
     slashUseSkill: 'Verwende den Skill {name}.',
@@ -4099,6 +4134,10 @@ export const de = {
     platformOperationFailed: 'Der Systemvorgang ist fehlgeschlagen: {detail}',
     appUpdateCancelled: 'Die App wurde nicht neu gestartet, weil Sie weiterarbeiten wollten.',
     appUpdateUnavailable: 'Das ausgewählte Anwendungsupdate ist nicht mehr verfügbar.',
+    notesShortcutInvalid:
+      'Das ist kein gültiges Tastenkürzel. Verwenden Sie eine Zusatztaste, zum Beispiel CommandOrControl+Alt+N.',
+    notesShortcutUnavailable:
+      'Das Tastenkürzel konnte nicht registriert werden. Vielleicht nutzt es ein anderes Programm.',
     appUpdateChannelSilent: 'Der Update-Kanal hat keine Version gemeldet.',
     appUpdateStateUnavailable: 'Der Status des Anwendungsupdates ist nicht verfügbar.',
     unsupportedPlatform: 'Dies ist auf dieser Plattform nicht verfügbar.',
@@ -4398,6 +4437,15 @@ export const de = {
     notesRootUnavailable: 'Der Notizordner fehlt oder ist kein Ordner.',
     notesPathUnavailable: '{path} ist im Notizordner nicht verfügbar.',
     notesNotText: '{path} ist keine lesbare Textnotiz.',
+    notesExists: '{path} ist bereits vorhanden.',
+    notesInvalidName: '{path} ist kein gültiger Name im Notizordner.',
+    notesChanged:
+      'Die Notizen wurden geändert, daher wurde nichts geschrieben. Bitte erneut versuchen.',
+    notesTooMany: 'Zu viele Notizen, um jeden Link zu prüfen.',
+    notesInvalidImage:
+      'Nur PNG-, JPEG-, GIF- und WebP-Bilder bis 10 MB können in eine Notiz eingefügt werden.',
+    notesEmpty: 'Es gibt nichts hinzuzufügen.',
+    notesWriteFailed: '{path} konnte nicht geschrieben werden.',
     tooManyPreviews:
       'Es können höchstens {max} Vorschauen gleichzeitig geöffnet sein. Schließen Sie zuerst eine.',
     previewMalformed:

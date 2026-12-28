@@ -86,6 +86,8 @@ const noop = (): void => undefined;
  * via callbacks, per this repo's convention of keeping application logic out of components. */
 export interface FileViewerAttrs {
   readonly state: FileViewerState;
+  /** Shown under the content; a note's backlinks (task 0531). */
+  readonly footer?: m.Children;
   /** Opens a GPS position on the map; the button is hidden when absent (task 0276). */
   readonly onOpenOnMap?: (position: GpsPosition) => void;
   readonly onLoadMore: () => void;
@@ -2881,6 +2883,7 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                 compact: true,
               })
             : undefined,
+          attrs.footer,
           m(LazyModalPanel, {
             title: t('viewer', 'openExternalLinkTitle'),
             description: m(

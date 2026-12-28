@@ -8,17 +8,22 @@
 
 mod capture;
 mod format;
+mod index;
+mod links;
+mod rename;
+pub(crate) mod rename_executor;
 mod search;
 mod semantic;
 mod sessions;
 mod store;
 mod tools;
+mod write;
 
 use std::sync::{Arc, Mutex};
 
 use chrono::Utc;
 use fm_domain::Location;
-use fm_settings::{Settings, SettingsStore};
+use fm_settings::{NotesPreferences, Settings, SettingsStore};
 use fm_transport_dto::{
     ChatFailureDto, DraftNoteRequestDto, NoteDraftDto, NoteHitDto, NotesSearchResultDto,
     NotesSearchStrategyDto, NotesSetupDto, SearchNotesRequestDto,
@@ -31,6 +36,7 @@ use crate::error::ApplicationError;
 use crate::rejection::{Rejection, reason};
 
 use self::capture::{CaptureInput, draft_note};
+pub(crate) use self::rename::NoteRenamePlan;
 pub(crate) use self::search::SemanticNotes;
 use self::search::{DEFAULT_HITS, SearchStrategy, search_notes};
 pub(crate) use self::semantic::KnowledgeNotesIndex;
@@ -40,6 +46,7 @@ pub(crate) use self::sessions::{SessionHost, SessionRecord, SessionRecords, touc
 pub(crate) use self::store::tests::{location_of as test_location, registry as test_registry};
 pub(crate) use self::store::{MAX_NOTE_BYTES, NotesError, NotesStore};
 pub(crate) use self::tools::AssistantNotes;
+pub(crate) use self::write::NoteTarget;
 
 /// Name of the suggested notes folder.
 const SUGGESTED_FOLDER_NAME: &str = "Procyon Notes";
@@ -52,6 +59,10 @@ pub(crate) struct NotesService {
     settings: Arc<Mutex<Settings>>,
     settings_store: SettingsStore,
     suggested_root: Option<Location>,
+    /// The links of the notes, re-read when a note's size or modification time changes.
+    link_index: tokio::sync::Mutex<index::LinkIndex>,
+    /// Keeps two captures or daily notes from writing over each other.
+    writing: tokio::sync::Mutex<()>,
 }
 
 impl NotesService {
@@ -67,6 +78,8 @@ impl NotesService {
             settings,
             settings_store,
             suggested_root,
+            link_index: tokio::sync::Mutex::default(),
+            writing: tokio::sync::Mutex::default(),
         }
     }
 
@@ -155,6 +168,106 @@ impl NotesService {
         }
     }
 
+    /// Daily note, quick capture and attachment settings.
+    pub(crate) fn preferences(&self) -> NotesPreferences {
+        self.settings
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .notes_preferences
+            .clone()
+    }
+
+    /// Stores the preferences after checking that every path stays inside the notes folder.
+    pub(crate) fn set_preferences(
+        &self,
+        preferences: NotesPreferences,
+    ) -> Result<NotesPreferences, NotesError> {
+        let preferences = write::validate_preferences(preferences)?;
+        let mut settings = self
+            .settings
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut changed = settings.clone();
+        changed.notes_preferences = preferences.clone();
+        self.settings_store
+            .save(&changed)
+            .map_err(|_| NotesError::RootUnavailable)?;
+        *settings = changed;
+        Ok(preferences)
+    }
+
+    /// The notes that link to the note at `location`; `None` for a file that is not a note here.
+    pub(crate) async fn backlinks(
+        &self,
+        location: &Location,
+    ) -> Result<Option<(String, Vec<index::Backlink>, bool)>, NotesError> {
+        let store = self.store().await?;
+        let Some(path) = store.path_of(location).await else {
+            return Ok(None);
+        };
+        let mut index = self.link_index.lock().await;
+        index.refresh(&store).await;
+        let links = index.backlinks(&path);
+        Ok(Some((path, links, index.truncated())))
+    }
+
+    /// What renaming or moving the note at `from` to `to` changes.
+    pub(crate) async fn plan_rename(
+        &self,
+        from: &Location,
+        to: &Location,
+    ) -> Result<NoteRenamePlan, NotesError> {
+        rename::plan_rename(&self.store().await?, from, to).await
+    }
+
+    /// Opens today's note, creating it when missing.
+    pub(crate) async fn daily_note(
+        &self,
+        date: Option<&str>,
+    ) -> Result<write::NoteTarget, NotesError> {
+        let store = self.store().await?;
+        let (date, time) = local_day(date)?;
+        let _writing = self.writing.lock().await;
+        write::daily_note(&store, &self.preferences(), date, &time).await
+    }
+
+    /// Appends a line to the inbox or today's note.
+    pub(crate) async fn capture(
+        &self,
+        date: Option<&str>,
+        text: &str,
+    ) -> Result<write::NoteTarget, NotesError> {
+        let store = self.store().await?;
+        let (date, time) = local_day(date)?;
+        let _writing = self.writing.lock().await;
+        write::capture(&store, &self.preferences(), date, &time, text).await
+    }
+
+    /// Saves a pasted image beside the note; returns its location and the Markdown for it.
+    pub(crate) async fn save_attachment(
+        &self,
+        note: &Location,
+        data_base64: &str,
+    ) -> Result<(Location, String), NotesError> {
+        use base64::Engine as _;
+        // Refused before decoding, so an oversized paste is not held twice.
+        if data_base64.len() > write::MAX_ATTACHMENT_BYTES.div_ceil(3) * 4 {
+            return Err(NotesError::InvalidImage);
+        }
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(data_base64)
+            .map_err(|_| NotesError::InvalidImage)?;
+        let store = self.store().await?;
+        write::save_attachment(
+            &store,
+            &self.preferences(),
+            note,
+            &bytes,
+            chrono::Local::now(),
+        )
+        .await
+    }
+
     /// Drafts a note from a terminal assistant session for the person to review.
     pub(crate) async fn draft(
         &self,
@@ -178,6 +291,17 @@ impl NotesService {
     }
 }
 
+/// The person's day (`YYYY-MM-DD`, else the host's) and the host's time.
+fn local_day(date: Option<&str>) -> Result<(chrono::NaiveDate, String), NotesError> {
+    let now = chrono::Local::now();
+    let day = match date {
+        Some(text) => chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d")
+            .map_err(|_| NotesError::InvalidName(text.to_owned()))?,
+        None => now.date_naive(),
+    };
+    Ok((day, now.format("%H:%M").to_string()))
+}
+
 /// A notes failure as a rejection the client localises.
 pub(crate) fn notes_error(error: NotesError) -> ApplicationError {
     let rejection = match &error {
@@ -192,6 +316,19 @@ pub(crate) fn notes_error(error: NotesError) -> ApplicationError {
         }
         NotesError::NotText(path) => {
             Rejection::new(reason::NOTES_NOT_TEXT, error.to_string()).with("path", path)
+        }
+        NotesError::Exists(path) => {
+            Rejection::new(reason::NOTES_EXISTS, error.to_string()).with("path", path)
+        }
+        NotesError::InvalidName(path) => {
+            Rejection::new(reason::NOTES_INVALID_NAME, error.to_string()).with("path", path)
+        }
+        NotesError::Changed => Rejection::new(reason::NOTES_CHANGED, error.to_string()),
+        NotesError::TooMany => Rejection::new(reason::NOTES_TOO_MANY, error.to_string()),
+        NotesError::InvalidImage => Rejection::new(reason::NOTES_INVALID_IMAGE, error.to_string()),
+        NotesError::Empty => Rejection::new(reason::NOTES_EMPTY, error.to_string()),
+        NotesError::WriteFailed(path) => {
+            Rejection::new(reason::NOTES_WRITE_FAILED, error.to_string()).with("path", path)
         }
     };
     ApplicationError::from(rejection)

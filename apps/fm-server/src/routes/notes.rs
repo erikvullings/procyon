@@ -4,8 +4,11 @@
 use axum::Json;
 use axum::extract::{Extension, State};
 use fm_transport_dto::{
-    ApplicationErrorDto, NoteDto, NotesSearchResultDto, NotesSetupDto, ReadNoteRequestDto,
-    SearchNotesRequestDto, SetNotesRootRequestDto,
+    ApplicationErrorDto, ApplyNoteRenameRequestDto, CaptureNoteRequestDto, DailyNoteRequestDto,
+    NoteAttachmentDto, NoteBacklinksDto, NoteBacklinksRequestDto, NoteDto, NoteRenamePreviewDto,
+    NoteRenameRequestDto, NoteTargetDto, NotesPreferencesDto, NotesSearchResultDto, NotesSetupDto,
+    OperationDto, ReadNoteRequestDto, SaveNoteAttachmentRequestDto, SearchNotesRequestDto,
+    SetNotesRootRequestDto,
 };
 use tower_http::request_id::RequestId;
 
@@ -95,6 +98,202 @@ pub(crate) async fn read_note(
         .service
         .read_note(request)
         .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/notes/backlinks",
+    operation_id = "getNoteBacklinks",
+    request_body = NoteBacklinksRequestDto,
+    responses(
+        (status = 200, body = NoteBacklinksDto),
+        (status = 400, body = ApplicationErrorDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn note_backlinks(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<NoteBacklinksRequestDto>,
+) -> Result<Json<NoteBacklinksDto>, ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    require_root_within_roots(&state, correlation_id).await?;
+    require_within_roots(&request.location, &state.accessible_roots, correlation_id)?;
+    state
+        .service
+        .note_backlinks(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, correlation_id))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/notes/rename/preview",
+    operation_id = "previewNoteRename",
+    request_body = NoteRenameRequestDto,
+    responses(
+        (status = 200, body = NoteRenamePreviewDto),
+        (status = 400, body = ApplicationErrorDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn preview_note_rename(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<NoteRenameRequestDto>,
+) -> Result<Json<NoteRenamePreviewDto>, ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    require_root_within_roots(&state, correlation_id).await?;
+    require_within_roots(&request.from, &state.accessible_roots, correlation_id)?;
+    require_within_roots(&request.to, &state.accessible_roots, correlation_id)?;
+    state
+        .service
+        .preview_note_rename(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, correlation_id))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/notes/rename/apply",
+    operation_id = "renameNote",
+    request_body = ApplyNoteRenameRequestDto,
+    responses(
+        (status = 200, body = OperationDto),
+        (status = 400, body = ApplicationErrorDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn rename_note(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<ApplyNoteRenameRequestDto>,
+) -> Result<Json<OperationDto>, ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    require_root_within_roots(&state, correlation_id).await?;
+    require_within_roots(&request.from, &state.accessible_roots, correlation_id)?;
+    require_within_roots(&request.to, &state.accessible_roots, correlation_id)?;
+    state
+        .service
+        .rename_note(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, correlation_id))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/notes/today",
+    operation_id = "openDailyNote",
+    request_body = DailyNoteRequestDto,
+    responses(
+        (status = 200, body = NoteTargetDto),
+        (status = 400, body = ApplicationErrorDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn open_daily_note(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<DailyNoteRequestDto>,
+) -> Result<Json<NoteTargetDto>, ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    require_root_within_roots(&state, correlation_id).await?;
+    state
+        .service
+        .open_daily_note(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, correlation_id))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/notes/capture",
+    operation_id = "captureNote",
+    request_body = CaptureNoteRequestDto,
+    responses(
+        (status = 200, body = NoteTargetDto),
+        (status = 400, body = ApplicationErrorDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn capture_note(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<CaptureNoteRequestDto>,
+) -> Result<Json<NoteTargetDto>, ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    require_root_within_roots(&state, correlation_id).await?;
+    state
+        .service
+        .capture_note(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, correlation_id))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/notes/attachments",
+    operation_id = "saveNoteAttachment",
+    request_body = SaveNoteAttachmentRequestDto,
+    responses(
+        (status = 200, body = NoteAttachmentDto),
+        (status = 400, body = ApplicationErrorDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn save_note_attachment(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<SaveNoteAttachmentRequestDto>,
+) -> Result<Json<NoteAttachmentDto>, ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    require_root_within_roots(&state, correlation_id).await?;
+    require_within_roots(&request.note, &state.accessible_roots, correlation_id)?;
+    state
+        .service
+        .save_note_attachment(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, correlation_id))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/notes/preferences",
+    operation_id = "getNotesPreferences",
+    responses((status = 200, body = NotesPreferencesDto))
+)]
+pub(crate) async fn get_notes_preferences(
+    State(state): State<AppState>,
+) -> Json<NotesPreferencesDto> {
+    Json(state.service.notes_preferences())
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/notes/preferences",
+    operation_id = "setNotesPreferences",
+    request_body = NotesPreferencesDto,
+    responses(
+        (status = 200, body = NotesPreferencesDto),
+        (status = 400, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn set_notes_preferences(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<NotesPreferencesDto>,
+) -> Result<Json<NotesPreferencesDto>, ApiError> {
+    state
+        .service
+        .set_notes_preferences(request)
         .map(Json)
         .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))
 }

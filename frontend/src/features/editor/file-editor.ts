@@ -43,6 +43,10 @@ export interface FileEditorAttrs {
   readonly onExportGeo?: GeoMapEditorAttrs['onExport'];
   /** Opens the file assistant in the other pane (task 0321); the button is hidden without it. */
   readonly onOpenAssistant?: () => void;
+  /** Saves an image pasted or dropped into a Markdown file (task 0531). */
+  readonly onImage?: (file: File) => Promise<string | undefined>;
+  /** Shown under the text; a note's backlinks (task 0531). */
+  readonly footer?: m.Children;
 }
 
 interface UnsavedChangesDialogAttrs {
@@ -340,6 +344,9 @@ export const FileEditor: Component<FileEditorAttrs> = {
                   onChange: (content) => controller.setContent(content),
                   onSave: () => void controller.save(),
                   onCursorChange: (offset) => controller.setCursor(offset),
+                  ...(attrs.onImage === undefined || state.language !== 'markdown'
+                    ? {}
+                    : { onImage: attrs.onImage }),
                   lineWrapping: state.lineWrap === true,
                   ...(state.initialSelection === undefined
                     ? {}
@@ -347,6 +354,7 @@ export const FileEditor: Component<FileEditorAttrs> = {
                   ...(attrs.links === undefined ? {} : { links: attrs.links }),
                 }),
         ),
+        attrs.footer,
         m(UnsavedChangesDialog, {
           open: state.closePending,
           saving: state.saving,

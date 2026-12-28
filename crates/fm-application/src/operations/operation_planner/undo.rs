@@ -229,6 +229,15 @@ impl OperationExecutor for UndoExecutor {
                     self.verify_original_absent(original, cancellation).await?;
                     items.push(PlanItem::new(trashed.entry.clone(), 0));
                 }
+                UndoAction::RestoreNoteRename {
+                    original,
+                    current,
+                    rewrites,
+                } => {
+                    self.verify_note_rename(original, current, rewrites, cancellation)
+                        .await?;
+                    items.push(PlanItem::new(current.entry.clone(), 0));
+                }
                 UndoAction::RestoreAttributes { entry, .. } => {
                     items.push(PlanItem::new(entry.clone(), 0));
                 }
@@ -288,7 +297,8 @@ impl OperationExecutor for UndoExecutor {
             .actions
             .iter()
             .find(|action| match action {
-                UndoAction::MoveBack { current, .. } => {
+                UndoAction::MoveBack { current, .. }
+                | UndoAction::RestoreNoteRename { current, .. } => {
                     current.entry.location == item.entry.location
                 }
                 UndoAction::RemoveCreated { entries } => entries
@@ -343,6 +353,22 @@ impl OperationExecutor for UndoExecutor {
                         cancellation.clone(),
                     )
                     .await?;
+            }
+            UndoAction::RestoreNoteRename {
+                original,
+                current,
+                rewrites,
+            } => {
+                self.verify_note_rename(original, current, rewrites, cancellation)
+                    .await?;
+                crate::agent::notes::rename_executor::undo_note_rename(
+                    &self.providers,
+                    original,
+                    &current.entry,
+                    rewrites,
+                    cancellation,
+                )
+                .await?;
             }
             UndoAction::CrossProviderMoveBack { .. } => {
                 unreachable!("cross-provider undo uses the guarded move executor")
@@ -502,6 +528,32 @@ impl UndoExecutor {
                     "The operation output content changed after completion, so it cannot be undone safely.",
                 )));
             }
+        }
+        Ok(())
+    }
+
+    /// Nothing is put back unless every note is as the rename left it.
+    async fn verify_note_rename(
+        &self,
+        original: &Location,
+        current: &EntryFingerprint,
+        rewrites: &[fm_operations::RewrittenFile],
+        cancellation: &CancellationToken,
+    ) -> Result<(), ExecutionError> {
+        self.verify_fingerprint(current, cancellation).await?;
+        for rewrite in rewrites {
+            self.verify_fingerprint(&rewrite.current, cancellation)
+                .await?;
+            crate::media::image_metadata_edit::verify_restorable(
+                &self.providers,
+                &rewrite.current,
+                &rewrite.backup,
+                cancellation,
+            )
+            .await?;
+        }
+        if original.uri.to_lowercase() != current.entry.location.uri.to_lowercase() {
+            self.verify_original_absent(original, cancellation).await?;
         }
         Ok(())
     }

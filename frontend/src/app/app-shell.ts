@@ -91,6 +91,7 @@ import {
   createLocalStorageSyncStore,
   createSyncedBrowsing,
 } from '../features/navigation/synced-browsing';
+import { withNoteLinkUpdates } from '../features/notes/note-link-updates';
 import { createNotesController } from '../features/notes/notes-controller';
 import { NotesDialogs } from '../features/notes/notes-dialogs';
 import {
@@ -2273,6 +2274,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     selectTab: (paneId, tabId) => selectTab(shellState.client, paneId, tabId),
     onSelectionAction: (key) => shellState.pendingCursorRestorations.delete(key),
     getEditorLinkHandlers: previewWiring.editorLinkHandlers,
+    notesController: () => shellState.notesController,
     getImageMapPane: imageMapWiring.imageMapPane,
     openAssistant: (paneId) => void assistantWiring.openAssistant(paneId),
     imageActions: {
@@ -2904,7 +2906,13 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             return withActiveSourceGuard(
               withPermanentDeleteConfirmation(
                 withOperationConfirmation(
-                  shellState.rawOpsController,
+                  withNoteLinkUpdates(
+                    shellState.rawOpsController,
+                    async (from, to) =>
+                      (await shellState.notesController?.offerLinkUpdate(from, to)) ?? {
+                        kind: 'plain',
+                      },
+                  ),
                   () => ui(shellState).currentSettings?.confirmFileOperations !== false,
                   (request) => {
                     shellState.settleOperationConfirmation?.(undefined);
@@ -3097,6 +3105,12 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 toast({ html: message });
               },
               redraw: () => m.redraw(),
+              openNote: async (location) => {
+                const paneId = ui(shellState).workspace?.activePaneId;
+                if (paneId === undefined) return;
+                const entry = await attrs.client.resolveLinkTarget(location);
+                previewWiring.openEditor(attrs.client, paneId, entry);
+              },
             }),
           dispose: () => undefined,
         },

@@ -143,7 +143,12 @@ export interface OperationsController {
     link: LinkRequest,
     signal?: AbortSignal,
   ): Promise<Operation>;
-  rename(source: Location, destination: Location, signal?: AbortSignal): Promise<Operation>;
+  /** Resolves to nothing when the person cancelled the question about links (task 0531). */
+  rename(
+    source: Location,
+    destination: Location,
+    signal?: AbortSignal,
+  ): Promise<Operation | undefined>;
   /** `allowPartial` keeps the finished renames when one fails; the default is all or nothing. */
   multiRename(
     sources: readonly Location[],

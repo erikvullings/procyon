@@ -185,9 +185,14 @@ import type {
   NavigateRequest,
   NetworkHosts,
   Note,
+  NoteAttachment,
+  NoteBacklinks,
   NoteDraft,
+  NoteRenamePreview,
+  NotesPreferences,
   NotesSearchResult,
   NotesSetup,
+  NoteTarget,
   OneDriveAuthorizationAttempt,
   OneDriveDriveOptions,
   OpenDocxPreviewRequest,
@@ -453,6 +458,7 @@ import {
   exportCorpusThemes as requestCorpusThemesExport,
   createFileTag as requestCreateFileTag,
   createVault as requestCreateVaultCall,
+  openDailyNote as requestDailyNote,
   deleteFileTag as requestDeleteFileTag,
   deleteRecipe as requestDeleteRecipe,
   deleteRule as requestDeleteRule,
@@ -591,7 +597,14 @@ import {
   navigatePane as requestNavigation,
   mountNetworkHost as requestNetworkHostMount,
   getNetworkHosts as requestNetworkHosts,
+  saveNoteAttachment as requestNoteAttachment,
+  getNoteBacklinks as requestNoteBacklinks,
+  captureNote as requestNoteCapture,
   readNote as requestNoteRead,
+  renameNote as requestNoteRename,
+  previewNoteRename as requestNoteRenamePreview,
+  getNotesPreferences as requestNotesPreferences,
+  setNotesPreferences as requestNotesPreferencesSet,
   setNotesRoot as requestNotesRootSet,
   searchNotes as requestNotesSearch,
   getNotesSetup as requestNotesSetup,
@@ -2458,6 +2471,78 @@ export class HttpFileManagerClient implements FileManagerClient {
   /** Drafting follows the terminal, which only exists in the desktop host. */
   draftNote(_request: DraftNoteRequest, _signal?: AbortSignal): Promise<NoteDraft> {
     return Promise.reject(desktopHostRequiredError());
+  }
+
+  async getNotesPreferences(signal?: AbortSignal): Promise<NotesPreferences> {
+    return expectStatus('getNotesPreferences', 200, requestNotesPreferences(init(signal)));
+  }
+
+  async setNotesPreferences(
+    preferences: NotesPreferences,
+    signal?: AbortSignal,
+  ): Promise<NotesPreferences> {
+    return expectStatus(
+      'setNotesPreferences',
+      200,
+      requestNotesPreferencesSet(preferences, init(signal)),
+    );
+  }
+
+  async getNoteBacklinks(location: Location, signal?: AbortSignal): Promise<NoteBacklinks> {
+    return expectStatus('getNoteBacklinks', 200, requestNoteBacklinks({ location }, init(signal)));
+  }
+
+  async previewNoteRename(
+    from: Location,
+    to: Location,
+    signal?: AbortSignal,
+  ): Promise<NoteRenamePreview> {
+    return expectStatus(
+      'previewNoteRename',
+      200,
+      requestNoteRenamePreview({ from, to }, init(signal)),
+    );
+  }
+
+  async renameNote(
+    from: Location,
+    to: Location,
+    token: string,
+    signal?: AbortSignal,
+  ): Promise<Operation> {
+    return operationFromDto(
+      await expectStatus('renameNote', 200, requestNoteRename({ from, to, token }, init(signal))),
+    );
+  }
+
+  async openDailyNote(date: string, signal?: AbortSignal): Promise<NoteTarget> {
+    return expectStatus('openDailyNote', 200, requestDailyNote({ date }, init(signal)));
+  }
+
+  async captureNote(text: string, date: string, signal?: AbortSignal): Promise<NoteTarget> {
+    return expectStatus('captureNote', 200, requestNoteCapture({ text, date }, init(signal)));
+  }
+
+  async saveNoteAttachment(
+    note: Location,
+    dataBase64: string,
+    signal?: AbortSignal,
+  ): Promise<NoteAttachment> {
+    return expectStatus(
+      'saveNoteAttachment',
+      200,
+      requestNoteAttachment({ note, dataBase64 }, init(signal)),
+    );
+  }
+
+  /** A browser has no window of its own to open. */
+  openQuickCapture(): Promise<boolean> {
+    return Promise.resolve(false);
+  }
+
+  closeQuickCapture(): Promise<void> {
+    globalThis.close();
+    return Promise.resolve();
   }
 
   async listFileTemplates(signal?: AbortSignal): Promise<FileTemplateEntry[]> {

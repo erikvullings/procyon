@@ -1,7 +1,8 @@
 /**
  * Notes (task 0337): plain Markdown files in one folder the person chooses. Mirrors the backend's
  * `notes` transport types. New notes are written with the `createFile` operation and changes with
- * `saveEditableFile`; nothing here writes a file.
+ * `saveEditableFile`; the daily note, quick capture, pasted images and renames with link updates
+ * (task 0531) are explicit actions the backend writes itself.
  */
 import type { Location } from './location';
 
@@ -82,4 +83,71 @@ export interface NoteDraft {
 export interface NoteProposal {
   readonly path?: string;
   readonly draft: NoteDraft;
+}
+
+/** Where quick capture appends. */
+export type NotesCaptureTarget = 'inbox' | 'daily';
+
+/** Daily note, quick capture and attachment settings (task 0531). */
+export interface NotesPreferences {
+  /** Folder of daily notes, inside the notes folder. */
+  readonly dailyFolder: string;
+  /** File name of a daily note: `YYYY`, `YY`, `MM`, `DD`. */
+  readonly dailyFormat: string;
+  /** Note new daily notes start from; empty for a plain title. */
+  readonly dailyTemplate: string;
+  /** Folder for pasted images, next to the note. */
+  readonly attachmentsFolder: string;
+  readonly captureTarget: NotesCaptureTarget;
+  readonly inboxPath: string;
+  /** Desktop global shortcut for quick capture; empty turns it off. */
+  readonly captureShortcut: string;
+}
+
+/** One link to a note. */
+export interface NoteBacklink {
+  readonly location: Location;
+  readonly path: string;
+  readonly title: string;
+  readonly snippet: string;
+  /** Zero-based line number. */
+  readonly line: number;
+}
+
+export interface NoteBacklinks {
+  /** Absent when the file is not a note in the notes folder. */
+  readonly path?: string | null;
+  readonly backlinks: readonly NoteBacklink[];
+  readonly truncated: boolean;
+}
+
+/** A note a rename rewrites. */
+export interface NoteRewrite {
+  readonly path: string;
+  readonly lines: readonly {
+    readonly line: number;
+    readonly before: string;
+    readonly after: string;
+  }[];
+}
+
+export interface NoteRenamePreview {
+  readonly fromPath: string;
+  readonly toPath: string;
+  readonly changes: readonly NoteRewrite[];
+  /** Identifies exactly this preview; applying is refused when the notes changed since. */
+  readonly token: string;
+}
+
+/** A note that was opened, created or added to. */
+export interface NoteTarget {
+  readonly location: Location;
+  readonly path: string;
+  readonly created: boolean;
+}
+
+/** A saved pasted image. */
+export interface NoteAttachment {
+  readonly location: Location;
+  readonly markdown: string;
 }

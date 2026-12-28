@@ -8290,6 +8290,199 @@
         }
       }
     },
+    "/api/v1/notes/attachments": {
+      "post": {
+        "operationId": "saveNoteAttachment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveNoteAttachmentRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteAttachmentDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notes/backlinks": {
+      "post": {
+        "operationId": "getNoteBacklinks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteBacklinksRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteBacklinksDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notes/capture": {
+      "post": {
+        "operationId": "captureNote",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaptureNoteRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteTargetDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notes/preferences": {
+      "get": {
+        "operationId": "getNotesPreferences",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotesPreferencesDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "setNotesPreferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotesPreferencesDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotesPreferencesDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/notes/read": {
       "post": {
         "operationId": "readNote",
@@ -8336,6 +8529,100 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notes/rename/apply": {
+      "post": {
+        "operationId": "renameNote",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyNoteRenameRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notes/rename/preview": {
+      "post": {
+        "operationId": "previewNoteRename",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteRenameRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteRenamePreviewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -8451,6 +8738,53 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NotesSetupDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notes/today": {
+      "post": {
+        "operationId": "openDailyNote",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DailyNoteRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteTargetDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
                 }
               }
             }
@@ -17794,6 +18128,29 @@
           }
         }
       },
+      "ApplyNoteRenameRequestDto": {
+        "type": "object",
+        "description": "Applies a previewed rename as one undoable operation.",
+        "required": [
+          "from",
+          "to",
+          "token"
+        ],
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The note."
+          },
+          "to": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "Its new location."
+          },
+          "token": {
+            "type": "string",
+            "description": "The preview's token; refused when the notes changed since."
+          }
+        }
+      },
       "ApplySyncPlanRequestDto": {
         "type": "object",
         "description": "Applies a (possibly user-edited) sync plan\n(`POST /api/v1/comparisons/{comparisonId}/apply-sync-plan`).\n\nEvery non-`skip` row starts one ordinary `copy` or (confirmed, permanent)\n`delete` operation through the existing operation engine, with the\nnormal conflict, progress and cancellation semantics (spec §35: nothing\nruns without this explicit, reviewed call).",
@@ -18731,6 +19088,26 @@
             "type": "string",
             "format": "uuid",
             "description": "Identity supplied when the search was started."
+          }
+        }
+      },
+      "CaptureNoteRequestDto": {
+        "type": "object",
+        "description": "A line to add to the inbox or today's note.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The person's local date, `YYYY-MM-DD`."
+          },
+          "text": {
+            "type": "string",
+            "description": "The line."
           }
         }
       },
@@ -21280,6 +21657,19 @@
           "terminal": {
             "$ref": "#/components/schemas/CustomTerminalColoursDto",
             "description": "Terminal colours."
+          }
+        }
+      },
+      "DailyNoteRequestDto": {
+        "type": "object",
+        "description": "Opens or creates today's note.",
+        "properties": {
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The person's local date, `YYYY-MM-DD`; the host's date without it."
           }
         }
       },
@@ -32103,6 +32493,100 @@
           }
         }
       },
+      "NoteAttachmentDto": {
+        "type": "object",
+        "description": "A saved attachment.",
+        "required": [
+          "location",
+          "markdown"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The image file."
+          },
+          "markdown": {
+            "type": "string",
+            "description": "The Markdown that shows it from the note."
+          }
+        }
+      },
+      "NoteBacklinkDto": {
+        "type": "object",
+        "description": "One link to a note.",
+        "required": [
+          "location",
+          "path",
+          "title",
+          "snippet",
+          "line"
+        ],
+        "properties": {
+          "line": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Zero-based line number.",
+            "minimum": 0
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The linking note."
+          },
+          "path": {
+            "type": "string",
+            "description": "Its path inside the notes folder."
+          },
+          "snippet": {
+            "type": "string",
+            "description": "The line holding the link."
+          },
+          "title": {
+            "type": "string",
+            "description": "Its title."
+          }
+        }
+      },
+      "NoteBacklinksDto": {
+        "type": "object",
+        "description": "The notes that link to a note.",
+        "required": [
+          "backlinks",
+          "truncated"
+        ],
+        "properties": {
+          "backlinks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoteBacklinkDto"
+            },
+            "description": "Links to it, ordered by note."
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The note's path; absent when the file is not a note in the notes folder."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "Whether the notes folder holds more notes than were checked."
+          }
+        }
+      },
+      "NoteBacklinksRequestDto": {
+        "type": "object",
+        "description": "Asks which notes link to a note.",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The note."
+          }
+        }
+      },
       "NoteDraftDto": {
         "type": "object",
         "description": "A note proposed for review. Nothing is written until the person saves it.",
@@ -32211,6 +32695,31 @@
           }
         }
       },
+      "NoteLineChangeDto": {
+        "type": "object",
+        "description": "A line a rename changes.",
+        "required": [
+          "line",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "after": {
+            "type": "string",
+            "description": "The line afterwards."
+          },
+          "before": {
+            "type": "string",
+            "description": "The line now."
+          },
+          "line": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Zero-based line number.",
+            "minimum": 0
+          }
+        }
+      },
       "NoteProposalDto": {
         "type": "object",
         "description": "A note the terminal assistant proposes to create or change (task 0337).",
@@ -32228,6 +32737,150 @@
               "null"
             ],
             "description": "The existing note to replace, inside the notes folder; `None` for a new note."
+          }
+        }
+      },
+      "NoteRenamePreviewDto": {
+        "type": "object",
+        "description": "What a rename would change.",
+        "required": [
+          "fromPath",
+          "toPath",
+          "changes",
+          "token"
+        ],
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoteRewriteDto"
+            },
+            "description": "Notes whose links are rewritten."
+          },
+          "fromPath": {
+            "type": "string",
+            "description": "The note's path now."
+          },
+          "toPath": {
+            "type": "string",
+            "description": "Its path afterwards."
+          },
+          "token": {
+            "type": "string",
+            "description": "Identifies exactly this preview."
+          }
+        }
+      },
+      "NoteRenameRequestDto": {
+        "type": "object",
+        "description": "A rename or move of one note.",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The note."
+          },
+          "to": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "Its new location, inside the notes folder."
+          }
+        }
+      },
+      "NoteRewriteDto": {
+        "type": "object",
+        "description": "A note a rename rewrites.",
+        "required": [
+          "path",
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoteLineChangeDto"
+            },
+            "description": "The lines that change."
+          },
+          "path": {
+            "type": "string",
+            "description": "Its path before the rename."
+          }
+        }
+      },
+      "NoteTargetDto": {
+        "type": "object",
+        "description": "A note that was opened, created or added to.",
+        "required": [
+          "location",
+          "path",
+          "created"
+        ],
+        "properties": {
+          "created": {
+            "type": "boolean",
+            "description": "Whether it was created now."
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The note."
+          },
+          "path": {
+            "type": "string",
+            "description": "Its path inside the notes folder."
+          }
+        }
+      },
+      "NotesCaptureTargetDto": {
+        "type": "string",
+        "description": "Where quick capture appends a line (task 0531).",
+        "enum": [
+          "inbox",
+          "daily"
+        ]
+      },
+      "NotesPreferencesDto": {
+        "type": "object",
+        "description": "Daily note, quick capture and attachment settings (task 0531).",
+        "required": [
+          "dailyFolder",
+          "dailyFormat",
+          "dailyTemplate",
+          "attachmentsFolder",
+          "captureTarget",
+          "inboxPath",
+          "captureShortcut"
+        ],
+        "properties": {
+          "attachmentsFolder": {
+            "type": "string",
+            "description": "Folder for pasted images, next to the note."
+          },
+          "captureShortcut": {
+            "type": "string",
+            "description": "Desktop global shortcut for quick capture; empty turns it off."
+          },
+          "captureTarget": {
+            "$ref": "#/components/schemas/NotesCaptureTargetDto",
+            "description": "Where quick capture appends."
+          },
+          "dailyFolder": {
+            "type": "string",
+            "description": "Folder of daily notes, inside the notes folder."
+          },
+          "dailyFormat": {
+            "type": "string",
+            "description": "File name of a daily note: `YYYY`, `YY`, `MM`, `DD`."
+          },
+          "dailyTemplate": {
+            "type": "string",
+            "description": "Note new daily notes start from; empty for a plain title."
+          },
+          "inboxPath": {
+            "type": "string",
+            "description": "The inbox note."
           }
         }
       },
@@ -40060,6 +40713,24 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "SaveNoteAttachmentRequestDto": {
+        "type": "object",
+        "description": "An image pasted or dropped into a note.",
+        "required": [
+          "note",
+          "dataBase64"
+        ],
+        "properties": {
+          "dataBase64": {
+            "type": "string",
+            "description": "The image, base64-encoded."
+          },
+          "note": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The note."
           }
         }
       },

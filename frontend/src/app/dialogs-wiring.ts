@@ -27,8 +27,10 @@ import { LAN_TRANSFER_ACTION_ID } from '../features/lan-transfer/lan-offers';
 import type { PaneDirectoryView } from '../features/navigation/navigation';
 import { parentLocation } from '../features/navigation/navigation';
 import {
+  QUICK_CAPTURE_ACTION_ID,
   SAVE_TERMINAL_NOTE_ACTION_ID,
   SET_UP_NOTES_ACTION_ID,
+  TODAYS_NOTE_ACTION_ID,
 } from '../features/notes/notes-actions';
 import { actionsFor, PDF_TOOLS_ACTION_ID, pdfSources } from '../features/pdf-tools/pdf-tools-form';
 import {
@@ -1173,6 +1175,14 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     }
     if (actionId === FIND_MUSIC_DUPLICATES_ACTION_ID) {
       beginMusicDuplicateScan(invocation);
+      return true;
+    }
+    if (actionId === TODAYS_NOTE_ACTION_ID) {
+      void shellState.notesController?.openToday();
+      return true;
+    }
+    if (actionId === QUICK_CAPTURE_ACTION_ID) {
+      void shellState.notesController?.quickCapture();
       return true;
     }
     if (actionId === SET_UP_NOTES_ACTION_ID) {

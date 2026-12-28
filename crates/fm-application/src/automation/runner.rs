@@ -488,6 +488,9 @@ impl Engine {
                         UndoAction::CrossProviderMoveBack { current_root, .. } => {
                             outputs.push(current_root.entry.location);
                         }
+                        UndoAction::RestoreNoteRename { current, .. } => {
+                            outputs.push(current.entry.location);
+                        }
                         UndoAction::RestoreRenamed { created, .. } => {
                             outputs.push(created.entry.location);
                         }

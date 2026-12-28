@@ -1,6 +1,7 @@
 //! Transport types for notes (task 0337): plain Markdown files in one folder the person chooses,
 //! searched semantically when that folder is indexed and by text otherwise. Notes are written
-//! through the operation engine and the editor, never by these requests.
+//! through the operation engine and the editor, or by the explicit actions of task 0531 (daily
+//! note, quick capture, pasted images, rename with link updates).
 
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -150,4 +151,181 @@ pub struct NoteProposalDto {
     pub path: Option<String>,
     /// The proposed note, as a draft.
     pub draft: NoteDraftDto,
+}
+
+/// Where quick capture appends a line (task 0531).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum NotesCaptureTargetDto {
+    /// The inbox note.
+    Inbox,
+    /// Today's note.
+    Daily,
+}
+
+/// Daily note, quick capture and attachment settings (task 0531).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NotesPreferencesDto {
+    /// Folder of daily notes, inside the notes folder.
+    pub daily_folder: String,
+    /// File name of a daily note: `YYYY`, `YY`, `MM`, `DD`.
+    pub daily_format: String,
+    /// Note new daily notes start from; empty for a plain title.
+    pub daily_template: String,
+    /// Folder for pasted images, next to the note.
+    pub attachments_folder: String,
+    /// Where quick capture appends.
+    pub capture_target: NotesCaptureTargetDto,
+    /// The inbox note.
+    pub inbox_path: String,
+    /// Desktop global shortcut for quick capture; empty turns it off.
+    pub capture_shortcut: String,
+}
+
+/// Asks which notes link to a note.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteBacklinksRequestDto {
+    /// The note.
+    pub location: LocationDto,
+}
+
+/// One link to a note.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteBacklinkDto {
+    /// The linking note.
+    pub location: LocationDto,
+    /// Its path inside the notes folder.
+    pub path: String,
+    /// Its title.
+    pub title: String,
+    /// The line holding the link.
+    pub snippet: String,
+    /// Zero-based line number.
+    pub line: u32,
+}
+
+/// The notes that link to a note.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteBacklinksDto {
+    /// The note's path; absent when the file is not a note in the notes folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// Links to it, ordered by note.
+    pub backlinks: Vec<NoteBacklinkDto>,
+    /// Whether the notes folder holds more notes than were checked.
+    pub truncated: bool,
+}
+
+/// A rename or move of one note.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteRenameRequestDto {
+    /// The note.
+    pub from: LocationDto,
+    /// Its new location, inside the notes folder.
+    pub to: LocationDto,
+}
+
+/// A line a rename changes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteLineChangeDto {
+    /// Zero-based line number.
+    pub line: u32,
+    /// The line now.
+    pub before: String,
+    /// The line afterwards.
+    pub after: String,
+}
+
+/// A note a rename rewrites.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteRewriteDto {
+    /// Its path before the rename.
+    pub path: String,
+    /// The lines that change.
+    pub lines: Vec<NoteLineChangeDto>,
+}
+
+/// What a rename would change.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteRenamePreviewDto {
+    /// The note's path now.
+    pub from_path: String,
+    /// Its path afterwards.
+    pub to_path: String,
+    /// Notes whose links are rewritten.
+    pub changes: Vec<NoteRewriteDto>,
+    /// Identifies exactly this preview.
+    pub token: String,
+}
+
+/// Applies a previewed rename as one undoable operation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplyNoteRenameRequestDto {
+    /// The note.
+    pub from: LocationDto,
+    /// Its new location.
+    pub to: LocationDto,
+    /// The preview's token; refused when the notes changed since.
+    pub token: String,
+}
+
+/// Opens or creates today's note.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DailyNoteRequestDto {
+    /// The person's local date, `YYYY-MM-DD`; the host's date without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<String>,
+}
+
+/// A line to add to the inbox or today's note.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureNoteRequestDto {
+    /// The line.
+    pub text: String,
+    /// The person's local date, `YYYY-MM-DD`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<String>,
+}
+
+/// A note that was opened, created or added to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteTargetDto {
+    /// The note.
+    pub location: LocationDto,
+    /// Its path inside the notes folder.
+    pub path: String,
+    /// Whether it was created now.
+    pub created: bool,
+}
+
+/// An image pasted or dropped into a note.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveNoteAttachmentRequestDto {
+    /// The note.
+    pub note: LocationDto,
+    /// The image, base64-encoded.
+    pub data_base64: String,
+}
+
+/// A saved attachment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteAttachmentDto {
+    /// The image file.
+    pub location: LocationDto,
+    /// The Markdown that shows it from the note.
+    pub markdown: String,
 }

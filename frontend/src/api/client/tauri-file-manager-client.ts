@@ -202,9 +202,14 @@ import type {
   NavigateRequest,
   NetworkHosts,
   Note,
+  NoteAttachment,
+  NoteBacklinks,
   NoteDraft,
+  NoteRenamePreview,
+  NotesPreferences,
   NotesSearchResult,
   NotesSetup,
+  NoteTarget,
   OneDriveAuthorizationAttempt,
   OneDriveDriveOptions,
   OpenDocxPreviewRequest,
@@ -1868,6 +1873,69 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   draftNote(request: DraftNoteRequest, signal?: AbortSignal): Promise<NoteDraft> {
     return invoke<NoteDraft>('draft_note', { request }, signal);
+  }
+
+  getNotesPreferences(signal?: AbortSignal): Promise<NotesPreferences> {
+    return invoke<NotesPreferences>('get_notes_preferences', undefined, signal);
+  }
+
+  setNotesPreferences(
+    preferences: NotesPreferences,
+    signal?: AbortSignal,
+  ): Promise<NotesPreferences> {
+    return invoke<NotesPreferences>('set_notes_preferences', { request: preferences }, signal);
+  }
+
+  getNoteBacklinks(location: Location, signal?: AbortSignal): Promise<NoteBacklinks> {
+    return invoke<NoteBacklinks>('get_note_backlinks', { request: { location } }, signal);
+  }
+
+  previewNoteRename(
+    from: Location,
+    to: Location,
+    signal?: AbortSignal,
+  ): Promise<NoteRenamePreview> {
+    return invoke<NoteRenamePreview>('preview_note_rename', { request: { from, to } }, signal);
+  }
+
+  async renameNote(
+    from: Location,
+    to: Location,
+    token: string,
+    signal?: AbortSignal,
+  ): Promise<Operation> {
+    return operationFromDto(
+      await invoke<OperationDto>('rename_note', { request: { from, to, token } }, signal),
+    );
+  }
+
+  openDailyNote(date: string, signal?: AbortSignal): Promise<NoteTarget> {
+    return invoke<NoteTarget>('open_daily_note', { request: { date } }, signal);
+  }
+
+  captureNote(text: string, date: string, signal?: AbortSignal): Promise<NoteTarget> {
+    return invoke<NoteTarget>('capture_note', { request: { text, date } }, signal);
+  }
+
+  saveNoteAttachment(
+    note: Location,
+    dataBase64: string,
+    signal?: AbortSignal,
+  ): Promise<NoteAttachment> {
+    return invoke<NoteAttachment>(
+      'save_note_attachment',
+      { request: { note, dataBase64 } },
+      signal,
+    );
+  }
+
+  async openQuickCapture(): Promise<boolean> {
+    await invoke<void>('open_quick_capture');
+    return true;
+  }
+
+  closeQuickCapture(): Promise<void> {
+    return invoke<void>('close_quick_capture');
   }
 
   async listFileTemplates(signal?: AbortSignal): Promise<FileTemplateEntry[]> {

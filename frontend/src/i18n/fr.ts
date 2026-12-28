@@ -3795,6 +3795,43 @@ export const fr = {
     settingsIndex: 'Indexer les notes…',
     settingsIndexHelp:
       "Permet à l'assistant de trouver les notes par leur sens. Vous confirmez ce qui est indexé.",
+    actionToday: 'Note du jour',
+    actionCapture: 'Saisie rapide',
+    captureTitle: 'Saisie rapide',
+    captureLabel: 'Ajouter une ligne',
+    captureAdd: 'Ajouter',
+    captured: 'Ajouté à {name}.',
+    renameTitle: 'Renommer ou déplacer la note',
+    renameAction: 'Renommer ou déplacer…',
+    renameLabel: 'Nouveau nom',
+    renameHelp:
+      'Un chemin dans le dossier des notes, par exemple ops/nginx.md. Les dossiers doivent exister.',
+    renameOffer: 'Des liens pointent vers cette note. Les mettre à jour vers {name} ?',
+    renameNoLinks: 'Aucun lien à modifier.',
+    renameChanges:
+      'Les liens sont mis à jour dans {count} notes. Une seule annulation rétablit tout.',
+    renameOnly: 'Renommer seulement',
+    renameConfirm: 'Renommer',
+    renamePreview: 'Aperçu',
+    renameUpdate: 'Renommer et mettre à jour les liens',
+    backlinks: 'Rétroliens',
+    backlinksNone: 'Aucune note ne pointe ici.',
+    backlinksTruncated: 'Trop de notes pour toutes les vérifier.',
+    dailyFolder: 'Dossier des notes quotidiennes',
+    dailyFormat: 'Nom de fichier de la note du jour',
+    dailyFormatHelp: 'YYYY, MM et DD représentent la date.',
+    dailyTemplate: 'Modèle de note quotidienne',
+    dailyTemplateHelp:
+      'Une note du dossier des notes. {{date}}, {{time}} et {{title}} sont remplacés. Vide pour un simple titre.',
+    attachmentsFolder: 'Dossier des images collées',
+    captureTarget: 'La saisie rapide va dans',
+    captureInbox: 'Note de réception',
+    captureDaily: 'Note du jour',
+    inboxPath: 'Chemin de la note de réception',
+    captureShortcut: 'Raccourci de saisie rapide',
+    captureShortcutHelp:
+      'Pour tout le système, par exemple CommandOrControl+Alt+N. Vide le désactive.',
+    preferencesSaved: 'Enregistré.',
   },
   terminal: {
     slashUseSkill: 'Utilise la compétence {name}.',
@@ -4097,6 +4134,10 @@ export const fr = {
     appUpdateCancelled:
       'L’application n’a pas redémarré, car vous avez choisi de continuer à travailler.',
     appUpdateUnavailable: 'La mise à jour sélectionnée de l’application n’est plus disponible.',
+    notesShortcutInvalid:
+      'Ce raccourci n’est pas valide. Utilisez une touche de modification, par exemple CommandOrControl+Alt+N.',
+    notesShortcutUnavailable:
+      'Impossible d’enregistrer le raccourci. Un autre programme l’utilise peut-être.',
     appUpdateChannelSilent: 'Le canal de mise à jour n’a signalé aucune version.',
     appUpdateStateUnavailable: 'L’état de la mise à jour de l’application est indisponible.',
     unsupportedPlatform: 'Cela n’est pas disponible sur cette plateforme.',
@@ -4386,6 +4427,14 @@ export const fr = {
     notesRootUnavailable: "Le dossier de notes est introuvable ou n'est pas un dossier.",
     notesPathUnavailable: "{path} n'est pas disponible dans le dossier de notes.",
     notesNotText: "{path} n'est pas une note texte lisible.",
+    notesExists: '{path} existe déjà.',
+    notesInvalidName: '{path} n’est pas un nom valide dans le dossier des notes.',
+    notesChanged: 'Les notes ont changé, rien n’a été écrit. Réessayez.',
+    notesTooMany: 'Trop de notes pour vérifier chaque lien.',
+    notesInvalidImage:
+      'Seules les images PNG, JPEG, GIF et WebP jusqu’à 10 Mo peuvent être ajoutées à une note.',
+    notesEmpty: 'Il n’y a rien à ajouter.',
+    notesWriteFailed: 'Impossible d’écrire {path}.',
     tooManyPreviews:
       'Au plus {max} aperçus peuvent être ouverts en même temps. Fermez-en un d’abord.',
     previewMalformed:

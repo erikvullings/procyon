@@ -8,6 +8,7 @@ import type {
   Location,
   NoteDraft,
   NoteProposal,
+  NoteRenamePreview,
   SemanticComponentStatus,
   SemanticLibraryCapabilities,
 } from '../../models';
@@ -38,6 +39,22 @@ export interface NoteReview {
   readonly error?: string | undefined;
 }
 
+/** Renaming or moving a note (task 0531). */
+export interface NoteRenameState {
+  readonly from: Location;
+  /** The notes folder, when the person types the new name here. */
+  readonly root?: Location;
+  /** New path inside the notes folder. */
+  readonly name: string;
+  /** Where the note goes, once previewed. */
+  readonly to?: Location;
+  readonly preview?: NoteRenamePreview | undefined;
+  /** Offered while renaming a file in a pane, which may also go on without link updates. */
+  readonly offered: boolean;
+  readonly busy: boolean;
+  readonly error?: string | undefined;
+}
+
 export type NotesState =
   | { readonly phase: 'closed' }
   | {
@@ -51,7 +68,14 @@ export type NotesState =
     }
   | { readonly phase: 'enrol'; readonly root: Location; readonly next?: NotesContinuation }
   | { readonly phase: 'drafting' }
-  | ({ readonly phase: 'review' } & NoteReview);
+  | ({ readonly phase: 'review' } & NoteReview)
+  | ({ readonly phase: 'rename' } & NoteRenameState)
+  | {
+      readonly phase: 'capture';
+      readonly text: string;
+      readonly busy: boolean;
+      readonly error?: string | undefined;
+    };
 
 export const INITIAL_NOTES_STATE: NotesState = { phase: 'closed' };
 
@@ -202,4 +226,26 @@ export function semanticIndexingAvailable(
   const installed =
     status.lifecycle.state === 'installedEnabled' || status.lifecycle.state === 'paused';
   return installed && operations.includes('previewEnrolment') && operations.includes('enrol');
+}
+
+const NOTE_FILE = /\.(md|markdown|txt)$/i;
+
+/** Whether a file name is one the notes folder treats as a note. */
+export function isNoteName(name: string): boolean {
+  return NOTE_FILE.test(name);
+}
+
+/** The person's own day as `YYYY-MM-DD`; the host may be in another time zone. */
+export function localDate(now: Date = new Date()): string {
+  const two = (value: number) => String(value).padStart(2, '0');
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
+/** `path` (with `/` separators) below `root`. */
+export function noteLocation(root: Location, path: string): Location {
+  const parts = path
+    .split('/')
+    .filter((part) => part !== '' && part !== '.')
+    .map(encodeURIComponent);
+  return { ...root, uri: `${root.uri.replace(/\/+$/, '')}/${parts.join('/')}` };
 }

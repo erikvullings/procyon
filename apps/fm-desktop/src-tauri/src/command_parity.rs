@@ -82,6 +82,9 @@ const DESKTOP_ONLY: &[&str] = &[
     "clear_clipboard_text",
     "close_embedded_terminal",
     "close_plugin_panel",
+    // Quick capture's own window; the browser shows the same field as a dialog (task 0531).
+    "close_quick_capture",
+    "open_quick_capture",
     "dismiss_semantic_failed_sources",
     "draft_note",
     "expand_environment_path",

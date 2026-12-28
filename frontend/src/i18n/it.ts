@@ -3767,6 +3767,43 @@ export const it = {
     settingsIndex: 'Indicizza le note…',
     settingsIndexHelp:
       "Permette all'assistente di trovare le note per significato. Confermi tu cosa viene indicizzato.",
+    actionToday: 'Nota di oggi',
+    actionCapture: 'Appunto rapido',
+    captureTitle: 'Appunto rapido',
+    captureLabel: 'Aggiungi una riga',
+    captureAdd: 'Aggiungi',
+    captured: 'Aggiunto a {name}.',
+    renameTitle: 'Rinomina o sposta nota',
+    renameAction: 'Rinomina o sposta…',
+    renameLabel: 'Nuovo nome',
+    renameHelp:
+      'Un percorso nella cartella delle note, ad esempio ops/nginx.md. Le cartelle devono esistere.',
+    renameOffer: 'Ci sono collegamenti a questa nota. Aggiornarli a {name}?',
+    renameNoLinks: 'Nessun collegamento da modificare.',
+    renameChanges:
+      'I collegamenti vengono aggiornati in {count} note. Un solo annulla ripristina tutto.',
+    renameOnly: 'Solo rinomina',
+    renameConfirm: 'Rinomina',
+    renamePreview: 'Anteprima',
+    renameUpdate: 'Rinomina e aggiorna collegamenti',
+    backlinks: 'Retrocollegamenti',
+    backlinksNone: 'Nessuna nota rimanda qui.',
+    backlinksTruncated: 'Troppe note per controllarle tutte.',
+    dailyFolder: 'Cartella delle note giornaliere',
+    dailyFormat: 'Nome file della nota giornaliera',
+    dailyFormatHelp: 'YYYY, MM e DD indicano la data.',
+    dailyTemplate: 'Modello di nota giornaliera',
+    dailyTemplateHelp:
+      'Una nota nella cartella delle note. {{date}}, {{time}} e {{title}} vengono sostituiti. Vuoto per solo un titolo.',
+    attachmentsFolder: 'Cartella per immagini incollate',
+    captureTarget: 'L’appunto rapido va in',
+    captureInbox: 'Nota in arrivo',
+    captureDaily: 'Nota di oggi',
+    inboxPath: 'Percorso della nota in arrivo',
+    captureShortcut: 'Scorciatoia per appunto rapido',
+    captureShortcutHelp:
+      'Valida in tutto il sistema, ad esempio CommandOrControl+Alt+N. Vuoto la disattiva.',
+    preferencesSaved: 'Salvato.',
   },
   terminal: {
     slashUseSkill: 'Usa la skill {name}.',
@@ -4067,6 +4104,10 @@ export const it = {
     platformOperationFailed: 'L’operazione di sistema non è riuscita: {detail}',
     appUpdateCancelled: 'L’app non è stata riavviata perché ha scelto di continuare a lavorare.',
     appUpdateUnavailable: 'L’aggiornamento selezionato dell’applicazione non è più disponibile.',
+    notesShortcutInvalid:
+      'Non è una scorciatoia valida. Usa un tasto modificatore, ad esempio CommandOrControl+Alt+N.',
+    notesShortcutUnavailable:
+      'Impossibile registrare la scorciatoia. Forse la usa un altro programma.',
     appUpdateChannelSilent: 'Il canale di aggiornamento non ha segnalato alcuna versione.',
     appUpdateStateUnavailable: 'Lo stato dell’aggiornamento dell’applicazione non è disponibile.',
     unsupportedPlatform: 'Questo non è disponibile su questa piattaforma.',
@@ -4351,6 +4392,14 @@ export const it = {
     notesRootUnavailable: 'La cartella delle note manca o non è una cartella.',
     notesPathUnavailable: '{path} non è disponibile nella cartella delle note.',
     notesNotText: '{path} non è una nota di testo leggibile.',
+    notesExists: '{path} esiste già.',
+    notesInvalidName: '{path} non è un nome valido nella cartella delle note.',
+    notesChanged: 'Le note sono cambiate, quindi non è stato scritto nulla. Riprova.',
+    notesTooMany: 'Troppe note per controllare ogni collegamento.',
+    notesInvalidImage:
+      'A una nota si possono aggiungere solo immagini PNG, JPEG, GIF e WebP fino a 10 MB.',
+    notesEmpty: 'Non c’è nulla da aggiungere.',
+    notesWriteFailed: 'Impossibile scrivere {path}.',
     tooManyPreviews:
       'Possono essere aperte al massimo {max} anteprime alla volta. Chiudine prima una.',
     previewMalformed:

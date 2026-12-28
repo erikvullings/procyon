@@ -168,3 +168,66 @@
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+.fm-notes-backlinks {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  gap: 0.5rem;
+  max-height: 30%;
+  overflow: auto;
+  padding: 0.25rem 0.5rem;
+  border-top: 1px solid var(--fm-border);
+  font-size: var(--fm-font-size);
+}
+
+.fm-notes-backlinks details {
+  flex: 1;
+  min-width: 0;
+}
+
+.fm-notes-backlinks summary {
+  cursor: pointer;
+}
+
+.fm-notes-backlinks ul {
+  margin: 0.25rem 0;
+}
+
+.fm-notes-backlinks li {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.fm-notes-backlink {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fm-accent);
+  cursor: pointer;
+}
+
+.fm-notes-backlink-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.8;
+}
+
+.fm-notes-rename-changes {
+  max-height: 40vh;
+  overflow: auto;
+}
+
+.fm-notes-capture input,
+.fm-capture-window input {
+  width: 100%;
+}
+
+.fm-capture-window {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem;
+}

@@ -13,6 +13,7 @@ import m from 'mithril';
 import { installGlobalInputDefaults } from './a11y/global-input-defaults';
 import { createFileManagerClient } from './api/client/create-client';
 import { AppShell } from './app/app-shell';
+import { CaptureWindow, isCaptureWindow } from './app/capture-window';
 import { SessionTokenGate } from './app/session-token-gate';
 import { ViewerWindow } from './app/viewer-window';
 import { installFrontendDiagnostics } from './features/diagnostics/frontend-diagnostics';
@@ -43,12 +44,16 @@ root.dataset.mmPreset = 'compact-minimal';
 // surface (task 0064); the mock and Tauri runtimes have no session token to
 // collect, so they mount `AppShell` directly.
 // A `?viewer=` URL is a separate Lister window (viewer-in-own-window setting): it mounts only the
-// F3 viewer for that one file instead of the full app shell.
+// F3 viewer for that one file instead of the full app shell. `?capture=1` is the desktop quick
+// capture window.
 const viewerRequest = decodeViewerRequest(globalThis.location.search);
-const mainView = (): m.Children =>
-  viewerRequest === undefined
+const captureWindow = isCaptureWindow(globalThis.location.search);
+const mainView = (): m.Children => {
+  if (captureWindow) return m(CaptureWindow, { client });
+  return viewerRequest === undefined
     ? m(AppShell, { runtime, client })
     : m(ViewerWindow, { client, request: viewerRequest });
+};
 
 m.mount(root, {
   view: () =>

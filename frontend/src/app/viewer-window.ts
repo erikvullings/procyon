@@ -24,7 +24,7 @@ export interface ViewerWindowAttrs {
   readonly request: ViewerWindowRequest;
 }
 
-function applyAppearance(settings: Settings): void {
+export function applyAppearance(settings: Settings): void {
   setLocale(settings.language);
   document.documentElement.style.setProperty('--fm-font-size', `${settings.fontSize}px`);
   document.documentElement.style.setProperty('--fm-row-height', `${settings.rowHeight}px`);

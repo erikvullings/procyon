@@ -25,8 +25,10 @@ import { SHOW_ON_MAP_ACTION_ID } from '../features/image-map/image-map-actions';
 import { EDIT_IMAGE_METADATA_ACTION_ID } from '../features/image-metadata/image-metadata-edit';
 import { LAN_TRANSFER_ACTION_ID } from '../features/lan-transfer/lan-offers';
 import {
+  QUICK_CAPTURE_ACTION_ID,
   SAVE_TERMINAL_NOTE_ACTION_ID,
   SET_UP_NOTES_ACTION_ID,
+  TODAYS_NOTE_ACTION_ID,
 } from '../features/notes/notes-actions';
 import { PDF_TOOLS_ACTION_ID } from '../features/pdf-tools/pdf-tools-form';
 import {
@@ -294,6 +296,22 @@ export function createActionsWiring(shellState: ShellState) {
       {
         id: FIND_MUSIC_DUPLICATES_ACTION_ID,
         title: t('musicDuplicates', 'action'),
+        category: 'tools',
+        defaultShortcuts: [],
+        contextRequirements: {},
+        source: { kind: 'core' as const },
+      },
+      {
+        id: TODAYS_NOTE_ACTION_ID,
+        title: t('notes', 'actionToday'),
+        category: 'tools',
+        defaultShortcuts: [{ key: 'D', ctrl: true, shift: true }],
+        contextRequirements: {},
+        source: { kind: 'core' as const },
+      },
+      {
+        id: QUICK_CAPTURE_ACTION_ID,
+        title: t('notes', 'actionCapture'),
         category: 'tools',
         defaultShortcuts: [],
         contextRequirements: {},

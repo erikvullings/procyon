@@ -30,6 +30,18 @@ function controller(): NotesController {
     editReview: vi.fn(),
     saveReview: vi.fn(async () => undefined),
     close: vi.fn(),
+    openNote: vi.fn(async () => undefined),
+    openToday: vi.fn(async () => undefined),
+    quickCapture: vi.fn(async () => undefined),
+    setCaptureText: vi.fn(),
+    saveCapture: vi.fn(async () => undefined),
+    openRename: vi.fn(async () => undefined),
+    setRenameName: vi.fn(),
+    previewRename: vi.fn(async () => undefined),
+    confirmRename: vi.fn(async () => undefined),
+    renamePlain: vi.fn(),
+    cancelRename: vi.fn(),
+    offerLinkUpdate: vi.fn(async () => ({ kind: 'plain' as const })),
   };
 }
 

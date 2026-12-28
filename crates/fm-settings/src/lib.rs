@@ -1099,6 +1099,52 @@ impl PhotoTagSettings {
     }
 }
 
+/// Where quick capture appends a line (task 0531).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NotesCaptureTarget {
+    /// The inbox note.
+    #[default]
+    Inbox,
+    /// Today's note.
+    Daily,
+}
+
+/// Daily note, quick capture and attachment settings (task 0531). Paths are relative to the notes
+/// folder, with `/` separators.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct NotesPreferences {
+    /// Folder of daily notes; empty for the notes folder itself.
+    pub daily_folder: String,
+    /// File name of a daily note, without `.md`: `YYYY`, `YY`, `MM` and `DD` are replaced.
+    pub daily_format: String,
+    /// Note new daily notes start from; empty for a plain title.
+    pub daily_template: String,
+    /// Folder for pasted images, next to the note.
+    pub attachments_folder: String,
+    /// Where quick capture appends.
+    pub capture_target: NotesCaptureTarget,
+    /// The inbox note.
+    pub inbox_path: String,
+    /// Desktop global shortcut that opens quick capture; empty turns it off.
+    pub capture_shortcut: String,
+}
+
+impl Default for NotesPreferences {
+    fn default() -> Self {
+        Self {
+            daily_folder: "daily".to_owned(),
+            daily_format: "YYYY-MM-DD".to_owned(),
+            daily_template: String::new(),
+            attachments_folder: "attachments".to_owned(),
+            capture_target: NotesCaptureTarget::default(),
+            inbox_path: "inbox.md".to_owned(),
+            capture_shortcut: String::new(),
+        }
+    }
+}
+
 /// Versioned, application-wide settings. Live workspace content is excluded.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -1234,6 +1280,10 @@ pub struct Settings {
     /// Folder holding the person's Markdown notes (task 0337); `None` until notes are set up.
     /// Owned by the backend: a client replacing the settings document cannot change it.
     pub notes_root: Option<Location>,
+    /// Daily note, quick capture and attachments (task 0531). Owned by the backend like
+    /// `notes_root`.
+    #[serde(default)]
+    pub notes_preferences: NotesPreferences,
     /// Whether the terminal assistant (`#` questions, Explain and Fix) is on (task 0336).
     pub terminal_assistant: bool,
     /// Whether the terminal and the active pane keep to the same folder.
@@ -1408,6 +1458,7 @@ impl Default for Settings {
             quick_filter_match_mode: QuickFilterMatchMode::default(),
             terminal_shell_integration: TerminalShellIntegration::default(),
             notes_root: None,
+            notes_preferences: NotesPreferences::default(),
             terminal_assistant: true,
             terminal_follow_pane: true,
             terminal_scrollback: DEFAULT_TERMINAL_SCROLLBACK,

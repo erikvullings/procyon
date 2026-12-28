@@ -43,7 +43,7 @@ mod create_rename;
 mod delete;
 mod download;
 mod errors;
-mod fingerprint;
+pub(crate) mod fingerprint;
 mod group;
 mod moves;
 mod new_file;

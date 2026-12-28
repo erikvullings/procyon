@@ -1,6 +1,6 @@
 # 0531 Notes: backlinks, daily note, quick capture, pasted images
 
-Status: open
+Status: in progress (implemented; desktop image drop and real-desktop checks open)
 Priority: low
 Subsystem: frontend, backend, notes
 Depends on: 0512
@@ -53,3 +53,15 @@ are missing:
 - 2026-12-20 claude: drafted from the notes review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-28 claude: implemented. Backend in `agent/notes/` (`links`, `index`, `rename`,
+  `rename_executor`, `write`), `UndoAction::RestoreNoteRename`, routes and commands, `notesPreferences`
+  settings; frontend backlinks panel, rename dialog with preview, today's note, quick capture,
+  pasted images. Differences from the criteria:
+  - The link index is refreshed when asked (stamp-checked walk), not by a folder watcher.
+  - The capture shortcut is off until set in Settings → Notes.
+  - Rename backups stay in `<notes>/.procyon-backups/` when a rename is never undone.
+  - Open: desktop drop of an image file from the OS (Tauri delivers it as a native drop, not a DOM
+    event; paste works, and drop works in the browser).
+  - Not verified on a real desktop: global shortcut, capture window, image paste in the webview.
+  - The mock host has no note files in its file tree, so backlinks and today's note were covered by
+    tests only; setup, quick capture and settings were checked in the mock UI.

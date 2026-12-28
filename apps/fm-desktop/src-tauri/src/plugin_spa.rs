@@ -103,6 +103,7 @@ fn panel_csp(origin: &str) -> String {
 /// capabilities Tauri associates with a newly registered custom scheme.
 pub(crate) fn trusted_invoke_label(label: &str) -> bool {
     label == "main"
+        || label == crate::quick_capture::CAPTURE_WINDOW
         || label
             .strip_prefix(crate::commands::VIEWER_WINDOW_PREFIX)
             .is_some_and(|id| Uuid::parse_str(id).is_ok())

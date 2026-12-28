@@ -333,8 +333,12 @@ pub use network::{
     NetworkServiceDto, NetworkServiceKindDto,
 };
 pub use notes::{
-    DraftNoteRequestDto, NoteDraftDto, NoteDto, NoteHitDto, NoteProposalDto, NotesSearchResultDto,
-    NotesSearchStrategyDto, NotesSetupDto, ReadNoteRequestDto, SearchNotesRequestDto,
+    ApplyNoteRenameRequestDto, CaptureNoteRequestDto, DailyNoteRequestDto, DraftNoteRequestDto,
+    NoteAttachmentDto, NoteBacklinkDto, NoteBacklinksDto, NoteBacklinksRequestDto, NoteDraftDto,
+    NoteDto, NoteHitDto, NoteLineChangeDto, NoteProposalDto, NoteRenamePreviewDto,
+    NoteRenameRequestDto, NoteRewriteDto, NoteTargetDto, NotesCaptureTargetDto,
+    NotesPreferencesDto, NotesSearchResultDto, NotesSearchStrategyDto, NotesSetupDto,
+    ReadNoteRequestDto, SaveNoteAttachmentRequestDto, SearchNotesRequestDto,
     SetNotesRootRequestDto,
 };
 pub use operation::{

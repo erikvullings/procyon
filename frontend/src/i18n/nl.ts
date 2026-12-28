@@ -3762,6 +3762,42 @@ export const nl = {
     settingsIndex: 'Notities indexeren…',
     settingsIndexHelp:
       'Laat de assistent notities op betekenis vinden. Je bevestigt wat er geïndexeerd wordt.',
+    actionToday: 'Notitie van vandaag',
+    actionCapture: 'Snel noteren',
+    captureTitle: 'Snel noteren',
+    captureLabel: 'Regel toevoegen',
+    captureAdd: 'Toevoegen',
+    captured: 'Toegevoegd aan {name}.',
+    renameTitle: 'Notitie hernoemen of verplaatsen',
+    renameAction: 'Hernoemen of verplaatsen…',
+    renameLabel: 'Nieuwe naam',
+    renameHelp: 'Een pad binnen de notitiemap, bijvoorbeeld ops/nginx.md. Mappen moeten bestaan.',
+    renameOffer: 'Er zijn links naar deze notitie. Bijwerken naar {name}?',
+    renameNoLinks: 'Er hoeven geen links te veranderen.',
+    renameChanges:
+      'Links worden bijgewerkt in {count} notities. Eén keer ongedaan maken zet alles terug.',
+    renameOnly: 'Alleen hernoemen',
+    renameConfirm: 'Hernoemen',
+    renamePreview: 'Voorbeeld',
+    renameUpdate: 'Hernoemen en links bijwerken',
+    backlinks: 'Verwijzingen hierheen',
+    backlinksNone: 'Geen notities verwijzen hierheen.',
+    backlinksTruncated: 'Er zijn te veel notities om allemaal te controleren.',
+    dailyFolder: 'Map voor dagnotities',
+    dailyFormat: 'Bestandsnaam van dagnotitie',
+    dailyFormatHelp: 'YYYY, MM en DD staan voor de datum.',
+    dailyTemplate: 'Sjabloon voor dagnotitie',
+    dailyTemplateHelp:
+      'Een notitie in de notitiemap. {{date}}, {{time}} en {{title}} worden ingevuld. Leeg voor alleen een titel.',
+    attachmentsFolder: 'Map voor geplakte afbeeldingen',
+    captureTarget: 'Snel noteren gaat naar',
+    captureInbox: 'Inboxnotitie',
+    captureDaily: 'Notitie van vandaag',
+    inboxPath: 'Pad van de inboxnotitie',
+    captureShortcut: 'Sneltoets voor snel noteren',
+    captureShortcutHelp:
+      'Werkt in het hele systeem, bijvoorbeeld CommandOrControl+Alt+N. Leeg schakelt uit.',
+    preferencesSaved: 'Opgeslagen.',
   },
   terminal: {
     slashUseSkill: 'Gebruik de skill {name}.',
@@ -4060,6 +4096,10 @@ export const nl = {
     platformOperationFailed: 'De systeembewerking is mislukt: {detail}',
     appUpdateCancelled: 'De app is niet opnieuw gestart omdat u koos om door te werken.',
     appUpdateUnavailable: 'De gekozen app-update is niet meer beschikbaar.',
+    notesShortcutInvalid:
+      'Dit is geen geldige sneltoets. Gebruik een wijzigingstoets, bijvoorbeeld CommandOrControl+Alt+N.',
+    notesShortcutUnavailable:
+      'De sneltoets kon niet worden geregistreerd. Mogelijk gebruikt een ander programma hem.',
     appUpdateChannelSilent: 'Het updatekanaal heeft geen versie gemeld.',
     appUpdateStateUnavailable: 'De updatestatus van de app is niet beschikbaar.',
     unsupportedPlatform: 'Dit is op dit platform niet beschikbaar.',
@@ -4354,6 +4394,14 @@ export const nl = {
     notesRootUnavailable: 'De notitiemap ontbreekt of is geen map.',
     notesPathUnavailable: '{path} is niet beschikbaar in de notitiemap.',
     notesNotText: '{path} is geen leesbare tekstnotitie.',
+    notesExists: '{path} bestaat al.',
+    notesInvalidName: '{path} is geen geldige naam in de notitiemap.',
+    notesChanged: 'De notities zijn veranderd, dus er is niets geschreven. Probeer het opnieuw.',
+    notesTooMany: 'Er zijn te veel notities om elke link te controleren.',
+    notesInvalidImage:
+      'Alleen PNG-, JPEG-, GIF- en WebP-afbeeldingen tot 10 MB kunnen aan een notitie worden toegevoegd.',
+    notesEmpty: 'Er is niets om toe te voegen.',
+    notesWriteFailed: '{path} kon niet worden geschreven.',
     tooManyPreviews:
       'Er kunnen maximaal {max} voorvertoningen tegelijk openstaan. Sluit er eerst een.',
     previewMalformed:

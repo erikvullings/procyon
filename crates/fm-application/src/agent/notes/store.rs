@@ -41,6 +41,27 @@ pub(crate) enum NotesError {
     /// The note is not a regular UTF-8 text file within the size limit.
     #[error("{0} is not a readable text note")]
     NotText(String),
+    /// Something is already there; nothing is replaced.
+    #[error("{0} already exists")]
+    Exists(String),
+    /// The name is not a portable note name inside the notes folder.
+    #[error("{0} is not a valid name in the notes folder")]
+    InvalidName(String),
+    /// A note changed since it was previewed or read.
+    #[error("notes changed, so nothing was written")]
+    Changed,
+    /// The folder holds more notes than a rename can safely check.
+    #[error("there are too many notes to check every link")]
+    TooMany,
+    /// Not a supported image, or too large.
+    #[error("only PNG, JPEG, GIF and WebP images up to 10 MiB can be attached")]
+    InvalidImage,
+    /// Nothing to add.
+    #[error("there is nothing to add")]
+    Empty,
+    /// Writing failed; nothing was replaced.
+    #[error("{0} could not be written")]
+    WriteFailed(String),
 }
 
 /// A note file found in the folder.
@@ -50,6 +71,9 @@ pub(crate) struct NoteFile {
     /// Path inside the notes folder, with `/` separators.
     pub(crate) path: String,
     pub(crate) size: u64,
+    pub(crate) modified: Option<chrono::DateTime<chrono::Utc>>,
+    /// The provider's identity of the file; a local file replaced in one step gets a new one.
+    pub(crate) id: EntryId,
 }
 
 /// A note's text.
@@ -144,6 +168,8 @@ impl NotesStore {
                     location: folder.join(&entry.name).ok()?,
                     path: format!("{name}/{}", entry.name),
                     size: entry.size.unwrap_or(0),
+                    modified: entry.modified_at,
+                    id: entry.id,
                 })
             })
             .collect();
@@ -217,6 +243,8 @@ impl NotesStore {
                                 location,
                                 path,
                                 size: entry.size.unwrap_or(0),
+                                modified: entry.modified_at,
+                                id: entry.id,
                             });
                         }
                     }
@@ -231,6 +259,14 @@ impl NotesStore {
 
     /// The path of `location` inside the folder, when it is inside and reachable without links.
     pub(crate) async fn path_of(&self, location: &Location) -> Option<String> {
+        let path = self.relative_path(location)?;
+        // Re-resolve through the checked path, so a link or hidden folder is refused here too.
+        let located = self.locate(&path).await.ok()?;
+        (located.uri.trim_end_matches('/') == location.uri.trim_end_matches('/')).then_some(path)
+    }
+
+    /// `location` as a path below the folder, by its text alone: nothing is checked on disk.
+    pub(crate) fn relative_path(&self, location: &Location) -> Option<String> {
         if location.provider_id != self.root.provider_id {
             return None;
         }
@@ -254,10 +290,70 @@ impl NotesStore {
             })
             .collect::<Result<_, _>>()
             .ok()?;
-        let path = decoded.join("/");
-        // Re-resolve through the checked path, so a link or hidden folder is refused here too.
-        let located = self.locate(&path).await.ok()?;
-        (located.uri.trim_end_matches('/') == location.uri.trim_end_matches('/')).then_some(path)
+        Some(decoded.join("/"))
+    }
+
+    /// The provider serving the folder.
+    pub(crate) fn provider(&self) -> &Arc<dyn FileSystemProvider> {
+        &self.provider
+    }
+
+    /// The path and location a note may be created at or moved to: inside the folder, through
+    /// existing folders that are not links, with a portable note name. Whether something is
+    /// already there is not checked here.
+    pub(crate) async fn destination(
+        &self,
+        location: &Location,
+    ) -> Result<(String, Location), NotesError> {
+        let shown = location.name().unwrap_or_default();
+        let invalid = || NotesError::InvalidName(shown.clone());
+        let path = self.relative_path(location).ok_or_else(invalid)?;
+        let parts = path_parts(&path).ok_or_else(invalid)?;
+        let (name, folders) = parts.split_last().ok_or_else(invalid)?;
+        if !is_portable_name(name) || !is_note_name(name) || is_secret_name(name) {
+            return Err(invalid());
+        }
+        let mut target = self.root.clone();
+        for folder in folders {
+            target = target.join(folder).map_err(|_| invalid())?;
+            match self.inspect(&target).await {
+                Some(summary) if summary.kind == EntryKind::Directory => {}
+                _ => return Err(NotesError::NotAvailable(folder.clone())),
+            }
+        }
+        target = target.join(name).map_err(|_| invalid())?;
+        Ok((parts.join("/"), target))
+    }
+
+    /// The folder `parts` below `base`, creating what is missing. A link or a file in the way is
+    /// refused, so nothing is ever written outside the folder.
+    pub(crate) async fn ensure_folder(
+        &self,
+        base: &Location,
+        parts: &[&str],
+    ) -> Result<Location, NotesError> {
+        let mut location = base.clone();
+        for part in parts {
+            let unavailable = || NotesError::NotAvailable((*part).to_owned());
+            let next = location.join(part).map_err(|_| unavailable())?;
+            match self.inspect(&next).await {
+                Some(summary) if summary.kind == EntryKind::Directory => {}
+                Some(_) => return Err(unavailable()),
+                None => {
+                    self.provider
+                        .create_directory(&location, part, CancellationToken::new())
+                        .await
+                        .map_err(|_| NotesError::WriteFailed((*part).to_owned()))?;
+                }
+            }
+            location = next;
+        }
+        Ok(location)
+    }
+
+    /// Whether anything is at `location`.
+    pub(crate) async fn exists(&self, location: &Location) -> bool {
+        self.inspect(location).await.is_some()
     }
 
     async fn list_all(
@@ -336,6 +432,23 @@ fn normalised(path: &str) -> String {
 /// folders.
 fn is_skipped_folder(name: &str) -> bool {
     name.starts_with('.') || is_credential_folder(name) || name == "node_modules"
+}
+
+/// Whether a name can be used on every platform and stays visible in the notes folder.
+pub(crate) fn is_portable_name(name: &str) -> bool {
+    const RESERVED: &[&str] = &[
+        "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
+        "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+    ];
+    let stem = name.split('.').next().unwrap_or_default().trim_end();
+    !name.is_empty()
+        && name.chars().count() <= 120
+        && !name.starts_with('.')
+        && !name.ends_with(['.', ' '])
+        && !name
+            .chars()
+            .any(|c| c.is_control() || "<>:\"/\\|?*".contains(c))
+        && !RESERVED.contains(&stem.to_ascii_lowercase().as_str())
 }
 
 /// Whether a file name has a note extension.

@@ -1,5 +1,9 @@
 //! The `FileManagerService` capabilities for notes.
 
+use fm_settings::{NotesCaptureTarget, NotesPreferences};
+
+use crate::agent::notes::{NotesError, notes_error};
+
 use super::*;
 
 impl FileManagerService {
@@ -127,5 +131,195 @@ impl FileManagerService {
             workspace_id,
             folder: folder.clone(),
         })
+    }
+
+    /// Daily note, quick capture and attachment settings (task 0531).
+    pub fn notes_preferences(&self) -> fm_transport_dto::NotesPreferencesDto {
+        preferences_dto(self.notes.preferences())
+    }
+
+    /// Stores those settings; paths leaving the notes folder are refused.
+    pub fn set_notes_preferences(
+        &self,
+        request: fm_transport_dto::NotesPreferencesDto,
+    ) -> Result<fm_transport_dto::NotesPreferencesDto, ApplicationError> {
+        self.notes
+            .set_preferences(preferences_from(request))
+            .map(preferences_dto)
+            .map_err(notes_error)
+    }
+
+    /// The notes that link to a note.
+    pub async fn note_backlinks(
+        &self,
+        request: fm_transport_dto::NoteBacklinksRequestDto,
+    ) -> Result<fm_transport_dto::NoteBacklinksDto, ApplicationError> {
+        let found = self
+            .notes
+            .backlinks(&request.location.into())
+            .await
+            .map_err(notes_error)?;
+        let Some((path, links, truncated)) = found else {
+            return Ok(fm_transport_dto::NoteBacklinksDto {
+                path: None,
+                backlinks: Vec::new(),
+                truncated: false,
+            });
+        };
+        Ok(fm_transport_dto::NoteBacklinksDto {
+            path: Some(path),
+            backlinks: links
+                .into_iter()
+                .map(|link| fm_transport_dto::NoteBacklinkDto {
+                    location: link.file.location.into(),
+                    path: link.file.path,
+                    title: link.title,
+                    snippet: link.snippet,
+                    line: u32::try_from(link.line).unwrap_or(u32::MAX),
+                })
+                .collect(),
+            truncated,
+        })
+    }
+
+    /// What renaming or moving a note would change. Nothing is written.
+    pub async fn preview_note_rename(
+        &self,
+        request: fm_transport_dto::NoteRenameRequestDto,
+    ) -> Result<fm_transport_dto::NoteRenamePreviewDto, ApplicationError> {
+        let plan = self
+            .notes
+            .plan_rename(&request.from.into(), &request.to.into())
+            .await
+            .map_err(notes_error)?;
+        Ok(fm_transport_dto::NoteRenamePreviewDto {
+            from_path: plan.from_path,
+            to_path: plan.to_path,
+            changes: plan
+                .rewrites
+                .into_iter()
+                .map(|rewrite| fm_transport_dto::NoteRewriteDto {
+                    path: rewrite.path,
+                    lines: rewrite
+                        .lines
+                        .into_iter()
+                        .map(|line| fm_transport_dto::NoteLineChangeDto {
+                            line: u32::try_from(line.line).unwrap_or(u32::MAX),
+                            before: line.before,
+                            after: line.after,
+                        })
+                        .collect(),
+                })
+                .collect(),
+            token: plan.token,
+        })
+    }
+
+    /// Applies a previewed rename as one undoable operation; refused when the notes changed.
+    pub async fn rename_note(
+        &self,
+        request: fm_transport_dto::ApplyNoteRenameRequestDto,
+    ) -> Result<fm_transport_dto::OperationDto, ApplicationError> {
+        let plan = self
+            .notes
+            .plan_rename(&request.from.into(), &request.to.into())
+            .await
+            .map_err(notes_error)?;
+        if plan.token != request.token {
+            return Err(notes_error(NotesError::Changed));
+        }
+        let source = fm_vfs::EntryRef {
+            id: fm_domain::EntryId::new(),
+            location: plan.from.clone(),
+        };
+        let destination = plan.to.parent().ok().flatten();
+        let executor = crate::agent::notes::rename_executor::NoteRenameExecutor::new(
+            self.providers.clone(),
+            plan,
+        );
+        self.operations.submit_prepared(
+            fm_operations::OperationKind::Rename,
+            vec![source],
+            destination,
+            std::sync::Arc::new(executor),
+        )
+    }
+
+    /// Opens today's note, creating it from the template when missing.
+    pub async fn open_daily_note(
+        &self,
+        request: fm_transport_dto::DailyNoteRequestDto,
+    ) -> Result<fm_transport_dto::NoteTargetDto, ApplicationError> {
+        self.notes
+            .daily_note(request.date.as_deref())
+            .await
+            .map(target_dto)
+            .map_err(notes_error)
+    }
+
+    /// Appends a line to the inbox or today's note.
+    pub async fn capture_note(
+        &self,
+        request: fm_transport_dto::CaptureNoteRequestDto,
+    ) -> Result<fm_transport_dto::NoteTargetDto, ApplicationError> {
+        self.notes
+            .capture(request.date.as_deref(), &request.text)
+            .await
+            .map(target_dto)
+            .map_err(notes_error)
+    }
+
+    /// Saves a pasted or dropped image beside a note.
+    pub async fn save_note_attachment(
+        &self,
+        request: fm_transport_dto::SaveNoteAttachmentRequestDto,
+    ) -> Result<fm_transport_dto::NoteAttachmentDto, ApplicationError> {
+        let (location, markdown) = self
+            .notes
+            .save_attachment(&request.note.into(), &request.data_base64)
+            .await
+            .map_err(notes_error)?;
+        Ok(fm_transport_dto::NoteAttachmentDto {
+            location: location.into(),
+            markdown,
+        })
+    }
+}
+
+fn target_dto(target: crate::agent::notes::NoteTarget) -> fm_transport_dto::NoteTargetDto {
+    fm_transport_dto::NoteTargetDto {
+        location: target.location.into(),
+        path: target.path,
+        created: target.created,
+    }
+}
+
+fn preferences_dto(preferences: NotesPreferences) -> fm_transport_dto::NotesPreferencesDto {
+    fm_transport_dto::NotesPreferencesDto {
+        daily_folder: preferences.daily_folder,
+        daily_format: preferences.daily_format,
+        daily_template: preferences.daily_template,
+        attachments_folder: preferences.attachments_folder,
+        capture_target: match preferences.capture_target {
+            NotesCaptureTarget::Inbox => fm_transport_dto::NotesCaptureTargetDto::Inbox,
+            NotesCaptureTarget::Daily => fm_transport_dto::NotesCaptureTargetDto::Daily,
+        },
+        inbox_path: preferences.inbox_path,
+        capture_shortcut: preferences.capture_shortcut,
+    }
+}
+
+fn preferences_from(request: fm_transport_dto::NotesPreferencesDto) -> NotesPreferences {
+    NotesPreferences {
+        daily_folder: request.daily_folder,
+        daily_format: request.daily_format,
+        daily_template: request.daily_template,
+        attachments_folder: request.attachments_folder,
+        capture_target: match request.capture_target {
+            fm_transport_dto::NotesCaptureTargetDto::Inbox => NotesCaptureTarget::Inbox,
+            fm_transport_dto::NotesCaptureTargetDto::Daily => NotesCaptureTarget::Daily,
+        },
+        inbox_path: request.inbox_path,
+        capture_shortcut: request.capture_shortcut,
     }
 }

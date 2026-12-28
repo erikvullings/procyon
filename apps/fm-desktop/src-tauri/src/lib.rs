@@ -27,6 +27,7 @@ mod media_protocol;
 mod native_menu;
 mod platform;
 mod plugin_spa;
+mod quick_capture;
 mod secret_clipboard;
 #[cfg(debug_assertions)]
 mod semantic_developer;
@@ -459,6 +460,7 @@ pub fn run() {
                 diagnostic_errors: fm_application::diagnostics::DiagnosticErrorBuffer::default(),
                 semantic_ocr_shutdown: semantic_ocr_shutdown.clone(),
             });
+            quick_capture::register_saved(app.handle());
             let panel_app = app.handle().clone();
             let panel_shutdown = semantic_ocr_shutdown.clone();
             tauri::async_runtime::spawn(async move {
@@ -579,6 +581,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(quick_capture::shortcut_plugin())
         // Persists and restores each window's frame (position, size, maximized state) keyed by
         // its label, using only public Tauri/monitor APIs (task 0143 sub-task (c)). `map_label`
         // reduces a per-workspace window's label (`open_workspace_window`, sub-task (b), gives
@@ -592,6 +595,8 @@ pub fn run() {
         // scope here).
         .plugin(
             tauri_plugin_window_state::Builder::default()
+                // Quick capture always opens centred at its own size.
+                .with_denylist(&[quick_capture::CAPTURE_WINDOW])
                 .map_label(|label| {
                     if label.starts_with("plugin-spa-") {
                         "plugin-spa"
@@ -994,6 +999,16 @@ pub fn run() {
             commands::set_notes_root,
             commands::search_notes,
             commands::read_note,
+            commands::get_notes_preferences,
+            quick_capture::set_notes_preferences,
+            commands::get_note_backlinks,
+            commands::preview_note_rename,
+            commands::rename_note,
+            commands::open_daily_note,
+            commands::capture_note,
+            commands::save_note_attachment,
+            quick_capture::open_quick_capture,
+            quick_capture::close_quick_capture,
             commands::draft_note,
             commands::terminal_assist_stream,
             commands::cancel_chat_reply,
@@ -1775,6 +1790,16 @@ mod tests {
             commands::set_notes_root,
             commands::search_notes,
             commands::read_note,
+            commands::get_notes_preferences,
+            quick_capture::set_notes_preferences,
+            commands::get_note_backlinks,
+            commands::preview_note_rename,
+            commands::rename_note,
+            commands::open_daily_note,
+            commands::capture_note,
+            commands::save_note_attachment,
+            quick_capture::open_quick_capture,
+            quick_capture::close_quick_capture,
             commands::draft_note,
             commands::terminal_assist_stream,
             commands::cancel_chat_reply,

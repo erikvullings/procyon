@@ -222,6 +222,15 @@ pub struct EntryFingerprint {
     pub content_hash: Option<String>,
 }
 
+/// A file rewritten in place, with the copy of what it held before.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RewrittenFile {
+    /// The file as the operation left it.
+    pub current: EntryFingerprint,
+    /// Copy of the earlier content.
+    pub backup: Location,
+}
+
 /// One inverse mutation retained with a completed operation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -298,6 +307,16 @@ pub enum UndoAction {
         previous: Vec<(String, Option<String>)>,
         /// The operation created this file.
         created: bool,
+    },
+    /// Move a renamed note back and put back the links of the notes it rewrote (task 0531).
+    /// Refused when any of them changed since.
+    RestoreNoteRename {
+        /// The location the note had.
+        original: Location,
+        /// The renamed note as the operation left it.
+        current: EntryFingerprint,
+        /// The notes whose links were rewritten.
+        rewrites: Vec<RewrittenFile>,
     },
     /// Restore a platform-trash entry to its recorded original location.
     RestoreTrash {

@@ -86,6 +86,7 @@ impl FileManagerService {
     pub(super) fn keep_backend_owned_settings(&self, settings: &mut Settings, current: &Settings) {
         settings.folder_views = current.folder_views.clone();
         settings.notes_root = current.notes_root.clone();
+        settings.notes_preferences = current.notes_preferences.clone();
         for (plugin_id, value) in &current.plugin_settings {
             if self.plugin_manager.owns_panel_settings(plugin_id) {
                 settings

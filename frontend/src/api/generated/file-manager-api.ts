@@ -20,6 +20,7 @@ import type {
   ApplicationErrorDto,
   ApplyAnalystExamplesRequestDto,
   ApplyAnalystExamplesResponseDto,
+  ApplyNoteRenameRequestDto,
   ApplySyncPlanRequestDto,
   ApplySyncPlanResponseDto,
   ArchiveCredentialRequestDto,
@@ -38,6 +39,7 @@ import type {
   CancelImageGenerationRequestDto,
   CancelKnowledgeAnswerRequestDto,
   CancelKnowledgeSearchRequestDto,
+  CaptureNoteRequestDto,
   ChatConversationDto,
   ChatConversationSummaryDto,
   ChatReplyEventDto,
@@ -71,6 +73,7 @@ import type {
   CreateShareRequest,
   CreateUploadRequest,
   CreateWorkspaceRequestDto,
+  DailyNoteRequestDto,
   DeleteFileTagRequestDto,
   DeleteLlmProfileRequestDto,
   DeleteRagConversationRequestDto,
@@ -236,7 +239,14 @@ import type {
   NameFaceClusterRequestDto,
   NavigateRequest,
   NetworkHostsDto,
+  NoteAttachmentDto,
+  NoteBacklinksDto,
+  NoteBacklinksRequestDto,
   NoteDto,
+  NoteRenamePreviewDto,
+  NoteRenameRequestDto,
+  NoteTargetDto,
+  NotesPreferencesDto,
   NotesSearchResultDto,
   NotesSetupDto,
   OneDriveAuthorizationAttemptDto,
@@ -369,6 +379,7 @@ import type {
   SaveGeneratedImageResponseDto,
   SaveLlmProfileRequestDto,
   SaveLlmRoleRequestDto,
+  SaveNoteAttachmentRequestDto,
   SaveRagConversationRequestDto,
   SavedDiskUsageScanDto,
   SavedRagConversationDto,
@@ -9487,6 +9498,214 @@ export const mountNetworkHost = async (mountNetworkHostRequestDto: MountNetworkH
 
 
 
+export type saveNoteAttachmentResponse200 = {
+  data: NoteAttachmentDto
+  status: 200
+}
+
+export type saveNoteAttachmentResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type saveNoteAttachmentResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type saveNoteAttachmentResponseSuccess = (saveNoteAttachmentResponse200) & {
+  headers: Headers;
+};
+export type saveNoteAttachmentResponseError = (saveNoteAttachmentResponse400 | saveNoteAttachmentResponse403) & {
+  headers: Headers;
+};
+
+export type saveNoteAttachmentResponse = (saveNoteAttachmentResponseSuccess | saveNoteAttachmentResponseError)
+
+export const getSaveNoteAttachmentUrl = () => {
+
+
+
+
+  return `/api/v1/notes/attachments`
+}
+
+export const saveNoteAttachment = async (saveNoteAttachmentRequestDto: SaveNoteAttachmentRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<saveNoteAttachmentResponse> => {
+
+  return fetchMutator<saveNoteAttachmentResponse>(getSaveNoteAttachmentUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(saveNoteAttachmentRequestDto)
+  }
+);}
+
+
+
+export type getNoteBacklinksResponse200 = {
+  data: NoteBacklinksDto
+  status: 200
+}
+
+export type getNoteBacklinksResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type getNoteBacklinksResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type getNoteBacklinksResponseSuccess = (getNoteBacklinksResponse200) & {
+  headers: Headers;
+};
+export type getNoteBacklinksResponseError = (getNoteBacklinksResponse400 | getNoteBacklinksResponse403) & {
+  headers: Headers;
+};
+
+export type getNoteBacklinksResponse = (getNoteBacklinksResponseSuccess | getNoteBacklinksResponseError)
+
+export const getGetNoteBacklinksUrl = () => {
+
+
+
+
+  return `/api/v1/notes/backlinks`
+}
+
+export const getNoteBacklinks = async (noteBacklinksRequestDto: NoteBacklinksRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<getNoteBacklinksResponse> => {
+
+  return fetchMutator<getNoteBacklinksResponse>(getGetNoteBacklinksUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(noteBacklinksRequestDto)
+  }
+);}
+
+
+
+export type captureNoteResponse200 = {
+  data: NoteTargetDto
+  status: 200
+}
+
+export type captureNoteResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type captureNoteResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type captureNoteResponseSuccess = (captureNoteResponse200) & {
+  headers: Headers;
+};
+export type captureNoteResponseError = (captureNoteResponse400 | captureNoteResponse403) & {
+  headers: Headers;
+};
+
+export type captureNoteResponse = (captureNoteResponseSuccess | captureNoteResponseError)
+
+export const getCaptureNoteUrl = () => {
+
+
+
+
+  return `/api/v1/notes/capture`
+}
+
+export const captureNote = async (captureNoteRequestDto: CaptureNoteRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<captureNoteResponse> => {
+
+  return fetchMutator<captureNoteResponse>(getCaptureNoteUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(captureNoteRequestDto)
+  }
+);}
+
+
+
+export type getNotesPreferencesResponse200 = {
+  data: NotesPreferencesDto
+  status: 200
+}
+
+export type getNotesPreferencesResponseSuccess = (getNotesPreferencesResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getNotesPreferencesResponse = (getNotesPreferencesResponseSuccess)
+
+export const getGetNotesPreferencesUrl = () => {
+
+
+
+
+  return `/api/v1/notes/preferences`
+}
+
+export const getNotesPreferences = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<getNotesPreferencesResponse> => {
+
+  return fetchMutator<getNotesPreferencesResponse>(getGetNotesPreferencesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type setNotesPreferencesResponse200 = {
+  data: NotesPreferencesDto
+  status: 200
+}
+
+export type setNotesPreferencesResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type setNotesPreferencesResponseSuccess = (setNotesPreferencesResponse200) & {
+  headers: Headers;
+};
+export type setNotesPreferencesResponseError = (setNotesPreferencesResponse400) & {
+  headers: Headers;
+};
+
+export type setNotesPreferencesResponse = (setNotesPreferencesResponseSuccess | setNotesPreferencesResponseError)
+
+export const getSetNotesPreferencesUrl = () => {
+
+
+
+
+  return `/api/v1/notes/preferences`
+}
+
+export const setNotesPreferences = async (notesPreferencesDto: NotesPreferencesDto, options?: Parameters<typeof fetchMutator>[1]): Promise<setNotesPreferencesResponse> => {
+
+  return fetchMutator<setNotesPreferencesResponse>(getSetNotesPreferencesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(notesPreferencesDto)
+  }
+);}
+
+
+
 export type readNoteResponse200 = {
   data: NoteDto
   status: 200
@@ -9532,6 +9751,96 @@ export const readNote = async (readNoteRequestDto: ReadNoteRequestDto, options?:
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(readNoteRequestDto)
+  }
+);}
+
+
+
+export type renameNoteResponse200 = {
+  data: OperationDto
+  status: 200
+}
+
+export type renameNoteResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type renameNoteResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type renameNoteResponseSuccess = (renameNoteResponse200) & {
+  headers: Headers;
+};
+export type renameNoteResponseError = (renameNoteResponse400 | renameNoteResponse403) & {
+  headers: Headers;
+};
+
+export type renameNoteResponse = (renameNoteResponseSuccess | renameNoteResponseError)
+
+export const getRenameNoteUrl = () => {
+
+
+
+
+  return `/api/v1/notes/rename/apply`
+}
+
+export const renameNote = async (applyNoteRenameRequestDto: ApplyNoteRenameRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<renameNoteResponse> => {
+
+  return fetchMutator<renameNoteResponse>(getRenameNoteUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(applyNoteRenameRequestDto)
+  }
+);}
+
+
+
+export type previewNoteRenameResponse200 = {
+  data: NoteRenamePreviewDto
+  status: 200
+}
+
+export type previewNoteRenameResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type previewNoteRenameResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type previewNoteRenameResponseSuccess = (previewNoteRenameResponse200) & {
+  headers: Headers;
+};
+export type previewNoteRenameResponseError = (previewNoteRenameResponse400 | previewNoteRenameResponse403) & {
+  headers: Headers;
+};
+
+export type previewNoteRenameResponse = (previewNoteRenameResponseSuccess | previewNoteRenameResponseError)
+
+export const getPreviewNoteRenameUrl = () => {
+
+
+
+
+  return `/api/v1/notes/rename/preview`
+}
+
+export const previewNoteRename = async (noteRenameRequestDto: NoteRenameRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<previewNoteRenameResponse> => {
+
+  return fetchMutator<previewNoteRenameResponse>(getPreviewNoteRenameUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(noteRenameRequestDto)
   }
 );}
 
@@ -9655,6 +9964,51 @@ export const getNotesSetup = async ( options?: Parameters<typeof fetchMutator>[1
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export type openDailyNoteResponse200 = {
+  data: NoteTargetDto
+  status: 200
+}
+
+export type openDailyNoteResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type openDailyNoteResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type openDailyNoteResponseSuccess = (openDailyNoteResponse200) & {
+  headers: Headers;
+};
+export type openDailyNoteResponseError = (openDailyNoteResponse400 | openDailyNoteResponse403) & {
+  headers: Headers;
+};
+
+export type openDailyNoteResponse = (openDailyNoteResponseSuccess | openDailyNoteResponseError)
+
+export const getOpenDailyNoteUrl = () => {
+
+
+
+
+  return `/api/v1/notes/today`
+}
+
+export const openDailyNote = async (dailyNoteRequestDto: DailyNoteRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<openDailyNoteResponse> => {
+
+  return fetchMutator<openDailyNoteResponse>(getOpenDailyNoteUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(dailyNoteRequestDto)
   }
 );}
 

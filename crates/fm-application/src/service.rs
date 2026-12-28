@@ -780,6 +780,8 @@ fn chat_skill_scope(access: &SemanticAccessContext) -> crate::agent::agent_host:
 }
 
 #[cfg(test)]
+mod notes_tests;
+#[cfg(test)]
 pub(crate) mod service_tests;
 #[cfg(test)]
 mod service_tests_1;

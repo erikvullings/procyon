@@ -102,3 +102,51 @@ fn notes_failures_become_coded_rejections() {
         Some("../x.md")
     );
 }
+
+#[tokio::test]
+async fn the_backlinks_follow_a_note_saved_with_the_same_size_and_time() {
+    let settings_dir = tempfile::tempdir().unwrap();
+    let notes_dir = tempfile::tempdir().unwrap();
+    let dir = notes_dir.path();
+    fs::write(dir.join("a.md"), "# A\n").unwrap();
+    fs::write(dir.join("b.md"), "# B\n").unwrap();
+    fs::write(dir.join("c.md"), "see [[a]]\n").unwrap();
+    let notes = service(settings_dir.path(), None);
+    notes.set_root(location_of(dir)).await.unwrap();
+    let a = location_of(dir).join("a.md").unwrap();
+    let b = location_of(dir).join("b.md").unwrap();
+
+    let (path, links, _) = notes.backlinks(&a).await.unwrap().unwrap();
+    assert_eq!(path, "a.md");
+    assert_eq!(links.len(), 1);
+    assert_eq!(links[0].snippet, "see [[a]]");
+
+    // Replaced in one step, as an editor saves: same size, and the old modification time.
+    let modified = fs::metadata(dir.join("c.md")).unwrap().modified().unwrap();
+    let temporary = dir.join("c.tmp");
+    fs::write(&temporary, "see [[b]]\n").unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&temporary)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    fs::rename(&temporary, dir.join("c.md")).unwrap();
+
+    assert!(notes.backlinks(&a).await.unwrap().unwrap().1.is_empty());
+    assert_eq!(notes.backlinks(&b).await.unwrap().unwrap().1.len(), 1);
+    fs::remove_file(dir.join("c.md")).unwrap();
+    assert!(notes.backlinks(&b).await.unwrap().unwrap().1.is_empty());
+}
+
+#[tokio::test]
+async fn a_file_outside_the_folder_has_no_backlinks() {
+    let settings_dir = tempfile::tempdir().unwrap();
+    let notes_dir = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    fs::write(other.path().join("a.md"), "x").unwrap();
+    let notes = service(settings_dir.path(), None);
+    notes.set_root(location_of(notes_dir.path())).await.unwrap();
+    let outside = location_of(other.path()).join("a.md").unwrap();
+    assert!(notes.backlinks(&outside).await.unwrap().is_none());
+}

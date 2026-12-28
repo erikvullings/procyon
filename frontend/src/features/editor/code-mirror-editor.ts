@@ -32,7 +32,39 @@ import { FindPanel, openReplace } from './find-panel';
 import type { Indentation } from './indentation';
 import { type DetectedLink, detectLinkInLine } from './link-detection';
 
+/** Saves each image of `data` and inserts the Markdown for it in place of `from`..`to`. */
+function insertImages(
+  editor: EditorView,
+  event: Event,
+  data: DataTransfer | null,
+  save: (file: File) => Promise<string | undefined>,
+  from: number,
+  to: number,
+): boolean {
+  const images = [...(data?.files ?? [])].filter((file) => file.type.startsWith('image/'));
+  if (images.length === 0) return false;
+  event.preventDefault();
+  void (async () => {
+    const links: string[] = [];
+    for (const image of images) {
+      const link = await save(image);
+      if (link !== undefined) links.push(link);
+    }
+    if (links.length === 0 || !editor.dom.isConnected) return;
+    // The text may have changed while saving.
+    const length = editor.state.doc.length;
+    const insert = links.join('\n');
+    editor.dispatch({
+      changes: { from: Math.min(from, length), to: Math.min(to, length), insert },
+      selection: { anchor: Math.min(from, length) + insert.length },
+    });
+  })();
+  return true;
+}
+
 export interface CodeMirrorEditorAttrs {
+  /** Saves a pasted or dropped image and returns the Markdown to insert (task 0531). */
+  readonly onImage?: (file: File) => Promise<string | undefined>;
   readonly content: string;
   /** Loaded on first use; the text shows uncoloured until then. */
   readonly language?: EditableLanguage;
@@ -341,6 +373,24 @@ export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
       : []),
     ...(attrs.extensions ?? []),
     EditorView.domEventHandlers({
+      paste: (event, editor) => {
+        // Text wins: a copied web page carries both, and the person meant the words.
+        const data = event.clipboardData;
+        if (attrs.onImage === undefined || data?.getData('text/plain')) return false;
+        const { from, to } = editor.state.selection.main;
+        return insertImages(editor, event, data, attrs.onImage, from, to);
+      },
+      drop: (event, editor) => {
+        if (attrs.onImage === undefined) return false;
+        let position: number | null = null;
+        try {
+          position = editor.posAtCoords({ x: event.clientX, y: event.clientY });
+        } catch {
+          // Layout measurement is unavailable (for example in test environments).
+        }
+        const at = position ?? editor.state.selection.main.from;
+        return insertImages(editor, event, event.dataTransfer, attrs.onImage, at, at);
+      },
       contextmenu: (event, editor) => {
         if (attrs.onLinkContextMenu === undefined) return false;
         let position: number | null;

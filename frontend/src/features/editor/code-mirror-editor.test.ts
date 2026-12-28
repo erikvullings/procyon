@@ -111,3 +111,43 @@ describe('CodeMirrorEditor styles', () => {
     root.remove();
   });
 });
+
+describe('pasting an image', () => {
+  // jsdom has no layout; CodeMirror measures text after the insert.
+  beforeEach(() => {
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+  });
+  afterEach(() => {
+    delete (Range.prototype as { getClientRects?: unknown }).getClientRects;
+  });
+
+  function paste(text: string, files: readonly File[]): void {
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', {
+      value: { files, getData: () => text, items: [] },
+    });
+    root.querySelector('.cm-content')?.dispatchEvent(event);
+  }
+
+  it('saves the image and inserts its link; text on the clipboard wins', async () => {
+    const changes: string[] = [];
+    const onImage = vi.fn(async () => '![](attachments/a.png)');
+    m.mount(root, {
+      view: () =>
+        m(CodeMirrorEditor, {
+          content: 'x',
+          onImage,
+          onChange: (content) => changes.push(content),
+        }),
+    });
+    const image = new File([new Uint8Array([1])], 'a.png', { type: 'image/png' });
+
+    paste('words', [image]);
+    expect(onImage).not.toHaveBeenCalled();
+
+    changes.length = 0;
+    paste('', [image]);
+    await vi.waitFor(() => expect(changes.at(-1)).toContain('![](attachments/a.png)'));
+    expect(onImage).toHaveBeenCalledWith(image);
+  });
+});

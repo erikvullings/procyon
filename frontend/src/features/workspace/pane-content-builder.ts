@@ -82,6 +82,8 @@ import {
   type PaneDirectoryView,
   parentLocation,
 } from '../navigation/navigation';
+import { noteViewExtras } from '../notes/note-view-extras';
+import type { NotesController } from '../notes/notes-controller';
 import type { ActiveSourceState } from '../operations/operation-state';
 import type { OperationsController } from '../operations/operations-controller';
 import type { PaneRenameRequest } from '../panes/pane';
@@ -476,6 +478,8 @@ export interface PaneContentContext {
   closeEditorTab(paneId: PaneId, tabId: TabId): void;
   /** Actions for paths and URLs in the file edited in `paneId` (task 0271). */
   getEditorLinkHandlers(paneId: PaneId, base: Location): EditorLinkHandlers;
+  /** Daily-use note actions under a note in the editor or viewer (task 0531). */
+  notesController?(): NotesController | undefined;
   updateLocationSettings(
     client: FileManagerClient,
     update: (settings: Settings) => Settings,
@@ -492,6 +496,20 @@ export interface PaneContentContext {
 }
 
 /** The culling marks of the lightbox's photo, when there is one. */
+function viewerNoteFooter(
+  context: PaneContentContext,
+  client: FileManagerClient,
+  entry: EntrySummary,
+): { footer?: m.Children } {
+  const { footer } = noteViewExtras(
+    client,
+    context.notesController?.(),
+    entry,
+    `${entry.modifiedAt ?? ''} ${entry.size ?? ''}`,
+  );
+  return footer === undefined ? {} : { footer };
+}
+
 function lightboxMarks(context: PaneContentContext, paneId: PaneId): { marks?: m.Children } {
   const viewed = context.viewedCulling?.(paneId);
   if (viewed === undefined) return {};
@@ -1543,6 +1561,12 @@ export function createPaneContentBuilder(
                               )
                               .then(() => undefined),
                           links: context.getEditorLinkHandlers(paneId, editor.state.entry.location),
+                          ...noteViewExtras(
+                            client,
+                            context.notesController?.(),
+                            editor.state.entry,
+                            editor.state.status === 'ready' ? editor.state.revision : '',
+                          ),
                           ...(context.openAssistant === undefined
                             ? {}
                             : { onOpenAssistant: () => context.openAssistant?.(paneId) }),
@@ -1741,6 +1765,7 @@ export function createPaneContentBuilder(
                               paneId,
                               viewer.state.entry.location,
                             ),
+                            ...viewerNoteFooter(context, client, viewer.state.entry),
                             onClose: () => context.closeViewer(paneId),
                             ...lightboxMarks(context, paneId),
                             ...(gallery === undefined || gallery.count < 2

@@ -66,6 +66,7 @@ function harness(options: {
     },
     toast: (message) => toasts.push(message),
     redraw: () => undefined,
+    openNote: async () => undefined,
   });
   return { controller, client, ops, toasts, state: () => state };
 }

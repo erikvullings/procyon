@@ -150,6 +150,97 @@ function reviewBody(review: NoteReview, controller: NotesController): m.Children
   ]);
 }
 
+function renameBody(
+  state: Extract<NotesState, { phase: 'rename' }>,
+  controller: NotesController,
+): m.Children {
+  const changes = state.preview?.changes;
+  return m('.fm-notes-rename', [
+    state.offered
+      ? m('p.fm-notes-intro', t('notes', 'renameOffer', { name: state.name }))
+      : m('label.fm-notes-field', [
+          m('span', t('notes', 'renameLabel')),
+          m('input#fm-note-rename.browser-default', {
+            type: 'text',
+            value: state.name,
+            spellcheck: false,
+            disabled: state.busy,
+            oninput: (event: Event) =>
+              controller.setRenameName((event.target as HTMLInputElement).value),
+            onkeydown: (event: KeyboardEvent) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                void controller.previewRename();
+              }
+            },
+          }),
+          m('small.fm-notes-help', t('notes', 'renameHelp')),
+        ]),
+    changes === undefined
+      ? undefined
+      : changes.length === 0
+        ? m('p.fm-notes-help', t('notes', 'renameNoLinks'))
+        : [
+            m('p.fm-notes-help', t('notes', 'renameChanges', { count: changes.length })),
+            m(
+              'ul.fm-notes-rename-changes',
+              changes.map((change) =>
+                m('li', { key: change.path }, [
+                  m('code', change.path),
+                  m(
+                    'pre.fm-notes-diff',
+                    change.lines.flatMap((line) => [
+                      m(
+                        'span.fm-notes-diff-line.fm-notes-diff-line--removed',
+                        `- ${line.before}\n`,
+                      ),
+                      m('span.fm-notes-diff-line.fm-notes-diff-line--added', `+ ${line.after}\n`),
+                    ]),
+                  ),
+                ]),
+              ),
+            ),
+          ],
+    state.error === undefined ? undefined : m('.fm-field-error', { role: 'alert' }, state.error),
+  ]);
+}
+
+/**
+ * The command palette that opened the dialog gives focus back to its button a moment after it
+ * closes, so the field takes it again once that has happened.
+ */
+function holdFocus(input: HTMLInputElement): void {
+  input.focus();
+  setTimeout(() => {
+    if (input.isConnected) input.focus();
+  }, 400);
+}
+
+function captureBody(
+  state: Extract<NotesState, { phase: 'capture' }>,
+  controller: NotesController,
+): m.Children {
+  return m('.fm-notes-capture', [
+    m('input#fm-note-capture.browser-default', {
+      type: 'text',
+      value: state.text,
+      'aria-label': t('notes', 'captureLabel'),
+      placeholder: t('notes', 'captureLabel'),
+      disabled: state.busy,
+      oncreate: ({ dom }) => holdFocus(dom as HTMLInputElement),
+      oninput: (event: Event) =>
+        controller.setCaptureText((event.target as HTMLInputElement).value),
+      onkeydown: (event: KeyboardEvent) => {
+        if (event.key === 'Enter' && !event.isComposing) {
+          event.preventDefault();
+          void controller.saveCapture();
+        }
+      },
+    }),
+    state.error === undefined ? undefined : m('.fm-field-error', { role: 'alert' }, state.error),
+  ]);
+}
+
 export const NotesDialogs: FactoryComponent<NotesDialogsAttrs> = () => ({
   view: ({ attrs }) => {
     const { state, controller } = attrs;
@@ -210,6 +301,54 @@ export const NotesDialogs: FactoryComponent<NotesDialogsAttrs> = () => ({
           description: m('p.fm-notes-busy', { role: 'status' }, t('notes', 'drafting')),
           buttons: [{ label: t('notes', 'cancel'), onclick: close }],
         });
+      case 'capture':
+        return m(LazyModalPanel, {
+          title: t('notes', 'captureTitle'),
+          className: 'fm-dense-modal fm-notes-modal',
+          isOpen: true,
+          closeOnEsc: true,
+          onToggle: (open: boolean) => {
+            if (!open) close();
+          },
+          description: captureBody(state, controller),
+          buttons: [
+            { label: t('notes', 'cancel'), onclick: close },
+            {
+              label: t('notes', 'captureAdd'),
+              disabled: state.busy || state.text.trim() === '',
+              onclick: () => void controller.saveCapture(),
+            },
+          ],
+        });
+      case 'rename': {
+        const previewed = state.preview !== undefined;
+        return m(LazyModalPanel, {
+          title: t('notes', 'renameTitle'),
+          className: 'fm-dense-modal fm-notes-modal',
+          isOpen: true,
+          closeOnEsc: true,
+          onToggle: (open: boolean) => {
+            if (!open) controller.cancelRename();
+          },
+          description: renameBody(state, controller),
+          buttons: [
+            { label: t('notes', 'cancel'), onclick: () => controller.cancelRename() },
+            ...(state.offered
+              ? [{ label: t('notes', 'renameOnly'), onclick: () => controller.renamePlain() }]
+              : []),
+            {
+              label: previewed
+                ? state.preview?.changes.length === 0
+                  ? t('notes', 'renameConfirm')
+                  : t('notes', 'renameUpdate')
+                : t('notes', 'renamePreview'),
+              disabled: state.busy || state.name.trim() === '',
+              onclick: () =>
+                void (previewed ? controller.confirmRename() : controller.previewRename()),
+            },
+          ],
+        });
+      }
       case 'review':
         return m(LazyModalPanel, {
           title:

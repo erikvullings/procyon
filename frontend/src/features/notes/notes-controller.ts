@@ -10,6 +10,7 @@ import type { DraftNoteRequest, Location, NoteProposal, NotesSetup } from '../..
 import { locationFromPathInput, pathInputFromLocation } from '../map/map-settings';
 import { parentLocation } from '../navigation/navigation';
 import type { OperationsController } from '../operations/operations-controller';
+import { createNoteTools, type NoteTools, type NoteToolsClient } from './note-tools';
 import {
   fileNameFor,
   type NoteReview,
@@ -34,7 +35,8 @@ export type NotesClientNeeds = Pick<
   | 'listOperations'
   | 'getSemanticLibraryCapabilities'
   | 'getSemanticComponentStatus'
->;
+> &
+  NoteToolsClient;
 
 /** The live values the notes controller reads; read through `state()` at the moment of use. */
 export interface NotesControllerState {
@@ -51,6 +53,8 @@ export interface NotesControllerContext {
   setState(state: NotesState): void;
   toast(message: string): void;
   redraw(): void;
+  /** Opens a note in the editor (task 0531). */
+  openNote(location: Location): Promise<void>;
 }
 
 /** What the person may change in a review. */
@@ -62,7 +66,7 @@ export interface NoteReviewEdit {
   readonly view?: NoteReview['view'];
 }
 
-export interface NotesController {
+export interface NotesController extends NoteTools {
   /** Opens setup; `next` continues once the folder is chosen. */
   openSetup(next?: NotesContinuation): Promise<void>;
   setSetupFolder(folder: string): void;
@@ -227,7 +231,7 @@ export function createNotesController(context: NotesControllerContext): NotesCon
     return knownSetup.root != null && knownSetup.rootExists ? knownSetup.root : undefined;
   }
 
-  const controller: NotesController = {
+  const controller: Omit<NotesController, keyof NoteTools> = {
     async openSetup(next) {
       try {
         knownSetup = await context.state().client.getNotesSetup();
@@ -370,5 +374,5 @@ export function createNotesController(context: NotesControllerContext): NotesCon
       set({ phase: 'closed' });
     },
   };
-  return controller;
+  return { ...controller, ...createNoteTools(context, () => controller.openSetup()) };
 }

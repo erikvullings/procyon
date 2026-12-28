@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "capture",
+  "description": "The quick capture window only calls app commands: no native plugin permissions.",
+  "webviews": ["capture"],
+  "permissions": ["core:default"]
+}
