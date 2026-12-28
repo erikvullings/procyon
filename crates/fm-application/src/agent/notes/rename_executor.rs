@@ -1,27 +1,31 @@
 //! The operation that applies a note rename (task 0531): the file is renamed and the links are
 //! rewritten together, or nothing changes. Each rewritten note is first copied to a hidden backup
-//! folder, which is what undo puts back.
+//! folder, which is what undo puts back and what is left when a failed change cannot be taken back.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use async_trait::async_trait;
-use fm_domain::{EntryId, Location};
+use fm_domain::{EntryId, EntryKind, Location};
 use fm_operations::{
     ConflictResolution, ExecutionError, ExecutionOutcome, Operation, OperationExecutor,
     OperationPlan, OperationProgressReporter, OperationUndo, PauseToken, PlanItem, RewrittenFile,
     UndoAction, UndoPlan,
 };
-use fm_vfs::{EntryRef, ProviderRegistry, RemoveOptions};
+use fm_vfs::{EntryRef, FileSystemProvider, ProviderRegistry, RemoveOptions};
 use tokio_util::sync::CancellationToken;
 
 use super::rename::{NoteRenamePlan, content_hash};
-use super::store::{MAX_NOTE_BYTES, NotesStore};
+use super::store::{MAX_NOTE_BYTES, NotesStore, name_taken};
 use super::write::{create_file, replace_file};
 use crate::files::file_editor::touch;
+use crate::media::image_metadata_edit::{read_all, replace_content};
 use crate::operations::operation_planner::fingerprint::fingerprint;
 
 /// Hidden folder of the notes folder holding the text from before a rename.
 const BACKUP_FOLDER: &str = ".procyon-backups";
+/// Backups older than this are removed: the operation history, and with it undo, is gone sooner.
+const BACKUP_RETENTION: Duration = Duration::from_secs(45 * 24 * 60 * 60);
 
 /// A note this operation rewrote.
 struct Rewritten {
@@ -63,9 +67,7 @@ impl NoteRenameExecutor {
             }
             originals.push(text);
         }
-        if self.plan.from_path.to_lowercase() != self.plan.to_path.to_lowercase()
-            && store.exists(&self.plan.to).await
-        {
+        if name_taken(store.provider(), &self.plan.from, &self.plan.to).await {
             return Err(failed("the new name is taken"));
         }
         Ok(originals)
@@ -80,8 +82,9 @@ impl NoteRenameExecutor {
             .ensure_folder(&self.plan.root, &[BACKUP_FOLDER])
             .await
             .map_err(failed)?;
+        prune_backups(store, &folder).await;
         let mut rewritten = Vec::with_capacity(originals.len());
-        let result = async {
+        let prepared = async {
             for (rewrite, original) in self.plan.rewrites.iter().zip(originals) {
                 let backup = folder
                     .join(&uuid::Uuid::new_v4().to_string())
@@ -96,40 +99,74 @@ impl NoteRenameExecutor {
                 };
                 rewritten.push(Rewritten { location, backup });
             }
-            self.rename(store, &self.plan.from, &self.plan.to).await?;
-            for (index, rewrite) in self.plan.rewrites.iter().enumerate() {
-                if let Err(error) = replace_file(
-                    store,
-                    &rewritten[index].location,
-                    rewrite.before_hash,
-                    rewrite.text.as_bytes(),
-                )
-                .await
-                {
-                    // Put back what was already replaced, then the name.
-                    for done in 0..index {
-                        let _ = replace_file(
-                            store,
-                            &rewritten[done].location,
-                            content_hash(self.plan.rewrites[done].text.as_bytes()),
-                            originals[done].as_bytes(),
-                        )
-                        .await;
-                    }
-                    let _ = self.rename(store, &self.plan.to, &self.plan.from).await;
-                    return Err(failed(error));
-                }
-            }
-            Ok(())
+            self.rename(store, &self.plan.from, &self.plan.to).await
         }
         .await;
-        if let Err(error) = result {
-            for entry in &rewritten {
-                discard(store, &entry.backup).await;
-            }
+        if let Err(error) = prepared {
+            discard_all(store, &rewritten).await;
             return Err(error);
         }
+        for (index, rewrite) in self.plan.rewrites.iter().enumerate() {
+            let replaced = replace_file(
+                store,
+                &rewritten[index].location,
+                rewrite.before_hash,
+                rewrite.text.as_bytes(),
+            )
+            .await;
+            if let Err(error) = replaced {
+                return Err(self
+                    .roll_back(store, originals, &rewritten, index, failed(error))
+                    .await);
+            }
+        }
         Ok(rewritten)
+    }
+
+    /// Puts back the first `replaced` notes and the name. The backups are removed only when all
+    /// of that worked; otherwise the error says where the earlier text is.
+    async fn roll_back(
+        &self,
+        store: &NotesStore,
+        originals: &[String],
+        rewritten: &[Rewritten],
+        replaced: usize,
+        cause: ExecutionError,
+    ) -> ExecutionError {
+        let mut complete = true;
+        for done in 0..replaced {
+            complete &= replace_file(
+                store,
+                &rewritten[done].location,
+                content_hash(self.plan.rewrites[done].text.as_bytes()),
+                originals[done].as_bytes(),
+            )
+            .await
+            .is_ok();
+        }
+        complete &= self
+            .rename(store, &self.plan.to, &self.plan.from)
+            .await
+            .is_ok();
+        if complete {
+            discard_all(store, rewritten).await;
+            return cause;
+        }
+        let kept: Vec<String> = self
+            .plan
+            .rewrites
+            .iter()
+            .zip(rewritten)
+            .map(|(rewrite, entry)| {
+                let backup = entry.backup.name().unwrap_or_default();
+                format!("{} in {BACKUP_FOLDER}/{backup}", rewrite.path)
+            })
+            .collect();
+        failed(format!(
+            "{cause}; not everything could be put back. The earlier text is kept in the notes \
+             folder: {}",
+            kept.join(", ")
+        ))
     }
 
     async fn rename(
@@ -157,9 +194,8 @@ fn entry_of(location: &Location) -> EntryRef {
     }
 }
 
-async fn discard(store: &NotesStore, backup: &Location) {
-    let _ = store
-        .provider()
+async fn discard(provider: &Arc<dyn FileSystemProvider>, backup: &Location) {
+    let _ = provider
         .remove(
             &entry_of(backup),
             RemoveOptions {
@@ -169,6 +205,26 @@ async fn discard(store: &NotesStore, backup: &Location) {
             CancellationToken::new(),
         )
         .await;
+}
+
+async fn discard_all(store: &NotesStore, rewritten: &[Rewritten]) {
+    for entry in rewritten {
+        discard(store.provider(), &entry.backup).await;
+    }
+}
+
+/// Removes backups too old for any undo. Only files named as this operation names them.
+async fn prune_backups(store: &NotesStore, folder: &Location) {
+    let cutoff = chrono::Utc::now() - BACKUP_RETENTION;
+    for entry in store.list_all(folder, &CancellationToken::new()).await {
+        if entry.kind == EntryKind::File
+            && uuid::Uuid::parse_str(&entry.name).is_ok()
+            && entry.modified_at.is_some_and(|modified| modified < cutoff)
+            && let Ok(location) = folder.join(&entry.name)
+        {
+            discard(store.provider(), &location).await;
+        }
+    }
 }
 
 #[async_trait]
@@ -244,7 +300,8 @@ impl OperationExecutor for NoteRenameExecutor {
 }
 
 /// Puts the rewritten notes back and moves the renamed one home. The caller has verified that
-/// none of them changed and that the old name is free.
+/// each is as the rename left it or already put back, and that the old name is free. A note that
+/// already holds its earlier text is left alone, so a run that stopped half way can be repeated.
 pub(crate) async fn undo_note_rename(
     providers: &ProviderRegistry,
     original: &Location,
@@ -255,17 +312,15 @@ pub(crate) async fn undo_note_rename(
     let provider = providers.resolve(original)?;
     let mut restored = Vec::with_capacity(rewrites.len());
     for rewrite in rewrites {
-        let bytes = crate::media::image_metadata_edit::read_all(
-            &provider,
-            &entry_of(&rewrite.backup),
-            cancellation,
-        )
-        .await?;
+        let bytes = read_all(&provider, &entry_of(&rewrite.backup), cancellation).await?;
         restored.push(bytes);
     }
     for (rewrite, bytes) in rewrites.iter().zip(&restored) {
+        if read_all(&provider, &rewrite.current.entry, cancellation).await? == *bytes {
+            continue;
+        }
         let slot = Mutex::new(None);
-        crate::media::image_metadata_edit::replace_content(
+        replace_content(
             &provider,
             &rewrite.current.entry,
             bytes,
@@ -279,16 +334,10 @@ pub(crate) async fn undo_note_rename(
         .rename(current, original, cancellation.clone())
         .await?;
     for rewrite in rewrites {
-        let _ = provider
-            .remove(
-                &entry_of(&rewrite.backup),
-                RemoveOptions {
-                    recursive: false,
-                    use_trash: false,
-                },
-                cancellation.clone(),
-            )
-            .await;
+        discard(&provider, &rewrite.backup).await;
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

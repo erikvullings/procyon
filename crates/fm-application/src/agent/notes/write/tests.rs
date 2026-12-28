@@ -199,3 +199,21 @@ async fn nothing_is_written_through_a_link_out_of_the_folder() {
     );
     assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 1);
 }
+
+#[tokio::test]
+async fn a_capture_keeps_windows_line_endings() {
+    let (_dir, root, store) = folder().await;
+    fs::write(root.join("Inbox.md"), "# Inbox\r\n\r\nno end").unwrap();
+    let preferences = NotesPreferences {
+        inbox_path: "Inbox.md".into(),
+        capture_target: NotesCaptureTarget::Inbox,
+        ..NotesPreferences::default()
+    };
+    capture(&store, &preferences, day(), "09:00", "line")
+        .await
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(root.join("Inbox.md")).unwrap(),
+        "# Inbox\r\n\r\nno end\r\n- line\r\n"
+    );
+}

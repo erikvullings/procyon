@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::time::{Duration, SystemTime};
 
 use fm_domain::Location;
 use fm_transport_dto::{
@@ -214,4 +215,114 @@ async fn a_rename_cannot_replace_a_note_or_leave_the_folder() {
         .await
         .expect_err("outside");
     assert_eq!(reason(refused), "notesInvalidName");
+}
+
+#[tokio::test]
+async fn a_name_that_would_break_links_is_refused() {
+    let fixture = fixture().await;
+    fs::create_dir(fixture.notes.join("a[1]")).expect("folder");
+    for to in ["a#b.md", "a[b].md", "a[1]/x.md"] {
+        let refused = fixture
+            .service
+            .preview_note_rename(request(&fixture.root, "old.md", to))
+            .await
+            .expect_err(to);
+        assert_eq!(reason(refused), "notesInvalidName", "{to}");
+    }
+}
+
+/// Two names differing only in case are two notes on a case-sensitive disk. Skipped where the
+/// disk folds case.
+#[tokio::test]
+async fn a_case_only_rename_never_replaces_another_note() {
+    let fixture = fixture().await;
+    if fixture.notes.join("OLD.md").exists() {
+        return;
+    }
+    fs::write(fixture.notes.join("OLD.md"), "other\n").expect("fixture");
+    let refused = fixture
+        .service
+        .preview_note_rename(request(&fixture.root, "old.md", "OLD.md"))
+        .await
+        .expect_err("taken");
+    assert_eq!(reason(refused), "notesExists");
+}
+
+#[tokio::test]
+async fn backups_too_old_for_any_undo_are_removed() {
+    let fixture = fixture().await;
+    let backups = fixture.notes.join(".procyon-backups");
+    fs::create_dir(&backups).expect("backups");
+    let old = backups.join("6f9619ff-8b86-4011-b42d-00c04fc964ff");
+    let recent = backups.join("7f9619ff-8b86-4011-b42d-00c04fc964ff");
+    let own = backups.join("keep.md");
+    for file in [&old, &recent, &own] {
+        fs::write(file, "text").expect("fixture");
+    }
+    let long_ago = SystemTime::now() - Duration::from_secs(90 * 24 * 60 * 60);
+    for file in [&old, &own] {
+        fs::File::options()
+            .write(true)
+            .open(file)
+            .expect("open")
+            .set_modified(long_ago)
+            .expect("time");
+    }
+    let request = request(&fixture.root, "old.md", "new.md");
+    let preview = fixture
+        .service
+        .preview_note_rename(request.clone())
+        .await
+        .expect("preview");
+    let started = apply(&fixture, &request, preview.token)
+        .await
+        .expect("rename");
+    wait_for_terminal_operation(&fixture.service, started.id.into()).await;
+    assert!(!old.exists());
+    assert!(recent.exists());
+    assert!(own.exists());
+}
+
+/// A folder that cannot be written stops the undo half way; running it again finishes it.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_undo_that_stopped_half_way_can_be_run_again() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let fixture = fixture().await;
+    let sub = fixture.notes.join("sub");
+    fs::write(sub.join("x.md"), "[[old]]\n").expect("fixture");
+    let request = request(&fixture.root, "old.md", "new.md");
+    let preview = fixture
+        .service
+        .preview_note_rename(request.clone())
+        .await
+        .expect("preview");
+    let started = apply(&fixture, &request, preview.token)
+        .await
+        .expect("rename");
+    wait_for_terminal_operation(&fixture.service, started.id.into()).await;
+
+    fs::set_permissions(&sub, fs::Permissions::from_mode(0o555)).expect("read only");
+    let undo = fixture
+        .service
+        .undo_operation(started.id.into())
+        .expect("undo");
+    let failed = wait_for_terminal_operation(&fixture.service, undo.id.into()).await;
+    fs::set_permissions(&sub, fs::Permissions::from_mode(0o755)).expect("writable");
+    assert_eq!(failed.state, OperationStateDto::Failed);
+
+    let undo = fixture
+        .service
+        .undo_operation(started.id.into())
+        .expect("undo again");
+    let undone = wait_for_terminal_operation(&fixture.service, undo.id.into()).await;
+    assert_eq!(undone.state, OperationStateDto::Completed);
+    assert_eq!(
+        read(&fixture.notes, "b.md"),
+        "see [[old]] and [o](old.md)\n"
+    );
+    assert_eq!(read(&fixture.notes, "sub/x.md"), "[[old]]\n");
+    assert_eq!(read(&fixture.notes, "old.md"), "# Old\n[b](b.md)\n");
+    assert!(!fixture.notes.join("new.md").exists());
 }

@@ -49,6 +49,14 @@ button.fm-disk-usage-ancestor {
   cursor: pointer;
 }
 
+.fm-disk-usage-separator {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 0 0.1rem;
+  color: var(--fm-text-muted);
+}
+
 button.fm-disk-usage-crumb:hover,
 button.fm-disk-usage-ancestor:hover {
   color: var(--fm-text);

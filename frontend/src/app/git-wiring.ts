@@ -1,10 +1,9 @@
-import { toast } from 'mithril-materialized';
-
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import type { GitSyncDirection } from '../features/git/git-branch-control';
 import type { GitRepositoryLoader } from '../features/git/git-repository-loader';
 import { errorText, t } from '../i18n';
 import type { Location, Operation, PaneId } from '../models';
+import { toast } from '../utilities/toast';
 
 /** How often a started pull or push is checked for completion. */
 const WATCH_INTERVAL_MS = 500;
@@ -64,7 +63,7 @@ export function createGitWiring(deps: GitWiringDeps): GitWiring {
         });
         watch(paneId, location, operation.id);
       } catch (error) {
-        toast({ html: t('gitFiles', 'failed', { error: errorText(error) }) });
+        toast({ text: t('gitFiles', 'failed', { error: errorText(error) }) });
       }
     },
 
@@ -73,13 +72,13 @@ export function createGitWiring(deps: GitWiringDeps): GitWiring {
         const result = await deps.client().switchGitBranch({ location, branch });
         if (!result.switched) {
           toast({
-            html: t('git', 'switchRefused', { branch, files: result.conflicts.join(', ') }),
+            text: t('git', 'switchRefused', { branch, files: result.conflicts.join(', ') }),
           });
           return;
         }
         refreshAfter(paneId, location);
       } catch (error) {
-        toast({ html: t('git', 'switchFailed', { branch, error: errorText(error) }) });
+        toast({ text: t('git', 'switchFailed', { branch, error: errorText(error) }) });
       }
     },
 
@@ -93,7 +92,7 @@ export function createGitWiring(deps: GitWiringDeps): GitWiring {
         watch(paneId, location, operation.id);
       } catch (error) {
         toast({
-          html: t('git', 'syncStartFailed', { action: direction, error: errorText(error) }),
+          text: t('git', 'syncStartFailed', { action: direction, error: errorText(error) }),
         });
       }
     },

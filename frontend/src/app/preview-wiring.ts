@@ -1,5 +1,4 @@
 import m from 'mithril';
-import { toast } from 'mithril-materialized';
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import {
   createFileEditorController,
@@ -28,6 +27,7 @@ import type {
   TabProjection,
   WorkspaceProjection,
 } from '../models';
+import { toast } from '../utilities/toast';
 import { capabilities } from './capabilities';
 import { environment, ui } from './panels';
 import { activeEditorOf, type EditorTab, tabKey, workspaceErrorMessage } from './shell-helpers';
@@ -70,9 +70,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     if (entry.kind === 'symlink') {
       // View what the link points at: the target's kind and extension pick the viewer.
       const unavailable = () => {
-        const message = document.createElement('span');
-        message.textContent = t('viewer', 'previewUnavailable', { name: entry.name });
-        toast({ html: message.outerHTML });
+        toast({ text: t('viewer', 'previewUnavailable', { name: entry.name }) });
       };
       client
         .resolveLinkTarget(entry.location)
@@ -263,7 +261,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
       },
     ).catch((error: unknown) => {
       console.error('openViewerInPane failed', error);
-      toast({ html: errorText(error) });
+      toast({ text: errorText(error) });
     });
   }
 
@@ -545,7 +543,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
             if (existing === undefined) return;
             if (state.status === 'error') {
               // A file that cannot be edited never gets a tab.
-              toast({ html: state.message });
+              toast({ text: state.message });
               closeEditorTab(existing.paneId, existing.tabId);
               return;
             }
@@ -563,7 +561,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
         m.redraw();
       },
     ).catch((error: unknown) => {
-      toast({ html: errorText(error) });
+      toast({ text: errorText(error) });
     });
   }
 
@@ -582,7 +580,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
       const other = ui(shellState).workspace?.paneOrder.find((candidate) => candidate !== paneId);
       if (other !== undefined) return other;
       if (editorIsDirty(paneId)) {
-        toast({ html: t('editorLinks', 'saveFirst') });
+        toast({ text: t('editorLinks', 'saveFirst') });
         return undefined;
       }
       const viewer = [...shellState.viewerByTab.values()].find(
@@ -618,7 +616,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
             context: { paneId, selectedEntryIds: [link.entry.id] },
           })
           .catch((error: unknown) => {
-            toast({ html: errorText(error) });
+            toast({ text: errorText(error) });
           });
       },
       editAt: (link) => {
@@ -644,14 +642,14 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     const editor = paneId === undefined ? undefined : activeEditor(paneId);
     const link = editor?.controller.linkAtCursor();
     if (paneId === undefined || editor === undefined || link === undefined) {
-      toast({ html: t('editorLinks', 'nothingAtCursor') });
+      toast({ text: t('editorLinks', 'nothingAtCursor') });
       return;
     }
     const base = editor.state.entry.location;
     const handlers = editorLinkHandlers(paneId, base);
     void handlers.resolve(link).then((resolved) => {
       if (resolved === undefined) {
-        toast({ html: t('editorLinks', link.kind === 'url' ? 'unsafeUrl' : 'notFound') });
+        toast({ text: t('editorLinks', link.kind === 'url' ? 'unsafeUrl' : 'notFound') });
       } else if (resolved.kind === 'url') {
         if (mode === 'open') handlers.openUrl(resolved.url);
       } else if (mode === 'reveal') {
@@ -703,7 +701,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     ) {
       if (ui(shellState).workspace?.panesById[target]?.activeTabId === existing.tabId) {
         void core.activatePane(shellState.client, target).catch((error: unknown) => {
-          toast({ html: workspaceErrorMessage(error, t('action', 'unableToRun')) });
+          toast({ text: workspaceErrorMessage(error, t('action', 'unableToRun')) });
         });
       } else {
         shellState.tabController.activateTab(target, existing.tabId);
@@ -732,9 +730,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
         },
         onError: (error) => {
           if (shellState.pluginByPane.get(target) !== panel) return;
-          const text = document.createElement('span');
-          text.textContent = workspaceErrorMessage(error, t('action', 'unableToRun'));
-          toast({ html: text.innerHTML });
+          toast({ text: workspaceErrorMessage(error, t('action', 'unableToRun')) });
           shellState.tabController.performCloseTab(target, tabId);
         },
       };
@@ -745,7 +741,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
       showPanel(existing.tabId);
       if (current.panesById[target]?.activeTabId === existing.tabId) {
         void core.activatePane(shellState.client, target).catch((error: unknown) => {
-          toast({ html: workspaceErrorMessage(error, t('action', 'unableToRun')) });
+          toast({ text: workspaceErrorMessage(error, t('action', 'unableToRun')) });
         });
       } else {
         shellState.tabController.activateTab(target, existing.tabId);
@@ -768,13 +764,13 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
         if (tabId !== undefined) {
           showPanel(tabId);
           void core.activatePane(shellState.client, target).catch((error: unknown) => {
-            toast({ html: workspaceErrorMessage(error, t('action', 'unableToRun')) });
+            toast({ text: workspaceErrorMessage(error, t('action', 'unableToRun')) });
           });
         }
       },
     )
       .catch((error: unknown) => {
-        toast({ html: workspaceErrorMessage(error, t('action', 'unableToRun')) });
+        toast({ text: workspaceErrorMessage(error, t('action', 'unableToRun')) });
       })
       .finally(() => shellState.openingPluginPanes.delete(target));
     return 'opened';

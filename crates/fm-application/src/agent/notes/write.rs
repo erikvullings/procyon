@@ -168,12 +168,17 @@ pub(crate) async fn capture(
     };
     for _ in 0..CAPTURE_ATTEMPTS {
         let current = store.read(&target.path).await?.text;
-        let separator = if current.is_empty() || current.ends_with('\n') {
-            ""
+        let newline = if current.contains("\r\n") {
+            "\r\n"
         } else {
             "\n"
         };
-        let updated = format!("{current}{separator}- {line}\n");
+        let separator = if current.is_empty() || current.ends_with('\n') {
+            ""
+        } else {
+            newline
+        };
+        let updated = format!("{current}{separator}- {line}{newline}");
         if updated.len() as u64 > MAX_NOTE_BYTES {
             return Err(NotesError::NotText(target.path));
         }

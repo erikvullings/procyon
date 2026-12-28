@@ -1,5 +1,5 @@
 import m, { type FactoryComponent, type Vnode, type VnodeDOM } from 'mithril';
-import { IconButton, toast } from 'mithril-materialized';
+import { IconButton } from 'mithril-materialized';
 import { technicalTextInputAttrs } from '../../a11y/technical-text-input';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { closeAllMenus, registerMenus } from '../../components/menu-coordinator';
@@ -18,6 +18,7 @@ import {
 import { actionTooltip, tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
 import type { TagSummary } from '../../models/file-tags';
+import { toast } from '../../utilities/toast';
 import { finderTagColorSwatch } from '../directory-table/finder-tag-colors';
 import { vaultFolderOf, vaultNameOf } from '../encrypted-folders/vault-names';
 import {
@@ -1222,7 +1223,7 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
     const path = fromEditor ? normalizeTypedPath(rawPath) : rawPath;
     if (!isAcceptedPath(path)) {
       if (fromEditor) editing = false;
-      toast({ html: t('pane', 'unableToOpenPath') });
+      toast({ text: t('pane', 'unableToOpenPath') });
       m.redraw();
       return;
     }
@@ -1231,7 +1232,7 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
       if (fromEditor) editing = false;
     } catch {
       if (fromEditor) editing = false;
-      toast({ html: t('pane', 'unableToOpenPath') });
+      toast({ text: t('pane', 'unableToOpenPath') });
     }
     m.redraw();
   }
@@ -2942,11 +2943,12 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                       renameCtrl.error === undefined &&
                       findRenameCollision(renaming, renameCtrl.value, attrs.entries) !== undefined
                     ) {
-                      const message = document.createElement('span');
-                      message.textContent = t('pane', 'renameTargetExists', {
-                        name: renameCtrl.value,
+                      toast({
+                        text: t('pane', 'renameTargetExists', {
+                          name: renameCtrl.value,
+                        }),
+                        className: 'fm-toast-warning',
                       });
-                      toast({ html: message.outerHTML, className: 'fm-toast-warning' });
                       return;
                     }
                     const committed = renameCtrl.commit();

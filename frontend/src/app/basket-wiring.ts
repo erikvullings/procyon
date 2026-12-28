@@ -1,5 +1,4 @@
 import m from 'mithril';
-import { toast } from 'mithril-materialized';
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import type { BasketState } from '../features/basket/basket';
 import {
@@ -32,6 +31,7 @@ import type {
   WorkspaceProjection,
 } from '../models';
 import { applyAppPatches, basketPatch } from '../state';
+import { toast } from '../utilities/toast';
 import { setUi, ui } from './panels';
 import { effectiveSort, tabKey, workspaceErrorMessage } from './shell-helpers';
 import type { ShellState } from './shell-state';
@@ -75,7 +75,7 @@ export function createBasketWiring(state: ShellState, core: BasketCore) {
     try {
       restored = loadBasket(localStorage, workspaceId);
     } catch (error) {
-      toast({ html: workspaceErrorMessage(error, t('basket', 'restoreFailed')) });
+      toast({ text: workspaceErrorMessage(error, t('basket', 'restoreFailed')) });
     }
     state.appState = applyAppPatches(state.appState, basketPatch(workspaceId, restored));
     return restored;
@@ -86,7 +86,7 @@ export function createBasketWiring(state: ShellState, core: BasketCore) {
     try {
       saveBasket(localStorage, workspaceId, next);
     } catch (error) {
-      toast({ html: workspaceErrorMessage(error, t('basket', 'saveFailed')) });
+      toast({ text: workspaceErrorMessage(error, t('basket', 'saveFailed')) });
       return;
     }
     state.appState = applyAppPatches(state.appState, basketPatch(workspaceId, next));
@@ -240,11 +240,11 @@ export function createBasketWiring(state: ShellState, core: BasketCore) {
     );
     const unavailable = refreshed.filter((entry) => entry.readOnly);
     if (unavailable.length > 0) {
-      toast({ html: t('basket', 'unavailableCount', unavailable.length) });
+      toast({ text: t('basket', 'unavailableCount', unavailable.length) });
       return undefined;
     }
     if (refreshed.length === 0) {
-      toast({ html: t('basket', 'noAvailable') });
+      toast({ text: t('basket', 'noAvailable') });
       return undefined;
     }
     return refreshed;
@@ -271,7 +271,7 @@ export function createBasketWiring(state: ShellState, core: BasketCore) {
           }
         })
         .catch((error: unknown) => {
-          toast({ html: workspaceErrorMessage(error, t('basket', 'checkFailed')) });
+          toast({ text: workspaceErrorMessage(error, t('basket', 'checkFailed')) });
         });
     }, 150);
   }
@@ -304,12 +304,12 @@ export function createBasketWiring(state: ShellState, core: BasketCore) {
       if (basketVisible()) {
         void calculateBasketFolderSizes(current.id).catch((error: unknown) => {
           toast({
-            html: workspaceErrorMessage(error, t('basket', 'folderSizeFailed', 1)),
+            text: workspaceErrorMessage(error, t('basket', 'folderSizeFailed', 1)),
           });
         });
       }
     } catch (error) {
-      toast({ html: workspaceErrorMessage(error, t('basket', 'collectFailed')) });
+      toast({ text: workspaceErrorMessage(error, t('basket', 'collectFailed')) });
     }
   }
 
@@ -365,7 +365,7 @@ export function createBasketWiring(state: ShellState, core: BasketCore) {
         m.redraw();
       },
     ).catch((error: unknown) => {
-      toast({ html: workspaceErrorMessage(error, t('basket', 'openFailed')) });
+      toast({ text: workspaceErrorMessage(error, t('basket', 'openFailed')) });
     });
   }
 
@@ -511,7 +511,7 @@ export function createBasketWiring(state: ShellState, core: BasketCore) {
         }),
       );
       if (failures > 0 && !controller.signal.aborted) {
-        toast({ html: t('basket', 'folderSizeFailed', failures) });
+        toast({ text: t('basket', 'folderSizeFailed', failures) });
       }
     } finally {
       if (state.basketFolderScan === controller) {
@@ -527,13 +527,13 @@ export function createBasketWiring(state: ShellState, core: BasketCore) {
         if (ui(state).workspace?.id === workspaceId && basketVisible()) {
           void calculateBasketFolderSizes(workspaceId, true).catch((error: unknown) => {
             toast({
-              html: workspaceErrorMessage(error, t('basket', 'folderSizeFailed', 1)),
+              text: workspaceErrorMessage(error, t('basket', 'folderSizeFailed', 1)),
             });
           });
         }
       })
       .catch((error: unknown) => {
-        toast({ html: workspaceErrorMessage(error, t('basket', 'checkFailed')) });
+        toast({ text: workspaceErrorMessage(error, t('basket', 'checkFailed')) });
       });
   }
 

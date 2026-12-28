@@ -1,5 +1,4 @@
 import m from 'mithril';
-import { toast } from 'mithril-materialized';
 import { mergeCleanupCandidates } from '../features/disk-usage/cleanup-candidates';
 import {
   dismissOperation,
@@ -19,6 +18,7 @@ import type {
   TabId,
   WorkspaceProjection,
 } from '../models';
+import { toast } from '../utilities/toast';
 import { panels, setPanel, ui } from './panels';
 import {
   persistDismissedOperationIds,
@@ -328,7 +328,7 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
         }
       })
       .catch((error: unknown) => {
-        toast({ html: workspaceErrorMessage(error, t('diskUsage', 'scanFailed')) });
+        toast({ text: workspaceErrorMessage(error, t('diskUsage', 'scanFailed')) });
       });
   }
 
@@ -424,7 +424,7 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
     ).catch((error: unknown) => {
       if (ui(state).workspace?.revision === previous.revision) core.replaceWorkspace(previous);
       toast({
-        html: workspaceErrorMessage(error, t('shell', 'operationCentreUpdateFailed')),
+        text: workspaceErrorMessage(error, t('shell', 'operationCentreUpdateFailed')),
       });
     });
   }
@@ -441,7 +441,7 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
         if (state.removed) return;
         setPanel(state, 'interruptedTransfers', transfers);
         if (announce && transfers.length > 0) {
-          toast({ html: t('operation', 'interruptedToast') });
+          toast({ text: t('operation', 'interruptedToast') });
         }
         m.redraw();
       })
@@ -500,7 +500,7 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
       })
       .catch((error: unknown) => {
         toast({
-          html: workspaceErrorMessage(error, t('operation', 'historyLoadFailed')),
+          text: workspaceErrorMessage(error, t('operation', 'historyLoadFailed')),
         });
       });
   }

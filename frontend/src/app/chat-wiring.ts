@@ -1,5 +1,4 @@
 import m from 'mithril';
-import { toast } from 'mithril-materialized';
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import {
   attachedChars,
@@ -34,6 +33,7 @@ import type {
   ThinkingEffort,
   WorkspaceProjection,
 } from '../models';
+import { toast } from '../utilities/toast';
 import { ui } from './panels';
 import { activeEditorOf, tabKey } from './shell-helpers';
 import type { ShellState } from './shell-state';
@@ -103,7 +103,7 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
         },
       );
     } catch (error: unknown) {
-      toast({ html: error instanceof Error ? error.message : t('chat', 'failed') });
+      toast({ text: error instanceof Error ? error.message : t('chat', 'failed') });
     } finally {
       shellState.chatOpening = false;
     }
@@ -651,7 +651,7 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
   /** Adds an attachment unless the context of the next message would exceed the limit. */
   function addAttachment(entry: ChatTabEntry, attachment: ChatAttachment): boolean {
     if (attachedChars(entry.attachments) + attachment.text.length > MAX_ATTACHED_CHARS) {
-      toast({ html: t('chat', 'contextTooLarge') });
+      toast({ text: t('chat', 'contextTooLarge') });
       return false;
     }
     entry.attachments = [...entry.attachments, attachment];
@@ -665,7 +665,7 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     if (found === undefined) return undefined;
     const { view } = found;
     if (view?.location === undefined) {
-      toast({ html: t('chat', 'noFolder') });
+      toast({ text: t('chat', 'noFolder') });
       return undefined;
     }
     return textFitting(
@@ -681,7 +681,7 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     const selected = new Set(shellState.selections.get(folderKey)?.selectedEntryIds ?? []);
     const entries = (view?.entries ?? []).filter((item) => selected.has(item.id));
     if (view?.location === undefined || entries.length === 0) {
-      toast({ html: t('chat', 'noSelection') });
+      toast({ text: t('chat', 'noSelection') });
       return undefined;
     }
     return textFitting(selectionAttachment(crypto.randomUUID(), view.location.uri, entries));
@@ -690,7 +690,7 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
   /** Inserted text must fit the context limit like any attachment; otherwise the person is told. */
   function textFitting(attachment: ChatAttachment): ChatAttachment | undefined {
     if (attachment.text.length > MAX_ATTACHED_CHARS) {
-      toast({ html: t('chat', 'contextTooLarge') });
+      toast({ text: t('chat', 'contextTooLarge') });
       return undefined;
     }
     return attachment;
@@ -707,7 +707,7 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     );
     const target = files.length === 1 ? files[0] : undefined;
     if (target === undefined) {
-      toast({ html: t('chat', 'oneFileOnly') });
+      toast({ text: t('chat', 'oneFileOnly') });
       return;
     }
     try {
@@ -717,7 +717,7 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
         fileContentAttachment(crypto.randomUUID(), target.name, file.size, file.content),
       );
     } catch {
-      toast({ html: t('chat', 'attachFailed') });
+      toast({ text: t('chat', 'attachFailed') });
     }
     m.redraw();
   }
@@ -743,11 +743,11 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
       const prepared = preparedImageCapability.get(client);
       preparedImageCapability.delete(client);
       if (!((await prepared) ?? (await chatAcceptsImages(client)))) {
-        toast({ html: t('chat', 'imagesNotSupported') });
+        toast({ text: t('chat', 'imagesNotSupported') });
         return;
       }
       if (entry.images.length + files.length > CHAT_IMAGE_MAX_COUNT) {
-        toast({ html: t('chat', 'imageLimit') });
+        toast({ text: t('chat', 'imageLimit') });
         return;
       }
       const encoded: PastedImage[] = [];
@@ -758,7 +758,7 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
       // Another paste may have finished decoding in the meantime.
       const images = [...entry.images, ...encoded];
       if (images.length > CHAT_IMAGE_MAX_COUNT) {
-        toast({ html: t('chat', 'imageLimit') });
+        toast({ text: t('chat', 'imageLimit') });
         return;
       }
       const bytes = images.reduce((total, { data }) => {
@@ -766,12 +766,12 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
         return total + (data.length * 3) / 4 - padding;
       }, 0);
       if (bytes > CHAT_IMAGE_MAX_BYTES) {
-        toast({ html: t('chat', 'contextTooLarge') });
+        toast({ text: t('chat', 'contextTooLarge') });
         return;
       }
       entry.images = images;
     } catch {
-      toast({ html: t('chat', 'imageFailed') });
+      toast({ text: t('chat', 'imageFailed') });
     } finally {
       entry.pendingImagePastes = (entry.pendingImagePastes ?? 1) - 1;
       m.redraw();

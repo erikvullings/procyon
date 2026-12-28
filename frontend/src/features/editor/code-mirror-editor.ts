@@ -32,40 +32,19 @@ import { FindPanel, openReplace } from './find-panel';
 import type { Indentation } from './indentation';
 import { type DetectedLink, detectLinkInLine } from './link-detection';
 
-/** Saves each image of `data` and inserts the Markdown for it in place of `from`..`to`. */
-function insertImages(
-  editor: EditorView,
-  event: Event,
-  data: DataTransfer | null,
-  save: (file: File) => Promise<string | undefined>,
-  from: number,
-  to: number,
-): boolean {
-  const images = [...(data?.files ?? [])].filter((file) => file.type.startsWith('image/'));
-  if (images.length === 0) return false;
-  event.preventDefault();
-  void (async () => {
-    const links: string[] = [];
-    for (const image of images) {
-      const link = await save(image);
-      if (link !== undefined) links.push(link);
-    }
-    if (links.length === 0 || !editor.dom.isConnected) return;
-    // The text may have changed while saving.
-    const length = editor.state.doc.length;
-    const insert = links.join('\n');
-    editor.dispatch({
-      changes: { from: Math.min(from, length), to: Math.min(to, length), insert },
-      selection: { anchor: Math.min(from, length) + insert.length },
-    });
-  })();
-  return true;
+/** Where an image being saved goes, kept in step with edits made meanwhile. */
+interface PendingInsert {
+  from: number;
+  to: number;
+  readonly documentKey: string | undefined;
 }
 
 export interface CodeMirrorEditorAttrs {
   /** Saves a pasted or dropped image and returns the Markdown to insert (task 0531). */
   readonly onImage?: (file: File) => Promise<string | undefined>;
   readonly content: string;
+  /** Which document `content` is; another key means another document in the same editor. */
+  readonly documentKey?: string;
   /** Loaded on first use; the text shows uncoloured until then. */
   readonly language?: EditableLanguage;
   /** Marks problems in the language, where it has a linter. */
@@ -322,6 +301,43 @@ export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
   let currentContent = '';
   let currentSelection: { readonly from: number; readonly to: number } | undefined;
   let latestAttrs: CodeMirrorEditorAttrs | undefined;
+  const pendingInserts = new Set<PendingInsert>();
+  /** Saves each image of `data` and inserts the Markdown for it in place of `from`..`to`. */
+  function insertImages(
+    editor: EditorView,
+    event: Event,
+    data: DataTransfer | null,
+    save: (file: File) => Promise<string | undefined>,
+    from: number,
+    to: number,
+  ): boolean {
+    const images = [...(data?.files ?? [])].filter((file) => file.type.startsWith('image/'));
+    if (images.length === 0) return false;
+    event.preventDefault();
+    const pending: PendingInsert = { from, to, documentKey: latestAttrs?.documentKey };
+    pendingInserts.add(pending);
+    void (async () => {
+      const links: string[] = [];
+      for (const image of images) {
+        const link = await save(image);
+        if (link !== undefined) links.push(link);
+      }
+      pendingInserts.delete(pending);
+      if (links.length === 0 || !editor.dom.isConnected) return;
+      // Never into another document than the one it was pasted into.
+      if (pending.documentKey !== latestAttrs?.documentKey) return;
+      const insert = links.join('\n');
+      const cursor = editor.state.selection.main.head;
+      editor.dispatch({
+        changes: { from: pending.from, to: pending.to, insert },
+        // The cursor follows the image only while it is still where the image was pasted.
+        ...(cursor >= pending.from && cursor <= pending.to
+          ? { selection: { anchor: pending.from + insert.length } }
+          : {}),
+      });
+    })();
+    return true;
+  }
   let unsubscribeTheme: (() => void) | undefined;
   // Reconfiguring the compartment, not the whole state: a full reconfiguration drops what commands
   // added themselves, so the go-to-line dialog would close on the next redraw.
@@ -434,6 +450,15 @@ export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
         attrs.onCursorChange?.(update.state.selection.main.head);
       }
       if (!update.docChanged) return;
+      for (const pending of pendingInserts) {
+        // Text typed where the image was pasted stays after it.
+        const from = update.changes.mapPos(pending.from, -1);
+        pending.to =
+          pending.from === pending.to
+            ? from
+            : Math.max(from, update.changes.mapPos(pending.to, -1));
+        pending.from = from;
+      }
       currentContent = update.state.doc.toString();
       attrs.onChange?.(currentContent);
     }),

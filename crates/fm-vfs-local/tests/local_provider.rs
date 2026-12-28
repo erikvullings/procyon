@@ -1058,3 +1058,33 @@ async fn open_write_at_continues_a_partial_and_refuses_a_wrong_length_or_missing
         assert_eq!(fs::read(root.path().join(".fm-copy-2")).unwrap().len(), len);
     }
 }
+
+/// Two names differing only in case are two files on a case-sensitive disk, so renaming one onto
+/// the other must not replace it. Skipped where the disk folds case.
+#[tokio::test]
+async fn a_case_only_rename_never_replaces_a_distinct_file() {
+    let root = tempdir().expect("temporary directory");
+    fs::write(root.path().join("a.md"), b"lower").expect("fixture");
+    if root.path().join("A.md").exists() {
+        return;
+    }
+    fs::write(root.path().join("A.md"), b"upper").expect("fixture");
+    let parent = Location::from_native_path(root.path()).expect("local location");
+    let provider = LocalFileSystemProvider::new();
+    let source = EntryRef {
+        id: fm_domain::EntryId::new(),
+        location: parent.join("a.md").expect("source"),
+    };
+
+    let refused = provider
+        .rename(
+            &source,
+            &parent.join("A.md").expect("destination"),
+            CancellationToken::new(),
+        )
+        .await;
+
+    assert!(matches!(refused, Err(VfsError::AlreadyExists { .. })));
+    assert_eq!(fs::read(root.path().join("A.md")).expect("upper"), b"upper");
+    assert_eq!(fs::read(root.path().join("a.md")).expect("lower"), b"lower");
+}

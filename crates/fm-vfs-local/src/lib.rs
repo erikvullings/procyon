@@ -76,6 +76,51 @@ impl LocalFileSystemProvider {
     }
 }
 
+/// Whether `destination`, which exists, is `source` spelled with another case: the folder holds
+/// one entry for them, not one of each name (as a case-sensitive disk would).
+async fn is_case_alias(source: &Path, destination: &Path) -> bool {
+    let (Some(parent), Some(from), Some(to)) =
+        (source.parent(), source.file_name(), destination.file_name())
+    else {
+        return false;
+    };
+    if from == to
+        || destination.parent() != Some(parent)
+        || from.to_string_lossy().to_lowercase() != to.to_string_lossy().to_lowercase()
+    {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        let (Ok(source), Ok(destination)) = (
+            tokio::fs::symlink_metadata(source).await,
+            tokio::fs::symlink_metadata(destination).await,
+        ) else {
+            return false;
+        };
+        if (source.dev(), source.ino()) != (destination.dev(), destination.ino()) {
+            return false;
+        }
+    }
+    // Two hard links are one file under two entries, so the listing decides.
+    let Ok(mut entries) = tokio::fs::read_dir(parent).await else {
+        return false;
+    };
+    let (mut has_from, mut has_to) = (false, false);
+    loop {
+        match entries.next_entry().await {
+            Ok(Some(entry)) => {
+                let name = entry.file_name();
+                has_from |= name == from;
+                has_to |= name == to;
+            }
+            Ok(None) => return !(has_from && has_to),
+            Err(_) => return false,
+        }
+    }
+}
+
 #[async_trait]
 impl FileSystemProvider for LocalFileSystemProvider {
     fn id(&self) -> ProviderId {
@@ -307,11 +352,10 @@ impl FileSystemProvider for LocalFileSystemProvider {
         let destination_path = destination
             .to_native_path()
             .map_err(|_| invalid_location(destination))?;
-        let case_only = source_path != destination_path
-            && source_path
-                .to_string_lossy()
-                .eq_ignore_ascii_case(&destination_path.to_string_lossy());
-        if destination_path.exists() && !case_only {
+        // Anything there, a dangling link included, is kept unless it is the source itself under
+        // another spelling, which only a disk that folds case reports.
+        let case_only = tokio::fs::symlink_metadata(&destination_path).await.is_ok();
+        if case_only && !is_case_alias(&source_path, &destination_path).await {
             return Err(VfsError::AlreadyExists {
                 location: destination.uri.clone(),
             });

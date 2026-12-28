@@ -1,5 +1,4 @@
 import m, { type FactoryComponent, type VnodeDOM } from 'mithril';
-import { toast } from 'mithril-materialized';
 import { technicalTextInputAttrs } from '../../a11y/technical-text-input';
 import type { IconBackground } from '../../components/icons';
 import {
@@ -20,6 +19,7 @@ import type {
   LoadingState,
   SortDescriptor,
 } from '../../models';
+import { toast } from '../../utilities/toast';
 import { writeSystemClipboardText } from '../clipboard/copy-selection-actions';
 import type { DropEventState, DropModifiers } from '../drag-drop/drag-drop';
 import {
@@ -1283,10 +1283,8 @@ export const DirectoryTable: FactoryComponent<DirectoryTableAttrs> = () => {
                                 onclick: () => {
                                   void writeSystemClipboardText(displayRow.path).catch(
                                     (error: unknown) => {
-                                      const message = document.createElement('span');
-                                      message.textContent = errorText(error);
                                       toast({
-                                        html: message.outerHTML,
+                                        text: errorText(error),
                                         className: 'fm-toast-warning',
                                       });
                                     },

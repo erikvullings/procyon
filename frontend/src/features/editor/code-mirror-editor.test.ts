@@ -1,3 +1,4 @@
+import { EditorView } from '@codemirror/view';
 import m from 'mithril';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { publishActiveTheme } from '../../themes/active-theme';
@@ -149,5 +150,47 @@ describe('pasting an image', () => {
     paste('', [image]);
     await vi.waitFor(() => expect(changes.at(-1)).toContain('![](attachments/a.png)'));
     expect(onImage).toHaveBeenCalledWith(image);
+  });
+
+  /** An image save that finishes when told to. */
+  function heldSave() {
+    let finish: (link: string) => void = () => {};
+    const onImage = vi.fn(
+      () =>
+        new Promise<string | undefined>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    return { onImage, finish: (link: string) => finish(link) };
+  }
+
+  const picture = () => new File([new Uint8Array([1])], 'a.png', { type: 'image/png' });
+
+  it('inserts where the image was pasted, after text typed while it was saved', async () => {
+    const { onImage, finish } = heldSave();
+    m.mount(root, { view: () => m(CodeMirrorEditor, { content: 'one two', onImage }) });
+    const view = EditorView.findFromDOM(root.querySelector('.cm-editor') as HTMLElement);
+    view?.dispatch({ selection: { anchor: 4, head: 7 } });
+    paste('', [picture()]);
+    view?.dispatch({ changes: { from: 0, insert: 'zero ' } });
+    finish('![](a.png)');
+    await vi.waitFor(() => expect(view?.state.doc.toString()).toBe('zero one ![](a.png)'));
+  });
+
+  it('inserts nothing when another document is shown by the time the image is saved', async () => {
+    const { onImage, finish } = heldSave();
+    let content = 'first';
+    let documentKey = 'a.md';
+    m.mount(root, {
+      view: () => m(CodeMirrorEditor, { content, documentKey, onImage }),
+    });
+    paste('', [picture()]);
+    content = 'second';
+    documentKey = 'b.md';
+    m.redraw.sync();
+    finish('![](a.png)');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const view = EditorView.findFromDOM(root.querySelector('.cm-editor') as HTMLElement);
+    expect(view?.state.doc.toString()).toBe('second');
   });
 });

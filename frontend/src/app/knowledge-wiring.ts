@@ -1,5 +1,4 @@
 import m from 'mithril';
-import { toast } from 'mithril-materialized';
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import { knowledgeEvidencePage } from '../features/semantic/evidence-provenance';
 import { provenanceLine } from '../features/semantic/themes-model';
@@ -16,6 +15,7 @@ import type {
   ThemePassage,
   WorkspaceProjection,
 } from '../models';
+import { toast } from '../utilities/toast';
 import { recheckUntilAvailable } from './availability-retry';
 import { capabilities, setCapability } from './capabilities';
 import { ui } from './panels';
@@ -68,7 +68,7 @@ export function createKnowledgeWiring(shellState: ShellState, core: KnowledgeCor
         shellState.tabController.activateTab(existing.paneId, existing.tabId);
       } else if (currentWorkspace.activePaneId !== existing.paneId) {
         void core.activatePane(shellState.client, existing.paneId).catch((error: unknown) => {
-          toast({ html: error instanceof Error ? error.message : t('themes', 'loadFailed') });
+          toast({ text: error instanceof Error ? error.message : t('themes', 'loadFailed') });
         });
       }
       return;
@@ -119,7 +119,7 @@ export function createKnowledgeWiring(shellState: ShellState, core: KnowledgeCor
       },
     )
       .catch((error: unknown) => {
-        toast({ html: error instanceof Error ? error.message : t('themes', 'loadFailed') });
+        toast({ text: error instanceof Error ? error.message : t('themes', 'loadFailed') });
       })
       .finally(() => {
         shellState.themesOpening = false;
@@ -197,7 +197,7 @@ export function createKnowledgeWiring(shellState: ShellState, core: KnowledgeCor
       } else if (currentWorkspace.activePaneId !== existing.paneId) {
         void core.activatePane(shellState.client, existing.paneId).catch((error: unknown) => {
           toast({
-            html: error instanceof Error ? error.message : t('knowledgeSearch', 'loadFailed'),
+            text: error instanceof Error ? error.message : t('knowledgeSearch', 'loadFailed'),
           });
         });
       }
@@ -254,7 +254,7 @@ export function createKnowledgeWiring(shellState: ShellState, core: KnowledgeCor
     )
       .catch((error: unknown) => {
         toast({
-          html: error instanceof Error ? error.message : t('knowledgeSearch', 'loadFailed'),
+          text: error instanceof Error ? error.message : t('knowledgeSearch', 'loadFailed'),
         });
       })
       .finally(() => {
@@ -318,7 +318,7 @@ export function createKnowledgeWiring(shellState: ShellState, core: KnowledgeCor
       (candidate) => candidate !== sourcePaneId,
     );
     if (targetPaneId === undefined) {
-      toast({ html: t('knowledgeSearch', 'openSourceFailed') });
+      toast({ text: t('knowledgeSearch', 'openSourceFailed') });
       return;
     }
     const raw = location.uri.split('/').pop() ?? location.uri;

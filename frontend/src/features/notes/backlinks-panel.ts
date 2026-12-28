@@ -14,6 +14,8 @@ export interface BacklinksPanelAttrs extends m.Attributes {
   /** Changes when the note is saved, so the list is asked for again. */
   readonly version: string;
   readonly onOpen: (location: Location) => void;
+  /** Told whether the host places the file in the notes folder. */
+  readonly onMembership?: (inNotesFolder: boolean) => void;
   /** Renames or moves this note, updating the links to it. */
   readonly onRename: (location: Location, path: string) => void;
 }
@@ -31,12 +33,14 @@ export const BacklinksPanel: FactoryComponent<BacklinksPanelAttrs> = () => {
       (result) => {
         if (loadedFor !== key) return;
         found = result;
+        attrs.onMembership?.(result.path != null);
         m.redraw();
       },
       () => {
         // Notes not set up or their folder gone: there is no panel to show.
         if (loadedFor !== key) return;
         found = undefined;
+        attrs.onMembership?.(false);
         m.redraw();
       },
     );

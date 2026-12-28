@@ -6,10 +6,10 @@ import {
   Select,
   Switch,
   TextInput,
-  toast,
 } from 'mithril-materialized';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { tickBox } from '../../components/tick-box';
+import { toast } from '../../utilities/toast';
 import { preserveNativeClipboardShortcut } from '../keybindings/native-clipboard';
 import { SshConfigImport } from './ssh-config-import';
 import './connection-editor.css';
@@ -502,7 +502,7 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
         busy = false;
         if (result.ok) {
           drivePicker = undefined;
-          toast({ html: t('connections', 'driveChosen') });
+          toast({ text: t('connections', 'driveChosen') });
         } else {
           error = result.message;
         }
@@ -805,7 +805,7 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
         checkForPendingHostKeyConfirmation(attrs, updated, 'test');
         if (updated.status === 'connected') {
           success = t('connections', 'testSucceeded', { name: updated.name });
-          toast({ html: success });
+          toast({ text: success });
         }
         m.redraw();
       },

@@ -1,6 +1,6 @@
-import { toast } from 'mithril-materialized';
 import { t } from '../../i18n';
 import type { EntrySummary } from '../../models';
+import { toast } from '../../utilities/toast';
 import { type EditorLinkHandlers, isSafeExternalUrl, type ResolvedLink } from './link-actions';
 import type { DetectedLink } from './link-detection';
 
@@ -145,7 +145,7 @@ export function markdownLinkClickHandler(
     const target = markdownLinkTarget(anchor);
     if (target === undefined || handlers === undefined) return;
     void followMarkdownLink(target, handlers, openExternal, (missed) => {
-      toast({ html: t('editorLinks', missed.kind === 'url' ? 'unsafeUrl' : 'notFound') });
+      toast({ text: t('editorLinks', missed.kind === 'url' ? 'unsafeUrl' : 'notFound') });
     });
   };
 }

@@ -1,5 +1,4 @@
 import m from 'mithril';
-import { toast } from 'mithril-materialized';
 import type { ChecksumState } from '../features/checksums/checksum-state';
 import { differingEntryIds } from '../features/comparison/comparison-state';
 import { tabsInside } from '../features/encrypted-folders/locked-tabs';
@@ -11,6 +10,7 @@ import { emptySelection, reduceSelection } from '../features/selection/selection
 import { t } from '../i18n';
 import type { DirectoryDelta, Location, Operation, PaneId, WorkspaceProjection } from '../models';
 import { applyAppPatches, cacheContentMatchesPatch } from '../state';
+import { toast } from '../utilities/toast';
 import { isFailureAcknowledged } from './acknowledged-failures';
 import type { createOperationsWiring } from './operations-wiring';
 import { setOverlay } from './overlays';
@@ -133,9 +133,7 @@ export function createBackendEventContext(deps: BackendEventContextDeps): Backen
     removeOperationSourcesFromSearchResults: opsWiring.removeOperationSourcesFromSearchResults,
     removeOperationSourcesFromDiskUsage: opsWiring.removeOperationSourcesFromDiskUsage,
     notifyOperationProblem: (message) => {
-      const text = document.createElement('span');
-      text.textContent = message;
-      toast({ html: text.outerHTML });
+      toast({ text: message });
     },
     getActiveDirectoryRevision: (paneId) =>
       shellState.directories.get(activeTabKey(paneId))?.revision,
@@ -155,7 +153,7 @@ export function createBackendEventContext(deps: BackendEventContextDeps): Backen
           m.redraw();
         })
         .catch(() => {
-          toast({ html: t('action', 'unableToRun') });
+          toast({ text: t('action', 'unableToRun') });
         });
     },
     listPlugins: () => shellState.client.listPlugins(),
@@ -272,7 +270,7 @@ export function createBackendEventContext(deps: BackendEventContextDeps): Backen
       const entries = shellState.directories.get(activeTabKey(paneId))?.entries ?? [];
       if (entries.length > 0 || shellState.findFilesController.isDocumentHub(searchUri)) return;
       if (shellState.findFilesPresentationsByLocationUri.get(searchUri)?.conceptSearch) return;
-      toast({ html: t('search', 'noResultsToast') });
+      toast({ text: t('search', 'noResultsToast') });
       const root = shellState.findFilesRootsByLocationUri.get(searchUri);
       if (root !== undefined) void shellState.navigation.navigate(paneId, root);
     },
@@ -283,7 +281,7 @@ export function createBackendEventContext(deps: BackendEventContextDeps): Backen
       ) {
         return;
       }
-      toast({ html: t('search', 'noResultsToast') });
+      toast({ text: t('search', 'noResultsToast') });
     },
     applyArchiveScan: (location, scan, done) =>
       shellState.navigation?.applyArchiveScan(location, scan, done),

@@ -1,5 +1,4 @@
 import m from 'mithril';
-import { toast } from 'mithril-materialized';
 import { CompareView } from '../features/culling/compare-view';
 import { createCullingController } from '../features/culling/culling-controller';
 import {
@@ -22,6 +21,7 @@ import {
   type PaneId,
   type TabId,
 } from '../models';
+import { toast } from '../utilities/toast';
 import { ui } from './panels';
 import { tabKey } from './shell-helpers';
 import type { ShellState } from './shell-state';
@@ -55,7 +55,7 @@ export function createCullingWiring(state: ShellState, deps: CullingWiringDeps) 
     start: (request) => state.client.startOperation(request),
     redraw: () => m.redraw(),
     onError: (error) => {
-      toast({ html: t('culling', 'writeFailed', { reason: errorText(error) }) });
+      toast({ text: t('culling', 'writeFailed', { reason: errorText(error) }) });
     },
   });
 
@@ -73,7 +73,7 @@ export function createCullingWiring(state: ShellState, deps: CullingWiringDeps) 
     await deps.loadAllPages(paneId);
     const rejects = await controller.rejectsOf(state.directories.get(key)?.entries ?? []);
     if (rejects.length === 0) {
-      toast({ html: t('culling', 'noRejects') });
+      toast({ text: t('culling', 'noRejects') });
       return;
     }
     const locations: readonly Location[] = rejects.map((entry) => entry.location);
@@ -153,7 +153,7 @@ export function createCullingWiring(state: ShellState, deps: CullingWiringDeps) 
         deps.updateLightboxSettings((lightbox) => ({ ...lightbox, advanceAfterRating })),
       trashRejects: () => {
         trashRejects(paneId, key).catch((error: unknown) => {
-          toast({ html: errorText(error) });
+          toast({ text: errorText(error) });
         });
       },
       compare: (entries) => compare(paneId, key, entries),

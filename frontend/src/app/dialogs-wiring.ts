@@ -1,5 +1,4 @@
 import m from 'mithril';
-import { toast } from 'mithril-materialized';
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import { CHANGE_ATTRIBUTES_ACTION_ID } from '../features/attributes/attribute-form';
 import { AUDIO_TAGS_ACTION_ID, isAudioName } from '../features/audio-tags/tag-form';
@@ -95,6 +94,7 @@ import type {
   TabId,
   WorkspaceProjection,
 } from '../models';
+import { toast } from '../utilities/toast';
 import { actedOn } from './acted-on';
 /** Sets up the dialogWiring feature wiring and returns its functions. */
 import { setOverlay } from './overlays';
@@ -143,7 +143,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       folder?.location ??
       (directory?.location?.providerId === 'basket' ? undefined : directory?.location);
     if (root === undefined) {
-      toast({ html: t('snapshots', 'selectFolder') });
+      toast({ text: t('snapshots', 'selectFolder') });
       return;
     }
     const name =
@@ -175,7 +175,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       (entry) => ids.has(entry.id) && entry.kind === 'file' && isSnapshotFileName(entry.name),
     );
     if (snapshot === undefined) {
-      toast({ html: t('snapshots', 'selectSnapshot') });
+      toast({ text: t('snapshots', 'selectSnapshot') });
       return;
     }
     const otherPaneId = currentWorkspace.paneOrder.find((candidate) => candidate !== paneId);
@@ -185,7 +185,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
         : shellState.directories.get(core.activeTabKey(otherPaneId))?.location) ??
       directory?.location;
     if (target === undefined || target.providerId === 'basket') {
-      toast({ html: t('snapshots', 'noTarget') });
+      toast({ text: t('snapshots', 'noTarget') });
       return;
     }
     void shellState.snapshotController.start({
@@ -214,7 +214,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
           ? []
           : [directory.location];
     if (roots.length === 0) {
-      toast({ html: t('linkDoctor', 'noFolder') });
+      toast({ text: t('linkDoctor', 'noFolder') });
       return;
     }
     void shellState.linkDoctorController.start(roots);
@@ -241,7 +241,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
         ? undefined
         : directory.location);
     if (root === undefined) {
-      toast({ html: t('photoAnnotation', 'noFolder') });
+      toast({ text: t('photoAnnotation', 'noFolder') });
       return;
     }
     void (mode === 'orphans'
@@ -263,7 +263,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       .filter((entry) => ids.has(entry.id) && entry.kind === 'file')
       .map((entry) => entry.location);
     if (photos.length === 0) {
-      toast({ html: t('photoWriteBack', 'noSelection') });
+      toast({ text: t('photoWriteBack', 'noSelection') });
       return;
     }
     void shellState.photoWriteBackController.open(photos);
@@ -288,7 +288,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
           ? []
           : [directory.location];
     if (roots.length === 0) {
-      toast({ html: t('musicDuplicates', 'noFolder') });
+      toast({ text: t('musicDuplicates', 'noFolder') });
       return;
     }
     void shellState.musicDuplicatesController.start(roots);
@@ -320,7 +320,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
         ? undefined
         : shellState.directories.get(core.activeTabKey(otherPaneId));
     if (!writable(target)) {
-      toast({ html: t('playlistExport', 'noDestination') });
+      toast({ text: t('playlistExport', 'noDestination') });
       return;
     }
     const pane = currentWorkspace.panesById[paneId];
@@ -338,7 +338,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     })
       .then(({ entries }) => {
         if (entries.length === 0) {
-          toast({ html: t('playlistExport', 'nothingToSave') });
+          toast({ text: t('playlistExport', 'nothingToSave') });
           return;
         }
         setRequest(shellState, 'savePlaylistRequest', {
@@ -352,7 +352,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
         m.redraw();
       })
       .catch((error: unknown) => {
-        toast({ html: errorText(error) });
+        toast({ text: errorText(error) });
       });
   }
 
@@ -368,7 +368,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       (entry) => ids.has(entry.id) && isConvertibleGeoFile(entry),
     );
     if (files.length === 0) {
-      toast({ html: t('geoConvert', 'noFiles') });
+      toast({ text: t('geoConvert', 'noFiles') });
       return;
     }
     setRequest(shellState, 'minifyGeoRequest', {
@@ -387,12 +387,12 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
         transform,
       )
       .then(() => {
-        toast({ html: t('geoMinify', 'started', request.files.length) });
+        toast({ text: t('geoMinify', 'started', request.files.length) });
         m.redraw();
       })
       .catch((error: unknown) => {
         toast({
-          html: t('geoMinify', 'failed', {
+          text: t('geoMinify', 'failed', {
             message: errorText(error),
           }),
         });
@@ -451,7 +451,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       ui(shellState).workspace?.paneOrder[0] === paneId,
     );
     if (pair === undefined) {
-      toast({ html: t('fileDiff', 'selectTwoFiles') });
+      toast({ text: t('fileDiff', 'selectTwoFiles') });
       return;
     }
     setRequest(shellState, 'fileDiffRequest', {
@@ -469,7 +469,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     if (paneId === undefined) return;
     const [entry, more] = selectedEntriesOf(paneId, invocation?.selectedEntryIds);
     if (entry === undefined || more !== undefined || entry.kind !== 'file') {
-      toast({ html: t('fileDiff', 'selectOneFile') });
+      toast({ text: t('fileDiff', 'selectOneFile') });
       return;
     }
     setRequest(shellState, 'fileDiffRequest', {
@@ -486,7 +486,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     const target =
       entry ?? (folder === undefined ? undefined : { location: folder, name: folder.uri });
     if (target === undefined) {
-      toast({ html: t('previousVersions', 'selectOne') });
+      toast({ text: t('previousVersions', 'selectOne') });
       return;
     }
     setRequest(shellState, 'previousVersionsRequest', {
@@ -502,7 +502,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     const file = (context?.selected ?? []).find(isJsonlFile);
     const workspaceId = ui(shellState).workspace?.id;
     if (file === undefined || workspaceId === undefined) {
-      toast({ html: t('availability', 'selectFiles') });
+      toast({ text: t('availability', 'selectFiles') });
       return;
     }
     setRequest(shellState, 'jsonlIndexRequest', {
@@ -516,19 +516,19 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
   function beginImportSkos(invocation: ActionInvocationContext | undefined): void {
     const file = (selectionWithOtherFolder(invocation)?.selected ?? []).find(isSkosCandidate);
     if (file === undefined) {
-      toast({ html: t('availability', 'selectFiles') });
+      toast({ text: t('availability', 'selectFiles') });
       return;
     }
     importSkosFile(shellState.client, file).then(
       (vocabulary) => {
         toast({
-          html: t('semanticVocabulary', 'importedFromFile', { name: vocabulary.name }),
+          text: t('semanticVocabulary', 'importedFromFile', { name: vocabulary.name }),
         });
         m.redraw();
       },
       (cause: unknown) => {
         toast({
-          html: t('semanticVocabulary', 'importFileFailed', {
+          text: t('semanticVocabulary', 'importFileFailed', {
             message: cause instanceof Error ? cause.message : String(cause),
           }),
         });
@@ -541,7 +541,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     const context = selectionWithOtherFolder(invocation);
     const files = (context?.selected ?? []).filter(isSplittable);
     if (context === undefined || files.length === 0) {
-      toast({ html: t('splitCombine', 'noSelection') });
+      toast({ text: t('splitCombine', 'noSelection') });
       return;
     }
     setRequest(shellState, 'splitFileRequest', {
@@ -572,12 +572,12 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
         destination,
       )
       .then(() => {
-        toast({ html: t('splitCombine', 'splitStarted', count) });
+        toast({ text: t('splitCombine', 'splitStarted', count) });
         m.redraw();
       })
       .catch((error: unknown) => {
         toast({
-          html: t('splitCombine', 'failed', {
+          text: t('splitCombine', 'failed', {
             message: errorText(error),
           }),
         });
@@ -589,7 +589,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     const context = selectionWithOtherFolder(invocation);
     const parts = (context?.selected ?? []).filter(isCombinablePart);
     if (context === undefined || parts.length === 0) {
-      toast({ html: t('splitCombine', 'noParts') });
+      toast({ text: t('splitCombine', 'noParts') });
       return;
     }
     setRequest(shellState, 'combineFilesRequest', {
@@ -608,12 +608,12 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     void shellState.opsController
       .combineFiles(request.parts, destination, name)
       .then(() => {
-        toast({ html: t('splitCombine', 'combineStarted') });
+        toast({ text: t('splitCombine', 'combineStarted') });
         m.redraw();
       })
       .catch((error: unknown) => {
         toast({
-          html: t('splitCombine', 'failed', {
+          text: t('splitCombine', 'failed', {
             message: errorText(error),
           }),
         });
@@ -655,7 +655,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
   function beginImageBatch(invocation: ActionInvocationContext | undefined): void {
     const files = selectedImages(invocation);
     if (files.length === 0) {
-      toast({ html: t('imageBatch', 'noFiles') });
+      toast({ text: t('imageBatch', 'noFiles') });
       return;
     }
     setRequest(shellState, 'imageBatchRequest', { files });
@@ -666,11 +666,11 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     void shellState.opsController
       .transformImages(files, transform)
       .then(() => {
-        toast({ html: t('imageBatch', 'started', files.length) });
+        toast({ text: t('imageBatch', 'started', files.length) });
         m.redraw();
       })
       .catch((error: unknown) => {
-        toast({ html: t('imageBatch', 'failed', { message: errorText(error) }) });
+        toast({ text: t('imageBatch', 'failed', { message: errorText(error) }) });
       });
   }
 
@@ -693,7 +693,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     if (preset === undefined) return;
     const files = selectedImages(invocation);
     if (files.length === 0) {
-      toast({ html: t('imageBatch', 'noFiles') });
+      toast({ text: t('imageBatch', 'noFiles') });
       return;
     }
     runImageTransform(
@@ -765,7 +765,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
         setRequest(shellState, 'shareLinkRequest', { location: only.location, name: only.name });
       } else if (option === 'system') {
         void shellState.client.shareWithSystem(sources).catch((error: unknown) => {
-          toast({ html: errorText(error) });
+          toast({ text: errorText(error) });
         });
       }
       m.redraw();
@@ -794,7 +794,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       .filter((entry) => entry.kind === 'file' && isAudioName(entry.name))
       .map((entry) => entry.location);
     if (locations.length === 0) {
-      toast({ html: t('audioTags', 'noFiles') });
+      toast({ text: t('audioTags', 'noFiles') });
       return;
     }
     setRequest(shellState, 'audioTagsRequest', { locations });
@@ -806,11 +806,11 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     void shellState.opsController
       .editAudioTags(sources, edit)
       .then(() => {
-        toast({ html: t('audioTags', 'started') });
+        toast({ text: t('audioTags', 'started') });
         m.redraw();
       })
       .catch((error: unknown) => {
-        toast({ html: t('audioTags', 'failed', { message: errorText(error) }) });
+        toast({ text: t('audioTags', 'failed', { message: errorText(error) }) });
       });
     m.redraw();
   }
@@ -819,7 +819,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     const sources = pdfSources(selectedEntries(invocation));
     const actions = actionsFor(sources);
     if (actions.length === 0) {
-      toast({ html: t('pdfTools', 'noFiles') });
+      toast({ text: t('pdfTools', 'noFiles') });
       return;
     }
     setRequest(shellState, 'pdfToolsRequest', {
@@ -834,11 +834,11 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     void shellState.opsController
       .editPdf(sources, edit)
       .then(() => {
-        toast({ html: t('pdfTools', 'started') });
+        toast({ text: t('pdfTools', 'started') });
         m.redraw();
       })
       .catch((error: unknown) => {
-        toast({ html: t('pdfTools', 'failed', { message: errorText(error) }) });
+        toast({ text: t('pdfTools', 'failed', { message: errorText(error) }) });
       });
     m.redraw();
   }
@@ -855,7 +855,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       (entry) => ids.has(entry.id) && isConvertibleGeoFile(entry),
     );
     if (files.length === 0) {
-      toast({ html: t('geoConvert', 'noFiles') });
+      toast({ text: t('geoConvert', 'noFiles') });
       return;
     }
     setRequest(shellState, 'convertGeoRequest', {
@@ -874,12 +874,12 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
         transform,
       )
       .then(() => {
-        toast({ html: t('geoConvert', 'started', request.files.length) });
+        toast({ text: t('geoConvert', 'started', request.files.length) });
         m.redraw();
       })
       .catch((error: unknown) => {
         toast({
-          html: t('geoConvert', 'failed', {
+          text: t('geoConvert', 'failed', {
             message: errorText(error),
           }),
         });
@@ -903,7 +903,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
 
   function openChangeAttributes(entries: readonly EntrySummary[]): void {
     if (entries.length === 0) {
-      toast({ html: t('attributes', 'noSelection') });
+      toast({ text: t('attributes', 'noSelection') });
       return;
     }
     setRequest(shellState, 'changeAttributesRequest', {
@@ -919,12 +919,12 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     void shellState.opsController
       .changeAttributes(request.files, change)
       .then(() => {
-        toast({ html: t('attributes', 'started', count) });
+        toast({ text: t('attributes', 'started', count) });
         m.redraw();
       })
       .catch((error: unknown) => {
         toast({
-          html: t('attributes', 'failed', {
+          text: t('attributes', 'failed', {
             message: errorText(error),
           }),
         });
@@ -944,7 +944,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       (entry) => ids.has(entry.id) && isMetadataEditable(entry),
     );
     if (images.length === 0) {
-      toast({ html: t('imageEdit', 'noEditableImages') });
+      toast({ text: t('imageEdit', 'noEditableImages') });
       return;
     }
     setRequest(shellState, 'editImageMetadataRequest', {
@@ -961,12 +961,12 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     void shellState.opsController
       .editImageMetadata(request.files, edit)
       .then(() => {
-        toast({ html: t('imageEdit', 'started', request.files.length) });
+        toast({ text: t('imageEdit', 'started', request.files.length) });
         m.redraw();
       })
       .catch((error: unknown) => {
         toast({
-          html: t('imageEdit', 'failed', {
+          text: t('imageEdit', 'failed', {
             message: errorText(error),
           }),
         });
@@ -986,15 +986,15 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     void shellState.opsController
       .createTextFile(request.directory, fileName, written.content)
       .then(() => {
-        toast({ html: t('playlistExport', 'saved', { name: fileName }) });
-        if (written.fellBackToAbsolute) toast({ html: t('playlistExport', 'fellBackToAbsolute') });
+        toast({ text: t('playlistExport', 'saved', { name: fileName }) });
+        if (written.fellBackToAbsolute) toast({ text: t('playlistExport', 'fellBackToAbsolute') });
         for (const paneId of ui(shellState).workspace?.paneOrder ?? [])
           core.refetchAffectedPanes(paneId);
         m.redraw();
       })
       .catch((error: unknown) => {
         toast({
-          html: t('playlistExport', 'failed', {
+          text: t('playlistExport', 'failed', {
             message: errorText(error),
           }),
         });
@@ -1040,19 +1040,19 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     })
       .then(({ entries, truncated }) => {
         if (entries.length === 0) {
-          toast({ html: t('player', 'noPlayableTracks') });
+          toast({ text: t('player', 'noPlayableTracks') });
           return;
         }
         const items = queueItemsFromEntries(entries);
         if (mode === 'play') player.playItems(items);
         else if (mode === 'next') player.enqueueNext(items);
         else player.enqueue(items);
-        if (mode !== 'play') toast({ html: t('player', 'queued', items.length) });
-        if (truncated) toast({ html: t('player', 'truncatedQueue', { n: MAX_QUEUED_TRACKS }) });
+        if (mode !== 'play') toast({ text: t('player', 'queued', items.length) });
+        if (truncated) toast({ text: t('player', 'truncatedQueue', { n: MAX_QUEUED_TRACKS }) });
         m.redraw();
       })
       .catch((error: unknown) => {
-        toast({ html: errorText(error) });
+        toast({ text: errorText(error) });
       });
   }
 
@@ -1191,7 +1191,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     }
     if (actionId === SAVE_TERMINAL_NOTE_ACTION_ID) {
       // Without an open terminal tab there is no session to save.
-      if (shellState.saveTerminalNote?.() !== true) toast({ html: t('notes', 'nothingToSave') });
+      if (shellState.saveTerminalNote?.() !== true) toast({ text: t('notes', 'nothingToSave') });
       return true;
     }
     if (

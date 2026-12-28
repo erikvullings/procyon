@@ -111,3 +111,88 @@ fn a_new_name_that_would_resolve_elsewhere_is_written_with_its_folder() {
     let after = notes(&["y.md", "other/y.md"]);
     assert_eq!(resolve(link, "other/s.md", &after).as_deref(), Some("y.md"));
 }
+
+fn moved(text: &str, source: &str, from: &str, to: &str, before: &[&str]) -> Option<String> {
+    let before = notes(before);
+    let change = Relocation {
+        from,
+        to,
+        before: &before,
+    };
+    rewrite(text, source, &change).map(|(text, _)| text)
+}
+
+#[test]
+fn a_rename_keeps_unrelated_links_on_the_note_they_pointed_at() {
+    // The new name takes precedence over the old target of `[[target]]`.
+    assert_eq!(
+        moved(
+            "[[target]]\n",
+            "sub/s.md",
+            "sub/other.md",
+            "sub/target.md",
+            &["sub/s.md", "sub/other.md", "target.md"],
+        )
+        .as_deref(),
+        Some("[[/target]]\n")
+    );
+    assert_eq!(
+        moved(
+            "[x](Note.md)\n",
+            "s.md",
+            "other.md",
+            "Note.md",
+            &["s.md", "other.md", "note.md"],
+        )
+        .as_deref(),
+        Some("[x](note.md)\n")
+    );
+}
+
+#[test]
+fn a_moved_note_keeps_its_own_links_on_the_same_notes() {
+    assert_eq!(
+        moved(
+            "[[x]]\n",
+            "a/s.md",
+            "a/s.md",
+            "b/s.md",
+            &["a/s.md", "a/x.md", "b/x.md"],
+        )
+        .as_deref(),
+        Some("[[a/x]]\n")
+    );
+}
+
+#[test]
+fn fences_follow_their_length_and_info_string() {
+    let text = "````md\n```\n[[in]]\n```` not a close\n[[in2]]\n`````\n[[out]]\n\
+                ``` a`b\n[[out2]]\n~~~ a`b\n[[in3]]\n~~~\n";
+    assert_eq!(
+        targets(text),
+        [
+            (LinkKind::Wiki, "out".into()),
+            (LinkKind::Wiki, "out2".into()),
+        ]
+    );
+}
+
+#[test]
+fn indented_code_is_skipped_but_list_and_paragraph_continuations_are_not() {
+    let text = "    [[code]]\n\n\t[[code2]]\n\ntext\n    [[paragraph]]\n\n- item\n\n    [[list]]\n\n\
+                \u{20}       [[code3]]\n\nend\n\n    [[code4]]\n# H\n    [[code5]]\n";
+    assert_eq!(
+        targets(text),
+        [
+            (LinkKind::Wiki, "paragraph".into()),
+            (LinkKind::Wiki, "list".into()),
+        ]
+    );
+}
+
+#[test]
+fn a_byte_order_mark_does_not_hide_a_fence_or_shift_links() {
+    assert!(targets("\u{feff}```\n[[in]]\n```\n").is_empty());
+    let text = "\u{feff}[[a]]\n";
+    assert_eq!(&text[parse_links(text)[0].span.clone()], "a");
+}

@@ -1,6 +1,4 @@
 import m, { type Children } from 'mithril';
-import { toast } from 'mithril-materialized';
-
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import { ChangeAttributesDialog } from '../features/attributes/change-attributes-dialog';
 import { AudioTagsDialog } from '../features/audio-tags/audio-tags-dialog';
@@ -29,6 +27,7 @@ import { SplitFileDialog } from '../features/split/split-file-dialog';
 import { SyncProfilesDialog } from '../features/sync-profiles/sync-profiles-dialog';
 import { errorText, t } from '../i18n';
 import type { EntrySummary, Location, PaneId, Settings } from '../models';
+import { toast } from '../utilities/toast';
 import type { createDialogWiring } from './dialogs-wiring';
 import type { GitFilesWiring } from './git-files-wiring';
 import { isOverlayOpen, setOverlay } from './overlays';
@@ -216,7 +215,7 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
           client,
           onAdded: (request) => {
             setRequest(shellState, 'jsonlIndexRequest', undefined);
-            toast({ html: t('jsonlIndex', 'added', { name: request.name }) });
+            toast({ text: t('jsonlIndex', 'added', { name: request.name }) });
             m.redraw();
           },
           onCancel: () => {
@@ -260,7 +259,7 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
           onCopy: (text) => {
             void navigator.clipboard
               ?.writeText(text)
-              .then(() => toast({ html: t('recipes', 'copied') }))
+              .then(() => toast({ text: t('recipes', 'copied') }))
               .catch(() => undefined);
           },
           onClose: () => {
@@ -278,7 +277,7 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
           onCopy: (text) => {
             void navigator.clipboard
               ?.writeText(text)
-              .then(() => toast({ html: t('recipes', 'copied') }))
+              .then(() => toast({ text: t('recipes', 'copied') }))
               .catch(() => undefined);
           },
           onClose: () => {
@@ -377,13 +376,13 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
               .extractAudioCover(location)
               .then((saved) => {
                 toast({
-                  html: t('audioTags', 'coverSaved', {
+                  text: t('audioTags', 'coverSaved', {
                     name: decodeURIComponent(saved.uri.split('/').pop() ?? ''),
                   }),
                 });
               })
               .catch((error: unknown) => {
-                toast({ html: t('audioTags', 'failed', { message: errorText(error) }) });
+                toast({ text: t('audioTags', 'failed', { message: errorText(error) }) });
               });
           },
           onCancel: () => {

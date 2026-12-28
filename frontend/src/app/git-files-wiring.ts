@@ -3,8 +3,6 @@
  * and the dialogs for discarding, committing and a file's history.
  */
 import m from 'mithril';
-import { toast } from 'mithril-materialized';
-
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import type { FilePairRequest } from '../features/file-diff/file-diff-dialog';
 import {
@@ -18,6 +16,7 @@ import {
 } from '../features/git/git-actions';
 import { errorText, t } from '../i18n';
 import type { EntrySummary, GitFileDiffRequest, GitLogEntry, Location, PaneId } from '../models';
+import { toast } from '../utilities/toast';
 
 export interface GitFilesDeps {
   readonly client: () => FileManagerClient;
@@ -53,7 +52,7 @@ export interface GitFilesWiring {
 
 export function createGitFilesWiring(deps: GitFilesDeps): GitFilesWiring {
   const failed = (error: unknown): void => {
-    toast({ html: t('gitFiles', 'failed', { error: errorText(error) }) });
+    toast({ text: t('gitFiles', 'failed', { error: errorText(error) }) });
   };
 
   async function compare(request: GitFileDiffRequest): Promise<void> {
@@ -77,7 +76,7 @@ export function createGitFilesWiring(deps: GitFilesDeps): GitFilesWiring {
   ): Promise<void> {
     try {
       await deps.client().gitStage({ locations: entries.map((entry) => entry.location), staged });
-      toast({ html: t('gitFiles', staged ? 'staged' : 'unstaged', entries.length) });
+      toast({ text: t('gitFiles', staged ? 'staged' : 'unstaged', entries.length) });
       const folder = deps.paneFolder(paneId);
       if (folder !== undefined) deps.refresh(paneId, folder);
     } catch (error) {
@@ -134,7 +133,7 @@ export function createGitFilesWiring(deps: GitFilesDeps): GitFilesWiring {
       close();
       try {
         await deps.client().gitDiscard({ location: request.location });
-        toast({ html: t('gitFiles', 'discarded', { name: request.name }) });
+        toast({ text: t('gitFiles', 'discarded', { name: request.name }) });
         deps.refresh(request.paneId, deps.paneFolder(request.paneId) ?? request.location);
       } catch (error) {
         failed(error);

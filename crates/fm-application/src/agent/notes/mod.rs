@@ -44,7 +44,7 @@ pub(crate) use self::sessions::{SessionHost, SessionRecord, SessionRecords, touc
 /// Test helpers for other modules: the local provider and a canonical folder location.
 #[cfg(test)]
 pub(crate) use self::store::tests::{location_of as test_location, registry as test_registry};
-pub(crate) use self::store::{MAX_NOTE_BYTES, NotesError, NotesStore};
+pub(crate) use self::store::{MAX_NOTE_BYTES, NotesError, NotesStore, name_taken};
 pub(crate) use self::tools::AssistantNotes;
 pub(crate) use self::write::NoteTarget;
 

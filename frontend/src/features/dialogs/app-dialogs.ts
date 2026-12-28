@@ -1,5 +1,4 @@
 import m from 'mithril';
-import { toast } from 'mithril-materialized';
 import type { FileManagerClient } from '../../api/client/file-manager-client';
 import type { WorkspaceClient } from '../../api/client/workspace-client';
 import { t } from '../../i18n';
@@ -23,6 +22,7 @@ import type {
   TabId,
 } from '../../models';
 import type { CredentialStorage } from '../../models/runtime-capabilities';
+import { toast } from '../../utilities/toast';
 import { DownloadConfirmDialog } from '../actions/download-confirm-dialog';
 import { downloadAndReload } from '../actions/download-now';
 import { DownloadProgressDialog } from '../actions/download-progress-dialog';
@@ -908,7 +908,7 @@ export function renderAppDialogs(
             context: request.context,
           })
           .catch((error: unknown) =>
-            toast({ html: error instanceof Error ? error.message : t('action', 'unableToRun') }),
+            toast({ text: error instanceof Error ? error.message : t('action', 'unableToRun') }),
           );
       },
     }),
@@ -935,7 +935,7 @@ export function renderAppDialogs(
           .catch((error: unknown) => {
             // A cancelled run is not an error: it stops quietly after the current file.
             if (controller.signal.aborted) return;
-            toast({ html: error instanceof Error ? error.message : t('action', 'unableToRun') });
+            toast({ text: error instanceof Error ? error.message : t('action', 'unableToRun') });
           })
           .finally(() => dialogs.finishDownloadProgress());
       },
