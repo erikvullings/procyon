@@ -291,12 +291,14 @@ import type {
   SemanticUninstallReceipt,
   SemanticVocabulary,
   SemanticWorkerPatchResponse,
+  SetDirectoryWatchesRequest,
   SetPaneActivityRequest,
   Settings,
   SettingsBackup,
   SettingsImportChoice,
   SettingsSection,
   SettingsSectionPreview,
+  SharedLink,
   ShareLink,
   ShellIntegration,
   ShellIntegrationStatus,
@@ -454,6 +456,7 @@ import {
   diffRows as requestDiffRows,
   listDirectory as requestDirectory,
   listDirectoryChildren as requestDirectoryChildren,
+  setDirectoryWatches as requestDirectoryWatches,
   cancelDiskUsage as requestDiskUsageCancel,
   scanDiskUsage as requestDiskUsageScan,
   compareDiskUsageScan as requestDiskUsageScanCompare,
@@ -706,6 +709,9 @@ import {
   setVaultKeychain as requestSetVaultKeychainCall,
   setVaultRecoveryCodeUsed as requestSetVaultRecoveryCodeUsedCall,
   setVaultSettings as requestSetVaultSettingsCall,
+  createSharedLink as requestSharedLink,
+  revokeSharedLink as requestSharedLinkRevocation,
+  listSharedLinks as requestSharedLinks,
   createShareLink as requestShareLink,
   cancelSnapshotJob as requestSnapshotJobCancel,
   getSnapshotJob as requestSnapshotJobGet,
@@ -783,6 +789,7 @@ import { operationFromDto } from './operation-mapping';
 import type { PhotoJobOptions } from './photos-client';
 import { semanticVocabularyFromDto } from './semantic-vocabulary-mapping';
 import { searchScopeToDto, settingsFromDto, settingsToDto } from './settings-mapping';
+import { toSharedLink } from './shared-link-mapping';
 import { toolbarLayoutFromDto, toolbarLayoutToDto } from './toolbar-layout-mapping';
 import { buildVideoSegmentUrl, fetchVideoSegment } from './video-transport';
 import { clearWebClipboard, copyWebClipboard } from './web-clipboard-secret';
@@ -2192,6 +2199,28 @@ export class HttpFileManagerClient implements FileManagerClient {
     );
   }
 
+  async createSharedLink(sources: readonly Location[], minutes: number): Promise<SharedLink> {
+    const link = await expectStatus(
+      'createSharedLink',
+      201,
+      requestSharedLink({ locations: [...sources], expiresInSeconds: minutes * 60 }),
+    );
+    return toSharedLink(link);
+  }
+
+  async listSharedLinks(): Promise<SharedLink[]> {
+    const listed = await expectStatus('listSharedLinks', 200, requestSharedLinks());
+    return listed.links.map(toSharedLink);
+  }
+
+  async revokeSharedLink(id: string): Promise<void> {
+    await expectStatus('revokeSharedLink', 204, requestSharedLinkRevocation(id));
+  }
+
+  shareWithSystem(): Promise<never> {
+    return Promise.reject(desktopHostRequiredError());
+  }
+
   startLanShare(): Promise<never> {
     return lanUnavailable();
   }
@@ -2583,6 +2612,17 @@ export class HttpFileManagerClient implements FileManagerClient {
       requestEntryMetadata(request, init(signal)),
     );
     return entryMetadataFromDto(data);
+  }
+
+  async setDirectoryWatches(
+    request: SetDirectoryWatchesRequest,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await expectStatus(
+      'setDirectoryWatches',
+      204,
+      requestDirectoryWatches({ ...request, locations: [...request.locations] }, init(signal)),
+    );
   }
 
   async setPaneActivity(request: SetPaneActivityRequest, signal?: AbortSignal): Promise<void> {

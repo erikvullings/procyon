@@ -661,7 +661,12 @@ pub(crate) fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Re
 /// Routes reachable without a session token: an unauthenticated health probe, the pairing
 /// exchange, and the API documentation surfaces, none of which touches the filesystem.
 const PUBLIC_PATHS: &[&str] = &["/api/v1/health", "/api/v1/auth/pair"];
-const PUBLIC_PATH_PREFIXES: &[&str] = &["/api/v1/docs", "/api/v1/openapi.json"];
+// `/api/v1/shared/` holds the pages of shared links: the unguessable address is the permission.
+const PUBLIC_PATH_PREFIXES: &[&str] = &[
+    "/api/v1/docs",
+    "/api/v1/openapi.json",
+    crate::shares::PUBLIC_PREFIX,
+];
 
 /// Middleware that enforces session authentication on every other `/api/v1` route.
 pub async fn require_session(
@@ -722,8 +727,16 @@ fn query_resource(uri: &axum::http::Uri) -> Option<String> {
 
 /// The request URI with every `token` query value replaced, safe to write to logs (task 0521).
 pub fn redact_uri(uri: &axum::http::Uri) -> String {
+    // The address of a shared link is what grants access to it.
+    let path = match uri.path().strip_prefix(crate::shares::PUBLIC_PREFIX) {
+        Some(rest) => {
+            let after = rest.find('/').map_or("", |slash| &rest[slash..]);
+            format!("{}REDACTED{after}", crate::shares::PUBLIC_PREFIX)
+        }
+        None => uri.path().to_owned(),
+    };
     let Some(query) = uri.query() else {
-        return uri.path().to_owned();
+        return path;
     };
     let query = query
         .split('&')
@@ -733,7 +746,7 @@ pub fn redact_uri(uri: &axum::http::Uri) -> String {
         })
         .collect::<Vec<_>>()
         .join("&");
-    format!("{}?{query}", uri.path())
+    format!("{path}?{query}")
 }
 
 fn percent_decode(value: &str) -> String {
@@ -981,6 +994,12 @@ mod tests {
             let mode = std::fs::metadata(&path).unwrap().permissions().mode();
             assert_eq!(mode & 0o077, 0, "mode {mode:o}");
         }
+    }
+
+    #[test]
+    fn a_shared_link_address_is_not_logged() {
+        let uri = "/api/v1/shared/0123abcd/2".parse().expect("uri");
+        assert_eq!(redact_uri(&uri), "/api/v1/shared/REDACTED/2");
     }
 
     #[test]

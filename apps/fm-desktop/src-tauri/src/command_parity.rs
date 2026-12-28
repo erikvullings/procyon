@@ -33,6 +33,10 @@ const RENAMED: &[(&str, &str)] = &[
 /// Operations that exist over HTTP only: browser transfer and pairing/auth (task 0527, 0521)
 /// have no desktop counterpart, the desktop uses the tile and media protocols and native paths.
 const HTTP_ONLY: &[&str] = &[
+    // Links served by fm-server itself (task 0539); the desktop has no server to link to.
+    "create_shared_link",
+    "list_shared_links",
+    "revoke_shared_link",
     "abort_upload",
     "append_upload_chunk",
     "create_upload",
@@ -55,6 +59,8 @@ const HTTP_ONLY: &[&str] = &[
 /// yet (those last are parity gaps, not design: `cancel_rag`, `*_semantic_*`, `draft_note`).
 /// `cancel_thumbnail` needs no route: a browser simply aborts its request.
 const DESKTOP_ONLY: &[&str] = &[
+    // The operating system's share sheet (task 0539).
+    "share_with_system",
     // Transfer between computers listens on the local network, which a server must not (0453).
     "get_lan_status",
     "configure_lan",

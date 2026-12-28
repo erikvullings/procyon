@@ -100,19 +100,30 @@ pub(crate) async fn download_zip(
         require_within_roots(location, &state.accessible_roots, request_id)?;
     }
     let roots: Vec<Location> = locations.into_iter().map(Into::into).collect();
-    let cancellation = CancellationToken::new();
-    let entries = state
-        .service
-        .list_download_entries(&roots, &cancellation)
+    let (files, body) = zip_body(&state, &roots)
         .await
         .map_err(|error| ApiError::new(error, request_id))?;
     crate::audit::AuditEvent::new(
         crate::audit::AuditOperation::Download,
-        format!("zip of {} item(s), {} file(s)", roots.len(), entries.len()),
+        format!("zip of {} item(s), {files} file(s)", roots.len()),
         session_id.0,
     )
     .log();
+    attachment(body, "download.zip").map_err(|error| ApiError::new(error, request_id))
+}
 
+/// A ZIP of `roots` as a response body built while it is sent, and how many files it holds.
+/// The caller has checked that the roots may be read.
+pub(crate) async fn zip_body(
+    state: &AppState,
+    roots: &[Location],
+) -> Result<(usize, Body), ApplicationError> {
+    let cancellation = CancellationToken::new();
+    let entries = state
+        .service
+        .list_download_entries(roots, &cancellation)
+        .await?;
+    let files = entries.len();
     let (sender, receiver) = tokio::sync::mpsc::channel::<Result<Bytes, std::io::Error>>(4);
     let guard = cancellation.clone().drop_guard();
     let service = Arc::clone(&state.service);
@@ -124,23 +135,23 @@ pub(crate) async fn download_zip(
             let _ = sender.send(Err(error)).await;
         }
     });
+    let body = Body::from_stream(futures::stream::unfold(receiver, |mut receiver| async {
+        receiver.recv().await.map(|item| (item, receiver))
+    }));
+    Ok((files, body))
+}
+
+/// A ZIP response the browser saves as `name`.
+pub(crate) fn attachment(body: Body, name: &str) -> Result<Response<Body>, ApplicationError> {
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "application/zip")
         .header(
             header::CONTENT_DISPOSITION,
-            super::media::attachment_disposition("download.zip"),
+            super::media::attachment_disposition(name),
         )
-        .body(Body::from_stream(futures::stream::unfold(
-            receiver,
-            |mut receiver| async { receiver.recv().await.map(|item| (item, receiver)) },
-        )))
-        .map_err(|error| {
-            ApiError::new(
-                ApplicationError::InvalidRequest(error.to_string()),
-                request_id,
-            )
-        })
+        .body(body)
+        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))
 }
 
 async fn write_archive(

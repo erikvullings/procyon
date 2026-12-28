@@ -744,6 +744,38 @@ async fn create_list_open_and_delete_workspace_round_trip_through_dtos() {
 }
 
 #[tokio::test]
+async fn directory_watches_end_with_their_workspace() {
+    let (dir, service) = service();
+    let workspace = service
+        .create_workspace(None)
+        .await
+        .expect("create must succeed");
+    let watch = fm_transport_dto::SetDirectoryWatchesRequest {
+        workspace_id: workspace.id,
+        locations: vec![location_dto_for(dir.path())],
+    };
+
+    service
+        .set_directory_watches(watch.clone())
+        .await
+        .expect("watch must succeed");
+    assert_eq!(service.directories.tree_watch_count().await, 1);
+    service.clear_directory_watches().await;
+    assert_eq!(service.directories.tree_watch_count().await, 0);
+
+    service
+        .set_directory_watches(watch.clone())
+        .await
+        .expect("watch must succeed");
+    service
+        .delete_workspace(workspace.id, None)
+        .await
+        .expect("delete must succeed");
+    assert_eq!(service.directories.tree_watch_count().await, 0);
+    assert!(service.set_directory_watches(watch).await.is_err());
+}
+
+#[tokio::test]
 async fn apply_workspace_command_reports_a_stale_revision_conflict() {
     let (_dir, service) = service();
     let created = service

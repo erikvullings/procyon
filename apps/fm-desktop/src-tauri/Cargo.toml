@@ -38,10 +38,12 @@ semantic-gemma = ["fm-semantic-worker/gemma-launch"]
 tauri-build = { workspace = true, features = [] }
 
 [dependencies]
+futures.workspace = true
 fm-application.workspace = true
 fm-credentials.workspace = true
 fm-domain.workspace = true
 fm-events.workspace = true
+fm-lan = { path = "../../../crates/fm-lan" }
 fm-platform.workspace = true
 fm-search-acceleration.workspace = true
 fm-semantic-components.workspace = true

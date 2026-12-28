@@ -126,3 +126,25 @@
   background: var(--fm-hover);
   color: var(--fm-text);
 }
+
+.fm-tree-row-group {
+  color: var(--fm-text-muted);
+  font-weight: 600;
+}
+
+.fm-directory-tree-all {
+  margin-left: auto;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.fm-directory-tree-all[aria-pressed="true"] {
+  border-color: var(--fm-border);
+  background: var(--fm-selection);
+  color: var(--fm-text);
+}

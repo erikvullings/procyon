@@ -15,7 +15,6 @@ import {
 } from '../features/image-batch/image-batch-form';
 import { SHOW_ON_MAP_ACTION_ID } from '../features/image-map/image-map-actions';
 import { EDIT_IMAGE_METADATA_ACTION_ID } from '../features/image-metadata/image-metadata-edit';
-import { LAN_SHARE_ACTION_ID } from '../features/lan-share/lan-share-dialog';
 import { LAN_TRANSFER_ACTION_ID } from '../features/lan-transfer/lan-offers';
 import {
   SAVE_TERMINAL_NOTE_ACTION_ID,
@@ -46,7 +45,7 @@ import { RECIPES_ACTION_ID } from '../features/recipes/recipe-form';
 import { JSONL_INDEX_ACTION_ID } from '../features/semantic/jsonl-index';
 import { SKOS_IMPORT_ACTION_ID } from '../features/semantic/skos-import';
 import { SETTINGS_TRANSFER_ACTION_ID } from '../features/settings-transfer/transfer-form';
-import { SHARE_LINK_ACTION_ID } from '../features/share-link/share-link-actions';
+import { SHARE_ACTION_ID } from '../features/share/share-options';
 import { COMBINE_FILES_ACTION_ID, SPLIT_FILE_ACTION_ID } from '../features/split/split-actions';
 import { SYNC_PROFILES_ACTION_ID } from '../features/sync-profiles/sync-profile-actions';
 import { actionTitle, t } from '../i18n';
@@ -133,7 +132,7 @@ export function createActionsWiring(shellState: ShellState) {
         ...descriptor(PREVIOUS_VERSIONS_ACTION_ID, t('previousVersions', 'action'), {}),
         defaultShortcuts: [PREVIOUS_VERSIONS_SHORTCUT],
       },
-      descriptor(SHARE_LINK_ACTION_ID, t('shareLink', 'action'), { requiresSelection: true }),
+      descriptor(SHARE_ACTION_ID, t('share', 'action'), {}),
       descriptor(COMPARE_BY_CONTENT_ACTION_ID, t('fileDiff', 'compareByContentAction'), {}),
       descriptor(SYNC_PROFILES_ACTION_ID, t('syncProfiles', 'action'), {}),
       descriptor(SPLIT_FILE_ACTION_ID, t('splitCombine', 'splitAction'), {
@@ -158,10 +157,7 @@ export function createActionsWiring(shellState: ShellState) {
       // A browser cannot listen on the network, so the hosted web app does not offer this.
       ...(ui(shellState).runtimeKind === 'http'
         ? []
-        : [
-            descriptor(LAN_TRANSFER_ACTION_ID, t('lanTransfer', 'action'), {}),
-            descriptor(LAN_SHARE_ACTION_ID, t('lanShare', 'action'), {}),
-          ]),
+        : [descriptor(LAN_TRANSFER_ACTION_ID, t('lanTransfer', 'action'), {})]),
       descriptor(AUDIO_TAGS_ACTION_ID, t('audioTags', 'action'), { requiresSelection: true }),
       descriptor(PDF_TOOLS_ACTION_ID, t('pdfTools', 'action'), { requiresSelection: true }),
       descriptor(IMAGE_BATCH_ACTION_ID, t('imageBatch', 'action'), { requiresSelection: true }),

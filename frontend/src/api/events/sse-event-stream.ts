@@ -24,6 +24,7 @@ const EVENT_TYPES = [
   'workspace.tabViewChanged',
   'directory.snapshot',
   'directory.delta',
+  'directory.changed',
   'operation.created',
   'operation.progress',
   'operation.stateChanged',

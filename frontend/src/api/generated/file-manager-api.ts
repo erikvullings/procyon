@@ -68,6 +68,7 @@ import type {
   CreateSemanticIndexRemovalPlanRequestDto,
   CreateSemanticInstallationOfferRequestDto,
   CreateShareLinkRequestDto,
+  CreateShareRequest,
   CreateUploadRequest,
   CreateWorkspaceRequestDto,
   DeleteFileTagRequestDto,
@@ -396,6 +397,7 @@ import type {
   SemanticVocabularyDto,
   SemanticWorkerPatchResponseDto,
   SetAgentLessonStatusRequestDto,
+  SetDirectoryWatchesRequest,
   SetFinderTagsParams,
   SetNotesRootRequestDto,
   SetPaneActivityRequest,
@@ -405,6 +407,8 @@ import type {
   SettingsDto,
   SettingsSectionPreviewDto,
   ShareLinkDto,
+  SharedLinkDto,
+  SharedLinksDto,
   SnapshotJobPageDto,
   SplitFaceClusterRequestDto,
   SplitFaceClusterResponseDto,
@@ -3467,6 +3471,54 @@ export const calculateFolderSize = async (calculateFolderSizeRequestDto: Calcula
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(calculateFolderSizeRequestDto)
+  }
+);}
+
+
+
+export type setDirectoryWatchesResponse204 = {
+  data: void
+  status: 204
+}
+
+export type setDirectoryWatchesResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type setDirectoryWatchesResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type setDirectoryWatchesResponseSuccess = (setDirectoryWatchesResponse204) & {
+  headers: Headers;
+};
+export type setDirectoryWatchesResponseError = (setDirectoryWatchesResponse403 | setDirectoryWatchesResponse404) & {
+  headers: Headers;
+};
+
+export type setDirectoryWatchesResponse = (setDirectoryWatchesResponseSuccess | setDirectoryWatchesResponseError)
+
+export const getSetDirectoryWatchesUrl = () => {
+
+
+
+
+  return `/api/v1/directories/watches`
+}
+
+/**
+ * @summary Replaces the folders watched for a workspace's directory tree (task 0517).
+ */
+export const setDirectoryWatches = async (setDirectoryWatchesRequest: SetDirectoryWatchesRequest, options?: Parameters<typeof fetchMutator>[1]): Promise<setDirectoryWatchesResponse> => {
+
+  return fetchMutator<setDirectoryWatchesResponse>(getSetDirectoryWatchesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setDirectoryWatchesRequest)
   }
 );}
 
@@ -14988,6 +15040,133 @@ export const previewSettingsImport = async (settingsBundleRequestDto: SettingsBu
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(settingsBundleRequestDto)
+  }
+);}
+
+
+
+export type listSharedLinksResponse200 = {
+  data: SharedLinksDto
+  status: 200
+}
+
+export type listSharedLinksResponseSuccess = (listSharedLinksResponse200) & {
+  headers: Headers;
+};
+;
+
+export type listSharedLinksResponse = (listSharedLinksResponseSuccess)
+
+export const getListSharedLinksUrl = () => {
+
+
+
+
+  return `/api/v1/shares`
+}
+
+/**
+ * @summary Lists the links that are open.
+ */
+export const listSharedLinks = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<listSharedLinksResponse> => {
+
+  return fetchMutator<listSharedLinksResponse>(getListSharedLinksUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type createSharedLinkResponse201 = {
+  data: SharedLinkDto
+  status: 201
+}
+
+export type createSharedLinkResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type createSharedLinkResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type createSharedLinkResponseSuccess = (createSharedLinkResponse201) & {
+  headers: Headers;
+};
+export type createSharedLinkResponseError = (createSharedLinkResponse400 | createSharedLinkResponse403) & {
+  headers: Headers;
+};
+
+export type createSharedLinkResponse = (createSharedLinkResponseSuccess | createSharedLinkResponseError)
+
+export const getCreateSharedLinkUrl = () => {
+
+
+
+
+  return `/api/v1/shares`
+}
+
+/**
+ * @summary Makes a read-only link to files and folders.
+ */
+export const createSharedLink = async (createShareRequest: CreateShareRequest, options?: Parameters<typeof fetchMutator>[1]): Promise<createSharedLinkResponse> => {
+
+  return fetchMutator<createSharedLinkResponse>(getCreateSharedLinkUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createShareRequest)
+  }
+);}
+
+
+
+export type revokeSharedLinkResponse204 = {
+  data: void
+  status: 204
+}
+
+export type revokeSharedLinkResponse404 = {
+  data: void
+  status: 404
+}
+
+export type revokeSharedLinkResponseSuccess = (revokeSharedLinkResponse204) & {
+  headers: Headers;
+};
+export type revokeSharedLinkResponseError = (revokeSharedLinkResponse404) & {
+  headers: Headers;
+};
+
+export type revokeSharedLinkResponse = (revokeSharedLinkResponseSuccess | revokeSharedLinkResponseError)
+
+export const getRevokeSharedLinkUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/shares/${id}`
+}
+
+/**
+ * @summary Ends a link, cutting off downloads through it.
+ */
+export const revokeSharedLink = async (id: string, options?: Parameters<typeof fetchMutator>[1]): Promise<revokeSharedLinkResponse> => {
+
+  return fetchMutator<revokeSharedLinkResponse>(getRevokeSharedLinkUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
   }
 );}
 

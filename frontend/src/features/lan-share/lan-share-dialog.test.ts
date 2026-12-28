@@ -30,7 +30,7 @@ const press = (label: string): void => {
 const mountDialog = (overrides: Partial<LanShareDialogAttrs> = {}): void => {
   let shares: LanShare[] = [];
   const attrs: LanShareDialogAttrs = {
-    request: { sources },
+    request: { kind: 'lan', sources },
     start: vi.fn(async () => {
       const share = {
         id: 's1',
@@ -46,6 +46,7 @@ const mountDialog = (overrides: Partial<LanShareDialogAttrs> = {}): void => {
     stop: vi.fn(async () => {
       shares = [];
     }),
+    onCopy: vi.fn(),
     onCancel: vi.fn(),
     ...overrides,
   };
@@ -75,6 +76,38 @@ describe('LanShareDialog', () => {
     await settle();
 
     expect(root.querySelector('img')).toBeNull();
+  });
+
+  it('lets files be sent back to the folder, without replacing any', async () => {
+    const folder: Location = { providerId: 'local', uri: 'file:///tmp/in' };
+    const start = vi.fn().mockResolvedValue(undefined);
+    mountDialog({ request: { kind: 'lan', sources: [], folder }, start });
+    await settle();
+    const share = [...root.querySelectorAll('button')].find((b) => b.textContent === 'Share');
+    expect(share?.disabled).toBe(true);
+
+    const box = root.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    if (box === null) throw new Error('missing switch');
+    box.click();
+    m.redraw.sync();
+    expect(root.textContent).toContain('can also send files');
+    press('Share');
+    await settle();
+
+    expect(start).toHaveBeenCalledWith(expect.anything(), 15, { folder, policy: 'keepBoth' });
+    expect(root.textContent).not.toContain('Replace');
+  });
+
+  it('offers hours for a server link, which has no code', async () => {
+    const link = { id: 'l', url: 'https://h/api/v1/shared/x/', names: ['a'], expiresAt: 0 };
+    const onCopy = vi.fn();
+    mountDialog({ request: { kind: 'server', sources }, list: async () => [link], onCopy });
+    await settle();
+
+    expect(root.textContent).toContain('1 hour');
+    expect(root.querySelector('img')).toBeNull();
+    press('Copy');
+    expect(onCopy).toHaveBeenCalledWith(link.url);
   });
 
   it('shows why sharing failed', async () => {

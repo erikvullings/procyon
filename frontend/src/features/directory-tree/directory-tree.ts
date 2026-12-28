@@ -13,6 +13,7 @@ import {
   type FlatTreeNode,
   flattenVisibleTree,
   type TreeChildrenState,
+  type TreeNodeInput,
 } from './directory-tree-state';
 import { interpretTreeKey } from './tree-keybindings';
 import './directory-tree.css';
@@ -22,8 +23,9 @@ const DEFAULT_OVERSCAN = 8;
 const DEFAULT_VIEWPORT_HEIGHT = 240;
 
 export interface DirectoryTreeAttrs {
-  /** The node the tree is rooted at — the active pane's provider root. */
-  readonly root: { readonly location: Location; readonly name: string };
+  /** The node the tree is rooted at — the active pane's provider root — or the groups of the
+   * all-locations tree. */
+  readonly root: TreeNodeInput | readonly TreeNodeInput[];
   readonly state: TreeChildrenState;
   /** The active pane's current location, highlighted and kept in view. */
   readonly activeLocationUri?: string;
@@ -52,8 +54,14 @@ export interface DirectoryTreeAttrs {
   readonly label?: string;
 }
 
-function rowId(uri: string): string {
-  return `fm-tree-row-${encodeURIComponent(uri)}`;
+function rowId(key: string): string {
+  return `fm-tree-row-${encodeURIComponent(key)}`;
+}
+
+/** The single root's own row has its URI as id; rows below it are named the same way, so only a
+ * folder listed twice (two groups) needs its whole path. */
+function rowKey(row: FlatTreeNode, grouped: boolean): string {
+  return grouped ? row.key : row.location.uri;
 }
 
 /** A keyboard-navigable, lazily-expanding directory-tree sidebar (task 0139). Presentational
@@ -63,7 +71,7 @@ function rowId(uri: string): string {
 export const DirectoryTree: FactoryComponent<DirectoryTreeAttrs> = () => {
   let element: HTMLElement | undefined;
   let scrollTop = 0;
-  let focusedUri: string | undefined;
+  let focusedKey: string | undefined;
   let resizeObserver: ResizeObserver | undefined;
   let unregisterPointerDropTarget: (() => void) | undefined;
   let currentAttrs: DirectoryTreeAttrs;
@@ -105,14 +113,13 @@ export const DirectoryTree: FactoryComponent<DirectoryTreeAttrs> = () => {
       currentAttrs = attrs;
       const rows = flattenVisibleTree(attrs.root, attrs.state);
       currentRows = rows;
-      const rowsByUri = new Map(rows.map((row, index) => [row.location.uri, index]));
-      if (focusedUri === undefined || !rowsByUri.has(focusedUri)) {
-        focusedUri =
-          attrs.activeLocationUri !== undefined && rowsByUri.has(attrs.activeLocationUri)
-            ? attrs.activeLocationUri
-            : rows[0]?.location.uri;
+      const grouped = !('location' in attrs.root);
+      const indexByKey = new Map(rows.map((row, index) => [rowKey(row, grouped), index]));
+      if (focusedKey === undefined || !indexByKey.has(focusedKey)) {
+        const active = rows.find((row) => row.location.uri === attrs.activeLocationUri) ?? rows[0];
+        focusedKey = active === undefined ? undefined : rowKey(active, grouped);
       }
-      const focusedIndex = focusedUri === undefined ? -1 : (rowsByUri.get(focusedUri) ?? -1);
+      const focusedIndex = focusedKey === undefined ? -1 : (indexByKey.get(focusedKey) ?? -1);
       const viewportHeight =
         attrs.viewportHeight ?? (element?.clientHeight || DEFAULT_VIEWPORT_HEIGHT);
       const window = calculateVisibleWindow({
@@ -128,23 +135,26 @@ export const DirectoryTree: FactoryComponent<DirectoryTreeAttrs> = () => {
         const row = rows[index];
         if (row === undefined) continue;
         const selected = row.location.uri === attrs.activeLocationUri;
-        const focused = row.location.uri === focusedUri;
+        const key = rowKey(row, grouped);
+        const focused = key === focusedKey;
         const expandable = row.hasChildren !== false;
+        // A single root has nothing to collapse into.
+        const soleRoot = row.depth === 0 && !row.group;
         children.push(
           m(
             '.fm-tree-row',
             {
-              key: row.location.uri,
-              id: rowId(row.location.uri),
+              key,
+              id: rowId(key),
               role: 'treeitem',
               'data-entry-index': index,
               draggable:
-                row.depth > 0 &&
+                !row.fixed &&
                 attrs.onDragStart !== undefined &&
                 attrs.onPointerDragStart === undefined,
               ondragstart: (event: DragEvent) => {
                 if (
-                  row.depth === 0 ||
+                  row.fixed ||
                   (event.target as Element).closest('.fm-tree-expand-toggle') !== null
                 ) {
                   event.preventDefault();
@@ -158,7 +168,7 @@ export const DirectoryTree: FactoryComponent<DirectoryTreeAttrs> = () => {
               },
               onpointerdown: (event: PointerEvent) => {
                 if (
-                  row.depth === 0 ||
+                  row.fixed ||
                   attrs.onPointerDragStart === undefined ||
                   (event.target as Element).closest('.fm-tree-expand-toggle') !== null
                 )
@@ -174,7 +184,7 @@ export const DirectoryTree: FactoryComponent<DirectoryTreeAttrs> = () => {
                 });
               },
               ondragover: (event: DragEvent) => {
-                if (attrs.onDragOver?.(row.location, event) !== true) return;
+                if (row.group || attrs.onDragOver?.(row.location, event) !== true) return;
                 event.preventDefault();
                 dragTargetUri = row.location.uri;
               },
@@ -184,7 +194,7 @@ export const DirectoryTree: FactoryComponent<DirectoryTreeAttrs> = () => {
               ondrop: (event: DragEvent) => {
                 event.preventDefault();
                 dragTargetUri = undefined;
-                attrs.onDrop?.(row.location, event);
+                if (!row.group) attrs.onDrop?.(row.location, event);
               },
               'aria-level': row.depth + 1,
               'aria-expanded': expandable ? (row.expanded ? 'true' : 'false') : undefined,
@@ -193,6 +203,7 @@ export const DirectoryTree: FactoryComponent<DirectoryTreeAttrs> = () => {
                 selected ? 'fm-tree-row-selected' : '',
                 focused ? 'fm-tree-row-focused' : '',
                 dragTargetUri === row.location.uri ? 'fm-drop-target' : '',
+                row.group ? 'fm-tree-row-group' : '',
               ]
                 .filter(Boolean)
                 .join(' '),
@@ -202,14 +213,14 @@ export const DirectoryTree: FactoryComponent<DirectoryTreeAttrs> = () => {
               },
               onclick: () => {
                 if (consumePointerFileDragClick()) return;
-                focusedUri = row.location.uri;
-                attrs.onActivate(row.location);
+                focusedKey = key;
+                if (row.group) attrs.onToggleExpand(row.location);
+                else attrs.onActivate(row.location);
               },
             },
             [
-              // The root has nothing to collapse into and no siblings to align with, so it skips
-              // the expand-toggle affordance entirely rather than reserving space for a hidden one.
-              row.depth === 0
+              // A single root skips the expand toggle entirely rather than reserving space for it.
+              soleRoot
                 ? undefined
                 : m(
                     'button.fm-tree-expand-toggle',
@@ -245,20 +256,20 @@ export const DirectoryTree: FactoryComponent<DirectoryTreeAttrs> = () => {
           role: 'tree',
           tabindex: 0,
           'aria-label': attrs.label ?? t('tree', 'directoryTree'),
-          'aria-activedescendant': focusedUri === undefined ? undefined : rowId(focusedUri),
+          'aria-activedescendant': focusedKey === undefined ? undefined : rowId(focusedKey),
           style: { height: attrs.viewportHeight === undefined ? '100%' : `${viewportHeight}px` },
           oncreate: (vnode: VnodeDOM) => {
             element = vnode.dom as HTMLElement;
             unregisterPointerDropTarget = registerPointerFileDropTarget(element, {
               onDragOver: (index, event) => {
                 const row = index === undefined ? undefined : currentRows[index];
-                return row === undefined
+                return row === undefined || row.group
                   ? false
                   : (currentAttrs.onDragOver?.(row.location, event) ?? false);
               },
               onDrop: (index, event) => {
                 const row = index === undefined ? undefined : currentRows[index];
-                if (row !== undefined) currentAttrs.onDrop?.(row.location, event);
+                if (row !== undefined && !row.group) currentAttrs.onDrop?.(row.location, event);
               },
             });
             if (attrs.viewportHeight === undefined && typeof ResizeObserver !== 'undefined') {
@@ -292,7 +303,7 @@ export const DirectoryTree: FactoryComponent<DirectoryTreeAttrs> = () => {
                 const nextIndex = clampIndex(focusedIndex + command.offset, rows.length);
                 const next = rows[nextIndex];
                 if (next !== undefined) {
-                  focusedUri = next.location.uri;
+                  focusedKey = rowKey(next, grouped);
                   moveFocusIntoView(rows, nextIndex, viewportHeight);
                 }
                 break;
@@ -301,7 +312,7 @@ export const DirectoryTree: FactoryComponent<DirectoryTreeAttrs> = () => {
                 const nextIndex = command.edge === 'first' ? 0 : rows.length - 1;
                 const next = rows[nextIndex];
                 if (next !== undefined) {
-                  focusedUri = next.location.uri;
+                  focusedKey = rowKey(next, grouped);
                   moveFocusIntoView(rows, nextIndex, viewportHeight);
                 }
                 break;
@@ -313,7 +324,7 @@ export const DirectoryTree: FactoryComponent<DirectoryTreeAttrs> = () => {
               case 'moveFocusToFirstChild': {
                 const next = rows[focusedIndex + 1];
                 if (next !== undefined && next.depth === row.depth + 1) {
-                  focusedUri = next.location.uri;
+                  focusedKey = rowKey(next, grouped);
                   moveFocusIntoView(rows, focusedIndex + 1, viewportHeight);
                 }
                 break;
@@ -322,7 +333,7 @@ export const DirectoryTree: FactoryComponent<DirectoryTreeAttrs> = () => {
                 for (let index = focusedIndex - 1; index >= 0; index -= 1) {
                   const candidate = rows[index];
                   if (candidate !== undefined && candidate.depth < row.depth) {
-                    focusedUri = candidate.location.uri;
+                    focusedKey = rowKey(candidate, grouped);
                     moveFocusIntoView(rows, index, viewportHeight);
                     break;
                   }
@@ -330,7 +341,8 @@ export const DirectoryTree: FactoryComponent<DirectoryTreeAttrs> = () => {
                 break;
               }
               case 'activate':
-                attrs.onActivate(row.location);
+                if (row.group) attrs.onToggleExpand(row.location);
+                else attrs.onActivate(row.location);
                 break;
               case 'moveFocusOut':
                 // Handled entirely here rather than relying on the event bubbling to a

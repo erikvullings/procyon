@@ -7,6 +7,7 @@ import type { CompareCaseDto } from './compareCaseDto.ts';
 import type { ConflictPolicyDto } from './conflictPolicyDto.ts';
 import type { DateFormatDto } from './dateFormatDto.ts';
 import type { DefaultPaneLayoutDto } from './defaultPaneLayoutDto.ts';
+import type { DirectoryTreeSettingsDto } from './directoryTreeSettingsDto.ts';
 import type { DocumentHubSettingsDto } from './documentHubSettingsDto.ts';
 import type { FavouriteLocationDto } from './favouriteLocationDto.ts';
 import type { FileTemplateDto } from './fileTemplateDto.ts';
@@ -88,6 +89,8 @@ export interface SettingsDto {
      * @minimum 0
      */
   diffMaxFileMb?: number;
+  /** The directory-tree sidebar (task 0517). */
+  directoryTree?: DirectoryTreeSettingsDto;
   /** The document hub virtual folder (task 0357). */
   documentHub?: DocumentHubSettingsDto;
   /** Whether the editor closes brackets and quotes as they are typed. */

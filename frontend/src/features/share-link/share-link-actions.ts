@@ -1,8 +1,5 @@
 import type { Location } from '../../models';
 
-/** Creates a link that others can open the selected file or folder through (task 0507). */
-export const SHARE_LINK_ACTION_ID = 'client.shareLink';
-
 /** What the dialog shares. */
 export interface ShareLinkDialogRequest {
   readonly location: Location;

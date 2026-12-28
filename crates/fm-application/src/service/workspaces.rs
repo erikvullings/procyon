@@ -72,6 +72,9 @@ impl FileManagerService {
         expected_revision: Option<u64>,
     ) -> Result<(), ApplicationError> {
         self.workspaces.delete(id.into(), expected_revision).await?;
+        self.directories
+            .set_tree_watches(id.into(), Vec::new())
+            .await;
         let _ = self.semantic_library().await.detach_workspace(id.into());
         Ok(())
     }

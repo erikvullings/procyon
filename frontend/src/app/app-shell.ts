@@ -467,6 +467,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     replaceWorkspace,
     refetchAffectedPanes,
     prepareMedia,
+    updateSettings: (update: (settings: Settings) => Settings) =>
+      updateLocationSettings(shellState.client, update),
     openViewer: (
       client: FileManagerClient,
       paneId: PaneId,
@@ -1344,17 +1346,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     remember: terminalRemember,
   } = terminalHostBridge;
 
-  /** A short display label for the tree sidebar's root row - the host segment of a remote
-   * provider's URI (e.g. `sftp://my-server/` -> "my-server"), or "/" for a local root. */
-  function treeRootName(location: Location): string {
-    try {
-      const host = new URL(location.uri).host;
-      return host === '' ? '/' : host;
-    } catch {
-      return location.providerId;
-    }
-  }
-
   const backendEventContext: BackendEventContext = createBackendEventContext({
     shellState,
     opsWiring,
@@ -1363,6 +1354,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     applyRemoteWorkspaceSnapshot,
     applyDelta,
     refetchAffectedPanes,
+    directoryChanged: (location) => treeWiring.directoryChanged(location),
     activeDirectory,
     activeTabKey,
     operationSettled: culling.operationSettled,
@@ -3419,6 +3411,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.unsubscribeLaunches?.();
       shellState.client.disconnect();
       disposeShellControllers?.();
+      treeWiring.disposeDirectoryTree();
       document.documentElement.style.removeProperty('--fm-font-size');
       document.documentElement.style.removeProperty('--fm-row-height');
     },
@@ -3427,11 +3420,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       const currentWorkspace = ui(shellState).workspace;
       syncNativeMenu();
       const { contextMenu, semanticEnrolmentRequest } = requests(shellState);
-      const { currentSettings, semanticInstallation, availableAppUpdate, treeRootLocation } =
-        ui(shellState);
+      const { currentSettings, semanticInstallation, availableAppUpdate } = ui(shellState);
       syncWindowTitle();
       knowledgeWiring.refreshThemesForWorkspaceChange();
-      if (ui(shellState).treeSidebarOpen) treeWiring.syncDirectoryTreeToActiveLocation();
+      treeWiring.reconcileDirectoryTree();
       setUi(
         shellState,
         'currentEntryFormatSettings',
@@ -4905,9 +4897,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               );
             })(),
             (() => {
-              if (!ui(shellState).treeSidebarOpen || treeRootLocation === undefined)
-                return undefined;
-              const treeRoot = treeRootLocation;
+              const treeRoots = ui(shellState).treeSidebarOpen ? treeWiring.treeRoots() : undefined;
+              if (treeRoots === undefined) return undefined;
               const activeLocationUri = activeDirectory()?.location.uri;
               return m.fragment({}, [
                 m('button.fm-directory-tree-backdrop', {
@@ -4920,6 +4911,17 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                   m('.fm-directory-tree-header', [
                     m('span', t('tree', 'directoryTree')),
                     m(
+                      'button.fm-directory-tree-all',
+                      {
+                        type: 'button',
+                        'aria-pressed':
+                          currentSettings?.directoryTree.allLocations === true ? 'true' : 'false',
+                        disabled: currentSettings === undefined,
+                        onclick: treeWiring.toggleAllLocations,
+                      },
+                      t('tree', 'allLocations'),
+                    ),
+                    m(
                       'button.fm-directory-tree-close',
                       {
                         type: 'button',
@@ -4930,7 +4932,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                     ),
                   ]),
                   m(DirectoryTree, {
-                    root: { location: treeRoot, name: treeRootName(treeRoot) },
+                    root: treeRoots,
                     state: ui(shellState).treeState,
                     ...(activeLocationUri === undefined ? {} : { activeLocationUri }),
                     onToggleExpand: (location: Location) => {

@@ -71,7 +71,7 @@ import {
   syncPlanItemFromDto,
 } from './comparison';
 import type { GeoTransform } from './geo';
-import type { ActionId, EntryId, OperationId, PaneId } from './ids';
+import type { ActionId, EntryId, OperationId, PaneId, WorkspaceId } from './ids';
 import type { ImageMetadataEdit } from './image-metadata';
 import type { ImageTransform } from './image-transform';
 import type { Location } from './location';
@@ -137,6 +137,13 @@ export interface EntryMetadataRequest {
 export interface SetPaneActivityRequest {
   paneId: PaneId;
   active: boolean;
+}
+
+/** Replaces the folders whose changes are reported for a workspace's directory tree
+ * (`POST /api/v1/directories/watches`, task 0517). Changes arrive as `directory.changed` events. */
+export interface SetDirectoryWatchesRequest {
+  workspaceId: WorkspaceId;
+  locations: readonly Location[];
 }
 
 /** Supplies an archive password to the backend-session-only credential cache. */

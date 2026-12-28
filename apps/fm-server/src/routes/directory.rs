@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use fm_transport_dto::{
     ApplicationErrorDto, DirectorySnapshotDto, EntryMetadataDto, EntryMetadataRequest,
     EntrySummaryDto, ListDirectoryChildrenRequest, ListDirectoryRequest, NavigateRequest,
-    SetPaneActivityRequest,
+    SetDirectoryWatchesRequest, SetPaneActivityRequest,
 };
 use std::time::Instant;
 use tower_http::request_id::RequestId;
@@ -244,6 +244,35 @@ pub(crate) async fn get_entry_metadata(
         .map(EntryMetadataDto::from)
         .map(Json)
         .map_err(|error| ApiError::new(error, request_id))
+}
+
+/// Replaces the folders watched for a workspace's directory tree (task 0517).
+#[utoipa::path(
+    post,
+    path = "/api/v1/directories/watches",
+    operation_id = "setDirectoryWatches",
+    request_body = SetDirectoryWatchesRequest,
+    responses(
+        (status = 204, description = "The watched folders were replaced"),
+        (status = 403, description = "A folder is outside the accessible roots", body = ApplicationErrorDto),
+        (status = 404, description = "No workspace exists with this id", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn set_directory_watches(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<SetDirectoryWatchesRequest>,
+) -> Result<StatusCode, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    for location in &request.locations {
+        crate::error::require_within_roots(location, &state.accessible_roots, request_id)?;
+    }
+    state
+        .service
+        .set_directory_watches(request)
+        .await
+        .map_err(|error| ApiError::new(error, request_id))?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Marks whether a pane is currently in the foreground, so a poll-tracked

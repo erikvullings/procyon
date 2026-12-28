@@ -1137,6 +1137,10 @@ export const pl = {
     localCopyInCloud: 'Na tym urządzeniu i w chmurze',
   },
   tree: {
+    allLocations: 'Wszystkie lokalizacje',
+    favourites: 'Ulubione',
+    connections: 'Połączenia',
+    openArchives: 'Otwarte archiwa',
     directoryTree: 'Drzewo katalogów',
     toggleSidebar: 'Pokaż/ukryj drzewo katalogów',
     expand: 'Rozwiń {name}',
@@ -5222,10 +5226,7 @@ export const pl = {
     noSelection: 'Zaznacz pliki lub foldery, aby zmienić ich atrybuty.',
   },
   shareLink: {
-    action: 'Kopiuj link do udostępniania...',
     title: 'Link do udostępniania',
-    selectOne: 'Zaznacz plik lub folder do udostępnienia.',
-    unsupported: 'Linki udostępniania są dostępne tylko dla plików OneDrive i S3.',
     kind: 'Co umożliwia link',
     kindView: 'Tylko wyświetlanie',
     kindEdit: 'Wyświetlanie i edycja',
@@ -5799,9 +5800,24 @@ export const pl = {
     outcome_notStarted: 'Nie rozpoczęta',
     matches: { 1: '1 element', n: 'Elementy: {n}' },
   },
+  share: {
+    action: 'Udostępnij...',
+    title: 'Udostępnianie',
+    qr: 'Kod QR w tej sieci',
+    system: 'Systemowe menu udostępniania',
+    providerLink: 'Łącze z usługi przechowywania',
+    serverLink: 'Łącze z tego serwera',
+  },
   lanShare: {
-    localOnly: 'W ten sposób można udostępniać tylko pliki z tego komputera.',
-    action: 'Udostępnij kodem QR...',
+    receiveWarning: 'Każdy, kto ma adres, może też wysyłać pliki do tego folderu.',
+    receiving: 'Odesłane pliki trafiają do {folder}',
+    serverTitle: 'Łącza z tego serwera',
+    serverWarning:
+      'Każdy, kto ma łącze, może pobrać te pliki, dopóki nie wygaśnie lub go nie zatrzymasz.',
+    day: '1 dzień',
+    week: '7 dni',
+    copy: 'Kopiuj',
+    receive: 'Pozwól innym wysyłać pliki do {folder}',
     title: 'Udostępnij kodem QR',
     warning:
       'Każdy w tej sieci, kto zobaczy kod lub adres, może pobrać te pliki, a połączenie nie jest szyfrowane. System może poprosić o zezwolenie na połączenia przychodzące.',

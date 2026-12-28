@@ -144,6 +144,8 @@ export interface BackendEventContext {
   /** Returns the current revision for the active tab in `paneId`, or `undefined` if unknown. */
   getActiveDirectoryRevision(paneId: PaneId): number | undefined;
   applyDelta(paneId: PaneId, delta: DirectoryDelta): void;
+  /** A folder the directory tree watches changed. */
+  directoryChanged?(location: Location): void;
   refetchAffectedPanes(
     paneId?: PaneId,
     options?: {
@@ -395,6 +397,11 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
       const currentRevision = ctx.getActiveDirectoryRevision(payload.snapshot.paneId);
       if (currentRevision !== undefined && payload.snapshot.revision <= currentRevision) return;
       ctx.applyDelta(payload.snapshot.paneId, { type: 'reset', snapshot: payload.snapshot });
+      return;
+    }
+
+    if (payload.type === 'directory.changed') {
+      ctx.directoryChanged?.(payload.location);
       return;
     }
 

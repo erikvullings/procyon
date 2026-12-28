@@ -99,6 +99,7 @@ import type {
   SearchInFileRequest,
   SearchInFileResult,
   SearchStructuredRowsRequest,
+  SetDirectoryWatchesRequest,
   SetPaneActivityRequest,
   ShareLink,
   SpotlightComment,
@@ -629,6 +630,16 @@ export class MockWorkspaceClient implements WorkspaceClient {
     signal?: AbortSignal,
   ): Promise<readonly EntrySummary[]> {
     return this.ctx.perform('listDirectoryChildren', signal, () => {
+      // `mock:///large/10000` lists that many subfolders, for trying the tree at scale.
+      const generated = this.ctx.generatedSize(location.uri);
+      if (generated !== undefined) {
+        return Array.from({ length: generated }, (_, index) =>
+          fixtureEntry(location.uri, {
+            name: `folder-${index.toString().padStart(7, '0')}`,
+            kind: 'directory',
+          }),
+        );
+      }
       const fixtures = directories[location.uri] ?? [];
       return fixtures
         .map((fixture) => fixtureEntry(location.uri, fixture))
@@ -666,6 +677,12 @@ export class MockWorkspaceClient implements WorkspaceClient {
         checksums: {},
         pluginFields: {},
       };
+    });
+  }
+
+  setDirectoryWatches(request: SetDirectoryWatchesRequest, signal?: AbortSignal): Promise<void> {
+    return this.ctx.perform('setDirectoryWatches', signal, () => {
+      this.ctx.directoryWatches.set(request.workspaceId, [...request.locations]);
     });
   }
 

@@ -38,6 +38,8 @@
 // (see docs/decisions/0010-native-platform-adapters.md).
 #![allow(unsafe_code)]
 
+mod share;
+pub use share::show_share_sheet;
 mod authentication;
 pub(crate) mod clipboard;
 mod clipboard_staging;

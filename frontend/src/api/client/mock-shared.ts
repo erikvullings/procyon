@@ -177,6 +177,7 @@ export type MockClientMethod =
   | 'listDirectory'
   | 'listDirectoryChildren'
   | 'getEntryMetadata'
+  | 'setDirectoryWatches'
   | 'setPaneActivity'
   | 'getFileIcon'
   | 'downloadEntry'

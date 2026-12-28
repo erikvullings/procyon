@@ -55,6 +55,8 @@ const FAILED_WATCH_POLL_INTERVAL: Duration = Duration::from_secs(1);
 /// directories, it never affects sort correctness across pages.
 const LIST_PAGE_SIZE: usize = 256;
 
+mod tree_watches;
+
 struct PaneRequest {
     request_id: Uuid,
     workspace_id: fm_domain::WorkspaceId,
@@ -98,6 +100,7 @@ pub struct DirectoryService {
     watches: Arc<WatchHub>,
     events: EventBus,
     git_status: Arc<GitStatusService>,
+    tree_watches: Arc<tree_watches::TreeWatches>,
 }
 
 impl DirectoryService {
@@ -116,6 +119,7 @@ impl DirectoryService {
             watches: Arc::new(WatchHub::default()),
             events,
             git_status: Arc::new(GitStatusService::new()),
+            tree_watches: Arc::default(),
         }
     }
 

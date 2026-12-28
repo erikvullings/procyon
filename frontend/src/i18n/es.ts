@@ -1142,6 +1142,10 @@ export const es = {
     localCopyInCloud: 'En este dispositivo y en la nube',
   },
   tree: {
+    allLocations: 'Todas las ubicaciones',
+    favourites: 'Favoritos',
+    connections: 'Conexiones',
+    openArchives: 'Archivos comprimidos abiertos',
     directoryTree: 'Árbol de directorios',
     toggleSidebar: 'Mostrar/ocultar árbol de directorios',
     expand: 'Expandir {name}',
@@ -5264,11 +5268,7 @@ export const es = {
     noSelection: 'Seleccione archivos o carpetas para cambiar sus atributos.',
   },
   shareLink: {
-    action: 'Copiar enlace para compartir...',
     title: 'Enlace para compartir',
-    selectOne: 'Seleccione un archivo o carpeta para compartir.',
-    unsupported:
-      'Los enlaces para compartir solo están disponibles para archivos de OneDrive y S3.',
     kind: 'Lo que permite el enlace',
     kindView: 'Solo ver',
     kindEdit: 'Ver y editar',
@@ -5843,9 +5843,25 @@ export const es = {
     outcome_notStarted: 'No empezó',
     matches: { 1: '1 elemento', n: '{n} elementos' },
   },
+  share: {
+    action: 'Compartir...',
+    title: 'Compartir',
+    qr: 'Código QR en esta red',
+    system: 'Menú de compartir del sistema',
+    providerLink: 'Enlace del servicio de almacenamiento',
+    serverLink: 'Enlace de este servidor',
+  },
   lanShare: {
-    localOnly: 'Solo se pueden compartir así los archivos de este equipo.',
-    action: 'Compartir con código QR...',
+    receiveWarning:
+      'Cualquiera que tenga la dirección también puede enviar archivos a esta carpeta.',
+    receiving: 'Los archivos enviados van a {folder}',
+    serverTitle: 'Enlaces de este servidor',
+    serverWarning:
+      'Cualquiera que tenga el enlace puede descargar estos archivos hasta que caduque o lo detenga.',
+    day: '1 día',
+    week: '7 días',
+    copy: 'Copiar',
+    receive: 'Permitir que envíen archivos a {folder}',
     title: 'Compartir con código QR',
     warning:
       'Cualquiera en esta red que vea el código o la dirección puede descargar estos archivos, y la conexión no está cifrada. El sistema puede pedir que se permitan conexiones entrantes.',

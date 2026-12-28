@@ -720,6 +720,9 @@ pub struct SettingsDto {
     /// Picture captions under grid tiles and hover tooltips (task 0347).
     #[serde(default)]
     pub picture_info: PictureInfoSettingsDto,
+    /// The directory-tree sidebar (task 0517).
+    #[serde(default)]
+    pub directory_tree: DirectoryTreeSettingsDto,
     /// The lightbox (photo list view) preferences.
     #[serde(default)]
     pub lightbox: LightboxSettingsDto,
@@ -1056,6 +1059,26 @@ pub struct PictureInfoSettingsDto {
     pub tooltip_delay_ms: u32,
     /// Field ids listed in the tooltip's table.
     pub tooltip_fields: Vec<String>,
+}
+
+/// The open folders of one directory-tree root (task 0517).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TreeExpansionDto {
+    /// The root's URI, or `all` for the all-locations tree.
+    pub root: String,
+    /// URIs of the expanded folders.
+    pub uris: Vec<String>,
+}
+
+/// Directory-tree sidebar preferences (task 0517).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DirectoryTreeSettingsDto {
+    /// Whether the tree lists favourites, volumes, connections and open archives.
+    pub all_locations: bool,
+    /// Remembered expansion, most recently changed last.
+    pub expanded: Vec<TreeExpansionDto>,
 }
 
 /// Mirrors `fm_settings::PictureInfoSettings::default()`; a test in `fm-application` keeps the two

@@ -91,6 +91,7 @@ import type {
   SearchInFileRequest,
   SearchInFileResult,
   SearchStructuredRowsRequest,
+  SetDirectoryWatchesRequest,
   SetPaneActivityRequest,
   ShareLink,
   SpotlightComment,
@@ -639,6 +640,9 @@ export interface WorkspaceClient {
    * editor semantics (task 0136). Throws on failure - unlike the lazy read above, a write is a
    * deliberate user action and must surface its own error rather than fail silently. */
   setFinderTags(locationUri: string, tags: FinderTags, signal?: AbortSignal): Promise<FinderTags>;
+
+  /** Replaces the folders a directory tree watches (task 0517). */
+  setDirectoryWatches(request: SetDirectoryWatchesRequest, signal?: AbortSignal): Promise<void>;
 
   /** Marks a pane's foreground/background state (task 0109). */
   setPaneActivity(request: SetPaneActivityRequest, signal?: AbortSignal): Promise<void>;

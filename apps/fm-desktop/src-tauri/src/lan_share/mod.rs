@@ -9,6 +9,9 @@
 mod archive;
 pub(crate) mod commands;
 mod http;
+pub(crate) mod receive;
+
+use receive::Receiver;
 #[cfg(test)]
 mod tests;
 
@@ -58,6 +61,8 @@ pub(crate) struct ShareInfo {
     /// The address as a QR code, an SVG document.
     pub(crate) qr_svg: String,
     pub(crate) names: Vec<String>,
+    /// The folder files sent back go to, when the page takes them.
+    pub(crate) receive_folder: Option<String>,
     /// Unix time in milliseconds.
     pub(crate) expires_at: u64,
 }
@@ -80,8 +85,9 @@ impl LanShares {
         &self,
         paths: Vec<PathBuf>,
         lifetime: Duration,
+        receive: Option<Receiver>,
     ) -> Result<ShareInfo, ShareError> {
-        self.start_on(local_network_address()?, paths, lifetime)
+        self.start_on(local_network_address()?, paths, lifetime, receive)
             .await
     }
 
@@ -90,23 +96,26 @@ impl LanShares {
         address: IpAddr,
         paths: Vec<PathBuf>,
         lifetime: Duration,
+        receive: Option<Receiver>,
     ) -> Result<ShareInfo, ShareError> {
         if lifetime.is_zero() || lifetime > Duration::from_secs(u64::from(MAX_MINUTES) * 60) {
             return Err(ShareError::Invalid(format!(
                 "a share can stay open for at most {MAX_MINUTES} minutes"
             )));
         }
-        let items = items(paths)?;
+        // A page that takes files may offer none.
+        let items = if paths.is_empty() && receive.is_some() {
+            Vec::new()
+        } else {
+            items(paths)?
+        };
         if self.lock().len() >= MAX_SHARES {
             return Err(ShareError::Invalid(
                 "too many shares are open; stop one first".to_owned(),
             ));
         }
         let listener = TcpListener::bind(SocketAddr::new(address, 0)).await?;
-        let token: String = fm_credentials::random_bytes::<16>()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
+        let token = receive::secret();
         let url = format!("http://{}/s/{token}/", listener.local_addr()?);
         let id = Uuid::new_v4();
         let expires = Instant::now() + lifetime;
@@ -120,6 +129,7 @@ impl LanShares {
             qr_svg: qr_svg(&url)?,
             url,
             names: items.iter().map(|item| item.name.clone()).collect(),
+            receive_folder: receive.as_ref().map(Receiver::folder_name),
             expires_at,
         };
         let stop = CancellationToken::new();
@@ -132,7 +142,7 @@ impl LanShares {
             },
         );
         let running = Arc::clone(&self.running);
-        let served = http::serve(listener, token, items, stop.clone());
+        let served = http::serve(listener, token, items, receive, stop.clone());
         tokio::spawn(async move {
             tokio::select! {
                 () = served => {}

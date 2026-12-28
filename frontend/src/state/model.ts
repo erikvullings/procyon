@@ -55,6 +55,7 @@ import type { SelectionPlatform } from '../features/selection/keybindings';
 import type { JsonlIndexRequest } from '../features/semantic/jsonl-index-dialog';
 import type { SettingsSection } from '../features/settings/settings-editor';
 import type { SettingsTransferRequest } from '../features/settings-transfer/transfer-dialog';
+import type { ShareMenuRequest } from '../features/share/share-menu-dialog';
 import type { ShareLinkDialogRequest } from '../features/share-link/share-link-actions';
 import type { SaveSnapshotRequest } from '../features/snapshots/save-snapshot-dialog';
 import {
@@ -232,6 +233,7 @@ export interface RequestsState {
   readonly audioTagsRequest?: AudioTagsRequest;
   readonly settingsTransferRequest?: SettingsTransferRequest;
   readonly lanShareRequest?: LanShareRequest;
+  readonly shareMenuRequest?: ShareMenuRequest;
   readonly lanTransferRequest?: LanTransferRequest;
   readonly recipesRequest?: RecipesRequest;
   readonly rulesRequest?: RulesRequest;
@@ -352,7 +354,6 @@ export interface ShellUiState {
   readonly draggedLocations: readonly Location[];
   readonly treeSidebarOpen: boolean;
   readonly treeState: TreeChildrenState;
-  readonly treeNeedsRefresh: boolean;
   readonly treeRootLocation?: Location | undefined;
   readonly treeSyncedLocationUri?: string | undefined;
 }
@@ -459,7 +460,6 @@ export function createInitialAppState(kind: RuntimeKind): AppState {
       draggedLocations: [],
       treeSidebarOpen: false,
       treeState: createTreeChildrenState(),
-      treeNeedsRefresh: false,
     },
     requests: {},
     capabilities: {

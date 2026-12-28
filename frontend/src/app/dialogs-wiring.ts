@@ -23,7 +23,6 @@ import {
   isMetadataEditable,
   supportsRichFields,
 } from '../features/image-metadata/image-metadata-edit';
-import { LAN_SHARE_ACTION_ID } from '../features/lan-share/lan-share-dialog';
 import { LAN_TRANSFER_ACTION_ID } from '../features/lan-transfer/lan-offers';
 import type { PaneDirectoryView } from '../features/navigation/navigation';
 import { parentLocation } from '../features/navigation/navigation';
@@ -69,7 +68,7 @@ import {
   bundleFile,
   SETTINGS_TRANSFER_ACTION_ID,
 } from '../features/settings-transfer/transfer-form';
-import { canShare, SHARE_LINK_ACTION_ID } from '../features/share-link/share-link-actions';
+import { SHARE_ACTION_ID, type ShareOption, shareOptions } from '../features/share/share-options';
 import { defaultSnapshotName, isSnapshotFileName } from '../features/snapshots/snapshot-state';
 import {
   COMBINE_FILES_ACTION_ID,
@@ -94,6 +93,7 @@ import type {
   TabId,
   WorkspaceProjection,
 } from '../models';
+import { actedOn } from './acted-on';
 /** Sets up the dialogWiring feature wiring and returns its functions. */
 import { setOverlay } from './overlays';
 import { ui } from './panels';
@@ -490,22 +490,6 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     m.redraw();
   }
 
-  function beginShareLink(invocation: ActionInvocationContext | undefined): void {
-    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
-    const [entry] =
-      paneId === undefined ? [] : selectedEntriesOf(paneId, invocation?.selectedEntryIds);
-    if (entry === undefined) {
-      toast({ html: t('shareLink', 'selectOne') });
-      return;
-    }
-    if (!canShare(entry.location)) {
-      toast({ html: t('shareLink', 'unsupported') });
-      return;
-    }
-    setRequest(shellState, 'shareLinkRequest', { location: entry.location, name: entry.name });
-    m.redraw();
-  }
-
   function beginIndexJsonl(invocation: ActionInvocationContext | undefined): void {
     const context = selectionWithOtherFolder(invocation);
     const file = (context?.selected ?? []).find(isJsonlFile);
@@ -643,14 +627,16 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     );
   }
 
-  /** The selected entries or, with nothing selected, the one under the cursor. */
   function actedOnEntries(invocation: ActionInvocationContext | undefined) {
     const chosen = selectedEntries(invocation);
     const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
-    if (chosen.length > 0 || paneId === undefined) return chosen;
+    if (paneId === undefined) return chosen;
     const key = core.activeTabKey(paneId);
-    const cursor = invocation?.cursorEntryId ?? shellState.selections.get(key)?.cursorEntryId;
-    return (shellState.directories.get(key)?.entries ?? []).filter((entry) => entry.id === cursor);
+    return actedOn(
+      chosen,
+      shellState.directories.get(key)?.entries ?? [],
+      invocation?.cursorEntryId ?? shellState.selections.get(key)?.cursorEntryId,
+    );
   }
 
   function selectedImages(invocation: ActionInvocationContext | undefined) {
@@ -748,14 +734,36 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     m.redraw();
   }
 
-  function beginLanShare(invocation: ActionInvocationContext | undefined): void {
-    const sources = actedOnEntries(invocation).map((entry) => entry.location);
-    if (sources.some((source) => source.providerId !== 'local')) {
-      toast({ html: t('lanShare', 'localOnly') });
-      return;
-    }
-    // Opens with nothing to share too: it is where running shares are stopped.
-    setRequest(shellState, 'lanShareRequest', { sources });
+  /** Offers the ways of sharing that apply to what is acted on (task 0539). */
+  function beginShare(invocation: ActionInvocationContext | undefined): void {
+    const entries = actedOnEntries(invocation);
+    const sources = entries.map((entry) => entry.location);
+    const options = shareOptions(ui(shellState).runtimeKind, ui(shellState).platform, sources);
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
+    const folder =
+      paneId === undefined
+        ? undefined
+        : shellState.directories.get(core.activeTabKey(paneId))?.location;
+    const choose = (option: ShareOption): void => {
+      setRequest(shellState, 'shareMenuRequest', undefined);
+      const [only] = entries;
+      if (option === 'qr' || option === 'serverLink') {
+        setRequest(shellState, 'lanShareRequest', {
+          kind: option === 'qr' ? 'lan' : 'server',
+          // Elsewhere the page only lists what is running.
+          sources: sources.every((source) => source.providerId === 'local') ? sources : [],
+          folder: folder?.providerId === 'local' ? folder : undefined,
+        });
+      } else if (option === 'providerLink' && only !== undefined) {
+        setRequest(shellState, 'shareLinkRequest', { location: only.location, name: only.name });
+      } else if (option === 'system') {
+        void shellState.client.shareWithSystem(sources).catch((error: unknown) => {
+          toast({ html: errorText(error) });
+        });
+      }
+      m.redraw();
+    };
+    setRequest(shellState, 'shareMenuRequest', { options, choose });
     m.redraw();
   }
 
@@ -1081,8 +1089,8 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       beginLanTransfer(invocation);
       return true;
     }
-    if (actionId === LAN_SHARE_ACTION_ID) {
-      beginLanShare(invocation);
+    if (actionId === SHARE_ACTION_ID) {
+      beginShare(invocation);
       return true;
     }
     if (actionId === SETTINGS_TRANSFER_ACTION_ID) {
@@ -1111,10 +1119,6 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     }
     if (actionId === PREVIOUS_VERSIONS_ACTION_ID) {
       beginPreviousVersions(invocation);
-      return true;
-    }
-    if (actionId === SHARE_LINK_ACTION_ID) {
-      beginShareLink(invocation);
       return true;
     }
     if (actionId === COMPARE_FILES_ACTION_ID) {

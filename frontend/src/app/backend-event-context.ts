@@ -28,6 +28,7 @@ export interface BackendEventContextDeps {
   readonly applyRemoteWorkspaceSnapshot: (next: WorkspaceProjection) => void;
   readonly applyDelta: (paneId: PaneId, delta: DirectoryDelta) => void;
   readonly refetchAffectedPanes: (paneId?: PaneId) => void;
+  readonly directoryChanged?: (location: Location) => void;
   readonly activeDirectory: () => { paneId: PaneId; location: Location } | undefined;
   readonly activeTabKey: (paneId: PaneId) => string;
   readonly operationSettled?: (operation: Operation) => void;
@@ -43,11 +44,13 @@ export function createBackendEventContext(deps: BackendEventContextDeps): Backen
     applyRemoteWorkspaceSnapshot,
     applyDelta,
     refetchAffectedPanes,
+    directoryChanged,
     activeDirectory,
     activeTabKey,
     operationSettled,
   } = deps;
   return {
+    ...(directoryChanged === undefined ? {} : { directoryChanged }),
     state: () => ({
       workspaceId: ui(shellState).workspace?.id,
       workspaceRevision: ui(shellState).workspace?.revision,

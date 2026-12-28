@@ -108,7 +108,7 @@ impl Manifest {
 }
 
 /// Whether a name is one plain file name everywhere.
-pub(crate) fn safe_name(name: &str) -> bool {
+pub fn safe_name(name: &str) -> bool {
     let stem = name.split('.').next().unwrap_or_default().trim_end();
     let device = ["CON", "PRN", "AUX", "NUL"]
         .iter()

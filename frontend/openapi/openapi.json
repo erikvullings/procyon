@@ -2683,6 +2683,47 @@
         }
       }
     },
+    "/api/v1/directories/watches": {
+      "post": {
+        "summary": "Replaces the folders watched for a workspace's directory tree (task 0517).",
+        "operationId": "setDirectoryWatches",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDirectoryWatchesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The watched folders were replaced"
+          },
+          "403": {
+            "description": "A folder is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace exists with this id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/disk-usage/scans": {
       "post": {
         "summary": "Keeps a finished disk-usage scan (task 0516).",
@@ -13718,6 +13759,95 @@
         }
       }
     },
+    "/api/v1/shares": {
+      "get": {
+        "summary": "Lists the links that are open.",
+        "operationId": "listSharedLinks",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedLinksDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Makes a read-only link to files and folders.",
+        "operationId": "createSharedLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateShareRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedLinkDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Nothing to share, or too long a lifetime",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/shares/{id}": {
+      "delete": {
+        "summary": "Ends a link, cutting off downloads through it.",
+        "operationId": "revokeSharedLink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "No such link"
+          }
+        }
+      }
+    },
     "/api/v1/snapshot-jobs": {
       "post": {
         "operationId": "startSnapshotJob",
@@ -20703,6 +20833,29 @@
           }
         }
       },
+      "CreateShareRequest": {
+        "type": "object",
+        "description": "What to share, and for how long.",
+        "required": [
+          "locations",
+          "expiresInSeconds"
+        ],
+        "properties": {
+          "expiresInSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long the link works, at most 30 days.",
+            "minimum": 0
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationDto"
+            },
+            "description": "Files and folders of the server."
+          }
+        }
+      },
       "CreateUploadRequest": {
         "type": "object",
         "description": "Starts an upload.",
@@ -21640,6 +21793,25 @@
             "type": "loaded"
           },
           "volumeCapacity": null
+        }
+      },
+      "DirectoryTreeSettingsDto": {
+        "type": "object",
+        "description": "Directory-tree sidebar preferences (task 0517).",
+        "properties": {
+          "allLocations": {
+            "type": "boolean",
+            "description": "Whether the tree lists favourites, volumes, connections and open archives.",
+            "default": false
+          },
+          "expanded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TreeExpansionDto"
+            },
+            "description": "Remembered expansion, most recently changed last.",
+            "default": []
+          }
         }
       },
       "DirectoryViewConfigurationDto": {
@@ -43218,6 +43390,28 @@
           }
         }
       },
+      "SetDirectoryWatchesRequest": {
+        "type": "object",
+        "description": "Replaces the folders whose changes are reported for a workspace's directory tree\n(`POST /api/v1/directories/watches`, task 0517). Changes arrive as `directory.changed` events.",
+        "required": [
+          "workspaceId",
+          "locations"
+        ],
+        "properties": {
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationDto"
+            },
+            "description": "Every folder to watch; an empty list stops watching."
+          },
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The workspace whose tree these are."
+          }
+        }
+      },
       "SetNotesRootRequestDto": {
         "type": "object",
         "description": "Checks or stores the notes folder.",
@@ -43422,6 +43616,10 @@
             "format": "int32",
             "description": "Largest text file the file comparison reads, in MiB (task 0513).",
             "minimum": 0
+          },
+          "directoryTree": {
+            "$ref": "#/components/schemas/DirectoryTreeSettingsDto",
+            "description": "The directory-tree sidebar (task 0517)."
           },
           "documentHub": {
             "$ref": "#/components/schemas/DocumentHubSettingsDto",
@@ -43836,6 +44034,51 @@
           "organization",
           "anonymous"
         ]
+      },
+      "SharedLinkDto": {
+        "type": "object",
+        "description": "A link that is open.",
+        "required": [
+          "id",
+          "path",
+          "names",
+          "expiresAt"
+        ],
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "path": {
+            "type": "string",
+            "description": "The page's path on this server; the client puts the server's address in front."
+          }
+        }
+      },
+      "SharedLinksDto": {
+        "type": "object",
+        "description": "The links that are open.",
+        "required": [
+          "links"
+        ],
+        "properties": {
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedLinkDto"
+            }
+          }
+        }
       },
       "SizeFormatDto": {
         "type": "string",
@@ -47003,6 +47246,27 @@
           "providerUnavailable",
           "journalDamaged"
         ]
+      },
+      "TreeExpansionDto": {
+        "type": "object",
+        "description": "The open folders of one directory-tree root (task 0517).",
+        "required": [
+          "root",
+          "uris"
+        ],
+        "properties": {
+          "root": {
+            "type": "string",
+            "description": "The root's URI, or `all` for the all-locations tree."
+          },
+          "uris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "URIs of the expanded folders."
+          }
+        }
       },
       "UninstallSemanticComponentsRequestDto": {
         "type": "object",

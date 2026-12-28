@@ -1145,6 +1145,10 @@ export const fr = {
     localCopyInCloud: 'Sur cet appareil et dans le cloud',
   },
   tree: {
+    allLocations: 'Tous les emplacements',
+    favourites: 'Favoris',
+    connections: 'Connexions',
+    openArchives: 'Archives ouvertes',
     directoryTree: 'Arborescence des répertoires',
     toggleSidebar: "Afficher/masquer l'arborescence des répertoires",
     expand: 'Développer {name}',
@@ -5310,10 +5314,7 @@ export const fr = {
     noSelection: 'Sélectionnez des fichiers ou des dossiers pour modifier leurs attributs.',
   },
   shareLink: {
-    action: 'Copier le lien de partage...',
     title: 'Lien de partage',
-    selectOne: 'Sélectionnez un fichier ou un dossier à partager.',
-    unsupported: 'Les liens de partage ne sont disponibles que pour les fichiers OneDrive et S3.',
     kind: 'Ce que le lien permet',
     kindView: 'Lecture seule',
     kindEdit: 'Lecture et modification',
@@ -5895,9 +5896,25 @@ export const fr = {
     outcome_notStarted: 'Non démarrée',
     matches: { 1: '1 élément', n: '{n} éléments' },
   },
+  share: {
+    action: 'Partager...',
+    title: 'Partager',
+    qr: 'Code QR sur ce réseau',
+    system: 'Menu de partage du système',
+    providerLink: 'Lien du service de stockage',
+    serverLink: 'Lien de ce serveur',
+  },
   lanShare: {
-    localOnly: 'Seuls les fichiers de cet ordinateur peuvent être partagés ainsi.',
-    action: 'Partager par code QR...',
+    receiveWarning:
+      "Toute personne ayant l'adresse peut aussi envoyer des fichiers dans ce dossier.",
+    receiving: 'Les fichiers renvoyés vont dans {folder}',
+    serverTitle: 'Liens de ce serveur',
+    serverWarning:
+      "Toute personne ayant le lien peut télécharger ces fichiers jusqu'à son expiration ou son arrêt.",
+    day: '1 jour',
+    week: '7 jours',
+    copy: 'Copier',
+    receive: "Autoriser l'envoi de fichiers vers {folder}",
     title: 'Partager par code QR',
     warning:
       'Toute personne de ce réseau qui voit le code ou l’adresse peut télécharger ces fichiers, et la connexion n’est pas chiffrée. Le système peut demander d’autoriser les connexions entrantes.',

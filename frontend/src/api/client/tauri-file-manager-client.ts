@@ -166,6 +166,7 @@ import type {
   KnowledgeSearchResult,
   KnowledgeSourceLocation,
   LanConflictPolicy,
+  LanReceive,
   LanShare,
   LanStatus,
   LaunchReveal,
@@ -306,6 +307,7 @@ import type {
   SemanticUninstallReceipt,
   SemanticVocabulary,
   SemanticWorkerPatchResponse,
+  SetDirectoryWatchesRequest,
   SetPaneActivityRequest,
   Settings,
   SettingsBackup,
@@ -1658,8 +1660,28 @@ export class TauriFileManagerClient implements FileManagerClient {
     return invoke<void>('restore_settings_backup', { request: { id } });
   }
 
-  startLanShare(sources: readonly Location[], minutes: number): Promise<LanShare> {
-    return invoke<LanShare>('start_lan_share', { sources, minutes });
+  startLanShare(
+    sources: readonly Location[],
+    minutes: number,
+    receive?: LanReceive,
+  ): Promise<LanShare> {
+    return invoke<LanShare>('start_lan_share', { sources, minutes, receive });
+  }
+
+  createSharedLink(): Promise<never> {
+    return Promise.reject(new Error('This needs a Procyon server.'));
+  }
+
+  listSharedLinks(): Promise<never> {
+    return Promise.reject(new Error('This needs a Procyon server.'));
+  }
+
+  revokeSharedLink(): Promise<never> {
+    return Promise.reject(new Error('This needs a Procyon server.'));
+  }
+
+  shareWithSystem(sources: readonly Location[]): Promise<void> {
+    return invoke<void>('share_with_system', { sources });
   }
 
   listLanShares(): Promise<LanShare[]> {
@@ -2014,6 +2036,13 @@ export class TauriFileManagerClient implements FileManagerClient {
     return entryMetadataFromDto(
       await invoke<EntryMetadataDto>('get_entry_metadata', { request }, signal),
     );
+  }
+
+  async setDirectoryWatches(
+    request: SetDirectoryWatchesRequest,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await invoke<void>('set_directory_watches', { request }, signal);
   }
 
   async setPaneActivity(request: SetPaneActivityRequest, signal?: AbortSignal): Promise<void> {

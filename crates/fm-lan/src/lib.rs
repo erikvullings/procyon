@@ -16,7 +16,7 @@ mod wire;
 pub use discovery::{DiscoveredDevice, Discovery};
 pub use error::LanError;
 pub use identity::{DeviceIdentity, Fingerprint};
-pub use manifest::{Entry, EntryKind, Manifest};
+pub use manifest::{Entry, EntryKind, Manifest, safe_name};
 pub use node::{IncomingOffer, Node, Peers};
 pub use pairing::PairingCode;
 pub use receive::{ConflictPolicy, Received};

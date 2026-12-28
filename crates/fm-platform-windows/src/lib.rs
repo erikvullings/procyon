@@ -10,6 +10,10 @@
 #![cfg(target_os = "windows")]
 #![allow(unsafe_code)]
 
+#[cfg(target_os = "windows")]
+mod share;
+#[cfg(target_os = "windows")]
+pub use share::show_share_sheet;
 mod clipboard;
 pub mod search;
 mod thumbnail;

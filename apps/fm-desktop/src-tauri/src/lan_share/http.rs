@@ -12,33 +12,41 @@ use axum::Router;
 use axum::body::Body;
 use axum::extract::connect_info::{ConnectInfo, Connected};
 use axum::extract::{Path, Request, State};
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, put};
 use axum::serve::{IncomingStream, Listener};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
-use tokio::io::{AsyncRead, AsyncWrite, DuplexStream, ReadBuf};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, DuplexStream, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot};
+use tokio::sync::oneshot;
 use tokio_util::io::ReaderStream;
 use tokio_util::sync::CancellationToken;
 
+use super::receive::{self, Receiver};
 use super::{Item, archive};
+
+const POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'";
 
 /// Bytes held between a file and the connection sending it.
 const BUFFER: usize = 64 * 1024;
-/// Downloads of one share at a time; a ZIP keeps a worker thread for as long as it runs.
-const MAX_DOWNLOADS: usize = 8;
+/// Files moving either way at one time, and for one device; a ZIP keeps a worker thread for as
+/// long as it runs.
+const MAX_TRANSFERS: usize = 8;
+const MAX_TRANSFERS_PER_DEVICE: usize = 4;
+/// A download nobody reads for this long is given up.
+const IDLE: Duration = Duration::from_secs(60);
 /// Connections of one share, and of one device, at a time.
 const MAX_CONNECTIONS: usize = 64;
 const MAX_CONNECTIONS_PER_DEVICE: usize = 16;
 
 struct Page {
     token: String,
+    receive: Option<Receiver>,
     items: Vec<Item>,
     stop: CancellationToken,
-    downloads: Arc<Semaphore>,
+    transfers: Open,
 }
 
 /// Answers requests until the listener fails; the caller drops this to stop listening.
@@ -46,17 +54,20 @@ pub(super) fn serve(
     listener: TcpListener,
     token: String,
     items: Vec<Item>,
+    receive: Option<Receiver>,
     stop: CancellationToken,
 ) -> impl Future<Output = ()> {
     let page = Arc::new(Page {
         token,
+        receive,
         items,
         stop: stop.clone(),
-        downloads: Arc::new(Semaphore::new(MAX_DOWNLOADS)),
+        transfers: Open::default(),
     });
     let router = Router::new()
         .route("/s/{token}/", get(index))
         .route("/s/{token}/{number}", get(download))
+        .route("/s/{token}/upload/{name}", put(upload))
         .with_state(page)
         .layer(middleware::from_fn(guard));
     let service = router.into_make_service_with_connect_info::<Device>();
@@ -93,13 +104,13 @@ async fn guard(
         (header::CACHE_CONTROL, "no-store"),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         (header::REFERRER_POLICY, "no-referrer"),
-        (
-            header::CONTENT_SECURITY_POLICY,
-            "default-src 'none'; style-src 'unsafe-inline'",
-        ),
     ] {
         headers.insert(name, HeaderValue::from_static(value));
     }
+    // The page that takes files sets its own, to allow its one script.
+    headers
+        .entry(header::CONTENT_SECURITY_POLICY)
+        .or_insert(HeaderValue::from_static(POLICY));
     response
 }
 
@@ -123,12 +134,12 @@ struct Limited {
     open: Open,
 }
 
-/// Takes one place among the connections of `device`, if there is one.
-fn claim(open: &Open, device: IpAddr) -> Option<Place> {
+/// Takes one of `total` places for `device`, which may hold `each` of them.
+fn claim(open: &Open, device: IpAddr, total: usize, each: usize) -> Option<Place> {
     let mut held = open.lock().unwrap_or_else(PoisonError::into_inner);
-    let total: usize = held.values().sum();
+    let taken: usize = held.values().sum();
     let own = held.get(&device).copied().unwrap_or(0);
-    if total >= MAX_CONNECTIONS || own >= MAX_CONNECTIONS_PER_DEVICE {
+    if taken >= total || own >= each {
         return None;
     }
     held.insert(device, own + 1);
@@ -203,7 +214,12 @@ impl Listener for Limited {
         loop {
             match self.listener.accept().await {
                 Ok((stream, address)) => {
-                    if let Some(place) = claim(&self.open, address.ip()) {
+                    if let Some(place) = claim(
+                        &self.open,
+                        address.ip(),
+                        MAX_CONNECTIONS,
+                        MAX_CONNECTIONS_PER_DEVICE,
+                    ) {
                         return (
                             Held {
                                 stream,
@@ -271,11 +287,70 @@ async fn index(State(page): State<Arc<Page>>, Path(token): Path<String>) -> Resp
          <style>body{{font:18px system-ui;margin:24px}}li{{margin:16px 0;word-break:break-all}}</style>\
          <h1>Procyon</h1><ul>{list}</ul>"
     );
-    ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response()
+    let html_type = (header::CONTENT_TYPE, "text/html; charset=utf-8".to_owned());
+    if page.receive.is_none() {
+        return ([html_type], html).into_response();
+    }
+    let nonce = receive::secret();
+    let form = receive::form(&nonce);
+    let policy = format!("{POLICY}; script-src 'nonce-{nonce}'; connect-src 'self'");
+    (
+        [html_type, (header::CONTENT_SECURITY_POLICY, policy)],
+        html + &form,
+    )
+        .into_response()
+}
+
+/// One file sent back through the page.
+async fn upload(
+    State(page): State<Arc<Page>>,
+    ConnectInfo(Device(peer)): ConnectInfo<Device>,
+    Path((token, name)): Path<(String, String)>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    if !page.admits(&token) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let Some(receiver) = &page.receive else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Some(_place) = claim(
+        &page.transfers,
+        peer.ip(),
+        MAX_TRANSFERS,
+        MAX_TRANSFERS_PER_DEVICE,
+    ) else {
+        return busy();
+    };
+    let announced = headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0);
+    tokio::select! {
+        received = receiver.receive(&name, announced, body) => match received {
+            Ok(()) => StatusCode::CREATED.into_response(),
+            Err(error) => {
+                tracing::debug!(%error, "a file sent to a share was refused");
+                (error.status(), error.to_string()).into_response()
+            }
+        },
+        () = page.stop.cancelled() => StatusCode::GONE.into_response(),
+    }
+}
+
+fn busy() -> Response {
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        "Too many files at once. Try again shortly.",
+    )
+        .into_response()
 }
 
 async fn download(
     State(page): State<Arc<Page>>,
+    ConnectInfo(Device(peer)): ConnectInfo<Device>,
     Path((token, number)): Path<(String, usize)>,
 ) -> Response {
     if !page.admits(&token) {
@@ -284,12 +359,13 @@ async fn download(
     let Some(item) = page.items.get(number) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let Ok(slot) = Arc::clone(&page.downloads).try_acquire_owned() else {
-        return (
-            StatusCode::SERVICE_UNAVAILABLE,
-            "Too many downloads at once. Try again shortly.",
-        )
-            .into_response();
+    let Some(slot) = claim(
+        &page.transfers,
+        peer.ip(),
+        MAX_TRANSFERS,
+        MAX_TRANSFERS_PER_DEVICE,
+    ) else {
+        return busy();
     };
     // The item may have been replaced since it was shared; a link must not lead elsewhere.
     let Ok(metadata) = tokio::fs::symlink_metadata(&item.path).await else {
@@ -340,13 +416,13 @@ fn stoppable(
     mut source: impl AsyncRead + Unpin + Send + 'static,
     complete: impl Future<Output = bool> + Send + 'static,
     stop: CancellationToken,
-    slot: OwnedSemaphorePermit,
+    slot: Place,
 ) -> Checked {
     let (mut into, from) = tokio::io::duplex(BUFFER);
     let (verdict, checked) = oneshot::channel();
     tokio::spawn(async move {
         let whole = tokio::select! {
-            copied = tokio::io::copy(&mut source, &mut into) => copied.is_ok() && complete.await,
+            copied = copy(&mut source, &mut into) => copied.is_ok() && complete.await,
             () = stop.cancelled() => false,
         };
         drop(slot);
@@ -356,6 +432,21 @@ fn stoppable(
     Checked {
         from,
         verdict: checked,
+    }
+}
+
+/// Copies `source`, giving up on a reader that takes nothing for [`IDLE`].
+async fn copy(
+    source: &mut (impl AsyncRead + Unpin),
+    into: &mut DuplexStream,
+) -> std::io::Result<()> {
+    let mut buffer = vec![0; BUFFER];
+    loop {
+        let read = source.read(&mut buffer).await?;
+        if read == 0 {
+            return Ok(());
+        }
+        tokio::time::timeout(IDLE, into.write_all(&buffer[..read])).await??;
     }
 }
 
@@ -387,16 +478,20 @@ impl AsyncRead for Checked {
 mod tests {
     use super::*;
 
+    fn take(open: &Open, device: IpAddr) -> Option<Place> {
+        claim(open, device, MAX_CONNECTIONS, MAX_CONNECTIONS_PER_DEVICE)
+    }
+
     #[test]
     fn one_device_cannot_take_every_connection() {
         let open = Open::default();
         let first = IpAddr::from([192, 168, 1, 2]);
         let held: Vec<_> = (0..MAX_CONNECTIONS_PER_DEVICE)
-            .map(|_| claim(&open, first).expect("a place"))
+            .map(|_| take(&open, first).expect("a place"))
             .collect();
-        assert!(claim(&open, first).is_none());
-        assert!(claim(&open, IpAddr::from([192, 168, 1, 3])).is_some());
+        assert!(take(&open, first).is_none());
+        assert!(take(&open, IpAddr::from([192, 168, 1, 3])).is_some());
         drop(held);
-        assert!(claim(&open, first).is_some());
+        assert!(take(&open, first).is_some());
     }
 }

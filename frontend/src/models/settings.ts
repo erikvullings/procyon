@@ -163,6 +163,25 @@ export interface PictureInfoSettings {
   readonly tooltipFields: readonly string[];
 }
 
+/** The folders open under one directory-tree root (task 0517). */
+export interface TreeExpansion {
+  /** The root's URI, or `all` for the all-locations tree. */
+  readonly root: string;
+  readonly uris: readonly string[];
+}
+
+/** Mirrors `fm_settings::DirectoryTreeSettings`. */
+export interface DirectoryTreeSettings {
+  /** Lists favourites, volumes, connections and open archives instead of one root. */
+  readonly allLocations: boolean;
+  readonly expanded: readonly TreeExpansion[];
+}
+
+export const DEFAULT_DIRECTORY_TREE_SETTINGS: DirectoryTreeSettings = {
+  allLocations: false,
+  expanded: [],
+};
+
 /** Lightbox preferences (F3 photo list view). Mirrors `fm_settings::LightboxSettings`. */
 export interface LightboxSettings {
   /** Whether the photo's caption shows under the picture. */
@@ -431,6 +450,7 @@ export interface Settings {
   readonly viewerInSeparateWindow: boolean;
   /** Picture captions under grid tiles and hover tooltips (task 0347). */
   readonly pictureInfo: PictureInfoSettings;
+  readonly directoryTree: DirectoryTreeSettings;
   /** The lightbox (photo list view): captions, thumbnails and the slideshow pace, for every folder. */
   readonly lightbox: LightboxSettings;
   readonly documentHub: DocumentHubSettings;

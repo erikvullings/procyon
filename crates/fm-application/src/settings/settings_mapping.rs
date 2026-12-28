@@ -6,25 +6,26 @@
 use crate::settings::sync_profile_mapping::{sync_profile_from_dto, sync_profile_to_dto};
 use fm_settings::{
     CompareCase, ConflictPolicy, CustomTerminalColours, CustomTheme, DateFormat, DefaultPaneLayout,
-    DocumentHubSettings, FilterCriteria, FilterKind, FilterPreset, FilterToggle, ImagePreset,
-    Language, LightboxSettings, MapBasemap, MapSettings, MultiRenameCaseTransform,
-    MultiRenamePreset, MultiRenameRules, MultiRenameSequence, NameSorting, PhotoLabelGroup,
-    PhotoLabelSetting, PhotoTagSettings, PictureInfoSettings, QuickFilterMatchMode, Settings,
-    SizeFormat, TerminalShellIntegration, Theme, ThemeSettings,
+    DirectoryTreeSettings, DocumentHubSettings, FilterCriteria, FilterKind, FilterPreset,
+    FilterToggle, ImagePreset, Language, LightboxSettings, MapBasemap, MapSettings,
+    MultiRenameCaseTransform, MultiRenamePreset, MultiRenameRules, MultiRenameSequence,
+    NameSorting, PhotoLabelGroup, PhotoLabelSetting, PhotoTagSettings, PictureInfoSettings,
+    QuickFilterMatchMode, Settings, SizeFormat, TerminalShellIntegration, Theme, ThemeSettings,
+    TreeExpansion,
 };
 use fm_transport_dto::{
     CompareCaseDto, ConceptHierarchyScopeDto, ConflictPolicyDto, CustomTerminalColoursDto,
-    CustomThemeDto, DateFormatDto, DefaultPaneLayoutDto, DocumentHubSettingsDto, FilterCriteriaDto,
-    FilterKindDto, FilterPresetDto, FilterToggleDto, ImagePresetDto, LanguageDto,
-    LightboxSettingsDto, MapBasemapKindDto, MapSettingsDto, McpSecretSettingDto,
-    McpServerSettingsDto, McpTransportSettingsDto, MultiRenameCaseTransformDto,
-    MultiRenamePresetDto, MultiRenameRulesDto, MultiRenameSequenceDto, NameSortingDto,
-    PhotoLabelGroupDto, PhotoLabelSettingDto, PhotoTagSettingsDto, PictureInfoSettingsDto,
-    QuickFilterMatchModeDto, SavedSearchDto, SearchConceptPredicateDto, SearchContentPredicateDto,
-    SearchEntryKindDto, SearchGitStatusDto, SearchModeDto, SearchNameModeDto,
-    SearchNamePredicateDto, SearchQueryDto, SearchScopeDto, SearchSemanticPredicateDto,
-    SemanticSearchScopeDto, SettingsDto, SizeFormatDto, TerminalShellIntegrationDto, ThemeDto,
-    ThemeSettingsDto,
+    CustomThemeDto, DateFormatDto, DefaultPaneLayoutDto, DirectoryTreeSettingsDto,
+    DocumentHubSettingsDto, FilterCriteriaDto, FilterKindDto, FilterPresetDto, FilterToggleDto,
+    ImagePresetDto, LanguageDto, LightboxSettingsDto, MapBasemapKindDto, MapSettingsDto,
+    McpSecretSettingDto, McpServerSettingsDto, McpTransportSettingsDto,
+    MultiRenameCaseTransformDto, MultiRenamePresetDto, MultiRenameRulesDto, MultiRenameSequenceDto,
+    NameSortingDto, PhotoLabelGroupDto, PhotoLabelSettingDto, PhotoTagSettingsDto,
+    PictureInfoSettingsDto, QuickFilterMatchModeDto, SavedSearchDto, SearchConceptPredicateDto,
+    SearchContentPredicateDto, SearchEntryKindDto, SearchGitStatusDto, SearchModeDto,
+    SearchNameModeDto, SearchNamePredicateDto, SearchQueryDto, SearchScopeDto,
+    SearchSemanticPredicateDto, SemanticSearchScopeDto, SettingsDto, SizeFormatDto,
+    TerminalShellIntegrationDto, ThemeDto, ThemeSettingsDto, TreeExpansionDto,
 };
 
 fn theme_to_dto(theme: Theme) -> ThemeDto {
@@ -315,6 +316,18 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
         terminal_hide_function_keys: settings.terminal_hide_function_keys,
         show_function_keys: settings.show_function_keys,
         network_discovery_enabled: settings.network_discovery_enabled,
+        directory_tree: DirectoryTreeSettingsDto {
+            all_locations: settings.directory_tree.all_locations,
+            expanded: settings
+                .directory_tree
+                .expanded
+                .into_iter()
+                .map(|expansion| TreeExpansionDto {
+                    root: expansion.root,
+                    uris: expansion.uris,
+                })
+                .collect(),
+        },
         picture_info: PictureInfoSettingsDto {
             caption_fields: settings.picture_info.caption_fields,
             tooltip_enabled: settings.picture_info.tooltip_enabled,
@@ -744,6 +757,18 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
         terminal_hide_function_keys: settings.terminal_hide_function_keys,
         show_function_keys: settings.show_function_keys,
         network_discovery_enabled: settings.network_discovery_enabled,
+        directory_tree: DirectoryTreeSettings {
+            all_locations: settings.directory_tree.all_locations,
+            expanded: settings
+                .directory_tree
+                .expanded
+                .into_iter()
+                .map(|expansion| TreeExpansion {
+                    root: expansion.root,
+                    uris: expansion.uris,
+                })
+                .collect(),
+        },
         picture_info: PictureInfoSettings {
             caption_fields: settings.picture_info.caption_fields,
             tooltip_enabled: settings.picture_info.tooltip_enabled,

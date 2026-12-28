@@ -86,6 +86,8 @@ export type BackendEventPayload =
     }
   | { type: 'directory.snapshot'; snapshot: DirectorySnapshot }
   | { type: 'directory.delta'; paneId: string; delta: DirectoryDelta }
+  /** A folder the directory tree watches has other subfolders than before. */
+  | { type: 'directory.changed'; location: Location }
   | { type: 'operation.created'; operation: Operation }
   | { type: 'operation.progress'; operationId: OperationId; progress: OperationProgress }
   | { type: 'operation.stateChanged'; operationId: OperationId; state: OperationState }

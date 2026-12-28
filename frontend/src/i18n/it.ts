@@ -1142,6 +1142,10 @@ export const it = {
     localCopyInCloud: 'Su questo dispositivo e nel cloud',
   },
   tree: {
+    allLocations: 'Tutte le posizioni',
+    favourites: 'Preferiti',
+    connections: 'Connessioni',
+    openArchives: 'Archivi aperti',
     directoryTree: 'Struttura ad albero delle cartelle',
     toggleSidebar: 'Mostra/nascondi struttura ad albero',
     expand: 'Espandi {name}',
@@ -5257,10 +5261,7 @@ export const it = {
     noSelection: 'Seleziona file o cartelle per modificarne gli attributi.',
   },
   shareLink: {
-    action: 'Copia collegamento di condivisione...',
     title: 'Collegamento di condivisione',
-    selectOne: 'Seleziona un file o una cartella da condividere.',
-    unsupported: 'I link di condivisione sono disponibili solo per i file OneDrive e S3.',
     kind: 'Cosa consente il collegamento',
     kindView: 'Solo visualizzazione',
     kindEdit: 'Visualizzazione e modifica',
@@ -5837,9 +5838,24 @@ export const it = {
     outcome_notStarted: 'Non avviata',
     matches: { 1: '1 elemento', n: '{n} elementi' },
   },
+  share: {
+    action: 'Condividi...',
+    title: 'Condividi',
+    qr: 'Codice QR su questa rete',
+    system: 'Menu di condivisione del sistema',
+    providerLink: 'Link del servizio di archiviazione',
+    serverLink: 'Link di questo server',
+  },
   lanShare: {
-    localOnly: 'Solo i file di questo computer possono essere condivisi così.',
-    action: 'Condividi con codice QR...',
+    receiveWarning: "Chiunque abbia l'indirizzo può anche inviare file in questa cartella.",
+    receiving: 'I file inviati finiscono in {folder}',
+    serverTitle: 'Link di questo server',
+    serverWarning:
+      'Chiunque abbia il link può scaricare questi file finché non scade o lo si interrompe.',
+    day: '1 giorno',
+    week: '7 giorni',
+    copy: 'Copia',
+    receive: 'Consenti di inviare file in {folder}',
     title: 'Condividi con codice QR',
     warning:
       'Chiunque su questa rete veda il codice o l’indirizzo può scaricare questi file, e la connessione non è cifrata. Il sistema potrebbe chiedere di consentire le connessioni in entrata.',

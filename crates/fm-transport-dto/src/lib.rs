@@ -391,7 +391,7 @@ pub use recipe::{
 pub use redaction::{redact, redact_absolute_paths, redact_path};
 pub use requests::{
     EntryMetadataRequest, ListDirectoryChildrenRequest, ListDirectoryRequest, NavigateRequest,
-    SetPaneActivityRequest,
+    SetDirectoryWatchesRequest, SetPaneActivityRequest,
 };
 pub use runtime::{CredentialStorageDto, PlatformKindDto, RuntimeCapabilitiesDto, RuntimeKindDto};
 pub use search::{
@@ -408,16 +408,17 @@ pub use semantic_ocr::*;
 pub use semantic_vocabulary::*;
 pub use settings::{
     AgentPermissionDto, AgentPermissionModeDto, AgentPermissionRuleDto, AgentPermissionSettingsDto,
-    CompareCaseDto, ConflictPolicyDto, DateFormatDto, DefaultPaneLayoutDto, DocumentHubSettingsDto,
-    FavouriteLocationDto, FileTemplateDto, FileTemplateEntryDto, FileTemplateSourceDto,
-    FilterCriteriaDto, FilterKindDto, FilterPresetDto, FilterToggleDto, LanguageDto,
-    LightboxSettingsDto, MapBasemapKindDto, MapSettingsDto, McpSecretSettingDto,
-    McpServerSettingsDto, McpTransportSettingsDto, MultiRenameCaseTransformDto,
-    MultiRenamePresetDto, MultiRenameRulesDto, MultiRenameSequenceDto, NameSortingDto,
-    PhotoLabelGroupDto, PhotoLabelSettingDto, PhotoTagSettingsDto, PictureInfoSettingsDto,
-    QuickFilterMatchModeDto, SavedSearchDto, SettingsDto, SizeFormatDto, SyncProfileDto,
-    SyncRunOutcomeDto, SyncRunSummaryDto, SyncRunTriggerDto, SyncScheduleConfirmationDto,
-    SyncScheduleDto, TerminalAppDto, TerminalShellIntegrationDto, ThemeDto,
+    CompareCaseDto, ConflictPolicyDto, DateFormatDto, DefaultPaneLayoutDto,
+    DirectoryTreeSettingsDto, DocumentHubSettingsDto, FavouriteLocationDto, FileTemplateDto,
+    FileTemplateEntryDto, FileTemplateSourceDto, FilterCriteriaDto, FilterKindDto, FilterPresetDto,
+    FilterToggleDto, LanguageDto, LightboxSettingsDto, MapBasemapKindDto, MapSettingsDto,
+    McpSecretSettingDto, McpServerSettingsDto, McpTransportSettingsDto,
+    MultiRenameCaseTransformDto, MultiRenamePresetDto, MultiRenameRulesDto, MultiRenameSequenceDto,
+    NameSortingDto, PhotoLabelGroupDto, PhotoLabelSettingDto, PhotoTagSettingsDto,
+    PictureInfoSettingsDto, QuickFilterMatchModeDto, SavedSearchDto, SettingsDto, SizeFormatDto,
+    SyncProfileDto, SyncRunOutcomeDto, SyncRunSummaryDto, SyncRunTriggerDto,
+    SyncScheduleConfirmationDto, SyncScheduleDto, TerminalAppDto, TerminalShellIntegrationDto,
+    ThemeDto, TreeExpansionDto,
 };
 pub use settings::{CustomTerminalColoursDto, CustomThemeDto, ImagePresetDto, ThemeSettingsDto};
 pub use settings_bundle::{

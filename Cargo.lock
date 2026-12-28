@@ -3444,6 +3444,7 @@ dependencies = [
  "fm-credentials-windows",
  "fm-domain",
  "fm-events",
+ "fm-lan",
  "fm-platform",
  "fm-platform-linux",
  "fm-platform-macos",
@@ -3455,6 +3456,7 @@ dependencies = [
  "fm-terminal",
  "fm-transport-dto",
  "fs2",
+ "futures",
  "image",
  "percent-encoding",
  "qrcode",
@@ -3683,6 +3685,7 @@ dependencies = [
  "tempfile",
  "tokio-util",
  "windows 0.61.3",
+ "windows-collections 0.2.0",
  "windows-sys 0.61.2",
 ]
 

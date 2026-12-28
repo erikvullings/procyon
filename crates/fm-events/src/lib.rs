@@ -1146,6 +1146,12 @@ pub enum BackendEventPayload {
         /// Incremental change.
         delta: DirectoryDeltaPayload,
     },
+    /// The subfolders of a folder watched for the directory tree changed (task 0517).
+    #[serde(rename = "directory.changed")]
+    DirectoryChanged {
+        /// The watched folder.
+        location: LocationPayload,
+    },
     /// An operation was accepted.
     #[serde(rename = "operation.created")]
     OperationCreated {
@@ -1452,6 +1458,7 @@ impl BackendEventPayload {
             Self::WorkspaceTabViewChanged { .. } => "workspace.tabViewChanged",
             Self::DirectorySnapshot { .. } => "directory.snapshot",
             Self::DirectoryDelta { .. } => "directory.delta",
+            Self::DirectoryChanged { .. } => "directory.changed",
             Self::OperationCreated { .. } => "operation.created",
             Self::OperationProgress { .. } => "operation.progress",
             Self::OperationStateChanged { .. } => "operation.stateChanged",

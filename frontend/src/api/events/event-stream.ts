@@ -99,6 +99,7 @@ const KNOWN_EVENT_TYPES = new Set([
   'workspace.tabViewChanged',
   'directory.snapshot',
   'directory.delta',
+  'directory.changed',
   'operation.created',
   'operation.progress',
   'operation.stateChanged',

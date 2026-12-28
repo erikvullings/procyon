@@ -60,6 +60,10 @@ pub(crate) async fn get_events(
         KEEP_ALIVE_INTERVAL,
     );
     let connection_state = state.connection_state.clone();
+    let service = state.service.clone();
+    let open_stream = state
+        .event_presence
+        .open(async move { service.clear_directory_watches().await });
     // A revoked device loses its open stream at the next keep-alive.
     let device = device.map(|Extension(device)| (state.session_manager.clone(), device));
     let events = stream::unfold(
@@ -69,8 +73,9 @@ pub(crate) async fn get_events(
             keep_alive,
             connection_state,
             device,
+            open_stream,
         ),
-        |(mut subscription, session_end, mut keep_alive, connection_state, device)| async move {
+        |(mut subscription, session_end, mut keep_alive, connection_state, device, open_stream)| async move {
             if device
                 .as_ref()
                 .is_some_and(|(sessions, device)| sessions.is_revoked(*device))
@@ -109,6 +114,7 @@ pub(crate) async fn get_events(
                     keep_alive,
                     connection_state,
                     device,
+                    open_stream,
                 ),
             ))
         },

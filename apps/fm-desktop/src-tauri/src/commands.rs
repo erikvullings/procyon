@@ -78,15 +78,15 @@ use fm_transport_dto::{
     SemanticLibraryStatusDto, SemanticModelMigrationPlanDto, SemanticModelMigrationProgressDto,
     SemanticModelProfileDto, SemanticModelSelectionDto, SemanticOcrErrorDto, SemanticOcrJobDto,
     SemanticOcrStatusDto, SemanticUninstallReceiptDto, SemanticVocabularyDto,
-    SemanticWorkerPatchResponseDto, SetPaneActivityRequest, SetSemanticOcrConsentRequestDto,
-    SetSemanticOcrReplaceOriginalRequestDto, SettingsDto, ShareLinkDto, SpotlightCommentDto,
-    SshConfigImportResultDto, SshConfigPreviewDto, StartChecksumRequestDto,
-    StartChecksumResponseDto, StartComparisonRequestDto, StartComparisonResponseDto,
-    StartDuplicateScanRequestDto, StartDuplicateScanResponseDto, StartOperationRequestDto,
-    StartSearchRequestDto, StartSearchResponseDto, StartSemanticOcrRemediationRequestDto,
-    StructuredViewSessionRequestDto, StructuredViewStatusDto, SwitchGitBranchRequestDto,
-    SwitchGitBranchResponseDto, SyncPlanDto, UninstallSemanticComponentsRequestDto,
-    UpdateConnectionRequestDto, UpdateGemmaMediaRequestDto,
+    SemanticWorkerPatchResponseDto, SetDirectoryWatchesRequest, SetPaneActivityRequest,
+    SetSemanticOcrConsentRequestDto, SetSemanticOcrReplaceOriginalRequestDto, SettingsDto,
+    ShareLinkDto, SpotlightCommentDto, SshConfigImportResultDto, SshConfigPreviewDto,
+    StartChecksumRequestDto, StartChecksumResponseDto, StartComparisonRequestDto,
+    StartComparisonResponseDto, StartDuplicateScanRequestDto, StartDuplicateScanResponseDto,
+    StartOperationRequestDto, StartSearchRequestDto, StartSearchResponseDto,
+    StartSemanticOcrRemediationRequestDto, StructuredViewSessionRequestDto,
+    StructuredViewStatusDto, SwitchGitBranchRequestDto, SwitchGitBranchResponseDto, SyncPlanDto,
+    UninstallSemanticComponentsRequestDto, UpdateConnectionRequestDto, UpdateGemmaMediaRequestDto,
     UpdateSemanticEligibilityOverridesRequestDto, UpdateSemanticRootWorkspacesRequestDto,
     UpdateSemanticVocabularyLabellingRequestDto, UpdateStructuredViewRequestDto,
     ValidateRenameBatchRequestDto, ValidateRenameBatchResponseDto, VerificationReportDto,
@@ -1715,6 +1715,12 @@ service_command! {
 /// Marks a pane's foreground/background state through the same application
 /// service as Axum (task 0109).
     [async result] set_pane_activity(request: SetPaneActivityRequest) -> ();
+}
+
+service_command! {
+/// Replaces the folders watched for a workspace's directory tree, same as
+/// `POST /api/v1/directories/watches` (task 0517).
+    [async result] set_directory_watches(request: SetDirectoryWatchesRequest) -> ();
 }
 
 service_command! {

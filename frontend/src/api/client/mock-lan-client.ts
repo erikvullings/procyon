@@ -1,4 +1,12 @@
-import type { LanConflictPolicy, LanShare, LanStatus, Location, Operation } from '../../models';
+import type {
+  LanConflictPolicy,
+  LanReceive,
+  LanShare,
+  LanStatus,
+  Location,
+  Operation,
+  SharedLink,
+} from '../../models';
 import type { LanClient } from './lan-client';
 
 /** A paired computer, a nearby one and an offer, enough to try the dialog. */
@@ -79,7 +87,37 @@ export class MockLanClient implements LanClient {
 
   private shares: LanShare[] = [];
 
-  startLanShare(sources: readonly Location[], minutes: number): Promise<LanShare> {
+  private links: SharedLink[] = [];
+
+  createSharedLink(sources: readonly Location[], minutes: number): Promise<SharedLink> {
+    const link: SharedLink = {
+      id: `link-${this.links.length + 1}`,
+      url: 'https://files.example.test/api/v1/shared/0123456789abcdef0123456789abcdef/',
+      names: sources.map((source) => decodeURIComponent(source.uri.split('/').pop() ?? '')),
+      expiresAt: Date.now() + minutes * 60_000,
+    };
+    this.links = [...this.links, link];
+    return Promise.resolve(link);
+  }
+
+  listSharedLinks(): Promise<SharedLink[]> {
+    return Promise.resolve(this.links.filter((link) => link.expiresAt > Date.now()));
+  }
+
+  revokeSharedLink(id: string): Promise<void> {
+    this.links = this.links.filter((link) => link.id !== id);
+    return Promise.resolve();
+  }
+
+  shareWithSystem(_sources: readonly Location[]): Promise<void> {
+    return Promise.resolve();
+  }
+
+  startLanShare(
+    sources: readonly Location[],
+    minutes: number,
+    _receive?: LanReceive,
+  ): Promise<LanShare> {
     const share: LanShare = {
       id: `share-${this.shares.length + 1}`,
       url: 'http://192.168.1.20:52100/s/0123456789abcdef0123456789abcdef/',

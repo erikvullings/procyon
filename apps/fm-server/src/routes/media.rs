@@ -117,6 +117,17 @@ async fn serve_location(
             request_id,
         )
     })?;
+    serve(state, request_id, location, headers, attachment).await
+}
+
+/// The bytes of one file within the accessible roots.
+pub(crate) async fn serve(
+    state: &AppState,
+    request_id: uuid::Uuid,
+    location: LocationDto,
+    headers: &HeaderMap,
+    attachment: bool,
+) -> Result<Response<Body>, ApiError> {
     crate::error::require_within_roots(&location, &state.accessible_roots, request_id)?;
     let range_header = headers
         .get(header::RANGE)

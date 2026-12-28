@@ -59,6 +59,7 @@ import type {
 import { defaultKnowledgeSearchOptions } from '../../models';
 import {
   DEFAULT_AGENT_PERMISSIONS,
+  DEFAULT_DIRECTORY_TREE_SETTINGS,
   DEFAULT_DOCUMENT_HUB_SETTINGS,
   DEFAULT_LIGHTBOX_SETTINGS,
   DEFAULT_PHOTO_TAG_SETTINGS,
@@ -282,6 +283,7 @@ export class MockContext {
     terminalAllowFileWrites: true,
     assistantWebAccess: true,
     mcpServers: [],
+    directoryTree: DEFAULT_DIRECTORY_TREE_SETTINGS,
     agentPermissions: DEFAULT_AGENT_PERMISSIONS,
     assistantSessionMemory: false,
     agentFrictionStats: true,
@@ -454,6 +456,9 @@ export class MockContext {
   scriptEvents(events: readonly BackendEvent[]): void {
     this.scriptedEvents.splice(0, this.scriptedEvents.length, ...structuredClone(events));
   }
+
+  /** What each workspace's directory tree asked to have watched. */
+  readonly directoryWatches = new Map<string, readonly import('../../models').Location[]>();
 
   /** Delivers one pending scripted event to every active subscriber. */
   emitNextEvent(): boolean {

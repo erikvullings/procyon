@@ -1,6 +1,6 @@
 # 0517 Directory tree: large folders, live updates, all roots
 
-Status: open
+Status: done
 Priority: low
 Subsystem: frontend, directory-tree
 Depends on: none
@@ -53,3 +53,20 @@ navigation and drag and drop. From reading `directory-tree.ts` and `directory-tr
   browser before starting.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-28 claude: implemented. Step 2 was already done: the tree windowed its rows since 0139
+  (mock runtime, 10 000 subfolders: at most 45 DOM rows), so only tests were added.
+  - Live updates: `set_directory_watches` (`POST /api/v1/directories/watches`) watches the open
+    folders through the panes' watch hub (at most 128 per workspace, one set per workspace) and
+    publishes `directory.changed` when a folder's subfolders differ. Renames keep expansion.
+  - "All locations" is a button in the sidebar header, saved as `directoryTree.allLocations`.
+    It does not expand to follow the active pane.
+  - Expansion is saved per root in `directoryTree.expanded` (32 roots, 500 folders each) and is
+    left out of settings bundles.
+  - Not verified: the Tauri host and a real server in a browser (Rust tests and mock runtime only).
+- 2026-12-28 claude: review fixes. Watches need a known workspace and accessible roots, end with
+  the workspace and 60 s after the server's last event stream closes, and announce their folder
+  once when they start. The tree reloads a reopened folder, resends watches after a reconnect,
+  keeps remembered folders that failed to load, does not open remote folders in all-locations
+  mode by itself, saves nothing under `vault://`, and saves pending expansion on close.
+  Left: a closed tab's watches stay while another tab keeps a stream open (desktop: while a
+  closed window's workspace exists), at most 128 per workspace.

@@ -11,6 +11,7 @@ import { encodeDiskUsageTree } from '../models';
 import type { EditableFile } from '../models/requests';
 import {
   DEFAULT_AGENT_PERMISSIONS,
+  DEFAULT_DIRECTORY_TREE_SETTINGS,
   DEFAULT_DOCUMENT_HUB_SETTINGS,
   DEFAULT_LIGHTBOX_SETTINGS,
   DEFAULT_PHOTO_TAG_SETTINGS,
@@ -6135,6 +6136,7 @@ describe('AppShell', () => {
     vi.spyOn(client, 'getSettings').mockResolvedValue({
       semanticMaxSourceMib: 64,
       pictureInfo: DEFAULT_PICTURE_INFO_SETTINGS,
+      directoryTree: DEFAULT_DIRECTORY_TREE_SETTINGS,
       lightbox: DEFAULT_LIGHTBOX_SETTINGS,
       documentHub: DEFAULT_DOCUMENT_HUB_SETTINGS,
       photoTags: DEFAULT_PHOTO_TAG_SETTINGS,

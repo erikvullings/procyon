@@ -19,6 +19,7 @@ import { PreviousVersionsDialog } from '../features/previous-versions/previous-v
 import { RecipesDialog } from '../features/recipes/recipes-dialog';
 import { JsonlIndexDialog } from '../features/semantic/jsonl-index-dialog';
 import { SettingsTransferDialog } from '../features/settings-transfer/transfer-dialog';
+import { ShareMenuDialog } from '../features/share/share-menu-dialog';
 import { ShareLinkDialog } from '../features/share-link/share-link-dialog';
 import { SaveSnapshotDialog } from '../features/snapshots/save-snapshot-dialog';
 import { childLocation } from '../features/snapshots/snapshot-state';
@@ -272,13 +273,36 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
         }),
     },
     {
+      id: 'ShareMenuDialog',
+      render: () =>
+        m(ShareMenuDialog, {
+          request: requests(shellState).shareMenuRequest,
+          onCancel: () => {
+            setRequest(shellState, 'shareMenuRequest', undefined);
+            m.redraw();
+          },
+        }),
+    },
+    {
       id: 'LanShareDialog',
       render: () =>
         m(LanShareDialog, {
           request: requests(shellState).lanShareRequest,
-          start: (sources, minutes) => shellState.client.startLanShare(sources, minutes),
-          list: () => shellState.client.listLanShares(),
-          stop: (id) => shellState.client.stopLanShare(id),
+          start: (request, minutes, receive) =>
+            request.kind === 'server'
+              ? shellState.client.createSharedLink(request.sources, minutes)
+              : shellState.client.startLanShare(request.sources, minutes, receive),
+          list: (kind) =>
+            kind === 'server'
+              ? shellState.client.listSharedLinks()
+              : shellState.client.listLanShares(),
+          stop: (kind, id) =>
+            kind === 'server'
+              ? shellState.client.revokeSharedLink(id)
+              : shellState.client.stopLanShare(id),
+          onCopy: (url) => {
+            void navigator.clipboard?.writeText(url).catch(() => undefined);
+          },
           onCancel: () => {
             setRequest(shellState, 'lanShareRequest', undefined);
             m.redraw();

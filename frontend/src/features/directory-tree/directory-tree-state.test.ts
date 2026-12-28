@@ -9,6 +9,7 @@ import {
   withError,
   withExpanded,
   withLoading,
+  withRefreshedChildren,
 } from './directory-tree-state';
 
 function location(uri: string): Location {
@@ -44,6 +45,9 @@ describe('directory-tree-state', () => {
           location: location('file:///'),
           name: 'root',
           depth: 0,
+          key: 'file:///',
+          group: false,
+          fixed: true,
           expanded: false,
           loading: false,
           error: undefined,
@@ -151,5 +155,84 @@ describe('directory-tree-state', () => {
       const chain = ancestorChain(location('file:///nonexistent-root'), location('file:///a/b'));
       expect(chain.map((entry) => entry.uri)).toEqual(['file:///', 'file:///a']);
     });
+  });
+});
+
+describe('several roots (task 0517)', () => {
+  const group = {
+    location: { providerId: 'tree-group', uri: 'tree-group://favourites' },
+    name: 'Favourites',
+    children: [
+      { location: { providerId: 'local', uri: 'file:///a' }, name: 'A' },
+      { location: { providerId: 'local', uri: 'file:///a' }, name: 'A again' },
+    ],
+  };
+  const volumes = {
+    location: { providerId: 'tree-group', uri: 'tree-group://volumes' },
+    name: 'Volumes',
+    children: [{ location: { providerId: 'local', uri: 'file:///a' }, name: 'A' }],
+  };
+
+  it('lists collapsed groups, then their fixed children once expanded', () => {
+    let state = createTreeChildrenState();
+    expect(flattenVisibleTree([group, volumes], state).map((row) => row.name)).toEqual([
+      'Favourites',
+      'Volumes',
+    ]);
+
+    state = withExpanded(state, group.location.uri, true);
+    state = withExpanded(state, volumes.location.uri, true);
+    const rows = flattenVisibleTree([group, volumes], state);
+
+    expect(rows.map((row) => [row.name, row.depth, row.group, row.fixed])).toEqual([
+      ['Favourites', 0, true, true],
+      ['A', 1, false, true],
+      ['Volumes', 0, true, true],
+      ['A', 1, false, true],
+    ]);
+    expect(new Set(rows.map((row) => row.key)).size).toBe(rows.length);
+  });
+});
+
+describe('withRefreshedChildren (task 0517)', () => {
+  const entry = (id: string, uri: string): EntrySummary => ({
+    id,
+    location: { providerId: 'local', uri },
+    name: uri.split('/').at(-1) ?? uri,
+    kind: 'directory',
+    hidden: false,
+    readOnly: false,
+    metadataRevision: 1,
+  });
+
+  function loaded() {
+    let state = withChildren(createTreeChildrenState(), 'file:///r', [
+      entry('1', 'file:///r/old'),
+      entry('2', 'file:///r/gone'),
+    ]);
+    state = withChildren(state, 'file:///r/old', [entry('3', 'file:///r/old/sub')]);
+    state = withChildren(state, 'file:///r/old/sub', []);
+    return withChildren(state, 'file:///r/gone', []);
+  }
+
+  it('keeps a renamed folder expanded, with everything under it', () => {
+    const next = withRefreshedChildren(loaded(), 'file:///r', [entry('1', 'file:///r/new')]);
+
+    expect(next.expanded.has('file:///r/new')).toBe(true);
+    expect(next.expanded.has('file:///r/new/sub')).toBe(true);
+    expect(next.expanded.has('file:///r/old')).toBe(false);
+    expect(next.expanded.has('file:///r')).toBe(true);
+    expect(next.childrenByUri['file:///r/old']).toBeUndefined();
+  });
+
+  it('forgets a removed folder and keeps a collapsed one collapsed', () => {
+    const collapsed = withExpanded(loaded(), 'file:///r', false);
+
+    const next = withRefreshedChildren(collapsed, 'file:///r', [entry('1', 'file:///r/old')]);
+
+    expect(next.expanded.has('file:///r')).toBe(false);
+    expect(next.expanded.has('file:///r/old')).toBe(true);
+    expect(next.expanded.has('file:///r/gone')).toBe(false);
+    expect(next.childrenByUri['file:///r/gone']).toBeUndefined();
   });
 });

@@ -64,6 +64,8 @@ fm-platform-windows.workspace = true
 workspace = true
 
 [dev-dependencies]
+# Paused time in the event presence tests.
+tokio = { workspace = true, features = ["signal", "test-util"] }
 fm-metadata = { path = "../../crates/fm-metadata" }
 image.workspace = true
 rusqlite.workspace = true

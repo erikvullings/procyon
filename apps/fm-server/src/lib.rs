@@ -10,11 +10,13 @@ mod body_limit;
 pub mod config;
 pub mod credentials;
 mod error;
+mod event_presence;
 pub mod openapi_export;
 mod platform;
 mod rate_limit;
 mod routes;
 mod security;
+mod shares;
 mod state;
 mod uploads;
 
@@ -173,6 +175,11 @@ fn api_router() -> OpenApiRouter<AppState> {
                 // One 8 MiB chunk plus headroom; axum's default would refuse anything over 2 MiB.
                 .layer(DefaultBodyLimit::max(9 * 1024 * 1024)),
         )
+        .routes(utoipa_axum::routes!(
+            routes::shares::create_share,
+            routes::shares::list_shares
+        ))
+        .routes(utoipa_axum::routes!(routes::shares::revoke_share))
         .routes(utoipa_axum::routes!(routes::auth::pair_device))
         .routes(utoipa_axum::routes!(routes::auth::issue_media_token))
         .routes(utoipa_axum::routes!(routes::auth::list_devices))
@@ -259,6 +266,9 @@ fn api_router() -> OpenApiRouter<AppState> {
         ))
         .routes(utoipa_axum::routes!(routes::directory::navigate_pane))
         .routes(utoipa_axum::routes!(routes::directory::get_entry_metadata))
+        .routes(utoipa_axum::routes!(
+            routes::directory::set_directory_watches
+        ))
         .routes(utoipa_axum::routes!(routes::directory::set_pane_activity))
         .routes(utoipa_axum::routes!(routes::files::read_file_range))
         .routes(utoipa_axum::routes!(routes::files::resolve_metadata_tokens))
@@ -974,6 +984,8 @@ pub fn build_router_with_auth(
             )
         }),
         terminal_sockets: Arc::new(tokio::sync::Semaphore::new(routes::terminal::MAX_SOCKETS)),
+        shares: Arc::default(),
+        event_presence: Arc::default(),
     };
 
     let (router, api) = api_router().split_for_parts();
@@ -982,6 +994,15 @@ pub fn build_router_with_auth(
         .route(
             "/api/v1/terminal",
             axum::routing::any(routes::terminal::connect),
+        )
+        // Web pages for whoever holds a shared link, so not part of the API document either.
+        .route(
+            "/api/v1/shared/{token}/",
+            axum::routing::get(routes::shares::shared_page),
+        )
+        .route(
+            "/api/v1/shared/{token}/{number}",
+            axum::routing::get(routes::shares::shared_download),
         )
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),

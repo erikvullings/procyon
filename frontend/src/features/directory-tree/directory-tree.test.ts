@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EntrySummary, Location } from '../../models';
 import { DirectoryTree, type DirectoryTreeAttrs } from './directory-tree';
-import { createTreeChildrenState, withChildren } from './directory-tree-state';
+import { createTreeChildrenState, withChildren, withExpanded } from './directory-tree-state';
 
 let root: HTMLElement;
 
@@ -324,5 +324,56 @@ describe('DirectoryTree', () => {
     expect(document.activeElement).not.toBe(root.querySelector('.fm-directory-tree'));
     expect(focus?.()).toBe(true);
     expect(document.activeElement).toBe(root.querySelector('.fm-directory-tree'));
+  });
+});
+
+describe('DirectoryTree with many and grouped rows (task 0517)', () => {
+  it('renders no more than the viewport and overscan of 10 000 children', () => {
+    const children = Array.from({ length: 10_000 }, (_, index) =>
+      directoryEntry(`file:///d${index}`, `d${index}`),
+    );
+    mount({
+      root: TREE_ROOT,
+      state: withChildren(createTreeChildrenState(), 'file:///', children),
+      onToggleExpand: vi.fn(),
+      onActivate: vi.fn(),
+      viewportHeight: 240,
+      overscan: 4,
+    });
+
+    const rendered = root.querySelectorAll('.fm-tree-row').length;
+    expect(rendered).toBeGreaterThan(0);
+    // 240px of 24px rows, one partly visible row, and overscan on both sides.
+    expect(rendered).toBeLessThanOrEqual(240 / 24 + 1 + 2 * 4);
+    expect(root.querySelector<HTMLElement>('.fm-directory-tree-spacer')?.style.height).toBe(
+      `${10_001 * 24}px`,
+    );
+  });
+
+  it('expands a group instead of opening it, and never drags its members', () => {
+    const onToggleExpand = vi.fn();
+    const onActivate = vi.fn();
+    const group = {
+      location: { providerId: 'tree-group', uri: 'tree-group://volumes' },
+      name: 'Volumes',
+      children: [{ location: location('file:///v'), name: 'v' }],
+    };
+    mount({
+      root: [group],
+      state: withExpanded(createTreeChildrenState(), group.location.uri, true),
+      onToggleExpand,
+      onActivate,
+      onDragStart: vi.fn(),
+      viewportHeight: 200,
+    });
+    const [heading, member] = root.querySelectorAll<HTMLElement>('.fm-tree-row');
+
+    heading?.click();
+    expect(onToggleExpand).toHaveBeenCalledWith(group.location);
+    expect(onActivate).not.toHaveBeenCalled();
+    expect(heading?.querySelector('.fm-tree-expand-toggle')).not.toBeNull();
+    expect(member?.draggable).toBe(false);
+    member?.click();
+    expect(onActivate).toHaveBeenCalledWith(location('file:///v'));
   });
 });

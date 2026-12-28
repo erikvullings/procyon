@@ -289,6 +289,26 @@ impl FileManagerService {
         Ok(self.enrich_snapshot(snapshot).await)
     }
 
+    /// Watches the folders a workspace's directory tree shows open (task 0517).
+    pub async fn set_directory_watches(
+        &self,
+        request: SetDirectoryWatchesRequest,
+    ) -> Result<(), ApplicationError> {
+        self.workspaces.load(request.workspace_id.into()).await?;
+        self.directories
+            .set_tree_watches(
+                fm_domain::WorkspaceId::from(request.workspace_id),
+                request.locations.into_iter().map(Into::into).collect(),
+            )
+            .await;
+        Ok(())
+    }
+
+    /// Stops every directory tree's watches, once no client is left to hear them.
+    pub async fn clear_directory_watches(&self) {
+        self.directories.clear_tree_watches().await;
+    }
+
     /// Marks whether a pane is currently in the foreground, so a
     /// poll-tracked directory watch can poll less often while backgrounded
     /// (task 0109).

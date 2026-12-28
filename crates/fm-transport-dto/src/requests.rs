@@ -158,6 +158,17 @@ pub struct SetPaneActivityRequest {
     pub active: bool,
 }
 
+/// Replaces the folders whose changes are reported for a workspace's directory tree
+/// (`POST /api/v1/directories/watches`, task 0517). Changes arrive as `directory.changed` events.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SetDirectoryWatchesRequest {
+    /// The workspace whose tree these are.
+    pub workspace_id: Uuid,
+    /// Every folder to watch; an empty list stops watching.
+    pub locations: Vec<LocationDto>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

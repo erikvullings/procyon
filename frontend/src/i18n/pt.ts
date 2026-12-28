@@ -1143,6 +1143,10 @@ export const pt = {
     localCopyInCloud: 'Neste dispositivo e na nuvem',
   },
   tree: {
+    allLocations: 'Todos os locais',
+    favourites: 'Favoritos',
+    connections: 'Ligações',
+    openArchives: 'Arquivos abertos',
     directoryTree: 'Árvore de pastas',
     toggleSidebar: 'Mostrar/ocultar árvore de pastas',
     expand: 'Expandir {name}',
@@ -5266,10 +5270,7 @@ export const pt = {
     noSelection: 'Selecione ficheiros ou pastas para alterar os seus atributos.',
   },
   shareLink: {
-    action: 'Copiar ligação de partilha...',
     title: 'Ligação de partilha',
-    selectOne: 'Selecione um ficheiro ou pasta para partilhar.',
-    unsupported: 'As ligações de partilha só estão disponíveis para ficheiros OneDrive e S3.',
     kind: 'O que a ligação permite',
     kindView: 'Só ver',
     kindEdit: 'Ver e editar',
@@ -5842,9 +5843,24 @@ export const pt = {
     outcome_notStarted: 'Não começou',
     matches: { 1: '1 item', n: '{n} itens' },
   },
+  share: {
+    action: 'Partilhar...',
+    title: 'Partilhar',
+    qr: 'Código QR nesta rede',
+    system: 'Menu de partilha do sistema',
+    providerLink: 'Ligação do serviço de armazenamento',
+    serverLink: 'Ligação deste servidor',
+  },
   lanShare: {
-    localOnly: 'Só é possível partilhar assim ficheiros deste computador.',
-    action: 'Partilhar por código QR...',
+    receiveWarning: 'Quem tiver o endereço também pode enviar ficheiros para esta pasta.',
+    receiving: 'Os ficheiros enviados vão para {folder}',
+    serverTitle: 'Ligações deste servidor',
+    serverWarning:
+      'Quem tiver a ligação pode transferir estes ficheiros até ela expirar ou ser parada.',
+    day: '1 dia',
+    week: '7 dias',
+    copy: 'Copiar',
+    receive: 'Permitir o envio de ficheiros para {folder}',
     title: 'Partilhar por código QR',
     warning:
       'Qualquer pessoa nesta rede que veja o código ou o endereço pode transferir estes ficheiros, e a ligação não é encriptada. O sistema pode pedir para permitir ligações de entrada.',

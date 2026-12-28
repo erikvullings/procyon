@@ -122,6 +122,10 @@ pub(crate) struct AppState {
     pub(crate) terminal: Option<Arc<TerminalRegistry>>,
     /// One permit per terminal connection.
     pub(crate) terminal_sockets: Arc<tokio::sync::Semaphore>,
+    /// Expiring read-only links (task 0539). They end with the server.
+    pub(crate) shares: Arc<crate::shares::Shares>,
+    /// Open event streams; directory watches end after the last one (task 0517).
+    pub(crate) event_presence: Arc<crate::event_presence::EventPresence>,
 }
 
 impl AppState {

@@ -1141,6 +1141,10 @@ export const nl = {
     localCopyInCloud: 'Op dit apparaat en in de cloud',
   },
   tree: {
+    allLocations: 'Alle locaties',
+    favourites: 'Favorieten',
+    connections: 'Verbindingen',
+    openArchives: 'Geopende archieven',
     directoryTree: 'Mappenstructuur',
     toggleSidebar: 'Mappenstructuur tonen/verbergen',
     expand: '{name} uitklappen',
@@ -5265,10 +5269,7 @@ export const nl = {
     noSelection: 'Selecteer bestanden of mappen om hun kenmerken te wijzigen.',
   },
   shareLink: {
-    action: 'Deellink kopiëren...',
     title: 'Deellink',
-    selectOne: 'Selecteer een bestand of map om te delen.',
-    unsupported: 'Deellinks zijn er alleen voor OneDrive- en S3-bestanden.',
     kind: 'Wat de link toestaat',
     kindView: 'Alleen bekijken',
     kindEdit: 'Bekijken en bewerken',
@@ -5845,9 +5846,24 @@ export const nl = {
     outcome_notStarted: 'Niet gestart',
     matches: { 1: '1 item', n: '{n} items' },
   },
+  share: {
+    action: 'Delen...',
+    title: 'Delen',
+    qr: 'QR-code op dit netwerk',
+    system: 'Deelmenu van het systeem',
+    providerLink: 'Link van de opslagdienst',
+    serverLink: 'Link van deze server',
+  },
   lanShare: {
-    localOnly: 'Alleen bestanden op deze computer kunnen zo gedeeld worden.',
-    action: 'Delen via QR-code...',
+    receiveWarning: 'Iedereen met het adres kan ook bestanden naar deze map sturen.',
+    receiving: 'Teruggestuurde bestanden gaan naar {folder}',
+    serverTitle: 'Links van deze server',
+    serverWarning:
+      'Iedereen met de link kan deze bestanden downloaden tot hij verloopt of je hem stopt.',
+    day: '1 dag',
+    week: '7 dagen',
+    copy: 'Kopiëren',
+    receive: 'Anderen bestanden laten sturen naar {folder}',
     title: 'Delen via QR-code',
     warning:
       'Iedereen op dit netwerk die de code of het adres ziet, kan deze bestanden downloaden, en de verbinding is niet versleuteld. Je systeem kan vragen om inkomende verbindingen toe te staan.',

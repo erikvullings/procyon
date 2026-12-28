@@ -16,6 +16,7 @@ import type {
 import {
   AGENT_PERMISSION_MODES,
   DEFAULT_AGENT_PERMISSIONS,
+  DEFAULT_DIRECTORY_TREE_SETTINGS,
   DEFAULT_DOCUMENT_HUB_SETTINGS,
   DEFAULT_LIGHTBOX_SETTINGS,
   DEFAULT_PHOTO_TAG_SETTINGS,
@@ -151,6 +152,7 @@ export function settingsFromDto(settings: SettingsDto): Settings {
     mcpServers: (settings.mcpServers ?? []).map(mcpServerFromDto),
     agentPermissions: agentPermissionsFromDto(settings.agentPermissions),
     pictureInfo: settings.pictureInfo ?? DEFAULT_PICTURE_INFO_SETTINGS,
+    directoryTree: { ...DEFAULT_DIRECTORY_TREE_SETTINGS, ...settings.directoryTree },
     lightbox: { ...DEFAULT_LIGHTBOX_SETTINGS, ...settings.lightbox },
     documentHub: { ...DEFAULT_DOCUMENT_HUB_SETTINGS, ...settings.documentHub },
     photoTags: {
@@ -402,6 +404,13 @@ export function settingsToDto({ themes, ...settings }: Settings): SettingsDto {
       ...settings.pictureInfo,
       captionFields: [...settings.pictureInfo.captionFields],
       tooltipFields: [...settings.pictureInfo.tooltipFields],
+    },
+    directoryTree: {
+      allLocations: settings.directoryTree.allLocations,
+      expanded: settings.directoryTree.expanded.map(({ root, uris }) => ({
+        root,
+        uris: [...uris],
+      })),
     },
     lightbox: { ...settings.lightbox },
     documentHub: {
