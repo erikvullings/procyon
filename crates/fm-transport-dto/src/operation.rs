@@ -406,6 +406,9 @@ pub struct OperationDto {
     /// has been checked yet (task 0302).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verification: Option<OperationVerificationDto>,
+    /// The automation rule that started it (task 0533).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
 }
 
 /// Per-outcome counts of the files a transfer verified (task 0302).

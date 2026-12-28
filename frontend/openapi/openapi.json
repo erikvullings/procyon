@@ -843,6 +843,200 @@
         }
       }
     },
+    "/api/v1/automation-rules": {
+      "get": {
+        "operationId": "listRules",
+        "responses": {
+          "200": {
+            "description": "The stored rules",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AutomationRuleDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveRule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationRuleDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The stored rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationRuleDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/automation-rules/activity": {
+      "get": {
+        "operationId": "ruleActivity",
+        "responses": {
+          "200": {
+            "description": "What rules did, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RuleActivityDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/automation-rules/dry-run": {
+      "post": {
+        "operationId": "dryRunRule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationRuleDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What the rule would do now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleDryRunDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/automation-rules/import": {
+      "post": {
+        "operationId": "importRules",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportRulesRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The added rules, disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AutomationRuleDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/automation-rules/{ruleId}": {
+      "delete": {
+        "operationId": "deleteRule",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "The rule",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The rule is gone"
+          }
+        }
+      }
+    },
     "/api/v1/chat/file-approvals": {
       "post": {
         "summary": "Gives the person's answer to a file change a chat reply waits for (task 0371). The reply goes\non once it arrives; `404` when nothing waits for it any more (the reply ended or was stopped).",
@@ -17286,6 +17480,63 @@
           "symbolicLink"
         ]
       },
+      "AutomationRuleDto": {
+        "type": "object",
+        "description": "A trigger, conditions and the recipe to run on the files that match.",
+        "required": [
+          "id",
+          "name",
+          "trigger",
+          "recipeId"
+        ],
+        "properties": {
+          "allowTrash": {
+            "type": "boolean",
+            "description": "The person agreed that this rule may move files to the trash unattended."
+          },
+          "catchUp": {
+            "type": "boolean",
+            "description": "Run a missed schedule or volume once at the next start."
+          },
+          "conditions": {
+            "$ref": "#/components/schemas/RuleConditionsDto",
+            "description": "The tests."
+          },
+          "conflictPolicy": {
+            "$ref": "#/components/schemas/RecipeConflictDto",
+            "description": "When a name is taken."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Rules start disabled."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identifies it."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "pausedReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the rule stopped itself; cleared by saving it again."
+          },
+          "recipeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The recipe it runs."
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/RuleTriggerDto",
+            "description": "What sets it off."
+          }
+        }
+      },
       "BeginOneDriveAuthorizationResponseDto": {
         "type": "object",
         "description": "The outcome of beginning a OneDrive authorization attempt (task 0110,\n`POST /api/v1/connections/{connectionId}/onedrive/authorize`): the caller\nopens `authorization_url` in the system browser (the backend never opens\na browser or embedded webview itself) and polls `attempt_id` for\ncompletion. Never carries a token - the authorization code/token exchange\nhappens entirely on the backend, asynchronously.",
@@ -26240,6 +26491,19 @@
           }
         }
       },
+      "ImportRulesRequestDto": {
+        "type": "object",
+        "description": "An exported rules document to add.",
+        "required": [
+          "document"
+        ],
+        "properties": {
+          "document": {
+            "type": "string",
+            "description": "The document's text."
+          }
+        }
+      },
       "ImportSemanticLocalModelRequestDto": {
         "type": "object",
         "description": "Expert-mode local model import plus its mandatory migration disclosure.",
@@ -31370,6 +31634,13 @@
             "type": "string",
             "format": "uuid",
             "description": "Stable operation identifier."
+          },
+          "origin": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The automation rule that started it (task 0533)."
           },
           "progress": {
             "$ref": "#/components/schemas/OperationProgressDto",
@@ -37107,6 +37378,347 @@
           }
         }
       },
+      "RuleActivityDto": {
+        "type": "object",
+        "description": "One time a rule ran.",
+        "required": [
+          "ruleId",
+          "ruleName",
+          "at",
+          "files",
+          "operations",
+          "outcome"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When."
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it did not complete."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationDto"
+            },
+            "description": "What it ran on."
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The operations it started, for undo in the operation centre."
+          },
+          "outcome": {
+            "type": "string",
+            "description": "`completed`, `failed`, `cancelled` or `notStarted`."
+          },
+          "ruleId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The rule."
+          },
+          "ruleName": {
+            "type": "string",
+            "description": "Its name then."
+          }
+        }
+      },
+      "RuleConditionDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "`*invoice*.pdf`, ignoring case.",
+            "required": [
+              "pattern",
+              "type"
+            ],
+            "properties": {
+              "pattern": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "nameGlob"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A regular expression found anywhere in the name.",
+            "required": [
+              "pattern",
+              "type"
+            ],
+            "properties": {
+              "pattern": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "nameRegex"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "One of these extensions, without dots.",
+            "required": [
+              "extensions",
+              "type"
+            ],
+            "properties": {
+              "extensions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "extension"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Size in bytes; folders never match.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "max": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64",
+                "minimum": 0
+              },
+              "min": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "size"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Age in days of one of the file's dates.",
+            "required": [
+              "field",
+              "type"
+            ],
+            "properties": {
+              "field": {
+                "$ref": "#/components/schemas/RuleDateFieldDto"
+              },
+              "newer_than_days": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "minimum": 0
+              },
+              "older_than_days": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "age"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A folder or a file.",
+            "required": [
+              "folder",
+              "type"
+            ],
+            "properties": {
+              "folder": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "kind"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Carries this Procyon tag.",
+            "required": [
+              "tag",
+              "type"
+            ],
+            "properties": {
+              "tag": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "tag"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The EXIF camera contains this text.",
+            "required": [
+              "contains",
+              "type"
+            ],
+            "properties": {
+              "contains": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "camera"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Lies in or below this folder.",
+            "required": [
+              "under",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "location"
+                ]
+              },
+              "under": {
+                "$ref": "#/components/schemas/LocationDto"
+              }
+            }
+          }
+        ],
+        "description": "One test of a file.\nMissing docs."
+      },
+      "RuleConditionsDto": {
+        "type": "object",
+        "description": "Groups combined one way; no groups match every file.",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleGroupDto"
+            },
+            "description": "The groups of tests."
+          },
+          "match": {
+            "$ref": "#/components/schemas/RuleMatchDto",
+            "description": "All or any."
+          }
+        }
+      },
+      "RuleDateFieldDto": {
+        "type": "string",
+        "description": "Which of a file's two dates.",
+        "enum": [
+          "modified",
+          "created"
+        ]
+      },
+      "RuleDryRunDto": {
+        "type": "object",
+        "description": "What a rule would do with what is there now.",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationDto"
+            },
+            "description": "The files the conditions match."
+          },
+          "preview": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecipePreviewDto",
+                "description": "The recipe's steps on them; absent when nothing matches."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "RuleGroupDto": {
+        "type": "object",
+        "description": "Conditions combined one way.",
+        "required": [
+          "conditions"
+        ],
+        "properties": {
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleConditionDto"
+            },
+            "description": "The tests."
+          },
+          "match": {
+            "$ref": "#/components/schemas/RuleMatchDto",
+            "description": "All or any."
+          }
+        }
+      },
+      "RuleMatchDto": {
+        "type": "string",
+        "description": "How several conditions combine.",
+        "enum": [
+          "all",
+          "any"
+        ]
+      },
       "RuleProposalDto": {
         "type": "object",
         "description": "An `allow` rule offered next to an approval (task 0409).",
@@ -37126,6 +37738,164 @@
             "description": "The tool names the rule covers."
           }
         }
+      },
+      "RuleScheduleDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Every day at `HH:MM`.",
+            "required": [
+              "time",
+              "type"
+            ],
+            "properties": {
+              "time": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "daily"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Once a week; `weekday` 0 is Monday.",
+            "required": [
+              "weekday",
+              "time",
+              "type"
+            ],
+            "properties": {
+              "time": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "weekly"
+                ]
+              },
+              "weekday": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Every so many hours.",
+            "required": [
+              "hours",
+              "type"
+            ],
+            "properties": {
+              "hours": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "everyHours"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "When a scheduled rule fires, in local time.\nMissing docs."
+      },
+      "RuleTriggerDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A file appears or changes in a folder and then stops growing.",
+            "required": [
+              "folder",
+              "type"
+            ],
+            "properties": {
+              "folder": {
+                "$ref": "#/components/schemas/LocationDto"
+              },
+              "include_subfolders": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "folder"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "At set times, on what is then in the folder.",
+            "required": [
+              "folder",
+              "schedule",
+              "type"
+            ],
+            "properties": {
+              "folder": {
+                "$ref": "#/components/schemas/LocationDto"
+              },
+              "schedule": {
+                "$ref": "#/components/schemas/RuleScheduleDto"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "schedule"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A volume with this name or mount path appears.",
+            "required": [
+              "volume",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "volumeMounted"
+                ]
+              },
+              "volume": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An operation of this kind completes, on what it produced.",
+            "required": [
+              "kind",
+              "type"
+            ],
+            "properties": {
+              "kind": {
+                "$ref": "#/components/schemas/OperationKindDto"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "operationCompleted"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What sets a rule off.\nMissing docs."
       },
       "RunRecipeRequestDto": {
         "type": "object",

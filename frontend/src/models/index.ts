@@ -1,6 +1,7 @@
 export * from './action';
 export * from './app-update';
 export * from './attributes';
+export * from './automation-rule';
 export * from './chat';
 export * from './checksum';
 export * from './clipboard';

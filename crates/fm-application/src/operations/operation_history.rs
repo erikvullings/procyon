@@ -629,6 +629,7 @@ pub(crate) fn operation_dto(mut operation: Operation, queue_position: Option<u64
             })
             .collect(),
         queue_position,
+        origin: None,
         result_summary: result_summary
             .as_ref()
             .map(|summary| summary.message.clone()),

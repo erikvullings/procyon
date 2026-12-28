@@ -28,6 +28,7 @@ import type {
   ArchiveSummaryResponseDto,
   AssignFileTagRequestDto,
   AttachSemanticVocabularyRequestDto,
+  AutomationRuleDto,
   BeginOneDriveAuthorizationResponseDto,
   CalculateFolderSizeRequestDto,
   CalculateFolderSizeResponseDto,
@@ -166,6 +167,7 @@ import type {
   ImageMetadataDto,
   ImagePromptDto,
   ImportRecipesRequestDto,
+  ImportRulesRequestDto,
   ImportSemanticLocalModelRequestDto,
   ImportSemanticVocabularyRequestDto,
   ImportSshConfigRequestDto,
@@ -335,6 +337,8 @@ import type {
   ReviewConceptCandidateRequestDto,
   RewindAgentFilesRequestDto,
   RewindChatConversationRequestDto,
+  RuleActivityDto,
+  RuleDryRunDto,
   RunRecipeRequestDto,
   RuntimeCapabilitiesDto,
   SampleConceptHitsRequestDto,
@@ -1469,6 +1473,235 @@ export const pairDevice = async (pairRequest: PairRequest, options?: Parameters<
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(pairRequest)
+  }
+);}
+
+
+
+export type listRulesResponse200 = {
+  data: AutomationRuleDto[]
+  status: 200
+}
+
+export type listRulesResponseSuccess = (listRulesResponse200) & {
+  headers: Headers;
+};
+;
+
+export type listRulesResponse = (listRulesResponseSuccess)
+
+export const getListRulesUrl = () => {
+
+
+
+
+  return `/api/v1/automation-rules`
+}
+
+export const listRules = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<listRulesResponse> => {
+
+  return fetchMutator<listRulesResponse>(getListRulesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type saveRuleResponse200 = {
+  data: AutomationRuleDto
+  status: 200
+}
+
+export type saveRuleResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type saveRuleResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type saveRuleResponseSuccess = (saveRuleResponse200) & {
+  headers: Headers;
+};
+export type saveRuleResponseError = (saveRuleResponse400 | saveRuleResponse403) & {
+  headers: Headers;
+};
+
+export type saveRuleResponse = (saveRuleResponseSuccess | saveRuleResponseError)
+
+export const getSaveRuleUrl = () => {
+
+
+
+
+  return `/api/v1/automation-rules`
+}
+
+export const saveRule = async (automationRuleDto: AutomationRuleDto, options?: Parameters<typeof fetchMutator>[1]): Promise<saveRuleResponse> => {
+
+  return fetchMutator<saveRuleResponse>(getSaveRuleUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(automationRuleDto)
+  }
+);}
+
+
+
+export type ruleActivityResponse200 = {
+  data: RuleActivityDto[]
+  status: 200
+}
+
+export type ruleActivityResponseSuccess = (ruleActivityResponse200) & {
+  headers: Headers;
+};
+;
+
+export type ruleActivityResponse = (ruleActivityResponseSuccess)
+
+export const getRuleActivityUrl = () => {
+
+
+
+
+  return `/api/v1/automation-rules/activity`
+}
+
+export const ruleActivity = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<ruleActivityResponse> => {
+
+  return fetchMutator<ruleActivityResponse>(getRuleActivityUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type dryRunRuleResponse200 = {
+  data: RuleDryRunDto
+  status: 200
+}
+
+export type dryRunRuleResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type dryRunRuleResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type dryRunRuleResponseSuccess = (dryRunRuleResponse200) & {
+  headers: Headers;
+};
+export type dryRunRuleResponseError = (dryRunRuleResponse400 | dryRunRuleResponse403) & {
+  headers: Headers;
+};
+
+export type dryRunRuleResponse = (dryRunRuleResponseSuccess | dryRunRuleResponseError)
+
+export const getDryRunRuleUrl = () => {
+
+
+
+
+  return `/api/v1/automation-rules/dry-run`
+}
+
+export const dryRunRule = async (automationRuleDto: AutomationRuleDto, options?: Parameters<typeof fetchMutator>[1]): Promise<dryRunRuleResponse> => {
+
+  return fetchMutator<dryRunRuleResponse>(getDryRunRuleUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(automationRuleDto)
+  }
+);}
+
+
+
+export type importRulesResponse200 = {
+  data: AutomationRuleDto[]
+  status: 200
+}
+
+export type importRulesResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type importRulesResponseSuccess = (importRulesResponse200) & {
+  headers: Headers;
+};
+export type importRulesResponseError = (importRulesResponse400) & {
+  headers: Headers;
+};
+
+export type importRulesResponse = (importRulesResponseSuccess | importRulesResponseError)
+
+export const getImportRulesUrl = () => {
+
+
+
+
+  return `/api/v1/automation-rules/import`
+}
+
+export const importRules = async (importRulesRequestDto: ImportRulesRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<importRulesResponse> => {
+
+  return fetchMutator<importRulesResponse>(getImportRulesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(importRulesRequestDto)
+  }
+);}
+
+
+
+export type deleteRuleResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteRuleResponseSuccess = (deleteRuleResponse204) & {
+  headers: Headers;
+};
+;
+
+export type deleteRuleResponse = (deleteRuleResponseSuccess)
+
+export const getDeleteRuleUrl = (ruleId: string,) => {
+
+
+
+
+  return `/api/v1/automation-rules/${ruleId}`
+}
+
+export const deleteRule = async (ruleId: string, options?: Parameters<typeof fetchMutator>[1]): Promise<deleteRuleResponse> => {
+
+  return fetchMutator<deleteRuleResponse>(getDeleteRuleUrl(ruleId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
   }
 );}
 

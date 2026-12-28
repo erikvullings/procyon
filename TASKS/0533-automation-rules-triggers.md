@@ -1,6 +1,6 @@
 # 0533 Automation rules: run recipes when something happens
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, frontend, actions
 Depends on: 0167
@@ -81,3 +81,15 @@ rules (0072/0267), metadata fields, semantic labels (0460), recipes (0167).
   the "when".
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-28 claude: done. `fm-application/src/automation/` — `conditions.rs` and `triggers.rs`
+  (pure), `rules.rs` (`rules.json`, `rule_state.json`, `rule_activity.json`), `engine.rs` (driven by
+  `tick(now)`; `start_automation()` ticks every second, called by `fm-server` and the desktop app).
+  HTTP `routes/automation_rule.rs`, Tauri commands, three adapters, UI
+  `frontend/src/features/automation-rules/` (action `client.automationRules`). Operations a rule
+  starts carry `origin` = rule name (kept in memory, so lost on restart) and never set off
+  operation-completed rules. A rule sees only what arrives after it starts watching; hidden files
+  and links are skipped; recipes that prompt or use the other pane are refused; the server's
+  accessible roots are enforced while a rule runs.
+  Not done: semantic-concept and audio-metadata conditions (EXIF: camera only); undo from the
+  activity log (use the operation centre); volume matching is by name or path, not UUID; "extract"
+  is the copy kind. Volume trigger has no automated test. Rules dialog tried in the mock only.

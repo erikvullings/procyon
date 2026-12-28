@@ -31,6 +31,11 @@ export interface OperationDto {
   errors: OperationEntryErrorDto[];
   /** Stable operation identifier. */
   id: string;
+  /**
+     * The automation rule that started it (task 0533).
+     * @nullable
+     */
+  origin?: string | null;
   /** Latest progress. */
   progress: OperationProgressDto;
   /**

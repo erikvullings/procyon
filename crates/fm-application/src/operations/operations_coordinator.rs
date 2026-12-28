@@ -3,7 +3,7 @@
 use crate::rejection::{Rejection, reason};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use fm_domain::{EntryId, Location, OperationId};
 use fm_operations::{
@@ -29,6 +29,8 @@ pub(crate) struct OperationsCoordinator {
     planner: OperationPlanner,
     idempotency: Mutex<HashMap<String, OperationId>>,
     force_cross_volume_moves: Arc<AtomicBool>,
+    /// The rule behind each operation a rule started.
+    origins: Mutex<HashMap<OperationId, String>>,
 }
 
 impl OperationsCoordinator {
@@ -43,6 +45,7 @@ impl OperationsCoordinator {
             history,
             planner,
             idempotency: Mutex::new(HashMap::new()),
+            origins: Mutex::new(HashMap::new()),
             force_cross_volume_moves,
         }
     }
@@ -226,6 +229,24 @@ impl OperationsCoordinator {
         })
     }
 
+    /// Records which automation rule started an operation.
+    pub(crate) fn set_origin(&self, id: OperationId, rule: String) {
+        self.origins
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id, rule);
+    }
+
+    fn with_origin(&self, mut dto: OperationDto) -> OperationDto {
+        dto.origin = self
+            .origins
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&dto.id.into())
+            .cloned();
+        dto
+    }
+
     #[must_use]
     pub(crate) fn list(&self) -> Vec<OperationDto> {
         let mut active = self.scheduler.list();
@@ -246,6 +267,7 @@ impl OperationsCoordinator {
                 operation_dto(operation, queue_position)
             })
             .chain(self.history.list())
+            .map(|operation| self.with_origin(operation))
             .collect::<Vec<_>>();
         result.sort_by_key(|operation| std::cmp::Reverse(operation.created_at));
         result
@@ -271,6 +293,10 @@ impl OperationsCoordinator {
     }
 
     pub(crate) fn get(&self, id: OperationId) -> Result<OperationDto, ApplicationError> {
+        self.find(id).map(|operation| self.with_origin(operation))
+    }
+
+    fn find(&self, id: OperationId) -> Result<OperationDto, ApplicationError> {
         match self.scheduler.get(id) {
             Ok(operation) if operation.state.is_terminal() => self
                 .history

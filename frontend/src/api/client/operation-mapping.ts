@@ -49,6 +49,7 @@ export function operationFromDto(dto: OperationDto): Operation {
       ...(dto.undo.operationId == null ? {} : { operationId: dto.undo.operationId }),
     },
     ...(dto.undoOf == null ? {} : { undoOf: dto.undoOf }),
+    ...(dto.origin == null ? {} : { origin: dto.origin }),
     ...(dto.verification == null ? {} : { verification: dto.verification }),
   };
 }

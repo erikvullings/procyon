@@ -5,6 +5,7 @@ mod agent_learned_rules;
 mod agent_lessons;
 mod agent_rewind;
 mod automation;
+mod automation_rules;
 mod build;
 mod chat;
 mod connections;
@@ -278,7 +279,8 @@ pub struct FileManagerService {
     settings: Arc<Mutex<Settings>>,
     plugin_manager: PluginManager,
     operations: Arc<OperationsCoordinator>,
-    automation: crate::automation::AutomationCoordinator,
+    automation: Arc<crate::automation::AutomationCoordinator>,
+    rules: Arc<crate::automation::RuleEngine>,
     folder_filing: Arc<crate::files::folder_filing::FolderFiling>,
     transfer_recovery: crate::operations::transfer_recovery::TransferRecoveryCoordinator,
     action_invoker: ActionInvoker,
@@ -502,6 +504,19 @@ impl FileManagerService {
             );
         }
         let renditions = RenditionService::new(thumbnails.cache(), Arc::clone(&platform));
+        let automation = Arc::new(crate::automation::AutomationCoordinator::new(
+            crate::automation::RecipeStore::new(settings_directory.clone()),
+            Arc::clone(&operations.operations),
+            providers.registry.clone(),
+        ));
+        let rules = Arc::new(crate::automation::RuleEngine::new(
+            crate::automation::RuleStore::new(settings_directory.clone()),
+            Arc::clone(&automation),
+            providers.registry.clone(),
+            Arc::clone(&operations.operations),
+            Arc::clone(&platform),
+            Arc::clone(&operations.file_tags),
+        ));
         let service = Self {
             runtime,
             fresh_install,
@@ -615,11 +630,8 @@ impl FileManagerService {
             link_doctor: crate::files::link_doctor::LinkDoctorCoordinator::default(),
             snapshots: crate::files::snapshots::SnapshotCoordinator::default(),
             transfer_recovery: operations.transfer_recovery,
-            automation: crate::automation::AutomationCoordinator::new(
-                crate::automation::RecipeStore::new(settings_directory.clone()),
-                Arc::clone(&operations.operations),
-                providers.registry.clone(),
-            ),
+            automation,
+            rules,
             operations: operations.operations,
             file_tags: operations.file_tags,
             search_comparison: scans.search_comparison,

@@ -3,6 +3,7 @@ import { toast } from 'mithril-materialized';
 
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import { ChangeAttributesDialog } from '../features/attributes/change-attributes-dialog';
+import { RulesDialog } from '../features/automation-rules/rules-dialog';
 import { SyncPlanDialog } from '../features/comparison/sync-plan-dialog';
 import { FileDiffDialog } from '../features/file-diff/file-diff-dialog';
 import { ConvertGeoDialog } from '../features/geo/convert-geo-dialog';
@@ -244,6 +245,24 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
           },
           onClose: () => {
             setRequest(shellState, 'recipesRequest', undefined);
+            m.redraw();
+          },
+        }),
+    },
+    {
+      id: 'RulesDialog',
+      render: () =>
+        m(RulesDialog, {
+          request: requests(shellState).rulesRequest,
+          client,
+          onCopy: (text) => {
+            void navigator.clipboard
+              ?.writeText(text)
+              .then(() => toast({ html: t('recipes', 'copied') }))
+              .catch(() => undefined);
+          },
+          onClose: () => {
+            setRequest(shellState, 'rulesRequest', undefined);
             m.redraw();
           },
         }),

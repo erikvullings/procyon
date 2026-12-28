@@ -2,6 +2,7 @@ import m from 'mithril';
 import { toast } from 'mithril-materialized';
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import { CHANGE_ATTRIBUTES_ACTION_ID } from '../features/attributes/attribute-form';
+import { RULES_ACTION_ID } from '../features/automation-rules/rule-form';
 import {
   COMPARE_BY_CONTENT_ACTION_ID,
   COMPARE_FILES_ACTION_ID,
@@ -718,6 +719,17 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     m.redraw();
   }
 
+  function beginRules(invocation: ActionInvocationContext | undefined): void {
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
+    const folder =
+      paneId === undefined
+        ? undefined
+        : shellState.directories.get(core.activeTabKey(paneId))?.location;
+    if (folder === undefined) return;
+    setRequest(shellState, 'rulesRequest', { folder });
+    m.redraw();
+  }
+
   function beginPdfTools(invocation: ActionInvocationContext | undefined): void {
     const sources = pdfSources(selectedEntries(invocation));
     const actions = actionsFor(sources);
@@ -985,6 +997,10 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     }
     if (actionId === MINIFY_GEO_ACTION_ID) {
       beginMinifyGeo(invocation);
+      return true;
+    }
+    if (actionId === RULES_ACTION_ID) {
+      beginRules(invocation);
       return true;
     }
     if (actionId === RECIPES_ACTION_ID) {

@@ -127,6 +127,8 @@ export interface Operation {
   undo?: OperationUndo;
   /** Original operation reversed by an undo job. */
   undoOf?: OperationId;
+  /** The automation rule that started it (task 0533). */
+  origin?: string;
   /** How verification of the copied files went, when it was requested (task 0302). */
   verification?: OperationVerification;
 }

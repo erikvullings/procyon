@@ -1,4 +1,5 @@
 import type { ChangeAttributesRequest } from '../features/attributes/change-attributes-dialog';
+import type { RulesRequest } from '../features/automation-rules/rules-dialog';
 import type { BasketState } from '../features/basket/basket';
 import type { ChecksumState, DuplicateState } from '../features/checksums/checksum-state';
 import { initialChecksumState, initialDuplicateState } from '../features/checksums/checksum-state';
@@ -225,6 +226,7 @@ export interface RequestsState {
   readonly imageBatchRequest?: ImageBatchRequest;
   readonly pdfToolsRequest?: PdfToolsRequest;
   readonly recipesRequest?: RecipesRequest;
+  readonly rulesRequest?: RulesRequest;
   readonly splitFileRequest?: SplitFileRequest;
   readonly fileDiffRequest?: FileDiffRequest;
   readonly previousVersionsRequest?: PreviousVersionsDialogRequest;

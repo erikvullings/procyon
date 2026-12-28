@@ -356,6 +356,7 @@ import type {
   WorkspaceProjection,
   WorkspaceSummary,
 } from '../../models';
+import type { AutomationRule, RuleActivity, RuleDryRun } from '../../models/automation-rule';
 import {
   checksumPageFromDto,
   duplicatePageFromDto,
@@ -439,6 +440,7 @@ import {
   createVault as requestCreateVaultCall,
   deleteFileTag as requestDeleteFileTag,
   deleteRecipe as requestDeleteRecipe,
+  deleteRule as requestDeleteRule,
   deleteVaultItem as requestDeleteVaultItemCall,
   getDiagnostics as requestDiagnostics,
   diffFiles as requestDiffFiles,
@@ -457,6 +459,7 @@ import {
   openDocxPreview as requestDocxPreviewOpen,
   readDocxPreviewResource as requestDocxPreviewResource,
   downloadEntry as requestDownloadEntry,
+  dryRunRule as requestDryRunRule,
   cancelDuplicateScan as requestDuplicateScanCancel,
   getDuplicateScan as requestDuplicateScanGet,
   startDuplicateScan as requestDuplicateScanStart,
@@ -508,6 +511,7 @@ import {
   readImageSummaries as requestImageSummaries,
   importIntoVault as requestImportIntoVaultCall,
   importRecipes as requestImportRecipes,
+  importRules as requestImportRules,
   inspectAttributes as requestInspectAttributes,
   inspectSplitSet as requestInspectSplitSet,
   discardInterruptedTransfer as requestInterruptedTransferDiscard,
@@ -530,6 +534,7 @@ import {
   findLinkReplacements as requestLinkReplacementsFind,
   listFileTags as requestListFileTags,
   listRecipes as requestListRecipes,
+  listRules as requestListRules,
   chooseLlmDiscovery as requestLlmDiscoveryChoice,
   getLlmDiscoveryStatus as requestLlmDiscoveryStatus,
   classifyLlmEndpoint as requestLlmEndpointClassification,
@@ -630,12 +635,14 @@ import {
   useRememberedArchivePassword as requestRememberedArchivePassword,
   resolveLinkTarget as requestResolveLinkTarget,
   revealVaultSecret as requestRevealVaultSecretCall,
+  ruleActivity as requestRuleActivity,
   runRecipe as requestRunRecipe,
   getRuntimeCapabilities as requestRuntimeCapabilities,
   sampleConceptHits as requestSampleConceptHits,
   listSavedDiskUsageScans as requestSavedDiskUsageScans,
   saveEditableFile as requestSaveEditableFile,
   saveRecipe as requestSaveRecipe,
+  saveRule as requestSaveRule,
   saveVaultItem as requestSaveVaultItemCall,
   cancelSearch as requestSearchCancel,
   searchInFile as requestSearchInFile,
@@ -734,7 +741,11 @@ import {
 } from '../generated/file-manager-api';
 import type { ActionDescriptorDto } from '../generated/models/actionDescriptorDto';
 import type { HydrationOutcomeDto } from '../generated/models/hydrationOutcomeDto';
-import type { RecipeDto, RunRecipeRequestDto } from '../generated/models/index.ts';
+import type {
+  AutomationRuleDto,
+  RecipeDto,
+  RunRecipeRequestDto,
+} from '../generated/models/index.ts';
 import type { InvokeActionRequestDtoParameters } from '../generated/models/invokeActionRequestDtoParameters';
 import type { PluginIconThemeDto } from '../generated/models/pluginIconThemeDto';
 import { mediaTokenFor } from '../media-token';
@@ -1997,6 +2008,47 @@ export class HttpFileManagerClient implements FileManagerClient {
 
   getVaultStatus(signal?: AbortSignal): Promise<VaultStatus> {
     return expectStatus('getVaultStatus', 200, requestGetVaultStatusCall(init(signal)));
+  }
+
+  async listRules(): Promise<AutomationRule[]> {
+    const data = await expectStatus('listRules', 200, requestListRules(init(undefined)));
+    return data as AutomationRule[];
+  }
+
+  async saveRule(rule: AutomationRule): Promise<AutomationRule> {
+    const data = await expectStatus(
+      'saveRule',
+      200,
+      requestSaveRule(rule as AutomationRuleDto, init(undefined)),
+    );
+    return data as AutomationRule;
+  }
+
+  async deleteRule(ruleId: string): Promise<void> {
+    await expectStatus('deleteRule', 204, requestDeleteRule(ruleId, init(undefined)));
+  }
+
+  async importRules(document: string): Promise<AutomationRule[]> {
+    const data = await expectStatus(
+      'importRules',
+      200,
+      requestImportRules({ document }, init(undefined)),
+    );
+    return data as AutomationRule[];
+  }
+
+  async dryRunRule(rule: AutomationRule): Promise<RuleDryRun> {
+    const data = await expectStatus(
+      'dryRunRule',
+      200,
+      requestDryRunRule(rule as AutomationRuleDto, init(undefined)),
+    );
+    return data as RuleDryRun;
+  }
+
+  async ruleActivity(): Promise<RuleActivity[]> {
+    const data = await expectStatus('ruleActivity', 200, requestRuleActivity(init(undefined)));
+    return data as RuleActivity[];
   }
 
   async listRecipes(): Promise<Recipe[]> {

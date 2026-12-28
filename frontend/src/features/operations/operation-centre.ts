@@ -361,6 +361,9 @@ export const OperationCentre: Component<OperationCentreAttrs> = {
                   m('.fm-operation-summary', [
                     m('strong', [
                       operationKindLabel(operation.kind),
+                      operation.origin === undefined
+                        ? undefined
+                        : m('span.fm-operation-origin', ` · ${operation.origin}`),
                       m(
                         'span.fm-operation-state',
                         {

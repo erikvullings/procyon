@@ -368,6 +368,7 @@ import type {
   WorkspaceProjection,
   WorkspaceSummary,
 } from '../../models';
+import type { AutomationRule, RuleActivity, RuleDryRun } from '../../models/automation-rule';
 import { checksumPageFromDto } from '../../models/checksum';
 import { syncPlanItemToDto } from '../../models/comparison';
 import { entryMetadataFromDto, entrySummaryFromDto } from '../../models/entry';
@@ -1555,6 +1556,30 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   setEncryptedFolderIdleMinutes(idleMinutes: number): Promise<EncryptedFolders> {
     return invoke<EncryptedFolders>('set_encrypted_folder_settings', { request: { idleMinutes } });
+  }
+
+  listRules(): Promise<AutomationRule[]> {
+    return invoke<AutomationRule[]>('list_rules');
+  }
+
+  saveRule(rule: AutomationRule): Promise<AutomationRule> {
+    return invoke<AutomationRule>('save_rule', { rule });
+  }
+
+  deleteRule(ruleId: string): Promise<void> {
+    return invoke<void>('delete_rule', { ruleId });
+  }
+
+  importRules(document: string): Promise<AutomationRule[]> {
+    return invoke<AutomationRule[]>('import_rules', { request: { document } });
+  }
+
+  dryRunRule(rule: AutomationRule): Promise<RuleDryRun> {
+    return invoke<RuleDryRun>('dry_run_rule', { rule });
+  }
+
+  ruleActivity(): Promise<RuleActivity[]> {
+    return invoke<RuleActivity[]>('rule_activity');
   }
 
   listRecipes(): Promise<Recipe[]> {

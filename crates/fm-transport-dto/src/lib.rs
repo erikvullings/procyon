@@ -11,6 +11,7 @@ pub mod agent_friction;
 pub mod agent_lessons;
 pub mod application_uninstall;
 pub mod attributes;
+mod automation_rule;
 pub mod chat;
 pub mod checksum;
 pub mod command_assessment;
@@ -100,6 +101,11 @@ pub use attributes::{
     AttributeSupportDto, AttributeUnsupportedReasonDto, ChangeAttributesDto,
     InspectAttributesRequestDto, InspectAttributesResponseDto, PreviewAttributeChangeRequestDto,
     PreviewAttributeChangeResponseDto,
+};
+pub use automation_rule::{
+    AutomationRuleDocumentDto, AutomationRuleDto, ImportRulesRequestDto, RuleActivityDto,
+    RuleConditionDto, RuleConditionsDto, RuleDateFieldDto, RuleDryRunDto, RuleGroupDto,
+    RuleMatchDto, RuleScheduleDto, RuleTriggerDto,
 };
 pub use chat::{
     CancelChatReplyRequestDto, ChatConversationDto, ChatConversationSummaryDto, ChatFailureDto,

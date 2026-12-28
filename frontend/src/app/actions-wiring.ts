@@ -1,4 +1,5 @@
 import { CHANGE_ATTRIBUTES_ACTION_ID } from '../features/attributes/attribute-form';
+import { RULES_ACTION_ID } from '../features/automation-rules/rule-form';
 import {
   COMPARE_BY_CONTENT_ACTION_ID,
   COMPARE_FILES_ACTION_ID,
@@ -147,6 +148,7 @@ export function createActionsWiring(shellState: ShellState) {
             }),
           ]
         : []),
+      descriptor(RULES_ACTION_ID, t('rules', 'action'), {}),
       descriptor(RECIPES_ACTION_ID, t('recipes', 'action'), {}),
       descriptor(PDF_TOOLS_ACTION_ID, t('pdfTools', 'action'), { requiresSelection: true }),
       descriptor(IMAGE_BATCH_ACTION_ID, t('imageBatch', 'action'), { requiresSelection: true }),

@@ -364,4 +364,11 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'recipes.name': ['de'],
   'recipes.destination': ['fr'],
   'recipes.folderName': ['pl'],
+  'rules.matches.1': ['nl', 'pt'],
+  'rules.matches.n': ['nl'],
+  'rules.name': ['de'],
+  'rules.group': ['fr'],
+  'rules.condition_extension': ['fr'],
+  'rules.aFile': ['it'],
+  'rules.aFolder': ['pl'],
 };

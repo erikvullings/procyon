@@ -3181,6 +3181,44 @@ service_command! {
 }
 
 service_command! {
+/// The stored automation rules (task 0533).
+    [sync result] list_rules() -> Vec<fm_transport_dto::AutomationRuleDto>;
+}
+
+service_command! {
+/// Adds or replaces a rule.
+    [sync result] save_rule(rule: fm_transport_dto::AutomationRuleDto) -> fm_transport_dto::AutomationRuleDto;
+}
+
+service_command! {
+/// Removes a rule.
+    [sync result] delete_rule(rule_id: uuid::Uuid) -> ();
+}
+
+#[tauri::command]
+pub(crate) fn import_rules(
+    state: tauri::State<'_, crate::AppState>,
+    request: fm_transport_dto::ImportRulesRequestDto,
+) -> Result<Vec<fm_transport_dto::AutomationRuleDto>, fm_transport_dto::ApplicationErrorDto> {
+    state
+        .service
+        .import_rules(&request.document)
+        .map_err(|error| error.into_dto(uuid::Uuid::new_v4()))
+}
+
+service_command! {
+/// What a rule would do, without changing anything.
+    [async result] dry_run_rule(rule: fm_transport_dto::AutomationRuleDto) -> fm_transport_dto::RuleDryRunDto;
+}
+
+#[tauri::command]
+pub(crate) fn rule_activity(
+    state: tauri::State<'_, crate::AppState>,
+) -> Vec<fm_transport_dto::RuleActivityDto> {
+    state.service.rule_activity()
+}
+
+service_command! {
 /// The stored automation recipes (task 0167).
     [sync result] list_recipes() -> Vec<fm_transport_dto::RecipeDto>;
 }

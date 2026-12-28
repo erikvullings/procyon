@@ -99,6 +99,9 @@ fn request(
 struct Run {
     dto: RecipeRunDto,
     cancel: CancellationToken,
+    /// The rule that asked for this run.
+    origin: Option<String>,
+    produced: Vec<Location>,
 }
 
 struct Engine {
@@ -384,6 +387,26 @@ impl Engine {
     }
 
     /// Starts an operation and waits for it, passing on a cancellation of the run.
+    fn origin(&self, run: Uuid) -> Option<String> {
+        self.runs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&run)
+            .and_then(|run| run.origin.clone())
+    }
+
+    fn produced_by(&self, run: Uuid, items: &[Item]) {
+        if let Some(run) = self
+            .runs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_mut(&run)
+        {
+            run.produced
+                .extend(items.iter().map(|item| item.location.clone()));
+        }
+    }
+
     async fn operate(
         &self,
         run: Uuid,
@@ -395,6 +418,9 @@ impl Engine {
             .start(request, None)
             .map_err(|error| problem("notStarted", error.to_string()))?;
         self.update(run, |dto| dto.operations.push(started.id));
+        if let Some(origin) = self.origin(run) {
+            self.operations.set_origin(started.id.into(), origin);
+        }
         let id = started.id.into();
         let mut cancelled = false;
         loop {
@@ -564,6 +590,7 @@ impl Engine {
                     next.push(Item { location, modified });
                 }
             }
+            self.produced_by(run, &next);
             items = next;
         }
         Ok(())
@@ -608,19 +635,31 @@ impl AutomationCoordinator {
         request: RunRecipeRequestDto,
     ) -> Result<RecipeRunDto, ApplicationError> {
         let recipe = self.recipe(request.recipe_id)?;
-        let preview = self.engine.preview(&recipe, &request.context).await?;
+        self.start(recipe, request.context, request.confirmed, None)
+            .await
+    }
+
+    /// Runs `recipe`; `origin` names the rule that asked, for the operation centre.
+    pub(crate) async fn start(
+        &self,
+        recipe: RecipeDto,
+        context: RecipeContextDto,
+        confirmed: bool,
+        origin: Option<String>,
+    ) -> Result<RecipeRunDto, ApplicationError> {
+        let preview = self.engine.preview(&recipe, &context).await?;
         if let Some(problem) = preview.steps.iter().flat_map(|step| &step.problems).next() {
             return Err(ApplicationError::InvalidRequest(format!(
                 "the recipe cannot run: {} {}",
                 problem.code, problem.subject
             )));
         }
-        if !request.confirmed && preview.steps.iter().any(|step| step.requires_confirmation) {
+        if !confirmed && preview.steps.iter().any(|step| step.requires_confirmation) {
             return Err(ApplicationError::InvalidRequest(
                 "the recipe needs to be confirmed".into(),
             ));
         }
-        let items = self.engine.items(&request.context).await?;
+        let items = self.engine.items(&context).await?;
         let dto = RecipeRunDto {
             id: Uuid::new_v4(),
             name: recipe.name.clone(),
@@ -645,10 +684,12 @@ impl AutomationCoordinator {
                 Run {
                     dto: dto.clone(),
                     cancel: cancel.clone(),
+                    origin,
+                    produced: Vec::new(),
                 },
             );
         }
-        let (engine, id, context) = (Arc::clone(&self.engine), dto.id, request.context);
+        let (engine, id) = (Arc::clone(&self.engine), dto.id);
         tokio::spawn(async move {
             let result = engine
                 .execute(id, recipe, context, items, cancel.clone())
@@ -665,6 +706,46 @@ impl AutomationCoordinator {
             });
         });
         Ok(dto)
+    }
+
+    pub(crate) fn list(&self) -> Result<Vec<RecipeDto>, ApplicationError> {
+        self.store.list()
+    }
+
+    pub(crate) async fn preview_recipe(
+        &self,
+        recipe: RecipeDto,
+        context: &RecipeContextDto,
+    ) -> Result<RecipePreviewDto, ApplicationError> {
+        self.engine.preview(&recipe, context).await
+    }
+
+    /// Everything a run's steps left behind, for loop protection.
+    pub(crate) fn produced(&self, id: Uuid) -> Vec<Location> {
+        self.engine
+            .runs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&id)
+            .map(|run| run.produced.clone())
+            .unwrap_or_default()
+    }
+
+    /// What a finished operation created or moved into place.
+    pub(crate) async fn operation_outputs(
+        &self,
+        operation: &fm_transport_dto::OperationDto,
+    ) -> Vec<Location> {
+        let folders = operation
+            .destination
+            .iter()
+            .map(|location| Location::from(location.clone()))
+            .collect();
+        self.engine.outputs(operation, &folders, &[]).await
+    }
+
+    pub(crate) async fn inspect(&self, location: &Location) -> Option<fm_domain::EntrySummary> {
+        self.engine.inspect(location).await
     }
 
     pub(crate) fn get_run(&self, id: Uuid) -> Result<RecipeRunDto, ApplicationError> {

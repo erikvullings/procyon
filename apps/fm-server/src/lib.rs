@@ -276,6 +276,12 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::files::read_geo_file))
         .routes(utoipa_axum::routes!(routes::files::parse_geo_text))
         .routes(utoipa_axum::routes!(routes::files::preview_geo_conversion))
+        .routes(utoipa_axum::routes!(routes::automation_rule::list_rules))
+        .routes(utoipa_axum::routes!(routes::automation_rule::save_rule))
+        .routes(utoipa_axum::routes!(routes::automation_rule::delete_rule))
+        .routes(utoipa_axum::routes!(routes::automation_rule::import_rules))
+        .routes(utoipa_axum::routes!(routes::automation_rule::dry_run_rule))
+        .routes(utoipa_axum::routes!(routes::automation_rule::rule_activity))
         .routes(utoipa_axum::routes!(routes::recipe::list_recipes))
         .routes(utoipa_axum::routes!(routes::recipe::save_recipe))
         .routes(utoipa_axum::routes!(routes::recipe::delete_recipe))
@@ -915,6 +921,11 @@ pub fn build_router_with_auth(
     session: DevelopmentSession,
     session_manager: Arc<auth::SessionManager>,
 ) -> Router {
+    let roots = config.roots.clone();
+    service.set_automation_access(move |location| {
+        accessible_roots::validate_location(location, &roots).is_ok()
+    });
+    service.start_automation();
     let roots = config.roots.clone();
     service.set_watched_folder_access(move |location| {
         accessible_roots::validate_location(location, &roots).is_ok()

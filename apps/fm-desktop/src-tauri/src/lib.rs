@@ -445,6 +445,7 @@ pub fn run() {
             let filing_service = service.clone();
             tauri::async_runtime::spawn(async move {
                 filing_service.start_watched_folder_worker();
+                filing_service.start_automation();
             });
             let semantic_ocr_shutdown = CancellationToken::new();
             app.manage(AppState {
@@ -824,6 +825,12 @@ pub fn run() {
             commands::read_geo_file,
             commands::parse_geo_text,
             commands::preview_geo_conversion,
+            commands::list_rules,
+            commands::save_rule,
+            commands::delete_rule,
+            commands::import_rules,
+            commands::dry_run_rule,
+            commands::rule_activity,
             commands::list_recipes,
             commands::save_recipe,
             commands::delete_recipe,
@@ -1547,6 +1554,12 @@ mod tests {
             commands::read_geo_file,
             commands::parse_geo_text,
             commands::preview_geo_conversion,
+            commands::list_rules,
+            commands::save_rule,
+            commands::delete_rule,
+            commands::import_rules,
+            commands::dry_run_rule,
+            commands::rule_activity,
             commands::list_recipes,
             commands::save_recipe,
             commands::delete_recipe,
