@@ -247,6 +247,34 @@ pub(crate) fn git_path(path: &Path) -> String {
         .join("/")
 }
 
+/// The object stores that `objects` borrows from, directly or through another one. An entry git
+/// would unquote is not read; the root of the disk stands for it, so a host that limits folders
+/// refuses.
+fn alternate_stores(objects: &Path) -> Vec<PathBuf> {
+    let mut stores = vec![objects.to_path_buf()];
+    let mut unread = None;
+    let mut next = 0;
+    while let Some(store) = stores.get(next).cloned() {
+        next += 1;
+        let Ok(list) = std::fs::read(store.join("info").join("alternates")) else {
+            continue;
+        };
+        for line in String::from_utf8_lossy(&list).lines() {
+            if line.starts_with('"') {
+                unread = objects.ancestors().last().map(Path::to_path_buf);
+            } else if !line.is_empty() && !line.starts_with('#') {
+                let other = store.join(line);
+                let other = canonical(&other).unwrap_or(other);
+                if !stores.contains(&other) {
+                    stores.push(other);
+                }
+            }
+        }
+    }
+    stores.extend(unread);
+    stores
+}
+
 /// Every directory that actions on `path` read from or write to: per repository the working
 /// tree, its git directory (which a `.git` file can put elsewhere), the shared git directory, the
 /// object store and its alternates. A host that limits folders must allow all of them.
@@ -274,14 +302,7 @@ pub fn repository_dirs(path: &Path) -> Option<Vec<PathBuf>> {
     for (repo, workdir) in repositories {
         let objects = resolve(&repo.commondir().join("objects"));
         let mut found = vec![workdir, resolve(repo.path()), resolve(repo.commondir())];
-        if let Ok(alternates) = std::fs::read_to_string(objects.join("info").join("alternates")) {
-            for line in alternates.lines() {
-                if !line.is_empty() && !line.starts_with('#') {
-                    found.push(resolve(&objects.join(line)));
-                }
-            }
-        }
-        found.push(objects);
+        found.extend(alternate_stores(&objects));
         for dir in found {
             if !dirs.contains(&dir) {
                 dirs.push(dir);

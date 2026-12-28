@@ -653,3 +653,164 @@ fn an_index_lock_refuses_a_discard_before_anything_is_moved() {
         Err(GitFileError::IndexLocked(_))
     ));
 }
+
+/// Git 2.54 runs hooks named in the config, whatever `core.hooksPath` says. Older git ignores the
+/// keys; they are refused there too, so this needs no version check.
+#[test]
+fn hooks_named_by_the_repository_config_are_refused() {
+    for event in [
+        "post-index-change",
+        "post-checkout",
+        "reference-transaction",
+    ] {
+        let fixture = Fixture::new();
+        fixture.write("a.txt", "1");
+        fixture.commit("one");
+        fixture.write("a.txt", "2");
+        let marker = fixture.path("ran");
+        let script = format!("touch '{}'", git_path_text(&marker));
+        fixture.set_config("hook.evil.command", &script);
+        fixture.set_config("hook.evil.event", event);
+        let path = fixture.path("a.txt");
+        for result in [
+            stage(std::slice::from_ref(&path)),
+            unstage(std::slice::from_ref(&path)),
+            discard_plan(&path).map(drop),
+            restore_from_head(&path),
+        ] {
+            assert_refused(result, "hook.evil.command");
+        }
+        assert!(!marker.exists(), "{event}");
+        assert_eq!(fixture.read("a.txt"), "2");
+    }
+}
+
+#[test]
+fn any_hook_setting_of_the_repository_or_a_submodule_is_refused() {
+    let fixture = Fixture::new();
+    fixture.write("a.txt", "1");
+    fixture.set_config("hook.x.enabled", "true");
+    assert_refused(stage(&[fixture.path("a.txt")]), "hook.x.enabled");
+
+    let fixture = Fixture::new();
+    fixture.write("a.txt", "1");
+    fixture.commit("one");
+    let inner = submodule(&fixture, "sm");
+    set(&inner, "extensions.worktreeConfig", "true");
+    fs::write(
+        inner.path().join("config.worktree"),
+        "[hook \"evil\"]\n\tevent = post-index-change\n",
+    )
+    .expect("config");
+    assert_refused(stage(&[fixture.path("a.txt")]), "hook.evil.event");
+}
+
+#[test]
+fn a_submodule_whose_work_tree_is_elsewhere_is_refused() {
+    let fixture = Fixture::new();
+    fixture.write("a.txt", "1");
+    fixture.commit("one");
+    let outer = submodule(&fixture, "sm");
+    let inner = Fixture {
+        _dir: tempfile::tempdir().expect("tempdir"),
+        root: fixture.path("sm"),
+        repo: outer,
+    };
+    let deepest = submodule(&inner, "deeper");
+    record(&fixture, "sm");
+    // git's `status` in `sm` looks here, where the check of what is inside `sm` does not.
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let elsewhere = dunce::canonicalize(elsewhere.path()).expect("canonical");
+    let marker = fixture.path("ran");
+    set(
+        &deepest,
+        "filter.evil.clean",
+        &format!("touch '{}'; cat", git_path_text(&marker)),
+    );
+    fs::write(
+        deepest.path().join("info").join("attributes"),
+        "* filter=evil\n",
+    )
+    .expect("attributes");
+    fs::rename(fixture.path("sm/deeper"), elsewhere.join("deeper")).expect("move");
+    fs::write(elsewhere.join("deeper/inner.txt"), "2").expect("write");
+    set(
+        &inner.repo,
+        "core.worktree",
+        elsewhere.to_str().expect("utf8"),
+    );
+    fixture.write("a.txt", "2");
+
+    // Staging the whole tree is what makes git look inside `sm`.
+    assert_refused(stage(std::slice::from_ref(&fixture.root)), "core.worktree");
+    assert!(!marker.exists());
+    let path = fixture.path("a.txt");
+    assert_refused(stage(std::slice::from_ref(&path)), "core.worktree");
+    assert_refused(unstage(std::slice::from_ref(&path)), "core.worktree");
+    assert_refused(restore_from_head(&path), "core.worktree");
+    assert!(!marker.exists());
+}
+
+#[test]
+fn a_repository_whose_work_tree_is_around_it_is_refused() {
+    let outer = tempfile::tempdir().expect("tempdir");
+    let outer = dunce::canonicalize(outer.path()).expect("canonical");
+    let root = outer.join("repo");
+    let repo = git2::Repository::init(&root).expect("init");
+    set(&repo, "core.worktree", outer.to_str().expect("utf8"));
+    fs::write(root.join("a.txt"), "1").expect("write");
+    assert_refused(stage(&[root.join("a.txt")]), "core.worktree");
+}
+
+#[test]
+fn a_submodule_with_an_absorbed_git_directory_is_accepted() {
+    let fixture = Fixture::new();
+    fixture.write("a.txt", "1");
+    fixture.commit("one");
+    drop(submodule(&fixture, "sm"));
+    let modules = fixture.path(".git/modules");
+    fs::create_dir_all(&modules).expect("modules");
+    fs::rename(fixture.path("sm/.git"), modules.join("sm")).expect("absorb");
+    fixture.write("sm/.git", "gitdir: ../.git/modules/sm\n");
+    let absorbed = git2::Repository::open(modules.join("sm")).expect("open");
+    set(&absorbed, "core.worktree", "../../../sm");
+    fixture.write("a.txt", "2");
+
+    stage(&[fixture.path("a.txt")]).expect("stage beside");
+    fixture.write("sm/inner.txt", "2");
+    stage(&[fixture.path("sm/inner.txt")]).expect("stage inside");
+}
+
+#[test]
+fn alternates_of_alternates_are_reported() {
+    let fixture = Fixture::new();
+    let stores = tempfile::tempdir().expect("tempdir");
+    let stores = dunce::canonicalize(stores.path()).expect("canonical");
+    let near = stores.join("near").join("objects");
+    let far = stores.join("far").join("objects");
+    for store in [&near, &far] {
+        fs::create_dir_all(store.join("info")).expect("store");
+    }
+    let own = fixture.path(".git/objects");
+    let list = |store: &Path, entry: &str| {
+        fs::write(store.join("info").join("alternates"), format!("{entry}\n")).expect("alternates");
+    };
+    list(&own, near.to_str().expect("utf8"));
+    list(&near, "../../far/objects");
+    // A cycle ends the walk.
+    list(&far, own.to_str().expect("utf8"));
+    let dirs = repository_dirs(&fixture.root).expect("dirs");
+    assert!(dirs.contains(&near));
+    assert!(dirs.contains(&far), "{dirs:?}");
+
+    // git unquotes such an entry. It is not read here, so only the whole disk will do.
+    list(&far, "\"/quoted\"");
+    let dirs = repository_dirs(&fixture.root).expect("dirs");
+    let disk = stores.ancestors().last().expect("root");
+    assert!(dirs.iter().any(|dir| dir == disk), "{dirs:?}");
+}
+
+/// `path` as a shell script of git's can read it, on Windows too.
+fn git_path_text(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}

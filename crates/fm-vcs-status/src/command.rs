@@ -3,7 +3,7 @@
 //! A repository can be hostile: its config can name programs that git runs. Every command here
 //! switches the file system monitor off. All but a commit also switch hooks and every transport
 //! off, and are refused when the repository itself, or one checked out inside it, has a setting
-//! that names a program.
+//! that names a program or a hook, or keeps its working tree somewhere else.
 
 use std::collections::HashSet;
 use std::fs::File;
@@ -183,13 +183,44 @@ fn refuse_program_settings(repository: &Repository) -> Result<(), GitFileError> 
             trusted.insert(entry);
         }
     }
-    match own
-        .into_iter()
-        .find(|entry| names_a_program(key_of(entry)) && !trusted.contains(entry))
-    {
+    match own.into_iter().find(|entry| {
+        let key = key_of(entry);
+        // Config hooks (git 2.54) run whatever `core.hooksPath` says. No hook setting of a
+        // repository is accepted, not even one that repeats the person's own.
+        split_key(key).0 == "hook" || (names_a_program(key) && !trusted.contains(entry))
+    }) {
         Some(entry) => Err(GitFileError::UntrustedFilter(key_of(entry).to_owned())),
         None => Ok(()),
     }
+}
+
+/// Refuses when git, finding the repository by itself from the folder, as it does for `status` in
+/// a submodule, would not arrive at this working tree and git directory: `core.worktree` can send
+/// it, and what it writes, anywhere.
+fn refuse_redirected_work_tree(repository: &Repository) -> Result<(), GitFileError> {
+    let redirected = || GitFileError::UntrustedFilter("core.worktree".to_owned());
+    // Without this there is nothing for git to find here.
+    if std::fs::symlink_metadata(repository.workdir.join(".git")).is_err() {
+        return Err(redirected());
+    }
+    let output = git(repository)
+        .args(["rev-parse", "--show-toplevel", "--absolute-git-dir"])
+        .stdin(Stdio::null())
+        .output()?;
+    if !output.status.success() {
+        return Err(GitFileError::Failed(
+            String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        ));
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut found = text.lines().map(dunce::canonicalize);
+    for expected in [&repository.workdir, &repository.git_dir] {
+        let expected = dunce::canonicalize(expected)?;
+        if !matches!(found.next(), Some(Ok(path)) if path == expected) {
+            return Err(redirected());
+        }
+    }
+    Ok(())
 }
 
 /// git-lfs reads `.lfsconfig` from the worktree, else the index, else `HEAD`; all are checked.
@@ -224,8 +255,9 @@ fn refuse_lfsconfig(repository: &Repository, repo: &git2::Repository) -> Result<
 }
 
 /// Refuses when the repository's own settings name a program that the person's settings do not:
-/// git would run it on the files it stages or checks out. Every submodule checked out inside is
-/// held to the same, at any depth, as git runs `status` in them.
+/// git would run it on the files it stages or checks out. A working tree that is not where the
+/// repository is found is refused too. Every submodule checked out inside is held to the same, at
+/// any depth, as git runs `status` in them.
 pub(crate) fn refuse_untrusted_settings(repository: &Repository) -> Result<(), GitFileError> {
     let mut pending = vec![repository.clone()];
     let mut seen = HashSet::new();
@@ -234,6 +266,7 @@ pub(crate) fn refuse_untrusted_settings(repository: &Repository) -> Result<(), G
             continue;
         }
         refuse_program_settings(&repository)?;
+        refuse_redirected_work_tree(&repository)?;
         let repo = git2::Repository::open(&repository.git_dir)?;
         refuse_lfsconfig(&repository, &repo)?;
         for entry in repo.index()?.iter() {
