@@ -3992,3 +3992,32 @@ describe('Pane tab strip', () => {
     expect(root.querySelector('.fm-servers-locations .fm-server-status')?.textContent).toBe('●');
   });
 });
+
+describe('Pane breadcrumbs as drop targets (task 0528)', () => {
+  it('drops onto the location a segment stands for', () => {
+    const drop = vi.fn();
+    const paneAttrs = {
+      ...attrs({ path: '/home/erik' }),
+      dropTargets: {
+        entrySpring: () => undefined,
+        tabSpring: () => undefined,
+        locationSpring: () => undefined,
+        pathLocation: (path: string) => ({ providerId: 'mock', uri: `mock://${path}` }),
+        over: () => true,
+        drop,
+        tabOver: () => false,
+        tabDrop: () => undefined,
+      },
+    } satisfies PaneAttrs;
+    const container = document.body.appendChild(document.createElement('div'));
+    m.mount(container, { view: () => m(Pane, paneAttrs) });
+
+    const segment = [...container.querySelectorAll('.fm-breadcrumb-segment')][1] as HTMLElement;
+    const event = new Event('drop', { bubbles: true, cancelable: true });
+    segment.dispatchEvent(event);
+
+    expect(drop).toHaveBeenCalledWith({ providerId: 'mock', uri: 'mock:///home' }, event);
+    m.mount(container, null);
+    container.remove();
+  });
+});

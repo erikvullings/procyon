@@ -66,6 +66,13 @@ export interface OperationsController {
   ): Promise<Operation>;
   /** Creates an empty file at `location` (Shift+F4). */
   createFile(location: Location, name: string, signal?: AbortSignal): Promise<Operation>;
+  /** Downloads `url` into a new file; it never overwrites (task 0528). */
+  downloadFile(
+    location: Location,
+    name: string,
+    url: string,
+    signal?: AbortSignal,
+  ): Promise<Operation>;
   /** Creates a file holding `content`; like {@link createFile} it never overwrites (task 0264). */
   createTextFile(
     location: Location,
@@ -527,6 +534,20 @@ export function createOperationsController(
     editImageMetadata(sources, edit, signal) {
       return client.startOperation(
         { type: 'editImageMetadata', sources, conflictPolicy: 'ask', imageMetadataEdit: edit },
+        signal,
+      );
+    },
+
+    downloadFile(location, name, url, signal) {
+      return client.startOperation(
+        {
+          type: 'createFile',
+          sources: [],
+          destination: location,
+          conflictPolicy: 'ask',
+          name,
+          sourceUrl: url,
+        },
         signal,
       );
     },

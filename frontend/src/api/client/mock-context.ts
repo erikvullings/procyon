@@ -290,6 +290,7 @@ export class MockContext {
     agentLessons: false,
     agentLessonsAutoActivate: false,
     terminalHideFunctionKeys: true,
+    springLoadDelayMs: 700,
     showFunctionKeys: true,
     networkDiscoveryEnabled: false,
     semanticMaxSourceMib: 64,

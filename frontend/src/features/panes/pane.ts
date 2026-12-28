@@ -28,6 +28,8 @@ import {
 import type { ActiveSourceState } from '../operations/operation-state';
 import { documentSummaryActionKey } from '../preview/document-summary-support';
 import { pdfImageProvenance, pdfPageRenderProvenance } from '../semantic/evidence-provenance';
+import type { PaneDropTargets } from '../workspace/pane-drop-targets';
+import { createPaneDropZones } from './pane-drop-zones';
 
 /** Renders an icon-only toggle button matching `IconButton`'s `.btn-flat.btn-icon` styling, but
  * without mithril-materialized's `waves-effect` ripple, which isn't needed for a plain toggle
@@ -372,6 +374,7 @@ export interface PaneAttrs {
   ) => void;
   readonly onTabDragOver?: ((tabId: TabId, event: DropEventState) => boolean) | undefined;
   readonly onTabDrop?: ((tabId: TabId, event: DropEventState) => void) | undefined;
+  readonly dropTargets?: PaneDropTargets | undefined;
   // Sub-objects (5)
   readonly favourites: FavouritesAttrs;
   readonly tableConfig: TableConfigAttrs;
@@ -918,6 +921,21 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
     subfolderMenu = undefined;
   }
   const unregisterMenus = registerMenus(menuOwner, closePaneMenus);
+  let latestAttrs: PaneAttrs | undefined;
+  /** What was picked up, so a drag-out stays the same after spring-loading left its folder. */
+  let pointerDragged: readonly EntrySummary[] = [];
+  const dropZones = createPaneDropZones({
+    targets: () => latestAttrs?.dropTargets,
+    favouritesOpen: () => favouritesOpen,
+    openFavourites: () => {
+      if (latestAttrs !== undefined) openFavourites(latestAttrs);
+      m.redraw();
+    },
+    closeFavourites: () => {
+      closeFavourites();
+      m.redraw();
+    },
+  });
   let selectionMaskCommand: 'selectByMask' | 'deselectByMask' | undefined;
   let selectionMask = DEFAULT_SELECTION_MASK;
   let selectionMaskNeedsFocus = false;
@@ -1228,6 +1246,9 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
       unregisterMenus();
     },
     view: ({ attrs }) => {
+      latestAttrs = attrs;
+      dropZones.breadcrumbs.reset();
+      dropZones.favourites.reset();
       currentMatchMode = attrs.filter.matchMode;
       if (!renameRequestSeen) {
         renameRequestSeen = true;
@@ -1280,6 +1301,7 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
               onMoveTab: attrs.onMoveTab,
               onTabDragOver: attrs.onTabDragOver,
               onTabDrop: attrs.onTabDrop,
+              tabSpring: attrs.dropTargets?.tabSpring,
               favouritesOpen: false,
               onToggleFavourites: () => undefined,
               showActions: attrs.viewerOwnsTabActions !== true,
@@ -1741,6 +1763,7 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
             onMoveTab: attrs.onMoveTab,
             onTabDragOver: attrs.onTabDragOver,
             onTabDrop: attrs.onTabDrop,
+            tabSpring: attrs.dropTargets?.tabSpring,
             favouritesOpen,
             onToggleFavourites: () => {
               if (renameCtrl.entry !== undefined) return;
@@ -1840,13 +1863,14 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
               [
                 m('.fm-favourites-menu-scroll', [
                   (attrs.favourites.favouriteLocations?.length ?? 0) > 0 &&
-                    m('.fm-favourites-recents', [
+                    m('.fm-favourites-recents', dropZones.favourites.container, [
                       m('strong', t('pane', 'favourites')),
                       ...(attrs.favourites.favouriteLocations ?? []).map((favourite, index) =>
                         m('.fm-favourites-item', [
                           m(
                             'button',
                             {
+                              ...dropZones.favourites.item(favourite.location),
                               type: 'button',
                               role: 'menuitem',
                               onclick: () => void navigateFavourite(favourite.location, attrs),
@@ -2244,6 +2268,7 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                   : m(
                       isSearchLocation ? 'div.fm-breadcrumb' : 'nav.fm-breadcrumb',
                       {
+                        ...(isSearchLocation ? {} : dropZones.breadcrumbs.container),
                         'aria-label': isSearchLocation
                           ? t('search', 'resultsTitle')
                           : t('pane', 'currentPath'),
@@ -2257,6 +2282,7 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                                 m(
                                   'button.fm-breadcrumb-segment',
                                   {
+                                    ...dropZones.breadcrumbs.item(above),
                                     type: 'button',
                                     onclick: () => void navigateFavourite(above, attrs),
                                   },
@@ -2286,6 +2312,7 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                             : m(
                                 'button.fm-breadcrumb-scheme',
                                 {
+                                  ...dropZones.breadcrumbs.item(breadcrumbRoot),
                                   type: 'button',
                                   onclick: () => void navigateFavourite(breadcrumbRoot, attrs),
                                 },
@@ -2319,6 +2346,9 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                                   m(
                                     'button.fm-breadcrumb-segment',
                                     {
+                                      ...dropZones.breadcrumbs.item(
+                                        attrs.dropTargets?.pathLocation(segment.path),
+                                      ),
                                       type: 'button',
                                       onclick: () => void navigate(segment.path, attrs, false),
                                     },
@@ -2589,24 +2619,26 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                   ),
                 )
               : undefined,
-            tooltip(
-              t('pane', 'favourites'),
-              toggleIconButton(
-                {
-                  className: 'fm-pane-tab-favourites',
-                  'aria-label': t('pane', 'favourites'),
-                  'aria-expanded': String(favouritesOpen),
-                  onclick: () => {
-                    if (favouritesOpen) closeFavourites();
-                    else openFavourites(attrs);
-                    m.redraw();
+            m('span.fm-favourites-spring', dropZones.favouritesButton(), [
+              tooltip(
+                t('pane', 'favourites'),
+                toggleIconButton(
+                  {
+                    className: 'fm-pane-tab-favourites',
+                    'aria-label': t('pane', 'favourites'),
+                    'aria-expanded': String(favouritesOpen),
+                    onclick: () => {
+                      if (favouritesOpen) closeFavourites();
+                      else openFavourites(attrs);
+                      m.redraw();
+                    },
                   },
-                },
-                canAddCurrentFavourite(attrs.favourites)
-                  ? favouriteStarIcon({ size: 16 })
-                  : favouriteStarFilledIcon({ size: 16 }),
+                  canAddCurrentFavourite(attrs.favourites)
+                    ? favouriteStarIcon({ size: 16 })
+                    : favouriteStarFilledIcon({ size: 16 }),
+                ),
               ),
-            ),
+            ]),
           ]),
           attrs.filter.filterOpen && attrs.filter.advanced !== undefined
             ? m(AdvancedFilterBar, {
@@ -2756,23 +2788,17 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                               !isParentEntry(entry.id) && attrs.selectedEntryIds.has(entry.id),
                           )
                         : [dragged];
+                      pointerDragged = selection;
                       attrs.onPointerDragStart?.(selection, event);
                     },
                   }),
               ...(attrs.onPointerDragOut === undefined
                 ? {}
                 : {
-                    onPointerDragOut: (index: number) => {
-                      const dragged = attrs.entries[index];
-                      if (dragged === undefined || isParentEntry(dragged.id)) return;
-                      const selection = attrs.selectedEntryIds.has(dragged.id)
-                        ? attrs.entries.filter(
-                            (entry) =>
-                              !isParentEntry(entry.id) && attrs.selectedEntryIds.has(entry.id),
-                          )
-                        : [dragged];
-                      return attrs.onPointerDragOut?.(selection);
-                    },
+                    onPointerDragOut: () =>
+                      pointerDragged.length === 0
+                        ? undefined
+                        : attrs.onPointerDragOut?.(pointerDragged),
                   }),
               ...(attrs.onPointerDragCancel === undefined
                 ? {}
@@ -2785,6 +2811,10 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                 false,
               onDrop: (index: number | undefined, event: DropEventState) =>
                 attrs.onDrop?.(index === undefined ? undefined : attrs.entries[index], event),
+              springTarget: (index: number | undefined) =>
+                attrs.dropTargets?.entrySpring(
+                  index === undefined ? undefined : attrs.entries[index],
+                ),
               ...(attrs.cursorIndex === undefined ? {} : { cursorIndex: attrs.cursorIndex }),
               ...(attrs.contextTargetEntryId === undefined
                 ? {}

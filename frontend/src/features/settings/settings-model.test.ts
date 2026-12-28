@@ -49,6 +49,7 @@ function fixtureSettings(overrides: Partial<Settings> = {}): Settings {
     agentLessons: false,
     agentLessonsAutoActivate: false,
     terminalHideFunctionKeys: true,
+    springLoadDelayMs: 700,
     showFunctionKeys: true,
     networkDiscoveryEnabled: false,
     schemaVersion: 2,
@@ -228,5 +229,16 @@ describe('terminal apps editor text', () => {
     expect(parseTerminalApps('Warp = Warp\nno separator\n = x\nName =\n\n')).toEqual([
       { name: 'Warp', command: 'Warp' },
     ]);
+  });
+});
+
+describe('spring-loading delay', () => {
+  it('accepts 0 (off) up to five seconds', () => {
+    expect(validateSettingsDraft(fixtureSettings({ springLoadDelayMs: 0 }))).toEqual([]);
+    expect(validateSettingsDraft(fixtureSettings({ springLoadDelayMs: 5_000 }))).toEqual([]);
+    for (const value of [-1, 5_001, 1.5]) {
+      const errors = validateSettingsDraft(fixtureSettings({ springLoadDelayMs: value }));
+      expect(errors.map((error) => error.field)).toEqual(['springLoadDelayMs']);
+    }
   });
 });

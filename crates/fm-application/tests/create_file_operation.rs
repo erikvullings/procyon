@@ -37,6 +37,7 @@ async fn create_file(
                 archive_options: None,
                 create_intermediate_directories: false,
                 initial_content: content.map(str::to_owned),
+                source_url: None,
                 skip_space_check: false,
                 image_metadata_edit: None,
                 photo_write_back: None,

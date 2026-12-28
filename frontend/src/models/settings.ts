@@ -493,6 +493,8 @@ export interface Settings {
   readonly agentLessonsAutoActivate: boolean;
   /** Whether the function-key bar is hidden while the terminal is open. */
   readonly terminalHideFunctionKeys: boolean;
+  /** Milliseconds a drag hovers before it opens what is under it; 0 is off (task 0528). */
+  readonly springLoadDelayMs: number;
   /** Whether the function-key bar (F1-F8) is shown. */
   readonly showFunctionKeys: boolean;
   /** Browse the local network for servers (sends multicast; task 0541). */

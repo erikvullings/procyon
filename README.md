@@ -344,6 +344,13 @@ default; hold Command or Option on macOS, or Control on Windows/Linux, to copy i
 ordinary operation confirmation and conflict handling still apply. Use Cut/Copy and Paste for
 the keyboard equivalent.
 
+Resting a drag on a folder, tab or path segment for 700 ms opens it (Settings, 0 turns this off);
+ending the drag without a drop goes back. Lists scroll when a drag is near their top or bottom edge.
+Tabs, path segments and favourites accept drops like folder rows. In the browser app, dropping text
+creates a `.txt` file and dropping a link creates a `.webloc`, `.url` or `.desktop` file; hold
+Alt/Option to download a link that points at a file. The desktop app does not receive text or link
+drops yet.
+
 In the desktop app, `Cmd/Ctrl+C` and `Cmd/Ctrl+X` on local files also put them on the system
 clipboard, so they can be pasted in Finder, Explorer or a Linux file manager (best effort, X11).
 A cut is offered to other applications as a copy; only Procyon's own paste moves the files.

@@ -44239,6 +44239,12 @@
             "$ref": "#/components/schemas/SizeFormatDto",
             "description": "Size presentation."
           },
+          "springLoadDelayMs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Milliseconds a drag hovers before it opens the folder, tab or breadcrumb under it; 0 is\noff (task 0528).",
+            "minimum": 0
+          },
           "syncProfiles": {
             "type": "array",
             "items": {
@@ -45937,6 +45943,13 @@
           "skipSpaceCheck": {
             "type": "boolean",
             "description": "The user chose to proceed although the destination volume reported too little free\nspace (task 0272). The decision is recorded in the operation as a warning."
+          },
+          "sourceUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An `http` or `https` address a `createFile` operation downloads into the new file\n(task 0528); `initialContent` is ignored then."
           },
           "sources": {
             "type": "array",

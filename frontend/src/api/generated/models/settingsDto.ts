@@ -197,6 +197,12 @@ export interface SettingsDto {
   showHiddenFiles: boolean;
   /** Size presentation. */
   sizeFormat: SizeFormatDto;
+  /**
+     * Milliseconds a drag hovers before it opens the folder, tab or breadcrumb under it; 0 is
+     * off (task 0528).
+     * @minimum 0
+     */
+  springLoadDelayMs?: number;
   /** Saved synchronization profiles. */
   syncProfiles?: SyncProfileDto[];
   /**

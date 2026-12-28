@@ -1,6 +1,6 @@
 # 0528 Drag and drop: spring-loaded folders, auto-scroll, more targets, text and links
 
-Status: open
+Status: in_progress
 Priority: low
 Subsystem: frontend, desktop
 Depends on: 0062
@@ -52,3 +52,33 @@ for manual platform checks. Behaviour people expect from Finder and Explorer tha
 - 2026-12-20 claude: drafted from the drag-and-drop review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-28 claude: Implemented, test-first for the new pure modules. New: `features/drag-drop/`
+  `auto-scroll`, `spring-load`, `drag-assist`, `location-drop` (one rule set for rows, tree, tabs,
+  breadcrumbs, favourites), `drop-zone`, `dropped-text`; `workspace/pane-drop-targets`,
+  `panes/pane-drop-zones`, `app/drop-wiring`. Setting `springLoadDelayMs` (default 700, 0 = off,
+  max 5000). `createFile` gained `sourceUrl` (`operation_planner/download.rs`): http/https only,
+  never overwrites, partial file removed on failure/cancel, 4 GiB cap, URL kept out of errors.
+  Checked in the mock runtime with synthetic DOM drag events (not a real OS drag): text/link dialog,
+  folder spring-load and restore, favourites menu spring-load, tab and breadcrumb drop.
+  **Not done / open (why this stays in_progress):**
+  - Desktop (Tauri): text and link drops never reach the webview. wry hands every OS drag to
+    Tauri's handler, which swallows it and reports file paths only. Needs a native change.
+  - Desktop (Tauri): files dragged in from Finder/Explorer get no spring-loading or auto-scroll
+    (only the `drop` event is forwarded; `over` is not).
+  - Tree nodes and favourite entries do not spring open (not in the acceptance criteria).
+  - A download shows no total size, so progress is bytes only. `fm-server` downloads from its own
+    network, including private and link-local addresses.
+  - No real-pointer or OS drag was run on any platform.
+
+## Manual verification (not run)
+
+On macOS, Windows and Linux desktop, and in a browser host:
+1. Drag a selection over a folder row, a tab and a path segment: each opens after ~0.7 s. Press
+   Escape or drop outside: the pane returns. Drop inside: it stays. Delay 0: nothing opens.
+2. Drag to the top and bottom edge of a long table, grid, tree and photos view: it scrolls, faster
+   nearer the edge.
+3. Drop onto a tab, a path segment and a favourite (rest on the star to open the menu).
+4. Desktop: spring-load into a folder, then drag out of the window: Finder/Explorer receives the
+   files originally picked up.
+5. Browser host: drag selected text and a link from another tab onto a pane; with Alt/Option on a
+   link to a file, it downloads. Open the created `.webloc` / `.url` / `.desktop`.

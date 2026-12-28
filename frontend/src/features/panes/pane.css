@@ -1097,3 +1097,10 @@ button.fm-breadcrumb-scheme:hover {
   opacity: 0.5;
   cursor: default;
 }
+
+.fm-breadcrumb-segment.fm-drop-target,
+.fm-breadcrumb-scheme.fm-drop-target,
+.fm-favourites-item button.fm-drop-target {
+  outline: 2px solid var(--fm-accent);
+  outline-offset: -2px;
+}

@@ -314,6 +314,7 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
         agent_lessons: settings.agent_lessons,
         agent_lessons_auto_activate: settings.agent_lessons_auto_activate,
         terminal_hide_function_keys: settings.terminal_hide_function_keys,
+        spring_load_delay_ms: settings.spring_load_delay_ms,
         show_function_keys: settings.show_function_keys,
         network_discovery_enabled: settings.network_discovery_enabled,
         directory_tree: DirectoryTreeSettingsDto {
@@ -755,6 +756,7 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
         agent_lessons: settings.agent_lessons,
         agent_lessons_auto_activate: settings.agent_lessons_auto_activate,
         terminal_hide_function_keys: settings.terminal_hide_function_keys,
+        spring_load_delay_ms: settings.spring_load_delay_ms,
         show_function_keys: settings.show_function_keys,
         network_discovery_enabled: settings.network_discovery_enabled,
         directory_tree: DirectoryTreeSettings {

@@ -11,6 +11,7 @@ export interface DropModifiers {
 
 export interface DropEventState extends DropModifiers {
   readonly dataTransfer?: DataTransfer | null;
+  readonly target?: EventTarget | null;
 }
 
 export type DropValidation =

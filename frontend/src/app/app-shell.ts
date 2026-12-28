@@ -52,11 +52,7 @@ import {
 import type { AppDialogsContext } from '../features/dialogs/app-dialogs';
 import { setVaultFolders } from '../features/directory-table/entry-icons';
 import { DirectoryTree, type DirectoryTreeAttrs } from '../features/directory-tree/directory-tree';
-import {
-  type DropModifiers,
-  operationForDrop,
-  validateDropTarget,
-} from '../features/drag-drop/drag-drop';
+import { type DropModifiers, operationForDrop } from '../features/drag-drop/drag-drop';
 import {
   addUnsavedSource,
   guardUnsavedWork,
@@ -255,6 +251,7 @@ import {
   type SelectionReconcileContext,
   sortLabel,
 } from './directory-view-model';
+import { createDropWiring } from './drop-wiring';
 import { createGitFilesWiring } from './git-files-wiring';
 import { createGitWiring } from './git-wiring';
 import { createImageMapWiring } from './image-map-wiring';
@@ -427,6 +424,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   let chatWiring: ReturnType<typeof createChatWiring>;
   let imageWiring: ReturnType<typeof createImageWiring>;
   let treeWiring: ReturnType<typeof createTreeWiring>;
+  let dropWiring: ReturnType<typeof createDropWiring>;
+  let stopDropTracking: (() => void) | undefined;
   let settingsWiring: ReturnType<typeof createSettingsWiring>;
   let miscWiring: ReturnType<typeof createMiscWiring>;
   const browserTransferWiring = createBrowserTransferWiring({
@@ -607,6 +606,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   chatWiring = createChatWiring(shellState, core);
   imageWiring = createImageWiring(shellState, core);
   treeWiring = createTreeWiring(shellState, core);
+  dropWiring = createDropWiring(shellState, () =>
+    capabilities(shellState).browserTransferSupported
+      ? browserTransferWiring.controller
+      : undefined,
+  );
   settingsWiring = createSettingsWiring(shellState, core);
   miscWiring = createMiscWiring(shellState, core);
   // The shell's own popups: background activity and the workspace switcher.
@@ -2257,6 +2261,12 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         ? browserTransferWiring.controller
         : undefined;
     },
+    locationDrop: {
+      over: (...args) => dropWiring.locationDrop.over(...args),
+      drop: (...args) => dropWiring.locationDrop.drop(...args),
+    },
+    dropWritable: (location) => treeWiring.treeDropWritable(location),
+    selectTab: (paneId, tabId) => selectTab(shellState.client, paneId, tabId),
     onSelectionAction: (key) => shellState.pendingCursorRestorations.delete(key),
     getEditorLinkHandlers: previewWiring.editorLinkHandlers,
     getImageMapPane: imageMapWiring.imageMapPane,
@@ -3387,6 +3397,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.unsubscribeResynchronise = attrs.client.onResynchronise(() =>
         refetchAffectedPanes(),
       );
+      stopDropTracking = dropWiring.start();
       void attrs.client.subscribe(handleBackendEvent).then((unsubscribe) => {
         if (shellState.removed) unsubscribe();
         else shellState.unsubscribeEvents = unsubscribe;
@@ -3430,6 +3441,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.client.disconnect();
       disposeShellControllers?.();
       treeWiring.disposeDirectoryTree();
+      stopDropTracking?.();
       document.documentElement.style.removeProperty('--fm-font-size');
       document.documentElement.style.removeProperty('--fm-row-height');
     },
@@ -4998,47 +5010,18 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                           },
                         }
                       : {}),
-                    onDragOver: (location, event) => {
-                      if (browserTransferWiring.controller.hasOsFiles(event.dataTransfer)) {
-                        if (
-                          !capabilities(shellState).browserTransferSupported ||
-                          !treeWiring.treeDropWritable(location)
-                        )
-                          return false;
-                        if (event.dataTransfer != null) event.dataTransfer.dropEffect = 'copy';
-                        return true;
-                      }
-                      const validation = validateDropTarget(
-                        ui(shellState).draggedLocations,
+                    onDragOver: (location, event) =>
+                      dropWiring.locationDrop.over(
                         location,
                         treeWiring.treeDropWritable(location),
-                      );
-                      if (!validation.ok) return false;
-                      if (event.dataTransfer != null)
-                        event.dataTransfer.dropEffect = operationForDrop(
-                          ui(shellState).platform,
-                          event,
-                        );
-                      return true;
-                    },
-                    onDrop: (location, event) => {
-                      if (
-                        browserTransferWiring.controller.hasOsFiles(event.dataTransfer) &&
-                        event.dataTransfer != null
-                      ) {
-                        if (
-                          capabilities(shellState).browserTransferSupported &&
-                          treeWiring.treeDropWritable(location)
-                        ) {
-                          void browserTransferWiring.controller.uploadDrop(
-                            event.dataTransfer,
-                            location,
-                          );
-                        }
-                        return;
-                      }
-                      treeWiring.dropOnTree(location, event);
-                    },
+                        event,
+                      ),
+                    onDrop: (location, event) =>
+                      dropWiring.locationDrop.drop(
+                        location,
+                        treeWiring.treeDropWritable(location),
+                        event,
+                      ),
                     onTabOut: (direction) => {
                       const paneOrder = currentWorkspace?.paneOrder;
                       if (paneOrder === undefined || paneOrder.length === 0) return;

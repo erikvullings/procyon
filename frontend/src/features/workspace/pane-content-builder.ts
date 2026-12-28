@@ -62,12 +62,8 @@ import { DEFAULT_PHOTOS_VIEW, type PhotosViewState } from '../directory-table/ph
 import { gridPictureInfo } from '../directory-table/picture-info';
 import type { ThumbnailLoader } from '../directory-table/thumbnail-loader';
 import { DiskUsageView, type DiskUsageViewState } from '../disk-usage/disk-usage-view';
-import {
-  dropTargetWritable,
-  operationForDrop,
-  resolveDropTarget,
-  validateDropTarget,
-} from '../drag-drop/drag-drop';
+import { dropTargetWritable, operationForDrop, resolveDropTarget } from '../drag-drop/drag-drop';
+import type { LocationDrop } from '../drag-drop/location-drop';
 import type { EditorPreferences } from '../editor/editor-extensions';
 import { FileEditor } from '../editor/file-editor';
 import type { FileEditorController, FileEditorState } from '../editor/file-editor-controller';
@@ -98,6 +94,7 @@ import { fileViewerAttrs } from '../preview/file-viewer-attrs';
 import type { FileViewerController, FileViewerState } from '../preview/file-viewer-controller';
 import { type GalleryPosition, galleryWindow } from '../preview/gallery';
 import type { BrowserTransferController } from '../transfer/browser-transfer-controller';
+import { createPaneDropTargets } from './pane-drop-targets';
 
 /** Thumbnails shown either side of the current lightbox item. */
 const STRIP_RADIUS = 8;
@@ -262,6 +259,11 @@ export interface PaneContentState {
 }
 
 export interface PaneContentContext {
+  /** The drop rules shared with the directory tree. */
+  readonly locationDrop: LocationDrop;
+  /** False for a location known to be read-only; breadcrumbs and favourites ask this. */
+  readonly dropWritable: (location: Location) => boolean;
+  readonly selectTab: (paneId: PaneId, tabId: TabId) => void;
   state(): PaneContentState;
   /** Browser-host uploads: present only when the runtime is the browser server (task 0527). */
   browserTransfer?: BrowserTransferController | undefined;
@@ -516,9 +518,20 @@ export function createPaneContentBuilder(
     const pluginPanel = context.state().pluginByPane.get(paneId);
     const directories = context.state().directories;
     const selections = context.state().selections;
-    /** A drag of files from the person's computer, accepted only on a browser host. */
-    const acceptsOsFiles = (event: { readonly dataTransfer?: DataTransfer | null }): boolean =>
-      context.browserTransfer?.hasOsFiles(event.dataTransfer) === true;
+    const dropTargets = createPaneDropTargets({
+      paneId,
+      tab,
+      tabLocation: (tabId) => pane?.tabsById[tabId]?.location,
+      tabWritable: (tabId) => directories.get(context.tabKey(paneId, tabId))?.writable === true,
+      activeTabId: () => context.state().workspace?.panesById[paneId]?.activeTabId,
+      selectTab: (tabId) => context.selectTab(paneId, tabId),
+      navigate: (location) => context.state().navigation.navigate(paneId, location),
+      pathLocation: (path) =>
+        tab === undefined ? undefined : context.locationForPath(tab.location, path),
+      draggedLocations: () => context.state().draggedLocations,
+      writable: context.dropWritable,
+      locationDrop: context.locationDrop,
+    });
     const directory: PaneDirectoryView = (key === undefined ? undefined : directories.get(key)) ?? {
       state: { type: 'idle' } as const,
       entries: [],
@@ -1352,95 +1365,23 @@ export function createPaneContentBuilder(
             },
           }
         : {}),
-      onDragOver: (entry, event) => {
-        if (acceptsOsFiles(event)) {
-          const folder = tab === undefined ? undefined : resolveDropTarget(tab.location, entry);
-          if (folder === undefined || !dropTargetWritable(directory.writable === true, entry)) {
-            return false;
-          }
-          if (event.dataTransfer != null) event.dataTransfer.dropEffect = 'copy';
-          return true;
-        }
-        const target = tab === undefined ? undefined : resolveDropTarget(tab.location, entry);
-        const validation = validateDropTarget(
-          context.state().draggedLocations,
-          target,
+      dropTargets,
+      onDragOver: (entry, event) =>
+        context.locationDrop.over(
+          tab === undefined ? undefined : resolveDropTarget(tab.location, entry),
           dropTargetWritable(directory.writable === true, entry),
-        );
-        if (!validation.ok) return false;
-        if (event.dataTransfer != null) {
-          event.dataTransfer.dropEffect = operationForDrop(context.state().platform, event);
-        }
-        return true;
-      },
+          event,
+        ),
       onDrop: (entry, event) => {
         if (tab === undefined) return;
-        const target = resolveDropTarget(tab.location, entry);
-        if (acceptsOsFiles(event) && event.dataTransfer != null) {
-          if (dropTargetWritable(directory.writable === true, entry)) {
-            void context.browserTransfer?.uploadDrop(event.dataTransfer, target);
-          }
-          return;
-        }
-        const validation = validateDropTarget(
-          context.state().draggedLocations,
-          target,
+        context.locationDrop.drop(
+          resolveDropTarget(tab.location, entry),
           dropTargetWritable(directory.writable === true, entry),
+          event,
         );
-        if (!validation.ok) {
-          if (!validation.noOp) context.setClipboardMessage(validation.message);
-          return;
-        }
-        const sources = context.state().draggedLocations;
-        context.setDraggedLocations([]);
-        void (context.state().nativeDropInProgress ||
-        operationForDrop(context.state().platform, event) === 'copy'
-          ? context.state().opsController.copy(sources, target)
-          : context.state().opsController.move(sources, target));
       },
-      onTabDragOver: (targetTabId, event) => {
-        const targetTab = pane?.tabsById[targetTabId];
-        const targetDirectory = directories.get(context.tabKey(paneId, targetTabId));
-        if (acceptsOsFiles(event)) {
-          if (targetTab === undefined || targetDirectory?.writable !== true) return false;
-          if (event.dataTransfer != null) event.dataTransfer.dropEffect = 'copy';
-          return true;
-        }
-        const validation = validateDropTarget(
-          context.state().draggedLocations,
-          targetTab?.location,
-          targetDirectory?.writable === true,
-        );
-        if (!validation.ok) return false;
-        if (event.dataTransfer != null)
-          event.dataTransfer.dropEffect = operationForDrop(context.state().platform, event);
-        return true;
-      },
-      onTabDrop: (targetTabId, event) => {
-        const targetTab = pane?.tabsById[targetTabId];
-        const targetDirectory = directories.get(context.tabKey(paneId, targetTabId));
-        if (acceptsOsFiles(event) && event.dataTransfer != null) {
-          if (targetTab !== undefined && targetDirectory?.writable === true) {
-            void context.browserTransfer?.uploadDrop(event.dataTransfer, targetTab.location);
-          }
-          return;
-        }
-        const validation = validateDropTarget(
-          context.state().draggedLocations,
-          targetTab?.location,
-          targetDirectory?.writable === true,
-        );
-        if (!validation.ok || targetTab === undefined) {
-          if (!validation.ok && !validation.noOp) context.setClipboardMessage(validation.message);
-          return;
-        }
-        const sources = context.state().draggedLocations;
-        context.setDraggedLocations([]);
-        void (context.state().nativeDropInProgress ||
-        operationForDrop(context.state().platform, event) === 'copy'
-          ? context.state().opsController.copy(sources, targetTab.location)
-          : context.state().opsController.move(sources, targetTab.location));
-      },
+      onTabDragOver: dropTargets.tabOver,
+      onTabDrop: dropTargets.tabDrop,
       onMultiRename: (selected) => {
         if (tab === undefined) return;
         context.setMultiRenameOpen(true);

@@ -23,6 +23,7 @@ use super::create_rename::{
     CreateDirectoryExecutor, CreateFileExecutor, RenameExecutor, RenameGroupExecutor,
 };
 use super::delete::{DeleteExecutor, TrashExecutor};
+use super::download::{DownloadFileExecutor, download_url};
 use super::group::{CopyGroupExecutor, DuplicateExecutor, MoveGroupExecutor};
 use super::moves::{FilingGuard, MoveExecutor};
 use super::transfer_plan::TransferPlan;
@@ -196,16 +197,24 @@ impl OperationPlanner {
                     .map_err(ApplicationError::from)?
                     .require(ProviderCapabilities::WRITE)
                     .map_err(ApplicationError::from)?;
-                Arc::new(CreateFileExecutor {
-                    provider,
-                    parent,
-                    name,
-                    content: request
-                        .initial_content
-                        .clone()
-                        .unwrap_or_default()
-                        .into_bytes(),
-                })
+                match &request.source_url {
+                    Some(url) => Arc::new(DownloadFileExecutor {
+                        provider,
+                        parent,
+                        name,
+                        url: download_url(url)?,
+                    }) as Arc<dyn OperationExecutor>,
+                    None => Arc::new(CreateFileExecutor {
+                        provider,
+                        parent,
+                        name,
+                        content: request
+                            .initial_content
+                            .clone()
+                            .unwrap_or_default()
+                            .into_bytes(),
+                    }),
+                }
             }
             OperationKindDto::GitCommit => {
                 crate::files::git_files::plan_git_commit(&self.providers, request)?
@@ -669,6 +678,7 @@ impl OperationPlanner {
                 archive_options: None,
                 create_intermediate_directories: false,
                 initial_content: None,
+                source_url: None,
                 skip_space_check: false,
                 image_metadata_edit: None,
                 photo_write_back: None,

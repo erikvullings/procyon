@@ -56,6 +56,7 @@ function fixtureSettings(overrides: Partial<Settings> = {}): Settings {
     agentLessons: false,
     agentLessonsAutoActivate: false,
     terminalHideFunctionKeys: true,
+    springLoadDelayMs: 700,
     showFunctionKeys: true,
     networkDiscoveryEnabled: false,
     schemaVersion: 2,

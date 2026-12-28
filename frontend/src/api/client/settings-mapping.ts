@@ -147,6 +147,7 @@ export function settingsFromDto(settings: SettingsDto): Settings {
     agentLessons: settings.agentLessons ?? false,
     agentLessonsAutoActivate: settings.agentLessonsAutoActivate ?? false,
     terminalHideFunctionKeys: settings.terminalHideFunctionKeys ?? true,
+    springLoadDelayMs: settings.springLoadDelayMs ?? 700,
     showFunctionKeys: settings.showFunctionKeys ?? true,
     networkDiscoveryEnabled: settings.networkDiscoveryEnabled ?? false,
     mcpServers: (settings.mcpServers ?? []).map(mcpServerFromDto),

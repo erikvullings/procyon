@@ -46,6 +46,10 @@ pub struct StartOperationRequestDto {
     /// file is created when absent. Existing files are never overwritten.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub initial_content: Option<String>,
+    /// An `http` or `https` address a `createFile` operation downloads into the new file
+    /// (task 0528); `initialContent` is ignored then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_url: Option<String>,
     /// The user chose to proceed although the destination volume reported too little free
     /// space (task 0272). The decision is recorded in the operation as a warning.
     #[serde(default)]

@@ -61,6 +61,7 @@ import type { QuickFilterMatchMode } from '../quick-filter/quick-filter';
 import type { SearchPresentation } from '../search/search-presentation';
 import type { SelectionPlatform } from '../selection/keybindings';
 import type { SelectionAction } from '../selection/selection';
+import type { PaneDropTargets } from './pane-drop-targets';
 import './workspace-layout.css';
 
 const MIN_PANE_WIDTH = 240;
@@ -211,6 +212,8 @@ export interface WorkspacePaneContent {
   readonly pointerDragEffect?: (event: DropModifiers) => 'copy' | 'move';
   readonly onTabDragOver?: (tabId: TabId, event: DropEventState) => boolean;
   readonly onTabDrop?: (tabId: TabId, event: DropEventState) => void;
+  /** What a drag can open (spring-loading) and drop onto beyond rows and tabs. */
+  readonly dropTargets?: PaneDropTargets;
   /** When set, replaces the pane's directory-listing surface with this content (task 0088). */
   readonly viewerContent?: m.Children;
   /** The viewer renders the new-tab and favourites buttons itself (see `PaneAttrs`). */
@@ -719,6 +722,7 @@ export const WorkspaceLayoutView: FactoryComponent<WorkspaceLayoutViewAttrs> = (
           onMoveTab: attrs.onMoveTab,
           ...(content.onTabDragOver === undefined ? {} : { onTabDragOver: content.onTabDragOver }),
           ...(content.onTabDrop === undefined ? {} : { onTabDrop: content.onTabDrop }),
+          ...(content.dropTargets === undefined ? {} : { dropTargets: content.dropTargets }),
           favourites: {
             location: content.location,
             defaultLabel: content.defaultFavouriteLabel,

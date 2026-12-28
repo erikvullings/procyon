@@ -252,3 +252,57 @@ describe('pointer file drag', () => {
     expect(onNativeDragOut).toHaveBeenCalledExactlyOnceWith(1);
   });
 });
+
+describe('spring-loading an in-app pointer drag', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+  });
+
+  function startOver(onDrop: () => void, log: string[]): HTMLElement {
+    vi.useFakeTimers();
+    const root = document.body.appendChild(document.createElement('div'));
+    const row = root.appendChild(document.createElement('div'));
+    row.dataset.entryIndex = '1';
+    registerPointerFileDropTarget(root, {
+      onDragOver: () => true,
+      onDrop,
+      springTarget: (index) => ({
+        key: `row ${index}`,
+        scope: 'pane',
+        open: () => {
+          log.push('open');
+          return () => {
+            log.push('restore');
+          };
+        },
+      }),
+    });
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => row });
+    beginPointerFileDrag(new PointerEvent('pointerdown', { button: 0, clientX: 0, clientY: 0 }), {
+      index: 0,
+      onStart: vi.fn(),
+      onNativeDragOut: vi.fn(),
+    });
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 20, clientY: 20 }));
+    vi.advanceTimersByTime(700);
+    return row;
+  }
+
+  it('keeps the opened folder after a drop into it', () => {
+    const log: string[] = [];
+    const onDrop = vi.fn();
+    startOver(onDrop, log);
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: 20, clientY: 20 }));
+    expect(onDrop).toHaveBeenCalled();
+    expect(log).toEqual(['open']);
+  });
+
+  it('goes back when the drag is cancelled', () => {
+    const log: string[] = [];
+    startOver(vi.fn(), log);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(log).toEqual(['open', 'restore']);
+  });
+});

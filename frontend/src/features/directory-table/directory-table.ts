@@ -27,6 +27,7 @@ import {
   consumePointerFileDragClick,
   registerPointerFileDropTarget,
 } from '../drag-drop/pointer-file-drag';
+import type { SpringTarget } from '../drag-drop/spring-load';
 import {
   DEFAULT_ENTRY_FORMAT_SETTINGS,
   type EntryFormatSettings,
@@ -329,6 +330,8 @@ export interface DirectoryTableAttrs {
   readonly onDragStart?: (index: number, event: DragEvent) => void;
   readonly onDragOver?: (index: number | undefined, event: DropEventState) => boolean;
   readonly onDrop?: (index: number | undefined, event: DropEventState) => void;
+  /** What hovering this entry during a drag opens. */
+  readonly springTarget?: (index: number | undefined) => SpringTarget | undefined;
   readonly onPointerDragStart?: (index: number, event: DropModifiers) => void;
   readonly onPointerDragOut?: (index: number) => void | Promise<void>;
   readonly onPointerDragCancel?: () => void;
@@ -1538,6 +1541,7 @@ export const DirectoryTable: FactoryComponent<DirectoryTableAttrs> = () => {
                 unregisterPointerDropTarget = registerPointerFileDropTarget(viewport, {
                   onDragOver: (index, event) => currentAttrs?.onDragOver?.(index, event) ?? false,
                   onDrop: (index, event) => currentAttrs?.onDrop?.(index, event),
+                  springTarget: (index) => currentAttrs?.springTarget?.(index),
                 });
                 rowHeight = readRowHeight(viewport);
                 syncScrollbarWidth(viewport);

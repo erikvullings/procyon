@@ -909,6 +909,7 @@ async fn invoke_action_delegates_create_directory_to_the_operation_engine() {
         archive_options: None,
         create_intermediate_directories: false,
         initial_content: None,
+        source_url: None,
         skip_space_check: false,
         image_metadata_edit: None,
         photo_write_back: None,

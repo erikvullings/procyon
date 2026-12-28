@@ -83,6 +83,12 @@ export interface StartOperationRequestDto {
      * space (task 0272). The decision is recorded in the operation as a warning.
      */
   skipSpaceCheck?: boolean;
+  /**
+     * An `http` or `https` address a `createFile` operation downloads into the new file
+     * (task 0528); `initialContent` is ignored then.
+     * @nullable
+     */
+  sourceUrl?: string | null;
   /** Provider-neutral source locations. */
   sources: LocationDto[];
   splitFile?: SplitFileDto | null;

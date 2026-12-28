@@ -215,6 +215,8 @@ export interface StartOperationRequest {
   createIntermediateDirectories?: boolean;
   /** UTF-8 text written into the file by a `createFile` operation (task 0264). */
   initialContent?: string;
+  /** An `http(s)` address a `createFile` operation downloads into the file (task 0528). */
+  sourceUrl?: string;
   /** Proceed although the destination looks too small; recorded as a warning (task 0272). */
   skipSpaceCheck?: boolean;
   /** The metadata changes of an `editImageMetadata` operation (task 0274). */

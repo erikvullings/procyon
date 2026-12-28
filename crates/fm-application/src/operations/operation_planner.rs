@@ -41,6 +41,7 @@ mod copy_compare;
 mod copy_item;
 mod create_rename;
 mod delete;
+mod download;
 mod errors;
 mod fingerprint;
 mod group;

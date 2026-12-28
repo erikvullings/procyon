@@ -270,7 +270,7 @@ export function createWorkspaceController(
           context.setDraggedLocations(isInternalDrop ? previousLocations : drop.locations);
           const hit = document.elementFromPoint(drop.position.x / scale, drop.position.y / scale);
           const target = hit?.closest<HTMLElement>(
-            '.fm-directory-row, .fm-directory-viewport, .fm-pane-tab',
+            '.fm-directory-row, .fm-directory-viewport, .fm-grid-tile, .fm-directory-grid-viewport, .fm-pane-tab, .fm-tree-row, [data-drop-target]',
           );
           if (target === undefined || target === null) {
             context.setClipboardMessage(t('workspace', 'dropFilesOntoPaneOrTab'));

@@ -12,6 +12,7 @@ import { t } from '../../i18n';
 import type { PaneId, TabId } from '../../models';
 import type { DropEventState } from '../drag-drop/drag-drop';
 import { registerPointerFileDropTarget } from '../drag-drop/pointer-file-drag';
+import type { SpringTarget } from '../drag-drop/spring-load';
 
 interface ActiveTabDrag {
   readonly paneId: PaneId;
@@ -193,6 +194,8 @@ export interface TabStripAttrs {
   ) => void;
   readonly onTabDragOver?: ((tabId: TabId, event: DropEventState) => boolean) | undefined;
   readonly onTabDrop?: ((tabId: TabId, event: DropEventState) => void) | undefined;
+  /** What hovering a tab during a drag opens. */
+  readonly tabSpring?: ((tabId: TabId) => SpringTarget | undefined) | undefined;
   /** Whether the favourites menu is currently open (controls aria-expanded). */
   readonly favouritesOpen: boolean;
   readonly onToggleFavourites: () => void;
@@ -231,6 +234,10 @@ export const TabStrip: FactoryComponent<TabStripAttrs> = () => {
               onDrop: (index, event) => {
                 const tab = index === undefined ? undefined : currentAttrs?.tabs[index];
                 if (tab !== undefined) currentAttrs?.onTabDrop?.(tab.id, event);
+              },
+              springTarget: (index) => {
+                const tab = index === undefined ? undefined : currentAttrs?.tabs[index];
+                return tab === undefined ? undefined : currentAttrs?.tabSpring?.(tab.id);
               },
             });
           },

@@ -1,8 +1,12 @@
+import { createDragAssist, type DragAssist } from './drag-assist';
 import type { DropModifiers } from './drag-drop';
+import { createSpringLoader, DEFAULT_SPRING_LOAD_DELAY_MS, type SpringTarget } from './spring-load';
 
 export interface PointerFileDropTarget {
   readonly onDragOver: (index: number | undefined, modifiers: DropModifiers) => boolean;
   readonly onDrop: (index: number | undefined, modifiers: DropModifiers) => void;
+  /** What a drag resting here opens. */
+  readonly springTarget?: (index: number | undefined) => SpringTarget | undefined;
 }
 
 export interface PointerFileDragSource {
@@ -52,7 +56,7 @@ function targetAt(
       index: number | undefined;
     }
   | undefined {
-  const hit = document.elementFromPoint(x, y);
+  const hit = document.elementFromPoint?.(x, y);
   const root = hit?.closest<HTMLElement>('[data-file-drop-root]');
   if (root === undefined || root === null) return undefined;
   const target = targets.get(root);
@@ -71,6 +75,22 @@ export function registerPointerFileDropTarget(
   targets.set(element, target);
   return () => targets.delete(element);
 }
+
+let springLoadDelay = (): number => DEFAULT_SPRING_LOAD_DELAY_MS;
+
+/** Where the hover delay comes from; 0 turns spring-loading off. */
+export function configureSpringLoading(delayMs: () => number): void {
+  springLoadDelay = delayMs;
+}
+
+/** Auto-scroll and spring-loading, shared by in-app, browser and incoming OS drags. */
+export const fileDragAssist: DragAssist = createDragAssist({
+  spring: createSpringLoader(() => springLoadDelay()),
+  springAt: (x, y) => {
+    const resolved = targetAt(x, y);
+    return resolved?.target.springTarget?.(resolved.index);
+  },
+});
 
 export function beginPointerFileDrag(event: PointerEvent, source: PointerFileDragSource): void {
   if (event.button !== 0) return;
@@ -128,6 +148,7 @@ export function beginPointerFileDrag(event: PointerEvent, source: PointerFileDra
     window.removeEventListener('blur', leaveWindow);
     window.removeEventListener('keydown', modifierChange, true);
     window.removeEventListener('keyup', modifierChange);
+    window.removeEventListener('scroll', scrolled, true);
     if (activeCleanup === cleanup) activeCleanup = undefined;
   };
   const start = (current: PointerEvent): boolean => {
@@ -147,6 +168,7 @@ export function beginPointerFileDrag(event: PointerEvent, source: PointerFileDra
       handOffToNative();
       return;
     }
+    fileDragAssist.move(lastX, lastY);
     const resolved = targetAt(lastX, lastY);
     const valid = resolved?.target.onDragOver(resolved.index, currentModifiers) === true;
     highlight(valid ? resolved?.element : undefined);
@@ -167,6 +189,7 @@ export function beginPointerFileDrag(event: PointerEvent, source: PointerFileDra
       current.stopImmediatePropagation();
       suppressNextClick(true);
       cleanup();
+      void fileDragAssist.end(false);
       source.onCancel?.();
       return;
     }
@@ -177,11 +200,13 @@ export function beginPointerFileDrag(event: PointerEvent, source: PointerFileDra
     if (current.pointerId !== pointerId) return;
     if (started) {
       const resolved = targetAt(current.clientX, current.clientY);
-      if (resolved?.target.onDragOver(resolved.index, modifiers(current)) === true) {
-        resolved.target.onDrop(resolved.index, modifiers(current));
+      const dropped = resolved?.target.onDragOver(resolved.index, modifiers(current)) === true;
+      if (dropped) {
+        resolved?.target.onDrop(resolved.index, modifiers(current));
       } else {
         source.onCancel?.();
       }
+      void fileDragAssist.end(dropped);
       suppressNextClick(true);
     }
     cleanup();
@@ -189,7 +214,10 @@ export function beginPointerFileDrag(event: PointerEvent, source: PointerFileDra
   const cancel = (current: PointerEvent): void => {
     if (current.pointerId === pointerId) {
       cleanup();
-      if (started) source.onCancel?.();
+      if (started) {
+        void fileDragAssist.end(false);
+        source.onCancel?.();
+      }
     }
   };
   const handOffToNative = (): void => {
@@ -198,6 +226,7 @@ export function beginPointerFileDrag(event: PointerEvent, source: PointerFileDra
     // control to this WebView, well beyond the current event loop turn.
     suppressNextClick(false);
     cleanup();
+    void fileDragAssist.end(false);
     const previousOverflow = viewport?.style.overflowY;
     const lockedScrollTop = viewport?.scrollTop;
     const holdScroll = (event: Event): void => {
@@ -231,7 +260,13 @@ export function beginPointerFileDrag(event: PointerEvent, source: PointerFileDra
     handOffToNative();
   };
 
+  // Auto-scroll moves the content under a resting pointer.
+  function scrolled(): void {
+    if (started) updateFeedback(lastModifiers);
+  }
+
   activeCleanup = cleanup;
+  window.addEventListener('scroll', scrolled, true);
   window.addEventListener('pointermove', move, { passive: false });
   window.addEventListener('pointerup', end);
   window.addEventListener('pointercancel', cancel);

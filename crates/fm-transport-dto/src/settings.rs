@@ -256,6 +256,10 @@ const fn assistant_web_access_default() -> bool {
     true
 }
 
+const fn spring_load_delay_ms_default() -> u32 {
+    700
+}
+
 const fn terminal_hide_function_keys_default() -> bool {
     true
 }
@@ -711,6 +715,10 @@ pub struct SettingsDto {
     /// Whether the function-key bar is hidden while the terminal is open.
     #[serde(default = "terminal_hide_function_keys_default")]
     pub terminal_hide_function_keys: bool,
+    /// Milliseconds a drag hovers before it opens the folder, tab or breadcrumb under it; 0 is
+    /// off (task 0528).
+    #[serde(default = "spring_load_delay_ms_default")]
+    pub spring_load_delay_ms: u32,
     /// Whether the function-key bar (F1-F8) is shown.
     #[serde(default = "show_function_keys_default")]
     pub show_function_keys: bool,

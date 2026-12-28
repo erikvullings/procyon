@@ -360,16 +360,21 @@ export function renderAppDialogs(
       : [m(PhotoClusterDialog, { controller: photoCluster, client: ctx.thumbnailClient() })]),
     m(CreateFileDialog, {
       open: ds.createFileOpen,
+      draft: ds.createFileDraft,
       onCancel: () => dialogs.cancelCreateFile(),
       onConfirm: (name: string) =>
-        dialogs.confirmCreateFile(name, ctx.state().activeDirectoryLocation, (loc, n) =>
-          ctx
-            .state()
-            .opsController.createFile(loc, n)
-            .then(() => {
-              ctx.openEditorForCreatedFile(loc, n);
-            }),
-        ),
+        dialogs.confirmCreateFile(name, ctx.state().activeDirectoryLocation, (loc, n, draft) => {
+          const ops = ctx.state().opsController;
+          if (draft?.sourceUrl !== undefined) {
+            return ops.downloadFile(loc, n, draft.sourceUrl).then(() => undefined);
+          }
+          if (draft?.content !== undefined) {
+            return ops.createTextFile(loc, n, draft.content).then(() => undefined);
+          }
+          return ops.createFile(loc, n).then(() => {
+            ctx.openEditorForCreatedFile(loc, n);
+          });
+        }),
     }),
     m(NewFromTemplateDialog, {
       open: ds.newFromTemplateOpen,

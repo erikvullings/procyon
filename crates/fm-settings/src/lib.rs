@@ -755,6 +755,10 @@ fn same_folder(left: &Location, right: &Location) -> bool {
 const MAX_PICTURE_FIELDS: usize = 32;
 /// Longest field id kept in a picture-info list, in bytes.
 const MAX_PICTURE_FIELD_ID_LEN: usize = 32;
+/// Hover time before a drag opens what is under it, in milliseconds.
+const DEFAULT_SPRING_LOAD_DELAY_MS: u32 = 700;
+/// Longest spring-loading delay, in milliseconds.
+const MAX_SPRING_LOAD_DELAY_MS: u32 = 5_000;
 /// Longest hover-tooltip delay, in milliseconds.
 const MAX_TOOLTIP_DELAY_MS: u32 = 5_000;
 
@@ -1269,6 +1273,9 @@ pub struct Settings {
     pub agent_lessons_auto_activate: bool,
     /// Whether the function-key bar is hidden while the terminal is open.
     pub terminal_hide_function_keys: bool,
+    /// Hover time before a drag opens the folder, tab or breadcrumb under it, in milliseconds;
+    /// 0 turns spring-loading off (task 0528).
+    pub spring_load_delay_ms: u32,
     /// Whether the function-key bar (F1-F8) is shown at all.
     pub show_function_keys: bool,
     /// Whether the Network section browses the local network (mDNS and WS-Discovery send
@@ -1417,6 +1424,7 @@ impl Default for Settings {
             agent_lessons: false,
             agent_lessons_auto_activate: false,
             terminal_hide_function_keys: true,
+            spring_load_delay_ms: DEFAULT_SPRING_LOAD_DELAY_MS,
             show_function_keys: true,
             network_discovery_enabled: false,
             picture_info: PictureInfoSettings::default(),
@@ -1520,6 +1528,8 @@ impl SettingsStore {
                 sanitize_file_templates(&mut settings.file_templates);
                 sanitize_template_folder(&mut settings.template_folder);
                 settings.picture_info.sanitize();
+                settings.spring_load_delay_ms =
+                    settings.spring_load_delay_ms.min(MAX_SPRING_LOAD_DELAY_MS);
                 settings.lightbox.sanitize();
                 mcp::sanitize_mcp_servers(&mut settings.mcp_servers);
                 settings.agent_permissions.sanitize();
@@ -1597,6 +1607,7 @@ impl SettingsStore {
         sanitize_file_templates(&mut current.file_templates);
         sanitize_template_folder(&mut current.template_folder);
         current.picture_info.sanitize();
+        current.spring_load_delay_ms = current.spring_load_delay_ms.min(MAX_SPRING_LOAD_DELAY_MS);
         current.lightbox.sanitize();
         mcp::sanitize_mcp_servers(&mut current.mcp_servers);
         current.agent_permissions.sanitize();

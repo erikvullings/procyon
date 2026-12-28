@@ -19,15 +19,12 @@ import {
   withRememberedUris,
 } from '../features/directory-tree/tree-expansion';
 import { allLocationGroups, TREE_GROUP_PROVIDER } from '../features/directory-tree/tree-roots';
-import type { DropEventState } from '../features/drag-drop/drag-drop';
-import { operationForDrop, validateDropTarget } from '../features/drag-drop/drag-drop';
 import { parentLocation } from '../features/navigation/navigation';
 import { rootLocationFor } from '../features/navigation/root-location';
 import { t } from '../i18n';
 import type { EntrySummary, Location, WorkspaceId } from '../models';
 import type { Settings } from '../models/settings';
 import { environment, setUi, ui } from './panels';
-import { setRequest } from './requests';
 import { treeRootName } from './shell-helpers';
 /** Sets up the treeWiring feature wiring and returns its functions. */
 import type { ShellState } from './shell-state';
@@ -384,24 +381,6 @@ export function createTreeWiring(shellState: ShellState, core: TreeCore) {
     return loaded?.writable !== false;
   }
 
-  function dropOnTree(location: Location, modifiers: DropEventState): void {
-    const validation = validateDropTarget(
-      ui(shellState).draggedLocations,
-      location,
-      treeDropWritable(location),
-    );
-    if (!validation.ok) {
-      if (!validation.noOp) setRequest(shellState, 'clipboardMessage', validation.message);
-      return;
-    }
-    const sources = ui(shellState).draggedLocations;
-    setUi(shellState, 'draggedLocations', []);
-    void (ui(shellState).nativeDropInProgress ||
-    operationForDrop(ui(shellState).platform, modifiers) === 'copy'
-      ? shellState.opsController.copy(sources, location)
-      : shellState.opsController.move(sources, location));
-  }
-
   function toggleTreeNode(location: Location): void {
     if (!ui(shellState).treeState.expanded.has(location.uri)) {
       openTreeNode(location);
@@ -455,7 +434,6 @@ export function createTreeWiring(shellState: ShellState, core: TreeCore) {
     toggleAllLocations,
     disposeDirectoryTree,
     treeDropWritable,
-    dropOnTree,
     toggleTreeNode,
     syncDirectoryTreeToActiveLocation,
     toggleDirectoryTree,

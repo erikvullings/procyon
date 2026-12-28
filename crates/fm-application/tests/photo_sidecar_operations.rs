@@ -137,6 +137,7 @@ impl Setup {
                     archive_options: None,
                     create_intermediate_directories: false,
                     initial_content: None,
+                    source_url: None,
                     skip_space_check: false,
                     image_metadata_edit: None,
                     photo_write_back: None,

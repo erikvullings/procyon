@@ -766,6 +766,16 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                               onchange: (checked: boolean) =>
                                 update(current, { confirmFileOperations: checked }),
                             }),
+                            m(NumberInput, {
+                              className: 'col s12 m6',
+                              label: t('settings', 'springLoadDelay'),
+                              value: activeDraft.springLoadDelayMs,
+                              min: 0,
+                              max: 5000,
+                              oninput: (value: number) =>
+                                update(current, { springLoadDelayMs: value }),
+                              ...errorAttrs('springLoadDelayMs'),
+                            }),
                             m(Switch, {
                               className: 'col s12 m6',
                               label: t('settings', 'keepSidecarsWithPhotos'),

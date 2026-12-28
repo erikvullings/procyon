@@ -8,6 +8,7 @@ import type {
   PaneId,
 } from '../../models';
 import type { FileTag } from '../../models/file-tags';
+import type { DroppedFile } from '../drag-drop/dropped-text';
 import type { ColorTagState } from '../entry-metadata/color-tags-dialog';
 import type { CreateLinkDialogRequest } from '../operations/create-link-dialog';
 
@@ -92,6 +93,8 @@ export interface DialogUIState {
   createDirectoryOpen: boolean;
   createDirectoryLocation: Location | undefined;
   createFileOpen: boolean;
+  /** Set when the new file holds dropped text or a download (task 0528). */
+  createFileDraft: DroppedFile | undefined;
   newFromTemplateOpen: boolean;
   newFromTemplateLocation: Location | undefined;
   /** The template to select when the picker opens, from the New submenu (task 0312). */
@@ -136,7 +139,7 @@ export interface DialogUIController {
     ) => Promise<void>,
     createIntermediateDirectories: boolean,
   ): void;
-  openCreateFile(location?: Location): void;
+  openCreateFile(location?: Location, draft?: DroppedFile): void;
   cancelCreateFile(): void;
   /** Opens the "New file from template" picker for `location` (default: the active directory). */
   openNewFromTemplate(location?: Location, templateId?: string): void;
@@ -145,7 +148,7 @@ export interface DialogUIController {
   confirmCreateFile(
     name: string,
     activeLocation: Location | undefined,
-    createFile: (location: Location, name: string) => Promise<void>,
+    createFile: (location: Location, name: string, draft?: DroppedFile) => Promise<void>,
   ): void;
   openCreateLink(request: CreateLinkDialogRequest): void;
   cancelCreateLink(): void;
@@ -193,6 +196,7 @@ export function createDialogUIController(): DialogUIController {
     createDirectoryOpen: false,
     createDirectoryLocation: undefined,
     createFileOpen: false,
+    createFileDraft: undefined,
     newFromTemplateOpen: false,
     newFromTemplateLocation: undefined,
     newFromTemplatePreselect: undefined,
@@ -252,13 +256,15 @@ export function createDialogUIController(): DialogUIController {
       });
     },
 
-    openCreateFile(location?: Location): void {
+    openCreateFile(location?: Location, draft?: DroppedFile): void {
       state.createFileLocation = location;
+      state.createFileDraft = draft;
       state.createFileOpen = true;
     },
 
     cancelCreateFile(): void {
       state.createFileOpen = false;
+      state.createFileDraft = undefined;
       state.createFileLocation = undefined;
     },
 
@@ -282,11 +288,13 @@ export function createDialogUIController(): DialogUIController {
     confirmCreateFile(name, activeLocation, createFile): void {
       const location = state.createFileLocation ?? activeLocation;
       if (location === undefined) return;
+      const draft = state.createFileDraft;
       state.createFileOpen = false;
       state.createFileLocation = undefined;
+      state.createFileDraft = undefined;
       const uri = `${location.uri.replace(/\/$/u, '')}/${encodeURIComponent(name)}`;
       state.pendingCreatedLocation = uri;
-      void createFile(location, name).catch(() => {
+      void createFile(location, name, draft).catch(() => {
         state.pendingCreatedLocation = undefined;
       });
     },

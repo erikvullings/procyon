@@ -1,10 +1,13 @@
 import m, { type FactoryComponent } from 'mithril';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { t } from '../../i18n';
+import type { DroppedFile } from '../drag-drop/dropped-text';
 import { validateEntryName } from './create-directory-dialog';
 
 export interface CreateFileDialogAttrs {
   readonly open: boolean;
+  /** A suggested name and what goes into the file, for dropped text and links. */
+  readonly draft?: DroppedFile | undefined;
   readonly onConfirm: (name: string) => void;
   readonly onCancel: () => void;
 }
@@ -49,15 +52,20 @@ export const CreateFileDialog: FactoryComponent<CreateFileDialogAttrs> = () => {
       // once at app boot, before the dialog is ever shown. Focus explicitly on
       // the false->true transition instead.
       if (attrs.open && !wasOpen) {
-        name = '';
-        error = undefined;
+        name = attrs.draft?.name ?? '';
+        error = name === '' ? undefined : validateEntryName(name);
         document.getElementById('create-file-name')?.focus();
       }
       wasOpen = attrs.open;
     },
     view: ({ attrs }) =>
       m(LazyModalPanel, {
-        title: t('operation', 'newFile'),
+        title:
+          attrs.draft === undefined
+            ? t('operation', 'newFile')
+            : attrs.draft.sourceUrl === undefined
+              ? t('operation', 'droppedFile')
+              : t('operation', 'downloadFile'),
         className: 'fm-dense-modal',
         description: m('label.fm-create-directory-field', [
           m('span', t('operation', 'fileName')),
@@ -82,6 +90,9 @@ export const CreateFileDialog: FactoryComponent<CreateFileDialogAttrs> = () => {
             },
           }),
           error === undefined ? undefined : m('.fm-field-error', error),
+          attrs.draft?.sourceUrl === undefined
+            ? undefined
+            : m('small.fm-create-file-source', attrs.draft.sourceUrl),
         ]),
         isOpen: attrs.open,
         closeOnEsc: true,

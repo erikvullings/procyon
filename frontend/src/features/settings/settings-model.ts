@@ -103,6 +103,10 @@ export function validateSettingsDraft(draft: Settings): readonly SettingsValidat
   if (!Number.isInteger(delay) || delay < 0 || delay > 5_000) {
     errors.push({ field: 'tooltipDelayMs', message: t('settings', 'tooltipDelayRange') });
   }
+  const springDelay = draft.springLoadDelayMs;
+  if (!Number.isInteger(springDelay) || springDelay < 0 || springDelay > 5_000) {
+    errors.push({ field: 'springLoadDelayMs', message: t('settings', 'springLoadDelayRange') });
+  }
   const mapProblem = validateMapSettings(draft.map);
   if (mapProblem !== undefined) {
     errors.push({ field: 'map', message: t('map', mapProblem) });
