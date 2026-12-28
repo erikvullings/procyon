@@ -155,3 +155,109 @@ async fn conversion_to_geojson_keeps_every_layer() {
     assert!(report.error.is_none(), "{:?}", report.error);
     assert_eq!(report.output_name.as_deref(), Some("towns.geojson"));
 }
+
+const RD_PRJ: &str = r#"PROJCS["Amersfoort_RD_New",GEOGCS["GCS_Amersfoort",DATUM["D_Amersfoort",SPHEROID["Bessel_1841",6377397.155,299.1528128]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Double_Stereographic"],PARAMETER["False_Easting",155000.0],PARAMETER["False_Northing",463000.0],PARAMETER["Central_Meridian",5.38763888888889],PARAMETER["Scale_Factor",0.9999079],PARAMETER["Latitude_Of_Origin",52.1561605555556],UNIT["Meter",1.0]]"#;
+
+/// A one-point shapefile in RD New with a `name` attribute, as `(shp, dbf)`.
+fn shapefile_point() -> (Vec<u8>, Vec<u8>) {
+    let mut shp = vec![0_u8; 100];
+    shp[..4].copy_from_slice(&9994_i32.to_be_bytes());
+    shp[32] = 1;
+    shp.extend(1_i32.to_be_bytes());
+    shp.extend(10_i32.to_be_bytes());
+    shp.extend(1_i32.to_le_bytes());
+    shp.extend(155_000.0_f64.to_le_bytes());
+    shp.extend(463_000.0_f64.to_le_bytes());
+
+    let mut dbf = vec![3, 126, 1, 1, 1, 0, 0, 0];
+    dbf.extend(65_u16.to_le_bytes());
+    dbf.extend(11_u16.to_le_bytes());
+    dbf.resize(32, 0);
+    let mut field = [0_u8; 32];
+    field[..4].copy_from_slice(b"name");
+    field[11] = b'C';
+    field[16] = 10;
+    dbf.extend(field);
+    dbf.push(0x0d);
+    dbf.extend(b" Lange Jan ");
+    (shp, dbf)
+}
+
+fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    use std::io::Write;
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, data) in entries {
+        zip.start_file(*name, zip::write::SimpleFileOptions::default())
+            .expect("entry");
+        zip.write_all(data).expect("data");
+    }
+    zip.finish().expect("zip").into_inner()
+}
+
+fn assert_tower(document: &GeoDocumentDto) {
+    assert!(document.error.is_none(), "{:?}", document.error);
+    assert_eq!(document.format, "shp");
+    let feature = &document.collection["features"][0];
+    assert_eq!(feature["properties"]["name"], "Lange Jan");
+    let longitude = feature["geometry"]["coordinates"][0].as_f64();
+    assert!(
+        longitude.is_some_and(|v| (v - 5.3872).abs() < 0.001),
+        "{longitude:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_shapefile_is_read_with_its_sidecars_and_from_a_zip() {
+    let root = tempfile::tempdir().expect("root");
+    let (shp, dbf) = shapefile_point();
+    let file = root.path().join("towers.shp");
+    std::fs::write(&file, &shp).expect("shp");
+    std::fs::write(root.path().join("towers.dbf"), &dbf).expect("dbf");
+    std::fs::write(root.path().join("towers.prj"), RD_PRJ).expect("prj");
+    assert_tower(&read(&root, &file, None).await);
+
+    let zipped = root.path().join("towers.zip");
+    std::fs::write(
+        &zipped,
+        zip_of(&[
+            ("a/towers.shp", &shp),
+            ("a/towers.dbf", &dbf),
+            ("a/towers.prj", RD_PRJ.as_bytes()),
+        ]),
+    )
+    .expect("zip");
+    let document = read(&root, &zipped, None).await;
+    assert_tower(&document);
+    assert_eq!(document.layer.as_deref(), Some("a/towers"));
+
+    let other = root.path().join("notes.zip");
+    std::fs::write(&other, zip_of(&[("a.txt", b"x")])).expect("zip");
+    let document = read(&root, &other, None).await;
+    assert_eq!(document.format, "");
+    assert_eq!(
+        document.error.expect("error").code.as_deref(),
+        Some("shpZipNone")
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_linked_sidecar_is_not_followed() {
+    let root = tempfile::tempdir().expect("root");
+    let outside = tempfile::tempdir().expect("outside");
+    let (shp, dbf) = shapefile_point();
+    let file = root.path().join("towers.shp");
+    std::fs::write(&file, &shp).expect("shp");
+    std::fs::write(outside.path().join("secret"), &dbf).expect("secret");
+    std::os::unix::fs::symlink(
+        outside.path().join("secret"),
+        root.path().join("towers.dbf"),
+    )
+    .expect("link");
+    let document = read(&root, &file, None).await;
+    assert!(
+        document.collection["features"][0]["properties"]
+            .get("name")
+            .is_none()
+    );
+}

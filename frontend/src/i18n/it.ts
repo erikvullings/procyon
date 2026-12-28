@@ -4536,6 +4536,10 @@ export const it = {
     splitManifestName: 'Il manifesto si aspetta {expected} dove è stato trovato {found}.',
   },
   geoMessage: {
+    shpNoPrj: 'Manca il file .prj: il sistema di coordinate è stato dedotto dall’estensione',
+    shpNoDbf: 'Manca un file .dbf leggibile: gli elementi non hanno attributi',
+    shpZipNone: 'L’archivio non contiene shapefile',
+    gisTooLarge: 'Il file è troppo grande per essere aperto o convertito',
     gisDamaged: 'Il file è danneggiato o illeggibile: {detail}',
     gisNoLayers: 'Nessun livello vettoriale trovato in questo file',
     gisUnknownLayer: 'Il livello «{name}» non esiste',

@@ -4541,6 +4541,10 @@ export const es = {
     splitManifestName: 'El manifiesto espera {expected} donde se encontró {found}.',
   },
   geoMessage: {
+    shpNoPrj: 'No hay archivo .prj; el sistema de coordenadas se ha deducido de la extensión',
+    shpNoDbf: 'No hay un archivo .dbf legible; los elementos no tienen atributos',
+    shpZipNone: 'El archivo comprimido no contiene ningún shapefile',
+    gisTooLarge: 'El archivo es demasiado grande para abrirlo o convertirlo',
     gisDamaged: 'El archivo está dañado o no se puede leer: {detail}',
     gisNoLayers: 'No se encontraron capas vectoriales en este archivo',
     gisUnknownLayer: 'No existe la capa «{name}»',

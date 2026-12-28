@@ -5,7 +5,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use fm_geo::{Crs, FeatureSet, GeoFormat, GeoMessage, codes, gpkg_geometry};
+use fm_geo::{
+    Crs, FeatureSet, GeoFormat, GeoMessage, charge_property, codes, gpkg_geometry, property_budget,
+};
 use fm_transport_dto::GeoLayerDto;
 use fm_vfs::{EntryRef, FileSystemProvider, ProviderCapabilities};
 use rusqlite::Connection;
@@ -24,14 +26,13 @@ const MAX_LAYERS: usize = 256;
 const MAX_COUNTED: u64 = 10_000_000;
 const DEADLINE: Duration = Duration::from_secs(20);
 const MAX_TEXT_CHARS: usize = 8_192;
-/// Bytes of attribute text kept over all features.
-const MAX_PROPERTY_BYTES: usize = 64 * 1024 * 1024;
 
 struct Layer {
     table: String,
     geometry_column: String,
     organization: String,
     code: i64,
+    definition: String,
 }
 
 pub(super) async fn load(
@@ -110,7 +111,7 @@ fn read(
 
     let mut documents = Vec::with_capacity(chosen.len());
     let mut limits = request.limits;
-    let mut property_budget = MAX_PROPERTY_BYTES;
+    let mut budget = property_budget(limits);
     for layer in &chosen {
         let crs = layer_crs(layer);
         let mut set = FeatureSet::new(limits, crs.as_ref().ok());
@@ -123,7 +124,7 @@ fn read(
                 .with("name", name),
             );
         }
-        read_features(&connection, layer, &mut set, &mut property_budget)?;
+        read_features(&connection, layer, &mut set, &mut budget)?;
         let total = summaries
             .iter()
             .find(|summary| summary.name == layer.table)
@@ -136,19 +137,7 @@ fn read(
     let mut documents = documents.into_iter();
     let mut merged = documents.next().ok_or_else(|| damaged("no layer"))?;
     for document in documents {
-        merged.total_features += document.total_features;
-        merged.truncated |= document.truncated;
-        merged.features.extend(document.features);
-        merged.warnings.extend(document.warnings);
-        merged.bounds = match (merged.bounds, document.bounds) {
-            (Some(a), Some(b)) => Some([
-                a[0].min(b[0]),
-                a[1].min(b[1]),
-                a[2].max(b[2]),
-                a[3].max(b[3]),
-            ]),
-            (a, b) => a.or(b),
-        };
+        merged.append(document);
     }
     Ok(GisSource {
         document: merged,
@@ -166,7 +155,8 @@ fn text(value: ValueRef<'_>) -> Option<String> {
 
 fn read_layers(connection: &Connection) -> rusqlite::Result<Vec<Layer>> {
     let mut statement = connection.prepare(
-        "SELECT c.table_name, g.column_name, s.organization, s.organization_coordsys_id \
+        "SELECT c.table_name, g.column_name, s.organization, s.organization_coordsys_id, \
+                s.definition \
          FROM gpkg_contents c \
          JOIN gpkg_geometry_columns g ON g.table_name = c.table_name \
          LEFT JOIN gpkg_spatial_ref_sys s ON s.srs_id = g.srs_id \
@@ -191,6 +181,7 @@ fn read_layers(connection: &Connection) -> rusqlite::Result<Vec<Layer>> {
                 ValueRef::Integer(code) => code,
                 _ => 0,
             },
+            definition: text(row.get_ref(4)?).unwrap_or_default(),
         });
     }
     Ok(layers)
@@ -199,10 +190,12 @@ fn read_layers(connection: &Connection) -> rusqlite::Result<Vec<Layer>> {
 /// The layer's coordinate system, or the name of one that cannot be used.
 fn layer_crs(layer: &Layer) -> Result<Crs, String> {
     let name = format!("{}:{}", layer.organization, layer.code);
-    if layer.organization.eq_ignore_ascii_case("epsg") {
-        return Crs::parse(&format!("EPSG:{}", layer.code)).map_err(|_| name);
+    if layer.organization.eq_ignore_ascii_case("epsg")
+        && let Ok(crs) = Crs::parse(&format!("EPSG:{}", layer.code))
+    {
+        return Ok(crs);
     }
-    Err(name)
+    Crs::from_wkt(&layer.definition).map_err(|_| name)
 }
 
 fn count(connection: &Connection, table: &str) -> Option<u64> {
@@ -219,16 +212,14 @@ fn count(connection: &Connection, table: &str) -> Option<u64> {
         .and_then(|count| u64::try_from(count).ok())
 }
 
-fn property(value: ValueRef<'_>, budget: &mut usize) -> Value {
+fn property(value: ValueRef<'_>) -> Value {
     match value {
         ValueRef::Null => Value::Null,
         ValueRef::Integer(number) => number.into(),
         ValueRef::Real(number) => number.into(),
         ValueRef::Text(bytes) => {
             let text = String::from_utf8_lossy(bytes);
-            let text: String = text.chars().take(MAX_TEXT_CHARS).collect();
-            *budget = budget.saturating_sub(text.len());
-            Value::String(text)
+            Value::String(text.chars().take(MAX_TEXT_CHARS).collect())
         }
         ValueRef::Blob(bytes) => Value::String(format!("<{} bytes>", bytes.len())),
     }
@@ -238,7 +229,7 @@ fn read_features(
     connection: &Connection,
     layer: &Layer,
     set: &mut FeatureSet<'_>,
-    property_budget: &mut usize,
+    budget: &mut usize,
 ) -> Result<(), GeoMessage> {
     let mut statement = connection
         .prepare(&format!("SELECT * FROM {}", quote_identifier(&layer.table)))
@@ -262,9 +253,9 @@ fn read_features(
             Err(error) => return Err(damaged(error)),
         };
         read += 1;
-        let mut budget = set.remaining_positions();
+        let mut positions = set.remaining_positions();
         let geometry = match row.get_ref(geometry_at).map_err(damaged)? {
-            ValueRef::Blob(blob) => match gpkg_geometry(blob, &mut budget) {
+            ValueRef::Blob(blob) => match gpkg_geometry(blob, &mut positions) {
                 Ok(geometry) => geometry,
                 Err(fm_geo::WkbError::TooManyPositions) => {
                     set.mark_full();
@@ -281,10 +272,12 @@ fn read_features(
         for (index, name) in names.iter().enumerate() {
             if index != geometry_at {
                 let value = row.get_ref(index).map_err(damaged)?;
-                properties.insert(name.clone(), property(value, property_budget));
+                let value = property(value);
+                charge_property(budget, name, &value);
+                properties.insert(name.clone(), value);
             }
         }
-        if !set.push(geometry, properties) || *property_budget == 0 {
+        if !set.push(geometry, properties) || *budget == 0 {
             set.mark_full();
             break;
         }

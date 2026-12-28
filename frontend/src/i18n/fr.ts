@@ -4575,6 +4575,10 @@ export const fr = {
     splitManifestName: 'Le manifeste attend {expected} alors que {found} a été trouvé.',
   },
   geoMessage: {
+    shpNoPrj: 'Aucun fichier .prj : le système de coordonnées a été déduit de l’emprise',
+    shpNoDbf: 'Aucun fichier .dbf lisible : les entités n’ont pas d’attributs',
+    shpZipNone: 'L’archive ne contient aucun shapefile',
+    gisTooLarge: 'Le fichier est trop volumineux pour être ouvert ou converti',
     gisDamaged: 'Le fichier est endommagé ou illisible : {detail}',
     gisNoLayers: 'Aucune couche vectorielle trouvée dans ce fichier',
     gisUnknownLayer: 'La couche « {name} » n’existe pas',

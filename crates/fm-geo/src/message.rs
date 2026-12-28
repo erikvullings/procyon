@@ -226,4 +226,12 @@ pub mod codes {
     pub const GIS_UNKNOWN_SYSTEM: &str = "gisUnknownSystem";
     /// Positions that could not be converted to longitude/latitude (`count`).
     pub const GIS_POSITIONS_FAILED: &str = "gisPositionsFailed";
+    /// The shapefile has no `.prj`, so its coordinate system is guessed.
+    pub const SHP_NO_PRJ: &str = "shpNoPrj";
+    /// The shapefile has no `.dbf`, so features have no attributes.
+    pub const SHP_NO_DBF: &str = "shpNoDbf";
+    /// The zip archive holds no shapefile.
+    pub const SHP_ZIP_NONE: &str = "shpZipNone";
+    /// The file or one of its parts is larger than allowed (`max`).
+    pub const GIS_TOO_LARGE: &str = "gisTooLarge";
 }

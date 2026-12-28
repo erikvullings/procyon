@@ -5,6 +5,7 @@ import {
   geoExtension,
   isCsvEntry,
   isGeoCandidate,
+  isZipEntry,
   looksLikeGeoJson,
 } from './geo-document';
 
@@ -46,12 +47,15 @@ export async function readGeoEntry(
   try {
     document = await client.readGeoFile(entry.location, signal, options);
   } catch (error) {
-    // Trying the map is opportunistic for CSV: the table is still there.
-    if (csv && !request.csvRequested) return undefined;
+    // Trying the map is opportunistic for CSV and zip: the table or listing is still there.
+    if ((csv && !request.csvRequested) || isZipEntry(entry)) return undefined;
     throw error;
   }
   // A CSV without coordinates is just a table, unless the user asked for the map.
   if (csv && document.error != null && !request.csvRequested) return undefined;
-  if (document.format === '' && document.error != null && extension === 'json') return undefined;
+  // `.json` and `.zip` files that hold no geographic data open as what they are.
+  if (document.format === '' && document.error != null && ['json', 'zip'].includes(extension)) {
+    return undefined;
+  }
   return document;
 }

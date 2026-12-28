@@ -7,6 +7,19 @@ use crate::crs::{Crs, reproject_geojson};
 use crate::message::{GeoMessage, codes};
 use crate::model::{Bounds, GeoDocument, GeoFormat, GeoIssue, Limits};
 
+/// Memory, roughly, that the attributes of all features of one layer may take.
+#[must_use]
+pub fn property_budget(limits: Limits) -> usize {
+    let megabytes = if limits.lossless { 256 } else { 64 };
+    megabytes * 1024 * 1024
+}
+
+/// Charges one attribute against a [`property_budget`].
+pub fn charge_property(budget: &mut usize, name: &str, value: &Value) {
+    let text = value.as_str().map_or(0, str::len);
+    *budget = budget.saturating_sub(name.len() + 32 + text);
+}
+
 /// Accumulates features up to the limits.
 pub struct FeatureSet<'a> {
     limits: Limits,

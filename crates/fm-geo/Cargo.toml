@@ -10,9 +10,11 @@ license.workspace = true
 base64.workspace = true
 quick-xml.workspace = true
 proj4rs.workspace = true
+proj4wkt.workspace = true
 crs-definitions.workspace = true
 csv.workspace = true
 serde_json.workspace = true
+shapefile.workspace = true
 thiserror.workspace = true
 zip.workspace = true
 

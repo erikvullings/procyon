@@ -4547,6 +4547,10 @@ export const pt = {
     splitManifestName: 'O manifesto espera {expected} onde foi encontrado {found}.',
   },
   geoMessage: {
+    shpNoPrj: 'Não existe ficheiro .prj; o sistema de coordenadas foi deduzido da extensão',
+    shpNoDbf: 'Não existe um ficheiro .dbf legível; os elementos não têm atributos',
+    shpZipNone: 'O arquivo não contém nenhum shapefile',
+    gisTooLarge: 'O ficheiro é demasiado grande para abrir ou converter',
     gisDamaged: 'O ficheiro está danificado ou ilegível: {detail}',
     gisNoLayers: 'Não foram encontradas camadas vetoriais neste ficheiro',
     gisUnknownLayer: 'Não existe a camada «{name}»',

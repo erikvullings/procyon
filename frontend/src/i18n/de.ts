@@ -4592,6 +4592,11 @@ export const de = {
     splitManifestName: 'Das Manifest erwartet {expected}, gefunden wurde {found}.',
   },
   geoMessage: {
+    shpNoPrj:
+      'Es gibt keine .prj-Datei; das Koordinatensystem wurde anhand der Ausdehnung geschätzt',
+    shpNoDbf: 'Es gibt keine lesbare .dbf-Datei; die Objekte haben keine Attribute',
+    shpZipNone: 'Das Archiv enthält keine Shapefile',
+    gisTooLarge: 'Die Datei ist zu groß zum Öffnen oder Konvertieren',
     gisDamaged: 'Die Datei ist beschädigt oder nicht lesbar: {detail}',
     gisNoLayers: 'In dieser Datei wurden keine Vektorebenen gefunden',
     gisUnknownLayer: 'Es gibt keine Ebene „{name}“',

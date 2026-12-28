@@ -4,7 +4,14 @@ import type { EntrySummary } from '../../models';
 export const CONVERT_GEO_ACTION_ID = 'client.convertGeo';
 
 /** Formats the converter reads; plain `.json` is excluded because it needs content sniffing. */
-const READABLE_EXTENSIONS: ReadonlySet<string> = new Set(['geojson', 'gpx', 'kml', 'kmz', 'gpkg']);
+const READABLE_EXTENSIONS: ReadonlySet<string> = new Set([
+  'geojson',
+  'gpx',
+  'kml',
+  'kmz',
+  'gpkg',
+  'shp',
+]);
 
 export function isConvertibleGeoFile(entry: EntrySummary): boolean {
   if (entry.kind !== 'file') return false;

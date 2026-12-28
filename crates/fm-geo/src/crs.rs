@@ -89,7 +89,122 @@ fn wkt_name(wkt: &str) -> Option<String> {
     Some(wkt[start..end].to_owned())
 }
 
+/// Longest `.prj` / definition text and deepest nesting read; real definitions are far smaller.
+const MAX_WKT_BYTES: usize = 32 * 1024;
+const MAX_WKT_DEPTH: usize = 32;
+
+/// The EPSG code of the outermost `AUTHORITY["EPSG","n"]` / `ID["EPSG",n]`, or `None`; fails when
+/// the text is nested too deeply to hand to a recursive parser.
+fn wkt_authority(wkt: &str) -> Option<Option<u16>> {
+    let mut depth = 0_usize;
+    let mut quoted = false;
+    let mut code = None;
+    for (at, byte) in wkt.bytes().enumerate() {
+        match byte {
+            b'"' => quoted = !quoted,
+            b'[' | b'(' if !quoted => {
+                depth += 1;
+                if depth > MAX_WKT_DEPTH {
+                    return None;
+                }
+                let head = wkt[..at].trim_end();
+                let keyword = head
+                    .rsplit(|c: char| !c.is_ascii_alphabetic())
+                    .next()
+                    .unwrap_or_default();
+                if depth == 2
+                    && (keyword.eq_ignore_ascii_case("authority")
+                        || keyword.eq_ignore_ascii_case("id"))
+                {
+                    let mut parts = wkt[at + 1..].split([',', ']', ')']);
+                    let trim = |part: Option<&str>| {
+                        part.map(|p| p.trim().trim_matches('"'))
+                            .unwrap_or_default()
+                            .to_owned()
+                    };
+                    if trim(parts.next()).eq_ignore_ascii_case("epsg") {
+                        code = trim(parts.next()).parse().ok();
+                    }
+                }
+            }
+            b']' | b')' if !quoted => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    Some(code)
+}
+
+/// A name without punctuation and with the year suffixes Esri writes folded to the EPSG spelling.
+fn normalised_name(name: &str) -> String {
+    let plain: String = name
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    let plain = plain.strip_prefix("gcs").unwrap_or(&plain);
+    plain
+        .replace("wgs1984", "wgs84")
+        .replace("etrs1989", "etrs89")
+        .replace("nad1983", "nad83")
+        .replace("nad1927", "nad27")
+}
+
+/// The EPSG code with this (normalised) name. Esri `.prj` files name the system but carry no code
+/// and no datum shift, so the name is the only way to apply the shift of, say, the Dutch RD New.
+fn code_of_name(name: &str) -> Option<u16> {
+    static NAMES: std::sync::OnceLock<std::collections::HashMap<String, u16>> =
+        std::sync::OnceLock::new();
+    match name {
+        "wgs84webmercatorauxiliarysphere" => return Some(3857),
+        "britishnationalgrid" => return Some(27700),
+        _ => {}
+    }
+    NAMES
+        .get_or_init(|| {
+            let mut names = std::collections::HashMap::new();
+            for code in 1..=u16::MAX {
+                if let Some(definition) = crs_definitions::from_code(code)
+                    && let Some(name) = wkt_name(definition.wkt)
+                {
+                    names.entry(normalised_name(&name)).or_insert(code);
+                }
+            }
+            names
+        })
+        .get(name)
+        .copied()
+}
+
 impl Crs {
+    /// Reads an OGC or Esri WKT definition (a shapefile `.prj`, a GeoPackage SRS definition): by
+    /// its EPSG code, else by its name, else by converting its parameters to PROJ.
+    ///
+    /// # Errors
+    ///
+    /// Returns why the definition cannot be used.
+    pub fn from_wkt(wkt: &str) -> Result<Self, CrsError> {
+        let wkt = wkt.trim_start_matches('\u{feff}').trim();
+        let name = wkt
+            .get(..wkt.len().min(256))
+            .and_then(wkt_name)
+            .unwrap_or_else(|| "?".to_owned());
+        if wkt.len() > MAX_WKT_BYTES {
+            return Err(CrsError::Unrecognised(name));
+        }
+        let Some(authority) = wkt_authority(wkt) else {
+            return Err(CrsError::Unrecognised(name));
+        };
+        let known = authority
+            .filter(|code| crs_definitions::from_code(*code).is_some())
+            .or_else(|| code_of_name(&normalised_name(&name)));
+        if let Some(code) = known {
+            return Self::parse(&format!("EPSG:{code}"));
+        }
+        let definition =
+            proj4wkt::wkt_to_projstring(wkt).map_err(|_| CrsError::Unrecognised(name.clone()))?;
+        Self::from_parts(&definition, name.clone(), name, false)
+    }
+
     /// WGS84 longitude/latitude.
     ///
     /// # Panics
@@ -315,6 +430,34 @@ mod tests {
             Crs::parse("EPSG:1"),
             Err(CrsError::UnknownCode(1))
         ));
+    }
+
+    const ESRI_RD_NEW: &str = r#"PROJCS["Amersfoort_RD_New",GEOGCS["GCS_Amersfoort",DATUM["D_Amersfoort",SPHEROID["Bessel_1841",6377397.155,299.1528128]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Double_Stereographic"],PARAMETER["False_Easting",155000.0],PARAMETER["False_Northing",463000.0],PARAMETER["Central_Meridian",5.38763888888889],PARAMETER["Scale_Factor",0.9999079],PARAMETER["Latitude_Of_Origin",52.1561605555556],UNIT["Meter",1.0]]"#;
+
+    #[test]
+    fn reads_wkt_by_code_name_or_parameters() {
+        let esri = Crs::from_wkt(ESRI_RD_NEW).unwrap();
+        assert_eq!(esri.label(), "EPSG:28992");
+        let ogc = r#"PROJCS["my grid",GEOGCS["x",DATUM["d",SPHEROID["s",6378137,298.257]]],AUTHORITY["EPSG","3857"]]"#;
+        assert_eq!(Crs::from_wkt(ogc).unwrap().label(), "EPSG:3857");
+        let wgs = r#"GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]"#;
+        assert!(Crs::from_wkt(wgs).unwrap().is_wgs84());
+        let custom = r#"PROJCS["site grid",GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["False_Easting",500000.0],PARAMETER["False_Northing",0.0],PARAMETER["Central_Meridian",3.0],PARAMETER["Scale_Factor",0.9996],PARAMETER["Latitude_Of_Origin",0.0],UNIT["Meter",1.0]]"#;
+        let (longitude, _) = Crs::from_wkt(custom)
+            .unwrap()
+            .to_wgs84(500_000.0, 5_700_000.0)
+            .unwrap();
+        assert!((longitude - 3.0).abs() < 1e-6, "{longitude}");
+    }
+
+    #[test]
+    fn hostile_wkt_is_refused_without_recursing() {
+        let deep = format!("PROJCS[\"a\",{}{}]", "X[".repeat(5_000), "]".repeat(5_000));
+        assert!(Crs::from_wkt(&deep).is_err());
+        assert!(Crs::from_wkt(&"x".repeat(100_000)).is_err());
+        for text in ["", "\"", "PROJCS[", "é[é["] {
+            assert!(Crs::from_wkt(text).is_err(), "{text}");
+        }
     }
 
     #[test]

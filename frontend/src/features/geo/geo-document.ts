@@ -7,7 +7,16 @@ export const GEO_EXTENSIONS: ReadonlySet<string> = new Set([
   'kml',
   'kmz',
   'gpkg',
+  'shp',
 ]);
+
+/** Largest zip looked into for a shapefile; only local ones, so opening a zip stays cheap. */
+export const ZIPPED_SHAPEFILE_MAX_BYTES = 64 * 1024 * 1024;
+
+/** A zip that may hold a shapefile; the backend decides. */
+export function isZipEntry(entry: EntrySummary): boolean {
+  return entry.kind === 'file' && geoExtension(entry) === 'zip';
+}
 
 /** Delimited text that may carry coordinates; it opens on the map only when columns are found. */
 export const CSV_EXTENSIONS: ReadonlySet<string> = new Set(['csv', 'tsv']);
@@ -26,6 +35,9 @@ export function geoExtension(entry: EntrySummary): string {
 /** Whether the viewer should try the map for this entry (plain `.json` is sniffed first). */
 export function isGeoCandidate(entry: EntrySummary): boolean {
   if (entry.kind !== 'file') return false;
+  if (isZipEntry(entry)) {
+    return entry.location.providerId === 'local' && (entry.size ?? 0) <= ZIPPED_SHAPEFILE_MAX_BYTES;
+  }
   const extension = geoExtension(entry);
   return GEO_EXTENSIONS.has(extension) || CSV_EXTENSIONS.has(extension) || extension === 'json';
 }

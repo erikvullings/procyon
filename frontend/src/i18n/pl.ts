@@ -4513,6 +4513,10 @@ export const pl = {
     splitManifestName: 'Manifest oczekuje {expected}, a znaleziono {found}.',
   },
   geoMessage: {
+    shpNoPrj: 'Brak pliku .prj, więc układ współrzędnych odgadnięto na podstawie zasięgu',
+    shpNoDbf: 'Brak czytelnego pliku .dbf, więc obiekty nie mają atrybutów',
+    shpZipNone: 'Archiwum nie zawiera pliku shapefile',
+    gisTooLarge: 'Plik jest zbyt duży, aby go otworzyć lub przekonwertować',
     gisDamaged: 'Plik jest uszkodzony lub nieczytelny: {detail}',
     gisNoLayers: 'W tym pliku nie znaleziono warstw wektorowych',
     gisUnknownLayer: 'Nie ma warstwy „{name}”',

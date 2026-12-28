@@ -26622,7 +26622,7 @@
           },
           "format": {
             "type": "string",
-            "description": "`geojson`, `gpx`, `kml`, `kmz`, `csv` or `gpkg`; empty when the file is not a geographic\nfile."
+            "description": "`geojson`, `gpx`, `kml`, `kmz`, `csv`, `gpkg` or `shp`; empty when the file is not a\ngeographic file."
           },
           "layer": {
             "type": [
@@ -38949,11 +38949,11 @@
               "string",
               "null"
             ],
-            "description": "Layer of a file with several (GeoPackage); the first when omitted."
+            "description": "Layer of a file with several (GeoPackage, zipped shapefiles); the first when omitted."
           },
           "location": {
             "$ref": "#/components/schemas/LocationDto",
-            "description": "The GeoJSON, GPX, KML, KMZ, delimited-text (CSV) or GeoPackage file."
+            "description": "The GeoJSON, GPX, KML, KMZ, delimited-text (CSV), GeoPackage, `.shp` or zipped shapefile."
           }
         }
       },

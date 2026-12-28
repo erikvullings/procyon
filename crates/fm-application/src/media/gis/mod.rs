@@ -1,10 +1,11 @@
 //! GIS files that need more than their own bytes to read (task 0532): GeoPackage needs the SQLite
-//! engine. Parsing is in `fm-geo`; this module gets the data out of the VFS within bounds.
+//! engine and a Shapefile its sidecar files. Parsing is in `fm-geo`; this module gets the data out of the VFS within bounds.
 //!
 //! Problems with the file itself come back as a [`GeoMessage`], so the viewer can still offer the
 //! raw view; only provider failures are application errors.
 
 mod gpkg;
+mod shapefile;
 
 use fm_domain::{EntryId, Location};
 use fm_geo::{GeoDocument, GeoMessage, Limits, codes};
@@ -50,6 +51,9 @@ pub(crate) fn gis_format(location: &Location) -> Option<&'static str> {
     let name = location.name().ok()?.to_ascii_lowercase();
     match name.rsplit_once('.')?.1 {
         "gpkg" => Some("gpkg"),
+        "shp" => Some("shp"),
+        // A zip is read only for the shapefile it may hold.
+        "zip" => Some("zip"),
         _ => None,
     }
 }
@@ -78,5 +82,8 @@ pub(crate) async fn load_gis(
         id: EntryId::new(),
         location: location.clone(),
     };
-    gpkg::load(&provider, &entry, request, cancellation).await
+    match gis_format(location) {
+        Some("gpkg") => gpkg::load(&provider, &entry, request, cancellation).await,
+        _ => shapefile::load(&provider, &entry, request, cancellation).await,
+    }
 }

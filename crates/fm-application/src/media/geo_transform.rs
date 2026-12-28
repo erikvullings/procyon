@@ -156,6 +156,14 @@ async fn transform_gis(
     let source = load_gis(providers, location, request, cancellation.clone())
         .await
         .map_err(|error| read_failed(&error))??;
+    // Never write part of a file as if it were all of it.
+    if source.document.truncated {
+        return Err(GeoMessage::new(
+            geo_codes::GIS_TOO_LARGE,
+            "the file has too many features to convert",
+        )
+        .with("max", conversion_limits().max_features));
+    }
     let extension = extension_of(location);
     tokio::task::spawn_blocking(move || transform_document(&extension, source.document, &spec))
         .await

@@ -4432,6 +4432,10 @@ export const en = {
     splitManifestName: 'The manifest expects {expected} where {found} was found.',
   },
   geoMessage: {
+    shpNoPrj: 'There is no .prj file, so the coordinate system was guessed from the extent',
+    shpNoDbf: 'There is no readable .dbf file, so features have no attributes',
+    shpZipNone: 'The archive contains no shapefile',
+    gisTooLarge: 'The file is too large to open or convert',
     gisDamaged: 'The file is damaged or not readable: {detail}',
     gisNoLayers: 'No vector layers were found in this file',
     gisUnknownLayer: "There is no layer '{name}'",

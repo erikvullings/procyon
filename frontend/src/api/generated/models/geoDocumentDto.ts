@@ -30,8 +30,8 @@ export interface GeoDocumentDto {
   displayedFeatures: number;
   error?: GeoErrorDto | null;
   /**
-     * `geojson`, `gpx`, `kml`, `kmz`, `csv` or `gpkg`; empty when the file is not a geographic
-     * file.
+     * `geojson`, `gpx`, `kml`, `kmz`, `csv`, `gpkg` or `shp`; empty when the file is not a
+     * geographic file.
      */
   format: string;
   /**

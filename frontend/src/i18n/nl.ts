@@ -4540,6 +4540,10 @@ export const nl = {
     splitManifestName: 'Het manifest verwacht {expected} waar {found} is gevonden.',
   },
   geoMessage: {
+    shpNoPrj: 'Er is geen .prj-bestand; het coördinatensysteem is uit de begrenzing afgeleid',
+    shpNoDbf: 'Er is geen leesbaar .dbf-bestand; objecten hebben geen attributen',
+    shpZipNone: 'Het archief bevat geen shapefile',
+    gisTooLarge: 'Het bestand is te groot om te openen of te converteren',
     gisDamaged: 'Het bestand is beschadigd of onleesbaar: {detail}',
     gisNoLayers: 'Geen vectorlagen gevonden in dit bestand',
     gisUnknownLayer: "Er is geen laag '{name}'",

@@ -12,12 +12,12 @@ use crate::LocationDto;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ReadGeoFileRequestDto {
-    /// The GeoJSON, GPX, KML, KMZ, delimited-text (CSV) or GeoPackage file.
+    /// The GeoJSON, GPX, KML, KMZ, delimited-text (CSV), GeoPackage, `.shp` or zipped shapefile.
     pub location: LocationDto,
     /// Which columns and coordinate system to use for a CSV file; detected when omitted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub csv: Option<CsvGeoOptionsDto>,
-    /// Layer of a file with several (GeoPackage); the first when omitted.
+    /// Layer of a file with several (GeoPackage, zipped shapefiles); the first when omitted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layer: Option<String>,
 }
@@ -227,8 +227,8 @@ pub struct GeoOverlayDto {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GeoDocumentDto {
-    /// `geojson`, `gpx`, `kml`, `kmz`, `csv` or `gpkg`; empty when the file is not a geographic
-    /// file.
+    /// `geojson`, `gpx`, `kml`, `kmz`, `csv`, `gpkg` or `shp`; empty when the file is not a
+    /// geographic file.
     pub format: String,
     /// The displayed features as a GeoJSON `FeatureCollection`.
     #[schema(value_type = Object)]

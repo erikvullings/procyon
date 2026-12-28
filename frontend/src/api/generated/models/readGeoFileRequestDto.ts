@@ -11,10 +11,10 @@ import type { LocationDto } from './locationDto.ts';
 export interface ReadGeoFileRequestDto {
   csv?: CsvGeoOptionsDto | null;
   /**
-     * Layer of a file with several (GeoPackage); the first when omitted.
+     * Layer of a file with several (GeoPackage, zipped shapefiles); the first when omitted.
      * @nullable
      */
   layer?: string | null;
-  /** The GeoJSON, GPX, KML, KMZ, delimited-text (CSV) or GeoPackage file. */
+  /** The GeoJSON, GPX, KML, KMZ, delimited-text (CSV), GeoPackage, `.shp` or zipped shapefile. */
   location: LocationDto;
 }

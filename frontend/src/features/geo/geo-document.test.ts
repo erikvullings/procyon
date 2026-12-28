@@ -16,6 +16,16 @@ describe('geo detection', () => {
     expect(isGeoCandidate(entry('a.geojson', 'directory'))).toBe(false);
   });
 
+  it('looks into small local zips and the GIS formats', () => {
+    const zip = (providerId: string, size: number) =>
+      ({ ...entry('a.zip'), size, location: { providerId, uri: 'x' } }) as EntrySummary;
+    expect(isGeoCandidate(entry('a.gpkg'))).toBe(true);
+    expect(isGeoCandidate(entry('a.SHP'))).toBe(true);
+    expect(isGeoCandidate(zip('local', 1000))).toBe(true);
+    expect(isGeoCandidate(zip('local', 100 * 1024 * 1024))).toBe(false);
+    expect(isGeoCandidate(zip('sftp', 1000))).toBe(false);
+  });
+
   it('sniffs GeoJSON object types at the start of a json file', () => {
     expect(looksLikeGeoJson('﻿  {"type": "FeatureCollection", "features": []}')).toBe(true);
     expect(looksLikeGeoJson('{"name":"x","type":"Point"}')).toBe(true);

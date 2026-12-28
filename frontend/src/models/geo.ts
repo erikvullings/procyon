@@ -152,7 +152,7 @@ export interface GeoReadOptions {
 
 /** A geographic file as GeoJSON features, parsed by the backend. */
 export interface GeoDocument {
-  /** `geojson`, `gpx`, `kml`, `kmz`, `csv` or `gpkg`; empty when not a geographic file. */
+  /** `geojson`, `gpx`, `kml`, `kmz`, `csv`, `gpkg` or `shp`; empty when not a geographic file. */
   readonly format: string;
   readonly collection: GeoJSON.FeatureCollection<GeoJSON.Geometry | null>;
   readonly totalFeatures: number;

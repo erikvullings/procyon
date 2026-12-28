@@ -15,6 +15,8 @@ pub enum GeoFormat {
     Csv,
     /// An OGC GeoPackage (SQLite) vector layer.
     GeoPackage,
+    /// An Esri Shapefile with its sidecar files, possibly zipped.
+    Shapefile,
 }
 
 impl GeoFormat {
@@ -28,6 +30,7 @@ impl GeoFormat {
             Self::Kmz => "kmz",
             Self::Csv => "csv",
             Self::GeoPackage => "gpkg",
+            Self::Shapefile => "shp",
         }
     }
 }
@@ -180,6 +183,23 @@ pub struct TrackSummary {
 }
 
 impl GeoDocument {
+    /// Appends the features, warnings and extent of another layer of the same source.
+    pub fn append(&mut self, other: Self) {
+        self.total_features += other.total_features;
+        self.truncated |= other.truncated;
+        self.features.extend(other.features);
+        self.warnings.extend(other.warnings);
+        self.bounds = match (self.bounds, other.bounds) {
+            (Some(a), Some(b)) => Some([
+                a[0].min(b[0]),
+                a[1].min(b[1]),
+                a[2].max(b[2]),
+                a[3].max(b[3]),
+            ]),
+            (a, b) => a.or(b),
+        };
+    }
+
     /// The features as a GeoJSON `FeatureCollection`.
     #[must_use]
     pub fn feature_collection(&self) -> Value {

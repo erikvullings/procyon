@@ -264,6 +264,10 @@ async fn read_gis(
             dto.layer = source.layer;
             dto
         }
+        // A zip without a shapefile is not a geographic file at all.
+        Err(message) if message.code == fm_geo::codes::SHP_ZIP_NONE => {
+            empty("", plain_error(message))
+        }
         Err(message) => empty(format, plain_error(message)),
     })
 }
