@@ -228,6 +228,10 @@ when either checked-in HTTP artifact is stale relative to the backend.
 - Don't render large directories without virtualization; don't silently overwrite files or follow
   symlinks.
 - CI: pull requests run Linux only; every push to `main` runs the macOS and Windows jobs too. Add the `full-ci` label to a PR that touches paths, packaging or native code, to run them before merging.
+- Integration tests go in the crate's one `tests/it/` binary: add `tests/it/<name>.rs` and `mod <name>;`
+  to `tests/it/main.rs`, never a new `tests/<name>.rs` (each one links a whole extra binary, task 0561).
+  Exceptions: crates with a single test file, and `semantic_indexing` (`fm-application`) and
+  `packaged_production` (`fm-semantic-worker`), which the release workflow builds by name.
 - Before finishing: run `pnpm run lint` and the relevant tests; report incomplete or
   platform-untested behaviour explicitly rather than silently.
 - Tests must not hardcode Unix paths or `file:///` literals. `file:///tmp/...` has no drive letter,
