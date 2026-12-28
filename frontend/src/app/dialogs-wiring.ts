@@ -54,6 +54,7 @@ import {
 import type { PlaylistExportFormat, PlaylistPathStyle } from '../features/playlist/playlist-writer';
 import { writePlaylist } from '../features/playlist/playlist-writer';
 import { PREVIOUS_VERSIONS_ACTION_ID } from '../features/previous-versions/previous-versions-actions';
+import { RECIPES_ACTION_ID } from '../features/recipes/recipe-form';
 import { isJsonlFile, JSONL_INDEX_ACTION_ID } from '../features/semantic/jsonl-index';
 import {
   importSkosFile,
@@ -689,6 +690,34 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     );
   }
 
+  function beginRecipes(invocation: ActionInvocationContext | undefined): void {
+    const workspace = ui(shellState).workspace;
+    const paneId = invocation?.paneId ?? workspace?.activePaneId;
+    const locationOf = (id: PaneId | undefined): Location | undefined =>
+      id === undefined ? undefined : shellState.directories.get(core.activeTabKey(id))?.location;
+    const active = locationOf(paneId);
+    const opposite = locationOf(workspace?.paneOrder.find((id) => id !== paneId));
+    // With nothing selected a recipe works on the entry under the cursor.
+    const cursor =
+      paneId === undefined
+        ? undefined
+        : (invocation?.cursorEntryId ??
+          shellState.selections.get(core.activeTabKey(paneId))?.cursorEntryId);
+    const chosen = selectedEntries(invocation);
+    const entries =
+      chosen.length > 0 || paneId === undefined || cursor === undefined
+        ? chosen
+        : (shellState.directories.get(core.activeTabKey(paneId))?.entries ?? []).filter(
+            (entry) => entry.id === cursor,
+          );
+    setRequest(shellState, 'recipesRequest', {
+      selection: entries.map((entry) => entry.location),
+      ...(active === undefined ? {} : { active }),
+      ...(opposite === undefined ? {} : { opposite }),
+    });
+    m.redraw();
+  }
+
   function beginPdfTools(invocation: ActionInvocationContext | undefined): void {
     const sources = pdfSources(selectedEntries(invocation));
     const actions = actionsFor(sources);
@@ -956,6 +985,10 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     }
     if (actionId === MINIFY_GEO_ACTION_ID) {
       beginMinifyGeo(invocation);
+      return true;
+    }
+    if (actionId === RECIPES_ACTION_ID) {
+      beginRecipes(invocation);
       return true;
     }
     if (actionId === PDF_TOOLS_ACTION_ID) {

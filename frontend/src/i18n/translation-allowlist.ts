@@ -361,4 +361,7 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'imageBatch.files.1': ['fr'],
   'imageBatch.files.n': ['fr'],
   'pdfTools.files.1': ['it'],
+  'recipes.name': ['de'],
+  'recipes.destination': ['fr'],
+  'recipes.folderName': ['pl'],
 };

@@ -9431,6 +9431,286 @@
         }
       }
     },
+    "/api/v1/recipe-runs": {
+      "post": {
+        "operationId": "runRecipe",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRecipeRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The started run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipeRunDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recipe-runs/{runId}": {
+      "get": {
+        "operationId": "getRecipeRun",
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "description": "The run",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where the run is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipeRunDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "cancelRecipeRun",
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "description": "The run",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Cancellation asked for"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recipes": {
+      "get": {
+        "operationId": "listRecipes",
+        "responses": {
+          "200": {
+            "description": "The stored recipes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecipeDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveRecipe",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecipeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The stored recipe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipeDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recipes/import": {
+      "post": {
+        "operationId": "importRecipes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportRecipesRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The added recipes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecipeDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recipes/preview": {
+      "post": {
+        "operationId": "previewRecipe",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRecipeRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What each step would do",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipePreviewDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recipes/{recipeId}": {
+      "delete": {
+        "operationId": "deleteRecipe",
+        "parameters": [
+          {
+            "name": "recipeId",
+            "in": "path",
+            "description": "The recipe",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The recipe is gone"
+          }
+        }
+      }
+    },
     "/api/v1/renditions": {
       "get": {
         "summary": "Returns a HEIC, AVIF, TIFF, RAW or PSD picture as JPEG, PNG or WebP, turned upright and in\nsRGB. A transparent picture asked for as JPEG is sent as PNG.",
@@ -25947,6 +26227,19 @@
           "flipVertical"
         ]
       },
+      "ImportRecipesRequestDto": {
+        "type": "object",
+        "description": "An exported recipe document to add.",
+        "required": [
+          "document"
+        ],
+        "properties": {
+          "document": {
+            "type": "string",
+            "description": "The document's text."
+          }
+        }
+      },
       "ImportSemanticLocalModelRequestDto": {
         "type": "object",
         "description": "Expert-mode local model import plus its mandatory migration disclosure.",
@@ -35754,6 +36047,512 @@
           }
         }
       },
+      "RecipeBaseDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The folder each item is in.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "sameFolder"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The active pane's folder.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "activePane"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The other pane's folder.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "oppositePane"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A fixed folder.",
+            "required": [
+              "location",
+              "type"
+            ],
+            "properties": {
+              "location": {
+                "$ref": "#/components/schemas/LocationDto",
+                "description": "The folder."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "folder"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A folder asked for when the recipe runs.",
+            "required": [
+              "name",
+              "type"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The parameter's name."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "prompt"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Where a step puts things."
+      },
+      "RecipeConflictDto": {
+        "type": "string",
+        "description": "What happens when a name is taken. Recipes never overwrite.",
+        "enum": [
+          "ask",
+          "skip",
+          "renameNew"
+        ]
+      },
+      "RecipeContextDto": {
+        "type": "object",
+        "description": "What a run works on.",
+        "required": [
+          "selection"
+        ],
+        "properties": {
+          "active": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LocationDto",
+                "description": "The active pane's folder."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "folders": {
+            "type": "object",
+            "description": "Folders chosen for `prompt` targets.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LocationDto"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "opposite": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LocationDto",
+                "description": "The other pane's folder."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "selection": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationDto"
+            },
+            "description": "The selection, or the entry at the cursor."
+          }
+        }
+      },
+      "RecipeDto": {
+        "type": "object",
+        "description": "A named recipe.",
+        "required": [
+          "id",
+          "name",
+          "steps"
+        ],
+        "properties": {
+          "conflictPolicy": {
+            "$ref": "#/components/schemas/RecipeConflictDto",
+            "description": "Name conflicts."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable identifier."
+          },
+          "name": {
+            "type": "string",
+            "description": "Shown in lists and the command palette."
+          },
+          "onFailure": {
+            "$ref": "#/components/schemas/RecipeFailurePolicyDto",
+            "description": "Partial failure."
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecipeStepDto"
+            },
+            "description": "Run in order."
+          }
+        }
+      },
+      "RecipeFailurePolicyDto": {
+        "type": "string",
+        "description": "What happens when a step does not succeed for every item.",
+        "enum": [
+          "stop",
+          "continue"
+        ]
+      },
+      "RecipePlannedItemDto": {
+        "type": "object",
+        "description": "What one step would do with one item.",
+        "required": [
+          "from"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "Name before the step."
+          },
+          "to": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LocationDto",
+                "description": "Resulting location; absent when only known once the step has run."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "RecipePlannedStepDto": {
+        "type": "object",
+        "description": "What one step would do.",
+        "required": [
+          "items",
+          "requiresConfirmation",
+          "problems"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecipePlannedItemDto"
+            },
+            "description": "The items it works on."
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecipeProblemDto"
+            },
+            "description": "Reasons it cannot run."
+          },
+          "requiresConfirmation": {
+            "type": "boolean",
+            "description": "Needs a yes before the run."
+          }
+        }
+      },
+      "RecipePreviewDto": {
+        "type": "object",
+        "description": "The preflight of a recipe: nothing has been changed.",
+        "required": [
+          "steps",
+          "runnable"
+        ],
+        "properties": {
+          "runnable": {
+            "type": "boolean",
+            "description": "No step has a problem."
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecipePlannedStepDto"
+            },
+            "description": "One entry per step."
+          }
+        }
+      },
+      "RecipeProblemDto": {
+        "type": "object",
+        "description": "Why a step cannot run.",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stable code."
+          },
+          "subject": {
+            "type": "string",
+            "description": "The item or value concerned."
+          }
+        }
+      },
+      "RecipeRunDto": {
+        "type": "object",
+        "description": "A run of a recipe. Its steps are ordinary operations.",
+        "required": [
+          "id",
+          "name",
+          "state",
+          "step",
+          "steps",
+          "operations"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identifies the run."
+          },
+          "name": {
+            "type": "string",
+            "description": "The recipe's name."
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The operations started, in order."
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecipeProblemDto",
+                "description": "Why it failed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/RecipeRunStateDto",
+            "description": "State."
+          },
+          "step": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Zero-based step in progress, or the last one reached.",
+            "minimum": 0
+          },
+          "steps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of steps.",
+            "minimum": 0
+          }
+        }
+      },
+      "RecipeRunStateDto": {
+        "type": "string",
+        "description": "Where a run is.",
+        "enum": [
+          "running",
+          "completed",
+          "failed",
+          "cancelled"
+        ]
+      },
+      "RecipeStepDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Give each item a new name.",
+            "required": [
+              "template",
+              "type"
+            ],
+            "properties": {
+              "template": {
+                "type": "string",
+                "description": "Tokens: `{name}`, `{ext}`, `{date}`, `{year}`, `{month}`, `{day}`, `{counter}`."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "rename"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Move into a folder.",
+            "required": [
+              "target",
+              "type"
+            ],
+            "properties": {
+              "target": {
+                "$ref": "#/components/schemas/RecipeTargetDto",
+                "description": "Where to."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "move"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Copy into a folder; later steps work on the copies.",
+            "required": [
+              "target",
+              "type"
+            ],
+            "properties": {
+              "target": {
+                "$ref": "#/components/schemas/RecipeTargetDto",
+                "description": "Where to."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "copy"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Move to the trash. Nothing is left for later steps.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "trash"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Pack all items into one ZIP beside the first.",
+            "required": [
+              "name",
+              "type"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The archive's name, with the same tokens as `rename`."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "compress"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Resize, convert, rotate or strip pictures into new files.",
+            "required": [
+              "transform",
+              "type"
+            ],
+            "properties": {
+              "transform": {
+                "$ref": "#/components/schemas/ImageTransformDto",
+                "description": "What to do."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "transformImages"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Merge, split, edit or compress PDFs into new files.",
+            "required": [
+              "edit",
+              "type"
+            ],
+            "properties": {
+              "edit": {
+                "$ref": "#/components/schemas/PdfEditDto",
+                "description": "What to do."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "editPdf"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One step. Each step works on what the previous one produced."
+      },
+      "RecipeTargetDto": {
+        "type": "object",
+        "description": "A destination folder, possibly below a base and built from tokens.",
+        "required": [
+          "base"
+        ],
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/RecipeBaseDto",
+            "description": "The starting folder."
+          },
+          "subPath": {
+            "type": "string",
+            "description": "Folders below it, such as `Invoices/{year}`; missing ones are created."
+          }
+        }
+      },
       "RecordAnalystDecisionRequestDto": {
         "type": "object",
         "description": "Records one analyst decision on an exact vocabulary/concept/chunk identity.",
@@ -36325,6 +37124,29 @@
           "tool": {
             "type": "string",
             "description": "The tool names the rule covers."
+          }
+        }
+      },
+      "RunRecipeRequestDto": {
+        "type": "object",
+        "description": "Starts a run.",
+        "required": [
+          "recipeId",
+          "context"
+        ],
+        "properties": {
+          "confirmed": {
+            "type": "boolean",
+            "description": "The person agreed to the steps that need it."
+          },
+          "context": {
+            "$ref": "#/components/schemas/RecipeContextDto",
+            "description": "What it works on."
+          },
+          "recipeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Which recipe."
           }
         }
       },

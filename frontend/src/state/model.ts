@@ -46,6 +46,7 @@ import {
   NO_IMAGE_DECODE_SUPPORT,
 } from '../features/preview/image-decode-support';
 import type { PreviousVersionsDialogRequest } from '../features/previous-versions/previous-versions-actions';
+import type { RecipesRequest } from '../features/recipes/recipes-dialog';
 import type { SelectionPlatform } from '../features/selection/keybindings';
 import type { JsonlIndexRequest } from '../features/semantic/jsonl-index-dialog';
 import type { SettingsSection } from '../features/settings/settings-editor';
@@ -223,6 +224,7 @@ export interface RequestsState {
   readonly convertGeoRequest?: ConvertGeoRequest;
   readonly imageBatchRequest?: ImageBatchRequest;
   readonly pdfToolsRequest?: PdfToolsRequest;
+  readonly recipesRequest?: RecipesRequest;
   readonly splitFileRequest?: SplitFileRequest;
   readonly fileDiffRequest?: FileDiffRequest;
   readonly previousVersionsRequest?: PreviousVersionsDialogRequest;

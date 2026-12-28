@@ -5,6 +5,7 @@ import type { NotesClient } from './notes-client';
 import type { OperationClient } from './operation-client';
 import type { PhotosClient } from './photos-client';
 import type { PluginClient } from './plugin-client';
+import type { RecipeClient } from './recipe-client';
 import type { SemanticClient } from './semantic-client';
 import type { TerminalClient } from './terminal-client';
 import type { ToolbarLayoutClient } from './toolbar-layout-client';
@@ -25,6 +26,7 @@ export type { NotesClient } from './notes-client';
 export type { OperationClient } from './operation-client';
 export type { PhotosClient } from './photos-client';
 export type { PluginClient } from './plugin-client';
+export type { RecipeClient } from './recipe-client';
 export type { SemanticClient } from './semantic-client';
 export type { TerminalAgentFilesClient, TerminalClient, TerminalEvent } from './terminal-client';
 export type { ToolbarLayoutClient } from './toolbar-layout-client';
@@ -54,7 +56,8 @@ export interface FileManagerClient
     PhotosClient,
     ToolbarLayoutClient,
     EncryptedFolderClient,
-    VaultClient {
+    VaultClient,
+    RecipeClient {
   /** The host window (title, chrome, native menu, controls, full screen); see {@link WindowHostClient}. */
   readonly windowHost: WindowHostClient;
   /** The embedded terminal and its assistant; see {@link TerminalClient}. */

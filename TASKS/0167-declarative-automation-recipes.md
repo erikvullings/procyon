@@ -1,6 +1,6 @@
 # 0167 Declarative automation recipes
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, frontend, actions
 Depends on: 0035, 0049, 0051
@@ -41,3 +41,13 @@ orchestrate existing capabilities without becoming an unrestricted scripting esc
 - 2026-08-28: Created from the product feature review. Safety and inspectability are intentional
   constraints; this is not a general shell macro facility.
 - 2026-12-20 claude: triggers (watched folders, schedules, mounted volumes) that run recipes automatically are split out as 0533.
+- 2026-12-28 claude: done. Model `fm-transport-dto/src/recipe.rs`; store, preflight and runner
+  `fm-application/src/automation/` (`recipes.json`, schema version 1, newer refused); HTTP
+  `routes/recipe.rs`, Tauri commands, three client adapters, UI `frontend/src/features/recipes/`
+  (action `client.recipes`). Steps: rename, move, copy, compress, transformImages, editPdf, trash
+  (last only, needs a yes). Each step runs as ordinary operations; outputs for the next step come
+  from the operation's undo evidence. PDF passwords are never stored. No rollback.
+  Limits, to widen when needed: no checksum, extract or sync steps; the only prompted parameter is a
+  folder; "request intervention" is the conflict policy `ask`; runs are kept in memory only; no
+  per-recipe palette entry; HTTP accessible-roots check covers every location a run names. UI tried
+  in the mock only, not against a real backend or the desktop app.

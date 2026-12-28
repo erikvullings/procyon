@@ -247,7 +247,7 @@ on, plus Total Commander shortcut-parity work.
 - [x] 0050 Configurable keybinding dispatcher
 - [x] 0051 Command palette
 - [x] 0052 Context menus and context-sensitive action availability
-- [ ] 0167 Declarative automation recipes *(needs 0035, 0049, 0051)*
+- [x] 0167 Declarative automation recipes *(needs 0035, 0049, 0051)*
 - [x] 0128 Total Commander shortcut parity — quick wins
 - [ ] 0129 Total Commander shortcut parity — features requiring new subsystems *(scoping task;
   triage each row into its own task, decline, or merge)*

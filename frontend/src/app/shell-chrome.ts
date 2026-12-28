@@ -12,6 +12,7 @@ import { EditImageMetadataDialog } from '../features/image-metadata/edit-image-m
 import { PdfToolsDialog } from '../features/pdf-tools/pdf-tools-dialog';
 import { SavePlaylistDialog } from '../features/playlist/save-playlist-dialog';
 import { PreviousVersionsDialog } from '../features/previous-versions/previous-versions-dialog';
+import { RecipesDialog } from '../features/recipes/recipes-dialog';
 import { JsonlIndexDialog } from '../features/semantic/jsonl-index-dialog';
 import { ShareLinkDialog } from '../features/share-link/share-link-dialog';
 import { SaveSnapshotDialog } from '../features/snapshots/save-snapshot-dialog';
@@ -224,6 +225,25 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
           onCombine: dialogWiring.confirmCombineFiles,
           onCancel: () => {
             setRequest(shellState, 'combineFilesRequest', undefined);
+            m.redraw();
+          },
+        }),
+    },
+    {
+      id: 'RecipesDialog',
+      render: () =>
+        m(RecipesDialog, {
+          request: requests(shellState).recipesRequest,
+          client,
+          imagePresets: ui(shellState).currentSettings?.imagePresets ?? [],
+          onCopy: (text) => {
+            void navigator.clipboard
+              ?.writeText(text)
+              .then(() => toast({ html: t('recipes', 'copied') }))
+              .catch(() => undefined);
+          },
+          onClose: () => {
+            setRequest(shellState, 'recipesRequest', undefined);
             m.redraw();
           },
         }),

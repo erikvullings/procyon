@@ -365,6 +365,7 @@ import { syncPlanItemToDto } from '../../models/comparison';
 import { entryMetadataFromDto, entrySummaryFromDto } from '../../models/entry';
 import { networkHostsFromDto } from '../../models/network';
 import { photoHitFromDto, sourceFilterBody } from '../../models/photos';
+import type { Recipe, RecipePreview, RecipeRequest, RecipeRun } from '../../models/recipe';
 import { comparisonPageFromDto, syncPlanFromDto } from '../../models/requests';
 import { directorySnapshotFromDto } from '../../models/snapshot';
 import type { ToolbarLayout } from '../../models/toolbar-layout';
@@ -397,6 +398,7 @@ import {
   cacheArchivePassword as requestArchivePasswordCache,
   archiveSummary as requestArchiveSummary,
   assignFileTag as requestAssignFileTag,
+  cancelRecipeRun as requestCancelRecipeRun,
   changeVaultPassword as requestChangeVaultPasswordCall,
   getChatConversation as requestChatConversation,
   createChatConversation as requestChatConversationCreate,
@@ -436,6 +438,7 @@ import {
   createFileTag as requestCreateFileTag,
   createVault as requestCreateVaultCall,
   deleteFileTag as requestDeleteFileTag,
+  deleteRecipe as requestDeleteRecipe,
   deleteVaultItem as requestDeleteVaultItemCall,
   getDiagnostics as requestDiagnostics,
   diffFiles as requestDiffFiles,
@@ -484,6 +487,7 @@ import {
   updateGemmaMedia as requestGemmaMediaUpdate,
   generateVaultPassword as requestGenerateVaultPasswordCall,
   readGeoFile as requestGeoFile,
+  getRecipeRun as requestGetRecipeRun,
   getVaultItem as requestGetVaultItemCall,
   getVaultStatus as requestGetVaultStatusCall,
   getVaultTotpCode as requestGetVaultTotpCodeCall,
@@ -503,6 +507,7 @@ import {
   saveGeneratedImage as requestImageSave,
   readImageSummaries as requestImageSummaries,
   importIntoVault as requestImportIntoVaultCall,
+  importRecipes as requestImportRecipes,
   inspectAttributes as requestInspectAttributes,
   inspectSplitSet as requestInspectSplitSet,
   discardInterruptedTransfer as requestInterruptedTransferDiscard,
@@ -524,6 +529,7 @@ import {
   getLinkOptions as requestLinkOptions,
   findLinkReplacements as requestLinkReplacementsFind,
   listFileTags as requestListFileTags,
+  listRecipes as requestListRecipes,
   chooseLlmDiscovery as requestLlmDiscoveryChoice,
   getLlmDiscoveryStatus as requestLlmDiscoveryStatus,
   classifyLlmEndpoint as requestLlmEndpointClassification,
@@ -605,6 +611,7 @@ import {
   previewAttributeChange as requestPreviewAttributeChange,
   previewGeoConversion as requestPreviewGeoConversion,
   previewGeoMinify as requestPreviewGeoMinify,
+  previewRecipe as requestPreviewRecipe,
   previewVaultImport as requestPreviewVaultImportCall,
   savePreviousVersionCopy as requestPreviousVersionCopy,
   openPreviousVersion as requestPreviousVersionOpen,
@@ -623,10 +630,12 @@ import {
   useRememberedArchivePassword as requestRememberedArchivePassword,
   resolveLinkTarget as requestResolveLinkTarget,
   revealVaultSecret as requestRevealVaultSecretCall,
+  runRecipe as requestRunRecipe,
   getRuntimeCapabilities as requestRuntimeCapabilities,
   sampleConceptHits as requestSampleConceptHits,
   listSavedDiskUsageScans as requestSavedDiskUsageScans,
   saveEditableFile as requestSaveEditableFile,
+  saveRecipe as requestSaveRecipe,
   saveVaultItem as requestSaveVaultItemCall,
   cancelSearch as requestSearchCancel,
   searchInFile as requestSearchInFile,
@@ -725,6 +734,7 @@ import {
 } from '../generated/file-manager-api';
 import type { ActionDescriptorDto } from '../generated/models/actionDescriptorDto';
 import type { HydrationOutcomeDto } from '../generated/models/hydrationOutcomeDto';
+import type { RecipeDto, RunRecipeRequestDto } from '../generated/models/index.ts';
 import type { InvokeActionRequestDtoParameters } from '../generated/models/invokeActionRequestDtoParameters';
 import type { PluginIconThemeDto } from '../generated/models/pluginIconThemeDto';
 import { mediaTokenFor } from '../media-token';
@@ -1987,6 +1997,64 @@ export class HttpFileManagerClient implements FileManagerClient {
 
   getVaultStatus(signal?: AbortSignal): Promise<VaultStatus> {
     return expectStatus('getVaultStatus', 200, requestGetVaultStatusCall(init(signal)));
+  }
+
+  async listRecipes(): Promise<Recipe[]> {
+    const data = await expectStatus('listRecipes', 200, requestListRecipes(init(undefined)));
+    return data as Recipe[];
+  }
+
+  async saveRecipe(recipe: Recipe): Promise<Recipe> {
+    const data = await expectStatus(
+      'saveRecipe',
+      200,
+      requestSaveRecipe(recipe as RecipeDto, init(undefined)),
+    );
+    return data as Recipe;
+  }
+
+  async deleteRecipe(recipeId: string): Promise<void> {
+    await expectStatus('deleteRecipe', 204, requestDeleteRecipe(recipeId, init(undefined)));
+  }
+
+  async importRecipes(document: string): Promise<Recipe[]> {
+    const data = await expectStatus(
+      'importRecipes',
+      200,
+      requestImportRecipes({ document }, init(undefined)),
+    );
+    return data as Recipe[];
+  }
+
+  async previewRecipe(request: RecipeRequest): Promise<RecipePreview> {
+    const data = await expectStatus(
+      'previewRecipe',
+      200,
+      requestPreviewRecipe(request as RunRecipeRequestDto, init(undefined)),
+    );
+    return data as RecipePreview;
+  }
+
+  async runRecipe(request: RecipeRequest): Promise<RecipeRun> {
+    const data = await expectStatus(
+      'runRecipe',
+      200,
+      requestRunRecipe(request as RunRecipeRequestDto, init(undefined)),
+    );
+    return data as RecipeRun;
+  }
+
+  async getRecipeRun(runId: string): Promise<RecipeRun> {
+    const data = await expectStatus(
+      'getRecipeRun',
+      200,
+      requestGetRecipeRun(runId, init(undefined)),
+    );
+    return data as RecipeRun;
+  }
+
+  async cancelRecipeRun(runId: string): Promise<void> {
+    await expectStatus('cancelRecipeRun', 204, requestCancelRecipeRun(runId, init(undefined)));
   }
 
   createVault(path: string, password: string): Promise<VaultStatus> {

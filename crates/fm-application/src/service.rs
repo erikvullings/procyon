@@ -4,6 +4,7 @@ mod agent_friction;
 mod agent_learned_rules;
 mod agent_lessons;
 mod agent_rewind;
+mod automation;
 mod build;
 mod chat;
 mod connections;
@@ -277,6 +278,7 @@ pub struct FileManagerService {
     settings: Arc<Mutex<Settings>>,
     plugin_manager: PluginManager,
     operations: Arc<OperationsCoordinator>,
+    automation: crate::automation::AutomationCoordinator,
     folder_filing: Arc<crate::files::folder_filing::FolderFiling>,
     transfer_recovery: crate::operations::transfer_recovery::TransferRecoveryCoordinator,
     action_invoker: ActionInvoker,
@@ -602,7 +604,7 @@ impl FileManagerService {
                 llm_profiles,
             )),
             archive_provider: providers.archive,
-            providers: providers.registry,
+            providers: providers.registry.clone(),
             model_files: providers.model_files,
             cleanup_jobs: crate::files::watched_folders::CleanupJobs::default(),
             map_tiles: crate::media::map_tiles::MapTileService::new(settings.clone()),
@@ -613,6 +615,11 @@ impl FileManagerService {
             link_doctor: crate::files::link_doctor::LinkDoctorCoordinator::default(),
             snapshots: crate::files::snapshots::SnapshotCoordinator::default(),
             transfer_recovery: operations.transfer_recovery,
+            automation: crate::automation::AutomationCoordinator::new(
+                crate::automation::RecipeStore::new(settings_directory.clone()),
+                Arc::clone(&operations.operations),
+                providers.registry.clone(),
+            ),
             operations: operations.operations,
             file_tags: operations.file_tags,
             search_comparison: scans.search_comparison,

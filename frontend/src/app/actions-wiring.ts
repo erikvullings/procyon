@@ -38,6 +38,7 @@ import {
   PREVIOUS_VERSIONS_ACTION_ID,
   PREVIOUS_VERSIONS_SHORTCUT,
 } from '../features/previous-versions/previous-versions-actions';
+import { RECIPES_ACTION_ID } from '../features/recipes/recipe-form';
 import { JSONL_INDEX_ACTION_ID } from '../features/semantic/jsonl-index';
 import { SKOS_IMPORT_ACTION_ID } from '../features/semantic/skos-import';
 import { SHARE_LINK_ACTION_ID } from '../features/share-link/share-link-actions';
@@ -146,6 +147,7 @@ export function createActionsWiring(shellState: ShellState) {
             }),
           ]
         : []),
+      descriptor(RECIPES_ACTION_ID, t('recipes', 'action'), {}),
       descriptor(PDF_TOOLS_ACTION_ID, t('pdfTools', 'action'), { requiresSelection: true }),
       descriptor(IMAGE_BATCH_ACTION_ID, t('imageBatch', 'action'), { requiresSelection: true }),
       ...(ui(shellState).currentSettings?.imagePresets ?? []).map((preset) =>

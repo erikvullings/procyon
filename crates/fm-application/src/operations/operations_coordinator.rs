@@ -285,6 +285,16 @@ impl OperationsCoordinator {
         }
     }
 
+    /// What a finished operation recorded for reversing it, while it is still known.
+    pub(crate) fn undo_actions(&self, id: OperationId) -> Option<Vec<fm_operations::UndoAction>> {
+        let operation = self
+            .scheduler
+            .get(id)
+            .ok()
+            .or_else(|| self.history.record(id))?;
+        operation.undo.plan.map(|plan| plan.actions)
+    }
+
     pub(crate) fn cancel(&self, id: OperationId) -> Result<(), SchedulerError> {
         self.scheduler.cancel(id)
     }

@@ -165,6 +165,7 @@ import type {
   ImageGenerationProgressParams,
   ImageMetadataDto,
   ImagePromptDto,
+  ImportRecipesRequestDto,
   ImportSemanticLocalModelRequestDto,
   ImportSemanticVocabularyRequestDto,
   ImportSshConfigRequestDto,
@@ -306,6 +307,9 @@ import type {
   ReadStructuredJsonWindowResponseDto,
   ReadStructuredRowsRequestDto,
   ReadStructuredRowsResponseDto,
+  RecipeDto,
+  RecipePreviewDto,
+  RecipeRunDto,
   RecordAnalystDecisionRequestDto,
   RejectFacesRequestDto,
   RejectFacesResponseDto,
@@ -331,6 +335,7 @@ import type {
   ReviewConceptCandidateRequestDto,
   RewindAgentFilesRequestDto,
   RewindChatConversationRequestDto,
+  RunRecipeRequestDto,
   RuntimeCapabilitiesDto,
   SampleConceptHitsRequestDto,
   SaveChecksumFileRequestDto,
@@ -10675,6 +10680,322 @@ export const renderPluginPreview = async (pluginId: string,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(renderPluginPreviewRequestDto)
+  }
+);}
+
+
+
+export type runRecipeResponse200 = {
+  data: RecipeRunDto
+  status: 200
+}
+
+export type runRecipeResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type runRecipeResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type runRecipeResponseSuccess = (runRecipeResponse200) & {
+  headers: Headers;
+};
+export type runRecipeResponseError = (runRecipeResponse400 | runRecipeResponse403) & {
+  headers: Headers;
+};
+
+export type runRecipeResponse = (runRecipeResponseSuccess | runRecipeResponseError)
+
+export const getRunRecipeUrl = () => {
+
+
+
+
+  return `/api/v1/recipe-runs`
+}
+
+export const runRecipe = async (runRecipeRequestDto: RunRecipeRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<runRecipeResponse> => {
+
+  return fetchMutator<runRecipeResponse>(getRunRecipeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(runRecipeRequestDto)
+  }
+);}
+
+
+
+export type getRecipeRunResponse200 = {
+  data: RecipeRunDto
+  status: 200
+}
+
+export type getRecipeRunResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type getRecipeRunResponseSuccess = (getRecipeRunResponse200) & {
+  headers: Headers;
+};
+export type getRecipeRunResponseError = (getRecipeRunResponse404) & {
+  headers: Headers;
+};
+
+export type getRecipeRunResponse = (getRecipeRunResponseSuccess | getRecipeRunResponseError)
+
+export const getGetRecipeRunUrl = (runId: string,) => {
+
+
+
+
+  return `/api/v1/recipe-runs/${runId}`
+}
+
+export const getRecipeRun = async (runId: string, options?: Parameters<typeof fetchMutator>[1]): Promise<getRecipeRunResponse> => {
+
+  return fetchMutator<getRecipeRunResponse>(getGetRecipeRunUrl(runId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type cancelRecipeRunResponse204 = {
+  data: void
+  status: 204
+}
+
+export type cancelRecipeRunResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type cancelRecipeRunResponseSuccess = (cancelRecipeRunResponse204) & {
+  headers: Headers;
+};
+export type cancelRecipeRunResponseError = (cancelRecipeRunResponse404) & {
+  headers: Headers;
+};
+
+export type cancelRecipeRunResponse = (cancelRecipeRunResponseSuccess | cancelRecipeRunResponseError)
+
+export const getCancelRecipeRunUrl = (runId: string,) => {
+
+
+
+
+  return `/api/v1/recipe-runs/${runId}`
+}
+
+export const cancelRecipeRun = async (runId: string, options?: Parameters<typeof fetchMutator>[1]): Promise<cancelRecipeRunResponse> => {
+
+  return fetchMutator<cancelRecipeRunResponse>(getCancelRecipeRunUrl(runId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export type listRecipesResponse200 = {
+  data: RecipeDto[]
+  status: 200
+}
+
+export type listRecipesResponseSuccess = (listRecipesResponse200) & {
+  headers: Headers;
+};
+;
+
+export type listRecipesResponse = (listRecipesResponseSuccess)
+
+export const getListRecipesUrl = () => {
+
+
+
+
+  return `/api/v1/recipes`
+}
+
+export const listRecipes = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<listRecipesResponse> => {
+
+  return fetchMutator<listRecipesResponse>(getListRecipesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type saveRecipeResponse200 = {
+  data: RecipeDto
+  status: 200
+}
+
+export type saveRecipeResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type saveRecipeResponseSuccess = (saveRecipeResponse200) & {
+  headers: Headers;
+};
+export type saveRecipeResponseError = (saveRecipeResponse400) & {
+  headers: Headers;
+};
+
+export type saveRecipeResponse = (saveRecipeResponseSuccess | saveRecipeResponseError)
+
+export const getSaveRecipeUrl = () => {
+
+
+
+
+  return `/api/v1/recipes`
+}
+
+export const saveRecipe = async (recipeDto: RecipeDto, options?: Parameters<typeof fetchMutator>[1]): Promise<saveRecipeResponse> => {
+
+  return fetchMutator<saveRecipeResponse>(getSaveRecipeUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(recipeDto)
+  }
+);}
+
+
+
+export type importRecipesResponse200 = {
+  data: RecipeDto[]
+  status: 200
+}
+
+export type importRecipesResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type importRecipesResponseSuccess = (importRecipesResponse200) & {
+  headers: Headers;
+};
+export type importRecipesResponseError = (importRecipesResponse400) & {
+  headers: Headers;
+};
+
+export type importRecipesResponse = (importRecipesResponseSuccess | importRecipesResponseError)
+
+export const getImportRecipesUrl = () => {
+
+
+
+
+  return `/api/v1/recipes/import`
+}
+
+export const importRecipes = async (importRecipesRequestDto: ImportRecipesRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<importRecipesResponse> => {
+
+  return fetchMutator<importRecipesResponse>(getImportRecipesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(importRecipesRequestDto)
+  }
+);}
+
+
+
+export type previewRecipeResponse200 = {
+  data: RecipePreviewDto
+  status: 200
+}
+
+export type previewRecipeResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type previewRecipeResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type previewRecipeResponseSuccess = (previewRecipeResponse200) & {
+  headers: Headers;
+};
+export type previewRecipeResponseError = (previewRecipeResponse403 | previewRecipeResponse404) & {
+  headers: Headers;
+};
+
+export type previewRecipeResponse = (previewRecipeResponseSuccess | previewRecipeResponseError)
+
+export const getPreviewRecipeUrl = () => {
+
+
+
+
+  return `/api/v1/recipes/preview`
+}
+
+export const previewRecipe = async (runRecipeRequestDto: RunRecipeRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<previewRecipeResponse> => {
+
+  return fetchMutator<previewRecipeResponse>(getPreviewRecipeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(runRecipeRequestDto)
+  }
+);}
+
+
+
+export type deleteRecipeResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteRecipeResponseSuccess = (deleteRecipeResponse204) & {
+  headers: Headers;
+};
+;
+
+export type deleteRecipeResponse = (deleteRecipeResponseSuccess)
+
+export const getDeleteRecipeUrl = (recipeId: string,) => {
+
+
+
+
+  return `/api/v1/recipes/${recipeId}`
+}
+
+export const deleteRecipe = async (recipeId: string, options?: Parameters<typeof fetchMutator>[1]): Promise<deleteRecipeResponse> => {
+
+  return fetchMutator<deleteRecipeResponse>(getDeleteRecipeUrl(recipeId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
   }
 );}
 

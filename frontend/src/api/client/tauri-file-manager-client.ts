@@ -372,6 +372,7 @@ import { checksumPageFromDto } from '../../models/checksum';
 import { syncPlanItemToDto } from '../../models/comparison';
 import { entryMetadataFromDto, entrySummaryFromDto } from '../../models/entry';
 import { photoHitFromDto, sourceFilterBody } from '../../models/photos';
+import type { Recipe, RecipePreview, RecipeRequest, RecipeRun } from '../../models/recipe';
 import { directorySnapshotFromDto } from '../../models/snapshot';
 import type { ToolbarLayout } from '../../models/toolbar-layout';
 import type { OrganizerRequest, OrganizerResponse } from '../../models/watched-folders';
@@ -1554,6 +1555,38 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   setEncryptedFolderIdleMinutes(idleMinutes: number): Promise<EncryptedFolders> {
     return invoke<EncryptedFolders>('set_encrypted_folder_settings', { request: { idleMinutes } });
+  }
+
+  listRecipes(): Promise<Recipe[]> {
+    return invoke<Recipe[]>('list_recipes');
+  }
+
+  saveRecipe(recipe: Recipe): Promise<Recipe> {
+    return invoke<Recipe>('save_recipe', { recipe });
+  }
+
+  deleteRecipe(recipeId: string): Promise<void> {
+    return invoke<void>('delete_recipe', { recipeId });
+  }
+
+  importRecipes(document: string): Promise<Recipe[]> {
+    return invoke<Recipe[]>('import_recipes', { request: { document } });
+  }
+
+  previewRecipe(request: RecipeRequest): Promise<RecipePreview> {
+    return invoke<RecipePreview>('preview_recipe', { request });
+  }
+
+  runRecipe(request: RecipeRequest): Promise<RecipeRun> {
+    return invoke<RecipeRun>('run_recipe', { request });
+  }
+
+  getRecipeRun(runId: string): Promise<RecipeRun> {
+    return invoke<RecipeRun>('get_recipe_run', { runId });
+  }
+
+  cancelRecipeRun(runId: string): Promise<void> {
+    return invoke<void>('cancel_recipe_run', { runId });
   }
 
   createVault(path: string, password: string): Promise<VaultStatus> {

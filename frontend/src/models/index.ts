@@ -39,6 +39,7 @@ export * from './pdf-edit';
 export * from './photos';
 export * from './plugin';
 export * from './rag';
+export * from './recipe';
 export * from './requests';
 export * from './runtime-capabilities';
 export * from './search';

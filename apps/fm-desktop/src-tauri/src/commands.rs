@@ -3181,6 +3181,52 @@ service_command! {
 }
 
 service_command! {
+/// The stored automation recipes (task 0167).
+    [sync result] list_recipes() -> Vec<fm_transport_dto::RecipeDto>;
+}
+
+service_command! {
+/// Adds or replaces a recipe.
+    [sync result] save_recipe(recipe: fm_transport_dto::RecipeDto) -> fm_transport_dto::RecipeDto;
+}
+
+service_command! {
+/// Removes a recipe.
+    [sync result] delete_recipe(recipe_id: uuid::Uuid) -> ();
+}
+
+#[tauri::command]
+pub(crate) fn import_recipes(
+    state: tauri::State<'_, crate::AppState>,
+    request: fm_transport_dto::ImportRecipesRequestDto,
+) -> Result<Vec<fm_transport_dto::RecipeDto>, fm_transport_dto::ApplicationErrorDto> {
+    state
+        .service
+        .import_recipes(&request.document)
+        .map_err(|error| error.into_dto(uuid::Uuid::new_v4()))
+}
+
+service_command! {
+/// What a recipe would do, without changing anything.
+    [async result] preview_recipe(request: fm_transport_dto::RunRecipeRequestDto) -> fm_transport_dto::RecipePreviewDto;
+}
+
+service_command! {
+/// Runs a recipe.
+    [async result] run_recipe(request: fm_transport_dto::RunRecipeRequestDto) -> fm_transport_dto::RecipeRunDto;
+}
+
+service_command! {
+/// Where a recipe run is.
+    [sync result] get_recipe_run(run_id: uuid::Uuid) -> fm_transport_dto::RecipeRunDto;
+}
+
+service_command! {
+/// Stops a recipe run.
+    [sync result] cancel_recipe_run(run_id: uuid::Uuid) -> ();
+}
+
+service_command! {
 /// Reports what converting geographic files would lose (task 0281).
     [async result] preview_geo_conversion(request: fm_transport_dto::PreviewGeoConversionRequestDto) -> fm_transport_dto::PreviewGeoConversionResponseDto;
 }

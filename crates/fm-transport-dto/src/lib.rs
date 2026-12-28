@@ -52,6 +52,7 @@ pub mod photo_write_back;
 pub mod photos;
 pub mod plugin;
 pub mod rag;
+mod recipe;
 pub mod redaction;
 pub mod requests;
 pub mod runtime;
@@ -356,6 +357,12 @@ pub use rag::{
     RagRetrievalStrategyDto, RagScopeDto, RagScopeKindDto, ResolveRagCitationRequestDto,
     ResolvedRagCitationDto, SaveRagConversationRequestDto, SavedRagConversationDto,
     SavedRagTurnDto,
+};
+pub use recipe::{
+    ImportRecipesRequestDto, RecipeBaseDto, RecipeConflictDto, RecipeContextDto, RecipeDocumentDto,
+    RecipeDto, RecipeFailurePolicyDto, RecipePlannedItemDto, RecipePlannedStepDto,
+    RecipePreviewDto, RecipeProblemDto, RecipeRunDto, RecipeRunStateDto, RecipeStepDto,
+    RecipeTargetDto, RunRecipeRequestDto,
 };
 pub use redaction::{redact, redact_absolute_paths, redact_path};
 pub use requests::{
