@@ -4851,6 +4851,7 @@ export const nl = {
     contactOrganisation: 'Organisatie',
     contactPhone: 'Telefoon',
     contactEmail: 'E-mail',
+    notebookUnsupported: 'Geen notebook dat deze viewer kan lezen.',
   },
   playlist: {
     format: 'Indeling',

@@ -1,6 +1,6 @@
 # 0520 More preview types: fonts, mail, calendar, notebooks, 3D, certificates, executables
 
-Status: open
+Status: in progress
 Priority: low
 Subsystem: frontend, backend, viewers
 Depends on: none
@@ -59,3 +59,11 @@ One PR per type, in this order: fonts, certificates, `.ics`/`.vcf`, notebooks, m
 - 2026-12-20 claude: drafted from the preview review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-28 claude: steps 1–4 done (fonts, certificates, `.ics`/`.vcf`, notebooks), one commit
+  each. Open: mail, executables, 3D (steps 5–7). Renderers live in
+  `frontend/src/features/preview/document/` (add a kind in `document-kind.ts`, a loader case and a
+  view); font and certificate parsing in `fm-metadata`. Choices: `.ics`/`.vcf`/notebooks are parsed
+  in the frontend; fonts load from an `ArrayBuffer` (no blob URL); `.pem/.crt/.cer/.der` no longer
+  open as raw text, except a file with neither certificate nor private key ("Show as text"); a
+  content search opens calendars and notebooks as text. PKCS#12 is read by `p12-keystore`, which
+  decrypts key bags in memory before they are dropped. Not checked by hand in the Tauri app.

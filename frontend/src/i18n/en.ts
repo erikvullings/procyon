@@ -4728,6 +4728,7 @@ export const en = {
     contactOrganisation: 'Organisation',
     contactPhone: 'Phone',
     contactEmail: 'Email',
+    notebookUnsupported: 'Not a notebook this viewer can read.',
   },
   playlist: {
     format: 'Format',

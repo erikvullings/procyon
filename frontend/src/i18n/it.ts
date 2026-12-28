@@ -4854,6 +4854,7 @@ export const it = {
     contactOrganisation: 'Organizzazione',
     contactPhone: 'Telefono',
     contactEmail: 'E-mail',
+    notebookUnsupported: 'Questo notebook non può essere letto qui.',
   },
   playlist: {
     format: 'Formato',

@@ -5,17 +5,22 @@ import type { CertificateFile, EntrySummary, FontInfo } from '../../../models';
 import { readEntireFileBytes } from '../content-preview';
 import { type CalendarDocumentData, parseCalendarText } from './calendar-parser';
 import type { DocumentKind } from './document-kind';
+import { type NotebookData, parseNotebook } from './notebook-parser';
 
 /** Largest font handed to the web view; the backend refuses the same size. */
 export const MAX_FONT_BYTES = 32 * 1024 * 1024;
 
 /** Largest calendar or address book parsed. */
 export const MAX_CALENDAR_BYTES = 4 * 1024 * 1024;
+/** Largest notebook parsed; stored plots make them big. */
+export const MAX_NOTEBOOK_BYTES = 32 * 1024 * 1024;
 
 export type FileViewerDocument =
   | { readonly type: 'font'; readonly info: FontInfo; readonly bytes: Uint8Array }
   | { readonly type: 'certificate'; readonly file: CertificateFile }
-  | { readonly type: 'calendar'; readonly data: CalendarDocumentData };
+  | { readonly type: 'calendar'; readonly data: CalendarDocumentData }
+  /** `data` is absent when the file is not an nbformat 4 notebook. */
+  | { readonly type: 'notebook'; readonly data: NotebookData | undefined };
 
 /** What the document views ask of their host. */
 export interface DocumentActions {
@@ -65,6 +70,10 @@ export async function loadDocument(
     case 'calendar': {
       const bytes = await readBounded(client, entry, signal, MAX_CALENDAR_BYTES);
       return { type: 'calendar', data: parseCalendarText(new TextDecoder().decode(bytes)) };
+    }
+    case 'notebook': {
+      const bytes = await readBounded(client, entry, signal, MAX_NOTEBOOK_BYTES);
+      return { type: 'notebook', data: parseNotebook(new TextDecoder().decode(bytes)) };
     }
   }
 }

@@ -4854,6 +4854,7 @@ export const es = {
     contactOrganisation: 'Organización',
     contactPhone: 'Teléfono',
     contactEmail: 'Correo electrónico',
+    notebookUnsupported: 'Este cuaderno no se puede leer aquí.',
   },
   playlist: {
     format: 'Formato',

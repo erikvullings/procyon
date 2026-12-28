@@ -48,10 +48,53 @@ const CONTACTS = [
   'END:VCARD',
 ].join('\r\n');
 
+const NOTEBOOK = JSON.stringify({
+  nbformat: 4,
+  nbformat_minor: 5,
+  metadata: { language_info: { name: 'python', file_extension: '.py' } },
+  cells: [
+    {
+      cell_type: 'markdown',
+      metadata: {},
+      source: [
+        '# Specimen notebook\n',
+        '![tracker](https://example.com/pixel.png) [site](https://example.com/)',
+      ],
+    },
+    {
+      cell_type: 'code',
+      execution_count: 1,
+      metadata: {},
+      source: ['print("hello")\n', '2 + 2'],
+      outputs: [
+        { output_type: 'stream', name: 'stdout', text: ['hello\n'] },
+        {
+          output_type: 'display_data',
+          metadata: {},
+          data: {
+            'image/png':
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+          },
+        },
+        {
+          output_type: 'execute_result',
+          execution_count: 1,
+          metadata: {},
+          data: {
+            'text/html': '<table><tr><td>four</td></tr></table><script>alert(1)</script>',
+            'text/plain': '4',
+          },
+        },
+      ],
+    },
+  ],
+});
+
 const TEXT_FIXTURES: Readonly<Record<string, string>> = {
   'Work-certificate.pem': CERTIFICATE_PEM,
   'Work-calendar.ics': CALENDAR,
   'Work-contacts.vcf': CONTACTS,
+  'Workbook.ipynb': NOTEBOOK,
 };
 
 function fromBase64(text: string): Uint8Array {

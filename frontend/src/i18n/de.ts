@@ -4907,6 +4907,7 @@ export const de = {
     contactOrganisation: 'Organisation',
     contactPhone: 'Telefon',
     contactEmail: 'E-Mail',
+    notebookUnsupported: 'Kein Notebook, das diese Ansicht lesen kann.',
   },
   playlist: {
     format: 'Format',

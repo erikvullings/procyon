@@ -88,3 +88,43 @@
   float: right;
   cursor: pointer;
 }
+
+.fm-notebook-cell {
+  margin-bottom: 1rem;
+}
+
+.fm-notebook-count {
+  font-family: var(--fm-font-mono, monospace);
+  font-size: 0.75rem;
+  opacity: 0.6;
+}
+
+.fm-notebook-code,
+.fm-notebook-output {
+  overflow: auto;
+  margin: 0.25rem 0;
+  padding: 0.5rem 0.75rem;
+  white-space: pre;
+}
+
+.fm-notebook-code {
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 4px;
+}
+
+.fm-notebook-output {
+  max-height: 20rem;
+}
+
+.fm-notebook-error {
+  color: var(--fm-error);
+}
+
+.fm-notebook-cell img {
+  display: block;
+  max-width: 100%;
+}
+
+.fm-notebook-html {
+  overflow: auto;
+}

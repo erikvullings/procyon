@@ -4820,6 +4820,7 @@ export const pl = {
     contactOrganisation: 'Organizacja',
     contactPhone: 'Telefon',
     contactEmail: 'E-mail',
+    notebookUnsupported: 'Ta przeglądarka nie może odczytać tego notatnika.',
   },
   playlist: {
     format: 'Format',

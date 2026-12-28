@@ -4892,6 +4892,7 @@ export const fr = {
     contactOrganisation: 'Organisme',
     contactPhone: 'Téléphone',
     contactEmail: 'Courriel',
+    notebookUnsupported: 'Ce notebook ne peut pas être lu ici.',
   },
   playlist: {
     format: 'Format',

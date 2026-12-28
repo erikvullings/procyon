@@ -4,6 +4,7 @@ import { renderCalendar } from './calendar-view';
 import { CertificateView } from './certificate-view';
 import type { DocumentActions, FileViewerDocument } from './document-loader';
 import { FontSpecimen } from './font-specimen';
+import { renderNotebook } from './notebook-view';
 import './document-preview.css';
 
 export interface DocumentViewAttrs {
@@ -19,6 +20,10 @@ function body({ document, actions }: DocumentViewAttrs): m.Children {
       return m(CertificateView, { file: document.file, onUnlock: actions.onUnlock });
     case 'calendar':
       return renderCalendar(document.data);
+    case 'notebook':
+      return document.data === undefined
+        ? m('p.fm-document-note', t('documentPreview', 'notebookUnsupported'))
+        : renderNotebook(document.data);
   }
 }
 

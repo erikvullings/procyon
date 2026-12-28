@@ -4861,6 +4861,7 @@ export const pt = {
     contactOrganisation: 'Organização',
     contactPhone: 'Telefone',
     contactEmail: 'E-mail',
+    notebookUnsupported: 'Este bloco de notas não pode ser lido aqui.',
   },
   playlist: {
     format: 'Formato',
