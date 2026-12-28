@@ -495,6 +495,10 @@ fn find(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
 
 /// Finds the XMP packet by its markers, so it works in every container.
 pub(crate) fn embedded_xmp_packet(bytes: &[u8]) -> Option<&[u8]> {
+    // A JPEG's segment may lack the `x:xmpmeta` wrapper the marker search below relies on.
+    if let Some(document) = crate::image_edit::jpeg_xmp_document(bytes) {
+        return Some(document);
+    }
     let start = find(bytes, b"<x:xmpmeta", 0)?;
     let end_marker = b"</x:xmpmeta>";
     let end = find(bytes, end_marker, start)? + end_marker.len();

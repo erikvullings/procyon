@@ -69,3 +69,10 @@ shoot — the first thing photographers do after copying a card — is missing:
   - Each keypress is one operation in the operation centre, undone one at a time.
   - Checked in the mock runtime in a browser; not in the Tauri app, against a real backend, or on
     Windows/Linux.
+- 2026-12-28 claude: review fixes. RAW partners are added only to what is chosen in a pane (keys,
+  menu, toolbar, drag), no longer in the operations controller. `photo.xmp` is used only for a RAW,
+  its developed partner, or the only picture/video of that name (so it stays consistent with XMP
+  import for a lone photo). Limits: rename (F2 and multi-rename) acts on the shown file only: two
+  renames would not be atomic and the shared sidecar follows neither half reliably. Import
+  (`photos/scan.rs`) still reads `photo.xmp` for every photo of that name. Photos hidden later by
+  an undo or an outside change are not pruned from the selection.

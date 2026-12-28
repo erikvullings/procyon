@@ -12,6 +12,7 @@ import { canUseSystemTrash } from '../features/operations/system-trash';
 import { resolvePreviewKind } from '../features/preview/content-preview';
 import { detectImageDecodeSupport } from '../features/preview/image-decode-support';
 import { readViewerImageDataUri } from '../features/preview/image-rendition';
+import { reduceSelection } from '../features/selection/selection';
 import { errorText, t } from '../i18n';
 import {
   DEFAULT_LIGHTBOX_SETTINGS,
@@ -38,6 +39,8 @@ export interface CullingWiringDeps {
   readonly viewedPhoto: (paneId: PaneId) => ViewedPhoto | undefined;
   readonly openGalleryEntry: (paneId: PaneId, entry: EntrySummary) => void;
   readonly loadAllPages: (paneId: PaneId) => Promise<void>;
+  /** The entries a tab shows, in pane order. */
+  readonly visibleEntries: (paneId: PaneId, tabId: TabId) => readonly EntrySummary[];
   readonly updateLightboxSettings: (
     update: (lightbox: LightboxSettings) => LightboxSettings,
   ) => void;
@@ -45,7 +48,7 @@ export interface CullingWiringDeps {
 
 /** Sets up photo culling (task 0518) for the panes, the lightbox and the compare view. */
 export function createCullingWiring(state: ShellState, deps: CullingWiringDeps) {
-  let comparing: { key: string; entries: readonly EntrySummary[] } | undefined;
+  let comparing: { paneId: PaneId; key: string; entries: readonly EntrySummary[] } | undefined;
 
   const controller = createCullingController({
     read: (locations) => state.client.readPhotoCulling(locations),
@@ -91,14 +94,34 @@ export function createCullingWiring(state: ShellState, deps: CullingWiringDeps) 
     await state.opsController.trash(locations);
   }
 
-  function compare(key: string, entries: readonly EntrySummary[]): void {
+  function compare(paneId: PaneId, key: string, entries: readonly EntrySummary[]): void {
     const pictures = entries.filter((entry) => resolvePreviewKind(entry) === 'image');
     if (pictures.length < MIN_COMPARE || pictures.length > MAX_COMPARE) return;
-    comparing = { key, entries: pictures };
+    comparing = { paneId, key, entries: pictures };
     m.redraw();
   }
 
+  /**
+   * Runs a change that may hide photos (a filter, or values the filter depends on), then drops
+   * what is no longer shown from the selection and the cursor: nothing invisible stays a target.
+   */
+  function keepingShown(paneId: PaneId, key: string, change: () => void): void {
+    const tabId = key.slice(paneId.length + 1) as TabId;
+    const before = deps.visibleEntries(paneId, tabId).map((entry) => entry.id);
+    change();
+    const after = new Set(deps.visibleEntries(paneId, tabId).map((entry) => entry.id));
+    const removedEntryIds = before.filter((id) => !after.has(id));
+    const selection = state.selections.get(key);
+    if (selection === undefined || removedEntryIds.length === 0) return;
+    state.selections.set(
+      key,
+      reduceSelection(selection, { type: 'prune', removedEntryIds }, before),
+    );
+  }
+
   function paneCulling(paneId: PaneId, key: string): PaneCulling {
+    const apply: PaneCulling['apply'] = (entries, command) =>
+      keepingShown(paneId, key, () => void controller.apply(key, entries, command));
     return {
       filter: controller.filterFor(key),
       advance: advance(),
@@ -117,14 +140,14 @@ export function createCullingWiring(state: ShellState, deps: CullingWiringDeps) 
           controller.filterFor(key),
         );
       },
-      apply: (entries, command) => void controller.apply(key, entries, command),
+      apply,
       setFilter(filter) {
         // A selection must not keep photos the filter hides.
         const selection = state.selections.get(key);
         if (selection !== undefined) {
           state.selections.set(key, { ...selection, selectedEntryIds: [] });
         }
-        controller.setFilter(key, filter);
+        keepingShown(paneId, key, () => controller.setFilter(key, filter));
       },
       setAdvance: (advanceAfterRating) =>
         deps.updateLightboxSettings((lightbox) => ({ ...lightbox, advanceAfterRating })),
@@ -133,7 +156,7 @@ export function createCullingWiring(state: ShellState, deps: CullingWiringDeps) 
           toast({ html: errorText(error) });
         });
       },
-      compare: (entries) => compare(key, entries),
+      compare: (entries) => compare(paneId, key, entries),
     };
   }
 
@@ -176,13 +199,19 @@ export function createCullingWiring(state: ShellState, deps: CullingWiringDeps) 
       partnersOf: (entry) => controller.partnersOf(current.key, entry),
       onPromote: (chosen, rest) => {
         comparing = undefined;
-        void controller.apply(current.key, [chosen], { kind: 'flag', flag: 'pick' });
-        void controller.apply(current.key, rest, { kind: 'flag', flag: 'reject' });
+        const culling = paneCulling(current.paneId, current.key);
+        culling.apply([chosen], { kind: 'flag', flag: 'pick' });
+        culling.apply(rest, { kind: 'flag', flag: 'reject' });
       },
       onClose: () => {
         comparing = undefined;
       },
     });
+  }
+
+  function activeKey(paneId: PaneId): string | undefined {
+    const tabId = ui(state).workspace?.panesById[paneId]?.activeTabId;
+    return tabId === undefined ? undefined : tabKey(paneId, tabId);
   }
 
   return {
@@ -200,7 +229,15 @@ export function createCullingWiring(state: ShellState, deps: CullingWiringDeps) 
         filter: mode === 'photos',
       });
     },
-    /** `sources` with the RAW partners the tab shows as part of them. */
-    withPartners: controller.withPartnerLocations,
+    // For what was chosen in a pane (keys, menu, toolbar, drag) only: a RAW+JPEG tile stands for
+    // both files there. Other callers of file operations name exactly the files they mean.
+    withPartners(paneId: PaneId, locations: readonly Location[]): readonly Location[] {
+      const key = activeKey(paneId);
+      return key === undefined ? locations : controller.withPartnerLocations(key, locations);
+    },
+    withPartnerEntries(paneId: PaneId, entries: readonly EntrySummary[]): readonly EntrySummary[] {
+      const key = activeKey(paneId);
+      return key === undefined ? entries : controller.withPartnerEntries(key, entries);
+    },
   };
 }

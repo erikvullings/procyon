@@ -98,6 +98,10 @@ export const CompareView: FactoryComponent<CompareViewAttrs> = () => {
           'aria-label': t('culling', 'compareTitle'),
           tabindex: -1,
           oncreate: ({ dom }: m.VnodeDOM) => (dom as HTMLElement).focus(),
+          // The confirmation takes the focused button with it; the keys must stay here.
+          onupdate: ({ dom }: m.VnodeDOM) => {
+            if (!dom.contains(document.activeElement)) (dom as HTMLElement).focus();
+          },
           onkeydown: (event: KeyboardEvent) => onkeydown(event, attrs),
         },
         [

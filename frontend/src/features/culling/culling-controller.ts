@@ -52,6 +52,8 @@ export interface CullingController {
   ): readonly EntrySummary[];
   /** The RAW files a tab shows as part of `entry`. */
   partnersOf(tabKey: string, entry: EntrySummary): readonly EntrySummary[];
+  /** `entries` followed by the RAW files the tab shows as part of them. */
+  withPartnerEntries(tabKey: string, entries: readonly EntrySummary[]): readonly EntrySummary[];
   /** `locations` followed by those of the RAW files the tab shows as part of them. */
   withPartnerLocations(tabKey: string, locations: readonly Location[]): readonly Location[];
   filterFor(tabKey: string): CullingFilter;
@@ -254,6 +256,7 @@ export function createCullingController(deps: CullingDeps): CullingController {
     cullingFor,
     partnersOf,
     changeOf,
+    withPartnerEntries: withPartners,
 
     withPartnerLocations(tabKey, locations) {
       const known = partners.get(tabKey);

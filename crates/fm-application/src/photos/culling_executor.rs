@@ -116,6 +116,23 @@ pub(crate) fn plan_culling(
     }))
 }
 
+/// A rewritten file keeps its permissions and tags but not its modification time: backup and
+/// sync quick-checks would otherwise skip it (culling often keeps the size).
+async fn touch(
+    provider: &Arc<dyn FileSystemProvider>,
+    location: &Location,
+    cancellation: &CancellationToken,
+) {
+    let now = chrono::Utc::now().timestamp();
+    match provider
+        .set_modified_time(&entry_of(location), now, cancellation.clone())
+        .await
+    {
+        Ok(()) | Err(VfsError::UnsupportedCapability { .. }) => {}
+        Err(error) => tracing::warn!(%error, "could not update a culled file's modification time"),
+    }
+}
+
 fn failed(error: impl std::fmt::Display) -> ExecutionError {
     ExecutionError::Failed(error.to_string())
 }
@@ -419,6 +436,7 @@ impl OperationExecutor for CullingExecutor {
                     cancellation,
                 )
                 .await?;
+                touch(&provider, &write.location, cancellation).await;
             }
             self.effects
                 .lock()
@@ -575,6 +593,7 @@ pub(crate) async fn restore_properties(
     if let Some(restored) = restored {
         let temporary = Mutex::new(None);
         replace_content(&provider, &entry, &restored, &temporary, cancellation).await?;
+        touch(&provider, &entry.location, cancellation).await;
     }
     Ok(())
 }

@@ -154,6 +154,8 @@ export interface GlobalKeydownContext {
   collectIntoBasketIfVisible(): boolean;
   /** Removes the active basket selection without deleting files from disk. */
   removeFromBasketIfActive(): boolean;
+  /** `locations` chosen in a pane plus the RAW files its RAW+JPEG tiles stand for (task 0518). */
+  withPartners?(paneId: PaneId, locations: readonly Location[]): readonly Location[];
   prepareFileOperationEntries?(
     paneId: PaneId,
     entries: readonly EntrySummary[],
@@ -322,9 +324,11 @@ function isWithinModal(event: KeyboardEvent): boolean {
 }
 
 function hasOpenModal(): boolean {
+  // The compare view (task 0518) covers the panes, wherever the focus went.
   return (
-    document.querySelector('.modal.active[role="dialog"], .modal.active[role="alertdialog"]') !==
-    null
+    document.querySelector(
+      '.modal.active[role="dialog"], .modal.active[role="alertdialog"], .fm-compare',
+    ) !== null
   );
 }
 
@@ -1200,8 +1204,12 @@ const ACTION_KEYDOWN_ROUTES = [
         const selected = getSelectedEntriesOrCursor(selection, directory?.entries ?? []);
         if (selected.length > 0 && directory?.location !== undefined) {
           event.preventDefault();
+          const chosen = selected.map((entry) => entry.location);
           context.setArchiveCreateRequest({
-            sources: selected.map((entry) => entry.location),
+            sources:
+              active === undefined
+                ? chosen
+                : (context.withPartners?.(active.paneId, chosen) ?? chosen),
             destinationDirectory: directory.location,
             moveSources: false,
           });
@@ -1227,8 +1235,12 @@ const ACTION_KEYDOWN_ROUTES = [
         const selected = getSelectedEntriesOrCursor(selection, directory?.entries ?? []);
         if (selected.length > 0 && directory?.location !== undefined) {
           event.preventDefault();
+          const chosen = selected.map((entry) => entry.location);
           context.setArchiveCreateRequest({
-            sources: selected.map((entry) => entry.location),
+            sources:
+              active === undefined
+                ? chosen
+                : (context.withPartners?.(active.paneId, chosen) ?? chosen),
             destinationDirectory: directory.location,
             moveSources: true,
           });

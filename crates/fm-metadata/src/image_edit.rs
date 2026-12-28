@@ -558,13 +558,83 @@ fn xmp_error(error: impl std::fmt::Display) -> ImageEditError {
     ImageEditError::Malformed(format!("XMP: {error}"))
 }
 
-/// Rewrites the `x:xmpmeta` document: managed properties are replaced, everything else is kept.
+/// The XMP segment's body as `(header, document, trailer)`: only the `xpacket` processing
+/// instructions and padding are set aside, so an existing document is never mistaken for none,
+/// whatever its root element is.
+pub(crate) fn split_xpacket(body: &[u8]) -> (&[u8], &[u8], &[u8]) {
+    const INSTRUCTION: &[u8] = b"<?xpacket";
+    let blank = |byte: &u8| byte.is_ascii_whitespace() || *byte == 0;
+    let skip = |from: usize| {
+        from + body[from..]
+            .iter()
+            .position(|byte| !blank(byte))
+            .unwrap_or(body.len() - from)
+    };
+    let mut start = skip(if body.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        3
+    } else {
+        0
+    });
+    if body[start..].starts_with(INSTRUCTION)
+        && let Some(end) = body[start..].windows(2).position(|pair| pair == b"?>")
+    {
+        start = skip(start + end + 2);
+    }
+    let trimmed = |to: usize| {
+        body[start..to]
+            .iter()
+            .rposition(|byte| !blank(byte))
+            .map_or(start, |last| start + last + 1)
+    };
+    let mut end = trimmed(body.len());
+    if body[start..end].ends_with(b"?>")
+        && let Some(at) = body[start..end]
+            .windows(INSTRUCTION.len())
+            .rposition(|window| window == INSTRUCTION)
+    {
+        end = trimmed(start + at);
+    }
+    (&body[..start], &body[start..end], &body[end..])
+}
+
+/// The XMP document of a JPEG's XMP segment, without its packet wrapper. `bytes` may be just
+/// the leading part of the file.
+pub(crate) fn jpeg_xmp_document(bytes: &[u8]) -> Option<&[u8]> {
+    if !bytes.starts_with(&[0xFF, 0xD8]) {
+        return None;
+    }
+    let at = bytes
+        .windows(XMP_HEADER.len())
+        .position(|window| window == XMP_HEADER)?;
+    let marker = bytes.get(at.checked_sub(4)?..at)?;
+    if marker[..2] != [0xFF, 0xE1] {
+        return None;
+    }
+    let length = usize::from(u16::from_be_bytes([marker[2], marker[3]]));
+    let (_, document, _) = split_xpacket(bytes.get(at + XMP_HEADER.len()..at - 2 + length)?);
+    (!document.is_empty()).then_some(document)
+}
+
+/// An existing XMP segment's `(header, document, trailer)` as text.
+fn xmp_parts(segment: &JpegSegment) -> Result<(&str, &str, &str), ImageEditError> {
+    let body = &segment.payload[XMP_HEADER.len()..];
+    let (header, document, trailer) = split_xpacket(body);
+    let text = |bytes| {
+        std::str::from_utf8(bytes).map_err(|_| ImageEditError::Malformed("XMP is not UTF-8".into()))
+    };
+    Ok((text(header)?, text(document)?, text(trailer)?))
+}
+
+/// Rewrites an XMP document: managed properties are replaced, everything else is kept. The
+/// `rdf:RDF` element may be wrapped (`x:xmpmeta`) or be the root.
 fn rewrite_xmp(document: &str, changes: &XmpChanges<'_>) -> Result<String, ImageEditError> {
     let mut reader = Reader::from_str(document);
     let mut writer = Writer::new(Vec::new());
     let mut depth = 0_usize;
     let mut skip_depth: Option<usize> = None;
     let mut first_description_done = false;
+    // The depth of `rdf:RDF`'s children, once it has been seen.
+    let mut description_depth: Option<usize> = None;
     let new_elements = changes.new_elements();
     let name_of = |name: &str| name.to_owned();
     loop {
@@ -586,7 +656,8 @@ fn rewrite_xmp(document: &str, changes: &XmpChanges<'_>) -> Result<String, Image
         match event {
             Event::Eof => break,
             Event::Start(ref start) | Event::Empty(ref start)
-                if depth == 2 && name_of(start.name().as_ref()) == "rdf:Description" =>
+                if description_depth == Some(depth)
+                    && name_of(start.name().as_ref()) == "rdf:Description" =>
             {
                 let is_start = matches!(event, Event::Start(_));
                 let mut description = BytesStart::new("rdf:Description");
@@ -640,14 +711,19 @@ fn rewrite_xmp(document: &str, changes: &XmpChanges<'_>) -> Result<String, Image
                 }
             }
             Event::Start(ref start)
-                if depth == 3 && changes.removes_property(&name_of(start.name().as_ref())) =>
+                if description_depth.is_some_and(|at| depth == at + 1)
+                    && changes.removes_property(&name_of(start.name().as_ref())) =>
             {
                 skip_depth = Some(depth);
                 depth += 1;
             }
             Event::Empty(ref start)
-                if depth == 3 && changes.removes_property(&name_of(start.name().as_ref())) => {}
-            Event::Start(_) => {
+                if description_depth.is_some_and(|at| depth == at + 1)
+                    && changes.removes_property(&name_of(start.name().as_ref())) => {}
+            Event::Start(ref start) => {
+                if description_depth.is_none() && name_of(start.name().as_ref()) == "rdf:RDF" {
+                    description_depth = Some(depth + 1);
+                }
                 depth += 1;
                 writer.write_event(event).map_err(xmp_error)?;
             }
@@ -659,6 +735,9 @@ fn rewrite_xmp(document: &str, changes: &XmpChanges<'_>) -> Result<String, Image
                 writer.write_event(other).map_err(xmp_error)?;
             }
         }
+    }
+    if description_depth.is_none() || (!first_description_done && changes_set_anything(changes)) {
+        return Err(xmp_error("no rdf:Description to edit"));
     }
     String::from_utf8(writer.into_inner()).map_err(xmp_error)
 }
@@ -674,19 +753,8 @@ fn edit_jpeg_xmp(
     let existing = segments.iter().position(is_xmp);
     let (prefix, document, suffix) = match existing {
         Some(index) => {
-            let body = std::str::from_utf8(&segments[index].payload[XMP_HEADER.len()..])
-                .map_err(|_| ImageEditError::Malformed("XMP is not UTF-8".into()))?;
-            match (body.find("<x:xmpmeta"), body.find("</x:xmpmeta>")) {
-                (Some(start), Some(end)) => {
-                    let end = end + "</x:xmpmeta>".len();
-                    (
-                        body[..start].to_owned(),
-                        body[start..end].to_owned(),
-                        body[end..].to_owned(),
-                    )
-                }
-                _ => (String::new(), FRESH_XMP.to_owned(), String::new()),
-            }
+            let (prefix, document, suffix) = xmp_parts(&segments[index])?;
+            (prefix.to_owned(), document.to_owned(), suffix.to_owned())
         }
         None if changes.strip_gps && !changes_set_anything(changes) => return Ok(()),
         None => (String::new(), FRESH_XMP.to_owned(), String::new()),
@@ -923,19 +991,12 @@ pub(crate) fn rewrite_jpeg_xmp_packet(
     let existing = segments.iter().position(is_xmp);
     let (prefix, document, suffix) = match existing {
         Some(index) => {
-            let body = std::str::from_utf8(&segments[index].payload[XMP_HEADER.len()..])
-                .map_err(|_| ImageEditError::Malformed("XMP is not UTF-8".into()))?;
-            match (body.find("<x:xmpmeta"), body.find("</x:xmpmeta>")) {
-                (Some(start), Some(end)) => {
-                    let end = end + "</x:xmpmeta>".len();
-                    (
-                        body[..start].to_owned(),
-                        Some(body[start..end].to_owned()),
-                        body[end..].to_owned(),
-                    )
-                }
-                _ => (String::new(), None, String::new()),
-            }
+            let (prefix, document, suffix) = xmp_parts(&segments[index])?;
+            (
+                prefix.to_owned(),
+                Some(document.to_owned()),
+                suffix.to_owned(),
+            )
         }
         None => (String::new(), None, String::new()),
     };

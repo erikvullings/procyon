@@ -640,6 +640,44 @@ describe('action-command-controller uninstallApplication wiring', () => {
     expect(downloadEntry).not.toHaveBeenCalled();
   });
 
+  it('packs both files of a RAW+JPEG tile chosen in the pane', () => {
+    const entry = bundleEntry();
+    const partner = { providerId: 'local', uri: 'file:///partner.cr3' };
+    const setArchiveCreateRequest = vi.fn();
+    const context = fakeContext({
+      state: () => ({
+        contextMenu: { paneId: 'pane-1', entries: [entry], x: 0, y: 0 },
+        directories: new Map([
+          [
+            'pane-1',
+            {
+              state: { type: 'loaded' },
+              location: { providerId: 'local', uri: 'file:///' },
+              entries: [entry],
+              hasMore: false,
+            },
+          ],
+        ]),
+        registeredActions: [
+          {
+            id: 'core.pack',
+            title: 'Pack',
+            category: 'file',
+            defaultShortcuts: [],
+            contextRequirements: {},
+            source: { kind: 'core' },
+          },
+        ],
+      }),
+      setArchiveCreateRequest,
+      withPartners: (_paneId, locations) => [...locations, partner],
+    });
+    createActionCommandController(context).invokeContextMenuAction('core.pack');
+    expect(setArchiveCreateRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ sources: [entry.location, partner] }),
+    );
+  });
+
   it('invokeContextMenuAction does nothing when the action is unavailable (e.g. multi-selection)', () => {
     const paneId = 'pane-1' as PaneId;
     const bundle = bundleEntry();

@@ -165,7 +165,6 @@ import {
   installModalMenuCloser,
   registerMenus,
 } from '../components/menu-coordinator';
-import { withPairPartners } from '../features/culling/pair-operations';
 import { createColorTagsWiring } from '../features/entry-metadata/color-tags-wiring';
 import { GitRepositoryLoader } from '../features/git/git-repository-loader';
 import { detectImageDecodeSupport } from '../features/preview/image-decode-support';
@@ -567,9 +566,21 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openGalleryEntry: (paneId, entry) =>
       previewWiring.openGalleryEntry(shellState.client, paneId, entry),
     loadAllPages: (paneId) => shellState.navigation.loadAllPages(paneId),
+    visibleEntries: (paneId, tabId) => {
+      const tab = ui(shellState).workspace?.panesById[paneId]?.tabsById[tabId];
+      return tab === undefined ? [] : visibleEntriesOf(paneId, tab);
+    },
     updateLightboxSettings: (update) => updateLightboxSettings(update),
   });
   cullingWiring = culling;
+  /** File operations on what a pane shows; a RAW+JPEG tile brings both files (task 0518). */
+  const prepareFileOperationEntries = async (
+    paneId: PaneId,
+    entries: readonly EntrySummary[],
+  ): Promise<readonly EntrySummary[] | undefined> => {
+    const prepared = await basketWiring.prepareFileOperationEntries(paneId, entries);
+    return prepared === undefined ? undefined : culling.withPartnerEntries(paneId, prepared);
+  };
   knowledgeWiring = createKnowledgeWiring(shellState, core);
   assistantWiring = createAssistantWiring(shellState, core);
   chatWiring = createChatWiring(shellState, core);
@@ -1622,7 +1633,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       if (currentWorkspace === undefined) return false;
       return basketWiring.removeSelectedBasketItems(currentWorkspace.activePaneId);
     },
-    prepareFileOperationEntries: basketWiring.prepareFileOperationEntries,
+    prepareFileOperationEntries,
     clipboard: miscWiring.clipboard,
     getViewer: (paneId) => {
       const tabId = ui(shellState).workspace?.panesById[paneId]?.activeTabId;
@@ -1706,11 +1717,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     selectedLocations: () => {
       const locations = miscWiring.selectedLocations();
       const active = activeDirectory();
-      return active === undefined
-        ? locations
-        : culling.withPartners(activeTabKey(active.paneId), locations);
+      return active === undefined ? locations : culling.withPartners(active.paneId, locations);
     },
     cullViewed: culling.cullViewed,
+    withPartners: culling.withPartners,
     invokeActionById: (actionId, parameters, context) =>
       shellState.actionCommandController.invokeActionById(actionId, parameters, context),
     openViewer: (paneId, entry, initialSearch, openMetadata) =>
@@ -2097,7 +2107,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       return true;
     },
     openPluginPane: previewWiring.openPluginPane,
-    prepareFileOperationEntries: basketWiring.prepareFileOperationEntries,
+    prepareFileOperationEntries,
     replaceClipboard: (next) => miscWiring.replaceClipboard(next),
     resolvePasteClipboard: miscWiring.resolvePasteClipboard,
     toast: (options) => toast(options),
@@ -2110,6 +2120,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     runBrowserTransfer: browserTransferWiring.runAction,
     openTerminalPickerDialog: (request) => shellState.dialogs.openTerminalPickerDialog(request),
     setArchiveCreateRequest: (request) => shellState.dialogs.openArchiveCreate(request),
+    withPartners: culling.withPartners,
     calculateChecksums: () => {
       setOverlay(shellState, 'checksum', true);
       shellState.checksumController.calculateChecksums(CHECKSUM_ALGORITHMS);
@@ -2442,6 +2453,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openPhoto: knowledgeWiring.openPhoto,
     trashPhotos: (locations) => shellState.opsController.trash(locations),
     paneCulling: culling.paneCulling,
+    withPartners: culling.withPartners,
     viewedCulling: culling.viewedCulling,
     isKnowledgeSourceOpen: (evidence) =>
       [...shellState.viewerByTab.values()].some(
@@ -2859,7 +2871,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               ui(shellState).currentSettings?.keepSidecarsWithPhotos === false
                 ? Promise.resolve(undefined)
                 : attrs.client.getOperationCompanions(kind, sources, signal).catch(() => undefined);
-            const guarded = withActiveSourceGuard(
+            return withActiveSourceGuard(
               withPermanentDeleteConfirmation(
                 withOperationConfirmation(
                   shellState.rawOpsController,
@@ -2891,13 +2903,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                   (operation) => operation !== undefined,
                 ),
             );
-            // A RAW+JPEG tile stands for both files; the dialogs below see both (task 0518).
-            return withPairPartners(guarded, (sources) => {
-              const active = activeDirectory();
-              return active === undefined
-                ? sources
-                : culling.withPartners(activeTabKey(active.paneId), sources);
-            });
           },
         },
         workspace: {

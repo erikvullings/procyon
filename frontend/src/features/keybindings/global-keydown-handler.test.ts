@@ -2096,3 +2096,20 @@ describe('file clipboard shortcuts from the quick-filter input', () => {
     }
   });
 });
+
+describe('photo compare view', () => {
+  it('ignores keys while it is open, even with the focus on the body', () => {
+    const toggleSyncBrowsing = vi.fn();
+    const context = makeContext({ toggleSyncBrowsing });
+    const press = () =>
+      createGlobalKeydownHandler(context)(keydown('s', { ctrlKey: true, altKey: true }));
+    const overlay = document.createElement('div');
+    overlay.className = 'fm-compare';
+    document.body.append(overlay);
+    press();
+    overlay.remove();
+    expect(toggleSyncBrowsing).not.toHaveBeenCalled();
+    press();
+    expect(toggleSyncBrowsing).toHaveBeenCalledOnce();
+  });
+});

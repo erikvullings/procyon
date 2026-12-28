@@ -666,4 +666,96 @@ mod tests {
             None
         );
     }
+
+    /// A JPEG whose XMP segment holds `document` as is.
+    fn jpeg_with_segment(document: &str) -> Vec<u8> {
+        let mut jpeg = Vec::new();
+        image::DynamicImage::new_rgb8(8, 8)
+            .write_to(
+                &mut std::io::Cursor::new(&mut jpeg),
+                image::ImageFormat::Jpeg,
+            )
+            .expect("encode");
+        let mut payload = b"http://ns.adobe.com/xap/1.0/\0".to_vec();
+        payload.extend_from_slice(document.as_bytes());
+        let mut out = jpeg[..2].to_vec();
+        out.extend_from_slice(&[0xFF, 0xE1]);
+        out.extend_from_slice(
+            &u16::try_from(payload.len() + 2)
+                .expect("length")
+                .to_be_bytes(),
+        );
+        out.extend_from_slice(&payload);
+        out.extend_from_slice(&jpeg[2..]);
+        out
+    }
+
+    const BARE: &str = r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="2"><dc:subject><rdf:Bag><rdf:li>keep-me</rdf:li></rdf:Bag></dc:subject></rdf:Description></rdf:RDF>"#;
+
+    fn unwrapped_packets() -> [String; 3] {
+        [
+            BARE.to_owned(),
+            format!(r#"<x:xapmeta xmlns:x="adobe:ns:meta/">{BARE}</x:xapmeta>"#),
+            format!(
+                "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n{BARE}\n<?xpacket end=\"w\"?>"
+            ),
+        ]
+    }
+
+    #[test]
+    fn a_packet_without_an_xmpmeta_wrapper_is_read_and_rewritten_not_replaced() {
+        for packet in unwrapped_packets() {
+            let jpeg = jpeg_with_segment(&packet);
+            assert_eq!(
+                read_embedded_culling(&jpeg).expect("read")[&CullingProperty::Rating],
+                "2"
+            );
+            let out = write_culling_jpeg(&jpeg, &edit(&[(CullingProperty::Rating, Some("5"))]))
+                .expect("write")
+                .expect("changed");
+            assert!(out.windows(7).any(|w| w == b"keep-me"), "{packet}");
+            assert_eq!(
+                read_embedded_culling(&out).expect("read")[&CullingProperty::Rating],
+                "5"
+            );
+        }
+    }
+
+    #[test]
+    fn an_unusable_existing_segment_is_an_error_not_a_blank() {
+        for packet in ["", "<?xpacket begin=\"\"?><?xpacket end=\"w\"?>", "<a/>"] {
+            let jpeg = jpeg_with_segment(packet);
+            assert!(
+                write_culling_jpeg(&jpeg, &edit(&[(CullingProperty::Rating, Some("5"))])).is_err(),
+                "{packet}"
+            );
+        }
+    }
+
+    #[test]
+    fn merging_annotations_keeps_an_unwrapped_packet() {
+        for packet in unwrapped_packets() {
+            let additions = crate::XmpAdditions {
+                description: Some("new caption".into()),
+                ..Default::default()
+            };
+            let (out, _) =
+                crate::merge_jpeg_xmp(&jpeg_with_segment(&packet), &additions).expect("merge");
+            assert!(out.windows(7).any(|w| w == b"keep-me"), "{packet}");
+            assert!(out.windows(11).any(|w| w == b"new caption"), "{packet}");
+        }
+    }
+
+    #[test]
+    fn editing_fields_keeps_an_unwrapped_packet() {
+        for packet in unwrapped_packets() {
+            let change = crate::ImageEdit {
+                title: crate::Change::Set("new title".into()),
+                ..Default::default()
+            };
+            let out = crate::apply_image_edit(&jpeg_with_segment(&packet), &change).expect("edit");
+            assert!(out.windows(7).any(|w| w == b"keep-me"), "{packet}");
+            assert!(out.windows(9).any(|w| w == b"new title"), "{packet}");
+        }
+    }
 }

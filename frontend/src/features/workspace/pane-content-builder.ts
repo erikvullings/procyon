@@ -468,6 +468,8 @@ export interface PaneContentContext {
   ): { culling: PhotoCulling | undefined; partners: readonly EntrySummary[] } | undefined;
   /** Moves photos to the recycle bin through the confirmed delete flow (task 0431). */
   trashPhotos(locations: readonly Location[]): Promise<unknown>;
+  /** `locations` chosen in a pane plus the RAW files its RAW+JPEG tiles stand for (task 0518). */
+  withPartners?(paneId: PaneId, locations: readonly Location[]): readonly Location[];
   isKnowledgeSourceOpen(evidence: KnowledgeEvidence): boolean;
   closeEditorTab(paneId: PaneId, tabId: TabId): void;
   /** Actions for paths and URLs in the file edited in `paneId` (task 0271). */
@@ -742,6 +744,11 @@ export function createPaneContentBuilder(
         (saved) => JSON.stringify(saved.query) === JSON.stringify(currentSearchQuery),
       ) ??
         false);
+    /** What a drag from this pane carries: both files of a RAW+JPEG tile. */
+    const dragged = (entries: readonly EntrySummary[]): readonly Location[] => {
+      const locations = entries.map((entry) => entry.location);
+      return context.withPartners?.(paneId, locations) ?? locations;
+    };
     return {
       ...(pluginPanel === undefined
         ? {}
@@ -1321,19 +1328,19 @@ export function createPaneContentBuilder(
       },
       onContextMenu: (entries, x, y) => context.openContextMenu(paneId, entries, x, y),
       onDragStart: (draggedEntries, event) => {
-        context.setDraggedLocations(draggedEntries.map((entry) => entry.location));
+        context.setDraggedLocations(dragged(draggedEntries));
         event.dataTransfer?.setData('application/x-fm-locations', 'internal');
         if (event.dataTransfer != null) event.dataTransfer.effectAllowed = 'copyMove';
       },
       ...(context.state().nativeDragOutSupported
         ? {
             onPointerDragStart: (draggedEntries) => {
-              context.setDraggedLocations(draggedEntries.map((entry) => entry.location));
+              context.setDraggedLocations(dragged(draggedEntries));
             },
             onPointerDragCancel: () => context.setDraggedLocations([]),
             pointerDragEffect: (event) => operationForDrop(context.state().platform, event),
             onPointerDragOut: (draggedEntries) => {
-              const locations = draggedEntries.map((entry) => entry.location);
+              const locations = dragged(draggedEntries);
               context.setDraggedLocations(locations);
               context.setNativeDragSourceInternal(true);
               return client.startNativeDrag(locations).catch((error: unknown) => {

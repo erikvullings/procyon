@@ -104,6 +104,8 @@ export interface ActionCommandControllerContext {
     actionId: string,
     entry: EntrySummary,
   ): 'opened' | 'blocked' | 'unavailable';
+  /** `locations` chosen in a pane plus the RAW files its RAW+JPEG tiles stand for (task 0518). */
+  withPartners?(paneId: PaneId, locations: readonly Location[]): readonly Location[];
   prepareFileOperationEntries?(
     paneId: PaneId,
     entries: readonly EntrySummary[],
@@ -827,8 +829,9 @@ export function createActionCommandController(
     }
     if (action.id === 'core.pack' || action.id === 'core.moveToArchive') {
       if (menu.entries.length === 0 || directory.location === undefined) return;
+      const chosen = menu.entries.map((entry) => entry.location);
       context.setArchiveCreateRequest({
-        sources: menu.entries.map((entry) => entry.location),
+        sources: context.withPartners?.(menu.paneId, chosen) ?? chosen,
         destinationDirectory: directory.location,
         moveSources: action.id === 'core.moveToArchive',
       });

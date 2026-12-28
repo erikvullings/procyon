@@ -302,3 +302,82 @@ async fn clearing_an_in_camera_value_of_a_raw_is_overridden_in_the_sidecar() {
     );
     assert_eq!(fs::read(dir.path().join("f.arw")).expect("raw"), embedded);
 }
+
+#[tokio::test]
+async fn a_stem_sidecar_is_not_shared_between_unrelated_files_of_one_name() {
+    let dir = TempDir::new().expect("temp");
+    fs::write(dir.path().join("a.jpg"), jpeg()).expect("jpeg");
+    fs::write(dir.path().join("a.png"), b"png").expect("png");
+    fs::write(dir.path().join("a.mov"), b"mov").expect("mov");
+    let shared = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="-1"/></rdf:RDF></x:xmpmeta>"#;
+    fs::write(dir.path().join("a.xmp"), shared).expect("sidecar");
+    let service = service(dir.path());
+
+    assert_eq!(
+        state(&service, dir.path(), "a.jpg").await.1,
+        PhotoFlagDto::None
+    );
+    assert_eq!(
+        state(&service, dir.path(), "a.png").await.1,
+        PhotoFlagDto::None
+    );
+    let done = cull(&service, dir.path(), &["a.png"], rating(2)).await;
+
+    assert_eq!(done.state, OperationStateDto::Completed);
+    assert_eq!(
+        fs::read_to_string(dir.path().join("a.xmp")).expect("sidecar"),
+        shared
+    );
+    assert!(dir.path().join("a.png.xmp").exists());
+}
+
+#[tokio::test]
+async fn a_raw_and_its_developed_partner_share_the_stem_sidecar() {
+    let dir = TempDir::new().expect("temp");
+    fs::write(dir.path().join("a.heic"), b"heic").expect("heic");
+    fs::write(dir.path().join("a.cr3"), b"raw").expect("raw");
+    fs::write(dir.path().join("a.mov"), b"mov").expect("mov");
+    let service = service(dir.path());
+
+    cull(&service, dir.path(), &["a.cr3"], rating(5)).await;
+
+    assert_eq!(state(&service, dir.path(), "a.heic").await.0, 5);
+}
+
+#[tokio::test]
+async fn a_rewritten_file_gets_a_new_modification_time() {
+    let dir = TempDir::new().expect("temp");
+    let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+    for (name, bytes) in [("b.jpg", jpeg()), ("c.cr3", b"raw".to_vec())] {
+        fs::write(dir.path().join(name), bytes).expect("photo");
+    }
+    let service = service(dir.path());
+    cull(&service, dir.path(), &["c.cr3"], rating(1)).await;
+    for name in ["b.jpg", "c.xmp"] {
+        fs::File::options()
+            .write(true)
+            .open(dir.path().join(name))
+            .and_then(|file| file.set_modified(old))
+            .expect("age");
+    }
+    let modified = |name: &str| {
+        fs::metadata(dir.path().join(name))
+            .and_then(|metadata| metadata.modified())
+            .expect("mtime")
+    };
+
+    let done = cull(&service, dir.path(), &["b.jpg", "c.cr3"], rating(3)).await;
+    assert!(modified("b.jpg") > old);
+    assert!(modified("c.xmp") > old);
+
+    for name in ["b.jpg", "c.xmp"] {
+        fs::File::options()
+            .write(true)
+            .open(dir.path().join(name))
+            .and_then(|file| file.set_modified(old))
+            .expect("age");
+    }
+    undo(&service, &done).await;
+    assert!(modified("b.jpg") > old);
+    assert!(modified("c.xmp") > old);
+}

@@ -1,7 +1,8 @@
 //! Culling: ratings, pick/reject flags and colour labels kept in XMP (task 0518).
 //!
 //! A value lives in the photo's sidecar and, for JPEG, in the file's own packet. Reading prefers
-//! the sidecar (`photo.jpg.xmp`, then `photo.xmp`), then the embedded packet. A rejected photo is
+//! the sidecar (`photo.jpg.xmp`, then `photo.xmp` where that is unambiguous), then the embedded
+//! packet. A rejected photo is
 //! `xmp:Rating` -1, as Lightroom stores it.
 
 use std::collections::HashMap;
@@ -18,7 +19,9 @@ use fm_transport_dto::{
 use fm_vfs::{ListOptions, ProviderRegistry};
 use tokio_util::sync::CancellationToken;
 
+use super::scan::is_photo_name;
 use super::stage::{EMBEDDED_XMP_HEADER_BYTES, read_bounded};
+use super::write_back::is_raw_name;
 use crate::error::ApplicationError;
 use crate::rejection::{Rejection, reason};
 
@@ -83,7 +86,8 @@ impl<'a> Sidecars<'a> {
             .ok_or_else(|| "the folder listing is missing".to_owned())
     }
 
-    /// The sidecars of `photo`, the one that wins first.
+    /// The sidecars of `photo`, the one that wins first: `photo.jpg.xmp`, and `photo.xmp` only
+    /// when it cannot belong to another file of that name (see [`owns_stem_sidecar`]).
     pub(super) async fn of(
         &mut self,
         photo: &Location,
@@ -94,9 +98,14 @@ impl<'a> Sidecars<'a> {
             return Ok(Vec::new());
         };
         let files = self.folder(&parent, cancellation).await?;
-        let candidates = [format!("{name}.xmp"), format!("{}.xmp", stem_of(&name))];
+        let stem_named = owns_stem_sidecar(&name, files.keys());
+        let candidates = [
+            Some(format!("{name}.xmp")),
+            stem_named.then(|| format!("{}.xmp", stem_of(&name))),
+        ];
         Ok(candidates
             .iter()
+            .flatten()
             .filter_map(|candidate| files.get(&candidate.to_lowercase()).cloned())
             .collect())
     }
@@ -117,9 +126,7 @@ impl<'a> Sidecars<'a> {
             .folder(&parent, cancellation)
             .await?
             .keys()
-            .any(|other| {
-                *other != own && stem_of(other) == stem && super::write_back::is_raw_name(other)
-            }))
+            .any(|other| *other != own && stem_of(other) == stem && is_raw_name(other)))
     }
 
     /// Records a sidecar this run created.
@@ -130,6 +137,32 @@ impl<'a> Sidecars<'a> {
             files.insert(name.to_lowercase(), sidecar.clone());
         }
     }
+}
+
+/// Developed files that pair with a RAW of the same name (as the panes pair them).
+const DEVELOPED_EXTENSIONS: [&str; 5] = ["jpg", "jpeg", "heic", "heif", "hif"];
+const VIDEO_EXTENSIONS: [&str; 6] = ["avi", "m4v", "mkv", "mov", "mp4", "mts"];
+
+fn has_extension(name: &str, extensions: &[&str]) -> bool {
+    name.rsplit_once('.')
+        .is_some_and(|(_, extension)| extensions.contains(&extension.to_ascii_lowercase().as_str()))
+}
+
+/// Whether `photo.xmp` is `name`'s: it is a RAW, the developed partner of one, or the only
+/// picture or video of that name. `folder` holds the lower-case names next to it.
+fn owns_stem_sidecar<'a>(name: &str, folder: impl Iterator<Item = &'a String>) -> bool {
+    if is_raw_name(name) {
+        return true;
+    }
+    let (own, stem) = (name.to_lowercase(), stem_of(name).to_lowercase());
+    let (mut alone, mut has_raw) = (true, false);
+    for other in folder.filter(|other| **other != own && stem_of(other) == stem) {
+        has_raw |= is_raw_name(other);
+        alone &= !(is_raw_name(other)
+            || is_photo_name(other)
+            || has_extension(other, &VIDEO_EXTENSIONS));
+    }
+    alone || (has_raw && has_extension(name, &DEVELOPED_EXTENSIONS))
 }
 
 pub(super) fn stem_of(name: &str) -> &str {

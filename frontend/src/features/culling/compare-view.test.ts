@@ -41,6 +41,18 @@ describe('compare view', () => {
     expect(onPromote).toHaveBeenCalledWith(entries[1], [entries[0], entries[2]]);
   });
 
+  it('takes the focus back when the confirmation closes', () => {
+    const { press } = mount();
+    press('1');
+    const cancel = [...root.querySelectorAll<HTMLButtonElement>('.fm-compare-confirm button')].at(
+      -1,
+    );
+    cancel?.focus();
+    cancel?.click();
+    m.redraw.sync();
+    expect(document.activeElement).toBe(root.querySelector('.fm-compare'));
+  });
+
   it('closes on Escape, cancelling a pending choice first', () => {
     const { onPromote, onClose, press } = mount();
     press('1');
