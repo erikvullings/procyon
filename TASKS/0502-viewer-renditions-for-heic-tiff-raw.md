@@ -1,6 +1,6 @@
 # 0502 Viewer renditions for images the web view cannot show
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, frontend, media
 Depends on: 0501
@@ -46,3 +46,17 @@ Windows, against the parity rule (spec rule 9).
 - 2026-12-20 claude: drafted from the viewer review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-28 claude: **done**, with the HEIC limit below.
+  - `fm-metadata`: `rendition.rs` (TIFF incl. 16-bit and CMYK, PSD/PSB, RAW, HEIF) and `color.rs`.
+    Colour management is `moxcms` (pure Rust, already in the tree through `image`), not `lcms2`/`qcms`.
+    RAW gives the largest embedded JPEG, CR3's media track included; no demosaicing.
+  - `fm-application/media/rendition.rs`: provider preview for screen size (OneDrive), then the
+    platform decoder for HEIF/AVIF (non-local files through a private temporary copy, never a vault's),
+    then our readers over ranged reads. Cloud placeholders are refused. 2 at a time, 512 MiB of
+    source, 16384 px / 100 MP out; cached in the thumbnail cache (results over a quarter of it are not).
+  - `GET /api/v1/renditions`, Tauri `get_image_rendition` (raw bytes; `cancel_thumbnail` stops it).
+  - Viewer: startup probe (`image-decode-support.ts`), screen-sized first, full size on first zoom.
+    Probe samples checked in WKWebView (all three decode) and headless Chrome (AVIF only).
+  - **HEIC:** full size needs a system decoder (macOS; Windows with the HEIF extensions). Elsewhere
+    only a JPEG inside the file is shown, so an ordinary iPhone HEIC gives the viewer's error message.
+  - Not tested: the running app by hand, Windows shell (its thumbnails stop at 4096 px), Linux.

@@ -842,7 +842,7 @@ Both waves are otherwise finished. None of this blocks wave 3.
 3. 0512 Editor essentials. **Done.**
 4. 0513 File compare merge and large files (needs 0511). **Done.**
 5. 0501 More thumbnail formats (needs 0500). **Done.**
-6. 0502 Viewer renditions for HEIC/TIFF/RAW (needs 0501).
+6. 0502 Viewer renditions for HEIC/TIFF/RAW (needs 0501). **Done.**
 7. 0519 Video remux and subtitles.
 8. 0518 Photo culling.
 9. 0530 Accessibility announcements and alternatives (needs 0066).
@@ -947,7 +947,7 @@ Thumbnails and viewers:
 
 - [x] 0500 Thumbnail cache keyed by identity, with partial reads *(media, high — every hit reads the whole file; nothing above 25 MB gets a thumbnail)*
 - [x] 0501 Thumbnails for HEIC, RAW, more video, rendered PDF and Office *(media, platform, medium — needs 0500)*
-- [ ] 0502 Viewer renditions for images the web view cannot show *(media, frontend, medium — needs 0501)*
+- [x] 0502 Viewer renditions for images the web view cannot show *(media, frontend, medium — needs 0501)*
 - [x] 0503 Text viewer and editor: encodings beyond UTF-8 *(viewers, medium)*
 
 Remote:
