@@ -26,6 +26,10 @@ version = "0.8.0-17"
 [profile.dev]
 debug = "line-tables-only"
 
+# Nobody steps through dependencies, and their line tables dominate target/ (task 0561).
+[profile.dev.package."*"]
+debug = false
+
 # The vault's key derivation (scrypt, task 0555) takes many seconds unoptimised.
 [profile.dev.package.scrypt]
 opt-level = 3
