@@ -4897,6 +4897,16 @@ export const de = {
     certPrivateKeyHidden:
       'Diese Datei enthält auch einen privaten Schlüssel, der nie angezeigt wird.',
     certNone: 'Keine Zertifikate in dieser Datei.',
+    showSource: 'Als Text anzeigen',
+    untitled: '(ohne Namen)',
+    calendarEmpty: 'Keine Termine oder Kontakte in dieser Datei.',
+    eventStart: 'Beginn',
+    eventEnd: 'Ende',
+    eventLocation: 'Ort',
+    eventDescription: 'Beschreibung',
+    contactOrganisation: 'Organisation',
+    contactPhone: 'Telefon',
+    contactEmail: 'E-Mail',
   },
   playlist: {
     format: 'Format',

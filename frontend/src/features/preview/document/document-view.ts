@@ -1,4 +1,6 @@
 import m, { type Component } from 'mithril';
+import { t } from '../../../i18n';
+import { renderCalendar } from './calendar-view';
 import { CertificateView } from './certificate-view';
 import type { DocumentActions, FileViewerDocument } from './document-loader';
 import { FontSpecimen } from './font-specimen';
@@ -15,9 +17,31 @@ function body({ document, actions }: DocumentViewAttrs): m.Children {
       return m(FontSpecimen, { info: document.info, bytes: document.bytes });
     case 'certificate':
       return m(CertificateView, { file: document.file, onUnlock: actions.onUnlock });
+    case 'calendar':
+      return renderCalendar(document.data);
   }
 }
 
+/** The documents that are text files offer their source. A certificate file without any
+ * certificate does too, unless it holds a private key: it may be a public key or a request. */
+function offersSource(document: FileViewerDocument): boolean {
+  if (document.type === 'certificate') {
+    const { file } = document;
+    return file.certificates.length === 0 && !file.hasPrivateKey && file.password === 'notNeeded';
+  }
+  return document.type !== 'font';
+}
+
 export const DocumentView: Component<DocumentViewAttrs> = {
-  view: ({ attrs }) => m('.fm-file-viewer-body.fm-document-preview', { tabindex: 0 }, body(attrs)),
+  view: ({ attrs }) =>
+    m('.fm-file-viewer-body.fm-document-preview', { tabindex: 0 }, [
+      offersSource(attrs.document)
+        ? m(
+            'button.fm-document-source',
+            { type: 'button', onclick: attrs.actions.onShowSource },
+            t('documentPreview', 'showSource'),
+          )
+        : undefined,
+      body(attrs),
+    ]),
 };

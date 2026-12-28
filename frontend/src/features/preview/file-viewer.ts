@@ -2785,6 +2785,7 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                                                           document: state.content.document,
                                                           actions: attrs.documentActions ?? {
                                                             onUnlock: noop,
+                                                            onShowSource: noop,
                                                           },
                                                         }),
                                                       ]

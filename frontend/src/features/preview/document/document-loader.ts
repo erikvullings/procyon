@@ -3,19 +3,26 @@ import type { WorkspaceClient } from '../../../api/client/workspace-client';
 import { t } from '../../../i18n';
 import type { CertificateFile, EntrySummary, FontInfo } from '../../../models';
 import { readEntireFileBytes } from '../content-preview';
+import { type CalendarDocumentData, parseCalendarText } from './calendar-parser';
 import type { DocumentKind } from './document-kind';
 
 /** Largest font handed to the web view; the backend refuses the same size. */
 export const MAX_FONT_BYTES = 32 * 1024 * 1024;
 
+/** Largest calendar or address book parsed. */
+export const MAX_CALENDAR_BYTES = 4 * 1024 * 1024;
+
 export type FileViewerDocument =
   | { readonly type: 'font'; readonly info: FontInfo; readonly bytes: Uint8Array }
-  | { readonly type: 'certificate'; readonly file: CertificateFile };
+  | { readonly type: 'certificate'; readonly file: CertificateFile }
+  | { readonly type: 'calendar'; readonly data: CalendarDocumentData };
 
 /** What the document views ask of their host. */
 export interface DocumentActions {
   /** Reads a password-protected file again with `password`. */
   readonly onUnlock: (password: string) => void;
+  /** Shows the file as plain text instead. */
+  readonly onShowSource: () => void;
 }
 
 /** A parsed document, rendered by `DocumentView`. */
@@ -55,5 +62,9 @@ export async function loadDocument(
         type: 'certificate',
         file: await client.readCertificates(entry.location, password, signal),
       };
+    case 'calendar': {
+      const bytes = await readBounded(client, entry, signal, MAX_CALENDAR_BYTES);
+      return { type: 'calendar', data: parseCalendarText(new TextDecoder().decode(bytes)) };
+    }
   }
 }

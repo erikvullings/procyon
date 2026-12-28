@@ -1,9 +1,10 @@
 /** Which document renderer of task 0520 claims an extension. */
-export type DocumentKind = 'font' | 'certificate';
+export type DocumentKind = 'font' | 'certificate' | 'calendar';
 
 const EXTENSIONS: Readonly<Record<DocumentKind, readonly string[]>> = {
   font: ['ttf', 'otf', 'woff', 'woff2'],
   certificate: ['pem', 'crt', 'cer', 'der', 'p12', 'pfx'],
+  calendar: ['ics', 'vcf'],
 };
 
 export function documentKindFor(extension: string | undefined): DocumentKind | undefined {
@@ -15,4 +16,10 @@ export function documentKindFor(extension: string | undefined): DocumentKind | u
 
 export function isDocumentKind(kind: string): kind is DocumentKind {
   return Object.hasOwn(EXTENSIONS, kind);
+}
+
+/** Whether the kind is a text file that can also be read as such. Certificates are not: a PEM
+ * file may hold a private key, which is never shown. */
+export function hasDocumentSource(kind: DocumentKind): boolean {
+  return kind === 'calendar';
 }

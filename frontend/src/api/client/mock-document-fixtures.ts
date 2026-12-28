@@ -27,12 +27,39 @@ ew==
 -----END CERTIFICATE-----
 `;
 
+const CALENDAR = [
+  'BEGIN:VCALENDAR',
+  'VERSION:2.0',
+  'BEGIN:VEVENT',
+  'SUMMARY:Planning',
+  'DTSTART:20270105T090000Z',
+  'DTEND:20270105T100000Z',
+  'LOCATION:Room 4',
+  'END:VEVENT',
+  'END:VCALENDAR',
+].join('\r\n');
+
+const CONTACTS = [
+  'BEGIN:VCARD',
+  'VERSION:3.0',
+  'FN:Ada Lovelace',
+  'TEL:+44 20 7946 0000',
+  'EMAIL:ada@example.com',
+  'END:VCARD',
+].join('\r\n');
+
+const TEXT_FIXTURES: Readonly<Record<string, string>> = {
+  'Work-certificate.pem': CERTIFICATE_PEM,
+  'Work-calendar.ics': CALENDAR,
+  'Work-contacts.vcf': CONTACTS,
+};
+
 function fromBase64(text: string): Uint8Array {
   return Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
 }
 
 export function mockDocumentContent(uri: string): Uint8Array | undefined {
   if (uri.endsWith('/Wordmark.ttf')) return fromBase64(SPECIMEN_TTF);
-  if (uri.endsWith('/Work-certificate.pem')) return new TextEncoder().encode(CERTIFICATE_PEM);
-  return undefined;
+  const text = TEXT_FIXTURES[uri.slice(uri.lastIndexOf('/') + 1)];
+  return text === undefined ? undefined : new TextEncoder().encode(text);
 }

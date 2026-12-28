@@ -47,7 +47,7 @@ import {
   readEntireFileBytes,
   resolvePreviewKind,
 } from './content-preview';
-import { type DocumentKind, isDocumentKind } from './document/document-kind';
+import { type DocumentKind, hasDocumentSource, isDocumentKind } from './document/document-kind';
 import { type FileViewerDocumentContent, loadDocument } from './document/document-loader';
 import { prepareDocxPreviewHtml, searchDocxHtml } from './docx-preview';
 import {
@@ -570,6 +570,8 @@ export interface FileViewerController {
   toggleMetadataPanel(): void;
   /** Opens a password-protected certificate archive (task 0520). */
   unlockDocument(password: string): void;
+  /** Shows a calendar, address book or notebook as plain text. */
+  showDocumentSource(): void;
   /** Selects (or clears) the clicked feature of a geographic file (task 0277). */
   selectGeoFeature(index: number | undefined): void;
   /** Switches a geographic file between the map and its raw text or tree view. */
@@ -1870,6 +1872,15 @@ export function createFileViewerController(
     });
   }
 
+  async function showSource(): Promise<void> {
+    const controller = beginRequest();
+    try {
+      await loadInitialText(controller);
+    } catch (error: unknown) {
+      if (isCurrent(controller)) publish({ status: 'error', entry, message: errorMessage(error) });
+    }
+  }
+
   /** Reads a locked file again. The password is passed on and not kept. */
   async function unlockDocument(password: string): Promise<void> {
     const controller = beginRequest();
@@ -1917,11 +1928,11 @@ export function createFileViewerController(
         const format = playlistFormatForExtension(previewExtension(entry));
         if (format === undefined) publish({ status: 'unsupported', entry });
         else await loadPlaylist(controller, format);
-      } else if (isDocumentKind(kind)) {
+      } else if (isDocumentKind(kind) && !(hasDocumentSource(kind) && search?.query.trim())) {
         await showDocument(controller, kind);
       } else if (kind === 'text' && previewRoute() !== undefined) {
         await loadPluginPreview(controller, previewRoute() as PreviewPluginRoute);
-      } else if (kind === 'text') {
+      } else if (kind === 'text' || isDocumentKind(kind)) {
         await loadInitialText(controller);
         // Run initial search if pre-populated from content search results.
         if (search?.query.trim()) {
@@ -3504,6 +3515,7 @@ export function createFileViewerController(
     toggleMetadataPanel,
     selectGeoFeature,
     unlockDocument: (password) => void unlockDocument(password),
+    showDocumentSource: () => void showSource(),
     toggleGeoRaw,
     openCsvOnMap,
     setCsvOptions,

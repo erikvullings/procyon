@@ -83,3 +83,8 @@
   gap: 0.5rem;
   max-width: 20rem;
 }
+
+.fm-document-source {
+  float: right;
+  cursor: pointer;
+}

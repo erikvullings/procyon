@@ -30,6 +30,7 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'documentPreview.fontStyle': ['fr'],
   'documentPreview.no': ['es', 'it'],
   'documentPreview.certPassword': ['it'],
+  'documentPreview.contactOrganisation': ['de'],
   'documentPreview.fontVersion': ['fr', 'de'],
   'previousVersions.snapshot': ['nl', 'de', 'it'],
   'previousVersions.source': ['fr'],

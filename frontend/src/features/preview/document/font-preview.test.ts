@@ -77,7 +77,11 @@ describe('font preview', () => {
       new AbortController().signal,
     );
     m.mount(root, {
-      view: () => m(DocumentView, { document: loaded, actions: { onUnlock: vi.fn() } }),
+      view: () =>
+        m(DocumentView, {
+          document: loaded,
+          actions: { onUnlock: vi.fn(), onShowSource: vi.fn() },
+        }),
     });
     await vi.waitFor(() => {
       m.redraw.sync();
