@@ -129,8 +129,8 @@ Reproduce the model-level comparison with:
 ```sh
 PROCYON_GEMMA_PROBE_MODEL_DIR="$PWD/target/embeddinggemma-probe/google--embeddinggemma-2/914f7f89142e33e77833254d9c9b90c3cef7303b" \
   cargo test --release -p fm-semantic-worker --features gemma-metal \
-  --test embeddinggemma_image_parity \
-  metal_mixed_library_matches_cpu_and_upstream_for_every_modality \
+  --test it \
+  embeddinggemma_image_parity::metal_mixed_library_matches_cpu_and_upstream_for_every_modality \
   -- --ignored --exact --nocapture
 ```
 
@@ -147,8 +147,8 @@ Run on Apple Silicon after fetching the verified originals:
 node scripts/fetch-embeddinggemma-probe.mjs
 PROCYON_GEMMA_PROBE_MODEL_DIR="$PWD/target/embeddinggemma-probe/google--embeddinggemma-2/914f7f89142e33e77833254d9c9b90c3cef7303b" \
   /usr/bin/time -l cargo test --release -p fm-semantic-worker \
-  --features gemma-metal --test embeddinggemma_image_parity \
-  metal_image_matches_cpu_and_upstream_at_every_dimension -- --ignored --nocapture
+  --features gemma-metal --test it \
+  embeddinggemma_image_parity::metal_image_matches_cpu_and_upstream_at_every_dimension -- --ignored --nocapture
 ```
 
 `/usr/bin/time -l` reports process peak resident bytes. Run once to compile,

@@ -8,7 +8,7 @@
     uv run score.py --gold /tmp/gold --dump /tmp/dump --tables tables.json --verified verified.txt
 
 `--dump` holds one folder per method (`text-layer/`, `ml/`, ...) of `<pdf>.jsonl` files written by
-`cargo test -p fm-semantic-docling --test corpus_dump -- --ignored`. `--gold` holds the MiniCPM
+`cargo test -p fm-semantic-docling --test it corpus_dump:: -- --ignored`. `--gold` holds the MiniCPM
 transcriptions (`<pdf>/p-0007.txt`, `tables/<id>.html`); a hand-corrected page or table can be
 placed next to it as `p-0007.verified.txt` / `<id>.verified.html` and wins over the model output.
 

@@ -533,7 +533,7 @@ impl DirectoryService {
     /// cancellation/revision/watch state in `self.panes`, so expanding a tree node can never
     /// race with or cancel a pane's own in-flight listing for the same location (see
     /// `list_children_does_not_disturb_a_pane_s_own_in_flight_listing` in
-    /// `fm-application/tests/directory_tree.rs`).
+    /// `fm-application/tests/it/directory_tree.rs`).
     pub async fn list_children(
         &self,
         location: &fm_domain::Location,

@@ -1007,3 +1007,7 @@ From the 2026-12-20 review. Numbers 0527–0532. Workspace restore is covered by
 ## Comics
 
 - [ ] 0560 Extract a library crate from compress_comics *(backend, medium — external repo; Procyon integration is a later task)*
+
+## Build and developer tooling
+
+- [x] 0561 Reduce `target/` disk usage during development *(build, medium)*
