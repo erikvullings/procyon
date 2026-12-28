@@ -51,3 +51,35 @@
   border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
   padding: 0.25rem 0;
 }
+
+.fm-document-card {
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 4px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.fm-document-card h3 {
+  font-size: 1rem;
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.fm-document-card .fm-document-facts {
+  margin: 0;
+}
+
+.fm-document-lines {
+  white-space: pre-line;
+}
+
+.fm-document-warning {
+  color: var(--fm-error);
+}
+
+.fm-certificate-unlock {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 20rem;
+}

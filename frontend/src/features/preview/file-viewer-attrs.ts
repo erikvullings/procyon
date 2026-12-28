@@ -74,6 +74,7 @@ export function fileViewerAttrs(
     onSelectVideoAudio: (id) => void controller.selectVideoAudio(id),
     onVideoPlaybackFailed: () => void controller.videoPlaybackFailed(),
     onSelectGeoFeature: (index) => controller.selectGeoFeature(index),
+    documentActions: { onUnlock: (password) => controller.unlockDocument(password) },
     onToggleGeoRaw: () => controller.toggleGeoRaw(),
     onOpenCsvOnMap: () => controller.openCsvOnMap(),
     onCsvOptions: (options) => controller.setCsvOptions(options),

@@ -3,6 +3,7 @@
 pub(crate) mod archive_summary;
 pub(crate) mod audio_tags;
 pub(crate) mod cancellable_requests;
+pub(crate) mod certificate_preview;
 pub(crate) mod content_streaming;
 pub(crate) mod docx_preview;
 pub(crate) mod font_preview;

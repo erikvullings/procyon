@@ -76,7 +76,9 @@ describe('font preview', () => {
       'font',
       new AbortController().signal,
     );
-    m.mount(root, { view: () => m(DocumentView, { document: loaded }) });
+    m.mount(root, {
+      view: () => m(DocumentView, { document: loaded, actions: { onUnlock: vi.fn() } }),
+    });
     await vi.waitFor(() => {
       m.redraw.sync();
       expect(root.querySelectorAll('.fm-font-sample')).toHaveLength(SPECIMEN_SIZES.length);

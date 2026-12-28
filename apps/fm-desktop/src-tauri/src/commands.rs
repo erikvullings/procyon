@@ -3376,6 +3376,11 @@ service_command! {
 }
 
 service_command! {
+/// The certificates of a file, without private keys (task 0520).
+    [async result] read_certificates(request: fm_transport_dto::ReadCertificatesRequestDto) -> fm_transport_dto::CertificateFileDto;
+}
+
+service_command! {
 /// The editable tags of audio files (task 0538).
     [async result] read_audio_tags(request: fm_transport_dto::ReadAudioTagsRequestDto) -> Vec<fm_transport_dto::AudioTagsDto>;
 }

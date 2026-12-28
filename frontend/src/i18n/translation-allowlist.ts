@@ -28,6 +28,8 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'a11y.concept': ['fr'],
   'action.lightbox': 'all',
   'documentPreview.fontStyle': ['fr'],
+  'documentPreview.no': ['es', 'it'],
+  'documentPreview.certPassword': ['it'],
   'documentPreview.fontVersion': ['fr', 'de'],
   'previousVersions.snapshot': ['nl', 'de', 'it'],
   'previousVersions.source': ['fr'],

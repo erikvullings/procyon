@@ -146,6 +146,17 @@ impl FileManagerService {
         crate::media::font_preview::read_font_info(&self.providers, request).await
     }
 
+    /// The certificates of a PEM, DER or PKCS#12 file, without private keys (task 0520).
+    ///
+    /// # Errors
+    /// The file is too large, unreadable or not a certificate.
+    pub async fn read_certificates(
+        &self,
+        request: fm_transport_dto::ReadCertificatesRequestDto,
+    ) -> Result<fm_transport_dto::CertificateFileDto, ApplicationError> {
+        crate::media::certificate_preview::read_certificates(&self.providers, request).await
+    }
+
     /// Saves an audio file's embedded cover as a new file beside it (task 0538).
     ///
     /// # Errors

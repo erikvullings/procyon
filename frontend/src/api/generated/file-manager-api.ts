@@ -40,6 +40,7 @@ import type {
   CancelKnowledgeAnswerRequestDto,
   CancelKnowledgeSearchRequestDto,
   CaptureNoteRequestDto,
+  CertificateFileDto,
   ChatConversationDto,
   ChatConversationSummaryDto,
   ChatReplyEventDto,
@@ -318,6 +319,7 @@ import type {
   QuerySqliteViewResponseDto,
   RagPreviewDto,
   ReadAudioTagsRequestDto,
+  ReadCertificatesRequestDto,
   ReadDocxPreviewResourceRequestDto,
   ReadDocxPreviewResourceResponseDto,
   ReadFileRangeRequestDto,
@@ -5207,6 +5209,54 @@ export const listFileTemplates = async ( options?: Parameters<typeof fetchMutato
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export type readCertificatesResponse200 = {
+  data: CertificateFileDto
+  status: 200
+}
+
+export type readCertificatesResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type readCertificatesResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type readCertificatesResponseSuccess = (readCertificatesResponse200) & {
+  headers: Headers;
+};
+export type readCertificatesResponseError = (readCertificatesResponse400 | readCertificatesResponse403) & {
+  headers: Headers;
+};
+
+export type readCertificatesResponse = (readCertificatesResponseSuccess | readCertificatesResponseError)
+
+export const getReadCertificatesUrl = () => {
+
+
+
+
+  return `/api/v1/files/certificates`
+}
+
+/**
+ * @summary The public parts of a certificate file.
+ */
+export const readCertificates = async (readCertificatesRequestDto: ReadCertificatesRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<readCertificatesResponse> => {
+
+  return fetchMutator<readCertificatesResponse>(getReadCertificatesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(readCertificatesRequestDto)
   }
 );}
 

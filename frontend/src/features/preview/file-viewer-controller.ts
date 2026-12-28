@@ -568,6 +568,8 @@ export interface FileViewerController {
   copyContent(): Promise<void>;
   /** Opens/closes the Alt+Space metadata/info sub-panel, computing its content on first open. */
   toggleMetadataPanel(): void;
+  /** Opens a password-protected certificate archive (task 0520). */
+  unlockDocument(password: string): void;
   /** Selects (or clears) the clicked feature of a geographic file (task 0277). */
   selectGeoFeature(index: number | undefined): void;
   /** Switches a geographic file between the map and its raw text or tree view. */
@@ -1853,8 +1855,12 @@ export function createFileViewerController(
     return true;
   }
 
-  async function showDocument(controller: AbortController, kind: DocumentKind): Promise<void> {
-    const document = await loadDocument(client, entry, kind, controller.signal);
+  async function showDocument(
+    controller: AbortController,
+    kind: DocumentKind,
+    password?: string,
+  ): Promise<void> {
+    const document = await loadDocument(client, entry, kind, controller.signal, password);
     if (!isCurrent(controller)) return;
     publish({
       status: 'ready',
@@ -1862,6 +1868,16 @@ export function createFileViewerController(
       content: { kind: 'document', document },
       metadataPanelOpen: initialMetadataOpen,
     });
+  }
+
+  /** Reads a locked file again. The password is passed on and not kept. */
+  async function unlockDocument(password: string): Promise<void> {
+    const controller = beginRequest();
+    try {
+      await showDocument(controller, 'certificate', password);
+    } catch (error: unknown) {
+      if (isCurrent(controller)) publish({ status: 'error', entry, message: errorMessage(error) });
+    }
   }
 
   async function load(): Promise<void> {
@@ -3487,6 +3503,7 @@ export function createFileViewerController(
     copyContent,
     toggleMetadataPanel,
     selectGeoFeature,
+    unlockDocument: (password) => void unlockDocument(password),
     toggleGeoRaw,
     openCsvOnMap,
     setCsvOptions,

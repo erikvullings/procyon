@@ -1,18 +1,22 @@
 import type { DocumentPreviewClient } from '../../../api/client/document-preview-client';
 import type { WorkspaceClient } from '../../../api/client/workspace-client';
 import { t } from '../../../i18n';
-import type { EntrySummary, FontInfo } from '../../../models';
+import type { CertificateFile, EntrySummary, FontInfo } from '../../../models';
 import { readEntireFileBytes } from '../content-preview';
 import type { DocumentKind } from './document-kind';
 
 /** Largest font handed to the web view; the backend refuses the same size. */
 export const MAX_FONT_BYTES = 32 * 1024 * 1024;
 
-export type FileViewerDocument = {
-  readonly type: 'font';
-  readonly info: FontInfo;
-  readonly bytes: Uint8Array;
-};
+export type FileViewerDocument =
+  | { readonly type: 'font'; readonly info: FontInfo; readonly bytes: Uint8Array }
+  | { readonly type: 'certificate'; readonly file: CertificateFile };
+
+/** What the document views ask of their host. */
+export interface DocumentActions {
+  /** Reads a password-protected file again with `password`. */
+  readonly onUnlock: (password: string) => void;
+}
 
 /** A parsed document, rendered by `DocumentView`. */
 export interface FileViewerDocumentContent {
@@ -38,6 +42,7 @@ export async function loadDocument(
   entry: EntrySummary,
   kind: DocumentKind,
   signal: AbortSignal,
+  password?: string,
 ): Promise<FileViewerDocument> {
   switch (kind) {
     case 'font': {
@@ -45,5 +50,10 @@ export async function loadDocument(
       const bytes = await readBounded(client, entry, signal, MAX_FONT_BYTES);
       return { type: 'font', info, bytes };
     }
+    case 'certificate':
+      return {
+        type: 'certificate',
+        file: await client.readCertificates(entry.location, password, signal),
+      };
   }
 }

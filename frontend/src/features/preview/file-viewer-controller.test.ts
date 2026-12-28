@@ -72,6 +72,7 @@ function setup(): {
       readFileRange: vi.fn(),
       readGeoFile: vi.fn().mockRejectedValue(new Error('not geographic')),
       readFontInfo: vi.fn(),
+      readCertificates: vi.fn(),
       getImageRendition: vi.fn(),
       readImageMetadata: vi.fn(),
       mediaUrl: vi.fn(),
@@ -211,32 +212,31 @@ describe('file viewer controller', () => {
     );
   });
 
-  it('shows a .pem file as readable text, not hex/unsupported', async () => {
+  it('shows a .pem file as its certificates, never as raw text (task 0520)', async () => {
     const context = setup();
-    const pem = ['-----BEGIN CERTIFICATE-----', 'MIIBhX', '-----END CERTIFICATE-----', ''].join(
-      '\n',
-    );
-    const location = { providerId: 'local', uri: 'file:///tmp/cert.pem' };
-    vi.mocked(context.client.readFileRange).mockResolvedValue({
-      data: Array.from(Buffer.from(pem, 'utf8')),
-      offset: 0,
-      length: pem.length,
-      eof: true,
-      probablyBinary: false,
+    vi.mocked(context.client.readCertificates).mockResolvedValue({
+      certificates: [],
+      hasPrivateKey: true,
+      password: 'notNeeded',
+      truncated: false,
     });
     createFileViewerController({
       client: context.client,
       entry: entry({
-        location,
+        location: { providerId: 'local', uri: 'file:///library/cert.pem' },
         name: 'cert.pem',
         extension: 'pem',
         mimeType: 'application/x-pem-file',
       }),
       update: (state) => context.states.push(state),
     });
-    await vi.waitFor(() => expect(textOf(context.states.at(-1))).not.toBeUndefined());
-    expect(context.states.at(-1)).toMatchObject({ status: 'ready', content: { kind: 'text' } });
-    expect(textOf(context.states.at(-1))).toContain('BEGIN CERTIFICATE');
+    await vi.waitFor(() =>
+      expect(context.states.at(-1)).toMatchObject({
+        status: 'ready',
+        content: { kind: 'document', document: { type: 'certificate' } },
+      }),
+    );
+    expect(context.client.readFileRange).not.toHaveBeenCalled();
   });
 
   it('reports an unavailable materialized image as a read error, not an unsupported format', async () => {

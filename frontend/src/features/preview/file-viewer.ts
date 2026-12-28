@@ -34,6 +34,7 @@ import { PlaylistView, type PlaylistViewAttrs } from '../playlist/playlist-view'
 import { copyText } from './clipboard';
 import { previewExtension } from './content-preview';
 import { copyWithToast } from './copy-with-toast';
+import type { DocumentActions } from './document/document-loader';
 import { DocumentView } from './document/document-view';
 import { documentSummaryActionKey, supportsDocumentSummary } from './document-summary-support';
 import type { FileViewerMetadata } from './file-metadata';
@@ -152,6 +153,8 @@ export interface FileViewerAttrs {
   readonly onOpenPhoto?: (location: Location) => void;
   /** The host window, for the lightbox's full screen; absent means the element Fullscreen API. */
   readonly windowHost?: LightboxWindowHost;
+  /** Actions of the document previews (task 0520). */
+  readonly documentActions?: DocumentActions;
   readonly onSelectGeoFeature?: (index: number | undefined) => void;
   readonly onToggleGeoRaw?: () => void;
   readonly onOpenCsvOnMap?: () => void;
@@ -2780,6 +2783,9 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                                                         m(DocumentView, {
                                                           key: state.entry.location.uri,
                                                           document: state.content.document,
+                                                          actions: attrs.documentActions ?? {
+                                                            onUnlock: noop,
+                                                          },
                                                         }),
                                                       ]
                                                     : renderImageBody(attrs, state, onImageLoad),

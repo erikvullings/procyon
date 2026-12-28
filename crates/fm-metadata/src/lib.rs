@@ -8,6 +8,7 @@ mod audio;
 mod audio_write;
 mod bmff;
 mod cache;
+mod certificate;
 mod color;
 mod embedded_thumbnail;
 mod font;
@@ -42,6 +43,9 @@ pub use audio_write::{
     AudioEditError, AudioTagEdit, AudioTags, TagChange, apply_audio_edit, read_audio_tags,
 };
 pub use cache::{ThumbnailCache, ThumbnailCacheError};
+pub use certificate::{
+    CertificateError, CertificateFile, CertificateInfo, CertificatePassword, read_certificates,
+};
 pub use embedded_thumbnail::{
     EMBEDDED_PREVIEW_PREFIX_BYTES, jpeg_with_embedded_preview_for_tests,
     thumbnail_from_embedded_preview,

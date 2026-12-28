@@ -4191,6 +4191,54 @@
         }
       }
     },
+    "/api/v1/files/certificates": {
+      "post": {
+        "summary": "The public parts of a certificate file.",
+        "operationId": "readCertificates",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadCertificatesRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateFileDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a readable certificate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The file is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/files/docx/close": {
       "post": {
         "summary": "Cancels and releases a DOCX preview session.",
@@ -19208,6 +19256,123 @@
             "minimum": 0
           }
         }
+      },
+      "CertificateDto": {
+        "type": "object",
+        "description": "The public facts of one certificate.",
+        "required": [
+          "subject",
+          "issuer",
+          "serial",
+          "notBefore",
+          "notAfter",
+          "subjectAltNames",
+          "keyAlgorithm",
+          "signatureAlgorithm",
+          "sha256",
+          "isCa",
+          "selfIssued"
+        ],
+        "properties": {
+          "isCa": {
+            "type": "boolean",
+            "description": "Whether it may sign certificates."
+          },
+          "issuer": {
+            "type": "string",
+            "description": "Issuer distinguished name."
+          },
+          "keyAlgorithm": {
+            "type": "string",
+            "description": "Public key type."
+          },
+          "keyBits": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Public key size.",
+            "minimum": 0
+          },
+          "notAfter": {
+            "type": "integer",
+            "format": "int64",
+            "description": "End of validity, in seconds since the Unix epoch."
+          },
+          "notBefore": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Start of validity, in seconds since the Unix epoch."
+          },
+          "selfIssued": {
+            "type": "boolean",
+            "description": "Whether issuer and subject are the same."
+          },
+          "serial": {
+            "type": "string",
+            "description": "Serial number in hex."
+          },
+          "sha256": {
+            "type": "string",
+            "description": "SHA-256 fingerprint, as colon-separated hex."
+          },
+          "signatureAlgorithm": {
+            "type": "string",
+            "description": "Signature algorithm."
+          },
+          "subject": {
+            "type": "string",
+            "description": "Subject distinguished name."
+          },
+          "subjectAltNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Subject alternative names, such as `DNS:example.com`."
+          }
+        }
+      },
+      "CertificateFileDto": {
+        "type": "object",
+        "description": "The certificates of a file. Private keys are never included.",
+        "required": [
+          "certificates",
+          "hasPrivateKey",
+          "password",
+          "truncated"
+        ],
+        "properties": {
+          "certificates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CertificateDto"
+            },
+            "description": "The certificates, in file order."
+          },
+          "hasPrivateKey": {
+            "type": "boolean",
+            "description": "Whether the file also holds a private key."
+          },
+          "password": {
+            "$ref": "#/components/schemas/CertificatePasswordDto",
+            "description": "Whether a password is still needed."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "Whether certificates beyond the cap were left out."
+          }
+        }
+      },
+      "CertificatePasswordDto": {
+        "type": "string",
+        "description": "Whether a certificate file still needs its password.",
+        "enum": [
+          "notNeeded",
+          "required",
+          "rejected"
+        ]
       },
       "ChangeAttributesDto": {
         "type": "object",
@@ -38170,6 +38335,27 @@
             "description": "At most 500 files."
           }
         }
+      },
+      "ReadCertificatesRequestDto": {
+        "type": "object",
+        "description": "Asks for the public parts of a certificate file.",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "A PEM, DER or PKCS#12 file."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Opens a PKCS#12 archive. Used for this request only."
+          }
+        },
+        "additionalProperties": false
       },
       "ReadDocxPreviewResourceRequestDto": {
         "type": "object",

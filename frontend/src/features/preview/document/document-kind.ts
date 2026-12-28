@@ -1,8 +1,9 @@
 /** Which document renderer of task 0520 claims an extension. */
-export type DocumentKind = 'font';
+export type DocumentKind = 'font' | 'certificate';
 
 const EXTENSIONS: Readonly<Record<DocumentKind, readonly string[]>> = {
   font: ['ttf', 'otf', 'woff', 'woff2'],
+  certificate: ['pem', 'crt', 'cer', 'der', 'p12', 'pfx'],
 };
 
 export function documentKindFor(extension: string | undefined): DocumentKind | undefined {

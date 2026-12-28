@@ -181,7 +181,10 @@ pub use disk_usage::{
     SaveDiskUsageScanRequestDto, SavedDiskUsageScanDto, ScanDiskUsageRequestDto,
     ScanDiskUsageResponseDto, join_disk_usage_uri,
 };
-pub use document_preview::{FontInfoDto, ReadFontInfoRequestDto};
+pub use document_preview::{
+    CertificateDto, CertificateFileDto, CertificatePasswordDto, FontInfoDto,
+    ReadCertificatesRequestDto, ReadFontInfoRequestDto,
+};
 pub use document_summary::{
     DocumentSummaryDto, DocumentSummaryPreviewDto, DocumentSummarySelectionModeDto,
     DocumentSummaryTargetDto, GenerateDocumentSummaryRequestDto, GetDocumentSummaryRequestDto,
