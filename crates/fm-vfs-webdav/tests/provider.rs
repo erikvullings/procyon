@@ -674,3 +674,34 @@ async fn identity_reports_the_etag_which_changes_with_the_content() {
     assert!(before.revision.is_some());
     assert_ne!(before.revision, after.revision);
 }
+
+#[tokio::test]
+async fn publishing_without_overwrite_keeps_a_file_that_appears_after_the_check() {
+    let fixture = WebDavFixture::start(FixtureAuth::Basic).await;
+    fixture.put("/.partial", b"mine").await;
+    fixture.appear_before_move("/report.txt", b"theirs").await;
+    let provider = provider(&fixture.base_url, WebDavAuthScheme::Basic);
+    let temporary = root().join(".partial").unwrap();
+
+    let result = provider
+        .commit_copy(
+            &EntryRef {
+                id: EntryId::new(),
+                location: temporary.clone(),
+            },
+            &temporary,
+            &root().join("report.txt").unwrap(),
+            fm_vfs::CopyCommitOptions {
+                overwrite: false,
+                preserve_metadata: false,
+            },
+            CancellationToken::new(),
+        )
+        .await;
+
+    assert!(
+        matches!(result, Err(VfsError::AlreadyExists { .. })),
+        "{result:?}"
+    );
+    assert_eq!(fixture.get("/report.txt").await.unwrap(), b"theirs");
+}

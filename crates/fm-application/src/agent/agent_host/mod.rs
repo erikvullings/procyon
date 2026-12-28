@@ -25,6 +25,8 @@ mod sub_agents;
 mod turn_host;
 mod turn_report;
 mod web;
+pub(crate) use web::checked_addresses;
+
 mod write;
 
 use std::path::{Path, PathBuf};

@@ -747,6 +747,47 @@ describe('TauriFileManagerClient', () => {
     });
   });
 
+  describe('native drag movement', () => {
+    async function subscribed() {
+      let handler: ((event: { payload: object }) => Promise<void>) | undefined;
+      onDragDropEvent.mockImplementation((candidate) => {
+        handler = candidate;
+        return Promise.resolve(vi.fn());
+      });
+      const events = vi.fn();
+      await new TauriFileManagerClient().subscribeNativeFileDrops(vi.fn(), events);
+      return { events, send: async (payload: object) => handler?.({ payload }) };
+    }
+
+    it('forwards where an incoming drag is', async () => {
+      const { events, send } = await subscribed();
+
+      await send({ type: 'enter', paths: ['/a'], position: { x: 1, y: 2 } });
+      await send({ type: 'over', position: { x: 3, y: 4 } });
+      await send({ type: 'leave' });
+
+      expect(events.mock.calls.map(([event]) => event)).toEqual([
+        { type: 'over', position: { x: 1, y: 2 } },
+        { type: 'over', position: { x: 3, y: 4 } },
+        { type: 'leave' },
+      ]);
+    });
+
+    it('says when dropped paths cannot be resolved', async () => {
+      const { events, send } = await subscribed();
+      invoke.mockRejectedValue(new Error('no'));
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      await send({ type: 'drop', paths: ['/a'], position: { x: 1, y: 2 } });
+
+      expect(events.mock.calls.map(([event]) => event)).toEqual([
+        { type: 'drop' },
+        { type: 'settled' },
+      ]);
+      error.mockRestore();
+    });
+  });
+
   describe('getFileIcon', () => {
     it('converts the Tauri byte array and silently falls back on errors', async () => {
       invoke.mockResolvedValueOnce([0x89, 0x50, 0x4e, 0x47]);

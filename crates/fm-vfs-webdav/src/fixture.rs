@@ -86,6 +86,7 @@ struct State {
     drop_chunk_once: Mutex<Option<String>>,
     /// Largest `PUT` body accepted; a bigger one is answered `413`.
     max_put: Mutex<Option<usize>>,
+    appear_before_move: Mutex<Option<(String, Vec<u8>)>>,
 }
 
 type Entries = Arc<Mutex<HashMap<String, StoredEntry>>>;
@@ -192,6 +193,7 @@ impl WebDavFixture {
             checksums: Mutex::new(HashMap::new()),
             drop_chunk_once: Mutex::new(None),
             max_put: Mutex::new(None),
+            appear_before_move: Mutex::new(None),
         });
         let served = Arc::clone(&state);
         let scheme = if tls.is_some() { "https" } else { "http" };
@@ -242,6 +244,12 @@ impl WebDavFixture {
     /// Refuses a `PUT` body larger than `bytes` with `413`, like a proxy with a body limit.
     pub async fn limit_put_size(&self, bytes: usize) {
         *self.state.max_put.lock().await = Some(bytes);
+    }
+
+    /// Has another client create `path` just as the next `MOVE` arrives, after anything the
+    /// caller checked beforehand.
+    pub async fn appear_before_move(&self, path: &str, body: &[u8]) {
+        *self.state.appear_before_move.lock().await = Some((path.to_owned(), body.to_vec()));
     }
 
     /// Seeds a file at an absolute remote path, e.g. `/report.txt`.
@@ -844,6 +852,19 @@ where
                 return;
             };
             let mut entries_guard = entries.lock().await;
+            if let Some((other, body)) = state.appear_before_move.lock().await.take() {
+                entries_guard.insert(other, StoredEntry::File(body));
+            }
+            if request
+                .headers
+                .get("overwrite")
+                .is_some_and(|value| value == "F")
+                && entries_guard.contains_key(&destination)
+            {
+                drop(entries_guard);
+                write_response(&mut write_half, "412 Precondition Failed", "", b"").await;
+                return;
+            }
             match entries_guard.remove(&path) {
                 Some(value) => {
                     entries_guard.insert(destination.clone(), value);

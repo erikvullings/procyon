@@ -37,6 +37,8 @@ pub(crate) struct OperationPlanner {
     pub(super) settings: Arc<Mutex<Settings>>,
     pub(super) audit_log_path: PathBuf,
     pub(super) force_cross_volume_moves: Arc<AtomicBool>,
+    /// Whether downloads may read this machine and its network.
+    local_downloads: bool,
     /// Where operations announce effects other capabilities follow (task 0428 write-back).
     pub(super) file_changes: Arc<crate::operations::file_changes::FileChangeHub>,
 }
@@ -55,6 +57,7 @@ impl OperationPlanner {
             settings,
             audit_log_path,
             force_cross_volume_moves,
+            local_downloads: false,
             file_changes: Arc::default(),
         }
     }
@@ -66,6 +69,14 @@ impl OperationPlanner {
         file_changes: Arc<crate::operations::file_changes::FileChangeHub>,
     ) -> Self {
         self.file_changes = file_changes;
+        self
+    }
+
+    /// For a host running on the person's own machine: a dropped link may point into their
+    /// network. A server host never allows that.
+    #[must_use]
+    pub(crate) fn with_local_downloads(mut self, local_downloads: bool) -> Self {
+        self.local_downloads = local_downloads;
         self
     }
 
@@ -203,6 +214,7 @@ impl OperationPlanner {
                         parent,
                         name,
                         url: download_url(url)?,
+                        local_network: self.local_downloads,
                     }) as Arc<dyn OperationExecutor>,
                     None => Arc::new(CreateFileExecutor {
                         provider,

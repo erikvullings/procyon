@@ -464,6 +464,7 @@ impl FileManagerService {
             build::build_llm_profiles(runtime, &settings_store, &credentials, &events);
         let stores = build::build_persisted_stores(&settings_store);
         let operations = build::build_operations(
+            runtime,
             &providers.registry,
             &platform,
             &settings,

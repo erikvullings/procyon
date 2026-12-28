@@ -177,7 +177,7 @@ pub(crate) fn is_public(ip: IpAddr) -> bool {
 
 /// The addresses of `url`'s host, and whether they are public. A local host must have been named
 /// by the person; link-local and metadata hosts are refused whatever was named.
-async fn checked_addresses(
+pub(crate) async fn checked_addresses(
     url: &Url,
     named: impl Fn(&Url) -> bool,
 ) -> Result<(Vec<SocketAddr>, bool), WebError> {

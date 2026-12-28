@@ -416,6 +416,7 @@ import type { StartPhotoWriteBackResponseDto } from '../generated/models/startPh
 import type { ToolbarLayoutDto } from '../generated/models/toolbarLayoutDto';
 import type { WorkspaceDto } from '../generated/models/workspaceDto';
 import type { UploadFileOptions } from './browser-transfer';
+import type { NativeDragEvent } from './client-types';
 import type { FileManagerClient, NativeFileDrop } from './file-manager-client';
 import { trustedOneDriveAuthorizationUrl } from './onedrive-authorization-url';
 import { operationFromDto } from './operation-mapping';
@@ -1128,13 +1129,24 @@ export class TauriFileManagerClient implements FileManagerClient {
     return invoke<ShellIntegrationStatus[]>('set_shell_integration', { integration, enabled });
   }
 
-  subscribeNativeFileDrops(listener: (drop: NativeFileDrop) => void): Promise<Unsubscribe> {
+  subscribeNativeFileDrops(
+    listener: (drop: NativeFileDrop) => void,
+    onDrag?: (event: NativeDragEvent) => void,
+  ): Promise<Unsubscribe> {
     // Listen on the *webview*, not the window: depending on how Tauri created it, a window's
     // webview reports OS drops as a webview event (`emit_to_webview`, only reaching Webview-
     // targeted listeners — the macOS case, task 0062 B1) or as a window event emitted to the
     // shared label, which Webview-targeted listeners also receive.
     return getCurrentWebview().onDragDropEvent(async ({ payload }) => {
-      if (payload.type !== 'drop') return;
+      if (payload.type === 'enter' || payload.type === 'over') {
+        onDrag?.({ type: 'over', position: payload.position });
+        return;
+      }
+      if (payload.type !== 'drop') {
+        onDrag?.({ type: 'leave' });
+        return;
+      }
+      onDrag?.({ type: 'drop' });
       try {
         const locations = await invoke<Location[]>('native_drag_locations', {
           paths: payload.paths,
@@ -1142,6 +1154,7 @@ export class TauriFileManagerClient implements FileManagerClient {
         listener({ locations, position: payload.position });
       } catch (error) {
         console.error('native file drop could not be resolved', error);
+        onDrag?.({ type: 'settled' });
       }
     });
   }

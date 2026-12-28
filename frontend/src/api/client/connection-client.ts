@@ -20,7 +20,7 @@ import type {
   WorkspaceProjection,
 } from '../../models';
 import type { EventStreamStatusObservable } from '../events/event-stream';
-import type { NativeFileDrop, OpenWithApplication } from './client-types';
+import type { NativeDragEvent, NativeFileDrop, OpenWithApplication } from './client-types';
 
 /**
  * Transport, host-lifecycle, platform and event-stream concerns (spec §12).
@@ -126,7 +126,11 @@ export interface ConnectionClient {
   subscribe(listener: (event: BackendEvent) => void): Promise<Unsubscribe>;
 
   /** Subscribes to Finder/Explorer file drops over the desktop window. */
-  subscribeNativeFileDrops(listener: (drop: NativeFileDrop) => void): Promise<Unsubscribe>;
+  subscribeNativeFileDrops(
+    listener: (drop: NativeFileDrop) => void,
+    /** Hears where the drag is before it drops. */
+    onDrag?: (event: NativeDragEvent) => void,
+  ): Promise<Unsubscribe>;
 
   /** Fires when the desktop host opened tabs for a launch (command line, "Open With",
    * `procyon://`). Never fires in a browser. */

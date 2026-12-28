@@ -112,6 +112,9 @@ zeroize.workspace = true
 [lints]
 workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+xattr.workspace = true
+
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 fm-platform-macos.workspace = true
 

@@ -13,12 +13,13 @@ use fm_operations::{
     OperationEntryError, OperationExecutor, OperationPlan, OperationProgressReporter,
     OperationUndo, PauseToken, PlanItem, UndoAction, UndoPlan,
 };
-use fm_vfs::{EntryRef, FileSystemProvider, WriteOptions};
+use fm_vfs::{EntryRef, FileSystemProvider};
 use tokio::io::AsyncWriteExt;
 use tokio_util::sync::CancellationToken;
 
 use super::errors::copy_stream_error;
 use super::fingerprint::fingerprint;
+use super::new_file::NewFile;
 use super::rename_plan::{
     NameRules, RenameProblem, RenameRequest, RenameStep, StepKind, plan_batch,
 };
@@ -551,25 +552,18 @@ impl OperationExecutor for CreateFileExecutor {
         _pause: &PauseToken,
         cancellation: &CancellationToken,
     ) -> Result<ExecutionOutcome, ExecutionError> {
-        let destination = self
-            .parent
-            .join(&self.name)
-            .map_err(|error| ExecutionError::Failed(error.to_string()))?;
-        // Creating a file is opening a writer (which refuses to overwrite an existing entry),
-        // optionally writing the initial bytes, and shutting it down - the same streaming
-        // primitive `copy_file` uses, so no dedicated provider capability/method is needed.
-        let mut writer = self
-            .provider
-            .open_write(&destination, WriteOptions::default(), cancellation.clone())
-            .await?;
-        if !self.content.is_empty() {
+        let (file, mut writer) =
+            NewFile::open(&self.provider, &self.parent, &self.name, cancellation).await?;
+        let written = async {
             writer
                 .write_all(&self.content)
                 .await
                 .map_err(copy_stream_error)?;
+            writer.shutdown().await.map_err(copy_stream_error)
         }
-        writer.shutdown().await.map_err(copy_stream_error)?;
+        .await;
         drop(writer);
+        file.finish(written, cancellation).await?;
         Ok(ExecutionOutcome::Completed)
     }
 

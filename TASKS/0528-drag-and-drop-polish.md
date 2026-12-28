@@ -63,12 +63,17 @@ for manual platform checks. Behaviour people expect from Finder and Explorer tha
   **Not done / open (why this stays in_progress):**
   - Desktop (Tauri): text and link drops never reach the webview. wry hands every OS drag to
     Tauri's handler, which swallows it and reports file paths only. Needs a native change.
-  - Desktop (Tauri): files dragged in from Finder/Explorer get no spring-loading or auto-scroll
-    (only the `drop` event is forwarded; `over` is not).
   - Tree nodes and favourite entries do not spring open (not in the acceptance criteria).
-  - A download shows no total size, so progress is bytes only. `fm-server` downloads from its own
-    network, including private and link-local addresses.
+  - A download shows no total size, so progress is bytes only.
   - No real-pointer or OS drag was run on any platform.
+
+- 2026-12-28 claude: review fixes. New files (download and plain `createFile`) are written to a
+  private temporary and published without overwriting, so zip destinations work and no final name
+  is ever removed. Downloads check every redirect hop: `fm-server` reads public addresses only, the
+  desktop all but link-local/metadata; no proxy is used. Downloaded local files are marked
+  (quarantine / Zone.Identifier). Desktop `over`/`leave` now drive spring-load and auto-scroll.
+  S3 and FTP have no atomic no-replace publish: a file created between the check and the rename
+  can still be replaced there.
 
 ## Manual verification (not run)
 

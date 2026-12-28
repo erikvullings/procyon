@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { type DragAssist, trackHtml5FileDrags } from './drag-assist';
+import { createNativeDragFeed, type DragAssist, trackHtml5FileDrags } from './drag-assist';
 
 function drag(type: string, init: Partial<Record<string, unknown>> = {}): Event {
   const event = new Event(type, { bubbles: true, cancelable: true });
@@ -65,6 +65,47 @@ describe('trackHtml5FileDrags', () => {
     expect(assist.leave).toHaveBeenCalled();
     window.dispatchEvent(new Event('pointermove'));
     window.dispatchEvent(new Event('pointermove'));
+    expect(assist.end).toHaveBeenCalledExactlyOnceWith(false);
+  });
+});
+
+describe('createNativeDragFeed', () => {
+  const assist = {
+    move: vi.fn(),
+    leave: vi.fn(),
+    end: vi.fn(async () => undefined),
+  } satisfies DragAssist;
+  const feed = createNativeDragFeed(assist, () => 2);
+
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => feed({ type: 'settled' }));
+
+  it('follows the drag in CSS pixels', () => {
+    feed({ type: 'over', position: { x: 20, y: 40 } });
+    expect(assist.move).toHaveBeenCalledWith(10, 20);
+  });
+
+  it('ends a drag that left the window at the next pointer movement', () => {
+    feed({ type: 'leave' });
+    expect(assist.leave).toHaveBeenCalled();
+    expect(assist.end).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event('pointermove'));
+    window.dispatchEvent(new Event('pointermove'));
+    expect(assist.end).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it('keeps what was opened while the dropped paths are resolved', () => {
+    feed({ type: 'leave' });
+    feed({ type: 'over', position: { x: 2, y: 2 } });
+    feed({ type: 'drop' });
+    window.dispatchEvent(new Event('pointermove'));
+    expect(assist.leave).toHaveBeenCalledTimes(2);
+    expect(assist.end).not.toHaveBeenCalled();
+  });
+
+  it('closes what no drop claimed', () => {
+    feed({ type: 'drop' });
+    feed({ type: 'settled' });
     expect(assist.end).toHaveBeenCalledExactlyOnceWith(false);
   });
 });

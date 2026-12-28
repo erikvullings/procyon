@@ -1,6 +1,6 @@
 /** The shell's one set of drop rules, and the drag helpers that go with them (task 0528). */
 
-import { trackHtml5FileDrags } from '../features/drag-drop/drag-assist';
+import { createNativeDragFeed, trackHtml5FileDrags } from '../features/drag-drop/drag-assist';
 import { createLocationDrop, type LocationDrop } from '../features/drag-drop/location-drop';
 import { configureSpringLoading, fileDragAssist } from '../features/drag-drop/pointer-file-drag';
 import { DEFAULT_SPRING_LOAD_DELAY_MS } from '../features/drag-drop/spring-load';
@@ -8,6 +8,9 @@ import type { BrowserTransferController } from '../features/transfer/browser-tra
 import { setUi, ui } from './panels';
 import { setRequest } from './requests';
 import type { ShellState } from './shell-state';
+
+/** Auto-scroll and spring-loading for drags the desktop host reports. */
+export const nativeDrag = createNativeDragFeed(fileDragAssist);
 
 export interface DropWiring {
   readonly locationDrop: LocationDrop;

@@ -46,6 +46,7 @@ mod errors;
 mod fingerprint;
 mod group;
 mod moves;
+mod new_file;
 mod plan;
 mod rename_plan;
 mod rename_validation;

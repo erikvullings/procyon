@@ -251,7 +251,7 @@ import {
   type SelectionReconcileContext,
   sortLabel,
 } from './directory-view-model';
-import { createDropWiring } from './drop-wiring';
+import { createDropWiring, nativeDrag } from './drop-wiring';
 import { createGitFilesWiring } from './git-files-wiring';
 import { createGitWiring } from './git-wiring';
 import { createImageMapWiring } from './image-map-wiring';
@@ -1449,7 +1449,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setUnsubscribeNativeFileDrops: (fn) => {
       shellState.unsubscribeNativeFileDrops = fn;
     },
-    subscribeNativeFileDrops: (callback) => shellState.client.subscribeNativeFileDrops(callback),
+    subscribeNativeFileDrops: (callback) =>
+      shellState.client.subscribeNativeFileDrops((drop) => {
+        callback(drop);
+        nativeDrag({ type: 'settled' });
+      }, nativeDrag),
     setNativeDragSourceInternal: (v) => {
       shellState.nativeDragSourceInternal = v;
     },

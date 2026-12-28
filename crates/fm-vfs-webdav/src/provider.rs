@@ -1155,8 +1155,14 @@ impl FileSystemProvider for WebDavFileSystemProvider {
                 location: destination.uri.clone(),
             });
         }
-        self.rename(&entry(temporary.clone()), destination, cancellation)
-            .await
+        let temporary = entry(temporary.clone());
+        if options.overwrite {
+            self.rename(&temporary, destination, cancellation).await
+        } else {
+            // The check above can be overtaken: the server has to refuse as well.
+            self.rename_exclusive(&temporary, destination, cancellation)
+                .await
+        }
     }
 
     /// Discarding a temporary that was never created must succeed (matches

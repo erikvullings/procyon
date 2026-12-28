@@ -1,5 +1,6 @@
 /** What happens while a drag rests over the app: auto-scroll and spring-loading (task 0528). */
 
+import type { NativeDragEvent } from '../../api/client/client-types';
 import { type AutoScroller, createAutoScroller } from './auto-scroll';
 import type { SpringLoader, SpringTarget } from './spring-load';
 
@@ -32,6 +33,31 @@ export function createDragAssist(options: {
       scroller.stop();
       return options.spring.end(dropped);
     },
+  };
+}
+
+/**
+ * Feeds OS drags the desktop host reports, in physical pixels, to `assist`. A drop that reaches a
+ * target ends the drag through the DOM event it raises; `settled` closes whatever it did not.
+ */
+export function createNativeDragFeed(
+  assist: DragAssist,
+  scale: () => number = () => window.devicePixelRatio || 1,
+): (event: NativeDragEvent) => void {
+  // No pointer events arrive while the drag lasts: the first one after it left says it is over.
+  const gone = (): void => void assist.end(false);
+  return (event) => {
+    window.removeEventListener('pointermove', gone);
+    if (event.type === 'over') {
+      assist.move(event.position.x / scale(), event.position.y / scale());
+    } else if (event.type === 'settled') {
+      void assist.end(false);
+    } else {
+      assist.leave();
+      if (event.type === 'leave') {
+        window.addEventListener('pointermove', gone, { once: true });
+      }
+    }
   };
 }
 

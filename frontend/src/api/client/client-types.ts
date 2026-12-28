@@ -21,6 +21,11 @@ export interface NativeFileDrop {
   readonly position: { readonly x: number; readonly y: number };
 }
 
+/** Where an OS drag over the desktop window is, in physical pixels, and how it went. */
+export type NativeDragEvent =
+  | { readonly type: 'over'; readonly position: { readonly x: number; readonly y: number } }
+  | { readonly type: 'leave' | 'drop' | 'settled' };
+
 export interface PluginPanelBounds {
   readonly x: number;
   readonly y: number;

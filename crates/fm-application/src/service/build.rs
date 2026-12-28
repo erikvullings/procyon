@@ -357,6 +357,7 @@ pub(super) struct OperationServices {
 }
 
 pub(super) fn build_operations(
+    runtime: RuntimeKindDto,
     providers: &ProviderRegistry,
     platform: &Arc<dyn PlatformAdapter>,
     settings: &Arc<Mutex<Settings>>,
@@ -389,7 +390,8 @@ pub(super) fn build_operations(
         audit_log_path.clone(),
         Arc::clone(&force_cross_volume_moves),
     )
-    .with_file_changes(Arc::clone(&file_changes));
+    .with_file_changes(Arc::clone(&file_changes))
+    .with_local_downloads(runtime == RuntimeKindDto::Tauri);
     let transfer_recovery = crate::operations::transfer_recovery::TransferRecoveryCoordinator::new(
         providers.clone(),
         journal.clone(),
