@@ -10,6 +10,7 @@ import type {
   Location,
   ScanDiskUsageResult,
 } from '../../models';
+import { contrastRatio } from '../../themes/contrast';
 import {
   buildTreemapScene,
   hitTestTreemap,
@@ -21,6 +22,7 @@ import { DiskUsageHistory, type DiskUsageHistoryClient } from './disk-usage-hist
 import {
   DEFAULT_TREEMAP_COLOURS,
   nodeColour,
+  parseCssColour,
   type Rgb,
   readTreemapPalette,
   type TreemapPalette,
@@ -162,6 +164,31 @@ function rgbCss([r, g, b]: Rgb): string {
   return `rgb(${r} ${g} ${b})`;
 }
 
+const WCAG_AA_TEXT_RATIO = 4.5;
+const WHITE: Rgb = [255, 255, 255];
+const BLACK: Rgb = [0, 0, 0];
+
+function rgbHex([r, g, b]: Rgb): string {
+  return `#${[r, g, b].map((value) => Math.round(value).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * Label colour for a title strip: the theme's own label colour if it reads on the strip, otherwise
+ * whichever of white or black contrasts more. Themes can set a strip darker than their text colour.
+ */
+export function readableLabelColour(strip: Rgb, themed: Rgb | undefined): string {
+  const background = rgbHex(strip);
+  const candidates = themed === undefined ? [WHITE, BLACK] : [themed, WHITE, BLACK];
+  const readable = candidates.find(
+    (candidate) => contrastRatio(rgbHex(candidate), background) >= WCAG_AA_TEXT_RATIO,
+  );
+  if (readable !== undefined) return rgbCss(readable);
+  const best = candidates.reduce((a, b) =>
+    contrastRatio(rgbHex(b), background) > contrastRatio(rgbHex(a), background) ? b : a,
+  );
+  return rgbCss(best);
+}
+
 function truncateToWidth(
   context: CanvasRenderingContext2D,
   text: string,
@@ -195,7 +222,10 @@ function paintScene(canvas: HTMLCanvasElement, scene: TreemapScene, palette: Tre
   );
   const style = getComputedStyle(canvas);
   const fontFamily = style.getPropertyValue('--fm-font-family').trim() || 'sans-serif';
-  const labelColour = style.getPropertyValue('--fm-disk-usage-label').trim() || 'white';
+  const labelColour = readableLabelColour(
+    palette.strip,
+    parseCssColour(style.getPropertyValue('--fm-disk-usage-label')),
+  );
   context.font = `600 ${LABEL_CSS_FONT_SIZE * scene.scale}px ${fontFamily}`;
   context.textBaseline = 'middle';
   context.fillStyle = labelColour;
