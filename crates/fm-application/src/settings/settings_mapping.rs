@@ -326,6 +326,7 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
             caption_scale_percent: settings.lightbox.caption_scale_percent,
             thumbnails_visible: settings.lightbox.thumbnails_visible,
             slideshow_interval_ms: settings.lightbox.slideshow_interval_ms,
+            advance_after_rating: settings.lightbox.advance_after_rating,
         },
         document_hub: DocumentHubSettingsDto {
             extensions: settings.document_hub.extensions,
@@ -754,6 +755,7 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
             caption_scale_percent: settings.lightbox.caption_scale_percent,
             thumbnails_visible: settings.lightbox.thumbnails_visible,
             slideshow_interval_ms: settings.lightbox.slideshow_interval_ms,
+            advance_after_rating: settings.lightbox.advance_after_rating,
         },
         document_hub: DocumentHubSettings {
             extensions: settings.document_hub.extensions,

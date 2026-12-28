@@ -25,9 +25,9 @@ use fm_transport_dto::{
     ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto, ReadFileRangeResponseDto,
     ReadGeoFileRequestDto, ReadImageGpsRequestDto, ReadImageGpsResponseDto,
     ReadImageMetadataRequestDto, ReadImageSummariesRequestDto, ReadImageSummariesResponseDto,
-    ReadPptxPreviewPdfRequestDto, ReadStructuredJsonWindowRequestDto,
-    ReadStructuredJsonWindowResponseDto, ReadStructuredRowsRequestDto,
-    ReadStructuredRowsResponseDto, RememberedArchivePasswordDto,
+    ReadPhotoCullingRequestDto, ReadPhotoCullingResponseDto, ReadPptxPreviewPdfRequestDto,
+    ReadStructuredJsonWindowRequestDto, ReadStructuredJsonWindowResponseDto,
+    ReadStructuredRowsRequestDto, ReadStructuredRowsResponseDto, RememberedArchivePasswordDto,
     RememberedArchivePasswordRequestDto, ResolveArchiveEditRequestDto,
     ResolveMetadataTokensRequestDto, ResolveMetadataTokensResponseDto, SaveDiskUsageScanRequestDto,
     SaveEditableFileRequestDto, SaveEditableFileResponseDto, SavedDiskUsageScanDto,
@@ -269,6 +269,35 @@ pub(crate) async fn read_image_summaries(
     state
         .service
         .read_image_summaries(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+/// The rating, pick flag and colour label of photos (task 0518).
+#[utoipa::path(
+    post,
+    path = "/api/v1/photos/culling/read",
+    operation_id = "readPhotoCulling",
+    request_body = ReadPhotoCullingRequestDto,
+    responses(
+        (status = 200, description = "Culling values per photo", body = ReadPhotoCullingResponseDto),
+        (status = 400, description = "Too many photos", body = ApplicationErrorDto),
+        (status = 403, description = "A photo is outside the accessible roots", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn read_photo_culling(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<ReadPhotoCullingRequestDto>,
+) -> Result<Json<ReadPhotoCullingResponseDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    for location in &request.locations {
+        crate::error::require_within_roots(location, &state.accessible_roots, request_id)?;
+    }
+    state
+        .service
+        .read_photo_culling(request)
         .await
         .map(Json)
         .map_err(|error| ApiError::new(error, request_id))

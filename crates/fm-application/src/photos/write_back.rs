@@ -51,7 +51,7 @@ const LOCAL_PROVIDER: &str = "local";
 /// RAW formats: an embedded write is never attempted, the file stays exactly as the camera made it.
 const RAW_EXTENSIONS: &[&str] = &[
     "3fr", "arw", "cr2", "cr3", "crw", "dcr", "dng", "erf", "iiq", "kdc", "mrw", "nef", "nrw",
-    "orf", "pef", "ptx", "raf", "rw2", "rwl", "sr2", "srf", "x3f",
+    "orf", "pef", "ptx", "raf", "rw2", "rwl", "sr2", "srf", "srw", "x3f",
 ];
 
 pub(crate) fn extension_of(name: &str) -> Option<String> {
@@ -331,6 +331,7 @@ impl WriteBackPlanner {
                 keep_backup,
                 items,
             }),
+            photo_culling: None,
             attribute_change: None,
             split_file: None,
             geo_transform: None,

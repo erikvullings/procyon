@@ -138,3 +138,52 @@ async fn an_unknown_job_is_not_found_for_progress_failures_and_cancel() {
         .expect("cancel");
     assert!(cancel.status().is_client_error(), "{}", cancel.status());
 }
+
+#[tokio::test]
+async fn culling_values_are_read_only_inside_the_accessible_roots() {
+    let allowed = tempfile::tempdir().expect("temp dir");
+    let outside = tempfile::tempdir().expect("temp dir");
+    std::fs::write(allowed.path().join("a.jpg"), [0xFF, 0xD8, 0xFF, 0xD9]).expect("fixture");
+    std::fs::write(
+        allowed.path().join("a.jpg.xmp"),
+        r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="-1" xmp:Label="Blue"/></rdf:RDF></x:xmpmeta>"#,
+    )
+    .expect("fixture");
+    std::fs::write(outside.path().join("b.jpg"), b"x").expect("fixture");
+
+    let workspace = tempfile::tempdir().expect("workspace");
+    let config = fm_server::config::ServerConfig {
+        dev_mode_auth_disabled: true,
+        roots: vec![allowed.path().to_path_buf()],
+        port: 0,
+        workspace_directory: workspace.path().to_path_buf(),
+        settings_directory: workspace.path().join("config"),
+        ..Default::default()
+    };
+    let service_config = fm_application::ServiceConfig::new(
+        fm_transport_dto::RuntimeKindDto::BrowserServer,
+        config.workspace_directory.clone(),
+        config.settings_directory.clone(),
+    );
+    let service = std::sync::Arc::new(common::build_with_room(move || {
+        fm_application::FileManagerService::from_config(service_config)
+    }));
+    let server = TestServer::spawn_with_service(config, service, workspace).await;
+    let read = |path: std::path::PathBuf| {
+        reqwest::Client::new()
+            .post(format!("{}/api/v1/photos/culling/read", server.base_url))
+            .json(&json!({ "locations": [location_json(&path)] }))
+            .send()
+    };
+    let root = allowed.path().canonicalize().expect("canonical root");
+
+    let inside = read(root.join("a.jpg")).await.expect("request");
+    assert_eq!(inside.status(), StatusCode::OK);
+    let body: Value = inside.json().await.expect("body");
+    assert_eq!(body["items"][0]["flag"], "reject");
+    assert_eq!(body["items"][0]["label"], "blue");
+    assert_eq!(body["items"][0]["rating"], 0);
+
+    let refused = read(outside.path().join("b.jpg")).await.expect("request");
+    assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+}

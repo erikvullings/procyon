@@ -7,6 +7,8 @@
  * Lightbox preferences (see `fm_settings::LightboxSettings`).
  */
 export interface LightboxSettingsDto {
+  /** Whether rating or flagging a photo moves on to the next one. */
+  advanceAfterRating?: boolean;
   /**
      * Caption size as a percentage of the default.
      * @minimum 0

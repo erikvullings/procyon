@@ -232,6 +232,24 @@ impl OperationExecutor for UndoExecutor {
                 UndoAction::RestoreAttributes { entry, .. } => {
                     items.push(PlanItem::new(entry.clone(), 0));
                 }
+                UndoAction::RestoreXmpProperties {
+                    entry,
+                    written,
+                    previous,
+                    created,
+                } => {
+                    crate::photos::culling_executor::restore_properties(
+                        &self.providers,
+                        entry,
+                        written,
+                        previous,
+                        *created,
+                        false,
+                        cancellation,
+                    )
+                    .await?;
+                    items.push(PlanItem::new(entry.clone(), 0));
+                }
                 UndoAction::TruncateBack { current, .. } => {
                     self.verify_fingerprint(current, cancellation).await?;
                     items.push(PlanItem::new(current.entry.clone(), 0));
@@ -291,7 +309,8 @@ impl OperationExecutor for UndoExecutor {
                 UndoAction::RestoreRenamed { created, .. } => {
                     created.entry.location == item.entry.location
                 }
-                UndoAction::RestoreAttributes { entry, .. } => {
+                UndoAction::RestoreAttributes { entry, .. }
+                | UndoAction::RestoreXmpProperties { entry, .. } => {
                     entry.location == item.entry.location
                 }
             })
@@ -338,6 +357,23 @@ impl OperationExecutor for UndoExecutor {
                     entry,
                     *restore,
                     *applied,
+                    cancellation,
+                )
+                .await?;
+            }
+            UndoAction::RestoreXmpProperties {
+                entry,
+                written,
+                previous,
+                created,
+            } => {
+                crate::photos::culling_executor::restore_properties(
+                    &self.providers,
+                    entry,
+                    written,
+                    previous,
+                    *created,
+                    true,
                     cancellation,
                 )
                 .await?;

@@ -311,6 +311,8 @@ import type {
   ReadImageSummariesRequestDto,
   ReadImageSummariesResponseDto,
   ReadNoteRequestDto,
+  ReadPhotoCullingRequestDto,
+  ReadPhotoCullingResponseDto,
   ReadPptxPreviewPdfRequestDto,
   ReadStructuredJsonWindowRequestDto,
   ReadStructuredJsonWindowResponseDto,
@@ -10820,6 +10822,54 @@ export const startPhotoWriteBack = async (photoWriteBackRequestDto: PhotoWriteBa
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(photoWriteBackRequestDto)
+  }
+);}
+
+
+
+export type readPhotoCullingResponse200 = {
+  data: ReadPhotoCullingResponseDto
+  status: 200
+}
+
+export type readPhotoCullingResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type readPhotoCullingResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type readPhotoCullingResponseSuccess = (readPhotoCullingResponse200) & {
+  headers: Headers;
+};
+export type readPhotoCullingResponseError = (readPhotoCullingResponse400 | readPhotoCullingResponse403) & {
+  headers: Headers;
+};
+
+export type readPhotoCullingResponse = (readPhotoCullingResponseSuccess | readPhotoCullingResponseError)
+
+export const getReadPhotoCullingUrl = () => {
+
+
+
+
+  return `/api/v1/photos/culling/read`
+}
+
+/**
+ * @summary The rating, pick flag and colour label of photos (task 0518).
+ */
+export const readPhotoCulling = async (readPhotoCullingRequestDto: ReadPhotoCullingRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<readPhotoCullingResponse> => {
+
+  return fetchMutator<readPhotoCullingResponse>(getReadPhotoCullingUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(readPhotoCullingRequestDto)
   }
 );}
 

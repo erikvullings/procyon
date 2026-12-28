@@ -836,6 +836,8 @@ pub struct LightboxSettings {
     pub thumbnails_visible: bool,
     /// Slideshow time per photo, in milliseconds.
     pub slideshow_interval_ms: u32,
+    /// Whether rating or flagging a photo moves on to the next one (task 0518).
+    pub advance_after_rating: bool,
 }
 
 /// Smallest caption size, as a percentage of the default.
@@ -854,6 +856,7 @@ impl Default for LightboxSettings {
             caption_scale_percent: 100,
             thumbnails_visible: false,
             slideshow_interval_ms: 4_500,
+            advance_after_rating: false,
         }
     }
 }

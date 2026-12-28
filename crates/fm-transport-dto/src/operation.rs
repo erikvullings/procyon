@@ -56,6 +56,9 @@ pub struct StartOperationRequestDto {
     /// The photos and fields of a `writeBackPhotoAnnotations` operation (task 0428).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub photo_write_back: Option<crate::PhotoWriteBackOperationDto>,
+    /// The change applied by a `cullPhotos` operation (task 0518).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo_culling: Option<crate::PhotoCullingChangeDto>,
     /// The change applied by a `changeAttributes` operation (task 0258).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attribute_change: Option<crate::ChangeAttributesDto>,
@@ -246,6 +249,8 @@ pub enum OperationKindDto {
     EditImageMetadata,
     /// Add missing photo annotations to XMP sidecars or files (task 0428).
     WriteBackPhotoAnnotations,
+    /// Set ratings, pick flags and colour labels in XMP (task 0518).
+    CullPhotos,
     /// Change permissions, ownership or attributes in place (task 0258).
     ChangeAttributes,
     /// Cut a file into numbered parts (task 0257).

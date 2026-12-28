@@ -605,6 +605,8 @@ pub enum OperationKindPayload {
     EditImageMetadata,
     /// Add missing photo annotations to XMP sidecars or files (task 0428).
     WriteBackPhotoAnnotations,
+    /// Set ratings, pick flags and colour labels in XMP (task 0518).
+    CullPhotos,
     /// Change permissions, ownership or attributes in place (task 0258).
     ChangeAttributes,
     /// Cut a file into numbered parts (task 0257).

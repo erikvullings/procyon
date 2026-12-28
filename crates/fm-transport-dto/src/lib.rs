@@ -51,6 +51,7 @@ pub mod network;
 pub mod notes;
 pub mod operation;
 mod pdf_edit;
+pub mod photo_culling;
 pub mod photo_write_back;
 pub mod photos;
 pub mod plugin;
@@ -341,6 +342,10 @@ pub use operation::{
     TransferConflictsDto, TransferConflictsRequestDto,
 };
 pub use pdf_edit::{PdfActionDto, PdfCompressionDto, PdfEditDto, PdfPageSizeDto};
+pub use photo_culling::{
+    PhotoColorLabelDto, PhotoCullingChangeDto, PhotoCullingDto, PhotoFlagDto,
+    ReadPhotoCullingRequestDto, ReadPhotoCullingResponseDto,
+};
 pub use photo_write_back::{
     PhotoSidecarNamingDto, PhotoWriteBackAdditionsDto, PhotoWriteBackFieldDto,
     PhotoWriteBackFieldKindDto, PhotoWriteBackItemDto, PhotoWriteBackOperationDto,

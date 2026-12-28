@@ -107,6 +107,23 @@ impl FileManagerService {
         crate::agent::image_summary::read_image_summaries(&self.providers, request).await
     }
 
+    /// The rating, pick flag and colour label of up to 200 photos, from their sidecars and
+    /// embedded XMP (task 0518).
+    ///
+    /// # Errors
+    /// Too many photos.
+    pub async fn read_photo_culling(
+        &self,
+        request: fm_transport_dto::ReadPhotoCullingRequestDto,
+    ) -> Result<fm_transport_dto::ReadPhotoCullingResponseDto, ApplicationError> {
+        crate::photos::culling::read_photo_culling(
+            &self.providers,
+            request,
+            &tokio_util::sync::CancellationToken::new(),
+        )
+        .await
+    }
+
     /// The editable tags of up to 500 audio files (task 0538).
     ///
     /// # Errors

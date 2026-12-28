@@ -897,6 +897,25 @@ pub fn merge_jpeg_xmp(
     bytes: &[u8],
     additions: &crate::XmpAdditions,
 ) -> Result<(Vec<u8>, crate::XmpMerge), ImageEditError> {
+    let mut outcome = None;
+    let written = rewrite_jpeg_xmp_packet(bytes, |document| {
+        let merge = crate::merge_xmp(document, additions)
+            .map_err(|error| ImageEditError::Malformed(error.to_string()))?;
+        let replacement = merge.changed().then(|| merge.bytes.clone());
+        outcome = Some(merge);
+        Ok(replacement)
+    })?;
+    let merge = outcome.ok_or(ImageEditError::UnsupportedFormat)?;
+    Ok((written, merge))
+}
+
+/// Replaces the XMP document inside a JPEG's XMP segment with what `rewrite` returns (given the
+/// current document, if any), keeping the packet wrapper and every other segment and pixel byte.
+/// `None` from `rewrite` leaves the file as it is.
+pub(crate) fn rewrite_jpeg_xmp_packet(
+    bytes: &[u8],
+    rewrite: impl FnOnce(Option<&[u8]>) -> Result<Option<Vec<u8>>, ImageEditError>,
+) -> Result<Vec<u8>, ImageEditError> {
     if detect_format(bytes) != Some("JPEG") {
         return Err(ImageEditError::UnsupportedFormat);
     }
@@ -920,14 +939,12 @@ pub fn merge_jpeg_xmp(
         }
         None => (String::new(), None, String::new()),
     };
-    let merge = crate::merge_xmp(document.as_deref().map(str::as_bytes), additions)
-        .map_err(|error| ImageEditError::Malformed(error.to_string()))?;
-    if !merge.changed() {
-        return Ok((bytes.to_vec(), merge));
-    }
+    let Some(replacement) = rewrite(document.as_deref().map(str::as_bytes))? else {
+        return Ok(bytes.to_vec());
+    };
     let mut payload = XMP_HEADER.to_vec();
     payload.extend_from_slice(prefix.as_bytes());
-    payload.extend_from_slice(&merge.bytes);
+    payload.extend_from_slice(&replacement);
     payload.extend_from_slice(suffix.as_bytes());
     if payload.len() > MAX_SEGMENT_PAYLOAD {
         return Err(ImageEditError::Writer(
@@ -948,7 +965,7 @@ pub fn merge_jpeg_xmp(
             segments.insert(at, segment);
         }
     }
-    Ok((join_jpeg(&segments, rest)?, merge))
+    join_jpeg(&segments, rest)
 }
 
 /// Applies `edit` to the bytes of an image and returns the rewritten file.

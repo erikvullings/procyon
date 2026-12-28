@@ -3,6 +3,8 @@
 pub(crate) mod capability;
 pub(crate) mod caption;
 pub(crate) mod clusters;
+pub(crate) mod culling;
+pub(crate) mod culling_executor;
 pub(crate) mod delta;
 pub(crate) mod estimate;
 pub(crate) mod faces;
@@ -25,6 +27,8 @@ pub(crate) mod write_back_executor;
 
 #[cfg(test)]
 mod caption_tests;
+#[cfg(test)]
+mod culling_tests;
 #[cfg(test)]
 mod source_tests;
 #[cfg(test)]

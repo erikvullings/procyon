@@ -287,6 +287,18 @@ pub enum UndoAction {
         /// The values the operation set, which the entry must still have.
         applied: AttributeChange,
     },
+    /// Put back the XMP properties an operation replaced (task 0518). Refused when the file no
+    /// longer holds the values the operation wrote.
+    RestoreXmpProperties {
+        /// The sidecar or image that was rewritten.
+        entry: EntryRef,
+        /// The values the operation wrote (`None`: the property was removed).
+        written: Vec<(String, Option<String>)>,
+        /// The values to put back.
+        previous: Vec<(String, Option<String>)>,
+        /// The operation created this file.
+        created: bool,
+    },
     /// Restore a platform-trash entry to its recorded original location.
     RestoreTrash {
         /// Location occupied before trashing.
@@ -583,6 +595,8 @@ pub enum OperationKind {
     EditImageMetadata,
     /// Add missing photo annotations to XMP sidecars or files (task 0428).
     WriteBackPhotoAnnotations,
+    /// Set ratings, pick flags and colour labels in XMP (task 0518).
+    CullPhotos,
     /// Change permissions, ownership or attributes in place (task 0258).
     ChangeAttributes,
     /// Cut a file into numbered parts (task 0257).

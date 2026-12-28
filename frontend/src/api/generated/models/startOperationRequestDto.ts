@@ -14,6 +14,7 @@ import type { LocationDto } from './locationDto.ts';
 import type { OperationConflictPolicyDto } from './operationConflictPolicyDto.ts';
 import type { OperationKindDto } from './operationKindDto.ts';
 import type { PdfEditDto } from './pdfEditDto.ts';
+import type { PhotoCullingChangeDto } from './photoCullingChangeDto.ts';
 import type { PhotoWriteBackOperationDto } from './photoWriteBackOperationDto.ts';
 import type { SplitFileDto } from './splitFileDto.ts';
 import type { SymlinkPolicyDto } from './symlinkPolicyDto.ts';
@@ -73,6 +74,7 @@ export interface StartOperationRequestDto {
   pdfEdit?: PdfEditDto | null;
   /** The user explicitly confirmed an irreversible permanent delete. */
   permanentDeleteConfirmed?: boolean;
+  photoCulling?: PhotoCullingChangeDto | null;
   photoWriteBack?: PhotoWriteBackOperationDto | null;
   /**
      * The user chose to proceed although the destination volume reported too little free

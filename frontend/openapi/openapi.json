@@ -9583,6 +9583,54 @@
         }
       }
     },
+    "/api/v1/photos/culling/read": {
+      "post": {
+        "summary": "The rating, pick flag and colour label of photos (task 0518).",
+        "operationId": "readPhotoCulling",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadPhotoCullingRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Culling values per photo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadPhotoCullingResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Too many photos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A photo is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/plugins": {
       "get": {
         "summary": "Lists valid and disabled discovered plugins.",
@@ -29204,6 +29252,10 @@
           "slideshowIntervalMs"
         ],
         "properties": {
+          "advanceAfterRating": {
+            "type": "boolean",
+            "description": "Whether rating or flagging a photo moves on to the next one."
+          },
           "captionScalePercent": {
             "type": "integer",
             "format": "int32",
@@ -32548,6 +32600,7 @@
           "undo",
           "editImageMetadata",
           "writeBackPhotoAnnotations",
+          "cullPhotos",
           "changeAttributes",
           "splitFile",
           "combineFiles",
@@ -33554,6 +33607,89 @@
           }
         }
       },
+      "PhotoColorLabelDto": {
+        "type": "string",
+        "description": "A colour label, stored as `xmp:Label`.",
+        "enum": [
+          "none",
+          "red",
+          "yellow",
+          "green",
+          "blue"
+        ]
+      },
+      "PhotoCullingChangeDto": {
+        "type": "object",
+        "description": "What a `cullPhotos` operation changes; an absent field is left alone.",
+        "properties": {
+          "flag": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PhotoFlagDto",
+                "description": "Pick, reject, or neither."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "label": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PhotoColorLabelDto",
+                "description": "Colour label."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rating": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Stars, 0 to 5.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "PhotoCullingDto": {
+        "type": "object",
+        "description": "The culling values of one photo.",
+        "required": [
+          "location",
+          "rating",
+          "flag",
+          "label"
+        ],
+        "properties": {
+          "flag": {
+            "$ref": "#/components/schemas/PhotoFlagDto",
+            "description": "Pick state."
+          },
+          "label": {
+            "$ref": "#/components/schemas/PhotoColorLabelDto",
+            "description": "Colour label."
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The photo."
+          },
+          "rating": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Stars, 0 (unrated) to 5.",
+            "minimum": 0
+          },
+          "unreadable": {
+            "type": "boolean",
+            "description": "The photo or its sidecar could not be read, so the values are unknown."
+          }
+        }
+      },
       "PhotoDescriptionOriginDto": {
         "type": "object",
         "description": "Where a generated description came from (task 0433). A generated description without an origin\nwas written by the caption model.",
@@ -33752,6 +33888,15 @@
         "enum": [
           "xmp",
           "generated"
+        ]
+      },
+      "PhotoFlagDto": {
+        "type": "string",
+        "description": "The pick state of a photo. `reject` is stored as `xmp:Rating` -1.",
+        "enum": [
+          "none",
+          "pick",
+          "reject"
         ]
       },
       "PhotoGenerationMethodDto": {
@@ -36943,6 +37088,39 @@
           "path": {
             "type": "string",
             "description": "Path inside the notes folder, with `/` separators."
+          }
+        }
+      },
+      "ReadPhotoCullingRequestDto": {
+        "type": "object",
+        "description": "Photos whose culling values are wanted (at most 200).",
+        "required": [
+          "locations"
+        ],
+        "properties": {
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationDto"
+            },
+            "description": "The photos."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReadPhotoCullingResponseDto": {
+        "type": "object",
+        "description": "Culling values, in the order of the request.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoCullingDto"
+            },
+            "description": "One entry per requested photo."
           }
         }
       },
@@ -45076,6 +45254,17 @@
           "permanentDeleteConfirmed": {
             "type": "boolean",
             "description": "The user explicitly confirmed an irreversible permanent delete."
+          },
+          "photoCulling": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PhotoCullingChangeDto",
+                "description": "The change applied by a `cullPhotos` operation (task 0518)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "photoWriteBack": {
             "oneOf": [

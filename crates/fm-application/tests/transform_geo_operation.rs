@@ -68,6 +68,7 @@ async fn transform(
                 skip_space_check: false,
                 image_metadata_edit: None,
                 photo_write_back: None,
+                photo_culling: None,
                 attribute_change: None,
                 split_file: None,
                 geo_transform: Some(GeoTransformDto {
@@ -305,6 +306,7 @@ async fn minify(
             skip_space_check: false,
             image_metadata_edit: None,
             photo_write_back: None,
+            photo_culling: None,
             attribute_change: None,
             split_file: None,
             geo_transform: Some(GeoTransformDto {
@@ -445,6 +447,7 @@ async fn in_place_without_a_backup_cannot_be_undone_and_invalid_combinations_are
             skip_space_check: false,
             image_metadata_edit: None,
             photo_write_back: None,
+            photo_culling: None,
             attribute_change: None,
             split_file: None,
             geo_transform: Some(GeoTransformDto {

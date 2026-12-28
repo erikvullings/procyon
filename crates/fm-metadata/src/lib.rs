@@ -29,6 +29,7 @@ mod svg;
 mod thumbnail;
 mod video;
 mod video_info;
+mod xmp_culling;
 mod xmp_import;
 mod xmp_write;
 
@@ -107,6 +108,10 @@ pub use video::{
     sample_video_frames, sample_video_frames_cancellable,
 };
 pub use video_info::{VideoInfo, read_video_info};
+pub use xmp_culling::{
+    CullingEdit, CullingProperty, CullingValues, read_culling_xmp, read_embedded_culling,
+    write_culling_jpeg, write_culling_xmp,
+};
 pub use xmp_import::{
     FaceRegion, MAX_XMP_BYTES, NormalizedBox, PhotoAnnotations, RegionKind, XmpError,
     parse_embedded_xmp, parse_xmp,

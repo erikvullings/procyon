@@ -140,6 +140,7 @@ impl Setup {
                     skip_space_check: false,
                     image_metadata_edit: None,
                     photo_write_back: None,
+                    photo_culling: None,
                     attribute_change: None,
                     split_file: None,
                     geo_transform: None,

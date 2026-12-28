@@ -912,6 +912,7 @@ async fn invoke_action_delegates_create_directory_to_the_operation_engine() {
         skip_space_check: false,
         image_metadata_edit: None,
         photo_write_back: None,
+        photo_culling: None,
         attribute_change: None,
         split_file: None,
         geo_transform: None,

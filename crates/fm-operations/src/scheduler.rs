@@ -1445,6 +1445,7 @@ fn operation_payload(operation: &Operation) -> OperationPayload {
             crate::OperationKind::WriteBackPhotoAnnotations => {
                 OperationKindPayload::WriteBackPhotoAnnotations
             }
+            crate::OperationKind::CullPhotos => OperationKindPayload::CullPhotos,
             crate::OperationKind::ChangeAttributes => OperationKindPayload::ChangeAttributes,
             crate::OperationKind::SplitFile => OperationKindPayload::SplitFile,
             crate::OperationKind::CombineFiles => OperationKindPayload::CombineFiles,

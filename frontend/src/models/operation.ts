@@ -17,6 +17,7 @@ export type OperationKind =
   | 'undo'
   | 'editImageMetadata'
   | 'writeBackPhotoAnnotations'
+  | 'cullPhotos'
   | 'changeAttributes'
   | 'splitFile'
   | 'combineFiles'

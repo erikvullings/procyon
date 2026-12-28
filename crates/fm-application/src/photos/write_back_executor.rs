@@ -466,7 +466,7 @@ async fn discard(provider: &Arc<dyn FileSystemProvider>, backup: Option<&Locatio
 }
 
 /// The change keys the scan would give the photo and its sidecar now, and the sidecar found.
-async fn current_keys(
+pub(super) async fn current_keys(
     providers: &ProviderRegistry,
     photo: &Location,
     cancellation: &CancellationToken,

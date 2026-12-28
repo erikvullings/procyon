@@ -1025,6 +1025,9 @@ pub struct LightboxSettingsDto {
     pub thumbnails_visible: bool,
     /// Slideshow time per photo, in milliseconds.
     pub slideshow_interval_ms: u32,
+    /// Whether rating or flagging a photo moves on to the next one.
+    #[serde(default)]
+    pub advance_after_rating: bool,
 }
 
 /// Mirrors `fm_settings::LightboxSettings::default()`; a test in `fm-application` keeps them in step.
@@ -1035,6 +1038,7 @@ impl Default for LightboxSettingsDto {
             caption_scale_percent: 100,
             thumbnails_visible: false,
             slideshow_interval_ms: 4_500,
+            advance_after_rating: false,
         }
     }
 }

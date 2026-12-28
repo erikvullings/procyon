@@ -247,6 +247,11 @@ impl OperationPlanner {
                     request,
                 )?
             }
+            OperationKindDto::CullPhotos => crate::photos::culling_executor::plan_culling(
+                &self.providers,
+                &self.file_changes,
+                request,
+            )?,
             OperationKindDto::WriteBackPhotoAnnotations => {
                 crate::photos::write_back_executor::plan_write_back(
                     &self.providers,
@@ -664,6 +669,7 @@ impl OperationPlanner {
                 skip_space_check: false,
                 image_metadata_edit: None,
                 photo_write_back: None,
+                photo_culling: None,
                 attribute_change: None,
                 split_file: None,
                 geo_transform: None,

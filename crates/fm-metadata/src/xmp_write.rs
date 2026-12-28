@@ -229,13 +229,13 @@ pub fn merge_xmp(
     })
 }
 
-fn new_description(properties: &str, rdf_prefix: &str) -> String {
+pub(crate) fn new_description(properties: &str, rdf_prefix: &str) -> String {
     let name = qualify(rdf_prefix, "Description");
     let about = qualify(rdf_prefix, "about");
     format!("<{name} {about}=\"\">{properties}</{name}>")
 }
 
-fn new_document() -> String {
+pub(crate) fn new_document() -> String {
     // The packet wrapper Adobe tools expect; the BOM in `begin` is the marker's own.
     "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n\
      <x:xmpmeta xmlns:x=\"adobe:ns:meta/\" x:xmptk=\"Procyon\">\n \
@@ -337,14 +337,14 @@ fn field_of(ns: &str, local: &str) -> Option<XmpField> {
     }
 }
 
-fn namespace_of(result: &ResolveResult<'_>) -> String {
+pub(crate) fn namespace_of(result: &ResolveResult<'_>) -> String {
     match result {
         ResolveResult::Bound(namespace) => namespace.as_ref().to_owned(),
         ResolveResult::Unbound | ResolveResult::Unknown(_) => String::new(),
     }
 }
 
-fn declarations(start: &BytesStart<'_>) -> Vec<(String, String)> {
+pub(crate) fn declarations(start: &BytesStart<'_>) -> Vec<(String, String)> {
     start
         .attributes()
         .flatten()
@@ -364,15 +364,18 @@ fn declarations(start: &BytesStart<'_>) -> Vec<(String, String)> {
         .collect()
 }
 
-fn qname_of(start: &BytesStart<'_>) -> String {
+pub(crate) fn qname_of(start: &BytesStart<'_>) -> String {
     start.name().as_ref().to_owned()
 }
 
-fn prefix_of(qname: &str) -> &str {
+pub(crate) fn prefix_of(qname: &str) -> &str {
     qname.split_once(':').map_or("", |(prefix, _)| prefix)
 }
 
-fn flatten(scopes: &[Vec<(String, String)>], own: &[(String, String)]) -> Vec<(String, String)> {
+pub(crate) fn flatten(
+    scopes: &[Vec<(String, String)>],
+    own: &[(String, String)],
+) -> Vec<(String, String)> {
     scopes.iter().flatten().chain(own.iter()).cloned().collect()
 }
 
@@ -504,7 +507,7 @@ fn scan(text: &str) -> Result<Layout, XmpError> {
 
 // --- rendering -------------------------------------------------------------------------------
 
-fn qualify(prefix: &str, local: &str) -> String {
+pub(crate) fn qualify(prefix: &str, local: &str) -> String {
     if prefix.is_empty() {
         local.to_owned()
     } else {
@@ -512,7 +515,7 @@ fn qualify(prefix: &str, local: &str) -> String {
     }
 }
 
-fn escape(value: &str) -> String {
+pub(crate) fn escape(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for c in value.chars() {
         match c {
@@ -528,13 +531,13 @@ fn escape(value: &str) -> String {
 
 /// Chooses prefixes for the namespaces one inserted property uses, declaring those the document
 /// does not bind (on the property's own element, so nothing else is touched).
-struct Prefixes<'a> {
+pub(crate) struct Prefixes<'a> {
     scope: &'a [(String, String)],
     declared: Vec<(String, String)>,
 }
 
 impl<'a> Prefixes<'a> {
-    fn new(scope: &'a [(String, String)]) -> Self {
+    pub(crate) fn new(scope: &'a [(String, String)]) -> Self {
         Self {
             scope,
             declared: Vec::new(),
@@ -549,7 +552,7 @@ impl<'a> Prefixes<'a> {
             .map(|(_, uri)| uri.as_str())
     }
 
-    fn of(&mut self, uri: &str, preferred: &str) -> String {
+    pub(crate) fn of(&mut self, uri: &str, preferred: &str) -> String {
         if let Some((prefix, _)) = self.declared.iter().find(|(_, declared)| declared == uri) {
             return prefix.clone();
         }
@@ -568,7 +571,7 @@ impl<'a> Prefixes<'a> {
         prefix
     }
 
-    fn declarations(&self) -> String {
+    pub(crate) fn declarations(&self) -> String {
         self.declared
             .iter()
             .map(|(prefix, uri)| format!(" xmlns:{prefix}=\"{}\"", escape(uri)))

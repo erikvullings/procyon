@@ -31,6 +31,9 @@ pub mod entry_error {
     pub const PHOTO_WRITE_BACK_FORMAT_UNSUPPORTED: &str = "photoWriteBackFormatUnsupported";
     /// The existing XMP sidecar cannot be merged safely and was left alone (`name`, `detail`).
     pub const PHOTO_SIDECAR_UNUSABLE: &str = "photoSidecarUnusable";
+    /// The photo's metadata is damaged or too large to rewrite, so it was left alone (`name`,
+    /// `detail`).
+    pub const PHOTO_IMAGE_UNUSABLE: &str = "photoImageUnusable";
     /// The provider cannot store a description on this item (`name`).
     pub const PHOTO_DESCRIPTION_UNSUPPORTED: &str = "photoDescriptionUnsupported";
     /// The target already holds every value, so nothing was written (`name`).

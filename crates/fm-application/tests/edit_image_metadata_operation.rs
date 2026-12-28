@@ -68,6 +68,7 @@ async fn edit(
                 skip_space_check: false,
                 image_metadata_edit: Some(edit),
                 photo_write_back: None,
+                photo_culling: None,
                 attribute_change: None,
                 split_file: None,
                 geo_transform: None,
@@ -247,6 +248,7 @@ async fn rejects_requests_without_an_edit_and_unknown_fields() {
             skip_space_check: false,
             image_metadata_edit: None,
             photo_write_back: None,
+            photo_culling: None,
             attribute_change: None,
             split_file: None,
             geo_transform: None,
@@ -286,6 +288,7 @@ async fn rejects_requests_without_an_edit_and_unknown_fields() {
                 ..ImageMetadataEditDto::default()
             }),
             photo_write_back: None,
+            photo_culling: None,
             geo_transform: None,
             image_transform: None,
             pdf_edit: None,
