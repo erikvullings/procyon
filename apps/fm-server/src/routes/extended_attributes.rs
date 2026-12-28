@@ -7,7 +7,7 @@ use serde::Deserialize;
 use tower_http::request_id::RequestId;
 use utoipa::IntoParams;
 
-use crate::error::{ApiError, extract_request_id};
+use crate::error::{ApiError, extract_request_id, require_uri_within_roots};
 use crate::state::AppState;
 
 /// One concrete entry location whose tags/comment are being read or written.
@@ -35,11 +35,13 @@ pub(crate) async fn get_finder_tags(
     Extension(request_id): Extension<RequestId>,
     Query(query): Query<EntryUriQuery>,
 ) -> Result<Json<FinderTagsDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    require_uri_within_roots(&query.uri, &state.accessible_roots, request_id)?;
     state
         .service
         .finder_tags(&query.uri)
         .map(Json)
-        .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))
+        .map_err(|error| ApiError::new(error, request_id))
 }
 
 /// Replaces an entry's complete set of Finder tags, returning the persisted set back.
@@ -62,11 +64,13 @@ pub(crate) async fn set_finder_tags(
     Query(query): Query<EntryUriQuery>,
     Json(body): Json<FinderTagsDto>,
 ) -> Result<Json<FinderTagsDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    require_uri_within_roots(&query.uri, &state.accessible_roots, request_id)?;
     state
         .service
         .set_finder_tags(&query.uri, body)
         .map(Json)
-        .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))
+        .map_err(|error| ApiError::new(error, request_id))
 }
 
 /// Returns an entry's Spotlight comment, or `null` if unsupported/unset.
@@ -87,11 +91,13 @@ pub(crate) async fn get_spotlight_comment(
     Extension(request_id): Extension<RequestId>,
     Query(query): Query<EntryUriQuery>,
 ) -> Result<Json<SpotlightCommentDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    require_uri_within_roots(&query.uri, &state.accessible_roots, request_id)?;
     state
         .service
         .spotlight_comment(&query.uri)
         .map(Json)
-        .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))
+        .map_err(|error| ApiError::new(error, request_id))
 }
 
 /// Sets or clears (`comment: null`) an entry's Spotlight comment, returning the persisted value back.
@@ -114,9 +120,11 @@ pub(crate) async fn set_spotlight_comment(
     Query(query): Query<EntryUriQuery>,
     Json(body): Json<SpotlightCommentDto>,
 ) -> Result<Json<SpotlightCommentDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    require_uri_within_roots(&query.uri, &state.accessible_roots, request_id)?;
     state
         .service
         .set_spotlight_comment(&query.uri, body)
         .map(Json)
-        .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))
+        .map_err(|error| ApiError::new(error, request_id))
 }

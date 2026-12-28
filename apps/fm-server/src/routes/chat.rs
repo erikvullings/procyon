@@ -478,19 +478,15 @@ pub(crate) async fn stream_chat_reply(
 }
 
 /// Whether the folder the tools may look into is inside the accessible roots. A request without
-/// tools always passes; a folder that is not a local `file:` location is only checked by the
-/// provider that serves it, like every other file route.
+/// tools always passes. An archive is checked by the file it reads; other folders that are not
+/// local are only checked by the provider that serves them, like every other file route. The
+/// folder is parsed as the service parses it, so `..` cannot mean one thing here and another there.
 fn tools_folder_allowed(folder: Option<&str>, roots: &[std::path::PathBuf]) -> bool {
-    let Some(folder) = folder else {
-        return true;
-    };
-    match url::Url::parse(folder) {
-        Ok(url) if url.scheme() == "file" => url.to_file_path().is_ok_and(|path| {
-            crate::accessible_roots::validate_within_accessible_roots(&path, roots).is_ok()
-        }),
-        Ok(_) => true,
-        Err(_) => false,
-    }
+    folder.is_none_or(|folder| {
+        fm_domain::Location::parse(folder).is_ok_and(|location| {
+            crate::accessible_roots::validate_location(&location.into(), roots).is_ok()
+        })
+    })
 }
 
 /// Stops one running chat reply. The person's message stays saved; no reply is saved.

@@ -8,7 +8,7 @@ use serde::Deserialize;
 use tower_http::request_id::RequestId;
 use utoipa::IntoParams;
 
-use crate::error::{ApiError, extract_request_id};
+use crate::error::{ApiError, extract_request_id, require_uri_within_roots};
 use crate::state::AppState;
 
 /// One concrete entry location whose extension/UTI identifies the native icon.
@@ -37,6 +37,7 @@ pub(crate) async fn get_file_icon(
     Query(query): Query<FileIconQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
     let request_id = extract_request_id(&request_id);
+    require_uri_within_roots(&query.uri, &state.accessible_roots, request_id)?;
     state
         .service
         .file_icon(&query.uri)
