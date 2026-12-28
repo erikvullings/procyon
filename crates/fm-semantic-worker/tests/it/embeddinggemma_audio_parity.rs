@@ -2,7 +2,7 @@
 #![cfg(feature = "gemma-probe")]
 
 #[allow(unreachable_pub)]
-#[path = "../src/gemma_audio.rs"]
+#[path = "../../src/gemma_audio.rs"]
 mod gemma_audio;
 
 use std::path::PathBuf;
@@ -34,7 +34,7 @@ fn checkpoint_audio_soft_tokens_match_python_fp32() {
             .expect("set PROCYON_GEMMA_PROBE_MODEL_DIR to the verified checkpoint"),
     );
     let reference: Reference =
-        serde_json::from_str(include_str!("embeddinggemma-audio-reference-v1.json"))
+        serde_json::from_str(include_str!("../embeddinggemma-audio-reference-v1.json"))
             .expect("golden vectors");
     assert_eq!(
         reference.revision,

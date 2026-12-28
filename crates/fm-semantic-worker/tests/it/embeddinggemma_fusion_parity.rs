@@ -38,7 +38,7 @@ fn image_and_audio_tokens_match_python_bidirectional_embeddings() {
             .expect("set PROCYON_GEMMA_PROBE_MODEL_DIR"),
     );
     let reference: Reference =
-        serde_json::from_str(include_str!("embeddinggemma-fusion-reference-v1.json"))
+        serde_json::from_str(include_str!("../embeddinggemma-fusion-reference-v1.json"))
             .expect("generated reference");
     assert_eq!(
         reference.revision,

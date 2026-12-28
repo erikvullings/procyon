@@ -26,9 +26,10 @@ fn native_vision_and_audio_projections_match_python() {
         std::env::var_os("PROCYON_GEMMA_PROBE_MODEL_DIR")
             .expect("set PROCYON_GEMMA_PROBE_MODEL_DIR to the verified checkpoint"),
     );
-    let reference: Reference =
-        serde_json::from_str(include_str!("embeddinggemma-multimodal-reference-v1.json"))
-            .expect("generated reference");
+    let reference: Reference = serde_json::from_str(include_str!(
+        "../embeddinggemma-multimodal-reference-v1.json"
+    ))
+    .expect("generated reference");
     assert_eq!(
         reference.revision,
         "914f7f89142e33e77833254d9c9b90c3cef7303b"

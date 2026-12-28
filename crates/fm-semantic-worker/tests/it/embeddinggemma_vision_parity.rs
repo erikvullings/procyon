@@ -1,11 +1,8 @@
 //! Pinned upstream vision-tower parity; explicitly opt in to the local checkpoint.
 #![cfg(feature = "gemma-probe")]
 
-#[allow(dead_code)]
-#[path = "../src/gemma_compute.rs"]
-mod gemma_compute;
 #[allow(dead_code, unreachable_pub)]
-#[path = "../src/gemma_vision.rs"]
+#[path = "../../src/gemma_vision.rs"]
 mod gemma_vision;
 
 use std::path::PathBuf;
@@ -57,7 +54,7 @@ fn native_vision_matches_upstream_real_image_and_video_frame() {
             .expect("set PROCYON_GEMMA_PROBE_MODEL_DIR to pinned local checkpoint"),
     );
     let reference: Reference =
-        serde_json::from_str(include_str!("embeddinggemma-vision-reference-v1.json"))
+        serde_json::from_str(include_str!("../embeddinggemma-vision-reference-v1.json"))
             .expect("generated Python vision reference");
     assert_eq!(
         reference.revision,

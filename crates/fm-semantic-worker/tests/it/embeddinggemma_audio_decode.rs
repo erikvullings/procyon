@@ -2,7 +2,7 @@
 #![cfg(feature = "gemma-probe")]
 
 #[allow(unreachable_pub)]
-#[path = "../src/gemma_audio_decode.rs"]
+#[path = "../../src/gemma_audio_decode.rs"]
 mod gemma_audio_decode;
 
 use gemma_audio_decode::{AudioDecodeError, decode_audio_16k, decode_audio_16k_cancellable};
@@ -91,7 +91,9 @@ fn corrupt_and_truncated_audio_returns_errors_not_partial_pcm() {
         Err(AudioDecodeError::Limit)
     ));
     assert!(matches!(
-        decode_audio_16k(include_bytes!("fixtures/gemma-audio-unsupported-alac.m4a")),
+        decode_audio_16k(include_bytes!(
+            "../fixtures/gemma-audio-unsupported-alac.m4a"
+        )),
         Err(AudioDecodeError::UnsupportedCodec)
     ));
 }
@@ -123,15 +125,15 @@ fn flac_mp3_and_m4a_aac_decode_without_external_codecs() {
     for (format, encoded) in [
         (
             "FLAC",
-            include_bytes!("fixtures/gemma-audio-440hz-48k.flac").as_slice(),
+            include_bytes!("../fixtures/gemma-audio-440hz-48k.flac").as_slice(),
         ),
         (
             "MP3",
-            include_bytes!("fixtures/gemma-audio-440hz-44k.mp3").as_slice(),
+            include_bytes!("../fixtures/gemma-audio-440hz-44k.mp3").as_slice(),
         ),
         (
             "M4A/AAC",
-            include_bytes!("fixtures/gemma-audio-440hz-48k.m4a").as_slice(),
+            include_bytes!("../fixtures/gemma-audio-440hz-48k.m4a").as_slice(),
         ),
     ] {
         let output = decode_audio_16k(encoded).unwrap_or_else(|error| panic!("{format}: {error}"));
@@ -144,10 +146,10 @@ fn flac_mp3_and_m4a_aac_decode_without_external_codecs() {
             (output.iter().map(|sample| sample.powi(2)).sum::<f32>() / output.len() as f32).sqrt();
         assert!(rms > 0.04 && rms < 0.2, "{format}: unexpected RMS {rms}");
     }
-    let encoded = include_bytes!("fixtures/gemma-audio-440hz-48k.flac");
+    let encoded = include_bytes!("../fixtures/gemma-audio-440hz-48k.flac");
     assert!(decode_audio_16k(&encoded[..encoded.len() / 2]).is_err());
-    let encoded = include_bytes!("fixtures/gemma-audio-440hz-44k.mp3");
+    let encoded = include_bytes!("../fixtures/gemma-audio-440hz-44k.mp3");
     assert!(decode_audio_16k(&encoded[..encoded.len() / 2]).is_err());
-    let encoded = include_bytes!("fixtures/gemma-audio-440hz-48k.m4a");
+    let encoded = include_bytes!("../fixtures/gemma-audio-440hz-48k.m4a");
     assert!(decode_audio_16k(&encoded[..encoded.len() / 2]).is_err());
 }

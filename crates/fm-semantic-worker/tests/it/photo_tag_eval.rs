@@ -24,7 +24,7 @@
 //!
 //! ```text
 //! PROCYON_GEMMA_PROBE_MODEL_DIR=/path/to/embeddinggemma-2 PROCYON_PHOTO_TAG_SAMPLES=/path/to/sample \
-//!   cargo nextest run -p fm-semantic-worker --features gemma-native --test photo_tag_eval --no-capture
+//!   cargo nextest run -p fm-semantic-worker --features gemma-native --test it photo_tag_eval:: --no-capture
 //! ```
 //!
 //! The vocabulary is `crates/fm-application/src/photos/labels.json`, read as the application reads
@@ -41,7 +41,7 @@ use fm_semantic_worker::gemma_probe::GemmaTextTask;
 use serde::Deserialize;
 use tokio_util::sync::CancellationToken;
 
-const VOCABULARY: &str = include_str!("../../fm-application/src/photos/labels.json");
+const VOCABULARY: &str = include_str!("../../../fm-application/src/photos/labels.json");
 const REDUCED_EDGE: u32 = 768;
 const MAX_TAGS: usize = 6;
 const THRESHOLDS: [f32; 9] = [0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50];

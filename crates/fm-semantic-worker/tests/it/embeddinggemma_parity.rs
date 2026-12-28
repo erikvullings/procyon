@@ -26,7 +26,7 @@ fn unified_native_encoder_preserves_text_roles_and_dimensions() {
             .expect("set PROCYON_GEMMA_PROBE_MODEL_DIR"),
     );
     let reference: Reference =
-        serde_json::from_str(include_str!("embeddinggemma-reference-v1.json"))
+        serde_json::from_str(include_str!("../embeddinggemma-reference-v1.json"))
             .expect("generated Python reference");
     for case in reference.cases {
         let task = match case.task.as_str() {
@@ -80,7 +80,7 @@ fn cpu_text_roles_and_dimensions_match_pinned_python_reference() {
             .expect("set PROCYON_GEMMA_PROBE_MODEL_DIR to the verified checkpoint"),
     );
     let reference: Reference =
-        serde_json::from_str(include_str!("embeddinggemma-reference-v1.json"))
+        serde_json::from_str(include_str!("../embeddinggemma-reference-v1.json"))
             .expect("generated Python reference");
     assert_eq!(
         reference.revision,

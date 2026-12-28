@@ -75,7 +75,7 @@ fn metal_image_matches_cpu_and_upstream_at_every_dimension() {
             .expect("set PROCYON_GEMMA_PROBE_MODEL_DIR"),
     );
     let reference: Reference =
-        serde_json::from_str(include_str!("embeddinggemma-image-reference-v1.json"))
+        serde_json::from_str(include_str!("../embeddinggemma-image-reference-v1.json"))
             .expect("Python reference");
     assert_eq!(
         reference.revision,
@@ -183,15 +183,15 @@ fn metal_mixed_library_matches_cpu_and_upstream_for_every_modality() {
             .expect("set PROCYON_GEMMA_PROBE_MODEL_DIR"),
     );
     let image: Reference =
-        serde_json::from_str(include_str!("embeddinggemma-image-reference-v1.json")).unwrap();
+        serde_json::from_str(include_str!("../embeddinggemma-image-reference-v1.json")).unwrap();
     let video: Reference =
-        serde_json::from_str(include_str!("embeddinggemma-video-reference-v1.json")).unwrap();
+        serde_json::from_str(include_str!("../embeddinggemma-video-reference-v1.json")).unwrap();
     let audio: AudioReference = serde_json::from_str(include_str!(
-        "embeddinggemma-audio-vector-reference-v1.json"
+        "../embeddinggemma-audio-vector-reference-v1.json"
     ))
     .unwrap();
     let text: TextReference =
-        serde_json::from_str(include_str!("embeddinggemma-reference-v1.json")).unwrap();
+        serde_json::from_str(include_str!("../embeddinggemma-reference-v1.json")).unwrap();
     for revision in [
         &image.revision,
         &video.revision,
@@ -336,11 +336,11 @@ fn encoded_image_and_video_frame_match_upstream_multimodal_vectors() {
     )
     .expect("native multimodal model");
     for (video_frames, fixture) in [
-        (0, include_str!("embeddinggemma-image-reference-v1.json")),
-        (1, include_str!("embeddinggemma-video-reference-v1.json")),
+        (0, include_str!("../embeddinggemma-image-reference-v1.json")),
+        (1, include_str!("../embeddinggemma-video-reference-v1.json")),
         (
             2,
-            include_str!("embeddinggemma-video-two-frames-reference-v1.json"),
+            include_str!("../embeddinggemma-video-two-frames-reference-v1.json"),
         ),
     ] {
         let reference: Reference = serde_json::from_str(fixture).expect("Python reference");
@@ -377,7 +377,7 @@ fn video_soft_tokens_and_fusion_match_upstream() {
             .expect("set PROCYON_GEMMA_PROBE_MODEL_DIR"),
     );
     let reference: Reference =
-        serde_json::from_str(include_str!("embeddinggemma-video-reference-v1.json"))
+        serde_json::from_str(include_str!("../embeddinggemma-video-reference-v1.json"))
             .expect("Python video reference");
     let expected = reference
         .soft_tokens
@@ -443,7 +443,7 @@ fn h264_video_file_retains_frame_timestamps() {
     )
     .expect("native video encoder");
     let embedding = encoder
-        .encode_h264_video(include_bytes!("fixtures/gemma-video-2s.mp4"))
+        .encode_h264_video(include_bytes!("../fixtures/gemma-video-2s.mp4"))
         .expect("decode and embed MP4");
     assert_eq!(embedding.timestamps_ms, [0, 1000]);
     assert_eq!(embedding.vector.len(), 128);
@@ -558,7 +558,7 @@ fn cancelled_video_request_does_not_sample_or_infer() {
     cancellation.cancel();
     assert!(matches!(
         encoder.encode_h264_video_cancellable(
-            include_bytes!("fixtures/gemma-video-2s.mp4"),
+            include_bytes!("../fixtures/gemma-video-2s.mp4"),
             &cancellation
         ),
         Err(GemmaNativeError::Cancelled)

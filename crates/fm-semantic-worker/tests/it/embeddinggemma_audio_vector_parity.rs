@@ -23,7 +23,7 @@ fn encoded_pcm_matches_upstream_multimodal_vector() {
             .expect("set PROCYON_GEMMA_PROBE_MODEL_DIR"),
     );
     let reference: Reference = serde_json::from_str(include_str!(
-        "embeddinggemma-audio-vector-reference-v1.json"
+        "../embeddinggemma-audio-vector-reference-v1.json"
     ))
     .expect("generated Python reference");
     assert_eq!(

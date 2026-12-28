@@ -2,7 +2,7 @@
 #![cfg(feature = "gemma-probe")]
 
 #[allow(unreachable_pub)]
-#[path = "../src/gemma_audio_features.rs"]
+#[path = "../../src/gemma_audio_features.rs"]
 mod gemma_audio_features;
 
 use std::path::PathBuf;
@@ -34,7 +34,7 @@ fn pcm_to_masked_mel_features_matches_python() {
             .expect("set PROCYON_GEMMA_PROBE_MODEL_DIR to the verified checkpoint"),
     );
     let reference: Reference = serde_json::from_str(include_str!(
-        "embeddinggemma-audio-features-reference-v1.json"
+        "../embeddinggemma-audio-features-reference-v1.json"
     ))
     .expect("generated Python reference");
     assert_eq!(

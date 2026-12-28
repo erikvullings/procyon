@@ -7,7 +7,7 @@
 //!
 //! ```text
 //! PROCYON_FACE_MODELS_DIR=/path/to/face-models \
-//!   cargo test -p fm-semantic-worker --features faces-onnx --test face_models_real -- --nocapture
+//!   cargo test -p fm-semantic-worker --features faces-onnx --test it face_models_real:: -- --nocapture
 //! ```
 #![cfg(feature = "faces-onnx")]
 

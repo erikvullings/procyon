@@ -32,7 +32,7 @@ fn incompatible_image_processor_is_rejected() {
 #[test]
 fn image_and_video_patches_match_upstream_geometry_and_pixels() {
     let cases: Vec<Case> =
-        serde_json::from_str(include_str!("embeddinggemma-visual-reference-v1.json"))
+        serde_json::from_str(include_str!("../embeddinggemma-visual-reference-v1.json"))
             .expect("reference");
     for case in cases {
         let rgb = ImageBuffer::from_fn(case.width, case.height, |x, y| {
