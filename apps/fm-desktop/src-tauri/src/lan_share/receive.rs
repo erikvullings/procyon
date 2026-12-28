@@ -186,10 +186,14 @@ impl Drop for Staged {
 
 /// A new folder only this user can look into.
 fn private_folder(path: &Path) -> std::io::Result<()> {
-    let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    builder.create(path)
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        std::fs::DirBuilder::new().mode(0o700).create(path)
+    }
+    // Windows: the folder inherits who may read it from the temporary folder.
+    #[cfg(not(unix))]
+    std::fs::create_dir(path)
 }
 
 /// The part of the page that sends files back.
