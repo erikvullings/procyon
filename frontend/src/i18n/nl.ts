@@ -5694,6 +5694,7 @@ export const nl = {
     problem_noActivePane: 'Er is geen map in het actieve paneel',
     problem_noOppositePane: 'Er is geen map in het andere paneel',
     problem_folderNotChosen: 'Geen map gekozen voor {subject}',
+    problem_wrongType: 'Verkeerd bestandstype voor deze stap: {subject}',
     problem_invalidName: 'Ongeldige naam: {subject}',
     problem_duplicateName: 'Twee items zouden de naam {subject} krijgen',
     problem_notWritable: 'Kan niet schrijven in {subject}',

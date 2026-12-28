@@ -5691,6 +5691,7 @@ export const pt = {
     problem_noActivePane: 'Não há pasta no painel ativo',
     problem_noOppositePane: 'Não há pasta no outro painel',
     problem_folderNotChosen: 'Nenhuma pasta escolhida para {subject}',
+    problem_wrongType: 'Tipo de ficheiro errado para este passo: {subject}',
     problem_invalidName: 'Nome inválido: {subject}',
     problem_duplicateName: 'Dois itens ficariam com o nome {subject}',
     problem_notWritable: 'Não é possível escrever em {subject}',

@@ -59,10 +59,12 @@ struct Runtime {
     volume_present: Option<bool>,
     seen_operations: Option<HashSet<Uuid>>,
     running: Option<Running>,
+    /// Whether the rule was already there when the engine started, so it may catch up.
+    at_start: bool,
 }
 
 impl Runtime {
-    fn new(rule: AutomationRuleDto) -> Self {
+    fn new(rule: AutomationRuleDto, at_start: bool) -> Self {
         Self {
             rule,
             settler: Settler::default(),
@@ -73,6 +75,7 @@ impl Runtime {
             volume_present: None,
             seen_operations: None,
             running: None,
+            at_start,
         }
     }
 }
@@ -89,6 +92,7 @@ pub(crate) struct RuleEngine {
     file_tags: Arc<FileTagStore>,
     runtime: Mutex<HashMap<Uuid, Runtime>>,
     access: RwLock<Option<Access>>,
+    ticked: AtomicBool,
 }
 
 impl RuleEngine {
@@ -109,6 +113,7 @@ impl RuleEngine {
             file_tags,
             runtime: Mutex::new(HashMap::new()),
             access: RwLock::new(None),
+            ticked: AtomicBool::new(false),
         }
     }
 
@@ -179,8 +184,13 @@ impl RuleEngine {
                 folder,
                 include_subfolders,
             } => {
-                self.list_folder(&folder.clone().into(), *include_subfolders)
-                    .await?
+                let mut entries = self
+                    .list_folder(&folder.clone().into(), *include_subfolders)
+                    .await?;
+                // As in a real run, folders do not count when their contents are watched.
+                entries
+                    .retain(|entry| !(*include_subfolders && entry.kind == EntryKind::Directory));
+                entries
             }
             RuleTriggerDto::Schedule { folder, .. } => {
                 self.list_folder(&folder.clone().into(), false).await?
@@ -221,10 +231,20 @@ impl RuleEngine {
             .filter(|rule| rule.enabled && rule.paused_reason.is_none())
             .map(|rule| (rule.id, rule))
             .collect();
+        let at_start = !self.ticked.swap(true, Ordering::AcqRel);
         runtime.retain(|id, state| active.get(id) == Some(&state.rule) || state.running.is_some());
+        let listed: HashSet<Uuid> = active.keys().copied().collect();
         for (id, rule) in active {
-            let state = runtime.entry(id).or_insert_with(|| Runtime::new(rule));
+            let state = runtime
+                .entry(id)
+                .or_insert_with(|| Runtime::new(rule, at_start));
             self.evaluate(state, now).await;
+        }
+        // A rule switched off during its run still gets that run recorded.
+        for (id, state) in runtime.iter_mut() {
+            if state.running.is_some() && !listed.contains(id) {
+                self.finish(state, now);
+            }
         }
     }
 
@@ -255,7 +275,9 @@ impl RuleEngine {
                         }
                         // A time missed while Procyon was closed is made up once, if asked.
                         match last.and_then(due) {
-                            Some(missed) if missed <= now && rule.catch_up => Some(now),
+                            Some(missed) if missed <= now && rule.catch_up && state.at_start => {
+                                Some(now)
+                            }
                             _ => due(now),
                         }
                     }
@@ -272,7 +294,7 @@ impl RuleEngine {
                 let before = state.volume_present.replace(root.is_some());
                 let appeared = match before {
                     Some(present) => !present,
-                    None => rule.catch_up,
+                    None => rule.catch_up && state.at_start,
                 };
                 if let Some(root) = root
                     && appeared

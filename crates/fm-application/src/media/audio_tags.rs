@@ -29,7 +29,7 @@ use crate::rejection::{Rejection, reason};
 /// Largest audio file read or rewritten in memory.
 const MAX_AUDIO_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_SOURCES: usize = 2_000;
-const MAX_READ: usize = 500;
+const MAX_READ: usize = MAX_SOURCES;
 const MAX_COVER_BYTES: usize = 10 * 1024 * 1024;
 const MAX_COVER_SUFFIX: u32 = 99;
 

@@ -5690,6 +5690,7 @@ export const es = {
     problem_noActivePane: 'No hay carpeta del panel activo',
     problem_noOppositePane: 'No hay carpeta del otro panel',
     problem_folderNotChosen: 'No se eligió carpeta para {subject}',
+    problem_wrongType: 'Tipo de archivo incorrecto para este paso: {subject}',
     problem_invalidName: 'Nombre no válido: {subject}',
     problem_duplicateName: 'Dos elementos tendrían el nombre {subject}',
     problem_notWritable: 'No se puede escribir en {subject}',

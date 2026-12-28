@@ -3,6 +3,7 @@
 pub(crate) mod action;
 pub(crate) mod action_invoker;
 pub mod app_data;
+pub(crate) mod bundle_transfer;
 pub mod diagnostics;
 pub(crate) mod platform_mapping;
 pub(crate) mod plugin_manager;

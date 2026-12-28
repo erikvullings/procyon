@@ -5648,6 +5648,7 @@ export const pl = {
     problem_noActivePane: 'Brak folderu aktywnego panelu',
     problem_noOppositePane: 'Brak folderu drugiego panelu',
     problem_folderNotChosen: 'Nie wybrano folderu dla {subject}',
+    problem_wrongType: 'Niewłaściwy typ pliku dla tego kroku: {subject}',
     problem_invalidName: 'Nieprawidłowa nazwa: {subject}',
     problem_duplicateName: 'Dwa elementy otrzymałyby nazwę {subject}',
     problem_notWritable: 'Nie można zapisywać w {subject}',

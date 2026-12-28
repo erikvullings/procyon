@@ -153,11 +153,19 @@ impl RecipeStore {
             return Err(invalid("there are no recipes to import"));
         }
         for recipe in &mut imported {
-            recipe.id = uuid::Uuid::new_v4();
             *recipe = validate(recipe.clone())?;
         }
         let _guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
         let mut recipes = self.read()?;
+        // A recipe keeps its id, which rules name, unless another one already has it.
+        let mut ids: std::collections::HashSet<_> =
+            recipes.iter().map(|recipe| recipe.id).collect();
+        for recipe in &mut imported {
+            if !ids.insert(recipe.id) {
+                recipe.id = uuid::Uuid::new_v4();
+                ids.insert(recipe.id);
+            }
+        }
         if recipes.len() + imported.len() > MAX_RECIPES {
             return Err(invalid("too many recipes"));
         }

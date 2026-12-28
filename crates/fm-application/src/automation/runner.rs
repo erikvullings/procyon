@@ -11,9 +11,9 @@ use fm_domain::{EntryId, Location};
 use fm_operations::UndoAction;
 use fm_transport_dto::{
     ArchiveFormatDto, OperationConflictPolicyDto, OperationKindDto, OperationStateDto,
-    RecipeConflictDto, RecipeContextDto, RecipeDto, RecipeFailurePolicyDto, RecipePlannedItemDto,
-    RecipePlannedStepDto, RecipePreviewDto, RecipeProblemDto, RecipeRunDto, RecipeRunStateDto,
-    RecipeStepDto, RunRecipeRequestDto, StartOperationRequestDto,
+    PdfActionDto, RecipeConflictDto, RecipeContextDto, RecipeDto, RecipeFailurePolicyDto,
+    RecipePlannedItemDto, RecipePlannedStepDto, RecipePreviewDto, RecipeProblemDto, RecipeRunDto,
+    RecipeRunStateDto, RecipeStepDto, RunRecipeRequestDto, StartOperationRequestDto,
 };
 use fm_vfs::{EntryRef, ProviderCapabilities, ProviderRegistry};
 use tokio_util::sync::CancellationToken;
@@ -29,6 +29,23 @@ const MAX_REMEMBERED_RUNS: usize = 100;
 const POLL: Duration = Duration::from_millis(50);
 
 /// Something a step works on.
+/// Whether an image or PDF step can read a file with this name.
+fn accepts(step: &RecipeStepDto, name: &str) -> bool {
+    let extension = name
+        .rsplit_once('.')
+        .map_or_else(String::new, |(_, extension)| extension.to_ascii_lowercase());
+    let image = matches!(
+        extension.as_str(),
+        "jpg" | "jpeg" | "png" | "webp" | "gif" | "tif" | "tiff" | "bmp"
+    );
+    match step {
+        RecipeStepDto::TransformImages { .. } => image,
+        RecipeStepDto::EditPdf { edit } if edit.action == PdfActionDto::ImagesToPdf => image,
+        RecipeStepDto::EditPdf { .. } => extension == "pdf",
+        _ => true,
+    }
+}
+
 #[derive(Debug, Clone)]
 struct Item {
     location: Location,
@@ -310,6 +327,9 @@ impl Engine {
                             plan.problems.push(problem);
                         }
                         plan.output_folders.insert(folder);
+                    }
+                    if !accepts(step, &item.name()) {
+                        plan.problems.push(problem("wrongType", item.name()));
                     }
                     plan.items.push((item.name(), None));
                 }

@@ -5756,6 +5756,7 @@ export const de = {
     problem_noActivePane: 'Es gibt keinen Ordner der aktiven Ansicht',
     problem_noOppositePane: 'Es gibt keinen Ordner der anderen Ansicht',
     problem_folderNotChosen: 'Kein Ordner für {subject} gewählt',
+    problem_wrongType: 'Falscher Dateityp für diesen Schritt: {subject}',
     problem_invalidName: 'Kein gültiger Name: {subject}',
     problem_duplicateName: 'Zwei Elemente bekämen den Namen {subject}',
     problem_notWritable: 'Kein Schreibzugriff auf {subject}',

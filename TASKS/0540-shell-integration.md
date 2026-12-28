@@ -81,3 +81,4 @@ opens it.
   - **Not verified by hand** on any platform: Services entry and `procyon://` in an installed
     macOS app; Explorer verbs, default handler and `procyon.cmd` on Windows; Nautilus, Dolphin and
     `xdg-mime` on Linux.
+- 2026-12-28 (Claude, wave 5 review): fixed: `--new-window` without a path opens a window on Windows/Linux. Open: turning the folder default off does not restore the previous handler (Linux deletes the .desktop file; Windows deletes the `Folder\\shell` default it overwrote). Not tried on either platform.

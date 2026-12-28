@@ -5548,6 +5548,7 @@ export const en = {
     problem_noActivePane: 'There is no active pane folder',
     problem_noOppositePane: 'There is no other pane folder',
     problem_folderNotChosen: 'No folder chosen for {subject}',
+    problem_wrongType: 'Wrong type of file for this step: {subject}',
     problem_invalidName: 'Not a valid name: {subject}',
     problem_duplicateName: 'Two items would get the name {subject}',
     problem_notWritable: 'Cannot write to {subject}',

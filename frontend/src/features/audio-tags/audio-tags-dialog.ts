@@ -91,7 +91,10 @@ export const AudioTagsDialog: FactoryComponent<AudioTagsDialogAttrs> = () => {
         value: form.typed[name] ?? shared.value,
         placeholder: shared.mixed ? t('audioTags', 'mixed') : '',
         oninput: (event: Event) => {
-          form.typed[name] = (event.currentTarget as HTMLInputElement).value;
+          const { value } = event.currentTarget as HTMLInputElement;
+          // Emptying a mixed field again leaves the files' own values, rather than clearing them.
+          if (shared.mixed && value === '') delete form.typed[name];
+          else form.typed[name] = value;
         },
       }),
     ]);

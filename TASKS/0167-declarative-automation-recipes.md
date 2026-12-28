@@ -51,3 +51,4 @@ orchestrate existing capabilities without becoming an unrestricted scripting esc
   folder; "request intervention" is the conflict policy `ask`; runs are kept in memory only; no
   per-recipe palette entry; HTTP accessible-roots check covers every location a run names. UI tried
   in the mock only, not against a real backend or the desktop app.
+- 2026-12-28 (Claude, wave 5 review): fixed: preflight reports `wrongType` for image/PDF steps on other files. Open: the fixed-folder extraction is duplicated in `fm-server/src/routes/recipe.rs` and `automation/engine.rs::check_access`; a new step with a location needs both.

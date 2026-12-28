@@ -89,6 +89,18 @@ fn status_for(error: &ApplicationError) -> StatusCode {
 /// Rejects a request whose [`LocationDto`] resolves outside the configured
 /// accessible roots (spec §22, task 0064). A no-op when `roots` is empty
 /// (unrestricted) or the location belongs to a non-local provider.
+pub(crate) fn require_uri_within_roots(
+    uri: &str,
+    roots: &[PathBuf],
+    request_id: Uuid,
+) -> Result<(), ApiError> {
+    // A URI that does not parse is left for the service to reject as invalid.
+    match fm_domain::Location::parse(uri) {
+        Ok(location) => require_within_roots(&LocationDto::from(location), roots, request_id),
+        Err(_) => Ok(()),
+    }
+}
+
 pub(crate) fn require_within_roots(
     location: &LocationDto,
     roots: &[PathBuf],

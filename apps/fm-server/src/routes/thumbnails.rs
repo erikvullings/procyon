@@ -8,7 +8,7 @@ use serde::Deserialize;
 use tower_http::request_id::RequestId;
 use utoipa::IntoParams;
 
-use crate::error::{ApiError, extract_request_id};
+use crate::error::{ApiError, extract_request_id, require_uri_within_roots};
 use crate::state::AppState;
 
 /// A concrete entry location and requested size for a downscaled preview.
@@ -60,6 +60,7 @@ pub(crate) async fn get_thumbnail(
     Query(query): Query<ThumbnailQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
     let request_id = extract_request_id(&request_id);
+    require_uri_within_roots(&query.uri, &state.accessible_roots, request_id)?;
     state
         .service
         .thumbnail(&query.uri, &query.size)

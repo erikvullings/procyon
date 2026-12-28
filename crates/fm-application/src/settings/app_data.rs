@@ -54,10 +54,13 @@ impl DataBases {
     #[must_use]
     pub fn platform() -> Self {
         Self {
-            config: dirs::config_dir(),
-            data: dirs::data_dir(),
-            cache: dirs::cache_dir(),
-            macos_library: if cfg!(target_os = "macos") {
+            // In portable mode, removing the application data removes the portable folder's.
+            config: fm_settings::data_dirs::config_dir(),
+            data: fm_settings::data_dirs::data_dir(),
+            cache: fm_settings::data_dirs::cache_dir(),
+            macos_library: if cfg!(target_os = "macos")
+                && fm_settings::data_dirs::portable_root().is_none()
+            {
                 dirs::home_dir().map(|home| home.join("Library"))
             } else {
                 None

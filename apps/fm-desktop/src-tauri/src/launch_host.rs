@@ -32,6 +32,10 @@ pub(crate) async fn handle_arguments<R: Runtime>(
 ) -> bool {
     let args = match cli_args::parse(argv) {
         Ok(args) if !args.is_empty() => args,
+        Ok(args) if args.new_window => {
+            open(app, Vec::new(), Destination::NewWindow).await;
+            return true;
+        }
         Ok(_) => return false,
         Err(error) => {
             tracing::warn!(%error, "ignoring launch arguments");

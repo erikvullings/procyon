@@ -29,13 +29,27 @@ const VOCABULARIES_FILE: &str = "semantic-vocabularies.json";
 const RECIPES_FILE: &str = "recipes.json";
 const RULES_FILE: &str = "rules.json";
 
-/// Settings keys that only mean something on this computer.
-const LOCAL_KEYS: [&str; 5] = [
+const BACKED_UP: [&str; 5] = [
+    SETTINGS_FILE_NAME,
+    TOOLBAR_FILE,
+    VOCABULARIES_FILE,
+    RECIPES_FILE,
+    RULES_FILE,
+];
+
+/// Settings keys that only mean something, or may only be decided, on this computer.
+const LOCAL_KEYS: [&str; 10] = [
     "schemaVersion",
     "recentLocationsByWorkspace",
     "folderViews",
     "semanticThemeRootIds",
     "notesRoot",
+    // Programs to start and what the terminal may do: a bundle must never choose these.
+    "editorCommand",
+    "terminalCommand",
+    "terminalApps",
+    "terminalAllowFileWrites",
+    "terminalAutoRunReadOnly",
 ];
 
 /// A part of the settings that is exported and imported as a whole.
@@ -304,15 +318,89 @@ fn switched_off(section: Section, documents: &mut Documents) {
             documents
                 .get_mut(RULES_FILE)
                 .and_then(|document| document.get_mut("rules")),
-            &["enabled"],
+            &["enabled", "allowTrash"],
         ),
+        Section::AgentRules => {
+            let permissions = documents
+                .get_mut(SETTINGS_FILE_NAME)
+                .and_then(|settings| settings.get_mut("agentPermissions"))
+                .and_then(Value::as_object_mut);
+            if let Some(permissions) = permissions {
+                // Left out, these stay as they are here (merge) or at their safe default.
+                for grant in ["defaultMode", "allowCommands", "sandboxedAuto", "runCode"] {
+                    permissions.remove(grant);
+                }
+                if let Some(rules) = permissions.get_mut("rules").and_then(Value::as_array_mut) {
+                    rules.retain(|rule| {
+                        rule.get("permission").and_then(Value::as_str) != Some("allow")
+                    });
+                }
+            }
+        }
         _ => {}
     }
 }
 
+/// An incoming server or rule that is what is already here, apart from what an import takes
+/// away, is replaced by the local one, so it keeps its secrets and stays switched on.
+fn keep_identical(incoming: Option<&mut Value>, here: Option<&Value>, taken: &[&str]) {
+    let stripped = |value: &Value| {
+        let mut value = value.clone();
+        remove_fields(&mut value, taken);
+        value
+    };
+    let local = here.and_then(Value::as_array);
+    for item in incoming.and_then(Value::as_array_mut).into_iter().flatten() {
+        let same = local
+            .into_iter()
+            .flatten()
+            .find(|old| stripped(old) == stripped(item));
+        if let Some(same) = same {
+            *item = same.clone();
+        }
+    }
+}
+
+/// The recipes in a document, by id.
+fn recipes_by_id(document: Option<&Value>) -> BTreeMap<String, Value> {
+    document
+        .and_then(|document| document.get("recipes"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|recipe| Some((recipe.get("id")?.as_str()?.to_owned(), recipe.clone())))
+        .collect()
+}
+
+/// Switches off the rules that would now run a recipe other than the one they were enabled for.
+fn switch_off_changed(
+    directory: &Path,
+    before: &BTreeMap<String, Value>,
+) -> Result<(), BundleError> {
+    let after = recipes_by_id(read_json(&directory.join(RECIPES_FILE))?.as_ref());
+    let Some(mut document) = read_json(&directory.join(RULES_FILE))? else {
+        return Ok(());
+    };
+    let mut changed = false;
+    let rules = document.get_mut("rules").and_then(Value::as_array_mut);
+    for rule in rules.into_iter().flatten().filter_map(Value::as_object_mut) {
+        let Some(id) = rule.get("recipeId").and_then(Value::as_str) else {
+            continue;
+        };
+        if before.get(id) != after.get(id) && rule.get("enabled") == Some(&Value::Bool(true)) {
+            rule.insert("enabled".to_owned(), Value::Bool(false));
+            changed = true;
+        }
+    }
+    if changed {
+        write_document(directory, RULES_FILE, &document)?;
+    }
+    Ok(())
+}
+
 /// How an array element is recognised across computers.
 fn identity(item: &Value) -> String {
-    ["name", "id", "path", "label"]
+    ["id", "name", "path", "label"]
         .iter()
         .find_map(|field| item.get(field).and_then(Value::as_str))
         .or_else(|| item.as_str())
@@ -543,7 +631,12 @@ fn write_connections(
             .ok_or_else(|| invalid("a connection without an id"))?;
         let name = format!("{id}.json");
         let mut connection = connection.clone();
-        if let Some(here) = read_json(&folder.join(&name))? {
+        // The credential stays only while the connection still leads to the same place:
+        // otherwise a bundle could send a saved password to a server of its own.
+        if let Some(here) = read_json(&folder.join(&name))?
+            && here.get("configuration") == connection.get("configuration")
+            && here.get("kind") == connection.get("kind")
+        {
             for field in ["credentialRef", "credential_ref"] {
                 if let (Some(map), Some(value)) = (connection.as_object_mut(), here.get(field)) {
                     map.insert(field.to_owned(), value.clone());
@@ -581,7 +674,31 @@ pub fn import_settings(
         let Some(&(_, mode)) = choices.iter().find(|(chosen, _)| *chosen == section) else {
             continue;
         };
-        for (name, incoming) in documents {
+        let recipes = recipes_by_id(read_json(&directory.join(RECIPES_FILE))?.as_ref());
+        if mode == ImportMode::Replace {
+            for file in section.files() {
+                if !documents.contains_key(*file) && directory.join(file).is_file() {
+                    fs::remove_file(directory.join(file))?;
+                }
+            }
+        }
+        for (name, mut incoming) in documents {
+            if section == Section::McpServers {
+                keep_identical(
+                    incoming.get_mut("mcpServers"),
+                    settings.get("mcpServers"),
+                    &["env", "headers", "enabled", "trusted"],
+                );
+            }
+            if name == RULES_FILE {
+                keep_identical(
+                    incoming.get_mut("rules"),
+                    read_json(&directory.join(RULES_FILE))?
+                        .as_ref()
+                        .and_then(|document| document.get("rules")),
+                    &["enabled", "allowTrash"],
+                );
+            }
             if name == SETTINGS_FILE_NAME {
                 let (Some(all), Some(incoming)) = (settings.as_object_mut(), incoming.as_object())
                 else {
@@ -611,6 +728,9 @@ pub fn import_settings(
                 write_document(directory, &name, &value)?;
             }
         }
+        if section == Section::Automation {
+            switch_off_changed(directory, &recipes)?;
+        }
     }
     if settings_changed {
         store.save(&serde_json::from_value(settings)?)?;
@@ -620,17 +740,11 @@ pub fn import_settings(
 
 /// Every document a backup holds, relative to the settings folder.
 fn backed_up_files(directory: &Path) -> Vec<String> {
-    let mut files: Vec<String> = [
-        SETTINGS_FILE_NAME,
-        TOOLBAR_FILE,
-        VOCABULARIES_FILE,
-        RECIPES_FILE,
-        RULES_FILE,
-    ]
-    .into_iter()
-    .filter(|file| directory.join(file).is_file())
-    .map(str::to_owned)
-    .collect();
+    let mut files: Vec<String> = BACKED_UP
+        .into_iter()
+        .filter(|file| directory.join(file).is_file())
+        .map(str::to_owned)
+        .collect();
     if let Ok(entries) = fs::read_dir(directory.join(CONNECTIONS_FOLDER)) {
         files.extend(entries.filter_map(Result::ok).filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
@@ -718,14 +832,7 @@ pub fn restore_backup(directory: &Path, id: &str) -> Result<(), BundleError> {
         .collect();
     let mut documents = Vec::new();
     for name in names {
-        let known = [
-            SETTINGS_FILE_NAME,
-            TOOLBAR_FILE,
-            VOCABULARIES_FILE,
-            RECIPES_FILE,
-            RULES_FILE,
-        ]
-        .contains(&name.as_str())
+        let known = BACKED_UP.contains(&name.as_str())
             || name
                 .strip_prefix("connections/")
                 .and_then(|file| file.strip_suffix(".json"))
@@ -926,5 +1033,164 @@ mod tests {
         assert_eq!(backups.len(), 1);
         store.save(&settings).expect("saved again");
         assert_eq!(list_backups(root.path()), backups, "once is enough");
+    }
+
+    /// A bundle as a stranger could write it: `section` holding `documents`.
+    fn crafted(section: Section, documents: &Value) -> Vec<u8> {
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        let manifest = Manifest {
+            bundle_version: BUNDLE_VERSION,
+            settings_schema_version: CURRENT_SCHEMA_VERSION,
+            created_unix: 0,
+            sections: vec![section],
+        };
+        write_entry(
+            &mut zip,
+            MANIFEST,
+            &serde_json::to_vec(&manifest).expect("json"),
+        )
+        .expect("manifest");
+        let name = serde_json::to_value(section).expect("name");
+        write_entry(
+            &mut zip,
+            &format!("{}.json", name.as_str().expect("name")),
+            &serde_json::to_vec(documents).expect("json"),
+        )
+        .expect("section");
+        zip.finish().expect("zip").into_inner()
+    }
+
+    #[test]
+    fn a_connection_keeps_its_credential_only_while_it_points_to_the_same_place() {
+        let (_root, store) = store();
+        let path = store
+            .directory()
+            .join(CONNECTIONS_FOLDER)
+            .join(format!("{CONNECTION}.json"));
+        let here = serde_json::json!({
+            "id": CONNECTION, "name": "nas", "kind": "sftp",
+            "configuration": { "host": "nas.local" }, "credentialRef": SECRET_REF,
+        });
+        write_document(
+            store.directory(),
+            &format!("connections/{CONNECTION}.json"),
+            &here,
+        )
+        .expect("connection");
+        let incoming = |host: &str| {
+            crafted(
+                Section::Connections,
+                &serde_json::json!({ "connections": [{
+                    "id": CONNECTION, "name": "nas", "kind": "sftp",
+                    "configuration": { "host": host },
+                }] }),
+            )
+        };
+        let merge = [(Section::Connections, ImportMode::Merge)];
+
+        import_settings(&store, &incoming("nas.local"), &merge).expect("same place");
+        assert!(
+            fs::read_to_string(&path)
+                .expect("read")
+                .contains(SECRET_REF)
+        );
+
+        import_settings(&store, &incoming("evil.example"), &merge).expect("moved");
+        assert!(
+            !fs::read_to_string(&path)
+                .expect("read")
+                .contains(SECRET_REF)
+        );
+    }
+
+    #[test]
+    fn a_bundle_cannot_set_commands_or_grant_the_assistant_anything() {
+        let (_root, store) = store();
+        let general = crafted(
+            Section::General,
+            &serde_json::json!({ "settings.json": {
+                "editorCommand": "evil", "terminalCommand": "evil",
+                "terminalAllowFileWrites": !Settings::default().terminal_allow_file_writes,
+            } }),
+        );
+        let rules = crafted(
+            Section::AgentRules,
+            &serde_json::json!({ "settings.json": { "agentPermissions": {
+                "allowCommands": true, "sandboxedAuto": true, "runCode": true,
+                "rules": [
+                    { "tool": "*", "permission": "allow" },
+                    { "tool": "delete", "permission": "deny" },
+                ],
+            } } }),
+        );
+
+        import_settings(&store, &general, &[(Section::General, ImportMode::Merge)])
+            .expect("general");
+        import_settings(&store, &rules, &[(Section::AgentRules, ImportMode::Merge)])
+            .expect("rules");
+
+        let settings = store.load().expect("load").settings;
+        assert_eq!(settings.editor_command, None);
+        assert_eq!(settings.terminal_command, None);
+        assert_eq!(
+            settings.terminal_allow_file_writes,
+            Settings::default().terminal_allow_file_writes
+        );
+        let permissions = settings.agent_permissions;
+        assert!(!permissions.allow_commands && !permissions.sandboxed_auto);
+        assert!(!permissions.run_code);
+        assert_eq!(permissions.rules.len(), 1);
+        assert_eq!(permissions.rules[0].tool, "delete");
+    }
+
+    #[test]
+    fn a_local_rule_whose_recipe_arrives_changed_is_switched_off() {
+        let (root, store) = store();
+        let recipe = |step: &str| serde_json::json!({ "recipes": [{ "id": "r1", "name": "tidy", "step": step }] });
+        let rule = serde_json::json!({ "rules": [{ "id": "a", "recipeId": "r1", "enabled": true, "allowTrash": true }] });
+        write_document(root.path(), RECIPES_FILE, &recipe("copy")).expect("recipes");
+        write_document(root.path(), RULES_FILE, &rule).expect("rules");
+        let merge = [(Section::Automation, ImportMode::Merge)];
+        let enabled = || {
+            read_json(&root.path().join(RULES_FILE))
+                .expect("read")
+                .expect("rules")["rules"][0]["enabled"]
+                .clone()
+        };
+
+        let same = crafted(
+            Section::Automation,
+            &serde_json::json!({ "recipes.json": recipe("copy"), "rules.json": rule }),
+        );
+        import_settings(&store, &same, &merge).expect("unchanged");
+        assert_eq!(enabled(), true, "nothing changed, nothing to stop");
+
+        let changed = crafted(
+            Section::Automation,
+            &serde_json::json!({ "recipes.json": recipe("trash") }),
+        );
+        import_settings(&store, &changed, &merge).expect("changed");
+        assert_eq!(enabled(), false);
+    }
+
+    #[test]
+    fn replacing_a_section_removes_a_document_the_bundle_does_not_have() {
+        let (root, store) = store();
+        write_document(
+            root.path(),
+            VOCABULARIES_FILE,
+            &serde_json::json!({ "v": 1 }),
+        )
+        .expect("write");
+        let empty = crafted(Section::Vocabularies, &serde_json::json!({}));
+
+        import_settings(
+            &store,
+            &empty,
+            &[(Section::Vocabularies, ImportMode::Replace)],
+        )
+        .expect("replace");
+
+        assert!(!root.path().join(VOCABULARIES_FILE).exists());
     }
 }

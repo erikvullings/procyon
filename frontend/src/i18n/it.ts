@@ -5685,6 +5685,7 @@ export const it = {
     problem_noActivePane: 'Non c’è una cartella del pannello attivo',
     problem_noOppositePane: 'Non c’è una cartella dell’altro pannello',
     problem_folderNotChosen: 'Nessuna cartella scelta per {subject}',
+    problem_wrongType: 'Tipo di file errato per questo passaggio: {subject}',
     problem_invalidName: 'Nome non valido: {subject}',
     problem_duplicateName: 'Due elementi avrebbero il nome {subject}',
     problem_notWritable: 'Impossibile scrivere in {subject}',

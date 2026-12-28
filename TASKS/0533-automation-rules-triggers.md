@@ -93,3 +93,4 @@ rules (0072/0267), metadata fields, semantic labels (0460), recipes (0167).
   Not done: semantic-concept and audio-metadata conditions (EXIF: camera only); undo from the
   activity log (use the operation centre); volume matching is by name or path, not UUID; "extract"
   is the copy kind. Volume trigger has no automated test. Rules dialog tried in the mock only.
+- 2026-12-28 (Claude, wave 5 review): fixed: self-trigger guard now outlasts the rescan (75 s); dry run skips folders when subfolders are watched; volume/schedule catch-up only at engine start; a run of a rule disabled meanwhile is recorded; recipes keep their id on import so rules can move between machines. Open: a volume rule with catch-up fires at every start while the volume is mounted, missed or not.

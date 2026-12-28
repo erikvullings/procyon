@@ -68,3 +68,4 @@ One PR per action, strip metadata first (smallest).
   encoder with our own scrubber (little_exif corrupted lossless WebP).
   Not done: AVIF/HEIC output, conversion to sRGB, DCT-domain rotation, parallel items within a CPU
   budget (one at a time), recipe steps (needs 0167). TIFF output cannot carry EXIF (reported).
+- 2026-12-28 (Claude, wave 5 review): fixed: notes for dropped frames/pages (animated WebP/PNG, multi-page TIFF) and for XMP/IPTC lost when a JPEG is converted.

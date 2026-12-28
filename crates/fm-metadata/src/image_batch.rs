@@ -250,7 +250,7 @@ pub fn transform_image(
 
     let target = target.ok_or(ImageBatchError::UnsupportedFormat)?;
     let mut notes = Vec::new();
-    if source == ImageFormat::Gif {
+    if has_more_frames(bytes, source) {
         notes.push(ImageNote::FirstFrameOnly);
     }
     let profile = decoder.icc_profile().unwrap_or_default();
@@ -285,6 +285,43 @@ pub fn transform_image(
         reencoded: true,
         notes,
     })
+}
+
+/// Whether the picture holds frames or pages besides the first, which is all that is kept.
+fn has_more_frames(bytes: &[u8], source: ImageFormat) -> bool {
+    match source {
+        ImageFormat::Gif => true,
+        ImageFormat::WebP => image::codecs::webp::WebPDecoder::new(Cursor::new(bytes))
+            .is_ok_and(|decoder| decoder.has_animation()),
+        ImageFormat::Png => image::codecs::png::PngDecoder::new(Cursor::new(bytes))
+            .and_then(|decoder| decoder.is_apng())
+            .unwrap_or(false),
+        ImageFormat::Tiff => tiff::decoder::Decoder::new(Cursor::new(bytes))
+            .is_ok_and(|decoder| decoder.more_images()),
+        _ => false,
+    }
+}
+
+/// Whether a JPEG carries an XMP or IPTC segment.
+fn has_jpeg_text_metadata(jpeg: &[u8]) -> bool {
+    let mut rest = jpeg.get(2..).unwrap_or_default();
+    while let [0xFF, marker, high, low, tail @ ..] = rest {
+        // Image data starts here; no further headers follow.
+        if *marker == 0xDA {
+            break;
+        }
+        let length = usize::from(u16::from_be_bytes([*high, *low])).saturating_sub(2);
+        let Some(payload) = tail.get(..length) else {
+            break;
+        };
+        if (*marker == 0xE1 && payload.starts_with(b"http://ns.adobe.com/xap/1.0/"))
+            || (*marker == 0xED && payload.starts_with(b"Photoshop 3.0"))
+        {
+            return true;
+        }
+        rest = &tail[length..];
+    }
+    false
 }
 
 fn validate(plan: &ImagePlan) -> Result<(), ImageBatchError> {
@@ -617,7 +654,9 @@ fn carry_text_metadata(
             }
             apply_image_edit(output, &restore)
         }
-        _ if source != ImageFormat::Jpeg || target != OutputFormat::Jpeg => return true,
+        // XMP and IPTC captions are only copied from JPEG to JPEG.
+        _ if source != ImageFormat::Jpeg => return true,
+        _ if target != OutputFormat::Jpeg => return !has_jpeg_text_metadata(original),
         MetadataPolicy::Keep => copy_jpeg_text_metadata(original, output),
         MetadataPolicy::RemoveLocation => {
             copy_jpeg_text_metadata(original, output).and_then(|copied| {
@@ -859,5 +898,16 @@ mod tests {
             transform_image(&jpeg_with_tags(6, 4), &plan),
             Err(ImageBatchError::InvalidValue)
         ));
+    }
+
+    #[test]
+    fn a_converted_jpeg_reports_captions_it_could_not_keep() {
+        let plain = [0xFF, 0xD8, 0xFF, 0xDA, 0x00, 0x02];
+        let mut captioned = vec![0xFF, 0xD8, 0xFF, 0xED, 0x00, 0x10];
+        captioned.extend_from_slice(b"Photoshop 3.0\0");
+        captioned.extend_from_slice(&[0xFF, 0xDA, 0x00, 0x02]);
+
+        assert!(!has_jpeg_text_metadata(&plain));
+        assert!(has_jpeg_text_metadata(&captioned));
     }
 }

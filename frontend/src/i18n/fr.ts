@@ -5742,6 +5742,7 @@ export const fr = {
     problem_noActivePane: 'Aucun dossier dans le volet actif',
     problem_noOppositePane: 'Aucun dossier dans l’autre volet',
     problem_folderNotChosen: 'Aucun dossier choisi pour {subject}',
+    problem_wrongType: 'Type de fichier incorrect pour cette étape : {subject}',
     problem_invalidName: 'Nom non valide : {subject}',
     problem_duplicateName: 'Deux éléments porteraient le nom {subject}',
     problem_notWritable: 'Impossible d’écrire dans {subject}',

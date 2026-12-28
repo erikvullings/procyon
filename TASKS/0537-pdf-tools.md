@@ -64,3 +64,4 @@ converts PPTX to PDF.
   images are left; "cannot be made smaller" is reported. Protection is kept unless removed on request.
   One password applies to all sources.
   Not done: page-thumbnail strip in the PDF viewer (select, drag, rotate, delete, Save as).
+- 2026-12-28 (Claude, wave 5 review): open: split names are fixed (`<name>-partN.pdf`), no user template.

@@ -11,9 +11,10 @@ use fm_transport_dto::RuleScheduleDto;
 pub(crate) fn settle_time() -> Duration {
     Duration::seconds(2)
 }
-/// Events for a file a rule wrote itself are ignored this long.
+/// Events for a file a rule wrote itself are ignored this long. Longer than the engine's rescan
+/// interval, because a file no watcher reported is only seen at the next rescan.
 fn own_output_window() -> Duration {
-    Duration::seconds(10)
+    Duration::seconds(75)
 }
 const MAX_FIRES_PER_MINUTE: usize = 30;
 
@@ -211,7 +212,7 @@ mod tests {
         let (location, _) = file("out", 1);
         guard.wrote(location.clone(), at(1, 0, 0, 0));
         assert!(guard.is_own(&location, at(1, 0, 0, 9)));
-        assert!(!guard.is_own(&location, at(1, 0, 0, 11)));
+        assert!(!guard.is_own(&location, at(1, 0, 1, 16)));
 
         let allowed = (0..31).filter(|_| guard.fire(at(1, 0, 1, 0))).count();
         assert_eq!(allowed, 30);

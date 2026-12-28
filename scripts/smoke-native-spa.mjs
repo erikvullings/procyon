@@ -85,7 +85,8 @@ async function stopChild() {
         process.kill(-child.pid, 0);
       } catch (error) {
         if (error.code === 'ESRCH') return;
-        throw error;
+        // macOS answers EPERM while the group's last members are exiting and not yet reaped.
+        if (error.code !== 'EPERM') throw error;
       }
       await new Promise((done) => setTimeout(done, 50));
     }
