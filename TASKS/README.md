@@ -1006,4 +1006,4 @@ From the 2026-12-20 review. Numbers 0527–0532. Workspace restore is covered by
 
 ## Build and developer tooling
 
-- [ ] 0560 Reduce `target/` disk usage during development *(build, medium)*
+- [ ] 0561 Reduce `target/` disk usage during development *(build, medium)*

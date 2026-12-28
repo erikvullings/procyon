@@ -1,4 +1,4 @@
-# 0560 Reduce `target/` disk usage during development
+# 0561 Reduce `target/` disk usage during development
 
 Status: open
 Priority: medium
