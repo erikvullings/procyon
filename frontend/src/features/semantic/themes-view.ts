@@ -12,6 +12,7 @@ import type { PhotosClient } from '../../api/client/photos-client';
 import type { SemanticClient } from '../../api/client/semantic-client.ts';
 import type { WorkspaceClient } from '../../api/client/workspace-client';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
+import { createSortableTable } from '../../components/sortable-table';
 import {
   chevronDownIcon,
   chevronUpIcon,
@@ -20,6 +21,7 @@ import {
 } from '../../components/tabler-icons';
 import { tickBox } from '../../components/tick-box';
 import { tooltip } from '../../components/tooltip';
+import { type MapOrList, viewToggle } from '../../components/view-toggle';
 import { t } from '../../i18n';
 import type {
   CorpusThemeExportFormat,
@@ -69,6 +71,7 @@ import {
 import { type PassageDecisionContext, VocabularyThemesPanel } from './vocabulary-themes-view';
 
 const Scatter = createScatter<ThemeMapPoint>();
+const PointTable = createSortableTable<ThemeMapPoint>();
 
 /** What the theme view needs to show the photos of a folder as clusters on the same map. */
 export interface ThemesPhotosAttrs {
@@ -379,6 +382,7 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
   let selected: Selection;
   let selectedPoint: ThemeMapPoint | undefined;
   let hovered: ThemeMapPoint | undefined;
+  let mapAs: MapOrList = 'map';
   let poll: ReturnType<typeof setInterval> | undefined;
   let generation = 0;
   let scopeIndex = 0;
@@ -966,6 +970,43 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
     return keywords.length > 0 ? keywords : t('themes', 'themeNumber', { number: id + 1 });
   }
 
+  function openPoint(attrs: ThemesViewAttrs, point: ThemeMapPoint): void {
+    selected = point.theme ?? null;
+    selectedPoint = point;
+    void Promise.resolve(attrs.onOpenPassage(point.passage)).catch((cause: unknown) => {
+      error = errorMessage(cause, t('themes', 'openSourceFailed'));
+      m.redraw();
+    });
+  }
+
+  /** The map's points as a table, for keyboard and screen-reader use (task 0530). */
+  function pointList(themes: CorpusThemes, open: (point: ThemeMapPoint) => void): m.Children {
+    return m(PointTable, {
+      caption: t('a11y', 'mapPoints'),
+      rows: themes.mapPoints,
+      rowKey: (point) => point.passage.chunkId,
+      onActivate: open,
+      columns: [
+        {
+          id: 'document',
+          label: t('a11y', 'document'),
+          value: (point) => cleanTitle(point.passage.title),
+        },
+        {
+          id: 'theme',
+          label: t('a11y', 'theme'),
+          value: (point) =>
+            point.theme == null ? t('themes', 'noTheme') : themeLabel(point.theme, themes),
+        },
+        {
+          id: 'excerpt',
+          label: t('a11y', 'excerpt'),
+          value: (point) => decodeEntities(point.passage.excerpt),
+        },
+      ],
+    });
+  }
+
   function themeList(themes: CorpusThemes): Vnode {
     const row = (key: number | null, label: string, chunkCount: number, share: number): Vnode =>
       m(
@@ -1207,34 +1248,33 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
                         m('.fm-themes-layout', [
                           m('.fm-themes-map', [
                             m('h4', t('themes', 'mapHeading')),
-                            m(Scatter, {
-                              points: themes.mapPoints,
-                              selected,
-                              hovered,
-                              onHover: (point) => {
-                                hovered = point;
-                              },
-                              onPick: (point) => {
-                                selected = point.theme ?? null;
-                                selectedPoint = point;
-                                void Promise.resolve(attrs.onOpenPassage(point.passage)).catch(
-                                  (cause: unknown) => {
-                                    error = errorMessage(cause, t('themes', 'openSourceFailed'));
-                                    m.redraw();
-                                  },
-                                );
-                              },
+                            viewToggle(mapAs, (next) => {
+                              mapAs = next;
+                              hovered = undefined;
                             }),
-                            m(
-                              'p.fm-themes-muted',
-                              t(
-                                'themes',
-                                themes.mapSampled || themes.mapPointsTruncated
-                                  ? 'mapLabelSampled'
-                                  : 'mapLabel',
-                                { points: themes.mapPoints.length },
-                              ),
-                            ),
+                            mapAs === 'list'
+                              ? pointList(themes, (point) => openPoint(attrs, point))
+                              : [
+                                  m(Scatter, {
+                                    points: themes.mapPoints,
+                                    selected,
+                                    hovered,
+                                    onHover: (point) => {
+                                      hovered = point;
+                                    },
+                                    onPick: (point) => openPoint(attrs, point),
+                                  }),
+                                  m(
+                                    'p.fm-themes-muted',
+                                    t(
+                                      'themes',
+                                      themes.mapSampled || themes.mapPointsTruncated
+                                        ? 'mapLabelSampled'
+                                        : 'mapLabel',
+                                      { points: themes.mapPoints.length },
+                                    ),
+                                  ),
+                                ],
                           ]),
                           m('.fm-themes-listing', [
                             m('h4', t('themes', 'listHeading')),

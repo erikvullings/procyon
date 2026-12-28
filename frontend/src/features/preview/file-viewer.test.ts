@@ -2009,3 +2009,38 @@ describe('FileViewer', () => {
     });
   });
 });
+
+describe('FileViewer lightbox focus return (task 0530)', () => {
+  const gallery = { index: 0, count: 2, onPrevious: vi.fn(), onNext: vi.fn() };
+
+  for (const [name, close] of [
+    ['leaves the lightbox', 'update'],
+    ['is removed with its pane', 'remove'],
+  ] as const) {
+    it(`gives focus back when the viewer ${name}`, () => {
+      const invoker = document.createElement('button');
+      document.body.appendChild(invoker);
+      invoker.focus();
+      let shown: 'lightbox' | 'viewer' | 'none' = 'lightbox';
+      const state = { status: 'loading', entry: entry() } as const;
+      m.mount(root, {
+        view: () =>
+          m('div', [
+            shown === 'none'
+              ? undefined
+              : m(
+                  'section',
+                  m(FileViewer, baseAttrs(state, shown === 'lightbox' ? { gallery } : {})),
+                ),
+          ]),
+      });
+      expect(document.activeElement).not.toBe(invoker);
+
+      shown = close === 'update' ? 'viewer' : 'none';
+      m.redraw.sync();
+
+      expect(document.activeElement).toBe(invoker);
+      invoker.remove();
+    });
+  }
+});

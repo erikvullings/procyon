@@ -509,3 +509,22 @@ describe('geometryBounds', () => {
     expect(geometryBounds({ type: 'GeometryCollection', geometries: [] })).toBeUndefined();
   });
 });
+
+describe('MapView reduced motion (task 0530)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  for (const reduced of [true, false]) {
+    it(`${reduced ? 'jumps' : 'flies'} to a clicked cluster`, async () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: reduced && query === '(prefers-reduced-motion: reduce)',
+      }));
+      mount(() => ({ client: client(), settings: DEFAULT_MAP_SETTINGS, dark: false, markers }));
+      const map = await loaded();
+      document.querySelector<HTMLElement>('.fm-map-cluster')?.click();
+      const eased = map.calls.find((call) => call.method === 'easeTo');
+      const options = eased?.args[0] as { duration?: number } | undefined;
+      expect(options).toBeDefined();
+      expect(options?.duration).toBe(reduced ? 0 : undefined);
+    });
+  }
+});

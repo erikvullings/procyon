@@ -1,5 +1,6 @@
+import m from 'mithril';
 import { describe, expect, it, vi } from 'vitest';
-
+import { LiveAnnouncer, resetAnnouncer } from '../../components/live-announcer';
 import type {
   BackendEvent,
   Connection,
@@ -1277,5 +1278,50 @@ describe('createBackendEventHandler', () => {
         expect(ctx.clearOperationSourceSelections).toHaveBeenCalledWith(operation);
       });
     });
+  });
+});
+
+describe('operation announcements (task 0530)', () => {
+  it('says what an operation event changed in the live regions', () => {
+    vi.useFakeTimers();
+    resetAnnouncer();
+    const root = document.createElement('div');
+    m.mount(root, LiveAnnouncer);
+    const pending: BackendEvent[] = [];
+    const ctx = makeContext({
+      pushPendingOperationEvent: vi.fn((event: BackendEvent) => {
+        pending.push(event);
+      }),
+      clearPendingOperationEvents: vi.fn(() => pending.splice(0)),
+    });
+    const raf = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+      callback(0);
+      return 1;
+    });
+    try {
+      createBackendEventHandler(ctx)(
+        makeEvent(
+          {
+            type: 'operation.created',
+            operation: {
+              id: 'op-9' as never,
+              kind: 'copy',
+              state: 'running',
+              sources: [],
+              progress: { completedItems: 0, completedBytes: 0 },
+              conflictPolicy: 'ask',
+              createdAt: '2026-01-01T00:00:00Z',
+            },
+          },
+          WS_ID,
+        ),
+      );
+      vi.advanceTimersByTime(200);
+      expect(root.querySelector('[role="status"]')?.textContent?.trim()).toBe('Copy started');
+    } finally {
+      raf.mockRestore();
+      m.mount(root, null);
+      vi.useRealTimers();
+    }
   });
 });

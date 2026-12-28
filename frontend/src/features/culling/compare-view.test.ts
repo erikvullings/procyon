@@ -75,3 +75,18 @@ describe('compare view', () => {
     expect(transforms[0]).toContain('scale(1.25)');
   });
 });
+
+describe('compare view focus return (task 0530)', () => {
+  it('gives focus back to the invoking element when it closes', () => {
+    const invoker = document.createElement('button');
+    document.body.append(invoker);
+    invoker.focus();
+    mount();
+    expect(document.activeElement).toBe(root.querySelector('.fm-compare'));
+
+    m.mount(root, null);
+
+    expect(document.activeElement).toBe(invoker);
+    invoker.remove();
+  });
+});

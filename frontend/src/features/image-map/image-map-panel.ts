@@ -1,8 +1,10 @@
 import m, { type FactoryComponent } from 'mithril';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
+import { createSortableTable } from '../../components/sortable-table';
 import { tickBox } from '../../components/tick-box';
 import { tooltip } from '../../components/tooltip';
+import { type MapOrList, viewToggle } from '../../components/view-toggle';
 import { t } from '../../i18n';
 import { formatDateTime } from '../../i18n/format';
 import type { EntrySummary, MapSettings } from '../../models';
@@ -102,6 +104,39 @@ function unlocatedPanel(attrs: ImageMapPanelAttrs, open: boolean, toggle: () => 
   return [panel, open ? m(SidePanelResizer) : undefined];
 }
 
+const LocationTable = createSortableTable<GeoImage>();
+
+/** The located pictures as a table, for keyboard and screen-reader use (task 0530). */
+function locationList(attrs: ImageMapPanelAttrs): m.Children {
+  return m(LocationTable, {
+    caption: t('a11y', 'photoLocations'),
+    rows: attrs.state.located,
+    rowKey: (image) => image.entry.id,
+    onActivate: (image) => attrs.onReveal(image.entry),
+    columns: [
+      { id: 'name', label: t('a11y', 'name'), value: (image) => image.entry.name },
+      {
+        id: 'taken',
+        label: t('a11y', 'taken'),
+        value: (image) => image.takenAt,
+        text: (image) => formatDate(image.takenAt) ?? '',
+      },
+      {
+        id: 'latitude',
+        label: t('a11y', 'latitude'),
+        value: (image) => image.latitude,
+        text: (image) => image.latitude.toFixed(5),
+      },
+      {
+        id: 'longitude',
+        label: t('a11y', 'longitude'),
+        value: (image) => image.longitude,
+        text: (image) => image.longitude.toFixed(5),
+      },
+    ],
+  });
+}
+
 /**
  * "Show on map" panel (task 0276): thumbnail markers with clustering and popups, the images
  * without GPS listed beside the map, and confirmed drag-or-click placement through the metadata
@@ -113,6 +148,7 @@ export const ImageMapPanel: FactoryComponent<ImageMapPanelAttrs> = () => {
   let markers: MapMarker[] = [];
   let fitKey = 0;
   let sideOpen = true;
+  let mapAs: MapOrList = 'map';
 
   return {
     view: ({ attrs }) => {
@@ -147,70 +183,87 @@ export const ImageMapPanel: FactoryComponent<ImageMapPanelAttrs> = () => {
           ? m('p', t('imageMap', 'noImages'))
           : m('.fm-image-map-body', [
               unlocatedPanel(attrs, sideOpen, () => (sideOpen = !sideOpen)),
-              m('.fm-image-map-canvas', [
-                m(MapView, {
-                  client: attrs.client,
-                  settings: attrs.settings,
-                  dark: attrs.dark,
-                  markers,
-                  selectedIds: attrs.selectedIds,
-                  fitKey,
-                  ariaLabel: t('imageMap', 'title'),
-                  renderMarker: (marker) => {
-                    const image = byId.get(marker.id);
-                    const element = document.createElement('button');
-                    element.type = 'button';
-                    element.className = 'fm-map-marker fm-image-map-marker';
-                    element.setAttribute('aria-label', marker.title ?? marker.id);
-                    if (image !== undefined) {
-                      element.append(
-                        thumbnailImage(attrs.client, image.entry, 'small', 'fm-image-map-thumb'),
-                      );
-                    }
-                    return element;
-                  },
-                  renderPopup: (marker) => {
-                    const image = byId.get(marker.id);
-                    if (image === undefined) return undefined;
-                    const root = document.createElement('div');
-                    root.className = 'fm-image-map-popup';
-                    root.append(
-                      thumbnailImage(attrs.client, image.entry, 'large', 'fm-image-map-preview'),
-                    );
-                    const name = document.createElement('strong');
-                    name.textContent = image.entry.name;
-                    root.append(name);
-                    const date = formatDate(image.takenAt);
-                    if (date !== undefined) {
-                      const line = document.createElement('div');
-                      line.textContent = t('imageMap', 'taken', { date });
-                      root.append(line);
-                    }
-                    const where = document.createElement('div');
-                    where.textContent = coordinateText(image.latitude, image.longitude);
-                    root.append(where);
-                    return root;
-                  },
-                  onMarkerClick: (marker) => {
-                    const image = byId.get(marker.id);
-                    if (image !== undefined) attrs.onReveal(image.entry);
-                  },
-                  onMarkerDrag: (marker, position) => {
-                    const image = byId.get(marker.id);
-                    if (image !== undefined) {
-                      attrs.onPropose(image.entry, position.latitude, position.longitude);
-                    }
-                  },
-                  onMapClick: (position) => {
-                    if (state.placing !== undefined) {
-                      attrs.onPropose(state.placing, position.latitude, position.longitude);
-                    }
-                  },
-                }),
-              ]),
+              mapAs === 'list'
+                ? m('.fm-image-map-canvas', locationList(attrs))
+                : m('.fm-image-map-canvas', [
+                    m(MapView, {
+                      client: attrs.client,
+                      settings: attrs.settings,
+                      dark: attrs.dark,
+                      markers,
+                      selectedIds: attrs.selectedIds,
+                      fitKey,
+                      ariaLabel: t('imageMap', 'title'),
+                      renderMarker: (marker) => {
+                        const image = byId.get(marker.id);
+                        const element = document.createElement('button');
+                        element.type = 'button';
+                        element.className = 'fm-map-marker fm-image-map-marker';
+                        element.setAttribute('aria-label', marker.title ?? marker.id);
+                        if (image !== undefined) {
+                          element.append(
+                            thumbnailImage(
+                              attrs.client,
+                              image.entry,
+                              'small',
+                              'fm-image-map-thumb',
+                            ),
+                          );
+                        }
+                        return element;
+                      },
+                      renderPopup: (marker) => {
+                        const image = byId.get(marker.id);
+                        if (image === undefined) return undefined;
+                        const root = document.createElement('div');
+                        root.className = 'fm-image-map-popup';
+                        root.append(
+                          thumbnailImage(
+                            attrs.client,
+                            image.entry,
+                            'large',
+                            'fm-image-map-preview',
+                          ),
+                        );
+                        const name = document.createElement('strong');
+                        name.textContent = image.entry.name;
+                        root.append(name);
+                        const date = formatDate(image.takenAt);
+                        if (date !== undefined) {
+                          const line = document.createElement('div');
+                          line.textContent = t('imageMap', 'taken', { date });
+                          root.append(line);
+                        }
+                        const where = document.createElement('div');
+                        where.textContent = coordinateText(image.latitude, image.longitude);
+                        root.append(where);
+                        return root;
+                      },
+                      onMarkerClick: (marker) => {
+                        const image = byId.get(marker.id);
+                        if (image !== undefined) attrs.onReveal(image.entry);
+                      },
+                      onMarkerDrag: (marker, position) => {
+                        const image = byId.get(marker.id);
+                        if (image !== undefined) {
+                          attrs.onPropose(image.entry, position.latitude, position.longitude);
+                        }
+                      },
+                      onMapClick: (position) => {
+                        if (state.placing !== undefined) {
+                          attrs.onPropose(state.placing, position.latitude, position.longitude);
+                        }
+                      },
+                    }),
+                  ]),
             ]),
         m('.fm-image-map-status', [
           m('strong.fm-image-map-title', t('imageMap', 'title')),
+          viewToggle(mapAs, (next) => {
+            mapAs = next;
+            // A map drawn again fits to its markers again.
+            if (next === 'map') fitKey += 1;
+          }),
           state.scanning
             ? m(
                 'span',

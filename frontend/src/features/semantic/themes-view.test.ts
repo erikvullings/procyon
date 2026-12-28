@@ -774,3 +774,22 @@ describe('ThemesView', () => {
     });
   });
 });
+
+describe('ThemesView map as a list (task 0530)', () => {
+  it('offers the passages of the theme map as a sortable table', async () => {
+    const client = new MockFileManagerClient();
+    const { onOpenPassage } = mount(client);
+    await vi.waitFor(() => {
+      m.redraw.sync();
+      expect(root.querySelector('.fm-themes-map [data-view="list"]')).not.toBeNull();
+    });
+    root.querySelector<HTMLButtonElement>('.fm-themes-map [data-view="list"]')?.click();
+    m.redraw.sync();
+
+    expect(root.querySelector('.fm-themes-map canvas')).toBeNull();
+    expect(root.querySelectorAll('.fm-themes-map tbody tr').length).toBeGreaterThan(0);
+    expect(root.querySelectorAll('.fm-themes-map thead th[aria-sort]')).toHaveLength(3);
+    root.querySelector<HTMLButtonElement>('.fm-themes-map tbody th button')?.click();
+    expect(onOpenPassage).toHaveBeenCalledOnce();
+  });
+});

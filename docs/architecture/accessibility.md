@@ -2,6 +2,46 @@
 
 This document records the accessibility review for the file manager MVP (Task 0066), including testing methodology, findings, and outstanding issues.
 
+## Announcements, map alternatives and focus return (task 0530)
+
+### Covered automatically (vitest, jsdom)
+
+| Behaviour | Where | Test |
+|---|---|---|
+| Polite and assertive live regions; batching; repeated text read again | `components/live-announcer.ts` | `live-announcer.test.ts` |
+| Operation start (once), completion, failure (assertive), decision needed; at most one per operation per 2 s | `features/operations/operation-announcer.ts` | `operation-announcer.test.ts`, `backend-event-handler.test.ts` |
+| Treemap: folder list with arrow/Home/End keys, highlight synced both ways, no zoom animation | `features/disk-usage/disk-usage-view.ts` | `disk-usage-view.test.ts` |
+| Map/List toggle with sortable, paged table: document themes, vocabulary themes, photo clusters, photo locations | `components/sortable-table.ts` | `sortable-table.test.ts`, the four views' tests |
+| Grid views are grids of rows; photo cells read name and date; `aria-activedescendant` follows the cursor | `features/directory-table/directory-grid.ts` | `directory-grid-photos.test.ts` |
+| Focus returns: `ModalPanel` dialogs (mechanism), lightbox, compare view; fallback to the active pane when the invoker is gone | `app/modal-focus-fallback.ts`, `utilities/focus-return.ts` | `modal-focus-fallback.test.ts`, `file-viewer.test.ts`, `compare-view.test.ts` |
+| New hand-built dialogs must be listed with their focus return | | `a11y/dialog-focus-return.test.ts` |
+| Map moves jump under `prefers-reduced-motion` (fit-to-markers never animates) | `features/map/map-view.ts` | `map-view.test.ts` |
+
+Treemap zoom, the theme scatter and the lightbox slideshow have no script or canvas animation to skip.
+
+Limits of the automation: jsdom has no screen reader, layout or real focus order. `ModalPanel`
+focus return is tested once for the shared mechanism, not once per dialog. Settings and the
+workspace switcher restore focus without a test of their own. The mock runtime emits no operation
+events, so announcements were not watched in a browser. Placing a photo on the map is pointer-only
+(coordinates can be typed in the image metadata editor). Geo file maps have no new list view.
+
+### Manual pass (open: needs a person)
+
+Run on the desktop app with VoiceOver (macOS), NVDA (Windows) and Orca (Linux). Record date, tester,
+version and findings; nothing here has been run yet.
+
+| Flow | Check | VoiceOver | NVDA | Orca |
+|---|---|---|---|---|
+| Browse | Cursor moves read name, size, date; pane switch is announced | | | |
+| Select | Selected state read; select all | | | |
+| Copy with conflict | Start, decision needed, completion heard; dialog choices read; focus returns | | | |
+| Rename | Field labelled; result heard; focus returns to the row | | | |
+| Search | Results and count read | | | |
+| Settings | Sections and controls labelled; closing returns focus | | | |
+| Failure (copy into a read-only folder) | Interrupts once, not twice | | | |
+| Bulk (many small operations) | Not flooded | | | |
+| Visual views | Treemap list, map lists, photo grid usable | | | |
+
 ## Objective
 
 Ensure the application is usable by everyone, including people using keyboard navigation, screen readers, and assistive technologies. The review covers:

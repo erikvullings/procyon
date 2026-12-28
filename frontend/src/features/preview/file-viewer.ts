@@ -2161,6 +2161,9 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
             void leaveLightboxFullscreen(viewerElement, attrs.windowHost);
           },
           onremove: () => {
+            // `onbeforeremove` is skipped when an ancestor is what gets removed.
+            if (viewerElement !== undefined)
+              syncLightboxFocus(viewerElement, false, attrs.windowHost);
             viewerElement?.removeEventListener('fm-viewer-toggle-search', toggleSearch);
             viewerElement = undefined;
             currentAttrs = undefined;

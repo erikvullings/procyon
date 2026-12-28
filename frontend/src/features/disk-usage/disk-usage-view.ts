@@ -526,6 +526,27 @@ export const DiskUsageView: FactoryComponent<DiskUsageViewAttrs> = () => {
     ]);
   }
 
+  /** Arrow keys, Home and End walk the list, which is the treemap's keyboard equivalent. */
+  function moveInList(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const list = event.currentTarget as HTMLElement;
+    const rows = [...list.querySelectorAll<HTMLButtonElement>('.fm-disk-usage-item-activate')];
+    const current = (event.target as Element)
+      .closest('.fm-disk-usage-item')
+      ?.querySelector<HTMLButtonElement>('.fm-disk-usage-item-activate');
+    const index = current == null ? -1 : rows.indexOf(current);
+    const next = {
+      ArrowDown: index + 1,
+      ArrowUp: index - 1,
+      Home: 0,
+      End: rows.length - 1,
+    }[event.key];
+    if (index < 0 || next === undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    rows[next]?.focus();
+  }
+
   function renderItems(
     current: DiskUsageNode,
     colours: TreemapPalette,
@@ -534,7 +555,10 @@ export const DiskUsageView: FactoryComponent<DiskUsageViewAttrs> = () => {
     const items = listedItems(current);
     return m(
       'ul.fm-disk-usage-items',
-      { 'aria-label': t('diskUsage', 'itemsLabel', { name: current.name }) },
+      {
+        'aria-label': t('diskUsage', 'itemsLabel', { name: current.name }),
+        onkeydown: moveInList,
+      },
       items.map((node) => {
         const size = formatBytes(node.physicalBytes);
         const share = current.physicalBytes <= 0 ? 0 : node.physicalBytes / current.physicalBytes;

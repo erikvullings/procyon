@@ -677,3 +677,31 @@ describe('VocabularyThemesPanel', () => {
     expect(sample).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('VocabularyThemesPanel map as a list (task 0530)', () => {
+  it('offers the map points as a sortable table', async () => {
+    const client = new MockFileManagerClient();
+    vi.spyOn(client, 'listSemanticVocabularies').mockResolvedValue([
+      { id: 'v1', name: 'Subversief' } as never,
+    ]);
+    m.mount(root, {
+      view: () =>
+        m(VocabularyThemesPanel, {
+          client,
+          scope: SCOPE,
+          renderPassage: (passage) => m('li.passage', passage.title),
+          onSearchSources: vi.fn(),
+        }),
+    });
+    await vi.waitFor(() => {
+      m.redraw.sync();
+      expect(root.querySelector('.fm-vocab-map [data-view="list"]')).not.toBeNull();
+    });
+    root.querySelector<HTMLButtonElement>('.fm-vocab-map [data-view="list"]')?.click();
+    m.redraw.sync();
+
+    expect(root.querySelector('.fm-vocab-map canvas')).toBeNull();
+    expect(root.querySelectorAll('.fm-vocab-map thead th[aria-sort]')).toHaveLength(3);
+    expect(root.querySelectorAll('.fm-vocab-map tbody tr').length).toBeGreaterThan(0);
+  });
+});

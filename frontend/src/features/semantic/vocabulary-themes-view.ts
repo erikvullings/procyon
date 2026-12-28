@@ -1,5 +1,7 @@
 import m, { type FactoryComponent, type Vnode } from 'mithril';
 import type { SemanticClient } from '../../api/client/semantic-client.ts';
+import { createSortableTable } from '../../components/sortable-table';
+import { type MapOrList, viewToggle } from '../../components/view-toggle';
 import { t } from '../../i18n';
 import type {
   AnalystDecisionKind,
@@ -70,6 +72,7 @@ function scopeSignature(scope: RagScope | undefined): string | undefined {
 }
 
 const Scatter = createScatter<ConceptMapPoint>();
+const PointTable = createSortableTable<ConceptMapPoint>();
 
 function errorText(cause: unknown, fallback: string): string {
   return cause instanceof Error && cause.message.length > 0 ? cause.message : fallback;
@@ -114,6 +117,7 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
   let map: ReturnType<typeof conceptMap> | undefined;
   let mapGroup: number | undefined;
   let hovered: ConceptMapPoint | undefined;
+  let mapAs: MapOrList = 'map';
   let examplePrompt:
     | { readonly vocabularyId: string; readonly conceptUri: string; readonly count: number }
     | undefined;
@@ -295,6 +299,11 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
     ]);
   }
 
+  function pickPoint(point: ConceptMapPoint): void {
+    mapGroup = point.theme ?? undefined;
+    if (point.conceptUri !== undefined) selectConcept(point.conceptUri);
+  }
+
   function mapView(
     current: VocabularyThemes,
     placed: { readonly points: ConceptMapPoint[]; readonly groups: ConceptGroup[] },
@@ -303,18 +312,44 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
       current.concepts.find((concept) => concept.conceptUri === uri)?.label;
     return m('section.fm-vocab-map', [
       m('h4', t('themes', 'vocabularyMapHeading')),
-      m(Scatter, {
-        points: placed.points,
-        selected: mapGroup,
-        hovered,
-        onHover: (point) => {
-          hovered = point;
-        },
-        onPick: (point) => {
-          mapGroup = point.theme ?? undefined;
-          if (point.conceptUri !== undefined) selectConcept(point.conceptUri);
-        },
+      viewToggle(mapAs, (next) => {
+        mapAs = next;
+        hovered = undefined;
       }),
+      mapAs === 'list'
+        ? m(PointTable, {
+            caption: t('a11y', 'mapPoints'),
+            rows: placed.points,
+            rowKey: (point) => point.passage.chunkId,
+            onActivate: pickPoint,
+            columns: [
+              {
+                id: 'document',
+                label: t('a11y', 'document'),
+                value: (point) => point.passage.title,
+              },
+              {
+                id: 'concept',
+                label: t('a11y', 'concept'),
+                value: (point) =>
+                  labelOf(point.conceptUri) ?? t('themes', 'vocabularyMapUnmatched'),
+              },
+              {
+                id: 'excerpt',
+                label: t('a11y', 'excerpt'),
+                value: (point) => point.passage.excerpt,
+              },
+            ],
+          })
+        : m(Scatter, {
+            points: placed.points,
+            selected: mapGroup,
+            hovered,
+            onHover: (point) => {
+              hovered = point;
+            },
+            onPick: pickPoint,
+          }),
       m(
         'ul.fm-vocab-legend',
         placed.groups.map((group) =>

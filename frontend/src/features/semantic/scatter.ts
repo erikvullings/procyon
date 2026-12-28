@@ -116,7 +116,7 @@ export function createScatter<P extends ScatterPoint>(): FactoryComponent<Scatte
       onupdate: ({ attrs }) => draw(attrs),
       view: ({ attrs }) =>
         m('canvas.fm-themes-map-canvas', {
-          // The theme list is the accessible alternative; the canvas is decorative.
+          // Every map has a list view of the same points; the canvas adds nothing to read.
           'aria-hidden': 'true',
           style: { height: `${MAP_HEIGHT}px` },
           onpointermove: (event: PointerEvent) => {

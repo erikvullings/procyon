@@ -1,6 +1,8 @@
 import m, { type FactoryComponent } from 'mithril';
 import type { WorkspaceClient } from '../../api/client/workspace-client';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
+import { createSortableTable } from '../../components/sortable-table';
+import { type MapOrList, viewToggle } from '../../components/view-toggle';
 import { t } from '../../i18n';
 import type { PhotoClusterPoint } from '../../models';
 import { type ClusterSelection, createScatter, type ScatterPoint } from '../semantic/scatter';
@@ -20,6 +22,7 @@ interface PhotoMapPoint extends ScatterPoint {
 }
 
 const PhotoScatter = createScatter<PhotoMapPoint>();
+const PhotoTable = createSortableTable<PhotoMapPoint>();
 /** Thumbnails listed for the selected cluster; more are counted, not drawn. */
 const MAX_LISTED = 120;
 
@@ -48,6 +51,7 @@ function numberField(
 export const PhotoClusterBody: FactoryComponent<PhotoClusterDialogAttrs> = () => {
   let mapPoints: readonly PhotoMapPoint[] = [];
   let mappedFrom: unknown;
+  let mapAs: MapOrList = 'map';
 
   function pointsOf(controller: PhotoClusterController): readonly PhotoMapPoint[] {
     const result = controller.state.result;
@@ -215,6 +219,31 @@ export const PhotoClusterBody: FactoryComponent<PhotoClusterDialogAttrs> = () =>
     ]);
   }
 
+  /** The map's photos as a table, for keyboard and screen-reader use (task 0530). */
+  function photoList(
+    controller: PhotoClusterController,
+    points: readonly PhotoMapPoint[],
+  ): m.Children {
+    return m(PhotoTable, {
+      caption: t('a11y', 'mapPoints'),
+      rows: points,
+      rowKey: (point) => point.photo.location.uri,
+      onActivate: (point) => controller.pick(point.photo),
+      columns: [
+        {
+          id: 'name',
+          label: t('a11y', 'name'),
+          value: (point) => photoFileName(point.photo.location),
+        },
+        {
+          id: 'group',
+          label: t('a11y', 'group'),
+          value: (point) => point.photo.cluster + 1,
+        },
+      ],
+    });
+  }
+
   function content(attrs: PhotoClusterDialogAttrs): m.Children {
     const { controller } = attrs;
     const s = controller.state;
@@ -242,13 +271,18 @@ export const PhotoClusterBody: FactoryComponent<PhotoClusterDialogAttrs> = () =>
         ? m('.fm-themes-layout', [
             m('.fm-themes-map', [
               m('h4', t('photoCluster', 'mapHeading')),
-              m(PhotoScatter, {
-                points,
-                selected,
-                hovered: focusedPoint,
-                onHover: (point) => controller.hover(point?.photo),
-                onPick: (point) => controller.pick(point.photo),
+              viewToggle(mapAs, (next) => {
+                mapAs = next;
               }),
+              mapAs === 'list'
+                ? photoList(controller, points)
+                : m(PhotoScatter, {
+                    points,
+                    selected,
+                    hovered: focusedPoint,
+                    onHover: (point) => controller.hover(point?.photo),
+                    onPick: (point) => controller.pick(point.photo),
+                  }),
               m('p.fm-themes-muted', t('photoCluster', 'mapLabel', { skipped: s.result.skipped })),
               legend(controller),
               controller.canCreateFolders ? folderCreation(controller) : undefined,

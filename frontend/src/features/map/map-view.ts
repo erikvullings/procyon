@@ -3,6 +3,7 @@ import type * as MapLibre from 'maplibre-gl';
 import m, { type FactoryComponent } from 'mithril';
 import { errorText, t } from '../../i18n';
 import type { Location, MapSettings } from '../../models';
+import { prefersReducedMotion } from '../../utilities/reduced-motion';
 import { type BasemapSources, buildBasemapStyle } from './basemap-style';
 import { type MapOverlay, overlayCorners } from './map-overlays';
 import { boundsOf, type MapMarker, MarkerIndex } from './marker-index';
@@ -74,6 +75,11 @@ interface DrawnItem {
   readonly marker: MapLibre.Marker;
   readonly element: HTMLElement;
   readonly mapMarker: MapMarker | undefined;
+}
+
+/** The map jumps instead of flying when the person asked for less motion. */
+function motion(): { readonly duration?: 0 } {
+  return prefersReducedMotion() ? { duration: 0 } : {};
 }
 
 /** Wide enough to start with the whole world visible. */
@@ -327,6 +333,7 @@ export const MapView: FactoryComponent<MapViewAttrs> = (initial) => {
           map.easeTo({
             center: [item.longitude, item.latitude],
             zoom: Math.min(index.expansionZoom(item.clusterId), latest.settings.maxZoom),
+            ...motion(),
           });
         });
         const marker = new library.Marker({ element })
@@ -543,7 +550,7 @@ export const MapView: FactoryComponent<MapViewAttrs> = (initial) => {
     const bounds = geometry == null ? undefined : geometryBounds(geometry);
     if (map === undefined || bounds === undefined) return;
     const [west, south, east, north] = bounds;
-    map.easeTo({ center: [(west + east) / 2, (south + north) / 2] });
+    map.easeTo({ center: [(west + east) / 2, (south + north) / 2], ...motion() });
   }
 
   function hideHover(): void {

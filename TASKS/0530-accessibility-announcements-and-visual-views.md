@@ -1,6 +1,6 @@
 # 0530 Accessibility: operation announcements, visual views, screen-reader pass
 
-Status: open
+Status: in_progress
 Priority: medium
 Subsystem: frontend, accessibility
 Depends on: 0066
@@ -61,3 +61,6 @@ and screen readers) is still open, and some parts are not covered:
 - 2026-12-20 claude: drafted from the accessibility review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-28 claude: steps 1-5 implemented and tested; coverage and limits in
+  `docs/architecture/accessibility.md`. Open: step 6, the manual VoiceOver/NVDA/Orca pass (needs a
+  person). Not done until that is recorded.

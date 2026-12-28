@@ -1,0 +1,56 @@
+.fm-sortable {
+  max-height: 420px;
+  overflow: auto;
+}
+
+.fm-sortable-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.fm-sortable-table caption {
+  text-align: start;
+  color: var(--fm-text-muted);
+}
+
+.fm-sortable-table th,
+.fm-sortable-table td {
+  padding: 0.2rem 0.4rem;
+  text-align: start;
+  vertical-align: top;
+  border-bottom: 1px solid var(--fm-border);
+}
+
+.fm-sortable-table button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.fm-sortable-table thead th[aria-sort="ascending"] button::after {
+  content: " ▲";
+}
+
+.fm-sortable-table thead th[aria-sort="descending"] button::after {
+  content: " ▼";
+}
+
+.fm-sortable-table tbody th button {
+  color: var(--fm-accent);
+}
+
+.fm-sortable-pages,
+.fm-view-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.fm-view-toggle button[aria-pressed="true"] {
+  background: var(--fm-hover);
+}

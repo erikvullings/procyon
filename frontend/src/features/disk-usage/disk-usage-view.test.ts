@@ -634,3 +634,58 @@ describe('DiskUsageView', () => {
     });
   });
 });
+
+describe('DiskUsageView folder list as the treemap alternative (task 0530)', () => {
+  const tree = (): DiskUsageNode => ({
+    ...directory('root', 1_000),
+    children: [directory('big', 700), directory('small', 300)],
+  });
+  const press = (target: Element, key: string) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+
+  it('moves through the list with the arrow keys, Home and End', () => {
+    mountLoaded(tree());
+    itemButton('big')?.focus();
+    press(itemButton('big') as Element, 'ArrowDown');
+    expect(document.activeElement).toBe(itemButton('small'));
+    press(itemButton('small') as Element, 'ArrowUp');
+    expect(document.activeElement).toBe(itemButton('big'));
+    press(itemButton('big') as Element, 'End');
+    expect(document.activeElement).toBe(itemButton('small'));
+    press(itemButton('small') as Element, 'Home');
+    expect(document.activeElement).toBe(itemButton('big'));
+  });
+
+  it('highlights the tile of the focused row, and the row of the hovered tile', () => {
+    mountLoaded(tree());
+    m.redraw.sync();
+    itemButton('big')?.focus();
+    m.redraw.sync();
+    expect(root.querySelector('.fm-disk-usage-highlight')).not.toBeNull();
+
+    itemButton('big')?.blur();
+    m.redraw.sync();
+    expect(root.querySelector('.fm-disk-usage-highlight')).toBeNull();
+
+    const canvas = root.querySelector('canvas') as HTMLCanvasElement;
+    const hovered = () =>
+      root.querySelector('.fm-disk-usage-item--hovered .fm-disk-usage-item-name')?.textContent;
+    const seen = new Set<string>();
+    for (let x = 5; x < 1000; x += 20) {
+      canvas.dispatchEvent(new MouseEvent('pointermove', { clientX: x, clientY: 60 }));
+      m.redraw.sync();
+      const name = hovered();
+      if (name) seen.add(name);
+    }
+    expect([...seen].sort()).toEqual(['big', 'small']);
+  });
+
+  it('zooms without any animation frames', () => {
+    const frame = vi.spyOn(window, 'requestAnimationFrame');
+    mountLoaded(tree());
+    frame.mockClear();
+    itemButton('big')?.click();
+    expect(frame.mock.calls.length).toBeLessThanOrEqual(1);
+    frame.mockRestore();
+  });
+});

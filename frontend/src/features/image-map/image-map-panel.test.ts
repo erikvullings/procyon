@@ -166,3 +166,31 @@ describe('ImageMapPanel', () => {
     expect(render(attrs(INITIAL_IMAGE_MAP_STATE)).textContent).toBe('');
   });
 });
+
+describe('ImageMapPanel list view (task 0530)', () => {
+  it('swaps the map for a sortable table of the located pictures', () => {
+    const onReveal = vi.fn();
+    const root = document.createElement('div');
+    document.body.append(root);
+    const panel = attrs(openState({ located: [geo('b.jpg', 52), geo('a.jpg', 51)] }), {
+      onReveal,
+    });
+    m.mount(root, { view: () => m(ImageMapPanel, panel) });
+    root.querySelector<HTMLButtonElement>('[data-view="list"]')?.click();
+    m.redraw.sync();
+
+    expect(root.querySelector('.stub-map')).toBeNull();
+    const names = () => [...root.querySelectorAll('tbody th')].map((cell) => cell.textContent);
+    expect(names()).toEqual(['b.jpg', 'a.jpg']);
+    root.querySelector<HTMLButtonElement>('thead th button')?.click();
+    m.redraw.sync();
+    expect(names()).toEqual(['a.jpg', 'b.jpg']);
+    root.querySelector<HTMLButtonElement>('tbody th button')?.click();
+    expect(onReveal).toHaveBeenCalledWith(expect.objectContaining({ name: 'a.jpg' }));
+
+    root.querySelector<HTMLButtonElement>('[data-view="map"]')?.click();
+    m.redraw.sync();
+    expect(root.querySelector('.stub-map')).not.toBeNull();
+    m.mount(root, null);
+  });
+});

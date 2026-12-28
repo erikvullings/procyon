@@ -222,3 +222,79 @@ describe('DirectoryGrid Photos view (task 0450)', () => {
     expect(px(tile?.style.width ?? '0') / px(tile?.style.height ?? '1')).toBeCloseTo(0.25, 3);
   });
 });
+
+describe('DirectoryGrid accessibility (task 0530)', () => {
+  const grid = () => root.querySelector<HTMLElement>('[role="grid"]');
+  const cells = () => [...root.querySelectorAll<HTMLElement>('[role="gridcell"]')];
+
+  it('is a grid of rows whose cells are read as name and date', () => {
+    mount({
+      state: { type: 'loaded' },
+      source: entryArraySource(pictures(5)),
+      viewportHeight: 5_000,
+      photos: photos(),
+    });
+    const rows = [...root.querySelectorAll<HTMLElement>('[role="row"]')];
+    expect(rows.length).toBeGreaterThan(0);
+    expect(grid()?.getAttribute('aria-rowcount')).toBe(String(rows.length));
+    expect(rows.map((row) => row.getAttribute('aria-rowindex'))).toEqual(
+      rows.map((_, index) => String(index + 1)),
+    );
+    expect(cells()).toHaveLength(5);
+    for (const [index, cell] of cells().entries()) {
+      expect(cell.parentElement?.getAttribute('role')).toBe('row');
+      expect(cell.textContent).toContain(`p${index}.jpg, `);
+      expect(cell.textContent).toContain('2026');
+    }
+  });
+
+  it('prefers the date a picture was taken', () => {
+    const summaryLoader = {
+      createViewport: () => ({
+        beginFrame: vi.fn(),
+        summaryFor: () => ({ takenAt: '2019-05-04T10:00:00.000Z' }),
+        endFrame: vi.fn(),
+        dispose: vi.fn(),
+      }),
+    } as unknown as NonNullable<DirectoryGridAttrs['pictureInfo']>['summaryLoader'];
+    mount({
+      state: { type: 'loaded' },
+      source: entryArraySource(pictures(1)),
+      photos: photos(),
+      pictureInfo: { summaryLoader } as NonNullable<DirectoryGridAttrs['pictureInfo']>,
+    });
+    expect(cells()[0]?.textContent).toContain('2019');
+  });
+
+  it('takes keyboard focus and points at the cursor cell', () => {
+    mount({
+      state: { type: 'loaded' },
+      source: entryArraySource(pictures(5)),
+      viewportHeight: 5_000,
+      cursorIndex: 2,
+      photos: photos(),
+    });
+    expect(grid()?.tabIndex).toBe(0);
+    const active = grid()?.getAttribute('aria-activedescendant') ?? '';
+    expect(document.getElementById(active)?.textContent).toContain('p2.jpg');
+  });
+
+  it('keeps the plain and timeline grids as grids of rows too', () => {
+    for (const photoMode of [false, true]) {
+      mount({
+        state: { type: 'loaded' },
+        source: entryArraySource(pictures(5)),
+        viewportHeight: 5_000,
+        photoMode,
+      });
+      for (const cell of cells()) {
+        expect(cell.parentElement?.getAttribute('role')).toBe('row');
+      }
+      expect(cells()).toHaveLength(5);
+      for (const header of root.querySelectorAll('[role="rowheader"]')) {
+        expect(header.parentElement?.getAttribute('role')).toBe('row');
+      }
+      m.mount(root, null);
+    }
+  });
+});
