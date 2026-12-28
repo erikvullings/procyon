@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! PROCYON_DUMP_DIR=~/Downloads/corpus PROCYON_DUMP_OUT=/tmp/dump \
-//!   cargo test --release -p fm-semantic-docling --test corpus_dump -- --ignored
+//!   cargo test --release -p fm-semantic-docling --test it corpus_dump:: -- --ignored
 //! ```
 //!
 //! With the `ml` feature (and the verified model pack on the loader path) the `ml` dump runs too;

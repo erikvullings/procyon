@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! PROCYON_DUMP_DIR=~/Downloads/corpus \
-//!   cargo test --release -p fm-semantic-docling --test corpus_chunk_stats -- --ignored --nocapture
+//!   cargo test --release -p fm-semantic-docling --test it corpus_chunk_stats:: -- --ignored --nocapture
 //! ```
 
 use std::fs;
