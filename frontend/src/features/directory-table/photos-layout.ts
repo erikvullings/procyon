@@ -21,6 +21,19 @@ const PHOTO_EXTENSIONS = new Set([
   'webm',
   'mkv',
   'avi',
+  // RAW files, so they can be culled; shown as a preview where the backend can render one.
+  'dng',
+  'cr2',
+  'cr3',
+  'nef',
+  'nrw',
+  'arw',
+  'sr2',
+  'orf',
+  'rw2',
+  'raf',
+  'pef',
+  'srw',
 ]);
 
 /** True for the images and videos the Photos view shows; folders, the parent row and the rest are not. */

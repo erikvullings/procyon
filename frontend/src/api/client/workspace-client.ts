@@ -65,6 +65,7 @@ import type {
   OpenPptxPreviewRequest,
   OpenSqliteViewRequest,
   OpenStructuredViewRequest,
+  PhotoCulling,
   PptxPreview,
   PptxPreviewSessionRequest,
   PreviousVersionsRequest,
@@ -543,6 +544,8 @@ export interface WorkspaceClient {
    * leading bytes only (task 0347); an unreadable image is flagged instead of failing the batch.
    */
   readImageSummaries(locations: readonly Location[], signal?: AbortSignal): Promise<ImageSummary[]>;
+  /** Ratings, pick flags and colour labels of at most 200 photos (task 0518). */
+  readPhotoCulling(locations: readonly Location[], signal?: AbortSignal): Promise<PhotoCulling[]>;
 
   /**
    * Reads every EXIF, GPS, IPTC, XMP and ICC tag of an image from its leading bytes (task 0273).

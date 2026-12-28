@@ -28,6 +28,7 @@ import {
   validatePasteTarget,
 } from '../clipboard/clipboard';
 import type { CommandAvailabilityContext } from '../commands/availability';
+import { type CullingCommand, cullingCommandForKey } from '../culling/culling-model';
 import { archiveRootForEntry } from '../navigation/archive-location';
 import type { NavigationController, PaneDirectoryView } from '../navigation/navigation';
 import { rootLocationFor } from '../navigation/root-location';
@@ -119,6 +120,8 @@ export interface GlobalKeydownContext {
   setArchiveCreateRequest(req: ArchiveCreateRequest | undefined): void;
   /** Flips the pane's open media viewer to the previous/next item of its folder (task 0311). */
   stepGallery(paneId: PaneId, delta: -1 | 1): boolean;
+  /** Applies a culling key to the lightbox's photo; false when it shows none (task 0518). */
+  cullViewed?(paneId: PaneId, command: CullingCommand): boolean;
   /** The lightbox preferences (captions, thumbnails, slideshow pace), shared by every folder. */
   lightboxSettings(): LightboxSettings;
   /** Saves a change to the lightbox preferences. */
@@ -286,11 +289,28 @@ function hasSelectedPageText(): boolean {
   return element != null && getComputedStyle(element).userSelect !== 'none';
 }
 
-const LIGHTBOX_KEYS = new Set(['Escape', 'j', 'J', 'k', 'K', 'ArrowLeft', 'ArrowRight']);
+const LIGHTBOX_KEYS = new Set([
+  'Escape',
+  'j',
+  'J',
+  'k',
+  'K',
+  'ArrowLeft',
+  'ArrowRight',
+  // Captions (C) and the slideshow (S, Shift+= and Shift+-).
+  'c',
+  'C',
+  's',
+  'S',
+  '+',
+  '_',
+  // Culling (task 0518).
+  ...'0123456789pPxXuU',
+]);
 
 /**
  * Whether the key was pressed inside a modal dialog. The gallery lightbox is a dialog for assistive
- * tech but still takes its own keys (Esc, J/K, arrows); every other key stays blocked so it cannot
+ * tech but still takes its own keys (`LIGHTBOX_KEYS`); every other key stays blocked so it cannot
  * act on the folder hidden behind it.
  */
 function isWithinModal(event: KeyboardEvent): boolean {
@@ -650,13 +670,30 @@ const ACTION_KEYDOWN_ROUTES = [
       return;
     },
   },
-  // Lightbox slideshow: P starts or stops it; Shift+= / Shift+- speed it up or slow it down. Esc
+  // Lightbox culling (task 0518): 0–5 rate, P/X/U flag, 6–9 colour label.
+  {
+    id: 'viewer-culling',
+    tryHandle: (context, event) => {
+      if (isEditableEvent(event) || event.altKey || event.ctrlKey || event.metaKey) return false;
+      const command = event.shiftKey ? undefined : cullingCommandForKey(event.key);
+      if (command === undefined || context.cullViewed === undefined) return false;
+      const viewerPaneId = findOpenViewerPaneId(context);
+      const viewer = viewerPaneId === undefined ? undefined : context.getViewer(viewerPaneId);
+      if (viewerPaneId === undefined || viewer?.lightbox !== true) return false;
+      if (event.repeat) return;
+      if (!context.cullViewed(viewerPaneId, command)) return false;
+      event.preventDefault();
+      context.redraw();
+      return;
+    },
+  },
+  // Lightbox slideshow: S starts or stops it; Shift+= / Shift+- speed it up or slow it down. Esc
   // stops a running slideshow first (a second Esc closes the lightbox).
   {
     id: 'viewer-slideshow',
     tryHandle: (context, event) => {
       if (isEditableEvent(event) || event.altKey || event.ctrlKey || event.metaKey) return false;
-      const isToggle = !event.shiftKey && event.key.toLowerCase() === 'p';
+      const isToggle = !event.shiftKey && event.key.toLowerCase() === 's';
       const isFaster = event.shiftKey && event.code === 'Equal';
       const isSlower = event.shiftKey && event.code === 'Minus';
       if (!isToggle && !isFaster && !isSlower) return false;

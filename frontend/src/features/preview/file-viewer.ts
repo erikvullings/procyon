@@ -185,6 +185,8 @@ export interface FileViewerAttrs {
     }[];
   };
   readonly onClose: () => void;
+  /** Rating, flag and label of the photo, drawn over the lightbox (task 0518). */
+  readonly marks?: m.Children;
   /** Opens a new tab beside this one; the header shows it in place of the close button when set. */
   readonly onNewTab?: () => void;
   /** Opens the app's own context menu for the viewed file at a screen position (lightbox). */
@@ -1915,7 +1917,7 @@ function captionToggle(attrs: FileViewerAttrs): m.Children {
   );
 }
 
-/** Play/stop the lightbox slideshow and set its pace; the keys P, Shift+= and Shift+- do the same. */
+/** Play/stop the lightbox slideshow and set its pace; the keys S, Shift+= and Shift+- do the same. */
 function slideshowControls(attrs: FileViewerAttrs): m.Children {
   const gallery = attrs.gallery;
   if (gallery === undefined) return undefined;
@@ -2800,6 +2802,9 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                   renderGitHistorySection(state.gitHistory),
                 ],
               )
+            : undefined,
+          lightboxOpen && attrs.marks !== undefined
+            ? m('.fm-culling-lightbox', attrs.marks)
             : undefined,
           // The caption has its own room, reserved before its text arrives, so the picture keeps its
           // size when the caption loads (and never sits under it).

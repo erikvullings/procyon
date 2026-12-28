@@ -11,6 +11,7 @@ import { ConvertGeoDialog } from '../features/geo/convert-geo-dialog';
 import { MinifyGeoDialog } from '../features/geo/minify-geo-dialog';
 import { ImageBatchDialog } from '../features/image-batch/image-batch-dialog';
 import { EditImageMetadataDialog } from '../features/image-metadata/edit-image-metadata-dialog';
+import { LanShareDialog } from '../features/lan-share/lan-share-dialog';
 import { LanTransferDialog } from '../features/lan-transfer/lan-transfer-dialog';
 import { PdfToolsDialog } from '../features/pdf-tools/pdf-tools-dialog';
 import { SavePlaylistDialog } from '../features/playlist/save-playlist-dialog';
@@ -266,6 +267,20 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
           },
           onClose: () => {
             setRequest(shellState, 'rulesRequest', undefined);
+            m.redraw();
+          },
+        }),
+    },
+    {
+      id: 'LanShareDialog',
+      render: () =>
+        m(LanShareDialog, {
+          request: requests(shellState).lanShareRequest,
+          start: (sources, minutes) => shellState.client.startLanShare(sources, minutes),
+          list: () => shellState.client.listLanShares(),
+          stop: (id) => shellState.client.stopLanShare(id),
+          onCancel: () => {
+            setRequest(shellState, 'lanShareRequest', undefined);
             m.redraw();
           },
         }),

@@ -361,6 +361,20 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     if (position?.previous !== undefined) imagePreloader.preload(position.previous);
   }
 
+  /** The photo in the pane's lightbox, the folder tab it comes from and its neighbours. */
+  function viewedPhoto(paneId: PaneId) {
+    const listing = galleryListing(paneId);
+    if (listing === undefined) return undefined;
+    const position = galleryOf(paneId);
+    return {
+      entry: listing.viewer.state.entry,
+      sourcePaneId: listing.sourcePaneId,
+      sourceTabId: listing.source.id,
+      next: position?.next,
+      previous: position?.previous,
+    };
+  }
+
   /** Jumps the pane's media viewer to any item of the gallery (thumbnail strip). */
   function openGalleryEntry(client: FileManagerClient, paneId: PaneId, target: EntrySummary): void {
     openViewerInPane(client, paneId, target, undefined, undefined, undefined, undefined, true);
@@ -774,6 +788,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     contextMenuPaneOf,
     stepGallery,
     openGalleryEntry,
+    viewedPhoto,
     openLightbox,
     releasePreloadIfIdle,
     openEditor,

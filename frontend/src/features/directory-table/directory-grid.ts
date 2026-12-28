@@ -81,6 +81,8 @@ export interface DirectoryGridPhotos extends PhotosViewState {
   readonly onChange: (next: PhotosViewState) => void;
   /** Receives the laid-out rows after every render, for row-aware keyboard navigation. */
   readonly rowsRef?: PhotosRowsRef;
+  /** More controls for the Photos toolbar (culling, task 0518). */
+  readonly tools?: () => m.Children;
 }
 
 /** Rendering inputs, mirroring `DirectoryTableAttrs` (task 0024) closely
@@ -118,6 +120,8 @@ export interface DirectoryGridAttrs {
   readonly nativeIconLoader?: NativeIconLoader;
   readonly thumbnailLoader?: ThumbnailLoader;
   readonly thumbnailAllowed?: (entry: EntrySummary) => boolean;
+  /** Marks drawn over a tile: rating, flag, label, RAW+JPEG (task 0518). */
+  readonly badges?: (entry: EntrySummary) => m.Children;
   /** Caption lines under tiles and the hover tooltip (task 0347). */
   readonly pictureInfo?: GridPictureInfo;
   /** How folders with cover art are drawn (task 0346); folders keep the plain icon when `off`. */
@@ -197,7 +201,8 @@ function stateView(attrs: DirectoryGridAttrs): m.Children | undefined {
   if (attrs.state.type === 'idle') {
     return m('.fm-directory-state', { role: 'status' }, t('table', 'notLoaded'));
   }
-  if ((attrs.source?.length ?? 0) === 0) {
+  // With culling tools the toolbar stays, or a filter that hides everything could not be undone.
+  if ((attrs.source?.length ?? 0) === 0 && attrs.photos?.tools === undefined) {
     return m('.fm-directory-state', { role: 'status' }, t('pane', 'emptyDirectory'));
   }
   return undefined;
@@ -354,6 +359,7 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
                 alt: '',
                 'aria-hidden': 'true',
               }),
+        attrs.badges?.(entry),
         entry.kind === 'symlink'
           ? m(
               'span.fm-grid-link-badge',
@@ -439,6 +445,7 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
           },
         }),
       ]),
+      photos.tools?.(),
       othersCount === 0
         ? undefined
         : m('.fm-photos-others', [
@@ -859,7 +866,10 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
       summaryViewport?.endFrame();
 
       const photosEmpty =
-        photos !== undefined && state === undefined && tiles.length === 0 && entryCount > 0;
+        photos !== undefined &&
+        state === undefined &&
+        tiles.length === 0 &&
+        (entryCount > 0 || photos.tools !== undefined);
       return m(
         '.fm-directory-grid',
         { class: `fm-grid-icon-size-${size}${photos === undefined ? '' : ' fm-photos-grid'}` },

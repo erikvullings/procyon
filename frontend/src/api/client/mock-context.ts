@@ -30,6 +30,7 @@ import type {
   OpenStructuredViewRequest,
   Operation,
   OperationId,
+  PhotoCulling,
   PlanKnowledgeSearchRequest,
   PlanSemanticExclusionRequest,
   PluginDescriptor,
@@ -297,6 +298,8 @@ export class MockContext {
   };
 
   operationSequence = 0;
+  /** Culling values written by mock `cullPhotos` operations, by URI. */
+  readonly photoCulling = new Map<string, PhotoCulling>();
 
   tabSequence = 0;
 

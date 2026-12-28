@@ -201,6 +201,7 @@ export type MockClientMethod =
   | 'readGeoFile'
   | 'readImageGps'
   | 'readImageSummaries'
+  | 'readPhotoCulling'
   | 'readImageMetadata'
   | 'inspectAttributes'
   | 'inspectSplitSet'

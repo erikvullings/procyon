@@ -80,6 +80,8 @@ export interface DirectoryViewDeps {
     signal: AbortSignal,
   ) => Promise<readonly EntrySummary[]>;
   readonly redraw: () => void;
+  /** The last say on what a tab shows, after the filters: RAW+JPEG pairs and culling (task 0518). */
+  readonly present?: (key: string, entries: readonly EntrySummary[]) => readonly EntrySummary[];
 }
 
 export interface DirectoryViewModel {
@@ -177,6 +179,15 @@ export function createDirectoryViewModel(deps: DirectoryViewDeps): DirectoryView
   }
 
   function entriesFilteredFor(
+    key: string,
+    entries: readonly EntrySummary[],
+    query: string,
+  ): readonly EntrySummary[] {
+    const filtered = entriesMatching(key, entries, query);
+    return deps.present?.(key, filtered) ?? filtered;
+  }
+
+  function entriesMatching(
     key: string,
     entries: readonly EntrySummary[],
     query: string,

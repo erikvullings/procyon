@@ -18,6 +18,7 @@ import type {
   NetworkHosts,
   Operation,
   PaneId,
+  PhotoCulling,
   PluginDescriptor,
   RagScope,
   SavedSearch,
@@ -50,6 +51,8 @@ import { type ChatFolderSelection, ChatTab } from '../chat/chat-tab';
 import type { ChatAttachment, ChatTabEntry } from '../chat/chat-tab-state';
 import { isCutLocation } from '../clipboard/clipboard';
 import { loadConnections } from '../connections/connections-model';
+import { cullingBadges } from '../culling/culling-badges';
+import type { PaneCulling } from '../culling/pane-culling';
 import { SAMPLE_FILE_AGE_COLUMN } from '../directory-table/directory-table';
 import type { FileTagsLoader } from '../directory-table/file-tags-loader';
 import type { FinderTagsLoader } from '../directory-table/finder-tags-loader';
@@ -457,6 +460,12 @@ export interface PaneContentContext {
   searchThemeSources(sourceIds: readonly string[], subject: string): void;
   openKnowledgeSource(paneId: PaneId, evidence: KnowledgeEvidence): Promise<void>;
   openPhoto(paneId: PaneId, location: Location): void;
+  /** Culling for the photos of a grid or Photos tab (task 0518). */
+  paneCulling?(paneId: PaneId, tabKey: string): PaneCulling;
+  /** The culling values of the photo in the pane's lightbox. */
+  viewedCulling?(
+    paneId: PaneId,
+  ): { culling: PhotoCulling | undefined; partners: readonly EntrySummary[] } | undefined;
   /** Moves photos to the recycle bin through the confirmed delete flow (task 0431). */
   trashPhotos(locations: readonly Location[]): Promise<unknown>;
   isKnowledgeSourceOpen(evidence: KnowledgeEvidence): boolean;
@@ -476,6 +485,14 @@ export interface PaneContentContext {
   scanDiskUsageFolder(key: string, location: Location): void;
   retryDiskUsage(key: string): void;
   stopDiskUsage(key: string): void;
+}
+
+/** The culling marks of the lightbox's photo, when there is one. */
+function lightboxMarks(context: PaneContentContext, paneId: PaneId): { marks?: m.Children } {
+  const viewed = context.viewedCulling?.(paneId);
+  if (viewed === undefined) return {};
+  const marks = cullingBadges(viewed.culling, viewed.partners);
+  return marks === undefined ? {} : { marks };
 }
 
 export function createPaneContentBuilder(
@@ -635,7 +652,9 @@ export function createPaneContentBuilder(
     // so the scrollbar is sized correctly from the very first page, not just once fully loaded.
     const totalKnownEntries =
       quickFilterQuery.trim() === ''
-        ? (directory.totalKnownEntries ?? directory.entries.length) +
+        ? (directory.totalKnownEntries ?? directory.entries.length) -
+          // Hidden by the advanced filters, RAW+JPEG pairing or the culling filter.
+          Math.max(0, sorted.length - filtered.length) +
           (entries.length - filtered.length)
         : entries.length;
     const currentSettings = context.state().currentSettings;
@@ -1226,6 +1245,11 @@ export function createPaneContentBuilder(
         ).catch(() => undefined);
       },
       onOpenLightbox: (entry) => context.openLightbox?.(paneId, entry),
+      ...(key !== undefined &&
+      (tab?.view.viewMode === 'grid' || tab?.view.viewMode === 'photos') &&
+      context.paneCulling !== undefined
+        ? { culling: context.paneCulling(paneId, key) }
+        : {}),
       onViewModeChange: (viewMode, iconSize) => {
         const liveWorkspace = context.state().workspace;
         if (liveWorkspace === undefined || tab === undefined) return;
@@ -1770,6 +1794,7 @@ export function createPaneContentBuilder(
                               viewer.state.entry.location,
                             ),
                             onClose: () => context.closeViewer(paneId),
+                            ...lightboxMarks(context, paneId),
                             ...(gallery === undefined || gallery.count < 2
                               ? {}
                               : {

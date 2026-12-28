@@ -89,6 +89,10 @@ import {
   isBrowsable,
   remoteRootLocation,
 } from '../connections/connections-model';
+import { cullingBadges } from '../culling/culling-badges';
+import { type CullingKeyContext, handleCullingKey, selectedPhotos } from '../culling/culling-keys';
+import { cullingToolbar } from '../culling/culling-toolbar';
+import type { PaneCulling } from '../culling/pane-culling';
 import {
   DirectoryGrid,
   type FolderThumbnailStyle,
@@ -263,6 +267,8 @@ export interface TableConfigAttrs {
   readonly onPhotosChange?: ((next: PhotosViewState | undefined) => void) | undefined;
   /** Opens an image or video in the gallery lightbox (Space in the Photos view). */
   readonly onOpenLightbox?: ((entry: EntrySummary) => void) | undefined;
+  /** Culling of the tab's photos (task 0518); only in the grid and Photos view. */
+  readonly culling?: PaneCulling | undefined;
   /** How folders with cover art are drawn in the grid (task 0346). Defaults to `'off'`. */
   readonly folderThumbnails?: FolderThumbnailStyle | undefined;
   readonly onFolderThumbnailsChange?: ((style: FolderThumbnailStyle) => void) | undefined;
@@ -971,6 +977,24 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
     return offset === undefined ? undefined : { type: 'moveCursor', offset };
   }
 
+  /** What a culling key needs to know about the pane. */
+  function cullingKeys(attrs: PaneAttrs, culling: PaneCulling): CullingKeyContext {
+    const neighbour = (steps: -1 | 1): EntrySummary | undefined => {
+      if (attrs.cursorIndex === undefined) return undefined;
+      const offset = photoDisplayMove(attrs, { steps })?.offset ?? steps;
+      return attrs.entries[attrs.cursorIndex + offset];
+    };
+    return {
+      culling,
+      entries: attrs.entries,
+      cursorIndex: attrs.cursorIndex,
+      selectedEntryIds: attrs.selectedEntryIds,
+      nextEntry: () => neighbour(1),
+      previousEntry: () => neighbour(-1),
+      moveCursor: (entry) => attrs.onSelectionAction({ type: 'positionCursor', entryId: entry.id }),
+    };
+  }
+
   /** Rows of the Photos view as last laid out, shared with the grid (task 0450). */
   const photosRows: PhotosRowsRef = { rows: [], pageRows: 1 };
 
@@ -1402,6 +1426,16 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                 attrs.tableConfig.onOpenLightbox(cursorEntry);
                 return;
               }
+            }
+            const culling = attrs.tableConfig.culling;
+            if (
+              culling !== undefined &&
+              attrs.tableConfig.viewMode === 'grid' &&
+              typeaheadCtrl.prefix === undefined &&
+              visibleSearchEntryIndices === undefined &&
+              handleCullingKey(event, cullingKeys(attrs, culling))
+            ) {
+              return;
             }
             const photosActive =
               attrs.tableConfig.viewMode === 'grid' &&
@@ -2757,17 +2791,38 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                 : { contextTargetEntryId: attrs.contextTargetEntryId }),
             };
 
+            const gridCulling = attrs.tableConfig.culling;
             return isGridView
               ? m(DirectoryGrid, {
                   ...sharedListAttrs,
                   iconSize: attrs.tableConfig.iconSize ?? 'medium',
                   folderThumbnails: attrs.tableConfig.folderThumbnails ?? 'off',
+                  ...(gridCulling === undefined
+                    ? {}
+                    : {
+                        badges: (entry: EntrySummary) =>
+                          isPhotoEntry(entry)
+                            ? cullingBadges(
+                                gridCulling.cullingFor(entry),
+                                gridCulling.partnersOf(entry),
+                              )
+                            : undefined,
+                      }),
                   ...(attrs.tableConfig.photos === undefined
                     ? {}
                     : {
                         photos: {
                           ...attrs.tableConfig.photos,
                           rowsRef: photosRows,
+                          ...(gridCulling === undefined
+                            ? {}
+                            : {
+                                tools: () =>
+                                  cullingToolbar(
+                                    gridCulling,
+                                    selectedPhotos(attrs.entries, attrs.selectedEntryIds),
+                                  ),
+                              }),
                           onChange: (next: PhotosViewState) =>
                             attrs.tableConfig.onPhotosChange?.(next),
                         },

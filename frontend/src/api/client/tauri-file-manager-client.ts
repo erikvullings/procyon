@@ -166,6 +166,7 @@ import type {
   KnowledgeSearchResult,
   KnowledgeSourceLocation,
   LanConflictPolicy,
+  LanShare,
   LanStatus,
   LaunchReveal,
   LinkDoctorPage,
@@ -211,6 +212,7 @@ import type {
   PhotoBrief,
   PhotoClusterOptions,
   PhotoClusters,
+  PhotoCulling,
   PhotoEstimate,
   PhotoExclusionResult,
   PhotoFailuresPage,
@@ -1656,6 +1658,18 @@ export class TauriFileManagerClient implements FileManagerClient {
     return invoke<void>('restore_settings_backup', { request: { id } });
   }
 
+  startLanShare(sources: readonly Location[], minutes: number): Promise<LanShare> {
+    return invoke<LanShare>('start_lan_share', { sources, minutes });
+  }
+
+  listLanShares(): Promise<LanShare[]> {
+    return invoke<LanShare[]>('list_lan_shares');
+  }
+
+  stopLanShare(id: string): Promise<void> {
+    return invoke<void>('stop_lan_share', { id });
+  }
+
   lanStatus(): Promise<LanStatus> {
     return invoke<LanStatus>('get_lan_status');
   }
@@ -2087,6 +2101,18 @@ export class TauriFileManagerClient implements FileManagerClient {
       signal,
     );
     return response.entries;
+  }
+
+  async readPhotoCulling(
+    locations: readonly Location[],
+    signal?: AbortSignal,
+  ): Promise<PhotoCulling[]> {
+    const response = await invoke<{ items: PhotoCulling[] }>(
+      'read_photo_culling',
+      { request: { locations } },
+      signal,
+    );
+    return response.items;
   }
 
   inspectAttributes(

@@ -173,6 +173,8 @@ export interface LightboxSettings {
   readonly thumbnailsVisible: boolean;
   /** Slideshow time per photo, in milliseconds. */
   readonly slideshowIntervalMs: number;
+  /** Whether rating, flagging or labelling a photo moves on to the next one (task 0518). */
+  readonly advanceAfterRating: boolean;
 }
 
 export const DEFAULT_LIGHTBOX_SETTINGS: LightboxSettings = {
@@ -180,6 +182,7 @@ export const DEFAULT_LIGHTBOX_SETTINGS: LightboxSettings = {
   captionScalePercent: 100,
   thumbnailsVisible: false,
   slideshowIntervalMs: 4500,
+  advanceAfterRating: false,
 };
 
 /** Mirrors the backend default: size and dimensions under thumbnails, tooltip after 600 ms. */

@@ -77,6 +77,7 @@ import type { ImageTransform } from './image-transform';
 import type { Location } from './location';
 import type { ConflictPolicy, LinkRequest, OperationKind } from './operation';
 import type { PdfEdit } from './pdf-edit';
+import type { PhotoCullingChange } from './photo-culling';
 import type { SearchExecutionMode, SearchProviderLimitation, SearchQuery } from './search';
 import type { SplitFile } from './split';
 
@@ -207,6 +208,8 @@ export interface StartOperationRequest {
   skipSpaceCheck?: boolean;
   /** The metadata changes of an `editImageMetadata` operation (task 0274). */
   imageMetadataEdit?: ImageMetadataEdit;
+  /** The change of a `cullPhotos` operation (task 0518). */
+  photoCulling?: PhotoCullingChange;
   /** The change of a `changeAttributes` operation (task 0258). */
   attributeChange?: ChangeAttributes;
   /** The options of a `splitFile` operation (task 0257). */

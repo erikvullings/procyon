@@ -165,6 +165,7 @@ import {
   installModalMenuCloser,
   registerMenus,
 } from '../components/menu-coordinator';
+import { withPairPartners } from '../features/culling/pair-operations';
 import { createColorTagsWiring } from '../features/entry-metadata/color-tags-wiring';
 import { GitRepositoryLoader } from '../features/git/git-repository-loader';
 import { detectImageDecodeSupport } from '../features/preview/image-decode-support';
@@ -244,6 +245,7 @@ import { createBrowserTransferWiring } from './browser-transfer-wiring';
 import { capabilities, setCapability, terminalAvailable } from './capabilities';
 import { createChatWiring } from './chat-wiring';
 import { buildControllers } from './controller-registry';
+import { createCullingWiring } from './culling-wiring';
 import { createDialogWiring } from './dialogs-wiring';
 import {
   applyEntryDelta,
@@ -329,6 +331,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     listChildren: (location, showHidden, signal) =>
       vnode.attrs.client.listDirectoryChildren(location, showHidden, signal),
     redraw: () => m.redraw(),
+    present: (key, entries) => cullingWiring?.present(key, entries) ?? entries,
   });
   const {
     entriesSortedFor,
@@ -415,6 +418,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   let imageMapWiring: ReturnType<typeof createImageMapWiring>;
   let dialogWiring: ReturnType<typeof createDialogWiring>;
   let actionsWiring: ReturnType<typeof createActionsWiring>;
+  let cullingWiring: ReturnType<typeof createCullingWiring> | undefined;
   let previewWiring: ReturnType<typeof createPreviewWiring>;
   let knowledgeWiring: ReturnType<typeof createKnowledgeWiring>;
   let assistantWiring: ReturnType<typeof createAssistantWiring>;
@@ -558,6 +562,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   dialogWiring = createDialogWiring(shellState, core);
   actionsWiring = createActionsWiring(shellState);
   previewWiring = createPreviewWiring(shellState, core);
+  const culling = createCullingWiring(shellState, {
+    viewedPhoto: previewWiring.viewedPhoto,
+    openGalleryEntry: (paneId, entry) =>
+      previewWiring.openGalleryEntry(shellState.client, paneId, entry),
+    loadAllPages: (paneId) => shellState.navigation.loadAllPages(paneId),
+    updateLightboxSettings: (update) => updateLightboxSettings(update),
+  });
+  cullingWiring = culling;
   knowledgeWiring = createKnowledgeWiring(shellState, core);
   assistantWiring = createAssistantWiring(shellState, core);
   chatWiring = createChatWiring(shellState, core);
@@ -1340,6 +1352,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     refetchAffectedPanes,
     activeDirectory,
     activeTabKey,
+    operationSettled: culling.operationSettled,
   });
   const handleBackendEvent = createBackendEventHandler(backendEventContext);
 
@@ -1690,7 +1703,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     toggleSyncBrowsing: () => shellState.syncedBrowsing?.toggle(),
     replaceClipboard: miscWiring.replaceClipboard,
     resolvePasteClipboard: miscWiring.resolvePasteClipboard,
-    selectedLocations: miscWiring.selectedLocations,
+    selectedLocations: () => {
+      const locations = miscWiring.selectedLocations();
+      const active = activeDirectory();
+      return active === undefined
+        ? locations
+        : culling.withPartners(activeTabKey(active.paneId), locations);
+    },
+    cullViewed: culling.cullViewed,
     invokeActionById: (actionId, parameters, context) =>
       shellState.actionCommandController.invokeActionById(actionId, parameters, context),
     openViewer: (paneId, entry, initialSearch, openMetadata) =>
@@ -2421,6 +2441,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openKnowledgeSource: knowledgeWiring.openKnowledgeSource,
     openPhoto: knowledgeWiring.openPhoto,
     trashPhotos: (locations) => shellState.opsController.trash(locations),
+    paneCulling: culling.paneCulling,
+    viewedCulling: culling.viewedCulling,
     isKnowledgeSourceOpen: (evidence) =>
       [...shellState.viewerByTab.values()].some(
         (viewer) =>
@@ -2837,7 +2859,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               ui(shellState).currentSettings?.keepSidecarsWithPhotos === false
                 ? Promise.resolve(undefined)
                 : attrs.client.getOperationCompanions(kind, sources, signal).catch(() => undefined);
-            return withActiveSourceGuard(
+            const guarded = withActiveSourceGuard(
               withPermanentDeleteConfirmation(
                 withOperationConfirmation(
                   shellState.rawOpsController,
@@ -2869,6 +2891,13 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                   (operation) => operation !== undefined,
                 ),
             );
+            // A RAW+JPEG tile stands for both files; the dialogs below see both (task 0518).
+            return withPairPartners(guarded, (sources) => {
+              const active = activeDirectory();
+              return active === undefined
+                ? sources
+                : culling.withPartners(activeTabKey(active.paneId), sources);
+            });
           },
         },
         workspace: {
@@ -5138,6 +5167,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               }),
           ]),
           ...renderShellDialogs([
+            {
+              id: 'CullingCompare',
+              when: culling.isComparing,
+              render: culling.compareView,
+            },
             ...shellOverlays({
               shellState,
               client: attrs.client,

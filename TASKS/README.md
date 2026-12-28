@@ -844,7 +844,7 @@ Both waves are otherwise finished. None of this blocks wave 3.
 5. 0501 More thumbnail formats (needs 0500). **Done.**
 6. 0502 Viewer renditions for HEIC/TIFF/RAW (needs 0501). **Done.**
 7. 0519 Video remux and subtitles. **Done.**
-8. 0518 Photo culling.
+8. 0518 Photo culling. **Done.**
 9. 0530 Accessibility announcements and alternatives (needs 0066).
 10. 0517 Directory tree scale and live updates.
 11. 0526 Git actions on files (needs 0513).
@@ -970,7 +970,7 @@ From the 2026-12-20 review. Numbers 0511–0520.
 - [x] 0515 Terminal behaviour: line endings, scrollback, search, rendering, links *(frontend, desktop, terminal, medium — `convertEol` on a PTY; 1 000-line scrollback; needs 0511)*
 - [x] 0516 Disk usage: remote locations, history, shared extents *(backend, frontend, medium)*
 - [ ] 0517 Directory tree: large folders, live updates, all roots *(frontend, low)*
-- [ ] 0518 Photo culling: ratings, flags, side-by-side compare, RAW+JPEG as one *(frontend, backend, photos, medium)*
+- [x] 0518 Photo culling: ratings, flags, side-by-side compare, RAW+JPEG as one *(frontend, backend, photos, medium)*
 - [x] 0519 Video playback beyond the web view's codecs, with subtitles *(backend, frontend, media, medium)*
 - [ ] 0520 More preview types: fonts, mail, calendar, notebooks, 3D, certificates, executables *(frontend, backend, low)*
 

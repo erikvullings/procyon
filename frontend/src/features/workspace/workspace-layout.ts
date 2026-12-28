@@ -28,6 +28,7 @@ import {
   isBrowsable,
   remoteRootLocation,
 } from '../connections/connections-model';
+import type { PaneCulling } from '../culling/pane-culling';
 import type { FolderThumbnailStyle, GridIconSize } from '../directory-table/directory-grid';
 import type {
   ColumnWidthEntry,
@@ -180,6 +181,8 @@ export interface WorkspacePaneContent {
   readonly photos?: PhotosViewState | undefined;
   readonly onPhotosChange?: (next: PhotosViewState | undefined) => void;
   /** Opens an image or video in the gallery lightbox (Space in the Photos view). */
+  /** Culling of the tab's photos (task 0518). */
+  readonly culling?: PaneCulling | undefined;
   readonly onOpenLightbox?: (entry: EntrySummary) => void;
   /** How folders with cover art are drawn in the grid (task 0346). */
   readonly folderThumbnails?: FolderThumbnailStyle;
@@ -765,6 +768,7 @@ export const WorkspaceLayoutView: FactoryComponent<WorkspaceLayoutViewAttrs> = (
             photos: content.photos,
             onPhotosChange: content.onPhotosChange,
             onOpenLightbox: content.onOpenLightbox,
+            culling: content.culling,
             folderThumbnails: content.folderThumbnails,
             onFolderThumbnailsChange: content.onFolderThumbnailsChange,
             viewRemembered: content.viewRemembered,

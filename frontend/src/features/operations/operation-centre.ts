@@ -200,6 +200,8 @@ export function operationKindLabel(kind: OperationKind | null | undefined): stri
       return t('operation', 'kindEditImageMetadata');
     case 'writeBackPhotoAnnotations':
       return t('operation', 'kindWriteBackPhotoAnnotations');
+    case 'cullPhotos':
+      return t('operation', 'kindCullPhotos');
     case 'splitFile':
       return t('operation', 'kindSplitFile');
     case 'combineFiles':

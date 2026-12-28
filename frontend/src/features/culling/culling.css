@@ -1,0 +1,145 @@
+/* The culling controls get a row of their own under the Photos view's. */
+.fm-photos-bar:has(.fm-culling-bar) {
+  flex-wrap: wrap;
+}
+
+.fm-culling-bar {
+  order: 1;
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.fm-culling-bar select.browser-default,
+.fm-culling-bar button {
+  width: auto;
+  height: 1.75rem;
+}
+
+.fm-culling-advance {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.fm-culling-badges {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgb(0 0 0 / 65%);
+  color: rgb(255 255 255);
+  font-size: 0.7rem;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+.fm-culling-pick {
+  color: rgb(126 231 135);
+}
+
+.fm-culling-reject {
+  color: rgb(255 123 114);
+}
+
+.fm-culling-rating {
+  color: rgb(255 211 61);
+}
+
+.fm-culling-label {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+}
+
+.fm-culling-label-red {
+  background: rgb(229 72 77);
+}
+
+.fm-culling-label-yellow {
+  background: rgb(245 217 10);
+}
+
+.fm-culling-label-green {
+  background: rgb(48 164 108);
+}
+
+.fm-culling-label-blue {
+  background: rgb(62 142 222);
+}
+
+.fm-compare {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  background: rgb(17 17 17);
+  color: rgb(238 238 238);
+}
+
+.fm-compare-header,
+.fm-compare-confirm,
+.fm-compare figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 0.5rem;
+}
+
+.fm-compare-pictures {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 4px;
+}
+
+.fm-compare-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.fm-compare-frame {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+}
+
+.fm-compare-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+
+.fm-compare-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fm-culling-lightbox {
+  position: absolute;
+  top: 3rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+}
+
+.fm-culling-lightbox .fm-culling-badges,
+.fm-compare figcaption .fm-culling-badges {
+  position: static;
+  font-size: 1rem;
+}

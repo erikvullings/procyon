@@ -1,3 +1,4 @@
+import { applyCulling } from '../../features/culling/culling-model';
 import type {
   ApplySyncPlanRequest,
   ApplySyncPlanResult,
@@ -102,6 +103,19 @@ export class MockOperationClient implements OperationClient {
         startedAt: '2026-01-01T00:00:00.000Z',
       };
       this.ctx.operations.set(operation.id, operation);
+      if (request.type === 'cullPhotos' && request.photoCulling !== undefined) {
+        // Nothing to wait for: the values are stored at once.
+        operation.state = 'completed';
+        for (const location of request.sources) {
+          const current = this.ctx.photoCulling.get(location.uri) ?? {
+            location,
+            rating: 0,
+            flag: 'none' as const,
+            label: 'none' as const,
+          };
+          this.ctx.photoCulling.set(location.uri, applyCulling(current, request.photoCulling));
+        }
+      }
       return operation;
     });
   }

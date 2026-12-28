@@ -3432,6 +3432,7 @@ dependencies = [
 name = "fm-desktop"
 version = "0.8.0-17"
 dependencies = [
+ "axum",
  "chrono",
  "clipboard-rs",
  "dirs",
@@ -3456,6 +3457,7 @@ dependencies = [
  "fs2",
  "image",
  "percent-encoding",
+ "qrcode",
  "raw-window-handle",
  "reqwest",
  "security-framework",
@@ -3481,6 +3483,7 @@ dependencies = [
  "uuid",
  "windows-sys 0.61.2",
  "zeroize",
+ "zip 9.8.2",
 ]
 
 [[package]]
@@ -9706,6 +9709,12 @@ name = "pxfm"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ea015e6c901a4b227b5ac92585b059d1720fe90df351638af4557da4823a5aca"
+
+[[package]]
+name = "qrcode"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
 
 [[package]]
 name = "quanta"

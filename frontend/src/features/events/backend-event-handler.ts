@@ -133,6 +133,8 @@ export interface BackendEventContext {
   clearOperationSourceSelections(operation: Operation): void;
   removeOperationSourcesFromSearchResults(operation: Operation): void;
   removeOperationSourcesFromDiskUsage(operation: Operation): void;
+  /** An operation reached a final state; culling reads back what it wrote (task 0518). */
+  operationSettled?(operation: Operation): void;
   /** Shows a transient message (toast) when an operation fails or finishes with warnings. */
   notifyOperationProblem?(message: string): void;
 
@@ -323,6 +325,7 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
                 ctx.clearOperationSourceSelections(current);
               }
               if (shouldRefreshOnTerminalOperation(current)) {
+                ctx.operationSettled?.(current);
                 panesNeedRefresh = true;
                 // A rename changes only a name, which a watch delta may not have delivered (or
                 // delivered too early); the settled reload must not be skipped because some

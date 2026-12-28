@@ -3628,6 +3628,11 @@ service_command! {
 }
 
 service_command! {
+/// The rating, pick flag and colour label of photos.
+    [async result] read_photo_culling(request: fm_transport_dto::ReadPhotoCullingRequestDto) -> fm_transport_dto::ReadPhotoCullingResponseDto;
+}
+
+service_command! {
 /// The sidecars that would travel with an operation's sources.
     [async result] get_operation_companions(request: fm_transport_dto::OperationCompanionsRequestDto) -> fm_transport_dto::OperationCompanionsResponseDto = operation_companions(request);
 }

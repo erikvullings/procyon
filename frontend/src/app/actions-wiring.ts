@@ -15,6 +15,7 @@ import {
 } from '../features/image-batch/image-batch-form';
 import { SHOW_ON_MAP_ACTION_ID } from '../features/image-map/image-map-actions';
 import { EDIT_IMAGE_METADATA_ACTION_ID } from '../features/image-metadata/image-metadata-edit';
+import { LAN_SHARE_ACTION_ID } from '../features/lan-share/lan-share-dialog';
 import { LAN_TRANSFER_ACTION_ID } from '../features/lan-transfer/lan-offers';
 import {
   SAVE_TERMINAL_NOTE_ACTION_ID,
@@ -157,7 +158,10 @@ export function createActionsWiring(shellState: ShellState) {
       // A browser cannot listen on the network, so the hosted web app does not offer this.
       ...(ui(shellState).runtimeKind === 'http'
         ? []
-        : [descriptor(LAN_TRANSFER_ACTION_ID, t('lanTransfer', 'action'), {})]),
+        : [
+            descriptor(LAN_TRANSFER_ACTION_ID, t('lanTransfer', 'action'), {}),
+            descriptor(LAN_SHARE_ACTION_ID, t('lanShare', 'action'), { requiresSelection: true }),
+          ]),
       descriptor(AUDIO_TAGS_ACTION_ID, t('audioTags', 'action'), { requiresSelection: true }),
       descriptor(PDF_TOOLS_ACTION_ID, t('pdfTools', 'action'), { requiresSelection: true }),
       descriptor(IMAGE_BATCH_ACTION_ID, t('imageBatch', 'action'), { requiresSelection: true }),

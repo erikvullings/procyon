@@ -1,4 +1,4 @@
-import type { LanConflictPolicy, LanStatus, Location, Operation } from '../../models';
+import type { LanConflictPolicy, LanShare, LanStatus, Location, Operation } from '../../models';
 import type { LanClient } from './lan-client';
 
 /** A paired computer, a nearby one and an offer, enough to try the dialog. */
@@ -74,6 +74,30 @@ export class MockLanClient implements LanClient {
       ...this.status,
       offers: this.status.offers.filter((waiting) => waiting.id !== offer),
     };
+    return Promise.resolve();
+  }
+
+  private shares: LanShare[] = [];
+
+  startLanShare(sources: readonly Location[], minutes: number): Promise<LanShare> {
+    const share: LanShare = {
+      id: `share-${this.shares.length + 1}`,
+      url: 'http://192.168.1.20:52100/s/0123456789abcdef0123456789abcdef/',
+      qrSvg:
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>',
+      names: sources.map((source) => decodeURIComponent(source.uri.split('/').pop() ?? '')),
+      expiresAt: Date.now() + minutes * 60_000,
+    };
+    this.shares = [...this.shares, share];
+    return Promise.resolve(share);
+  }
+
+  listLanShares(): Promise<LanShare[]> {
+    return Promise.resolve(this.shares.filter((share) => share.expiresAt > Date.now()));
+  }
+
+  stopLanShare(id: string): Promise<void> {
+    this.shares = this.shares.filter((share) => share.id !== id);
     return Promise.resolve();
   }
 }

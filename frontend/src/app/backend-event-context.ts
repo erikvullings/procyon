@@ -9,7 +9,7 @@ import { parentLocation } from '../features/navigation/navigation';
 import { summariseActiveOperations } from '../features/operations/operation-state';
 import { emptySelection, reduceSelection } from '../features/selection/selection';
 import { t } from '../i18n';
-import type { DirectoryDelta, Location, PaneId, WorkspaceProjection } from '../models';
+import type { DirectoryDelta, Location, Operation, PaneId, WorkspaceProjection } from '../models';
 import { applyAppPatches, cacheContentMatchesPatch } from '../state';
 import { isFailureAcknowledged } from './acknowledged-failures';
 import type { createOperationsWiring } from './operations-wiring';
@@ -30,6 +30,7 @@ export interface BackendEventContextDeps {
   readonly refetchAffectedPanes: (paneId?: PaneId) => void;
   readonly activeDirectory: () => { paneId: PaneId; location: Location } | undefined;
   readonly activeTabKey: (paneId: PaneId) => string;
+  readonly operationSettled?: (operation: Operation) => void;
 }
 
 /** The context `createBackendEventHandler` runs against: shell state plus the actions it takes. */
@@ -44,6 +45,7 @@ export function createBackendEventContext(deps: BackendEventContextDeps): Backen
     refetchAffectedPanes,
     activeDirectory,
     activeTabKey,
+    operationSettled,
   } = deps;
   return {
     state: () => ({
@@ -121,6 +123,7 @@ export function createBackendEventContext(deps: BackendEventContextDeps): Backen
         void learnSemanticRootNames(shellState, progress.jobId);
       }
     },
+    ...(operationSettled === undefined ? {} : { operationSettled }),
     clearDismissedOperation: opsWiring.clearDismissedOperation,
     scheduleAutoDismiss: opsWiring.scheduleAutoDismiss,
     clearOperationSourceSelections: opsWiring.clearOperationSourceSelections,

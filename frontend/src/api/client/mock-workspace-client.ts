@@ -71,6 +71,7 @@ import type {
   OpenPptxPreviewRequest,
   OpenSqliteViewRequest,
   OpenStructuredViewRequest,
+  PhotoCulling,
   PptxPreview,
   PptxPreviewSessionRequest,
   PreviousVersionsRequest,
@@ -786,6 +787,20 @@ export class MockWorkspaceClient implements WorkspaceClient {
         index % 2 === 0
           ? { location, gps: { latitude: 52.37 + index * 0.001, longitude: 4.89 + index * 0.001 } }
           : { location },
+      ),
+    );
+  }
+
+  readPhotoCulling(locations: readonly Location[], signal?: AbortSignal): Promise<PhotoCulling[]> {
+    return this.ctx.perform('readPhotoCulling', signal, () =>
+      locations.map(
+        (location) =>
+          this.ctx.photoCulling.get(location.uri) ?? {
+            location,
+            rating: 0,
+            flag: 'none' as const,
+            label: 'none' as const,
+          },
       ),
     );
   }

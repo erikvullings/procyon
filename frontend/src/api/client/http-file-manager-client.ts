@@ -196,6 +196,7 @@ import type {
   PhotoBrief,
   PhotoClusterOptions,
   PhotoClusters,
+  PhotoCulling,
   PhotoEstimate,
   PhotoExclusionResult,
   PhotoFailuresPage,
@@ -599,6 +600,7 @@ import {
   getPhotoBriefs as requestPhotoBriefs,
   resetReusedPhotoCaptions as requestPhotoCaptionsReset,
   getPhotoClusters as requestPhotoClusters,
+  readPhotoCulling as requestPhotoCulling,
   excludePhotoFolder as requestPhotoFolderExclude,
   cancelPhotoJob as requestPhotoJobCancel,
   estimatePhotoJob as requestPhotoJobEstimate,
@@ -2190,6 +2192,18 @@ export class HttpFileManagerClient implements FileManagerClient {
     );
   }
 
+  startLanShare(): Promise<never> {
+    return lanUnavailable();
+  }
+
+  listLanShares(): Promise<never> {
+    return lanUnavailable();
+  }
+
+  stopLanShare(): Promise<never> {
+    return lanUnavailable();
+  }
+
   lanStatus(): Promise<never> {
     return lanUnavailable();
   }
@@ -2669,6 +2683,18 @@ export class HttpFileManagerClient implements FileManagerClient {
       requestImageSummaries({ locations: [...locations] }, init(signal)),
     );
     return data.entries;
+  }
+
+  async readPhotoCulling(
+    locations: readonly FileLocation[],
+    signal?: AbortSignal,
+  ): Promise<PhotoCulling[]> {
+    const data = await expectStatus(
+      'readPhotoCulling',
+      200,
+      requestPhotoCulling({ locations: [...locations] }, init(signal)),
+    );
+    return data.items;
   }
 
   async readImageMetadata(location: Location, signal?: AbortSignal): Promise<ImageMetadata> {

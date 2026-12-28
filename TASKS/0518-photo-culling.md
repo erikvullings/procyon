@@ -1,6 +1,6 @@
 # 0518 Photo culling: ratings, flags, side-by-side compare, RAW+JPEG as one
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: frontend, backend, photos
 Depends on: none
@@ -57,3 +57,15 @@ shoot — the first thing photographers do after copying a card — is missing:
 - 2026-12-20 claude: drafted from the photos review. Similar-shot grouping is 0170.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-28 claude: implemented. `cullPhotos` operation (`fm-application/src/photos/culling*.rs`,
+  `fm-metadata/src/xmp_culling.rs`), `POST /api/v1/photos/culling/read`, frontend in
+  `frontend/src/features/culling/` + `app/culling-wiring.ts`.
+  - Embedded writes are JPEG only; RAW, HEIC and other formats get a sidecar (no HEIC writer).
+  - Reject is `xmp:Rating` -1 and replaces the stars (undo restores them); pick is `xmpDM:pick` /
+    `xmpDM:good`. Not checked against a real Lightroom.
+  - On a photo under the cursor 0–9, P, X, U beat typeahead. The slideshow key moved from P to S.
+  - Fixed on the way: C, the slideshow keys and Shift+=/- never reached the lightbox (blocked by the
+    modal-dialog guard).
+  - Each keypress is one operation in the operation centre, undone one at a time.
+  - Checked in the mock runtime in a browser; not in the Tauri app, against a real backend, or on
+    Windows/Linux.

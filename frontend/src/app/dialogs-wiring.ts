@@ -23,6 +23,7 @@ import {
   isMetadataEditable,
   supportsRichFields,
 } from '../features/image-metadata/image-metadata-edit';
+import { LAN_SHARE_ACTION_ID } from '../features/lan-share/lan-share-dialog';
 import { LAN_TRANSFER_ACTION_ID } from '../features/lan-transfer/lan-offers';
 import type { PaneDirectoryView } from '../features/navigation/navigation';
 import { parentLocation } from '../features/navigation/navigation';
@@ -642,6 +643,16 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     );
   }
 
+  /** The selected entries or, with nothing selected, the one under the cursor. */
+  function actedOnEntries(invocation: ActionInvocationContext | undefined) {
+    const chosen = selectedEntries(invocation);
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
+    if (chosen.length > 0 || paneId === undefined) return chosen;
+    const key = core.activeTabKey(paneId);
+    const cursor = invocation?.cursorEntryId ?? shellState.selections.get(key)?.cursorEntryId;
+    return (shellState.directories.get(key)?.entries ?? []).filter((entry) => entry.id === cursor);
+  }
+
   function selectedImages(invocation: ActionInvocationContext | undefined) {
     return selectedEntries(invocation)
       .filter(isTransformableImage)
@@ -705,19 +716,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       id === undefined ? undefined : shellState.directories.get(core.activeTabKey(id))?.location;
     const active = locationOf(paneId);
     const opposite = locationOf(workspace?.paneOrder.find((id) => id !== paneId));
-    // With nothing selected a recipe works on the entry under the cursor.
-    const cursor =
-      paneId === undefined
-        ? undefined
-        : (invocation?.cursorEntryId ??
-          shellState.selections.get(core.activeTabKey(paneId))?.cursorEntryId);
-    const chosen = selectedEntries(invocation);
-    const entries =
-      chosen.length > 0 || paneId === undefined || cursor === undefined
-        ? chosen
-        : (shellState.directories.get(core.activeTabKey(paneId))?.entries ?? []).filter(
-            (entry) => entry.id === cursor,
-          );
+    const entries = actedOnEntries(invocation);
     setRequest(shellState, 'recipesRequest', {
       selection: entries.map((entry) => entry.location),
       ...(active === undefined ? {} : { active }),
@@ -744,8 +743,15 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
         ? undefined
         : shellState.directories.get(core.activeTabKey(paneId))?.location;
     if (folder === undefined) return;
-    const sources = selectedEntries(invocation).map((entry) => entry.location);
+    const sources = actedOnEntries(invocation).map((entry) => entry.location);
     setRequest(shellState, 'lanTransferRequest', { folder, sources });
+    m.redraw();
+  }
+
+  function beginLanShare(invocation: ActionInvocationContext | undefined): void {
+    const sources = actedOnEntries(invocation).map((entry) => entry.location);
+    if (sources.length === 0) return;
+    setRequest(shellState, 'lanShareRequest', { sources });
     m.redraw();
   }
 
@@ -1069,6 +1075,10 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     }
     if (actionId === LAN_TRANSFER_ACTION_ID) {
       beginLanTransfer(invocation);
+      return true;
+    }
+    if (actionId === LAN_SHARE_ACTION_ID) {
+      beginLanShare(invocation);
       return true;
     }
     if (actionId === SETTINGS_TRANSFER_ACTION_ID) {

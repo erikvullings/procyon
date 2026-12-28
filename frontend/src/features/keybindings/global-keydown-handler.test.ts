@@ -1056,6 +1056,26 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
       lightbox.remove();
     });
 
+    it('rates and flags the lightbox photo from inside the dialog', () => {
+      const cullViewed = vi.fn(() => true);
+      const context = makeContext({
+        getViewer: viewerWith({ kind: 'image', fitToContainer: true, zoom: 1 }),
+        cullViewed,
+      });
+      const lightbox = document.createElement('section');
+      lightbox.setAttribute('role', 'dialog');
+      lightbox.className = 'fm-file-viewer-lightbox';
+      document.body.append(lightbox);
+      for (const key of ['3', 'x']) {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'target', { value: lightbox });
+        createGlobalKeydownHandler(context)(event);
+      }
+      expect(cullViewed).toHaveBeenNthCalledWith(1, PANE_A, { kind: 'rating', rating: 3 });
+      expect(cullViewed).toHaveBeenNthCalledWith(2, PANE_A, { kind: 'flag', flag: 'reject' });
+      lightbox.remove();
+    });
+
     it('leaves audio alone, and pages a video with the arrows', () => {
       const stepGallery = vi.fn(() => true);
       createGlobalKeydownHandler(

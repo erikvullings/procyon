@@ -17,6 +17,7 @@ mod crash_log;
 mod credentials;
 mod event_stream;
 mod exit_dialog;
+mod lan_share;
 mod launch;
 mod launch_host;
 #[cfg(any(target_os = "linux", all(test, unix)))]
@@ -607,6 +608,7 @@ pub fn run() {
         .manage(app_update::PendingAppUpdate::default())
         .manage(QuittingFlag::default())
         .manage(window_session::WindowSession::default())
+        .manage(lan_share::LanShares::default())
         .manage(launch::PendingReveals::default())
         .manage(ExitWarning::default())
         .manage(unsaved_changes::UnsavedChanges::default())
@@ -827,6 +829,7 @@ pub fn run() {
             commands::inspect_split_set,
             commands::read_image_gps,
             commands::read_image_summaries,
+            commands::read_photo_culling,
             commands::read_geo_file,
             commands::parse_geo_text,
             commands::export_settings,
@@ -845,6 +848,9 @@ pub fn run() {
             commands::send_to_lan_device,
             commands::accept_lan_offer,
             commands::decline_lan_offer,
+            lan_share::commands::start_lan_share,
+            lan_share::commands::list_lan_shares,
+            lan_share::commands::stop_lan_share,
             commands::extract_audio_cover,
             commands::preview_geo_conversion,
             commands::list_rules,
@@ -1591,6 +1597,7 @@ mod tests {
             commands::inspect_split_set,
             commands::read_image_gps,
             commands::read_image_summaries,
+            commands::read_photo_culling,
             commands::read_geo_file,
             commands::parse_geo_text,
             commands::export_settings,
@@ -1609,6 +1616,9 @@ mod tests {
             commands::send_to_lan_device,
             commands::accept_lan_offer,
             commands::decline_lan_offer,
+            lan_share::commands::start_lan_share,
+            lan_share::commands::list_lan_shares,
+            lan_share::commands::stop_lan_share,
             commands::extract_audio_cover,
             commands::preview_geo_conversion,
             commands::list_rules,
