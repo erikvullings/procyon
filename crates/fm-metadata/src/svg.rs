@@ -115,14 +115,18 @@ fn render(bytes: &[u8], max_edge: u32) -> Option<image::RgbaImage> {
     image::RgbaImage::from_raw(width, height, pixels)
 }
 
-/// What `draw` returns from its own thread, or `None` when it panics, takes longer than
-/// `deadline`, or too many earlier ones are still running.
+/// No answer: the deadline passed, or there was no thread to draw on.
+#[derive(Debug, PartialEq, Eq)]
+struct Unfinished;
+
+/// What `draw` returns from its own thread (`None` when it panics), or [`Unfinished`] when it takes
+/// longer than `deadline` or too many earlier ones are still running.
 fn on_render_thread<T: Send + 'static>(
     running: &'static AtomicUsize,
     deadline: Duration,
     draw: impl FnOnce() -> Option<T> + Send + 'static,
-) -> Option<T> {
-    let slot = Slot::take(running)?;
+) -> Result<Option<T>, Unfinished> {
+    let slot = Slot::take(running).ok_or(Unfinished)?;
     let (sender, receiver) = mpsc::channel();
     std::thread::Builder::new()
         .name("svg-thumbnail".into())
@@ -132,8 +136,12 @@ fn on_render_thread<T: Send + 'static>(
             // Nobody is listening any more after the deadline.
             let _ = sender.send(draw());
         })
-        .ok()?;
-    receiver.recv_timeout(deadline).ok()?
+        .map_err(|_| Unfinished)?;
+    match receiver.recv_timeout(deadline) {
+        Ok(drawn) => Ok(drawn),
+        Err(mpsc::RecvTimeoutError::Disconnected) => Ok(None),
+        Err(mpsc::RecvTimeoutError::Timeout) => Err(Unfinished),
+    }
 }
 
 /// The thumbnail of an SVG, drawn to fit `size`.
@@ -155,6 +163,7 @@ pub fn generate_svg_thumbnail(
     let pixels = on_render_thread(&RENDERING, RENDER_DEADLINE, move || {
         render(&source, max_edge)
     })
+    .map_err(|Unfinished| ThumbnailError::Unfinished)?
     .ok_or(ThumbnailError::UnsupportedFormat)?;
     encode_tile(&image::DynamicImage::ImageRgba8(pixels), max_edge)
 }
@@ -259,15 +268,24 @@ mod tests {
             let stuck = on_render_thread(&RUNNING, Duration::from_millis(10), move || {
                 hold.lock().ok()?.recv().ok()
             });
-            assert_eq!(stuck, None);
+            assert_eq!(stuck, Err(Unfinished));
         }
         let deadline = Duration::from_secs(5);
-        assert_eq!(on_render_thread(&RUNNING, deadline, || Some(1)), None);
+        assert_eq!(
+            on_render_thread(&RUNNING, deadline, || Some(1)),
+            Err(Unfinished)
+        );
 
         drop(release);
         while RUNNING.load(Ordering::SeqCst) > 0 {
             std::thread::yield_now();
         }
-        assert_eq!(on_render_thread(&RUNNING, deadline, || Some(1)), Some(1));
+        assert_eq!(
+            on_render_thread(&RUNNING, deadline, || Some(1)),
+            Ok(Some(1))
+        );
+        // A renderer that dies has given its answer: the drawing cannot be drawn.
+        let dies = || -> Option<u8> { std::panic::resume_unwind(Box::new("broken")) };
+        assert_eq!(on_render_thread(&RUNNING, deadline, dies), Ok(None));
     }
 }

@@ -269,7 +269,11 @@ impl ThumbnailService {
         .await
         // A decoder that panicked on a hostile file has nothing to offer.
         .map_err(|_| ApplicationError::NotFound)?
-        .map_err(map_thumbnail_error)?;
+        .map_err(|error| {
+            // Not remembered as a failure: it may only have been busy.
+            request.gave_up |= matches!(error, ThumbnailError::Unfinished);
+            map_thumbnail_error(error)
+        })?;
 
         // Best-effort: a cache-write failure (e.g. a full disk) must not
         // fail the request, since the caller already has the bytes it asked
@@ -291,7 +295,8 @@ struct Request<'a> {
     file: Option<(String, FileIdentity)>,
     identity: Option<String>,
     cacheable: bool,
-    /// The platform did not answer: what is drawn instead is neither cached nor remembered.
+    /// The platform or our renderer did not answer: nothing made or missed this time is cached or
+    /// remembered.
     gave_up: bool,
 }
 

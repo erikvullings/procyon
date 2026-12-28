@@ -92,3 +92,6 @@ One PR per group.
   fragment indexes at most), and no frame rate is reported for fragmented files. Not tried on a
   real recording; the `mp4` crate still ignores `trun` data offsets, so only a `tfhd` base offset
   locates a fragment's samples.
+- 2026-12-28 claude (review fix): an SVG that missed its deadline or found every render slot busy
+  was remembered as having no thumbnail for 10 minutes. It is now `ThumbnailError::Unfinished`,
+  which is answered as not found but not remembered.

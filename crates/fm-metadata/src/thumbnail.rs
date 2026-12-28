@@ -94,6 +94,9 @@ pub enum ThumbnailError {
     /// The bytes are not a recognized/decodable image format.
     #[error("unrecognized or unsupported image format")]
     UnsupportedFormat,
+    /// Given up before there was an answer; the same file may succeed later.
+    #[error("thumbnail was not finished in time")]
+    Unfinished,
     /// The image crate failed to decode otherwise-recognized bytes.
     #[error("failed to decode image: {0}")]
     Decode(#[from] image::ImageError),
