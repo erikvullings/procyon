@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockFileManagerClient } from '../../../api/client/mock-file-manager-client';
 import { mailAttachmentsRoot } from '../../navigation/archive-location';
 import { resolvePreviewKind } from '../content-preview';
-import { inertHtml } from './inert-html';
+import { inertHtml, MAX_IMAGE_USES, MAX_SUBSTITUTED_CHARS } from './inert-html';
 import { mockEntry, mountPreview } from './test-host';
 
 let root: HTMLElement;
@@ -41,6 +41,18 @@ describe('mail preview', () => {
 
   it('drops a cid image the message does not carry', () => {
     expect(inertHtml('<img src="cid:none" alt="gone">')).toBe('gone');
+  });
+
+  it('substitutes one inline image only so often and only so much in all', () => {
+    const count = (html: string) => html.split('<img').length - 1;
+    const small = new Map([['a', 'data:image/png;base64,AAAA']]);
+    const repeated = '<img src="cid:a" alt="x">'.repeat(MAX_IMAGE_USES + 5);
+    expect(count(inertHtml(repeated, new Map(), small))).toBe(MAX_IMAGE_USES);
+    const large = `data:image/png;base64,${'A'.repeat(MAX_SUBSTITUTED_CHARS * 0.4)}`;
+    const many = new Map(['a', 'b', 'c'].map((id) => [id, large]));
+    const html = '<img src="cid:a"><img src="cid:b"><img src="cid:c" alt="left out">';
+    expect(count(inertHtml(html, new Map(), many))).toBe(2);
+    expect(inertHtml(html, new Map(), many)).toContain('left out');
   });
 
   it('lists attachments of local files only', () => {

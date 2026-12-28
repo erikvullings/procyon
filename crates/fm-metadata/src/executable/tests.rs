@@ -221,3 +221,81 @@ fn damaged_files_never_panic() {
         }
     }
 }
+
+/// A binary property list: a dictionary whose one value is `objects[0]`, which may refer to the
+/// objects after it (numbered from 2).
+fn binary_plist(objects: &[Vec<u8>]) -> Vec<u8> {
+    let mut all = vec![vec![0xd1, 1, 2], vec![0x51, b'k']];
+    all.extend_from_slice(objects);
+    let mut bytes = b"bplist00".to_vec();
+    let mut offsets = Vec::new();
+    for object in all {
+        offsets.extend(u32::try_from(bytes.len()).expect("small").to_be_bytes());
+        bytes.extend(object);
+    }
+    let table = bytes.len() as u64;
+    bytes.extend(&offsets);
+    bytes.extend([0, 0, 0, 0, 0, 0, 4, 1]);
+    bytes.extend((offsets.len() as u64 / 4).to_be_bytes());
+    bytes.extend(0_u64.to_be_bytes());
+    bytes.extend(table.to_be_bytes());
+    bytes
+}
+
+#[test]
+fn a_binary_property_list_cannot_expand_shared_objects_without_bound() {
+    let array = |target: u8| [vec![0xae], vec![target; 14]].concat();
+    let mut nested: Vec<Vec<u8>> = (3..9).map(array).collect();
+    nested.push(vec![0x10, 0]);
+    assert_eq!(
+        read_info_plist(&binary_plist(&nested)),
+        Err(ExecutableError::Unreadable)
+    );
+    let strings = [vec![0xaf, 0x11, 0x07, 0xd0], vec![3; 2000]].concat();
+    let text = [vec![0x5f, 0x11, 0x0f, 0xa0], vec![b'a'; 4000]].concat();
+    assert_eq!(
+        read_info_plist(&binary_plist(&[strings, text])),
+        Err(ExecutableError::Unreadable)
+    );
+    assert!(read_info_plist(&binary_plist(&[vec![0x10, 0]])).is_ok());
+}
+
+#[test]
+fn many_mach_o_segments_claiming_many_sections_are_read_quickly() {
+    const SEGMENTS: usize = 16_000;
+    const SECTIONS: usize = 5_000;
+    let mut bytes = vec![0; 32 + SEGMENTS * 72 + SECTIONS * 80];
+    put32(&mut bytes, 0, 0xfeed_facf);
+    put32(&mut bytes, 4, 0x0100_000c);
+    put32(&mut bytes, 12, 2);
+    put32(&mut bytes, 16, SEGMENTS as u32);
+    put32(&mut bytes, 20, (SEGMENTS * 72) as u32);
+    for segment in 0..SEGMENTS {
+        let at = 32 + segment * 72;
+        put32(&mut bytes, at, 0x19);
+        put32(&mut bytes, at + 4, 72);
+        put32(&mut bytes, at + 64, SECTIONS as u32);
+    }
+    let started = std::time::Instant::now();
+    let info = read_binary(&bytes).expect("Mach-O");
+    assert!(started.elapsed() < std::time::Duration::from_secs(2));
+    // Names among the bytes read as headers need not be text, so not all of the 100 are listed.
+    let listed = info.architectures[0].sections.len();
+    assert!(listed > 0 && listed <= 100, "{listed}");
+}
+
+#[test]
+fn a_manifest_is_only_looked_for_among_the_first_elements() {
+    let fixture = manifest_fixture();
+    let pool_size = u32::from_le_bytes(fixture[12..16].try_into().expect("size")) as usize;
+    let (pool, element) = fixture[8..].split_at(pool_size);
+    let mut other = element.to_vec();
+    put32(&mut other, 20, 1);
+    let mut body = pool.to_vec();
+    body.extend(other.repeat(10_000));
+    body.extend(element);
+    assert_eq!(
+        read_android_manifest(&chunk(0x0003, 8, &body)),
+        Err(ExecutableError::Unreadable)
+    );
+}

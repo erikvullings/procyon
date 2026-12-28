@@ -183,14 +183,18 @@ fn mach_image(image: &MachO<'_>) -> Architecture {
             str::to_owned,
         );
     let mut sections = Vec::new();
-    for segment in &image.segments {
-        let Ok(listed) = segment.sections() else {
-            continue;
-        };
-        for (section, _) in listed {
-            if sections.len() >= MAX_SECTIONS {
+    // One section at a time: `Segment::sections` reads all a segment claims, and every segment
+    // may claim the whole file.
+    let mut read = 0;
+    'segments: for segment in &image.segments {
+        for listed in segment {
+            let Ok((section, _)) = listed else {
                 break;
+            };
+            if read >= MAX_SECTIONS {
+                break 'segments;
             }
+            read += 1;
             if let Ok(name) = section.name() {
                 sections.push(Section {
                     name: clean(name).unwrap_or_default(),

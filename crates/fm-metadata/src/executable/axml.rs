@@ -1,8 +1,10 @@
 //! The compiled (binary XML) `AndroidManifest.xml` of an `.apk`: a flat run of chunks, read in
 //! one pass without recursion.
 
-use super::{ExecutableError, ExecutableInfo, FactField, push};
+use super::{ExecutableError, ExecutableInfo, FactField, MAX_TEXT, push};
 
+/// Elements looked at; `manifest`, `uses-sdk` and `application` come first.
+const MAX_ELEMENTS: usize = 10_000;
 const XML_CHUNK: u16 = 0x0003;
 const STRING_POOL: u16 = 0x0001;
 const RESOURCE_MAP: u16 = 0x0180;
@@ -67,7 +69,9 @@ impl Strings<'_> {
                     ((first & 0x7f) << 8) | second
                 };
             }
-            let bytes = self.chunk.get(at..at.checked_add(length)?)?;
+            let bytes = self
+                .chunk
+                .get(at..at.checked_add(length.min(MAX_TEXT * 4))?)?;
             Some(String::from_utf8_lossy(bytes).into_owned())
         } else {
             let mut at = start.checked_add(2)?;
@@ -78,7 +82,7 @@ impl Strings<'_> {
             }
             let bytes = self
                 .chunk
-                .get(at..at.checked_add(length.checked_mul(2)?)?)?;
+                .get(at..at.checked_add(length.min(MAX_TEXT).checked_mul(2)?)?)?;
             let units = bytes
                 .as_chunks::<2>()
                 .0
@@ -140,6 +144,7 @@ pub fn read_android_manifest(bytes: &[u8]) -> Result<ExecutableInfo, ExecutableE
     let mut ids: &[u8] = &[];
     let mut facts = Vec::new();
     let mut manifest = false;
+    let mut elements = 0;
     while let (Some(kind), Some(size)) = (u16_at(bytes, offset), size_at(bytes, offset + 4)) {
         // Every chunk is at least its own header, so the walk always moves forward.
         let Some(chunk) = offset
@@ -154,6 +159,10 @@ pub fn read_android_manifest(bytes: &[u8]) -> Result<ExecutableInfo, ExecutableE
             STRING_POOL => strings = Strings { chunk },
             RESOURCE_MAP => ids = chunk,
             START_ELEMENT => {
+                elements += 1;
+                if elements > MAX_ELEMENTS {
+                    break;
+                }
                 let Some(element) = u32_at(chunk, 20).and_then(|index| strings.get(index)) else {
                     continue;
                 };
@@ -197,4 +206,29 @@ pub fn read_android_manifest(bytes: &[u8]) -> Result<ExecutableInfo, ExecutableE
         facts,
         signed: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_huge_string_is_decoded_only_in_part() {
+        for flags in [0, UTF8_FLAG] {
+            let mut chunk = vec![0; 32];
+            chunk[2] = 28;
+            chunk[8] = 1;
+            chunk[16..20].copy_from_slice(&flags.to_le_bytes());
+            chunk[20] = 32;
+            // A length of 0x7fff units, in either encoding's two-byte form.
+            if flags == 0 {
+                chunk.extend(0x7fff_u16.to_le_bytes());
+            } else {
+                chunk.extend([0xff, 0xff, 0xff, 0xff]);
+            }
+            chunk.resize(chunk.len() + 0x10000, b'a');
+            let text = Strings { chunk: &chunk }.get(0).expect("string");
+            assert!(text.chars().count() <= 4 * MAX_TEXT);
+        }
+    }
 }

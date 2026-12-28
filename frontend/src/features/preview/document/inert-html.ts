@@ -31,6 +31,11 @@ const FORBIDDEN_ATTRIBUTES = [
 
 const INLINE_IMAGE = /^data:image\/(png|jpeg|gif|webp);base64,/i;
 
+/** How often one `cid:` image or attachment is filled in, and how much they add up to: a short
+ * body naming a large image many times would otherwise multiply it without limit. */
+export const MAX_IMAGE_USES = 10;
+export const MAX_SUBSTITUTED_CHARS = 32 * 1024 * 1024;
+
 export function inertHtml(
   html: string,
   attachments: ReadonlyMap<string, string> = new Map(),
@@ -49,12 +54,22 @@ export function inertHtml(
     link.removeAttribute('href');
     link.setAttribute('title', href);
   }
+  const uses = new Map<string, number>();
+  let substituted = 0;
+  const substitute = (key: string, image: string | undefined): string | undefined => {
+    const count = (uses.get(key) ?? 0) + 1;
+    if (image === undefined || count > MAX_IMAGE_USES) return undefined;
+    if (substituted + image.length > MAX_SUBSTITUTED_CHARS) return undefined;
+    uses.set(key, count);
+    substituted += image.length;
+    return image;
+  };
   for (const element of fragment.querySelectorAll('[src]')) {
     const src = element.getAttribute('src') ?? '';
     const resolved = src.startsWith('attachment:')
-      ? attachments.get(src.slice('attachment:'.length))
+      ? substitute(src, attachments.get(src.slice('attachment:'.length)))
       : src.startsWith('cid:')
-        ? inlineImages.get(src.slice('cid:'.length))
+        ? substitute(src, inlineImages.get(src.slice('cid:'.length)))
         : src;
     if (element.localName === 'img' && resolved !== undefined && INLINE_IMAGE.test(resolved))
       element.setAttribute('src', resolved);

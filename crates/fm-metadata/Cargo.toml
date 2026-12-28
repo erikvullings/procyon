@@ -20,7 +20,8 @@ moxcms.workspace = true
 mp4.workspace = true
 openh264.workspace = true
 p12-keystore.workspace = true
-plist.workspace = true
+# Its event stream, to bound a binary property list's shared objects.
+plist = { workspace = true, features = ["enable_unstable_features_that_may_break_with_minor_version_bumps"] }
 quick-xml.workspace = true
 regex.workspace = true
 resvg.workspace = true

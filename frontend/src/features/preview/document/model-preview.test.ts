@@ -1,9 +1,20 @@
 import m from 'mithril';
+import {
+  BufferGeometry,
+  Group,
+  Line,
+  LineBasicMaterial,
+  Mesh,
+  MeshBasicMaterial,
+  Points,
+  PointsMaterial,
+  Texture,
+} from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockFileManagerClient } from '../../../api/client/mock-file-manager-client';
 import { resolvePreviewKind } from '../content-preview';
 import { checkModel, isLocalResource, MAX_MODEL_ELEMENTS } from './model-guard';
-import { loadModel } from './model-scene';
+import { disposeObject, loadModel } from './model-scene';
 import { mockEntry, mountPreview } from './test-host';
 
 let root: HTMLElement;
@@ -53,6 +64,54 @@ describe('3D preview', () => {
     const gltf = { accessors: [{ count: MAX_MODEL_ELEMENTS + 1 }] };
     expect(() => checkModel('gltf', encode(JSON.stringify(gltf)))).toThrow('tooComplex');
     expect(() => checkModel('glb', new Uint8Array(30))).toThrow('unreadable');
+  });
+
+  it('decides between text and binary STL as the parser does', () => {
+    const stl = new Uint8Array(200);
+    stl.set(encode('      solid part'));
+    new DataView(stl.buffer).setUint32(80, 0xffffffff, true);
+    expect(() => checkModel('stl', stl)).toThrow('unreadable');
+  });
+
+  it('refuses text STL that the parser would scan over and over', () => {
+    const facet = 'facet normal 0 0 1\nouter loop\nvertex 0 0 0\nendloop\nendfacet\n';
+    const solid = `solid a\n${facet.repeat(100)}endsolid a\n`;
+    expect(checkModel('stl', encode(solid.repeat(3))).external).toBe(false);
+    for (const hostile of [
+      'solid '.repeat(100),
+      `solid a\n${'facet '.repeat(100)}endsolid`,
+      `solid a\nfacet\nvertex${' '.repeat(1000)}x\nendfacet\nendsolid`,
+    ])
+      expect(() => checkModel('stl', encode(hostile))).toThrow('tooComplex');
+  });
+
+  it('refuses glTF counts that are not non-negative integers', () => {
+    for (const accessors of [
+      [{ count: -MAX_MODEL_ELEMENTS }, { count: MAX_MODEL_ELEMENTS * 2 }],
+      [{ count: '1000000000' }],
+      [{ count: 1.5 }],
+      [{}],
+      [{ count: 1, sparse: { count: -1 } }],
+      { 0: { count: 1e12 } },
+    ])
+      expect(() => checkModel('gltf', encode(JSON.stringify({ accessors })))).toThrow('unreadable');
+  });
+
+  it('releases points, lines and image bitmaps too', () => {
+    const close = vi.fn();
+    const map = new Texture({ close } as unknown as HTMLImageElement);
+    const parts = [
+      new Points(new BufferGeometry(), new PointsMaterial()),
+      new Line(new BufferGeometry(), new LineBasicMaterial()),
+      new Mesh(new BufferGeometry(), new MeshBasicMaterial({ map })),
+    ];
+    const disposals = parts.flatMap((part) => [
+      vi.spyOn(part.geometry, 'dispose'),
+      vi.spyOn(part.material, 'dispose'),
+    ]);
+    disposeObject(new Group().add(...parts));
+    for (const dispose of disposals) expect(dispose).toHaveBeenCalled();
+    expect(close).toHaveBeenCalled();
   });
 
   it.each(['glb', 'gltf', 'stl', 'obj'] as const)('rejects a damaged %s', async (format) => {

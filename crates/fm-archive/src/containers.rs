@@ -9,7 +9,9 @@
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::SystemTime;
 
 use chrono::{DateTime, Utc};
 use fm_vfs::VfsError;
@@ -118,9 +120,9 @@ pub(crate) fn scan(path: &Path, kind: ContainerKind) -> Result<Vec<Listed>, VfsE
         ContainerKind::Mail => {
             let message = read_mail_file(path)?;
             let modified = message.date;
-            for attachment in message.attachments {
+            for attachment in &message.attachments {
                 let size = attachment.data.len() as u64;
-                listed.push((attachment.name, false, size, modified));
+                listed.push((attachment.name.clone(), false, size, modified));
             }
         }
     }
@@ -140,9 +142,10 @@ pub(crate) fn read(
     };
     match kind {
         ContainerKind::Mail => {
-            let attachment = read_mail_file(path)?
+            let message = read_mail_file(path)?;
+            let attachment = message
                 .attachments
-                .into_iter()
+                .iter()
                 .find(|attachment| attachment.name == inner)
                 .ok_or_else(not_found)?;
             if attachment.data.len() as u64 > max_bytes {
@@ -150,7 +153,7 @@ pub(crate) fn read(
                     kind: "uncompressedEntryBytes",
                 });
             }
-            Ok(attachment.data)
+            Ok(attachment.data.clone())
         }
         ContainerKind::Ar | ContainerKind::Cpio | ContainerKind::Rpm => {
             let mut found = None;
@@ -233,7 +236,32 @@ fn is_mail(path: &Path, head: &[u8]) -> bool {
     })
 }
 
-fn read_mail_file(path: &Path) -> Result<mail::MailMessage, VfsError> {
+/// The last message parsed, with its file's path, modification time and size: copying out a
+/// message's attachments reads them one by one. One message of at most `MAX_MAIL_BYTES` is kept.
+type ParsedMail = (PathBuf, SystemTime, u64, Arc<mail::MailMessage>);
+static LAST_MAIL: Mutex<Option<ParsedMail>> = Mutex::new(None);
+
+fn read_mail_file(path: &Path) -> Result<Arc<mail::MailMessage>, VfsError> {
+    let metadata = std::fs::metadata(path).map_err(|error| io_error(error, path))?;
+    let modified = metadata.modified().map_err(|error| io_error(error, path))?;
+    let last = || LAST_MAIL.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((cached, at, size, message)) = last().as_ref()
+        && cached == path
+        && (*at, *size) == (modified, metadata.len())
+    {
+        return Ok(Arc::clone(message));
+    }
+    let message = Arc::new(parse_mail_file(path)?);
+    *last() = Some((
+        path.to_owned(),
+        modified,
+        metadata.len(),
+        Arc::clone(&message),
+    ));
+    Ok(message)
+}
+
+fn parse_mail_file(path: &Path) -> Result<mail::MailMessage, VfsError> {
     let mut bytes = Vec::new();
     File::open(path)
         .map_err(|error| io_error(error, path))?
@@ -953,4 +981,24 @@ fn walk_mounted(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_message_is_parsed_once_until_its_file_changes() {
+        let folder = tempfile::tempdir().expect("folder");
+        let path = folder.path().join("a.eml");
+        std::fs::write(&path, "Subject: one\r\n\r\nbody").expect("write");
+        let first = read_mail_file(&path).expect("mail");
+        assert!(std::sync::Arc::ptr_eq(
+            &first,
+            &read_mail_file(&path).expect("mail")
+        ));
+        std::fs::write(&path, "Subject: three\r\n\r\nbody").expect("write");
+        let changed = read_mail_file(&path).expect("mail");
+        assert_eq!(changed.subject.as_deref(), Some("three"));
+    }
 }

@@ -2,13 +2,11 @@
 import {
   AmbientLight,
   Box3,
-  type BufferGeometry,
   Color,
   DirectionalLight,
   DoubleSide,
   Group,
   LoadingManager,
-  type Material,
   Mesh,
   MeshStandardMaterial,
   type Object3D,
@@ -85,16 +83,25 @@ export async function loadModel(format: ModelFormat, bytes: Uint8Array): Promise
   return { object, triangles, vertices };
 }
 
+/** Releases every mesh, point cloud and line set under `object`, with its textures. */
 export function disposeObject(object: Object3D): void {
-  for (const mesh of meshes(object)) {
-    (mesh.geometry as BufferGeometry).dispose();
-    for (const used of [mesh.material].flat() as Material[]) {
-      for (const value of Object.values(used)) {
-        if ((value as Texture | null)?.isTexture) (value as Texture).dispose();
+  object.traverse((child) => {
+    const { geometry, material: used } = child as Partial<Mesh>;
+    geometry?.dispose();
+    for (const item of [used].flat()) {
+      if (item === undefined) continue;
+      for (const value of Object.values(item)) {
+        if ((value as Texture | null)?.isTexture) disposeTexture(value as Texture);
       }
-      used.dispose();
+      item.dispose();
     }
-  }
+  });
+}
+
+function disposeTexture(texture: Texture): void {
+  texture.dispose();
+  // Textures of a glTF are `ImageBitmap`s, which keep their pixels until closed.
+  (texture.image as Partial<ImageBitmap> | null)?.close?.();
 }
 
 /** Draws `object` into `host`, redrawing only on change. Returns what releases it, or

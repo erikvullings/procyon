@@ -46,6 +46,37 @@ function gltfJson(format: 'glb' | 'gltf', bytes: Uint8Array): unknown {
   }
 }
 
+/** Longest whitespace run, and most `solid`s or `facet`s still open, in a text STL. */
+const MAX_STL_BLANKS = 64;
+const MAX_STL_UNCLOSED = 16;
+
+/** As three's `STLLoader` decides: the size fits the face count, or no `solid` near the start. */
+function isBinaryStl(bytes: Uint8Array, faces: number): boolean {
+  if (faces * 50 + 84 === bytes.length) return true;
+  return ![0, 1, 2, 3, 4].some((offset) =>
+    [...'solid'].every((char, index) => bytes[offset + index] === char.charCodeAt(0)),
+  );
+}
+
+/** The parser's lazy and whitespace patterns are quadratic on unclosed blocks and long blanks. */
+function checkTextStl(text: string): void {
+  if (new RegExp(`\\s{${MAX_STL_BLANKS + 1}}`).test(text)) throw new ModelError('tooComplex');
+  const open = { solid: 0, facet: 0 };
+  for (const [, closed, opened] of text.matchAll(/end(solid|facet)|(solid|facet)/g)) {
+    if (closed === 'solid') open.solid = open.facet = 0;
+    else if (closed === 'facet') open.facet = 0;
+    else if (++open[opened as keyof typeof open] > MAX_STL_UNCLOSED)
+      throw new ModelError('tooComplex');
+  }
+}
+
+/** A count sizes an array in the parser, so anything but a whole number from 0 up is refused. */
+function count(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0)
+    throw new ModelError('unreadable');
+  return value;
+}
+
 function list(value: unknown, key: string): readonly Record<string, unknown>[] {
   const found = (value as Record<string, unknown> | null)?.[key];
   return Array.isArray(found)
@@ -61,18 +92,22 @@ export function checkModel(format: ModelFormat, bytes: Uint8Array): { external: 
     return { external: /^[ \t]*mtllib\s/m.test(new TextDecoder().decode(bytes)) };
   }
   if (format === 'stl') {
-    const text = new TextDecoder().decode(bytes.subarray(0, 512)).trimStart();
-    if (bytes.length >= 84 && !text.startsWith('solid')) {
-      const faces = new DataView(bytes.buffer, bytes.byteOffset).getUint32(80, true);
-      if (faces * 50 + 84 > bytes.length) throw new ModelError('unreadable');
-    }
+    // The parser rejects anything shorter than a binary header.
+    if (bytes.length < 84) return { external: false };
+    const faces = new DataView(bytes.buffer, bytes.byteOffset).getUint32(80, true);
+    if (!isBinaryStl(bytes, faces)) checkTextStl(new TextDecoder().decode(bytes));
+    else if (faces * 50 + 84 > bytes.length) throw new ModelError('unreadable');
     return { external: false };
   }
   const json = gltfJson(format, bytes);
+  // An object with numbered keys would be indexed by the parser like an array.
+  const accessors: unknown = (json as Record<string, unknown> | null)?.accessors ?? [];
+  if (!Array.isArray(accessors)) throw new ModelError('unreadable');
   let elements = 0;
-  for (const accessor of list(json, 'accessors')) {
-    const count = accessor.count;
-    if (typeof count === 'number') elements += count;
+  for (const accessor of accessors as readonly unknown[]) {
+    const { count: declared, sparse } = (accessor ?? {}) as Record<string, unknown>;
+    elements += count(declared);
+    if (sparse !== undefined) elements += count((sparse as Record<string, unknown> | null)?.count);
   }
   if (elements > MAX_MODEL_ELEMENTS) throw new ModelError('tooComplex');
   const external = [...list(json, 'buffers'), ...list(json, 'images')].some(
