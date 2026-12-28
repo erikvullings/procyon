@@ -5253,7 +5253,7 @@ export const fr = {
     action: 'Copier le lien de partage...',
     title: 'Lien de partage',
     selectOne: 'Sélectionnez un fichier ou un dossier à partager.',
-    unsupported: 'Les liens de partage n’existent que pour les éléments OneDrive.',
+    unsupported: 'Les liens de partage ne sont disponibles que pour les fichiers OneDrive et S3.',
     kind: 'Ce que le lien permet',
     kindView: 'Lecture seule',
     kindEdit: 'Lecture et modification',
@@ -5264,6 +5264,12 @@ export const fr = {
     create: 'Créer et copier',
     copied: 'Lien copié :',
     failed: 'Impossible de créer le lien : {message}',
+    expiresIn: 'Expire après',
+    oneHour: '1 heure',
+    oneDay: '1 jour',
+    sevenDays: '7 jours',
+    presigned:
+      'Toute personne ayant le lien peut télécharger le fichier jusque-là. Il ne peut pas être révoqué.',
   },
   previousVersions: {
     action: 'Versions précédentes...',

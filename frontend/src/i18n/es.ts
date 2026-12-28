@@ -5208,7 +5208,8 @@ export const es = {
     action: 'Copiar enlace para compartir...',
     title: 'Enlace para compartir',
     selectOne: 'Seleccione un archivo o carpeta para compartir.',
-    unsupported: 'Los enlaces para compartir solo existen para elementos de OneDrive.',
+    unsupported:
+      'Los enlaces para compartir solo están disponibles para archivos de OneDrive y S3.',
     kind: 'Lo que permite el enlace',
     kindView: 'Solo ver',
     kindEdit: 'Ver y editar',
@@ -5219,6 +5220,12 @@ export const es = {
     create: 'Crear y copiar',
     copied: 'Enlace copiado:',
     failed: 'No se pudo crear el enlace: {message}',
+    expiresIn: 'Caduca tras',
+    oneHour: '1 hora',
+    oneDay: '1 día',
+    sevenDays: '7 días',
+    presigned:
+      'Cualquiera que tenga el enlace puede descargar el archivo hasta entonces. No se puede revocar.',
   },
   previousVersions: {
     action: 'Versiones anteriores...',

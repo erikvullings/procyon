@@ -10,11 +10,22 @@ export interface ShareLinkDialogRequest {
 }
 
 /** Providers that can create share links; the dialog is not offered for the others. */
-const SHARING_PROVIDERS: ReadonlySet<string> = new Set(['onedrive']);
+const SHARING_PROVIDERS: ReadonlySet<string> = new Set(['onedrive', 's3']);
 
 /** Whether the provider of `location` can create share links. */
 export function canShare(location: Location): boolean {
   return SHARING_PROVIDERS.has(location.providerId);
+}
+
+/**
+ * How long a presigned S3 download can last, in hours. Such a link is always for anyone who has
+ * it, only reads, cannot be taken back and lasts at most seven days.
+ */
+export const PRESIGNED_HOURS = [1, 24, 168] as const;
+
+/** Whether links for `location` are presigned downloads, with their fixed choices. */
+export function isPresigned(location: Location): boolean {
+  return location.providerId === 's3';
 }
 
 /**

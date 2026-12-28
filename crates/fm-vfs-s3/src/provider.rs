@@ -63,12 +63,18 @@ const MAX_COPY_PART_SIZE: u64 = 4 * 1024 * 1024 * 1024;
 /// Largest object one `CopyObject` request copies; a larger one is copied in parts.
 const SINGLE_COPY_LIMIT: u64 = 5 * 1024 * 1024 * 1024;
 
-/// Duration a presigned request stays valid for. Requests are signed and
-/// sent immediately, so this only needs to comfortably exceed one round trip.
 /// Pages of 1000 objects one `folder_size` call reads before giving up (200 000 objects).
 const FOLDER_SIZE_MAX_PAGES: usize = 200;
 
+/// Duration a presigned request stays valid for. Requests are signed and
+/// sent immediately, so this only needs to comfortably exceed one round trip.
 const SIGNED_URL_TTL: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// Longest a share link can be valid (the Signature V4 limit).
+const MAX_SHARE_LIFETIME: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 3600);
+
+/// How far ahead of this clock the caller's may be when it asks for the longest link.
+const CLOCK_SLACK: std::time::Duration = std::time::Duration::from_secs(300);
 
 /// VFS provider for S3-compatible object storage (task 0146): AWS S3 and any
 /// endpoint speaking the same API (MinIO, Cloudflare R2, Backblaze B2, ...).
@@ -844,6 +850,45 @@ impl FileSystemProvider for S3FileSystemProvider {
         )
         .await?;
         Ok(true)
+    }
+
+    /// A presigned download of one object (task 0539): whoever has the address can read it
+    /// until it expires, at most seven days (the Signature V4 limit).
+    async fn create_share_link(
+        &self,
+        item: &Location,
+        request: &fm_vfs::ShareLinkRequest,
+        cancellation: CancellationToken,
+    ) -> Result<Option<String>, VfsError> {
+        cancelled(&cancellation)?;
+        let refused = |message: &str| VfsError::Io {
+            message: message.to_owned(),
+        };
+        if request.kind != fm_vfs::ShareLinkKind::View
+            || request.scope != fm_vfs::ShareLinkScope::Anonymous
+        {
+            return Err(refused(
+                "an S3 link only lets anyone who has it download the file",
+            ));
+        }
+        let lifetime = request
+            .expires
+            .and_then(|expires| (expires - chrono::Utc::now()).to_std().ok())
+            .filter(|lifetime| *lifetime <= MAX_SHARE_LIFETIME + CLOCK_SLACK)
+            .ok_or_else(|| refused("an S3 link needs an expiry at most seven days ahead"))?
+            .min(MAX_SHARE_LIFETIME);
+        let parsed = Parsed::parse(item)?;
+        let (bucket, credentials) = self.bucket_and_credentials(&parsed.connection_id).await?;
+        // Signing needs no server, so ask first: a folder or a missing file would give a
+        // link that only fails when somebody else opens it.
+        let head = rusty_s3::actions::HeadObject::new(&bucket, Some(&credentials), &parsed.key)
+            .sign(SIGNED_URL_TTL);
+        ensure_success(self.http.head(head).send().await.map_err(map_reqwest)?).await?;
+        Ok(Some(
+            GetObject::new(&bucket, Some(&credentials), &parsed.key)
+                .sign(lifetime)
+                .to_string(),
+        ))
     }
 
     async fn open_read(
@@ -1789,14 +1834,17 @@ pub(crate) async fn ensure_success(
     if status.is_success() {
         return Ok(response);
     }
+    // The request URL carries its signature; errors and logs must not.
+    let mut address = response.url().clone();
+    address.set_query(None);
     if status == reqwest::StatusCode::NOT_FOUND {
         return Err(VfsError::NotFound {
-            location: response.url().to_string(),
+            location: address.to_string(),
         });
     }
     if status == reqwest::StatusCode::FORBIDDEN || status == reqwest::StatusCode::UNAUTHORIZED {
         return Err(VfsError::PermissionDenied {
-            location: response.url().to_string(),
+            location: address.to_string(),
         });
     }
     let body = response.text().await.unwrap_or_default();

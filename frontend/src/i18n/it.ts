@@ -5201,7 +5201,7 @@ export const it = {
     action: 'Copia collegamento di condivisione...',
     title: 'Collegamento di condivisione',
     selectOne: 'Seleziona un file o una cartella da condividere.',
-    unsupported: 'I collegamenti di condivisione esistono solo per gli elementi OneDrive.',
+    unsupported: 'I link di condivisione sono disponibili solo per i file OneDrive e S3.',
     kind: 'Cosa consente il collegamento',
     kindView: 'Solo visualizzazione',
     kindEdit: 'Visualizzazione e modifica',
@@ -5212,6 +5212,12 @@ export const it = {
     create: 'Crea e copia',
     copied: 'Collegamento copiato:',
     failed: 'Impossibile creare il collegamento: {message}',
+    expiresIn: 'Scade dopo',
+    oneHour: '1 ora',
+    oneDay: '1 giorno',
+    sevenDays: '7 giorni',
+    presigned:
+      'Chiunque abbia il link può scaricare il file fino ad allora. Non può essere revocato.',
   },
   previousVersions: {
     action: 'Versioni precedenti...',

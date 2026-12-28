@@ -5268,7 +5268,7 @@ export const de = {
     action: 'Freigabelink kopieren...',
     title: 'Freigabelink',
     selectOne: 'Wählen Sie eine Datei oder einen Ordner zum Teilen.',
-    unsupported: 'Freigabelinks gibt es nur für OneDrive-Elemente.',
+    unsupported: 'Freigabelinks gibt es nur für OneDrive- und S3-Dateien.',
     kind: 'Was der Link erlaubt',
     kindView: 'Nur ansehen',
     kindEdit: 'Ansehen und bearbeiten',
@@ -5279,6 +5279,12 @@ export const de = {
     create: 'Erstellen und kopieren',
     copied: 'Link kopiert:',
     failed: 'Der Link konnte nicht erstellt werden: {message}',
+    expiresIn: 'Läuft ab nach',
+    oneHour: '1 Stunde',
+    oneDay: '1 Tag',
+    sevenDays: '7 Tagen',
+    presigned:
+      'Wer den Link hat, kann die Datei bis dahin herunterladen. Er lässt sich nicht zurückziehen.',
   },
   previousVersions: {
     action: 'Vorherige Versionen...',

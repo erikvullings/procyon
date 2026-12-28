@@ -976,3 +976,81 @@ async fn identity_reports_size_time_and_etag() {
     assert!(identity.modified_at.is_some());
     assert!(identity.revision.is_some());
 }
+
+fn share(expires_in: chrono::Duration) -> fm_vfs::ShareLinkRequest {
+    fm_vfs::ShareLinkRequest {
+        kind: fm_vfs::ShareLinkKind::View,
+        scope: fm_vfs::ShareLinkScope::Anonymous,
+        expires: Some(chrono::Utc::now() + expires_in),
+    }
+}
+
+#[tokio::test]
+async fn a_share_link_is_a_presigned_download_that_expires_as_asked() {
+    let (fixture, provider) = provider().await;
+    fixture.insert_object("docs/report 1.txt", b"hello".to_vec());
+    let file = root()
+        .join("docs")
+        .and_then(|docs| docs.join("report 1.txt"))
+        .expect("location");
+
+    let url = provider
+        .create_share_link(
+            &file,
+            &share(chrono::Duration::hours(1)),
+            CancellationToken::new(),
+        )
+        .await
+        .expect("a link")
+        .expect("s3 has share links");
+
+    let expires: u64 = url
+        .split("X-Amz-Expires=")
+        .nth(1)
+        .and_then(|rest| rest.split('&').next())
+        .and_then(|seconds| seconds.parse().ok())
+        .expect("the link names its lifetime");
+    assert!((3590..=3600).contains(&expires), "{expires}");
+    assert!(url.contains("X-Amz-Signature="), "{url}");
+    let body = reqwest::get(&url).await.expect("download").text().await;
+    assert_eq!(body.expect("body"), "hello");
+}
+
+#[tokio::test]
+async fn share_links_s3_cannot_make_are_refused() {
+    let (fixture, provider) = provider().await;
+    fixture.insert_object("docs/a.txt", b"a".to_vec());
+    let file = root()
+        .join("docs")
+        .and_then(|docs| docs.join("a.txt"))
+        .expect("location");
+    let hour = chrono::Duration::hours(1);
+
+    let editable = fm_vfs::ShareLinkRequest {
+        kind: fm_vfs::ShareLinkKind::Edit,
+        ..share(hour)
+    };
+    let organisation = fm_vfs::ShareLinkRequest {
+        scope: fm_vfs::ShareLinkScope::Organization,
+        ..share(hour)
+    };
+    let endless = fm_vfs::ShareLinkRequest {
+        expires: None,
+        ..share(hour)
+    };
+    let refused = [
+        (file.clone(), editable),
+        (file.clone(), organisation),
+        (file.clone(), endless),
+        (file.clone(), share(chrono::Duration::days(8))),
+        (file.clone(), share(-hour)),
+        (root().join("docs").expect("location"), share(hour)),
+        (root().join("missing.txt").expect("location"), share(hour)),
+    ];
+    for (location, request) in refused {
+        let result = provider
+            .create_share_link(&location, &request, CancellationToken::new())
+            .await;
+        assert!(result.is_err(), "{location:?} {request:?}: {result:?}");
+    }
+}

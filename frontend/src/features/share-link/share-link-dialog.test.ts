@@ -26,11 +26,15 @@ const settle = async (): Promise<void> => {
 
 type CreateShareLink = Mock<(request: CreateShareLinkRequest) => Promise<ShareLink>>;
 
-const mountWith = (createShareLink: CreateShareLink, onCopy = vi.fn()): { onCopy: Mock } => {
+const mountWith = (
+  createShareLink: CreateShareLink,
+  onCopy = vi.fn(),
+  location = file,
+): { onCopy: Mock } => {
   m.mount(root, {
     view: () =>
       m(ShareLinkDialog, {
-        request: { location: file, name: 'report.txt' },
+        request: { location, name: 'report.txt' },
         client: { createShareLink },
         onCopy,
         onClose: vi.fn(),
@@ -77,5 +81,23 @@ describe('ShareLinkDialog', () => {
     const sent = createShareLink.mock.calls[0]?.[0] as { expiresAt?: string };
     expect(typeof sent.expiresAt).toBe('string');
     expect(root.textContent).toContain('Could not create the link: accessDenied');
+  });
+
+  it('asks an S3 file for an anyone-with-the-link download that lasts a day', async () => {
+    const createShareLink: CreateShareLink = vi.fn().mockResolvedValue({ url: 'https://s3/x' });
+    const location = { providerId: 's3', uri: 's3://c1/report.txt' };
+    mountWith(createShareLink, vi.fn(), location);
+    const before = Date.now();
+
+    create();
+    await settle();
+
+    const sent = createShareLink.mock.calls[0]?.[0] as CreateShareLinkRequest;
+    expect(sent).toMatchObject({ location, kind: 'view', scope: 'anonymous' });
+    const lasts = Date.parse(sent.expiresAt ?? '') - before;
+    expect(lasts).toBeGreaterThanOrEqual(24 * 3_600_000);
+    expect(lasts).toBeLessThan(24 * 3_600_000 + 60_000);
+    expect(root.querySelector('#share-link-expiry')).toBeNull();
+    expect(root.textContent).not.toContain('Who can use it');
   });
 });
