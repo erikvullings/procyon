@@ -11,7 +11,7 @@
 //! - `FM_AGENT_EVAL_REPEAT`: runs per task and variant (default 3).
 //!
 //! ```sh
-//! cargo test -p sendril-agent --test ab_eval -- --ignored --nocapture
+//! cargo test -p sendril-agent --test it ab_eval:: -- --ignored --nocapture
 //! ```
 
 use std::collections::BTreeMap;
