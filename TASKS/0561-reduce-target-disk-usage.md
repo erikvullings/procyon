@@ -87,3 +87,5 @@ Measured on macOS (arm64), each from an empty `target/debug` after
   `isolated_pdf_images_publish_distinct_page_images_without_partial_replacement` fails in
   `src/ingestion/ingestion_tests_1.rs`, which this task did not change.
 - Windows- and Linux-only tests were not compiled: CI has to confirm them.
+- `pnpm run release:preflight` (2026-12-28): the Gemma gate reports the signed candidate as stale.
+  Its list includes many worker sources, `Cargo.lock` and `Cargo.toml` changed before this task.
