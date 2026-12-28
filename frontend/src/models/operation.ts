@@ -24,6 +24,8 @@ export type OperationKind =
   | 'transformImages'
   | 'editPdf'
   | 'editAudioTags'
+  | 'lanSend'
+  | 'lanReceive'
   | 'gitPull'
   | 'gitPush'
   | 'search'

@@ -47,6 +47,7 @@ const HTTP_ONLY: &[&str] = &[
     "pair_device",
     "revoke_paired_device",
     "stream_media",
+    "stream_video_segment",
 ];
 
 /// Tauri commands without an HTTP operation: windows, terminals, native menus and clipboard,
@@ -54,6 +55,17 @@ const HTTP_ONLY: &[&str] = &[
 /// yet (those last are parity gaps, not design: `cancel_rag`, `*_semantic_*`, `draft_note`).
 /// `cancel_thumbnail` needs no route: a browser simply aborts its request.
 const DESKTOP_ONLY: &[&str] = &[
+    // Transfer between computers listens on the local network, which a server must not (0453).
+    "get_lan_status",
+    "configure_lan",
+    "open_lan_pairing",
+    "close_lan_pairing",
+    "pair_lan_device",
+    "update_lan_peer",
+    "remove_lan_peer",
+    "send_to_lan_device",
+    "accept_lan_offer",
+    "decline_lan_offer",
     "cancel_rag",
     "cancel_semantic_ocr_remediation",
     "cancel_thumbnail",

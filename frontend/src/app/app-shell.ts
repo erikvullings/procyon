@@ -74,6 +74,11 @@ import {
   createGlobalKeydownHandler,
   type GlobalKeydownContext,
 } from '../features/keybindings/global-keydown-handler';
+import {
+  LAN_OFFER_POLL_MS,
+  LAN_TRANSFER_ACTION_ID,
+  newOffers,
+} from '../features/lan-transfer/lan-offers';
 import { createLinkDoctorController } from '../features/link-doctor/link-doctor-controller';
 import { LinkDoctorView } from '../features/link-doctor/link-doctor-view';
 import { createMusicDuplicatesController } from '../features/music-duplicates/music-duplicates-controller';
@@ -1343,6 +1348,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   // Closing the window must not silently drop text typed into an editor.
   let unsavedGuard: UnsavedGuard | undefined;
   let removeUnsavedEditors: (() => void) | undefined;
+  let lanOfferTimer: ReturnType<typeof setInterval> | undefined;
 
   const workspaceControllerContext: WorkspaceControllerContext = {
     state: () => ({
@@ -3254,7 +3260,21 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           m.redraw();
         })
         .catch(() => undefined);
-      if (attrs.runtime === 'tauri') void windowHost.initialize();
+      if (attrs.runtime === 'tauri') {
+        void windowHost.initialize();
+        // A paired computer's offer opens the transfer dialog, wherever the person is.
+        const seen = new Set<string>();
+        lanOfferTimer = setInterval(() => {
+          void attrs.client
+            .lanStatus()
+            .then(({ offers }) => {
+              if (newOffers(seen, offers).length > 0) {
+                dialogWiring.invokeClientAction(LAN_TRANSFER_ACTION_ID);
+              }
+            })
+            .catch(() => undefined);
+        }, LAN_OFFER_POLL_MS);
+      }
       void attrs.client
         .getEncryptedFolders()
         .then((folders) => {
@@ -3326,6 +3346,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     onupdate: () => unsavedGuard?.sync(),
 
     onremove: () => {
+      clearInterval(lanOfferTimer);
       removeUnsavedEditors?.();
       unsavedGuard?.dispose();
       document.removeEventListener('pointerdown', closeActivityOnOutsidePointer);

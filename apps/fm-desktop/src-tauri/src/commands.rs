@@ -35,8 +35,9 @@ use fm_transport_dto::{
     CreateConnectionRequestDto, CreateSemanticIndexRemovalPlanRequestDto,
     CreateSemanticInstallationOfferRequestDto, CreateShareLinkRequestDto,
     CreateWorkspaceRequestDto, DeleteLlmProfileRequestDto, DeleteSavedDiskUsageScanRequestDto,
-    DeleteSemanticVocabularyImpactDto, DeleteSemanticVocabularyRequestDto, DiagnosticErrorDto,
-    DiagnosticsDto, DirectorySnapshotDto, DiscoverApplicationUninstallCandidatesRequestDto,
+    DeleteSemanticVocabularyImpactDto, DeleteSemanticVocabularyRequestDto, DescribeVideoRequestDto,
+    DiagnosticErrorDto, DiagnosticsDto, DirectorySnapshotDto,
+    DiscoverApplicationUninstallCandidatesRequestDto,
     DiscoverApplicationUninstallCandidatesResponseDto, DocumentSummaryDto,
     DocumentSummaryPreviewDto, DocxPreviewSessionRequestDto, DuplicatePageDto, EntryMetadataDto,
     EntryMetadataRequest, EntrySummaryDto, ExportSemanticVocabularyResponseDto, FinderTagsDto,
@@ -61,9 +62,9 @@ use fm_transport_dto::{
     ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto, ReadFileRangeResponseDto,
     ReadPptxPreviewPdfRequestDto, ReadStructuredJsonWindowRequestDto,
     ReadStructuredJsonWindowResponseDto, ReadStructuredRowsRequestDto,
-    ReadStructuredRowsResponseDto, RemoveApplicationDockIconRequestDto,
-    RemoveApplicationDockIconResponseDto, RenderChecksumFileRequestDto,
-    ResolveArchiveEditRequestDto, ResolveOperationConflictRequestDto,
+    ReadStructuredRowsResponseDto, ReadVideoSubtitleRequestDto,
+    RemoveApplicationDockIconRequestDto, RemoveApplicationDockIconResponseDto,
+    RenderChecksumFileRequestDto, ResolveArchiveEditRequestDto, ResolveOperationConflictRequestDto,
     ResumeSemanticCleanupRequestDto, ReviewConceptCandidateRequestDto, RuntimeCapabilitiesDto,
     SaveChecksumFileRequestDto, SaveChecksumFileResponseDto, SaveDiskUsageScanRequestDto,
     SaveLlmProfileRequestDto, SaveLlmRoleRequestDto, SavedDiskUsageScanDto, SavedVersionCopyDto,
@@ -89,8 +90,8 @@ use fm_transport_dto::{
     UpdateSemanticEligibilityOverridesRequestDto, UpdateSemanticRootWorkspacesRequestDto,
     UpdateSemanticVocabularyLabellingRequestDto, UpdateStructuredViewRequestDto,
     ValidateRenameBatchRequestDto, ValidateRenameBatchResponseDto, VerificationReportDto,
-    VerifyChecksumFileRequestDto, VocabularyIdRequestDto, WorkspaceCommandDto, WorkspaceDto,
-    WorkspaceSummaryDto,
+    VerifyChecksumFileRequestDto, VideoDescriptionDto, VideoSubtitleDocumentDto,
+    VocabularyIdRequestDto, WorkspaceCommandDto, WorkspaceDto, WorkspaceSummaryDto,
 };
 
 #[cfg(target_os = "windows")]
@@ -1723,6 +1724,14 @@ service_command! {
 }
 
 service_command! {
+    [async result] describe_video(request: DescribeVideoRequestDto) -> VideoDescriptionDto;
+}
+
+service_command! {
+    [async result] read_video_subtitle(request: ReadVideoSubtitleRequestDto) -> VideoSubtitleDocumentDto;
+}
+
+service_command! {
     [async result] open_docx_preview(request: OpenDocxPreviewRequestDto) -> OpenDocxPreviewResponseDto;
 }
 
@@ -3310,6 +3319,123 @@ pub(crate) async fn extract_audio_cover(
     state
         .service
         .extract_audio_cover(request.location)
+        .await
+        .map_err(|error| error.into_dto(uuid::Uuid::new_v4()))
+}
+
+/// Paired devices, devices seen and waiting offers (task 0453).
+#[tauri::command]
+pub(crate) async fn get_lan_status(
+    state: tauri::State<'_, crate::AppState>,
+) -> Result<fm_transport_dto::LanStatusDto, fm_transport_dto::ApplicationErrorDto> {
+    Ok(state.service.lan_status())
+}
+
+/// Switches local-network transfer on or off.
+#[tauri::command]
+pub(crate) async fn configure_lan(
+    state: tauri::State<'_, crate::AppState>,
+    request: fm_transport_dto::ConfigureLanRequestDto,
+) -> Result<(), fm_transport_dto::ApplicationErrorDto> {
+    state
+        .service
+        .configure_lan(request.enabled, &request.device_name)
+        .map_err(|error| error.into_dto(uuid::Uuid::new_v4()))
+}
+
+/// Shows a pairing code.
+#[tauri::command]
+pub(crate) async fn open_lan_pairing(
+    state: tauri::State<'_, crate::AppState>,
+) -> Result<String, fm_transport_dto::ApplicationErrorDto> {
+    state
+        .service
+        .open_lan_pairing()
+        .map_err(|error| error.into_dto(uuid::Uuid::new_v4()))
+}
+
+/// Takes the pairing code back.
+#[tauri::command]
+pub(crate) async fn close_lan_pairing(
+    state: tauri::State<'_, crate::AppState>,
+) -> Result<(), fm_transport_dto::ApplicationErrorDto> {
+    {
+        state.service.close_lan_pairing();
+        Ok(())
+    }
+}
+
+/// Pairs with a device.
+#[tauri::command]
+pub(crate) async fn pair_lan_device(
+    state: tauri::State<'_, crate::AppState>,
+    request: fm_transport_dto::PairLanDeviceRequestDto,
+) -> Result<(), fm_transport_dto::ApplicationErrorDto> {
+    state
+        .service
+        .pair_lan_device(request.device, &request.code)
+        .await
+        .map_err(|error| error.into_dto(uuid::Uuid::new_v4()))
+}
+
+/// Changes a paired device.
+#[tauri::command]
+pub(crate) async fn update_lan_peer(
+    state: tauri::State<'_, crate::AppState>,
+    request: fm_transport_dto::UpdateLanPeerRequestDto,
+) -> Result<(), fm_transport_dto::ApplicationErrorDto> {
+    state
+        .service
+        .update_lan_peer(request.device, &request.name, request.auto_accept_folder)
+        .map_err(|error| error.into_dto(uuid::Uuid::new_v4()))
+}
+
+/// Forgets a paired device.
+#[tauri::command]
+pub(crate) async fn remove_lan_peer(
+    state: tauri::State<'_, crate::AppState>,
+    request: fm_transport_dto::LanDeviceRequestDto,
+) -> Result<(), fm_transport_dto::ApplicationErrorDto> {
+    state
+        .service
+        .remove_lan_peer(request.device)
+        .map_err(|error| error.into_dto(uuid::Uuid::new_v4()))
+}
+
+/// Sends files to a paired device.
+#[tauri::command]
+pub(crate) async fn send_to_lan_device(
+    state: tauri::State<'_, crate::AppState>,
+    request: fm_transport_dto::SendToLanDeviceRequestDto,
+) -> Result<fm_transport_dto::OperationDto, fm_transport_dto::ApplicationErrorDto> {
+    state
+        .service
+        .send_to_lan_device(request.device, &request.sources)
+        .await
+        .map_err(|error| error.into_dto(uuid::Uuid::new_v4()))
+}
+
+/// Accepts offered files.
+#[tauri::command]
+pub(crate) async fn accept_lan_offer(
+    state: tauri::State<'_, crate::AppState>,
+    request: fm_transport_dto::AcceptLanOfferRequestDto,
+) -> Result<fm_transport_dto::OperationDto, fm_transport_dto::ApplicationErrorDto> {
+    state
+        .service
+        .accept_lan_offer(request.offer, &request.folder, request.policy)
+        .map_err(|error| error.into_dto(uuid::Uuid::new_v4()))
+}
+
+/// Declines offered files.
+#[tauri::command]
+pub(crate) async fn decline_lan_offer(
+    state: tauri::State<'_, crate::AppState>,
+    request: fm_transport_dto::LanOfferRequestDto,
+) -> Result<(), fm_transport_dto::ApplicationErrorDto> {
+    state
+        .service
+        .decline_lan_offer(request.offer)
         .await
         .map_err(|error| error.into_dto(uuid::Uuid::new_v4()))
 }

@@ -11,6 +11,7 @@ import { ConvertGeoDialog } from '../features/geo/convert-geo-dialog';
 import { MinifyGeoDialog } from '../features/geo/minify-geo-dialog';
 import { ImageBatchDialog } from '../features/image-batch/image-batch-dialog';
 import { EditImageMetadataDialog } from '../features/image-metadata/edit-image-metadata-dialog';
+import { LanTransferDialog } from '../features/lan-transfer/lan-transfer-dialog';
 import { PdfToolsDialog } from '../features/pdf-tools/pdf-tools-dialog';
 import { SavePlaylistDialog } from '../features/playlist/save-playlist-dialog';
 import { PreviousVersionsDialog } from '../features/previous-versions/previous-versions-dialog';
@@ -265,6 +266,29 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
           },
           onClose: () => {
             setRequest(shellState, 'rulesRequest', undefined);
+            m.redraw();
+          },
+        }),
+    },
+    {
+      id: 'LanTransferDialog',
+      render: () =>
+        m(LanTransferDialog, {
+          request: requests(shellState).lanTransferRequest,
+          status: () => shellState.client.lanStatus(),
+          configure: (enabled, name) => shellState.client.configureLan(enabled, name),
+          openPairing: () => shellState.client.openLanPairing(),
+          closePairing: () => shellState.client.closeLanPairing(),
+          pair: (device, code) => shellState.client.pairLanDevice(device, code),
+          updatePeer: (device, name, folder) =>
+            shellState.client.updateLanPeer(device, name, folder),
+          removePeer: (device) => shellState.client.removeLanPeer(device),
+          send: (device, sources) => shellState.client.sendToLanDevice(device, sources),
+          accept: (offer, folder, policy) =>
+            shellState.client.acceptLanOffer(offer, folder, policy),
+          decline: (offer) => shellState.client.declineLanOffer(offer),
+          onCancel: () => {
+            setRequest(shellState, 'lanTransferRequest', undefined);
             m.redraw();
           },
         }),

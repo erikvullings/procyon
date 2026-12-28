@@ -64,5 +64,12 @@
 			</array>
 		</dict>
 	</array>
+	<!-- Sending files to other computers on the network (task 0453); off until switched on. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Procyon finds and sends files to your other computers on this network.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_procyon._udp</string>
+	</array>
 </dict>
 </plist>

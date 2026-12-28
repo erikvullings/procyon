@@ -740,6 +740,16 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                             }),
                             m(Switch, {
                               className: 'col s12 m6',
+                              label: t('settings', 'useSystemFfmpeg'),
+                              checked: activeDraft.useSystemFfmpeg === true,
+                              left: t('settings', 'off'),
+                              right: t('settings', 'on'),
+                              onchange: (checked: boolean) =>
+                                update(current, { useSystemFfmpeg: checked }),
+                            }),
+                            m('p.col.s12', t('settings', 'useSystemFfmpegHint')),
+                            m(Switch, {
+                              className: 'col s12 m6',
                               label: t('settings', 'confirmPermanentDelete'),
                               checked: activeDraft.confirmPermanentDelete,
                               left: t('settings', 'off'),

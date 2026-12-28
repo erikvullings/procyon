@@ -26,6 +26,7 @@ export * from './image-generation';
 export * from './image-metadata';
 export * from './image-transform';
 export * from './knowledge';
+export * from './lan';
 export * from './launch';
 export * from './link-doctor';
 export * from './llm-profile';

@@ -260,6 +260,10 @@ pub enum OperationKindDto {
     EditPdf,
     /// Rewriting audio tags (task 0538).
     EditAudioTags,
+    /// Sending files to a paired device on the local network (task 0453).
+    LanSend,
+    /// Receiving files a paired device offered (task 0453).
+    LanReceive,
     /// Fast-forward the current git branch from its upstream (task 0331).
     GitPull,
     /// Push the current git branch to its upstream (task 0331).

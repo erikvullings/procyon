@@ -1,6 +1,6 @@
 # 0453 Local-network transfer between Procyon instances
 
-Status: open
+Status: in_progress
 Priority: medium
 Subsystem: cross-cutting
 Depends on: 0303
@@ -33,3 +33,6 @@ stick.
 ## Agent Notes
 - Security review before release: pairing, replay, path traversal on receive, size limits.
 - 2026-12-20 claude: sharing with devices that don't run Procyon (QR code, browser receiver) and share links are in 0539.
+- 2026-12-28 (Claude): implemented. `crates/fm-lan` (QUIC/TLS 1.3 with pinned self-signed certificates, SPAKE2 pairing with one guess per code, resumable verified transfers, mDNS), `fm-application/src/remote/lan_transfer.rs` (operations `lanSend`/`lanReceive`), desktop commands only, dialog "Send to another computer…", `docs/lan-transfer-protocol.md`. Decisions: own push protocol instead of a VFS provider, so a sender can never list or overwrite on the receiver; conflict choice is the receiver's, per offer (keep both, replace, skip). Loopback tests cover pairing, wrong/used codes, resume, conflicts, decline.
+  Left before `done`: a person's security review before release (mine found and fixed: offers shown under the sender's self-chosen name, names matching the staging folder); never tried between two machines or on Windows/Linux (Windows firewall prompt unverified, no rule is added); dialog tried only against the mock. Missing: drag-and-drop, pause, undo, free-space check, cleanup of abandoned staging folders, per-item conflict prompts.
+

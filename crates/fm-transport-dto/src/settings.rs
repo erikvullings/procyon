@@ -578,6 +578,9 @@ pub struct SettingsDto {
     pub show_hidden_files: bool,
     /// Keep only navigation, search, workspaces and the command palette in the window toolbar.
     pub compact_toolbar: bool,
+    /// Whether an installed `ffmpeg` may convert audio the player cannot play.
+    #[serde(default)]
+    pub use_system_ffmpeg: bool,
     /// Confirm permanent deletion.
     pub confirm_permanent_delete: bool,
     /// Confirm routine copy, move, and Trash operations before they start.

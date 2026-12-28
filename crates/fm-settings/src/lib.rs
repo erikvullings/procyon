@@ -1139,6 +1139,8 @@ pub struct Settings {
     /// Whether the window toolbar keeps only navigation, search, the workspace switcher and the
     /// command palette, moving every other button into an overflow menu.
     pub compact_toolbar: bool,
+    /// Whether an installed `ffmpeg` may convert audio the player cannot play (task 0519).
+    pub use_system_ffmpeg: bool,
     /// Whether permanent deletion requires confirmation.
     pub confirm_permanent_delete: bool,
     /// Whether routine copy, move, and Trash operations require confirmation.
@@ -1350,6 +1352,7 @@ impl Default for Settings {
             size_format: SizeFormat::Binary,
             show_hidden_files: false,
             compact_toolbar: true,
+            use_system_ffmpeg: false,
             confirm_permanent_delete: true,
             confirm_file_operations: true,
             keep_sidecars_with_photos: true,

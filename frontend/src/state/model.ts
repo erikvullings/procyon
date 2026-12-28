@@ -20,6 +20,7 @@ import type { MinifyGeoRequest } from '../features/geo/minify-geo-dialog';
 import type { ImageBatchRequest } from '../features/image-batch/image-batch-dialog';
 import { type ImageMapState, INITIAL_IMAGE_MAP_STATE } from '../features/image-map/image-map-state';
 import type { EditImageMetadataRequest } from '../features/image-metadata/edit-image-metadata-dialog';
+import type { LanTransferRequest } from '../features/lan-transfer/lan-transfer-dialog';
 import {
   INITIAL_LINK_DOCTOR_STATE,
   type LinkDoctorState,
@@ -229,6 +230,7 @@ export interface RequestsState {
   readonly pdfToolsRequest?: PdfToolsRequest;
   readonly audioTagsRequest?: AudioTagsRequest;
   readonly settingsTransferRequest?: SettingsTransferRequest;
+  readonly lanTransferRequest?: LanTransferRequest;
   readonly recipesRequest?: RecipesRequest;
   readonly rulesRequest?: RulesRequest;
   readonly splitFileRequest?: SplitFileRequest;

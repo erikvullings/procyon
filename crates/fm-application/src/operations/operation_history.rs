@@ -560,6 +560,8 @@ pub(crate) fn operation_dto(mut operation: Operation, queue_position: Option<u64
             fm_operations::OperationKind::TransformImages => OperationKindDto::TransformImages,
             fm_operations::OperationKind::EditPdf => OperationKindDto::EditPdf,
             fm_operations::OperationKind::EditAudioTags => OperationKindDto::EditAudioTags,
+            fm_operations::OperationKind::LanSend => OperationKindDto::LanSend,
+            fm_operations::OperationKind::LanReceive => OperationKindDto::LanReceive,
             fm_operations::OperationKind::GitPull => OperationKindDto::GitPull,
             fm_operations::OperationKind::GitPush => OperationKindDto::GitPush,
         },

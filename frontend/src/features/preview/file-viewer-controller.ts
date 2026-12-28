@@ -14,6 +14,7 @@ import type {
   SearchInFileMatch,
   StructuredRow,
 } from '../../models';
+import type { VideoDescription } from '../../models/video';
 import { escapeRegExp } from '../../utilities/regex';
 import { IMAGE_EXTENSIONS } from '../directory-table/entry-icons';
 import { editableLanguageForExtension } from '../editor/editor-language';
@@ -88,6 +89,13 @@ import {
   type TextEncodingLabel,
 } from './text-encoding';
 import { windowEndAtBreak, windowStartAtBreak } from './text-windows';
+import {
+  type FileViewerExternalVideoContent,
+  type FileViewerVideoContent,
+  type VideoChoice,
+  videoContent,
+} from './video-content';
+import { type VideoCodecSupport, videoCodecSupport } from './video-support';
 
 /** Client surface required to drive a Lister-style large-file viewer. `listDirectory` is only
  * used for comic (.cbz/.cbr) page listing. */
@@ -97,6 +105,9 @@ export type FileViewerClient = Pick<
   | 'readGeoFile'
   | 'getImageRendition'
   | 'mediaUrl'
+  | 'describeVideo'
+  | 'readVideoSubtitle'
+  | 'readVideoSegment'
   | 'resolveLinkTarget'
   | 'renderPluginPreview'
   | 'searchInFile'
@@ -240,17 +251,6 @@ export interface FileViewerAudioContent {
   readonly kind: 'audio';
   /** Seekable streaming URL from {@link (OperationClient & PluginClient & WorkspaceClient).mediaUrl} (task 0260). */
   readonly src: string;
-}
-
-/** A browser-playable video streamed with byte-range seeking (task 0260). */
-export interface FileViewerVideoContent {
-  readonly kind: 'video';
-  readonly src: string;
-}
-
-/** A video container the webview cannot play (for example MKV); opens externally. */
-export interface FileViewerExternalVideoContent {
-  readonly kind: 'videoExternal';
 }
 
 /** A loaded PDF document, rendered page-by-page onto a canvas by `PdfPageCanvas` (`file-viewer.ts`)
@@ -505,6 +505,8 @@ export interface FileViewerControllerOptions {
   readonly prepareMedia?: (location: Location, signal: AbortSignal) => Promise<void>;
   /** What the web view decodes itself (task 0502); nothing is assumed without it. */
   readonly imageDecoding?: () => ImageDecodeSupport;
+  /** Codec support of the host's web view; detected when not given. */
+  readonly videoSupport?: () => VideoCodecSupport;
   /** Hands over an image the gallery already started reading in the background (task 0311). */
   readonly takePreloadedImage?: (
     entry: EntrySummary,
@@ -542,6 +544,10 @@ export interface FileViewerController {
   setSqliteSql(sql: string): void;
   /** Runs the SQL console statement (read-only on the backend). */
   runSqliteSql(): void;
+  /** Plays another audio track of the open video. */
+  selectVideoAudio(id: number): Promise<void>;
+  /** The video element or its stream failed: try the other way, or offer the external player. */
+  videoPlaybackFailed(): Promise<void>;
   setSearchOptions(
     patch: Partial<Pick<FileViewerSearchState, 'query' | 'regex' | 'caseSensitive' | 'wholeWord'>>,
   ): void;
@@ -1256,28 +1262,53 @@ export function createFileViewerController(
     });
   }
 
+  /** What the video holds and what the person picked, to plan its playback again. */
+  let videoDescription: VideoDescription | undefined;
+  let videoChoice: VideoChoice = {};
+
+  async function publishVideo(controller: AbortController, panelOpen: boolean): Promise<void> {
+    const content = await videoContent(
+      client,
+      entry.location,
+      entry.extension ?? '',
+      videoDescription,
+      (options.videoSupport ?? videoCodecSupport)(),
+      videoChoice,
+      controller.signal,
+    );
+    if (!isCurrent(controller)) return;
+    publish({ status: 'ready', entry, metadataPanelOpen: panelOpen, content });
+  }
+
   async function loadVideo(controller: AbortController): Promise<void> {
-    if (entry.extension?.toLowerCase() === 'mkv') {
-      // Match the other loaders' asynchronous first boundary so the shell can register this
-      // controller before its ready state is published.
-      await Promise.resolve();
-      if (!isCurrent(controller)) return;
-      publish({
-        status: 'ready',
-        entry,
-        metadataPanelOpen: initialMetadataOpen,
-        content: { kind: 'videoExternal' },
-      });
+    videoChoice = {};
+    // Without a description the file still plays, or opens externally, as it is.
+    videoDescription = await client
+      .describeVideo(entry.location, controller.signal)
+      .catch(() => undefined);
+    if (!isCurrent(controller)) return;
+    await publishVideo(controller, initialMetadataOpen);
+  }
+
+  async function replayVideo(choice: VideoChoice): Promise<void> {
+    const controller = activeController;
+    if (controller === undefined || !isCurrent(controller) || current.status !== 'ready') return;
+    videoChoice = { ...videoChoice, ...choice };
+    await publishVideo(controller, current.metadataPanelOpen === true);
+  }
+
+  async function selectVideoAudio(id: number): Promise<void> {
+    await replayVideo({ audioTrack: id });
+  }
+
+  async function videoPlaybackFailed(): Promise<void> {
+    if (current.status !== 'ready' || current.content.kind !== 'video') return;
+    // The element refused the file: repackage it. A failing stream has nothing further to try.
+    if (current.content.stream === undefined && videoChoice.directFailed !== true) {
+      await replayVideo({ directFailed: true });
       return;
     }
-    const src = await client.mediaUrl(entry.location, controller.signal);
-    if (!isCurrent(controller)) return;
-    publish({
-      status: 'ready',
-      entry,
-      metadataPanelOpen: initialMetadataOpen,
-      content: { kind: 'video', src },
-    });
+    publish({ ...current, content: { kind: 'videoExternal' } });
   }
 
   async function loadPdf(controller: AbortController): Promise<void> {
@@ -3425,6 +3456,8 @@ export function createFileViewerController(
     loadSqlitePage,
     setSqliteSql,
     runSqliteSql,
+    selectVideoAudio,
+    videoPlaybackFailed,
     setSearchOptions,
     runSearch,
     goToNextMatch,

@@ -203,6 +203,27 @@ impl OperationsCoordinator {
         self.get(id)
     }
 
+    /// Queues an operation whose executor a capability service built itself.
+    pub(crate) fn submit_prepared(
+        &self,
+        kind: fm_operations::OperationKind,
+        sources: Vec<EntryRef>,
+        destination: Option<Location>,
+        executor: Arc<dyn fm_operations::OperationExecutor>,
+    ) -> Result<fm_transport_dto::OperationDto, ApplicationError> {
+        let operation = Operation::new(
+            kind,
+            sources,
+            destination,
+            fm_operations::ConflictPolicy::Ask,
+        );
+        let id = self
+            .scheduler
+            .submit(operation, executor)
+            .map_err(map_scheduler_error)?;
+        self.get(id)
+    }
+
     /// The companions (sidecars) an operation of `kind` would take along with `sources`: what
     /// the confirmation dialog mentions. Empty when the setting is off.
     pub(crate) async fn preview_companions(
@@ -585,6 +606,8 @@ pub(crate) fn operation_kind(kind: OperationKindDto) -> fm_operations::Operation
         OperationKindDto::TransformImages => fm_operations::OperationKind::TransformImages,
         OperationKindDto::EditPdf => fm_operations::OperationKind::EditPdf,
         OperationKindDto::EditAudioTags => fm_operations::OperationKind::EditAudioTags,
+        OperationKindDto::LanSend => fm_operations::OperationKind::LanSend,
+        OperationKindDto::LanReceive => fm_operations::OperationKind::LanReceive,
         OperationKindDto::GitPull => fm_operations::OperationKind::GitPull,
         OperationKindDto::GitPush => fm_operations::OperationKind::GitPush,
         // Search is handled via start_search, not the executor.

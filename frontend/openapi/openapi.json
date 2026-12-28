@@ -7712,6 +7712,110 @@
         }
       }
     },
+    "/api/v1/media/video-segment": {
+      "get": {
+        "summary": "The initialization segment or one fragment of the repackaged video, honouring `Range`.",
+        "operationId": "streamVideoSegment",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "description": "JSON-encoded `LocationDto` of the video.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "video",
+            "in": "query",
+            "description": "Video track id.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "audio",
+            "in": "query",
+            "description": "Audio track id.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "transcode",
+            "in": "query",
+            "description": "Convert the audio to AAC with the system `ffmpeg`.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "part",
+            "in": "query",
+            "description": "Fragment number; absent for the initialization segment.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "Session token, accepted by the auth middleware for requests that cannot set headers.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole part",
+            "content": {
+              "video/mp4": {}
+            }
+          },
+          "206": {
+            "description": "The requested byte range",
+            "content": {
+              "video/mp4": {}
+            }
+          },
+          "400": {
+            "description": "No such part",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The file is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "The range is outside the part"
+          }
+        }
+      }
+    },
     "/api/v1/music-duplicate-scans": {
       "post": {
         "operationId": "startMusicDuplicateScan",
@@ -15390,6 +15494,112 @@
         }
       }
     },
+    "/api/v1/video/describe": {
+      "post": {
+        "summary": "The tracks, subtitles and fragments of a video.",
+        "operationId": "describeVideo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DescribeVideoRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What the file holds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoDescriptionDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The file cannot be read as video",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The file is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/video/subtitle": {
+      "post": {
+        "summary": "One subtitle of a video as WebVTT.",
+        "operationId": "readVideoSubtitle",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadVideoSubtitleRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The subtitle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoSubtitleDocumentDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The subtitle cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A file is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such subtitle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/volumes": {
       "get": {
         "summary": "Lists currently mounted local/removable/disk-image volumes.",
@@ -20809,6 +21019,19 @@
           },
           "vocabularyId": {
             "type": "string"
+          }
+        }
+      },
+      "DescribeVideoRequestDto": {
+        "type": "object",
+        "description": "Asks what a video file holds.",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The video file."
           }
         }
       },
@@ -32332,6 +32555,8 @@
           "transformImages",
           "editPdf",
           "editAudioTags",
+          "lanSend",
+          "lanReceive",
           "gitPull",
           "gitPush",
           "search",
@@ -36876,6 +37101,39 @@
             ],
             "format": "int64",
             "description": "Exact logical-record total once EOF has been reached.",
+            "minimum": 0
+          }
+        }
+      },
+      "ReadVideoSubtitleRequestDto": {
+        "type": "object",
+        "description": "Asks for one subtitle as WebVTT; exactly one of `trackId` and `sidecar` is set.",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The video file."
+          },
+          "sidecar": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LocationDto",
+                "description": "A subtitle file next to the video."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trackId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "A track inside the file.",
             "minimum": 0
           }
         }
@@ -43280,6 +43538,10 @@
             "description": "Largest file, in MiB, read whole to make a thumbnail; formats with a preview are not limited by it.",
             "minimum": 0
           },
+          "useSystemFfmpeg": {
+            "type": "boolean",
+            "description": "Whether an installed `ffmpeg` may convert audio the player cannot play."
+          },
           "viewerInSeparateWindow": {
             "type": "boolean",
             "description": "Whether F3 opens the viewer in its own window instead of a tab in the active pane."
@@ -47828,6 +48090,190 @@
             "description": "The checksum file's complete text, as read by the caller."
           }
         }
+      },
+      "VideoCodecDto": {
+        "type": "string",
+        "description": "The codec family the player checks support for.",
+        "enum": [
+          "h264",
+          "hevc",
+          "vp9",
+          "av1",
+          "aac",
+          "opus",
+          "ac3",
+          "eac3",
+          "mp3",
+          "flac",
+          "other"
+        ]
+      },
+      "VideoDescriptionDto": {
+        "type": "object",
+        "description": "What a video file holds.",
+        "required": [
+          "remuxable",
+          "durationSeconds",
+          "fragmentStarts",
+          "tracks",
+          "subtitles"
+        ],
+        "properties": {
+          "durationSeconds": {
+            "type": "number",
+            "format": "double",
+            "description": "Length in seconds; 0 when unknown."
+          },
+          "fragmentStarts": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "Start time in seconds of every fragment."
+          },
+          "remuxable": {
+            "type": "boolean",
+            "description": "The file can be repackaged: fragments may be requested."
+          },
+          "subtitles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VideoSubtitleDto"
+            },
+            "description": "Subtitles inside and next to the file."
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VideoTrackDto"
+            },
+            "description": "Tracks, in file order; empty when the container is not read."
+          }
+        }
+      },
+      "VideoSubtitleDocumentDto": {
+        "type": "object",
+        "description": "A subtitle document.",
+        "required": [
+          "vtt"
+        ],
+        "properties": {
+          "vtt": {
+            "type": "string",
+            "description": "WebVTT text."
+          }
+        }
+      },
+      "VideoSubtitleDto": {
+        "type": "object",
+        "description": "A selectable subtitle: a text track in the file or a file next to it.",
+        "required": [
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "What to show in the menu."
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Language tag, when known."
+          },
+          "sidecar": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LocationDto",
+                "description": "Set for a subtitle file next to the video."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trackId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Set for a track inside the file.",
+            "minimum": 0
+          }
+        }
+      },
+      "VideoTrackDto": {
+        "type": "object",
+        "description": "One track.",
+        "required": [
+          "id",
+          "kind",
+          "codec",
+          "codecName",
+          "default",
+          "transcodable"
+        ],
+        "properties": {
+          "codec": {
+            "$ref": "#/components/schemas/VideoCodecDto",
+            "description": "Codec family."
+          },
+          "codecName": {
+            "type": "string",
+            "description": "The codec's name for people."
+          },
+          "codecString": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RFC 6381 codec string; absent when the track cannot be put into MP4."
+          },
+          "default": {
+            "type": "boolean",
+            "description": "Marked as default in the file."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Stable within the file.",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/VideoTrackKindDto",
+            "description": "What it holds."
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Language tag, when stored."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Track title, when stored."
+          },
+          "transcodable": {
+            "type": "boolean",
+            "description": "The system `ffmpeg` can turn this audio into AAC."
+          }
+        }
+      },
+      "VideoTrackKindDto": {
+        "type": "string",
+        "description": "The kind of a track in a video file.",
+        "enum": [
+          "video",
+          "audio",
+          "subtitle"
+        ]
       },
       "VocabularyConceptPassageDto": {
         "type": "object",

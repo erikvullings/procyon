@@ -450,6 +450,7 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 filing_service.start_watched_folder_worker();
                 filing_service.start_automation();
+                filing_service.start_lan_transfer();
             });
             let semantic_ocr_shutdown = CancellationToken::new();
             app.manage(AppState {
@@ -834,6 +835,16 @@ pub fn run() {
             commands::list_settings_backups,
             commands::restore_settings_backup,
             commands::read_audio_tags,
+            commands::get_lan_status,
+            commands::configure_lan,
+            commands::open_lan_pairing,
+            commands::close_lan_pairing,
+            commands::pair_lan_device,
+            commands::update_lan_peer,
+            commands::remove_lan_peer,
+            commands::send_to_lan_device,
+            commands::accept_lan_offer,
+            commands::decline_lan_offer,
             commands::extract_audio_cover,
             commands::preview_geo_conversion,
             commands::list_rules,
@@ -852,6 +863,8 @@ pub fn run() {
             commands::cancel_recipe_run,
             commands::convert_geo_text,
             commands::preview_geo_minify,
+            commands::describe_video,
+            commands::read_video_subtitle,
             commands::open_docx_preview,
             commands::read_docx_preview_resource,
             commands::close_docx_preview,
@@ -1586,6 +1599,16 @@ mod tests {
             commands::list_settings_backups,
             commands::restore_settings_backup,
             commands::read_audio_tags,
+            commands::get_lan_status,
+            commands::configure_lan,
+            commands::open_lan_pairing,
+            commands::close_lan_pairing,
+            commands::pair_lan_device,
+            commands::update_lan_peer,
+            commands::remove_lan_peer,
+            commands::send_to_lan_device,
+            commands::accept_lan_offer,
+            commands::decline_lan_offer,
             commands::extract_audio_cover,
             commands::preview_geo_conversion,
             commands::list_rules,
@@ -1604,6 +1627,8 @@ mod tests {
             commands::cancel_recipe_run,
             commands::convert_geo_text,
             commands::preview_geo_minify,
+                commands::describe_video,
+                commands::read_video_subtitle,
                 commands::open_docx_preview,
                 commands::read_docx_preview_resource,
                 commands::close_docx_preview,

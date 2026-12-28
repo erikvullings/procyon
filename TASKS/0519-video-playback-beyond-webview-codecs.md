@@ -1,6 +1,6 @@
 # 0519 Video playback beyond the web view's codecs, with subtitles
 
-Status: open
+Status: done (code complete and verified; some files wait to be committed with task 0453, see Agent Notes)
 Priority: medium
 Subsystem: backend, frontend, media
 Depends on: none
@@ -52,3 +52,19 @@ to fragmented MP4 would make many of them playable.
 - 2026-12-20 claude: drafted from the preview/viewer review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-28 claude: implemented.
+  - `fm-metadata/src/remux/`: own bounded MKV/WebM, AVI and MP4/MOV demuxers and fMP4 muxer (no new
+    dependencies). `fm-application/src/media/video/`: description, sidecar/embedded subtitles,
+    segments, opt-in ffmpeg audio conversion (AC-3, E-AC-3, DTS, MP3). Setting
+    `useSystemFfmpeg`, off by default.
+  - Routes `/api/v1/video/describe`, `/api/v1/video/subtitle`, `/api/v1/media/video-segment`;
+    Tauri commands and `procyon-media` query form.
+  - Delivery is Media Source Extensions fed with the initialization segment and fragments by index
+    (`Range` honoured on the HTTP route).
+  - Checked in Chromium 156: H.264/AAC (MKV, MP4) and VP9/Opus play to the end. It refuses
+    MP3 and AC-3 in MP4, so those need the ffmpeg setting.
+  - Limits: fragmented source MP4 is not repackaged; H.264 with B-frames in AVI is reported
+    unsupported (AVI stores no display times); picture subtitles (PGS, VobSub) are not offered;
+    converted audio may have gaps under 25 ms at fragment edges.
+  - Not tested: WKWebView/WebView2/WebKitGTK playback in the desktop app, large real-world files,
+    remote providers, Windows/Linux.

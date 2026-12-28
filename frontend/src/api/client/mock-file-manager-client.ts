@@ -15,6 +15,7 @@ import type {
   ConnectionClient,
   EncryptedFolderClient,
   FileManagerClient,
+  LanClient,
   NotesClient,
   OperationClient,
   PhotosClient,
@@ -30,6 +31,7 @@ import { MockAudioTagsClient } from './mock-audio-tags-client';
 import { MockConnectionClient } from './mock-connection-client';
 import { MockContext } from './mock-context';
 import { MockEncryptedFolderClient } from './mock-encrypted-folder-client';
+import { MockLanClient } from './mock-lan-client';
 import { MockNotesClient } from './mock-notes-client';
 import { MockOperationClient } from './mock-operation-client';
 import { MockPhotosClient } from './mock-photos-client';
@@ -68,6 +70,7 @@ export interface MockFileManagerClient
     VaultClient,
     RecipeClient,
     AudioTagsClient,
+    LanClient,
     SettingsBundleClient,
     RuleClient {}
 
@@ -89,6 +92,8 @@ export class MockFileManagerClient implements FileManagerClient {
   /** Read by name through `delegateMethods`, hence not `private`. */
   protected readonly settingsBundleClient = new MockSettingsBundleClient();
   protected readonly ruleClient = new MockRuleClient();
+  /** Read by name through `delegateMethods`, hence not `private`. */
+  protected readonly lanClient = new MockLanClient();
   protected readonly encryptedFolderClient = new MockEncryptedFolderClient();
   private toolbarLayout: ToolbarLayout | undefined;
   readonly windowHost = new MockWindowHost();
@@ -231,6 +236,7 @@ delegateMethods(MockFileManagerClient, {
   audioTagsClient: MockAudioTagsClient,
   settingsBundleClient: MockSettingsBundleClient,
   ruleClient: MockRuleClient,
+  lanClient: MockLanClient,
   encryptedFolderClient: MockEncryptedFolderClient,
   photosClient: MockPhotosClient,
 });

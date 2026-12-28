@@ -16,6 +16,7 @@ mod headless;
 mod images;
 mod inspection;
 mod knowledge;
+mod lan;
 mod llm;
 mod mcp_servers;
 mod notes;
@@ -32,6 +33,7 @@ mod settings;
 mod settings_bundle;
 mod terminal_assist;
 mod vault;
+mod video;
 mod volume_sets;
 mod watched_folders;
 mod workspaces;
@@ -282,6 +284,7 @@ pub struct FileManagerService {
     operations: Arc<OperationsCoordinator>,
     automation: Arc<crate::automation::AutomationCoordinator>,
     rules: Arc<crate::automation::RuleEngine>,
+    lan: crate::remote::lan_transfer::LanTransferService,
     folder_filing: Arc<crate::files::folder_filing::FolderFiling>,
     transfer_recovery: crate::operations::transfer_recovery::TransferRecoveryCoordinator,
     action_invoker: ActionInvoker,
@@ -295,6 +298,7 @@ pub struct FileManagerService {
     disk_usage: DiskUsageCoordinator,
     saved_scans: crate::files::disk_usage_saved::SavedScans,
     thumbnails: ThumbnailService,
+    video: crate::media::video::VideoService,
     renditions: RenditionService,
     /// Thumbnail requests a desktop window may still cancel.
     thumbnail_requests: CancellableRequests,
@@ -626,6 +630,7 @@ impl FileManagerService {
             map_tiles: crate::media::map_tiles::MapTileService::new(settings.clone()),
             thumbnail_requests: CancellableRequests::default(),
             thumbnails,
+            video: Default::default(),
             renditions,
             music_duplicates: crate::files::music_duplicates::MusicDuplicateCoordinator::default(),
             link_doctor: crate::files::link_doctor::LinkDoctorCoordinator::default(),
@@ -633,6 +638,10 @@ impl FileManagerService {
             transfer_recovery: operations.transfer_recovery,
             automation,
             rules,
+            lan: crate::remote::lan_transfer::LanTransferService::new(
+                &settings_directory,
+                Arc::clone(&operations.operations),
+            ),
             operations: operations.operations,
             file_tags: operations.file_tags,
             search_comparison: scans.search_comparison,

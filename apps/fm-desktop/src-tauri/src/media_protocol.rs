@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use fm_application::media_stream::{MediaContent, MediaOutcome, MediaRangeRequest};
-use fm_application::{ApplicationError, FileManagerService};
+use fm_application::{ApplicationError, FileManagerService, VideoSegmentRequest};
 use fm_domain::Location;
 use fm_transport_dto::LocationDto;
 use tauri::http::{Request, Response, StatusCode, header};
@@ -54,6 +54,27 @@ fn location_from_path(path: &str) -> Option<Location> {
         .map(Location::from)
 }
 
+/// Reads `video=1&audio=2&transcode=true&part=0`.
+fn segment_request(query: &str) -> Option<VideoSegmentRequest> {
+    let mut request = VideoSegmentRequest {
+        video: None,
+        audio: None,
+        transcode: false,
+        part: None,
+    };
+    for pair in query.split('&') {
+        let (key, value) = pair.split_once('=')?;
+        match key {
+            "video" => request.video = Some(value.parse().ok()?),
+            "audio" => request.audio = Some(value.parse().ok()?),
+            "transcode" => request.transcode = value.parse().ok()?,
+            "part" => request.part = Some(value.parse().ok()?),
+            _ => return None,
+        }
+    }
+    Some(request)
+}
+
 async fn handle(service: &FileManagerService, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let Some(location) = location_from_path(request.uri().path()) else {
         return plain(StatusCode::BAD_REQUEST);
@@ -63,6 +84,20 @@ async fn handle(service: &FileManagerService, request: &Request<Vec<u8>>) -> Res
         .get(header::RANGE)
         .and_then(|value| value.to_str().ok())
         .map(str::to_owned);
+    // A query asks for one part of the video repackaged as fragmented MP4 (task 0519).
+    if let Some(query) = request.uri().query() {
+        return match segment_request(query) {
+            Some(segment) => match service.video_segment(location, segment).await {
+                Ok(body) => Response::builder()
+                    .header(header::CONTENT_TYPE, "video/mp4")
+                    .header(header::CONTENT_LENGTH, body.len())
+                    .body(body)
+                    .unwrap_or_default(),
+                Err(error) => plain(status_for(&error)),
+            },
+            None => plain(StatusCode::BAD_REQUEST),
+        };
+    }
     let outcome = service
         .open_media_range(MediaRangeRequest {
             location,
@@ -157,6 +192,22 @@ mod tests {
         let location = location_from_path(&format!("/{encoded}")).expect("must decode");
         assert_eq!(location.provider_id.as_str(), "local");
         assert_eq!(location.uri, "file:///tmp/a b.mp3");
+    }
+
+    #[test]
+    fn a_segment_query_is_parsed_and_unknown_keys_are_refused() {
+        let request = segment_request("video=1&audio=2&transcode=true&part=3").expect("query");
+        assert_eq!(
+            (
+                request.video,
+                request.audio,
+                request.transcode,
+                request.part
+            ),
+            (Some(1), Some(2), true, Some(3))
+        );
+        assert!(segment_request("path=x").is_none());
+        assert!(segment_request("part=-1").is_none());
     }
 
     #[test]

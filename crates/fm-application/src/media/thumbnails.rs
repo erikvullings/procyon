@@ -16,7 +16,7 @@
 
 mod failures;
 mod platform;
-mod sources;
+pub(super) mod sources;
 
 use std::io::Cursor;
 use std::sync::Arc;

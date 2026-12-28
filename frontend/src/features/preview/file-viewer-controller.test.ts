@@ -74,6 +74,10 @@ function setup(): {
       getImageRendition: vi.fn(),
       readImageMetadata: vi.fn(),
       mediaUrl: vi.fn(),
+      // Without a description videos play, or open externally, as they are.
+      describeVideo: vi.fn().mockRejectedValue(new Error('not described')),
+      readVideoSubtitle: vi.fn(),
+      readVideoSegment: vi.fn(),
       resolveLinkTarget: vi.fn(),
       renderPluginPreview: vi.fn(),
       openDocxPreview: vi.fn(),

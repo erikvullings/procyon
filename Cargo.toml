@@ -190,6 +190,7 @@ proj4rs = "0.3.0"
 crs-definitions = "0.6.0"
 csv = "1.4.0"
 oo7 = { version = "0.7", default-features = false, features = ["tokio", "native_crypto"] }
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 rand = "0.10"
 rars = "0.12.4"
 rayon = "1.11.0"
@@ -208,6 +209,8 @@ russh = "0.65.1"
 # russh-sftp 3.x fails SFTP sessions against the russh 0.65 server ("sender dropped"); stay on 2.x.
 russh-sftp = "2.4"
 rusty-s3 = "0.11.0"
+rcgen = { version = "0.14", default-features = false, features = ["pem", "crypto", "ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 rustls-platform-verifier = "0.7.0"
 security-framework = "3.7.0"
 semver = {version = "1.0.28", features = ["serde"]}
@@ -224,6 +227,7 @@ sevenz-rust2 = {version = "0.25.0", default-features = false, features = [
 ]}
 sha2 = "0.11.0"
 subtle = "2.6"
+spake2 = { version = "0.4", features = ["getrandom"] }
 suppaftp = {version = "12.2.1", default-features = false, features = ["tokio-rustls-ring", "deprecated"]}
 tar = "0.4"
 tauri = "2"

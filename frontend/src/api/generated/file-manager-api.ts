@@ -77,6 +77,7 @@ import type {
   DeleteSemanticVocabularyImpactDto,
   DeleteSemanticVocabularyRequestDto,
   DeleteWorkspaceParams,
+  DescribeVideoRequestDto,
   DetectedLlmServerDto,
   DeviceRecord,
   DiagnosticErrorDto,
@@ -315,6 +316,7 @@ import type {
   ReadStructuredJsonWindowResponseDto,
   ReadStructuredRowsRequestDto,
   ReadStructuredRowsResponseDto,
+  ReadVideoSubtitleRequestDto,
   RecipeDto,
   RecipePreviewDto,
   RecipeRunDto,
@@ -428,6 +430,7 @@ import type {
   StartWorkspaceParams,
   StoreMcpSecretRequestDto,
   StreamMediaParams,
+  StreamVideoSegmentParams,
   StructuredViewSessionRequestDto,
   StructuredViewStatusDto,
   SwitchGitBranchRequestDto,
@@ -472,6 +475,8 @@ import type {
   VaultTotpCodeDto,
   VerificationReportDto,
   VerifyChecksumFileRequestDto,
+  VideoDescriptionDto,
+  VideoSubtitleDocumentDto,
   VocabularyIdRequestDto,
   VocabularyThemesResponseDto,
   VolumeDto,
@@ -8893,6 +8898,71 @@ export const streamMedia = async (params: StreamMediaParams, options?: Parameter
 
 
 
+export type streamVideoSegmentResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type streamVideoSegmentResponse206 = {
+  data: Blob
+  status: 206
+}
+
+export type streamVideoSegmentResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type streamVideoSegmentResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type streamVideoSegmentResponse416 = {
+  data: void
+  status: 416
+}
+
+export type streamVideoSegmentResponseSuccess = (streamVideoSegmentResponse200 | streamVideoSegmentResponse206) & {
+  headers: Headers;
+};
+export type streamVideoSegmentResponseError = (streamVideoSegmentResponse400 | streamVideoSegmentResponse403 | streamVideoSegmentResponse416) & {
+  headers: Headers;
+};
+
+export type streamVideoSegmentResponse = (streamVideoSegmentResponseSuccess | streamVideoSegmentResponseError)
+
+export const getStreamVideoSegmentUrl = (params: StreamVideoSegmentParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/media/video-segment?${stringifiedParams}` : `/api/v1/media/video-segment`
+}
+
+/**
+ * @summary The initialization segment or one fragment of the repackaged video, honouring `Range`.
+ */
+export const streamVideoSegment = async (params: StreamVideoSegmentParams, options?: Parameters<typeof fetchMutator>[1]): Promise<streamVideoSegmentResponse> => {
+
+  return fetchMutator<streamVideoSegmentResponse>(getStreamVideoSegmentUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export type startMusicDuplicateScanResponse201 = {
   data: StartMusicDuplicateScanResponseDto
   status: 201
@@ -16895,6 +16965,107 @@ export const unlockVault = async (vaultOpenRequestDto: VaultOpenRequestDto, opti
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(vaultOpenRequestDto)
+  }
+);}
+
+
+
+export type describeVideoResponse200 = {
+  data: VideoDescriptionDto
+  status: 200
+}
+
+export type describeVideoResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type describeVideoResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type describeVideoResponseSuccess = (describeVideoResponse200) & {
+  headers: Headers;
+};
+export type describeVideoResponseError = (describeVideoResponse400 | describeVideoResponse403) & {
+  headers: Headers;
+};
+
+export type describeVideoResponse = (describeVideoResponseSuccess | describeVideoResponseError)
+
+export const getDescribeVideoUrl = () => {
+
+
+
+
+  return `/api/v1/video/describe`
+}
+
+/**
+ * @summary The tracks, subtitles and fragments of a video.
+ */
+export const describeVideo = async (describeVideoRequestDto: DescribeVideoRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<describeVideoResponse> => {
+
+  return fetchMutator<describeVideoResponse>(getDescribeVideoUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(describeVideoRequestDto)
+  }
+);}
+
+
+
+export type readVideoSubtitleResponse200 = {
+  data: VideoSubtitleDocumentDto
+  status: 200
+}
+
+export type readVideoSubtitleResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type readVideoSubtitleResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type readVideoSubtitleResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type readVideoSubtitleResponseSuccess = (readVideoSubtitleResponse200) & {
+  headers: Headers;
+};
+export type readVideoSubtitleResponseError = (readVideoSubtitleResponse400 | readVideoSubtitleResponse403 | readVideoSubtitleResponse404) & {
+  headers: Headers;
+};
+
+export type readVideoSubtitleResponse = (readVideoSubtitleResponseSuccess | readVideoSubtitleResponseError)
+
+export const getReadVideoSubtitleUrl = () => {
+
+
+
+
+  return `/api/v1/video/subtitle`
+}
+
+/**
+ * @summary One subtitle of a video as WebVTT.
+ */
+export const readVideoSubtitle = async (readVideoSubtitleRequestDto: ReadVideoSubtitleRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<readVideoSubtitleResponse> => {
+
+  return fetchMutator<readVideoSubtitleResponse>(getReadVideoSubtitleUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(readVideoSubtitleRequestDto)
   }
 );}
 

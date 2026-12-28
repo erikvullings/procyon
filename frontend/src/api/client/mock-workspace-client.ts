@@ -126,6 +126,7 @@ import type {
 } from '../../models';
 import { encodeDiskUsageTree } from '../../models';
 import type { Operation } from '../../models/operation';
+import type { ReadVideoSubtitleRequest, VideoDescription, VideoSegment } from '../../models/video';
 import { desktopHostRequiredError } from '../fetch-mutator';
 import type { HydrationOutcomeDto } from '../generated/models/hydrationOutcomeDto';
 import type { UploadFileOptions } from './browser-transfer';
@@ -963,6 +964,28 @@ export class MockWorkspaceClient implements WorkspaceClient {
 
   uploadFile(_directory: Location, _file: File, _options?: UploadFileOptions): Promise<Operation> {
     return Promise.reject(desktopHostRequiredError());
+  }
+
+  describeVideo(_location: Location, signal?: AbortSignal): Promise<VideoDescription> {
+    return this.ctx.perform('readFileRange', signal, () => ({
+      remuxable: false,
+      durationSeconds: 0,
+      fragmentStarts: [],
+      tracks: [],
+      subtitles: [],
+    }));
+  }
+
+  readVideoSubtitle(_request: ReadVideoSubtitleRequest, signal?: AbortSignal): Promise<string> {
+    return this.ctx.perform('readFileRange', signal, () => 'WEBVTT\n');
+  }
+
+  readVideoSegment(
+    _location: Location,
+    _segment: VideoSegment,
+    signal?: AbortSignal,
+  ): Promise<ArrayBuffer> {
+    return this.ctx.perform('readFileRange', signal, () => new ArrayBuffer(0));
   }
 
   mediaUrl(location: Location, signal?: AbortSignal): Promise<string> {

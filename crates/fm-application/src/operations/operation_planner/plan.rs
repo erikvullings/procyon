@@ -594,6 +594,11 @@ impl OperationPlanner {
                     "search is handled via start_search, not the operation executor".into(),
                 ));
             }
+            OperationKindDto::LanSend | OperationKindDto::LanReceive => {
+                return Err(ApplicationError::InvalidRequest(
+                    "transfers between computers are started with their own actions".into(),
+                ));
+            }
             OperationKindDto::Compare => {
                 return Err(ApplicationError::InvalidRequest(
                     "compare is handled via start_comparison, not the operation executor".into(),

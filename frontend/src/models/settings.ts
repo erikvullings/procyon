@@ -383,6 +383,8 @@ export interface Settings {
   readonly compareIgnoreHourShift?: boolean;
   readonly sizeFormat: 'binary' | 'decimal' | 'bytes';
   readonly showHiddenFiles: boolean;
+  /** Whether an installed `ffmpeg` may convert audio the video player cannot play. */
+  readonly useSystemFfmpeg?: boolean;
   readonly compactToolbar: boolean;
   readonly confirmPermanentDelete: boolean;
   readonly confirmFileOperations: boolean;

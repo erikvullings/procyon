@@ -375,6 +375,7 @@ import type { Recipe, RecipePreview, RecipeRequest, RecipeRun } from '../../mode
 import { comparisonPageFromDto, syncPlanFromDto } from '../../models/requests';
 import { directorySnapshotFromDto } from '../../models/snapshot';
 import type { ToolbarLayout } from '../../models/toolbar-layout';
+import type { ReadVideoSubtitleRequest, VideoDescription, VideoSegment } from '../../models/video';
 import type { OrganizerRequest, OrganizerResponse } from '../../models/watched-folders';
 import { workspaceProjectionFromDto } from '../../models/workspace';
 import { SseEventStream } from '../events/sse-event-stream';
@@ -740,6 +741,8 @@ import {
   setEncryptedFolderSettings as requestVaultFolderSettings,
   getEncryptedFolders as requestVaultFolders,
   unlockEncryptedFolder as requestVaultFolderUnlock,
+  describeVideo as requestVideoDescription,
+  readVideoSubtitle as requestVideoSubtitle,
   analyzeVocabularyThemes as requestVocabularyThemesAnalysis,
   getVolumes as requestVolumes,
   manageWatchedFolders as requestWatchedFolders,
@@ -779,8 +782,14 @@ import type { PhotoJobOptions } from './photos-client';
 import { semanticVocabularyFromDto } from './semantic-vocabulary-mapping';
 import { searchScopeToDto, settingsFromDto, settingsToDto } from './settings-mapping';
 import { toolbarLayoutFromDto, toolbarLayoutToDto } from './toolbar-layout-mapping';
+import { buildVideoSegmentUrl, fetchVideoSegment } from './video-transport';
 import { clearWebClipboard, copyWebClipboard } from './web-clipboard-secret';
 import type { ImageRenditionOptions } from './workspace-client';
+
+/** A browser cannot listen on the person's network, and a server must not do it for them. */
+function lanUnavailable(): Promise<never> {
+  return Promise.reject(new Error('transfer between computers needs the desktop app'));
+}
 
 /**
  * HTTP transport adapter, wrapping the Orval-generated client behind `FileManagerClient`
@@ -2181,6 +2190,46 @@ export class HttpFileManagerClient implements FileManagerClient {
     );
   }
 
+  lanStatus(): Promise<never> {
+    return lanUnavailable();
+  }
+
+  configureLan(): Promise<never> {
+    return lanUnavailable();
+  }
+
+  openLanPairing(): Promise<never> {
+    return lanUnavailable();
+  }
+
+  closeLanPairing(): Promise<never> {
+    return lanUnavailable();
+  }
+
+  pairLanDevice(): Promise<never> {
+    return lanUnavailable();
+  }
+
+  updateLanPeer(): Promise<never> {
+    return lanUnavailable();
+  }
+
+  removeLanPeer(): Promise<never> {
+    return lanUnavailable();
+  }
+
+  sendToLanDevice(): Promise<never> {
+    return lanUnavailable();
+  }
+
+  acceptLanOffer(): Promise<never> {
+    return lanUnavailable();
+  }
+
+  declineLanOffer(): Promise<never> {
+    return lanUnavailable();
+  }
+
   createVault(path: string, password: string): Promise<VaultStatus> {
     return expectStatus(
       'createVault',
@@ -2726,6 +2775,35 @@ export class HttpFileManagerClient implements FileManagerClient {
   async mediaUrl(location: FileLocation, _signal?: AbortSignal): Promise<string> {
     const token = await mediaTokenFor('/api/v1/media', locationParameter(location));
     return buildMediaUrl(resolveBaseUrl(), location, token);
+  }
+
+  async describeVideo(location: FileLocation, signal?: AbortSignal): Promise<VideoDescription> {
+    return expectStatus('describeVideo', 200, requestVideoDescription({ location }, init(signal)));
+  }
+
+  async readVideoSubtitle(
+    request: ReadVideoSubtitleRequest,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    const document = await expectStatus(
+      'readVideoSubtitle',
+      200,
+      requestVideoSubtitle(request, init(signal)),
+    );
+    return document.vtt;
+  }
+
+  async readVideoSegment(
+    location: FileLocation,
+    segment: VideoSegment,
+    signal?: AbortSignal,
+  ): Promise<ArrayBuffer> {
+    // The media token for this file also opens its parts.
+    const token = await mediaTokenFor('/api/v1/media', locationParameter(location));
+    return fetchVideoSegment(
+      buildVideoSegmentUrl(resolveBaseUrl(), location, segment, token),
+      signal,
+    );
   }
 
   downloadUrl(location: FileLocation): Promise<string> {

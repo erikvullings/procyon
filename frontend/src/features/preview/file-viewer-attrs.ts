@@ -71,6 +71,8 @@ export function fileViewerAttrs(
     onResetZoom: () => controller.resetZoom(),
     onCopy: () => controller.copyContent(),
     onToggleMetadata: () => controller.toggleMetadataPanel(),
+    onSelectVideoAudio: (id) => void controller.selectVideoAudio(id),
+    onVideoPlaybackFailed: () => void controller.videoPlaybackFailed(),
     onSelectGeoFeature: (index) => controller.selectGeoFeature(index),
     onToggleGeoRaw: () => controller.toggleGeoRaw(),
     onOpenCsvOnMap: () => controller.openCsvOnMap(),

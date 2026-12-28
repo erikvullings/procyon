@@ -239,6 +239,8 @@ export interface SettingsDto {
      * @minimum 0
      */
   thumbnailMaxSourceMib?: number;
+  /** Whether an installed `ffmpeg` may convert audio the player cannot play. */
+  useSystemFfmpeg?: boolean;
   /** Whether F3 opens the viewer in its own window instead of a tab in the active pane. */
   viewerInSeparateWindow: boolean;
 }

@@ -117,6 +117,7 @@ import type {
   WorkspaceSummary,
 } from '../../models';
 import type { Operation } from '../../models/operation';
+import type { ReadVideoSubtitleRequest, VideoDescription, VideoSegment } from '../../models/video';
 import type { HydrationOutcomeDto } from '../generated/models/hydrationOutcomeDto';
 import type { UploadFileOptions } from './browser-transfer';
 
@@ -435,6 +436,19 @@ export interface WorkspaceClient {
    * bounded byte ranges, so large and remote files never load into memory whole.
    */
   mediaUrl(location: Location, signal?: AbortSignal): Promise<string>;
+
+  /** The tracks, subtitles and fragments of a video (task 0519). */
+  describeVideo(location: Location, signal?: AbortSignal): Promise<VideoDescription>;
+
+  /** One subtitle of a video as WebVTT text. */
+  readVideoSubtitle(request: ReadVideoSubtitleRequest, signal?: AbortSignal): Promise<string>;
+
+  /** One part of a video repackaged as fragmented MP4, without re-encoding the pictures. */
+  readVideoSegment(
+    location: Location,
+    segment: VideoSegment,
+    signal?: AbortSignal,
+  ): Promise<ArrayBuffer>;
 
   /**
    * Browser host only (task 0527): a URL that makes the browser save `location` as a file.

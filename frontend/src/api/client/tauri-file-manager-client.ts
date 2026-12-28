@@ -165,6 +165,8 @@ import type {
   KnowledgeSearchPlan,
   KnowledgeSearchResult,
   KnowledgeSourceLocation,
+  LanConflictPolicy,
+  LanStatus,
   LaunchReveal,
   LinkDoctorPage,
   LinkOptions,
@@ -381,6 +383,12 @@ import { photoHitFromDto, sourceFilterBody } from '../../models/photos';
 import type { Recipe, RecipePreview, RecipeRequest, RecipeRun } from '../../models/recipe';
 import { directorySnapshotFromDto } from '../../models/snapshot';
 import type { ToolbarLayout } from '../../models/toolbar-layout';
+import {
+  type ReadVideoSubtitleRequest,
+  type VideoDescription,
+  type VideoSegment,
+  videoSegmentQuery,
+} from '../../models/video';
 import type { OrganizerRequest, OrganizerResponse } from '../../models/watched-folders';
 import { workspaceProjectionFromDto } from '../../models/workspace';
 import { perfEnd, perfStart, setPerfSink } from '../../utilities/perf';
@@ -408,6 +416,7 @@ import { toCommandError } from './tauri-command-error';
 import { tauriTerminalClient } from './tauri-terminal-client';
 import { tauriWindowHost } from './tauri-window-host';
 import { toolbarLayoutFromDto, toolbarLayoutToDto } from './toolbar-layout-mapping';
+import { fetchVideoSegment } from './video-transport';
 import type { ImageRenditionOptions } from './workspace-client';
 
 /** Measures at or above this are written to the desktop log; `settings*` measures always are. */
@@ -1647,6 +1656,46 @@ export class TauriFileManagerClient implements FileManagerClient {
     return invoke<void>('restore_settings_backup', { request: { id } });
   }
 
+  lanStatus(): Promise<LanStatus> {
+    return invoke<LanStatus>('get_lan_status');
+  }
+
+  configureLan(enabled: boolean, deviceName: string): Promise<void> {
+    return invoke<void>('configure_lan', { request: { enabled, deviceName } });
+  }
+
+  openLanPairing(): Promise<string> {
+    return invoke<string>('open_lan_pairing');
+  }
+
+  closeLanPairing(): Promise<void> {
+    return invoke<void>('close_lan_pairing');
+  }
+
+  pairLanDevice(device: string, code: string): Promise<void> {
+    return invoke<void>('pair_lan_device', { request: { device, code } });
+  }
+
+  updateLanPeer(device: string, name: string, autoAcceptFolder?: Location): Promise<void> {
+    return invoke<void>('update_lan_peer', { request: { device, name, autoAcceptFolder } });
+  }
+
+  removeLanPeer(device: string): Promise<void> {
+    return invoke<void>('remove_lan_peer', { request: { device } });
+  }
+
+  sendToLanDevice(device: string, sources: readonly Location[]): Promise<Operation> {
+    return invoke<Operation>('send_to_lan_device', { request: { device, sources } });
+  }
+
+  acceptLanOffer(offer: string, folder: Location, policy: LanConflictPolicy): Promise<Operation> {
+    return invoke<Operation>('accept_lan_offer', { request: { offer, folder, policy } });
+  }
+
+  declineLanOffer(offer: string): Promise<void> {
+    return invoke<void>('decline_lan_offer', { request: { offer } });
+  }
+
   createVault(path: string, password: string): Promise<VaultStatus> {
     return invoke<VaultStatus>('create_vault', { request: { path, password } });
   }
@@ -2158,6 +2207,27 @@ export class TauriFileManagerClient implements FileManagerClient {
         'procyon-media',
       ),
     );
+  }
+
+  describeVideo(location: Location, signal?: AbortSignal): Promise<VideoDescription> {
+    return invoke<VideoDescription>('describe_video', { request: { location } }, signal);
+  }
+
+  async readVideoSubtitle(
+    request: ReadVideoSubtitleRequest,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    const document = await invoke<{ vtt: string }>('read_video_subtitle', { request }, signal);
+    return document.vtt;
+  }
+
+  async readVideoSegment(
+    location: Location,
+    segment: VideoSegment,
+    signal?: AbortSignal,
+  ): Promise<ArrayBuffer> {
+    const url = await this.mediaUrl(location);
+    return fetchVideoSegment(`${url}?${videoSegmentQuery(segment).toString()}`, signal);
   }
 
   openDocxPreview(request: OpenDocxPreviewRequest, signal?: AbortSignal): Promise<DocxPreview> {

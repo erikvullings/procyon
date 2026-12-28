@@ -23,6 +23,7 @@ import {
   isMetadataEditable,
   supportsRichFields,
 } from '../features/image-metadata/image-metadata-edit';
+import { LAN_TRANSFER_ACTION_ID } from '../features/lan-transfer/lan-offers';
 import type { PaneDirectoryView } from '../features/navigation/navigation';
 import { parentLocation } from '../features/navigation/navigation';
 import {
@@ -736,6 +737,18 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     m.redraw();
   }
 
+  function beginLanTransfer(invocation: ActionInvocationContext | undefined): void {
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
+    const folder =
+      paneId === undefined
+        ? undefined
+        : shellState.directories.get(core.activeTabKey(paneId))?.location;
+    if (folder === undefined) return;
+    const sources = selectedEntries(invocation).map((entry) => entry.location);
+    setRequest(shellState, 'lanTransferRequest', { folder, sources });
+    m.redraw();
+  }
+
   function beginSettingsTransfer(invocation: ActionInvocationContext | undefined): void {
     const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
     const folder =
@@ -1052,6 +1065,10 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     }
     if (actionId === RECIPES_ACTION_ID) {
       beginRecipes(invocation);
+      return true;
+    }
+    if (actionId === LAN_TRANSFER_ACTION_ID) {
+      beginLanTransfer(invocation);
       return true;
     }
     if (actionId === SETTINGS_TRANSFER_ACTION_ID) {

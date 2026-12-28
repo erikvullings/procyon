@@ -40,6 +40,7 @@ mod image_metadata;
 pub mod image_prompts;
 pub mod image_transform;
 pub mod knowledge;
+pub mod lan;
 pub mod link_doctor;
 pub mod llm_profile;
 pub mod location;
@@ -74,6 +75,7 @@ pub mod terminal_assist;
 pub mod toolbar_layout;
 pub mod transfer_recovery;
 pub mod vault;
+mod video;
 pub mod watched_folders;
 pub mod workspace;
 pub mod workspace_command;
@@ -289,6 +291,11 @@ pub use knowledge::{
     ListKnowledgeRootsRequestDto, ParseKnowledgeQueryRequestDto, PlanKnowledgeSearchRequestDto,
     ResolveKnowledgeSourceRequestDto,
 };
+pub use lan::{
+    AcceptLanOfferRequestDto, ConfigureLanRequestDto, LanConflictPolicyDto, LanDeviceDto,
+    LanDeviceRequestDto, LanOfferDto, LanOfferRequestDto, LanPeerDto, LanStatusDto,
+    PairLanDeviceRequestDto, SendToLanDeviceRequestDto, UpdateLanPeerRequestDto,
+};
 pub use link_doctor::{
     FindLinkReplacementsRequestDto, FindLinkReplacementsResponseDto, LinkDoctorPageDto,
     LinkProblemDto, LinkProblemKindDto, LinkReplacementCandidateDto, StartLinkDoctorScanRequestDto,
@@ -451,6 +458,7 @@ pub use vault::{
     VaultSaveItemRequestDto, VaultSearchRequestDto, VaultSecretDto, VaultSecretTargetDto,
     VaultSettingsRequestDto, VaultStatusDto, VaultTotpCodeDto, VaultTotpDto,
 };
+pub use video::*;
 pub use workspace::{
     ColumnConfigurationDto, CreateWorkspaceRequestDto, DirectoryViewConfigurationDto,
     DirectoryViewModeDto, FolderThumbnailStyleDto, IconSizeDto, NavigationHistoryDto,

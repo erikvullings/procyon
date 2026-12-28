@@ -74,6 +74,7 @@ import {
 } from './pdf-preview';
 import { SqliteBrowser, type SqliteBrowserActions, sqliteTablePicker } from './sqlite-view';
 import { COMMON_ENCODINGS, isDecodableLabel, type TextEncodingLabel } from './text-encoding';
+import { VideoView } from './video-view';
 import './file-viewer.css';
 import { tickBox } from '../../components/tick-box';
 import { formatNumber } from '../../i18n/format';
@@ -130,6 +131,10 @@ export interface FileViewerAttrs {
   readonly onSelectPdfPage: (pageNumber: number) => void;
   readonly onNavigateTextOffset: (offset: number, length: number) => void;
   readonly videoPosterDataUri?: string;
+  /** Plays another audio track of a multi-track video. */
+  readonly onSelectVideoAudio?: (id: number) => void;
+  /** The video element or its stream failed. */
+  readonly onVideoPlaybackFailed?: () => void;
   readonly quickLookAvailable: boolean;
   readonly onQuickLook: () => void;
   readonly onOpenExternally: () => void;
@@ -1807,19 +1812,27 @@ function renderVideoBody(
 ): m.Children {
   const content = state.content;
   if (content.kind === 'videoExternal') {
-    return renderExternalFallback(attrs, t('viewer', 'videoExternalOnly'));
+    return renderExternalFallback(
+      attrs,
+      content.codecs === undefined
+        ? t('viewer', 'videoExternalOnly')
+        : `${t('viewer', 'videoCodecUnsupported')}: ${content.codecs.join(', ')}`,
+    );
   }
   if (content.kind !== 'video') return undefined;
-  return m(
-    '.fm-file-viewer-body.fm-file-viewer-body-video',
-    m('video', {
-      controls: true,
-      autoplay: false,
-      src: content.src,
+  // Keyed: another file gets a fresh element and fresh subtitle state.
+  return [
+    m(VideoView, {
+      key: state.entry.location.uri,
+      name: state.entry.name,
+      content,
       ...(attrs.videoPosterDataUri === undefined ? {} : { poster: attrs.videoPosterDataUri }),
-      'aria-label': state.entry.name,
+      ...(attrs.onSelectVideoAudio === undefined ? {} : { onAudioTrack: attrs.onSelectVideoAudio }),
+      ...(attrs.onVideoPlaybackFailed === undefined
+        ? {}
+        : { onPlaybackFailed: attrs.onVideoPlaybackFailed }),
     }),
-  );
+  ];
 }
 
 /**

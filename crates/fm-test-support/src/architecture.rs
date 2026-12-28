@@ -42,6 +42,8 @@ const CRATE_LAYERS: &[(&str, u8)] = &[
     ("fm-auth-oauth", 1),
     ("fm-credentials", 1),
     ("fm-events", 1),
+    // `fm-lan` is the local-network transfer protocol (task 0453); no workspace dependencies.
+    ("fm-lan", 1),
     // `sendril-llm` is provider-neutral LLM access (requests, the HTTP transport, thinking
     // negotiation). It speaks the agent harness's conversation types, so it sits above
     // `sendril-agent`; `sendril-agent` never depends on it.

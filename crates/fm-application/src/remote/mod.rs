@@ -3,6 +3,7 @@
 pub(crate) mod connection_facade;
 pub mod discovery;
 pub(crate) mod ftp;
+pub(crate) mod lan_transfer;
 pub mod network_browser;
 pub(crate) mod network_service;
 pub(crate) mod onedrive;
