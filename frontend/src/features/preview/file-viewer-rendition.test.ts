@@ -79,6 +79,34 @@ describe('viewer renditions', () => {
     controller.dispose();
   });
 
+  it('copies the full-size picture, not the screen-sized one', async () => {
+    const written: Record<string, Promise<Blob>>[] = [];
+    class FakeClipboardItem {
+      constructor(readonly items: Record<string, Promise<Blob>>) {}
+    }
+    vi.stubGlobal('ClipboardItem', FakeClipboardItem);
+    vi.stubGlobal('navigator', {
+      clipboard: {
+        write: async (items: FakeClipboardItem[]) => {
+          written.push(...items.map((item) => item.items));
+        },
+      },
+    });
+    const client = new MockFileManagerClient();
+    const renditions = vi.spyOn(client, 'getImageRendition');
+    const { controller, image } = open('photo.psd', client);
+    await vi.waitFor(() => expect(image()?.screenSized).toBe(true));
+    renditions.mockResolvedValue(new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
+
+    await controller.copyContent();
+
+    expect(renditions.mock.calls.at(-1)?.[1]).toEqual({ format: 'png' });
+    const blob = await written[0]?.['image/png'];
+    expect(blob?.size).toBe(4);
+    vi.unstubAllGlobals();
+    controller.dispose();
+  });
+
   it('says in the person’s language that a picture cannot be shown', async () => {
     const client = new MockFileManagerClient();
     vi.spyOn(client, 'getImageRendition').mockRejectedValue(new Error('gone'));

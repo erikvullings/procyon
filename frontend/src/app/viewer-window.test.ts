@@ -5,6 +5,12 @@ import { MockFileManagerClient } from '../api/client/mock-file-manager-client';
 import type { EntrySummary } from '../models';
 import { ViewerWindow } from './viewer-window';
 
+// jsdom loads no pictures, so the probe would only time out.
+vi.mock('../features/preview/image-decode-support', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../features/preview/image-decode-support')>()),
+  detectImageDecodeSupport: () => Promise.resolve({ heic: true, tiff: true, avif: true }),
+}));
+
 let root: HTMLElement;
 
 beforeEach(() => {
@@ -43,6 +49,24 @@ describe('ViewerWindow', () => {
     expect(root.querySelector('.fm-file-viewer')?.textContent).toContain('.env');
     expect(root.querySelector('.fm-pane')).toBeNull();
     expect(document.documentElement.style.getPropertyValue('--fm-font-size')).toBe('17px');
+  });
+
+  it('leaves pictures the web view decodes itself to the web view', async () => {
+    const client = new MockFileManagerClient();
+    const renditions = vi.spyOn(client, 'getImageRendition');
+    const reads = vi.spyOn(client, 'readFileRange');
+    const photo: EntrySummary = {
+      ...entry,
+      id: 'entry-photo',
+      location: { providerId: 'local', uri: 'file:///home/demo/photo.heic' },
+      name: 'photo.heic',
+      extension: 'heic',
+      hidden: false,
+    };
+    m.mount(root, { view: () => m(ViewerWindow, { client, request: { entry: photo } }) });
+
+    await vi.waitFor(() => expect(reads).toHaveBeenCalled());
+    expect(renditions).not.toHaveBeenCalled();
   });
 
   it('closes the window on Escape but not while typing in a field', async () => {

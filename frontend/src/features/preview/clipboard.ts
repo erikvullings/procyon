@@ -21,10 +21,14 @@ export async function copyImageDataUri(dataUri: string): Promise<void> {
   for (let index = 0; index < binary.length; index += 1) {
     bytes[index] = binary.charCodeAt(index);
   }
+  await copyImageBlob(mimeType, new Blob([bytes], { type: mimeType }));
+}
+
+/** Copies image bytes to the system clipboard. They may still be on their way: the write starts
+ * at once, while the person's click still allows it. */
+export async function copyImageBlob(mimeType: string, blob: Blob | Promise<Blob>): Promise<void> {
   if (!navigator.clipboard?.write) {
     throw new Error(t('clipboard', 'imageCopyUnsupported'));
   }
-  await navigator.clipboard.write([
-    new ClipboardItem({ [mimeType]: new Blob([bytes], { type: mimeType }) }),
-  ]);
+  await navigator.clipboard.write([new ClipboardItem({ [mimeType]: blob })]);
 }

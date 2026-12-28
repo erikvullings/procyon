@@ -8,6 +8,10 @@ import {
   type FileViewerController,
   type FileViewerState,
 } from '../features/preview/file-viewer-controller';
+import {
+  detectImageDecodeSupport,
+  NO_IMAGE_DECODE_SUPPORT,
+} from '../features/preview/image-decode-support';
 import { previewPluginRoutes } from '../features/preview/plugin-preview';
 import type { ViewerWindowRequest } from '../features/preview/viewer-window';
 import { setLocale, t } from '../i18n';
@@ -86,10 +90,11 @@ export const ViewerWindow: FactoryComponent<ViewerWindowAttrs> = ({ attrs: initi
       // sessions (database copies, document conversions) when the page goes away.
       globalThis.addEventListener('pagehide', disposeController);
       void (async () => {
-        const [settings, plugins, actions] = await Promise.all([
+        const [settings, plugins, actions, imageDecoding] = await Promise.all([
           client.getSettings().catch(() => undefined),
           client.listPlugins().catch(() => []),
           client.listActions().catch(() => []),
+          detectImageDecodeSupport().catch(() => NO_IMAGE_DECODE_SUPPORT),
         ]);
         if (settings !== undefined) applyAppearance(settings);
         quickLookAvailable = actions.some(
@@ -99,6 +104,7 @@ export const ViewerWindow: FactoryComponent<ViewerWindowAttrs> = ({ attrs: initi
         controller = createFileViewerController({
           client,
           entry: request.entry,
+          imageDecoding: () => imageDecoding,
           ...(request.workspaceId === undefined ? {} : { workspaceId: request.workspaceId }),
           previewPlugins: previewPluginRoutes(plugins),
           ...(request.initialSearch === undefined ? {} : { initialSearch: request.initialSearch }),

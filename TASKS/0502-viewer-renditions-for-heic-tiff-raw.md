@@ -60,3 +60,13 @@ Windows, against the parity rule (spec rule 9).
   - **HEIC:** full size needs a system decoder (macOS; Windows with the HEIF extensions). Elsewhere
     only a JPEG inside the file is shown, so an ordinary iPhone HEIC gives the viewer's error message.
   - Not tested: the running app by hand, Windows shell (its thumbnails stop at 4096 px), Linux.
+- 2026-12-28 claude: independent review findings fixed.
+  - Root checks on renditions/thumbnails were already in (`c5a1a20a`); now tested, symlink and `%2E%2E`
+    escapes included (`tests/uri_roots_routes.rs`). Same gap closed for icons, Finder tags, Spotlight
+    comments and `archive:` folders in the chat file list.
+  - PSD/PSB over 100 MP is scaled down. A HEIF JPEG under a quarter of the picture's `ispe` edge (and
+    under the size asked for) is no longer served as the picture.
+  - Cache hits take no render permit; `PlatformAdapter::can_thumbnail` avoids copying a remote file
+    nothing can draw (Linux: videos only).
+  - Detached viewer probes decode support; "Copy image" copies the full picture as PNG.
+  - Not tested: Linux code (not compiled here), Windows, clipboard write in a real web view.

@@ -37,7 +37,7 @@ import {
   initialPlaylistRows,
   type ResolvedPlaylistTrack,
 } from '../playlist/playlist-resolver';
-import { copyImageDataUri, copyText } from './clipboard';
+import { copyImageBlob, copyImageDataUri, copyText } from './clipboard';
 import {
   bytesToDataUri,
   imageMimeTypeFor,
@@ -2728,8 +2728,23 @@ export function createFileViewerController(
     } else if (current.content.kind === 'docx') {
       await copyText(current.content.plainText);
     } else if (current.content.kind === 'image') {
-      await copyImageDataUri(current.content.dataUri);
+      // What is shown of a rendition may be screen-sized: copy the full picture, in the one
+      // format every clipboard takes.
+      if (needsRendition(entry, decodeSupport())) {
+        await copyImageBlob('image/png', readFullRenditionPng());
+      } else {
+        await copyImageDataUri(current.content.dataUri);
+      }
     }
+  }
+
+  async function readFullRenditionPng(): Promise<Blob> {
+    const bytes = await client.getImageRendition(
+      entry.location,
+      { format: 'png' },
+      new AbortController().signal,
+    );
+    return new Blob([new Uint8Array(bytes)], { type: 'image/png' });
   }
 
   /** Computes (or recomputes) the info panel's metadata for the currently loaded content. Marks
