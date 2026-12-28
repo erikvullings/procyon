@@ -8,6 +8,7 @@ export const GEO_EXTENSIONS: ReadonlySet<string> = new Set([
   'kmz',
   'gpkg',
   'shp',
+  'fgb',
 ]);
 
 /** Largest zip looked into for a shapefile; only local ones, so opening a zip stays cheap. */

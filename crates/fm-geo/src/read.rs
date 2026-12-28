@@ -101,13 +101,15 @@ pub fn read_document(
             .map(|(document, _)| document)
             .map_err(|error| ReadFailure::plain(Some(format), error.message())),
         // Read from a database or several files (see the application's GIS loader).
-        GeoFormat::GeoPackage | GeoFormat::Shapefile => Err(ReadFailure::plain(
-            Some(format),
-            GeoMessage::new(
-                codes::UNRECOGNISED_FILE,
-                "this is not a recognised geographic file",
-            ),
-        )),
+        GeoFormat::GeoPackage | GeoFormat::Shapefile | GeoFormat::FlatGeobuf => {
+            Err(ReadFailure::plain(
+                Some(format),
+                GeoMessage::new(
+                    codes::UNRECOGNISED_FILE,
+                    "this is not a recognised geographic file",
+                ),
+            ))
+        }
         GeoFormat::Kmz => parse_kmz(bytes, limits).map_err(|error| match error {
             KmzError::Kml(inner) => ReadFailure::from(inner),
             other => ReadFailure::plain(Some(format), other.message()),

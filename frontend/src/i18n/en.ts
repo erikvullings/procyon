@@ -5568,6 +5568,7 @@ export const en = {
     taken: 'Taken {date}',
   },
   geo: {
+    viewportHint: 'Large file: zoom or pan to load the features in view.',
     layer: 'Layer',
     showRaw: 'Show as text',
     showMap: 'Show on map',

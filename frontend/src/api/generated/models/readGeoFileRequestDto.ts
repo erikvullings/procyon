@@ -9,12 +9,18 @@ import type { LocationDto } from './locationDto.ts';
  * Reads a geographic file (`POST /api/v1/files/geo/read`).
  */
 export interface ReadGeoFileRequestDto {
+  /**
+     * West, south, east, north of the map view: a FlatGeobuf file with a spatial index returns
+     * only the features there.
+     * @nullable
+     */
+  bounds?: number[] | null;
   csv?: CsvGeoOptionsDto | null;
   /**
      * Layer of a file with several (GeoPackage, zipped shapefiles); the first when omitted.
      * @nullable
      */
   layer?: string | null;
-  /** The GeoJSON, GPX, KML, KMZ, delimited-text (CSV), GeoPackage, `.shp` or zipped shapefile. */
+  /** The GeoJSON, GPX, KML, KMZ, delimited-text (CSV), GeoPackage, `.shp`, zipped shapefile or FlatGeobuf file. */
   location: LocationDto;
 }

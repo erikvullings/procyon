@@ -84,6 +84,7 @@ export function fileViewerAttrs(
     onOpenCsvOnMap: () => controller.openCsvOnMap(),
     onCsvOptions: (options) => controller.setCsvOptions(options),
     onGeoLayer: (layer) => controller.setGeoLayer(layer),
+    onGeoViewport: (bounds) => controller.setGeoBounds(bounds),
     onNextPage: () => controller.nextPage(),
     onPreviousPage: () => controller.previousPage(),
     onPdfSearchQueryChange: (query) => controller.setPdfSearchQuery(query),

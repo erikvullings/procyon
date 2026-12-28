@@ -5716,6 +5716,7 @@ export const nl = {
     taken: 'Genomen op {date}',
   },
   geo: {
+    viewportHint: 'Groot bestand: zoom of verschuif om de objecten in beeld te laden.',
     layer: 'Laag',
     showCsvOnMap: 'Op kaart tonen…',
     showRaw: 'Als tekst tonen',

@@ -30,7 +30,7 @@ export interface GeoDocumentDto {
   displayedFeatures: number;
   error?: GeoErrorDto | null;
   /**
-     * `geojson`, `gpx`, `kml`, `kmz`, `csv`, `gpkg` or `shp`; empty when the file is not a
+     * `geojson`, `gpx`, `kml`, `kmz`, `csv`, `gpkg`, `shp` or `fgb`; empty when the file is not a
      * geographic file.
      */
   format: string;
@@ -56,6 +56,8 @@ export interface GeoDocumentDto {
   tracks?: GeoTrackDto[];
   /** Whether limits cut the document short. */
   truncated: boolean;
+  /** The file holds more than `collection` and can be read again with the bounds of the view. */
+  viewportQuery?: boolean;
   /** Non-fatal issues. */
   warnings: GeoIssueDto[];
 }

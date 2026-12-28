@@ -37,6 +37,8 @@ export interface GeoViewAttrs {
   readonly onCsvOptions?: (options: CsvGeoOptions) => void;
   /** Reads another layer of a GeoPackage. */
   readonly onLayer?: (layer: string) => void;
+  /** Reads the features of a large file that lie in the view. */
+  readonly onViewport?: (bounds: [number, number, number, number]) => void;
 }
 
 function describeError(document: GeoDocument): m.Children {
@@ -288,6 +290,9 @@ function csvSummary(document: GeoDocument, onChange: (() => void) | undefined): 
 
 type PanelMode = 'split' | 'full' | 'collapsed';
 
+/** Wait for panning and zooming to settle before reading the features in view. */
+const VIEWPORT_DEBOUNCE_MS = 400;
+
 function panelButton(label: string, glyph: string, onclick: () => void): m.Vnode {
   return tooltip(
     label,
@@ -312,7 +317,9 @@ export const GeoView: FactoryComponent<GeoViewAttrs> = (initial) => {
   // Transient: how much of the pane the feature list takes.
   let mode: PanelMode = 'split';
   let csvDialogOpen = false;
+  let viewportTimer: ReturnType<typeof setTimeout> | undefined;
   return {
+    onremove: () => clearTimeout(viewportTimer),
     oncreate: ({ attrs }) => {
       if (requested) return;
       requested = true;
@@ -367,6 +374,7 @@ export const GeoView: FactoryComponent<GeoViewAttrs> = (initial) => {
       const layers = layersOf(document);
       const extra: m.Children = [
         layerPicker(document, attrs.onLayer),
+        document.viewportQuery === true ? m('p.fm-geo-hint', t('geo', 'viewportHint')) : undefined,
         csvSummary(
           document,
           attrs.onCsvOptions === undefined ? undefined : () => (csvDialogOpen = true),
@@ -483,7 +491,19 @@ export const GeoView: FactoryComponent<GeoViewAttrs> = (initial) => {
                 : describeLabel(document, visible.originalIndexes[index]),
             ...(document.bounds == null ? {} : { dataBounds: document.bounds }),
             ...(shownIndex === undefined || shownIndex < 0 ? {} : { highlightIndex: shownIndex }),
-            fitKey: `${document.layer ?? ''}:${document.displayedFeatures}`,
+            // Reading other bounds of a large file must not move the map again.
+            fitKey: `${document.layer ?? ''}:${document.viewportQuery === true ? 'view' : document.displayedFeatures}`,
+            ...(document.viewportQuery === true && attrs.onViewport !== undefined
+              ? {
+                  onViewportChange: (bounds: [number, number, number, number]) => {
+                    clearTimeout(viewportTimer);
+                    viewportTimer = setTimeout(
+                      () => attrs.onViewport?.(bounds),
+                      VIEWPORT_DEBOUNCE_MS,
+                    );
+                  },
+                }
+              : {}),
             ariaLabel: t('geo', 'mapLabel', { name: attrs.name }),
             onFeatureClick: (index) =>
               attrs.onSelect(index === undefined ? undefined : visible.originalIndexes[index]),

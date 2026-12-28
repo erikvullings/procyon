@@ -98,6 +98,16 @@ impl<'a> FeatureSet<'a> {
 
     /// Adds a feature; returns `false` once the limits are reached.
     pub fn push(&mut self, geometry: Option<Value>, properties: Map<String, Value>) -> bool {
+        self.push_with_id(None, geometry, properties)
+    }
+
+    /// Adds a feature that the source can identify again.
+    pub fn push_with_id(
+        &mut self,
+        id: Option<u64>,
+        geometry: Option<Value>,
+        properties: Map<String, Value>,
+    ) -> bool {
         if self.full || self.features.len() >= self.limits.max_features {
             self.full = true;
             return false;
@@ -124,11 +134,15 @@ impl<'a> FeatureSet<'a> {
         }
         self.positions += count;
         self.bounds = bounds;
-        self.features.push(json!({
+        let mut feature = json!({
             "type": "Feature",
             "geometry": geometry,
             "properties": properties,
-        }));
+        });
+        if let Some(id) = id {
+            feature["id"] = id.into();
+        }
+        self.features.push(feature);
         true
     }
 

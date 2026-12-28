@@ -5667,6 +5667,7 @@ export const pl = {
     taken: 'Wykonano {date}',
   },
   geo: {
+    viewportHint: 'Duży plik: przybliż lub przesuń mapę, aby wczytać widoczne obiekty.',
     layer: 'Warstwa',
     showCsvOnMap: 'Pokaż na mapie…',
     showRaw: 'Pokaż jako tekst',

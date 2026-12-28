@@ -5712,6 +5712,7 @@ export const pt = {
     taken: 'Tirada em {date}',
   },
   geo: {
+    viewportHint: 'Ficheiro grande: amplie ou mova o mapa para carregar os elementos visíveis.',
     layer: 'Camada',
     showCsvOnMap: 'Mostrar no mapa…',
     showRaw: 'Mostrar como texto',

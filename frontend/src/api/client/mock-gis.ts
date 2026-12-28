@@ -11,7 +11,7 @@ export function mockGisDocument(
   options?: GeoReadOptions,
 ): GeoDocument | undefined {
   const extension = location.uri.split('.').pop()?.toLowerCase();
-  if (extension !== 'gpkg' && extension !== 'shp') return undefined;
+  if (extension !== 'gpkg' && extension !== 'shp' && extension !== 'fgb') return undefined;
   const layer = options?.layer ?? 'cities';
   const [longitude, latitude, name] =
     layer === 'towers' ? [5.3872, 52.1552, 'Lange Jan'] : [5.12, 52.09, 'Utrecht'];

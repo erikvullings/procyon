@@ -23,6 +23,7 @@ async fn read(root: &tempfile::TempDir, file: &Path, layer: Option<&str>) -> Geo
             location: Location::from_native_path(file).expect("fixture").into(),
             csv: None,
             layer: layer.map(str::to_owned),
+            bounds: None,
         })
         .await
         .expect("read")
@@ -259,5 +260,40 @@ async fn a_linked_sidecar_is_not_followed() {
         document.collection["features"][0]["properties"]
             .get("name")
             .is_none()
+    );
+}
+
+#[tokio::test]
+async fn a_flatgeobuf_file_is_read_whole_or_by_bounds_and_damage_is_reported() {
+    let root = tempfile::tempdir().expect("root");
+    let file = root.path().join("towns.fgb");
+    std::fs::write(&file, include_bytes!("fixtures/towns.fgb")).expect("fixture");
+    let document = read(&root, &file, None).await;
+    assert!(document.error.is_none(), "{:?}", document.error);
+    assert_eq!(document.format, "fgb");
+    assert_eq!(document.displayed_features, 2);
+    assert!(!document.viewport_query);
+
+    let near = service(&root)
+        .read_geo_file(ReadGeoFileRequestDto {
+            location: Location::from_native_path(&file).expect("location").into(),
+            csv: None,
+            layer: None,
+            bounds: Some([5.0, 52.0, 5.2, 52.1]),
+        })
+        .await
+        .expect("read");
+    assert_eq!(near.displayed_features, 1);
+    assert_eq!(
+        near.collection["features"][0]["properties"]["name"],
+        "Utrecht"
+    );
+
+    let damaged = root.path().join("broken.fgb");
+    std::fs::write(&damaged, b"not flatgeobuf at all").expect("file");
+    let document = read(&root, &damaged, None).await;
+    assert_eq!(
+        document.error.expect("error").code.as_deref(),
+        Some("gisDamaged")
     );
 }

@@ -59,3 +59,15 @@ export async function readGeoEntry(
   }
   return document;
 }
+
+/** The index in `next` of the feature selected in `previous`, matched by its id. */
+export function sameFeature(
+  previous: GeoDocument,
+  index: number | undefined,
+  next: GeoDocument,
+): number | undefined {
+  const id = index === undefined ? undefined : previous.collection.features[index]?.id;
+  if (id === undefined) return undefined;
+  const found = next.collection.features.findIndex((feature) => feature.id === id);
+  return found < 0 ? undefined : found;
+}

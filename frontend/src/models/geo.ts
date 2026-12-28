@@ -148,11 +148,13 @@ export interface GeoLayerSummary {
 export interface GeoReadOptions {
   readonly csv?: CsvGeoOptions;
   readonly layer?: string;
+  /** West, south, east, north of the map view, for files with a spatial index. */
+  readonly bounds?: [number, number, number, number];
 }
 
 /** A geographic file as GeoJSON features, parsed by the backend. */
 export interface GeoDocument {
-  /** `geojson`, `gpx`, `kml`, `kmz`, `csv`, `gpkg` or `shp`; empty when not a geographic file. */
+  /** `geojson`, `gpx`, `kml`, `kmz`, `csv`, `gpkg`, `shp` or `fgb`; empty when not a geographic file. */
   readonly format: string;
   readonly collection: GeoJSON.FeatureCollection<GeoJSON.Geometry | null>;
   readonly totalFeatures: number;
@@ -174,4 +176,6 @@ export interface GeoDocument {
   readonly layers?: readonly GeoLayerSummary[];
   /** The layer in `collection`. */
   readonly layer?: string | null;
+  /** Reading again with the bounds of the view shows other features (large FlatGeobuf files). */
+  readonly viewportQuery?: boolean;
 }

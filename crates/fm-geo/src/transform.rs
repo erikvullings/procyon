@@ -68,7 +68,7 @@ pub fn transform(
                 GeoMessage::new(codes::MINIFY_FAILED, detail.clone()).with("detail", detail)
             })?,
             GeoFormat::Kmz => repack_kmz(bytes).map_err(|error| error.message())?,
-            GeoFormat::GeoPackage | GeoFormat::Shapefile => {
+            GeoFormat::GeoPackage | GeoFormat::Shapefile | GeoFormat::FlatGeobuf => {
                 return Err(GeoMessage::new(
                     codes::NO_OUTPUT_FORMAT,
                     "this file has no output format of its own",

@@ -8,6 +8,7 @@ import type {
   CsvGeoOptions,
   EntrySummary,
   GeoDocument,
+  GeoReadOptions,
   GitLogEntry,
   ImageMetadata,
   JsonTokenSpan,
@@ -20,7 +21,7 @@ import { escapeRegExp } from '../../utilities/regex';
 import { IMAGE_EXTENSIONS } from '../directory-table/entry-icons';
 import { editableLanguageForExtension } from '../editor/editor-language';
 import { isCsvEntry } from '../geo/geo-document';
-import { readGeoEntry } from '../geo/geo-load';
+import { readGeoEntry, sameFeature } from '../geo/geo-load';
 import { archiveEntryLocation, archiveRootForEntry } from '../navigation/archive-location';
 import {
   decodePlaylistBytes,
@@ -582,6 +583,8 @@ export interface FileViewerController {
   setCsvOptions(options: CsvGeoOptions): void;
   /** Shows another layer of a GeoPackage (task 0532). */
   setGeoLayer(layer: string): void;
+  /** Shows the features of a large FlatGeobuf file in these bounds (task 0532). */
+  setGeoBounds(bounds: [number, number, number, number]): void;
   /** Advances to the next PDF/comic page. No-op for other content kinds or at the last page. */
   nextPage(): void;
   /** Returns to the previous PDF/comic page. No-op for other content kinds or at the first page. */
@@ -1704,14 +1707,24 @@ export function createFileViewerController(
     return true;
   }
 
-  /** Shows another layer of the open GeoPackage without rebuilding the map. */
-  async function setGeoLayer(layer: string): Promise<void> {
+  /**
+   * Reads another layer of the open file, or the features in other bounds, without rebuilding the
+   * map. A selected feature stays selected when it is read again.
+   */
+  async function rereadGeo(options: GeoReadOptions): Promise<void> {
     if (current.status !== 'ready' || current.content.kind !== 'geo') return;
     const controller = beginRequest();
     try {
-      const document = await client.readGeoFile(entry.location, controller.signal, { layer });
-      if (!isCurrent(controller) || current.status !== 'ready') return;
-      publish({ ...current, content: { kind: 'geo', document, selectedIndex: undefined } });
+      const document = await client.readGeoFile(entry.location, controller.signal, options);
+      if (!isCurrent(controller) || current.status !== 'ready' || current.content.kind !== 'geo') {
+        return;
+      }
+      const { content } = current;
+      const selectedIndex =
+        options.layer === undefined
+          ? sameFeature(content.document, content.selectedIndex, document)
+          : undefined;
+      publish({ ...current, content: { kind: 'geo', document, selectedIndex } });
     } catch (error: unknown) {
       if (isCurrent(controller)) publish({ status: 'error', entry, message: errorMessage(error) });
     }
@@ -3542,7 +3555,8 @@ export function createFileViewerController(
     toggleGeoRaw,
     openCsvOnMap,
     setCsvOptions,
-    setGeoLayer: (layer) => void setGeoLayer(layer),
+    setGeoLayer: (layer) => void rereadGeo({ layer }),
+    setGeoBounds: (bounds) => void rereadGeo({ bounds }),
     nextPage,
     previousPage,
     setPdfSearchQuery,

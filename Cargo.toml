@@ -202,6 +202,10 @@ proj4rs = "0.3.0"
 crs-definitions = "0.6.0"
 shapefile = "0.9.0"
 proj4wkt = "0.2.0"
+# 6.0 keeps `byteorder` 1.5.0: a newer one would change the semantic worker's dependency closure.
+flatgeobuf = { version = "~6.0.1", default-features = false }
+flatbuffers = "24.12.23"
+geozero = { version = "0.15.1", default-features = false, features = ["with-geojson"] }
 csv = "1.4.0"
 oo7 = { version = "0.7", default-features = false, features = ["tokio", "native_crypto"] }
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }

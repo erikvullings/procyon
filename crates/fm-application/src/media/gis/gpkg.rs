@@ -143,6 +143,7 @@ fn read(
         document: merged,
         layer: (chosen.len() == 1).then(|| chosen[0].table.clone()),
         layers: summaries,
+        viewport_query: false,
     })
 }
 

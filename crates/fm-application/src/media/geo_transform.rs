@@ -152,6 +152,7 @@ async fn transform_gis(
     let request = GisRequest {
         layer: LayerChoice::All,
         limits: conversion_limits(),
+        bounds: None,
     };
     let source = load_gis(providers, location, request, cancellation.clone())
         .await

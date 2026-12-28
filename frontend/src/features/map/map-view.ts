@@ -47,6 +47,8 @@ export interface MapViewAttrs {
   readonly dataBounds?: readonly [number, number, number, number];
   /** Index (in `features.features`) of the feature that was clicked, or undefined for empty space. */
   readonly onFeatureClick?: (index: number | undefined) => void;
+  /** Called with `[west, south, east, north]` of the view whenever the map stops moving. */
+  readonly onViewportChange?: (bounds: [number, number, number, number]) => void;
   /** Called once the map has loaded, so editors can attach their own layers (task 0278). */
   readonly onMapReady?: (map: MapLibre.Map) => void;
   /** Called when the map is torn down; attached layers are gone with it. */
@@ -639,7 +641,12 @@ export const MapView: FactoryComponent<MapViewAttrs> = (initial) => {
       });
       map = created;
       created.addControl(new library.NavigationControl({ showCompass: false }), 'top-right');
-      created.on('moveend', drawViewport);
+      created.on('moveend', () => {
+        drawViewport();
+        if (latest.onViewportChange === undefined) return;
+        const view = created.getBounds();
+        latest.onViewportChange([view.getWest(), view.getSouth(), view.getEast(), view.getNorth()]);
+      });
       created.on('click', (event) => {
         popup?.remove();
         popup = undefined;

@@ -17,6 +17,8 @@ pub enum GeoFormat {
     GeoPackage,
     /// An Esri Shapefile with its sidecar files, possibly zipped.
     Shapefile,
+    /// FlatGeobuf, a binary file with an optional spatial index.
+    FlatGeobuf,
 }
 
 impl GeoFormat {
@@ -31,6 +33,7 @@ impl GeoFormat {
             Self::Csv => "csv",
             Self::GeoPackage => "gpkg",
             Self::Shapefile => "shp",
+            Self::FlatGeobuf => "fgb",
         }
     }
 }

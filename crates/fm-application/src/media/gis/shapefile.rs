@@ -142,6 +142,7 @@ pub(super) async fn load(
             document,
             layers: Vec::new(),
             layer: None,
+            viewport_query: false,
         })
     })
     .await
@@ -184,5 +185,6 @@ fn read_zip(bytes: &[u8], request: &GisRequest) -> Result<GisSource, GeoMessage>
                 feature_count: None,
             })
             .collect(),
+        viewport_query: false,
     })
 }

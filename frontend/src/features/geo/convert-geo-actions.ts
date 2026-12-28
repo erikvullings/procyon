@@ -11,6 +11,7 @@ const READABLE_EXTENSIONS: ReadonlySet<string> = new Set([
   'kmz',
   'gpkg',
   'shp',
+  'fgb',
 ]);
 
 export function isConvertibleGeoFile(entry: EntrySummary): boolean {

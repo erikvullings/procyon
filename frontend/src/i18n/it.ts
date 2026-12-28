@@ -5711,6 +5711,7 @@ export const it = {
     taken: 'Scattata il {date}',
   },
   geo: {
+    viewportHint: 'File grande: ingrandisci o sposta la mappa per caricare gli elementi visibili.',
     layer: 'Livello',
     showCsvOnMap: 'Mostra sulla mappa…',
     showRaw: 'Mostra come testo',

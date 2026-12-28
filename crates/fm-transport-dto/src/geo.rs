@@ -12,7 +12,7 @@ use crate::LocationDto;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ReadGeoFileRequestDto {
-    /// The GeoJSON, GPX, KML, KMZ, delimited-text (CSV), GeoPackage, `.shp` or zipped shapefile.
+    /// The GeoJSON, GPX, KML, KMZ, delimited-text (CSV), GeoPackage, `.shp`, zipped shapefile or FlatGeobuf file.
     pub location: LocationDto,
     /// Which columns and coordinate system to use for a CSV file; detected when omitted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -20,6 +20,10 @@ pub struct ReadGeoFileRequestDto {
     /// Layer of a file with several (GeoPackage, zipped shapefiles); the first when omitted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layer: Option<String>,
+    /// West, south, east, north of the map view: a FlatGeobuf file with a spatial index returns
+    /// only the features there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bounds: Option<[f64; 4]>,
 }
 
 /// What the user chose for reading a CSV file as geographic data; omitted fields are detected.
@@ -227,7 +231,7 @@ pub struct GeoOverlayDto {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GeoDocumentDto {
-    /// `geojson`, `gpx`, `kml`, `kmz`, `csv`, `gpkg` or `shp`; empty when the file is not a
+    /// `geojson`, `gpx`, `kml`, `kmz`, `csv`, `gpkg`, `shp` or `fgb`; empty when the file is not a
     /// geographic file.
     pub format: String,
     /// The displayed features as a GeoJSON `FeatureCollection`.
@@ -267,6 +271,9 @@ pub struct GeoDocumentDto {
     /// The layer in `collection`, one of `layers`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layer: Option<String>,
+    /// The file holds more than `collection` and can be read again with the bounds of the view.
+    #[serde(default)]
+    pub viewport_query: bool,
 }
 
 /// One vector layer of a GeoPackage.

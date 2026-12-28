@@ -5780,6 +5780,7 @@ export const de = {
     taken: 'Aufgenommen {date}',
   },
   geo: {
+    viewportHint: 'Große Datei: Zoomen oder verschieben, um die Objekte im Ausschnitt zu laden.',
     layer: 'Ebene',
     showCsvOnMap: 'Auf Karte anzeigen…',
     showRaw: 'Als Text anzeigen',

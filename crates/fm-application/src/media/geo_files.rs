@@ -50,6 +50,7 @@ fn empty(format: &str, error: GeoErrorDto) -> GeoDocumentDto {
         csv: None,
         layers: Vec::new(),
         layer: None,
+        viewport_query: false,
     }
 }
 
@@ -133,6 +134,7 @@ fn document_dto(document: GeoDocument) -> GeoDocumentDto {
         csv: None,
         layers: Vec::new(),
         layer: None,
+        viewport_query: false,
     }
 }
 
@@ -204,7 +206,7 @@ pub(crate) async fn read_geo_file(
 ) -> Result<GeoDocumentDto, ApplicationError> {
     let location: Location = request.location.into();
     if let Some(format) = gis_format(&location) {
-        return read_gis(providers, &location, format, request.layer).await;
+        return read_gis(providers, &location, format, request.layer, request.bounds).await;
     }
     let provider = providers.resolve(&location)?;
     let entry = EntryRef {
@@ -251,10 +253,12 @@ async fn read_gis(
     location: &Location,
     format: &str,
     layer: Option<String>,
+    bounds: Option<[f64; 4]>,
 ) -> Result<GeoDocumentDto, ApplicationError> {
     let request = GisRequest {
         layer: LayerChoice::from_request(layer),
         limits: Limits::default(),
+        bounds,
     };
     let loaded = load_gis(providers, location, request, CancellationToken::new()).await?;
     Ok(match loaded {
@@ -262,6 +266,7 @@ async fn read_gis(
             let mut dto = document_dto(source.document);
             dto.layers = source.layers;
             dto.layer = source.layer;
+            dto.viewport_query = source.viewport_query;
             dto
         }
         // A zip without a shapefile is not a geographic file at all.

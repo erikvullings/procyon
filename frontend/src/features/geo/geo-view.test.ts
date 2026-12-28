@@ -384,3 +384,20 @@ describe('GeoView GeoPackage layers (task 0532)', () => {
     expect(popup.textContent).toContain('<b>bold</b>');
   });
 });
+
+describe('GeoView large files (task 0532)', () => {
+  it('asks for the features in view once the map settles, without refitting', () => {
+    vi.useFakeTimers();
+    const onViewport = vi.fn();
+    const large: GeoDocument = { ...document_, format: 'fgb', viewportQuery: true };
+    render(attrs({ document: large, onViewport }));
+    const fitKey = captured.attrs?.fitKey;
+    captured.attrs?.onViewportChange?.([1, 2, 3, 4]);
+    captured.attrs?.onViewportChange?.([5, 6, 7, 8]);
+    vi.advanceTimersByTime(500);
+    expect(onViewport).toHaveBeenCalledExactlyOnceWith([5, 6, 7, 8]);
+    render(attrs({ document: { ...large, displayedFeatures: 1 }, onViewport }));
+    expect(captured.attrs?.fitKey).toBe(fitKey);
+    vi.useRealTimers();
+  });
+});

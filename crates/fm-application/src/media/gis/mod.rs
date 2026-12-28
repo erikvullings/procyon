@@ -1,9 +1,10 @@
 //! GIS files that need more than their own bytes to read (task 0532): GeoPackage needs the SQLite
-//! engine and a Shapefile its sidecar files. Parsing is in `fm-geo`; this module gets the data out of the VFS within bounds.
+//! engine, a Shapefile its sidecar files and FlatGeobuf random access. Parsing is in `fm-geo`; this module gets the data out of the VFS within bounds.
 //!
 //! Problems with the file itself come back as a [`GeoMessage`], so the viewer can still offer the
 //! raw view; only provider failures are application errors.
 
+mod flatgeobuf;
 mod gpkg;
 mod shapefile;
 
@@ -37,6 +38,8 @@ pub(crate) struct GisSource {
     pub(crate) document: GeoDocument,
     pub(crate) layers: Vec<GeoLayerDto>,
     pub(crate) layer: Option<String>,
+    /// Reading again with the bounds of the view shows other features.
+    pub(crate) viewport_query: bool,
 }
 
 /// What to read.
@@ -44,6 +47,8 @@ pub(crate) struct GisSource {
 pub(crate) struct GisRequest {
     pub(crate) layer: LayerChoice,
     pub(crate) limits: Limits,
+    /// West, south, east, north of the view, for files with a spatial index.
+    pub(crate) bounds: Option<[f64; 4]>,
 }
 
 /// The format identifier when `location` names a file this module reads.
@@ -51,6 +56,7 @@ pub(crate) fn gis_format(location: &Location) -> Option<&'static str> {
     let name = location.name().ok()?.to_ascii_lowercase();
     match name.rsplit_once('.')?.1 {
         "gpkg" => Some("gpkg"),
+        "fgb" => Some("fgb"),
         "shp" => Some("shp"),
         // A zip is read only for the shapefile it may hold.
         "zip" => Some("zip"),
@@ -84,6 +90,7 @@ pub(crate) async fn load_gis(
     };
     match gis_format(location) {
         Some("gpkg") => gpkg::load(&provider, &entry, request, cancellation).await,
+        Some("fgb") => flatgeobuf::load(&provider, &entry, request, cancellation).await,
         _ => shapefile::load(&provider, &entry, request, cancellation).await,
     }
 }

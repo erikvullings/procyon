@@ -163,6 +163,8 @@ export interface FileViewerAttrs {
   readonly onCsvOptions?: (options: CsvGeoOptions) => void;
   /** Shows another layer of a GeoPackage (task 0532). */
   readonly onGeoLayer?: (layer: string) => void;
+  /** Reads the features of a large FlatGeobuf file in the view (task 0532). */
+  readonly onGeoViewport?: (bounds: [number, number, number, number]) => void;
   /** Opens the file in the editor (GeoJSON offers the map editor there, task 0278). */
   readonly onEditGeo?: () => void;
   /** Minifies the viewed geographic file (task 0282). */
@@ -2776,6 +2778,9 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                                                       ...(attrs.onGeoLayer === undefined
                                                         ? {}
                                                         : { onLayer: attrs.onGeoLayer }),
+                                                      ...(attrs.onGeoViewport === undefined
+                                                        ? {}
+                                                        : { onViewport: attrs.onGeoViewport }),
                                                     })
                                                 : state.content.kind === 'playlist'
                                                   ? m(PlaylistView, {

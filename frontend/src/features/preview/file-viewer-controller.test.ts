@@ -3013,6 +3013,42 @@ describe('file viewer controller', () => {
       expect(context.states.slice(before).every((state) => state.status === 'ready')).toBe(true);
     });
 
+    it('reads other bounds of a large file and keeps the selected feature', async () => {
+      const context = setup();
+      const feature = (id: number) => ({
+        type: 'Feature' as const,
+        id,
+        geometry: null,
+        properties: {},
+      });
+      const large = { ...document, format: 'fgb', viewportQuery: true };
+      vi.mocked(context.client.readGeoFile)
+        .mockResolvedValueOnce({
+          ...large,
+          collection: { type: 'FeatureCollection', features: [feature(1), feature(2)] },
+        })
+        .mockResolvedValue({
+          ...large,
+          collection: { type: 'FeatureCollection', features: [feature(2), feature(3)] },
+        });
+      const controller = createFileViewerController({
+        client: context.client,
+        entry: entry({ name: 'big.fgb', extension: 'fgb' }),
+        update: (state) => context.states.push(state),
+      });
+      await vi.waitFor(() => expect(context.states.at(-1)).toMatchObject({ geoView: 'map' }));
+      controller.selectGeoFeature(1);
+      controller.setGeoBounds([4, 51, 6, 53]);
+      await vi.waitFor(() =>
+        expect(context.states.at(-1)).toMatchObject({ content: { selectedIndex: 0 } }),
+      );
+      expect(context.client.readGeoFile).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.anything(),
+        { bounds: [4, 51, 6, 53] },
+      );
+    });
+
     it('switches to the raw text view and back', async () => {
       const context = setup();
       vi.mocked(context.client.readGeoFile).mockResolvedValue(document);

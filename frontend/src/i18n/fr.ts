@@ -5765,6 +5765,8 @@ export const fr = {
     taken: 'Prise le {date}',
   },
   geo: {
+    viewportHint:
+      'Fichier volumineux : zoomez ou déplacez la carte pour charger les entités visibles.',
     layer: 'Couche',
     showCsvOnMap: 'Afficher sur la carte…',
     showRaw: 'Afficher comme texte',

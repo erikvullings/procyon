@@ -5713,6 +5713,7 @@ export const es = {
     taken: 'Tomada el {date}',
   },
   geo: {
+    viewportHint: 'Archivo grande: acerque o desplace el mapa para cargar los elementos visibles.',
     layer: 'Capa',
     showCsvOnMap: 'Mostrar en el mapa…',
     showRaw: 'Mostrar como texto',

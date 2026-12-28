@@ -289,6 +289,20 @@ impl Crs {
         self.geographic
     }
 
+    /// Converts WGS84 (longitude, latitude) in degrees to (x, y) in this system.
+    #[must_use]
+    pub fn from_wgs84(&self, longitude: f64, latitude: f64) -> Option<(f64, f64)> {
+        if self.is_wgs84 {
+            return Some((longitude, latitude));
+        }
+        let mut point = (longitude.to_radians(), latitude.to_radians());
+        proj4rs::transform::transform(&self.wgs84, &self.proj, &mut point).ok()?;
+        if self.geographic {
+            point = (point.0.to_degrees(), point.1.to_degrees());
+        }
+        (point.0.is_finite() && point.1.is_finite()).then_some(point)
+    }
+
     /// Converts (x, y) in this system to WGS84 (longitude, latitude) in degrees.
     #[must_use]
     pub fn to_wgs84(&self, x: f64, y: f64) -> Option<(f64, f64)> {
