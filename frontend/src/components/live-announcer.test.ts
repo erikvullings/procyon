@@ -52,6 +52,22 @@ describe('LiveAnnouncer', () => {
     expect(text(polite())).toBe('a. b. c. 2 more updates');
   });
 
+  it('never counts a priority message away, and says it first', () => {
+    for (const name of ['a', 'b', 'c', 'd', 'e']) announce(name);
+    announce('Copy needs your decision', { priority: true });
+    vi.advanceTimersByTime(200);
+
+    expect(text(polite())).toBe('Copy needs your decision. a. b. 3 more updates');
+  });
+
+  it('keeps every priority message, however many arrive', () => {
+    for (const name of ['a', 'b', 'c', 'd']) announce(name, { priority: true });
+    announce('e');
+    vi.advanceTimersByTime(200);
+
+    expect(text(polite())).toBe('a. b. c. d. 1 more update');
+  });
+
   it('writes the polite region at most once a second', () => {
     announce('first');
     vi.advanceTimersByTime(200);

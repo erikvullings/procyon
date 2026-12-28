@@ -107,4 +107,82 @@ describe('operation announcements', () => {
 
     expect(say).not.toHaveBeenCalled();
   });
+
+  it('asks for a decision with priority', () => {
+    const announcer = createOperationAnnouncer(say);
+    announcer.observe(['op-1'], states(), states(operation('waitingForConflictResolution')));
+
+    expect(say).toHaveBeenCalledWith('Copy needs your decision', { priority: true });
+  });
+
+  for (const state of ['running', 'paused', 'cancelled'] as const) {
+    it(`drops a pending decision request once the operation is ${state} again`, () => {
+      const announcer = createOperationAnnouncer(say);
+      announcer.observe(['op-1'], states(), states(operation('running')));
+      announcer.observe(['op-1'], states(), states(operation('waitingForConflictResolution')));
+      announcer.observe(['op-1'], states(), states(operation(state)));
+      vi.advanceTimersByTime(5000);
+
+      expect(spoken()).toEqual(['Copy started']);
+    });
+  }
+
+  it('asks again after a decision that was followed by a pause', () => {
+    const announcer = createOperationAnnouncer(say);
+    announcer.observe(['op-1'], states(), states(operation('waitingForConflictResolution')));
+    announcer.observe(['op-1'], states(), states(operation('paused')));
+    vi.advanceTimersByTime(3000);
+    announcer.observe(['op-1'], states(), states(operation('waitingForConflictResolution')));
+
+    expect(spoken()).toEqual(['Copy needs your decision', 'Copy needs your decision']);
+  });
+
+  const failure = { code: 'permissionDenied', message: 'denied' } as const;
+
+  for (const [when, earlier] of [
+    ['at once', 0],
+    ['while rate limited', 1],
+  ] as const) {
+    it(`includes a failure reason that arrives after the state, ${when}`, () => {
+      const announcer = createOperationAnnouncer(say);
+      if (earlier === 1) announcer.observe(['op-1'], states(), states(operation('running')));
+      const failed = states(operation('failed'));
+      announcer.observe(['op-1'], states(), failed);
+      vi.advanceTimersByTime(50);
+      announcer.observe(['op-1'], failed, { ...failed, failuresById: { 'op-1': failure } });
+      vi.advanceTimersByTime(3000);
+
+      const failures = spoken().filter((text) => text.startsWith('Copy failed'));
+      expect(failures).toHaveLength(1);
+      expect(failures[0]).toContain(': ');
+    });
+  }
+
+  it('says a failure without a reason after a short wait', () => {
+    const announcer = createOperationAnnouncer(say);
+    announcer.observe(['op-1'], states(), states(operation('failed')));
+    vi.advanceTimersByTime(500);
+
+    expect(spoken()).toEqual(['Copy failed']);
+  });
+
+  it('forgets a finished operation without ever repeating it', () => {
+    const announcer = createOperationAnnouncer(say);
+    announcer.observe(['op-1'], states(), states(operation('completed')));
+    expect(announcer.trackedCount()).toBe(0);
+    vi.advanceTimersByTime(3000);
+    // Dismissed and then replayed: the previous state no longer holds it.
+    announcer.observe(['op-1'], states(), states(operation('completed')));
+    vi.advanceTimersByTime(3000);
+
+    expect(spoken()).toEqual(['Copy completed']);
+  });
+
+  it('forgets a cancelled operation', () => {
+    const announcer = createOperationAnnouncer(say);
+    announcer.observe(['op-1'], states(), states(operation('running')));
+    announcer.observe(['op-1'], states(), states(operation('cancelled')));
+
+    expect(announcer.trackedCount()).toBe(0);
+  });
 });

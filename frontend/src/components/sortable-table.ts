@@ -67,18 +67,21 @@ export function createSortableTable<Row>(): FactoryComponent<SortableTableAttrs<
 
     function pager(pages: number): m.Children {
       if (pages <= 1) return undefined;
-      const step = (label: string, target: number) =>
-        m(
+      // `aria-disabled` rather than `disabled`: a focused button that is disabled drops the focus.
+      const step = (label: string, target: number) => {
+        const unavailable = target < 0 || target >= pages;
+        return m(
           'button.btn-flat',
           {
             type: 'button',
-            disabled: target < 0 || target >= pages,
+            'aria-disabled': String(unavailable),
             onclick: () => {
-              page = target;
+              if (!unavailable) page = target;
             },
           },
           label,
         );
+      };
       return m('.fm-sortable-pages', [
         step(t('a11y', 'previousPage'), page - 1),
         m('span', { role: 'status' }, t('a11y', 'pageStatus', { page: page + 1, pages })),

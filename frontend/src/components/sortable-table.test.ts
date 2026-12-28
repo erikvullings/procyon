@@ -96,9 +96,18 @@ describe('sortable table', () => {
     mount(Array.from({ length: 250 }, (_, index) => ({ name: `n${index}`, size: index })));
     expect(names()).toHaveLength(100);
     const [previous, next] = root.querySelectorAll<HTMLButtonElement>('.fm-sortable-pages button');
-    expect(previous?.disabled).toBe(true);
+    // Not `disabled`: a focused button that becomes disabled drops the focus.
+    expect(previous?.getAttribute('aria-disabled')).toBe('true');
+    expect(previous?.disabled).toBe(false);
+    previous?.click();
+    m.redraw.sync();
+    expect(names()[0]).toBe('n0');
     next?.click();
     m.redraw.sync();
+    next?.click();
+    m.redraw.sync();
+    expect(names()).toHaveLength(50);
+    expect(next?.getAttribute('aria-disabled')).toBe('true');
     next?.click();
     m.redraw.sync();
     expect(names()).toHaveLength(50);

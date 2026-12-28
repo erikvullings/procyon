@@ -454,3 +454,11 @@ describe('backend error localisation', () => {
     expect(missing).toEqual([]);
   });
 });
+
+describe('plural forms', () => {
+  it('fills in the count in an exact form too', () => {
+    setLocale('en');
+    expect(t('a11y', 'moreUpdates', 1)).toBe('1 more update');
+    expect(t('a11y', 'moreUpdates', 3)).toBe('3 more updates');
+  });
+});

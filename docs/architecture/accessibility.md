@@ -25,6 +25,12 @@ workspace switcher restore focus without a test of their own. The mock runtime e
 events, so announcements were not watched in a browser. Placing a photo on the map is pointer-only
 (coordinates can be typed in the image metadata editor). Geo file maps have no new list view.
 
+Known gap: after a click or a pane switch the keyboard focus is on the pane (`section.fm-pane`),
+not on the grid inside it, and screen readers follow `aria-activedescendant` only from the focused
+element. Grid and table cursor moves are therefore likely silent until the grid itself has focus
+(Tab to it). Moving focus to the grid would change the pane's keyboard and focus-tracking code; do
+it only if the manual pass confirms the problem.
+
 ### Manual pass (open: needs a person)
 
 Run on the desktop app with VoiceOver (macOS), NVDA (Windows) and Orca (Linux). Record date, tester,
@@ -33,6 +39,8 @@ version and findings; nothing here has been run yet.
 | Flow | Check | VoiceOver | NVDA | Orca |
 |---|---|---|---|---|
 | Browse | Cursor moves read name, size, date; pane switch is announced | | | |
+| Browse after a click (focus on the pane, not the grid or table) | Cursor moves still read (see known gap above) | | | |
+| Grid rows (`aria-owns`) | Row and column navigation follows the visible rows | | | |
 | Select | Selected state read; select all | | | |
 | Copy with conflict | Start, decision needed, completion heard; dialog choices read; focus returns | | | |
 | Rename | Field labelled; result heard; focus returns to the row | | | |

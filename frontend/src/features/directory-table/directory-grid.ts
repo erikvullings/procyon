@@ -162,9 +162,17 @@ function thumbnailImage(src: string, onload?: (image: HTMLImageElement) => void)
   });
 }
 
-/** One grid row. The wrapper takes no space: its tiles are absolutely placed in the content. */
-function gridRow(index: number, cells: m.Children[]): m.Vnode {
-  return m('.fm-grid-row', { key: `row-${index}`, role: 'row', 'aria-rowindex': index + 1 }, cells);
+/**
+ * One grid row: an empty element that names its cells with `aria-owns`. The cells are one flat
+ * keyed list, so a tile that changes row keeps its DOM node and its loaded picture.
+ */
+function gridRow(index: number, cellIds: readonly string[]): m.Vnode {
+  return m('.fm-grid-row', {
+    key: `row-${index}`,
+    role: 'row',
+    'aria-rowindex': index + 1,
+    'aria-owns': cellIds.join(' '),
+  });
 }
 
 /** How a tile is drawn in the Photos view: no caption, and the thumbnail reports its real size. */
@@ -224,6 +232,7 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
   gridCount += 1;
   /** Makes tile ids unique when several panes show a grid. */
   const gridId = `fm-grid-${gridCount}`;
+  const tileId = (index: number): string => `${gridId}-${index}`;
   let element: HTMLElement | undefined;
   /** Where each timeline bucket starts in the scrolled content, from the last photo-mode layout. */
   let timelineStops: { key: string; label: string; top: number }[] = [];
@@ -289,7 +298,7 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
       '.fm-grid-tile',
       {
         key: entry.id,
-        id: `${gridId}-${index}`,
+        id: tileId(index),
         title: photo === undefined ? undefined : entry.name,
         role: 'gridcell',
         'aria-selected': selected ? 'true' : 'false',
@@ -669,7 +678,9 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
       const columnsPerRow = Math.max(1, Math.floor(viewportWidth / tileWidth));
       const entryCount = source?.length ?? 0;
 
-      const tiles: m.Vnode[] = [];
+      const rows: m.Vnode[] = [];
+      /** Tiles and day headers of every visible row, in reading order. */
+      const tiles: m.Children[] = [];
       let rowCountTotal = 0;
       let cursorRendered = false;
       let sawUnloadedEntry = false;
@@ -747,7 +758,7 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
         for (let rowIndex = range.start; rowIndex < range.end; rowIndex += 1) {
           const row = layout.rows[rowIndex];
           if (row === undefined) continue;
-          const cells: m.Children[] = [];
+          const cellIds: string[] = [];
           for (const item of row.items) {
             const shownEntry = shown[item.index];
             if (shownEntry === undefined) continue;
@@ -760,7 +771,8 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
               }
             }
             cursorRendered ||= index === attrs.cursorIndex;
-            cells.push(
+            cellIds.push(tileId(index));
+            tiles.push(
               renderTile(
                 attrs,
                 thumbnailSize,
@@ -780,7 +792,7 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
               ),
             );
           }
-          tiles.push(gridRow(rowIndex, cells));
+          rows.push(gridRow(rowIndex, cellIds));
         }
         if (learnedSize) m.redraw();
       } else if (attrs.photoMode === true) {
@@ -834,40 +846,32 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
           if (line === undefined || top === undefined || height === undefined) continue;
           if (top + height < viewStart || top > viewEnd) continue;
           if (line.kind === 'header') {
+            const id = `${gridId}-header-${lineIndex}`;
             tiles.push(
-              gridRow(lineIndex, [
-                m(
-                  '.fm-grid-day-header',
-                  {
-                    role: 'rowheader',
-                    style: { transform: `translateY(${top}px)`, height: `${height}px` },
-                  },
-                  line.label,
-                ),
-              ]),
-            );
-          } else {
-            const cells = line.indices.map((index, col) => {
-              const entry = loadedEntries[index];
-              if (entry === undefined) return undefined;
-              cursorRendered ||= index === attrs.cursorIndex;
-              return renderTile(
-                attrs,
-                size,
-                tileWidth,
-                tileHeight,
-                index,
-                entry,
-                col * tileWidth,
-                top,
-              );
-            });
-            tiles.push(
-              gridRow(
-                lineIndex,
-                cells.filter((cell) => cell !== undefined),
+              m(
+                '.fm-grid-day-header',
+                {
+                  key: `header:${line.key}`,
+                  id,
+                  role: 'rowheader',
+                  style: { transform: `translateY(${top}px)`, height: `${height}px` },
+                },
+                line.label,
               ),
             );
+            rows.push(gridRow(lineIndex, [id]));
+          } else {
+            const cellIds: string[] = [];
+            line.indices.forEach((index, col) => {
+              const entry = loadedEntries[index];
+              if (entry === undefined) return;
+              cursorRendered ||= index === attrs.cursorIndex;
+              cellIds.push(tileId(index));
+              tiles.push(
+                renderTile(attrs, size, tileWidth, tileHeight, index, entry, col * tileWidth, top),
+              );
+            });
+            rows.push(gridRow(lineIndex, cellIds));
           }
         }
       } else {
@@ -885,7 +889,7 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
         rowCountTotal = rowCount;
         if (source !== undefined && window !== undefined && state === undefined) {
           for (let row = window.start; row < window.end; row += 1) {
-            const cells: m.Children[] = [];
+            const cellIds: string[] = [];
             const startIndex = row * columnsPerRow;
             const endIndex = Math.min(entryCount, startIndex + columnsPerRow);
             for (let index = startIndex; index < endIndex; index += 1) {
@@ -895,7 +899,8 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
                 continue;
               }
               cursorRendered ||= index === attrs.cursorIndex;
-              cells.push(
+              cellIds.push(tileId(index));
+              tiles.push(
                 renderTile(
                   attrs,
                   size,
@@ -908,7 +913,7 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
                 ),
               );
             }
-            if (cells.length > 0) tiles.push(gridRow(row, cells));
+            if (cellIds.length > 0) rows.push(gridRow(row, cellIds));
           }
         }
         contentHeight = window?.totalHeight ?? 0;
@@ -964,7 +969,10 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
               },
             },
             state === undefined
-              ? m('.fm-directory-grid-content', { style: { height: `${contentHeight}px` } }, tiles)
+              ? m('.fm-directory-grid-content', { style: { height: `${contentHeight}px` } }, [
+                  m('.fm-grid-rows', rows),
+                  m('.fm-grid-cells', tiles),
+                ])
               : undefined,
           ),
         ],

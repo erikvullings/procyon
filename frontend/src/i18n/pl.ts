@@ -3508,7 +3508,7 @@ export const pl = {
     operationWarnings: '{kind}: zakończono z ostrzeżeniami',
     operationFailed: '{kind}: niepowodzenie',
     operationDecision: '{kind}: wymaga Twojej decyzji',
-    moreUpdates: { 1: 'jeszcze {n} komunikat', n: 'jeszcze {n} komunikatów' },
+    moreUpdates: { 1: 'jeszcze {n} komunikat', n: 'pozostałe komunikaty: {n}' },
     viewAs: 'Pokaż jako',
     mapView: 'Mapa',
     listView: 'Lista',

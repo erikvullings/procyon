@@ -51,6 +51,11 @@
   gap: 0.25rem;
 }
 
+.fm-sortable-pages button[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .fm-view-toggle button[aria-pressed="true"] {
   background: var(--fm-hover);
 }

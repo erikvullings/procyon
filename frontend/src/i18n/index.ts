@@ -39,8 +39,7 @@ function resolvePlural(entry: Entry, count: number): string {
   if (typeof entry === 'string') return entry.replaceAll('{n}', String(count));
   // entry is a PluralEntry — exact match or fallback
   const exact = entry[count];
-  if (typeof exact === 'string') return exact;
-  return entry.n.replace('{n}', String(count));
+  return (exact ?? entry.n).replaceAll('{n}', String(count));
 }
 
 /**

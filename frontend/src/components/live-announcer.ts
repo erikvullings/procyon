@@ -10,6 +10,13 @@ import './live-announcer.css';
 export interface AnnounceOptions {
   /** Interrupts what the screen reader is saying; only for failures. */
   readonly assertive?: boolean;
+  /** Is said first and never folded into "n more updates", e.g. a request for a decision. */
+  readonly priority?: boolean;
+}
+
+interface Message {
+  readonly text: string;
+  readonly priority: boolean;
 }
 
 /** Messages arriving this close together are read as one. */
@@ -20,7 +27,7 @@ const MAX_JOINED = 3;
 
 class Channel {
   private element: HTMLElement | undefined;
-  private queue: string[] = [];
+  private queue: Message[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
   private lastWrite = Number.NEGATIVE_INFINITY;
   private repeat = false;
@@ -29,8 +36,8 @@ class Channel {
     this.element = element;
   }
 
-  push(text: string): void {
-    this.queue.push(text);
+  push(message: Message): void {
+    this.queue.push(message);
     this.schedule();
   }
 
@@ -51,8 +58,11 @@ class Channel {
   private flush(): void {
     this.timer = undefined;
     const messages = this.queue.splice(0);
-    const left = messages.length - MAX_JOINED;
-    const joined = messages.slice(0, MAX_JOINED);
+    const first = messages.filter((message) => message.priority);
+    const others = messages.filter((message) => !message.priority);
+    const room = Math.max(0, MAX_JOINED - first.length);
+    const left = others.length - room;
+    const joined = [...first, ...others.slice(0, room)].map((message) => message.text);
     if (left > 0) joined.push(t('a11y', 'moreUpdates', left));
     if (this.element === undefined || joined.length === 0) return;
     // A trailing no-break space makes a repeated message a change, so it is read again.
@@ -66,7 +76,8 @@ const polite = new Channel();
 const assertive = new Channel();
 
 export function announce(text: string, options: AnnounceOptions = {}): void {
-  (options.assertive === true ? assertive : polite).push(text);
+  const channel = options.assertive === true ? assertive : polite;
+  channel.push({ text, priority: options.priority === true });
 }
 
 /** Drops pending messages; for tests. */

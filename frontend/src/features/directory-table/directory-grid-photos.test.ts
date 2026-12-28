@@ -223,6 +223,13 @@ describe('DirectoryGrid Photos view (task 0450)', () => {
   });
 });
 
+/** The row that owns a cell or row header through `aria-owns`. */
+function owningRow(cell: HTMLElement): HTMLElement | undefined {
+  return [...root.querySelectorAll<HTMLElement>('[role="row"]')].find((row) =>
+    row.getAttribute('aria-owns')?.split(' ').includes(cell.id),
+  );
+}
+
 describe('DirectoryGrid accessibility (task 0530)', () => {
   const grid = () => root.querySelector<HTMLElement>('[role="grid"]');
   const cells = () => [...root.querySelectorAll<HTMLElement>('[role="gridcell"]')];
@@ -242,7 +249,7 @@ describe('DirectoryGrid accessibility (task 0530)', () => {
     );
     expect(cells()).toHaveLength(5);
     for (const [index, cell] of cells().entries()) {
-      expect(cell.parentElement?.getAttribute('role')).toBe('row');
+      expect(owningRow(cell)).toBeDefined();
       expect(cell.textContent).toContain(`p${index}.jpg, `);
       expect(cell.textContent).toContain('2026');
     }
@@ -279,6 +286,49 @@ describe('DirectoryGrid accessibility (task 0530)', () => {
     expect(document.getElementById(active)?.textContent).toContain('p2.jpg');
   });
 
+  it('keeps every tile and its picture when tiles change rows', () => {
+    const thumbnailLoader = {
+      createViewport: () => ({
+        beginFrame: vi.fn(),
+        thumbnailDataUri: () => 'data:image/png;base64,AAAA',
+        endFrame: vi.fn(),
+        dispose: vi.fn(),
+      }),
+    } as unknown as NonNullable<DirectoryGridAttrs['thumbnailLoader']>;
+    const source = entryArraySource(pictures(12));
+    for (const view of [{}, { photoMode: true }, { photos: photos() }]) {
+      let width = 1_000;
+      const clientWidth = vi
+        .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+        .mockImplementation(() => width);
+      mount({
+        state: { type: 'loaded' },
+        source,
+        viewportHeight: 5_000,
+        thumbnailLoader,
+        ...view,
+      });
+      m.redraw.sync();
+      const before = cells();
+      const images = before.map((cell) => cell.querySelector('img'));
+      const rowsBefore = before.map((cell) => owningRow(cell)?.getAttribute('aria-rowindex'));
+
+      width = 300;
+      m.redraw.sync();
+
+      expect(before).toHaveLength(12);
+      expect(before.map((cell) => owningRow(cell)?.getAttribute('aria-rowindex'))).not.toEqual(
+        rowsBefore,
+      );
+      for (const [index, cell] of cells().entries()) {
+        expect(cell).toBe(before[index]);
+        expect(cell.querySelector('img')).toBe(images[index]);
+      }
+      clientWidth.mockRestore();
+      m.mount(root, null);
+    }
+  });
+
   it('keeps the plain and timeline grids as grids of rows too', () => {
     for (const photoMode of [false, true]) {
       mount({
@@ -288,11 +338,11 @@ describe('DirectoryGrid accessibility (task 0530)', () => {
         photoMode,
       });
       for (const cell of cells()) {
-        expect(cell.parentElement?.getAttribute('role')).toBe('row');
+        expect(owningRow(cell)).toBeDefined();
       }
       expect(cells()).toHaveLength(5);
       for (const header of root.querySelectorAll('[role="rowheader"]')) {
-        expect(header.parentElement?.getAttribute('role')).toBe('row');
+        expect(owningRow(header as HTMLElement)).toBeDefined();
       }
       m.mount(root, null);
     }
