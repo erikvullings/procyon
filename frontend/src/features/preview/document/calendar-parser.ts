@@ -45,18 +45,24 @@ interface Property {
 function unfold(text: string): string[] {
   const lines: string[][] = [];
   let softBreak = false;
+  // Read off each logical line's first physical line, once: testing it again for every
+  // continuation is quadratic.
+  let quotedPrintable = false;
   for (const raw of text.split(/\r\n|\r|\n/)) {
-    const current = lines.at(-1);
-    if (softBreak && current !== undefined) current.push(raw);
-    else if ((raw.startsWith(' ') || raw.startsWith('\t')) && current !== undefined)
-      current.push(raw.slice(1));
-    else lines.push([raw]);
-    const first = lines.at(-1)?.[0] ?? '';
-    softBreak = raw.endsWith('=') && /;(ENCODING=)?QUOTED-PRINTABLE[;:]/i.test(first);
-    if (softBreak) {
-      const parts = lines.at(-1) as string[];
-      parts[parts.length - 1] = (parts.at(-1) as string).slice(0, -1);
+    let current = lines.at(-1);
+    let part = raw;
+    if (!softBreak) {
+      if (current !== undefined && (raw.startsWith(' ') || raw.startsWith('\t')))
+        part = raw.slice(1);
+      else {
+        current = undefined;
+        quotedPrintable = /;(ENCODING=)?QUOTED-PRINTABLE[;:]/i.test(raw);
+      }
     }
+    softBreak = quotedPrintable && raw.endsWith('=');
+    if (softBreak) part = part.slice(0, -1);
+    if (current === undefined) lines.push([part]);
+    else current.push(part);
   }
   return lines.map((parts) => parts.join(''));
 }
@@ -97,7 +103,8 @@ function decodeQuotedPrintable(value: string, charset: string | undefined): stri
   for (const token of value.match(/=[0-9A-Fa-f]{2}|[^=]+|=/g) ?? []) {
     if (token.length === 3 && token.startsWith('='))
       bytes.push(Number.parseInt(token.slice(1), 16));
-    else bytes.push(...encoder.encode(token));
+    // Not `push(...)`: a long run overflows the argument limit.
+    else for (const byte of encoder.encode(token)) bytes.push(byte);
   }
   try {
     return new TextDecoder(charset ?? 'utf-8').decode(new Uint8Array(bytes));

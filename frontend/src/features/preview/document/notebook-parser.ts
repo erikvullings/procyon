@@ -43,17 +43,19 @@ function text(value: unknown): string {
   return Array.isArray(value) ? value.filter((line) => typeof line === 'string').join('') : '';
 }
 
-const clipped = (value: string): string =>
+export const clipped = (value: string): string =>
   value.length > MAX_TEXT_CHARS ? `${value.slice(0, MAX_TEXT_CHARS)}\n…` : value;
 
-const BASE64 = /^[A-Za-z0-9+/\s]*={0,2}\s*$/;
+/** Matched after whitespace is removed: whitespace classes around the padding would backtrack. */
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif'] as const;
 
 function imageDataUri(data: Json): string | undefined {
   for (const type of IMAGE_TYPES) {
     const encoded = text(data[type]);
-    if (encoded !== '' && encoded.length <= MAX_RICH_CHARS && BASE64.test(encoded))
-      return `data:${type};base64,${encoded.replace(/\s/g, '')}`;
+    if (encoded === '' || encoded.length > MAX_RICH_CHARS) continue;
+    const compact = encoded.replace(/\s/g, '');
+    if (BASE64.test(compact)) return `data:${type};base64,${compact}`;
   }
   return undefined;
 }

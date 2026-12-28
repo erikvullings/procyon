@@ -72,4 +72,23 @@ describe('calendar and contact parsing', () => {
       expect(() => parseCalendarText(junk)).not.toThrow();
     }
   });
+
+  it('unfolds many quoted-printable continuations of a huge first line in linear time', () => {
+    const card = [
+      'BEGIN:VCARD',
+      `FN;ENCODING=QUOTED-PRINTABLE:${'a'.repeat(2_000_000)}=`,
+      ...Array<string>(20_000).fill('b='),
+      'c',
+      'END:VCARD',
+    ].join('\n');
+    const started = performance.now();
+    const [contact] = parseCalendarText(card).contacts;
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(contact?.name).toHaveLength(2_020_001);
+  });
+
+  it('decodes a long quoted-printable run', () => {
+    const card = `BEGIN:VCARD\nFN;QUOTED-PRINTABLE:${'a'.repeat(1_000_000)}=41\nEND:VCARD`;
+    expect(parseCalendarText(card).contacts[0]?.name).toHaveLength(1_000_001);
+  });
 });

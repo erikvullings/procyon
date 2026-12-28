@@ -6,6 +6,7 @@
 //! covers a fixed range however large the file claims its ranges are.
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 use std::io::Read;
 
 use ttf_parser::Tag;
@@ -161,15 +162,22 @@ fn woff_tables(data: &[u8]) -> Option<Tables<'_>> {
         name: None,
         cmap: None,
     };
+    let mut seen = HashSet::new();
+    let mut total: u64 = 0;
     for index in 0..count {
         let entry = 44 + index * 20;
         let tag = Tag(u32_at(data, entry)?);
+        // Repeating a table would inflate it again for every entry.
+        if !seen.insert(tag.0) {
+            return None;
+        }
         if tag != NAME && tag != CMAP {
             continue;
         }
         let compressed = slice(data, u32_at(data, entry + 4)?, u32_at(data, entry + 8)?)?;
         let length = u64::from(u32_at(data, entry + 12)?);
-        if length > MAX_DECOMPRESSED_BYTES {
+        total += length;
+        if total > MAX_DECOMPRESSED_BYTES {
             return None;
         }
         let table = if compressed.len() as u64 == length {
@@ -383,6 +391,36 @@ mod tests {
         assert_eq!(read_font_info(TTF), Ok(expected()));
         assert_eq!(read_font_info(&woff()), Ok(expected()));
         assert_eq!(read_font_info(&woff2()), Ok(expected()));
+    }
+
+    /// A WOFF whose tables inflate to `length` zero bytes each.
+    fn woff_of_zeros(tags: &[&[u8; 4]], length: usize) -> Vec<u8> {
+        let mut encoder =
+            flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(&vec![0; length]).expect("compress");
+        let compressed = encoder.finish().expect("finish");
+        let start = 44 + tags.len() * 20;
+        let mut font = b"wOFF\x00\x01\x00\x00\x00\x00\x00\x00".to_vec();
+        font.extend_from_slice(&(tags.len() as u16).to_be_bytes());
+        font.resize(44, 0);
+        for tag in tags {
+            font.extend_from_slice(*tag);
+            for value in [start, compressed.len(), length, 0] {
+                font.extend_from_slice(&(value as u32).to_be_bytes());
+            }
+        }
+        font.extend(compressed);
+        font
+    }
+
+    #[test]
+    fn a_woff_cannot_repeat_tables_or_inflate_without_bound() {
+        assert!(woff_tables(&woff_of_zeros(&[b"name", b"cmap"], 1024)).is_some());
+        for repeated in [[b"name", b"name"], [b"glyf", b"glyf"]] {
+            assert!(woff_tables(&woff_of_zeros(&repeated, 1024)).is_none());
+        }
+        let large = MAX_DECOMPRESSED_BYTES as usize / 2 + 1;
+        assert!(woff_tables(&woff_of_zeros(&[b"name", b"cmap"], large)).is_none());
     }
 
     #[test]

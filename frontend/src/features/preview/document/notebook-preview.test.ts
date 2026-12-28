@@ -2,10 +2,30 @@ import m from 'mithril';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MockFileManagerClient } from '../../../api/client/mock-file-manager-client';
+import { loadLanguage } from '../../editor/editor-language';
+import { highlightLine } from '../../editor/line-highlight';
 import { resolvePreviewKind } from '../content-preview';
 import { inertHtml } from './inert-html';
-import { MAX_CELLS, parseNotebook } from './notebook-parser';
+import { MAX_CELLS, type NotebookCell, type NotebookData, parseNotebook } from './notebook-parser';
+import { MAX_COLOURED_LINES, MAX_RENDERED_CHARS, renderNotebook } from './notebook-view';
 import { mockEntry, mountPreview } from './test-host';
+
+vi.mock('../../editor/line-highlight', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../editor/line-highlight')>();
+  return { highlightLine: vi.fn(actual.highlightLine) };
+});
+
+const codeCell = (source: string): NotebookCell => ({
+  type: 'code',
+  source,
+  attachments: new Map(),
+  outputs: [],
+});
+const notebookOf = (cells: readonly NotebookCell[]): NotebookData => ({
+  extension: 'py',
+  cells,
+  truncated: false,
+});
 
 let root: HTMLElement;
 
@@ -76,6 +96,55 @@ describe('notebook preview', () => {
     }
     const many = JSON.stringify({ cells: Array(MAX_CELLS + 1).fill(null) });
     expect(parseNotebook(many)?.truncated).toBe(true);
+  });
+
+  it('checks base64 images in linear time and drops their line breaks', () => {
+    const image = (data: string) =>
+      parseNotebook(
+        JSON.stringify({
+          cells: [
+            {
+              cell_type: 'code',
+              outputs: [{ output_type: 'display_data', data: { 'image/png': data } }],
+            },
+          ],
+        }),
+      )?.cells[0]?.outputs;
+    const started = performance.now();
+    expect(image(`A${' '.repeat(200_000)}!`)).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(image('AAAA\nBB==\n')).toEqual([
+      { type: 'image', dataUri: 'data:image/png;base64,AAAABB==' },
+    ]);
+  });
+
+  it('highlights each line once and only within the notebook-wide budget', async () => {
+    await loadLanguage('python');
+    const spy = vi.mocked(highlightLine);
+    spy.mockClear();
+    const source = Array<string>(1500).fill('x = 1').join('\n');
+    const notebook = notebookOf([codeCell(source), codeCell(source)]);
+    m.mount(root, { view: () => renderNotebook(notebook) });
+    m.redraw.sync();
+    m.redraw.sync();
+    expect(spy).toHaveBeenCalledTimes(MAX_COLOURED_LINES);
+    expect([...root.querySelectorAll('.fm-notebook-code')].map((pre) => pre.textContent)).toEqual([
+      source,
+      source,
+    ]);
+  });
+
+  it('shows Markdown and HTML beyond the render budget as source', () => {
+    const html = `<b>bold</b><!--${'x'.repeat(MAX_RENDERED_CHARS * 0.6)}-->`;
+    const notebook = notebookOf([
+      { ...codeCell(''), outputs: [{ type: 'html', html }] },
+      { ...codeCell(''), outputs: [{ type: 'html', html }] },
+      { ...codeCell('# Small'), type: 'markdown' },
+    ]);
+    m.mount(root, { view: () => renderNotebook(notebook) });
+    expect(root.querySelectorAll('b')).toHaveLength(1);
+    expect(root.querySelector('.fm-notebook-output')?.textContent).toContain('<b>bold</b>');
+    expect(root.querySelector('h1')?.textContent).toContain('Small');
   });
 
   it('renders cells and stored outputs', async () => {

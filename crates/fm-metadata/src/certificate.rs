@@ -116,7 +116,11 @@ fn read_pem(data: &[u8]) -> Result<CertificateFile, CertificateError> {
     let mut file = CertificateFile::default();
     // The base64 of the certificate block being read; other blocks are skipped unread.
     let mut block: Option<String> = None;
-    for line in text.lines().map(str::trim) {
+    // A byte order mark, also one amid concatenated files, would hide a `BEGIN` line.
+    for line in text
+        .lines()
+        .map(|line| line.trim_start_matches('\u{feff}').trim())
+    {
         if let Some(label) = line.strip_prefix("-----BEGIN ") {
             let label = label.trim_end_matches('-');
             file.has_private_key |= label.contains("PRIVATE KEY");
@@ -349,6 +353,13 @@ mod tests {
         assert!(!format!("{file:?}").contains("secret"));
         let only = read_certificates(key, None).expect("key only");
         assert!(only.has_private_key && only.certificates.is_empty());
+    }
+
+    #[test]
+    fn a_byte_order_mark_does_not_hide_a_private_key() {
+        let key = b"\xef\xbb\xbf-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n";
+        let file = read_certificates(key, None).expect("key only");
+        assert!(file.has_private_key);
     }
 
     #[test]
