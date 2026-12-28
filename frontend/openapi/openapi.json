@@ -4422,6 +4422,54 @@
         }
       }
     },
+    "/api/v1/files/font": {
+      "post": {
+        "summary": "The names and coverage of a font file.",
+        "operationId": "readFontInfo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadFontInfoRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FontInfoDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a readable font",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The file is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/files/geo/read": {
       "post": {
         "summary": "Reads a GeoJSON, GPX, KML or KMZ file into GeoJSON features for the map viewer (task 0277).",
@@ -25551,6 +25599,59 @@
           "cdCase"
         ]
       },
+      "FontInfoDto": {
+        "type": "object",
+        "description": "What a font specimen shows.",
+        "required": [
+          "codepoints",
+          "codepointCount"
+        ],
+        "properties": {
+          "codepointCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many characters the font maps in all.",
+            "minimum": 0
+          },
+          "codepoints": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "The first mapped characters, in order, for the glyph grid."
+          },
+          "family": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Family name."
+          },
+          "fullName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Full name."
+          },
+          "style": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Style name."
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Version string."
+          }
+        }
+      },
       "ForgetFolderViewRequestDto": {
         "type": "object",
         "description": "Forgets the remembered view of one folder (`POST /api/v1/folder-views/forget`, task 0270).",
@@ -38204,6 +38305,20 @@
           "eof": true,
           "probablyBinary": false
         }
+      },
+      "ReadFontInfoRequestDto": {
+        "type": "object",
+        "description": "Asks for the names and coverage of a font file.",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "A TrueType, OpenType, WOFF or WOFF2 file."
+          }
+        },
+        "additionalProperties": false
       },
       "ReadGeoFileRequestDto": {
         "type": "object",

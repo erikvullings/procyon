@@ -13,6 +13,7 @@ import { delegateMethods } from './compose-clients';
 import type {
   AudioTagsClient,
   ConnectionClient,
+  DocumentPreviewClient,
   EncryptedFolderClient,
   FileManagerClient,
   LanClient,
@@ -30,6 +31,7 @@ import type {
 import { MockAudioTagsClient } from './mock-audio-tags-client';
 import { MockConnectionClient } from './mock-connection-client';
 import { MockContext } from './mock-context';
+import { MockDocumentPreviewClient } from './mock-document-preview-client';
 import { MockEncryptedFolderClient } from './mock-encrypted-folder-client';
 import { MockLanClient } from './mock-lan-client';
 import { MockNotesClient } from './mock-notes-client';
@@ -70,6 +72,7 @@ export interface MockFileManagerClient
     VaultClient,
     RecipeClient,
     AudioTagsClient,
+    DocumentPreviewClient,
     LanClient,
     SettingsBundleClient,
     RuleClient {}
@@ -89,6 +92,8 @@ export class MockFileManagerClient implements FileManagerClient {
   protected readonly recipeClient = new MockRecipeClient();
   /** Read by name through `delegateMethods`, hence not `private`. */
   protected readonly audioTagsClient = new MockAudioTagsClient();
+  /** Read by name through `delegateMethods`, hence not `private`. */
+  protected readonly documentPreviewClient = new MockDocumentPreviewClient();
   /** Read by name through `delegateMethods`, hence not `private`. */
   protected readonly settingsBundleClient = new MockSettingsBundleClient();
   protected readonly ruleClient = new MockRuleClient();
@@ -234,6 +239,7 @@ delegateMethods(MockFileManagerClient, {
   vaultClient: MockVaultClient,
   recipeClient: MockRecipeClient,
   audioTagsClient: MockAudioTagsClient,
+  documentPreviewClient: MockDocumentPreviewClient,
   settingsBundleClient: MockSettingsBundleClient,
   ruleClient: MockRuleClient,
   lanClient: MockLanClient,

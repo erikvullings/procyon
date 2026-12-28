@@ -4688,6 +4688,15 @@ export const en = {
     deleteSelectedDuplicates: 'Delete selected duplicates',
     deleteSelectedDuplicateCount: 'Delete {count} selected duplicate(s)…',
   },
+  documentPreview: {
+    tooLarge: 'Too large to preview.',
+    fontSample: 'The quick brown fox jumps over the lazy dog. 0123456789',
+    fontFamily: 'Family',
+    fontStyle: 'Style',
+    fontVersion: 'Version',
+    fontCharacters: 'Characters',
+    fontNotRendered: 'This font cannot be drawn here.',
+  },
   playlist: {
     format: 'Format',
     trackCount: { 1: '1 track', n: '{n} tracks' },

@@ -132,6 +132,7 @@ import type {
   FindLinkReplacementsResponseDto,
   FinderTagsDto,
   FinishUploadRequest,
+  FontInfoDto,
   ForgetFolderViewRequestDto,
   ForkChatConversationRequestDto,
   GenerateDocumentSummaryRequestDto,
@@ -321,6 +322,7 @@ import type {
   ReadDocxPreviewResourceResponseDto,
   ReadFileRangeRequestDto,
   ReadFileRangeResponseDto,
+  ReadFontInfoRequestDto,
   ReadGeoFileRequestDto,
   ReadImageGpsRequestDto,
   ReadImageGpsResponseDto,
@@ -5439,6 +5441,54 @@ export const saveEditableFile = async (saveEditableFileRequestDto: SaveEditableF
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(saveEditableFileRequestDto)
+  }
+);}
+
+
+
+export type readFontInfoResponse200 = {
+  data: FontInfoDto
+  status: 200
+}
+
+export type readFontInfoResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type readFontInfoResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type readFontInfoResponseSuccess = (readFontInfoResponse200) & {
+  headers: Headers;
+};
+export type readFontInfoResponseError = (readFontInfoResponse400 | readFontInfoResponse403) & {
+  headers: Headers;
+};
+
+export type readFontInfoResponse = (readFontInfoResponseSuccess | readFontInfoResponseError)
+
+export const getReadFontInfoUrl = () => {
+
+
+
+
+  return `/api/v1/files/font`
+}
+
+/**
+ * @summary The names and coverage of a font file.
+ */
+export const readFontInfo = async (readFontInfoRequestDto: ReadFontInfoRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<readFontInfoResponse> => {
+
+  return fetchMutator<readFontInfoResponse>(getReadFontInfoUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(readFontInfoRequestDto)
   }
 );}
 

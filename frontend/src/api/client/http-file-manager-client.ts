@@ -803,8 +803,11 @@ import {
   uploadFileInChunks,
 } from './browser-transfer';
 import { BrowserWindowHost } from './browser-window-host';
+import { delegateMethods } from './compose-clients';
+import type { DocumentPreviewClient } from './document-preview-client';
 import type { FileManagerClient, NativeFileDrop } from './file-manager-client';
 import { expectStatus, init } from './http-call';
+import { HttpDocumentPreviewClient } from './http-document-preview-client';
 import { createHttpTerminalClient } from './http-terminal-client';
 import { buildMediaUrl, locationParameter } from './media-url';
 import { trustedOneDriveAuthorizationUrl } from './onedrive-authorization-url';
@@ -833,7 +836,12 @@ function lanUnavailable(): Promise<never> {
  * `models/runtime-capabilities.ts`), so no DTO mapping step is needed there; keep any real
  * DTO → model mapping in one shared module so the Tauri/mock adapters can reuse it.
  */
+export interface HttpFileManagerClient extends DocumentPreviewClient {}
+
+// biome-ignore lint/suspicious/noUnsafeDeclarationMerging: `delegateMethods` installs these methods.
 export class HttpFileManagerClient implements FileManagerClient {
+  /** Read by name through `delegateMethods`, hence not `private`. */
+  protected readonly documentPreviewClient = new HttpDocumentPreviewClient();
   readonly supportsAppUpdates = false;
   readonly supportsAppDataRemoval = false;
   readonly windowHost = new BrowserWindowHost();
@@ -4937,3 +4945,5 @@ function actionFromDto(dto: ActionDescriptorDto): ActionDescriptor {
         : { kind: 'core' },
   };
 }
+
+delegateMethods(HttpFileManagerClient, { documentPreviewClient: HttpDocumentPreviewClient });

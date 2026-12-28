@@ -4812,6 +4812,16 @@ export const it = {
     deleteSelectedDuplicates: 'Elimina duplicati selezionati',
     deleteSelectedDuplicateCount: 'Elimina {count} duplicato/i selezionato/i…',
   },
+  documentPreview: {
+    tooLarge: 'Troppo grande per l’anteprima.',
+    fontSample:
+      'Quel vituperabile xenofobo zelante assaggia il whisky ed esclama: alleluja! 0123456789',
+    fontFamily: 'Famiglia',
+    fontStyle: 'Stile',
+    fontVersion: 'Versione',
+    fontCharacters: 'Caratteri',
+    fontNotRendered: 'Questo font non può essere disegnato qui.',
+  },
   playlist: {
     format: 'Formato',
     trackCount: { 1: '1 traccia', n: '{n} tracce' },

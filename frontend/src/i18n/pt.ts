@@ -4821,6 +4821,15 @@ export const pt = {
     deleteSelectedDuplicates: 'Eliminar duplicados selecionados',
     deleteSelectedDuplicateCount: 'Eliminar {count} duplicado(s) selecionado(s)…',
   },
+  documentPreview: {
+    tooLarge: 'Demasiado grande para pré-visualizar.',
+    fontSample: 'Luís argüia à Júlia que brações, fé, chá, óxido, pôr, zângão. 0123456789',
+    fontFamily: 'Família',
+    fontStyle: 'Estilo',
+    fontVersion: 'Versão',
+    fontCharacters: 'Caracteres',
+    fontNotRendered: 'Não é possível desenhar este tipo de letra aqui.',
+  },
   playlist: {
     format: 'Formato',
     trackCount: { 1: '1 faixa', n: '{n} faixas' },

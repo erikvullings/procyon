@@ -4866,6 +4866,15 @@ export const de = {
     deleteSelectedDuplicates: 'Ausgewählte Duplikate löschen',
     deleteSelectedDuplicateCount: '{count} ausgewählte Duplikat(e) löschen…',
   },
+  documentPreview: {
+    tooLarge: 'Zu groß für die Vorschau.',
+    fontSample: 'Victor jagt zwölf Boxkämpfer quer über den großen Sylter Deich. 0123456789',
+    fontFamily: 'Familie',
+    fontStyle: 'Schnitt',
+    fontVersion: 'Version',
+    fontCharacters: 'Zeichen',
+    fontNotRendered: 'Diese Schrift kann hier nicht dargestellt werden.',
+  },
   playlist: {
     format: 'Format',
     trackCount: { 1: '1 Titel', n: '{n} Titel' },

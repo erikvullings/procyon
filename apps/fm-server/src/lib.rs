@@ -297,6 +297,9 @@ fn api_router() -> OpenApiRouter<AppState> {
             routes::settings_bundle::restore_settings_backup
         ))
         .routes(utoipa_axum::routes!(routes::files::read_audio_tags))
+        .routes(utoipa_axum::routes!(
+            routes::document_preview::read_font_info
+        ))
         .routes(utoipa_axum::routes!(routes::files::extract_audio_cover))
         .routes(utoipa_axum::routes!(routes::files::read_image_gps))
         .routes(utoipa_axum::routes!(routes::files::read_image_summaries))

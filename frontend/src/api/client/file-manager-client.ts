@@ -1,6 +1,7 @@
 import type { OrganizerRequest, OrganizerResponse } from '../../models/watched-folders';
 import type { AudioTagsClient } from './audio-tags-client';
 import type { ConnectionClient } from './connection-client';
+import type { DocumentPreviewClient } from './document-preview-client';
 import type { EncryptedFolderClient } from './encrypted-folder-client';
 import type { LanClient } from './lan-client';
 import type { NotesClient } from './notes-client';
@@ -26,6 +27,7 @@ export type {
   WindowChrome,
 } from './client-types';
 export type { ConnectionClient } from './connection-client';
+export type { DocumentPreviewClient } from './document-preview-client';
 export type { EncryptedFolderClient } from './encrypted-folder-client';
 export type { LanClient } from './lan-client';
 export type { NotesClient } from './notes-client';
@@ -68,6 +70,7 @@ export interface FileManagerClient
     RecipeClient,
     RuleClient,
     AudioTagsClient,
+    DocumentPreviewClient,
     SettingsBundleClient,
     LanClient {
   /** The host window (title, chrome, native menu, controls, full screen); see {@link WindowHostClient}. */

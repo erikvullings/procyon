@@ -3594,6 +3594,8 @@ dependencies = [
 name = "fm-metadata"
 version = "0.8.0-17"
 dependencies = [
+ "brotli 8.0.4",
+ "brotli-decompressor 6.4.0",
  "flate2",
  "image",
  "kamadak-exif",
@@ -3610,6 +3612,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tiff",
+ "ttf-parser",
 ]
 
 [[package]]

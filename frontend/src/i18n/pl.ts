@@ -4780,6 +4780,15 @@ export const pl = {
     deleteSelectedDuplicates: 'Usuń zaznaczone duplikaty',
     deleteSelectedDuplicateCount: 'Usuń {count} zaznaczony(ch) duplikat(ów)…',
   },
+  documentPreview: {
+    tooLarge: 'Zbyt duży na podgląd.',
+    fontSample: 'Zażółć gęślą jaźń. 0123456789',
+    fontFamily: 'Rodzina',
+    fontStyle: 'Styl',
+    fontVersion: 'Wersja',
+    fontCharacters: 'Znaki',
+    fontNotRendered: 'Nie można narysować tej czcionki.',
+  },
   playlist: {
     format: 'Format',
     trackCount: { 1: '1 utwór', n: '{n} utworów' },

@@ -4814,6 +4814,15 @@ export const es = {
     deleteSelectedDuplicates: 'Eliminar duplicados seleccionados',
     deleteSelectedDuplicateCount: 'Eliminar {count} duplicado(s) seleccionado(s)…',
   },
+  documentPreview: {
+    tooLarge: 'Demasiado grande para la vista previa.',
+    fontSample: 'El veloz murciélago hindú comía feliz cardillo y kiwi. 0123456789',
+    fontFamily: 'Familia',
+    fontStyle: 'Estilo',
+    fontVersion: 'Versión',
+    fontCharacters: 'Caracteres',
+    fontNotRendered: 'Esta fuente no se puede dibujar aquí.',
+  },
   playlist: {
     format: 'Formato',
     trackCount: { 1: '1 pista', n: '{n} pistas' },

@@ -4852,6 +4852,15 @@ export const fr = {
     deleteSelectedDuplicates: 'Supprimer les doublons sélectionnés',
     deleteSelectedDuplicateCount: 'Supprimer {count} doublon(s) sélectionné(s)…',
   },
+  documentPreview: {
+    tooLarge: 'Trop volumineux pour l’aperçu.',
+    fontSample: 'Portez ce vieux whisky au juge blond qui fume. 0123456789',
+    fontFamily: 'Famille',
+    fontStyle: 'Style',
+    fontVersion: 'Version',
+    fontCharacters: 'Caractères',
+    fontNotRendered: 'Cette police ne peut pas être dessinée ici.',
+  },
   playlist: {
     format: 'Format',
     trackCount: { 1: '1 piste', n: '{n} pistes' },

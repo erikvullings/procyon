@@ -34,6 +34,7 @@ import { PlaylistView, type PlaylistViewAttrs } from '../playlist/playlist-view'
 import { copyText } from './clipboard';
 import { previewExtension } from './content-preview';
 import { copyWithToast } from './copy-with-toast';
+import { DocumentView } from './document/document-view';
 import { documentSummaryActionKey, supportsDocumentSummary } from './document-summary-support';
 import type { FileViewerMetadata } from './file-metadata';
 import type {
@@ -2773,7 +2774,15 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                                                         ? {}
                                                         : { onPlay: attrs.onPlayTracks }),
                                                     })
-                                                  : renderImageBody(attrs, state, onImageLoad),
+                                                  : state.content.kind === 'document'
+                                                    ? [
+                                                        // Keyed: another file gets fresh state.
+                                                        m(DocumentView, {
+                                                          key: state.entry.location.uri,
+                                                          document: state.content.document,
+                                                        }),
+                                                      ]
+                                                    : renderImageBody(attrs, state, onImageLoad),
           state.status === 'ready' && state.metadataPanelOpen === true
             ? m(
                 // A plain text file's details fit one line: shown as a status bar, like the pane's.

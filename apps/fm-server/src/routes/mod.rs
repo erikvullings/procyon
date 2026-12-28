@@ -13,6 +13,7 @@ pub(crate) mod connection;
 pub(crate) mod corpus_themes;
 pub(crate) mod diagnostics;
 pub(crate) mod directory;
+pub(crate) mod document_preview;
 pub(crate) mod document_summary;
 pub(crate) mod download_zip;
 pub(crate) mod encrypted_folders;

@@ -7,6 +7,7 @@ import {
 } from '../directory-table/entry-icons';
 import { ARCHIVE_SUFFIXES } from '../navigation/archive-location';
 import { PLAYLIST_EXTENSIONS } from '../playlist/playlist-parser';
+import { type DocumentKind, documentKindFor } from './document/document-kind';
 import { RENDITION_IMAGE_EXTENSIONS } from './image-rendition';
 
 /**
@@ -27,6 +28,7 @@ export type PreviewKind =
   | 'pptx'
   | 'archiveSummary'
   | 'playlist'
+  | DocumentKind
   | 'metadata'
   | 'unsupported';
 
@@ -81,6 +83,10 @@ export function resolvePreviewKind(entry: EntrySummary): PreviewKind {
   }
   if (extension !== undefined && PLAYLIST_EXTENSIONS.includes(extension)) {
     return 'playlist';
+  }
+  const documentKind = documentKindFor(extension);
+  if (documentKind !== undefined) {
+    return documentKind;
   }
   const lowerName = entry.name.toLocaleLowerCase('en-US');
   if (ARCHIVE_SUFFIXES.some((suffix) => lowerName.endsWith(suffix))) {

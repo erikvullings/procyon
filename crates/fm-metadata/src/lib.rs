@@ -10,6 +10,7 @@ mod bmff;
 mod cache;
 mod color;
 mod embedded_thumbnail;
+mod font;
 mod heif;
 mod image_batch;
 mod image_edit;
@@ -45,6 +46,7 @@ pub use embedded_thumbnail::{
     EMBEDDED_PREVIEW_PREFIX_BYTES, jpeg_with_embedded_preview_for_tests,
     thumbnail_from_embedded_preview,
 };
+pub use font::{FontError, FontInfo, read_font_info};
 pub use heif::{
     SUPPORTED_HEIF_EXTENSIONS, generate_heif_thumbnail, heif_with_jpeg_for_tests,
     is_supported_heif_extension,

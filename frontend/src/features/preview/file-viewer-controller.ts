@@ -1,3 +1,4 @@
+import type { DocumentPreviewClient } from '../../api/client/document-preview-client.ts';
 import type { OperationClient } from '../../api/client/operation-client.ts';
 import type { PluginClient } from '../../api/client/plugin-client.ts';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
@@ -46,6 +47,8 @@ import {
   readEntireFileBytes,
   resolvePreviewKind,
 } from './content-preview';
+import { type DocumentKind, isDocumentKind } from './document/document-kind';
+import { type FileViewerDocumentContent, loadDocument } from './document/document-loader';
 import { prepareDocxPreviewHtml, searchDocxHtml } from './docx-preview';
 import {
   type EpubImageResource,
@@ -131,7 +134,8 @@ export type FileViewerClient = Pick<
   | 'openPptxPreview'
   | 'readPptxPreviewPdf'
   | 'closePptxPreview'
->;
+> &
+  DocumentPreviewClient;
 
 /** Bytes fetched per text window load (initial load and each "load more" append). */
 export const TEXT_WINDOW_BYTES = 64 * 1024;
@@ -453,7 +457,8 @@ export type FileViewerState =
         | FileViewerStructuredTableContent
         | FileViewerStructuredJsonContent
         | FileViewerStructuredFallbackContent
-        | FileViewerSqliteContent;
+        | FileViewerSqliteContent
+        | FileViewerDocumentContent;
       readonly search?: FileViewerSearchState;
       /** Simple PDF text search state (`pdf` content only). */
       readonly pdfSearch?: FileViewerPdfSearchState;
@@ -1848,6 +1853,17 @@ export function createFileViewerController(
     return true;
   }
 
+  async function showDocument(controller: AbortController, kind: DocumentKind): Promise<void> {
+    const document = await loadDocument(client, entry, kind, controller.signal);
+    if (!isCurrent(controller)) return;
+    publish({
+      status: 'ready',
+      entry,
+      content: { kind: 'document', document },
+      metadataPanelOpen: initialMetadataOpen,
+    });
+  }
+
   async function load(): Promise<void> {
     const controller = beginRequest();
     publish({ status: 'loading', entry });
@@ -1885,6 +1901,8 @@ export function createFileViewerController(
         const format = playlistFormatForExtension(previewExtension(entry));
         if (format === undefined) publish({ status: 'unsupported', entry });
         else await loadPlaylist(controller, format);
+      } else if (isDocumentKind(kind)) {
+        await showDocument(controller, kind);
       } else if (kind === 'text' && previewRoute() !== undefined) {
         await loadPluginPreview(controller, previewRoute() as PreviewPluginRoute);
       } else if (kind === 'text') {

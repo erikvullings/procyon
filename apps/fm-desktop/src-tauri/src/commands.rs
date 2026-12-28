@@ -3371,6 +3371,11 @@ pub(crate) fn restore_settings_backup(
 }
 
 service_command! {
+/// The names and coverage of a font file (task 0520).
+    [async result] read_font_info(request: fm_transport_dto::ReadFontInfoRequestDto) -> fm_transport_dto::FontInfoDto;
+}
+
+service_command! {
 /// The editable tags of audio files (task 0538).
     [async result] read_audio_tags(request: fm_transport_dto::ReadAudioTagsRequestDto) -> Vec<fm_transport_dto::AudioTagsDto>;
 }

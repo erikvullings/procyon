@@ -422,6 +422,8 @@ import type { ToolbarLayoutDto } from '../generated/models/toolbarLayoutDto';
 import type { WorkspaceDto } from '../generated/models/workspaceDto';
 import type { UploadFileOptions } from './browser-transfer';
 import type { NativeDragEvent } from './client-types';
+import { delegateMethods } from './compose-clients';
+import type { DocumentPreviewClient } from './document-preview-client';
 import type { FileManagerClient, NativeFileDrop } from './file-manager-client';
 import { trustedOneDriveAuthorizationUrl } from './onedrive-authorization-url';
 import { operationFromDto } from './operation-mapping';
@@ -429,6 +431,7 @@ import type { PhotoJobOptions } from './photos-client';
 import { semanticVocabularyFromDto } from './semantic-vocabulary-mapping';
 import { settingsFromDto, settingsToDto } from './settings-mapping';
 import { toCommandError } from './tauri-command-error';
+import { TauriDocumentPreviewClient } from './tauri-document-preview-client';
 import { tauriTerminalClient } from './tauri-terminal-client';
 import { tauriWindowHost } from './tauri-window-host';
 import { toolbarLayoutFromDto, toolbarLayoutToDto } from './toolbar-layout-mapping';
@@ -568,7 +571,12 @@ async function invokeStoppable<T>(
  * waiting; the Rust command runs on). The window host and embedded terminal are the Tauri
  * implementations in `tauri-window-host.ts` and `tauri-terminal-client.ts`.
  */
+export interface TauriFileManagerClient extends DocumentPreviewClient {}
+
+// biome-ignore lint/suspicious/noUnsafeDeclarationMerging: `delegateMethods` installs these methods.
 export class TauriFileManagerClient implements FileManagerClient {
+  /** Read by name through `delegateMethods`, hence not `private`. */
+  protected readonly documentPreviewClient = new TauriDocumentPreviewClient(invoke);
   readonly supportsAppUpdates = true;
   readonly supportsAppDataRemoval = true;
   readonly windowHost = tauriWindowHost;
@@ -3830,3 +3838,5 @@ export class TauriFileManagerClient implements FileManagerClient {
     );
   }
 }
+
+delegateMethods(TauriFileManagerClient, { documentPreviewClient: TauriDocumentPreviewClient });

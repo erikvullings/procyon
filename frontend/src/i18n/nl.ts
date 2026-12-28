@@ -4811,6 +4811,15 @@ export const nl = {
     deleteSelectedDuplicates: 'Geselecteerde duplicaten verwijderen',
     deleteSelectedDuplicateCount: '{count} geselecteerde duplicaten verwijderen…',
   },
+  documentPreview: {
+    tooLarge: 'Te groot voor een voorbeeld.',
+    fontSample: "Pa's wijze lynx bezag vroom het fikse aquaduct. 0123456789",
+    fontFamily: 'Familie',
+    fontStyle: 'Stijl',
+    fontVersion: 'Versie',
+    fontCharacters: 'Tekens',
+    fontNotRendered: 'Dit lettertype kan hier niet worden getekend.',
+  },
   playlist: {
     format: 'Indeling',
     trackCount: { 1: '1 nummer', n: '{n} nummers' },

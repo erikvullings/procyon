@@ -5,6 +5,7 @@ pub(crate) mod audio_tags;
 pub(crate) mod cancellable_requests;
 pub(crate) mod content_streaming;
 pub(crate) mod docx_preview;
+pub(crate) mod font_preview;
 pub(crate) mod geo_files;
 pub(crate) mod geo_transform;
 pub(crate) mod image_batch;

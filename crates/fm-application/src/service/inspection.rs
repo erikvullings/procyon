@@ -135,6 +135,17 @@ impl FileManagerService {
         crate::media::audio_tags::read_tags(&self.providers, request).await
     }
 
+    /// The names and coverage of a font file (task 0520).
+    ///
+    /// # Errors
+    /// The file is too large, unreadable or not a font.
+    pub async fn read_font_info(
+        &self,
+        request: fm_transport_dto::ReadFontInfoRequestDto,
+    ) -> Result<fm_transport_dto::FontInfoDto, ApplicationError> {
+        crate::media::font_preview::read_font_info(&self.providers, request).await
+    }
+
     /// Saves an audio file's embedded cover as a new file beside it (task 0538).
     ///
     /// # Errors

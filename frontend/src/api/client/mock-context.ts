@@ -69,6 +69,7 @@ import { EventStreamSignalRegistry, MutableEventStreamStatus } from '../events/e
 import type { MockConnectionClient } from './mock-connection-client';
 import type { GeneratedDirectorySize } from './mock-directory-generator';
 import { createGeneratedDirectory, GENERATED_DIRECTORY_SIZES } from './mock-directory-generator';
+import { mockDocumentContent } from './mock-document-fixtures';
 import { validateMockFacetFilters } from './mock-facet-filters';
 import type { MockImageBatch } from './mock-image-generation';
 import {
@@ -770,7 +771,7 @@ export class MockContext {
   fileContentFor(uri: string): Uint8Array {
     let content = this.fileContents.get(uri);
     if (content === undefined) {
-      content = syntheticFileContent(uri);
+      content = mockDocumentContent(uri) ?? syntheticFileContent(uri);
       this.fileContents.set(uri, content);
     }
     return content;

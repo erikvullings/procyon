@@ -21,6 +21,7 @@ pub mod connection;
 pub mod corpus_themes;
 pub mod diagnostics;
 pub mod disk_usage;
+mod document_preview;
 pub mod document_summary;
 mod encrypted_folder;
 pub mod entry;
@@ -180,6 +181,7 @@ pub use disk_usage::{
     SaveDiskUsageScanRequestDto, SavedDiskUsageScanDto, ScanDiskUsageRequestDto,
     ScanDiskUsageResponseDto, join_disk_usage_uri,
 };
+pub use document_preview::{FontInfoDto, ReadFontInfoRequestDto};
 pub use document_summary::{
     DocumentSummaryDto, DocumentSummaryPreviewDto, DocumentSummarySelectionModeDto,
     DocumentSummaryTargetDto, GenerateDocumentSummaryRequestDto, GetDocumentSummaryRequestDto,

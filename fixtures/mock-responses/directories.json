@@ -13,9 +13,10 @@
     { "name": "Projects", "kind": "directory" }
   ],
   "mock:///Documents/Projects": [
+    
     { "name": "file-manager.md", "kind": "file", "size": 2048 }
   ],
   "mock:///Empty": [],
   "mock:///Unreadable": [],
-  "mock:///Applications": [{ "name": "Widget.app", "kind": "file", "size": 4096 }]
+  "mock:///Applications": [{ "name": "Wordmark.ttf", "kind": "file", "size": 908 },{ "name": "Widget.app", "kind": "file", "size": 4096 }]
 }
