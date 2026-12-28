@@ -427,7 +427,7 @@ fn v1_policy_fixture_migrates_without_losing_consent_or_scope() {
     let store = SemanticLibraryPolicyStore::new(directory.path());
     std::fs::create_dir_all(store.path().parent().expect("policy parent"))
         .expect("create policy directory");
-    std::fs::write(store.path(), include_bytes!("fixtures/policy-v1.json"))
+    std::fs::write(store.path(), include_bytes!("../fixtures/policy-v1.json"))
         .expect("write v1 fixture");
 
     let migrated = store.load().expect("migrate policy");
@@ -456,7 +456,7 @@ fn v1_policy_fixture_gains_a_durable_revision_that_stales_every_older_token() {
     let store = SemanticLibraryPolicyStore::new(directory.path());
     std::fs::create_dir_all(store.path().parent().expect("policy parent"))
         .expect("create policy directory");
-    std::fs::write(store.path(), include_bytes!("fixtures/policy-v1.json"))
+    std::fs::write(store.path(), include_bytes!("../fixtures/policy-v1.json"))
         .expect("write v1 fixture");
 
     let migrated = store.load().expect("migrate policy");
@@ -475,7 +475,7 @@ fn v2_policy_fixture_migrates_to_a_durable_monotonic_revision() {
     let store = SemanticLibraryPolicyStore::new(directory.path());
     std::fs::create_dir_all(store.path().parent().expect("policy parent"))
         .expect("create policy directory");
-    std::fs::write(store.path(), include_bytes!("fixtures/policy-v2.json"))
+    std::fs::write(store.path(), include_bytes!("../fixtures/policy-v2.json"))
         .expect("write v2 fixture");
 
     let mut migrated = store.load().expect("migrate policy");
