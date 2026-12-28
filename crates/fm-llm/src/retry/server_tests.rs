@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpSocket};
 
 use super::*;
 use crate::StreamPiece;
@@ -204,13 +204,14 @@ async fn probes_ask_once() {
 
 #[tokio::test]
 async fn a_connection_that_is_refused_is_retried_and_cancellation_stops_it() {
-    // Nothing listens here.
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    // Nothing listens here. The port stays bound meanwhile: a freed one is soon another test's
+    // server, which would then answer this.
+    let unheard = TcpSocket::new_v4().unwrap();
+    unheard.bind("127.0.0.1:0".parse().unwrap()).unwrap();
     let url = format!(
         "http://{}/v1/chat/completions",
-        listener.local_addr().unwrap()
+        unheard.local_addr().unwrap()
     );
-    drop(listener);
     // Cancelled on the first retry notice, not after a time: a system may take longer than any
     // fixed time to report a refused connection (Windows does).
     let cancellation = CancellationToken::new();
