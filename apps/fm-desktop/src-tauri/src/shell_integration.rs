@@ -546,6 +546,8 @@ mod tests {
         }
     }
 
+    /// Only the symlink tests ask, and those need Unix.
+    #[cfg(unix)]
     fn installed(host: &Host) -> Vec<(Integration, bool)> {
         host.statuses()
             .into_iter()
