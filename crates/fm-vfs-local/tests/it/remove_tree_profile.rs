@@ -1,5 +1,5 @@
 //! Timing of recursive deletion of a large tree. Run with
-//! `cargo test -p fm-vfs-local --release --test remove_tree_profile -- --ignored --nocapture`.
+//! `cargo test -p fm-vfs-local --release --test it remove_tree_profile:: -- --ignored --nocapture`.
 
 use std::fs;
 use std::sync::Arc;
