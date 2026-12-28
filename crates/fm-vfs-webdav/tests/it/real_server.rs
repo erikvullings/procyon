@@ -1,6 +1,6 @@
 //! Integration coverage for the WebDAV provider against a **real, third-party
 //! WebDAV server implementation** — Apache httpd with `mod_dav` — rather than
-//! the in-process hand-rolled fixture (`tests/provider.rs`).
+//! the in-process hand-rolled fixture (`tests/it/provider.rs`).
 //!
 //! This is the acceptance criterion that the sandbox could not satisfy back in
 //! task 0147 (no Docker/`podman` there): *"tested against at least one real
