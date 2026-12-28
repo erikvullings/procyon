@@ -940,6 +940,8 @@ export const de = {
     viewing: '{name} wird angezeigt',
     copyFailed: 'Kopieren fehlgeschlagen.',
     imageCopied: 'Bild kopiert.',
+    renditionFailed:
+      'Dieses Bild kann nicht angezeigt werden. Die Datei ist möglicherweise beschädigt, nur online verfügbar oder benötigt einen Systemcodec.',
     textCopied: 'Text kopiert.',
     showInfo: 'Info anzeigen (Alt+Leertaste)',
     loadingMetadata: 'Metadaten werden geladen…',

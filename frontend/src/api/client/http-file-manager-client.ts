@@ -499,6 +499,7 @@ import {
   deleteImagePrompt as requestImagePromptDelete,
   saveImagePrompt as requestImagePromptSave,
   listImagePrompts as requestImagePrompts,
+  getImageRendition as requestImageRendition,
   saveGeneratedImage as requestImageSave,
   readImageSummaries as requestImageSummaries,
   importIntoVault as requestImportIntoVaultCall,
@@ -746,6 +747,7 @@ import { semanticVocabularyFromDto } from './semantic-vocabulary-mapping';
 import { searchScopeToDto, settingsFromDto, settingsToDto } from './settings-mapping';
 import { toolbarLayoutFromDto, toolbarLayoutToDto } from './toolbar-layout-mapping';
 import { clearWebClipboard, copyWebClipboard } from './web-clipboard-secret';
+import type { ImageRenditionOptions } from './workspace-client';
 
 /**
  * HTTP transport adapter, wrapping the Orval-generated client behind `FileManagerClient`
@@ -1504,6 +1506,19 @@ export class HttpFileManagerClient implements FileManagerClient {
     } catch {
       return undefined;
     }
+  }
+
+  async getImageRendition(
+    location: FileLocation,
+    options: ImageRenditionOptions,
+    signal?: AbortSignal,
+  ): Promise<Uint8Array> {
+    const data = await expectStatus(
+      'getImageRendition',
+      200,
+      requestImageRendition({ uri: location.uri, ...options }, init(signal)),
+    );
+    return new Uint8Array(await data.arrayBuffer());
   }
 
   async getFinderTags(locationUri: string, signal?: AbortSignal): Promise<FinderTags | undefined> {

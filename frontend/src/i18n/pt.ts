@@ -933,6 +933,8 @@ export const pt = {
     viewing: 'A visualizar {name}',
     copyFailed: 'Falha ao copiar.',
     imageCopied: 'Imagem copiada.',
+    renditionFailed:
+      'Não é possível mostrar esta imagem. O ficheiro pode estar danificado, apenas online ou precisar de um codec do sistema.',
     textCopied: 'Texto copiado.',
     showInfo: 'Mostrar informação (Alt+Espaço)',
     loadingMetadata: 'A carregar metadados…',

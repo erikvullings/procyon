@@ -920,6 +920,8 @@ export const en = {
     viewing: 'Viewing {name}',
     copyFailed: 'Copy failed.',
     imageCopied: 'Image copied.',
+    renditionFailed:
+      'This picture cannot be shown. The file may be damaged, online only, or of a kind that needs a system codec.',
     textCopied: 'Text copied.',
     showInfo: 'Show info (Alt+Space)',
     loadingMetadata: 'Loading metadata…',

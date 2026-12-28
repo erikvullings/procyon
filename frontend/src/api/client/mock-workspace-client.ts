@@ -136,10 +136,12 @@ import {
   evaluateMockConnectionStatus,
   fixtureEntry,
   MockClientError,
+  RENDITION_MOCK_EXTENSIONS,
+  RENDITION_MOCK_PNG,
   THUMBNAILABLE_MOCK_EXTENSIONS,
 } from './mock-shared';
 import { MockSqliteDatabase } from './mock-sqlite-database';
-import type { WorkspaceClient } from './workspace-client';
+import type { ImageRenditionOptions, WorkspaceClient } from './workspace-client';
 
 const tagKey = (location: Location): string => `${location.providerId}\0${location.uri}`;
 
@@ -197,6 +199,20 @@ export class MockWorkspaceClient implements WorkspaceClient {
       if (!THUMBNAILABLE_MOCK_EXTENSIONS.has(extension)) return undefined;
       // JPEG magic bytes - just needs to look like an image, not decode as one.
       return new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+    });
+  }
+
+  getImageRendition(
+    location: Location,
+    _options: ImageRenditionOptions,
+    signal?: AbortSignal,
+  ): Promise<Uint8Array> {
+    return this.ctx.perform('getImageRendition', signal, () => {
+      const extension = location.uri.slice(location.uri.lastIndexOf('.') + 1).toLowerCase();
+      if (!RENDITION_MOCK_EXTENSIONS.includes(extension)) {
+        throw new MockClientError('notFound', 'no rendition for this file');
+      }
+      return Uint8Array.from(RENDITION_MOCK_PNG);
     });
   }
 

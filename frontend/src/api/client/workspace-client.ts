@@ -120,6 +120,12 @@ import type { Operation } from '../../models/operation';
 import type { HydrationOutcomeDto } from '../generated/models/hydrationOutcomeDto';
 import type { UploadFileOptions } from './browser-transfer';
 
+/** The size and format of {@link WorkspaceClient.getImageRendition}. */
+export interface ImageRenditionOptions {
+  readonly format: 'jpeg' | 'png' | 'webp';
+  readonly maxPx?: number;
+}
+
 /**
  * Workspace lifecycle, navigation, previews, metadata and connected locations.
  */
@@ -329,6 +335,14 @@ export interface WorkspaceClient {
     size: 'small' | 'medium' | 'large',
     signal?: AbortSignal,
   ): Promise<Uint8Array | undefined>;
+
+  /** A JPEG, PNG or WebP copy of a picture the web view cannot decode (task 0502), turned
+   * upright and in sRGB; full size without `maxPx`. Rejects when it cannot be drawn. */
+  getImageRendition(
+    location: Location,
+    options: ImageRenditionOptions,
+    signal?: AbortSignal,
+  ): Promise<Uint8Array>;
 
   /** Deletes every cached thumbnail (task 0500); tiles are made again when scrolled into view. */
   clearThumbnailCache(signal?: AbortSignal): Promise<void>;

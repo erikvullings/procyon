@@ -932,6 +932,8 @@ export const nl = {
     viewing: '{name} bekijken',
     copyFailed: 'Kopiëren mislukt.',
     imageCopied: 'Afbeelding gekopieerd.',
+    renditionFailed:
+      'Deze afbeelding kan niet worden getoond. Het bestand is mogelijk beschadigd, alleen online of vereist een systeemcodec.',
     textCopied: 'Tekst gekopieerd.',
     showInfo: 'Info tonen (Alt+Spatie)',
     loadingMetadata: 'Metadata laden…',

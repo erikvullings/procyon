@@ -49,6 +49,24 @@ export const directories = directoryFixtures as Record<string, FixtureEntry[]>;
 export const actions = actionFixtures as ActionDescriptor[];
 export const plugins = pluginFixtures as PluginDescriptor[];
 
+/** Extensions {@link MockFileManagerClient.getImageRendition} draws (task 0502). */
+export const RENDITION_MOCK_EXTENSIONS: readonly string[] = [
+  'heic',
+  'avif',
+  'tif',
+  'tiff',
+  'dng',
+  'cr3',
+  'psd',
+];
+
+/** A one-pixel PNG, the mock's rendition of any of them. */
+export const RENDITION_MOCK_PNG: readonly number[] = [
+  137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0,
+  0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 96, 96, 248, 207, 0, 0, 3, 134, 1,
+  128, 90, 52, 125, 107, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+];
+
 /** Extensions {@link MockFileManagerClient.getThumbnail} fakes a preview for (task 0134). */
 export const THUMBNAILABLE_MOCK_EXTENSIONS = new Set([
   'jpg',
@@ -164,6 +182,7 @@ export type MockClientMethod =
   | 'downloadEntry'
   | 'freeLocalSpace'
   | 'keepDownloaded'
+  | 'getImageRendition'
   | 'getThumbnail'
   | 'getFinderTags'
   | 'setFinderTags'

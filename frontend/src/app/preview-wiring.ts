@@ -10,10 +10,10 @@ import { isSafeExternalUrl, resolveDetectedLink } from '../features/editor/link-
 import { parentLocation } from '../features/navigation/navigation';
 import type { PrepareMedia } from '../features/player/media-access';
 import type { PluginPaneState } from '../features/plugins/plugin-panel-host';
-import { readFullImageDataUri } from '../features/preview/content-preview';
 import { createFileViewerController } from '../features/preview/file-viewer-controller';
 import { type GalleryPosition, galleryPosition, isGalleryEntry } from '../features/preview/gallery';
 import { createImagePreloader } from '../features/preview/image-preloader';
+import { readViewerImageDataUri } from '../features/preview/image-rendition';
 import { leaveLightboxFullscreen } from '../features/preview/lightbox-fullscreen';
 import { previewPluginRoutes } from '../features/preview/plugin-preview';
 import { openViewerWindow } from '../features/preview/viewer-window';
@@ -28,6 +28,7 @@ import type {
   TabProjection,
   WorkspaceProjection,
 } from '../models';
+import { capabilities } from './capabilities';
 import { environment, ui } from './panels';
 import { activeEditorOf, type EditorTab, tabKey, workspaceErrorMessage } from './shell-helpers';
 import type { ShellState } from './shell-state';
@@ -44,9 +45,12 @@ export interface PreviewCore {
 }
 
 export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
+  /** What the web view decodes itself; the backend draws the other pictures (task 0502). */
+  const imageDecoding = () => capabilities(shellState).imageDecoding;
+
   /** Warms the neighbouring images of the open gallery so paging is instant (task 0311). */
   const imagePreloader = createImagePreloader((entry, signal) =>
-    readFullImageDataUri(shellState.client, entry, signal),
+    readViewerImageDataUri(shellState.client, entry, imageDecoding(), signal),
   );
 
   function openViewer(
@@ -187,6 +191,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
         initialMetadataPanelOpen: openMetadata === true,
         prepareMedia: core.prepareMedia,
         takePreloadedImage: imagePreloader.take,
+        imageDecoding,
         update: (state) => {
           const current = shellState.viewerByTab.get(key);
           if (current === undefined) return;
@@ -236,6 +241,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
           initialMetadataPanelOpen: openMetadata === true,
           prepareMedia: core.prepareMedia,
           takePreloadedImage: imagePreloader.take,
+          imageDecoding,
           update: (state) => {
             const existing = shellState.viewerByTab.get(key);
             if (existing === undefined) return;

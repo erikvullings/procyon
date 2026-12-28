@@ -7,6 +7,7 @@ import {
 } from '../directory-table/entry-icons';
 import { ARCHIVE_SUFFIXES } from '../navigation/archive-location';
 import { PLAYLIST_EXTENSIONS } from '../playlist/playlist-parser';
+import { RENDITION_IMAGE_EXTENSIONS } from './image-rendition';
 
 /**
  * Which inline preview renderer applies to an entry (task 0071's renderer registry, shared by
@@ -51,7 +52,10 @@ export function resolvePreviewKind(entry: EntrySummary): PreviewKind {
     return 'metadata';
   }
   const extension = previewExtension(entry);
-  if (extension !== undefined && IMAGE_EXTENSIONS.includes(extension)) {
+  if (
+    extension !== undefined &&
+    (IMAGE_EXTENSIONS.includes(extension) || RENDITION_IMAGE_EXTENSIONS.includes(extension))
+  ) {
     return 'image';
   }
   if (extension !== undefined && AUDIO_EXTENSIONS.includes(extension)) {

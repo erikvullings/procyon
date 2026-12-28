@@ -932,6 +932,8 @@ export const es = {
     viewing: 'Viendo {name}',
     copyFailed: 'Error al copiar.',
     imageCopied: 'Imagen copiada.',
+    renditionFailed:
+      'No se puede mostrar esta imagen. El archivo puede estar dañado, solo en línea o necesitar un códec del sistema.',
     textCopied: 'Texto copiado.',
     showInfo: 'Mostrar información (Alt+Espacio)',
     loadingMetadata: 'Cargando metadatos…',

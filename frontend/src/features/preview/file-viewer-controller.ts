@@ -43,7 +43,6 @@ import {
   imageMimeTypeFor,
   previewExtension,
   readEntireFileBytes,
-  readFullImageDataUri,
   resolvePreviewKind,
 } from './content-preview';
 import { prepareDocxPreviewHtml, searchDocxHtml } from './docx-preview';
@@ -64,6 +63,8 @@ import {
   readImageExif,
   textMetadataFor,
 } from './file-metadata';
+import { type ImageDecodeSupport, NO_IMAGE_DECODE_SUPPORT } from './image-decode-support';
+import { needsRendition, readRenditionDataUri, readViewerImageDataUri } from './image-rendition';
 import { indexMarkdownPages } from './markdown-page-index';
 import { loadPdfDocument, type PDFDocumentProxy } from './pdf-preview';
 import {
@@ -94,6 +95,7 @@ export type FileViewerClient = Pick<
   OperationClient & PluginClient & WorkspaceClient,
   | 'readFileRange'
   | 'readGeoFile'
+  | 'getImageRendition'
   | 'mediaUrl'
   | 'resolveLinkTarget'
   | 'renderPluginPreview'
@@ -228,6 +230,8 @@ export interface FileViewerImageContent {
   readonly dataUri: string;
   readonly zoom: number;
   readonly fitToContainer: boolean;
+  /** `dataUri` is a screen-sized rendition; the full one is fetched on zooming in (task 0502). */
+  readonly screenSized?: boolean;
 }
 
 /** The currently loaded (full) audio file, played back via the native `<audio>` element - which
@@ -499,6 +503,8 @@ export interface FileViewerControllerOptions {
   readonly initialMetadataPanelOpen?: boolean;
   /** Runs before audio or video is streamed, for example to unlock an encrypted archive (task 0269). */
   readonly prepareMedia?: (location: Location, signal: AbortSignal) => Promise<void>;
+  /** What the web view decodes itself (task 0502); nothing is assumed without it. */
+  readonly imageDecoding?: () => ImageDecodeSupport;
   /** Hands over an image the gallery already started reading in the background (task 0311). */
   readonly takePreloadedImage?: (
     entry: EntrySummary,
@@ -845,6 +851,8 @@ export function createFileViewerController(
     options.update(current);
   }
 
+  let fullRendition: AbortController | undefined;
+
   function beginRequest(): AbortController {
     activeController?.abort();
     const controller = new AbortController();
@@ -1185,16 +1193,54 @@ export function createFileViewerController(
         // Fall through to a normal read.
       }
     }
-    return readFullImageDataUri(client, entry, controller.signal);
+    return readViewerImageDataUri(client, entry, decodeSupport(), controller.signal);
+  }
+
+  function decodeSupport(): ImageDecodeSupport {
+    return options.imageDecoding?.() ?? NO_IMAGE_DECODE_SUPPORT;
+  }
+
+  /** Once a screen-sized rendition is no longer fitted to the window, its full size is fetched. */
+  async function loadFullRendition(): Promise<void> {
+    const content = imageContent();
+    if (content?.screenSized !== true || content.fitToContainer) return;
+    if (fullRendition !== undefined) return;
+    const request = new AbortController();
+    fullRendition = request;
+    try {
+      const dataUri = await readRenditionDataUri(client, entry, undefined, request.signal);
+      const latest = imageContent();
+      if (request.signal.aborted || latest === undefined) return;
+      const { screenSized: _screenSized, ...rest } = latest;
+      publish({
+        ...(current as Extract<FileViewerState, { status: 'ready' }>),
+        content: { ...rest, dataUri },
+      });
+    } catch (error: unknown) {
+      // The screen-sized picture stays; the next zoom tries again.
+      if (!request.signal.aborted) console.warn('No full-size rendition', error);
+      if (fullRendition === request) fullRendition = undefined;
+    }
   }
 
   async function loadImage(controller: AbortController): Promise<void> {
-    const dataUri = await readImageDataUri(controller);
+    fullRendition?.abort();
+    fullRendition = undefined;
+    const dataUri = await readImageDataUri(controller).catch((error: unknown) => {
+      if (!needsRendition(entry, decodeSupport())) throw error;
+      throw new Error(t('viewer', 'renditionFailed'), { cause: error });
+    });
     if (!isCurrent(controller)) return;
     publish({
       status: 'ready',
       entry,
-      content: { kind: 'image', dataUri, zoom: 1, fitToContainer: true },
+      content: {
+        kind: 'image',
+        dataUri,
+        zoom: 1,
+        fitToContainer: true,
+        ...(needsRendition(entry, decodeSupport()) ? { screenSized: true } : {}),
+      },
       metadataPanelOpen: initialMetadataOpen,
     });
   }
@@ -2617,6 +2663,7 @@ export function createFileViewerController(
       ...(current as Extract<FileViewerState, { status: 'ready' }>),
       content: { ...content, zoom: nextZoomStep(base), fitToContainer: false },
     });
+    void loadFullRendition();
   }
 
   function zoomOut(): void {
@@ -2637,6 +2684,7 @@ export function createFileViewerController(
       ...(current as Extract<FileViewerState, { status: 'ready' }>),
       content: { ...content, zoom: previousZoomStep(base), fitToContainer: false },
     });
+    void loadFullRendition();
   }
 
   function setZoom(zoom: number): void {
@@ -2654,6 +2702,7 @@ export function createFileViewerController(
       ...(current as Extract<FileViewerState, { status: 'ready' }>),
       content: { ...content, zoom: clampZoom(zoom), fitToContainer: false },
     });
+    void loadFullRendition();
   }
 
   function resetZoom(): void {
@@ -2710,8 +2759,10 @@ export function createFileViewerController(
     const dataUri = ready.content.dataUri;
     publish({ ...ready, metadata: 'loading', fullMetadata: 'loading' });
     void loadFullImageMetadata();
+    // A rendition is not the file: its size would mislead (and it carries no tags). The full
+    // table still shows what the backend reads from the file itself.
     const [dimensions, exif] = await Promise.all([
-      readImageDimensions(dataUri),
+      needsRendition(entry, decodeSupport()) ? undefined : readImageDimensions(dataUri),
       readImageExif(dataUri),
     ]);
     if (current.status !== 'ready' || current.content.kind !== 'image') return;
@@ -3387,6 +3438,7 @@ export function createFileViewerController(
     goToTextOffset,
     dispose: () => {
       disposed = true;
+      fullRendition?.abort();
       pdfSearchGeneration += 1;
       activeController?.abort();
       pdfSearchDocumentController?.abort();

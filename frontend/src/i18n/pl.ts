@@ -928,6 +928,8 @@ export const pl = {
     viewing: 'Wyświetlanie {name}',
     copyFailed: 'Kopiowanie nie powiodło się.',
     imageCopied: 'Obraz skopiowany.',
+    renditionFailed:
+      'Nie można wyświetlić tego obrazu. Plik może być uszkodzony, dostępny tylko online lub wymagać kodeka systemowego.',
     textCopied: 'Tekst skopiowany.',
     showInfo: 'Pokaż informacje (Alt+Spacja)',
     loadingMetadata: 'Wczytywanie metadanych…',

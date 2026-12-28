@@ -71,6 +71,7 @@ function setup(): {
     client: {
       readFileRange: vi.fn(),
       readGeoFile: vi.fn().mockRejectedValue(new Error('not geographic')),
+      getImageRendition: vi.fn(),
       readImageMetadata: vi.fn(),
       mediaUrl: vi.fn(),
       resolveLinkTarget: vi.fn(),

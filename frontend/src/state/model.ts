@@ -41,6 +41,10 @@ import {
 } from '../features/photos/photo-write-back-state';
 import { createInitialPlayerState, type PlayerState } from '../features/player/player-state';
 import type { SavePlaylistRequest } from '../features/playlist/save-playlist-dialog';
+import {
+  type ImageDecodeSupport,
+  NO_IMAGE_DECODE_SUPPORT,
+} from '../features/preview/image-decode-support';
 import type { PreviousVersionsDialogRequest } from '../features/previous-versions/previous-versions-actions';
 import type { SelectionPlatform } from '../features/selection/keybindings';
 import type { JsonlIndexRequest } from '../features/semantic/jsonl-index-dialog';
@@ -203,6 +207,8 @@ export interface CapabilitiesState {
   readonly browserTransferSupported: boolean;
   /** Where saved credentials are kept, shown in the connections manager (task 0522). */
   readonly credentialStorage: CredentialStorage;
+  /** Which pictures the web view decodes itself, probed at startup (task 0502). */
+  readonly imageDecoding: ImageDecodeSupport;
 }
 
 /**
@@ -458,6 +464,7 @@ export function createInitialAppState(kind: RuntimeKind): AppState {
       nativeDragOutSupported: false,
       browserTransferSupported: false,
       credentialStorage: 'session',
+      imageDecoding: NO_IMAGE_DECODE_SUPPORT,
     },
     player: createInitialPlayerState(),
   };

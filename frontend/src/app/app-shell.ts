@@ -162,6 +162,7 @@ import {
 } from '../components/menu-coordinator';
 import { createColorTagsWiring } from '../features/entry-metadata/color-tags-wiring';
 import { GitRepositoryLoader } from '../features/git/git-repository-loader';
+import { detectImageDecodeSupport } from '../features/preview/image-decode-support';
 import {
   limitInlineActions,
   missingToolbarControl,
@@ -3228,6 +3229,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         runtimePatch(runtimeState(attrs.runtime)),
         connectionPatch({ status: attrs.client.connection.get() }),
       );
+      // Which pictures this web view shows itself; the backend draws the others (task 0502).
+      void detectImageDecodeSupport().then((support) => {
+        setCapability(shellState, 'imageDecoding', support);
+      });
       // Specification §26 keeps settings on the backend rather than in browser
       // storage, so the theme manager's own localStorage persistence stays off;
       // task 0030 restores the theme from the settings service instead.

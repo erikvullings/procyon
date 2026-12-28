@@ -933,6 +933,8 @@ export const it = {
     viewing: 'Visualizzazione di {name}',
     copyFailed: 'Copia non riuscita.',
     imageCopied: 'Immagine copiata.',
+    renditionFailed:
+      'Impossibile mostrare questa immagine. Il file potrebbe essere danneggiato, disponibile solo online o richiedere un codec di sistema.',
     textCopied: 'Testo copiato.',
     showInfo: 'Mostra informazioni (Alt+Spazio)',
     loadingMetadata: 'Caricamento metadati…',

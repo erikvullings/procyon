@@ -340,6 +340,23 @@ describe('TauriFileManagerClient', () => {
     expect(invoke).toHaveBeenNthCalledWith(2, 'cancel_thumbnail', { requestId });
   });
 
+  it('reads an image rendition as bytes, with a request the host can drop', async () => {
+    invoke.mockResolvedValue(new Uint8Array([1, 2, 3]).buffer);
+
+    await expect(
+      new TauriFileManagerClient().getImageRendition(
+        { providerId: 'local', uri: 'file:///tmp/a.psd' },
+        { format: 'jpeg', maxPx: 2048 },
+      ),
+    ).resolves.toEqual(new Uint8Array([1, 2, 3]));
+    expect(invoke).toHaveBeenCalledWith('get_image_rendition', {
+      uri: 'file:///tmp/a.psd',
+      maxPx: 2048,
+      format: 'jpeg',
+      requestId: expect.any(String),
+    });
+  });
+
   it("propagates knowledge search cancellation with the caller's own request id", async () => {
     let rejectSearch: ((reason: Error) => void) | undefined;
     invoke.mockImplementation((command: string) => {

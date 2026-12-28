@@ -401,6 +401,7 @@ import { toCommandError } from './tauri-command-error';
 import { tauriTerminalClient } from './tauri-terminal-client';
 import { tauriWindowHost } from './tauri-window-host';
 import { toolbarLayoutFromDto, toolbarLayoutToDto } from './toolbar-layout-mapping';
+import type { ImageRenditionOptions } from './workspace-client';
 
 /** Measures at or above this are written to the desktop log; `settings*` measures always are. */
 const SLOW_MEASURE_MS = 150;
@@ -508,6 +509,26 @@ type AppUpdateDownloadEvent =
   | { readonly event: 'Started'; readonly data: { readonly contentLength: number | null } }
   | { readonly event: 'Progress'; readonly data: { readonly chunkLength: number } }
   | { readonly event: 'Finished' };
+
+/** A desktop command cannot be aborted from here, so the backend is told to drop the work. */
+async function invokeStoppable<T>(
+  command: string,
+  args: Record<string, unknown>,
+  signal: AbortSignal | undefined,
+): Promise<T> {
+  const requestId = crypto.randomUUID();
+  const cancel = () => {
+    void invoke<void>('cancel_thumbnail', { requestId }).catch((error: unknown) => {
+      console.warn(`Failed to cancel ${command}`, error);
+    });
+  };
+  signal?.addEventListener('abort', cancel, { once: true });
+  try {
+    return await invoke<T>(command, { ...args, requestId }, signal);
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+  }
+}
 
 /**
  * Tauri transport adapter, calling `FileManagerService` through `invoke` (spec §11, §12). Every
@@ -1133,23 +1154,27 @@ export class TauriFileManagerClient implements FileManagerClient {
     size: 'small' | 'medium' | 'large',
     signal?: AbortSignal,
   ): Promise<Uint8Array | undefined> {
-    // A desktop command cannot be aborted from here, so the backend is told to drop the work.
-    const requestId = crypto.randomUUID();
-    const cancel = () => {
-      void invoke<void>('cancel_thumbnail', { requestId }).catch((error: unknown) => {
-        console.warn('Failed to cancel a thumbnail request', error);
-      });
-    };
-    signal?.addEventListener('abort', cancel, { once: true });
     try {
       return new Uint8Array(
-        await invoke<number[]>('get_thumbnail', { uri: locationUri, size, requestId }, signal),
+        await invokeStoppable<number[]>('get_thumbnail', { uri: locationUri, size }, signal),
       );
     } catch {
       return undefined;
-    } finally {
-      signal?.removeEventListener('abort', cancel);
     }
+  }
+
+  async getImageRendition(
+    location: Location,
+    options: ImageRenditionOptions,
+    signal?: AbortSignal,
+  ): Promise<Uint8Array> {
+    return new Uint8Array(
+      await invokeStoppable<ArrayBuffer>(
+        'get_image_rendition',
+        { uri: location.uri, maxPx: options.maxPx, format: options.format },
+        signal,
+      ),
+    );
   }
 
   async getFinderTags(locationUri: string, signal?: AbortSignal): Promise<FinderTags | undefined> {

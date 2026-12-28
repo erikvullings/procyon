@@ -936,6 +936,8 @@ export const fr = {
     viewing: 'Affichage de {name}',
     copyFailed: 'Échec de la copie.',
     imageCopied: 'Image copiée.',
+    renditionFailed:
+      'Impossible d’afficher cette image. Le fichier est peut-être endommagé, disponible uniquement en ligne ou nécessite un codec système.',
     textCopied: 'Texte copié.',
     showInfo: 'Afficher les informations (Alt+Espace)',
     loadingMetadata: 'Chargement des métadonnées…',
