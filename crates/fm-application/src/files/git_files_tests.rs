@@ -217,3 +217,37 @@ async fn a_remote_location_has_no_git_actions() {
     let error = set_staged(vec![location], true).await.expect_err("refused");
     assert_eq!(reason_of(error), reason::NOT_A_GIT_REPOSITORY);
 }
+
+/// A trash as on Windows (no restore location) while something else takes the index lock.
+struct BlindTrash {
+    lock: PathBuf,
+}
+
+impl PlatformAdapter for BlindTrash {
+    fn capabilities(&self) -> PlatformCapabilities {
+        PlatformCapabilities::TRASH
+    }
+
+    fn trash_with_restore_location(&self, path: &Path) -> Result<Option<PathBuf>, PlatformError> {
+        std::fs::remove_file(path).expect("remove");
+        std::fs::write(&self.lock, "").expect("lock");
+        Ok(None)
+    }
+
+    fn trash(&self, path: &Path) -> Result<(), PlatformError> {
+        self.trash_with_restore_location(path).map(|_| ())
+    }
+}
+
+#[tokio::test]
+async fn a_failed_restore_puts_the_file_back_without_the_trash() {
+    let (_dir, root) = repository();
+    let path = root.join("a.txt");
+    std::fs::write(&path, "my edit").expect("write");
+    let lock = root.join(".git").join("index.lock");
+    let error = discard(Arc::new(BlindTrash { lock }), local(&path))
+        .await
+        .expect_err("the restore fails");
+    assert_eq!(reason_of(error), reason::GIT_FAILED);
+    assert_eq!(std::fs::read_to_string(&path).expect("read"), "my edit");
+}

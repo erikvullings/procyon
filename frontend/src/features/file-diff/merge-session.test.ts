@@ -30,6 +30,37 @@ async function open(files: Record<string, string>) {
 const files = { 'mock:///a': '1\nsame\n3\nsame\n5\n', 'mock:///b': 'one\nsame\n3\nsame\nfive\n' };
 
 describe('merge session', () => {
+  it('never changes a read-only side', async () => {
+    const session = createMergeSession(
+      {
+        loadEditableFile: vi.fn(async ({ location: { uri } }: { location: Location }) => ({
+          content: files[uri as keyof typeof files],
+          revision: 'r1',
+          size: 1,
+          encoding: 'utf-8',
+          lineEnding: 'lf' as const,
+          byteOrderMark: false,
+        })),
+        saveEditableFile: vi.fn(),
+      },
+      {
+        left: { location: location('a'), name: 'a', readOnly: true },
+        right: { location: location('b'), name: 'b' },
+      },
+      () => {},
+    );
+    await vi.waitFor(() => expect(session.hunks().length).toBeGreaterThan(0));
+    const before = session.hunks().length;
+    session.go(1);
+    session.copy('left');
+    expect(session.hunks()).toHaveLength(before);
+    expect(session.dirty).toBe(false);
+    expect(session.readOnly('left')).toBe(true);
+    session.copy('right');
+    expect(session.hunks()).toHaveLength(before - 1);
+    session.dispose();
+  });
+
   it('reveals the hunk that becomes current after a copy', async () => {
     const session = await open(files);
     session.go(1);

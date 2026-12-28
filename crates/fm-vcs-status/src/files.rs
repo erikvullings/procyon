@@ -42,12 +42,15 @@ pub enum GitFileError {
     /// The paths belong to more than one working tree.
     #[error("the files belong to different repositories")]
     MixedRepositories,
-    /// The repository's own config names a filter program that the person's config does not.
-    #[error("the repository configures its own filter program ({0}); use a terminal")]
+    /// The repository's own config names a program that the person's config does not.
+    #[error("the repository's own settings can make git run a program ({0}); use a terminal")]
     UntrustedFilter(String),
     /// The committed version is too large to compare.
     #[error("the committed version is too large to compare")]
     TooLarge,
+    /// Another git process holds the index; nothing was changed.
+    #[error("git's index is locked ({0}); nothing was changed")]
+    IndexLocked(String),
     /// The action was cancelled.
     #[error("cancelled")]
     Cancelled,
@@ -131,6 +134,67 @@ fn discover(directory: &Path) -> Result<(git2::Repository, PathBuf), GitFileErro
     Ok((repo, workdir))
 }
 
+/// `path` without a trailing separator, which would make a link stand for what it names.
+fn plain(path: &Path) -> PathBuf {
+    path.components().collect()
+}
+
+/// Whether the repository around `directory` records it as a submodule.
+fn is_submodule(directory: &Path) -> bool {
+    let Some(Ok((repo, workdir))) = directory.parent().map(discover) else {
+        return false;
+    };
+    let Ok(relative) = directory.strip_prefix(&workdir) else {
+        return false;
+    };
+    let indexed = repo
+        .index()
+        .ok()
+        .and_then(|index| index.get_path(relative, 0))
+        .is_some_and(|entry| entry.mode == command::GITLINK_MODE);
+    indexed
+        || head_commit(&repo)
+            .and_then(|commit| commit.tree().ok())
+            .and_then(|tree| tree.get_path(relative).ok())
+            .is_some_and(|entry| entry.kind() == Some(git2::ObjectType::Commit))
+}
+
+/// What an action on one selected entry acts on.
+enum Entry {
+    /// A whole working tree: its root folder, unless it is a submodule of the one around it.
+    Root(git2::Repository, PathBuf),
+    /// One entry of a working tree. A link is such an entry, whatever it names.
+    Inside(Located),
+}
+
+impl Entry {
+    fn of(path: &Path) -> Result<Self, GitFileError> {
+        let path = plain(path);
+        if std::fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_dir()) {
+            let directory = canonical(&path)?;
+            let (repo, workdir) = discover(&directory)?;
+            if workdir == directory && !is_submodule(&directory) {
+                return Ok(Self::Root(repo, workdir));
+            }
+        }
+        locate(&path).map(Self::Inside)
+    }
+
+    fn repo(&self) -> &git2::Repository {
+        match self {
+            Self::Root(repo, _) => repo,
+            Self::Inside(located) => &located.repo,
+        }
+    }
+}
+
+/// The git directory of the repository an action on `path` acts in.
+#[must_use]
+pub fn git_dir(path: &Path) -> Option<PathBuf> {
+    let entry = Entry::of(path).ok()?;
+    canonical(entry.repo().path()).ok()
+}
+
 /// The closest folder above `path` that exists.
 fn existing_ancestor(path: &Path) -> Option<&Path> {
     path.ancestors().skip(1).find(|ancestor| ancestor.is_dir())
@@ -139,6 +203,7 @@ fn existing_ancestor(path: &Path) -> Option<&Path> {
 /// The working tree that owns `path`. Folders on the way are resolved, the last component is not,
 /// so a link is acted on itself and nothing outside the working tree is reached through one.
 fn locate(path: &Path) -> Result<Located, GitFileError> {
+    let path = &plain(path);
     let name = path.file_name().ok_or(GitFileError::OutsideRepository)?;
     let parent = existing_ancestor(path).ok_or(GitFileError::NotARepository)?;
     let missing = path
@@ -182,29 +247,48 @@ pub(crate) fn git_path(path: &Path) -> String {
         .join("/")
 }
 
-/// Every directory the repository that owns `path` reads from or writes to: the working tree, its
-/// git directory (which a `.git` file can put elsewhere), the shared git directory, the object
-/// store and its alternates. A host that limits folders must allow all of them.
+/// Every directory that actions on `path` read from or write to: per repository the working
+/// tree, its git directory (which a `.git` file can put elsewhere), the shared git directory, the
+/// object store and its alternates. A host that limits folders must allow all of them.
+///
+/// Both the repository holding the entry itself and the one holding what a link or folder stands
+/// for are reported, as actions on entries use the first and actions on folders the second.
 #[must_use]
 pub fn repository_dirs(path: &Path) -> Option<Vec<PathBuf>> {
-    let start = if path.is_dir() {
-        path
+    let mut repositories = Vec::new();
+    if let Ok(entry) = Entry::of(path) {
+        match entry {
+            Entry::Root(repo, workdir) => repositories.push((repo, workdir)),
+            Entry::Inside(located) => repositories.push((located.repo, located.workdir)),
+        }
+    }
+    let resolved = canonical(path).unwrap_or_else(|_| path.to_path_buf());
+    let folder = if resolved.is_dir() {
+        Some(resolved.as_path())
     } else {
-        existing_ancestor(path)?
+        existing_ancestor(&resolved)
     };
-    let (repo, workdir) = discover(start).ok()?;
+    repositories.extend(folder.and_then(|folder| discover(folder).ok()));
     let resolve = |dir: &Path| canonical(dir).unwrap_or_else(|_| dir.to_path_buf());
-    let objects = resolve(&repo.commondir().join("objects"));
-    let mut dirs = vec![workdir, resolve(repo.path()), resolve(repo.commondir())];
-    if let Ok(alternates) = std::fs::read_to_string(objects.join("info").join("alternates")) {
-        for line in alternates.lines() {
-            if !line.is_empty() && !line.starts_with('#') {
-                dirs.push(resolve(&objects.join(line)));
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for (repo, workdir) in repositories {
+        let objects = resolve(&repo.commondir().join("objects"));
+        let mut found = vec![workdir, resolve(repo.path()), resolve(repo.commondir())];
+        if let Ok(alternates) = std::fs::read_to_string(objects.join("info").join("alternates")) {
+            for line in alternates.lines() {
+                if !line.is_empty() && !line.starts_with('#') {
+                    found.push(resolve(&objects.join(line)));
+                }
+            }
+        }
+        found.push(objects);
+        for dir in found {
+            if !dirs.contains(&dir) {
+                dirs.push(dir);
             }
         }
     }
-    dirs.push(objects);
-    Some(dirs)
+    (!dirs.is_empty()).then_some(dirs)
 }
 
 fn blob_of(
@@ -351,8 +435,13 @@ fn refuse_linked_folders(located: &Located) -> Result<(), GitFileError> {
 pub fn discard_plan(path: &Path) -> Result<DiscardPlan, GitFileError> {
     let located = locate(path)?;
     refuse_linked_folders(&located)?;
-    command::refuse_untrusted_filters(&located.repository())?;
+    command::refuse_untrusted_settings(&located.repository())?;
     let repo = &located.repo;
+    // Checked here, before the caller moves anything away.
+    let lock = repo.path().join("index.lock");
+    if lock.exists() {
+        return Err(GitFileError::IndexLocked(lock.display().to_string()));
+    }
     let full = located.workdir.join(&located.relative);
     let metadata = std::fs::symlink_metadata(&full).ok();
     if metadata.as_ref().is_some_and(std::fs::Metadata::is_dir) {
@@ -387,26 +476,48 @@ pub fn discard_plan(path: &Path) -> Result<DiscardPlan, GitFileError> {
 
 /// The repository that owns `path` and the path inside it; a repository root stands for all of it.
 fn target(path: &Path) -> Result<(Repository, String, bool), GitFileError> {
-    if path.is_dir() {
-        let directory = canonical(path)?;
-        let (repo, workdir) = discover(&directory)?;
-        if workdir == directory {
-            let unborn = head_commit(&repo).is_none();
+    let entry = Entry::of(path)?;
+    let unborn = head_commit(entry.repo()).is_none();
+    Ok(match entry {
+        Entry::Root(repo, workdir) => {
             let git_dir = repo.path().to_path_buf();
-            return Ok((Repository { workdir, git_dir }, ".".to_owned(), unborn));
+            (Repository { workdir, git_dir }, ".".to_owned(), unborn)
         }
-    }
-    let located = locate(path)?;
-    Ok((
-        located.repository(),
-        git_path(&located.relative),
-        head_commit(&located.repo).is_none(),
-    ))
+        Entry::Inside(located) => (located.repository(), git_path(&located.relative), unborn),
+    })
+}
+
+/// The old paths of the staged renames whose new path is one of `paths` or inside one.
+fn rename_sources(repository: &Repository, paths: &[String]) -> Result<Vec<String>, GitFileError> {
+    let repo = git2::Repository::open(&repository.git_dir)?;
+    let Some(tree) = head_commit(&repo).map(|commit| commit.tree()).transpose()? else {
+        return Ok(Vec::new());
+    };
+    let mut diff = repo.diff_tree_to_index(Some(&tree), None, None)?;
+    diff.find_similar(Some(git2::DiffFindOptions::new().renames(true)))?;
+    let selected = |file: &str| {
+        paths.iter().any(|path| {
+            path == "."
+                || file
+                    .strip_prefix(path.as_str())
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+    };
+    Ok(diff
+        .deltas()
+        .filter(|delta| delta.status() == git2::Delta::Renamed)
+        .filter_map(|delta| {
+            let new = git_path(delta.new_file().path()?);
+            let old = git_path(delta.old_file().path()?);
+            (selected(&new) && !selected(&old)).then_some(old)
+        })
+        .collect())
 }
 
 /// Runs `git arguments -- paths` for the one repository that owns all of `paths`.
 fn on_paths(
     paths: &[PathBuf],
+    with_rename_sources: bool,
     arguments: impl Fn(bool) -> &'static [&'static str],
 ) -> Result<(), GitFileError> {
     let mut found: Option<(Repository, bool)> = None;
@@ -423,7 +534,11 @@ fn on_paths(
         relative.push(file);
     }
     let (repository, unborn) = found.ok_or(GitFileError::NotARepository)?;
-    command::refuse_untrusted_filters(&repository)?;
+    command::refuse_untrusted_settings(&repository)?;
+    if with_rename_sources {
+        let sources = rename_sources(&repository, &relative)?;
+        relative.extend(sources);
+    }
     for chunk in relative.chunks(PATHS_PER_COMMAND) {
         command::run_quiet(&repository, arguments(unborn), chunk)?;
     }
@@ -433,9 +548,9 @@ fn on_paths(
 /// Stages `paths`, removals included.
 ///
 /// # Errors
-/// A path outside a working tree, an untrusted filter, or `git` refusing.
+/// A path outside a working tree, an untrusted setting, or `git` refusing.
 pub fn stage(paths: &[PathBuf]) -> Result<(), GitFileError> {
-    on_paths(paths, |_| &["add", "-A"])
+    on_paths(paths, false, |_| &["add", "-A"])
 }
 
 /// Takes `paths` out of the index again; the worktree is not touched.
@@ -443,7 +558,7 @@ pub fn stage(paths: &[PathBuf]) -> Result<(), GitFileError> {
 /// # Errors
 /// As [`stage`].
 pub fn unstage(paths: &[PathBuf]) -> Result<(), GitFileError> {
-    on_paths(paths, |unborn| {
+    on_paths(paths, true, |unborn| {
         if unborn {
             &["rm", "--cached", "-r", "-q", "--ignore-unmatch"]
         } else {
@@ -460,7 +575,9 @@ pub fn unstage(paths: &[PathBuf]) -> Result<(), GitFileError> {
 pub fn restore_from_head(path: &Path) -> Result<(), GitFileError> {
     let located = locate(path)?;
     refuse_linked_folders(&located)?;
-    on_paths(&[path.to_path_buf()], |_| &["checkout", "-q", "HEAD"])
+    on_paths(&[path.to_path_buf()], false, |_| {
+        &["checkout", "-q", "HEAD"]
+    })
 }
 
 /// Commits what is staged in the working tree that owns `directory`, running its hooks.

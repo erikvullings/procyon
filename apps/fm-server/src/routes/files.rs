@@ -1276,6 +1276,7 @@ pub(crate) async fn get_git_repository(
 ) -> Result<Json<GetGitRepositoryResponseDto>, ApiError> {
     let request_id = extract_request_id(&request_id);
     crate::error::require_within_roots(&request.location, &state.accessible_roots, request_id)?;
+    crate::error::require_repository_within_roots(&state, &request.location, request_id)?;
     Ok(Json(state.service.git_repository(request).await))
 }
 
@@ -1298,6 +1299,7 @@ pub(crate) async fn switch_git_branch(
 ) -> Result<Json<SwitchGitBranchResponseDto>, ApiError> {
     let request_id = extract_request_id(&request_id);
     crate::error::require_within_roots(&request.location, &state.accessible_roots, request_id)?;
+    crate::error::require_repository_within_roots(&state, &request.location, request_id)?;
     state
         .service
         .switch_git_branch(request)

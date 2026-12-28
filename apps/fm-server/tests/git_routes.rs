@@ -150,3 +150,32 @@ async fn a_repository_inside_the_accessible_roots_is_served() {
         StatusCode::OK
     );
 }
+
+#[tokio::test]
+async fn repository_state_switching_and_syncing_respect_the_accessible_roots() {
+    let (repository, _file) = repository();
+    git(repository.path(), &["branch", "other"]);
+    let folder = repository.path().join("sub");
+    let server = server_with_roots(vec![folder.clone()]).await;
+    let location = location_json(&folder);
+    let sync = |kind: &str| json!({ "type": kind, "sources": [location], "conflictPolicy": "ask" });
+    let requests = [
+        (
+            "/api/v1/files/git-repository",
+            json!({ "location": location }),
+        ),
+        (
+            "/api/v1/files/git-switch-branch",
+            json!({ "location": location, "branch": "other" }),
+        ),
+        ("/api/v1/operations", sync("gitPull")),
+        ("/api/v1/operations", sync("gitPush")),
+    ];
+    for (path, body) in requests {
+        assert_eq!(
+            post(&server, path, &body).await,
+            StatusCode::FORBIDDEN,
+            "{path} {body}"
+        );
+    }
+}

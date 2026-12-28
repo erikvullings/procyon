@@ -4329,7 +4329,7 @@ export const fr = {
     gitEmptyMessage: 'Saisissez un message de commit.',
     gitMixedRepositories: 'Les fichiers appartiennent à des dépôts différents.',
     gitUntrustedFilter:
-      'Le dépôt configure son propre programme de filtre ({name}). Utilisez un terminal.',
+      'Les réglages propres au dépôt peuvent faire exécuter un programme par git ({name}). Utilisez un terminal.',
     gitVersionTooLarge: 'La version validée est trop volumineuse pour être comparée.',
     gitNoTrash: 'Rien n’a été annulé : la corbeille n’a pas pu être utilisée ({detail}).',
     gitFailed: 'Git a échoué : {detail}',

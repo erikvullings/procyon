@@ -414,3 +414,242 @@ fn every_directory_a_repository_reads_from_is_reported() {
     assert!(dirs.iter().any(|dir| dir == &fixture.root.join(".git")));
     assert_eq!(repository_dirs(other.path()), None);
 }
+
+/// A checked-out repository at `name`, recorded in `parent` as a gitlink and committed.
+fn submodule(parent: &Fixture, name: &str) -> git2::Repository {
+    let root = parent.path(name);
+    let repo = git2::Repository::init(&root).expect("init");
+    let mut config = repo.config().expect("config");
+    for (key, value) in [
+        ("user.name", "T"),
+        ("user.email", "t@example.com"),
+        ("commit.gpgsign", "false"),
+        ("core.autocrlf", "false"),
+    ] {
+        config.set_str(key, value).expect("config");
+    }
+    fs::write(root.join("inner.txt"), "1").expect("write");
+    stage(&[root.join("inner.txt")]).expect("stage inner");
+    commit(&root, "inner", false, &|| false).expect("commit inner");
+    record(parent, name);
+    commit(&parent.root, "with submodule", false, &|| false).expect("commit");
+    repo
+}
+
+/// Adds the gitlink, as `git submodule add` would leave it.
+fn record(parent: &Fixture, name: &str) {
+    let status = std::process::Command::new("git")
+        .current_dir(&parent.root)
+        .args(["add", "--", name])
+        .status()
+        .expect("git");
+    assert!(status.success());
+}
+
+fn set(repo: &git2::Repository, key: &str, value: &str) {
+    repo.config()
+        .expect("config")
+        .set_str(key, value)
+        .expect("set");
+}
+
+fn assert_refused(result: Result<(), GitFileError>, key: &str) {
+    assert!(
+        matches!(&result, Err(GitFileError::UntrustedFilter(name)) if name == key),
+        "{key}: {result:?}"
+    );
+}
+
+#[test]
+fn a_filter_of_a_submodule_at_any_depth_is_refused() {
+    let fixture = Fixture::new();
+    fixture.write("a.txt", "1");
+    fixture.commit("one");
+    let outer = submodule(&fixture, "sm");
+    let inner = Fixture {
+        _dir: tempfile::tempdir().expect("tempdir"),
+        root: fixture.path("sm"),
+        repo: outer,
+    };
+    let deepest = submodule(&inner, "deeper");
+    record(&fixture, "sm");
+    let marker = fixture.path("ran");
+    set(
+        &deepest,
+        "filter.evil.clean",
+        &format!("touch '{}'; cat", marker.display()),
+    );
+    fs::write(
+        deepest.path().join("info").join("attributes"),
+        "* filter=evil\n",
+    )
+    .expect("attributes");
+    fs::write(fixture.path("sm/deeper/inner.txt"), "2").expect("write");
+    fixture.write("a.txt", "2");
+
+    for path in [
+        fixture.root.clone(),
+        fixture.path("sm"),
+        fixture.path("a.txt"),
+    ] {
+        assert_refused(stage(std::slice::from_ref(&path)), "filter.evil.clean");
+        assert_refused(unstage(std::slice::from_ref(&path)), "filter.evil.clean");
+    }
+    assert!(!marker.exists());
+}
+
+#[test]
+fn repository_settings_that_name_programs_are_refused() {
+    for key in [
+        "lfs.extension.x.clean",
+        "lfs.extension.x.smudge",
+        "lfs.customtransfer.x.path",
+        "lfs.standalonetransferagent",
+        "lfs.https://example.com/.standalonetransferagent",
+        "lfs.storage",
+        "core.sshcommand",
+        "core.askpass",
+        "credential.helper",
+    ] {
+        let fixture = Fixture::new();
+        fixture.write("a.txt", "1");
+        fixture.set_config(key, "definitely-not-run");
+        assert_refused(stage(&[fixture.path("a.txt")]), key);
+    }
+}
+
+#[test]
+fn harmless_lfs_settings_are_accepted() {
+    let fixture = Fixture::new();
+    fixture.write("a.txt", "1");
+    fixture.set_config("lfs.repositoryformatversion", "0");
+    fixture.set_config("lfs.https://example.com/info/lfs.access", "basic");
+    fixture.write(".lfsconfig", "[lfs]\n\turl = https://example.com/lfs\n");
+    stage(&[fixture.path("a.txt")]).expect("stage");
+}
+
+#[test]
+fn an_lfsconfig_naming_programs_is_refused_wherever_git_lfs_reads_it() {
+    let hostile = "[lfs \"extension.x\"]\n\tclean = definitely-not-run\n";
+    let fixture = Fixture::new();
+    fixture.write("a.txt", "1");
+    fixture.write(".lfsconfig", hostile);
+    assert_refused(stage(&[fixture.path("a.txt")]), "lfs.extension.x.clean");
+
+    // Committed, then removed from the worktree and the index: git-lfs still reads it.
+    fs::remove_file(fixture.path(".lfsconfig")).expect("remove");
+    let blob = fixture.repo.blob(hostile.as_bytes()).expect("blob");
+    let mut builder = fixture.repo.treebuilder(None).expect("builder");
+    builder
+        .insert(".lfsconfig", blob, 0o100_644)
+        .expect("insert");
+    let tree = fixture
+        .repo
+        .find_tree(builder.write().expect("tree"))
+        .expect("tree");
+    let signature = git2::Signature::now("T", "t@example.com").expect("signature");
+    fixture
+        .repo
+        .commit(Some("HEAD"), &signature, &signature, "c", &tree, &[])
+        .expect("commit");
+    assert_refused(stage(&[fixture.path("a.txt")]), "lfs.extension.x.clean");
+}
+
+#[test]
+fn a_submodule_folder_is_staged_in_the_parent() {
+    let fixture = Fixture::new();
+    let inner = submodule(&fixture, "sm");
+    fs::write(fixture.path("sm/inner.txt"), "2").expect("write");
+    stage(&[fixture.path("sm/inner.txt")]).expect("stage inside");
+    commit(&fixture.path("sm"), "moved", false, &|| false).expect("commit inside");
+    fs::write(fixture.path("sm/new.txt"), "new").expect("write");
+
+    stage(&[fixture.path("sm")]).expect("stage the submodule");
+    assert_eq!(
+        staged_paths(&fixture.root),
+        [("sm".to_owned(), StagedKind::Modified)]
+    );
+    assert_eq!(
+        inner.status_file(Path::new("new.txt")).expect("status"),
+        git2::Status::WT_NEW
+    );
+    unstage(&[fixture.path("sm")]).expect("unstage");
+    assert!(staged_paths(&fixture.root).is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_to_a_folder_is_one_entry() {
+    let fixture = Fixture::new();
+    fixture.write("a.txt", "1");
+    fixture.commit("one");
+    let other = Fixture::new();
+    other.write("theirs.txt", "1");
+    fixture.write("a.txt", "2");
+    for (name, target) in [("other", other.root.clone()), ("all", fixture.root.clone())] {
+        std::os::unix::fs::symlink(target, fixture.path(name)).expect("link");
+    }
+
+    stage(&[fixture.path("other"), fixture.path("all")]).expect("stage");
+    assert_eq!(
+        staged_paths(&fixture.root),
+        [
+            ("all".to_owned(), StagedKind::Added),
+            ("other".to_owned(), StagedKind::Added)
+        ]
+    );
+    assert!(staged_paths(&other.root).is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn the_directories_of_a_link_are_those_of_both_what_holds_it_and_what_it_names() {
+    let outer = Fixture::new();
+    fs::create_dir(outer.path("allowed")).expect("dir");
+    let nested = outer.path("allowed/nested");
+    git2::Repository::init(&nested).expect("init");
+    fs::write(nested.join("a.txt"), "1").expect("write");
+    for (name, target) in [("link", nested.clone()), ("file", nested.join("a.txt"))] {
+        let link = outer.path("allowed").join(name);
+        std::os::unix::fs::symlink(target, &link).expect("link");
+        let dirs = repository_dirs(&link).expect("dirs");
+        assert!(dirs.contains(&outer.root), "{name}: the link's repository");
+        assert!(dirs.contains(&nested), "{name}: the target's repository");
+    }
+    assert!(
+        !repository_dirs(&nested)
+            .expect("dirs")
+            .contains(&outer.root)
+    );
+}
+
+#[test]
+fn unstaging_a_renamed_file_leaves_nothing_of_the_rename_staged() {
+    let fixture = Fixture::new();
+    fs::create_dir(fixture.path("dir")).expect("dir");
+    fixture.write("old.txt", "one\ntwo\nthree\n");
+    fixture.commit("one");
+    fs::rename(fixture.path("old.txt"), fixture.path("dir/new.txt")).expect("rename");
+    for selected in ["dir/new.txt", "dir"] {
+        stage(std::slice::from_ref(&fixture.root)).expect("stage");
+        assert_eq!(
+            staged_paths(&fixture.root),
+            [("dir/new.txt".to_owned(), StagedKind::Renamed)]
+        );
+        unstage(&[fixture.path(selected)]).expect("unstage");
+        assert!(staged_paths(&fixture.root).is_empty(), "{selected}");
+    }
+}
+
+#[test]
+fn an_index_lock_refuses_a_discard_before_anything_is_moved() {
+    let fixture = Fixture::new();
+    fixture.write("a.txt", "1");
+    fixture.commit("one");
+    fixture.write("a.txt", "2");
+    fixture.write(".git/index.lock", "");
+    assert!(matches!(
+        discard_plan(&fixture.path("a.txt")),
+        Err(GitFileError::IndexLocked(_))
+    ));
+}

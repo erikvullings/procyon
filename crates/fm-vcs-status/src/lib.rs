@@ -28,8 +28,8 @@ mod summary;
 pub use branches::{BranchList, SwitchError, list_branches, switch_branch};
 pub use files::{
     CommitContents, DiscardPlan, GitFileError, StagedChanges, StagedFile, StagedKind, commit,
-    commit_contents, discard_plan, head_content, repository_dirs, restore_from_head, stage,
-    staged_changes, unstage,
+    commit_contents, discard_plan, git_dir, head_content, repository_dirs, restore_from_head,
+    stage, staged_changes, unstage,
 };
 pub use summary::{ChangedPath, WorkingTreeSummary, working_tree_summary};
 

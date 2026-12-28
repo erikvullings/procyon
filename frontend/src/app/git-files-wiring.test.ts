@@ -54,7 +54,12 @@ describe('git files wiring', () => {
   it('compares with HEAD on the left', async () => {
     const { wiring, client, compare, sides } = setup();
     expect(wiring.run(GIT_COMPARE_HEAD_ACTION_ID, undefined)).toBe(true);
-    await vi.waitFor(() => expect(compare).toHaveBeenCalledWith(sides));
+    await vi.waitFor(() =>
+      expect(compare).toHaveBeenCalledWith({
+        left: { ...sides.left, readOnly: true },
+        right: sides.right,
+      }),
+    );
     expect(client.gitFileDiff).toHaveBeenCalledWith({ location: file });
   });
 
@@ -104,7 +109,10 @@ describe('git files wiring', () => {
       location: file,
       commit: { commitId: 'abc', path: 'a.txt', previousPath: 'old.txt' },
     });
-    expect(compare).toHaveBeenCalledOnce();
+    expect(compare).toHaveBeenCalledWith({
+      left: expect.objectContaining({ readOnly: true }),
+      right: expect.objectContaining({ readOnly: true }),
+    });
   });
 
   it('leaves other actions alone', () => {

@@ -4210,7 +4210,7 @@ export const en = {
     gitEmptyMessage: 'Enter a commit message.',
     gitMixedRepositories: 'The files belong to different repositories.',
     gitUntrustedFilter:
-      'The repository configures its own filter program ({name}). Use a terminal for this.',
+      'The repository’s own settings can make git run a program ({name}). Use a terminal for this.',
     gitVersionTooLarge: 'The committed version is too large to compare.',
     gitNoTrash: 'Nothing was discarded: the trash could not be used ({detail}).',
     gitFailed: 'Git failed: {detail}',

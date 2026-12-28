@@ -52,6 +52,7 @@ fn map_error(error: GitFileError) -> ApplicationError {
         }
         GitFileError::Cancelled
         | GitFileError::Failed(_)
+        | GitFileError::IndexLocked(_)
         | GitFileError::Io(_)
         | GitFileError::Git(_) => {
             return Rejection::new(reason::GIT_FAILED, error.to_string())
@@ -155,9 +156,8 @@ fn diff_sides(
     commit: Option<GitCommitRefDto>,
 ) -> Result<GitFileDiffResponseDto, ApplicationError> {
     let name = file_name(path)?;
-    let git_dir = fm_vcs_status::repository_dirs(path)
-        .and_then(|dirs| dirs.into_iter().nth(1))
-        .ok_or_else(|| map_error(GitFileError::NotARepository))?;
+    let git_dir =
+        fm_vcs_status::git_dir(path).ok_or_else(|| map_error(GitFileError::NotARepository))?;
     let copy = |label: &str, content: &[u8]| {
         let written = write_copy(&git_dir, &name, content)?;
         side(&written, label, &name)
@@ -262,6 +262,35 @@ fn no_trash(error: &fm_platform::PlatformError) -> ApplicationError {
     .into()
 }
 
+/// The discarder's own copy of what a file or link held, so that a restore that fails can be
+/// undone even where the trash cannot say where it put it (Windows).
+enum Backup {
+    File(tempfile::TempPath),
+    Link(PathBuf),
+}
+
+impl Backup {
+    fn of(path: &Path) -> std::io::Result<Self> {
+        if std::fs::symlink_metadata(path)?.is_symlink() {
+            return std::fs::read_link(path).map(Self::Link);
+        }
+        let copy = tempfile::NamedTempFile::new()?.into_temp_path();
+        std::fs::copy(path, &copy)?;
+        Ok(Self::File(copy))
+    }
+
+    /// Puts the content back at `path`, which must be free.
+    fn put_back(&self, path: &Path) -> std::io::Result<()> {
+        match self {
+            Self::File(copy) => std::fs::copy(copy, path).map(drop),
+            #[cfg(unix)]
+            Self::Link(target) => std::os::unix::fs::symlink(target, path),
+            #[cfg(windows)]
+            Self::Link(target) => std::os::windows::fs::symlink_file(target, path),
+        }
+    }
+}
+
 /// Restores a file from `HEAD`. What it held goes to the trash first, so it can be put back; when
 /// that is not possible nothing is changed.
 pub(crate) async fn discard(
@@ -274,6 +303,11 @@ pub(crate) async fn discard(
         if let Some(content) = &plan.staged_version {
             trash_staged_version(platform.as_ref(), &path, content)?;
         }
+        let backup = plan
+            .exists
+            .then(|| Backup::of(&path))
+            .transpose()
+            .map_err(|error| map_error(GitFileError::Io(error)))?;
         let trashed = if plan.exists {
             platform
                 .trash_with_restore_location(&path)
@@ -282,12 +316,21 @@ pub(crate) async fn discard(
             None
         };
         fm_vcs_status::restore_from_head(&path).map_err(|error| {
-            if let Some(trashed) = trashed
-                && std::fs::symlink_metadata(&path).is_err()
-            {
-                let _ = platform.restore_from_trash(&trashed, &path);
-            }
-            map_error(error)
+            let Some(backup) = &backup else {
+                return map_error(error);
+            };
+            let free = std::fs::symlink_metadata(&path).is_err();
+            let put_back = free
+                && (trashed
+                    .as_ref()
+                    .is_some_and(|trashed| platform.restore_from_trash(trashed, &path).is_ok())
+                    || backup.put_back(&path).is_ok());
+            let outcome = if put_back {
+                "the file was put back as it was"
+            } else {
+                "what the file held is in the trash"
+            };
+            map_error(GitFileError::Failed(format!("{error}; {outcome}")))
         })
     })
     .await

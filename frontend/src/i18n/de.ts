@@ -4340,7 +4340,7 @@ export const de = {
     gitEmptyMessage: 'Geben Sie eine Commit-Nachricht ein.',
     gitMixedRepositories: 'Die Dateien gehören zu verschiedenen Repositorys.',
     gitUntrustedFilter:
-      'Das Repository legt ein eigenes Filterprogramm fest ({name}). Verwenden Sie dafür ein Terminal.',
+      'Durch die eigenen Einstellungen des Repositorys kann git ein Programm ausführen ({name}). Verwenden Sie dafür ein Terminal.',
     gitVersionTooLarge: 'Die committete Version ist zu groß zum Vergleichen.',
     gitNoTrash: 'Nichts wurde verworfen: Der Papierkorb konnte nicht verwendet werden ({detail}).',
     gitFailed: 'Git fehlgeschlagen: {detail}',

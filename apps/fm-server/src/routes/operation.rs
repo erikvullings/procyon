@@ -295,7 +295,12 @@ pub(crate) async fn start_operation(
     for destination in &request.destinations {
         crate::error::require_within_roots(destination, &state.accessible_roots, correlation_id)?;
     }
-    if request.operation_type == fm_transport_dto::OperationKindDto::GitCommit {
+    if matches!(
+        request.operation_type,
+        fm_transport_dto::OperationKindDto::GitCommit
+            | fm_transport_dto::OperationKindDto::GitPull
+            | fm_transport_dto::OperationKindDto::GitPush
+    ) {
         for source in &request.sources {
             crate::error::require_repository_within_roots(&state, source, correlation_id)?;
         }

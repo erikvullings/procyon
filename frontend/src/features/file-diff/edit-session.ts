@@ -12,6 +12,8 @@ export type EditableFileClient = Pick<WorkspaceClient, 'loadEditableFile' | 'sav
 export interface NamedLocation {
   readonly location: Location;
   readonly name: string;
+  /** A copy of a committed version: saving into it would save nowhere. */
+  readonly readOnly?: boolean;
 }
 
 export interface EditSession {

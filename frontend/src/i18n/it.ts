@@ -4295,7 +4295,7 @@ export const it = {
     gitEmptyMessage: 'Inserire un messaggio di commit.',
     gitMixedRepositories: 'I file appartengono a repository diversi.',
     gitUntrustedFilter:
-      'Il repository configura un proprio programma di filtro ({name}). Usare un terminale.',
+      'Le impostazioni proprie del repository possono far eseguire un programma a git ({name}). Usare un terminale.',
     gitVersionTooLarge: 'La versione del commit è troppo grande per il confronto.',
     gitNoTrash: 'Nulla è stato annullato: impossibile usare il cestino ({detail}).',
     gitFailed: 'Git non riuscito: {detail}',

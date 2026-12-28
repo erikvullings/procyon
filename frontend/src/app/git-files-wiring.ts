@@ -59,7 +59,11 @@ export function createGitFilesWiring(deps: GitFilesDeps): GitFilesWiring {
   async function compare(request: GitFileDiffRequest): Promise<void> {
     try {
       const sides = await deps.client().gitFileDiff(request);
-      deps.compare({ left: sides.left, right: sides.right });
+      // A committed version is a throwaway copy; only the working file may be written.
+      deps.compare({
+        left: { ...sides.left, readOnly: true },
+        right: request.commit == null ? sides.right : { ...sides.right, readOnly: true },
+      });
     } catch (error) {
       failed(error);
     }

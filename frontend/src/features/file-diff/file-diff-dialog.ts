@@ -335,7 +335,9 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
     }
     return [
       // Merging holds both files in an editor, which large files are too big for.
-      result?.outcome === 'text' && result.windowId == null
+      result?.outcome === 'text' &&
+      result.windowId == null &&
+      !(request.left.readOnly && request.right.readOnly)
         ? button('fm-diff-mode', false, t('fileDiff', 'merge'), () => {
             merge = createMergeSession(attrs.client, request, () => m.redraw());
           })

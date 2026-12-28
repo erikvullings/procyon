@@ -4308,7 +4308,7 @@ export const pt = {
     gitEmptyMessage: 'Introduza uma mensagem de commit.',
     gitMixedRepositories: 'Os ficheiros pertencem a repositórios diferentes.',
     gitUntrustedFilter:
-      'O repositório configura o seu próprio programa de filtro ({name}). Use um terminal.',
+      'As definições próprias do repositório podem levar o git a executar um programa ({name}). Use um terminal.',
     gitVersionTooLarge: 'A versão em commit é demasiado grande para comparar.',
     gitNoTrash: 'Nada foi descartado: não foi possível usar o lixo ({detail}).',
     gitFailed: 'O Git falhou: {detail}',

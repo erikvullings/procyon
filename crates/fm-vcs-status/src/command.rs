@@ -2,12 +2,13 @@
 //!
 //! A repository can be hostile: its config can name programs that git runs. Every command here
 //! switches the file system monitor off. All but a commit also switch hooks and every transport
-//! off, and are refused when the repository itself defines a filter program.
+//! off, and are refused when the repository itself, or one checked out inside it, has a setting
+//! that names a program.
 
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::{Read, Seek, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -28,7 +29,12 @@ const REPOSITORY_VARIABLES: &[&str] = &[
     "GIT_COMMON_DIR",
     "GIT_OBJECT_DIRECTORY",
     "GIT_NAMESPACE",
+    // `git config` would read this file instead of the repository's.
+    "GIT_CONFIG",
 ];
+
+/// Git's mode for a submodule in the index.
+pub(crate) const GITLINK_MODE: u32 = 0o160_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Repository {
@@ -71,20 +77,102 @@ fn quiet(repository: &Repository) -> Command {
     command
 }
 
-/// Refuses when the repository's own config defines a filter that the person's config does not:
-/// git would run it on the files it stages or checks out.
-pub(crate) fn refuse_untrusted_filters(repository: &Repository) -> Result<(), GitFileError> {
+/// Git LFS settings that only say where and how much to transfer. Everything else under `lfs.` is
+/// refused, as some of it names programs (extensions, transfer agents) or where files are written.
+const HARMLESS_LFS: &[&str] = &[
+    "activitytimeout",
+    "allowincompletepush",
+    "concurrenttransfers",
+    "dialtimeout",
+    "fetchexclude",
+    "fetchinclude",
+    "fetchrecentalways",
+    "fetchrecentcommitsdays",
+    "fetchrecentrefsdays",
+    "fetchrecentremoterefs",
+    "gitprotocol",
+    "keepalive",
+    "locksverify",
+    "pruneoffsetdays",
+    "pruneremotetocheck",
+    "pruneverifyremotealways",
+    "pushurl",
+    "repositoryformatversion",
+    "setlockablereadonly",
+    "skipdownloaderrors",
+    "tlstimeout",
+    "transfer.batchsize",
+    "transfer.enablehrefrewrite",
+    "transfer.maxretries",
+    "transfer.maxretrydelay",
+    "transfer.maxverifies",
+    "url",
+];
+
+/// A `section.subsection.name` key split into its section and the rest.
+fn split_key(key: &str) -> (&str, &str) {
+    key.split_once('.').unwrap_or((key, ""))
+}
+
+fn harmless_lfs(rest: &str) -> bool {
+    // `lfs.<url>.access` and `.locksverify` are written by git-lfs itself.
+    let per_url = rest
+        .rsplit_once('.')
+        .is_some_and(|(url, name)| url.contains("://") && matches!(name, "access" | "locksverify"));
+    per_url || HARMLESS_LFS.contains(&rest)
+}
+
+/// Whether a repository's own setting can make git, or git-lfs for it, run a program.
+fn names_a_program(key: &str) -> bool {
+    let (section, rest) = split_key(key);
+    let name = rest.rsplit('.').next().unwrap_or(rest);
+    match section {
+        "filter" => matches!(name, "clean" | "smudge" | "process"),
+        "lfs" => !harmless_lfs(rest),
+        "core" => matches!(
+            rest,
+            "sshcommand" | "gitproxy" | "askpass" | "alternaterefscommand"
+        ),
+        "credential" => name == "helper",
+        "remote" => matches!(name, "uploadpack" | "receivepack" | "vcs"),
+        _ => false,
+    }
+}
+
+/// Whether a committed `.lfsconfig` may hold this: only harmless settings.
+fn allowed_in_lfsconfig(key: &str) -> bool {
+    let (section, rest) = split_key(key);
+    match section {
+        "lfs" => harmless_lfs(rest),
+        "remote" => {
+            matches!(rest, "lfsdefault" | "lfspushdefault")
+                || rest.ends_with(".lfsurl")
+                || rest.ends_with(".lfspushurl")
+        }
+        _ => false,
+    }
+}
+
+fn config_output(repository: &Repository, arguments: &[&str]) -> Result<String, GitFileError> {
     let output = quiet(repository)
-        .args(["config", "--show-scope", "--null", "--get-regexp"])
-        .arg(r"^filter\..*\.(clean|smudge|process)$")
+        .arg("config")
+        .args(arguments)
+        .args(["--null", "--list"])
         .output()?;
-    // Exit code 1: nothing matched.
-    if !output.status.success() && output.status.code() != Some(1) {
+    if !output.status.success() {
         return Err(GitFileError::Failed(
             String::from_utf8_lossy(&output.stderr).trim().to_owned(),
         ));
     }
-    let text = String::from_utf8_lossy(&output.stdout);
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+fn key_of(entry: &str) -> &str {
+    entry.split('\n').next().unwrap_or(entry)
+}
+
+fn refuse_program_settings(repository: &Repository) -> Result<(), GitFileError> {
+    let text = config_output(repository, &["--show-scope"])?;
     let mut fields = text.split('\0');
     let mut trusted = HashSet::new();
     let mut own = Vec::new();
@@ -95,12 +183,77 @@ pub(crate) fn refuse_untrusted_filters(repository: &Repository) -> Result<(), Gi
             trusted.insert(entry);
         }
     }
-    match own.into_iter().find(|entry| !trusted.contains(entry)) {
-        Some(entry) => Err(GitFileError::UntrustedFilter(
-            entry.lines().next().unwrap_or(entry).to_owned(),
-        )),
+    match own
+        .into_iter()
+        .find(|entry| names_a_program(key_of(entry)) && !trusted.contains(entry))
+    {
+        Some(entry) => Err(GitFileError::UntrustedFilter(key_of(entry).to_owned())),
         None => Ok(()),
     }
+}
+
+/// git-lfs reads `.lfsconfig` from the worktree, else the index, else `HEAD`; all are checked.
+fn refuse_lfsconfig(repository: &Repository, repo: &git2::Repository) -> Result<(), GitFileError> {
+    const NAME: &str = ".lfsconfig";
+    let mut sources: Vec<[&str; 2]> = Vec::new();
+    if std::fs::symlink_metadata(repository.workdir.join(NAME)).is_ok() {
+        sources.push(["--file", NAME]);
+    }
+    if repo.index()?.get_path(Path::new(NAME), 0).is_some() {
+        sources.push(["--blob", ":.lfsconfig"]);
+    }
+    let committed = repo
+        .head()
+        .ok()
+        .and_then(|head| head.peel_to_tree().ok())
+        .is_some_and(|tree| tree.get_name(NAME).is_some());
+    if committed {
+        sources.push(["--blob", "HEAD:.lfsconfig"]);
+    }
+    for source in sources {
+        let text = config_output(repository, &source)?;
+        if let Some(entry) = text
+            .split('\0')
+            .filter(|entry| !entry.is_empty())
+            .find(|entry| !allowed_in_lfsconfig(key_of(entry)))
+        {
+            return Err(GitFileError::UntrustedFilter(key_of(entry).to_owned()));
+        }
+    }
+    Ok(())
+}
+
+/// Refuses when the repository's own settings name a program that the person's settings do not:
+/// git would run it on the files it stages or checks out. Every submodule checked out inside is
+/// held to the same, at any depth, as git runs `status` in them.
+pub(crate) fn refuse_untrusted_settings(repository: &Repository) -> Result<(), GitFileError> {
+    let mut pending = vec![repository.clone()];
+    let mut seen = HashSet::new();
+    while let Some(repository) = pending.pop() {
+        if !seen.insert(repository.workdir.clone()) {
+            continue;
+        }
+        refuse_program_settings(&repository)?;
+        let repo = git2::Repository::open(&repository.git_dir)?;
+        refuse_lfsconfig(&repository, &repo)?;
+        for entry in repo.index()?.iter() {
+            if entry.mode != GITLINK_MODE {
+                continue;
+            }
+            let path = String::from_utf8_lossy(&entry.path).into_owned();
+            let directory = repository.workdir.join(path);
+            // Not checked out: git does not look inside.
+            if std::fs::symlink_metadata(directory.join(".git")).is_err() {
+                continue;
+            }
+            let inner = git2::Repository::open(&directory)?;
+            pending.push(Repository {
+                git_dir: inner.path().to_path_buf(),
+                workdir: dunce::canonicalize(&directory)?,
+            });
+        }
+    }
+    Ok(())
 }
 
 /// Runs a short command on `paths`, which are passed after `--`.
@@ -164,6 +317,12 @@ fn stop(child: &mut Child) {
     let _ = child.wait();
 }
 
+/// Whether a lock held at the moment of stopping is one the stopped command made: it was not
+/// there before the command started.
+fn created_meanwhile(existed_before: bool, exists_now: bool) -> bool {
+    !existed_before && exists_now
+}
+
 /// `git commit` as a terminal would run it, hooks included. Output goes to temporary files, so a
 /// program a hook leaves running cannot keep this waiting.
 pub(crate) fn commit(
@@ -188,6 +347,8 @@ pub(crate) fn commit(
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
+    let lock = repository.git_dir.join("index.lock");
+    let locked_before = lock.exists();
     let mut child = command.spawn()?;
     if let Some(mut stdin) = child.stdin.take() {
         // git reads the whole message before anything else; a failure shows in its exit.
@@ -195,7 +356,12 @@ pub(crate) fn commit(
     }
     let status = loop {
         if is_cancelled() {
+            let ours = created_meanwhile(locked_before, lock.exists());
             stop(&mut child);
+            // taskkill gives git no chance to remove its lock; elsewhere SIGTERM does.
+            if cfg!(windows) && ours {
+                let _ = std::fs::remove_file(&lock);
+            }
             return Err(GitFileError::Cancelled);
         }
         match child.try_wait()? {
@@ -212,4 +378,16 @@ pub(crate) fn commit(
     } else {
         message
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_lock_made_by_the_stopped_command_is_its_own() {
+        assert!(created_meanwhile(false, true));
+        assert!(!created_meanwhile(true, true), "someone else's");
+        assert!(!created_meanwhile(false, false));
+    }
 }

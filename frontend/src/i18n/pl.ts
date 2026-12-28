@@ -4280,7 +4280,8 @@ export const pl = {
     gitUnchanged: 'Ten plik nie ma zmian.',
     gitEmptyMessage: 'Wpisz opis commita.',
     gitMixedRepositories: 'Pliki należą do różnych repozytoriów.',
-    gitUntrustedFilter: 'Repozytorium ustawia własny program filtrujący ({name}). Użyj terminala.',
+    gitUntrustedFilter:
+      'Ustawienia repozytorium mogą spowodować uruchomienie programu przez git ({name}). Użyj terminala.',
     gitVersionTooLarge: 'Zatwierdzona wersja jest zbyt duża, aby ją porównać.',
     gitNoTrash: 'Nic nie odrzucono: nie można użyć kosza ({detail}).',
     gitFailed: 'Git zakończył się błędem: {detail}',

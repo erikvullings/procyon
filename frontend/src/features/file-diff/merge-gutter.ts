@@ -28,9 +28,11 @@ export function mergeSideExtension(options: {
   readonly hunks: readonly Hunk[];
   readonly current: number;
   readonly label: string;
+  /** False when the other side is never written. */
+  readonly canCopy: boolean;
   readonly onCopy: (index: number) => void;
 }): Extension {
-  const { side, hunks, current, label, onCopy } = options;
+  const { side, hunks, current, label, canCopy, onCopy } = options;
   const ranges = hunks.map((hunk) =>
     side === 'left' ? ([hunk.aStart, hunk.aEnd] as const) : ([hunk.bStart, hunk.bEnd] as const),
   );
@@ -49,18 +51,20 @@ export function mergeSideExtension(options: {
       });
       return builder.finish();
     }),
-    gutter({
-      class: 'fm-merge-gutter',
-      lineMarker: (view, block) => {
-        const line = view.state.doc.lineAt(block.from).number - 1;
-        // An empty range sits before its start line, or on the last line when it is at the end.
-        const index = ranges.findIndex(
-          ([start]) => Math.min(start, view.state.doc.lines - 1) === line,
-        );
-        return index < 0
-          ? null
-          : new CopyMarker(label, side === 'left' ? '→' : '←', () => onCopy(index));
-      },
-    }),
+    canCopy
+      ? gutter({
+          class: 'fm-merge-gutter',
+          lineMarker: (view, block) => {
+            const line = view.state.doc.lineAt(block.from).number - 1;
+            // An empty range sits before its start line, or on the last line when it is at the end.
+            const index = ranges.findIndex(
+              ([start]) => Math.min(start, view.state.doc.lines - 1) === line,
+            );
+            return index < 0
+              ? null
+              : new CopyMarker(label, side === 'left' ? '→' : '←', () => onCopy(index));
+          },
+        })
+      : [],
   ];
 }

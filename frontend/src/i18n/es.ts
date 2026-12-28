@@ -4301,7 +4301,7 @@ export const es = {
     gitEmptyMessage: 'Escriba un mensaje de commit.',
     gitMixedRepositories: 'Los archivos pertenecen a repositorios distintos.',
     gitUntrustedFilter:
-      'El repositorio configura su propio programa de filtro ({name}). Use un terminal.',
+      'La configuración propia del repositorio puede hacer que git ejecute un programa ({name}). Use un terminal.',
     gitVersionTooLarge: 'La versión confirmada es demasiado grande para compararla.',
     gitNoTrash: 'No se descartó nada: no se pudo usar la papelera ({detail}).',
     gitFailed: 'Git ha fallado: {detail}',

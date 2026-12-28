@@ -212,4 +212,35 @@ describe('FileDiffDialog change navigation', () => {
     expect(press(false)).toBe('Change 2 of 2');
     expect(press(true)).toBe('Change 1 of 2');
   });
+
+  it('offers no merge when neither side may be written', async () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    const merge = async (readOnly: boolean) => {
+      const client = {
+        diffFiles: vi.fn().mockResolvedValue(textResult()),
+        diffRows: vi.fn(),
+        closeDiff: vi.fn(),
+        readFileRange: vi.fn(),
+        loadEditableFile,
+        saveEditableFile,
+      };
+      const versions: FileDiffRequest = {
+        left: { location: LEFT, name: 'a.txt', readOnly: true },
+        right: { location: RIGHT, name: 'b.txt', readOnly },
+      };
+      const render = (req: FileDiffRequest | undefined) =>
+        m.render(root, m(FileDiffDialog, { request: req, client, onClose: vi.fn() }));
+      render(undefined);
+      render(versions);
+      render(versions);
+      await settle();
+      render(versions);
+      const found = root.querySelector('.fm-diff-mode') !== null;
+      m.render(root, null);
+      return found;
+    };
+    expect(await merge(false)).toBe(true);
+    expect(await merge(true)).toBe(false);
+  });
 });

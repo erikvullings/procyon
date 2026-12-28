@@ -115,30 +115,35 @@ export const MergeView: FactoryComponent<MergeViewAttrs> = () => {
       const from = lineOffset(state.content, side === 'left' ? hunk.aStart : hunk.bStart);
       selection = { from, to: from };
     }
+    const readOnly = merge.readOnly(side);
     return m('.fm-merge-pane', { 'data-side': side }, [
       m('.fm-merge-header', [
         m('span.fm-diff-name', attrs.names[side]),
-        m(
-          'button.fm-merge-undo',
-          {
-            type: 'button',
-            disabled: state.status !== 'ready' || !state.dirty,
-            onclick: () => {
-              const view = views[side];
-              if (view !== undefined) undo(view);
-            },
-          },
-          t('fileDiff', 'undo'),
-        ),
-        m(
-          'button.fm-merge-save',
-          {
-            type: 'button',
-            disabled: state.status !== 'ready' || !state.dirty || state.saving,
-            onclick: () => void file.controller.save(),
-          },
-          t('fileDiff', side === 'left' ? 'saveLeft' : 'saveRight'),
-        ),
+        readOnly
+          ? undefined
+          : [
+              m(
+                'button.fm-merge-undo',
+                {
+                  type: 'button',
+                  disabled: state.status !== 'ready' || !state.dirty,
+                  onclick: () => {
+                    const view = views[side];
+                    if (view !== undefined) undo(view);
+                  },
+                },
+                t('fileDiff', 'undo'),
+              ),
+              m(
+                'button.fm-merge-save',
+                {
+                  type: 'button',
+                  disabled: state.status !== 'ready' || !state.dirty || state.saving,
+                  onclick: () => void file.controller.save(),
+                },
+                t('fileDiff', side === 'left' ? 'saveLeft' : 'saveRight'),
+              ),
+            ],
       ]),
       saveProblems(file),
       state.status !== 'ready'
@@ -146,6 +151,7 @@ export const MergeView: FactoryComponent<MergeViewAttrs> = () => {
         : m(CodeMirrorEditor, {
             content: state.content,
             language: state.language,
+            readOnly,
             ...(state.indentation === undefined ? {} : { indentation: state.indentation }),
             ...(selection === undefined ? {} : { selection }),
             extensions: [
@@ -155,6 +161,7 @@ export const MergeView: FactoryComponent<MergeViewAttrs> = () => {
                 hunks: merge.hunks(),
                 current: merge.current(),
                 label: t('fileDiff', side === 'left' ? 'copyToRight' : 'copyToLeft'),
+                canCopy: !merge.readOnly(to),
                 onCopy: (index) => {
                   merge.copy(to, index);
                   m.redraw();
@@ -170,7 +177,7 @@ export const MergeView: FactoryComponent<MergeViewAttrs> = () => {
               if (view === undefined || offset > view.state.doc.length) return;
               merge.cursorAt(side, view.state.doc.lineAt(offset).number - 1);
             },
-            onSave: () => void file.controller.save(),
+            ...(readOnly ? {} : { onSave: () => void file.controller.save() }),
           }),
     ]);
   }

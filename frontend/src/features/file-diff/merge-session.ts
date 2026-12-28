@@ -12,6 +12,8 @@ import { type CompareOptions, copyHunk, diffLines, type Hunk, type Side } from '
 
 export interface MergeSession extends EditSession {
   readonly files: Readonly<Record<Side, EditedFile>>;
+  /** Whether a side is never written, so nothing is copied into it either. */
+  readOnly(side: Side): boolean;
   /** Differences between the buffers as they are now. */
   hunks(): readonly Hunk[];
   /** Index of the current hunk, or -1. */
@@ -65,8 +67,11 @@ export function createMergeSession(
 
   const index = () => Math.min(current, hunks().length - 1);
 
+  const readOnly = (side: Side): boolean => request[side].readOnly === true;
+
   return {
     files,
+    readOnly,
     hunks,
     current: index,
     setOptions: (next) => {
@@ -101,7 +106,7 @@ export function createMergeSession(
     copy: (to, at = index()) => {
       const hunk = hunks()[at];
       const text = contents();
-      if (hunk === undefined || text === undefined) return;
+      if (hunk === undefined || text === undefined || readOnly(to)) return;
       files[to].controller.setContent(copyHunk(text.left, text.right, hunk, to));
       current = at;
       // The next change takes this one's place, possibly out of sight.

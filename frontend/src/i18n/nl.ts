@@ -4296,7 +4296,7 @@ export const nl = {
     gitEmptyMessage: 'Voer een commitbericht in.',
     gitMixedRepositories: 'De bestanden horen bij verschillende repository’s.',
     gitUntrustedFilter:
-      'De repository stelt een eigen filterprogramma in ({name}). Gebruik hiervoor een terminal.',
+      'Door de eigen instellingen van de repository kan git een programma uitvoeren ({name}). Gebruik hiervoor een terminal.',
     gitVersionTooLarge: 'De gecommitte versie is te groot om te vergelijken.',
     gitNoTrash: 'Er is niets verworpen: de prullenbak kon niet worden gebruikt ({detail}).',
     gitFailed: 'Git is mislukt: {detail}',
