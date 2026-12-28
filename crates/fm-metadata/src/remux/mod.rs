@@ -100,6 +100,13 @@ pub struct Track {
     config: TrackConfig,
 }
 
+impl Track {
+    /// Samples per second of an audio track.
+    pub fn sample_rate(&self) -> u32 {
+        self.config.sample_rate
+    }
+}
+
 /// One coded frame.
 #[derive(Debug, Clone)]
 struct Sample {
