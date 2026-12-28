@@ -117,8 +117,10 @@ deep capability module under `crates/fm-application/src/`. Existing seams includ
 (core/plugin/platform action dispatch), `ChecksumCoordinator`, `FileEditorService`,
 `DocxPreviewService` (bounded semantic conversion and retained package resources),
 `PptxPreviewService` (bounded conversion to retained PDF), `NotesService` (notes folder setting,
-session-to-runbook drafts, semantic-or-text note search; it never writes notes — only the opt-in
-`SessionRecords` writes assistant-session summaries to `sessions/*.md`, task 0358), the `sendril-agent` crate (in `crates/fm-agent`, as are `sendril-llm` and `sendril-mcp`; the harness, layer 0 with no workspace
+session-to-runbook drafts, semantic-or-text note search, backlinks; it writes notes only on explicit
+user actions — today's note, quick capture, pasted-image attachments and undoable rename/move with
+link rewrite, task 0531 — while the opt-in `SessionRecords` writes assistant-session summaries to
+`sessions/*.md`, task 0358), the `sendril-agent` crate (in `crates/fm-agent`, as are `sendril-llm` and `sendril-mcp`; the harness, layer 0 with no workspace
 dependencies so it stays reusable: typed tools whose schemas are derived with `schemars`, a
 `ToolRegistry<I>` that generates the text-protocol prompt or native tool specs, `run_turn` with
 `TurnOptions` (bounded, concurrent read-only calls), a permission `Policy` (mode plus allow/ask/deny
