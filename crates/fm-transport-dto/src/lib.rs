@@ -182,8 +182,10 @@ pub use disk_usage::{
     ScanDiskUsageResponseDto, join_disk_usage_uri,
 };
 pub use document_preview::{
-    CertificateDto, CertificateFileDto, CertificatePasswordDto, FontInfoDto, MailAttachmentDto,
-    MailInlineImageDto, MailPreviewDto, ReadCertificatesRequestDto, ReadFontInfoRequestDto,
+    CertificateDto, CertificateFileDto, CertificatePasswordDto, ExecutableArchitectureDto,
+    ExecutableFactDto, ExecutableFieldDto, ExecutableInfoDto, ExecutableKindDto,
+    ExecutableSectionDto, FontInfoDto, MailAttachmentDto, MailInlineImageDto, MailPreviewDto,
+    ReadCertificatesRequestDto, ReadExecutableRequestDto, ReadFontInfoRequestDto,
     ReadMailRequestDto,
 };
 pub use document_summary::{

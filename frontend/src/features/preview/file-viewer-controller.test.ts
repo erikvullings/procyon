@@ -73,6 +73,7 @@ function setup(): {
       readGeoFile: vi.fn().mockRejectedValue(new Error('not geographic')),
       readFontInfo: vi.fn(),
       readMail: vi.fn(),
+      readExecutable: vi.fn(),
       readCertificates: vi.fn(),
       getImageRendition: vi.fn(),
       readImageMetadata: vi.fn(),

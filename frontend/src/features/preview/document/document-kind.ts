@@ -1,5 +1,5 @@
 /** Which document renderer of task 0520 claims an extension. */
-export type DocumentKind = 'font' | 'certificate' | 'calendar' | 'notebook' | 'mail';
+export type DocumentKind = 'font' | 'certificate' | 'calendar' | 'notebook' | 'mail' | 'executable';
 
 const EXTENSIONS: Readonly<Record<DocumentKind, readonly string[]>> = {
   font: ['ttf', 'otf', 'woff', 'woff2'],
@@ -7,6 +7,22 @@ const EXTENSIONS: Readonly<Record<DocumentKind, readonly string[]>> = {
   calendar: ['ics', 'vcf'],
   notebook: ['ipynb'],
   mail: ['eml', 'msg'],
+  executable: [
+    'exe',
+    'dll',
+    'sys',
+    'efi',
+    'scr',
+    'cpl',
+    'ocx',
+    'so',
+    'elf',
+    'ko',
+    'o',
+    'dylib',
+    'apk',
+    'app',
+  ],
 };
 
 export function documentKindFor(extension: string | undefined): DocumentKind | undefined {
@@ -24,4 +40,16 @@ export function isDocumentKind(kind: string): kind is DocumentKind {
  * file may hold a private key, which is never shown. */
 export function hasDocumentSource(kind: DocumentKind): boolean {
   return kind === 'calendar' || kind === 'notebook';
+}
+
+/** Whether the first bytes announce a PE, ELF or Mach-O binary. */
+export function isExecutableMagic(head: ArrayLike<number>): boolean {
+  const start = Array.from(head)
+    .slice(0, 4)
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
+  return (
+    start.startsWith('4d5a') ||
+    ['7f454c46', 'feedface', 'feedfacf', 'cefaedfe', 'cffaedfe', 'cafebabe'].includes(start)
+  );
 }

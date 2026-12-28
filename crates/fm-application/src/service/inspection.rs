@@ -168,6 +168,17 @@ impl FileManagerService {
         crate::media::mail_preview::read_mail(&self.providers, request).await
     }
 
+    /// What an executable, `.app` folder or `.apk` is (task 0520).
+    ///
+    /// # Errors
+    /// The file is too large, unreadable or none of those.
+    pub async fn read_executable(
+        &self,
+        request: fm_transport_dto::ReadExecutableRequestDto,
+    ) -> Result<fm_transport_dto::ExecutableInfoDto, ApplicationError> {
+        crate::media::executable_preview::read_executable(&self.providers, request).await
+    }
+
     /// Saves an audio file's embedded cover as a new file beside it (task 0538).
     ///
     /// # Errors

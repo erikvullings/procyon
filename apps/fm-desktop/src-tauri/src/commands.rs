@@ -3386,6 +3386,11 @@ service_command! {
 }
 
 service_command! {
+/// What an executable or application package is (task 0520).
+    [async result] read_executable(request: fm_transport_dto::ReadExecutableRequestDto) -> fm_transport_dto::ExecutableInfoDto;
+}
+
+service_command! {
 /// The editable tags of audio files (task 0538).
     [async result] read_audio_tags(request: fm_transport_dto::ReadAudioTagsRequestDto) -> Vec<fm_transport_dto::AudioTagsDto>;
 }

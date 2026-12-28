@@ -176,3 +176,105 @@ pub struct MailPreviewDto {
     /// Whether parts or body text beyond the limits were left out.
     pub truncated: bool,
 }
+
+/// Asks what an executable or application package is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReadExecutableRequestDto {
+    /// A PE, ELF or Mach-O file, an `.apk`, or an `.app` folder.
+    pub location: LocationDto,
+}
+
+/// The fact a value states.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum ExecutableFieldDto {
+    /// Product or application name.
+    Name,
+    /// Bundle identifier or package name.
+    Identifier,
+    /// Version shown to people.
+    Version,
+    /// Build number or version code.
+    Build,
+    /// Publisher.
+    Company,
+    /// What the file says it is.
+    Description,
+    /// Copyright line.
+    Copyright,
+    /// Oldest system it runs on.
+    MinimumSystem,
+    /// System version it was built for.
+    TargetSystem,
+    /// Windows subsystem.
+    Subsystem,
+}
+
+/// One named fact.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ExecutableFactDto {
+    /// What is stated.
+    pub field: ExecutableFieldDto,
+    /// The value, as the file has it.
+    pub value: String,
+}
+
+/// What a binary is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum ExecutableKindDto {
+    /// A program.
+    Executable,
+    /// A shared library or plug-in.
+    Library,
+    /// An object file.
+    Object,
+}
+
+/// A section of a binary.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ExecutableSectionDto {
+    /// Name.
+    pub name: String,
+    /// Size in bytes.
+    pub size: u64,
+}
+
+/// One architecture's image.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ExecutableArchitectureDto {
+    /// Processor name.
+    pub name: String,
+    /// 32 or 64.
+    pub bits: u8,
+    /// Entry point address in hex.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<String>,
+    /// Whether a code signature is embedded. It is not verified.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed: Option<bool>,
+    /// Sections, in file order.
+    pub sections: Vec<ExecutableSectionDto>,
+}
+
+/// What is known about an executable or package.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ExecutableInfoDto {
+    /// Such as `PE32+` or `Android package`.
+    pub format: String,
+    /// What it is for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ExecutableKindDto>,
+    /// The images it holds.
+    pub architectures: Vec<ExecutableArchitectureDto>,
+    /// Version and identity facts.
+    pub facts: Vec<ExecutableFactDto>,
+    /// Whether a package is signed. It is not verified.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed: Option<bool>,
+}

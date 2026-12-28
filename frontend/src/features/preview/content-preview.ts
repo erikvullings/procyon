@@ -51,6 +51,8 @@ export const TEXT_PREVIEW_BYTES = 8 * 1024;
 /** Resolves the preview/viewer renderer kind for `entry` from its kind and extension. */
 export function resolvePreviewKind(entry: EntrySummary): PreviewKind {
   if (entry.kind !== 'file') {
+    // A macOS application is a folder, but reads as one program.
+    if (entry.kind === 'directory' && previewExtension(entry) === 'app') return 'executable';
     return 'metadata';
   }
   const extension = previewExtension(entry);

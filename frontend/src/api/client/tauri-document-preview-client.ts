@@ -1,4 +1,10 @@
-import type { CertificateFile, FontInfo, Location, MailPreview } from '../../models';
+import type {
+  CertificateFile,
+  ExecutableInfo,
+  FontInfo,
+  Location,
+  MailPreview,
+} from '../../models';
 import type { DocumentPreviewClient } from './document-preview-client';
 
 /** The adapter's error-mapping, cancellable `invoke`. */
@@ -17,6 +23,10 @@ export class TauriDocumentPreviewClient implements DocumentPreviewClient {
 
   readFontInfo(location: Location, signal?: AbortSignal): Promise<FontInfo> {
     return this.invoke<FontInfo>('read_font_info', { request: { location } }, signal);
+  }
+
+  readExecutable(location: Location, signal?: AbortSignal): Promise<ExecutableInfo> {
+    return this.invoke<ExecutableInfo>('read_executable', { request: { location } }, signal);
   }
 
   readMail(location: Location, signal?: AbortSignal): Promise<MailPreview> {

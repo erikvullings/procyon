@@ -11,6 +11,7 @@ mod cache;
 mod certificate;
 mod color;
 mod embedded_thumbnail;
+pub mod executable;
 mod font;
 mod heif;
 mod image_batch;

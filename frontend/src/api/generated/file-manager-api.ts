@@ -115,6 +115,7 @@ import type {
   EntryMetadataDto,
   EntryMetadataRequest,
   EntrySummaryDto,
+  ExecutableInfoDto,
   ExecuteKnowledgeSearchRequestDto,
   ExportCorpusThemesRequestDto,
   ExportCorpusThemesResponseDto,
@@ -323,6 +324,7 @@ import type {
   ReadCertificatesRequestDto,
   ReadDocxPreviewResourceRequestDto,
   ReadDocxPreviewResourceResponseDto,
+  ReadExecutableRequestDto,
   ReadFileRangeRequestDto,
   ReadFileRangeResponseDto,
   ReadFontInfoRequestDto,
@@ -5493,6 +5495,54 @@ export const saveEditableFile = async (saveEditableFileRequestDto: SaveEditableF
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(saveEditableFileRequestDto)
+  }
+);}
+
+
+
+export type readExecutableResponse200 = {
+  data: ExecutableInfoDto
+  status: 200
+}
+
+export type readExecutableResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type readExecutableResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type readExecutableResponseSuccess = (readExecutableResponse200) & {
+  headers: Headers;
+};
+export type readExecutableResponseError = (readExecutableResponse400 | readExecutableResponse403) & {
+  headers: Headers;
+};
+
+export type readExecutableResponse = (readExecutableResponseSuccess | readExecutableResponseError)
+
+export const getReadExecutableUrl = () => {
+
+
+
+
+  return `/api/v1/files/executable`
+}
+
+/**
+ * @summary What an executable, `.app` folder or `.apk` is.
+ */
+export const readExecutable = async (readExecutableRequestDto: ReadExecutableRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<readExecutableResponse> => {
+
+  return fetchMutator<readExecutableResponse>(getReadExecutableUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(readExecutableRequestDto)
   }
 );}
 

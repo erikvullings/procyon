@@ -47,7 +47,12 @@ import {
   readEntireFileBytes,
   resolvePreviewKind,
 } from './content-preview';
-import { type DocumentKind, hasDocumentSource, isDocumentKind } from './document/document-kind';
+import {
+  type DocumentKind,
+  hasDocumentSource,
+  isDocumentKind,
+  isExecutableMagic,
+} from './document/document-kind';
 import { type FileViewerDocumentContent, loadDocument } from './document/document-loader';
 import { prepareDocxPreviewHtml, searchDocxHtml } from './docx-preview';
 import {
@@ -1872,6 +1877,34 @@ export function createFileViewerController(
     });
   }
 
+  /** Programs often have no extension (or a library version as one); the first bytes tell. */
+  async function looksExecutable(controller: AbortController): Promise<boolean> {
+    const extension = previewExtension(entry);
+    if (entry.kind !== 'file' || (extension !== undefined && !/^\d+$/.test(extension)))
+      return false;
+    try {
+      const head = await client.readFileRange(
+        { location: entry.location, offset: 0, length: 4 },
+        controller.signal,
+      );
+      return isExecutableMagic(head.data);
+    } catch {
+      return false;
+    }
+  }
+
+  /** Opens the executable summary; `false` for a file that is not one after all. */
+  async function tryLoadExecutable(controller: AbortController): Promise<boolean> {
+    try {
+      await showDocument(controller, 'executable');
+    } catch (error: unknown) {
+      if (!isCurrent(controller)) return true;
+      if (entry.kind === 'file') return false;
+      publish({ status: 'error', entry, message: errorMessage(error) });
+    }
+    return true;
+  }
+
   async function showSource(): Promise<void> {
     const controller = beginRequest();
     try {
@@ -1928,7 +1961,16 @@ export function createFileViewerController(
         const format = playlistFormatForExtension(previewExtension(entry));
         if (format === undefined) publish({ status: 'unsupported', entry });
         else await loadPlaylist(controller, format);
-      } else if (isDocumentKind(kind) && !(hasDocumentSource(kind) && search?.query.trim())) {
+      } else if (
+        (kind === 'executable' || (kind === 'text' && (await looksExecutable(controller)))) &&
+        (await tryLoadExecutable(controller))
+      ) {
+        // Opened as a program summary.
+      } else if (
+        isDocumentKind(kind) &&
+        kind !== 'executable' &&
+        !(hasDocumentSource(kind) && search?.query.trim())
+      ) {
         await showDocument(controller, kind);
       } else if (kind === 'text' && previewRoute() !== undefined) {
         await loadPluginPreview(controller, previewRoute() as PreviewPluginRoute);

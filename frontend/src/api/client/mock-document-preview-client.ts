@@ -1,4 +1,11 @@
-import type { Certificate, CertificateFile, FontInfo, Location, MailPreview } from '../../models';
+import type {
+  Certificate,
+  CertificateFile,
+  ExecutableInfo,
+  FontInfo,
+  Location,
+  MailPreview,
+} from '../../models';
 import type { DocumentPreviewClient } from './document-preview-client';
 
 /** Opens the mock PKCS#12 archive; a fixture value, not a secret. */
@@ -30,6 +37,26 @@ export class MockDocumentPreviewClient implements DocumentPreviewClient {
       version: 'Version 1.0',
       codepoints: [32, 65, 66, 67],
       codepointCount: 4,
+    });
+  }
+
+  readExecutable(): Promise<ExecutableInfo> {
+    return Promise.resolve({
+      format: 'PE32+',
+      kind: 'executable',
+      architectures: [
+        {
+          name: 'x86-64',
+          bits: 64,
+          entry: '0x1400',
+          signed: false,
+          sections: [{ name: '.text', size: 4096 }],
+        },
+      ],
+      facts: [
+        { field: 'name', value: 'Procyon Test' },
+        { field: 'version', value: '1.0.0' },
+      ],
     });
   }
 

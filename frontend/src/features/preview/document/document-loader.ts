@@ -4,6 +4,7 @@ import { t } from '../../../i18n';
 import type {
   CertificateFile,
   EntrySummary,
+  ExecutableInfo,
   FontInfo,
   Location,
   MailPreview,
@@ -31,6 +32,7 @@ export type FileViewerDocument =
       readonly mail: MailPreview;
       readonly attachmentsRoot: Location | undefined;
     }
+  | { readonly type: 'executable'; readonly info: ExecutableInfo; readonly folder: boolean }
   | { readonly type: 'calendar'; readonly data: CalendarDocumentData }
   /** `data` is absent when the file is not an nbformat 4 notebook. */
   | { readonly type: 'notebook'; readonly data: NotebookData | undefined };
@@ -87,6 +89,12 @@ export async function loadDocument(
         type: 'mail',
         mail: await client.readMail(entry.location, signal),
         attachmentsRoot: mailAttachmentsRoot(entry),
+      };
+    case 'executable':
+      return {
+        type: 'executable',
+        info: await client.readExecutable(entry.location, signal),
+        folder: entry.kind === 'directory',
       };
     case 'calendar': {
       const bytes = await readBounded(client, entry, signal, MAX_CALENDAR_BYTES);

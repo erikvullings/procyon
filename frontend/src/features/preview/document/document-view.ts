@@ -3,6 +3,7 @@ import { t } from '../../../i18n';
 import { renderCalendar } from './calendar-view';
 import { CertificateView } from './certificate-view';
 import type { DocumentActions, FileViewerDocument } from './document-loader';
+import { renderExecutable } from './executable-view';
 import { FontSpecimen } from './font-specimen';
 import { MailView } from './mail-view';
 import { renderNotebook } from './notebook-view';
@@ -27,6 +28,8 @@ function body({ document, actions }: DocumentViewAttrs): m.Children {
           ? {}
           : { onBrowseAttachments: actions.onBrowseAttachments }),
       });
+    case 'executable':
+      return renderExecutable(document.info);
     case 'calendar':
       return renderCalendar(document.data);
     case 'notebook':
@@ -43,6 +46,7 @@ function offersSource(document: FileViewerDocument): boolean {
     const { file } = document;
     return file.certificates.length === 0 && !file.hasPrivateKey && file.password === 'notNeeded';
   }
+  if (document.type === 'executable') return !document.folder;
   return document.type !== 'font' && document.type !== 'mail';
 }
 

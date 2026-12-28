@@ -1,6 +1,13 @@
-import type { CertificateFile, FontInfo, Location, MailPreview } from '../../models';
+import type {
+  CertificateFile,
+  ExecutableInfo,
+  FontInfo,
+  Location,
+  MailPreview,
+} from '../../models';
 import {
   readCertificates as requestReadCertificates,
+  readExecutable as requestReadExecutable,
   readFontInfo as requestReadFontInfo,
   readMail as requestReadMail,
 } from '../generated/file-manager-api';
@@ -10,6 +17,10 @@ import { expectStatus, init } from './http-call';
 export class HttpDocumentPreviewClient implements DocumentPreviewClient {
   readFontInfo(location: Location, signal?: AbortSignal): Promise<FontInfo> {
     return expectStatus('readFontInfo', 200, requestReadFontInfo({ location }, init(signal)));
+  }
+
+  readExecutable(location: Location, signal?: AbortSignal): Promise<ExecutableInfo> {
+    return expectStatus('readExecutable', 200, requestReadExecutable({ location }, init(signal)));
   }
 
   readMail(location: Location, signal?: AbortSignal): Promise<MailPreview> {

@@ -4470,6 +4470,54 @@
         }
       }
     },
+    "/api/v1/files/executable": {
+      "post": {
+        "summary": "What an executable, `.app` folder or `.apk` is.",
+        "operationId": "readExecutable",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadExecutableRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutableInfoDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a readable executable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The file is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/files/font": {
       "post": {
         "summary": "The names and coverage of a font file.",
@@ -24348,6 +24396,158 @@
           "metadataRevision": 0
         }
       },
+      "ExecutableArchitectureDto": {
+        "type": "object",
+        "description": "One architecture's image.",
+        "required": [
+          "name",
+          "bits",
+          "sections"
+        ],
+        "properties": {
+          "bits": {
+            "type": "integer",
+            "format": "int32",
+            "description": "32 or 64.",
+            "minimum": 0
+          },
+          "entry": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Entry point address in hex."
+          },
+          "name": {
+            "type": "string",
+            "description": "Processor name."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExecutableSectionDto"
+            },
+            "description": "Sections, in file order."
+          },
+          "signed": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a code signature is embedded. It is not verified."
+          }
+        }
+      },
+      "ExecutableFactDto": {
+        "type": "object",
+        "description": "One named fact.",
+        "required": [
+          "field",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/ExecutableFieldDto",
+            "description": "What is stated."
+          },
+          "value": {
+            "type": "string",
+            "description": "The value, as the file has it."
+          }
+        }
+      },
+      "ExecutableFieldDto": {
+        "type": "string",
+        "description": "The fact a value states.",
+        "enum": [
+          "name",
+          "identifier",
+          "version",
+          "build",
+          "company",
+          "description",
+          "copyright",
+          "minimumSystem",
+          "targetSystem",
+          "subsystem"
+        ]
+      },
+      "ExecutableInfoDto": {
+        "type": "object",
+        "description": "What is known about an executable or package.",
+        "required": [
+          "format",
+          "architectures",
+          "facts"
+        ],
+        "properties": {
+          "architectures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExecutableArchitectureDto"
+            },
+            "description": "The images it holds."
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExecutableFactDto"
+            },
+            "description": "Version and identity facts."
+          },
+          "format": {
+            "type": "string",
+            "description": "Such as `PE32+` or `Android package`."
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExecutableKindDto",
+                "description": "What it is for."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "signed": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a package is signed. It is not verified."
+          }
+        }
+      },
+      "ExecutableKindDto": {
+        "type": "string",
+        "description": "What a binary is for.",
+        "enum": [
+          "executable",
+          "library",
+          "object"
+        ]
+      },
+      "ExecutableSectionDto": {
+        "type": "object",
+        "description": "A section of a binary.",
+        "required": [
+          "name",
+          "size"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Size in bytes.",
+            "minimum": 0
+          }
+        }
+      },
       "ExecuteKnowledgeSearchRequestDto": {
         "type": "object",
         "description": "Requests execution of a deterministic plan.",
@@ -38569,6 +38769,20 @@
             "description": "Browser media type for the bytes."
           }
         }
+      },
+      "ReadExecutableRequestDto": {
+        "type": "object",
+        "description": "Asks what an executable or application package is.",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "A PE, ELF or Mach-O file, an `.apk`, or an `.app` folder."
+          }
+        },
+        "additionalProperties": false
       },
       "ReadFileRangeRequestDto": {
         "type": "object",

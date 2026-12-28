@@ -409,7 +409,9 @@ function resolveViewTarget(context: GlobalKeydownContext):
   // Symlinks are resolved to their target by `openViewer`, so a link to a file views that file.
   if (
     viewEntry === undefined ||
-    (viewEntry.kind !== 'file' && viewEntry.kind !== 'symlink') ||
+    (viewEntry.kind !== 'file' &&
+      viewEntry.kind !== 'symlink' &&
+      resolvePreviewKind(viewEntry) !== 'executable') ||
     isParentEntry(viewEntry.id)
   )
     return undefined;
