@@ -1,6 +1,6 @@
 //! Read-only container formats beyond ZIP/7z/RAR/tar (task 0497): Unix `ar` (`.deb`, `.a`), cpio
 //! `newc` (`.cpio`), RPM packages (their cpio payload), Windows cabinets and ISO 9660 images
-//! (Joliet and Rock Ridge names).
+//! (Joliet and Rock Ridge names) and e-mail files (their attachments, task 0520).
 //!
 //! Every format is reduced to the same two operations: [`scan`] lists every file and directory
 //! with a safe stored path, [`read`] returns one file's bytes under the caller's size limit.
@@ -14,7 +14,7 @@ use std::path::Path;
 use chrono::{DateTime, Utc};
 use fm_vfs::VfsError;
 
-use super::{TarCompression, decode_stream, io_error, safe_stored_path, unix_seconds_to_utc};
+use super::{TarCompression, decode_stream, io_error, mail, safe_stored_path, unix_seconds_to_utc};
 
 const AR_MAGIC: &[u8] = b"!<arch>\n";
 const CPIO_NEWC_MAGIC: &[u8] = b"070701";
@@ -37,6 +37,8 @@ pub(crate) enum ContainerKind {
     Iso,
     /// A macOS disk image, attached read-only for the duration of one operation.
     Dmg,
+    /// An e-mail file (`.eml`, `.msg`): its attachments are the entries.
+    Mail,
 }
 
 /// One listed entry: a safe stored path and what is known about it.
@@ -58,6 +60,8 @@ pub(crate) fn detect(path: &Path, head: &[u8]) -> Option<ContainerKind> {
             .is_some_and(|extension| extension.eq_ignore_ascii_case("dmg"))
     {
         Some(ContainerKind::Dmg)
+    } else if is_mail(path, head) {
+        Some(ContainerKind::Mail)
     } else if is_iso(path) {
         Some(ContainerKind::Iso)
     } else {
@@ -74,6 +78,7 @@ pub(crate) fn label(kind: ContainerKind) -> &'static str {
         ContainerKind::Cab => "cab",
         ContainerKind::Iso => "iso",
         ContainerKind::Dmg => "dmg",
+        ContainerKind::Mail => "mail",
     }
 }
 
@@ -110,6 +115,14 @@ pub(crate) fn scan(path: &Path, kind: ContainerKind) -> Result<Vec<Listed>, VfsE
         ContainerKind::Dmg => {
             with_mounted_image(path, |mount| walk_mounted(mount, mount, &mut listed, 0))?
         }
+        ContainerKind::Mail => {
+            let message = read_mail_file(path)?;
+            let modified = message.date;
+            for attachment in message.attachments {
+                let size = attachment.data.len() as u64;
+                listed.push((attachment.name, false, size, modified));
+            }
+        }
     }
     Ok(listed)
 }
@@ -126,6 +139,19 @@ pub(crate) fn read(
         location: inner.to_owned(),
     };
     match kind {
+        ContainerKind::Mail => {
+            let attachment = read_mail_file(path)?
+                .attachments
+                .into_iter()
+                .find(|attachment| attachment.name == inner)
+                .ok_or_else(not_found)?;
+            if attachment.data.len() as u64 > max_bytes {
+                return Err(VfsError::ArchiveResourceLimit {
+                    kind: "uncompressedEntryBytes",
+                });
+            }
+            Ok(attachment.data)
+        }
         ContainerKind::Ar | ContainerKind::Cpio | ContainerKind::Rpm => {
             let mut found = None;
             stream_members(path, kind, &mut |member, data| {
@@ -196,6 +222,32 @@ pub(crate) fn read(
             read_limited(&mut file, entry.size, max_bytes, path)
         }
     }
+}
+
+/// An `.eml` is told by its name alone (it has no signature); an `.msg` also by the compound
+/// file signature, which Office documents share.
+fn is_mail(path: &Path, head: &[u8]) -> bool {
+    path.extension().is_some_and(|extension| {
+        extension.eq_ignore_ascii_case("eml")
+            || (extension.eq_ignore_ascii_case("msg") && head.starts_with(mail::MSG_MAGIC))
+    })
+}
+
+fn read_mail_file(path: &Path) -> Result<mail::MailMessage, VfsError> {
+    let mut bytes = Vec::new();
+    File::open(path)
+        .map_err(|error| io_error(error, path))?
+        .take(mail::MAX_MAIL_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| io_error(error, path))?;
+    mail::read_mail(&bytes).map_err(|error| match error {
+        mail::MailError::TooLarge => VfsError::ArchiveResourceLimit {
+            kind: "uncompressedEntryBytes",
+        },
+        mail::MailError::NotMail => VfsError::Io {
+            message: error.to_string(),
+        },
+    })
 }
 
 fn entry_limit() -> VfsError {
@@ -270,7 +322,9 @@ fn stream_members(
             let mut reader = decode_stream(file, compression)?;
             walk_cpio(&mut reader, path, visitor)
         }
-        ContainerKind::Cab | ContainerKind::Iso | ContainerKind::Dmg => Ok(()),
+        ContainerKind::Cab | ContainerKind::Iso | ContainerKind::Dmg | ContainerKind::Mail => {
+            Ok(())
+        }
     }
 }
 

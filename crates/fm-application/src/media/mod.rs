@@ -12,6 +12,7 @@ pub(crate) mod geo_transform;
 pub(crate) mod image_batch;
 pub(crate) mod image_metadata;
 pub(crate) mod image_metadata_edit;
+pub(crate) mod mail_preview;
 pub(crate) mod map_tiles;
 pub mod media_stream;
 pub(crate) mod new_output;

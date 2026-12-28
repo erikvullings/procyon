@@ -3381,6 +3381,11 @@ service_command! {
 }
 
 service_command! {
+/// Headers, body and attachment list of an e-mail file (task 0520).
+    [async result] read_mail(request: fm_transport_dto::ReadMailRequestDto) -> fm_transport_dto::MailPreviewDto;
+}
+
+service_command! {
 /// The editable tags of audio files (task 0538).
     [async result] read_audio_tags(request: fm_transport_dto::ReadAudioTagsRequestDto) -> Vec<fm_transport_dto::AudioTagsDto>;
 }

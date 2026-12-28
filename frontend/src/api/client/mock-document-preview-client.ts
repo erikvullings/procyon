@@ -1,4 +1,4 @@
-import type { Certificate, CertificateFile, FontInfo, Location } from '../../models';
+import type { Certificate, CertificateFile, FontInfo, Location, MailPreview } from '../../models';
 import type { DocumentPreviewClient } from './document-preview-client';
 
 /** Opens the mock PKCS#12 archive; a fixture value, not a secret. */
@@ -30,6 +30,29 @@ export class MockDocumentPreviewClient implements DocumentPreviewClient {
       version: 'Version 1.0',
       codepoints: [32, 65, 66, 67],
       codepointCount: 4,
+    });
+  }
+
+  readMail(): Promise<MailPreview> {
+    return Promise.resolve({
+      subject: 'Specimen message',
+      from: 'Ada <ada@example.com>',
+      to: 'Bo <bo@example.com>',
+      date: 1_796_117_400,
+      text: 'See the attached figures.',
+      html:
+        '<p>See the attached <b>figures</b>.</p><img src="cid:dot" alt="dot">' +
+        '<img src="https://example.com/pixel.png" alt="tracker">' +
+        '<a href="https://example.com/">site</a><script>alert(1)</script>',
+      inlineImages: [
+        {
+          contentId: 'dot',
+          dataUri:
+            'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        },
+      ],
+      attachments: [{ name: 'figures.csv', contentType: 'text/csv', size: 8 }],
+      truncated: false,
     });
   }
 

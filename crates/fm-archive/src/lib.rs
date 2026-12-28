@@ -5,6 +5,7 @@
 
 mod containers;
 mod create;
+pub mod mail;
 pub use create::{
     ArchiveCreateOptions, ArchiveKind, MIN_SPLIT_BYTES, TarCodec, create_archive, volume_path,
 };

@@ -4824,6 +4824,54 @@
         }
       }
     },
+    "/api/v1/files/mail": {
+      "post": {
+        "summary": "The headers, body and attachment list of an e-mail file.",
+        "operationId": "readMail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadMailRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailPreviewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a readable message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The file is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/files/metadata-tokens": {
       "post": {
         "summary": "Resolves audio-tag and EXIF tokens for multi-rename patterns (task 0267).",
@@ -31743,6 +31791,128 @@
           "uri": "file:///Users/erik/Documents"
         }
       },
+      "MailAttachmentDto": {
+        "type": "object",
+        "description": "One attached file. Its bytes are read through the `archive://` view of the message.",
+        "required": [
+          "name",
+          "contentType",
+          "size"
+        ],
+        "properties": {
+          "contentType": {
+            "type": "string",
+            "description": "The declared media type."
+          },
+          "name": {
+            "type": "string",
+            "description": "A plain file name, as listed in the `archive://` view."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Size in bytes.",
+            "minimum": 0
+          }
+        }
+      },
+      "MailInlineImageDto": {
+        "type": "object",
+        "description": "An image the HTML body shows with `cid:`.",
+        "required": [
+          "contentId",
+          "dataUri"
+        ],
+        "properties": {
+          "contentId": {
+            "type": "string",
+            "description": "The id after `cid:`."
+          },
+          "dataUri": {
+            "type": "string",
+            "description": "A `data:image/…;base64,` URI."
+          }
+        }
+      },
+      "MailPreviewDto": {
+        "type": "object",
+        "description": "What a mail preview shows.",
+        "required": [
+          "inlineImages",
+          "attachments",
+          "truncated"
+        ],
+        "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MailAttachmentDto"
+            },
+            "description": "Attached files."
+          },
+          "cc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Copied recipients."
+          },
+          "date": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Sending time, in seconds since the Unix epoch."
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Sender."
+          },
+          "html": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "HTML body as sent: untrusted, to be sanitised before it is shown."
+          },
+          "inlineImages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MailInlineImageDto"
+            },
+            "description": "Images the body refers to."
+          },
+          "subject": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Subject line."
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Plain-text body."
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Recipients."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "Whether parts or body text beyond the limits were left out."
+          }
+        }
+      },
       "MapBasemapKindDto": {
         "type": "string",
         "description": "Where basemap imagery comes from.",
@@ -38606,6 +38776,20 @@
             "description": "One entry per requested location."
           }
         }
+      },
+      "ReadMailRequestDto": {
+        "type": "object",
+        "description": "Asks for the headers, body and attachment list of an e-mail file.",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "An `.eml` or `.msg` file."
+          }
+        },
+        "additionalProperties": false
       },
       "ReadNoteRequestDto": {
         "type": "object",

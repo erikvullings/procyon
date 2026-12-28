@@ -128,3 +128,15 @@
 .fm-notebook-html {
   overflow: auto;
 }
+
+.fm-mail-body {
+  overflow-wrap: anywhere;
+}
+
+pre.fm-mail-body {
+  white-space: pre-wrap;
+}
+
+.fm-mail-attachments {
+  overflow-wrap: anywhere;
+}

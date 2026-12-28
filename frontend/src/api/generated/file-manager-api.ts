@@ -230,6 +230,7 @@ import type {
   LoadEditableFileRequestDto,
   LoadEditableFileResponseDto,
   LocationDto,
+  MailPreviewDto,
   McpSecretDto,
   McpServerStatusDto,
   MediaTokenRequest,
@@ -331,6 +332,7 @@ import type {
   ReadImageMetadataRequestDto,
   ReadImageSummariesRequestDto,
   ReadImageSummariesResponseDto,
+  ReadMailRequestDto,
   ReadNoteRequestDto,
   ReadPhotoCullingRequestDto,
   ReadPhotoCullingResponseDto,
@@ -5865,6 +5867,54 @@ export const readImageSummaries = async (readImageSummariesRequestDto: ReadImage
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(readImageSummariesRequestDto)
+  }
+);}
+
+
+
+export type readMailResponse200 = {
+  data: MailPreviewDto
+  status: 200
+}
+
+export type readMailResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type readMailResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type readMailResponseSuccess = (readMailResponse200) & {
+  headers: Headers;
+};
+export type readMailResponseError = (readMailResponse400 | readMailResponse403) & {
+  headers: Headers;
+};
+
+export type readMailResponse = (readMailResponseSuccess | readMailResponseError)
+
+export const getReadMailUrl = () => {
+
+
+
+
+  return `/api/v1/files/mail`
+}
+
+/**
+ * @summary The headers, body and attachment list of an e-mail file.
+ */
+export const readMail = async (readMailRequestDto: ReadMailRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<readMailResponse> => {
+
+  return fetchMutator<readMailResponse>(getReadMailUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(readMailRequestDto)
   }
 );}
 

@@ -157,6 +157,17 @@ impl FileManagerService {
         crate::media::certificate_preview::read_certificates(&self.providers, request).await
     }
 
+    /// The headers, body and attachment list of an e-mail file (task 0520).
+    ///
+    /// # Errors
+    /// The file is too large, unreadable or not a message.
+    pub async fn read_mail(
+        &self,
+        request: fm_transport_dto::ReadMailRequestDto,
+    ) -> Result<fm_transport_dto::MailPreviewDto, ApplicationError> {
+        crate::media::mail_preview::read_mail(&self.providers, request).await
+    }
+
     /// Saves an audio file's embedded cover as a new file beside it (task 0538).
     ///
     /// # Errors

@@ -20,6 +20,7 @@ export type FileViewerAttrsExtras = Pick<
       | 'mapClient'
       | 'photoClient'
       | 'onOpenPhoto'
+      | 'onBrowseAttachments'
       | 'links'
       | 'gallery'
       | 'lightbox'
@@ -36,7 +37,7 @@ export type FileViewerAttrsExtras = Pick<
 export function fileViewerAttrs(
   state: FileViewerState,
   controller: FileViewerController,
-  { openExternalUrl, ...extras }: FileViewerAttrsExtras,
+  { openExternalUrl, onBrowseAttachments, ...extras }: FileViewerAttrsExtras,
 ): FileViewerAttrs {
   return {
     state,
@@ -77,6 +78,7 @@ export function fileViewerAttrs(
     documentActions: {
       onUnlock: (password) => controller.unlockDocument(password),
       onShowSource: () => controller.showDocumentSource(),
+      ...(onBrowseAttachments === undefined ? {} : { onBrowseAttachments }),
     },
     onToggleGeoRaw: () => controller.toggleGeoRaw(),
     onOpenCsvOnMap: () => controller.openCsvOnMap(),

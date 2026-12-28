@@ -113,3 +113,66 @@ pub struct CertificateFileDto {
     /// Whether certificates beyond the cap were left out.
     pub truncated: bool,
 }
+
+/// Asks for the headers, body and attachment list of an e-mail file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReadMailRequestDto {
+    /// An `.eml` or `.msg` file.
+    pub location: LocationDto,
+}
+
+/// An image the HTML body shows with `cid:`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MailInlineImageDto {
+    /// The id after `cid:`.
+    pub content_id: String,
+    /// A `data:image/…;base64,` URI.
+    pub data_uri: String,
+}
+
+/// One attached file. Its bytes are read through the `archive://` view of the message.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MailAttachmentDto {
+    /// A plain file name, as listed in the `archive://` view.
+    pub name: String,
+    /// The declared media type.
+    pub content_type: String,
+    /// Size in bytes.
+    pub size: u64,
+}
+
+/// What a mail preview shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MailPreviewDto {
+    /// Subject line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
+    /// Sender.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// Recipients.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    /// Copied recipients.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cc: Option<String>,
+    /// Sending time, in seconds since the Unix epoch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<i64>,
+    /// Plain-text body.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// HTML body as sent: untrusted, to be sanitised before it is shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub html: Option<String>,
+    /// Images the body refers to.
+    pub inline_images: Vec<MailInlineImageDto>,
+    /// Attached files.
+    pub attachments: Vec<MailAttachmentDto>,
+    /// Whether parts or body text beyond the limits were left out.
+    pub truncated: bool,
+}

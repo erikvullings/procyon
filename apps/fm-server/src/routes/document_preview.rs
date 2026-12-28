@@ -3,8 +3,8 @@
 use axum::Json;
 use axum::extract::{Extension, State};
 use fm_transport_dto::{
-    ApplicationErrorDto, CertificateFileDto, FontInfoDto, ReadCertificatesRequestDto,
-    ReadFontInfoRequestDto,
+    ApplicationErrorDto, CertificateFileDto, FontInfoDto, MailPreviewDto,
+    ReadCertificatesRequestDto, ReadFontInfoRequestDto, ReadMailRequestDto,
 };
 use tower_http::request_id::RequestId;
 
@@ -60,6 +60,33 @@ pub(crate) async fn read_certificates(
     state
         .service
         .read_certificates(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+/// The headers, body and attachment list of an e-mail file.
+#[utoipa::path(
+    post,
+    path = "/api/v1/files/mail",
+    operation_id = "readMail",
+    request_body = ReadMailRequestDto,
+    responses(
+        (status = 200, body = MailPreviewDto),
+        (status = 400, description = "Not a readable message", body = ApplicationErrorDto),
+        (status = 403, description = "The file is outside the accessible roots", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn read_mail(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<ReadMailRequestDto>,
+) -> Result<Json<MailPreviewDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    require_within_roots(&request.location, &state.accessible_roots, request_id)?;
+    state
+        .service
+        .read_mail(request)
         .await
         .map(Json)
         .map_err(|error| ApiError::new(error, request_id))

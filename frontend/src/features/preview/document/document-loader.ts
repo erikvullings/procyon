@@ -1,7 +1,14 @@
 import type { DocumentPreviewClient } from '../../../api/client/document-preview-client';
 import type { WorkspaceClient } from '../../../api/client/workspace-client';
 import { t } from '../../../i18n';
-import type { CertificateFile, EntrySummary, FontInfo } from '../../../models';
+import type {
+  CertificateFile,
+  EntrySummary,
+  FontInfo,
+  Location,
+  MailPreview,
+} from '../../../models';
+import { mailAttachmentsRoot } from '../../navigation/archive-location';
 import { readEntireFileBytes } from '../content-preview';
 import { type CalendarDocumentData, parseCalendarText } from './calendar-parser';
 import type { DocumentKind } from './document-kind';
@@ -18,6 +25,12 @@ export const MAX_NOTEBOOK_BYTES = 32 * 1024 * 1024;
 export type FileViewerDocument =
   | { readonly type: 'font'; readonly info: FontInfo; readonly bytes: Uint8Array }
   | { readonly type: 'certificate'; readonly file: CertificateFile }
+  /** `attachmentsRoot` is the folder view of the attachments, where the file allows one. */
+  | {
+      readonly type: 'mail';
+      readonly mail: MailPreview;
+      readonly attachmentsRoot: Location | undefined;
+    }
   | { readonly type: 'calendar'; readonly data: CalendarDocumentData }
   /** `data` is absent when the file is not an nbformat 4 notebook. */
   | { readonly type: 'notebook'; readonly data: NotebookData | undefined };
@@ -28,6 +41,8 @@ export interface DocumentActions {
   readonly onUnlock: (password: string) => void;
   /** Shows the file as plain text instead. */
   readonly onShowSource: () => void;
+  /** Lists a message's attachments as a folder; absent where there is no pane to list them in. */
+  readonly onBrowseAttachments?: (root: Location) => void;
 }
 
 /** A parsed document, rendered by `DocumentView`. */
@@ -66,6 +81,12 @@ export async function loadDocument(
       return {
         type: 'certificate',
         file: await client.readCertificates(entry.location, password, signal),
+      };
+    case 'mail':
+      return {
+        type: 'mail',
+        mail: await client.readMail(entry.location, signal),
+        attachmentsRoot: mailAttachmentsRoot(entry),
       };
     case 'calendar': {
       const bytes = await readBounded(client, entry, signal, MAX_CALENDAR_BYTES);

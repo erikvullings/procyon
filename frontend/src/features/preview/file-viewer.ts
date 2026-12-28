@@ -154,6 +154,8 @@ export interface FileViewerAttrs {
   /** The host window, for the lightbox's full screen; absent means the element Fullscreen API. */
   readonly windowHost?: LightboxWindowHost;
   /** Actions of the document previews (task 0520). */
+  /** Lists a message's attachments in another pane (task 0520). */
+  readonly onBrowseAttachments?: (root: Location) => void;
   readonly documentActions?: DocumentActions;
   readonly onSelectGeoFeature?: (index: number | undefined) => void;
   readonly onToggleGeoRaw?: () => void;

@@ -137,3 +137,12 @@ export function archiveRootForEntry(entry: EntrySummary): Location | undefined {
 export function archiveEntryLocation(archiveRoot: Location, innerPath: string): Location {
   return { providerId: archiveRoot.providerId, uri: `${archiveRoot.uri}${innerPath}` };
 }
+
+/** The folder view of a local e-mail file's attachments. Mail is not in {@link ARCHIVE_SUFFIXES}:
+ * Enter keeps opening a message in the mail program. */
+export function mailAttachmentsRoot(entry: EntrySummary): Location | undefined {
+  const { providerId, uri } = entry.location;
+  if (providerId !== 'local' || !uri.startsWith('file://') || !/\.(eml|msg)$/i.test(entry.name))
+    return undefined;
+  return { providerId: 'archive', uri: `archive://${uri.slice('file://'.length)}!/` };
+}

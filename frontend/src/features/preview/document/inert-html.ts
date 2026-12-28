@@ -34,13 +34,14 @@ const INLINE_IMAGE = /^data:image\/(png|jpeg|gif|webp);base64,/i;
 export function inertHtml(
   html: string,
   attachments: ReadonlyMap<string, string> = new Map(),
+  inlineImages: ReadonlyMap<string, string> = new Map(),
 ): string {
   const fragment = DOMPurify.sanitize(html, {
     ...PREVIEW_SANITIZE_OPTIONS,
     FORBID_TAGS: [...PREVIEW_SANITIZE_OPTIONS.FORBID_TAGS, ...FORBIDDEN_TAGS],
     FORBID_ATTR: [...PREVIEW_SANITIZE_OPTIONS.FORBID_ATTR, ...FORBIDDEN_ATTRIBUTES],
-    // As the shared one, plus notebook attachments, resolved below.
-    ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|attachment):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i,
+    // As the shared one, plus notebook attachments and mail `cid:` images, resolved below.
+    ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|attachment|cid):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i,
     RETURN_DOM_FRAGMENT: true,
   });
   for (const link of fragment.querySelectorAll('[href]')) {
@@ -52,7 +53,9 @@ export function inertHtml(
     const src = element.getAttribute('src') ?? '';
     const resolved = src.startsWith('attachment:')
       ? attachments.get(src.slice('attachment:'.length))
-      : src;
+      : src.startsWith('cid:')
+        ? inlineImages.get(src.slice('cid:'.length))
+        : src;
     if (element.localName === 'img' && resolved !== undefined && INLINE_IMAGE.test(resolved))
       element.setAttribute('src', resolved);
     else element.replaceWith(element.getAttribute('alt') ?? '');

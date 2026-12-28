@@ -29,6 +29,8 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'action.lightbox': 'all',
   'documentPreview.fontStyle': ['fr'],
   'documentPreview.no': ['es', 'it'],
+  'documentPreview.mailDate': ['fr'],
+  'documentPreview.mailCc': ['nl', 'de', 'fr', 'es', 'it', 'pt'],
   'documentPreview.certPassword': ['it'],
   'documentPreview.contactOrganisation': ['de'],
   'documentPreview.fontVersion': ['fr', 'de'],

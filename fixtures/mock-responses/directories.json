@@ -18,5 +18,5 @@
   ],
   "mock:///Empty": [],
   "mock:///Unreadable": [],
-  "mock:///Applications": [{ "name": "Wordmark.ttf", "kind": "file", "size": 908 },{ "name": "Work-certificate.pem", "kind": "file", "size": 1229 },{ "name": "Work-identity.p12", "kind": "file", "size": 3116 },{ "name": "Work-calendar.ics", "kind": "file", "size": 170 },{ "name": "Work-contacts.vcf", "kind": "file", "size": 110 },{ "name": "Workbook.ipynb", "kind": "file", "size": 800 },{ "name": "Widget.app", "kind": "file", "size": 4096 }]
+  "mock:///Applications": [{ "name": "Wordmark.ttf", "kind": "file", "size": 908 },{ "name": "Work-certificate.pem", "kind": "file", "size": 1229 },{ "name": "Work-identity.p12", "kind": "file", "size": 3116 },{ "name": "Work-calendar.ics", "kind": "file", "size": 170 },{ "name": "Work-contacts.vcf", "kind": "file", "size": 110 },{ "name": "Workbook.ipynb", "kind": "file", "size": 800 },{ "name": "Work-message.eml", "kind": "file", "size": 640 },{ "name": "Widget.app", "kind": "file", "size": 4096 }]
 }

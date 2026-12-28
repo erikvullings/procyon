@@ -4,6 +4,7 @@ import { renderCalendar } from './calendar-view';
 import { CertificateView } from './certificate-view';
 import type { DocumentActions, FileViewerDocument } from './document-loader';
 import { FontSpecimen } from './font-specimen';
+import { MailView } from './mail-view';
 import { renderNotebook } from './notebook-view';
 import './document-preview.css';
 
@@ -18,6 +19,14 @@ function body({ document, actions }: DocumentViewAttrs): m.Children {
       return m(FontSpecimen, { info: document.info, bytes: document.bytes });
     case 'certificate':
       return m(CertificateView, { file: document.file, onUnlock: actions.onUnlock });
+    case 'mail':
+      return m(MailView, {
+        mail: document.mail,
+        attachmentsRoot: document.attachmentsRoot,
+        ...(actions.onBrowseAttachments === undefined
+          ? {}
+          : { onBrowseAttachments: actions.onBrowseAttachments }),
+      });
     case 'calendar':
       return renderCalendar(document.data);
     case 'notebook':
@@ -34,7 +43,7 @@ function offersSource(document: FileViewerDocument): boolean {
     const { file } = document;
     return file.certificates.length === 0 && !file.hasPrivateKey && file.password === 'notNeeded';
   }
-  return document.type !== 'font';
+  return document.type !== 'font' && document.type !== 'mail';
 }
 
 export const DocumentView: Component<DocumentViewAttrs> = {

@@ -1701,6 +1701,13 @@ export function createPaneContentBuilder(
                             mapClient: client,
                             photoClient: client,
                             onOpenPhoto: (location) => context.openPhoto(paneId, location),
+                            onBrowseAttachments: (root) => {
+                              const other = context
+                                .state()
+                                .workspace?.paneOrder.find((candidate) => candidate !== paneId);
+                              if (other !== undefined)
+                                void context.state().navigation.navigate(other, root);
+                            },
                             ...(currentSettings === undefined
                               ? {}
                               : { lightbox: currentSettings.lightbox }),

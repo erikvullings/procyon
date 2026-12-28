@@ -609,3 +609,22 @@ async fn the_data_tarball_of_a_deb_opens_as_a_folder() {
         ["hello"]
     );
 }
+
+#[tokio::test]
+async fn mail_attachments_are_listed_and_read_like_archive_members() {
+    let directory = tempdir().expect("temporary directory");
+    let path = directory.path().join("report.eml");
+    std::fs::write(
+        &path,
+        "Subject: figures\nContent-Type: multipart/mixed; boundary=b\n\n--b\n\nbody\n--b\n\
+         Content-Disposition: attachment; filename=\"../../figures.csv\"\n\na,b\n--b--\n",
+    )
+    .expect("write mail");
+    let provider = ArchiveFileSystemProvider::new();
+    let root = archive_location(&path);
+
+    let listed = list(&provider, &root).await.expect("list");
+    assert_eq!(names(&listed), ["figures.csv"]);
+    let inner = Location::parse(&format!("{}/figures.csv", root.uri)).expect("URI");
+    assert_eq!(read(&provider, &inner).await.expect("read"), b"a,b");
+}
