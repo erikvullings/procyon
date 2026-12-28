@@ -532,7 +532,8 @@ impl UndoExecutor {
         Ok(())
     }
 
-    /// Nothing is put back unless every note is as the rename left it.
+    /// Nothing is put back unless every note is as the rename left it, or already holds the text
+    /// from before it (an earlier undo that stopped half way).
     async fn verify_note_rename(
         &self,
         original: &Location,
@@ -540,8 +541,16 @@ impl UndoExecutor {
         rewrites: &[fm_operations::RewrittenFile],
         cancellation: &CancellationToken,
     ) -> Result<(), ExecutionError> {
-        self.verify_fingerprint(current, cancellation).await?;
+        if rewrites
+            .iter()
+            .all(|rewrite| rewrite.current.entry.location != current.entry.location)
+        {
+            self.verify_fingerprint(current, cancellation).await?;
+        }
         for rewrite in rewrites {
+            if self.holds_backup(rewrite, cancellation).await {
+                continue;
+            }
             self.verify_fingerprint(&rewrite.current, cancellation)
                 .await?;
             crate::media::image_metadata_edit::verify_restorable(
@@ -552,10 +561,35 @@ impl UndoExecutor {
             )
             .await?;
         }
-        if original.uri.to_lowercase() != current.entry.location.uri.to_lowercase() {
-            self.verify_original_absent(original, cancellation).await?;
+        let provider = self.providers.resolve(original)?;
+        if crate::agent::notes::name_taken(&provider, &current.entry.location, original).await {
+            return Err(ExecutionError::from(fm_operations::CodedFailure::new(
+                fm_operations::codes::failure::UNDO_PATH_OCCUPIED,
+                "The original path is occupied, so undo would overwrite a later change.",
+            )));
         }
         Ok(())
+    }
+
+    async fn holds_backup(
+        &self,
+        rewrite: &fm_operations::RewrittenFile,
+        cancellation: &CancellationToken,
+    ) -> bool {
+        let Ok(provider) = self.providers.resolve(&rewrite.backup) else {
+            return false;
+        };
+        let read = async |entry: &EntryRef| {
+            crate::media::image_metadata_edit::read_all(&provider, entry, cancellation).await
+        };
+        let backup = EntryRef {
+            id: EntryId::new(),
+            location: rewrite.backup.clone(),
+        };
+        matches!(
+            (read(&backup).await, read(&rewrite.current.entry).await),
+            (Ok(before), Ok(now)) if before == now
+        )
     }
 
     async fn verify_original_absent(

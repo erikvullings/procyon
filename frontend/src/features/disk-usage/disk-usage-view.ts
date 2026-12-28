@@ -124,6 +124,11 @@ export function diskUsageTrail(root: DiskUsageNode, uri: string | undefined): Di
   return found === undefined ? [root] : [root, ...found];
 }
 
+/** The slash drawn between breadcrumb segments; not interactive. */
+function breadcrumbSeparator(): m.Children {
+  return m('span.fm-disk-usage-separator', { 'aria-hidden': 'true' }, '/');
+}
+
 /** Breadcrumb targets above a scanned folder, from the filesystem root down to its parent. */
 export function diskUsageAncestors(
   location: Location,
@@ -460,39 +465,45 @@ export const DiskUsageView: FactoryComponent<DiskUsageViewAttrs> = () => {
     attrs: DiskUsageViewAttrs,
   ): m.Children {
     const onScanFolder = attrs.onScanFolder;
+    const ancestors = diskUsageAncestors(root.location);
     const listLabel = `${t('diskUsage', listVisible ? 'hideList' : 'showList')} (${LIST_TOGGLE_KEY.toUpperCase()})`;
     return m('.fm-breadcrumb-row.fm-disk-usage-header', [
       m('nav.fm-breadcrumb', { 'aria-label': t('diskUsage', 'breadcrumbLabel') }, [
         m('.fm-breadcrumb-segments', [
-          ...diskUsageAncestors(root.location).map((ancestor) =>
-            onScanFolder === undefined || attrs.state.type !== 'loaded' || attrs.state.scanning
-              ? m('span.fm-breadcrumb-segment', { key: ancestor.location.uri }, ancestor.label)
-              : m(
-                  'button.fm-breadcrumb-segment.fm-disk-usage-ancestor',
-                  {
-                    key: ancestor.location.uri,
-                    type: 'button',
-                    onclick: () => {
-                      zoomTo(undefined);
-                      onScanFolder(ancestor.location);
+          ...ancestors.map((ancestor, index) =>
+            m.fragment({ key: ancestor.location.uri }, [
+              onScanFolder === undefined || attrs.state.type !== 'loaded' || attrs.state.scanning
+                ? m('span.fm-breadcrumb-segment', ancestor.label)
+                : m(
+                    'button.fm-breadcrumb-segment.fm-disk-usage-ancestor',
+                    {
+                      type: 'button',
+                      onclick: () => {
+                        zoomTo(undefined);
+                        onScanFolder(ancestor.location);
+                      },
                     },
-                  },
-                  ancestor.label,
-                ),
+                    ancestor.label,
+                  ),
+              // The root "/" already is a separator; the last segment has nothing after it.
+              ancestor.label === '/' || (index === ancestors.length - 1 && trail.length === 0)
+                ? undefined
+                : breadcrumbSeparator(),
+            ]),
           ),
-          ...trail.map((node, index) =>
-            index === trail.length - 1
-              ? m(
-                  'span.fm-breadcrumb-segment',
-                  { key: node.location.uri, 'aria-current': 'location' },
-                  node.name,
-                )
-              : m(
-                  'button.fm-breadcrumb-segment.fm-disk-usage-crumb',
-                  { key: node.location.uri, type: 'button', onclick: () => zoomTo(node) },
-                  node.name,
-                ),
-          ),
+          ...trail.map((node, index) => {
+            const isLast = index === trail.length - 1;
+            return m.fragment({ key: node.location.uri }, [
+              isLast
+                ? m('span.fm-breadcrumb-segment', { 'aria-current': 'location' }, node.name)
+                : m(
+                    'button.fm-breadcrumb-segment.fm-disk-usage-crumb',
+                    { type: 'button', onclick: () => zoomTo(node) },
+                    node.name,
+                  ),
+              isLast ? undefined : breadcrumbSeparator(),
+            ]);
+          }),
         ]),
       ]),
       tooltip(

@@ -2,11 +2,11 @@
 
 import type { FactoryComponent, Vnode } from 'mithril';
 import m from 'mithril';
-import { toast } from 'mithril-materialized';
 import type { ConnectionClient } from '../../api/client/connection-client.ts';
 import type { WindowHostClient } from '../../api/client/window-host-client.ts';
 import { t } from '../../i18n';
 import { formatDateTime } from '../../i18n/format';
+import { toast } from '../../utilities/toast';
 import { writeSystemClipboardText } from '../clipboard/copy-selection-actions';
 import type { DiagnosticsView } from './diagnostics';
 import { diagnosticsFromDto } from './diagnostics';
@@ -326,9 +326,7 @@ function formatRecentErrors(errors: DiagnosticsView['recentErrors']): string {
 
 /** Shows a toast whose text is set as text, never parsed as markup. */
 function toastText(text: string, warning = false): void {
-  const message = document.createElement('span');
-  message.textContent = text;
-  toast({ html: message.outerHTML, ...(warning ? { className: 'fm-toast-warning' } : {}) });
+  toast({ text, ...(warning ? { className: 'fm-toast-warning' } : {}) });
 }
 
 function errorText(error: unknown): string {

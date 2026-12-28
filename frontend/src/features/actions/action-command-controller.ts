@@ -117,7 +117,7 @@ export interface ActionCommandControllerContext {
   /** The clipboard a paste uses, including newer file references from the system file manager
    * (task 0247). Defaults to {@link getClipboard}. */
   resolvePasteClipboard?(): Promise<ClipboardState>;
-  toast(options: { html: string }): void;
+  toast(options: { text: string }): void;
   openCreateDirectory(location?: import('../../models').Location): void;
   openNewFromTemplate(location?: import('../../models').Location): void;
   setArchiveCreateRequest(request: ArchiveCreateRequest): void;
@@ -266,9 +266,7 @@ export function createActionCommandController(
         : typeof error === 'string'
           ? error
           : t('action', 'unableToRun');
-    const text = document.createElement('span');
-    text.textContent = message;
-    context.toast({ html: text.innerHTML });
+    context.toast({ text: message });
     context.redraw();
   }
 
@@ -372,7 +370,7 @@ export function createActionCommandController(
               ?.entries.find((candidate) => candidate.id === cursorId);
       const extension = entry?.name.split('.').at(-1)?.toLowerCase();
       if (svgoRequiresLocalFile(panelPlugin.id, entry)) {
-        context.toast({ html: t('availability', 'svgoLocalFilesOnly') });
+        context.toast({ text: t('availability', 'svgoLocalFilesOnly') });
         return;
       }
       if (
@@ -383,12 +381,12 @@ export function createActionCommandController(
         extension === undefined ||
         (panel.extensions.length > 0 && !panel.extensions.includes(extension))
       ) {
-        context.toast({ html: t('availability', 'selectFiles') });
+        context.toast({ text: t('availability', 'selectFiles') });
         return;
       }
       const placement = context.openPluginPane(paneId, panelPlugin, actionId, entry);
       if (placement === 'unavailable') {
-        context.toast({ html: t('action', 'unableToRun') });
+        context.toast({ text: t('action', 'unableToRun') });
       } else if (placement === 'opened') {
         context.state().commandPaletteRecency.set(actionId, Date.now());
         context.redraw();
@@ -523,7 +521,7 @@ export function createActionCommandController(
       })
       .catch((error: unknown) => {
         context.toast({
-          html: error instanceof Error ? error.message : t('clipboard', 'writeFailed'),
+          text: error instanceof Error ? error.message : t('clipboard', 'writeFailed'),
         });
         context.redraw();
       });

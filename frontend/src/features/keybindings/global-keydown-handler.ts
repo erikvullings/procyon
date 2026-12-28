@@ -1,4 +1,3 @@
-import { toast } from 'mithril-materialized';
 import { closeAllMenus } from '../../components/menu-coordinator';
 import { t } from '../../i18n';
 import {
@@ -20,6 +19,7 @@ import type {
 } from '../../models';
 import type { LightboxSettings } from '../../models/settings';
 import { type AppState, applyAppPatches, setQuickFilterDraftPatch } from '../../state';
+import { toast } from '../../utilities/toast';
 import {
   clearClipboard,
   copyToClipboard,
@@ -2067,7 +2067,7 @@ const ACTION_KEYDOWN_ROUTES = [
         context.state().registeredActions.find((action) => action.id === actionId)
           ?.contextRequirements.featureAvailable === false
       ) {
-        toast({ html: t('availability', 'notAvailableYet') });
+        toast({ text: t('availability', 'notAvailableYet') });
         return;
       }
       context.invokeActionById(actionId, undefined, context.actionContext());
@@ -2102,7 +2102,7 @@ const ACTION_KEYDOWN_ROUTES = [
         .registeredActions.find((candidate) => candidate.id === 'core.quickLook');
       event.preventDefault();
       if (action?.contextRequirements.featureAvailable === false) {
-        toast({ html: t('availability', 'browserUnavailable', { action: action.title }) });
+        toast({ text: t('availability', 'browserUnavailable', { action: action.title }) });
         return;
       }
       const active = context.activeDirectory();
@@ -2156,7 +2156,7 @@ const ACTION_KEYDOWN_ROUTES = [
           // error from the backend rejecting a known-unavailable action.
           event.preventDefault();
           toast({
-            html: t('availability', 'browserUnavailable', {
+            text: t('availability', 'browserUnavailable', {
               action: action?.title ?? t('action', 'view'),
             }),
           });

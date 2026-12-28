@@ -310,7 +310,13 @@ impl NotesStore {
         let path = self.relative_path(location).ok_or_else(invalid)?;
         let parts = path_parts(&path).ok_or_else(invalid)?;
         let (name, folders) = parts.split_last().ok_or_else(invalid)?;
-        if !is_portable_name(name) || !is_note_name(name) || is_secret_name(name) {
+        if !is_portable_name(name)
+            || !is_note_name(name)
+            || is_secret_name(name)
+            || folders
+                .iter()
+                .any(|folder| folder.contains(LINK_CHARACTERS))
+        {
             return Err(invalid());
         }
         let mut target = self.root.clone();
@@ -356,7 +362,8 @@ impl NotesStore {
         self.inspect(location).await.is_some()
     }
 
-    async fn list_all(
+    /// The files directly inside `folder`, whatever their names.
+    pub(crate) async fn list_all(
         &self,
         folder: &Location,
         cancellation: &CancellationToken,
@@ -434,6 +441,64 @@ fn is_skipped_folder(name: &str) -> bool {
     name.starts_with('.') || is_credential_folder(name) || name == "node_modules"
 }
 
+/// Characters that end or split a link to a note.
+pub(crate) const LINK_CHARACTERS: [char; 4] = ['#', '[', ']', '|'];
+
+/// Whether something other than the entry at `from` is already at `to`. Where the two differ only
+/// in case that is so only on a disk that keeps both spellings apart, which its listing shows.
+pub(crate) async fn name_taken(
+    provider: &Arc<dyn FileSystemProvider>,
+    from: &Location,
+    to: &Location,
+) -> bool {
+    let entry = EntryRef {
+        id: EntryId::new(),
+        location: to.clone(),
+    };
+    if provider
+        .inspect(&entry, CancellationToken::new())
+        .await
+        .is_err()
+    {
+        return false;
+    }
+    let lower = |location: &Location| {
+        Some((
+            location.parent().ok()??.uri.to_lowercase(),
+            location.name().ok()?.to_lowercase(),
+        ))
+    };
+    let (Some(source), Some(target), Ok(Some(folder)), Ok(name)) =
+        (lower(from), lower(to), to.parent(), to.name())
+    else {
+        return true;
+    };
+    if source != target {
+        return true;
+    }
+    let mut token = None;
+    loop {
+        let options = ListOptions {
+            page_size: PAGE_SIZE,
+            continuation_token: token.take(),
+        };
+        // A folder that cannot be listed gives no proof, so the name counts as taken.
+        let Ok(page) = provider
+            .list(&folder, options, CancellationToken::new())
+            .await
+        else {
+            return true;
+        };
+        if page.entries.iter().any(|entry| entry.name == name) {
+            return true;
+        }
+        if !page.has_more || page.continuation_token.is_none() {
+            return false;
+        }
+        token = page.continuation_token;
+    }
+}
+
 /// Whether a name can be used on every platform and stays visible in the notes folder.
 pub(crate) fn is_portable_name(name: &str) -> bool {
     const RESERVED: &[&str] = &[
@@ -447,7 +512,7 @@ pub(crate) fn is_portable_name(name: &str) -> bool {
         && !name.ends_with(['.', ' '])
         && !name
             .chars()
-            .any(|c| c.is_control() || "<>:\"/\\|?*".contains(c))
+            .any(|c| c.is_control() || "<>:\"/\\?*".contains(c) || LINK_CHARACTERS.contains(&c))
         && !RESERVED.contains(&stem.to_ascii_lowercase().as_str())
 }
 

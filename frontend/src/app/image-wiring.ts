@@ -1,5 +1,4 @@
 import m from 'mithril';
-import { toast } from 'mithril-materialized';
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import {
   destinationFor,
@@ -20,6 +19,7 @@ import { dispatchWorkspaceCommand } from '../features/workspace/dispatch-workspa
 import { t } from '../i18n';
 import type { GeneratedImage, ImagePrompt, Location, PaneId } from '../models';
 import { qualityIdOf } from '../models';
+import { toast } from '../utilities/toast';
 import { capabilities, setCapability } from './capabilities';
 import { environment, ui } from './panels';
 import { activeEditorOf, tabKey } from './shell-helpers';
@@ -111,7 +111,7 @@ export function createImageWiring(shellState: ShellState, core: ImageWiringCore)
         },
       );
     } catch (error: unknown) {
-      toast({ html: error instanceof Error ? error.message : t('image', 'failed') });
+      toast({ text: error instanceof Error ? error.message : t('image', 'failed') });
     } finally {
       shellState.imageOpening = false;
     }
@@ -442,7 +442,7 @@ export function createImageWiring(shellState: ShellState, core: ImageWiringCore)
       recentSaveFolders.length = Math.min(recentSaveFolders.length, 5);
       entry.error = undefined;
       toast({
-        html: receipt.promptEmbedded
+        text: receipt.promptEmbedded
           ? t('image', 'savedWithPrompt', { location: receipt.location.uri })
           : t('image', 'savedPlain', { location: receipt.location.uri }),
       });
@@ -575,7 +575,7 @@ export function createImageWiring(shellState: ShellState, core: ImageWiringCore)
     const otherPane = otherPaneId === undefined ? undefined : workspace.panesById[otherPaneId];
     const otherTabId = otherPane?.activeTabId;
     if (otherPaneId === undefined || otherTabId === undefined) {
-      toast({ html: t('image', 'sourceNeedsOtherPane') });
+      toast({ text: t('image', 'sourceNeedsOtherPane') });
       return;
     }
     const tabKeyOfSource = tabKey(otherPaneId, otherTabId);
@@ -584,11 +584,11 @@ export function createImageWiring(shellState: ShellState, core: ImageWiringCore)
     const entryId = selection?.cursorEntryId ?? selection?.selectedEntryIds[0];
     const file = view?.entries.find((candidate) => candidate.id === entryId);
     if (file === undefined || entryId === undefined) {
-      toast({ html: t('image', 'sourceNeedsOtherPane') });
+      toast({ text: t('image', 'sourceNeedsOtherPane') });
       return;
     }
     if (file.kind !== 'file') {
-      toast({ html: t('image', 'sourceNotFile') });
+      toast({ text: t('image', 'sourceNotFile') });
       return;
     }
     patch(key, { source: { location: file.location } });

@@ -7,7 +7,7 @@ use std::ops::Range;
 
 use percent_encoding::{AsciiSet, CONTROLS, percent_decode_str, utf8_percent_encode};
 
-use super::store::is_note_name;
+use super::store::{LINK_CHARACTERS, is_note_name};
 
 /// Longest line shown for a link, in characters.
 const MAX_SNIPPET_CHARS: usize = 200;
@@ -43,24 +43,105 @@ pub(crate) struct Link {
     angled: bool,
 }
 
-/// The links of `text` outside fenced code blocks and inline code.
+/// The links of `text` outside fenced and indented code blocks and inline code.
 pub(crate) fn parse_links(text: &str) -> Vec<Link> {
     let mut links = Vec::new();
-    let mut fence: Option<&str> = None;
-    let mut offset = 0;
-    for (number, raw) in text.split_inclusive('\n').enumerate() {
+    let mut blocks = CodeBlocks::default();
+    // A byte order mark is not part of the first line.
+    let mut offset = text.len() - text.trim_start_matches('\u{feff}').len();
+    for (number, raw) in text[offset..].split_inclusive('\n').enumerate() {
         let line = raw.trim_end_matches(['\n', '\r']);
-        let trimmed = line.trim_start();
-        let marker = ["```", "~~~"].into_iter().find(|m| trimmed.starts_with(m));
-        match (fence, marker) {
-            (Some(open), Some(close)) if open == close => fence = None,
-            (Some(_), _) => {}
-            (None, Some(open)) => fence = Some(open),
-            (None, None) => scan_line(line, offset, number, &mut links),
+        if !blocks.is_code(line) {
+            scan_line(line, offset, number, &mut links);
         }
         offset += raw.len();
     }
     links
+}
+
+/// Which lines are code, told line by line (the CommonMark rules that matter for links).
+struct CodeBlocks {
+    /// The character and length that opened the fence we are in.
+    fence: Option<(char, usize)>,
+    /// Where the text of the current list item starts.
+    list: Option<usize>,
+    /// Whether indented code may start here: not in the middle of a paragraph.
+    may_indent: bool,
+}
+
+impl Default for CodeBlocks {
+    fn default() -> Self {
+        Self {
+            fence: None,
+            list: None,
+            may_indent: true,
+        }
+    }
+}
+
+impl CodeBlocks {
+    fn is_code(&mut self, line: &str) -> bool {
+        let trimmed = line.trim_start_matches([' ', '\t']);
+        let indent = line[..line.len() - trimmed.len()]
+            .chars()
+            .fold(0, |width, c| match c {
+                '\t' => width / 4 * 4 + 4,
+                _ => width + 1,
+            });
+        if let Some((mark, length)) = self.fence {
+            let run = trimmed.chars().take_while(|&c| c == mark).count();
+            // Marks are ASCII, so the run is as long in bytes as in characters.
+            if indent < self.code_indent() && run >= length && trimmed[run..].trim().is_empty() {
+                self.fence = None;
+                self.may_indent = true;
+            }
+            return true;
+        }
+        if trimmed.is_empty() {
+            self.may_indent = true;
+            return false;
+        }
+        if indent >= self.code_indent() {
+            // Otherwise it continues the paragraph above.
+            return self.may_indent;
+        }
+        if let Some(width) = list_marker(trimmed) {
+            self.list = Some(indent + width);
+        } else if self.list.is_some_and(|text| indent < text) && self.may_indent {
+            self.list = None;
+        }
+        if let Some(fence) = opening_fence(trimmed) {
+            self.fence = Some(fence);
+            return true;
+        }
+        self.may_indent = trimmed.starts_with('#');
+        false
+    }
+
+    fn code_indent(&self) -> usize {
+        self.list.map_or(4, |text| text + 4)
+    }
+}
+
+/// The fence a line opens: three or more backticks or tildes; after backticks the info string
+/// holds none (that would be inline code).
+fn opening_fence(trimmed: &str) -> Option<(char, usize)> {
+    let mark = trimmed.chars().next().filter(|&c| c == '`' || c == '~')?;
+    let length = trimmed.chars().take_while(|&c| c == mark).count();
+    (length >= 3 && !(mark == '`' && trimmed[length..].contains('`'))).then_some((mark, length))
+}
+
+/// The width of a list marker and its space, when the line starts a list item.
+fn list_marker(trimmed: &str) -> Option<usize> {
+    let digits = trimmed.chars().take_while(char::is_ascii_digit).count();
+    let marker = match trimmed[digits..].chars().next()? {
+        '-' | '*' | '+' if digits == 0 => 1,
+        '.' | ')' if (1..=9).contains(&digits) => digits + 1,
+        _ => return None,
+    };
+    trimmed[marker..]
+        .starts_with([' ', '\t'])
+        .then_some(marker + 1)
 }
 
 /// The line `number` of `text`, shortened for a list.
@@ -290,24 +371,48 @@ pub(crate) fn rewrite(
     for link in parse_links(text) {
         let resolved = resolve(&link, source, change.before);
         let points_at_moved = resolved.as_deref() == Some(change.from);
-        let target = match link.kind {
-            LinkKind::Wiki if points_at_moved => {
-                wiki_target(&link, new_source, change, &after_notes)
+        // The note the link has to keep reaching.
+        let expected = resolved.map(|note| {
+            if points_at_moved {
+                change.to.to_owned()
+            } else {
+                note
             }
-            LinkKind::Wiki => continue,
-            LinkKind::Markdown => {
-                let destination = if points_at_moved {
-                    Some(change.to.to_owned())
-                } else if source == change.from && !link.target.starts_with('/') {
-                    join(folder_of(source), &link.target)
+        });
+        // Whether the change would make it reach another note, or none.
+        let retargeted = expected.is_some() && resolve(&link, new_source, &after_notes) != expected;
+        let target = match link.kind {
+            LinkKind::Wiki => {
+                let Some(expected) = expected.filter(|note| {
+                    (points_at_moved || retargeted) && !note.contains(LINK_CHARACTERS)
+                }) else {
+                    continue;
+                };
+                let old = if points_at_moved {
+                    change.from
                 } else {
-                    None
+                    &expected
+                };
+                wiki_target(&link, new_source, old, &expected, &after_notes)
+            }
+            LinkKind::Markdown => {
+                let written = join(folder_of(source), &link.target);
+                let destination = if points_at_moved {
+                    expected
+                } else if source == change.from && !link.target.starts_with('/') && !retargeted {
+                    written
+                } else if retargeted {
+                    expected
+                } else {
+                    continue;
                 };
                 let Some(destination) = destination else {
                     continue;
                 };
                 // A link that still reaches its target stays as it was written.
-                if join(folder_of(new_source), &link.target).as_deref() == Some(&destination) {
+                if !retargeted
+                    && join(folder_of(new_source), &link.target).as_deref() == Some(&destination)
+                {
                     continue;
                 }
                 let path = if link.target.starts_with('/') {
@@ -349,11 +454,13 @@ pub(crate) fn rewrite(
     Some((updated, changes))
 }
 
-/// How a wiki link that pointed at the moved note is written now: as short as still resolves.
+/// How a wiki link to the note that was at `old` and is now at `new` is written: as short as
+/// still resolves there.
 fn wiki_target(
     link: &Link,
     new_source: &str,
-    change: &Relocation<'_>,
+    old: &str,
+    new: &str,
     after: &BTreeSet<String>,
 ) -> String {
     let keeps_extension = is_note_name(name_of(&link.target));
@@ -365,19 +472,19 @@ fn wiki_target(
         }
     };
     if !link.target.contains('/') {
-        let short = shaped(name_of(change.to));
+        let short = shaped(name_of(new));
         // The same name (a pure move) is left as written, whatever its case.
-        let written = if shaped(name_of(change.from)).to_lowercase() == short.to_lowercase() {
+        let written = if shaped(name_of(old)).to_lowercase() == short.to_lowercase() {
             link.target.clone()
         } else {
             short
         };
-        if resolve_wiki(&written, new_source, after).as_deref() == Some(change.to) {
+        if resolve_wiki(&written, new_source, after).as_deref() == Some(new) {
             return written;
         }
     }
-    let full = shaped(change.to);
-    if resolve_wiki(&full, new_source, after).as_deref() == Some(change.to) {
+    let full = shaped(new);
+    if resolve_wiki(&full, new_source, after).as_deref() == Some(new) {
         full
     } else {
         format!("/{full}")

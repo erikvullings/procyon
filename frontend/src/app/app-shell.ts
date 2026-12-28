@@ -1,5 +1,5 @@
 import m, { type FactoryComponent, type Vnode, type VnodeDOM } from 'mithril';
-import { IconButton, ThemeManager, toast } from 'mithril-materialized';
+import { IconButton, ThemeManager } from 'mithril-materialized';
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import { ApiError } from '../api/fetch-mutator';
 import {
@@ -155,6 +155,7 @@ import { terminalHost } from '../features/terminal/terminal-drawer';
 import { absolutePathOf, shellQuote } from '../features/terminal/terminal-paths';
 import { focusOpenedTerminal, isTerminalVisible } from '../features/terminal/terminal-state';
 import { applyActiveTheme } from '../themes/apply-theme';
+import { toast } from '../utilities/toast';
 import '../features/toolbar/command-sidebar.css';
 import { actionIcon } from '../components/action-icons';
 import { LiveAnnouncer } from '../components/live-announcer';
@@ -352,9 +353,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     if (completesWhileAutoOpen(previous, next, shellState.checksumAutoOpen)) {
       setOverlay(shellState, 'checksum', true);
     } else if (finished && !isOverlayOpen(shellState, 'checksum')) {
-      const text = document.createElement('span');
-      text.textContent = t('checksums', 'readyToast');
-      toast({ html: text.outerHTML });
+      toast({ text: t('checksums', 'readyToast') });
     }
     setPanel(shellState, 'checksumState', next);
   };
@@ -435,7 +434,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       setRequest(shellState, 'clipboardMessage', message);
       m.redraw();
     },
-    toast: (message) => toast({ html: message }),
+    toast: (message) => toast({ text: message }),
     confirm: (message) => shellState.dialogs.askTransferConfirm(message),
     redraw: () => m.redraw(),
   });
@@ -1012,7 +1011,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         // the total differ from what is stored locally, so both figures are shown then.
         if (result.onDeviceBytes < result.totalBytes) {
           toast({
-            html: t('shell', 'folderSizeOnDevice', {
+            text: t('shell', 'folderSizeOnDevice', {
               total: formatBytes(result.totalBytes),
               onDevice: formatBytes(result.onDeviceBytes),
             }),
@@ -1023,7 +1022,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         toast({
-          html: t('shell', 'folderSizeError', {
+          text: t('shell', 'folderSizeError', {
             name: entry.name,
             error: errorText(error),
           }),
@@ -1052,7 +1051,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       })
       .catch((error: unknown) => {
         toast({
-          html: t('applicationUninstall', 'discoveryError', {
+          text: t('applicationUninstall', 'discoveryError', {
             name: entry.name,
             error: errorText(error),
           }),
@@ -1968,11 +1967,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         await shellState.navigation.load(paneId, { background: true, allPages: true });
       }
     },
-    reportLimitations: (message) => toast({ html: t('search', 'filterLimitations', { message }) }),
+    reportLimitations: (message) => toast({ text: t('search', 'filterLimitations', { message }) }),
     notify: (message) => {
-      const text = document.createElement('span');
-      text.textContent = message;
-      toast({ html: text.outerHTML });
+      toast({ text: message });
     },
     resolveHubRoot: (path) => {
       const active = activeDirectory()?.location;
@@ -2013,7 +2010,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       },
     }),
     updateSettings: (update) => updateLocationSettings(shellState.client, update),
-    notify: (message) => toast({ html: message }),
+    notify: (message) => toast({ text: message }),
     redraw: () => m.redraw(),
     newId: () => crypto.randomUUID(),
     now: () => new Date(),
@@ -2090,7 +2087,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       },
       (error: unknown) => {
         console.warn('Loading file templates failed', error);
-        toast({ html: t('newFromTemplate', 'loadFailed') });
+        toast({ text: t('newFromTemplate', 'loadFailed') });
       },
     );
   };
@@ -2176,7 +2173,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     unlockVault: askToUnlock,
     lockVault: (location) => {
       void shellState.client.lockEncryptedFolder(location).catch((error: unknown) => {
-        toast({ html: errorText(error) });
+        toast({ text: errorText(error) });
       });
     },
     openImage: () => void imageWiring.openImage(),
@@ -2329,7 +2326,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       removeImage: (key, id) => chatWiring.removeImage(key, id),
       remember: async (words, tool) => {
         await shellState.client.rememberAgentLesson({ words, ...(tool ? { tool } : {}) });
-        toast({ html: t('agentLessons', 'remembered') });
+        toast({ text: t('agentLessons', 'remembered') });
       },
     },
     assistantActions: {
@@ -2454,14 +2451,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       const player = shellState.playerController;
       if (player === undefined) return;
       if (items.length === 0) {
-        toast({ html: t('player', 'noPlayableTracks') });
+        toast({ text: t('player', 'noPlayableTracks') });
         return;
       }
       if (mode === 'play') player.playItems(items, startId);
       else if (mode === 'next') player.enqueueNext(items);
       else player.enqueue(items);
-      if (mode !== 'play') toast({ html: t('player', 'queued', items.length) });
-      if (skipped.remote > 0) toast({ html: t('player', 'playlistNetworkSkipped') });
+      if (mode !== 'play') toast({ text: t('player', 'queued', items.length) });
+      if (skipped.remote > 0) toast({ text: t('player', 'playlistNetworkSkipped') });
       m.redraw();
     },
     openDocumentSummary: (_paneId, entry) => {
@@ -2642,7 +2639,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         replaceWorkspace(next);
       },
     ).catch((error: unknown) => {
-      toast({ html: workspaceErrorMessage(error, t('pane', 'moveTabFailed')) });
+      toast({ text: workspaceErrorMessage(error, t('pane', 'moveTabFailed')) });
     });
   }
 
@@ -2990,7 +2987,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 setPanel(shellState, 'snapshotState', state);
               },
               toast: (message) => {
-                toast({ html: message });
+                toast({ text: message });
               },
               redraw: () => m.redraw(),
               refreshPanes: () => {
@@ -3043,7 +3040,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 setPanel(shellState, 'linkDoctorState', state);
               },
               toast: (message) => {
-                toast({ html: message });
+                toast({ text: message });
               },
               redraw: () => m.redraw(),
               openInEditor: (location) => {
@@ -3079,7 +3076,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 setPanel(shellState, 'musicDuplicatesState', state);
               },
               toast: (message) => {
-                toast({ html: message });
+                toast({ text: message });
               },
               redraw: () => m.redraw(),
               refreshPanes: () => {
@@ -3102,7 +3099,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 setPanel(shellState, 'notesState', state);
               },
               toast: (message) => {
-                toast({ html: message });
+                toast({ text: message });
               },
               redraw: () => m.redraw(),
               openNote: async (location) => {
@@ -4806,7 +4803,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                                     });
                                     m.redraw();
                                   },
-                                  (failure: unknown) => toast({ html: errorText(failure) }),
+                                  (failure: unknown) => toast({ text: errorText(failure) }),
                                 );
                               },
                               onOpenLocation: (location: Location) => {
@@ -4858,10 +4855,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                               onSemanticInstallationChange: (state, message) => {
                                 setUi(shellState, 'semanticInstallation', { state, message });
                                 if (state !== 'installing') {
-                                  const text = document.createElement('span');
-                                  text.textContent = message;
                                   toast({
-                                    html: text.outerHTML,
+                                    text: message,
                                     className: `fm-semantic-install-${state}`,
                                   });
                                 }

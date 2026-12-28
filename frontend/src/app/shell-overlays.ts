@@ -1,5 +1,4 @@
 import m from 'mithril';
-import { toast } from 'mithril-materialized';
 import packageJson from '../../package.json' with { type: 'json' };
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import { LazyModalPanel } from '../components/lazy-modal-panel';
@@ -37,6 +36,7 @@ import { WalkthroughPanel } from '../features/walkthroughs/walkthrough-panel';
 import { errorText, t } from '../i18n';
 import type { DraftNoteRequest, Location, Operation, PaneId, Settings } from '../models';
 import { CHECKSUM_ALGORITHMS, checksumAlgorithmLabel } from '../models';
+import { toast } from '../utilities/toast';
 import type { createActionsWiring } from './actions-wiring';
 import { capabilities, terminalAvailable } from './capabilities';
 import type { createKnowledgeWiring } from './knowledge-wiring';
@@ -364,27 +364,27 @@ export function shellOverlays(ctx: ShellOverlaysContext): readonly ShellDialog[]
                   onChoose: (applicationPath: string) => {
                     const location = contextMenu?.entries[0]?.location;
                     if (location === undefined) {
-                      toast({ html: t('contextMenu', 'openWithFailed') });
+                      toast({ text: t('contextMenu', 'openWithFailed') });
                       return;
                     }
                     void shellState.client
                       .openWithApplication(location, applicationPath)
                       .catch((error: unknown) => {
                         console.error('Failed to open with selected application', error);
-                        toast({ html: t('contextMenu', 'openWithFailed') });
+                        toast({ text: t('contextMenu', 'openWithFailed') });
                       });
                   },
                   onOther: () => {
                     const location = contextMenu?.entries[0]?.location;
                     if (location === undefined) {
-                      toast({ html: t('contextMenu', 'openWithFailed') });
+                      toast({ text: t('contextMenu', 'openWithFailed') });
                       return;
                     }
                     void shellState.client
                       .openWithAnyApplication(location)
                       .catch((error: unknown) => {
                         console.error('Failed to open application picker', error);
-                        toast({ html: t('contextMenu', 'openWithFailed') });
+                        toast({ text: t('contextMenu', 'openWithFailed') });
                       });
                   },
                 },
@@ -404,7 +404,7 @@ export function shellOverlays(ctx: ShellOverlaysContext): readonly ShellDialog[]
                   onOpen: () => {
                     const locations = contextMenu?.entries.map((entry) => entry.location) ?? [];
                     void shellState.client.showPlatformContextMenu(locations).catch(() => {
-                      toast({ html: t('contextMenu', 'platformMenuFailed') });
+                      toast({ text: t('contextMenu', 'platformMenuFailed') });
                     });
                   },
                 },
@@ -507,7 +507,7 @@ export function shellOverlays(ctx: ShellOverlaysContext): readonly ShellDialog[]
                 m.redraw();
               })
               .catch((error: unknown) => {
-                toast({ html: errorText(error) });
+                toast({ text: errorText(error) });
               });
           },
         }),
@@ -547,11 +547,11 @@ export function shellOverlays(ctx: ShellOverlaysContext): readonly ShellDialog[]
               void shellState.checksumController.copyChecksums(algorithm).then(async (content) => {
                 if (content === undefined) return;
                 await navigator.clipboard?.writeText(content);
-                const text = document.createElement('span');
-                text.textContent = t('checksums', 'copiedToast', {
-                  algorithm: checksumAlgorithmLabel(algorithm),
+                toast({
+                  text: t('checksums', 'copiedToast', {
+                    algorithm: checksumAlgorithmLabel(algorithm),
+                  }),
                 });
-                toast({ html: text.outerHTML });
               });
             },
             ...(panels(shellState).checksumState.savedTo === undefined

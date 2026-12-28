@@ -1,5 +1,4 @@
 import m from 'mithril';
-import { toast } from 'mithril-materialized';
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import {
   type AssistantTabEntry,
@@ -10,6 +9,7 @@ import { dispatchWorkspaceCommand } from '../features/workspace/dispatch-workspa
 import { t } from '../i18n';
 import type { LlmProfile, LlmRoles, PaneId, WorkspaceProjection } from '../models';
 import { preferredProfile } from '../models/llm-roles';
+import { toast } from '../utilities/toast';
 import { ui } from './panels';
 import { activeEditorOf, tabKey } from './shell-helpers';
 import type { ShellState } from './shell-state';
@@ -27,7 +27,7 @@ export function createAssistantWiring(shellState: ShellState, core: AssistantCor
     if (workspace === undefined || editor === undefined || shellState.assistantOpening) return;
     const targetPaneId = oppositePaneId(workspace.paneOrder, sourcePaneId);
     if (targetPaneId === undefined) {
-      toast({ html: t('assistant', 'noOtherPane') });
+      toast({ text: t('assistant', 'noOtherPane') });
       return;
     }
     const targetPane = workspace.panesById[targetPaneId];
@@ -39,11 +39,11 @@ export function createAssistantWiring(shellState: ShellState, core: AssistantCor
     try {
       profiles = await shellState.client.listLlmProfiles();
     } catch {
-      toast({ html: t('assistant', 'loadFailed') });
+      toast({ text: t('assistant', 'loadFailed') });
       return;
     }
     if (profiles.length === 0) {
-      toast({ html: t('assistant', 'noProfiles') });
+      toast({ text: t('assistant', 'noProfiles') });
       return;
     }
     // Start on the chat role's endpoint when it is still saved (0322); otherwise the first profile.
@@ -84,7 +84,7 @@ export function createAssistantWiring(shellState: ShellState, core: AssistantCor
         },
       );
     } catch (error: unknown) {
-      toast({ html: error instanceof Error ? error.message : t('assistant', 'failed') });
+      toast({ text: error instanceof Error ? error.message : t('assistant', 'failed') });
     } finally {
       shellState.assistantOpening = false;
     }
@@ -167,11 +167,11 @@ export function createAssistantWiring(shellState: ShellState, core: AssistantCor
       entry.sourcePaneId,
     );
     if (editor === undefined) {
-      toast({ html: t('assistant', 'sourceClosed') });
+      toast({ text: t('assistant', 'sourceClosed') });
       return;
     }
     editor.controller.setContent(message.content);
-    toast({ html: t('assistant', 'inserted') });
+    toast({ text: t('assistant', 'inserted') });
   }
 
   /** Forgets a closed chat tab; a request still in flight is cancelled. */

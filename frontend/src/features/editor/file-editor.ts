@@ -336,6 +336,7 @@ export const FileEditor: Component<FileEditorAttrs> = {
                 })
               : m(LinkAwareEditor, {
                   content: state.content,
+                  documentKey: state.entry.location.uri,
                   language: state.language,
                   // Re-linting megabytes after every pause stalls typing.
                   lint: state.large !== true,

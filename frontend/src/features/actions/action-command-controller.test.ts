@@ -177,7 +177,7 @@ describe('SPA panel cursor activation', () => {
 
     openPluginPane.mockReturnValueOnce('unavailable');
     controller.invokeActionById('example.svgo.open', undefined, invocation);
-    expect(toast).toHaveBeenCalledWith({ html: 'Unable to run command.' });
+    expect(toast).toHaveBeenCalledWith({ text: 'Unable to run command.' });
   });
 
   it('does not open a panel for a non-SVG cursor', () => {
@@ -251,7 +251,7 @@ describe('SPA panel cursor activation', () => {
       cursorEntryId: svg.id,
     });
     expect(openPluginPane).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledWith({ html: 'SVGO can edit only local SVG files' });
+    expect(toast).toHaveBeenCalledWith({ text: 'SVGO can edit only local SVG files' });
   });
 });
 

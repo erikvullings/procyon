@@ -1,5 +1,4 @@
 import m from 'mithril';
-import { toast } from 'mithril-materialized';
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import { isGeoCandidate } from '../features/image-map/gps-scan';
 import { createImageMapController } from '../features/image-map/image-map-controller';
@@ -17,6 +16,7 @@ import type {
   WorkspaceProjection,
 } from '../models';
 import { resolvedTheme } from '../utilities/resolved-theme';
+import { toast } from '../utilities/toast';
 import { panels, setPanel, ui } from './panels';
 import { workspaceErrorMessage } from './shell-helpers';
 /** Sets up the imageMapWiring feature wiring and returns its functions. */
@@ -47,7 +47,7 @@ export function createImageMapWiring(state: ShellState, core: ImageMapCore) {
       chosen.length === 0 &&
       (folderLocation === undefined || folderLocation.providerId === 'basket')
     ) {
-      toast({ html: t('imageMap', 'noImages') });
+      toast({ text: t('imageMap', 'noImages') });
       return;
     }
     // Without a selection the folder itself is the source, so every page of it is read.
@@ -142,7 +142,7 @@ export function createImageMapWiring(state: ShellState, core: ImageMapCore) {
         m.redraw();
       })
       .catch((error: unknown) => {
-        toast({ html: workspaceErrorMessage(error, t('imageMap', 'failed', { message: '' })) });
+        toast({ text: workspaceErrorMessage(error, t('imageMap', 'failed', { message: '' })) });
       });
   }
 
@@ -161,7 +161,7 @@ export function createImageMapWiring(state: ShellState, core: ImageMapCore) {
       setState: (next) => {
         setPanel(state, 'imageMapState', next);
       },
-      toast: (message) => toast({ html: message }),
+      toast: (message) => toast({ text: message }),
       redraw: () => m.redraw(),
     });
     void state.imageMapController.open({
@@ -197,7 +197,7 @@ export function createImageMapWiring(state: ShellState, core: ImageMapCore) {
       (candidate) => candidate.location.uri === entry.location.uri,
     );
     if (listed === undefined) {
-      toast({ html: t('imageMap', 'notInFolder', { name: entry.name }) });
+      toast({ text: t('imageMap', 'notInFolder', { name: entry.name }) });
       return;
     }
     state.selections.set(

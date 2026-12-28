@@ -1,10 +1,10 @@
 import m, { type FactoryComponent } from 'mithril';
-import { toast } from 'mithril-materialized';
 import type { EncryptedFolderClient } from '../../api/client/encrypted-folder-client';
 import type { VaultClient } from '../../api/client/vault-client';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { errorText, t } from '../../i18n';
 import type { EncryptedFolder, EncryptedFolders, Location } from '../../models';
+import { toast } from '../../utilities/toast';
 import { setVaultFolders } from '../directory-table/entry-icons';
 import { parentLocation } from '../navigation/navigation';
 import '../vault/vault.css';
@@ -235,7 +235,7 @@ export const EncryptedFolderDialog: FactoryComponent<EncryptedFolderDialogAttrs>
     void run(async () => {
       await save();
       if (keeper?.saved !== true) return;
-      toast({ html: t('encryptedFolder', 'keySaved') });
+      toast({ text: t('encryptedFolder', 'keySaved') });
       attrs.onClose();
     });
   }

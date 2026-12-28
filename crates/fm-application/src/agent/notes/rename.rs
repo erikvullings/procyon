@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
 use super::links::{ChangedLine, Relocation, rewrite};
-use super::store::{MAX_NOTE_BYTES, MAX_WALK_FILES, NotesError, NotesStore};
+use super::store::{MAX_NOTE_BYTES, MAX_WALK_FILES, NotesError, NotesStore, name_taken};
 
 /// One note whose links are rewritten.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,10 +52,7 @@ pub(crate) async fn plan_rename(
         .ok_or_else(|| NotesError::NotAvailable(from.name().unwrap_or_default()))?;
     let from = store.locate(&from_path).await?;
     let (to_path, to) = store.destination(to).await?;
-    // A change of case only is the same file on a case-insensitive disk.
-    if from_path == to_path
-        || (from_path.to_lowercase() != to_path.to_lowercase() && store.exists(&to).await)
-    {
+    if from_path == to_path || name_taken(store.provider(), &from, &to).await {
         return Err(NotesError::Exists(to_path));
     }
     let files = store.walk(&CancellationToken::new()).await;
