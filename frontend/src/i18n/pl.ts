@@ -4849,6 +4849,11 @@ export const pl = {
     exeUnsigned: 'Brak',
     exeEntry: 'Punkt wejścia',
     exeSections: 'Sekcje',
+    modelSummary: 'Trójkąty: {triangles}, wierzchołki: {vertices}',
+    modelUnreadable: 'Nie można odczytać tego pliku 3D.',
+    modelTooComplex: 'Ten model jest zbyt złożony, aby go narysować.',
+    modelExternal: 'Odwołania do innych plików nie są wczytywane.',
+    modelNotDrawn: 'Nie można tutaj narysować modelu.',
   },
   playlist: {
     format: 'Format',

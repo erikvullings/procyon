@@ -4880,6 +4880,11 @@ export const nl = {
     exeUnsigned: 'Geen',
     exeEntry: 'Startpunt',
     exeSections: 'Secties',
+    modelSummary: '{triangles} driehoeken, {vertices} hoekpunten',
+    modelUnreadable: 'Dit 3D-bestand kan niet worden gelezen.',
+    modelTooComplex: 'Dit model is te complex om te tekenen.',
+    modelExternal: 'Verwijzingen naar andere bestanden worden niet geladen.',
+    modelNotDrawn: 'Het model kan hier niet worden getekend.',
   },
   playlist: {
     format: 'Indeling',

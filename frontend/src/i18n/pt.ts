@@ -4890,6 +4890,11 @@ export const pt = {
     exeUnsigned: 'Nenhuma',
     exeEntry: 'Ponto de entrada',
     exeSections: 'Secções',
+    modelSummary: '{triangles} triângulos, {vertices} vértices',
+    modelUnreadable: 'Não é possível ler este ficheiro 3D.',
+    modelTooComplex: 'Este modelo é demasiado complexo para desenhar.',
+    modelExternal: 'As referências a outros ficheiros não são carregadas.',
+    modelNotDrawn: 'Não é possível desenhar o modelo aqui.',
   },
   playlist: {
     format: 'Formato',

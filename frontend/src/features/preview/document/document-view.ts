@@ -6,6 +6,7 @@ import type { DocumentActions, FileViewerDocument } from './document-loader';
 import { renderExecutable } from './executable-view';
 import { FontSpecimen } from './font-specimen';
 import { MailView } from './mail-view';
+import { ModelView } from './model-view';
 import { renderNotebook } from './notebook-view';
 import './document-preview.css';
 
@@ -30,6 +31,8 @@ function body({ document, actions }: DocumentViewAttrs): m.Children {
       });
     case 'executable':
       return renderExecutable(document.info);
+    case 'model':
+      return m(ModelView, { format: document.format, bytes: document.bytes });
     case 'calendar':
       return renderCalendar(document.data);
     case 'notebook':

@@ -4883,6 +4883,11 @@ export const es = {
     exeUnsigned: 'Ninguna',
     exeEntry: 'Punto de entrada',
     exeSections: 'Secciones',
+    modelSummary: '{triangles} triángulos, {vertices} vértices',
+    modelUnreadable: 'No se puede leer este archivo 3D.',
+    modelTooComplex: 'Este modelo es demasiado complejo para dibujarlo.',
+    modelExternal: 'Las referencias a otros archivos no se cargan.',
+    modelNotDrawn: 'El modelo no se puede dibujar aquí.',
   },
   playlist: {
     format: 'Formato',

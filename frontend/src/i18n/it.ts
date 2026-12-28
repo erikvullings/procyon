@@ -4883,6 +4883,11 @@ export const it = {
     exeUnsigned: 'Nessuna',
     exeEntry: 'Punto di ingresso',
     exeSections: 'Sezioni',
+    modelSummary: '{triangles} triangoli, {vertices} vertici',
+    modelUnreadable: 'Impossibile leggere questo file 3D.',
+    modelTooComplex: 'Questo modello è troppo complesso da disegnare.',
+    modelExternal: 'I riferimenti ad altri file non vengono caricati.',
+    modelNotDrawn: 'Il modello non può essere disegnato qui.',
   },
   playlist: {
     format: 'Formato',

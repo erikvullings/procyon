@@ -4936,6 +4936,11 @@ export const de = {
     exeUnsigned: 'Keine',
     exeEntry: 'Einstiegspunkt',
     exeSections: 'Abschnitte',
+    modelSummary: '{triangles} Dreiecke, {vertices} Eckpunkte',
+    modelUnreadable: 'Diese 3D-Datei kann nicht gelesen werden.',
+    modelTooComplex: 'Dieses Modell ist zu komplex zum Zeichnen.',
+    modelExternal: 'Verweise auf andere Dateien werden nicht geladen.',
+    modelNotDrawn: 'Das Modell kann hier nicht gezeichnet werden.',
   },
   playlist: {
     format: 'Format',

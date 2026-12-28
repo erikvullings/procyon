@@ -10,9 +10,10 @@ import type {
   MailPreview,
 } from '../../../models';
 import { mailAttachmentsRoot } from '../../navigation/archive-location';
-import { readEntireFileBytes } from '../content-preview';
+import { previewExtension, readEntireFileBytes } from '../content-preview';
 import { type CalendarDocumentData, parseCalendarText } from './calendar-parser';
 import type { DocumentKind } from './document-kind';
+import type { ModelFormat } from './model-guard';
 import { type NotebookData, parseNotebook } from './notebook-parser';
 
 /** Largest font handed to the web view; the backend refuses the same size. */
@@ -22,6 +23,9 @@ export const MAX_FONT_BYTES = 32 * 1024 * 1024;
 export const MAX_CALENDAR_BYTES = 4 * 1024 * 1024;
 /** Largest notebook parsed; stored plots make them big. */
 export const MAX_NOTEBOOK_BYTES = 32 * 1024 * 1024;
+
+/** Largest 3D file drawn. */
+export const MAX_MODEL_BYTES = 50 * 1024 * 1024;
 
 export type FileViewerDocument =
   | { readonly type: 'font'; readonly info: FontInfo; readonly bytes: Uint8Array }
@@ -33,6 +37,7 @@ export type FileViewerDocument =
       readonly attachmentsRoot: Location | undefined;
     }
   | { readonly type: 'executable'; readonly info: ExecutableInfo; readonly folder: boolean }
+  | { readonly type: 'model'; readonly format: ModelFormat; readonly bytes: Uint8Array }
   | { readonly type: 'calendar'; readonly data: CalendarDocumentData }
   /** `data` is absent when the file is not an nbformat 4 notebook. */
   | { readonly type: 'notebook'; readonly data: NotebookData | undefined };
@@ -95,6 +100,12 @@ export async function loadDocument(
         type: 'executable',
         info: await client.readExecutable(entry.location, signal),
         folder: entry.kind === 'directory',
+      };
+    case 'model':
+      return {
+        type: 'model',
+        format: previewExtension(entry) as ModelFormat,
+        bytes: await readBounded(client, entry, signal, MAX_MODEL_BYTES),
       };
     case 'calendar': {
       const bytes = await readBounded(client, entry, signal, MAX_CALENDAR_BYTES);

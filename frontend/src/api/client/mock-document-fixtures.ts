@@ -90,11 +90,44 @@ const NOTEBOOK = JSON.stringify({
   ],
 });
 
+/** One triangle in each of the 3D formats that are text. */
+const STL = `solid specimen
+facet normal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+endloop
+endfacet
+endsolid specimen
+`;
+const OBJ = 'v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n';
+const GLTF = JSON.stringify({
+  asset: { version: '2.0' },
+  scene: 0,
+  scenes: [{ nodes: [0] }],
+  nodes: [{ mesh: 0 }],
+  meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+  buffers: [
+    {
+      byteLength: 36,
+      uri: 'data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA',
+    },
+  ],
+  bufferViews: [{ buffer: 0, byteLength: 36 }],
+  accessors: [
+    { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] },
+  ],
+});
+
 const TEXT_FIXTURES: Readonly<Record<string, string>> = {
   'Work-certificate.pem': CERTIFICATE_PEM,
   'Work-calendar.ics': CALENDAR,
   'Work-contacts.vcf': CONTACTS,
   'Workbook.ipynb': NOTEBOOK,
+  'Work-part.stl': STL,
+  'Work-shape.obj': OBJ,
+  'Work-scene.gltf': GLTF,
 };
 
 function fromBase64(text: string): Uint8Array {

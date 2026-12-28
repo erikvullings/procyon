@@ -4757,6 +4757,11 @@ export const en = {
     exeUnsigned: 'None',
     exeEntry: 'Entry point',
     exeSections: 'Sections',
+    modelSummary: '{triangles} triangles, {vertices} vertices',
+    modelUnreadable: 'This 3D file cannot be read.',
+    modelTooComplex: 'This model is too complex to draw.',
+    modelExternal: 'References to other files are not loaded.',
+    modelNotDrawn: 'The model cannot be drawn here.',
   },
   playlist: {
     format: 'Format',

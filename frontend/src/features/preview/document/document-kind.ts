@@ -1,5 +1,12 @@
 /** Which document renderer of task 0520 claims an extension. */
-export type DocumentKind = 'font' | 'certificate' | 'calendar' | 'notebook' | 'mail' | 'executable';
+export type DocumentKind =
+  | 'font'
+  | 'certificate'
+  | 'calendar'
+  | 'notebook'
+  | 'mail'
+  | 'executable'
+  | 'model';
 
 const EXTENSIONS: Readonly<Record<DocumentKind, readonly string[]>> = {
   font: ['ttf', 'otf', 'woff', 'woff2'],
@@ -7,6 +14,7 @@ const EXTENSIONS: Readonly<Record<DocumentKind, readonly string[]>> = {
   calendar: ['ics', 'vcf'],
   notebook: ['ipynb'],
   mail: ['eml', 'msg'],
+  model: ['glb', 'gltf', 'stl', 'obj'],
   executable: [
     'exe',
     'dll',
