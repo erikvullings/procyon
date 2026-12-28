@@ -1,6 +1,6 @@
 # 0520 More preview types: fonts, mail, calendar, notebooks, 3D, certificates, executables
 
-Status: in progress
+Status: in review
 Priority: low
 Subsystem: frontend, backend, viewers
 Depends on: none
@@ -67,3 +67,18 @@ One PR per type, in this order: fonts, certificates, `.ics`/`.vcf`, notebooks, m
   open as raw text, except a file with neither certificate nor private key ("Show as text"); a
   content search opens calendars and notebooks as text. PKCS#12 is read by `p12-keystore`, which
   decrypts key bags in memory before they are dropped. Not checked by hand in the Tauri app.
+- 2026-12-28 claude: steps 5–7 done (mail, executables, 3D), one commit each.
+  - Mail: parsing in `fm-archive::mail` (also the `archive://` view of attachments). MIME is walked
+    with bounded depth; `mail-parser` only reads header blocks, because its full parser overflows
+    the stack on nested messages. Enter on a message still opens the mail program; the preview's
+    button lists attachments in the other pane (local files only, not in the separate viewer
+    window). Not read: Outlook items attached to a `.msg`, RTF-only `.msg` bodies. An `.eml`
+    nested inside another archive previews, but has no attachment folder.
+  - Executables: `fm-metadata::executable`. Signatures are reported as present, never verified; an
+    `.apk` without a v2+ signing block shows no signature line. `.apk` is local only; binaries over
+    128 MiB are refused. Files without an extension are recognised by their first four bytes.
+  - 3D: `three` (lazy chunk). glTF resources outside the file are not loaded; Draco, KTX2 and
+    meshopt compression are not supported.
+  - Fixtures for `.msg`, ELF, Mach-O, PE, `.app` and the Android manifest are built in the tests.
+    Rendering of 3D was checked in a browser with the mock runtime (glTF only); nothing was checked
+    by hand in the Tauri app or against real-world Outlook, `.apk` or `.app` files.
