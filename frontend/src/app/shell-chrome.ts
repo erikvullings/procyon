@@ -3,6 +3,7 @@ import { toast } from 'mithril-materialized';
 
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import { ChangeAttributesDialog } from '../features/attributes/change-attributes-dialog';
+import { AudioTagsDialog } from '../features/audio-tags/audio-tags-dialog';
 import { RulesDialog } from '../features/automation-rules/rules-dialog';
 import { SyncPlanDialog } from '../features/comparison/sync-plan-dialog';
 import { FileDiffDialog } from '../features/file-diff/file-diff-dialog';
@@ -21,7 +22,7 @@ import { childLocation } from '../features/snapshots/snapshot-state';
 import { CombineFilesDialog } from '../features/split/combine-files-dialog';
 import { SplitFileDialog } from '../features/split/split-file-dialog';
 import { SyncProfilesDialog } from '../features/sync-profiles/sync-profiles-dialog';
-import { t } from '../i18n';
+import { errorText, t } from '../i18n';
 import type { EntrySummary, Location, PaneId, Settings } from '../models';
 import type { createDialogWiring } from './dialogs-wiring';
 import { isOverlayOpen, setOverlay } from './overlays';
@@ -263,6 +264,33 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
           },
           onClose: () => {
             setRequest(shellState, 'rulesRequest', undefined);
+            m.redraw();
+          },
+        }),
+    },
+    {
+      id: 'AudioTagsDialog',
+      render: () =>
+        m(AudioTagsDialog, {
+          request: requests(shellState).audioTagsRequest,
+          load: (locations) => shellState.client.readAudioTags(locations),
+          onRun: dialogWiring.confirmAudioTags,
+          onExtractCover: (location) => {
+            void shellState.client
+              .extractAudioCover(location)
+              .then((saved) => {
+                toast({
+                  html: t('audioTags', 'coverSaved', {
+                    name: decodeURIComponent(saved.uri.split('/').pop() ?? ''),
+                  }),
+                });
+              })
+              .catch((error: unknown) => {
+                toast({ html: t('audioTags', 'failed', { message: errorText(error) }) });
+              });
+          },
+          onCancel: () => {
+            setRequest(shellState, 'audioTagsRequest', undefined);
             m.redraw();
           },
         }),

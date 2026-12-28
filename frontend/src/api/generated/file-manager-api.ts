@@ -28,6 +28,7 @@ import type {
   ArchiveSummaryResponseDto,
   AssignFileTagRequestDto,
   AttachSemanticVocabularyRequestDto,
+  AudioTagsDto,
   AutomationRuleDto,
   BeginOneDriveAuthorizationResponseDto,
   CalculateFolderSizeRequestDto,
@@ -112,6 +113,7 @@ import type {
   ExportCorpusThemesRequestDto,
   ExportCorpusThemesResponseDto,
   ExportSemanticVocabularyResponseDto,
+  ExtractAudioCoverRequestDto,
   FaceClusterPageDto,
   FaceDetailDto,
   FacesComponentStatusDto,
@@ -212,6 +214,7 @@ import type {
   LlmRolesDto,
   LoadEditableFileRequestDto,
   LoadEditableFileResponseDto,
+  LocationDto,
   McpSecretDto,
   McpServerStatusDto,
   MediaTokenRequest,
@@ -293,6 +296,7 @@ import type {
   QuerySqliteViewRequestDto,
   QuerySqliteViewResponseDto,
   RagPreviewDto,
+  ReadAudioTagsRequestDto,
   ReadDocxPreviewResourceRequestDto,
   ReadDocxPreviewResourceResponseDto,
   ReadFileRangeRequestDto,
@@ -1303,6 +1307,92 @@ export const previewAttributeChange = async (previewAttributeChangeRequestDto: P
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(previewAttributeChangeRequestDto)
+  }
+);}
+
+
+
+export type extractAudioCoverResponse200 = {
+  data: LocationDto
+  status: 200
+}
+
+export type extractAudioCoverResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type extractAudioCoverResponseSuccess = (extractAudioCoverResponse200) & {
+  headers: Headers;
+};
+export type extractAudioCoverResponseError = (extractAudioCoverResponse403) & {
+  headers: Headers;
+};
+
+export type extractAudioCoverResponse = (extractAudioCoverResponseSuccess | extractAudioCoverResponseError)
+
+export const getExtractAudioCoverUrl = () => {
+
+
+
+
+  return `/api/v1/audio/cover`
+}
+
+/**
+ * @summary Saves an audio file's embedded cover beside it (task 0538).
+ */
+export const extractAudioCover = async (extractAudioCoverRequestDto: ExtractAudioCoverRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<extractAudioCoverResponse> => {
+
+  return fetchMutator<extractAudioCoverResponse>(getExtractAudioCoverUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(extractAudioCoverRequestDto)
+  }
+);}
+
+
+
+export type readAudioTagsResponse200 = {
+  data: AudioTagsDto[]
+  status: 200
+}
+
+export type readAudioTagsResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type readAudioTagsResponseSuccess = (readAudioTagsResponse200) & {
+  headers: Headers;
+};
+export type readAudioTagsResponseError = (readAudioTagsResponse403) & {
+  headers: Headers;
+};
+
+export type readAudioTagsResponse = (readAudioTagsResponseSuccess | readAudioTagsResponseError)
+
+export const getReadAudioTagsUrl = () => {
+
+
+
+
+  return `/api/v1/audio/tags`
+}
+
+/**
+ * @summary The editable tags of audio files (task 0538).
+ */
+export const readAudioTags = async (readAudioTagsRequestDto: ReadAudioTagsRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<readAudioTagsResponse> => {
+
+  return fetchMutator<readAudioTagsResponse>(getReadAudioTagsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(readAudioTagsRequestDto)
   }
 );}
 

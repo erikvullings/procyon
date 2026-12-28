@@ -3265,6 +3265,23 @@ service_command! {
 }
 
 service_command! {
+/// The editable tags of audio files (task 0538).
+    [async result] read_audio_tags(request: fm_transport_dto::ReadAudioTagsRequestDto) -> Vec<fm_transport_dto::AudioTagsDto>;
+}
+
+#[tauri::command]
+pub(crate) async fn extract_audio_cover(
+    state: tauri::State<'_, crate::AppState>,
+    request: fm_transport_dto::ExtractAudioCoverRequestDto,
+) -> Result<fm_transport_dto::LocationDto, fm_transport_dto::ApplicationErrorDto> {
+    state
+        .service
+        .extract_audio_cover(request.location)
+        .await
+        .map_err(|error| error.into_dto(uuid::Uuid::new_v4()))
+}
+
+service_command! {
 /// Reports what converting geographic files would lose (task 0281).
     [async result] preview_geo_conversion(request: fm_transport_dto::PreviewGeoConversionRequestDto) -> fm_transport_dto::PreviewGeoConversionResponseDto;
 }

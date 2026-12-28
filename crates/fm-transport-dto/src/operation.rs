@@ -71,6 +71,9 @@ pub struct StartOperationRequestDto {
     /// The options of an `editPdf` operation (task 0537).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pdf_edit: Option<crate::PdfEditDto>,
+    /// The changes of an `editAudioTags` operation (task 0538).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_tag_edit: Option<crate::AudioTagEditDto>,
     /// Policy for symbolic links encountered during recursive copying.
     #[serde(default)]
     pub symlink_policy: SymlinkPolicyDto,
@@ -255,6 +258,8 @@ pub enum OperationKindDto {
     TransformImages,
     /// Merge, split, edit or compress PDFs into new files (task 0537).
     EditPdf,
+    /// Rewriting audio tags (task 0538).
+    EditAudioTags,
     /// Fast-forward the current git branch from its upstream (task 0331).
     GitPull,
     /// Push the current git branch to its upstream (task 0331).

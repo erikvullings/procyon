@@ -241,6 +241,7 @@ async fn what_an_operation_produces_is_filed_once() {
         geo_transform: None,
         image_transform: None,
         pdf_edit: None,
+        audio_tag_edit: None,
         symlink_policy: Default::default(),
         permanent_delete_confirmed: false,
         override_read_only: false,

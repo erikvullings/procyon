@@ -220,6 +220,9 @@ impl OperationPlanner {
             OperationKindDto::TransformImages => {
                 crate::media::image_batch::plan_transform_images(&self.providers, request)?
             }
+            OperationKindDto::EditAudioTags => {
+                crate::media::audio_tags::plan_edit_audio_tags(&self.providers, request)?
+            }
             OperationKindDto::EditPdf => {
                 crate::media::pdf_edit::plan_edit_pdf(&self.providers, request)?
             }
@@ -661,6 +664,7 @@ impl OperationPlanner {
                 geo_transform: None,
                 image_transform: None,
                 pdf_edit: None,
+                audio_tag_edit: None,
                 symlink_policy: SymlinkPolicyDto::default(),
                 permanent_delete_confirmed: false,
                 override_read_only: false,

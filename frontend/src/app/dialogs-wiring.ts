@@ -2,6 +2,7 @@ import m from 'mithril';
 import { toast } from 'mithril-materialized';
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import { CHANGE_ATTRIBUTES_ACTION_ID } from '../features/attributes/attribute-form';
+import { AUDIO_TAGS_ACTION_ID, isAudioName } from '../features/audio-tags/tag-form';
 import { RULES_ACTION_ID } from '../features/automation-rules/rule-form';
 import {
   COMPARE_BY_CONTENT_ACTION_ID,
@@ -74,6 +75,7 @@ import { SYNC_PROFILES_ACTION_ID } from '../features/sync-profiles/sync-profile-
 import { errorText, t } from '../i18n';
 import type {
   ActionInvocationContext,
+  AudioTagEdit,
   ChangeAttributes,
   EntrySummary,
   GeoTransform,
@@ -730,6 +732,32 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     m.redraw();
   }
 
+  function beginAudioTags(invocation: ActionInvocationContext | undefined): void {
+    const locations = selectedEntries(invocation)
+      .filter((entry) => entry.kind === 'file' && isAudioName(entry.name))
+      .map((entry) => entry.location);
+    if (locations.length === 0) {
+      toast({ html: t('audioTags', 'noFiles') });
+      return;
+    }
+    setRequest(shellState, 'audioTagsRequest', { locations });
+    m.redraw();
+  }
+
+  function confirmAudioTags(sources: readonly Location[], edit: AudioTagEdit): void {
+    setRequest(shellState, 'audioTagsRequest', undefined);
+    void shellState.opsController
+      .editAudioTags(sources, edit)
+      .then(() => {
+        toast({ html: t('audioTags', 'started') });
+        m.redraw();
+      })
+      .catch((error: unknown) => {
+        toast({ html: t('audioTags', 'failed', { message: errorText(error) }) });
+      });
+    m.redraw();
+  }
+
   function beginPdfTools(invocation: ActionInvocationContext | undefined): void {
     const sources = pdfSources(selectedEntries(invocation));
     const actions = actionsFor(sources);
@@ -1007,6 +1035,10 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       beginRecipes(invocation);
       return true;
     }
+    if (actionId === AUDIO_TAGS_ACTION_ID) {
+      beginAudioTags(invocation);
+      return true;
+    }
     if (actionId === PDF_TOOLS_ACTION_ID) {
       beginPdfTools(invocation);
       return true;
@@ -1152,6 +1184,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     confirmConvertGeo,
     confirmImageBatch,
     confirmPdfTools,
+    confirmAudioTags,
     beginChangeAttributes,
     openChangeAttributes,
     confirmChangeAttributes,

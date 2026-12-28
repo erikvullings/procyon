@@ -30,6 +30,7 @@ export const OperationKindDto = {
   transformGeo: 'transformGeo',
   transformImages: 'transformImages',
   editPdf: 'editPdf',
+  editAudioTags: 'editAudioTags',
   gitPull: 'gitPull',
   gitPush: 'gitPush',
   search: 'search',

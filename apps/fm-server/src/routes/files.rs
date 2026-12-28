@@ -5,28 +5,29 @@ use axum::extract::{Extension, Path, State};
 use axum::{Json, http::StatusCode};
 use fm_transport_dto::{
     ApplicationErrorDto, ArchiveCredentialRequestDto, ArchiveEditDto, ArchiveSummaryRequestDto,
-    ArchiveSummaryResponseDto, AssignFileTagRequestDto, CalculateFolderSizeRequestDto,
-    CalculateFolderSizeResponseDto, CompareDiskUsageScanRequestDto,
+    ArchiveSummaryResponseDto, AssignFileTagRequestDto, AudioTagsDto,
+    CalculateFolderSizeRequestDto, CalculateFolderSizeResponseDto, CompareDiskUsageScanRequestDto,
     CompareDiskUsageScanResponseDto, ConvertGeoTextRequestDto, ConvertGeoTextResponseDto,
     CreateFileTagRequestDto, CreateShareLinkRequestDto, DeleteFileTagRequestDto,
-    DeleteSavedDiskUsageScanRequestDto, DocxPreviewSessionRequestDto, EntrySummaryDto, FileTagDto,
-    GeoDocumentDto, GetFileGitHistoryRequestDto, GetFileGitHistoryResponseDto,
-    GetFileTagsRequestDto, GetFileTagsResponseDto, GetGitRepositoryRequestDto,
-    GetGitRepositoryResponseDto, ImageMetadataDto, ListFileTagsResponseDto,
-    ListSavedDiskUsageScansRequestDto, ListSavedDiskUsageScansResponseDto,
-    LoadEditableFileRequestDto, LoadEditableFileResponseDto, OpenDocxPreviewRequestDto,
-    OpenDocxPreviewResponseDto, OpenPptxPreviewRequestDto, OpenPptxPreviewResponseDto,
-    OpenSqliteViewRequestDto, OpenSqliteViewResponseDto, OpenStructuredViewRequestDto,
-    OpenStructuredViewResponseDto, ParseGeoTextRequestDto, PptxPreviewSessionRequestDto,
-    PreviewGeoConversionRequestDto, PreviewGeoConversionResponseDto, PreviewGeoMinifyRequestDto,
-    PreviewGeoMinifyResponseDto, PreviousVersionTargetDto, PreviousVersionsRequestDto,
-    PreviousVersionsResponseDto, QuerySqliteViewRequestDto, QuerySqliteViewResponseDto,
-    ReadDocxPreviewResourceRequestDto, ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto,
-    ReadFileRangeResponseDto, ReadGeoFileRequestDto, ReadImageGpsRequestDto,
-    ReadImageGpsResponseDto, ReadImageMetadataRequestDto, ReadImageSummariesRequestDto,
-    ReadImageSummariesResponseDto, ReadPptxPreviewPdfRequestDto,
-    ReadStructuredJsonWindowRequestDto, ReadStructuredJsonWindowResponseDto,
-    ReadStructuredRowsRequestDto, ReadStructuredRowsResponseDto, RememberedArchivePasswordDto,
+    DeleteSavedDiskUsageScanRequestDto, DocxPreviewSessionRequestDto, EntrySummaryDto,
+    ExtractAudioCoverRequestDto, FileTagDto, GeoDocumentDto, GetFileGitHistoryRequestDto,
+    GetFileGitHistoryResponseDto, GetFileTagsRequestDto, GetFileTagsResponseDto,
+    GetGitRepositoryRequestDto, GetGitRepositoryResponseDto, ImageMetadataDto,
+    ListFileTagsResponseDto, ListSavedDiskUsageScansRequestDto, ListSavedDiskUsageScansResponseDto,
+    LoadEditableFileRequestDto, LoadEditableFileResponseDto, LocationDto,
+    OpenDocxPreviewRequestDto, OpenDocxPreviewResponseDto, OpenPptxPreviewRequestDto,
+    OpenPptxPreviewResponseDto, OpenSqliteViewRequestDto, OpenSqliteViewResponseDto,
+    OpenStructuredViewRequestDto, OpenStructuredViewResponseDto, ParseGeoTextRequestDto,
+    PptxPreviewSessionRequestDto, PreviewGeoConversionRequestDto, PreviewGeoConversionResponseDto,
+    PreviewGeoMinifyRequestDto, PreviewGeoMinifyResponseDto, PreviousVersionTargetDto,
+    PreviousVersionsRequestDto, PreviousVersionsResponseDto, QuerySqliteViewRequestDto,
+    QuerySqliteViewResponseDto, ReadAudioTagsRequestDto, ReadDocxPreviewResourceRequestDto,
+    ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto, ReadFileRangeResponseDto,
+    ReadGeoFileRequestDto, ReadImageGpsRequestDto, ReadImageGpsResponseDto,
+    ReadImageMetadataRequestDto, ReadImageSummariesRequestDto, ReadImageSummariesResponseDto,
+    ReadPptxPreviewPdfRequestDto, ReadStructuredJsonWindowRequestDto,
+    ReadStructuredJsonWindowResponseDto, ReadStructuredRowsRequestDto,
+    ReadStructuredRowsResponseDto, RememberedArchivePasswordDto,
     RememberedArchivePasswordRequestDto, ResolveArchiveEditRequestDto,
     ResolveMetadataTokensRequestDto, ResolveMetadataTokensResponseDto, SaveDiskUsageScanRequestDto,
     SaveEditableFileRequestDto, SaveEditableFileResponseDto, SavedDiskUsageScanDto,
@@ -295,6 +296,60 @@ pub(crate) async fn read_geo_file(
     state
         .service
         .read_geo_file(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+/// The editable tags of audio files (task 0538).
+#[utoipa::path(
+    post,
+    path = "/api/v1/audio/tags",
+    operation_id = "readAudioTags",
+    request_body = ReadAudioTagsRequestDto,
+    responses(
+        (status = 200, description = "One entry per file", body = Vec<AudioTagsDto>),
+        (status = 403, description = "A file is outside the accessible roots", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn read_audio_tags(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<ReadAudioTagsRequestDto>,
+) -> Result<Json<Vec<AudioTagsDto>>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    for location in &request.locations {
+        crate::error::require_within_roots(location, &state.accessible_roots, request_id)?;
+    }
+    state
+        .service
+        .read_audio_tags(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+/// Saves an audio file's embedded cover beside it (task 0538).
+#[utoipa::path(
+    post,
+    path = "/api/v1/audio/cover",
+    operation_id = "extractAudioCover",
+    request_body = ExtractAudioCoverRequestDto,
+    responses(
+        (status = 200, description = "The new picture file", body = LocationDto),
+        (status = 403, description = "A file is outside the accessible roots", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn extract_audio_cover(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<ExtractAudioCoverRequestDto>,
+) -> Result<Json<LocationDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    crate::error::require_within_roots(&request.location, &state.accessible_roots, request_id)?;
+    state
+        .service
+        .extract_audio_cover(request.location)
         .await
         .map(Json)
         .map_err(|error| ApiError::new(error, request_id))

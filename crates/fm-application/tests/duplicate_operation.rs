@@ -58,6 +58,7 @@ async fn duplicates_files_and_directory_trees_with_collision_safe_names() {
                 geo_transform: None,
                 image_transform: None,
                 pdf_edit: None,
+                audio_tag_edit: None,
                 symlink_policy: Default::default(),
                 permanent_delete_confirmed: false,
                 override_read_only: false,

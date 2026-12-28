@@ -60,6 +60,7 @@ import type { UpdateStructuredViewRequestDto } from '../api/generated/models/upd
 import type { ValidateRenameBatchResponseDto } from '../api/generated/models/validateRenameBatchResponseDto';
 import type { ActionInvocationContext } from './action';
 import type { ChangeAttributes } from './attributes';
+import type { AudioTagEdit } from './audio-tags';
 import type { ChecksumAlgorithm } from './checksum';
 import {
   type ComparisonCriteria,
@@ -212,6 +213,8 @@ export interface StartOperationRequest {
   splitFile?: SplitFile;
   /** The changes of a `transformImages` operation (task 0536). */
   imageTransform?: ImageTransform;
+  /** The changes of an `editAudioTags` operation (task 0538). */
+  audioTagEdit?: AudioTagEdit;
   /** The options of an `editPdf` operation (task 0537). */
   pdfEdit?: PdfEdit;
   /** The conversion of a `transformGeo` operation (task 0281). */

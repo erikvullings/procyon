@@ -1,4 +1,5 @@
 import { CHANGE_ATTRIBUTES_ACTION_ID } from '../features/attributes/attribute-form';
+import { AUDIO_TAGS_ACTION_ID } from '../features/audio-tags/tag-form';
 import { RULES_ACTION_ID } from '../features/automation-rules/rule-form';
 import {
   COMPARE_BY_CONTENT_ACTION_ID,
@@ -150,6 +151,7 @@ export function createActionsWiring(shellState: ShellState) {
         : []),
       descriptor(RULES_ACTION_ID, t('rules', 'action'), {}),
       descriptor(RECIPES_ACTION_ID, t('recipes', 'action'), {}),
+      descriptor(AUDIO_TAGS_ACTION_ID, t('audioTags', 'action'), { requiresSelection: true }),
       descriptor(PDF_TOOLS_ACTION_ID, t('pdfTools', 'action'), { requiresSelection: true }),
       descriptor(IMAGE_BATCH_ACTION_ID, t('imageBatch', 'action'), { requiresSelection: true }),
       ...(ui(shellState).currentSettings?.imagePresets ?? []).map((preset) =>

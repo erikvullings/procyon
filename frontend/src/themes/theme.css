@@ -8051,3 +8051,15 @@ button.fm-activity-count {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* Audio tag editor (task 0538). */
+.fm-audio-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: 0 0.75rem;
+}
+
+.fm-audio-pattern-preview {
+  max-height: 8rem;
+  overflow: auto;
+}

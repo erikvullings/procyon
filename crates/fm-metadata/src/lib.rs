@@ -5,6 +5,7 @@
 //! checksums, image dimensions and media properties.
 
 mod audio;
+mod audio_write;
 mod bmff;
 mod cache;
 mod color;
@@ -33,6 +34,9 @@ mod xmp_write;
 pub use audio::{
     AudioInfo, AudioReadError, SUPPORTED_AUDIO_EXTENSIONS, is_supported_audio_extension,
     read_audio_info, read_audio_info_from_bytes, read_embedded_picture,
+};
+pub use audio_write::{
+    AudioEditError, AudioTagEdit, AudioTags, TagChange, apply_audio_edit, read_audio_tags,
 };
 pub use cache::{ThumbnailCache, ThumbnailCacheError};
 pub use embedded_thumbnail::{

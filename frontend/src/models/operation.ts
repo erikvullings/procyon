@@ -23,6 +23,7 @@ export type OperationKind =
   | 'transformGeo'
   | 'transformImages'
   | 'editPdf'
+  | 'editAudioTags'
   | 'gitPull'
   | 'gitPush'
   | 'search'

@@ -271,6 +271,8 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::hydration::download_entry))
         .routes(utoipa_axum::routes!(routes::hydration::free_local_space))
         .routes(utoipa_axum::routes!(routes::hydration::keep_downloaded))
+        .routes(utoipa_axum::routes!(routes::files::read_audio_tags))
+        .routes(utoipa_axum::routes!(routes::files::extract_audio_cover))
         .routes(utoipa_axum::routes!(routes::files::read_image_gps))
         .routes(utoipa_axum::routes!(routes::files::read_image_summaries))
         .routes(utoipa_axum::routes!(routes::files::read_geo_file))

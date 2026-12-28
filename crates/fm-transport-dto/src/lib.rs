@@ -11,6 +11,7 @@ pub mod agent_friction;
 pub mod agent_lessons;
 pub mod application_uninstall;
 pub mod attributes;
+mod audio_tags;
 mod automation_rule;
 pub mod chat;
 pub mod checksum;
@@ -101,6 +102,10 @@ pub use attributes::{
     AttributeSupportDto, AttributeUnsupportedReasonDto, ChangeAttributesDto,
     InspectAttributesRequestDto, InspectAttributesResponseDto, PreviewAttributeChangeRequestDto,
     PreviewAttributeChangeResponseDto,
+};
+pub use audio_tags::{
+    AudioTagChangesDto, AudioTagEditDto, AudioTagsDto, ExtractAudioCoverRequestDto,
+    ReadAudioTagsRequestDto,
 };
 pub use automation_rule::{
     AutomationRuleDocumentDto, AutomationRuleDto, ImportRulesRequestDto, RuleActivityDto,

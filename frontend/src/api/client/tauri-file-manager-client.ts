@@ -36,6 +36,7 @@ import type {
   AttachSemanticVocabularyRequest,
   AttributeChangePreview,
   AttributeScope,
+  AudioTags,
   BackendEvent,
   BeginOneDriveAuthorizationResponse,
   CalculateFolderSizeRequest,
@@ -1612,6 +1613,14 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   cancelRecipeRun(runId: string): Promise<void> {
     return invoke<void>('cancel_recipe_run', { runId });
+  }
+
+  readAudioTags(locations: readonly Location[]): Promise<AudioTags[]> {
+    return invoke<AudioTags[]>('read_audio_tags', { request: { locations } });
+  }
+
+  extractAudioCover(location: Location): Promise<Location> {
+    return invoke<Location>('extract_audio_cover', { request: { location } });
   }
 
   createVault(path: string, password: string): Promise<VaultStatus> {

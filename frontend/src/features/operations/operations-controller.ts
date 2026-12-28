@@ -2,6 +2,7 @@ import type { OperationClient } from '../../api/client/operation-client.ts';
 import type {
   ArchiveCreateOptions,
   ArchiveFormat,
+  AudioTagEdit,
   ChangeAttributes,
   ConflictPolicy,
   GeoTransform,
@@ -115,6 +116,12 @@ export interface OperationsController {
   ): Promise<Operation>;
   /** Merges, splits, edits or compresses PDFs into new files (task 0537). */
   editPdf(sources: readonly Location[], edit: PdfEdit, signal?: AbortSignal): Promise<Operation>;
+  /** Rewrites audio tags, one undoable operation (task 0538). */
+  editAudioTags(
+    sources: readonly Location[],
+    edit: AudioTagEdit,
+    signal?: AbortSignal,
+  ): Promise<Operation>;
   /** Converts geographic files into new files next to them (task 0281). */
   transformGeo(
     sources: readonly Location[],
@@ -466,6 +473,13 @@ export function createOperationsController(
     editPdf(sources, edit, signal) {
       return client.startOperation(
         { type: 'editPdf', sources, conflictPolicy: 'ask', pdfEdit: edit },
+        signal,
+      );
+    },
+
+    editAudioTags(sources, edit, signal) {
+      return client.startOperation(
+        { type: 'editAudioTags', sources, conflictPolicy: 'ask', audioTagEdit: edit },
         signal,
       );
     },

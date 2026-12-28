@@ -731,6 +731,85 @@
         }
       }
     },
+    "/api/v1/audio/cover": {
+      "post": {
+        "summary": "Saves an audio file's embedded cover beside it (task 0538).",
+        "operationId": "extractAudioCover",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtractAudioCoverRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The new picture file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A file is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audio/tags": {
+      "post": {
+        "summary": "The editable tags of audio files (task 0538).",
+        "operationId": "readAudioTags",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadAudioTagsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "One entry per file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AudioTagsDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A file is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/devices": {
       "get": {
         "summary": "Lists the paired devices, revoked ones included.",
@@ -17480,6 +17559,260 @@
           "symbolicLink"
         ]
       },
+      "AudioTagChangesDto": {
+        "type": "object",
+        "description": "The changes to one file's tags. A field left out stays as it is; `clearFields` removes.",
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Album title."
+          },
+          "albumArtist": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Album artist."
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Track artist."
+          },
+          "clearFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Fields to remove, by their names here; `cover` removes the pictures."
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Comment."
+          },
+          "composer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Composer."
+          },
+          "coverBase64": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A new front cover, JPEG or PNG, in base64."
+          },
+          "disc": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Disc number.",
+            "minimum": 0
+          },
+          "discTotal": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Discs in the release.",
+            "minimum": 0
+          },
+          "genre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Genre."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Track title."
+          },
+          "track": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Track number.",
+            "minimum": 0
+          },
+          "trackTotal": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Tracks on the disc.",
+            "minimum": 0
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Release year.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "AudioTagEditDto": {
+        "type": "object",
+        "description": "What an `editAudioTags` operation does to its sources.",
+        "properties": {
+          "backupOriginal": {
+            "type": "boolean",
+            "description": "Keep `name.orig` beside each file, which makes the edit undoable."
+          },
+          "common": {
+            "$ref": "#/components/schemas/AudioTagChangesDto",
+            "description": "Applied to every file."
+          },
+          "perFile": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AudioTagChangesDto"
+            },
+            "description": "One entry per source, in order, overriding `common`; empty when all are alike."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AudioTagsDto": {
+        "type": "object",
+        "description": "The tags of one file.",
+        "required": [
+          "location",
+          "readable",
+          "hasCover"
+        ],
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Album title."
+          },
+          "albumArtist": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Album artist."
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Track artist."
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Comment."
+          },
+          "composer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Composer."
+          },
+          "disc": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Disc number.",
+            "minimum": 0
+          },
+          "discTotal": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Discs in the release.",
+            "minimum": 0
+          },
+          "genre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Genre."
+          },
+          "hasCover": {
+            "type": "boolean",
+            "description": "Whether a picture is embedded."
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The file."
+          },
+          "readable": {
+            "type": "boolean",
+            "description": "False when it could not be read as audio."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Track title."
+          },
+          "track": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Track number.",
+            "minimum": 0
+          },
+          "trackTotal": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Tracks on the disc.",
+            "minimum": 0
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Release year.",
+            "minimum": 0
+          }
+        }
+      },
       "AutomationRuleDto": {
         "type": "object",
         "description": "A trigger, conditions and the recipe to run on the files that match.",
@@ -22729,6 +23062,19 @@
         "properties": {
           "skosJson": {
             "type": "string"
+          }
+        }
+      },
+      "ExtractAudioCoverRequestDto": {
+        "type": "object",
+        "description": "The file whose embedded cover to save.",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The audio file."
           }
         }
       },
@@ -31786,6 +32132,7 @@
           "transformGeo",
           "transformImages",
           "editPdf",
+          "editAudioTags",
           "gitPull",
           "gitPush",
           "search",
@@ -35909,6 +36256,22 @@
           "semanticResults",
           "enrolledRoots"
         ]
+      },
+      "ReadAudioTagsRequestDto": {
+        "type": "object",
+        "description": "Files whose tags to read.",
+        "required": [
+          "locations"
+        ],
+        "properties": {
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationDto"
+            },
+            "description": "At most 500 files."
+          }
+        }
       },
       "ReadDocxPreviewResourceRequestDto": {
         "type": "object",
@@ -43998,6 +44361,17 @@
               {
                 "$ref": "#/components/schemas/ChangeAttributesDto",
                 "description": "The change applied by a `changeAttributes` operation (task 0258)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "audioTagEdit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AudioTagEditDto",
+                "description": "The changes of an `editAudioTags` operation (task 0538)."
               },
               {
                 "type": "null"

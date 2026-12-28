@@ -296,6 +296,7 @@ pub(crate) async fn finish_upload(
             geo_transform: None,
             image_transform: None,
             pdf_edit: None,
+            audio_tag_edit: None,
             symlink_policy: Default::default(),
             permanent_delete_confirmed: false,
             override_read_only: false,

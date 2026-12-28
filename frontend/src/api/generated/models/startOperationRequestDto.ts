@@ -4,6 +4,7 @@
  */
 import type { ArchiveCreateOptionsDto } from './archiveCreateOptionsDto.ts';
 import type { ArchiveFormatDto } from './archiveFormatDto.ts';
+import type { AudioTagEditDto } from './audioTagEditDto.ts';
 import type { ChangeAttributesDto } from './changeAttributesDto.ts';
 import type { GeoTransformDto } from './geoTransformDto.ts';
 import type { ImageMetadataEditDto } from './imageMetadataEditDto.ts';
@@ -34,6 +35,7 @@ export interface StartOperationRequestDto {
   archiveFormat?: ArchiveFormatDto | null;
   archiveOptions?: ArchiveCreateOptionsDto | null;
   attributeChange?: ChangeAttributesDto | null;
+  audioTagEdit?: AudioTagEditDto | null;
   /** Conflict behavior selected before execution. */
   conflictPolicy: OperationConflictPolicyDto;
   /** Whether a multi-component create-directory name may create missing parents. */

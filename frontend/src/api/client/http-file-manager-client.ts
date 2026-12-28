@@ -23,6 +23,7 @@ import type {
   AttachSemanticVocabularyRequest,
   AttributeChangePreview,
   AttributeScope,
+  AudioTags,
   BackendEvent,
   BeginOneDriveAuthorizationResponse,
   CalculateFolderSizeRequest,
@@ -464,6 +465,7 @@ import {
   getDuplicateScan as requestDuplicateScanGet,
   startDuplicateScan as requestDuplicateScanStart,
   getEntryMetadata as requestEntryMetadata,
+  extractAudioCover as requestExtractAudioCover,
   nameFaceCluster as requestFaceClusterName,
   splitFaceCluster as requestFaceClusterSplit,
   listFaceClusters as requestFaceClustersList,
@@ -630,6 +632,7 @@ import {
   saveRagConversation as requestRagConversationSave,
   generateRagAnswer as requestRagGeneration,
   previewRag as requestRagPreview,
+  readAudioTags as requestReadAudioTags,
   readFileRange as requestReadFileRange,
   reloadVault as requestReloadVaultCall,
   useRememberedArchivePassword as requestRememberedArchivePassword,
@@ -2107,6 +2110,24 @@ export class HttpFileManagerClient implements FileManagerClient {
 
   async cancelRecipeRun(runId: string): Promise<void> {
     await expectStatus('cancelRecipeRun', 204, requestCancelRecipeRun(runId, init(undefined)));
+  }
+
+  async readAudioTags(locations: readonly FileLocation[]): Promise<AudioTags[]> {
+    const data = await expectStatus(
+      'readAudioTags',
+      200,
+      requestReadAudioTags({ locations: [...locations] }, init(undefined)),
+    );
+    // The server leaves absent tags out; the generated type also allows null.
+    return data as AudioTags[];
+  }
+
+  extractAudioCover(location: FileLocation): Promise<FileLocation> {
+    return expectStatus(
+      'extractAudioCover',
+      200,
+      requestExtractAudioCover({ location }, init(undefined)),
+    );
   }
 
   createVault(path: string, password: string): Promise<VaultStatus> {

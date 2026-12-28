@@ -860,7 +860,7 @@ Both waves are otherwise finished. None of this blocks wave 3.
 4. 0533 Automation rules (needs 0167). **Done**; semantic and audio conditions open.
 5. 0539† Quick sharing (needs 0453, 0521).
 6. 0535† Encrypted vaults (needs 0522).
-7. 0538 Audio tags.
+7. 0538 Audio tags. **Done.**
 8. 0525 Settings export, backups, portable mode.
 
 ### Anytime

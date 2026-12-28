@@ -1,4 +1,5 @@
 import type { ChangeAttributesRequest } from '../features/attributes/change-attributes-dialog';
+import type { AudioTagsRequest } from '../features/audio-tags/audio-tags-dialog';
 import type { RulesRequest } from '../features/automation-rules/rules-dialog';
 import type { BasketState } from '../features/basket/basket';
 import type { ChecksumState, DuplicateState } from '../features/checksums/checksum-state';
@@ -225,6 +226,7 @@ export interface RequestsState {
   readonly convertGeoRequest?: ConvertGeoRequest;
   readonly imageBatchRequest?: ImageBatchRequest;
   readonly pdfToolsRequest?: PdfToolsRequest;
+  readonly audioTagsRequest?: AudioTagsRequest;
   readonly recipesRequest?: RecipesRequest;
   readonly rulesRequest?: RulesRequest;
   readonly splitFileRequest?: SplitFileRequest;

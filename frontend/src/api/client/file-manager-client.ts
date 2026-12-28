@@ -1,4 +1,5 @@
 import type { OrganizerRequest, OrganizerResponse } from '../../models/watched-folders';
+import type { AudioTagsClient } from './audio-tags-client';
 import type { ConnectionClient } from './connection-client';
 import type { EncryptedFolderClient } from './encrypted-folder-client';
 import type { NotesClient } from './notes-client';
@@ -14,6 +15,7 @@ import type { VaultClient } from './vault-client';
 import type { WindowHostClient } from './window-host-client';
 import type { WorkspaceClient } from './workspace-client';
 
+export type { AudioTagsClient } from './audio-tags-client';
 export type {
   NativeFileDrop,
   NotImplementedError,
@@ -60,7 +62,8 @@ export interface FileManagerClient
     EncryptedFolderClient,
     VaultClient,
     RecipeClient,
-    RuleClient {
+    RuleClient,
+    AudioTagsClient {
   /** The host window (title, chrome, native menu, controls, full screen); see {@link WindowHostClient}. */
   readonly windowHost: WindowHostClient;
   /** The embedded terminal and its assistant; see {@link TerminalClient}. */

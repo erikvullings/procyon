@@ -107,6 +107,28 @@ impl FileManagerService {
         crate::agent::image_summary::read_image_summaries(&self.providers, request).await
     }
 
+    /// The editable tags of up to 500 audio files (task 0538).
+    ///
+    /// # Errors
+    /// Too many files.
+    pub async fn read_audio_tags(
+        &self,
+        request: fm_transport_dto::ReadAudioTagsRequestDto,
+    ) -> Result<Vec<fm_transport_dto::AudioTagsDto>, ApplicationError> {
+        crate::media::audio_tags::read_tags(&self.providers, request).await
+    }
+
+    /// Saves an audio file's embedded cover as a new file beside it (task 0538).
+    ///
+    /// # Errors
+    /// The file has no picture or its folder cannot be written.
+    pub async fn extract_audio_cover(
+        &self,
+        location: fm_transport_dto::LocationDto,
+    ) -> Result<fm_transport_dto::LocationDto, ApplicationError> {
+        crate::media::audio_tags::extract_cover(&self.providers, location).await
+    }
+
     /// Reads every EXIF/GPS/IPTC/XMP/ICC tag of an image from its leading bytes (task 0273).
     pub async fn read_image_metadata(
         &self,
