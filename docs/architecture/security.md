@@ -384,4 +384,4 @@ holds a session token. Accessible roots limit the folder a shell starts in, not 
 - Audit logging: `fm-server/src/audit.rs`, called from `fm-server/src/routes/operation.rs` and `fm-server/src/routes/files.rs`
 - Server configuration and config file: `fm-server/src/config.rs` (`ServerConfig`, `ServerFileConfig`)
 - CLI wiring (config file, TLS, startup token): `fm-server/src/main.rs`
-- Security tests: `fm-server/tests/security.rs` (`security_tests` for pure logic, `http_security_tests` for real end-to-end HTTP coverage)
+- Security tests: `fm-server/tests/it/security.rs` (`security_tests` for pure logic, `http_security_tests` for real end-to-end HTTP coverage)

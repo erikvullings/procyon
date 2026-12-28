@@ -89,3 +89,5 @@ Measured on macOS (arm64), each from an empty `target/debug` after
 - Windows- and Linux-only tests were not compiled: CI has to confirm them.
 - `pnpm run release:preflight` (2026-12-28): the Gemma gate reports the signed candidate as stale.
   Its list includes many worker sources, `Cargo.lock` and `Cargo.toml` changed before this task.
+- Verified on macOS: `cargo nextest run --workspace` (6,543 passed, 36 skipped), `cargo test --doc --workspace`,
+  `cargo fmt --check` and `cargo clippy --workspace --all-targets -- -D warnings`. Counts are with default features.

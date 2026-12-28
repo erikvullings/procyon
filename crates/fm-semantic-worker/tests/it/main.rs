@@ -11,10 +11,10 @@ mod embeddinggemma_image_parity;
 mod embeddinggemma_multimodal_parity;
 mod embeddinggemma_parity;
 mod embeddinggemma_vision_parity;
-// At the crate root because `src/gemma_vision.rs` names it as `crate::gemma_compute`.
 mod embeddinggemma_visual_parity;
 mod face_models_real;
 mod facet_capability_ipc;
+// At the crate root because `src/gemma_vision.rs` names it as `crate::gemma_compute`.
 #[cfg(feature = "gemma-probe")]
 #[allow(dead_code)]
 #[path = "../../src/gemma_compute.rs"]
