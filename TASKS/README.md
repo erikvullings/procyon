@@ -1003,3 +1003,7 @@ From the 2026-12-20 review. Numbers 0527–0532. Workspace restore is covered by
 - [x] 0557 Unlock the vault with the macOS Keychain *(backend, frontend, security, medium)*
 - [x] 0558 Import secrets into the vault *(backend, frontend, security, medium)*
 - [x] 0559 sendril: read an API key from a file *(cli, medium)*
+
+## Build and developer tooling
+
+- [ ] 0561 Reduce `target/` disk usage during development *(build, medium)*
