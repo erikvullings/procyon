@@ -1,6 +1,6 @@
 # 0259 Directory refresh amplification (large dirs, post-operation)
 
-Status: open
+Status: done
 Priority: high
 Subsystem: backend, frontend
 Depends on: 0156
@@ -54,3 +54,7 @@ Findings (file refs):
   - 256-entry delta threshold: deliberately NOT changed. Sending diffs for large folders would force clients that loaded only some pages to relist (they cannot place an unseen entry), which is worse than the current Reset + cache rehydrate (pass 1). Doing it properly needs a "refresh from cache" request (API change, OpenAPI regen); revisit only if profiling shows large fully-loaded folders matter.
   - Dev-build webview boot (~1.7 s before first `list_directory`): not actionable in dev; the release build is noticeably faster per the user.
   - Verification: `fm-application` (1012), `fm-vfs-local` (37), frontend (2687) green; clippy `-D warnings` clean for touched crates.
+- 2026-12-29 claude: closed as done from the pass 9 notes, which already say "task closed". The
+  one criterion not met is the 256-entry incremental-delta threshold; it was dropped on purpose
+  (a client holding only some pages cannot place an unseen entry). Continuation-page writability
+  and totals reuse is in `directory.rs` (`cached_summary`).

@@ -1,6 +1,6 @@
 # 0329 Paste images into the chat
 
-Status: implemented; verified in the browser with a mock endpoint
+Status: done
 Priority: low
 Subsystem: backend, frontend
 Depends on: 0324, 0325
@@ -48,3 +48,5 @@ for the viewer.
 - Rust tests: validation limits, Ollama body carries the images, service passes them through.
   Frontend tests: paste routing (image vs. text vs. no capability) and the resize helper.
 - Both browser and Tauri hosts behave the same (rule: preserve parity).
+- 2026-12-29 claude: marked done. Implementation and the mock-browser check were already recorded
+  above; the status line had kept the wording "implemented; verified".
