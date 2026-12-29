@@ -1,6 +1,6 @@
 # 0560 Extract a library crate from compress_comics
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend
 Depends on: none
@@ -39,3 +39,17 @@ progress output (indicatif) and processing logic are mixed in one file.
 ## Agent Notes
 - Investigation (2026-12-28): repo metadata via `gh`; `src/` is `main.rs` only. No prior work done.
 - Next step: open the separate project and extract the library per the Acceptance Criteria.
+- 2026-12-29 claude: already done in the external repo, verified rather than redone. `compress_comics`
+  commit `f4d7896` (release 1.2.0, 2026-12-28) split out the library; `c908813` and `48974c3`
+  followed (1.2.1). Checked against the criteria:
+  - No clap, indicatif or printing in the library: they sit behind the `cli` feature; `println!`
+    only in the doc example and `src/main.rs`.
+  - `compress(path, &Options, progress, &cancel) -> Report`, `thiserror` `Error`; `anyhow` only in
+    the CLI.
+  - Tests in `tests/compress.rs` (17): CBZ and CBR input, folder and glob discovery, copy and
+    overwrite naming, backups, dry run and cancel.
+  - `cargo clippy --all-targets -- -D warnings` clean; `cargo check --lib --no-default-features`
+    builds; `cargo test --no-default-features` passes (macOS).
+  - Windows: the release workflow runs the tests on `windows-latest` before building; not run here.
+  - Optional PDF, EPUB and JPEG 2000 features: present.
+  - Not done here: Procyon integration (a later task) and vendoring, which still needs a decision.
