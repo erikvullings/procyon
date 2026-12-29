@@ -249,8 +249,8 @@ accepts numeric pre-release identifiers, hence `0.1.0-1`, `0.1.0-2`, ... not `0.
 **Before bumping/tagging, run `pnpm run release:preflight`** (read-only; add `--tag vX.Y.Z-N`,
 `--mode`, `--no-gh` as needed). It runs the workflow's own Gemma gate for the active mode and checks tag/version/immutability/on-`main`, and prints the fix command for each
 failure. The desktop gate refuses any `fm-semantic-worker` closure change (crates, `Cargo.lock`
-closure, toolchain; tests/benches/examples and version bumps excluded) after the signed Gemma
-candidate. That candidate is refreshed like this: a push to `main` that changes the closure starts
+closure, toolchain; tests/benches/examples excluded) after the signed Gemma
+candidate. A version bump counts too, so bump and push first and re-sign afterwards. That candidate is refreshed like this: a push to `main` that changes the closure starts
 `release-semantic-components.yml` automatically (qualification only, never publishes; tag
 `semantic-vX.Y.Z-auto.N`; the `plan` job skips it when the gate already passes). Once it is green,
 preflight prints
@@ -259,7 +259,8 @@ commits the manifest, pushes `main` and publishes the tag (without `--qualificat
 dispatches its own run). The regular semantic-enabled release includes Gemma as an opt-in model and keeps E5 as the
 default. Experimental and five-gate overrides need reviewed evidence (docs/semantic-operations.md).
 
-Flow: bump version → commit → push → wait for `main` CI green (near-instant when the PR was up to
+Flow: bump version → commit → push → re-sign Gemma from the qualification run that push starts
+(it pushes a manifest commit, which is the one to tag) → wait for `main` CI green (near-instant when the PR was up to
 date with `main` and fully green: `scripts/ci-reuse-gate.mjs` reuses that run for an identical tree) → tag (`vX.Y.Z-N`, matching the
 Cargo version) → push tag → `release-desktop.yml` builds macOS/Windows/Linux and publishes a **beta**
 (GitHub pre-release titled "(beta)", update channel `updater-beta` only; no Homebrew/Chocolatey).
