@@ -1,6 +1,6 @@
 # 0489 Typed protobuf messages and streamed responses for theme IPC
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: semantic, backend
 Depends on: none
@@ -89,3 +89,10 @@ results, and blocks 0478 (more vectors per concept) and 0481 (larger aggregation
   later; current tests cover progress budget failure and slow-writer ordering. The feature-branch commit
   is intentionally allowed with this release-preflight note open; no tag, push, or requalification.
   `pnpm api:check` should be rerun after committing the generated OpenAPI/Orval artifacts.
+- 2026-12-29 claude: closed. Implementation is on `main` (763760ea, released in v0.8.0-18); the
+  signed candidates from `semantic-v0.7.18-auto.239` on contain it, so the release gate noted above
+  is cleared. Re-checked: `cargo nextest run -p fm-semantic-worker -p fm-semantic-protocol
+  -p fm-knowledge -p fm-test-support` = 768 passed, 1 skipped (5 000-point maps, legacy JSON request,
+  ordered progress); theme view tests = 41 passed. `release:preflight --no-gh` fails today for
+  unrelated reasons (tag exists, unpushed HEAD, later `fm-metadata`/`Cargo.toml` changes need a new
+  candidate). Not re-run: full lint, `api:check`, a live run against an older installed worker.
