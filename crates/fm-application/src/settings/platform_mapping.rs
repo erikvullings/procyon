@@ -315,6 +315,8 @@ pub(crate) fn runtime_capabilities_dto_with_semantic(
     RuntimeCapabilitiesDto {
         runtime,
         platform: detect_platform(),
+        // macOS ships the encoder.
+        heic_images: cfg!(target_os = "macos"),
         fresh_install: false,
         native_menus: capabilities.contains(PlatformCapabilities::NATIVE_MENUS),
         platform_context_menu: runtime == RuntimeKindDto::Tauri

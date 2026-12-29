@@ -13,6 +13,7 @@ pub(crate) mod geo_transform;
 pub(crate) mod geocode;
 pub(crate) mod gis;
 pub(crate) mod image_batch;
+pub(crate) mod image_codecs;
 pub(crate) mod image_metadata;
 pub(crate) mod image_metadata_edit;
 pub(crate) mod mail_preview;

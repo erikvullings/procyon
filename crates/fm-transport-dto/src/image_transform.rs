@@ -58,6 +58,31 @@ pub enum ImageFormatDto {
     Webp,
     /// TIFF.
     Tiff,
+    /// AVIF, always sRGB.
+    Avif,
+    /// HEIC; only where the host reports `heicImages`.
+    Heic,
+}
+
+/// How colours are treated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum ImageColorDto {
+    /// Convert to sRGB.
+    Srgb,
+    /// Keep the profile, where the output format can carry one.
+    Keep,
+}
+
+/// What a rotation of the pixels does with a JPEG that cannot be turned without loss.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum ImageUnalignedDto {
+    /// Decode, turn and encode again.
+    #[default]
+    Reencode,
+    /// Leave the picture data alone and only record the orientation.
+    OrientationTag,
 }
 
 /// What happens to the metadata.
@@ -92,16 +117,23 @@ pub struct ImageTransformDto {
     /// Rotate or mirror.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<ImageTurnDto>,
-    /// Re-encode a rotated picture instead of only recording its orientation.
+    /// Turn a rotated picture's pixels instead of only recording its orientation; without loss
+    /// for JPEGs whose size allows it.
     #[serde(default)]
     pub rotate_pixels: bool,
+    /// For a JPEG that cannot be turned without loss.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unaligned: Option<ImageUnalignedDto>,
     /// Scale.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resize: Option<ImageResizeDto>,
     /// Convert; absent keeps the source's format.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<ImageFormatDto>,
-    /// JPEG quality, 1 to 100.
+    /// Colour handling; absent converts to sRGB when the format changes and keeps otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<ImageColorDto>,
+    /// JPEG, AVIF and HEIC quality, 1 to 100.
     pub quality: u8,
     /// Metadata handling.
     #[serde(default)]

@@ -4,7 +4,9 @@
 //! A profile that cannot be read or does not match the pixels is ignored: the picture is then
 //! shown as if it were sRGB, which is what a decoder without colour management would do.
 
-use image::{DynamicImage, GrayImage, RgbImage, RgbaImage};
+use std::io::{Read, Seek, SeekFrom};
+
+use image::{DynamicImage, GrayImage, ImageBuffer, RgbImage, RgbaImage};
 use moxcms::{ColorProfile, DataColorSpace, Layout, TransformOptions};
 
 /// Largest ICC profile parsed; real ones are a few MiB at the very most.
@@ -14,6 +16,18 @@ fn profile(icc: Option<&[u8]>, space: DataColorSpace) -> Option<ColorProfile> {
     let icc = icc.filter(|icc| icc.len() <= MAX_ICC_BYTES)?;
     let profile = ColorProfile::new_from_slice(icc).ok()?;
     (profile.color_space == space).then_some(profile)
+}
+
+/// The ICC profile of a TIFF, leaving `reader` where it was. `image`'s own TIFF decoder no longer
+/// finds it once limits are set on it, which `into_decoder` does.
+pub(crate) fn tiff_profile<R: Read + Seek>(reader: &mut R) -> Option<Vec<u8>> {
+    let start = reader.stream_position().ok()?;
+    let found = tiff::decoder::Decoder::new(&mut *reader)
+        .ok()
+        .and_then(|mut decoder| decoder.get_tag_u8_vec(tiff::tags::Tag::IccProfile).ok())
+        .filter(|profile| profile.len() <= MAX_ICC_BYTES);
+    reader.seek(SeekFrom::Start(start)).ok()?;
+    found
 }
 
 /// `source` pixels of `layout` in `profile`, as `length` bytes of sRGB in `destination` layout.
@@ -67,6 +81,94 @@ pub(crate) fn to_srgb(image: DynamicImage, icc: Option<&[u8]>) -> DynamicImage {
             .and_then(|rgb| transform(&rgb, &source, Layout::Rgb, Layout::Rgb, pixels * 3))
             .and_then(|out| RgbImage::from_raw(width, height, out));
         DynamicImage::ImageRgb8(converted.unwrap_or(source))
+    }
+}
+
+/// `image` in sRGB at its own depth, or the image as it was when `icc` cannot be applied to it
+/// (unreadable, or for another colour space).
+pub(crate) fn convert_to_srgb(
+    image: DynamicImage,
+    icc: &[u8],
+) -> Result<DynamicImage, DynamicImage> {
+    let color = image.color();
+    let deep = color.bytes_per_pixel() / color.channel_count() > 1;
+    let gray = !color.has_color() && !color.has_alpha();
+    let space = if gray {
+        DataColorSpace::Gray
+    } else {
+        DataColorSpace::Rgb
+    };
+    // A gray picture with transparency has no gray profile that could be applied to it.
+    let Some(source) = profile(Some(icc), space) else {
+        return Err(image);
+    };
+    let converted = if deep {
+        deep_to_srgb(&image, &source, gray)
+    } else {
+        to_srgb_checked(&image, &source, gray)
+    };
+    converted.ok_or(image)
+}
+
+/// Whether `icc` is a profile for the kind of pixels `image` holds.
+pub(crate) fn describes(image: &DynamicImage, icc: &[u8]) -> bool {
+    let space = if image.color().has_color() {
+        DataColorSpace::Rgb
+    } else {
+        DataColorSpace::Gray
+    };
+    profile(Some(icc), space).is_some()
+}
+
+fn to_srgb_checked(
+    image: &DynamicImage,
+    source: &ColorProfile,
+    gray: bool,
+) -> Option<DynamicImage> {
+    let (width, height) = (image.width(), image.height());
+    let pixels = width as usize * height as usize;
+    if gray {
+        let data = image.to_luma8();
+        let out = transform(source, &data, Layout::Gray, Layout::Rgb, pixels * 3)?;
+        RgbImage::from_raw(width, height, out).map(DynamicImage::ImageRgb8)
+    } else if image.color().has_alpha() {
+        let data = image.to_rgba8();
+        let out = transform(source, &data, Layout::Rgba, Layout::Rgba, pixels * 4)?;
+        RgbaImage::from_raw(width, height, out).map(DynamicImage::ImageRgba8)
+    } else {
+        let data = image.to_rgb8();
+        let out = transform(source, &data, Layout::Rgb, Layout::Rgb, pixels * 3)?;
+        RgbImage::from_raw(width, height, out).map(DynamicImage::ImageRgb8)
+    }
+}
+
+/// [`to_srgb_checked`] for 16 bits per channel (floating point is brought down to it).
+fn deep_to_srgb(image: &DynamicImage, source: &ColorProfile, gray: bool) -> Option<DynamicImage> {
+    let (width, height) = (image.width(), image.height());
+    let pixels = width as usize * height as usize;
+    let alpha = image.color().has_alpha();
+    let (data, from, to, channels): (Vec<u16>, _, _, usize) = if gray {
+        (image.to_luma16().into_raw(), Layout::Gray, Layout::Rgb, 3)
+    } else if alpha {
+        (image.to_rgba16().into_raw(), Layout::Rgba, Layout::Rgba, 4)
+    } else {
+        (image.to_rgb16().into_raw(), Layout::Rgb, Layout::Rgb, 3)
+    };
+    let mut out = vec![0_u16; pixels * channels];
+    source
+        .create_transform_16bit(
+            from,
+            &ColorProfile::new_srgb(),
+            to,
+            TransformOptions::default(),
+        )
+        .ok()?
+        .transform(&data, &mut out)
+        .ok()?;
+    if alpha {
+        ImageBuffer::from_raw(width, height, out).map(DynamicImage::ImageRgba16)
+    } else {
+        ImageBuffer::from_raw(width, height, out).map(DynamicImage::ImageRgb16)
     }
 }
 

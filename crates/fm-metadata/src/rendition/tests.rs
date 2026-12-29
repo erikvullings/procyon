@@ -123,3 +123,27 @@ fn hostile_or_foreign_files_are_unsupported() {
     let edge = fitting_edge(14_000, 14_000, None).expect("too many pixels");
     assert!(u64::from(edge) * u64::from(edge) <= MAX_RENDITION_PIXELS);
 }
+
+#[test]
+fn a_tiff_in_a_wide_gamut_is_shown_in_srgb() {
+    let profile = moxcms::ColorProfile::new_display_p3()
+        .encode()
+        .expect("profile");
+    let mut tiff = Vec::new();
+    let mut cursor = Cursor::new(&mut tiff);
+    let mut encoder = image::codecs::tiff::TiffEncoder::new(&mut cursor);
+    image::ImageEncoder::set_icc_profile(&mut encoder, profile).expect("icc");
+    DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+        4,
+        4,
+        image::Rgb([200, 100, 50]),
+    ))
+    .write_with_encoder(encoder)
+    .expect("encode");
+
+    let shown = raster(Cursor::new(tiff), None)
+        .expect("decodes")
+        .into_rgb8();
+
+    assert!(shown.get_pixel(1, 1).0[0] > 205);
+}

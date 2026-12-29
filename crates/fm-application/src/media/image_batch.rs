@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use async_trait::async_trait;
 use fm_domain::{EntryKind, Location};
 use fm_metadata::{
-    ImageBatchError, ImageNote, ImagePlan, KeptField, MetadataPolicy, OutputFormat, Resize,
-    ResizeTo, Turn, transform_image,
+    ColorHandling, ImageBatchError, ImageNote, ImagePlan, KeptField, MetadataPolicy, OutputFormat,
+    Resize, ResizeTo, Turn, UnalignedRotation,
 };
 use fm_operations::{
     ConflictResolution, ExecutionError, ExecutionOutcome, Operation, OperationEntryError,
@@ -17,13 +17,14 @@ use fm_operations::{
     PlanItem, UndoAction, UndoPlan,
 };
 use fm_transport_dto::{
-    ImageFormatDto, ImageKeptFieldDto, ImageMetadataPolicyDto, ImageResizeModeDto,
-    ImageTransformDto, ImageTurnDto, StartOperationRequestDto,
+    ImageColorDto, ImageFormatDto, ImageKeptFieldDto, ImageMetadataPolicyDto, ImageResizeModeDto,
+    ImageTransformDto, ImageTurnDto, ImageUnalignedDto, StartOperationRequestDto,
 };
 use fm_vfs::{EntryRef, ProviderCapabilities, ProviderRegistry};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::ApplicationError;
+use crate::media::image_codecs;
 use crate::media::image_metadata_edit::{entry_of, read_all};
 use crate::media::new_output::{NewOutput, Written};
 use crate::operations::operation_planner::fingerprint;
@@ -44,6 +45,14 @@ fn image_plan(dto: &ImageTransformDto) -> ImagePlan {
             ImageTurnDto::FlipVertical => Turn::FlipVertical,
         }),
         rotate_pixels: dto.rotate_pixels,
+        unaligned: match dto.unaligned.unwrap_or_default() {
+            ImageUnalignedDto::Reencode => UnalignedRotation::Reencode,
+            ImageUnalignedDto::OrientationTag => UnalignedRotation::OrientationTag,
+        },
+        color: dto.color.map(|color| match color {
+            ImageColorDto::Srgb => ColorHandling::Srgb,
+            ImageColorDto::Keep => ColorHandling::Keep,
+        }),
         resize: dto.resize.map(|resize| Resize {
             to: match resize.mode {
                 ImageResizeModeDto::LongestSide => ResizeTo::LongestSide(resize.value),
@@ -58,6 +67,8 @@ fn image_plan(dto: &ImageTransformDto) -> ImagePlan {
             ImageFormatDto::Png => OutputFormat::Png,
             ImageFormatDto::Webp => OutputFormat::Webp,
             ImageFormatDto::Tiff => OutputFormat::Tiff,
+            ImageFormatDto::Avif => OutputFormat::Avif,
+            ImageFormatDto::Heic => OutputFormat::Heic,
         }),
         quality: dto.quality,
         metadata: match dto.metadata {
@@ -237,7 +248,7 @@ impl OperationExecutor for TransformImagesExecutor {
         let bytes = read_all(&source_provider, &item.entry, cancellation).await?;
         let plan = self.plan.clone();
         // Decoding and encoding are CPU work that must not stall the runtime.
-        let result = tokio::task::spawn_blocking(move || transform_image(&bytes, &plan))
+        let result = tokio::task::spawn_blocking(move || image_codecs::transform(&bytes, &plan))
             .await
             .map_err(|error| ExecutionError::Failed(error.to_string()))?;
         let image = match result {

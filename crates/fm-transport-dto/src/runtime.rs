@@ -75,7 +75,8 @@ pub enum PlatformKindDto {
     "osFileClipboard": false,
     "credentialStorage": "session",
     "semanticComponentAuthority": "administratorProvisioned",
-    "semanticRuntimeExecutableDownload": "administratorProvisioned"
+    "semanticRuntimeExecutableDownload": "administratorProvisioned",
+    "heicImages": false
 }))]
 pub struct RuntimeCapabilitiesDto {
     /// Which host is serving the application.
@@ -129,6 +130,10 @@ pub struct RuntimeCapabilitiesDto {
     pub semantic_component_authority: SemanticComponentAuthorityDto,
     /// Executable semantic component download policy for this distribution.
     pub semantic_runtime_executable_download: SemanticRuntimeExecutableDownloadDto,
+    /// Whether the image batch can read and write HEIC (task 0536): the host has a system
+    /// encoder for it.
+    #[serde(default)]
+    pub heic_images: bool,
 }
 
 #[cfg(test)]
@@ -161,6 +166,7 @@ mod tests {
             semantic_component_authority: SemanticComponentAuthorityDto::AdministratorProvisioned,
             semantic_runtime_executable_download:
                 SemanticRuntimeExecutableDownloadDto::AdministratorProvisioned,
+            heic_images: false,
         }
     }
 

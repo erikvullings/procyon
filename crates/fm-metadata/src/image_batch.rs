@@ -16,9 +16,11 @@ use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageEncoder, ImageFormat, ImageReader};
 use thiserror::Error;
 
+use crate::color;
 use crate::image_edit::{
     Change, EditableField, ImageEdit, apply_image_edit, copy_jpeg_text_metadata, editable_fields,
 };
+use crate::jpeg_lossless;
 
 /// A quarter turn or mirroring of the picture as it is shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,7 +59,66 @@ pub struct Resize {
     pub only_shrink: bool,
 }
 
-/// A format the build can encode.
+/// How colours are treated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColorHandling {
+    /// Convert to sRGB and drop the profile.
+    Srgb,
+    /// Keep the source's profile, where the output format can carry one.
+    Keep,
+}
+
+/// What a rotation of the pixels does with a JPEG that cannot be turned without loss.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum UnalignedRotation {
+    /// Decode, turn and encode again.
+    #[default]
+    Reencode,
+    /// Leave the picture data alone and only record the orientation.
+    OrientationTag,
+}
+
+/// Encoders for the formats this crate does not write itself (AVIF, HEIC), supplied by the host.
+pub trait ImageCodec {
+    /// Whether `format` can be written here.
+    fn supports(&self, format: OutputFormat) -> bool;
+
+    /// Encodes `picture`, carrying `profile` and `exif` as far as the format allows.
+    ///
+    /// # Errors
+    ///
+    /// A message when nothing was written.
+    fn encode(
+        &self,
+        format: OutputFormat,
+        picture: &DynamicImage,
+        quality: u8,
+        profile: Option<&[u8]>,
+        exif: Option<&[u8]>,
+    ) -> Result<Vec<u8>, String>;
+}
+
+/// No extra encoders.
+struct NoCodec;
+
+impl ImageCodec for NoCodec {
+    fn supports(&self, _format: OutputFormat) -> bool {
+        false
+    }
+
+    fn encode(
+        &self,
+        _format: OutputFormat,
+        _picture: &DynamicImage,
+        _quality: u8,
+        _profile: Option<&[u8]>,
+        _exif: Option<&[u8]>,
+    ) -> Result<Vec<u8>, String> {
+        Err("no encoder for this format".to_owned())
+    }
+}
+
+/// A format pictures can be written in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutputFormat {
     /// JPEG.
@@ -68,6 +129,10 @@ pub enum OutputFormat {
     Webp,
     /// TIFF.
     Tiff,
+    /// AVIF, written by an [`ImageCodec`]; always sRGB.
+    Avif,
+    /// HEIC, written by an [`ImageCodec`] where the platform has an encoder.
+    Heic,
 }
 
 impl OutputFormat {
@@ -79,6 +144,8 @@ impl OutputFormat {
             Self::Png => "png",
             Self::Webp => "webp",
             Self::Tiff => "tif",
+            Self::Avif => "avif",
+            Self::Heic => "heic",
         }
     }
 
@@ -121,8 +188,11 @@ pub enum MetadataPolicy {
 pub struct ImagePlan {
     /// Rotate or mirror.
     pub turn: Option<Turn>,
-    /// Re-encode a rotated picture instead of only recording its orientation.
+    /// Turn a rotated picture's pixels instead of only recording its orientation. JPEGs are
+    /// turned without loss where their size allows.
     pub rotate_pixels: bool,
+    /// For a JPEG that cannot be turned without loss.
+    pub unaligned: UnalignedRotation,
     /// Scale.
     pub resize: Option<Resize>,
     /// Convert to another format; `None` keeps the source's.
@@ -131,6 +201,8 @@ pub struct ImagePlan {
     pub quality: u8,
     /// Metadata handling.
     pub metadata: MetadataPolicy,
+    /// Colour handling; `None` converts to sRGB when the format changes and keeps otherwise.
+    pub color: Option<ColorHandling>,
 }
 
 impl Default for ImagePlan {
@@ -138,10 +210,12 @@ impl Default for ImagePlan {
         Self {
             turn: None,
             rotate_pixels: false,
+            unaligned: UnalignedRotation::default(),
             resize: None,
             format: None,
             quality: 85,
             metadata: MetadataPolicy::Keep,
+            color: None,
         }
     }
 }
@@ -155,6 +229,16 @@ pub enum ImageNote {
     FirstFrameOnly,
     /// Some metadata could not be stored in the output format.
     MetadataNotCarried,
+    /// A rotation that could not be done without loss re-encoded the picture.
+    RotationReencoded,
+    /// A rotation that could not be done without loss only set the orientation.
+    OrientationOnly,
+    /// The colours were converted to sRGB although the profile was to be kept.
+    ConvertedToSrgb,
+    /// The colour profile could not be converted.
+    ProfileNotConverted,
+    /// The source can only be rewritten by compressing it again (HEIC).
+    Recompressed,
 }
 
 impl ImageNote {
@@ -165,6 +249,11 @@ impl ImageNote {
             Self::Reencoded => "reencoded",
             Self::FirstFrameOnly => "firstFrameOnly",
             Self::MetadataNotCarried => "metadataNotCarried",
+            Self::RotationReencoded => "rotationReencoded",
+            Self::OrientationOnly => "orientationOnly",
+            Self::ConvertedToSrgb => "convertedToSrgb",
+            Self::ProfileNotConverted => "profileNotConverted",
+            Self::Recompressed => "recompressed",
         }
     }
 }
@@ -205,7 +294,20 @@ pub enum ImageBatchError {
 /// Largest side a resize may ask for.
 const MAX_SIDE: u32 = 30_000;
 
-/// Carries out `plan` on the bytes of one image.
+/// Largest picture decoded.
+const MAX_PIXELS: u64 = 200_000_000;
+
+/// The size of an image in pixels, from its header.
+#[must_use]
+pub fn image_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()
+}
+
+/// Carries out `plan` on the bytes of one image, without AVIF or HEIC output.
 ///
 /// # Errors
 ///
@@ -214,6 +316,19 @@ pub fn transform_image(
     bytes: &[u8],
     plan: &ImagePlan,
 ) -> Result<TransformedImage, ImageBatchError> {
+    transform_image_with(bytes, plan, &NoCodec)
+}
+
+/// [`transform_image`] with the host's additional encoders.
+///
+/// # Errors
+///
+/// Fails without output for unsupported or damaged images and invalid values.
+pub fn transform_image_with(
+    bytes: &[u8],
+    plan: &ImagePlan,
+    codec: &dyn ImageCodec,
+) -> Result<TransformedImage, ImageBatchError> {
     validate(plan)?;
     let source = image::guess_format(bytes).map_err(|_| ImageBatchError::UnsupportedFormat)?;
     let reader = ImageReader::with_format(Cursor::new(bytes), source);
@@ -221,6 +336,9 @@ pub fn transform_image(
         .into_decoder()
         .map_err(|error| ImageBatchError::Decode(error.to_string()))?;
     let (width, height) = decoder.dimensions();
+    if u64::from(width) * u64::from(height) > MAX_PIXELS {
+        return Err(ImageBatchError::Decode("the picture is too large".into()));
+    }
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let shown = if swaps_sides(orientation) {
         (height, width)
@@ -238,10 +356,42 @@ pub fn transform_image(
     let same_format = OutputFormat::of(source);
     let target = plan.format.or(same_format);
     let converts = plan.format.is_some() && plan.format != same_format;
+    if let Some(format @ (OutputFormat::Avif | OutputFormat::Heic)) = plan.format
+        && !codec.supports(format)
+    {
+        return Err(ImageBatchError::UnsupportedFormat);
+    }
+    let profile = match source {
+        ImageFormat::Tiff => color::tiff_profile(&mut Cursor::new(bytes)),
+        _ => decoder.icc_profile().unwrap_or_default(),
+    };
+    let wants_srgb = target == Some(OutputFormat::Avif)
+        || match plan.color {
+            Some(ColorHandling::Srgb) => true,
+            Some(ColorHandling::Keep) => false,
+            None => converts,
+        };
+    let changes_pixels = size.is_some() || converts || (wants_srgb && profile.is_some());
 
-    if size.is_none() && !converts && !(plan.turn.is_some() && plan.rotate_pixels) {
+    let mut notes = Vec::new();
+    let mut turn_pixels = plan.turn.is_some() && plan.rotate_pixels;
+    if turn_pixels && !changes_pixels && source == ImageFormat::Jpeg {
+        match turn_jpeg(bytes, plan, orientation)? {
+            Some(turned) => return Ok(turned),
+            None if plan.unaligned == UnalignedRotation::OrientationTag => {
+                turn_pixels = false;
+                notes.push(ImageNote::OrientationOnly);
+            }
+            None => notes.push(ImageNote::RotationReencoded),
+        }
+    }
+
+    if !changes_pixels && !turn_pixels {
         match rewrite_metadata(bytes, plan, orientation, same_format)? {
-            Some(rewritten) => return Ok(rewritten),
+            Some(mut rewritten) => {
+                rewritten.notes.append(&mut notes);
+                return Ok(rewritten);
+            }
             // Metadata that only re-encoding can remove or turn.
             None if plan.turn.is_some() || plan.metadata != MetadataPolicy::Keep => {}
             None => return Err(ImageBatchError::NothingToDo),
@@ -249,12 +399,16 @@ pub fn transform_image(
     }
 
     let target = target.ok_or(ImageBatchError::UnsupportedFormat)?;
-    let mut notes = Vec::new();
+    let external = matches!(target, OutputFormat::Avif | OutputFormat::Heic);
+    if external && !codec.supports(target) {
+        return Err(ImageBatchError::UnsupportedFormat);
+    }
     if has_more_frames(bytes, source) {
         notes.push(ImageNote::FirstFrameOnly);
     }
-    let profile = decoder.icc_profile().unwrap_or_default();
-    let source_exif = match plan.metadata {
+    let source_exif = match &plan.metadata {
+        // The other encoders cannot be edited afterwards, so what is kept goes in with them.
+        MetadataPolicy::Strip(kept) if external => kept_exif(bytes, kept),
         MetadataPolicy::Strip(_) => None,
         _ => decoder.exif_metadata().unwrap_or_default(),
     };
@@ -267,13 +421,49 @@ pub fn transform_image(
     if let Some((width, height)) = size {
         picture = picture.resize_exact(width, height, FilterType::Lanczos3);
     }
+    let mut profile = profile;
+    if wants_srgb && let Some(icc) = profile.take() {
+        match color::convert_to_srgb(picture, &icc) {
+            Ok(converted) => {
+                picture = converted;
+                if plan.color == Some(ColorHandling::Keep) {
+                    notes.push(ImageNote::ConvertedToSrgb);
+                }
+            }
+            Err(unchanged) => {
+                picture = unchanged;
+                // A CMYK profile, say, no longer describes what the decoder handed over.
+                if color::describes(&picture, &icc) {
+                    notes.push(ImageNote::ProfileNotConverted);
+                    profile = Some(icc);
+                }
+            }
+        }
+    }
     let had_exif = source_exif.is_some();
     let exif = source_exif
         .and_then(|exif| scrubbed_exif(exif, plan.metadata == MetadataPolicy::RemoveLocation));
     // TIFF has no separate EXIF block to hand over.
     let lost = had_exif && (exif.is_none() || target == OutputFormat::Tiff);
-    let mut output = encode(&picture, target, plan.quality, profile, exif)?;
-    if !carry_text_metadata(bytes, source, &mut output, target, &plan.metadata) || lost {
+    let mut output = if external {
+        codec
+            .encode(
+                target,
+                &picture,
+                plan.quality,
+                profile.as_deref(),
+                exif.as_deref(),
+            )
+            .map_err(ImageBatchError::Encode)?
+    } else {
+        encode(&picture, target, plan.quality, profile, exif)?
+    };
+    let carried = match &plan.metadata {
+        MetadataPolicy::Strip(_) if external => true,
+        _ if external => !(source == ImageFormat::Jpeg && has_jpeg_text_metadata(bytes)),
+        policy => carry_text_metadata(bytes, source, &mut output, target, policy),
+    };
+    if !carried || lost {
         notes.push(ImageNote::MetadataNotCarried);
     }
     if matches!(source, ImageFormat::Jpeg) {
@@ -285,6 +475,65 @@ pub fn transform_image(
         reencoded: true,
         notes,
     })
+}
+
+/// Turns a JPEG without loss and then applies the metadata policy. `None` when it cannot be done.
+fn turn_jpeg(
+    bytes: &[u8],
+    plan: &ImagePlan,
+    orientation: Orientation,
+) -> Result<Option<TransformedImage>, ImageBatchError> {
+    let Some(turn) = plan.turn else {
+        return Ok(None);
+    };
+    // What the tag already asked for and what is asked for now, in one go.
+    let combined = Orientation::from_exif(turned_orientation(orientation.to_exif(), turn))
+        .unwrap_or(Orientation::NoTransforms);
+    let Ok(turned) = jpeg_lossless::transform(bytes, combined) else {
+        return Ok(None);
+    };
+    let metadata_only = ImagePlan {
+        turn: None,
+        ..plan.clone()
+    };
+    let mut result = rewrite_metadata(
+        &turned.bytes,
+        &metadata_only,
+        Orientation::NoTransforms,
+        Some(OutputFormat::Jpeg),
+    )?
+    .unwrap_or_else(|| TransformedImage {
+        bytes: turned.bytes,
+        extension: OutputFormat::Jpeg.extension(),
+        reencoded: false,
+        notes: Vec::new(),
+    });
+    if turned.dropped_pictures {
+        result.notes.push(ImageNote::FirstFrameOnly);
+    }
+    Ok(Some(result))
+}
+
+/// The kept fields as an EXIF block of their own.
+fn kept_exif(original: &[u8], kept: &[KeptField]) -> Option<Vec<u8>> {
+    let restore = kept_values(original, kept);
+    if restore == ImageEdit::default() {
+        return None;
+    }
+    let blank = encode(
+        &DynamicImage::new_rgb8(8, 8),
+        OutputFormat::Jpeg,
+        50,
+        None,
+        None,
+    )
+    .ok()?;
+    let tagged = apply_image_edit(&blank, &restore).ok()?;
+    ImageReader::with_format(Cursor::new(tagged), ImageFormat::Jpeg)
+        .into_decoder()
+        .ok()?
+        .exif_metadata()
+        .ok()?
 }
 
 /// Whether the picture holds frames or pages besides the first, which is all that is kept.
@@ -335,6 +584,21 @@ fn validate(plan: &ImagePlan) -> Result<(), ImageBatchError> {
         Ok(())
     } else {
         Err(ImageBatchError::InvalidValue)
+    }
+}
+
+impl ImagePlan {
+    /// Whether this plan leaves a picture of this size, as shown, entirely as it is.
+    #[must_use]
+    pub fn changes_nothing(&self, size: (u32, u32)) -> bool {
+        self.turn.is_none()
+            && self.format.is_none()
+            && self.metadata == MetadataPolicy::Keep
+            && self.color != Some(ColorHandling::Srgb)
+            && self
+                .resize
+                .and_then(|resize| resized(size, resize))
+                .is_none_or(|resized| resized == size)
     }
 }
 
@@ -550,9 +814,14 @@ fn encode(
         }
         OutputFormat::Tiff => {
             let mut cursor = Cursor::new(&mut output);
-            picture
-                .write_with_encoder(TiffEncoder::new(&mut cursor))
-                .map_err(failed)?;
+            let mut encoder = TiffEncoder::new(&mut cursor);
+            if let Some(profile) = profile {
+                let _ = encoder.set_icc_profile(profile);
+            }
+            picture.write_with_encoder(encoder).map_err(failed)?;
+        }
+        OutputFormat::Avif | OutputFormat::Heic => {
+            return Err(ImageBatchError::UnsupportedFormat);
         }
     }
     Ok(output)
@@ -560,7 +829,7 @@ fn encode(
 
 /// The source's EXIF block as a re-encoded picture may carry it: upright, without the old
 /// thumbnail, and without the position when that is to be removed. `None` if it is damaged.
-fn scrubbed_exif(mut exif: Vec<u8>, remove_location: bool) -> Option<Vec<u8>> {
+pub(crate) fn scrubbed_exif(mut exif: Vec<u8>, remove_location: bool) -> Option<Vec<u8>> {
     const ORIENTATION: u16 = 0x0112;
     const GPS_POINTER: u16 = 0x8825;
     let little = match exif.get(..2)? {
@@ -679,235 +948,4 @@ fn carry_text_metadata(
 }
 
 #[cfg(test)]
-mod tests {
-    use image::{Rgb, RgbImage};
-    use little_exif::exif_tag::ExifTag;
-    use little_exif::filetype::FileExtension;
-    use little_exif::metadata::Metadata;
-    use little_exif::rational::uR64;
-
-    use super::*;
-
-    const TURNS: [Turn; 5] = [
-        Turn::Clockwise,
-        Turn::Half,
-        Turn::Anticlockwise,
-        Turn::FlipHorizontal,
-        Turn::FlipVertical,
-    ];
-
-    /// A picture with no symmetry, so every turn and mirroring looks different.
-    fn picture(width: u32, height: u32) -> DynamicImage {
-        DynamicImage::ImageRgb8(RgbImage::from_fn(width, height, |x, y| {
-            Rgb([(x * 40) as u8, (y * 40) as u8, ((x + 2 * y) * 10) as u8])
-        }))
-    }
-
-    fn jpeg_with_tags(width: u32, height: u32) -> Vec<u8> {
-        let mut bytes =
-            encode(&picture(width, height), OutputFormat::Jpeg, 90, None, None).expect("encode");
-        let mut metadata = Metadata::new();
-        metadata.set_tag(ExifTag::Copyright("(c) P".to_owned()));
-        metadata.set_tag(ExifTag::Model("Camera".to_owned()));
-        metadata.set_tag(ExifTag::GPSLatitudeRef("N".to_owned()));
-        metadata.set_tag(ExifTag::GPSLatitude(
-            [52, 5, 0]
-                .map(|value| uR64 {
-                    nominator: value,
-                    denominator: 1,
-                })
-                .to_vec(),
-        ));
-        metadata
-            .write_to_vec(&mut bytes, FileExtension::JPEG)
-            .expect("tags");
-        bytes
-    }
-
-    fn exif_tags(bytes: &[u8]) -> Vec<exif::Tag> {
-        exif::Reader::new()
-            .read_from_container(&mut Cursor::new(bytes))
-            .map(|exif| exif.fields().map(|field| field.tag).collect())
-            .unwrap_or_default()
-    }
-
-    /// The compressed picture data of a JPEG: from the first scan on.
-    fn scan(bytes: &[u8]) -> &[u8] {
-        let at = bytes
-            .windows(2)
-            .position(|window| window == [0xFF, 0xDA])
-            .expect("scan");
-        &bytes[at..]
-    }
-
-    fn dimensions(bytes: &[u8]) -> (u32, u32) {
-        image::load_from_memory(bytes)
-            .map(|picture| (picture.width(), picture.height()))
-            .expect("decodes")
-    }
-
-    #[test]
-    fn a_lossless_orientation_shows_what_turning_the_pixels_would() {
-        for start in 1..=8 {
-            for turn in TURNS {
-                let mut by_pixels = picture(3, 2);
-                by_pixels.apply_orientation(Orientation::from_exif(start).expect("start"));
-                by_pixels.apply_orientation(turn_as_orientation(turn));
-
-                let mut by_tag = picture(3, 2);
-                by_tag.apply_orientation(
-                    Orientation::from_exif(turned_orientation(start, turn)).expect("result"),
-                );
-
-                assert_eq!(by_tag, by_pixels, "orientation {start}, {turn:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn rotating_a_jpeg_leaves_its_picture_data_untouched() {
-        let original = jpeg_with_tags(6, 4);
-        let plan = ImagePlan {
-            turn: Some(Turn::Clockwise),
-            ..ImagePlan::default()
-        };
-
-        let result = transform_image(&original, &plan).expect("rotate");
-
-        assert!(!result.reencoded);
-        assert_eq!(scan(&result.bytes), scan(&original));
-        let mut decoder = ImageReader::with_format(Cursor::new(&result.bytes), ImageFormat::Jpeg)
-            .into_decoder()
-            .expect("decoder");
-        assert_eq!(
-            decoder.orientation().expect("orientation"),
-            Orientation::Rotate90
-        );
-    }
-
-    #[test]
-    fn stripping_keeps_only_what_was_asked_and_the_location_is_gone() {
-        let original = jpeg_with_tags(6, 4);
-        let plan = ImagePlan {
-            metadata: MetadataPolicy::Strip(vec![KeptField::Copyright]),
-            ..ImagePlan::default()
-        };
-
-        let result = transform_image(&original, &plan).expect("strip");
-
-        let tags = exif_tags(&result.bytes);
-        assert!(tags.contains(&exif::Tag::Copyright));
-        assert!(!tags.contains(&exif::Tag::Model));
-        assert!(!tags.contains(&exif::Tag::GPSLatitude));
-        assert_eq!(scan(&result.bytes), scan(&original));
-    }
-
-    #[test]
-    fn resizing_keeps_the_shape_and_the_metadata_but_the_location() {
-        let original = jpeg_with_tags(40, 20);
-        let plan = ImagePlan {
-            resize: Some(Resize {
-                to: ResizeTo::LongestSide(10),
-                only_shrink: true,
-            }),
-            metadata: MetadataPolicy::RemoveLocation,
-            ..ImagePlan::default()
-        };
-
-        let result = transform_image(&original, &plan).expect("resize");
-
-        assert_eq!(dimensions(&result.bytes), (10, 5));
-        let tags = exif_tags(&result.bytes);
-        assert!(tags.contains(&exif::Tag::Model));
-        assert!(!tags.contains(&exif::Tag::GPSLatitude));
-        assert!(result.notes.contains(&ImageNote::Reencoded));
-    }
-
-    #[test]
-    fn a_converted_picture_keeps_its_camera_but_not_its_position() {
-        let plan = ImagePlan {
-            format: Some(OutputFormat::Webp),
-            metadata: MetadataPolicy::RemoveLocation,
-            ..ImagePlan::default()
-        };
-
-        let result = transform_image(&jpeg_with_tags(6, 4), &plan).expect("convert");
-
-        let tags = exif_tags(&result.bytes);
-        assert!(tags.contains(&exif::Tag::Model), "{tags:?}");
-        assert!(!tags.contains(&exif::Tag::GPSLatitude));
-        assert!(!result.notes.contains(&ImageNote::MetadataNotCarried));
-    }
-
-    #[test]
-    fn a_small_picture_is_not_enlarged() {
-        let plan = ImagePlan {
-            resize: Some(Resize {
-                to: ResizeTo::Width(100),
-                only_shrink: true,
-            }),
-            ..ImagePlan::default()
-        };
-
-        assert!(matches!(
-            transform_image(&jpeg_with_tags(6, 4), &plan),
-            Err(ImageBatchError::NothingToDo)
-        ));
-    }
-
-    #[test]
-    fn converts_to_every_output_format() {
-        let original = jpeg_with_tags(6, 4);
-        for format in [OutputFormat::Png, OutputFormat::Webp, OutputFormat::Tiff] {
-            let plan = ImagePlan {
-                format: Some(format),
-                ..ImagePlan::default()
-            };
-
-            let result = transform_image(&original, &plan).expect("convert");
-
-            assert_eq!(result.extension, format.extension());
-            assert_eq!(dimensions(&result.bytes), (6, 4), "{format:?}");
-        }
-    }
-
-    #[test]
-    fn a_png_without_orientation_support_is_turned_in_the_pixels() {
-        let original = encode(&picture(6, 4), OutputFormat::Png, 85, None, None).expect("encode");
-        let plan = ImagePlan {
-            turn: Some(Turn::Clockwise),
-            ..ImagePlan::default()
-        };
-
-        let result = transform_image(&original, &plan).expect("rotate");
-
-        assert_eq!(dimensions(&result.bytes), (4, 6));
-    }
-
-    #[test]
-    fn refuses_what_is_not_an_image_and_values_out_of_range() {
-        assert!(matches!(
-            transform_image(b"text", &ImagePlan::default()),
-            Err(ImageBatchError::UnsupportedFormat)
-        ));
-        let plan = ImagePlan {
-            quality: 0,
-            ..ImagePlan::default()
-        };
-        assert!(matches!(
-            transform_image(&jpeg_with_tags(6, 4), &plan),
-            Err(ImageBatchError::InvalidValue)
-        ));
-    }
-
-    #[test]
-    fn a_converted_jpeg_reports_captions_it_could_not_keep() {
-        let plain = [0xFF, 0xD8, 0xFF, 0xDA, 0x00, 0x02];
-        let mut captioned = vec![0xFF, 0xD8, 0xFF, 0xED, 0x00, 0x10];
-        captioned.extend_from_slice(b"Photoshop 3.0\0");
-        captioned.extend_from_slice(&[0xFF, 0xDA, 0x00, 0x02]);
-
-        assert!(!has_jpeg_text_metadata(&plain));
-        assert!(has_jpeg_text_metadata(&captioned));
-    }
-}
+mod tests;

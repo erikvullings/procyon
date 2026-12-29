@@ -87,6 +87,7 @@ percent-encoding.workspace = true
 rayon.workspace = true
 reqwest.workspace = true
 quick-xml.workspace = true
+ravif.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -124,6 +125,8 @@ xattr.workspace = true
 [dev-dependencies]
 ed25519-dalek.workspace = true
 fm-ssh.workspace = true
+kamadak-exif.workspace = true
+little_exif.workspace = true
 git2.workspace = true
 lofty.workspace = true
 mp4.workspace = true

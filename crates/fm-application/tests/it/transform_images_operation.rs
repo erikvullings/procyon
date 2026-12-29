@@ -38,6 +38,8 @@ fn shrink_to(value: u32) -> ImageTransformDto {
     ImageTransformDto {
         turn: None,
         rotate_pixels: false,
+        unaligned: None,
+        color: None,
         resize: Some(ImageResizeDto {
             mode: ImageResizeModeDto::LongestSide,
             value,

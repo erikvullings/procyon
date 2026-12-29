@@ -14,4 +14,6 @@ export const ImageFormatDto = {
   png: 'png',
   webp: 'webp',
   tiff: 'tiff',
+  avif: 'avif',
+  heic: 'heic',
 } as const;

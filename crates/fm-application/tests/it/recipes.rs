@@ -197,6 +197,8 @@ fn convert_then_file() -> Vec<RecipeStepDto> {
             transform: ImageTransformDto {
                 turn: None,
                 rotate_pixels: false,
+                unaligned: None,
+                color: None,
                 resize: None,
                 format: Some(ImageFormatDto::Jpeg),
                 quality: 80,

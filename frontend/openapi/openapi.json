@@ -28139,6 +28139,14 @@
           }
         }
       },
+      "ImageColorDto": {
+        "type": "string",
+        "description": "How colours are treated.",
+        "enum": [
+          "srgb",
+          "keep"
+        ]
+      },
       "ImageDimensionsDto": {
         "type": "object",
         "description": "Pixel dimensions of an image entry.",
@@ -28168,7 +28176,9 @@
           "jpeg",
           "png",
           "webp",
-          "tiff"
+          "tiff",
+          "avif",
+          "heic"
         ]
       },
       "ImageGenerationProgressDto": {
@@ -28854,6 +28864,17 @@
           "quality"
         ],
         "properties": {
+          "color": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImageColorDto",
+                "description": "Colour handling; absent converts to sRGB when the format changes and keeps otherwise."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "format": {
             "oneOf": [
               {
@@ -28879,7 +28900,7 @@
           "quality": {
             "type": "integer",
             "format": "int32",
-            "description": "JPEG quality, 1 to 100.",
+            "description": "JPEG, AVIF and HEIC quality, 1 to 100.",
             "minimum": 0
           },
           "resize": {
@@ -28895,7 +28916,7 @@
           },
           "rotatePixels": {
             "type": "boolean",
-            "description": "Re-encode a rotated picture instead of only recording its orientation."
+            "description": "Turn a rotated picture's pixels instead of only recording its orientation; without loss\nfor JPEGs whose size allows it."
           },
           "suffix": {
             "type": "string",
@@ -28906,6 +28927,17 @@
               {
                 "$ref": "#/components/schemas/ImageTurnDto",
                 "description": "Rotate or mirror."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unaligned": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImageUnalignedDto",
+                "description": "For a JPEG that cannot be turned without loss."
               },
               {
                 "type": "null"
@@ -28923,6 +28955,14 @@
           "anticlockwise",
           "flipHorizontal",
           "flipVertical"
+        ]
+      },
+      "ImageUnalignedDto": {
+        "type": "string",
+        "description": "What a rotation of the pixels does with a JPEG that cannot be turned without loss.",
+        "enum": [
+          "reencode",
+          "orientationTag"
         ]
       },
       "ImportRecipesRequestDto": {
@@ -41202,6 +41242,10 @@
             "type": "boolean",
             "description": "Whether the service started without any previously persisted installation data."
           },
+          "heicImages": {
+            "type": "boolean",
+            "description": "Whether the image batch can read and write HEIC (task 0536): the host has a system\nencoder for it."
+          },
           "nativeDragOut": {
             "type": "boolean",
             "description": "Whether dragging entries out to the OS is supported."
@@ -41286,7 +41330,8 @@
           "osFileClipboard": false,
           "credentialStorage": "session",
           "semanticComponentAuthority": "administratorProvisioned",
-          "semanticRuntimeExecutableDownload": "administratorProvisioned"
+          "semanticRuntimeExecutableDownload": "administratorProvisioned",
+          "heicImages": false
         }
       },
       "RuntimeKindDto": {

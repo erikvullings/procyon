@@ -498,7 +498,10 @@ fn picture(bytes: &[u8]) -> Result<EmbeddedPicture, PdfError> {
         .orientation()
         .map(|orientation| orientation.to_exif())
         .unwrap_or(1);
-    let icc = decoder.icc_profile().map_err(failed)?;
+    let icc = match format {
+        ImageFormat::Tiff => crate::color::tiff_profile(&mut Cursor::new(bytes)),
+        _ => decoder.icc_profile().map_err(failed)?,
+    };
     let color = decoder.color_type();
     let original = decoder.original_color_type();
     let jpeg_as_is = format == ImageFormat::Jpeg

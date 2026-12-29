@@ -12,7 +12,7 @@ use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, RgbaIm
 use tiff::decoder::{Decoder as TiffDecoder, DecodingResult};
 use tiff::tags::Tag;
 
-use crate::color::{cmyk_to_srgb, to_srgb};
+use crate::color::{cmyk_to_srgb, tiff_profile, to_srgb};
 use crate::heif::{decode_heif_preview, is_supported_heif_extension};
 use crate::psd::{decode_psd_rendition, is_supported_psd_extension};
 use crate::raw_preview::{decode_raw_preview, is_supported_raw_preview_extension};
@@ -133,7 +133,9 @@ fn encode(image: &DynamicImage, format: RenditionFormat) -> Result<Vec<u8>, Rend
 }
 
 /// A picture decoded by the `image` crate: scaled, converted to sRGB, then turned upright.
-fn raster<R: Read + Seek>(reader: R, max_edge: Option<u32>) -> Option<DynamicImage> {
+fn raster<R: Read + Seek>(mut reader: R, max_edge: Option<u32>) -> Option<DynamicImage> {
+    // Read before decoding: `image` does not report the profile of a TIFF.
+    let tiff_icc = tiff_profile(&mut reader);
     let mut reader = ImageReader::new(BufReader::new(reader))
         .with_guessed_format()
         .ok()?;
@@ -145,7 +147,7 @@ fn raster<R: Read + Seek>(reader: R, max_edge: Option<u32>) -> Option<DynamicIma
         return None;
     }
     let orientation = decoder.orientation().ok()?;
-    let icc = decoder.icc_profile().ok().flatten();
+    let icc = tiff_icc.or_else(|| decoder.icc_profile().ok().flatten());
     let image = DynamicImage::from_decoder(decoder).ok()?;
     let mut image = to_srgb(fit(image, max_edge), icc.as_deref());
     image.apply_orientation(orientation);

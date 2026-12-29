@@ -132,6 +132,7 @@ mod tests {
                 semantic_component_authority: crate::SemanticComponentAuthorityDto::DesktopManaged,
                 semantic_runtime_executable_download:
                     crate::SemanticRuntimeExecutableDownloadDto::DirectDistribution,
+                heic_images: false,
             },
             connection_state: ConnectionStateDto {
                 connected: true,

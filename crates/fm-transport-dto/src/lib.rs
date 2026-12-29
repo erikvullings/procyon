@@ -286,8 +286,8 @@ pub use image_metadata::{
 };
 pub use image_prompts::ImagePromptDto;
 pub use image_transform::{
-    ImageFormatDto, ImageKeptFieldDto, ImageMetadataPolicyDto, ImageResizeDto, ImageResizeModeDto,
-    ImageTransformDto, ImageTurnDto,
+    ImageColorDto, ImageFormatDto, ImageKeptFieldDto, ImageMetadataPolicyDto, ImageResizeDto,
+    ImageResizeModeDto, ImageTransformDto, ImageTurnDto, ImageUnalignedDto,
 };
 pub use knowledge::{
     CancelKnowledgeAnswerRequestDto, CancelKnowledgeSearchRequestDto,

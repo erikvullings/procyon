@@ -39,6 +39,11 @@ export interface RuntimeCapabilitiesDto {
   freeLocalSpace: boolean;
   /** Whether the service started without any previously persisted installation data. */
   freshInstall: boolean;
+  /**
+     * Whether the image batch can read and write HEIC (task 0536): the host has a system
+     * encoder for it.
+     */
+  heicImages?: boolean;
   /** Whether dragging entries out to the OS is supported. */
   nativeDragOut: boolean;
   /** Whether native file icons can be fetched. */
