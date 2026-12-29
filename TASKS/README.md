@@ -859,7 +859,7 @@ Both waves are otherwise finished. None of this blocks wave 3.
 3. 0537 PDF tools. Actions implemented; viewer page strip open.
 4. 0533 Automation rules (needs 0167). **Done**; semantic and audio conditions open.
 5. 0539† Quick sharing (needs 0453, 0521).
-6. 0535† Encrypted vaults (needs 0522).
+6. 0535† Encrypted vaults (needs 0522). **Done.**
 7. 0538 Audio tags. **Done.**
 8. 0525 Settings export, backups, portable mode. **Done**; see its notes for portable-mode gaps.
 
@@ -929,7 +929,7 @@ Numbers 0491–0510.
 
 Copy, move, delete:
 
-- [ ] 0491 A move that falls back to copy-then-delete never deletes what it did not copy *(operations, high — skipped, mismatched or failed children are removed with the source tree today; prove with a test first)*
+- [x] 0491 A move that falls back to copy-then-delete never deletes what it did not copy *(operations, high — skipped, mismatched or failed children are removed with the source tree today; prove with a test first)*
 - [x] 0492 Local copies: progress, pause and cancel inside a file *(operations, platform, high — `tokio::fs::copy` path reports nothing and cannot be cancelled; drop `cp -c`)*
 - [ ] 0493 Overlap reading and writing in streamed transfers *(operations, remote, high)*
 - [ ] 0494 Keep modification times and metadata when copying between providers *(operations, remote, medium)*
@@ -978,12 +978,12 @@ From the 2026-12-20 review. Numbers 0511–0520.
 
 From the 2026-12-20 review. Numbers 0521–0526.
 
-- [ ] 0521 fm-server session tokens: HMAC, constant-time check, no tokens in logs *(server, security, high — `==` comparison; `?token=` on every route and logged by `TraceLayer`; tokens never expire)*
+- [x] 0521 fm-server session tokens: HMAC, constant-time check, no tokens in logs *(server, security, high — `==` comparison; `?token=` on every route and logged by `TraceLayer`; tokens never expire)*
 - [ ] 0522 Persistent, protected credentials on Linux and in fm-server *(desktop, server, security, high — in-memory today, lost on restart)*
 - [x] 0523 Search: ignore rules on request, parallel walk, more archives, remote search *(backend, search, medium — gitignored files are never found today)*
 - [x] 0524 Batch rename: chains, swaps, case-only renames, all or nothing *(operations, medium)*
-- [ ] 0525 Settings export, import, backups and portable mode *(settings, low)*
-- [ ] 0526 Git actions on files: diff, stage, discard, commit, history *(git, low — needs 0513)*
+- [x] 0525 Settings export, import, backups and portable mode *(settings, low)*
+- [x] 0526 Git actions on files: diff, stage, discard, commit, history *(git, low — needs 0513)*
 
 ## 2026-12 Review: browser host transfers, drag and drop, i18n, accessibility, notes, maps
 
