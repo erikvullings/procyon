@@ -21,8 +21,10 @@ import type {
 import { toast } from '../utilities/toast';
 import { panels, setPanel, ui } from './panels';
 import {
+  hasDiskUsageNode,
   persistDismissedOperationIds,
   removeDiskUsageNodes,
+  splitDiskUsageRemovals,
   tabKey,
   workspaceErrorMessage,
 } from './shell-helpers';
@@ -377,15 +379,28 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
   function removeOperationSourcesFromDiskUsage(operation: Operation): void {
     if (operation.sources.length === 0) return;
     const sourceUris = new Set(operation.sources.map((source) => source.location.uri));
+    // Only a completed or completedWithWarnings removal reports which sources it reached.
+    const reportsRemovals =
+      operation.state === 'completed' || operation.state === 'completedWithWarnings';
+    const split = reportsRemovals
+      ? splitDiskUsageRemovals(
+          sourceUris,
+          (operation.errors ?? []).map((error) => error.entry.location.uri),
+        )
+      : undefined;
     for (const entry of state.diskUsageByTab.values()) {
       if (entry.state.type !== 'loaded') continue;
-      const root = removeDiskUsageNodes(entry.state.result.root, sourceUris);
-      if (root === entry.state.result.root) continue;
-      if (operation.state !== 'completed') {
+      const previousRoot = entry.state.result.root;
+      const root = removeDiskUsageNodes(previousRoot, split?.removed ?? sourceUris);
+      if (split === undefined) {
+        if (root === previousRoot) continue;
         // Some sources may remain, so their sizes are unknown: scan the tab's root again.
         startDiskUsageScan(entry.paneId, entry.tabId, entry.location);
         continue;
       }
+      // Sources a failed entry left partly behind keep their folders: their sizes are rescanned.
+      const partial = split.partial.filter((uri) => hasDiskUsageNode(previousRoot, uri));
+      if (root === previousRoot && partial.length === 0) continue;
       if (!entry.progressComplete) {
         entry.abort.abort();
         entry.progressComplete = true;
@@ -393,14 +408,27 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
           console.warn('Failed to cancel stale disk-usage scan', error);
         });
       }
-      entry.state =
-        root === undefined
-          ? { type: 'error', message: t('diskUsage', 'rootRemoved') }
-          : {
-              ...entry.state,
-              scanning: false,
-              result: { ...entry.state.result, root },
-            };
+      if (root === undefined) {
+        entry.state = { type: 'error', message: t('diskUsage', 'rootRemoved') };
+        continue;
+      }
+      entry.state = {
+        ...entry.state,
+        scanning: false,
+        result: { ...entry.state.result, root },
+      };
+      if (partial.length === 1) {
+        const [partialUri] = partial;
+        const partialLocation = operation.sources.find(
+          (source) => source.location.uri === partialUri,
+        )?.location;
+        if (partialLocation !== undefined) {
+          // Scans only the partly removed folder and grafts it into the tree.
+          startDiskUsageScan(entry.paneId, entry.tabId, partialLocation, partialLocation);
+        }
+      } else if (partial.length > 1) {
+        startDiskUsageScan(entry.paneId, entry.tabId, entry.location);
+      }
     }
   }
 

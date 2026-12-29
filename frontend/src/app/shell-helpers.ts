@@ -139,6 +139,37 @@ export function locationForPath(current: Location, path: string, homeDirectory?:
   return { ...current, uri: url.toString() };
 }
 
+function isWithinUri(uri: string, folderUri: string): boolean {
+  const base = folderUri.endsWith('/') ? folderUri : `${folderUri}/`;
+  return uri === folderUri || uri.startsWith(base);
+}
+
+/**
+ * Splits removed `sourceUris` into those certainly gone and those a failed entry left partly
+ * behind (the failed entry is the source itself or lies inside it). Partly removed sources keep
+ * their folder, so their sizes are stale until they are scanned again.
+ */
+export function splitDiskUsageRemovals(
+  sourceUris: ReadonlySet<string>,
+  failedUris: readonly string[],
+): { removed: Set<string>; partial: string[] } {
+  const removed = new Set<string>();
+  const partial: string[] = [];
+  for (const sourceUri of sourceUris) {
+    if (failedUris.some((failedUri) => isWithinUri(failedUri, sourceUri))) {
+      partial.push(sourceUri);
+    } else {
+      removed.add(sourceUri);
+    }
+  }
+  return { removed, partial };
+}
+
+/** Whether a disk-usage tree contains a node for `uri`. */
+export function hasDiskUsageNode(node: ScanDiskUsageResult['root'], uri: string): boolean {
+  return node.location.uri === uri || node.children.some((child) => hasDiskUsageNode(child, uri));
+}
+
 /** Removes `sourceUris` from a disk-usage tree, rebasing every ancestor's byte totals. */
 export function removeDiskUsageNodes(
   node: ScanDiskUsageResult['root'],
