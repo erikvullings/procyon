@@ -197,3 +197,40 @@ async fn a_picture_with_nothing_to_change_is_reported_not_copied() {
     assert!(!root.path().join("small-small.png").exists());
     assert!(root.path().join("large-small.png").exists());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_batch_computed_in_parallel_still_reports_and_resolves_each_file() {
+    let root = tempfile::tempdir().expect("root");
+    let service = service(&root);
+    let pictures: Vec<_> = (0..24)
+        .map(|at| root.path().join(format!("p{at:02}.png")))
+        .collect();
+    for (at, path) in pictures.iter().enumerate() {
+        write_picture(path, 40 + at as u32, 20);
+    }
+    // One is not a picture, and one result name is taken.
+    std::fs::write(&pictures[5], b"not an image").expect("broken");
+    std::fs::write(root.path().join("p07-small.jpg"), b"mine").expect("taken");
+
+    let files: Vec<&Path> = pictures.iter().map(std::path::PathBuf::as_path).collect();
+    let done = transform(
+        &service,
+        &files,
+        shrink_to(16),
+        OperationConflictPolicyDto::RenameNew,
+    )
+    .await;
+
+    assert_eq!(done.state, OperationStateDto::CompletedWithWarnings);
+    assert_eq!(done.errors.len(), 1, "{:?}", done.errors);
+    assert_eq!(done.progress.completed_items, 24);
+    for at in (0..24).filter(|at| *at != 5 && *at != 7) {
+        let written = root.path().join(format!("p{at:02}-small.jpg"));
+        let (width, _) = image::image_dimensions(&written).expect("written");
+        assert_eq!(width, 16, "{at}");
+    }
+    assert_eq!(
+        std::fs::read(root.path().join("p07-small.jpg")).expect("kept"),
+        b"mine"
+    );
+}

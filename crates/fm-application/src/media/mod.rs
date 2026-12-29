@@ -30,6 +30,7 @@ mod thumbnail_partial;
 #[cfg(test)]
 mod thumbnail_test_provider;
 pub(crate) mod thumbnails;
+pub(crate) mod transform_ahead;
 pub(crate) mod video;
 pub(crate) mod viewer_session;
 pub(crate) mod viewer_warning;

@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use fm_domain::{EntryKind, Location};
 use fm_metadata::{
     ColorHandling, ImageBatchError, ImageNote, ImagePlan, KeptField, MetadataPolicy, OutputFormat,
-    Resize, ResizeTo, Turn, UnalignedRotation,
+    Resize, ResizeTo, TransformedImage, Turn, UnalignedRotation, image_dimensions,
 };
 use fm_operations::{
     ConflictResolution, ExecutionError, ExecutionOutcome, Operation, OperationEntryError,
@@ -27,6 +27,7 @@ use crate::error::ApplicationError;
 use crate::media::image_codecs;
 use crate::media::image_metadata_edit::{entry_of, read_all};
 use crate::media::new_output::{NewOutput, Written};
+use crate::media::transform_ahead::{Loaded, TransformAhead, cpu_budget};
 use crate::operations::operation_planner::fingerprint;
 use crate::rejection::{Rejection, reason};
 
@@ -100,6 +101,36 @@ fn invalid(message: &str) -> ApplicationError {
     ApplicationError::InvalidRequest(message.to_owned())
 }
 
+/// Memory, in MiB, the pictures of one operation may take while being worked on.
+const MEMORY_BUDGET_MIB: u32 = 1_536;
+/// Bytes of working memory per pixel: decoded, resized and encoded copies.
+const BYTES_PER_PIXEL: u64 = 16;
+/// What is assumed for a picture whose size the header does not give away (HEIC).
+const ASSUMED_PIXELS: u64 = 48_000_000;
+
+type Transformation = Result<TransformedImage, ImageBatchError>;
+type Ahead = TransformAhead<Vec<u8>, Transformation>;
+
+fn ahead(plan: ImagePlan) -> Ahead {
+    // One more than can compute, so a finished one never leaves a core waiting.
+    TransformAhead::new(
+        cpu_budget() + 1,
+        MEMORY_BUDGET_MIB,
+        move |bytes: Vec<u8>| image_codecs::transform(&bytes, &plan),
+    )
+}
+
+/// The memory working on `bytes` is likely to take.
+fn mebibytes(bytes: &[u8]) -> u64 {
+    let pixels = image_dimensions(bytes).map_or(ASSUMED_PIXELS, |(width, height)| {
+        u64::from(width).saturating_mul(u64::from(height))
+    });
+    let total = pixels
+        .saturating_mul(BYTES_PER_PIXEL)
+        .saturating_add(bytes.len() as u64);
+    total >> 20
+}
+
 /// Builds the executor for a validated `transformImages` request.
 pub(crate) fn plan_transform_images(
     providers: &ProviderRegistry,
@@ -147,7 +178,7 @@ pub(crate) fn plan_transform_images(
     Ok(Arc::new(TransformImagesExecutor {
         providers: providers.clone(),
         sources,
-        plan: image_plan(transform),
+        ahead: ahead(image_plan(transform)),
         suffix: transform.suffix.clone(),
         created: Mutex::new(Vec::new()),
         replaced: Mutex::new(false),
@@ -159,7 +190,7 @@ struct TransformImagesExecutor {
     providers: ProviderRegistry,
     /// Source file and the folder its result goes to.
     sources: Vec<(Location, Location)>,
-    plan: ImagePlan,
+    ahead: Ahead,
     suffix: String,
     /// Results written as new files, for undo.
     created: Mutex<Vec<Location>>,
@@ -189,6 +220,36 @@ fn reason_of(error: &ImageBatchError) -> &'static str {
         ImageBatchError::InvalidValue => "invalidValue",
         ImageBatchError::Decode(_) => "unreadable",
         ImageBatchError::Encode(_) => "unwritable",
+    }
+}
+
+impl TransformImagesExecutor {
+    /// The bytes of the picture at `index`, or `None` for one too large to take on.
+    async fn load(
+        &self,
+        index: usize,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<Loaded<Vec<u8>>>, ExecutionError> {
+        let (location, _) = self
+            .sources
+            .get(index)
+            .ok_or_else(|| ExecutionError::Failed("image plan entry is missing".into()))?;
+        let provider = self.providers.resolve(location)?;
+        let summary = provider
+            .inspect(&entry_of(location), cancellation.clone())
+            .await?;
+        if summary.size.unwrap_or(0) > MAX_IMAGE_BYTES {
+            return Ok(None);
+        }
+        let entry = EntryRef {
+            id: summary.id,
+            location: summary.location,
+        };
+        let bytes = read_all(&provider, &entry, cancellation).await?;
+        Ok(Some(Loaded {
+            mebibytes: mebibytes(&bytes),
+            input: bytes,
+        }))
     }
 }
 
@@ -234,32 +295,30 @@ impl OperationExecutor for TransformImagesExecutor {
         _pause: &PauseToken,
         cancellation: &CancellationToken,
     ) -> Result<ExecutionOutcome, ExecutionError> {
-        let folder = self
+        let index = self
             .sources
             .iter()
-            .find(|(location, _)| *location == item.entry.location)
-            .map(|(_, folder)| folder.clone())
+            .position(|(location, _)| *location == item.entry.location)
             .ok_or_else(|| ExecutionError::Failed("image plan entry is missing".into()))?;
+        let folder = self.sources[index].1.clone();
         let source_provider = self.providers.resolve(&item.entry.location)?;
         if item.bytes > MAX_IMAGE_BYTES {
             progress.report_bytes(item.bytes);
             return Ok(untouched(&item.entry, "tooLarge", "too large to transform"));
         }
-        let bytes = read_all(&source_provider, &item.entry, cancellation).await?;
-        let plan = self.plan.clone();
-        // Decoding and encoding are CPU work that must not stall the runtime.
-        let result = tokio::task::spawn_blocking(move || image_codecs::transform(&bytes, &plan))
-            .await
-            .map_err(|error| ExecutionError::Failed(error.to_string()))?;
-        let image = match result {
+        let load = |at: usize| self.load(at, cancellation);
+        let Some(computed) = self
+            .ahead
+            .result(index, self.sources.len(), load, cancellation)
+            .await?
+        else {
+            return Err(ExecutionError::Failed("image was not transformed".into()));
+        };
+        let image = match &computed.value {
             Ok(image) => image,
             Err(error) => {
                 progress.report_bytes(item.bytes);
-                return Ok(untouched(
-                    &item.entry,
-                    reason_of(&error),
-                    &error.to_string(),
-                ));
+                return Ok(untouched(&item.entry, reason_of(error), &error.to_string()));
             }
         };
         if cancellation.is_cancelled() {
@@ -315,6 +374,7 @@ impl OperationExecutor for TransformImagesExecutor {
     }
 
     async fn cleanup_partial(&self, _operation: &Operation) -> Result<(), ExecutionError> {
+        self.ahead.clear().await;
         let temporary = lock(&self.temporary).take();
         if let Some(temporary) = temporary
             && let Ok(provider) = self.providers.resolve(&temporary)
