@@ -1,11 +1,13 @@
 import type {
   EntrySummary,
+  ImageColorHandling,
   ImageKeptField,
   ImageMetadataPolicy,
   ImageOutputFormat,
   ImageResizeMode,
   ImageTransform,
   ImageTurn,
+  ImageUnalignedRotation,
 } from '../../models';
 
 /** Opens "Images: resize, convert, rotate…" for the selected pictures (task 0536). */
@@ -24,15 +26,21 @@ const EXTENSIONS: ReadonlySet<string> = new Set([
   'gif',
 ]);
 
-export function isTransformableImage(entry: EntrySummary): boolean {
+const HEIC_EXTENSIONS: ReadonlySet<string> = new Set(['heic', 'heif']);
+
+/** `heic`: whether the host can read HEIC (`RuntimeCapabilities.heicImages`). */
+export function isTransformableImage(entry: EntrySummary, heic = false): boolean {
   if (entry.kind !== 'file') return false;
   const extension = (entry.extension ?? entry.name.split('.').pop() ?? '').toLowerCase();
-  return EXTENSIONS.has(extension);
+  return EXTENSIONS.has(extension) || (heic && HEIC_EXTENSIONS.has(extension));
 }
 
 export interface ImageBatchForm {
   readonly turn: ImageTurn | 'none';
   readonly rotatePixels: boolean;
+  /** For a JPEG whose pixels cannot be turned without loss. */
+  readonly unaligned: ImageUnalignedRotation;
+  readonly color: ImageColorHandling | 'auto';
   readonly resizeMode: ImageResizeMode | 'none';
   /** As typed. */
   readonly resizeValue: string;
@@ -47,6 +55,8 @@ export interface ImageBatchForm {
 export const DEFAULT_FORM: ImageBatchForm = {
   turn: 'none',
   rotatePixels: false,
+  unaligned: 'reencode',
+  color: 'auto',
   resizeMode: 'none',
   resizeValue: '1600',
   onlyShrink: true,
@@ -78,15 +88,22 @@ export function transformOf(form: ImageBatchForm): ImageTransform | undefined {
   }
   if (form.suffix.length > 40 || INVALID_SUFFIX.test(form.suffix)) return undefined;
   const changes =
-    resizes || form.turn !== 'none' || form.format !== 'same' || form.metadata !== 'keep';
+    resizes ||
+    form.turn !== 'none' ||
+    form.format !== 'same' ||
+    form.color === 'srgb' ||
+    form.metadata !== 'keep';
   if (!changes) return undefined;
   return {
     ...(form.turn === 'none' ? {} : { turn: form.turn }),
-    ...(form.turn !== 'none' && form.rotatePixels ? { rotatePixels: true } : {}),
+    ...(form.turn !== 'none' && form.rotatePixels
+      ? { rotatePixels: true, unaligned: form.unaligned }
+      : {}),
     ...(form.resizeMode === 'none'
       ? {}
       : { resize: { mode: form.resizeMode, value, onlyShrink: form.onlyShrink } }),
     ...(form.format === 'same' ? {} : { format: form.format }),
+    ...(form.color === 'auto' ? {} : { color: form.color }),
     quality: form.quality,
     metadata: form.metadata,
     ...(form.metadata === 'strip' ? { keep: [...form.keep] } : {}),
@@ -99,6 +116,8 @@ export function formFrom(transform: ImageTransform): ImageBatchForm {
   return {
     turn: transform.turn ?? 'none',
     rotatePixels: transform.rotatePixels ?? false,
+    unaligned: transform.unaligned ?? 'reencode',
+    color: transform.color ?? 'auto',
     resizeMode: transform.resize?.mode ?? 'none',
     resizeValue: String(transform.resize?.value ?? DEFAULT_FORM.resizeValue),
     onlyShrink: transform.resize?.onlyShrink ?? DEFAULT_FORM.onlyShrink,

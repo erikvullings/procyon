@@ -646,9 +646,23 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     );
   }
 
+  function hostHandlesHeic(): boolean {
+    return ui(shellState).runtimeCapabilities?.heicImages === true;
+  }
+
+  /** The folder shown in the pane opposite the one the action came from. */
+  function otherPaneFolder(invocation: ActionInvocationContext | undefined): Location | undefined {
+    const workspace = ui(shellState).workspace;
+    const paneId = invocation?.paneId ?? workspace?.activePaneId;
+    const other = workspace?.paneOrder.find((candidate) => candidate !== paneId);
+    return other === undefined
+      ? undefined
+      : shellState.directories.get(core.activeTabKey(other))?.location;
+  }
+
   function selectedImages(invocation: ActionInvocationContext | undefined) {
     return selectedEntries(invocation)
-      .filter(isTransformableImage)
+      .filter((entry) => isTransformableImage(entry, hostHandlesHeic()))
       .map((entry) => ({ location: entry.location, name: entry.name }));
   }
 
@@ -658,13 +672,22 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       toast({ text: t('imageBatch', 'noFiles') });
       return;
     }
-    setRequest(shellState, 'imageBatchRequest', { files });
+    const otherFolder = otherPaneFolder(invocation);
+    setRequest(shellState, 'imageBatchRequest', {
+      files,
+      heic: hostHandlesHeic(),
+      ...(otherFolder === undefined ? {} : { otherFolder }),
+    });
     m.redraw();
   }
 
-  function runImageTransform(files: readonly Location[], transform: ImageTransform): void {
+  function runImageTransform(
+    files: readonly Location[],
+    transform: ImageTransform,
+    destination?: Location,
+  ): void {
     void shellState.opsController
-      .transformImages(files, transform)
+      .transformImages(files, transform, destination)
       .then(() => {
         toast({ text: t('imageBatch', 'started', files.length) });
         m.redraw();
@@ -674,13 +697,14 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       });
   }
 
-  function confirmImageBatch(transform: ImageTransform): void {
+  function confirmImageBatch(transform: ImageTransform, destination?: Location): void {
     const request = requests(shellState).imageBatchRequest;
     setRequest(shellState, 'imageBatchRequest', undefined);
     if (request === undefined) return;
     runImageTransform(
       request.files.map((file) => file.location),
       transform,
+      destination,
     );
     m.redraw();
   }

@@ -67,7 +67,7 @@ function themesToDto(themes: ThemeSettings): ThemeSettingsDto {
 
 /** The wire format writes unset options as `null`. */
 function imagePresetFromDto({ name, transform }: ImagePresetDto): ImagePreset {
-  const { turn, resize, format, ...rest } = transform;
+  const { turn, resize, format, color, unaligned, ...rest } = transform;
   return {
     name,
     transform: {
@@ -75,6 +75,8 @@ function imagePresetFromDto({ name, transform }: ImagePresetDto): ImagePreset {
       ...(turn == null ? {} : { turn }),
       ...(resize == null ? {} : { resize }),
       ...(format == null ? {} : { format }),
+      ...(color == null ? {} : { color }),
+      ...(unaligned == null ? {} : { unaligned }),
     },
   };
 }

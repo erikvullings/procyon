@@ -13,12 +13,17 @@ import {
 
 export interface ImageBatchRequest {
   readonly files: readonly { readonly location: Location; readonly name: string }[];
+  /** Whether the host can write HEIC (`RuntimeCapabilities.heicImages`). */
+  readonly heic?: boolean;
+  /** The other pane's folder, offered as the place to write to. */
+  readonly otherFolder?: Location;
 }
 
 export interface ImageBatchDialogAttrs {
   readonly request: ImageBatchRequest | undefined;
   readonly presets: readonly ImagePreset[];
-  readonly onRun: (transform: ImageTransform) => void;
+  /** `destination` absent writes beside each original. */
+  readonly onRun: (transform: ImageTransform, destination?: Location) => void;
   /** Saves (or with `undefined`, deletes) the preset of that name. */
   readonly onSavePreset: (name: string, transform: ImageTransform | undefined) => void;
   readonly onCancel: () => void;
@@ -31,6 +36,7 @@ export const ImageBatchDialog: FactoryComponent<ImageBatchDialogAttrs> = () => {
   let form: ImageBatchForm = DEFAULT_FORM;
   let presetName = '';
   let selected = '';
+  let toOtherFolder = false;
 
   const set = (patch: Partial<ImageBatchForm>): void => {
     form = { ...form, ...patch };
@@ -141,6 +147,12 @@ export const ImageBatchDialog: FactoryComponent<ImageBatchDialogAttrs> = () => {
                       onToggle: (rotatePixels) => set({ rotatePixels }),
                       label: t('imageBatch', 'rotatePixels'),
                     }),
+                form.turn === 'none' || !form.rotatePixels
+                  ? undefined
+                  : choose('unaligned', t('imageBatch', 'unaligned'), [
+                      ['reencode', t('imageBatch', 'unalignedReencode')],
+                      ['orientationTag', t('imageBatch', 'unalignedTag')],
+                    ]),
                 choose('resizeMode', t('imageBatch', 'resize'), [
                   ['none', t('imageBatch', 'unchanged')],
                   ['longestSide', t('imageBatch', 'longestSide')],
@@ -172,6 +184,13 @@ export const ImageBatchDialog: FactoryComponent<ImageBatchDialogAttrs> = () => {
                   ['png', 'PNG'],
                   ['webp', 'WebP'],
                   ['tiff', 'TIFF'],
+                  ['avif', 'AVIF'],
+                  ...(attrs.request.heic === true ? ([['heic', 'HEIC']] as const) : []),
+                ]),
+                choose('color', t('imageBatch', 'color'), [
+                  ['auto', t('imageBatch', 'colorAuto')],
+                  ['srgb', t('imageBatch', 'colorSrgb')],
+                  ['keep', t('imageBatch', 'colorKeep')],
                 ]),
                 text(
                   t('imageBatch', 'quality'),
@@ -217,6 +236,16 @@ export const ImageBatchDialog: FactoryComponent<ImageBatchDialogAttrs> = () => {
                   },
                   t('imageBatch', 'savePreset'),
                 ),
+                attrs.request.otherFolder === undefined
+                  ? undefined
+                  : tickBox({
+                      className: 'fm-image-edit-check',
+                      checked: toOtherFolder,
+                      onToggle: (checked) => {
+                        toOtherFolder = checked;
+                      },
+                      label: t('imageBatch', 'toOtherPane'),
+                    }),
                 m('p.fm-geo-hint', t('imageBatch', 'newFiles')),
               ]),
         isOpen: attrs.request !== undefined,
@@ -230,7 +259,8 @@ export const ImageBatchDialog: FactoryComponent<ImageBatchDialogAttrs> = () => {
             label: t('imageBatch', 'run'),
             disabled: transform === undefined,
             onclick: () => {
-              if (transform !== undefined) attrs.onRun(transform);
+              if (transform === undefined) return;
+              attrs.onRun(transform, toOtherFolder ? attrs.request?.otherFolder : undefined);
             },
           },
         ],

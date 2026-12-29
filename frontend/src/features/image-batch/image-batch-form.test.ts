@@ -63,6 +63,28 @@ describe('image batch form', () => {
       true,
     ]);
     expect(isTransformableImage(file('d.heic'))).toBe(false);
+    expect(isTransformableImage(file('d.HEIC'), true)).toBe(true);
     expect(isTransformableImage({ name: 'e.png', kind: 'directory' } as EntrySummary)).toBe(false);
+  });
+
+  it('sends the colour handling only when one is chosen', () => {
+    const form = { ...DEFAULT_FORM, format: 'avif' as const };
+
+    expect(transformOf(form)?.color).toBeUndefined();
+    expect(transformOf({ ...form, color: 'keep' })?.color).toBe('keep');
+  });
+
+  it('treats converting colours as a change of its own', () => {
+    expect(transformOf({ ...DEFAULT_FORM, color: 'srgb' })?.color).toBe('srgb');
+    expect(transformOf({ ...DEFAULT_FORM, color: 'keep' })).toBeUndefined();
+  });
+
+  it('asks what to do with an unaligned JPEG only when pixels are turned', () => {
+    const form = { ...DEFAULT_FORM, turn: 'half' as const, unaligned: 'orientationTag' as const };
+
+    expect(transformOf(form)?.unaligned).toBeUndefined();
+    expect(transformOf({ ...form, rotatePixels: true })?.unaligned).toBe('orientationTag');
+    const saved = transformOf({ ...form, rotatePixels: true });
+    expect(saved && formFrom(saved).unaligned).toBe('orientationTag');
   });
 });

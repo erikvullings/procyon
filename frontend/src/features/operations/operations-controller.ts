@@ -119,6 +119,7 @@ export interface OperationsController {
   transformImages(
     sources: readonly Location[],
     transform: ImageTransform,
+    destination?: Location,
     signal?: AbortSignal,
   ): Promise<Operation>;
   /** Merges, splits, edits or compresses PDFs into new files (task 0537). */
@@ -475,9 +476,15 @@ export function createOperationsController(
       );
     },
 
-    transformImages(sources, transform, signal) {
+    transformImages(sources, transform, destination, signal) {
       return client.startOperation(
-        { type: 'transformImages', sources, conflictPolicy: 'ask', imageTransform: transform },
+        {
+          type: 'transformImages',
+          sources,
+          ...(destination === undefined ? {} : { destination }),
+          conflictPolicy: 'ask',
+          imageTransform: transform,
+        },
         signal,
       );
     },
