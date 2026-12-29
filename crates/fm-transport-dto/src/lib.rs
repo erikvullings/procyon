@@ -355,10 +355,10 @@ pub use operation::{
     LinkKindOptionDto, LinkOptionsDto, LinkOptionsRequestDto, LinkRequestDto, LinkRequirementDto,
     LinkTargetStyleDto, OperationCompanionDto, OperationCompanionsRequestDto,
     OperationCompanionsResponseDto, OperationConflictPolicyDto, OperationDto,
-    OperationEntryErrorDto, OperationKindDto, OperationPageDto, OperationProgressDto,
-    OperationStateDto, OperationUndoDto, OperationVerificationDto, ResolveLinkTargetRequestDto,
-    ResolveOperationConflictRequestDto, StartOperationRequestDto, SymlinkPolicyDto,
-    TransferConflictsDto, TransferConflictsRequestDto,
+    OperationEntryErrorDto, OperationFailureDto, OperationKindDto, OperationPageDto,
+    OperationProgressDto, OperationStateDto, OperationUndoDto, OperationVerificationDto,
+    ResolveLinkTargetRequestDto, ResolveOperationConflictRequestDto, StartOperationRequestDto,
+    SymlinkPolicyDto, TransferConflictsDto, TransferConflictsRequestDto,
 };
 pub use pdf_edit::{PdfActionDto, PdfCompressionDto, PdfEditDto, PdfPageSizeDto};
 pub use photo_culling::{

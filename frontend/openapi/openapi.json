@@ -34506,6 +34506,17 @@
             },
             "description": "Entry-scoped failures that did not abort the operation."
           },
+          "failure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OperationFailureDto",
+                "description": "Why the operation failed as a whole."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -34635,6 +34646,31 @@
             "propertyNames": {
               "type": "string"
             }
+          }
+        }
+      },
+      "OperationFailureDto": {
+        "type": "object",
+        "description": "Why a whole operation failed.",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stable code clients map to localised text."
+          },
+          "details": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Values the localised text interpolates."
+          },
+          "message": {
+            "type": "string",
+            "description": "Sanitized English error message (fallback when `code` is unknown)."
           }
         }
       },

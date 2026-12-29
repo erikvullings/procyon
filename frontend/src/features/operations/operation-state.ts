@@ -14,7 +14,9 @@ export interface OperationCentreState {
 export function createOperationsState(operations: readonly Operation[] = []): OperationCentreState {
   return {
     byId: Object.fromEntries(operations.map((operation) => [operation.id, operation])),
-    failuresById: {},
+    failuresById: Object.fromEntries(
+      operations.flatMap(({ id, failure }) => (failure === undefined ? [] : [[id, failure]])),
+    ),
   };
 }
 

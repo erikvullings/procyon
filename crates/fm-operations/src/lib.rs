@@ -16,9 +16,9 @@ mod scheduler;
 
 pub use model::{
     ConflictEntry, ConflictPolicy, ConflictResolution, EntryFingerprint, Operation,
-    OperationConflict, OperationEntryError, OperationKind, OperationProgress, OperationState,
-    OperationUndo, OperationVerification, ResumeFallback, ResumeOutcome, RewrittenFile,
-    TransitionError, UndoAction, UndoPlan, UndoStatus, VerificationOutcome,
+    OperationConflict, OperationEntryError, OperationFailure, OperationKind, OperationProgress,
+    OperationState, OperationUndo, OperationVerification, ResumeFallback, ResumeOutcome,
+    RewrittenFile, TransitionError, UndoAction, UndoPlan, UndoStatus, VerificationOutcome,
 };
 pub use naming::duplicate_name;
 pub use pause::PauseToken;

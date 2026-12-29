@@ -43,6 +43,14 @@ describe('operationFromDto', () => {
     expect(operation.undo?.reasonCode).toBe('undoUnsafe');
   });
 
+  it('keeps why the whole operation failed', () => {
+    const operation = operationFromDto(
+      dto({ failure: { code: 'permissionDenied', message: 'permission denied', details: null } }),
+    );
+
+    expect(operation.failure).toEqual({ code: 'permissionDenied', message: 'permission denied' });
+  });
+
   it('omits codes the backend did not send', () => {
     const operation = operationFromDto(
       dto({ resultSummary: 'Operation failed.', errors: [{ entry, message: 'x' }] }),

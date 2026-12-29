@@ -581,6 +581,8 @@ export * from './operationDto.ts';
 export * from './operationDtoResultSummaryParams.ts';
 export * from './operationEntryErrorDto.ts';
 export * from './operationEntryErrorDtoParams.ts';
+export * from './operationFailureDto.ts';
+export * from './operationFailureDtoDetails.ts';
 export * from './operationKindDto.ts';
 export * from './operationPageDto.ts';
 export * from './operationProgressDto.ts';

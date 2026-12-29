@@ -7,6 +7,7 @@ import type { LocationDto } from './locationDto.ts';
 import type { OperationConflictPolicyDto } from './operationConflictPolicyDto.ts';
 import type { OperationDtoResultSummaryParams } from './operationDtoResultSummaryParams.ts';
 import type { OperationEntryErrorDto } from './operationEntryErrorDto.ts';
+import type { OperationFailureDto } from './operationFailureDto.ts';
 import type { OperationKindDto } from './operationKindDto.ts';
 import type { OperationProgressDto } from './operationProgressDto.ts';
 import type { OperationStateDto } from './operationStateDto.ts';
@@ -29,6 +30,7 @@ export interface OperationDto {
   destination?: LocationDto | null;
   /** Entry-scoped failures that did not abort the operation. */
   errors: OperationEntryErrorDto[];
+  failure?: OperationFailureDto | null;
   /** Stable operation identifier. */
   id: string;
   /**

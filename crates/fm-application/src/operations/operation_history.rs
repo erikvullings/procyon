@@ -18,8 +18,8 @@ use fm_domain::OperationId;
 use fm_operations::{Operation, OperationSnapshotObserver, OperationState, UndoPlan};
 use fm_transport_dto::{
     EntryRefDto, OperationConflictPolicyDto, OperationDto, OperationEntryErrorDto,
-    OperationKindDto, OperationProgressDto, OperationStateDto, OperationUndoDto,
-    OperationVerificationDto,
+    OperationFailureDto, OperationKindDto, OperationProgressDto, OperationStateDto,
+    OperationUndoDto, OperationVerificationDto,
 };
 
 use crate::DirectoryService;
@@ -633,6 +633,11 @@ pub(crate) fn operation_dto(mut operation: Operation, queue_position: Option<u64
                 params: error.params,
             })
             .collect(),
+        failure: operation.failure.map(|failure| OperationFailureDto {
+            code: failure.code,
+            message: failure.message,
+            details: failure.details,
+        }),
         queue_position,
         origin: None,
         result_summary: result_summary

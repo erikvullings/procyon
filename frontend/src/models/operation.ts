@@ -128,6 +128,8 @@ export interface Operation {
   result?: OperationResult;
   /** Entry-level warnings collected for completed-with-warnings operations. */
   errors?: readonly OperationEntryError[];
+  /** Why the operation failed as a whole. */
+  failure?: OperationFailure;
   /** Backend-evaluated undo availability for retained history. */
   undo?: OperationUndo;
   /** Original operation reversed by an undo job. */

@@ -412,6 +412,53 @@ async fn cancelling_during_planning_is_cancelled_not_failed() {
     );
 }
 
+struct DeniedExecutor;
+
+#[async_trait]
+impl OperationExecutor for DeniedExecutor {
+    async fn plan(
+        &self,
+        _operation: &Operation,
+        _cancellation: &CancellationToken,
+    ) -> Result<OperationPlan, ExecutionError> {
+        Err(fm_vfs::VfsError::PermissionDenied {
+            location: "file:///tmp/source".into(),
+        }
+        .into())
+    }
+
+    async fn execute(
+        &self,
+        _operation: &Operation,
+        _item: &PlanItem,
+        _resolution: Option<ConflictResolution>,
+        _progress: &dyn OperationProgressReporter,
+        _pause: &PauseToken,
+        _cancellation: &CancellationToken,
+    ) -> Result<ExecutionOutcome, ExecutionError> {
+        unreachable!("planning failed")
+    }
+
+    async fn cleanup_partial(&self, _operation: &Operation) -> Result<(), ExecutionError> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn a_failed_operation_keeps_the_reason_it_failed() {
+    let scheduler = Scheduler::new(1, EventBus::new(16));
+    let id = scheduler
+        .submit(operation(), Arc::new(DeniedExecutor))
+        .unwrap();
+    scheduler.wait(id).await.unwrap();
+
+    let finished = scheduler.get(id).unwrap();
+    assert_eq!(finished.state, OperationState::Failed);
+    let failure = finished.failure.expect("a failure reason");
+    assert!(!failure.code.is_empty());
+    assert!(failure.message.contains("permission denied"));
+}
+
 fn operation() -> Operation {
     Operation::new(
         OperationKind::Copy,

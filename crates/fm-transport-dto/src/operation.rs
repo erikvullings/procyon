@@ -408,6 +408,9 @@ pub struct OperationDto {
     pub completed_at: Option<DateTime<Utc>>,
     /// Entry-scoped failures that did not abort the operation.
     pub errors: Vec<OperationEntryErrorDto>,
+    /// Why the operation failed as a whole.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<OperationFailureDto>,
     /// One-based FIFO position while waiting for a scheduler permit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue_position: Option<u64>,
@@ -480,6 +483,20 @@ pub struct OperationPageDto {
     pub total: u64,
     /// Snapshots in descending creation order.
     pub operations: Vec<OperationDto>,
+}
+
+/// Why a whole operation failed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationFailureDto {
+    /// Stable code clients map to localised text.
+    pub code: String,
+    /// Sanitized English error message (fallback when `code` is unknown).
+    pub message: String,
+    /// Values the localised text interpolates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<Object>)]
+    pub details: Option<serde_json::Value>,
 }
 
 /// One non-fatal failure associated with a planned entry.

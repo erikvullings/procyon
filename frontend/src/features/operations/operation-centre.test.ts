@@ -52,6 +52,15 @@ describe('operation progress reducer', () => {
     expect(merged.byId.dismissed?.state).toBe('failed');
   });
 
+  it('restores why a failed operation failed from history', () => {
+    const failure = { code: 'permissionDenied', message: 'permission denied' };
+    const merged = mergeOperationHistory(createOperationsState(), [
+      { ...operation('failed', 'old'), failure },
+    ]);
+
+    expect(merged.failuresById.old).toEqual(failure);
+  });
+
   it('batches realistically interleaved operation events without assuming group order', () => {
     const initial = createOperationsState([operation('queued', 'a'), operation('running', 'b')]);
     const next = reduceOperationEvents(initial, [

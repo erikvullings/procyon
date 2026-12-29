@@ -1407,6 +1407,12 @@ impl Scheduler {
     fn fail_job(&self, job: &Job, code: &str, message: &str, details: Option<serde_json::Value>) {
         let mut state = job.lock();
         if !state.operation.state.is_terminal() {
+            // Before the transition, so the persisted snapshot already carries it.
+            state.operation.failure = Some(crate::OperationFailure {
+                code: code.into(),
+                message: message.into(),
+                details: details.clone(),
+            });
             if state.operation.state == OperationState::Cancelling {
                 let _ = state.operation.transition(OperationState::Failed);
             } else {

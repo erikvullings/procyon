@@ -32,6 +32,17 @@ export function operationFromDto(dto: OperationDto): Operation {
             ...(dto.resultSummaryParams == null ? {} : { params: dto.resultSummaryParams }),
           },
         }),
+    ...(dto.failure == null
+      ? {}
+      : {
+          failure: {
+            code: dto.failure.code,
+            message: dto.failure.message,
+            ...(dto.failure.details == null
+              ? {}
+              : { details: dto.failure.details as Readonly<Record<string, unknown>> }),
+          },
+        }),
     ...(dto.errors.length === 0
       ? {}
       : {

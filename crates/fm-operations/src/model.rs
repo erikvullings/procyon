@@ -6,6 +6,18 @@ use fm_vfs::{AttributeChange, EntryRef};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+/// Why a whole operation failed; kept so the reason survives the live event.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OperationFailure {
+    /// Stable machine-readable code clients map to localised text.
+    pub code: String,
+    /// Sanitized English fallback.
+    pub message: String,
+    /// Values the localised text interpolates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<serde_json::Value>,
+}
+
 /// A backend-owned mutating filesystem job (specification §17).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Operation {
@@ -31,6 +43,9 @@ pub struct Operation {
     pub completed_at: Option<DateTime<Utc>>,
     /// Entry-scoped failures that did not abort the whole operation.
     pub errors: Vec<OperationEntryError>,
+    /// Why the operation failed as a whole; `None` unless it did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<OperationFailure>,
     /// Persisted evidence and lifecycle for safely reversing this operation.
     #[serde(default)]
     pub undo: OperationUndo,
@@ -159,6 +174,7 @@ impl Operation {
             started_at: None,
             completed_at: None,
             errors: Vec::new(),
+            failure: None,
             undo: OperationUndo::default(),
             undo_of: None,
             verify_transfer: false,
