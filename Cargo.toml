@@ -18,7 +18,7 @@ edition = "2024"
 license = "MIT"
 repository = "https://github.com/erikvullings/procyon"
 rust-version = "1.97"
-version = "0.8.0-17"
+version = "0.8.0-18"
 
 # Line-tables-only debug info is enough for backtraces/line-level debugging
 # and is much cheaper to generate and link than full debug info, which
