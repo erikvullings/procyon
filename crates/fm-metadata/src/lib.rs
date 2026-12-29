@@ -19,6 +19,7 @@ mod image_edit;
 mod image_summary;
 mod image_tags;
 mod jpeg_lossless;
+mod location_scrub;
 mod mp4_guard;
 mod pdf;
 mod pdf_partial;
@@ -60,7 +61,7 @@ pub use heif::{
 pub use image_batch::{
     ColorHandling, ImageBatchError, ImageCodec, ImageNote, ImagePlan, KeptField, MetadataPolicy,
     OutputFormat, Resize, ResizeTo, TransformedImage, Turn, UnalignedRotation, image_dimensions,
-    transform_image, transform_image_with,
+    transform_decoded_image_with, transform_image, transform_image_with,
 };
 pub use image_edit::{
     Change, EditableField, ImageEdit, ImageEditError, apply_image_edit, editable_fields,

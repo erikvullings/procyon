@@ -46,12 +46,15 @@ struct State<I, T> {
     next: usize,
 }
 
+type Work<I, T> = dyn Fn(I, &CancellationToken) -> T + Send + Sync;
+
 pub(crate) struct TransformAhead<I, T> {
     memory: Arc<Semaphore>,
     budget: u32,
     cpu: Arc<Semaphore>,
     window: usize,
-    work: Arc<dyn Fn(I) -> T + Send + Sync>,
+    /// Handed the operation's token, so that work which can stop does.
+    work: Arc<Work<I, T>>,
     state: Mutex<State<I, T>>,
 }
 
@@ -64,7 +67,7 @@ impl<I: Send + 'static, T: Send + 'static> TransformAhead<I, T> {
     pub(crate) fn new(
         window: usize,
         budget: u32,
-        work: impl Fn(I) -> T + Send + Sync + 'static,
+        work: impl Fn(I, &CancellationToken) -> T + Send + Sync + 'static,
     ) -> Self {
         Self::with_cpu(Arc::clone(&CPU), window, budget, work)
     }
@@ -73,7 +76,7 @@ impl<I: Send + 'static, T: Send + 'static> TransformAhead<I, T> {
         cpu: Arc<Semaphore>,
         window: usize,
         budget: u32,
-        work: impl Fn(I) -> T + Send + Sync + 'static,
+        work: impl Fn(I, &CancellationToken) -> T + Send + Sync + 'static,
     ) -> Self {
         let budget = budget.max(1);
         Self {
@@ -108,14 +111,16 @@ impl<I: Send + 'static, T: Send + 'static> TransformAhead<I, T> {
         let cancellation = cancellation.clone();
         tokio::spawn(async move {
             let slot = tokio::select! {
+                // A slot freed at the same moment must not start cancelled work.
+                biased;
                 () = cancellation.cancelled() => return None,
                 slot = cpu.acquire_owned() => slot.ok()?,
             };
-            // The slot goes with the work, which cannot be interrupted once it runs.
+            // The slot goes with the work, which is only interrupted where it looks itself.
             tokio::task::spawn_blocking(move || {
                 let _slot = slot;
                 Computed {
-                    value: work(input),
+                    value: work(input, &cancellation),
                     _memory: memory,
                 }
             })
@@ -184,6 +189,7 @@ impl<I: Send + 'static, T: Send + 'static> TransformAhead<I, T> {
         }
         drop(state);
         let computed = tokio::select! {
+            biased;
             () = cancellation.cancelled() => return Err(cancelled()),
             computed = job => computed.map_err(|error| ExecutionError::Failed(error.to_string()))?,
         };

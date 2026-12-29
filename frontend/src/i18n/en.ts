@@ -5769,6 +5769,7 @@ export const en = {
     reason_unreadable: 'The file could not be read as an image',
     reason_unwritable: 'The image could not be written',
     reason_tooLarge: 'The file is too large',
+    note_extrasRemoved: 'extra pictures or video stored in the file were removed',
     note_firstFrameOnly: 'only the first frame was kept',
     note_metadataNotCarried: 'some metadata could not be carried over',
     files: { 1: '1 image', n: '{n} images' },

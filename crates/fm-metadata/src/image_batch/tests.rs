@@ -466,3 +466,161 @@ fn a_host_encoder_gets_only_what_the_policy_leaves() {
         assert!(!tags.contains(&exif::Tag::GPSLatitude));
     }
 }
+
+/// A position as XMP writes it, and a title that is not one.
+const XMP: &str = concat!(
+    r#"<x:xmpmeta xmlns:x="adobe:ns:meta/">"#,
+    r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">"#,
+    r#"<rdf:Description rdf:about="" xmlns:exif="http://ns.adobe.com/exif/1.0/" "#,
+    r#"xmlns:dc="http://purl.org/dc/elements/1.1/" exif:GPSLatitude="52,5.0N">"#,
+    r#"<exif:GPSLongitude>4,19.0E</exif:GPSLongitude><dc:title>Kept title</dc:title>"#,
+    r#"</rdf:Description></rdf:RDF></x:xmpmeta>"#,
+);
+
+fn holds(bytes: &[u8], text: &str) -> bool {
+    bytes
+        .windows(text.len())
+        .any(|window| window == text.as_bytes())
+}
+
+fn webp_with_xmp() -> Vec<u8> {
+    let plain = encode(&picture(6, 4), OutputFormat::Webp, 90, None, None).expect("encode");
+    let chunk = |name: &[u8], body: &[u8]| {
+        let mut chunk = name.to_vec();
+        chunk.extend_from_slice(&u32::try_from(body.len()).expect("size").to_le_bytes());
+        chunk.extend_from_slice(body);
+        chunk.resize(chunk.len() + body.len() % 2, 0);
+        chunk
+    };
+    // XMP flag, then the canvas size minus one.
+    let mut body = b"WEBP".to_vec();
+    body.extend(chunk(b"VP8X", &[0x04, 0, 0, 0, 5, 0, 0, 3, 0, 0]));
+    body.extend_from_slice(&plain[12..]);
+    body.extend(chunk(b"XMP ", XMP.as_bytes()));
+    chunk(b"RIFF", &body)
+}
+
+fn tiff_with_xmp() -> Vec<u8> {
+    use tiff::encoder::{TiffEncoder, colortype::RGB8};
+    use tiff::tags::Tag;
+
+    let mut bytes = Cursor::new(Vec::new());
+    let mut encoder = TiffEncoder::new(&mut bytes).expect("encoder");
+    let mut image = encoder.new_image::<RGB8>(6, 4).expect("image");
+    image
+        .encoder()
+        .write_tag(Tag::Unknown(700), XMP.as_bytes())
+        .expect("xmp");
+    image
+        .write_data(picture(6, 4).to_rgb8().as_raw())
+        .expect("pixels");
+    bytes.into_inner()
+}
+
+#[test]
+fn a_position_in_webp_or_tiff_xmp_goes_with_the_rest() {
+    for (label, original) in [("webp", webp_with_xmp()), ("tiff", tiff_with_xmp())] {
+        for (metadata, title) in [
+            (MetadataPolicy::RemoveLocation, true),
+            (MetadataPolicy::Strip(Vec::new()), false),
+        ] {
+            let plan = ImagePlan {
+                metadata: metadata.clone(),
+                ..ImagePlan::default()
+            };
+
+            let result = transform_image(&original, &plan).expect(label);
+
+            let what = format!("{label} {metadata:?}");
+            assert!(!holds(&result.bytes, "52,5.0N"), "{what}");
+            assert!(!holds(&result.bytes, "4,19.0E"), "{what}");
+            assert_eq!(holds(&result.bytes, "Kept title"), title, "{what}");
+            assert_eq!(dimensions(&result.bytes), (6, 4), "{what}");
+        }
+    }
+}
+
+/// A JPEG followed by a second picture, listed by an MPF segment, and a video.
+fn jpeg_with_trailers() -> Vec<u8> {
+    let primary = jpeg_with_tags(6, 4);
+    let mut bytes = primary[..2].to_vec();
+    bytes.extend_from_slice(&[0xFF, 0xE2, 0, 10]);
+    bytes.extend_from_slice(b"MPF\0MM\0*");
+    bytes.extend_from_slice(&primary[2..]);
+    bytes.extend_from_slice(&jpeg_with_tags(4, 4));
+    bytes.extend_from_slice(b"\0\0\0\x18ftypmp42 motion video 52,5.0N");
+    bytes
+}
+
+#[test]
+fn what_follows_a_jpeg_goes_when_its_position_must() {
+    let original = jpeg_with_trailers();
+    for plan in [
+        ImagePlan {
+            metadata: MetadataPolicy::RemoveLocation,
+            ..ImagePlan::default()
+        },
+        ImagePlan {
+            metadata: MetadataPolicy::Strip(vec![KeptField::Copyright]),
+            ..ImagePlan::default()
+        },
+        ImagePlan {
+            turn: Some(Turn::Half),
+            rotate_pixels: true,
+            unaligned: UnalignedRotation::OrientationTag,
+            metadata: MetadataPolicy::RemoveLocation,
+            ..ImagePlan::default()
+        },
+    ] {
+        let result = transform_image(&original, &plan).expect("transform");
+
+        assert!(result.bytes.ends_with(&[0xFF, 0xD9]), "{plan:?}");
+        assert!(!holds(&result.bytes, "ftypmp42"), "{plan:?}");
+        assert!(!holds(&result.bytes, "MPF\0"), "{plan:?}");
+        assert!(
+            result.notes.contains(&ImageNote::ExtrasRemoved)
+                || result.notes.contains(&ImageNote::FirstFrameOnly),
+            "{plan:?}"
+        );
+        assert_eq!(dimensions(&result.bytes), (6, 4), "{plan:?}");
+    }
+    let kept = transform_image(
+        &original,
+        &ImagePlan {
+            turn: Some(Turn::Half),
+            ..ImagePlan::default()
+        },
+    )
+    .expect("rotate");
+    assert!(holds(&kept.bytes, "ftypmp42"));
+}
+
+/// An EXIF block whose second directory holds a thumbnail with a recognisable content.
+fn exif_with_thumbnail() -> Vec<u8> {
+    let entry = |tag: u16, value: u32| {
+        let mut entry = tag.to_le_bytes().to_vec();
+        entry.extend_from_slice(&4_u16.to_le_bytes());
+        entry.extend_from_slice(&1_u32.to_le_bytes());
+        entry.extend_from_slice(&value.to_le_bytes());
+        entry
+    };
+    let mut exif = b"II*\0\x08\0\0\0".to_vec();
+    // First directory at 8 (one entry, ends at 26), second at 26 (two, ends at 56).
+    exif.extend_from_slice(&1_u16.to_le_bytes());
+    exif.extend(entry(0x0112, 1));
+    exif.extend_from_slice(&26_u32.to_le_bytes());
+    exif.extend_from_slice(&2_u16.to_le_bytes());
+    exif.extend(entry(0x0201, 56));
+    exif.extend(entry(0x0202, 16));
+    exif.extend_from_slice(&0_u32.to_le_bytes());
+    exif.extend_from_slice(b"OLD-THUMBNAIL!!!");
+    exif
+}
+
+#[test]
+fn the_old_thumbnail_is_blanked_not_only_unlinked() {
+    let scrubbed = scrubbed_exif(exif_with_thumbnail(), false).expect("scrubbed");
+
+    assert!(!holds(&scrubbed, "THUMBNAIL"));
+    assert_eq!(block_tags(&scrubbed), vec![exif::Tag::Orientation]);
+}

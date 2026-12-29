@@ -21,6 +21,7 @@ use crate::image_edit::{
     Change, EditableField, ImageEdit, apply_image_edit, copy_jpeg_text_metadata, editable_fields,
 };
 use crate::jpeg_lossless;
+use crate::location_scrub::has_jpeg_extras;
 
 /// A quarter turn or mirroring of the picture as it is shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -239,6 +240,8 @@ pub enum ImageNote {
     ProfileNotConverted,
     /// The source can only be rewritten by compressing it again (HEIC).
     Recompressed,
+    /// Pictures or video stored after a JPEG were removed with its position.
+    ExtrasRemoved,
 }
 
 impl ImageNote {
@@ -254,6 +257,7 @@ impl ImageNote {
             Self::ConvertedToSrgb => "convertedToSrgb",
             Self::ProfileNotConverted => "profileNotConverted",
             Self::Recompressed => "recompressed",
+            Self::ExtrasRemoved => "extrasRemoved",
         }
     }
 }
@@ -330,6 +334,34 @@ pub fn transform_image_with(
     codec: &dyn ImageCodec,
 ) -> Result<TransformedImage, ImageBatchError> {
     validate(plan)?;
+    let mut result = run(bytes, plan, codec, false)?;
+    if plan.metadata != MetadataPolicy::Keep && has_jpeg_extras(bytes) {
+        result.notes.push(ImageNote::ExtrasRemoved);
+    }
+    Ok(result)
+}
+
+/// [`transform_image_with`] for `bytes` that are the decoded form of a picture in another
+/// format (HEIC): writing them out converts it, whatever format they happen to be in.
+///
+/// # Errors
+///
+/// Fails without output for unsupported or damaged images and invalid values.
+pub fn transform_decoded_image_with(
+    bytes: &[u8],
+    plan: &ImagePlan,
+    codec: &dyn ImageCodec,
+) -> Result<TransformedImage, ImageBatchError> {
+    validate(plan)?;
+    run(bytes, plan, codec, true)
+}
+
+fn run(
+    bytes: &[u8],
+    plan: &ImagePlan,
+    codec: &dyn ImageCodec,
+    decoded: bool,
+) -> Result<TransformedImage, ImageBatchError> {
     let source = image::guess_format(bytes).map_err(|_| ImageBatchError::UnsupportedFormat)?;
     let reader = ImageReader::with_format(Cursor::new(bytes), source);
     let mut decoder = reader
@@ -355,7 +387,7 @@ pub fn transform_image_with(
         .filter(|size| *size != turned);
     let same_format = OutputFormat::of(source);
     let target = plan.format.or(same_format);
-    let converts = plan.format.is_some() && plan.format != same_format;
+    let converts = plan.format.is_some() && (decoded || plan.format != same_format);
     if let Some(format @ (OutputFormat::Avif | OutputFormat::Heic)) = plan.format
         && !codec.supports(format)
     {
@@ -832,6 +864,8 @@ fn encode(
 pub(crate) fn scrubbed_exif(mut exif: Vec<u8>, remove_location: bool) -> Option<Vec<u8>> {
     const ORIENTATION: u16 = 0x0112;
     const GPS_POINTER: u16 = 0x8825;
+    const THUMBNAIL_OFFSET: u16 = 0x0201;
+    const THUMBNAIL_LENGTH: u16 = 0x0202;
     let little = match exif.get(..2)? {
         b"II" => true,
         b"MM" => false,
@@ -858,7 +892,29 @@ pub(crate) fn scrubbed_exif(mut exif: Vec<u8>, remove_location: bool) -> Option<
     let count = usize::from(short(&exif, first)?);
     let end = first + 2 + 12 * count;
     exif.get(first..end + 4)?;
-    // No second directory: that is where the thumbnail of the old picture hangs.
+    // No second directory: that is where the thumbnail of the old picture hangs. Its bytes go
+    // too, as they still show what may have been cropped or turned away.
+    if let Some(second) = long(&exif, end).filter(|second| *second != 0) {
+        let entries = short(&exif, second).map_or(0, usize::from);
+        let (mut offset, mut length) = (None, None);
+        for index in 0..entries {
+            let entry = second + 2 + 12 * index;
+            match short(&exif, entry) {
+                Some(THUMBNAIL_OFFSET) => offset = long(&exif, entry + 8),
+                Some(THUMBNAIL_LENGTH) => length = long(&exif, entry + 8),
+                _ => {}
+            }
+        }
+        let mut blank = |at: usize, length: usize| {
+            if let Some(bytes) = exif.get_mut(at..at.saturating_add(length)) {
+                bytes.fill(0);
+            }
+        };
+        if let (Some(offset), Some(length)) = (offset, length) {
+            blank(offset, length);
+        }
+        blank(second, 2 + 12 * entries + 4);
+    }
     exif[end..end + 4].fill(0);
     let mut position = None;
     for index in 0..count {

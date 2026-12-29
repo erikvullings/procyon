@@ -9,6 +9,7 @@ use fm_metadata::{
 };
 use image::DynamicImage;
 use ravif::{Encoder, Img, RGB8, RGBA8};
+use tokio_util::sync::CancellationToken;
 
 /// Encoder effort, 1 (slowest) to 10. Above the library's 4, so a batch finishes in reasonable
 /// time; files are a few percent larger for it.
@@ -21,11 +22,12 @@ pub(crate) const HEIC_AVAILABLE: bool = cfg!(target_os = "macos");
 pub(crate) fn transform(
     bytes: &[u8],
     plan: &ImagePlan,
+    cancellation: &CancellationToken,
 ) -> Result<TransformedImage, ImageBatchError> {
     if is_heif(bytes) {
-        return heic::transform(bytes, plan);
+        return heic::transform(bytes, plan, cancellation);
     }
-    transform_image_with(bytes, plan, &HostCodec)
+    transform_image_with(bytes, plan, &HostCodec(cancellation.clone()))
 }
 
 /// Whether the file is a HEIF with HEVC pictures.
@@ -42,7 +44,8 @@ pub(crate) fn is_heif(bytes: &[u8]) -> bool {
         .is_some_and(|brands| brands.windows(4).any(|brand| brand == b"avif"))
 }
 
-struct HostCodec;
+/// Holds the token that stops the system codec.
+struct HostCodec(CancellationToken);
 
 impl ImageCodec for HostCodec {
     fn supports(&self, format: OutputFormat) -> bool {
@@ -63,7 +66,7 @@ impl ImageCodec for HostCodec {
     ) -> Result<Vec<u8>, String> {
         match format {
             OutputFormat::Avif => avif(picture, quality, exif),
-            OutputFormat::Heic => heic::encode(picture, quality, profile, exif),
+            OutputFormat::Heic => heic::encode(picture, quality, profile, exif, &self.0),
             _ => Err("no encoder for this format".to_owned()),
         }
     }
@@ -117,11 +120,12 @@ mod heic {
 
     use fm_metadata::{
         ColorHandling, ImageBatchError, ImageNote, ImagePlan, MetadataPolicy, OutputFormat,
-        TransformedImage, transform_image_with,
+        TransformedImage, transform_decoded_image_with,
     };
     use image::codecs::png::PngEncoder;
     use image::metadata::Orientation;
     use image::{DynamicImage, ImageDecoder, ImageEncoder, ImageFormat, ImageReader};
+    use tokio_util::sync::CancellationToken;
 
     use super::HostCodec;
 
@@ -133,16 +137,17 @@ mod heic {
         from: &str,
         format: &str,
         quality: Option<u8>,
+        cancellation: &CancellationToken,
     ) -> Result<Vec<u8>, String> {
         let folder = tempfile::tempdir().map_err(|error| error.to_string())?;
         let input = folder.path().join(format!("in.{from}"));
         let output = folder.path().join(format!("out.{format}"));
         std::fs::write(&input, bytes).map_err(|error| error.to_string())?;
-        run(&input, &output, format, quality)?;
+        run(command(&input, &output, format, quality), cancellation)?;
         std::fs::read(&output).map_err(|_| "the system codec wrote nothing".to_owned())
     }
 
-    fn run(input: &Path, output: &Path, format: &str, quality: Option<u8>) -> Result<(), String> {
+    fn command(input: &Path, output: &Path, format: &str, quality: Option<u8>) -> Command {
         let mut command = Command::new("/usr/bin/sips");
         command.args(["-s", "format", format]);
         if let Some(quality) = quality {
@@ -155,16 +160,24 @@ mod heic {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
+        command
+    }
+
+    /// Runs the codec to its end, killing it when it takes too long or is no longer wanted.
+    pub(super) fn run(
+        mut command: Command,
+        cancellation: &CancellationToken,
+    ) -> Result<(), String> {
         let mut child = command.spawn().map_err(|error| error.to_string())?;
         let started = Instant::now();
         loop {
             match child.try_wait().map_err(|error| error.to_string())? {
                 Some(status) if status.success() => return Ok(()),
                 Some(_) => return Err("the system codec refused the picture".to_owned()),
-                None if started.elapsed() > TIMEOUT => {
+                None if cancellation.is_cancelled() || started.elapsed() > TIMEOUT => {
                     let _ = child.kill();
                     let _ = child.wait();
-                    return Err("the system codec took too long".to_owned());
+                    return Err("the system codec was stopped".to_owned());
                 }
                 None => std::thread::sleep(Duration::from_millis(20)),
             }
@@ -176,6 +189,7 @@ mod heic {
         quality: u8,
         profile: Option<&[u8]>,
         exif: Option<&[u8]>,
+        cancellation: &CancellationToken,
     ) -> Result<Vec<u8>, String> {
         let mut png = Vec::new();
         let mut encoder = PngEncoder::new(&mut png);
@@ -188,7 +202,7 @@ mod heic {
         picture
             .write_with_encoder(encoder)
             .map_err(|error| error.to_string())?;
-        sips(&png, "png", "heic", Some(quality))
+        sips(&png, "png", "heic", Some(quality), cancellation)
     }
 
     /// HEIC in: the system decodes it to a PNG carrying its profile and EXIF, which then goes
@@ -196,8 +210,10 @@ mod heic {
     pub(super) fn transform(
         bytes: &[u8],
         plan: &ImagePlan,
+        cancellation: &CancellationToken,
     ) -> Result<TransformedImage, ImageBatchError> {
-        let png = sips(bytes, "heic", "png", None).map_err(ImageBatchError::Decode)?;
+        let png =
+            sips(bytes, "heic", "png", None, cancellation).map_err(ImageBatchError::Decode)?;
         let mut decoder = ImageReader::with_format(Cursor::new(&png), ImageFormat::Png)
             .into_decoder()
             .map_err(|error| ImageBatchError::Decode(error.to_string()))?;
@@ -220,7 +236,8 @@ mod heic {
             // Not a conversion, so the colours stay unless asked otherwise.
             plan.color.get_or_insert(ColorHandling::Keep);
         }
-        let mut result = transform_image_with(&png, &plan, &HostCodec)?;
+        let mut result =
+            transform_decoded_image_with(&png, &plan, &HostCodec(cancellation.clone()))?;
         if stays_heic {
             result.notes.push(ImageNote::Recompressed);
         }
@@ -238,12 +255,14 @@ mod heic {
 mod heic {
     use fm_metadata::{ImageBatchError, ImagePlan, TransformedImage};
     use image::DynamicImage;
+    use tokio_util::sync::CancellationToken;
 
     pub(super) fn encode(
         _picture: &DynamicImage,
         _quality: u8,
         _profile: Option<&[u8]>,
         _exif: Option<&[u8]>,
+        _cancellation: &CancellationToken,
     ) -> Result<Vec<u8>, String> {
         Err("HEIC needs macOS".to_owned())
     }
@@ -251,6 +270,7 @@ mod heic {
     pub(super) fn transform(
         _bytes: &[u8],
         _plan: &ImagePlan,
+        _cancellation: &CancellationToken,
     ) -> Result<TransformedImage, ImageBatchError> {
         Err(ImageBatchError::UnsupportedFormat)
     }
@@ -264,6 +284,34 @@ mod tests {
     use image::{ImageFormat, Rgb, RgbImage};
 
     use super::*;
+
+    fn transform(bytes: &[u8], plan: &ImagePlan) -> Result<TransformedImage, ImageBatchError> {
+        super::transform(bytes, plan, &CancellationToken::new())
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_cancelled_system_codec_is_killed() {
+        let mut slow = std::process::Command::new("/bin/sleep");
+        slow.arg("30");
+        let cancellation = CancellationToken::new();
+        cancellation.cancel();
+        let started = std::time::Instant::now();
+
+        assert!(heic::run(slow, &cancellation).is_err());
+
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_heic_becomes_a_png_in_srgb() {
+        let png = transform(&tagged_heic(), &to(OutputFormat::Png)).expect("heic to png");
+
+        assert_eq!(png.extension, "png");
+        assert_eq!(fm_metadata::image_dimensions(&png.bytes), Some((64, 32)));
+        assert!(!png.bytes.windows(4).any(|window| window == b"iCCP"));
+    }
 
     fn png(width: u32, height: u32) -> Vec<u8> {
         let mut bytes = Vec::new();

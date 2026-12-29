@@ -5,6 +5,7 @@
 //! For JPEG, XMP and an already present IPTC block are kept consistent with the edited fields so
 //! readers that prefer them do not show stale values. Formats are explicit: [`editable_fields`].
 
+use crate::location_scrub::{Scrub, scrub_hidden};
 use little_exif::exif_tag::ExifTag;
 use little_exif::filetype::FileExtension;
 use little_exif::ifd::ExifTagGroup;
@@ -625,6 +626,20 @@ fn xmp_parts(segment: &JpegSegment) -> Result<(&str, &str, &str), ImageEditError
     Ok((text(header)?, text(document)?, text(trailer)?))
 }
 
+/// `document` without the position it may name, everything else kept.
+pub(crate) fn xmp_without_gps(document: &str) -> Result<String, ImageEditError> {
+    let changes = XmpChanges {
+        title: &Change::Keep,
+        description: &Change::Keep,
+        rights: &Change::Keep,
+        creator: &Change::Keep,
+        keywords: &Change::Keep,
+        rating: &Change::Keep,
+        strip_gps: true,
+    };
+    rewrite_xmp(document, &changes)
+}
+
 /// Rewrites an XMP document: managed properties are replaced, everything else is kept. The
 /// `rdf:RDF` element may be wrapped (`x:xmpmeta`) or be the root.
 fn rewrite_xmp(document: &str, changes: &XmpChanges<'_>) -> Result<String, ImageEditError> {
@@ -1048,6 +1063,13 @@ pub fn apply_image_edit(bytes: &[u8], edit: &ImageEdit) -> Result<Vec<u8>, Image
         }
     }
     let file_type = file_extension(format);
+    let removes_location = edit.remove_location || matches!(edit.gps, Change::Clear);
+    let scrubbed = match (edit.remove_all, removes_location) {
+        (true, _) => Some(scrub_hidden(bytes, format, Scrub::Everything)?),
+        (false, true) => Some(scrub_hidden(bytes, format, Scrub::Location)?),
+        (false, false) => None,
+    };
+    let bytes = scrubbed.as_deref().unwrap_or(bytes);
     let existing_date = read_photo_info(bytes).date_taken;
 
     if edit.remove_all {
@@ -1089,7 +1111,7 @@ pub fn apply_image_edit(bytes: &[u8], edit: &ImageEdit) -> Result<Vec<u8>, Image
             creator: &edit.author,
             keywords: &edit.keywords,
             rating: &edit.rating,
-            strip_gps: edit.remove_location || matches!(edit.gps, Change::Clear),
+            strip_gps: removes_location,
         };
         edit_jpeg_xmp(&mut segments, &changes)?;
         edit_jpeg_iptc(&mut segments, edit);

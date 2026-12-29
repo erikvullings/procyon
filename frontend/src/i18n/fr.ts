@@ -5973,6 +5973,7 @@ export const fr = {
     reason_unreadable: 'Le fichier n’a pas pu être lu comme image',
     reason_unwritable: 'L’image n’a pas pu être écrite',
     reason_tooLarge: 'Le fichier est trop volumineux',
+    note_extrasRemoved: 'les images ou vidéos supplémentaires du fichier ont été supprimées',
     note_firstFrameOnly: 'seule la première image a été conservée',
     note_metadataNotCarried: 'certaines métadonnées n’ont pas pu être reprises',
     files: { 1: '1 image', n: '{n} images' },

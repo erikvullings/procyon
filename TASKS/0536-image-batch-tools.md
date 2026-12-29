@@ -94,3 +94,7 @@ One PR per action, strip metadata first (smallest).
   - `fm-metadata` is in the semantic worker closure, so the desktop gate needs a new Gemma
     candidate (started by the push to `main`). `ravif`/`rav1e` are not in the worker.
 
+- 2026-12-29 claude: review fixes. Removing metadata or location also cleans WebP/TIFF XMP
+  (`fm-metadata/src/location_scrub.rs`) and cuts what follows a JPEG (MPF pictures, motion video;
+  noted as `extrasRemoved`); this also applies to the metadata editor. HEIC converts to PNG.
+  Cancelling kills `sips`. The old EXIF thumbnail's bytes are blanked.

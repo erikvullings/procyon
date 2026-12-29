@@ -116,7 +116,9 @@ fn ahead(plan: ImagePlan) -> Ahead {
     TransformAhead::new(
         cpu_budget() + 1,
         MEMORY_BUDGET_MIB,
-        move |bytes: Vec<u8>| image_codecs::transform(&bytes, &plan),
+        move |bytes: Vec<u8>, cancellation: &CancellationToken| {
+            image_codecs::transform(&bytes, &plan, cancellation)
+        },
     )
 }
 
@@ -314,6 +316,10 @@ impl OperationExecutor for TransformImagesExecutor {
         else {
             return Err(ExecutionError::Failed("image was not transformed".into()));
         };
+        // Before the result is looked at: stopped work is not a picture that failed.
+        if cancellation.is_cancelled() {
+            return Err(ExecutionError::Provider(fm_vfs::VfsError::Cancelled));
+        }
         let image = match &computed.value {
             Ok(image) => image,
             Err(error) => {
@@ -321,9 +327,6 @@ impl OperationExecutor for TransformImagesExecutor {
                 return Ok(untouched(&item.entry, reason_of(error), &error.to_string()));
             }
         };
-        if cancellation.is_cancelled() {
-            return Err(ExecutionError::Provider(fm_vfs::VfsError::Cancelled));
-        }
         let source_name = item.entry.location.name().unwrap_or_default();
         let stem = source_name
             .rsplit_once('.')

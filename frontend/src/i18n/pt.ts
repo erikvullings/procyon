@@ -5916,6 +5916,7 @@ export const pt = {
     reason_unreadable: 'Não foi possível ler o ficheiro como imagem',
     reason_unwritable: 'Não foi possível escrever a imagem',
     reason_tooLarge: 'O ficheiro é demasiado grande',
+    note_extrasRemoved: 'as imagens ou vídeos adicionais no ficheiro foram removidos',
     note_firstFrameOnly: 'só o primeiro fotograma foi mantido',
     note_metadataNotCarried: 'alguns metadados não foram transportados',
     files: { 1: '1 imagem', n: '{n} imagens' },

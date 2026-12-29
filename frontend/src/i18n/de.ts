@@ -5987,6 +5987,7 @@ export const de = {
     reason_unreadable: 'Die Datei ließ sich nicht als Bild lesen',
     reason_unwritable: 'Das Bild ließ sich nicht schreiben',
     reason_tooLarge: 'Die Datei ist zu groß',
+    note_extrasRemoved: 'zusätzliche Bilder oder Videos in der Datei wurden entfernt',
     note_firstFrameOnly: 'nur das erste Einzelbild wurde übernommen',
     note_metadataNotCarried: 'einige Metadaten konnten nicht übernommen werden',
     files: { 1: '1 Bild', n: '{n} Bilder' },

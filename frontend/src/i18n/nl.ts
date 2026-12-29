@@ -5921,6 +5921,7 @@ export const nl = {
     reason_unreadable: 'Het bestand kon niet als afbeelding worden gelezen',
     reason_unwritable: 'De afbeelding kon niet worden geschreven',
     reason_tooLarge: 'Het bestand is te groot',
+    note_extrasRemoved: 'extra afbeeldingen of video in het bestand zijn verwijderd',
     note_firstFrameOnly: 'alleen het eerste beeld is behouden',
     note_metadataNotCarried: 'sommige metagegevens konden niet worden overgenomen',
     files: { 1: '1 afbeelding', n: '{n} afbeeldingen' },

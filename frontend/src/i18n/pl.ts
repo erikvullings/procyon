@@ -5871,6 +5871,7 @@ export const pl = {
     reason_unreadable: 'Nie udało się odczytać pliku jako obrazu',
     reason_unwritable: 'Nie udało się zapisać obrazu',
     reason_tooLarge: 'Plik jest za duży',
+    note_extrasRemoved: 'usunięto dodatkowe obrazy lub wideo zapisane w pliku',
     note_firstFrameOnly: 'zachowano tylko pierwszą klatkę',
     note_metadataNotCarried: 'części metadanych nie udało się przenieść',
     files: { 1: '1 obraz', n: 'Obrazy: {n}' },

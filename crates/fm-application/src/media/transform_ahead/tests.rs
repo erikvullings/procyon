@@ -18,7 +18,7 @@ fn ahead(cpus: usize, window: usize, budget: u32) -> (Arc<Gauge>, TransformAhead
         Arc::new(Semaphore::new(cpus)),
         window,
         budget,
-        move |input: usize| {
+        move |input: usize, _: &CancellationToken| {
             let now = seen.running.fetch_add(1, Ordering::SeqCst) + 1;
             seen.most.fetch_max(now, Ordering::SeqCst);
             std::thread::sleep(Duration::from_millis(30));
@@ -130,10 +130,12 @@ async fn cancelling_stops_starting_work() {
     pipeline.result(0, 8, load, &token).await.expect("first");
 
     token.cancel();
+    // A loaded machine may have computed some before this point; only the running one follows.
+    let before = gauge.computed.load(Ordering::SeqCst);
     assert!(pipeline.result(1, 8, load, &token).await.is_err());
     pipeline.clear().await;
     tokio::time::sleep(Duration::from_millis(150)).await;
 
     let computed = gauge.computed.load(Ordering::SeqCst);
-    assert!(computed <= 3, "{computed}");
+    assert!(computed <= before + 1, "{before} then {computed}");
 }
