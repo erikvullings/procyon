@@ -1,6 +1,6 @@
 # 0537 PDF tools: merge, split, reorder, rotate, images to PDF
 
-Status: in_progress
+Status: done
 Priority: medium
 Subsystem: backend, frontend, viewers
 Depends on: none
@@ -65,3 +65,20 @@ converts PPTX to PDF.
   One password applies to all sources.
   Not done: page-thumbnail strip in the PDF viewer (select, drag, rotate, delete, Save as).
 - 2026-12-28 (Claude, wave 5 review): open: split names are fixed (`<name>-partN.pdf`), no user template.
+- 2026-12-29 claude: closed the open items.
+  - Page strip (`frontend/src/features/pdf-pages/`): header button in the PDF viewer; virtualised
+    thumbnails drawn with pdf.js; click/Ctrl/Shift selection, pointer drag, rotate, delete, reset;
+    keyboard: arrows, Alt+arrows move, R/Shift+R turn, Space, Ctrl+A, Delete (never reaches the file
+    list). "Save as..." runs `editPdf` action `arrange` (new file beside the original, conflict asked).
+    Not offered for converted presentations.
+  - Protected PDFs: the viewer asks for the password; saving keeps the protection unless removal is
+    ticked. The password stays in viewer memory.
+  - Split names: `nameTemplate` (`{name}`, required `{n}`), default `{name}-part{n}`; validated in
+    Rust. Fixed on the way: a one-off conflict answer applied to every later output of the same file.
+  - Limits: "Save as..." only takes a name, not another folder. Edits live as long as the opened
+    document (not kept after reopening, no unsaved-changes warning). Merge does not carry named
+    destinations. The PDF tools dialog does not prompt: without a password a protected file is
+    reported as needing one.
+  - Checked: unit/component tests; mock runtime in a browser (strip, drag, turn, delete, Save as).
+    Not checked by hand: Tauri desktop, HTTP runtime end to end, separate viewer window, a really
+    protected PDF in the viewer (pdf.js mocked in tests).
