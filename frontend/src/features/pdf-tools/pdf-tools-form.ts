@@ -33,15 +33,19 @@ export function pdfSources(entries: readonly EntrySummary[]): PdfSources {
   return { kind: 'none', entries: [] };
 }
 
-export function actionsFor(sources: PdfSources): PdfAction[] {
+export function actionsFor(sources: PdfSources): PdfToolsAction[] {
   if (sources.kind === 'picture') return ['imagesToPdf'];
   if (sources.kind === 'none') return [];
-  const each: PdfAction[] = ['split', 'extract', 'delete', 'rotate', 'compress'];
+  const each: PdfToolsAction[] = ['split', 'extract', 'delete', 'rotate', 'compress'];
   return sources.entries.length > 1 ? ['merge', ...each] : each;
 }
 
+/** `arrange` belongs to the viewer's page strip, not to this form. */
+export type PdfToolsAction = Exclude<PdfAction, 'arrange'>;
+
 export interface PdfForm {
-  readonly action: PdfAction;
+  readonly action: PdfToolsAction;
+  readonly nameTemplate: string;
   readonly splitBy: 'size' | 'ranges';
   readonly every: string;
   readonly pages: string;
@@ -57,6 +61,7 @@ export const DEFAULT_PDF_FORM: PdfForm = {
   action: 'split',
   splitBy: 'size',
   every: '1',
+  nameTemplate: '',
   pages: '',
   degrees: 90,
   pageSize: 'a4',
@@ -68,6 +73,20 @@ export const DEFAULT_PDF_FORM: PdfForm = {
 
 const RANGES = /^\s*\d+(\s*-\s*\d*)?(\s*,\s*\d+(\s*-\s*\d*)?)*\s*$/;
 const INVALID_NAME = /[/\\:*?"<>|\p{Cc}]/u;
+
+/** `name` with `.pdf` on the end; empty stays empty, and `undefined` when it is not a file name. */
+export function pdfFileName(name: string): string | undefined {
+  const trimmed = name.trim();
+  if (INVALID_NAME.test(trimmed) || trimmed === '.' || trimmed === '..') return undefined;
+  return trimmed === '' || /\.pdf$/i.test(trimmed) ? trimmed : `${trimmed}.pdf`;
+}
+
+/** Whether `template` gives every part of a split its own file name; empty uses the default. */
+export function isPartNameTemplate(template: string): boolean {
+  if (template === '') return true;
+  const filled = template.replaceAll('{name}', 'x').replaceAll('{n}', '1');
+  return template.includes('{n}') && !/[{}]/.test(filled) && pdfFileName(filled) !== undefined;
+}
 
 /** The request the form describes, or `undefined` while it is incomplete. */
 export function pdfEditOf(form: PdfForm): PdfEdit | undefined {
@@ -84,9 +103,8 @@ export function pdfEditOf(form: PdfForm): PdfEdit | undefined {
   switch (action) {
     case 'merge':
     case 'imagesToPdf': {
-      const name = form.name.trim();
-      if (INVALID_NAME.test(name)) return undefined;
-      const full = name === '' || /\.pdf$/i.test(name) ? name : `${name}.pdf`;
+      const full = pdfFileName(form.name);
+      if (full === undefined) return undefined;
       return {
         action,
         ...(full === '' ? {} : { name: full }),
@@ -95,11 +113,16 @@ export function pdfEditOf(form: PdfForm): PdfEdit | undefined {
       };
     }
     case 'split': {
+      const template = form.nameTemplate.trim();
+      if (!isPartNameTemplate(template)) return undefined;
+      const named = template === '' ? {} : { nameTemplate: template };
       if (form.splitBy === 'ranges') {
-        return validPages ? { action, pages, ...secret } : undefined;
+        return validPages ? { action, pages, ...named, ...secret } : undefined;
       }
       const every = Number(form.every);
-      return Number.isInteger(every) && every > 0 ? { action, every, ...secret } : undefined;
+      return Number.isInteger(every) && every > 0
+        ? { action, every, ...named, ...secret }
+        : undefined;
     }
     case 'extract':
     case 'delete':

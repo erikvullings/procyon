@@ -2,12 +2,18 @@ import m, { type FactoryComponent } from 'mithril';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
-import type { Location, PdfAction, PdfEdit } from '../../models';
-import { DEFAULT_PDF_FORM, moveUp, type PdfForm, pdfEditOf } from './pdf-tools-form';
+import type { Location, PdfEdit } from '../../models';
+import {
+  DEFAULT_PDF_FORM,
+  moveUp,
+  type PdfForm,
+  type PdfToolsAction,
+  pdfEditOf,
+} from './pdf-tools-form';
 
 export interface PdfToolsRequest {
   readonly files: readonly { readonly location: Location; readonly name: string }[];
-  readonly actions: readonly PdfAction[];
+  readonly actions: readonly PdfToolsAction[];
 }
 
 export interface PdfToolsDialogAttrs {
@@ -79,6 +85,9 @@ export const PdfToolsDialog: FactoryComponent<PdfToolsDialogAttrs> = () => {
           form.splitBy === 'size'
             ? text(t('pdfTools', 'pagesPerPart'), form.every, (every) => set({ every }), 'number')
             : pages(t('pdfTools', 'ranges')),
+          text(t('pdfTools', 'nameTemplate'), form.nameTemplate, (nameTemplate) =>
+            set({ nameTemplate }),
+          ),
         ];
       case 'extract':
       case 'delete':

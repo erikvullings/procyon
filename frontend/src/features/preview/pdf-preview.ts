@@ -166,6 +166,8 @@ export async function renderPdfPageToCanvas(
   containerWidth: number,
   containerHeight: number,
   zoom = 1,
+  /** Off for pictures of pages, which their container places (task 0537). */
+  centre = true,
 ): Promise<void> {
   const state = canvasRenderState.get(canvas) ?? { generation: 0 };
   const generation = state.generation + 1;
@@ -213,7 +215,7 @@ export async function renderPdfPageToCanvas(
   if (canvas.style.width !== cssWidth) canvas.style.width = cssWidth;
   if (canvas.style.height !== cssHeight) canvas.style.height = cssHeight;
   canvas.getContext('2d')?.drawImage(stagingCanvas, 0, 0);
-  centreOnDevicePixels(canvas, devicePixelRatio);
+  if (centre) centreOnDevicePixels(canvas, devicePixelRatio);
 }
 
 /** Centres the page in its scroll container at a whole device pixel. Flex centring of an odd-sized

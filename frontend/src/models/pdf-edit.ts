@@ -6,11 +6,20 @@ export type PdfAction =
   | 'delete'
   | 'rotate'
   | 'imagesToPdf'
-  | 'compress';
+  | 'compress'
+  | 'arrange';
 
 export type PdfPageSize = 'fit' | 'a4' | 'letter';
 
 export type PdfCompression = 'screen' | 'email' | 'print';
+
+/** One page of the result of `arrange`. */
+export interface PdfPageEdit {
+  /** Page number in the source, from 1. */
+  readonly page: number;
+  /** Extra clockwise rotation: 0, 90, 180 or 270. */
+  readonly rotate: number;
+}
 
 export interface PdfEdit {
   readonly action: PdfAction;
@@ -23,6 +32,10 @@ export interface PdfEdit {
   readonly compression?: PdfCompression;
   readonly password?: string;
   readonly removeProtection?: boolean;
-  /** Name of the result of `merge` and `imagesToPdf`. */
+  /** Name of the result of `merge`, `imagesToPdf` and `arrange`. */
   readonly name?: string;
+  /** Name of each part of `split`: `{name}` is the source's name, `{n}` the part's number. */
+  readonly nameTemplate?: string;
+  /** The pages of the result of `arrange`, in order. */
+  readonly arrangement?: PdfPageEdit[];
 }

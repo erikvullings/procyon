@@ -62,6 +62,19 @@ describe('PDF tools form', () => {
     });
   });
 
+  it('names split parts from a template that numbers them and is not a path', () => {
+    const form = { ...DEFAULT_PDF_FORM, action: 'split' as const };
+
+    expect(pdfEditOf({ ...form, nameTemplate: ' {name} {n} ' })).toEqual({
+      action: 'split',
+      every: 1,
+      nameTemplate: '{name} {n}',
+    });
+    for (const nameTemplate of ['{name}', '../{n}', 'a/{n}', '{n}{page}', '{n']) {
+      expect(pdfEditOf({ ...form, nameTemplate })).toBeUndefined();
+    }
+  });
+
   it('moves a file one place up', () => {
     expect(moveUp(['a', 'b', 'c'], 2)).toEqual(['a', 'c', 'b']);
     expect(moveUp(['a', 'b'], 0)).toEqual(['a', 'b']);
