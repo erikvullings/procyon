@@ -75,6 +75,15 @@ describe('PDF tools form', () => {
     }
   });
 
+  it('needs {name} in the part names when several files are split', () => {
+    const form = { ...DEFAULT_PDF_FORM, action: 'split' as const, nameTemplate: 'page-{n}' };
+
+    expect(pdfEditOf(form)).toBeDefined();
+    expect(pdfEditOf(form, 2)).toBeUndefined();
+    expect(pdfEditOf({ ...form, nameTemplate: '{name}-{n}' }, 2)).toBeDefined();
+    expect(pdfEditOf({ ...form, nameTemplate: '' }, 2)).toBeDefined();
+  });
+
   it('moves a file one place up', () => {
     expect(moveUp(['a', 'b', 'c'], 2)).toEqual(['a', 'c', 'b']);
     expect(moveUp(['a', 'b'], 0)).toEqual(['a', 'b']);

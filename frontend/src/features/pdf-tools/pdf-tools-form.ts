@@ -81,15 +81,19 @@ export function pdfFileName(name: string): string | undefined {
   return trimmed === '' || /\.pdf$/i.test(trimmed) ? trimmed : `${trimmed}.pdf`;
 }
 
-/** Whether `template` gives every part of a split its own file name; empty uses the default. */
-export function isPartNameTemplate(template: string): boolean {
+/**
+ * Whether `template` gives every part of a split its own file name; empty uses the default.
+ * Several files also need `{name}`, or one file's parts would take the next one's names.
+ */
+export function isPartNameTemplate(template: string, files = 1): boolean {
   if (template === '') return true;
+  if (files > 1 && !template.includes('{name}')) return false;
   const filled = template.replaceAll('{name}', 'x').replaceAll('{n}', '1');
   return template.includes('{n}') && !/[{}]/.test(filled) && pdfFileName(filled) !== undefined;
 }
 
 /** The request the form describes, or `undefined` while it is incomplete. */
-export function pdfEditOf(form: PdfForm): PdfEdit | undefined {
+export function pdfEditOf(form: PdfForm, files = 1): PdfEdit | undefined {
   const { action } = form;
   const secret =
     action === 'imagesToPdf' || form.password === ''
@@ -114,7 +118,7 @@ export function pdfEditOf(form: PdfForm): PdfEdit | undefined {
     }
     case 'split': {
       const template = form.nameTemplate.trim();
-      if (!isPartNameTemplate(template)) return undefined;
+      if (!isPartNameTemplate(template, files)) return undefined;
       const named = template === '' ? {} : { nameTemplate: template };
       if (form.splitBy === 'ranges') {
         return validPages ? { action, pages, ...named, ...secret } : undefined;

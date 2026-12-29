@@ -82,14 +82,19 @@ fn part_name(template: &str, stem: &str, number: &str) -> String {
     }
 }
 
-/// A template must give every part its own plain file name.
-pub(crate) fn check_names(edit: &PdfEditDto) -> Result<(), ApplicationError> {
+/// A template must give every part its own plain file name, also across `sources` files.
+pub(crate) fn check_names(edit: &PdfEditDto, sources: usize) -> Result<(), ApplicationError> {
     if edit.action == PdfActionDto::Split {
         let template = part_template(edit);
         let filled = template.replace("{name}", "x").replace("{n}", "1");
         if !template.contains("{n}") || filled.contains(['{', '}']) || !valid_name(&filled) {
             return Err(invalid(
                 "the name of the parts needs {n}, may use {name}, and cannot be a path",
+            ));
+        }
+        if sources > 1 && !template.contains("{name}") {
+            return Err(invalid(
+                "with several files the name of the parts needs {name}",
             ));
         }
     }
@@ -138,7 +143,7 @@ pub(crate) fn plan_edit_pdf(
     {
         return Err(invalid("arrange needs the pages of one file"));
     }
-    check_names(&edit)?;
+    check_names(&edit, request.sources.len())?;
     let destination: Option<Location> = request.destination.clone().map(Into::into);
     let mut sources = Vec::with_capacity(request.sources.len());
     for source in &request.sources {
@@ -454,9 +459,9 @@ impl OperationExecutor for EditPdfExecutor {
             if lock(&self.done).contains(&key) {
                 continue;
             }
-            // An answer for one name must not overwrite another; "apply to all" still does,
-            // through the resolution the scheduler then passes for every item.
-            let answered = lock(&self.conflicting).as_ref() == Some(&key);
+            // An answer for one name must not overwrite another, unless it was for all.
+            let answered =
+                progress.applies_to_all() || lock(&self.conflicting).as_ref() == Some(&key);
             let written = NewOutput {
                 source_provider: &source_provider,
                 source: &item.entry,

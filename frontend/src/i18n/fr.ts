@@ -6316,6 +6316,8 @@ export const fr = {
     noFiles: 'Sélectionnez seulement des PDF, ou seulement des images.',
     started: 'Traitement PDF lancé.',
     failed: 'Impossible de démarrer : {message}',
+    passwordNeeded: 'Protégé par mot de passe. Saisissez le mot de passe pour :',
+    nameTemplateSeveral: 'Avec plusieurs fichiers, le nom des parties doit contenir {name}.',
     reason_unreadable: 'Le fichier n’a pas pu être lu comme PDF',
     reason_passwordRequired: 'Mot de passe manquant ou incorrect',
     reason_invalidPages: 'Les pages choisies ne correspondent pas à ce document',

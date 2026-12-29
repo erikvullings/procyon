@@ -339,7 +339,13 @@ pub fn merge_pdfs(
     let mut protection = None;
     let mut next_id = merged.max_id + 1;
     for (title, mut source) in sources {
-        protection = protection.or(source.protection);
+        if protection.is_none()
+            && let Some(state) = source.protection.take()
+        {
+            // Up to AES-128 the key is derived from the file identifier, so it goes with it.
+            let identifier = source.document.trailer.get(b"ID").ok().cloned();
+            protection = Some((state, identifier));
+        }
         source.document.renumber_objects_with(next_id);
         next_id = source.document.max_id + 1;
         let document = source.document;
@@ -440,11 +446,16 @@ pub fn merge_pdfs(
     merged.prune_objects();
     merged.renumber_objects();
     // Encryption needs a file identifier.
-    let identifier = Object::string_literal(format!("procyon-{count}-{}", merged.max_id));
-    merged
-        .trailer
-        .set("ID", vec![identifier.clone(), identifier]);
-    save(merged, protection.as_ref().filter(|_| keep_protection))
+    let (protection, identifier) = match protection.filter(|_| keep_protection) {
+        Some((state, identifier)) => (Some(state), identifier),
+        None => (None, None),
+    };
+    let identifier = identifier.unwrap_or_else(|| {
+        let own = Object::string_literal(format!("procyon-{count}-{}", merged.max_id));
+        vec![own.clone(), own].into()
+    });
+    merged.trailer.set("ID", identifier);
+    save(merged, protection.as_ref())
 }
 
 /// Page size for pictures turned into pages.
@@ -1001,6 +1012,85 @@ mod tests {
         );
         let removed = extract_pages(&source, &[2], false).expect("extract");
         assert_eq!(texts(&removed), vec!["b"]);
+    }
+
+    #[test]
+    fn a_protected_merge_still_needs_its_password() {
+        use lopdf::encryption::crypt_filters::{Aes128CryptFilter, Aes256CryptFilter, CryptFilter};
+        use std::{collections::BTreeMap, sync::Arc};
+
+        let plain = Document::load_mem(&document(&["a"])).expect("load");
+        let filters = |filter: Arc<dyn CryptFilter>| BTreeMap::from([(b"StdCF".to_vec(), filter)]);
+        let permissions = lopdf::Permissions::all();
+        let versions = [
+            (
+                "RC4",
+                lopdf::EncryptionVersion::V2 {
+                    document: &plain,
+                    owner_password: "owner",
+                    user_password: "secret",
+                    key_length: 128,
+                    permissions,
+                },
+            ),
+            (
+                "AES-128",
+                lopdf::EncryptionVersion::V4 {
+                    document: &plain,
+                    encrypt_metadata: true,
+                    crypt_filters: filters(Arc::new(Aes128CryptFilter)),
+                    stream_filter: b"StdCF".to_vec(),
+                    string_filter: b"StdCF".to_vec(),
+                    owner_password: "owner",
+                    user_password: "secret",
+                    permissions,
+                },
+            ),
+            (
+                "AES-256",
+                lopdf::EncryptionVersion::V5 {
+                    encrypt_metadata: true,
+                    crypt_filters: filters(Arc::new(Aes256CryptFilter)),
+                    file_encryption_key: &[7; 32],
+                    stream_filter: b"StdCF".to_vec(),
+                    string_filter: b"StdCF".to_vec(),
+                    owner_password: "owner",
+                    user_password: "secret",
+                    permissions,
+                },
+            ),
+        ];
+        for (label, version) in versions {
+            let mut locked = plain.clone();
+            let state = EncryptionState::try_from(version).expect("state");
+            locked.encrypt(&state).expect("encrypt");
+            let mut bytes = Vec::new();
+            locked.save_to(&mut bytes).expect("save");
+            let protected = load_pdf(&bytes, Some("secret")).expect(label);
+
+            let merged = merge_pdfs(
+                vec![
+                    ("open".into(), source(&["open"])),
+                    ("locked".into(), protected),
+                ],
+                true,
+            )
+            .expect(label);
+
+            assert_eq!(
+                load_pdf(&merged, None).unwrap_err(),
+                PdfError::PasswordRequired,
+                "{label}"
+            );
+            let reopened = load_pdf(&merged, Some("secret")).expect(label);
+            let document = &reopened.document;
+            let text: Vec<String> = document
+                .get_pages()
+                .keys()
+                .map(|page| document.extract_text(&[*page]).expect(label).trim().into())
+                .collect();
+            assert_eq!(text, ["open", "a"], "{label}");
+        }
     }
 
     fn png(width: u32, height: u32) -> Vec<u8> {

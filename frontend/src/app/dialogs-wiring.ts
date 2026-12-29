@@ -31,6 +31,7 @@ import {
   SET_UP_NOTES_ACTION_ID,
   TODAYS_NOTE_ACTION_ID,
 } from '../features/notes/notes-actions';
+import { createPdfPasswordRetry, type PdfRun } from '../features/pdf-tools/pdf-password-retry';
 import { actionsFor, PDF_TOOLS_ACTION_ID, pdfSources } from '../features/pdf-tools/pdf-tools-form';
 import {
   ANNOTATE_PHOTOS_ACTION_ID,
@@ -853,11 +854,20 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     m.redraw();
   }
 
-  function confirmPdfTools(sources: readonly Location[], edit: PdfEdit): void {
+  const pdfPasswordRetry = createPdfPasswordRetry((request) => {
+    setRequest(shellState, 'pdfToolsRequest', request);
+    m.redraw();
+  });
+
+  function confirmPdfTools(run: PdfRun, edit: PdfEdit): void {
     setRequest(shellState, 'pdfToolsRequest', undefined);
     void shellState.opsController
-      .editPdf(sources, edit)
-      .then(() => {
+      .editPdf(
+        run.files.map((file) => file.location),
+        edit,
+      )
+      .then((operation) => {
+        pdfPasswordRetry.started(operation.id, run);
         toast({ text: t('pdfTools', 'started') });
         m.redraw();
       })
@@ -1282,6 +1292,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     confirmConvertGeo,
     confirmImageBatch,
     confirmPdfTools,
+    pdfOperationSettled: pdfPasswordRetry.settled,
     confirmAudioTags,
     beginChangeAttributes,
     openChangeAttributes,

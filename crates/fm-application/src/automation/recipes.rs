@@ -75,7 +75,8 @@ pub(crate) fn validate(mut recipe: RecipeDto) -> Result<RecipeDto, ApplicationEr
                 if edit.action == PdfActionDto::Arrange {
                     return Err(invalid("a page arrangement cannot be part of a recipe"));
                 }
-                check_names(edit)?;
+                // How many files a run gets is checked when it starts.
+                check_names(edit, 1)?;
             }
         }
     }

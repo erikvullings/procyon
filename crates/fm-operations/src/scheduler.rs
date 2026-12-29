@@ -183,6 +183,11 @@ pub trait OperationProgressReporter: Send + Sync {
     fn note_verification(&self, _outcome: crate::VerificationOutcome) {}
     /// Reports that a copy continued from, or gave up on, an interrupted partial (task 0303).
     fn note_resume(&self, _outcome: crate::ResumeOutcome) {}
+    /// Whether the resolution this item was given answers every later conflict too. An executor
+    /// with several outputs per item applies it to all of them instead of asking again.
+    fn applies_to_all(&self) -> bool {
+        false
+    }
     /// Whether the notes above are being kept. Executors check this before
     /// doing extra work (such as a source `stat`) that only the journal needs.
     fn journaling(&self) -> bool {
@@ -351,6 +356,10 @@ impl ItemProgressReporter<'_> {
 }
 
 impl OperationProgressReporter for ItemProgressReporter<'_> {
+    fn applies_to_all(&self) -> bool {
+        self.job.lock().apply_to_all.is_some()
+    }
+
     fn journaling(&self) -> bool {
         self.journal.is_some()
     }

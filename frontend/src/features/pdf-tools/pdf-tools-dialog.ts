@@ -3,6 +3,7 @@ import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import type { Location, PdfEdit } from '../../models';
+import type { PdfRun } from './pdf-password-retry';
 import {
   DEFAULT_PDF_FORM,
   moveUp,
@@ -14,12 +15,16 @@ import {
 export interface PdfToolsRequest {
   readonly files: readonly { readonly location: Location; readonly name: string }[];
   readonly actions: readonly PdfToolsAction[];
+  /** What the form starts from; its defaults otherwise. */
+  readonly form?: PdfForm;
+  /** Set when an earlier run could not open these files. */
+  readonly needsPassword?: boolean;
 }
 
 export interface PdfToolsDialogAttrs {
   readonly request: PdfToolsRequest | undefined;
-  /** `sources` is in the order chosen in the dialog. */
-  readonly onRun: (sources: readonly Location[], edit: PdfEdit) => void;
+  /** `run.files` is in the order chosen in the dialog. */
+  readonly onRun: (run: PdfRun, edit: PdfEdit) => void;
   readonly onCancel: () => void;
 }
 
@@ -88,6 +93,7 @@ export const PdfToolsDialog: FactoryComponent<PdfToolsDialogAttrs> = () => {
           text(t('pdfTools', 'nameTemplate'), form.nameTemplate, (nameTemplate) =>
             set({ nameTemplate }),
           ),
+          files.length > 1 ? m('p.fm-geo-hint', t('pdfTools', 'nameTemplateSeveral')) : undefined,
         ];
       case 'extract':
       case 'delete':
@@ -148,9 +154,12 @@ export const PdfToolsDialog: FactoryComponent<PdfToolsDialogAttrs> = () => {
         shown = attrs.request;
         files = attrs.request?.files ?? [];
         const first = attrs.request?.actions[0];
-        if (first !== undefined) form = { ...DEFAULT_PDF_FORM, action: first };
+        if (first !== undefined)
+          form = attrs.request?.form ?? { ...DEFAULT_PDF_FORM, action: first };
       }
-      const edit = pdfEditOf(form);
+      const needsPassword = attrs.request?.needsPassword === true;
+      const edit =
+        needsPassword && form.password === '' ? undefined : pdfEditOf(form, files.length);
       return m(LazyModalPanel, {
         title: t('pdfTools', 'title'),
         className: 'fm-dense-modal',
@@ -159,6 +168,13 @@ export const PdfToolsDialog: FactoryComponent<PdfToolsDialogAttrs> = () => {
             ? undefined
             : m('.fm-pdf-tools', [
                 m('p', t('pdfTools', 'files', files.length)),
+                needsPassword
+                  ? m('p[role=alert]', [
+                      t('pdfTools', 'passwordNeeded'),
+                      ' ',
+                      files.map((file) => file.name).join(', '),
+                    ])
+                  : undefined,
                 choose(
                   'action',
                   t('pdfTools', 'actionLabel'),
@@ -197,10 +213,7 @@ export const PdfToolsDialog: FactoryComponent<PdfToolsDialogAttrs> = () => {
             disabled: edit === undefined,
             onclick: () => {
               if (edit !== undefined) {
-                attrs.onRun(
-                  files.map((file) => file.location),
-                  edit,
-                );
+                attrs.onRun({ files, form }, edit);
               }
             },
           },

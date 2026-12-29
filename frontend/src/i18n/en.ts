@@ -6113,6 +6113,8 @@ export const en = {
     noFiles: 'Select only PDFs, or only pictures.',
     started: 'PDF job started.',
     failed: 'Could not start: {message}',
+    passwordNeeded: 'This file is protected. Enter the password for:',
+    nameTemplateSeveral: 'With several files the part names need {name}.',
     reason_unreadable: 'The file could not be read as a PDF',
     reason_passwordRequired: 'A password is needed or it is wrong',
     reason_invalidPages: 'The page selection does not fit this document',

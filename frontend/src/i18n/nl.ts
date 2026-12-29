@@ -6263,6 +6263,8 @@ export const nl = {
     noFiles: 'Selecteer alleen PDF’s of alleen afbeeldingen.',
     started: 'PDF-taak gestart.',
     failed: 'Starten mislukt: {message}',
+    passwordNeeded: 'Beveiligd met een wachtwoord. Geef het wachtwoord voor:',
+    nameTemplateSeveral: 'Bij meerdere bestanden moet de naam van de delen {name} bevatten.',
     reason_unreadable: 'Het bestand kon niet als PDF worden gelezen',
     reason_passwordRequired: 'Wachtwoord ontbreekt of is onjuist',
     reason_invalidPages: 'De paginakeuze past niet bij dit document',

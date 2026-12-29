@@ -82,3 +82,7 @@ converts PPTX to PDF.
   - Checked: unit/component tests; mock runtime in a browser (strip, drag, turn, delete, Save as).
     Not checked by hand: Tauri desktop, HTTP runtime end to end, separate viewer window, a really
     protected PDF in the viewer (pdf.js mocked in tests).
+- 2026-12-29 claude: review fixes. A protected merge keeps the protection source's file identifier
+  (the key is derived from it). "Apply to all" writes the remaining split parts in one go
+  (`OperationProgressReporter::applies_to_all`). Splitting several files needs `{name}`. "PDF
+  tools" reopens and asks for the password when a run reports protected input.

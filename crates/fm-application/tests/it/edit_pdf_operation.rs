@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use fm_application::{ApplicationError, FileManagerService};
 use fm_domain::Location;
+use fm_events::{BackendEventPayload, SessionId, SubscriptionEvent};
 use fm_metadata::load_pdf;
 use fm_transport_dto::{
     ConflictResolutionDto, LocationDto, OperationConflictPolicyDto, OperationDto, OperationKindDto,
@@ -356,6 +357,10 @@ async fn overwrite_all_answers_every_part() {
         std::fs::write(root.path().join(format!("scan-{part}.pdf")), "old").expect("existing");
     }
 
+    let mut events = service
+        .event_bus()
+        .subscribe_all_workspaces(SessionId::new("overwrite-all"), None);
+
     let started = start(&service, &[&source], split("{name}-{n}")).expect("accepted");
     settle(&service, started.id).await;
     service
@@ -375,6 +380,29 @@ async fn overwrite_all_answers_every_part() {
     for part in 1..=3 {
         assert_eq!(pages(&root.path().join(format!("scan-{part}.pdf"))), 1);
     }
+    // Asked once: an answer for all is not asked for, or worked out, again per part.
+    let mut asked = 0;
+    while let Ok(Ok(SubscriptionEvent::Event(event))) =
+        tokio::time::timeout(Duration::from_millis(200), events.recv()).await
+    {
+        if matches!(event.payload, BackendEventPayload::OperationConflict { .. }) {
+            asked += 1;
+        }
+    }
+    assert_eq!(asked, 1);
+}
+
+#[tokio::test]
+async fn several_files_need_their_own_part_names() {
+    let root = tempfile::tempdir().expect("temporary directory");
+    let (first, second) = (root.path().join("a.pdf"), root.path().join("b.pdf"));
+    let service = service(&root);
+    write_pdf(&service, &first, 2).await;
+    write_pdf(&service, &second, 2).await;
+
+    assert!(start(&service, &[&first, &second], split("page-{n}")).is_err());
+    let done = run(&service, &[&first, &second], split("{name}-{n}")).await;
+    assert_eq!(done.state, OperationStateDto::Completed);
 }
 
 #[tokio::test]

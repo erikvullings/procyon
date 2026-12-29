@@ -6331,6 +6331,8 @@ export const de = {
     noFiles: 'Wählen Sie nur PDFs oder nur Bilder.',
     started: 'PDF-Vorgang gestartet.',
     failed: 'Start fehlgeschlagen: {message}',
+    passwordNeeded: 'Kennwortgeschützt. Geben Sie das Kennwort ein für:',
+    nameTemplateSeveral: 'Bei mehreren Dateien müssen die Teilnamen {name} enthalten.',
     reason_unreadable: 'Die Datei ließ sich nicht als PDF lesen',
     reason_passwordRequired: 'Ein Passwort fehlt oder ist falsch',
     reason_invalidPages: 'Die Seitenauswahl passt nicht zu diesem Dokument',

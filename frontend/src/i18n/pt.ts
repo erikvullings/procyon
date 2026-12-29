@@ -6258,6 +6258,8 @@ export const pt = {
     noFiles: 'Selecione só PDF ou só imagens.',
     started: 'Tarefa PDF iniciada.',
     failed: 'Não foi possível iniciar: {message}',
+    passwordNeeded: 'Protegido por palavra-passe. Introduza a palavra-passe para:',
+    nameTemplateSeveral: 'Com vários ficheiros, o nome das partes precisa de {name}.',
     reason_unreadable: 'Não foi possível ler o ficheiro como PDF',
     reason_passwordRequired: 'Falta a palavra-passe ou está errada',
     reason_invalidPages: 'As páginas escolhidas não existem neste documento',

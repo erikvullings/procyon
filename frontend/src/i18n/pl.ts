@@ -6213,6 +6213,8 @@ export const pl = {
     noFiles: 'Zaznacz tylko pliki PDF albo tylko obrazy.',
     started: 'Uruchomiono zadanie PDF.',
     failed: 'Nie udało się uruchomić: {message}',
+    passwordNeeded: 'Plik chroniony hasłem. Podaj hasło dla:',
+    nameTemplateSeveral: 'Przy wielu plikach nazwy części muszą zawierać {name}.',
     reason_unreadable: 'Nie udało się odczytać pliku jako PDF',
     reason_passwordRequired: 'Brak hasła lub jest błędne',
     reason_invalidPages: 'Wybrane strony nie pasują do dokumentu',

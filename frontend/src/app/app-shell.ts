@@ -1378,7 +1378,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     directoryChanged: (location) => treeWiring.directoryChanged(location),
     activeDirectory,
     activeTabKey,
-    operationSettled: culling.operationSettled,
+    operationSettled: (operation) => {
+      culling.operationSettled(operation);
+      dialogWiring.pdfOperationSettled(operation);
+    },
   });
   const handleBackendEvent = createBackendEventHandler(backendEventContext);
 
