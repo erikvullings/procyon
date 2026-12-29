@@ -79,8 +79,8 @@
 }
 
 .fm-pdf-thumbnail canvas {
-  background: #fff;
-  box-shadow: 0 0 2px rgb(0 0 0 / 40%);
+  background: white;
+  box-shadow: 0 0 2px color-mix(in srgb, black 40%, transparent);
 }
 
 .fm-pdf-strip-drop {
