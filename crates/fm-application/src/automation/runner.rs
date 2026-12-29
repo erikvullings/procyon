@@ -22,6 +22,7 @@ use uuid::Uuid;
 use crate::automation::RecipeStore;
 use crate::automation::plan::{expand, problem, target_folders, valid_name};
 use crate::error::ApplicationError;
+use crate::media::image_codecs;
 use crate::operations::operations_coordinator::OperationsCoordinator;
 
 const MAX_ITEMS: usize = 10_000;
@@ -38,8 +39,9 @@ fn accepts(step: &RecipeStepDto, name: &str) -> bool {
         extension.as_str(),
         "jpg" | "jpeg" | "png" | "webp" | "gif" | "tif" | "tiff" | "bmp"
     );
+    let heic = image_codecs::HEIC_AVAILABLE && matches!(extension.as_str(), "heic" | "heif");
     match step {
-        RecipeStepDto::TransformImages { .. } => image,
+        RecipeStepDto::TransformImages { .. } => image || heic,
         RecipeStepDto::EditPdf { edit } if edit.action == PdfActionDto::ImagesToPdf => image,
         RecipeStepDto::EditPdf { .. } => extension == "pdf",
         _ => true,
@@ -794,5 +796,21 @@ impl AutomationCoordinator {
             .get(&id)
             .map(|run| run.cancel.cancel())
             .ok_or(ApplicationError::NotFound)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn image_steps_take_heic_only_where_it_can_be_read() {
+        let step = RecipeStepDto::TransformImages {
+            transform: serde_json::from_str(r#"{"quality":80}"#).expect("transform"),
+        };
+
+        assert!(accepts(&step, "a.JPG"));
+        assert!(!accepts(&step, "a.avif"));
+        assert_eq!(accepts(&step, "a.HEIC"), cfg!(target_os = "macos"));
     }
 }
