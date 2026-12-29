@@ -1,7 +1,7 @@
 import m, { type FactoryComponent } from 'mithril';
 import type { PhotosClient } from '../../api/client/photos-client';
 import { tooltip } from '../../components/tooltip';
-import { catalogues, getLocale, t } from '../../i18n';
+import { getLocale, loadedCatalogue, t } from '../../i18n';
 import { formatNumber } from '../../i18n/format';
 import type { Location, PhotoRecord, PhotoSourcedText } from '../../models';
 import { evidenceList, sourceLabel } from './photo-source-view';
@@ -29,7 +29,7 @@ export function tagTitle(record: PhotoRecord, value: string): string | undefined
 
 /** A built-in label in the interface language; a label the person typed stays as it is. */
 export function labelName(text: string): string {
-  const names = (catalogues[getLocale()] as unknown as { photoLabel?: Record<string, string> })
+  const names = (loadedCatalogue(getLocale()) as unknown as { photoLabel?: Record<string, string> })
     .photoLabel;
   return names?.[text] ?? text;
 }

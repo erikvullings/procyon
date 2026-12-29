@@ -864,7 +864,7 @@ Both waves are otherwise finished. None of this blocks wave 3.
 8. 0525 Settings export, backups, portable mode. **Done**; see its notes for portable-mode gaps.
 
 ### Anytime
-- 0490 Lazy locale bundles: small and independent.
+- 0490 Lazy locale bundles: small and independent. **Done.**
 - 0487 for the remaining large files: split a file just before a task changes it heavily.
 
 ## 2026-12 Review: agent harness, JSONL/SKOS analysis, architecture
@@ -920,7 +920,7 @@ General architecture:
 - [x] 0487 Split the largest backend modules *(backend, semantic, medium — needs 0288)*
 - [x] 0488 One command table for HTTP routes and Tauri commands *(backend, desktop, medium)*
 - [ ] 0489 Typed protobuf messages and streamed responses for theme IPC *(semantic, medium)*
-- [ ] 0490 Load only the active locale *(frontend, low)*
+- [x] 0490 Load only the active locale *(frontend, low)*
 
 ## 2026-12 Review: file-manager core (operations, archives, media, remote)
 

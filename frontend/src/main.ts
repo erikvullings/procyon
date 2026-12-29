@@ -18,6 +18,7 @@ import { SessionTokenGate } from './app/session-token-gate';
 import { ViewerWindow } from './app/viewer-window';
 import { installFrontendDiagnostics } from './features/diagnostics/frontend-diagnostics';
 import { decodeViewerRequest } from './features/preview/viewer-window';
+import { loadStartupLocale } from './i18n';
 import { applyActiveTheme } from './themes/apply-theme';
 import { installWindowBlurMarker } from './themes/window-focus';
 import { resolveRuntimeKind } from './utilities/runtime';
@@ -55,15 +56,23 @@ const mainView = (): m.Children => {
     : m(ViewerWindow, { client, request: viewerRequest });
 };
 
-m.mount(root, {
-  view: () =>
-    runtime === 'http'
-      ? m(SessionTokenGate, {
-          children: mainView,
-          onReady: frontendDiagnostics.flush,
-        })
-      : mainView(),
-});
+// Mount in the language of the last session, so the first frame is not English (task 0490).
+// If that catalogue cannot load, the app still mounts in English.
+void loadStartupLocale()
+  .catch((error: unknown) => {
+    console.warn('Could not load the saved locale; starting in English.', error);
+  })
+  .then(() => {
+    m.mount(root, {
+      view: () =>
+        runtime === 'http'
+          ? m(SessionTokenGate, {
+              children: mainView,
+              onReady: frontendDiagnostics.flush,
+            })
+          : mainView(),
+    });
+  });
 
 if (import.meta.hot !== undefined) {
   import.meta.hot.dispose(() => {

@@ -6,10 +6,10 @@ import { unexpectedResponseError } from '../api/fetch-mutator';
 import { en } from './en';
 import {
   apiErrorMessage,
-  catalogues,
   DEFAULT_LOCALE,
   errorText,
   geoMessageText,
+  loadedCatalogue,
   notificationText,
   operationEntryErrorText,
   operationFailureText,
@@ -194,7 +194,7 @@ describe('backend message codes have translations', () => {
       ] as const;
       for (const group of groups) {
         const english: Record<string, string> = en[group];
-        const translated: Record<string, string> = catalogues[locale][group];
+        const translated: Record<string, string> = loadedCatalogue(locale)[group];
         for (const [key, source] of Object.entries(english)) {
           const text = translated[key];
           expect(text, `${locale}.${group}.${key}`).toBeTruthy();
@@ -206,13 +206,13 @@ describe('backend message codes have translations', () => {
       // Short stock phrases may legitimately match English, but most copy must be translated.
       for (const group of ['rejectionReason', 'operationFailure', 'geoMessage'] as const) {
         const identicalCount = Object.entries(en[group]).filter(
-          ([key, text]) => (catalogues[locale][group] as Record<string, string>)[key] === text,
+          ([key, text]) => (loadedCatalogue(locale)[group] as Record<string, string>)[key] === text,
         ).length;
         expect(identicalCount, `${locale}.${group} copies English`).toBeLessThan(4);
       }
       const identical = Object.entries(en.operationEntryError).filter(
         ([key, text]) =>
-          (catalogues[locale].operationEntryError as Record<string, string>)[key] === text,
+          (loadedCatalogue(locale).operationEntryError as Record<string, string>)[key] === text,
       );
       expect(identical.length).toBeLessThan(5);
     },
@@ -232,8 +232,8 @@ describe('coded backend messages', () => {
       params: { required: String(5 * 1_024 * 1_024), available: '2048' },
     });
     expect(text).toBe(
-      catalogues.de.operationEntryError.diskSpaceCheckSkipped
-        .replace('{required}', '5 MiB')
+      loadedCatalogue('de')
+        .operationEntryError.diskSpaceCheckSkipped.replace('{required}', '5 MiB')
         .replace('{available}', '2 KiB'),
     );
     setLocale('nl');
@@ -270,7 +270,9 @@ describe('coded backend messages', () => {
 
   it('localises semantic errors, passing the backend text as {detail} and formatting bytes', () => {
     setLocale('it');
-    expect(apiErrorMessage('consentRequired')).toBe(catalogues.it.semanticError.consentRequired);
+    expect(apiErrorMessage('consentRequired')).toBe(
+      loadedCatalogue('it').semanticError.consentRequired,
+    );
     expect(apiErrorMessage('state', undefined, 'state error: disk full')).toContain(
       'state error: disk full',
     );
@@ -287,12 +289,12 @@ describe('coded backend messages', () => {
   it('localises unexpected-response errors and plain rejections without raw strings', () => {
     setLocale('pl');
     expect(unexpectedResponseError('listDirectory', 202).message).toBe(
-      catalogues.pl.apiError.unexpectedResponse,
+      loadedCatalogue('pl').apiError.unexpectedResponse,
     );
     expect(errorText({ code: 'notFound', message: 'resource not found' })).toBe(
-      catalogues.pl.apiError.notFound,
+      loadedCatalogue('pl').apiError.notFound,
     );
-    expect(errorText({ unrelated: true })).toBe(catalogues.pl.apiError.unknownFailure);
+    expect(errorText({ unrelated: true })).toBe(loadedCatalogue('pl').apiError.unknownFailure);
     expect(errorText(new Error('plain'))).toBe('plain');
   });
 
@@ -305,18 +307,24 @@ describe('coded backend messages', () => {
         details: { name: 'a', max: '9' },
       }),
     ).toBe(
-      catalogues.de.operationFailure.tooManyParts.replace('{name}', 'a').replace('{max}', '9'),
+      loadedCatalogue('de')
+        .operationFailure.tooManyParts.replace('{name}', 'a')
+        .replace('{max}', '9'),
     );
     expect(operationFailureText({ code: 'operationFailed', message: 'raw' })).toBe(
-      catalogues.de.operationFailure.operationFailedPlain,
+      loadedCatalogue('de').operationFailure.operationFailedPlain,
     );
     expect(
       geoMessageText({ code: 'rowsSkipped', message: 'x', params: { count: '2', first: '3' } }),
-    ).toBe(catalogues.de.geoMessage.rowsSkipped.replace('{count}', '2').replace('{first}', '3'));
-    expect(notificationText({ code: 'clipboardCopied', message: 'Copied' })).toBe(
-      catalogues.de.notification.clipboardCopied,
+    ).toBe(
+      loadedCatalogue('de').geoMessage.rowsSkipped.replace('{count}', '2').replace('{first}', '3'),
     );
-    expect(viewerWarningText('raw', 'walNotShown')).toBe(catalogues.de.viewerWarning.walNotShown);
+    expect(notificationText({ code: 'clipboardCopied', message: 'Copied' })).toBe(
+      loadedCatalogue('de').notification.clipboardCopied,
+    );
+    expect(viewerWarningText('raw', 'walNotShown')).toBe(
+      loadedCatalogue('de').viewerWarning.walNotShown,
+    );
     expect(viewerWarningText('raw', 'futureCode')).toBe('raw');
     expect(
       apiErrorMessage('invalidRequest', {

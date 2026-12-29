@@ -7,7 +7,16 @@ import { TauriCommandError } from '../api/client/tauri-command-error';
 import { ApiError } from '../api/fetch-mutator';
 import type { EnglishCatalogue } from './en';
 import { en } from './en';
-import { actionTitle, catalogues, DEFAULT_LOCALE, getLocale, LOCALES, setLocale, t } from './index';
+import {
+  actionTitle,
+  catalogues,
+  DEFAULT_LOCALE,
+  getLocale,
+  LOCALES,
+  loadedCatalogue,
+  setLocale,
+  t,
+} from './index';
 import { nl } from './nl';
 import type { Locale, LocalisedCatalogue } from './types';
 
@@ -56,9 +65,9 @@ describe('i18n', () => {
   describe('runtime switching', () => {
     it.each(LOCALES)('localises the concept-search empty state in %s', (locale) => {
       setLocale(locale);
-      expect(t('search', 'noMatches')).toBe(catalogues[locale].search.noMatches);
+      expect(t('search', 'noMatches')).toBe(loadedCatalogue(locale).search.noMatches);
       if (locale !== 'en') {
-        expect(t('search', 'noMatches')).not.toBe(catalogues.en.search.noMatches);
+        expect(t('search', 'noMatches')).not.toBe(loadedCatalogue('en').search.noMatches);
       }
     });
 
@@ -83,16 +92,18 @@ describe('i18n', () => {
         'copyPaths',
       ] as const;
       for (const key of basketTooltipKeys) {
-        expect(t('basket', key)).toBe(catalogues[locale].basket[key]);
+        expect(t('basket', key)).toBe(loadedCatalogue(locale).basket[key]);
       }
-      expect(t('checksums', 'title')).toBe(catalogues[locale].checksums.title);
-      expect(t('archiveCreate', 'createTitle')).toBe(catalogues[locale].archiveCreate.createTitle);
-      expect(t('button', 'delete')).toBe(catalogues[locale].button.delete);
-      expect(t('operation', 'copy')).toBe(catalogues[locale].operation.copy);
-      expect(t('operation', 'move')).toBe(catalogues[locale].operation.move);
+      expect(t('checksums', 'title')).toBe(loadedCatalogue(locale).checksums.title);
+      expect(t('archiveCreate', 'createTitle')).toBe(
+        loadedCatalogue(locale).archiveCreate.createTitle,
+      );
+      expect(t('button', 'delete')).toBe(loadedCatalogue(locale).button.delete);
+      expect(t('operation', 'copy')).toBe(loadedCatalogue(locale).operation.copy);
+      expect(t('operation', 'move')).toBe(loadedCatalogue(locale).operation.move);
       if (locale !== 'en') {
-        expect(t('basket', 'copyNames')).not.toBe(catalogues.en.basket.copyNames);
-        expect(t('basket', 'copyPaths')).not.toBe(catalogues.en.basket.copyPaths);
+        expect(t('basket', 'copyNames')).not.toBe(loadedCatalogue('en').basket.copyNames);
+        expect(t('basket', 'copyPaths')).not.toBe(loadedCatalogue('en').basket.copyPaths);
       }
     });
 
@@ -116,16 +127,16 @@ describe('i18n', () => {
       expect(t('semanticLibrary', 'pdfToolsDisabled').trim().length).toBeGreaterThan(0);
       if (locale !== 'en') {
         expect(t('semanticLibrary', 'gemmaMediaSave')).not.toBe(
-          catalogues.en.semanticLibrary.gemmaMediaSave,
+          loadedCatalogue('en').semanticLibrary.gemmaMediaSave,
         );
       }
     });
 
     it('uses the requested scanned-PDF enabled and disabled labels in English', () => {
-      expect(catalogues.en.semanticLibrary.pdfToolsEnabled).toBe(
+      expect(loadedCatalogue('en').semanticLibrary.pdfToolsEnabled).toBe(
         'Make scanned PDFs searchable (enabled)',
       );
-      expect(catalogues.en.semanticLibrary.pdfToolsDisabled).toBe(
+      expect(loadedCatalogue('en').semanticLibrary.pdfToolsDisabled).toBe(
         'Make scanned PDFs searchable (disabled)',
       );
     });
@@ -244,7 +255,7 @@ describe('i18n', () => {
 
     it('falls back to the English value when the active locale lacks the key', () => {
       const full = JSON.parse(
-        JSON.stringify(catalogues.nl),
+        JSON.stringify(loadedCatalogue('nl')),
       ) as LocalisedCatalogue<EnglishCatalogue>;
       delete (full.settings as Record<string, unknown>).language;
       (catalogues as Record<Locale, unknown>).nl = full;
@@ -285,7 +296,7 @@ describe('i18n', () => {
     }
 
     it('every catalogue has the same key set as English', () => {
-      const englishKeys = new Set(keysOf(catalogues.en));
+      const englishKeys = new Set(keysOf(loadedCatalogue('en')));
       for (const [locale, catalogue] of Object.entries(catalogues)) {
         if (locale === 'en') continue;
         const localeKeys = new Set(keysOf(catalogue));
@@ -303,20 +314,22 @@ describe('i18n', () => {
     it.each(LOCALES.filter((locale) => locale !== 'en'))(
       'localises the new Knowledge, summary, and activity copy in %s',
       (locale) => {
-        const translated = catalogues[locale];
+        const translated = loadedCatalogue(locale);
         expect(translated.knowledgeSearch.subjectsPlaceholder).not.toBe(
-          catalogues.en.knowledgeSearch.subjectsPlaceholder,
+          loadedCatalogue('en').knowledgeSearch.subjectsPlaceholder,
         );
         expect(translated.knowledgeSearch.includeOnlyCurrentFolder).not.toBe(
-          catalogues.en.knowledgeSearch.includeOnlyCurrentFolder,
+          loadedCatalogue('en').knowledgeSearch.includeOnlyCurrentFolder,
         );
         for (const key of ['profileRequired', 'documentText', 'textPreviewLimit'] as const) {
-          expect(translated.documentSummary[key]).not.toBe(catalogues.en.documentSummary[key]);
+          expect(translated.documentSummary[key]).not.toBe(
+            loadedCatalogue('en').documentSummary[key],
+          );
         }
         expect(translated.shell.indexingScannedOne).not.toBe(
-          catalogues.en.shell.indexingScannedOne,
+          loadedCatalogue('en').shell.indexingScannedOne,
         );
-        expect(translated.menu.cutText).not.toBe(catalogues.en.menu.cutText);
+        expect(translated.menu.cutText).not.toBe(loadedCatalogue('en').menu.cutText);
         setLocale(locale);
         expect(t('knowledgeSearch', 'includeOnlyCurrentFolder', { folder: 'A B' })).toContain(
           'A B',
@@ -395,7 +408,7 @@ describe('core action titles', () => {
 
   it.each(LOCALES)('localises every core action id in %s', (locale) => {
     const missing = coreIds.filter((id) => {
-      const title = (catalogues[locale].action as Record<string, string | undefined>)[id];
+      const title = (loadedCatalogue(locale).action as Record<string, string | undefined>)[id];
       return title === undefined || title.trim().length === 0;
     });
     expect(missing, `core actions without an action.* title in ${locale}`).toEqual([]);
@@ -409,10 +422,10 @@ describe('backend error localisation', () => {
     setLocale('nl');
     const http = new ApiError(404, { code: 'notFound', message: 'resource not found' });
     const tauri = new TauriCommandError('cmd', 'permission denied', { code: 'permissionDenied' });
-    expect(http.message).toBe(catalogues.nl.apiError.notFound);
-    expect(tauri.message).toBe(catalogues.nl.apiError.permissionDenied);
+    expect(http.message).toBe(loadedCatalogue('nl').apiError.notFound);
+    expect(tauri.message).toBe(loadedCatalogue('nl').apiError.permissionDenied);
     setLocale('de');
-    expect(http.message).toBe(catalogues.de.apiError.notFound);
+    expect(http.message).toBe(loadedCatalogue('de').apiError.notFound);
   });
 
   it('interpolates details and falls back to the backend message for unknown codes', () => {
@@ -426,14 +439,14 @@ describe('backend error localisation', () => {
     const unknown = new ApiError(400, { code: 'invalidRequest', message: 'bad name' });
     // `invalidRequest` without a rejection reason wraps the backend text in a translated sentence.
     expect(unknown.message).toBe(
-      catalogues.fr.apiError.invalidRequest.replace('{detail}', 'bad name'),
+      loadedCatalogue('fr').apiError.invalidRequest.replace('{detail}', 'bad name'),
     );
     const reasoned = new ApiError(400, {
       code: 'invalidRequest',
       message: 'cannot edit a filesystem root',
       details: { reason: 'cannotEditRoot' },
     });
-    expect(reasoned.message).toBe(catalogues.fr.rejectionReason.cannotEditRoot);
+    expect(reasoned.message).toBe(loadedCatalogue('fr').rejectionReason.cannotEditRoot);
     expect(new ApiError(500, { code: 'brandNewCode', message: 'raw' }).message).toBe('raw');
   });
 

@@ -2,28 +2,46 @@ import m from 'mithril';
 import type { Messages } from 'translate.js';
 import translate from 'translate.js';
 import { setErrorMessageLocaliser } from '../api/error-localiser';
-import { de } from './de';
+import { catalogues, loadedCatalogue, loadLocale } from './catalogue-loader';
 import type { EnglishCatalogue } from './en';
 import { en } from './en';
-import { es } from './es';
-import { fr } from './fr';
-import { it } from './it';
-import { nl } from './nl';
-import { pl } from './pl';
-import { pt } from './pt';
-import type { Entry, Locale, LocalisedCatalogue, Params, Translator } from './types';
+import type { Entry, Locale, Params, Translator } from './types';
+import { LOCALES } from './types';
 
-type Catalogue = LocalisedCatalogue<EnglishCatalogue>;
 type AppTranslator = Translator<EnglishCatalogue>;
 
 /** The initial and fallback locale (task 0098). */
 export const DEFAULT_LOCALE: Locale = 'en';
 
+/** Remembers the last applied locale so the next start can load it before the first paint. */
+const LOCALE_HINT_KEY = 'procyon.locale';
+
+function readLocaleHint(): Locale {
+  try {
+    const stored = globalThis.localStorage?.getItem(LOCALE_HINT_KEY);
+    return LOCALES.find((locale) => locale === stored) ?? DEFAULT_LOCALE;
+  } catch {
+    return DEFAULT_LOCALE;
+  }
+}
+
+function writeLocaleHint(locale: Locale): void {
+  try {
+    globalThis.localStorage?.setItem(LOCALE_HINT_KEY, locale);
+  } catch {
+    // Storage can be unavailable (private modes, sandboxed frames); the hint is only an optimisation.
+  }
+}
+
 /**
- * Every catalogue, keyed by locale. Adding a language is one import and one
- * entry here; the parity test in `i18n.test.ts` guards key coverage.
+ * Loads the locale of the previous session, so the first render is in that language and not in
+ * English. Settings decide the real locale once they are read; this only prevents the flash.
  */
-export const catalogues: Record<Locale, Catalogue> = { en, nl, de, fr, es, it, pt, pl };
+export async function loadStartupLocale(): Promise<void> {
+  const locale = readLocaleHint();
+  await loadLocale(locale);
+  setLocale(locale);
+}
 
 function isDev(): boolean {
   if (typeof import.meta !== 'undefined' && import.meta.env) {
@@ -51,11 +69,11 @@ function resolvePlural(entry: Entry, count: number): string {
  */
 export function createTranslatorFor(locale: Locale): AppTranslator {
   const dev = isDev();
-  const lib = translate(catalogues[locale] as unknown as Messages, {
+  const catalogue = loadedCatalogue(locale);
+  const lib = translate(catalogue as unknown as Messages, {
     debug: dev,
     useKeyForMissingTranslation: true,
   });
-  const catalogue = catalogues[locale];
   const englishCatalogue = en;
 
   function lookup(group: string, subKey: string): Entry | undefined {
@@ -168,31 +186,14 @@ export function createTranslatorFor(locale: Locale): AppTranslator {
 let currentLocale: Locale = DEFAULT_LOCALE;
 let currentTranslator: AppTranslator = createTranslatorFor(currentLocale);
 
+// Edits to the English catalogue apply in place. The other locales are lazy chunks that hot
+// reload does not track; editing one reloads the page.
 if (import.meta.hot !== undefined) {
-  import.meta.hot.accept(
-    ['./en.ts', './nl.ts', './de.ts', './fr.ts', './es.ts', './it.ts', './pt.ts', './pl.ts'],
-    ([
-      englishModule,
-      dutchModule,
-      germanModule,
-      frenchModule,
-      spanishModule,
-      italianModule,
-      portugueseModule,
-      polishModule,
-    ]) => {
-      if (englishModule !== undefined) catalogues.en = englishModule.en;
-      if (dutchModule !== undefined) catalogues.nl = dutchModule.nl;
-      if (germanModule !== undefined) catalogues.de = germanModule.de;
-      if (frenchModule !== undefined) catalogues.fr = frenchModule.fr;
-      if (spanishModule !== undefined) catalogues.es = spanishModule.es;
-      if (italianModule !== undefined) catalogues.it = italianModule.it;
-      if (portugueseModule !== undefined) catalogues.pt = portugueseModule.pt;
-      if (polishModule !== undefined) catalogues.pl = polishModule.pl;
-      currentTranslator = createTranslatorFor(currentLocale);
-      m.redraw();
-    },
-  );
+  import.meta.hot.accept(['./en.ts'], ([englishModule]) => {
+    if (englishModule !== undefined) catalogues.en = englishModule.en;
+    currentTranslator = createTranslatorFor(currentLocale);
+    m.redraw();
+  });
 }
 
 /**
@@ -615,12 +616,33 @@ export function actionCategoryLabel(category: string): string {
  * trigger a redraw so all translated surfaces update.
  */
 export function setLocale(locale: Locale): Locale {
+  requestedLocale = locale;
+  if (catalogues[locale] !== undefined) {
+    applyLocale(locale);
+    return locale;
+  }
+  // Not loaded yet: the translator switches once it is, unless another locale was asked for since.
+  loadLocale(locale).then(
+    () => {
+      if (requestedLocale === locale) applyLocale(locale);
+    },
+    (error: unknown) => {
+      console.warn(`Could not load locale "${locale}"; staying on ${currentLocale}.`, error);
+    },
+  );
+  return locale;
+}
+
+let requestedLocale: Locale = DEFAULT_LOCALE;
+
+function applyLocale(locale: Locale): void {
   currentLocale = locale;
   currentTranslator = createTranslatorFor(locale);
+  writeLocaleHint(locale);
   m.redraw();
-  return locale;
 }
 
 export type { EnglishCatalogue } from './en';
 export type { Entry, Locale, LocalisedCatalogue, Params, PluralEntry, Translator } from './types';
 export { LOCALES } from './types';
+export { catalogues, loadedCatalogue, loadLocale };

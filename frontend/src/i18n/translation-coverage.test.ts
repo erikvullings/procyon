@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { catalogues } from './index';
+import { loadedCatalogue } from './index';
 import { ENGLISH_IDENTICAL_ALLOWLIST } from './translation-allowlist';
 import type { Locale } from './types';
 import { LOCALES } from './types';
@@ -26,19 +26,32 @@ function isAllowed(path: string, locale: Locale): boolean {
   return entry === 'all' || (entry?.includes(locale) ?? false);
 }
 
-const english = flatten(catalogues.en);
+const english = flatten(loadedCatalogue('en'));
 
 describe('translation coverage', () => {
   it.each(NON_ENGLISH)('%s has no English text outside the allowlist', (locale) => {
-    const localised = flatten(catalogues[locale]);
+    const localised = flatten(loadedCatalogue(locale));
     const untranslated = [...english]
       .filter(([path, text]) => localised.get(path) === text && !isAllowed(path, locale))
       .map(([path]) => path);
     expect(untranslated, `${locale} still contains English text`).toEqual([]);
   });
 
+  it.each(NON_ENGLISH)('%s keeps the placeholders of every English string', (locale) => {
+    const localised = flatten(loadedCatalogue(locale));
+    const placeholders = (text: string | undefined) =>
+      [...(text ?? '').matchAll(/\{(\w+)\}/gu)]
+        .map((match) => match[1])
+        .sort()
+        .join(',');
+    const mismatched = [...english]
+      .filter(([path, text]) => placeholders(localised.get(path)) !== placeholders(text))
+      .map(([path]) => path);
+    expect(mismatched, `${locale} changes placeholders`).toEqual([]);
+  });
+
   it.each(NON_ENGLISH)('%s allowlist has no stale entries', (locale) => {
-    const localised = flatten(catalogues[locale]);
+    const localised = flatten(loadedCatalogue(locale));
     const stale = Object.keys(ENGLISH_IDENTICAL_ALLOWLIST).filter(
       (path) => isAllowed(path, locale) && localised.get(path) !== english.get(path),
     );

@@ -7,5 +7,6 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['src/**/*.test.ts', 'config/**/*.test.ts'],
     restoreMocks: true,
+    setupFiles: ['src/i18n/load-all-locales.setup.ts'],
   },
 });
