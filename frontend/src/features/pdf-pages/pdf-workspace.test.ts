@@ -47,6 +47,42 @@ describe('PDF workspace', () => {
     expect(root.querySelector('[role="listbox"]')).toBeNull();
   });
 
+  it('starts a fresh strip for another document', () => {
+    const documents = [1, 2].map(
+      () =>
+        ({
+          numPages: 2,
+          getMetadata: () => Promise.resolve({ info: {} }),
+        }) as unknown as PDFDocumentProxy,
+    );
+    let shown = documents[0] as PDFDocumentProxy;
+    m.mount(root, {
+      view: () => [
+        pageStripToggle(shown),
+        pdfWorkspace(m('.page', 'view'), {
+          content: { document: shown, currentPage: 1, editable: true },
+          name: 'scan.pdf',
+          onSelectPage: () => undefined,
+          onSave: () => Promise.resolve(),
+        }),
+      ],
+    });
+    const show = (index: number): void => {
+      shown = documents[index] as PDFDocumentProxy;
+      m.redraw.sync();
+    };
+    toggle();
+    show(1);
+    toggle();
+    const second = root.querySelector('[role="listbox"]');
+
+    // Both strips are open, as with two viewer tabs.
+    show(0);
+
+    expect(root.querySelector('[role="listbox"]')).not.toBeNull();
+    expect(root.querySelector('[role="listbox"]')).not.toBe(second);
+  });
+
   it('offers no strip for a converted presentation', () => {
     mount(false);
     toggle();
