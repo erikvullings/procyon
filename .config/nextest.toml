@@ -19,3 +19,9 @@ slow-timeout = { period = "5s", terminate-after = 1 }
 [[profile.default.overrides]]
 filter = 'test(cancelling_an_sftp_to_ftp_copy_leaves_no_partial_destination)'
 retries = 2
+
+# The pasteboard server of a hosted macOS runner now and then refuses a write,
+# which is the machine's doing: the same test passes on the next attempt.
+[[profile.default.overrides]]
+filter = 'package(fm-platform-macos) and test(/^clipboard::/)'
+retries = 2
