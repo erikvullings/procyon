@@ -179,6 +179,79 @@ pub fn delete_pages(
     extract_pages(source, &kept, keep_protection)
 }
 
+/// The document with the pages of `arrangement`, `(page, extra clockwise degrees)`, in that
+/// order. Pages not listed are left out; none may be listed twice.
+pub fn arrange_pages(
+    source: &PdfSource,
+    arrangement: &[(u32, u16)],
+    keep_protection: bool,
+) -> Result<Vec<u8>, PdfError> {
+    let invalid = |reason: &str| PdfError::InvalidPages(reason.to_owned());
+    let unreadable = |error: lopdf::Error| PdfError::Unreadable(error.to_string());
+    let mut document = source.document.clone();
+    let ids = document.get_pages();
+    let mut listed = std::collections::BTreeSet::new();
+    let mut pages = Vec::with_capacity(arrangement.len());
+    for (number, degrees) in arrangement {
+        let id = *ids.get(number).ok_or_else(|| invalid("no such page"))?;
+        if !listed.insert(*number) {
+            return Err(invalid("a page is listed twice"));
+        }
+        if !matches!(degrees, 0 | 90 | 180 | 270) {
+            return Err(invalid("rotation must be a quarter turn"));
+        }
+        // Read before the page tree is rebuilt.
+        let attributes: Vec<(&[u8], Object)> = INHERITED
+            .iter()
+            .filter_map(|key| Some((*key, inherited(&document, id, key)?)))
+            .collect();
+        pages.push((id, attributes, *degrees));
+    }
+    if pages.is_empty() {
+        return Err(invalid("no page would be left"));
+    }
+    let dropped: Vec<u32> = ids
+        .keys()
+        .copied()
+        .filter(|number| !listed.contains(number))
+        .collect();
+    document.delete_pages(&dropped);
+    let root = document
+        .catalog()
+        .and_then(|catalog| catalog.get(b"Pages"))
+        .and_then(Object::as_reference)
+        .map_err(unreadable)?;
+    let mut kids = Vec::with_capacity(pages.len());
+    for (id, attributes, degrees) in pages {
+        let page = document
+            .get_object_mut(id)
+            .and_then(Object::as_dict_mut)
+            .map_err(unreadable)?;
+        for (key, value) in attributes {
+            page.set(key, value);
+        }
+        if degrees != 0 {
+            let current = page.get(b"Rotate").and_then(Object::as_i64).unwrap_or(0);
+            page.set("Rotate", (current + i64::from(degrees)).rem_euclid(360));
+        }
+        page.set("Parent", root);
+        kids.push(Object::Reference(id));
+    }
+    let count = i64::try_from(kids.len()).unwrap_or(i64::MAX);
+    let tree = document
+        .get_object_mut(root)
+        .and_then(Object::as_dict_mut)
+        .map_err(unreadable)?;
+    tree.set("Kids", kids);
+    tree.set("Count", count);
+    // Drops the page tree's former inner nodes.
+    document.prune_objects();
+    save(
+        document,
+        source.protection.as_ref().filter(|_| keep_protection),
+    )
+}
+
 /// The value of an attribute the page has itself or inherits from the page tree.
 fn inherited(document: &Document, page: ObjectId, key: &[u8]) -> Option<Object> {
     let mut id = page;
@@ -811,6 +884,45 @@ mod tests {
         let document = Document::load_mem(&merged).expect("readable");
         let (first, last) = outline_ends(&document).expect("bookmarks");
         assert_ne!(first, last);
+    }
+
+    #[test]
+    fn arranging_reorders_drops_and_turns_pages() {
+        let source = source(&["a", "b", "c"]);
+
+        let arranged = arrange_pages(&source, &[(3, 0), (1, 90)], true).expect("arrange");
+
+        assert_eq!(texts(&arranged), vec!["c", "a"]);
+        let document = Document::load_mem(&arranged).expect("readable");
+        let rotation: Vec<i64> = document
+            .get_pages()
+            .values()
+            .map(|id| {
+                inherited(&document, *id, b"Rotate")
+                    .and_then(|value| value.as_i64().ok())
+                    .unwrap_or(0)
+            })
+            .collect();
+        assert_eq!(rotation, vec![0, 90]);
+        // What the pages inherited from the tree travels with them.
+        assert_eq!(media_box(&arranged).len(), 2);
+        for bad in [&[][..], &[(4, 0)], &[(0, 0)], &[(1, 0), (1, 0)], &[(1, 45)]] {
+            assert!(arrange_pages(&source, bad, true).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn arranging_keeps_protection_unless_asked_not_to() {
+        let source = load_pdf(&protected(&["a", "b"]), Some("secret")).expect("opens");
+
+        let kept = arrange_pages(&source, &[(2, 0), (1, 0)], true).expect("arrange");
+        let removed = arrange_pages(&source, &[(2, 0), (1, 0)], false).expect("arrange");
+
+        assert_eq!(
+            load_pdf(&kept, None).unwrap_err(),
+            PdfError::PasswordRequired
+        );
+        assert_eq!(texts(&removed), vec!["b", "a"]);
     }
 
     #[test]

@@ -35311,7 +35311,8 @@
           "delete",
           "rotate",
           "imagesToPdf",
-          "compress"
+          "compress",
+          "arrange"
         ]
       },
       "PdfCompressionDto": {
@@ -35333,6 +35334,13 @@
           "action": {
             "$ref": "#/components/schemas/PdfActionDto",
             "description": "What to do."
+          },
+          "arrangement": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PdfPageDto"
+            },
+            "description": "The pages of the result of `arrange`; a page not listed is left out."
           },
           "compression": {
             "$ref": "#/components/schemas/PdfCompressionDto",
@@ -35361,7 +35369,14 @@
               "string",
               "null"
             ],
-            "description": "Name of the result of `merge` and `imagesToPdf`."
+            "description": "Name of the result of `merge`, `imagesToPdf` and `arrange`."
+          },
+          "nameTemplate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of each part of `split`, without the `.pdf`: `{name}` is the source's name and `{n}`,\nwhich is required, the part's number. Empty means `{name}-part{n}`."
           },
           "pageSize": {
             "$ref": "#/components/schemas/PdfPageSizeDto",
@@ -35381,6 +35396,27 @@
           "removeProtection": {
             "type": "boolean",
             "description": "Write the result without the source's protection."
+          }
+        }
+      },
+      "PdfPageDto": {
+        "type": "object",
+        "description": "One page of the result of `arrange`.",
+        "required": [
+          "page"
+        ],
+        "properties": {
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Page number in the source, from 1.",
+            "minimum": 0
+          },
+          "rotate": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Extra clockwise rotation: 0, 90, 180 or 270.",
+            "minimum": 0
           }
         }
       },

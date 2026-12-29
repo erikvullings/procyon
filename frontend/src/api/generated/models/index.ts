@@ -603,6 +603,7 @@ export * from './parseKnowledgeQueryRequestDto.ts';
 export * from './pdfActionDto.ts';
 export * from './pdfCompressionDto.ts';
 export * from './pdfEditDto.ts';
+export * from './pdfPageDto.ts';
 export * from './pdfPageSizeDto.ts';
 export * from './permissionsInfoDto.ts';
 export * from './persistedFilterDto.ts';

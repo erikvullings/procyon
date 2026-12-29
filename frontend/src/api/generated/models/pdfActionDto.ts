@@ -17,4 +17,5 @@ export const PdfActionDto = {
   rotate: 'rotate',
   imagesToPdf: 'imagesToPdf',
   compress: 'compress',
+  arrange: 'arrange',
 } as const;

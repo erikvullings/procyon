@@ -74,9 +74,9 @@ pub use pdf::{
 };
 pub use pdf_partial::{PartialPdfError, generate_pdf_thumbnail_from};
 pub use pdf_tools::{
-    Compression, PageSize, PdfError, PdfSource, check_picture, compress_pdf, delete_pages,
-    every_n_pages, extract_pages, images_to_pdf, load_pdf, merge_pdfs, parse_page_ranges,
-    rotate_pages,
+    Compression, PageSize, PdfError, PdfSource, arrange_pages, check_picture, compress_pdf,
+    delete_pages, every_n_pages, extract_pages, images_to_pdf, load_pdf, merge_pdfs,
+    parse_page_ranges, rotate_pages,
 };
 pub use photo::{CaptureTime, PhotoInfo, read_photo_info};
 pub use photo_source::{

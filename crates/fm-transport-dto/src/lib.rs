@@ -360,7 +360,7 @@ pub use operation::{
     ResolveLinkTargetRequestDto, ResolveOperationConflictRequestDto, StartOperationRequestDto,
     SymlinkPolicyDto, TransferConflictsDto, TransferConflictsRequestDto,
 };
-pub use pdf_edit::{PdfActionDto, PdfCompressionDto, PdfEditDto, PdfPageSizeDto};
+pub use pdf_edit::{PdfActionDto, PdfCompressionDto, PdfEditDto, PdfPageDto, PdfPageSizeDto};
 pub use photo_culling::{
     PhotoColorLabelDto, PhotoCullingChangeDto, PhotoCullingDto, PhotoFlagDto,
     ReadPhotoCullingRequestDto, ReadPhotoCullingResponseDto,

@@ -4,11 +4,12 @@ use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
 use fm_transport_dto::{
-    RecipeBaseDto, RecipeDocumentDto, RecipeDto, RecipeStepDto, RecipeTargetDto,
+    PdfActionDto, RecipeBaseDto, RecipeDocumentDto, RecipeDto, RecipeStepDto, RecipeTargetDto,
 };
 
 use crate::automation::plan::{unknown_tokens, valid_name, valid_sub_path};
 use crate::error::ApplicationError;
+use crate::media::pdf_edit::check_names;
 
 const FILE_NAME: &str = "recipes.json";
 pub(crate) const SCHEMA_VERSION: u32 = 1;
@@ -70,11 +71,11 @@ pub(crate) fn validate(mut recipe: RecipeDto) -> Result<RecipeDto, ApplicationEr
                 // Credentials never reach a stored or shared recipe.
                 edit.password = None;
                 edit.remove_protection = false;
-                if let Some(name) = &edit.name
-                    && !valid_name(name)
-                {
-                    return Err(invalid("not a file name"));
+                // Page arrangements belong to one document, so they cannot be replayed.
+                if edit.action == PdfActionDto::Arrange {
+                    return Err(invalid("a page arrangement cannot be part of a recipe"));
                 }
+                check_names(edit)?;
             }
         }
     }

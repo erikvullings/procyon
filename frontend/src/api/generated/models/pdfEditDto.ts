@@ -4,6 +4,7 @@
  */
 import type { PdfActionDto } from './pdfActionDto.ts';
 import type { PdfCompressionDto } from './pdfCompressionDto.ts';
+import type { PdfPageDto } from './pdfPageDto.ts';
 import type { PdfPageSizeDto } from './pdfPageSizeDto.ts';
 
 /**
@@ -12,6 +13,8 @@ import type { PdfPageSizeDto } from './pdfPageSizeDto.ts';
 export interface PdfEditDto {
   /** What to do. */
   action: PdfActionDto;
+  /** The pages of the result of `arrange`; a page not listed is left out. */
+  arrangement?: PdfPageDto[];
   /** For `compress`. */
   compression?: PdfCompressionDto;
   /**
@@ -27,10 +30,16 @@ export interface PdfEditDto {
      */
   every?: number | null;
   /**
-     * Name of the result of `merge` and `imagesToPdf`.
+     * Name of the result of `merge`, `imagesToPdf` and `arrange`.
      * @nullable
      */
   name?: string | null;
+  /**
+     * Name of each part of `split`, without the `.pdf`: `{name}` is the source's name and `{n}`,
+     * which is required, the part's number. Empty means `{name}-part{n}`.
+     * @nullable
+     */
+  nameTemplate?: string | null;
   /** For `imagesToPdf`. */
   pageSize?: PdfPageSizeDto;
   /** Page selection such as `1-3, 5, 8-`, for split, extract, delete and rotate. */

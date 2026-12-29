@@ -3,7 +3,7 @@
 
 mod conditions;
 mod engine;
-mod plan;
+pub(crate) mod plan;
 mod recipes;
 mod rules;
 mod runner;

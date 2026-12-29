@@ -7,8 +7,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use async_trait::async_trait;
 use fm_domain::{EntryKind, Location};
 use fm_metadata::{
-    Compression, PageSize, PdfError, PdfSource, compress_pdf, delete_pages, every_n_pages,
-    extract_pages, images_to_pdf, load_pdf, merge_pdfs, parse_page_ranges, rotate_pages,
+    Compression, PageSize, PdfError, PdfSource, arrange_pages, compress_pdf, delete_pages,
+    every_n_pages, extract_pages, images_to_pdf, load_pdf, merge_pdfs, parse_page_ranges,
+    rotate_pages,
 };
 use fm_operations::{
     ConflictResolution, ExecutionError, ExecutionOutcome, Operation, OperationEntryError,
@@ -21,6 +22,7 @@ use fm_transport_dto::{
 use fm_vfs::{EntryRef, ProviderCapabilities, ProviderRegistry, VfsError};
 use tokio_util::sync::CancellationToken;
 
+use crate::automation::plan::valid_name;
 use crate::error::ApplicationError;
 use crate::media::image_metadata_edit::{entry_of, read_all};
 use crate::media::new_output::{NewOutput, Written};
@@ -54,6 +56,52 @@ fn joins(action: PdfActionDto) -> bool {
     matches!(action, PdfActionDto::Merge | PdfActionDto::ImagesToPdf)
 }
 
+const DEFAULT_PART_NAME: &str = "{name}-part{n}";
+
+/// The split name template of an edit; the default when none is given.
+fn part_template(edit: &PdfEditDto) -> &str {
+    edit.name_template
+        .as_deref()
+        .map(str::trim)
+        .filter(|template| !template.is_empty())
+        .unwrap_or(DEFAULT_PART_NAME)
+}
+
+/// The file name of part `number` of the source called `stem`.
+fn part_name(template: &str, stem: &str, number: &str) -> String {
+    // The template is checked to hold no other braces, so a stem cannot become a placeholder.
+    let parts: Vec<String> = template
+        .split("{name}")
+        .map(|part| part.replace("{n}", number))
+        .collect();
+    let name = parts.join(stem);
+    if name.to_ascii_lowercase().ends_with(".pdf") {
+        name
+    } else {
+        format!("{name}.pdf")
+    }
+}
+
+/// A template must give every part its own plain file name.
+pub(crate) fn check_names(edit: &PdfEditDto) -> Result<(), ApplicationError> {
+    if edit.action == PdfActionDto::Split {
+        let template = part_template(edit);
+        let filled = template.replace("{name}", "x").replace("{n}", "1");
+        if !template.contains("{n}") || filled.contains(['{', '}']) || !valid_name(&filled) {
+            return Err(invalid(
+                "the name of the parts needs {n}, may use {name}, and cannot be a path",
+            ));
+        }
+    }
+    if let Some(name) = edit.name.as_deref().map(str::trim)
+        && !name.is_empty()
+        && !valid_name(name)
+    {
+        return Err(invalid("not a file name"));
+    }
+    Ok(())
+}
+
 /// Builds the executor for a validated `editPdf` request.
 pub(crate) fn plan_edit_pdf(
     providers: &ProviderRegistry,
@@ -85,6 +133,12 @@ pub(crate) fn plan_edit_pdf(
     {
         return Err(invalid("split needs page ranges or a part size"));
     }
+    if edit.action == PdfActionDto::Arrange
+        && (edit.arrangement.is_empty() || request.sources.len() != 1)
+    {
+        return Err(invalid("arrange needs the pages of one file"));
+    }
+    check_names(&edit)?;
     let destination: Option<Location> = request.destination.clone().map(Into::into);
     let mut sources = Vec::with_capacity(request.sources.len());
     for source in &request.sources {
@@ -113,6 +167,7 @@ pub(crate) fn plan_edit_pdf(
         replaced: Mutex::new(false),
         done: Mutex::new(HashSet::new()),
         temporary: Mutex::new(None),
+        conflicting: Mutex::new(None),
     }))
 }
 
@@ -127,6 +182,8 @@ struct EditPdfExecutor {
     /// Outputs already dealt with, so that resolving a conflict does not write a part twice.
     done: Mutex<HashSet<(Location, String)>>,
     temporary: Mutex<Option<Location>>,
+    /// The output a conflict is being asked about; a one-off answer is for it alone.
+    conflicting: Mutex<Option<(Location, String)>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -192,7 +249,11 @@ fn transform(
                 .enumerate()
                 .map(|(index, pages)| {
                     Ok((
-                        format!("{stem}-part{:0width$}.pdf", index + 1),
+                        part_name(
+                            part_template(edit),
+                            &stem,
+                            &format!("{:0width$}", index + 1),
+                        ),
                         extract_pages(&source, pages, keep)?,
                     ))
                 })
@@ -219,6 +280,20 @@ fn transform(
             format!("{stem}-compressed.pdf"),
             compress_pdf(&source, compression(edit.compression), keep)?,
         )],
+        PdfActionDto::Arrange => {
+            let pages: Vec<(u32, u16)> = edit
+                .arrangement
+                .iter()
+                .map(|page| (page.page, page.rotate))
+                .collect();
+            let name = edit
+                .name
+                .as_deref()
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map_or_else(|| format!("{stem}-edited.pdf"), str::to_owned);
+            vec![(name, arrange_pages(&source, &pages, keep)?)]
+        }
         PdfActionDto::Merge | PdfActionDto::ImagesToPdf => Vec::new(),
     })
 }
@@ -379,6 +454,9 @@ impl OperationExecutor for EditPdfExecutor {
             if lock(&self.done).contains(&key) {
                 continue;
             }
+            // An answer for one name must not overwrite another; "apply to all" still does,
+            // through the resolution the scheduler then passes for every item.
+            let answered = lock(&self.conflicting).as_ref() == Some(&key);
             let written = NewOutput {
                 source_provider: &source_provider,
                 source: &item.entry,
@@ -386,11 +464,20 @@ impl OperationExecutor for EditPdfExecutor {
                 folder: &folder,
                 name: &name,
                 policy: operation.conflict_policy,
-                resolution,
+                resolution: resolution.filter(|_| answered),
                 temporary: &self.temporary,
             }
             .write(&bytes, cancellation)
-            .await?;
+            .await;
+            let written = match written {
+                Ok(written) => written,
+                Err(error) => {
+                    if matches!(error, ExecutionError::Conflict(_)) {
+                        *lock(&self.conflicting) = Some(key);
+                    }
+                    return Err(error);
+                }
+            };
             match written {
                 Written::Skipped => skipped += 1,
                 Written::Created { location, .. } => lock(&self.created).push(location),

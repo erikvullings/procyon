@@ -1,16 +1,17 @@
-//! `editPdf` (task 0537): new files, naming, reports and undo, in temp roots only.
+//! `editPdf` (task 0537): new files, naming, split name templates, page arrangement, conflicts,
+//! reports and undo, in temp roots only.
 
 use std::io::Cursor;
 use std::path::Path;
 use std::time::Duration;
 
-use fm_application::FileManagerService;
+use fm_application::{ApplicationError, FileManagerService};
 use fm_domain::Location;
 use fm_metadata::load_pdf;
 use fm_transport_dto::{
-    LocationDto, OperationConflictPolicyDto, OperationDto, OperationKindDto, OperationStateDto,
-    PdfActionDto, PdfCompressionDto, PdfEditDto, PdfPageSizeDto, RuntimeKindDto,
-    StartOperationRequestDto,
+    ConflictResolutionDto, LocationDto, OperationConflictPolicyDto, OperationDto, OperationKindDto,
+    OperationStateDto, PdfActionDto, PdfCompressionDto, PdfEditDto, PdfPageDto, PdfPageSizeDto,
+    ResolveOperationConflictRequestDto, RuntimeKindDto, StartOperationRequestDto,
 };
 use image::{ImageFormat, RgbImage};
 use uuid::Uuid;
@@ -46,6 +47,8 @@ fn edit(action: PdfActionDto) -> PdfEditDto {
         password: None,
         remove_protection: false,
         name: None,
+        name_template: None,
+        arrangement: Vec::new(),
     }
 }
 
@@ -64,44 +67,50 @@ async fn wait(service: &FileManagerService, id: Uuid) -> OperationDto {
     }
 }
 
+fn start(
+    service: &FileManagerService,
+    files: &[&Path],
+    edit: PdfEditDto,
+) -> Result<OperationDto, ApplicationError> {
+    service.start_operation(
+        StartOperationRequestDto {
+            operation_type: OperationKindDto::EditPdf,
+            sources: files.iter().map(|path| location(path)).collect(),
+            destination: None,
+            destinations: vec![],
+            conflict_policy: OperationConflictPolicyDto::Ask,
+            name: None,
+            archive_format: None,
+            archive_compression_level: None,
+            archive_options: None,
+            create_intermediate_directories: false,
+            initial_content: None,
+            source_url: None,
+            skip_space_check: false,
+            image_metadata_edit: None,
+            photo_write_back: None,
+            photo_culling: None,
+            attribute_change: None,
+            split_file: None,
+            geo_transform: None,
+            image_transform: None,
+            pdf_edit: Some(edit),
+            audio_tag_edit: None,
+            git_commit: None,
+            symlink_policy: Default::default(),
+            permanent_delete_confirmed: false,
+            override_read_only: false,
+            link: None,
+            verify_transfer: false,
+            keep_modified_times: None,
+            allow_partial: false,
+        },
+        None,
+    )
+}
+
 async fn run(service: &FileManagerService, files: &[&Path], edit: PdfEditDto) -> OperationDto {
-    let operation = service
-        .start_operation(
-            StartOperationRequestDto {
-                operation_type: OperationKindDto::EditPdf,
-                sources: files.iter().map(|path| location(path)).collect(),
-                destination: None,
-                destinations: vec![],
-                conflict_policy: OperationConflictPolicyDto::Ask,
-                name: None,
-                archive_format: None,
-                archive_compression_level: None,
-                archive_options: None,
-                create_intermediate_directories: false,
-                initial_content: None,
-                source_url: None,
-                skip_space_check: false,
-                image_metadata_edit: None,
-                photo_write_back: None,
-                photo_culling: None,
-                attribute_change: None,
-                split_file: None,
-                geo_transform: None,
-                image_transform: None,
-                pdf_edit: Some(edit),
-                audio_tag_edit: None,
-                git_commit: None,
-                symlink_policy: Default::default(),
-                permanent_delete_confirmed: false,
-                override_read_only: false,
-                link: None,
-                verify_transfer: false,
-                keep_modified_times: None,
-                allow_partial: false,
-            },
-            None,
-        )
-        .expect("operation accepted");
+    let operation = start(service, files, edit).expect("operation accepted");
     wait(service, operation.id).await
 }
 
@@ -196,4 +205,204 @@ async fn a_file_that_is_not_a_pdf_is_reported_and_the_others_are_done() {
             .any(|error| error.message.contains("broken.pdf"))
     );
     assert!(root.path().join("a-rotated.pdf").exists());
+}
+
+/// A PDF of `count` pages at `path`.
+async fn write_pdf(service: &FileManagerService, path: &Path, count: usize) {
+    let picture = path.with_extension("png");
+    write_picture(&picture);
+    let pictures = vec![picture.as_path(); count];
+    let mut request = edit(PdfActionDto::ImagesToPdf);
+    request.name = Some(
+        path.file_name()
+            .expect("name")
+            .to_string_lossy()
+            .into_owned(),
+    );
+    let done = run(service, &pictures, request).await;
+    assert_eq!(done.state, OperationStateDto::Completed);
+}
+
+fn split(template: &str) -> PdfEditDto {
+    PdfEditDto {
+        every: Some(1),
+        name_template: Some(template.to_owned()),
+        ..edit(PdfActionDto::Split)
+    }
+}
+
+/// Waits until the operation finishes or asks about a name.
+async fn settle(service: &FileManagerService, id: Uuid) -> OperationDto {
+    for _ in 0..2_000 {
+        let current = service.get_operation(id.into()).expect("operation");
+        if matches!(
+            current.state,
+            OperationStateDto::Completed
+                | OperationStateDto::CompletedWithWarnings
+                | OperationStateDto::Failed
+                | OperationStateDto::WaitingForConflictResolution
+        ) {
+            return current;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the operation did not settle");
+}
+
+#[tokio::test]
+async fn split_parts_are_named_from_the_template() {
+    let root = tempfile::tempdir().expect("temporary directory");
+    let source = root.path().join("scan.pdf");
+    let service = service(&root);
+    write_pdf(&service, &source, 2).await;
+
+    let done = run(&service, &[&source], split("{n} of {name}")).await;
+
+    assert_eq!(
+        done.state,
+        OperationStateDto::Completed,
+        "{:?}",
+        done.errors
+    );
+    assert_eq!(pages(&root.path().join("1 of scan.pdf")), 1);
+    assert_eq!(pages(&root.path().join("2 of scan.pdf")), 1);
+}
+
+#[tokio::test]
+async fn a_name_that_leaves_the_folder_or_repeats_is_refused() {
+    let root = tempfile::tempdir().expect("temporary directory");
+    let source = root.path().join("scan.pdf");
+    let service = service(&root);
+    write_pdf(&service, &source, 2).await;
+
+    for template in [
+        "../{n}",
+        "a/{n}",
+        "a\\{n}",
+        "{name}",
+        "{n}{page}",
+        "{n}\nx",
+        "{n",
+    ] {
+        assert!(
+            start(&service, &[&source], split(template)).is_err(),
+            "{template:?}"
+        );
+    }
+    for name in ["../out.pdf", "a/out.pdf", ".."] {
+        let arrange = PdfEditDto {
+            arrangement: vec![PdfPageDto { page: 1, rotate: 0 }],
+            name: Some(name.to_owned()),
+            ..edit(PdfActionDto::Arrange)
+        };
+        assert!(start(&service, &[&source], arrange).is_err(), "{name:?}");
+    }
+}
+
+#[tokio::test]
+async fn overwriting_one_part_does_not_overwrite_the_next_unasked() {
+    let root = tempfile::tempdir().expect("temporary directory");
+    let source = root.path().join("scan.pdf");
+    let service = service(&root);
+    write_pdf(&service, &source, 2).await;
+    let first = root.path().join("scan-1.pdf");
+    let second = root.path().join("scan-2.pdf");
+    std::fs::write(&first, "mine").expect("existing");
+    std::fs::write(&second, "also mine").expect("existing");
+    let overwrite = || ResolveOperationConflictRequestDto {
+        resolution: ConflictResolutionDto::Overwrite,
+        apply_to_all_similar: false,
+    };
+
+    let started = start(&service, &[&source], split("{name}-{n}")).expect("accepted");
+    let waiting = settle(&service, started.id).await;
+    assert_eq!(
+        waiting.state,
+        OperationStateDto::WaitingForConflictResolution
+    );
+    service
+        .resolve_operation_conflict(started.id.into(), overwrite())
+        .expect("resolved");
+    for _ in 0..500 {
+        if std::fs::read(&first).is_ok_and(|bytes| bytes.starts_with(b"%PDF")) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    let waiting = settle(&service, started.id).await;
+    assert_eq!(
+        waiting.state,
+        OperationStateDto::WaitingForConflictResolution
+    );
+    assert_eq!(std::fs::read_to_string(&second).expect("read"), "also mine");
+    service
+        .resolve_operation_conflict(started.id.into(), overwrite())
+        .expect("resolved");
+    assert_eq!(
+        wait(&service, started.id).await.state,
+        OperationStateDto::Completed
+    );
+    assert_eq!(pages(&second), 1);
+}
+
+#[tokio::test]
+async fn overwrite_all_answers_every_part() {
+    let root = tempfile::tempdir().expect("temporary directory");
+    let source = root.path().join("scan.pdf");
+    let service = service(&root);
+    write_pdf(&service, &source, 3).await;
+    for part in 1..=3 {
+        std::fs::write(root.path().join(format!("scan-{part}.pdf")), "old").expect("existing");
+    }
+
+    let started = start(&service, &[&source], split("{name}-{n}")).expect("accepted");
+    settle(&service, started.id).await;
+    service
+        .resolve_operation_conflict(
+            started.id.into(),
+            ResolveOperationConflictRequestDto {
+                resolution: ConflictResolutionDto::Overwrite,
+                apply_to_all_similar: true,
+            },
+        )
+        .expect("resolved");
+
+    assert_eq!(
+        wait(&service, started.id).await.state,
+        OperationStateDto::Completed
+    );
+    for part in 1..=3 {
+        assert_eq!(pages(&root.path().join(format!("scan-{part}.pdf"))), 1);
+    }
+}
+
+#[tokio::test]
+async fn an_arrangement_is_saved_as_a_new_file() {
+    let root = tempfile::tempdir().expect("temporary directory");
+    let source = root.path().join("scan.pdf");
+    let service = service(&root);
+    write_pdf(&service, &source, 3).await;
+    let original = std::fs::read(&source).expect("read");
+    let arrange = PdfEditDto {
+        arrangement: vec![
+            PdfPageDto {
+                page: 3,
+                rotate: 90,
+            },
+            PdfPageDto { page: 1, rotate: 0 },
+        ],
+        ..edit(PdfActionDto::Arrange)
+    };
+
+    let done = run(&service, &[&source], arrange).await;
+
+    assert_eq!(
+        done.state,
+        OperationStateDto::Completed,
+        "{:?}",
+        done.errors
+    );
+    assert_eq!(pages(&root.path().join("scan-edited.pdf")), 2);
+    assert_eq!(std::fs::read(&source).expect("read"), original);
 }

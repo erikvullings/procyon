@@ -21,6 +21,19 @@ pub enum PdfActionDto {
     ImagesToPdf,
     /// Shrink embedded pictures.
     Compress,
+    /// Keep the pages of `arrangement`, in that order and turned as it says.
+    Arrange,
+}
+
+/// One page of the result of `arrange`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfPageDto {
+    /// Page number in the source, from 1.
+    pub page: u32,
+    /// Extra clockwise rotation: 0, 90, 180 or 270.
+    #[serde(default)]
+    pub rotate: u16,
 }
 
 /// Page size for pictures turned into pages.
@@ -76,9 +89,16 @@ pub struct PdfEditDto {
     /// Write the result without the source's protection.
     #[serde(default)]
     pub remove_protection: bool,
-    /// Name of the result of `merge` and `imagesToPdf`.
+    /// Name of the result of `merge`, `imagesToPdf` and `arrange`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Name of each part of `split`, without the `.pdf`: `{name}` is the source's name and `{n}`,
+    /// which is required, the part's number. Empty means `{name}-part{n}`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_template: Option<String>,
+    /// The pages of the result of `arrange`; a page not listed is left out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub arrangement: Vec<PdfPageDto>,
 }
 
 impl std::fmt::Debug for PdfEditDto {
@@ -94,6 +114,8 @@ impl std::fmt::Debug for PdfEditDto {
             .field("password", &self.password.as_ref().map(|_| "<redacted>"))
             .field("remove_protection", &self.remove_protection)
             .field("name", &self.name)
+            .field("name_template", &self.name_template)
+            .field("arrangement", &self.arrangement)
             .finish()
     }
 }
