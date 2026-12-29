@@ -855,7 +855,7 @@ Both waves are otherwise finished. None of this blocks wave 3.
 
 ### Wave 5 — New features
 1. 0540 Shell integration (needs 0496). **Done** (platform checks by hand pending).
-2. 0536 Image batch tools. Implemented; see its notes for gaps.
+2. 0536 Image batch tools. **Done**; see its notes for limits.
 3. 0537 PDF tools. Done, including the viewer page strip; desktop not checked by hand.
 4. 0533 Automation rules (needs 0167). **Done**; semantic and audio conditions open.
 5. 0539† Quick sharing (needs 0453, 0521).

@@ -1,6 +1,6 @@
 # 0536 Image batch tools: resize, convert, rotate, strip metadata
 
-Status: in_progress
+Status: done
 Priority: medium
 Subsystem: backend, frontend, media
 Depends on: none
@@ -69,3 +69,28 @@ One PR per action, strip metadata first (smallest).
   Not done: AVIF/HEIC output, conversion to sRGB, DCT-domain rotation, parallel items within a CPU
   budget (one at a time), recipe steps (needs 0167). TIFF output cannot carry EXIF (reported).
 - 2026-12-28 (Claude, wave 5 review): fixed: notes for dropped frames/pages (animated WebP/PNG, multi-page TIFF) and for XMP/IPTC lost when a JPEG is converted.
+- 2026-12-29 claude: closed the open items.
+  - AVIF output (`ravif`, pure Rust, no `asm`, so no nasm; `media/image_codecs.rs`). Always sRGB
+    (no ICC support in the encoder); XMP/IPTC not carried (reported).
+  - HEIC in and out on macOS only, through `/usr/bin/sips` (no `unsafe`); hidden elsewhere
+    (`RuntimeCapabilities.heicImages`). HEIC has no lossless rewrite: any change recompresses;
+    depth/gain maps and XMP are lost (reported).
+  - Colour: converting goes to sRGB unless "Keep" (`fm-metadata/src/color.rs`); 16-bit stays 16-bit.
+  - Lossless JPEG rotate/flip: own coefficient transform (`fm-metadata/src/jpeg_lossless/`), baseline
+    and progressive in, sequential out; same rule as `jpegtran -perfect` (only mirrored sides need
+    whole MCUs). Checked once by hand against `jpegtran`: 149 transforms pixel-identical, 54 refusals
+    matching. Arithmetic/12-bit files count as not lossless.
+  - "Ask" is a choice in the dialog made before the run (re-encode or orientation tag), not a prompt
+    per file; affected files are named in the report.
+  - Parallel: the next items are computed ahead (`media/transform_ahead.rs`): CPU slots shared by
+    the process (cores - 1, at most 8), 1.5 GiB per operation, an oversize picture runs alone.
+    Reads, writes and conflicts stay one at a time; pictures are held in memory, up to 256 MiB each.
+  - Recipe steps already existed (0167); they now take HEIC on macOS.
+  - Added the missing target choice: write into the other pane's folder.
+  - Fixed: `image` drops a TIFF's ICC profile once limits are set, so renditions and images-to-PDF
+    showed wide-gamut TIFFs wrong.
+  - Not verified: real camera HEIC files, Windows/Linux CI, the dialog in a running app, AVIF
+    speed. Debug builds encode AVIF slowly (dependencies are unoptimised).
+  - `fm-metadata` is in the semantic worker closure, so the desktop gate needs a new Gemma
+    candidate (started by the push to `main`). `ravif`/`rav1e` are not in the worker.
+
