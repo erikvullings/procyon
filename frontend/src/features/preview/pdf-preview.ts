@@ -37,8 +37,12 @@ export type { PDFDocumentProxy };
  * "previewed files are never executed" requirement) - pdf.js only parses/rasterizes; it does not
  * run embedded AcroForm/JS unless a caller explicitly wires up its optional JS sandbox, which this
  * app never does. */
-export async function loadPdfDocument(bytes: Uint8Array): Promise<PDFDocumentProxy> {
-  return getDocument({ data: bytes, wasmUrl }).promise;
+export async function loadPdfDocument(
+  bytes: Uint8Array,
+  password?: string,
+): Promise<PDFDocumentProxy> {
+  return getDocument({ data: bytes, wasmUrl, ...(password === undefined ? {} : { password }) })
+    .promise;
 }
 
 /** Wraps matching fragments in an already-positioned pdf.js text layer. */

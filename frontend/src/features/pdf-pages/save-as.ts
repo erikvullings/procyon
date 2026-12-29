@@ -22,7 +22,7 @@ export function saveEditOf({
   if (file === undefined || file === '') return undefined;
   return {
     action: 'arrange',
-    arrangement,
+    arrangement: [...arrangement],
     name: file,
     ...(password === undefined ? {} : { password }),
     ...(removeProtection ? { removeProtection: true } : {}),

@@ -97,6 +97,7 @@ export function fileViewerAttrs(
       controller.goToEpubSection(sectionIndex, fragment),
     onFollowEpubLink: (href) => controller.followEpubLink(href),
     onSelectPdfPage: (pageNumber) => controller.goToPdfPage(pageNumber),
+    onSavePdfPages: (edit) => controller.savePdfPages(edit),
     onNavigateTextOffset: (offset, length) => controller.goToTextOffset(offset, length),
     onOpenExternalLink: openExternalUrl,
     ...extras,

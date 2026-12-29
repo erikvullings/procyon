@@ -283,7 +283,12 @@ export const PageStrip: FactoryComponent<PageStripAttrs> = (initial) => {
       const state = edits();
       const count = attrs.document.numPages;
       const active = state.pages[state.cursor];
-      return m('.fm-pdf-strip', { onkeydown: guardDeleteKeys }, [
+      // The pane takes the focus on any click that reaches it, so none may leave the strip.
+      const guards = {
+        onkeydown: guardDeleteKeys,
+        onclick: (event: Event) => event.stopPropagation(),
+      };
+      return m('.fm-pdf-strip', guards, [
         m('.fm-pdf-strip-tools', { role: 'toolbar', 'aria-label': t('pdfPages', 'title') }, [
           tool(t('pdfPages', 'moveUp'), '↑', () => change(moveSelection(edits(), -1))),
           tool(t('pdfPages', 'moveDown'), '↓', () => change(moveSelection(edits(), 1))),
@@ -314,6 +319,8 @@ export const PageStrip: FactoryComponent<PageStripAttrs> = (initial) => {
           {
             role: 'listbox',
             tabindex: 0,
+            // Focus here makes this pane the active one.
+            'data-viewer-focus-target': true,
             title: t('pdfPages', 'keys'),
             'aria-label': t('pdfPages', 'list'),
             'aria-multiselectable': 'true',

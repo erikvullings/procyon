@@ -150,6 +150,7 @@ import {
   mockGitStage,
   mockGitStaged,
 } from './mock-git';
+import { mockPdf } from './mock-pdf-fixture';
 import {
   createMockWorkspace,
   directories,
@@ -1067,7 +1068,10 @@ export class MockWorkspaceClient implements WorkspaceClient {
           maxBytes: 1_048_576,
         });
       }
-      const bytes = this.ctx.fileContentFor(request.location.uri);
+      // The viewer needs real pages; search keeps the mock's text for the same file.
+      const bytes = request.location.uri.endsWith('.pdf')
+        ? mockPdf(12)
+        : this.ctx.fileContentFor(request.location.uri);
       const end = Math.min(bytes.length, request.offset + request.length);
       const slice = bytes.slice(request.offset, Math.max(request.offset, end));
       return {

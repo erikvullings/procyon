@@ -89,6 +89,7 @@ function setup(): {
       closeDocxPreview: vi.fn().mockResolvedValue(undefined),
       openPptxPreview: vi.fn(),
       readPptxPreviewPdf: vi.fn(),
+      startOperation: vi.fn(),
       closePptxPreview: vi.fn().mockResolvedValue(undefined),
       searchInFile: vi.fn(),
       listDirectory: vi.fn(),

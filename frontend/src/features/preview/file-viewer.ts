@@ -13,7 +13,14 @@ import {
 } from '../../components/tabler-icons';
 import { actionTooltip, tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
-import type { CsvGeoOptions, EntrySummary, GitLogEntry, GpsPosition, Location } from '../../models';
+import type {
+  CsvGeoOptions,
+  EntrySummary,
+  GitLogEntry,
+  GpsPosition,
+  Location,
+  PdfEdit,
+} from '../../models';
 import { DEFAULT_LIGHTBOX_SETTINGS, type LightboxSettings } from '../../models/settings';
 import { calculateVisibleWindow } from '../directory-table/windowing';
 import { type EditableLanguage, editableLanguageForExtension } from '../editor/editor-language';
@@ -29,6 +36,7 @@ import {
 import { isCsvEntry } from '../geo/geo-document';
 import { GeoView, type GeoViewAttrs } from '../geo/geo-view';
 import { newTabButton } from '../panes/tab-strip';
+import { pageStripToggle, pdfWorkspace } from '../pdf-pages/pdf-workspace';
 import { PhotoRecordSection } from '../photos/photo-record-view';
 import { PlaylistView, type PlaylistViewAttrs } from '../playlist/playlist-view';
 import { copyText } from './clipboard';
@@ -69,6 +77,7 @@ import {
   stopSlideshow,
 } from './lightbox-slideshow';
 import { renderMarkdownWithHighlight } from './markdown-search-highlight';
+import { PdfLock } from './pdf-lock';
 import {
   type PDFDocumentProxy,
   renderPdfPageToCanvas,
@@ -133,6 +142,8 @@ export interface FileViewerAttrs {
   readonly onFollowEpubLink: (href: string) => void;
   readonly onOpenExternalLink: (url: string) => void;
   readonly onSelectPdfPage: (pageNumber: number) => void;
+  /** Writes the pages arranged in the PDF page strip to a new file; without it, no strip. */
+  readonly onSavePdfPages?: (edit: PdfEdit) => Promise<void>;
   readonly onNavigateTextOffset: (offset: number, length: number) => void;
   readonly videoPosterDataUri?: string;
   /** Plays another audio track of a multi-track video. */
@@ -1586,7 +1597,7 @@ function renderPdfBody(
 ): m.Children {
   const content = state.content;
   if (content.kind !== 'pdf') return undefined;
-  return m(
+  const body = m(
     '.fm-file-viewer-body.fm-file-viewer-body-pdf',
     {
       // Ctrl/Cmd + wheel (a trackpad pinch arrives as Ctrl + wheel) zooms. A plain wheel scrolls a
@@ -1634,6 +1645,12 @@ function renderPdfBody(
         )
       : undefined,
   );
+  return pdfWorkspace(body, {
+    content,
+    name: state.entry.name,
+    onSelectPage: attrs.onSelectPdfPage,
+    ...(attrs.onSavePdfPages === undefined ? {} : { onSave: attrs.onSavePdfPages }),
+  });
 }
 function renderComicBody(state: Extract<FileViewerState, { status: 'ready' }>): m.Children {
   const content = state.content;
@@ -2301,6 +2318,12 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                   ),
                 ]),
             state.status === 'ready' &&
+            state.content.kind === 'pdf' &&
+            state.content.editable === true &&
+            attrs.onSavePdfPages !== undefined
+              ? pageStripToggle(state.content.document)
+              : undefined,
+            state.status === 'ready' &&
             (state.content.kind === 'image' ||
               state.content.kind === 'pdf' ||
               state.content.kind === 'epub')
@@ -2750,58 +2773,64 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                                   : state.content.kind === 'video' ||
                                       state.content.kind === 'videoExternal'
                                     ? renderVideoBody(attrs, state)
-                                    : state.content.kind === 'pdf'
-                                      ? renderPdfBody(attrs, state)
-                                      : state.content.kind === 'comic'
-                                        ? renderComicBody(state)
-                                        : state.content.kind === 'epub'
-                                          ? renderEpubBody(attrs, state, (url) => {
-                                              pendingExternalLink = url;
-                                            })
-                                          : state.content.kind === 'docx'
-                                            ? renderDocxBody(state)
-                                            : state.content.kind === 'archiveSummary'
-                                              ? renderArchiveSummary(state)
-                                              : state.content.kind === 'geo'
-                                                ? attrs.mapClient === undefined
-                                                  ? m('p.fm-geo-hint', t('geo', 'errorTitle'))
-                                                  : m(GeoView, {
-                                                      client: attrs.mapClient,
-                                                      name: state.entry.name,
-                                                      document: state.content.document,
-                                                      selectedIndex: state.content.selectedIndex,
-                                                      onSelect: attrs.onSelectGeoFeature ?? noop,
-                                                      onShowRaw: attrs.onToggleGeoRaw ?? noop,
-                                                      ...(attrs.onCsvOptions === undefined
-                                                        ? {}
-                                                        : { onCsvOptions: attrs.onCsvOptions }),
-                                                      ...(attrs.onGeoLayer === undefined
-                                                        ? {}
-                                                        : { onLayer: attrs.onGeoLayer }),
-                                                      ...(attrs.onGeoViewport === undefined
-                                                        ? {}
-                                                        : { onViewport: attrs.onGeoViewport }),
-                                                    })
-                                                : state.content.kind === 'playlist'
-                                                  ? m(PlaylistView, {
-                                                      content: state.content,
-                                                      ...(attrs.onPlayTracks === undefined
-                                                        ? {}
-                                                        : { onPlay: attrs.onPlayTracks }),
-                                                    })
-                                                  : state.content.kind === 'document'
-                                                    ? [
-                                                        // Keyed: another file gets fresh state.
-                                                        m(DocumentView, {
-                                                          key: state.entry.location.uri,
-                                                          document: state.content.document,
-                                                          actions: attrs.documentActions ?? {
-                                                            onUnlock: noop,
-                                                            onShowSource: noop,
-                                                          },
-                                                        }),
-                                                      ]
-                                                    : renderImageBody(attrs, state, onImageLoad),
+                                    : state.content.kind === 'pdfLocked'
+                                      ? m(PdfLock, {
+                                          key: state.entry.location.uri,
+                                          wrongPassword: state.content.wrongPassword,
+                                          onUnlock: attrs.documentActions?.onUnlock ?? noop,
+                                        })
+                                      : state.content.kind === 'pdf'
+                                        ? renderPdfBody(attrs, state)
+                                        : state.content.kind === 'comic'
+                                          ? renderComicBody(state)
+                                          : state.content.kind === 'epub'
+                                            ? renderEpubBody(attrs, state, (url) => {
+                                                pendingExternalLink = url;
+                                              })
+                                            : state.content.kind === 'docx'
+                                              ? renderDocxBody(state)
+                                              : state.content.kind === 'archiveSummary'
+                                                ? renderArchiveSummary(state)
+                                                : state.content.kind === 'geo'
+                                                  ? attrs.mapClient === undefined
+                                                    ? m('p.fm-geo-hint', t('geo', 'errorTitle'))
+                                                    : m(GeoView, {
+                                                        client: attrs.mapClient,
+                                                        name: state.entry.name,
+                                                        document: state.content.document,
+                                                        selectedIndex: state.content.selectedIndex,
+                                                        onSelect: attrs.onSelectGeoFeature ?? noop,
+                                                        onShowRaw: attrs.onToggleGeoRaw ?? noop,
+                                                        ...(attrs.onCsvOptions === undefined
+                                                          ? {}
+                                                          : { onCsvOptions: attrs.onCsvOptions }),
+                                                        ...(attrs.onGeoLayer === undefined
+                                                          ? {}
+                                                          : { onLayer: attrs.onGeoLayer }),
+                                                        ...(attrs.onGeoViewport === undefined
+                                                          ? {}
+                                                          : { onViewport: attrs.onGeoViewport }),
+                                                      })
+                                                  : state.content.kind === 'playlist'
+                                                    ? m(PlaylistView, {
+                                                        content: state.content,
+                                                        ...(attrs.onPlayTracks === undefined
+                                                          ? {}
+                                                          : { onPlay: attrs.onPlayTracks }),
+                                                      })
+                                                    : state.content.kind === 'document'
+                                                      ? [
+                                                          // Keyed: another file gets fresh state.
+                                                          m(DocumentView, {
+                                                            key: state.entry.location.uri,
+                                                            document: state.content.document,
+                                                            actions: attrs.documentActions ?? {
+                                                              onUnlock: noop,
+                                                              onShowSource: noop,
+                                                            },
+                                                          }),
+                                                        ]
+                                                      : renderImageBody(attrs, state, onImageLoad),
           state.status === 'ready' && state.metadataPanelOpen === true
             ? m(
                 // A plain text file's details fit one line: shown as a status bar, like the pane's.

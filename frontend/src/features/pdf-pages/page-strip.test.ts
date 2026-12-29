@@ -108,6 +108,18 @@ describe('PDF page strip', () => {
     expect(outside).not.toHaveBeenCalled();
   });
 
+  it('keeps the focus: a click does not reach the pane, which would take it away', () => {
+    mount(pdf(2));
+    const pane = vi.fn();
+    root.addEventListener('click', pane);
+
+    options()[1]?.click();
+
+    root.removeEventListener('click', pane);
+    expect(pane).not.toHaveBeenCalled();
+    expect(list().hasAttribute('data-viewer-focus-target')).toBe(true);
+  });
+
   it('shows a page that is clicked', () => {
     mount(pdf(3));
 

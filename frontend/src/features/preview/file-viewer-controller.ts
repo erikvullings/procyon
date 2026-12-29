@@ -13,6 +13,7 @@ import type {
   ImageMetadata,
   JsonTokenSpan,
   Location,
+  PdfEdit,
   SearchInFileMatch,
   StructuredRow,
 } from '../../models';
@@ -71,6 +72,7 @@ import {
 import { type ImageDecodeSupport, NO_IMAGE_DECODE_SUPPORT } from './image-decode-support';
 import { needsRendition, readRenditionDataUri, readViewerImageDataUri } from './image-rendition';
 import { indexMarkdownPages } from './markdown-page-index';
+import { type FileViewerPdfLockedContent, openPdf, savePdfPages } from './pdf-load';
 import { loadPdfDocument, type PDFDocumentProxy } from './pdf-preview';
 import {
   type PreviewPluginRoute,
@@ -135,6 +137,7 @@ export type FileViewerClient = Pick<
   | 'openPptxPreview'
   | 'readPptxPreviewPdf'
   | 'closePptxPreview'
+  | 'startOperation'
 > &
   DocumentPreviewClient;
 
@@ -276,6 +279,10 @@ export interface FileViewerPdfContent {
   /** True while a PowerPoint preview is still converting the remaining slides behind the first
    * page; the viewer suppresses page navigation and shows a converting indicator until then. */
   readonly slidesConverting?: boolean;
+  /** A PDF file itself, whose pages can be arranged and saved (not a converted presentation). */
+  readonly editable?: boolean;
+  /** What a protected file was opened with; kept in memory for saving and searching. */
+  readonly password?: string;
 }
 
 export interface FileViewerPdfOutlineItem {
@@ -447,6 +454,7 @@ export type FileViewerState =
         | FileViewerVideoContent
         | FileViewerExternalVideoContent
         | FileViewerPdfContent
+        | FileViewerPdfLockedContent
         | FileViewerComicContent
         | FileViewerEpubContent
         | FileViewerDocxContent
@@ -569,8 +577,10 @@ export interface FileViewerController {
   copyContent(): Promise<void>;
   /** Opens/closes the Alt+Space metadata/info sub-panel, computing its content on first open. */
   toggleMetadataPanel(): void;
-  /** Opens a password-protected certificate archive (task 0520). */
+  /** Opens a password-protected certificate archive (task 0520) or PDF. */
   unlockDocument(password: string): void;
+  /** Writes the pages arranged in the PDF page strip to a new file (task 0537). */
+  savePdfPages(edit: PdfEdit): Promise<void>;
   /** Shows a calendar, address book or notebook as plain text. */
   showDocumentSource(): void;
   /** Selects (or clears) the clicked feature of a geographic file (task 0277). */
@@ -748,6 +758,7 @@ export function createFileViewerController(
    * repeated searches on the same document don't re-extract every page each time. */
   const pdfPageTextCache = new Map<number, string>();
   let reloadPdfForSearch = false;
+  let pdfPassword: string | undefined;
   let pdfSearchDocument: PDFDocumentProxy | undefined;
   let pdfSearchDocumentPromise: Promise<PDFDocumentProxy> | undefined;
   let pdfSearchDocumentController: AbortController | undefined;
@@ -1325,12 +1336,20 @@ export function createFileViewerController(
     publish({ ...current, content: { kind: 'videoExternal' } });
   }
 
-  async function loadPdf(controller: AbortController): Promise<void> {
-    const bytes = await readEntireFileBytes(client, entry, controller.signal);
+  async function loadPdf(controller: AbortController, password?: string): Promise<void> {
+    const document = await openPdf(client, entry, controller.signal, password);
     if (!isCurrent(controller)) return;
-    const document = await loadPdfDocument(bytes);
-    if (!isCurrent(controller)) return;
+    if ('kind' in document) {
+      publish({
+        status: 'ready',
+        entry,
+        metadataPanelOpen: initialMetadataOpen,
+        content: document,
+      });
+      return;
+    }
     reloadPdfForSearch = true;
+    pdfPassword = password;
     const outline = await pdfOutline(document);
     if (!isCurrent(controller)) return;
     publish({
@@ -1344,6 +1363,8 @@ export function createFileViewerController(
         currentPage: initialPdfPage(document.numPages),
         zoom: 1,
         outline,
+        editable: true,
+        ...(password === undefined ? {} : { password }),
       },
     });
   }
@@ -1910,9 +1931,11 @@ export function createFileViewerController(
 
   /** Reads a locked file again. The password is passed on and not kept. */
   async function unlockDocument(password: string): Promise<void> {
+    const pdf = current.status === 'ready' && current.content.kind === 'pdfLocked';
     const controller = beginRequest();
     try {
-      await showDocument(controller, 'certificate', password);
+      if (pdf) await loadPdf(controller, password);
+      else await showDocument(controller, 'certificate', password);
     } catch (error: unknown) {
       if (isCurrent(controller)) publish({ status: 'error', entry, message: errorMessage(error) });
     }
@@ -3152,7 +3175,7 @@ export function createFileViewerController(
       client,
       entry,
       pdfSearchDocumentController.signal,
-    ).then((bytes) => loadPdfDocument(bytes));
+    ).then((bytes) => loadPdfDocument(bytes, pdfPassword));
     const document = await pdfSearchDocumentPromise;
     if (disposed) {
       disposePdfSearchDocument(document);
@@ -3551,6 +3574,7 @@ export function createFileViewerController(
     toggleMetadataPanel,
     selectGeoFeature,
     unlockDocument: (password) => void unlockDocument(password),
+    savePdfPages: (edit) => savePdfPages(client, entry, edit),
     showDocumentSource: () => void showSource(),
     toggleGeoRaw,
     openCsvOnMap,
