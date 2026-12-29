@@ -846,8 +846,8 @@ Both waves are otherwise finished. None of this blocks wave 3.
 7. 0519 Video remux and subtitles. **Done.**
 8. 0518 Photo culling. **Done.**
 9. 0530 Accessibility announcements and alternatives (needs 0066).
-10. 0517 Directory tree scale and live updates.
-11. 0526 Git actions on files (needs 0513).
+10. 0517 Directory tree scale and live updates. **Done.**
+11. 0526 Git actions on files (needs 0513). **Done.**
 12. 0528 Drag-and-drop polish (needs 0062).
 13. 0531 Notes backlinks and capture (needs 0512).
 14. 0520 More preview types.
