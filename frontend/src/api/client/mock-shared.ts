@@ -388,6 +388,8 @@ export type MockClientMethod =
   | 'analyzeVocabularyThemes'
   | 'sampleConceptHits'
   | 'verifyConceptHits'
+  | 'getThemeGaps'
+  | 'proposeThemeConcept'
   | 'listCases'
   | 'updateCase'
   | 'exportCase'

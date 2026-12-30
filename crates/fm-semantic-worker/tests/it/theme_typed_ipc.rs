@@ -191,6 +191,7 @@ impl WorkerCorpusThemeBackend for StubBackend {
             ThemeRequest::Concepts { .. } => Ok(ThemeResponse::Concepts(Box::new(
                 vocabulary_themes_with_points(5_000),
             ))),
+            ThemeRequest::Gaps { .. } => Ok(ThemeResponse::Gaps(Vec::new())),
             ThemeRequest::ConceptVectorsStored { .. }
             | ThemeRequest::StoreConceptVectors { .. } => Ok(ThemeResponse::VectorsStored(false)),
             ThemeRequest::ChunkEvidence { .. } => Ok(ThemeResponse::Evidence(None)),

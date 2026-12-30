@@ -2,6 +2,7 @@ import m, { type FactoryComponent } from 'mithril';
 import type { SemanticClient } from '../../api/client/semantic-client.ts';
 import { t } from '../../i18n';
 import {
+  type ConceptCandidate,
   isLabellingConfigValid,
   type LabellingConfig,
   labellingConfigOrDefault,
@@ -11,6 +12,27 @@ import {
 } from '../../models';
 import { SKOS_FILE_EXTENSIONS } from '../semantic/skos-import';
 import { busyButtonAttrs } from './busy-button';
+
+/** What accepting a candidate would add besides its label. */
+const candidateContext = (vocabulary: SemanticVocabulary, candidate: ConceptCandidate) => {
+  const broader = vocabulary.concepts.find(({ uri }) => uri === candidate.broader);
+  return [
+    broader === undefined
+      ? undefined
+      : m(
+          'span',
+          t('semanticVocabulary', 'candidateBroader', {
+            broader: Object.values(broader.prefLabels)[0] ?? broader.uri,
+          }),
+        ),
+    candidate.examples === undefined || candidate.examples.length === 0
+      ? undefined
+      : m('details', [
+          m('summary', t('semanticVocabulary', 'candidateExamples')),
+          candidate.examples.map((example) => m('blockquote', example)),
+        ]),
+  ];
+};
 
 export interface SemanticVocabularyManagementAttrs {
   readonly client: SemanticClient;
@@ -374,6 +396,7 @@ export const SemanticVocabularyManagement: FactoryComponent<
                             frequency: candidate.corpusFrequency,
                           }),
                         ),
+                        candidateContext(vocabulary, candidate),
                         (['accept', 'reject'] as const).map((action) =>
                           m(
                             'button.btn-flat',

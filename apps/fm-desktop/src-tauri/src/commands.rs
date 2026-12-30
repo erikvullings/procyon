@@ -58,9 +58,9 @@ use fm_transport_dto::{
     PlanSemanticModelMigrationRequestDto, PluginDescriptorDto, PluginLogEntryDto, PluginStatusDto,
     PptxPreviewSessionRequestDto, PreviewDocumentSummaryRequestDto,
     PreviewSemanticEnrolmentRequestDto, PreviousVersionTargetDto, PreviousVersionsRequestDto,
-    PreviousVersionsResponseDto, ReadDocxPreviewResourceRequestDto,
-    ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto, ReadFileRangeResponseDto,
-    ReadPptxPreviewPdfRequestDto, ReadStructuredJsonWindowRequestDto,
+    PreviousVersionsResponseDto, ProposeThemeConceptRequestDto, ProposedConceptDto,
+    ReadDocxPreviewResourceRequestDto, ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto,
+    ReadFileRangeResponseDto, ReadPptxPreviewPdfRequestDto, ReadStructuredJsonWindowRequestDto,
     ReadStructuredJsonWindowResponseDto, ReadStructuredRowsRequestDto,
     ReadStructuredRowsResponseDto, ReadVideoSubtitleRequestDto,
     RemoveApplicationDockIconRequestDto, RemoveApplicationDockIconResponseDto,
@@ -86,7 +86,8 @@ use fm_transport_dto::{
     StartDuplicateScanResponseDto, StartOperationRequestDto, StartSearchRequestDto,
     StartSearchResponseDto, StartSemanticOcrRemediationRequestDto, StructuredViewSessionRequestDto,
     StructuredViewStatusDto, SwitchGitBranchRequestDto, SwitchGitBranchResponseDto, SyncPlanDto,
-    UninstallSemanticComponentsRequestDto, UpdateConnectionRequestDto, UpdateGemmaMediaRequestDto,
+    ThemeGapsDto, ThemeGapsRequestDto, UninstallSemanticComponentsRequestDto,
+    UpdateConnectionRequestDto, UpdateGemmaMediaRequestDto,
     UpdateSemanticEligibilityOverridesRequestDto, UpdateSemanticRootWorkspacesRequestDto,
     UpdateSemanticVocabularyLabellingRequestDto, UpdateStructuredViewRequestDto,
     ValidateRenameBatchRequestDto, ValidateRenameBatchResponseDto, VerificationReportDto,
@@ -1262,6 +1263,14 @@ pub(crate) async fn update_gemma_media(
 
 service_command! {
     [async result] list_semantic_vocabularies() -> Vec<SemanticVocabularyDto> = list_semantic_vocabularies(&desktop_semantic_access());
+}
+
+service_command! {
+    [async result] get_theme_gaps(request: ThemeGapsRequestDto) -> ThemeGapsDto = get_theme_gaps(&desktop_semantic_access(), request);
+}
+
+service_command! {
+    [async result] propose_theme_concept(request: ProposeThemeConceptRequestDto) -> ProposedConceptDto = propose_theme_concept(&desktop_semantic_access(), request);
 }
 
 service_command! {

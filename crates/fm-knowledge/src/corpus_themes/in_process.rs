@@ -120,6 +120,26 @@ impl CorpusThemeCapability for CorpusThemeService {
         .map_err(CorpusThemeCapabilityError::from)
     }
 
+    async fn theme_gaps(
+        &self,
+        scope: CorpusScope,
+        vocabulary_id: String,
+        fingerprint: String,
+    ) -> Result<Vec<ThemeGap>, CorpusThemeCapabilityError> {
+        let service = self.clone();
+        tokio::task::spawn_blocking(move || {
+            service.theme_gaps(
+                &scope,
+                &vocabulary_id,
+                &fingerprint,
+                &CancellationToken::new(),
+            )
+        })
+        .await
+        .map_err(|_| CorpusThemeError::Cancelled)?
+        .map_err(CorpusThemeCapabilityError::from)
+    }
+
     async fn concept_analysis(
         &self,
         scope: CorpusScope,

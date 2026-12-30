@@ -14534,6 +14534,100 @@
         }
       }
     },
+    "/api/v1/semantic/themes/gaps": {
+      "post": {
+        "operationId": "getThemeGaps",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThemeGapsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThemeGapsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/semantic/themes/propose-concept": {
+      "post": {
+        "operationId": "proposeThemeConcept",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeThemeConceptRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposedConceptDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/semantic/themes/review-sample": {
       "post": {
         "operationId": "sampleConceptHits",
@@ -22400,6 +22494,13 @@
           "status"
         ],
         "properties": {
+          "broader": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Concept proposed as the broader one."
+          },
           "confidence": {
             "type": "number",
             "format": "float"
@@ -22408,6 +22509,13 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          },
+          "examples": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Passages proposed as examples."
           },
           "id": {
             "type": "string"
@@ -40772,6 +40880,56 @@
           }
         }
       },
+      "ProposeThemeConceptRequestDto": {
+        "type": "object",
+        "description": "Proposes one theme as a concept for review.",
+        "required": [
+          "analysis",
+          "theme",
+          "label"
+        ],
+        "properties": {
+          "analysis": {
+            "$ref": "#/components/schemas/ThemeGapsRequestDto",
+            "description": "The analysis and vocabulary."
+          },
+          "label": {
+            "type": "string",
+            "description": "Suggested preferred label."
+          },
+          "theme": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Theme to propose.",
+            "minimum": 0
+          }
+        }
+      },
+      "ProposedConceptDto": {
+        "type": "object",
+        "description": "The queued review candidate.",
+        "required": [
+          "candidateId",
+          "status"
+        ],
+        "properties": {
+          "broaderLabel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Label of the suggested broader concept."
+          },
+          "candidateId": {
+            "type": "string",
+            "description": "Candidate to accept or reject."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConceptCandidateStatusDto",
+            "description": "Not pending when the theme was reviewed before."
+          }
+        }
+      },
       "PurgeTrashResultDto": {
         "type": "object",
         "description": "How many items were permanently deleted.",
@@ -51618,6 +51776,122 @@
             "format": "int32",
             "description": "Theme id within the analysis.",
             "minimum": 0
+          }
+        }
+      },
+      "ThemeGapDto": {
+        "type": "object",
+        "description": "One theme seen from a vocabulary.",
+        "required": [
+          "theme",
+          "chunkCount",
+          "unmatchedCount",
+          "passages",
+          "sources"
+        ],
+        "properties": {
+          "chunkCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Passages of the theme.",
+            "minimum": 0
+          },
+          "passages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThemePassageDto"
+            },
+            "description": "Representative unmatched passages."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThemeGapSourceDto"
+            },
+            "description": "Sources with the most unmatched passages."
+          },
+          "theme": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Theme id in the analysis.",
+            "minimum": 0
+          },
+          "unmatchedCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Passages without any concept.",
+            "minimum": 0
+          }
+        }
+      },
+      "ThemeGapSourceDto": {
+        "type": "object",
+        "description": "A source holding unmatched passages of a theme.",
+        "required": [
+          "sourceId",
+          "title",
+          "passages"
+        ],
+        "properties": {
+          "passages": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unmatched passages in it.",
+            "minimum": 0
+          },
+          "sourceId": {
+            "type": "string",
+            "description": "Authorized source."
+          },
+          "title": {
+            "type": "string",
+            "description": "Title, when known."
+          }
+        }
+      },
+      "ThemeGapsDto": {
+        "type": "object",
+        "description": "Themes, most unmatched passages first.",
+        "required": [
+          "gaps"
+        ],
+        "properties": {
+          "gaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThemeGapDto"
+            },
+            "description": "One entry per theme."
+          }
+        }
+      },
+      "ThemeGapsRequestDto": {
+        "type": "object",
+        "description": "Ranks the themes of an analysis by what a vocabulary does not cover.",
+        "required": [
+          "scope",
+          "vocabularyId",
+          "fingerprint"
+        ],
+        "properties": {
+          "facets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetFilterDto"
+            },
+            "description": "Filters used by that analysis."
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "Fingerprint of the theme analysis being viewed."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/RagScopeDto",
+            "description": "Visible authorized scope."
+          },
+          "vocabularyId": {
+            "type": "string",
+            "description": "Vocabulary to compare with."
           }
         }
       },

@@ -334,6 +334,8 @@ import type {
   PreviousVersionTargetDto,
   PreviousVersionsRequestDto,
   PreviousVersionsResponseDto,
+  ProposeThemeConceptRequestDto,
+  ProposedConceptDto,
   PurgeTrashResultDto,
   QuerySqliteViewRequestDto,
   QuerySqliteViewResponseDto,
@@ -491,6 +493,8 @@ import type {
   SyncPlanDto,
   SystemLocationDto,
   TerminalAssistFilesDto,
+  ThemeGapsDto,
+  ThemeGapsRequestDto,
   ToolbarLayoutDto,
   TransferConflictsDto,
   TransferConflictsRequestDto,
@@ -15753,6 +15757,96 @@ export const exportCorpusThemes = async (exportCorpusThemesRequestDto: ExportCor
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(exportCorpusThemesRequestDto)
+  }
+);}
+
+
+
+export type getThemeGapsResponse200 = {
+  data: ThemeGapsDto
+  status: 200
+}
+
+export type getThemeGapsResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type getThemeGapsResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type getThemeGapsResponseSuccess = (getThemeGapsResponse200) & {
+  headers: Headers;
+};
+export type getThemeGapsResponseError = (getThemeGapsResponse400 | getThemeGapsResponse403) & {
+  headers: Headers;
+};
+
+export type getThemeGapsResponse = (getThemeGapsResponseSuccess | getThemeGapsResponseError)
+
+export const getGetThemeGapsUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/themes/gaps`
+}
+
+export const getThemeGaps = async (themeGapsRequestDto: ThemeGapsRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<getThemeGapsResponse> => {
+
+  return fetchMutator<getThemeGapsResponse>(getGetThemeGapsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(themeGapsRequestDto)
+  }
+);}
+
+
+
+export type proposeThemeConceptResponse200 = {
+  data: ProposedConceptDto
+  status: 200
+}
+
+export type proposeThemeConceptResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type proposeThemeConceptResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type proposeThemeConceptResponseSuccess = (proposeThemeConceptResponse200) & {
+  headers: Headers;
+};
+export type proposeThemeConceptResponseError = (proposeThemeConceptResponse400 | proposeThemeConceptResponse403) & {
+  headers: Headers;
+};
+
+export type proposeThemeConceptResponse = (proposeThemeConceptResponseSuccess | proposeThemeConceptResponseError)
+
+export const getProposeThemeConceptUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/themes/propose-concept`
+}
+
+export const proposeThemeConcept = async (proposeThemeConceptRequestDto: ProposeThemeConceptRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<proposeThemeConceptResponse> => {
+
+  return fetchMutator<proposeThemeConceptResponse>(getProposeThemeConceptUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(proposeThemeConceptRequestDto)
   }
 );}
 

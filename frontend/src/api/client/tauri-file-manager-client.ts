@@ -267,6 +267,8 @@ import type {
   PreviousVersionsRequest,
   PreviousVersionsResult,
   PreviousVersionTarget,
+  ProposedConcept,
+  ProposeThemeConceptRequest,
   QuerySqliteViewRequest,
   RagPreview,
   ReadDocxPreviewResourceRequest,
@@ -381,6 +383,8 @@ import type {
   SwitchGitBranchResult,
   SyncPlan,
   SystemLocation,
+  ThemeGaps,
+  ThemeGapsRequest,
   TransferConflicts,
   TrashItem,
   UninstallSemanticComponentsRequest,
@@ -3583,6 +3587,17 @@ export class TauriFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<VerifyConceptHitsResponse> {
     return invoke<VerifyConceptHitsResponse>('verify_concept_hits', { request }, signal);
+  }
+
+  getThemeGaps(request: ThemeGapsRequest, signal?: AbortSignal): Promise<ThemeGaps> {
+    return invoke<ThemeGaps>('get_theme_gaps', { request }, signal);
+  }
+
+  proposeThemeConcept(
+    request: ProposeThemeConceptRequest,
+    signal?: AbortSignal,
+  ): Promise<ProposedConcept> {
+    return invoke<ProposedConcept>('propose_theme_concept', { request }, signal);
   }
 
   listCases(request: ListCasesRequest, signal?: AbortSignal): Promise<readonly Case[]> {

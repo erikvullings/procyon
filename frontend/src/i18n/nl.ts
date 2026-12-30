@@ -1631,6 +1631,15 @@ export const nl = {
     exporting: 'Exporteren…',
     exportDone: '{name} ({count} thema’s) opgeslagen in de huidige map.',
     exportFailed: 'De thema’s konden niet worden geëxporteerd.',
+    gapsHeading: 'Wat een vocabulaire mist',
+    gapVocabulary: 'Vocabulaire',
+    gapShow: 'Toon hiaten',
+    gapSize: '{unmatched} van {total} passages zonder begrip ({share})',
+    gapPropose: 'Voorstellen als begrip',
+    gapProposed: 'Voorgesteld ter beoordeling.',
+    gapProposedUnder: 'Voorgesteld ter beoordeling, onder {broader}.',
+    gapAccepted: 'Toegevoegd. Labelen loopt op de achtergrond.',
+    gapRejected: 'Al afgewezen voor deze vocabulaire.',
   },
   documentSummary: {
     title: 'Samenvatting · {name}',
@@ -3395,6 +3404,8 @@ export const nl = {
     keptUnused: 'Bewaard, maar niet gebruikt: {predicates}',
     severalSchemes:
       'Dit bestand bevat meerdere begrippenschema’s. Importeer het via de semantische instellingen om te kiezen.',
+    candidateBroader: 'Onder {broader}',
+    candidateExamples: 'Voorbeeldpassages',
   },
   llmProfileCheck: {
     authRequired:

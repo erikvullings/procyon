@@ -5,9 +5,16 @@
 import type { ConceptCandidateStatusDto } from './conceptCandidateStatusDto.ts';
 
 export interface ConceptCandidateDto {
+  /**
+     * Concept proposed as the broader one.
+     * @nullable
+     */
+  broader?: string | null;
   confidence: number;
   /** @minimum 0 */
   corpusFrequency: number;
+  /** Passages proposed as examples. */
+  examples?: string[];
   id: string;
   label: string;
   status: ConceptCandidateStatusDto;

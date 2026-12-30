@@ -132,6 +132,12 @@ pub struct ConceptCandidate {
     pub corpus_frequency: u64,
     pub provenance: CandidateProvenance,
     pub status: CandidateStatus,
+    /// Passages that would become the concept's examples.
+    #[serde(default)]
+    pub examples: Vec<String>,
+    /// Existing concept that would be its parent.
+    #[serde(default)]
+    pub broader: Option<String>,
 }
 
 impl ConceptCandidate {
@@ -173,6 +179,8 @@ impl ConceptCandidate {
             corpus_frequency,
             provenance,
             status: CandidateStatus::Pending,
+            examples: Vec::new(),
+            broader: None,
         })
     }
 }
@@ -640,19 +648,31 @@ impl Vocabulary {
                 if self.concepts.contains_key(&uri) {
                     return Err(VocabularyError::DuplicateConcept(uri));
                 }
+                // The parent may have gone since the proposal.
+                let parent = candidate
+                    .broader
+                    .clone()
+                    .filter(|parent| self.concepts.contains_key(parent));
+                if let Some(parent) = parent.as_ref().and_then(|uri| self.concepts.get_mut(uri)) {
+                    parent.narrower.insert(uri.clone());
+                }
                 self.concepts.insert(
                     uri.clone(),
                     SkosConcept {
                         uri,
                         pref_labels: BTreeMap::from([("und".into(), label)]),
-                        alt_labels: BTreeMap::from([("und".into(), candidate.synonyms.clone())]),
+                        alt_labels: if candidate.synonyms.is_empty() {
+                            BTreeMap::new()
+                        } else {
+                            BTreeMap::from([("und".into(), candidate.synonyms.clone())])
+                        },
                         exact_alt_labels: BTreeMap::new(),
                         definitions: BTreeMap::new(),
                         scope_notes: BTreeMap::new(),
-                        examples: Vec::new(),
+                        examples: candidate.examples.clone(),
                         hidden_labels: Vec::new(),
                         negative_examples: Vec::new(),
-                        broader: BTreeSet::new(),
+                        broader: parent.into_iter().collect(),
                         narrower: BTreeSet::new(),
                         related: BTreeSet::new(),
                         extensions: BTreeMap::new(),
@@ -1080,6 +1100,15 @@ pub fn preferred_labels(vocabularies: &[Vocabulary]) -> HashMap<String, String> 
     labels
 }
 
+#[must_use]
+pub fn candidate_status_to_dto(status: CandidateStatus) -> ConceptCandidateStatusDto {
+    match status {
+        CandidateStatus::Pending => ConceptCandidateStatusDto::Pending,
+        CandidateStatus::Accepted => ConceptCandidateStatusDto::Accepted,
+        CandidateStatus::Rejected => ConceptCandidateStatusDto::Rejected,
+    }
+}
+
 pub fn vocabulary_to_dto(vocabulary: Vocabulary) -> SemanticVocabularyDto {
     SemanticVocabularyDto {
         id: vocabulary.id.as_str().to_owned(),
@@ -1116,11 +1145,9 @@ pub fn vocabulary_to_dto(vocabulary: Vocabulary) -> SemanticVocabularyDto {
                 supporting_chunk_ids: candidate.supporting_chunk_ids,
                 confidence: candidate.confidence,
                 corpus_frequency: candidate.corpus_frequency,
-                status: match candidate.status {
-                    CandidateStatus::Pending => ConceptCandidateStatusDto::Pending,
-                    CandidateStatus::Accepted => ConceptCandidateStatusDto::Accepted,
-                    CandidateStatus::Rejected => ConceptCandidateStatusDto::Rejected,
-                },
+                status: candidate_status_to_dto(candidate.status),
+                examples: candidate.examples,
+                broader: candidate.broader,
             })
             .collect(),
         revision: vocabulary.revision,

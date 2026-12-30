@@ -37,6 +37,7 @@ mod settings;
 mod settings_bundle;
 mod stance;
 mod terminal_assist;
+mod theme_gaps;
 mod vault;
 mod video;
 mod volume_sets;

@@ -2842,6 +2842,8 @@ export const es = {
     keptUnused: 'Se conservan, pero no se usan: {predicates}',
     severalSchemes:
       'Este archivo contiene varios esquemas de conceptos. Impórtelo desde los ajustes semánticos para elegir.',
+    candidateBroader: 'Bajo {broader}',
+    candidateExamples: 'Pasajes de ejemplo',
   },
   llmProfileCheck: {
     authRequired:
@@ -3255,6 +3257,15 @@ export const es = {
     exporting: 'Exportando…',
     exportDone: '{name} ({count} temas) guardado en la carpeta actual.',
     exportFailed: 'No se pudieron exportar los temas.',
+    gapsHeading: 'Lo que le falta a un vocabulario',
+    gapVocabulary: 'Vocabulario',
+    gapShow: 'Mostrar lagunas',
+    gapSize: '{unmatched} de {total} pasajes sin concepto ({share})',
+    gapPropose: 'Proponer como concepto',
+    gapProposed: 'Propuesto para revisión.',
+    gapProposedUnder: 'Propuesto para revisión, bajo {broader}.',
+    gapAccepted: 'Añadido. El etiquetado se ejecuta en segundo plano.',
+    gapRejected: 'Ya rechazado para este vocabulario.',
   },
   documentSummary: {
     title: 'Resumen · {name}',

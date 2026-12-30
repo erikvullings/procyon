@@ -55,6 +55,7 @@ import { highlightHtml, plainText } from './passage-highlight';
 import { retainedFieldsView } from './retained-fields-view';
 import { type ClusterSelection, createScatter } from './scatter';
 import { stanceVerdictRow } from './stance';
+import { ThemeGapsPanel } from './theme-gaps';
 import {
   cleanTitle,
   decodeEntities,
@@ -1377,6 +1378,19 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
                               ],
                         ),
                         themeDetails(themes, attrs),
+                        photoMode || activeScope() === undefined
+                          ? undefined
+                          : m(ThemeGapsPanel, {
+                              client: attrs.client,
+                              scope: activeScope() as RagScope,
+                              fingerprint: themes.fingerprint,
+                              facets: appliedFilters,
+                              labelOf: (id) => themeLabel(id, themes as CorpusThemes),
+                              renderPassage: (passage) => passageRow(passage, attrs, fail),
+                              ...(attrs.labellingJobs === undefined
+                                ? {}
+                                : { onLabelling: () => void attrs.labellingJobs?.refresh() }),
+                            }),
                       ]),
                 ]),
           ]),

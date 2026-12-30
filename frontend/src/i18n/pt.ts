@@ -2842,6 +2842,8 @@ export const pt = {
     keptUnused: 'Mantidos, mas não usados: {predicates}',
     severalSchemes:
       'Este ficheiro tem vários esquemas de conceitos. Importe-o nas definições semânticas para escolher.',
+    candidateBroader: 'Sob {broader}',
+    candidateExamples: 'Excertos de exemplo',
   },
   llmProfileCheck: {
     authRequired:
@@ -3256,6 +3258,15 @@ export const pt = {
     exporting: 'A exportar…',
     exportDone: '{name} ({count} temas) guardado na pasta atual.',
     exportFailed: 'Não foi possível exportar os temas.',
+    gapsHeading: 'O que falta a um vocabulário',
+    gapVocabulary: 'Vocabulário',
+    gapShow: 'Mostrar lacunas',
+    gapSize: '{unmatched} de {total} excertos sem conceito ({share})',
+    gapPropose: 'Propor como conceito',
+    gapProposed: 'Proposto para revisão.',
+    gapProposedUnder: 'Proposto para revisão, sob {broader}.',
+    gapAccepted: 'Adicionado. A etiquetagem decorre em segundo plano.',
+    gapRejected: 'Já rejeitado para este vocabulário.',
   },
   documentSummary: {
     title: 'Resumo · {name}',

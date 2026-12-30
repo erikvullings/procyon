@@ -236,6 +236,49 @@ impl CorpusThemeCapability for SemanticCorpusThemeCapability {
         }
     }
 
+    async fn theme_gaps(
+        &self,
+        scope: CorpusScope,
+        vocabulary_id: String,
+        fingerprint: String,
+    ) -> Result<Vec<ThemeGap>, CorpusThemeCapabilityError> {
+        match self
+            .call(
+                ThemeRequest::Gaps {
+                    scope,
+                    vocabulary_id,
+                    fingerprint,
+                },
+                None,
+            )
+            .await?
+        {
+            ThemeResponse::Gaps(gaps) => Ok(gaps),
+            _ => Err(CorpusThemeError::Remote.into()),
+        }
+    }
+
+    async fn nearest_concept(
+        &self,
+        concepts: Vec<ConceptTexts>,
+        passages: Vec<String>,
+    ) -> Result<Option<usize>, CorpusThemeCapabilityError> {
+        let model = self
+            .semantic
+            .text_embedding_model()
+            .await
+            .map_err(embedding_error)?;
+        let embedded = self
+            .embed_concepts(&model, &concepts, &CancellationToken::new())
+            .await?;
+        let passages = self
+            .semantic
+            .embed_text(&passages, false, &model)
+            .await
+            .map_err(embedding_error)?;
+        Ok(gaps::nearest(&concepts, &embedded, &passages))
+    }
+
     async fn concept_analysis(
         &self,
         scope: CorpusScope,

@@ -69,6 +69,10 @@ export interface ConceptCandidate {
   readonly confidence: number;
   readonly corpusFrequency: number;
   readonly status: ConceptCandidateStatus;
+  /** Passages that would become the concept's examples. */
+  readonly examples?: readonly string[];
+  /** Existing concept that would be its parent. */
+  readonly broader?: string | null;
 }
 
 export interface SemanticVocabulary {

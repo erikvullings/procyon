@@ -81,6 +81,7 @@ pub mod sqlite;
 mod stance;
 pub mod system_location;
 pub mod terminal_assist;
+mod theme_gaps;
 pub mod toolbar_layout;
 pub mod transfer_recovery;
 pub mod vault;
@@ -487,6 +488,10 @@ pub use terminal_assist::{
     TerminalAssistEventDto, TerminalAssistFilesDto, TerminalAssistKindDto, TerminalAssistReplyDto,
     TerminalAssistRequestDto, TerminalAssistSkillDto, TerminalBlockDto, TerminalCommandDetailsDto,
     TerminalContextDto, TerminalSavedSessionDto, TerminalScriptDto, TerminalToolResultDto,
+};
+pub use theme_gaps::{
+    ProposeThemeConceptRequestDto, ProposedConceptDto, ThemeGapDto, ThemeGapSourceDto,
+    ThemeGapsDto, ThemeGapsRequestDto,
 };
 pub use toolbar_layout::{
     ToolbarLabelModeDto, ToolbarLayoutDto, ToolbarLayoutItemDto, ToolbarSidebarEntryDto,

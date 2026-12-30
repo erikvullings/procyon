@@ -61,6 +61,7 @@ pub(crate) mod split;
 pub(crate) mod stance;
 pub(crate) mod system_location;
 pub(crate) mod terminal;
+pub(crate) mod theme_gaps;
 pub(crate) mod thumbnails;
 pub(crate) mod toolbar_layout;
 pub(crate) mod trash;

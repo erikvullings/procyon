@@ -1611,6 +1611,15 @@ export const en = {
     exporting: 'Exporting…',
     exportDone: 'Saved {name} ({count} themes) in the current folder.',
     exportFailed: 'The themes could not be exported.',
+    gapsHeading: 'What a vocabulary misses',
+    gapVocabulary: 'Vocabulary',
+    gapShow: 'Show gaps',
+    gapSize: '{unmatched} of {total} passages without a concept ({share})',
+    gapPropose: 'Propose as concept',
+    gapProposed: 'Proposed for review.',
+    gapProposedUnder: 'Proposed for review, under {broader}.',
+    gapAccepted: 'Added. Labelling runs in the background.',
+    gapRejected: 'Already rejected for this vocabulary.',
   },
   documentSummary: {
     title: 'Summary · {name}',
@@ -3338,6 +3347,8 @@ export const en = {
     keptUnused: 'Kept, but not used: {predicates}',
     severalSchemes:
       'This file holds several concept schemes. Import it from the semantic settings to choose one.',
+    candidateBroader: 'Under {broader}',
+    candidateExamples: 'Example passages',
   },
   llmProfileCheck: {
     authRequired:

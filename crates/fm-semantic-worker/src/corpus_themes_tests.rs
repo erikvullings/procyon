@@ -3014,3 +3014,57 @@ fn two_thousand_concepts_label_from_a_set_uploaded_in_parts() {
         .unwrap();
     assert!(!service.has_concept_vectors(&scope, &key).unwrap());
 }
+
+#[test]
+fn the_theme_a_vocabulary_does_not_cover_ranks_above_the_one_it_does() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &ALL_DOCS);
+    let service = CorpusThemeService::new(catalog, identity());
+    let scope = scope_of(&ALL_DOCS);
+    let themes = analyze(&service, &scope);
+    let token = CancellationToken::new();
+    // The vocabulary knows harbours only.
+    let mut vector = vec![0.0; DIMENSIONS];
+    vector[0] = 1.0;
+    service
+        .label_vocabulary(
+            &scope,
+            "topics",
+            "gaps-digest",
+            &[ConceptVector {
+                uri: CONCEPT_A.into(),
+                kind: ConceptVectorKind::PrefLabel,
+                text: "harbour".into(),
+                vector,
+            }],
+            &LabellingConfig {
+                spread_factor: 0.0,
+                min_score: 0.8,
+                ..LabellingConfig::default()
+            },
+            &token,
+        )
+        .unwrap();
+
+    let gaps = service
+        .theme_gaps(&scope, "topics", &themes.fingerprint, &token)
+        .unwrap();
+
+    let harbour = theme_for(&themes, "harbour");
+    assert_eq!(gaps.len(), themes.themes.len());
+    let covered = gaps.last().unwrap();
+    assert_eq!((covered.theme, covered.unmatched_count), (harbour, 0));
+    let top = &gaps[0];
+    assert_eq!(top.unmatched_count, top.chunk_count);
+    assert!(!top.passages.is_empty() && !top.sources.is_empty());
+    // Labelling made after the analysis leaves its passages where they were.
+    assert!(
+        service
+            .theme_sources(&scope, Some(harbour), &themes.fingerprint, 10, &token)
+            .is_ok()
+    );
+    assert!(matches!(
+        service.theme_gaps(&scope, "topics", "another", &token),
+        Err(CorpusThemeError::ThemesStale)
+    ));
+}

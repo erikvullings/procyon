@@ -25,6 +25,7 @@ use fm_semantic_worker::pinned_chunk::ChunkEvidence;
 use fm_semantic_worker::semantic_storage::{
     AnalystDecision, AnalystDecisionAck, ConceptReviewSample, StorageError, VerifiedAnalystText,
 };
+use fm_semantic_worker::theme_gaps::ThemeGap;
 use fm_semantic_worker::vocabulary_labelling::{
     ConceptLexicalLabel, ConceptVector, ConceptVectorKind, LabellingConfig, LabellingOutcome,
     MAX_CONCEPT_TEXT_BYTES, MAX_LABEL_CONCEPTS, MAX_LABEL_VECTORS, MAX_LABEL_VECTORS_PER_CONCEPT,
@@ -41,6 +42,8 @@ use tokio_util::sync::CancellationToken;
 
 mod analysis;
 mod analyst;
+mod gaps;
+pub use gaps::earlier_proposal;
 mod labelling;
 mod records;
 mod vector_sets;
@@ -250,6 +253,25 @@ pub trait CorpusThemeCapability: Send + Sync {
         _concept: Option<(String, String)>,
     ) -> Result<Option<ChunkEvidence>, CorpusThemeCapabilityError> {
         Err(CorpusThemeCapabilityError::Unavailable)
+    }
+
+    /// Ranks an analysis's themes by what a vocabulary does not cover (task 0486).
+    async fn theme_gaps(
+        &self,
+        _scope: CorpusScope,
+        _vocabulary_id: String,
+        _fingerprint: String,
+    ) -> Result<Vec<ThemeGap>, CorpusThemeCapabilityError> {
+        Err(CorpusThemeCapabilityError::Unavailable)
+    }
+
+    /// The index of the concept whose texts are closest to the passages, when it can tell.
+    async fn nearest_concept(
+        &self,
+        _concepts: Vec<ConceptTexts>,
+        _passages: Vec<String>,
+    ) -> Result<Option<usize>, CorpusThemeCapabilityError> {
+        Ok(None)
     }
 
     /// Aggregates a vocabulary's matches (task 0481).

@@ -69,6 +69,7 @@ pub mod rag_retrieval;
 pub mod representative_selection;
 pub mod semantic_search;
 pub mod semantic_storage;
+pub mod theme_gaps;
 pub mod vocabulary_labelling;
 pub mod vocabulary_themes;
 #[cfg(feature = "zvec")]

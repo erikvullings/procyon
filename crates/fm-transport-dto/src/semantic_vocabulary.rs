@@ -93,6 +93,12 @@ pub struct ConceptCandidateDto {
     pub confidence: f32,
     pub corpus_frequency: u64,
     pub status: ConceptCandidateStatusDto,
+    /// Passages proposed as examples.
+    #[serde(default)]
+    pub examples: Vec<String>,
+    /// Concept proposed as the broader one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub broader: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

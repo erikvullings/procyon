@@ -2840,6 +2840,8 @@ export const it = {
     keptUnused: 'Conservati ma non usati: {predicates}',
     severalSchemes:
       'Questo file contiene più schemi di concetti. Importalo dalle impostazioni semantiche per scegliere.',
+    candidateBroader: 'Sotto {broader}',
+    candidateExamples: 'Passaggi di esempio',
   },
   llmProfileCheck: {
     authRequired:
@@ -3254,6 +3256,15 @@ export const it = {
     exporting: 'Esportazione…',
     exportDone: '{name} ({count} temi) salvato nella cartella corrente.',
     exportFailed: 'Impossibile esportare i temi.',
+    gapsHeading: 'Cosa manca a un vocabolario',
+    gapVocabulary: 'Vocabolario',
+    gapShow: 'Mostra lacune',
+    gapSize: '{unmatched} di {total} passaggi senza concetto ({share})',
+    gapPropose: 'Proponi come concetto',
+    gapProposed: 'Proposto per la revisione.',
+    gapProposedUnder: 'Proposto per la revisione, sotto {broader}.',
+    gapAccepted: 'Aggiunto. L’etichettatura è in corso in background.',
+    gapRejected: 'Già rifiutato per questo vocabolario.',
   },
   documentSummary: {
     title: 'Riepilogo · {name}',

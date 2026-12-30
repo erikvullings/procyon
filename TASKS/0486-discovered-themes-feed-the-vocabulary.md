@@ -1,6 +1,6 @@
 # 0486 Discovered themes suggest new concepts
 
-Status: open
+Status: done
 Priority: low
 Subsystem: semantic, frontend
 Depends on: 0460
@@ -47,3 +47,15 @@ vocabulary does not cover yet. Review-only concept candidates already exist in
 - 2026-12-19 claude: drafted from the JSONL/SKOS review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+
+2026-12-30 (Claude): done.
+- Worker `theme_gaps.rs` (`ThemeRequest::Gaps`): unmatched passages per theme, most first. Host `corpus_themes/gaps.rs`; ops `getThemeGaps`, `proposeThemeConcept`; panel `features/semantic/theme-gaps.ts` under the themes map.
+- Candidates gained `examples` and `broader` (applied on accept, shown in Settings review).
+- One proposal per theme: a candidate `theme-*` sharing most supporting passages is reused (also when rejected).
+- Behaviour change: theme source search and gaps go stale on document changes only, no longer on relabelling (labels move no passage).
+
+Not done / to watch:
+- No LLM-drafted definition (optional in spec).
+- Gaps and propose label synchronously; on a large corpus the panel waits for the whole pass, not cancellable.
+- Accept outside the panel starts no labelling job; next vocabulary analysis labels it, like any vocabulary edit.
+- In-process capability has no embedder: no broader suggestion there.

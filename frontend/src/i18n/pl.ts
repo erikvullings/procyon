@@ -2826,6 +2826,8 @@ export const pl = {
     keptUnused: 'Zachowane, ale nieużywane: {predicates}',
     severalSchemes:
       'Ten plik zawiera kilka schematów pojęć. Zaimportuj go w ustawieniach semantycznych, aby wybrać.',
+    candidateBroader: 'Pod: {broader}',
+    candidateExamples: 'Przykładowe fragmenty',
   },
   llmProfileCheck: {
     authRequired:
@@ -3238,6 +3240,15 @@ export const pl = {
     exporting: 'Eksportowanie…',
     exportDone: 'Zapisano {name} (tematów: {count}) w bieżącym folderze.',
     exportFailed: 'Nie udało się wyeksportować tematów.',
+    gapsHeading: 'Czego brakuje w słowniku',
+    gapVocabulary: 'Słownik',
+    gapShow: 'Pokaż luki',
+    gapSize: 'Fragmenty bez pojęcia: {unmatched} z {total} ({share})',
+    gapPropose: 'Zaproponuj jako pojęcie',
+    gapProposed: 'Zaproponowano do przeglądu.',
+    gapProposedUnder: 'Zaproponowano do przeglądu, pod: {broader}.',
+    gapAccepted: 'Dodano. Etykietowanie działa w tle.',
+    gapRejected: 'Już odrzucono dla tego słownika.',
   },
   documentSummary: {
     title: 'Podsumowanie · {name}',

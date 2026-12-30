@@ -104,6 +104,8 @@ import type {
   PreviewDocumentSummaryRequest,
   PreviewRagRequest,
   PreviewSemanticEnrolmentRequest,
+  ProposedConcept,
+  ProposeThemeConceptRequest,
   RagAnswer,
   RagPreview,
   RecordAnalystDecisionRequest,
@@ -151,6 +153,8 @@ import type {
   StanceJobStatus,
   StanceVerdict,
   StartSemanticOcrRemediationRequest,
+  ThemeGaps,
+  ThemeGapsRequest,
   UninstallSemanticComponentsRequest,
   UpdateCaseRequest,
   UpdateGemmaMediaRequest,
@@ -2885,6 +2889,30 @@ export class MockSemanticClient implements SemanticClient {
     return this.stanceStatus?.vocabularyId === vocabularyId
       ? this.stanceStatus
       : { vocabularyId, running: false, total: 0, done: 0, failed: 0, cancelled: false };
+  }
+
+  getThemeGaps(request: ThemeGapsRequest, signal?: AbortSignal): Promise<ThemeGaps> {
+    return this.ctx.perform('getThemeGaps', signal, () => ({
+      gaps: [
+        {
+          theme: 0,
+          chunkCount: 4,
+          unmatchedCount: 3,
+          passages: [],
+          sources: [{ sourceId: 'mock-source', title: request.vocabularyId, passages: 3 }],
+        },
+      ],
+    }));
+  }
+
+  proposeThemeConcept(
+    request: ProposeThemeConceptRequest,
+    signal?: AbortSignal,
+  ): Promise<ProposedConcept> {
+    return this.ctx.perform('proposeThemeConcept', signal, () => ({
+      candidateId: `theme-${request.theme}`,
+      status: 'pending' as const,
+    }));
   }
 
   listCases(request: ListCasesRequest, signal?: AbortSignal): Promise<readonly Case[]> {

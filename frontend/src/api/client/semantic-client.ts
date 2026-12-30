@@ -101,6 +101,8 @@ import type {
   PreviewDocumentSummaryRequest,
   PreviewRagRequest,
   PreviewSemanticEnrolmentRequest,
+  ProposedConcept,
+  ProposeThemeConceptRequest,
   RagPreview,
   RecordAnalystDecisionRequest,
   RememberAgentLessonRequest,
@@ -145,6 +147,8 @@ import type {
   StanceJobRequest,
   StanceJobStatus,
   StartSemanticOcrRemediationRequest,
+  ThemeGaps,
+  ThemeGapsRequest,
   UninstallSemanticComponentsRequest,
   UpdateCaseRequest,
   UpdateGemmaMediaRequest,
@@ -208,6 +212,11 @@ export interface SemanticClient {
   ): Promise<VerifyConceptHitsResponse>;
 
   /** Progress of the latest stance verification job of a vocabulary. */
+  getThemeGaps(request: ThemeGapsRequest, signal?: AbortSignal): Promise<ThemeGaps>;
+  proposeThemeConcept(
+    request: ProposeThemeConceptRequest,
+    signal?: AbortSignal,
+  ): Promise<ProposedConcept>;
   listCases(request: ListCasesRequest, signal?: AbortSignal): Promise<readonly Case[]>;
   updateCase(request: UpdateCaseRequest, signal?: AbortSignal): Promise<Case>;
   exportCase(request: ExportCaseRequest, signal?: AbortSignal): Promise<ExportedCase>;

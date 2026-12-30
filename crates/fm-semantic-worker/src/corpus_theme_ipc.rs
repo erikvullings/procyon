@@ -20,6 +20,7 @@ use crate::pinned_chunk::ChunkEvidence;
 use crate::semantic_storage::{
     AnalystDecision, AnalystDecisionAck, ConceptReviewSample, StorageError, VerifiedAnalystText,
 };
+use crate::theme_gaps::ThemeGap;
 use crate::vocabulary_labelling::{
     ConceptLexicalLabel, ConceptVector, LabellingConfig, LabellingOutcome,
 };
@@ -114,6 +115,15 @@ pub enum ThemeRequest {
         /// Reproducible seed; `None` generates and returns a new one.
         seed: Option<u64>,
     },
+    /// Ranks the themes of a prior analysis by what a vocabulary does not cover.
+    Gaps {
+        /// Authorized scope.
+        scope: CorpusScope,
+        /// Vocabulary whose annotations count as covered.
+        vocabulary_id: String,
+        /// Fingerprint of the analysis the caller holds.
+        fingerprint: String,
+    },
     /// Asks whether a concept vector set is already stored.
     ConceptVectorsStored {
         /// Authorized scope of the library.
@@ -187,6 +197,8 @@ pub enum ThemeResponse {
     AnalystExamples(Vec<VerifiedAnalystText>),
     /// Answer to [`ThemeRequest::ConceptReviewSample`].
     ConceptReviewSample(ConceptReviewSample),
+    /// Answer to [`ThemeRequest::Gaps`].
+    Gaps(Vec<ThemeGap>),
     /// Answer to [`ThemeRequest::ConceptVectorsStored`] and a stored part: whether the set is
     /// complete.
     VectorsStored(bool),
@@ -484,6 +496,13 @@ impl WorkerCorpusThemeBackend for CorpusThemeService {
             } => self
                 .review_concept_sample(&scope, &vocabulary_id, &concept_uri, sample_size, seed)
                 .map(ThemeResponse::ConceptReviewSample),
+            ThemeRequest::Gaps {
+                scope,
+                vocabulary_id,
+                fingerprint,
+            } => self
+                .theme_gaps(&scope, &vocabulary_id, &fingerprint, cancellation)
+                .map(ThemeResponse::Gaps),
             ThemeRequest::ConceptVectorsStored { scope, key } => self
                 .has_concept_vectors(&scope, &key)
                 .map(ThemeResponse::VectorsStored),

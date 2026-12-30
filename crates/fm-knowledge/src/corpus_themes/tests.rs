@@ -328,6 +328,7 @@ mod labelling {
         status_error: Mutex<Option<CorpusThemeCapabilityError>>,
         analysed: Mutex<u32>,
         vocabulary_labelled: Mutex<bool>,
+        gaps: Mutex<Vec<fm_semantic_worker::theme_gaps::ThemeGap>>,
     }
 
     fn empty_themes(labelled: bool) -> VocabularyThemes {
@@ -350,6 +351,24 @@ mod labelling {
 
     #[async_trait]
     impl CorpusThemeCapability for Fake {
+        async fn theme_gaps(
+            &self,
+            _: CorpusScope,
+            _: String,
+            _: String,
+        ) -> Result<Vec<fm_semantic_worker::theme_gaps::ThemeGap>, CorpusThemeCapabilityError>
+        {
+            Ok(self.gaps.lock().unwrap().clone())
+        }
+
+        async fn nearest_concept(
+            &self,
+            _: Vec<ConceptTexts>,
+            _: Vec<String>,
+        ) -> Result<Option<usize>, CorpusThemeCapabilityError> {
+            Ok(Some(0))
+        }
+
         async fn status(
             &self,
             scope: CorpusScope,
@@ -574,6 +593,75 @@ mod labelling {
                 &CancellationToken::new(),
             )
             .await
+    }
+
+    #[tokio::test]
+    async fn proposing_a_theme_makes_a_review_candidate_that_accepting_turns_into_a_concept() {
+        use crate::semantic_vocabulary::ReviewDecision;
+        let fake = Arc::new(Fake::default());
+        let mut vocabulary = import_skos_json(VOCABULARY).unwrap();
+        fake.gaps
+            .lock()
+            .unwrap()
+            .push(fm_semantic_worker::theme_gaps::ThemeGap {
+                theme: 2,
+                chunk_count: 4,
+                unmatched_count: 3,
+                passages: vec![super::passage("posts")],
+                sources: Vec::new(),
+            });
+        let coordinator = CorpusThemeCoordinator::new(fake.clone());
+        let unknown = coordinator
+            .concept_proposal(
+                scope(),
+                &vocabulary,
+                "fingerprint".into(),
+                9,
+                " Harbour strikes ",
+                &CancellationToken::new(),
+            )
+            .await;
+        assert!(unknown.is_err(), "an unknown theme");
+        let candidate = coordinator
+            .concept_proposal(
+                scope(),
+                &vocabulary,
+                "fingerprint".into(),
+                2,
+                " Harbour strikes ",
+                &CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+
+        // It is labelled before the gaps are read.
+        assert!(!fake.labelled.lock().unwrap().is_empty());
+        assert_eq!(candidate.label, "Harbour strikes");
+        assert_eq!(candidate.examples.len(), 1);
+        assert_eq!(candidate.broader.as_deref(), Some("urn:c:1"));
+        let (id, examples) = (candidate.id.clone(), candidate.examples.clone());
+        let revision = vocabulary.revision;
+        let same = candidate.clone();
+        vocabulary.queue_candidate(candidate).unwrap();
+        // Another analysis of the same theme gives the same passages under another id.
+        let mut again = same;
+        again.id = "theme-other".into();
+        assert_eq!(
+            super::earlier_proposal(&vocabulary, &again).map(|earlier| earlier.id.clone()),
+            Some(id.clone())
+        );
+        vocabulary
+            .review_candidate(&id, ReviewDecision::Accept)
+            .unwrap();
+        let concept = &vocabulary.concepts[&format!("urn:procyon:{id}")];
+        assert_eq!(concept.examples, examples);
+        assert!(concept.broader.contains("urn:c:1"));
+        assert!(
+            vocabulary.concepts["urn:c:1"]
+                .narrower
+                .contains(&concept.uri)
+        );
+        assert!(vocabulary.revision > revision);
     }
 
     #[tokio::test]

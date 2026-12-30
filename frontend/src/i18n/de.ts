@@ -2867,6 +2867,8 @@ export const de = {
     keptUnused: 'Behalten, aber nicht verwendet: {predicates}',
     severalSchemes:
       'Diese Datei enthält mehrere Begriffsschemata. Zum Auswählen in den semantischen Einstellungen importieren.',
+    candidateBroader: 'Unter {broader}',
+    candidateExamples: 'Beispielpassagen',
   },
   llmProfileCheck: {
     authRequired:
@@ -3279,6 +3281,15 @@ export const de = {
     exporting: 'Wird exportiert…',
     exportDone: '{name} ({count} Themen) im aktuellen Ordner gespeichert.',
     exportFailed: 'Die Themen konnten nicht exportiert werden.',
+    gapsHeading: 'Was einem Vokabular fehlt',
+    gapVocabulary: 'Vokabular',
+    gapShow: 'Lücken zeigen',
+    gapSize: '{unmatched} von {total} Passagen ohne Begriff ({share})',
+    gapPropose: 'Als Begriff vorschlagen',
+    gapProposed: 'Zur Prüfung vorgeschlagen.',
+    gapProposedUnder: 'Zur Prüfung vorgeschlagen, unter {broader}.',
+    gapAccepted: 'Hinzugefügt. Die Zuordnung läuft im Hintergrund.',
+    gapRejected: 'Für dieses Vokabular bereits abgelehnt.',
   },
   documentSummary: {
     title: 'Zusammenfassung · {name}',

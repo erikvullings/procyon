@@ -251,6 +251,8 @@ import type {
   PreviousVersionsRequest,
   PreviousVersionsResult,
   PreviousVersionTarget,
+  ProposedConcept,
+  ProposeThemeConceptRequest,
   QuerySqliteViewRequest,
   RagPreview,
   ReadDocxPreviewResourceRequest,
@@ -366,6 +368,8 @@ import type {
   SwitchGitBranchResult,
   SyncPlan,
   SystemLocation,
+  ThemeGaps,
+  ThemeGapsRequest,
   TransferConflicts,
   TrashItem,
   UninstallSemanticComponentsRequest,
@@ -793,6 +797,8 @@ import {
   applySyncPlan as requestSyncPlanApply,
   generateSyncPlan as requestSyncPlanGenerate,
   getSystemLocations as requestSystemLocations,
+  proposeThemeConcept as requestThemeConcept,
+  getThemeGaps as requestThemeGaps,
   getThumbnail as requestThumbnail,
   clearThumbnailCache as requestThumbnailCacheClear,
   getToolbarLayout as requestToolbarLayout,
@@ -4616,6 +4622,17 @@ export class HttpFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<VerifyConceptHitsResponse> {
     return expectStatus('verifyConceptHits', 200, requestVerifyConceptHits(request, init(signal)));
+  }
+
+  async getThemeGaps(request: ThemeGapsRequest, signal?: AbortSignal): Promise<ThemeGaps> {
+    return expectStatus('getThemeGaps', 200, requestThemeGaps(request, init(signal)));
+  }
+
+  async proposeThemeConcept(
+    request: ProposeThemeConceptRequest,
+    signal?: AbortSignal,
+  ): Promise<ProposedConcept> {
+    return expectStatus('proposeThemeConcept', 200, requestThemeConcept(request, init(signal)));
   }
 
   async listCases(request: ListCasesRequest, signal?: AbortSignal): Promise<readonly Case[]> {

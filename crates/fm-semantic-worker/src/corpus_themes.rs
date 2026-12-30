@@ -386,6 +386,14 @@ impl ThemeModel {
             .and_then(|cluster| self.cluster_theme[cluster])
     }
 
+    /// Theme and distance of one vector, unless it fits no theme.
+    pub(crate) fn placement(&self, vector: &[f32]) -> Option<(u32, f32)> {
+        let (cluster, distance) = self.cluster_of(vector);
+        cluster
+            .and_then(|cluster| self.cluster_theme[cluster])
+            .map(|theme| (theme, distance))
+    }
+
     /// Bucket of one vector: `Some(cluster)` or `None` for "no theme".
     fn cluster_of(&self, vector: &[f32]) -> (Option<usize>, f32) {
         let (cluster, distance) = kmeans::nearest_centroid(vector, &self.centroids);
@@ -789,16 +797,7 @@ impl CorpusThemeService {
         if cancellation.is_cancelled() {
             return Err(CorpusThemeError::Cancelled);
         }
-        let run = self
-            .catalog
-            .corpus_theme_run(scope)?
-            .filter(|(stored, _)| stored == fingerprint)
-            .and_then(|(_, json)| serde_json::from_str::<StoredThemeRun>(&json).ok())
-            .ok_or(CorpusThemeError::ThemesStale)?;
-        let current = self.revision_of(scope, &self.catalog.corpus_documents(scope)?)?;
-        if current != run.themes.index_revision {
-            return Err(CorpusThemeError::ThemesStale);
-        }
+        let run = self.current_run(scope, fingerprint)?;
         let mut counts = std::collections::BTreeMap::<String, u64>::new();
         let mut failure = None;
         let mut seen = 0u64;
@@ -831,6 +830,26 @@ impl CorpusThemeService {
             source_ids: ranked.into_iter().map(|(source_id, _)| source_id).collect(),
             truncated,
         })
+    }
+
+    /// The stored analysis named by `fingerprint`, while its documents are those of the index.
+    ///
+    /// Relabelling renames themes but moves no passage, so it does not count here.
+    pub(crate) fn current_run(
+        &self,
+        scope: &CorpusScope,
+        fingerprint: &str,
+    ) -> Result<StoredThemeRun, CorpusThemeError> {
+        let run = self
+            .catalog
+            .corpus_theme_run(scope)?
+            .filter(|(stored, _)| stored == fingerprint)
+            .and_then(|(_, json)| serde_json::from_str::<StoredThemeRun>(&json).ok())
+            .ok_or(CorpusThemeError::ThemesStale)?;
+        if self.catalog.corpus_documents(scope)? != run.documents {
+            return Err(CorpusThemeError::ThemesStale);
+        }
+        Ok(run)
     }
 
     fn fingerprint(
@@ -1391,7 +1410,7 @@ fn mean_unit(sum: &[f64], chunks: u32) -> Option<Vec<f32>> {
         .then(|| mean.iter().map(|value| (value / norm) as f32).collect())
 }
 
-fn passage_of(chunk: &CorpusChunk, distance: f32) -> ThemePassage {
+pub(crate) fn passage_of(chunk: &CorpusChunk, distance: f32) -> ThemePassage {
     ThemePassage {
         chunk_id: chunk.chunk_id.clone(),
         document_id: chunk.document_id.clone(),
@@ -1441,7 +1460,7 @@ pub(crate) fn truncate_at_word(text: &str, limit: usize) -> String {
     format!("{}…", head[..boundary].trim_end())
 }
 
-fn keep_nearest(passages: &mut Vec<ThemePassage>, passage: ThemePassage, limit: usize) {
+pub(crate) fn keep_nearest(passages: &mut Vec<ThemePassage>, passage: ThemePassage, limit: usize) {
     let order = |left: &ThemePassage, right: &ThemePassage| {
         left.distance
             .total_cmp(&right.distance)

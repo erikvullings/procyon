@@ -260,6 +260,8 @@ fn api_router() -> OpenApiRouter<AppState> {
             routes::semantic_components::complete_semantic_component_model_migration
         ))
         .merge(semantic_library_router())
+        .routes(utoipa_axum::routes!(routes::theme_gaps::gaps))
+        .routes(utoipa_axum::routes!(routes::theme_gaps::propose))
         .routes(utoipa_axum::routes!(routes::semantic_vocabulary::list))
         .merge(
             OpenApiRouter::new()

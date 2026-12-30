@@ -143,6 +143,7 @@ impl WorkerCorpusThemeBackend for StubBackend {
                     matched_concepts: 1,
                 },
             )),
+            ThemeRequest::Gaps { .. } => Ok(ThemeResponse::Gaps(Vec::new())),
             ThemeRequest::ConceptVectorsStored { .. }
             | ThemeRequest::StoreConceptVectors { .. } => Ok(ThemeResponse::VectorsStored(false)),
             ThemeRequest::ChunkEvidence { .. } => Ok(ThemeResponse::Evidence(None)),
