@@ -1,6 +1,6 @@
 # 0480 Analyst feedback, calibration and per-concept precision
 
-Status: open
+Status: done
 Priority: high
 Subsystem: backend, semantic, frontend
 Depends on: 0460
@@ -182,3 +182,8 @@ Phase A: decisions stored and shown. Phase B: sampling and precision. Phase C: e
   seed, disabled when nothing is left to draw. No protocol/DTO shape change; mock mirrors it.
   The stored cohort is per concept, not per scope/filters: a narrower scope shows fewer of its
   passages while precision still counts the whole cohort.
+- 2026-12-30 (Claude, close-out): Phase C already exists — `evaluate_vocabulary`, gold CSV and the
+  3–9 sweep landed with 0478 in `fm-knowledge/src/knowledge_evaluation/vocabulary.rs`; re-run:
+  vocabulary/gold/sweep/corpus_themes tests 65 passed. Marked done with one limit: triage buttons are
+  on By-vocabulary rows only, because discovered-theme and knowledge-search rows carry no
+  (vocabulary, concept) identity to key a decision on. No real labelled corpus exists yet.
