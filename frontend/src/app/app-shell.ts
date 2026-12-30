@@ -2172,6 +2172,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openChat: () => void chatWiring.openChat(),
     openSettings: () => settingsWiring.openSettingsDialog(),
     openVault: () => setOverlay(shellState, 'vault', true),
+    openTrash: () => setOverlay(shellState, 'trash', true),
     openEncryptedFolder: () => setOverlay(shellState, 'encryptedFolder', true),
     unlockVault: askToUnlock,
     lockVault: (location) => {
@@ -2699,6 +2700,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       sshPrompt: requests(shellState).sshPrompt,
       connections: environment(shellState).connections,
       connectionsManagerOpen: isOverlayOpen(shellState, 'connectionsManager'),
+      trashOpen: isOverlayOpen(shellState, 'trash'),
       vaultOpen: isOverlayOpen(shellState, 'vault'),
       encryptedFolderOpen: isOverlayOpen(shellState, 'encryptedFolder'),
       encryptedFolderTarget: () => {
@@ -2783,6 +2785,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setCredentialStorage: (storage) => {
       setCapability(shellState, 'credentialStorage', storage);
     },
+    closeTrash: () => setOverlay(shellState, 'trash', false),
     closeVault: () => {
       setOverlay(shellState, 'vault', false);
     },

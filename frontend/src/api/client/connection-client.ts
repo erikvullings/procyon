@@ -14,6 +14,7 @@ import type {
   ShellIntegration,
   ShellIntegrationStatus,
   SystemLocation,
+  TrashItem,
   Unsubscribe,
   Volume,
   WorkspaceId,
@@ -56,6 +57,17 @@ export interface ConnectionClient {
   getSystemLocations(signal?: AbortSignal): Promise<SystemLocation[]>;
 
   getVolumes(signal?: AbortSignal): Promise<Volume[]>;
+
+  /** Ejects a volume listed as `ejectable` (task 0496). */
+  ejectVolume(location: Location, signal?: AbortSignal): Promise<void>;
+
+  /** What is in the system trash, newest first; empty where the host cannot browse it. */
+  getTrash(signal?: AbortSignal): Promise<TrashItem[]>;
+
+  restoreTrashItems(ids: readonly string[], signal?: AbortSignal): Promise<void>;
+
+  /** Permanently deletes the named trash items. */
+  purgeTrashItems(ids: readonly string[], signal?: AbortSignal): Promise<{ removed: number }>;
 
   /** Servers found on the local network; starts or stops the browse to match the setting (task 0541). */
   getNetworkHosts(signal?: AbortSignal): Promise<NetworkHosts>;

@@ -58,6 +58,7 @@ async fn discovered_volume_uses_the_existing_local_provider() {
     let adapter = DiscoveryAdapter {
         capabilities: PlatformCapabilities::MOUNTED_VOLUMES,
         result: Ok(vec![MountedVolume {
+            ejectable: false,
             name: "Macintosh HD".to_owned(),
             mount_point: directory.path().to_path_buf(),
         }]),

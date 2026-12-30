@@ -182,6 +182,64 @@ fn the_volume_list_shows_the_second_volume_and_no_system_mounts() {
     }
 }
 
+#[test]
+fn the_trash_view_lists_the_system_trash_and_purging_empties_it() {
+    let Some(desktop) = desktop() else { return };
+    let folder = tempfile::tempdir_in(&desktop.root).expect("folder");
+    let file = folder.path().join("purge me.txt");
+    fs::write(&file, "content").expect("file");
+    let adapter = LinuxPlatformAdapter::new();
+    adapter.trash(&file).expect("trashed");
+
+    let item = PlatformAdapter::list_trash(&adapter)
+        .expect("listed")
+        .into_iter()
+        .find(|item| item.original_path.as_deref() == Some(&file))
+        .expect("the trashed file");
+    let purged = PlatformAdapter::purge_trash(&adapter, std::slice::from_ref(&item.trashed_path));
+    assert_eq!(purged.expect("purged"), 1);
+
+    assert!(!item.trashed_path.exists());
+    eventually("gio to drop the file", || {
+        gio_uri_of(&file).is_none().then_some(())
+    });
+}
+
+#[test]
+fn a_comment_is_the_attribute_other_file_managers_read() {
+    let Some(desktop) = desktop() else { return };
+    let folder = tempfile::tempdir_in(&desktop.root).expect("folder");
+    let file = folder.path().join("noted.txt");
+    fs::write(&file, "content").expect("file");
+
+    LinuxPlatformAdapter::new()
+        .set_spotlight_comment(&file, Some("reviewed"))
+        .expect("set");
+
+    let info = output(
+        "gio",
+        &[
+            "info".as_ref(),
+            "-a".as_ref(),
+            "xattr::xdg.comment".as_ref(),
+            file.as_os_str(),
+        ],
+    );
+    assert!(info.contains("reviewed"), "{info}");
+}
+
+#[test]
+fn a_text_file_gets_an_icon_from_the_installed_theme() {
+    let Some(desktop) = desktop() else { return };
+    let folder = tempfile::tempdir_in(&desktop.root).expect("folder");
+    let file = folder.path().join("note.txt");
+    fs::write(&file, "plain text\n").expect("file");
+
+    let png = LinuxPlatformAdapter::new().file_icon(&file).expect("icon");
+
+    assert!(png.starts_with(b"\x89PNG"), "{} bytes", png.len());
+}
+
 /// Kills the stand-in file manager when the test ends, however it ends.
 struct FileManager(Child);
 

@@ -1485,6 +1485,37 @@ pub(crate) async fn get_volumes(
 }
 
 service_command! {
+/// What is in the system trash (task 0496).
+    [async result] get_trash() -> Vec<fm_transport_dto::TrashItemDto> = trash_items();
+}
+
+/// Puts trash items back where they came from, never replacing anything.
+#[tauri::command]
+pub(crate) async fn restore_trash_items(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::TrashItemsRequestDto,
+) -> Result<(), ApplicationErrorDto> {
+    for id in &request.ids {
+        state
+            .service
+            .restore_trash_item(id)
+            .await
+            .map_err(|error| error.into_dto(uuid::Uuid::new_v4()))?;
+    }
+    Ok(())
+}
+
+service_command! {
+/// Permanently deletes trash items.
+    [async result] purge_trash_items(request: fm_transport_dto::TrashItemsRequestDto) -> fm_transport_dto::PurgeTrashResultDto = purge_trash_items(&request.ids);
+}
+
+service_command! {
+/// Ejects a removable volume.
+    [async result] eject_volume(request: fm_transport_dto::EjectVolumeRequestDto) -> () = eject_volume(&request.location.uri);
+}
+
+service_command! {
 /// The servers found on the local network (task 0541).
     [sync plain] get_network_hosts() -> fm_transport_dto::NetworkHostsDto = network_hosts();
 }

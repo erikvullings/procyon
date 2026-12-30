@@ -181,6 +181,7 @@ export interface FavouritesAttrs {
   readonly volumes?: readonly Volume[] | undefined;
   readonly volumesError?: string | undefined;
   readonly onRetryVolumes?: (() => void | Promise<void>) | undefined;
+  readonly onEjectVolume?: ((volume: Volume) => void | Promise<void>) | undefined;
   readonly systemLocations?: readonly SystemLocation[] | undefined;
   readonly systemLocationsError?: string | undefined;
   readonly onRetrySystemLocations?: (() => void | Promise<void>) | undefined;
@@ -2004,8 +2005,8 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                       m('strong', t('pane', 'volumes')),
                       ...(attrs.favourites.volumes ?? [])
                         .filter((volume) => !isRootVolume(volume))
-                        .map((volume) =>
-                          m(
+                        .map((volume) => {
+                          const open = m(
                             'button',
                             {
                               type: 'button',
@@ -2016,8 +2017,24 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                             attrs.favourites.unavailableLocations?.has(locationKey(volume.location))
                               ? t('pane', 'unavailableSuffix', { name: volume.name })
                               : volume.name,
-                          ),
-                        ),
+                          );
+                          return volume.ejectable === true
+                            ? m('.fm-volume-row', [
+                                open,
+                                m(
+                                  'button.fm-volume-eject',
+                                  {
+                                    type: 'button',
+                                    role: 'menuitem',
+                                    title: t('trash', 'eject', { name: volume.name }),
+                                    'aria-label': t('trash', 'eject', { name: volume.name }),
+                                    onclick: () => void attrs.favourites.onEjectVolume?.(volume),
+                                  },
+                                  '⏏',
+                                ),
+                              ])
+                            : open;
+                        }),
                     ]),
                   attrs.favourites.volumesError === undefined
                     ? undefined

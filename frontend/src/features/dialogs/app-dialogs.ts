@@ -97,6 +97,7 @@ import type { SelectionPlatform } from '../selection/keybindings';
 import { DocumentSummaryDialog } from '../semantic/document-summary-dialog';
 import { appTemplateEntries, expandTemplateBody } from '../templates/file-templates';
 import { TransferConfirmDialog } from '../transfer/transfer-confirm-dialog';
+import { TrashDialog } from '../trash/trash-dialog';
 import { VaultDialog } from '../vault/vault-dialog';
 import { pathFromUri } from '../workspace/workspace-layout';
 import { NewFromTemplateDialog } from './new-from-template-dialog';
@@ -116,6 +117,7 @@ export interface AppDialogsState {
   readonly sshPrompt: SshPromptRequest | undefined;
   readonly connections: readonly Connection[];
   readonly connectionsManagerOpen: boolean;
+  readonly trashOpen: boolean;
   readonly vaultOpen: boolean;
   readonly encryptedFolderOpen: boolean;
   encryptedFolderTarget(): EncryptedFolderTarget | undefined;
@@ -166,6 +168,7 @@ export interface AppDialogsContext {
   setConnections(conns: readonly Connection[]): void;
   setCredentialStorage(storage: CredentialStorage): void;
   setConnectionsManagerOpen(open: boolean): void;
+  closeTrash(): void;
   closeVault(): void;
   closeEncryptedFolder(): void;
   setConnectionPrefill(prefill: NetworkConnectionPrefill | undefined): void;
@@ -599,6 +602,14 @@ export function renderAppDialogs(
       navigate: (location) => ctx.state().navigateActivePane(location),
       onClose: () => {
         ctx.closeEncryptedFolder();
+        ctx.redraw();
+      },
+    }),
+    m(TrashDialog, {
+      open: ctx.state().trashOpen,
+      client,
+      onClose: () => {
+        ctx.closeTrash();
         ctx.redraw();
       },
     }),

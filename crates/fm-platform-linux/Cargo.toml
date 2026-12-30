@@ -14,7 +14,13 @@ fm-platform.workspace = true
 chrono.workspace = true
 rustix.workspace = true
 percent-encoding.workspace = true
+resvg.workspace = true
 tempfile.workspace = true
+xattr.workspace = true
+
+# Pure Rust D-Bus: the OpenURI portal passes a file descriptor, which `gdbus` cannot.
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5.19"
 
 [dev-dependencies]
 tempfile.workspace = true

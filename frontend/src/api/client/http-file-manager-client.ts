@@ -349,6 +349,7 @@ import type {
   SyncPlan,
   SystemLocation,
   TransferConflicts,
+  TrashItem,
   UninstallSemanticComponentsRequest,
   Unsubscribe,
   UpdateConnectionRequest,
@@ -486,6 +487,7 @@ import {
   cancelDuplicateScan as requestDuplicateScanCancel,
   getDuplicateScan as requestDuplicateScanGet,
   startDuplicateScan as requestDuplicateScanStart,
+  ejectVolume as requestEject,
   getEntryMetadata as requestEntryMetadata,
   exportSettings as requestExportSettings,
   extractAudioCover as requestExtractAudioCover,
@@ -763,6 +765,9 @@ import {
   getToolbarLayout as requestToolbarLayout,
   resetToolbarLayout as requestToolbarLayoutReset,
   saveToolbarLayout as requestToolbarLayoutSave,
+  getTrash as requestTrash,
+  purgeTrashItems as requestTrashPurge,
+  restoreTrashItems as requestTrashRestore,
   unlockVault as requestUnlockVaultCall,
   unlockVaultWithKeychain as requestUnlockVaultWithKeychainCall,
   updateFileTag as requestUpdateFileTag,
@@ -819,6 +824,7 @@ import { semanticVocabularyFromDto } from './semantic-vocabulary-mapping';
 import { searchScopeToDto, settingsFromDto, settingsToDto } from './settings-mapping';
 import { toSharedLink } from './shared-link-mapping';
 import { toolbarLayoutFromDto, toolbarLayoutToDto } from './toolbar-layout-mapping';
+import { trashItemFromDto } from './trash-item';
 import { buildVideoSegmentUrl, fetchVideoSegment } from './video-transport';
 import { clearWebClipboard, copyWebClipboard } from './web-clipboard-secret';
 import type { ImageRenditionOptions } from './workspace-client';
@@ -1513,7 +1519,35 @@ export class HttpFileManagerClient implements FileManagerClient {
 
   async getVolumes(signal?: AbortSignal): Promise<Volume[]> {
     const data = await expectStatus('getVolumes', 200, requestVolumes(init(signal)));
-    return data.map((item) => ({ name: item.name, location: { ...item.location } }));
+    return data.map((item) => ({
+      name: item.name,
+      location: { ...item.location },
+      ejectable: item.ejectable,
+    }));
+  }
+
+  async ejectVolume(location: Location, signal?: AbortSignal): Promise<void> {
+    await expectStatus('ejectVolume', 204, requestEject({ location }, init(signal)));
+  }
+
+  async getTrash(signal?: AbortSignal): Promise<TrashItem[]> {
+    const data = await expectStatus('getTrash', 200, requestTrash(init(signal)));
+    return data.map(trashItemFromDto);
+  }
+
+  async restoreTrashItems(ids: readonly string[], signal?: AbortSignal): Promise<void> {
+    await expectStatus(
+      'restoreTrashItems',
+      204,
+      requestTrashRestore({ ids: [...ids] }, init(signal)),
+    );
+  }
+
+  async purgeTrashItems(
+    ids: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<{ removed: number }> {
+    return expectStatus('purgeTrashItems', 200, requestTrashPurge({ ids: [...ids] }, init(signal)));
   }
 
   // Home-directory expansion (`~` in an address bar) is a convenience for the desktop host; the

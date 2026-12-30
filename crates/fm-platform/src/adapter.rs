@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{
     ApplicationUninstallPlan, FinderTag, MountedVolume, PlatformCapabilities, PlatformError,
-    SystemLocation, VolumeCapacity,
+    SystemLocation, TrashedFile, VolumeCapacity,
 };
 
 /// Native OS integrations the application calls into: file icons,
@@ -119,6 +119,30 @@ pub trait PlatformAdapter: Send + Sync + std::any::Any {
         }
         std::fs::rename(trashed_path, original_path).map_err(|_| PlatformError::Io {
             message: "the trash item could not be restored".into(),
+        })
+    }
+
+    /// Lists what is in the system trash, across volumes.
+    fn list_trash(&self) -> Result<Vec<TrashedFile>, PlatformError> {
+        Err(PlatformError::Unsupported {
+            capability: PlatformCapabilities::TRASH_BROWSING,
+        })
+    }
+
+    /// Permanently deletes those of `trashed_paths` that are in the trash (anything else is left
+    /// alone) and returns how many went.
+    fn purge_trash(&self, trashed_paths: &[PathBuf]) -> Result<usize, PlatformError> {
+        let _ = trashed_paths;
+        Err(PlatformError::Unsupported {
+            capability: PlatformCapabilities::TRASH_BROWSING,
+        })
+    }
+
+    /// Unmounts the removable volume mounted at `mount_point` and makes its drive safe to unplug.
+    fn eject_volume(&self, mount_point: &Path) -> Result<(), PlatformError> {
+        let _ = mount_point;
+        Err(PlatformError::Unsupported {
+            capability: PlatformCapabilities::EJECT_VOLUME,
         })
     }
 

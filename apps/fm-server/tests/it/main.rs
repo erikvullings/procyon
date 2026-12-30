@@ -44,6 +44,7 @@ mod terminal;
 mod thumbnails_routes;
 mod toolbar_layout_routes;
 mod transfer_routes;
+mod trash_routes;
 mod uri_roots_routes;
 mod vault_routes;
 mod video_routes;

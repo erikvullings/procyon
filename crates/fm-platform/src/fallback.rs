@@ -169,6 +169,8 @@ mod tests {
             PlatformCapabilities::FINDER_TAGS,
             PlatformCapabilities::PLATFORM_CONTEXT_MENU,
             PlatformCapabilities::QUICK_LOOK,
+            PlatformCapabilities::EJECT_VOLUME,
+            PlatformCapabilities::TRASH_BROWSING,
         ] {
             assert!(!capabilities.contains(capability), "{capability:?}");
         }

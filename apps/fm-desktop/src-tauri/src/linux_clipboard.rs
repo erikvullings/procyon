@@ -148,6 +148,38 @@ mod adapter {
             self.system.open_terminal(path, command_override)
         }
 
+        fn file_icon(&self, path: &Path) -> Result<Vec<u8>, PlatformError> {
+            self.system.file_icon(path)
+        }
+
+        fn open_with_chooser(&self, path: &Path) -> Result<(), PlatformError> {
+            self.system.open_with_chooser(path)
+        }
+
+        fn spotlight_comment(&self, path: &Path) -> Result<Option<String>, PlatformError> {
+            self.system.spotlight_comment(path)
+        }
+
+        fn set_spotlight_comment(
+            &self,
+            path: &Path,
+            comment: Option<&str>,
+        ) -> Result<(), PlatformError> {
+            self.system.set_spotlight_comment(path, comment)
+        }
+
+        fn list_trash(&self) -> Result<Vec<fm_platform::TrashedFile>, PlatformError> {
+            self.system.list_trash()
+        }
+
+        fn purge_trash(&self, trashed_paths: &[PathBuf]) -> Result<usize, PlatformError> {
+            self.system.purge_trash(trashed_paths)
+        }
+
+        fn eject_volume(&self, mount_point: &Path) -> Result<(), PlatformError> {
+            self.system.eject_volume(mount_point)
+        }
+
         fn mounted_volumes(&self) -> Result<Vec<fm_platform::MountedVolume>, PlatformError> {
             self.system.mounted_volumes()
         }

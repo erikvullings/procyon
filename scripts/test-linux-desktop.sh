@@ -4,6 +4,7 @@
 # The volume must be a file system of its own, such as a mounted image: `gio` refuses to trash
 # on bind mounts. xdg-open only looks up applications with DISPLAY set; no X server is needed.
 # Needs: gvfs-daemons gvfs-backends libglib2.0-bin trash-cli xdg-utils python3-gi dbus
+#        shared-mime-info adwaita-icon-theme
 # Usage: scripts/test-linux-desktop.sh <mount point of a second, writable volume>
 set -euo pipefail
 

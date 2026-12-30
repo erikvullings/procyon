@@ -3878,8 +3878,11 @@ dependencies = [
  "fm-domain",
  "fm-platform",
  "percent-encoding",
+ "resvg",
  "rustix",
  "tempfile",
+ "xattr",
+ "zbus 5.19.0",
 ]
 
 [[package]]

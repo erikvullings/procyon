@@ -101,6 +101,7 @@ import type {
   DownloadFileParams,
   DownloadZipParams,
   DuplicatePageDto,
+  EjectVolumeRequestDto,
   EnableFacesRequestDto,
   EncryptedFolderCreatedDto,
   EncryptedFolderDto,
@@ -319,6 +320,7 @@ import type {
   PreviousVersionTargetDto,
   PreviousVersionsRequestDto,
   PreviousVersionsResponseDto,
+  PurgeTrashResultDto,
   QuerySqliteViewRequestDto,
   QuerySqliteViewResponseDto,
   RagPreviewDto,
@@ -474,6 +476,8 @@ import type {
   ToolbarLayoutDto,
   TransferConflictsDto,
   TransferConflictsRequestDto,
+  TrashItemDto,
+  TrashItemsRequestDto,
   UninstallSemanticComponentsRequestDto,
   UpdateConnectionRequestDto,
   UpdateFileTagRequestDto,
@@ -16914,6 +16918,145 @@ export const resetToolbarLayout = async ( options?: Parameters<typeof fetchMutat
 
 
 
+export type getTrashResponse200 = {
+  data: TrashItemDto[]
+  status: 200
+}
+
+export type getTrashResponse502 = {
+  data: ApplicationErrorDto
+  status: 502
+}
+
+export type getTrashResponseSuccess = (getTrashResponse200) & {
+  headers: Headers;
+};
+export type getTrashResponseError = (getTrashResponse502) & {
+  headers: Headers;
+};
+
+export type getTrashResponse = (getTrashResponseSuccess | getTrashResponseError)
+
+export const getGetTrashUrl = () => {
+
+
+
+
+  return `/api/v1/trash`
+}
+
+/**
+ * @summary Lists what is in the server's trash.
+ */
+export const getTrash = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<getTrashResponse> => {
+
+  return fetchMutator<getTrashResponse>(getGetTrashUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type purgeTrashItemsResponse200 = {
+  data: PurgeTrashResultDto
+  status: 200
+}
+
+export type purgeTrashItemsResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type purgeTrashItemsResponse502 = {
+  data: ApplicationErrorDto
+  status: 502
+}
+
+export type purgeTrashItemsResponseSuccess = (purgeTrashItemsResponse200) & {
+  headers: Headers;
+};
+export type purgeTrashItemsResponseError = (purgeTrashItemsResponse403 | purgeTrashItemsResponse502) & {
+  headers: Headers;
+};
+
+export type purgeTrashItemsResponse = (purgeTrashItemsResponseSuccess | purgeTrashItemsResponseError)
+
+export const getPurgeTrashItemsUrl = () => {
+
+
+
+
+  return `/api/v1/trash/purge`
+}
+
+/**
+ * @summary Permanently deletes trash items.
+ */
+export const purgeTrashItems = async (trashItemsRequestDto: TrashItemsRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<purgeTrashItemsResponse> => {
+
+  return fetchMutator<purgeTrashItemsResponse>(getPurgeTrashItemsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(trashItemsRequestDto)
+  }
+);}
+
+
+
+export type restoreTrashItemsResponse204 = {
+  data: void
+  status: 204
+}
+
+export type restoreTrashItemsResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type restoreTrashItemsResponse502 = {
+  data: ApplicationErrorDto
+  status: 502
+}
+
+export type restoreTrashItemsResponseSuccess = (restoreTrashItemsResponse204) & {
+  headers: Headers;
+};
+export type restoreTrashItemsResponseError = (restoreTrashItemsResponse403 | restoreTrashItemsResponse502) & {
+  headers: Headers;
+};
+
+export type restoreTrashItemsResponse = (restoreTrashItemsResponseSuccess | restoreTrashItemsResponseError)
+
+export const getRestoreTrashItemsUrl = () => {
+
+
+
+
+  return `/api/v1/trash/restore`
+}
+
+/**
+ * @summary Puts trash items back where they came from, never replacing anything.
+ */
+export const restoreTrashItems = async (trashItemsRequestDto: TrashItemsRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<restoreTrashItemsResponse> => {
+
+  return fetchMutator<restoreTrashItemsResponse>(getRestoreTrashItemsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(trashItemsRequestDto)
+  }
+);}
+
+
+
 export type createUploadResponse201 = {
   data: UploadStatus
   status: 201
@@ -18146,6 +18289,54 @@ export const getVolumes = async ( options?: Parameters<typeof fetchMutator>[1]):
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export type ejectVolumeResponse204 = {
+  data: void
+  status: 204
+}
+
+export type ejectVolumeResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type ejectVolumeResponse502 = {
+  data: ApplicationErrorDto
+  status: 502
+}
+
+export type ejectVolumeResponseSuccess = (ejectVolumeResponse204) & {
+  headers: Headers;
+};
+export type ejectVolumeResponseError = (ejectVolumeResponse403 | ejectVolumeResponse502) & {
+  headers: Headers;
+};
+
+export type ejectVolumeResponse = (ejectVolumeResponseSuccess | ejectVolumeResponseError)
+
+export const getEjectVolumeUrl = () => {
+
+
+
+
+  return `/api/v1/volumes/eject`
+}
+
+/**
+ * @summary Ejects a removable volume of the server machine (task 0496).
+ */
+export const ejectVolume = async (ejectVolumeRequestDto: EjectVolumeRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<ejectVolumeResponse> => {
+
+  return fetchMutator<ejectVolumeResponse>(getEjectVolumeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(ejectVolumeRequestDto)
   }
 );}
 

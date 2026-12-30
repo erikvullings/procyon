@@ -130,6 +130,17 @@ impl Trash {
     /// Moves a trashed file back to `original`, which must not exist, and removes its record.
     pub fn restore(&self, trashed: &Path, original: &Path) -> Result<(), PlatformError> {
         if let Some(parent) = original.parent() {
+            // A link on a stick must not lead a restore off that volume.
+            if let Some(top) = self.volume_of(trashed) {
+                let existing = parent.ancestors().find(|folder| folder.exists());
+                let inside = existing
+                    .and_then(|folder| folder.canonicalize().ok())
+                    .zip(top.canonicalize().ok())
+                    .is_some_and(|(folder, top)| folder.starts_with(top));
+                if !inside {
+                    return Err(io("the original folder now leads off its volume"));
+                }
+            }
             fs::create_dir_all(parent)
                 .map_err(|error| io(format!("the folder is gone: {error}")))?;
         }
@@ -151,17 +162,74 @@ impl Trash {
         let path = PathBuf::from(OsString::from_vec(
             percent_decode(recorded.as_bytes()).collect(),
         ));
-        if path.is_absolute() {
-            return Some(path);
+        if path
+            .components()
+            .any(|component| component == std::path::Component::ParentDir)
+        {
+            return None;
         }
-        // Relative to the volume top directory that holds this trash.
+        let Some(top) = self.volume_of(trashed) else {
+            // The home trash records absolute paths.
+            return path.is_absolute().then_some(path);
+        };
+        // Relative to the volume top directory that holds this trash, and never outside it.
+        let path = top.join(path);
+        path.starts_with(&top).then_some(path)
+    }
+
+    /// The top directory of the volume whose trash holds `trashed`; `None` for the home trash.
+    fn volume_of(&self, trashed: &Path) -> Option<PathBuf> {
         let directory = trashed.parent()?.parent()?;
+        if directory == self.home_trash {
+            return None;
+        }
         let top = if directory.parent()?.file_name()? == ".Trash" {
             directory.parent()?.parent()?
         } else {
             directory.parent()?
         };
-        Some(top.join(path))
+        Some(top.to_path_buf())
+    }
+
+    /// Permanently deletes those of `items` that are in a trash [`Self::list_in`] covers, with
+    /// their records, and returns how many went. Anything else is left alone.
+    pub fn purge_in(
+        &self,
+        mount_points: &[PathBuf],
+        items: &[PathBuf],
+    ) -> Result<usize, PlatformError> {
+        let wanted: std::collections::HashSet<&Path> = items.iter().map(PathBuf::as_path).collect();
+        let mut removed = 0;
+        let mut failure = None;
+        for entry in self.list_in(mount_points) {
+            let path = entry.trashed_path;
+            if !wanted.contains(path.as_path()) {
+                continue;
+            }
+            let result = match fs::symlink_metadata(&path) {
+                Ok(metadata) if metadata.is_dir() => fs::remove_dir_all(&path),
+                _ => fs::remove_file(&path),
+            };
+            match result {
+                Ok(()) => {
+                    removed += 1;
+                    if let Some(info) = info_path_for(&path) {
+                        let _ = fs::remove_file(info);
+                    }
+                }
+                Err(error) => {
+                    failure.get_or_insert_with(|| {
+                        io(format!("{} could not be removed: {error}", path.display()))
+                    });
+                }
+            }
+        }
+        failure.map_or(Ok(removed), Err)
+    }
+
+    /// [`Self::purge_in`] for the volumes the system currently has mounted.
+    pub fn purge(&self, items: &[PathBuf]) -> Result<usize, PlatformError> {
+        self.purge_in(&read_mount_points(), items)
     }
 
     /// Every item in the home trash and in the trash of each volume in `mount_points`.
@@ -243,7 +311,17 @@ impl Trash {
             }
             directories.push(top.join(format!(".Trash-{}", self.uid)));
         }
-        directories.retain(|directory| directory.is_dir());
+        directories.retain(|directory| {
+            if *directory == self.home_trash {
+                // The person's own trash may be a link they made.
+                return directory.is_dir();
+            }
+            is_real_directory(directory)
+                && ["files", "info"].iter().all(|sub| {
+                    let path = directory.join(sub);
+                    fs::symlink_metadata(&path).is_err() || is_real_directory(&path)
+                })
+        });
         directories.sort();
         directories.dedup();
         directories
@@ -277,6 +355,9 @@ impl Trash {
         }
         let directory = top.join(format!(".Trash-{}", self.uid));
         create_private_directory(&directory)?;
+        if !is_real_directory(&directory) {
+            return Err(io("the volume's trash folder is a link"));
+        }
         Ok((directory, relative))
     }
 }
@@ -357,6 +438,10 @@ fn volume_top(path: &Path, dev: u64, mounts: &[PathBuf]) -> Result<PathBuf, Plat
         }
     }
     Ok(top)
+}
+
+fn is_real_directory(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir())
 }
 
 /// `$topdir/.Trash` may only be used when it is a real directory with the sticky bit.
@@ -669,5 +754,73 @@ mod tests {
             trash.original_path(&directory.join("files/x")),
             Some(root.path().join("docs/x"))
         );
+    }
+
+    /// A volume trash on a stick is someone else's data: a link standing in for any of its
+    /// folders must not lead listing or purging elsewhere.
+    #[test]
+    fn a_volume_trash_reached_through_a_link_is_neither_listed_nor_purged() {
+        let root = tempfile::tempdir().expect("root");
+        let precious = root.path().join("precious");
+        fs::create_dir_all(&precious).expect("folder");
+        fs::write(precious.join("keep.txt"), b"keep").expect("file");
+        let volume = root.path().join("usb");
+        fs::create_dir_all(volume.join(".Trash-1000")).expect("trash");
+        std::os::unix::fs::symlink(&precious, volume.join(".Trash-1000/files")).expect("link");
+        let trash = trash_in(root.path());
+        let mounts = [volume.clone()];
+
+        assert!(trash.list_in(&mounts).is_empty());
+        assert_eq!(trash.empty_in(&mounts).expect("empty"), 0);
+        let purged = trash.purge_in(&mounts, &[volume.join(".Trash-1000/files/keep.txt")]);
+        assert_eq!(purged.expect("purge"), 0);
+        assert!(precious.join("keep.txt").exists());
+    }
+
+    #[test]
+    fn a_volume_record_cannot_point_outside_its_volume() {
+        let root = tempfile::tempdir().expect("root");
+        let volume = root.path().join("usb");
+        let directory = volume.join(".Trash-1000");
+        fs::create_dir_all(directory.join("files")).expect("files");
+        fs::create_dir_all(directory.join("info")).expect("info");
+        let trash = trash_in(root.path());
+        for (name, recorded) in [
+            ("absolute", "/etc/profile.d/x.sh"),
+            ("climbing", "../../escape"),
+        ] {
+            fs::write(directory.join("files").join(name), b"x").expect("file");
+            fs::write(
+                directory.join(format!("info/{name}.trashinfo")),
+                format!("[Trash Info]\nPath={recorded}\n"),
+            )
+            .expect("record");
+            assert_eq!(
+                trash.original_path(&directory.join("files").join(name)),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn purging_removes_only_the_named_items_of_the_trash() {
+        let root = tempfile::tempdir().expect("root");
+        let trash = trash_in(root.path());
+        let mut items = Vec::new();
+        for name in ["a", "b"] {
+            let file = root.path().join(name);
+            fs::write(&file, b"x").expect("fixture");
+            items.push(trash.trash(&file).expect("trashed").trashed_path);
+        }
+        let outside = root.path().join("outside");
+        fs::write(&outside, b"x").expect("fixture");
+
+        let removed = trash
+            .purge_in(&[], &[items[0].clone(), outside.clone()])
+            .expect("purged");
+
+        assert_eq!(removed, 1);
+        assert!(outside.exists() && items[1].exists() && !items[0].exists());
+        assert!(!root.path().join("data/Trash/info/a.trashinfo").exists());
     }
 }

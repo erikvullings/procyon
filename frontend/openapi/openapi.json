@@ -15377,6 +15377,126 @@
         }
       }
     },
+    "/api/v1/trash": {
+      "get": {
+        "summary": "Lists what is in the server's trash.",
+        "operationId": "getTrash",
+        "responses": {
+          "200": {
+            "description": "Trash items, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrashItemDto"
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The trash could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trash/purge": {
+      "post": {
+        "summary": "Permanently deletes trash items.",
+        "operationId": "purgeTrashItems",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrashItemsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "How many were deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurgeTrashResultDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "An item could not be deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trash/restore": {
+      "post": {
+        "summary": "Puts trash items back where they came from, never replacing anything.",
+        "operationId": "restoreTrashItems",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrashItemsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Restored"
+          },
+          "403": {
+            "description": "Outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "An item could not be restored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/uploads": {
       "post": {
         "summary": "Opens an upload and returns its id.",
@@ -16560,6 +16680,47 @@
           },
           "502": {
             "description": "Platform discovery failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/volumes/eject": {
+      "post": {
+        "summary": "Ejects a removable volume of the server machine (task 0496).",
+        "operationId": "ejectVolume",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EjectVolumeRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Ejected"
+          },
+          "403": {
+            "description": "Outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The volume could not be ejected",
             "content": {
               "application/json": {
                 "schema": {
@@ -23998,6 +24159,19 @@
               "null"
             ],
             "description": "`trim_trailing_whitespace`."
+          }
+        }
+      },
+      "EjectVolumeRequestDto": {
+        "type": "object",
+        "description": "Asks to eject a volume that was listed as ejectable.",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The volume's location."
           }
         }
       },
@@ -38530,6 +38704,21 @@
           }
         }
       },
+      "PurgeTrashResultDto": {
+        "type": "object",
+        "description": "How many items were permanently deleted.",
+        "required": [
+          "removed"
+        ],
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Items removed.",
+            "minimum": 0
+          }
+        }
+      },
       "QuerySqliteViewRequestDto": {
         "type": "object",
         "description": "Reads one bounded page from a viewer session.",
@@ -49514,6 +49703,72 @@
           "journalDamaged"
         ]
       },
+      "TrashItemDto": {
+        "type": "object",
+        "description": "One item in the system trash (task 0496).",
+        "required": [
+          "id",
+          "name",
+          "isDirectory"
+        ],
+        "properties": {
+          "deletedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Local time of deletion, `YYYY-MM-DDThh:mm:ss`."
+          },
+          "id": {
+            "type": "string",
+            "description": "Identifies the item to restore or delete."
+          },
+          "isDirectory": {
+            "type": "boolean",
+            "description": "Whether it is a folder."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name it had before it was trashed."
+          },
+          "originalLocation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LocationDto",
+                "description": "Where it came from, when the trash knows; without it the item cannot be restored."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "A file's length in bytes.",
+            "minimum": 0
+          }
+        }
+      },
+      "TrashItemsRequestDto": {
+        "type": "object",
+        "description": "Names trash items by [`TrashItemDto::id`].",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The items."
+          }
+        }
+      },
       "TreeExpansionDto": {
         "type": "object",
         "description": "The open folders of one directory-tree root (task 0517).",
@@ -51333,9 +51588,14 @@
         "description": "A currently mounted local/removable/disk-image volume (task 0144),\nmirroring Marta's Go-menu \"Volumes\" list. Distinct from\n[`SystemLocationDto`]: volumes carry no protocol/server/share metadata.",
         "required": [
           "name",
-          "location"
+          "location",
+          "ejectable"
         ],
         "properties": {
+          "ejectable": {
+            "type": "boolean",
+            "description": "Whether the volume can be ejected (task 0496)."
+          },
           "location": {
             "$ref": "#/components/schemas/LocationDto",
             "description": "Existing provider-neutral local location."

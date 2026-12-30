@@ -159,6 +159,8 @@ export interface ActionCommandControllerContext {
   /** Opens the settings dialog, so the command palette can reach it. */
   openSettings?(): void;
   openVault?(): void;
+  /** Opens the Trash view (task 0496). */
+  openTrash?(): void;
   openEncryptedFolder?(): void;
   /** Asks to unlock the vault kept in `folder`, then shows it in the pane. */
   unlockVault?(paneId: PaneId, folder: Location): void;
@@ -558,6 +560,10 @@ export function createActionCommandController(
     }
     if (action.id === 'core.createDirectory') {
       context.openCreateDirectory(undefined);
+      return;
+    }
+    if (action.id === 'core.showTrash') {
+      context.openTrash?.();
       return;
     }
     if (action.id === 'core.newFromTemplate') {

@@ -970,7 +970,11 @@ impl PlatformAdapter for MacosPlatformAdapter {
                 .and_then(|name| name.to_str())
                 .map(str::to_owned)
                 .unwrap_or_else(|| mount_point.to_string_lossy().into_owned());
-            volumes.push(MountedVolume { name, mount_point });
+            volumes.push(MountedVolume {
+                name,
+                mount_point,
+                ejectable: false,
+            });
         }
         Ok(volumes)
     }

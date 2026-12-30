@@ -8089,3 +8089,29 @@ button.fm-activity-count {
   align-items: center;
   justify-content: space-between;
 }
+
+/* Volume eject and the Trash view (task 0496). */
+.fm-volume-row {
+  display: flex;
+  align-items: center;
+}
+
+.fm-volume-row > button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.fm-volume-row > .fm-volume-eject {
+  flex: none;
+  width: auto;
+}
+
+.fm-trash {
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.fm-trash-items td {
+  padding: 2px 8px;
+  overflow-wrap: anywhere;
+}

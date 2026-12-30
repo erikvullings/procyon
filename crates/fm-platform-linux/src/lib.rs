@@ -1,21 +1,29 @@
-//! Linux (freedesktop) platform adapter (task 0496): trash, open, reveal, terminal, mounted
-//! volumes and capacity. It deliberately has no clipboard: that needs the desktop host's
+//! Linux (freedesktop) platform adapter (task 0496): trash, open and "Open with…", reveal,
+//! terminal, mounted volumes, eject, capacity, icons and comments. It deliberately has no clipboard: that needs the desktop host's
 //! windowing connection, so `fm-desktop` composes this adapter with its own clipboard.
 //!
-//! Everything here shells out to the desktop's own tools (`xdg-open`, `gio`, `gdbus`) rather
-//! than linking D-Bus, which keeps the crate dependency-light and lets a missing tool degrade
-//! to "unsupported at call time" with a typed error instead of a link failure.
+//! Opening, revealing and terminals go through the desktop's own tools (`xdg-open`, `gio`,
+//! `gdbus`). The OpenURI portal (which takes a file descriptor) and UDisks2 are spoken to over
+//! D-Bus with `zbus`, pure Rust, so a missing service is an error at call time, not a link one.
 #![cfg(unix)]
 
+mod comment;
+mod icons;
 mod mounts;
+#[cfg(target_os = "linux")]
+mod portal;
 mod thumbnail;
 mod trash;
+// Only its D-Bus half is Linux-specific; the decisions are tested everywhere.
+#[cfg(any(target_os = "linux", test))]
+mod udisks;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use fm_platform::{
-    MountedVolume, PlatformAdapter, PlatformCapabilities, PlatformError, VolumeCapacity,
+    MountedVolume, PlatformAdapter, PlatformCapabilities, PlatformError, TrashedFile,
+    VolumeCapacity,
 };
 
 pub use mounts::{mount_points, parse_mountinfo};
@@ -96,7 +104,69 @@ impl PlatformAdapter for LinuxPlatformAdapter {
             | PlatformCapabilities::OPEN_TERMINAL
             | PlatformCapabilities::MOUNTED_VOLUMES
             | PlatformCapabilities::VOLUME_CAPACITY
+            | PlatformCapabilities::TRASH_BROWSING
+            | PlatformCapabilities::FILE_ICONS
+            | PlatformCapabilities::EXTENDED_ATTRIBUTES
             | thumbnail::capability()
+            | if cfg!(target_os = "linux") {
+                PlatformCapabilities::EJECT_VOLUME
+            } else {
+                PlatformCapabilities::empty()
+            }
+    }
+
+    fn file_icon(&self, path: &Path) -> Result<Vec<u8>, PlatformError> {
+        icons::Icons::of_environment().icon(path, path.is_dir())
+    }
+
+    fn spotlight_comment(&self, path: &Path) -> Result<Option<String>, PlatformError> {
+        comment::read(path)
+    }
+
+    fn set_spotlight_comment(&self, path: &Path, text: Option<&str>) -> Result<(), PlatformError> {
+        comment::write(path, text)
+    }
+
+    fn list_trash(&self) -> Result<Vec<TrashedFile>, PlatformError> {
+        Ok(Trash::from_environment()?
+            .list()
+            .into_iter()
+            .map(|entry| {
+                let metadata = std::fs::symlink_metadata(&entry.trashed_path).ok();
+                TrashedFile {
+                    is_directory: metadata.as_ref().is_some_and(std::fs::Metadata::is_dir),
+                    size: metadata
+                        .filter(std::fs::Metadata::is_file)
+                        .map(|found| found.len()),
+                    trashed_path: entry.trashed_path,
+                    original_path: entry.original_path,
+                    deleted_at: entry.deleted_at,
+                }
+            })
+            .collect())
+    }
+
+    fn purge_trash(&self, trashed_paths: &[PathBuf]) -> Result<usize, PlatformError> {
+        Trash::from_environment()?.purge(trashed_paths)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn eject_volume(&self, mount_point: &Path) -> Result<(), PlatformError> {
+        match udisks::eject(mount_point) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(io("this volume cannot be ejected")),
+            Err(error) => Err(io(format!("the volume could not be ejected: {error}"))),
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn open_with_chooser(&self, path: &Path) -> Result<(), PlatformError> {
+        // The portal chooses applications for files only.
+        if path.is_file() && portal::choose_application(path).is_ok() {
+            return Ok(());
+        }
+        // No portal: the default application is what is left.
+        self.open_with_default_application(path)
     }
 
     fn can_thumbnail(&self, path: &Path) -> bool {
@@ -233,7 +303,17 @@ impl PlatformAdapter for LinuxPlatformAdapter {
     fn mounted_volumes(&self) -> Result<Vec<MountedVolume>, PlatformError> {
         let text = std::fs::read_to_string("/proc/self/mountinfo")
             .map_err(|error| io(format!("the mount table is unreadable: {error}")))?;
-        Ok(parse_mountinfo(&text))
+        #[allow(unused_mut)]
+        let mut volumes = parse_mountinfo(&text);
+        // Without UDisks2 nothing is offered for eject.
+        #[cfg(target_os = "linux")]
+        if let Ok(snapshot) = udisks::snapshot() {
+            let ejectable = snapshot.ejectable_mounts();
+            for volume in &mut volumes {
+                volume.ejectable = ejectable.contains(&volume.mount_point);
+            }
+        }
+        Ok(volumes)
     }
 
     fn volume_capacity(&self, path: &Path) -> Result<VolumeCapacity, PlatformError> {
@@ -263,12 +343,18 @@ mod tests {
             PlatformCapabilities::OPEN_TERMINAL,
             PlatformCapabilities::MOUNTED_VOLUMES,
             PlatformCapabilities::VOLUME_CAPACITY,
+            PlatformCapabilities::TRASH_BROWSING,
+            PlatformCapabilities::FILE_ICONS,
+            PlatformCapabilities::EXTENDED_ATTRIBUTES,
         ] {
             assert!(capabilities.contains(implemented), "{implemented:?}");
         }
+        assert_eq!(
+            capabilities.contains(PlatformCapabilities::EJECT_VOLUME),
+            cfg!(target_os = "linux")
+        );
         for missing in [
-            PlatformCapabilities::FILE_ICONS,
-            PlatformCapabilities::EXTENDED_ATTRIBUTES,
+            PlatformCapabilities::FINDER_TAGS,
             PlatformCapabilities::CLIPBOARD_FILE_REFERENCES,
         ] {
             assert!(!capabilities.contains(missing), "{missing:?}");

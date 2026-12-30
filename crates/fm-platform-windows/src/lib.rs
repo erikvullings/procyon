@@ -1317,6 +1317,7 @@ impl PlatformAdapter for WindowsPlatformAdapter {
             // information; it still belongs in the list under its generic name.
             let label = volume_label(&root).unwrap_or_else(|| generic.to_owned());
             volumes.push(MountedVolume {
+                ejectable: false,
                 name: format!("{label} ({letter}:)"),
                 mount_point: root,
             });

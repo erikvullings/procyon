@@ -271,6 +271,7 @@ pub(crate) async fn discover_volumes(
             Ok(VolumeDto {
                 name: volume.name,
                 location: local.into(),
+                ejectable: volume.ejectable,
             })
         })
         .collect()

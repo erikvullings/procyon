@@ -12,6 +12,7 @@ import type {
   WorkspaceSummary,
 } from '../../models';
 import type { CredentialStorage } from '../../models/runtime-capabilities';
+import { toast } from '../../utilities/toast';
 import { loadConnections } from '../connections/connections-model';
 import { FileTagsLoader } from '../directory-table/file-tags-loader';
 import { FinderTagsLoader } from '../directory-table/finder-tags-loader';
@@ -96,6 +97,8 @@ export interface WorkspaceController {
   loadVolumes(signal?: AbortSignal): Promise<void>;
   /** Re-reads mounted volumes (a drive plugged in or ejected after startup); silent on failure and redraws only when the list changed. */
   refreshVolumes(): Promise<void>;
+  /** Ejects a removable volume and says whether it can be unplugged (task 0496). */
+  ejectVolume(volume: Volume): Promise<void>;
   /** Asks the backend for the servers on the local network; starts/stops the browse with the setting (task 0541). */
   refreshNetworkHosts(): Promise<void>;
   loadHomeDirectory(signal?: AbortSignal): Promise<void>;
@@ -211,6 +214,17 @@ export function createWorkspaceController(
     } catch {
       // Keep the last known list: a transient failure must not blank the volume picker.
     }
+  }
+
+  async function ejectVolume(volume: Volume): Promise<void> {
+    try {
+      await client.ejectVolume(volume.location);
+      toast({ text: t('trash', 'ejected', { name: volume.name }) });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      toast({ text: t('trash', 'ejectFailed', { name: volume.name, reason }) });
+    }
+    await refreshVolumes();
   }
 
   async function refreshNetworkHosts(): Promise<void> {
@@ -426,6 +440,7 @@ export function createWorkspaceController(
     loadHomeDirectory,
     loadVolumes,
     refreshVolumes,
+    ejectVolume,
     refreshNetworkHosts,
     switchWorkspace,
     refreshWorkspaceSummaries,

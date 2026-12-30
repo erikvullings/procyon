@@ -250,6 +250,7 @@ const CONTEXT_SUBMENU_BY_ACTION: ReadonlyMap<string, ContextSubmenuId> = new Map
   [EDIT_IMAGE_METADATA_ACTION_ID, 'media'],
   [COMPRESS_COMICS_ACTION_ID, 'archive'],
   ['core.pack', 'archive'],
+  ['core.showTrash', 'tools'],
   ['core.lightbox', 'tools'],
   ['core.quickLook', 'tools'],
   ['core.revealInSystemFileManager', 'tools'],

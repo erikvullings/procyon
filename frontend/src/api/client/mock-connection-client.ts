@@ -12,6 +12,7 @@ import type {
   ShellIntegration,
   ShellIntegrationStatus,
   SystemLocation,
+  TrashItem,
   Unsubscribe,
   Volume,
   WorkspaceId,
@@ -132,10 +133,53 @@ export class MockConnectionClient implements ConnectionClient {
   }
 
   getVolumes(signal?: AbortSignal): Promise<Volume[]> {
-    return this.ctx.perform('getVolumes', signal, () => [
-      { name: 'Macintosh HD', location: { providerId: 'file', uri: 'mock:///' } },
-      { name: 'Empty Drive', location: { providerId: 'file', uri: 'mock:///Empty' } },
-    ]);
+    return this.ctx.perform('getVolumes', signal, () =>
+      [
+        { name: 'Macintosh HD', location: { providerId: 'file', uri: 'mock:///' } },
+        {
+          name: 'Empty Drive',
+          location: { providerId: 'file', uri: 'mock:///Empty' },
+          ejectable: !this.ejected,
+        },
+      ].filter((volume) => volume.name !== 'Empty Drive' || !this.ejected),
+    );
+  }
+
+  private ejected = false;
+
+  private trash: TrashItem[] = [
+    {
+      id: 'mock:///Trash/old-report.txt',
+      name: 'old-report.txt',
+      originalLocation: { providerId: 'file', uri: 'mock:///old-report.txt' },
+      deletedAt: '2026-01-05T09:30:00',
+      isDirectory: false,
+      size: 1200,
+    },
+  ];
+
+  ejectVolume(_location: Location, signal?: AbortSignal): Promise<void> {
+    return this.ctx.perform('ejectVolume', signal, () => {
+      this.ejected = true;
+    });
+  }
+
+  getTrash(signal?: AbortSignal): Promise<TrashItem[]> {
+    return this.ctx.perform('getTrash', signal, () => [...this.trash]);
+  }
+
+  restoreTrashItems(ids: readonly string[], signal?: AbortSignal): Promise<void> {
+    return this.ctx.perform('restoreTrashItems', signal, () => {
+      this.trash = this.trash.filter((item) => !ids.includes(item.id));
+    });
+  }
+
+  purgeTrashItems(ids: readonly string[], signal?: AbortSignal): Promise<{ removed: number }> {
+    return this.ctx.perform('purgeTrashItems', signal, () => {
+      const before = this.trash.length;
+      this.trash = this.trash.filter((item) => !ids.includes(item.id));
+      return { removed: before - this.trash.length };
+    });
   }
 
   getNetworkHosts(signal?: AbortSignal): Promise<NetworkHosts> {

@@ -47,6 +47,50 @@ pub struct VolumeDto {
     pub name: String,
     /// Existing provider-neutral local location.
     pub location: LocationDto,
+    /// Whether the volume can be ejected (task 0496).
+    pub ejectable: bool,
+}
+
+/// Asks to eject a volume that was listed as ejectable.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EjectVolumeRequestDto {
+    /// The volume's location.
+    pub location: LocationDto,
+}
+
+/// One item in the system trash (task 0496).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashItemDto {
+    /// Identifies the item to restore or delete.
+    pub id: String,
+    /// The name it had before it was trashed.
+    pub name: String,
+    /// Where it came from, when the trash knows; without it the item cannot be restored.
+    pub original_location: Option<LocationDto>,
+    /// Local time of deletion, `YYYY-MM-DDThh:mm:ss`.
+    pub deleted_at: Option<String>,
+    /// Whether it is a folder.
+    pub is_directory: bool,
+    /// A file's length in bytes.
+    pub size: Option<u64>,
+}
+
+/// Names trash items by [`TrashItemDto::id`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashItemsRequestDto {
+    /// The items.
+    pub ids: Vec<String>,
+}
+
+/// How many items were permanently deleted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PurgeTrashResultDto {
+    /// Items removed.
+    pub removed: u64,
 }
 
 #[cfg(test)]
@@ -81,6 +125,7 @@ mod tests {
     #[test]
     fn volume_dto_round_trips_and_uses_camel_case() {
         let dto = VolumeDto {
+            ejectable: true,
             name: "Macintosh HD".to_owned(),
             location: LocationDto {
                 provider_id: "local".to_owned(),

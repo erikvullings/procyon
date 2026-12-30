@@ -25,6 +25,7 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'a11y.document': ['nl', 'fr'],
   'a11y.excerpt': ['nl', 'fr'],
   'a11y.name': ['de'],
+  'trash.name': ['de'],
   'a11y.concept': ['fr'],
   'action.lightbox': 'all',
   'documentPreview.fontStyle': ['fr'],

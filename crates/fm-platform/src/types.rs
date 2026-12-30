@@ -7,6 +7,23 @@ pub struct MountedVolume {
     pub name: String,
     /// Filesystem path the volume is mounted at.
     pub mount_point: PathBuf,
+    /// Whether [`PlatformAdapter::eject_volume`](crate::PlatformAdapter::eject_volume) takes it.
+    pub ejectable: bool,
+}
+
+/// One item in the system trash.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrashedFile {
+    /// Where the item lives now; identifies it to restore and purge.
+    pub trashed_path: PathBuf,
+    /// Where it came from, when the trash knows.
+    pub original_path: Option<PathBuf>,
+    /// When it was trashed, in local time (`YYYY-MM-DDThh:mm:ss`), when the trash knows.
+    pub deleted_at: Option<String>,
+    /// Whether it is a folder.
+    pub is_directory: bool,
+    /// A file's length in bytes.
+    pub size: Option<u64>,
 }
 
 /// Total and available capacity for the volume backing a filesystem path

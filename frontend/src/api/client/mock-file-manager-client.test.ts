@@ -335,6 +335,7 @@ describe('MockFileManagerClient API', () => {
       'core.calculateFolderSize',
       'core.edit',
       'core.openWith',
+      'core.showTrash',
       'core.lightbox',
       'core.quickLook',
       'core.revealInSystemFileManager',

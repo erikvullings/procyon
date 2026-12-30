@@ -189,6 +189,7 @@ export type OverlayId =
   | 'duplicates'
   | 'shortcutsHelp'
   | 'syncProfiles'
+  | 'trash'
   | 'vault'
   | 'encryptedFolder'
   | 'walkthroughs';
@@ -413,6 +414,7 @@ export function createInitialAppState(kind: RuntimeKind): AppState {
       activity: false,
       checksum: false,
       commandPalette: false,
+      trash: false,
       vault: false,
       encryptedFolder: false,
       connectionsManager: false,

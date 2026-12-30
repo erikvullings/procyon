@@ -165,7 +165,7 @@ jobs:
         # USB stick (task 0496).
         if: matrix.os == 'ubuntu-latest'
         run: |
-          sudo apt-get install -y gvfs-daemons gvfs-backends libglib2.0-bin trash-cli xdg-utils python3-gi dbus-x11
+          sudo apt-get install -y gvfs-daemons gvfs-backends libglib2.0-bin trash-cli xdg-utils python3-gi dbus-x11 shared-mime-info adwaita-icon-theme
           truncate -s 64M "$RUNNER_TEMP/usb.img"
           mkfs.ext4 -q "$RUNNER_TEMP/usb.img"
           sudo mkdir -p /media/procyon-usb

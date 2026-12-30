@@ -226,6 +226,7 @@ impl fm_platform::PlatformAdapter for MountedVolumesPlatformAdapter {
         let mount_point = PathBuf::from("/");
 
         Ok(vec![fm_platform::MountedVolume {
+            ejectable: false,
             name: "Macintosh HD".to_owned(),
             mount_point,
         }])

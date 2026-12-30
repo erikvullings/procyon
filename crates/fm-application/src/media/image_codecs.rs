@@ -280,6 +280,7 @@ mod heic {
 mod tests {
     use std::io::Cursor;
 
+    #[cfg(target_os = "macos")]
     use fm_metadata::{ColorHandling, ImageNote, MetadataPolicy};
     use image::{ImageFormat, Rgb, RgbImage};
 

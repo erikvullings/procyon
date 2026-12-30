@@ -122,3 +122,20 @@ One PR per capability, trash first.
   terminal. trash-cli stands in for Dolphin; no KDE or GNOME session runs. In a local Ubuntu
   container all pass except the second volume (a bind mount there, which gio refuses); CI mounts
   an image and has not run it yet.
+- 2026-12-30 claude: open items built, **not yet run on a Linux desktop**:
+  - "Open with…" (OpenURI portal, `ask: true`, file descriptor; falls back to the default app),
+    UDisks2 eject over zbus, MIME icons from the icon theme (SVG rendered, external references
+    off), `user.xdg.comment` as the comment field, and a Trash view (command palette "Show Trash":
+    list, restore, empty after confirmation; HTTP, Tauri and mock; accessible roots enforced).
+  - Trash hardening: symlinked volume trash is neither used, listed nor purged; volume records
+    cannot name a place outside their volume.
+  - The desktop CI step never ran because `Rust (ubuntu-latest)` failed earlier on an unused test
+    import (`media/image_codecs.rs`); fixed. It still has not run.
+  - Checked on macOS: unit tests, and clippy of `fm-platform-linux` for x86_64-unknown-linux-gnu.
+    **Never compiled:** the Linux-only wiring in `fm-server` and `fm-desktop`. **Never run:** the
+    portal, UDisks2 and `desktop_session.rs` (three tests added).
+  - Deviations: "Open" still uses `xdg-open`/`gio` (the portal may show a chooser); emptying the
+    trash is one blocking request, not a job; no Finder-tag equivalent.
+  - Manual additions (GNOME and KDE, not run): "Open with…" shows the chooser; eject a USB stick;
+    file list shows theme icons; a comment set in Procyon is visible to `getfattr`; restore and
+    empty from Procyon's Trash view.

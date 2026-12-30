@@ -17,6 +17,6 @@ pub use error::PlatformError;
 pub use fallback::FallbackPlatformAdapter;
 pub use types::{
     ApplicationUninstallPlan, FinderTag, FinderTagColor, MountedVolume, SystemLocation,
-    SystemLocationKind, SystemLocationProvider, UninstallCandidate, VolumeCapacity,
+    SystemLocationKind, SystemLocationProvider, TrashedFile, UninstallCandidate, VolumeCapacity,
     cloud_provider_hint,
 };

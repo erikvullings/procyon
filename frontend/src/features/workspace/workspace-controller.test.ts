@@ -79,3 +79,31 @@ describe('refreshVolumes', () => {
     expect(h.volumes()).toEqual([usb]);
   });
 });
+
+describe('ejectVolume', () => {
+  const stick: Volume = {
+    name: 'STICK',
+    location: { providerId: 'local', uri: 'file:///media/STICK' },
+    ejectable: true,
+  };
+
+  it('ejects, then re-reads the volume list', async () => {
+    const ejectVolume = vi.fn().mockResolvedValue(undefined);
+    const getVolumes = vi.fn().mockResolvedValue([]);
+    const setVolumes = vi.fn();
+    const context = {
+      state: () => ({ volumes: [stick] }),
+      setVolumes,
+      setVolumesError: vi.fn(),
+      redraw: vi.fn(),
+    } as unknown as WorkspaceControllerContext;
+
+    await createWorkspaceController(
+      { ejectVolume, getVolumes } as unknown as FileManagerClient,
+      context,
+    ).ejectVolume(stick);
+
+    expect(ejectVolume).toHaveBeenCalledWith(stick.location);
+    expect(setVolumes).toHaveBeenCalledWith([]);
+  });
+});

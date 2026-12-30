@@ -118,6 +118,7 @@ pub fn parse_mountinfo(text: &str) -> Vec<MountedVolume> {
         volumes.push(MountedVolume {
             name,
             mount_point: PathBuf::from(mount_point),
+            ejectable: false,
         });
     }
     volumes

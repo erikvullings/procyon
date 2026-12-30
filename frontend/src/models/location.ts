@@ -25,6 +25,20 @@ export interface SystemLocation {
 export interface Volume {
   readonly name: string;
   readonly location: Location;
+  /** Whether it can be ejected (task 0496). */
+  readonly ejectable?: boolean;
+}
+
+/** One item in the system trash (task 0496). */
+export interface TrashItem {
+  /** Names the item to restore or delete. */
+  readonly id: string;
+  readonly name: string;
+  /** Where it came from; an item without it cannot be restored. */
+  readonly originalLocation?: Location;
+  readonly deletedAt?: string;
+  readonly isDirectory: boolean;
+  readonly size?: number;
 }
 
 /** Identifies an entry without its full summary, e.g. for metadata requests (spec §6). */

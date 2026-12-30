@@ -262,6 +262,14 @@ fn core_actions(capabilities: PlatformCapabilities) -> Vec<ActionDescriptor> {
             // `OPEN_WITH_DEFAULT_APPLICATION` - unlike `core.open`/`core.edit`/`core.openWith`.
             ActionContextRequirements::single_selection(),
         ),
+        // Opens the frontend's Trash view (task 0496), where the adapter can list the trash.
+        core_action(
+            "core.showTrash",
+            "Show Trash",
+            "navigation",
+            Vec::new(),
+            capability_gated_none(capabilities.contains(PlatformCapabilities::TRASH_BROWSING)),
+        ),
         core_action(
             "core.lightbox",
             "Lightbox",

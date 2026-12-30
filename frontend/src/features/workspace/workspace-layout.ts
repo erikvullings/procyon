@@ -142,6 +142,7 @@ export interface WorkspacePaneContent {
   readonly volumes?: readonly Volume[];
   readonly volumesError?: string;
   readonly onRetryVolumes?: () => void | Promise<void>;
+  readonly onEjectVolume?: (volume: Volume) => void | Promise<void>;
   /** Saved application-managed connections shown in the `SERVERS` group (task 0103). */
   readonly connections?: readonly Connection[];
   /** Opens the connections manager (add/edit/delete/connect/disconnect/test, task 0103). */
@@ -739,6 +740,7 @@ export const WorkspaceLayoutView: FactoryComponent<WorkspaceLayoutViewAttrs> = (
             volumes: content.volumes,
             volumesError: content.volumesError,
             onRetryVolumes: content.onRetryVolumes,
+            onEjectVolume: content.onEjectVolume,
             connections: content.connections,
             onManageConnections: content.onManageConnections,
             onOpenSavedSearch: content.onOpenSavedSearch,

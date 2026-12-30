@@ -809,6 +809,7 @@ export function createPaneContentBuilder(
       volumes: context.state().volumes,
       ...(volumesError === undefined ? {} : { volumesError }),
       onRetryVolumes: () => context.state().workspaceController.loadVolumes(),
+      onEjectVolume: (volume) => context.state().workspaceController.ejectVolume(volume),
       ...(context.state().networkHosts === undefined
         ? {}
         : { networkHosts: context.state().networkHosts }),

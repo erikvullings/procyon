@@ -10,6 +10,8 @@ import type { LocationDto } from './locationDto.ts';
  * [`SystemLocationDto`]: volumes carry no protocol/server/share metadata.
  */
 export interface VolumeDto {
+  /** Whether the volume can be ejected (task 0496). */
+  ejectable: boolean;
   /** Existing provider-neutral local location. */
   location: LocationDto;
   /** Human-readable volume/drive name. */

@@ -364,6 +364,7 @@ import type {
   SyncPlan,
   SystemLocation,
   TransferConflicts,
+  TrashItem,
   UninstallSemanticComponentsRequest,
   Unsubscribe,
   UpdateConnectionRequest,
@@ -420,6 +421,7 @@ import type { SemanticVocabularyDto } from '../generated/models/semanticVocabula
 import type { SettingsDto } from '../generated/models/settingsDto';
 import type { StartPhotoWriteBackResponseDto } from '../generated/models/startPhotoWriteBackResponseDto';
 import type { ToolbarLayoutDto } from '../generated/models/toolbarLayoutDto';
+import type { TrashItemDto } from '../generated/models/trashItemDto';
 import type { WorkspaceDto } from '../generated/models/workspaceDto';
 import type { UploadFileOptions } from './browser-transfer';
 import type { NativeDragEvent } from './client-types';
@@ -436,6 +438,7 @@ import { TauriDocumentPreviewClient } from './tauri-document-preview-client';
 import { tauriTerminalClient } from './tauri-terminal-client';
 import { tauriWindowHost } from './tauri-window-host';
 import { toolbarLayoutFromDto, toolbarLayoutToDto } from './toolbar-layout-mapping';
+import { trashItemFromDto } from './trash-item';
 import { fetchVideoSegment } from './video-transport';
 import type { ImageRenditionOptions } from './workspace-client';
 
@@ -1060,6 +1063,26 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   async getVolumes(signal?: AbortSignal): Promise<Volume[]> {
     return invoke<Volume[]>('get_volumes', undefined, signal);
+  }
+
+  async ejectVolume(location: Location, signal?: AbortSignal): Promise<void> {
+    return invoke<void>('eject_volume', { request: { location } }, signal);
+  }
+
+  async getTrash(signal?: AbortSignal): Promise<TrashItem[]> {
+    const items = await invoke<TrashItemDto[]>('get_trash', undefined, signal);
+    return items.map(trashItemFromDto);
+  }
+
+  async restoreTrashItems(ids: readonly string[], signal?: AbortSignal): Promise<void> {
+    return invoke<void>('restore_trash_items', { request: { ids } }, signal);
+  }
+
+  async purgeTrashItems(
+    ids: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<{ removed: number }> {
+    return invoke<{ removed: number }>('purge_trash_items', { request: { ids } }, signal);
   }
 
   async getHomeDirectory(signal?: AbortSignal): Promise<string | undefined> {

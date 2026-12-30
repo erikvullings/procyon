@@ -1,6 +1,8 @@
 //! The `FileManagerService` capabilities for platform.
 
 use super::*;
+use crate::settings::trash_and_eject;
+use fm_transport_dto::{PurgeTrashResultDto, TrashItemDto};
 
 impl FileManagerService {
     /// Reports which capabilities are available for the current runtime and
@@ -33,6 +35,29 @@ impl FileManagerService {
     /// adds no second cache layer (task 0091).
     pub fn file_icon(&self, uri: &str) -> Result<Vec<u8>, ApplicationError> {
         platform_mapping::read_file_icon(&self.platform, uri)
+    }
+
+    /// Lists what is in the system trash (task 0496).
+    pub async fn trash_items(&self) -> Result<Vec<TrashItemDto>, ApplicationError> {
+        trash_and_eject::list(self.platform.clone()).await
+    }
+
+    /// Puts a listed trash item back where it came from, never replacing anything.
+    pub async fn restore_trash_item(&self, id: &str) -> Result<(), ApplicationError> {
+        trash_and_eject::restore(self.platform.clone(), id).await
+    }
+
+    /// Permanently deletes the named trash items. Ids that are not in the trash are ignored.
+    pub async fn purge_trash_items(
+        &self,
+        ids: &[String],
+    ) -> Result<PurgeTrashResultDto, ApplicationError> {
+        trash_and_eject::purge(self.platform.clone(), ids).await
+    }
+
+    /// Ejects a volume that [`Self::volumes`] lists as ejectable.
+    pub async fn eject_volume(&self, uri: &str) -> Result<(), ApplicationError> {
+        trash_and_eject::eject(self.platform.clone(), uri).await
     }
 
     /// Publishes local `locations` on the operating system's clipboard as

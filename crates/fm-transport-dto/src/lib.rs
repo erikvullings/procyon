@@ -466,7 +466,10 @@ pub use sqlite::{
     SqliteFilterOperatorDto, SqliteObjectDto, SqliteObjectKindDto, SqliteQuerySourceDto,
     SqliteSortDto, SqliteValueTypeDto, SqliteViewSessionRequestDto,
 };
-pub use system_location::{SystemLocationDto, SystemLocationKindDto, VolumeDto};
+pub use system_location::{
+    EjectVolumeRequestDto, PurgeTrashResultDto, SystemLocationDto, SystemLocationKindDto,
+    TrashItemDto, TrashItemsRequestDto, VolumeDto,
+};
 pub use terminal_assist::{
     TerminalAssistEventDto, TerminalAssistFilesDto, TerminalAssistKindDto, TerminalAssistReplyDto,
     TerminalAssistRequestDto, TerminalAssistSkillDto, TerminalBlockDto, TerminalCommandDetailsDto,

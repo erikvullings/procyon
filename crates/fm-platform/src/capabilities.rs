@@ -51,6 +51,10 @@ bitflags::bitflags! {
         /// Files On-Demand interface (macOS `OneDrive /pin` and `/unpin`, Windows `attrib +P -U`
         /// and `attrib +U -P`; task 0164, phase 4).
         const ONEDRIVE_FILES_ON_DEMAND = 1 << 19;
+        /// Unmount and eject a removable volume.
+        const EJECT_VOLUME = 1 << 20;
+        /// List the trash and permanently delete items from it (restore is part of `TRASH`).
+        const TRASH_BROWSING = 1 << 21;
     }
 }
 
