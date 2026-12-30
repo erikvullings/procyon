@@ -549,6 +549,8 @@ For portable mode, put a file named `portable` next to the program (or next to `
 start it with `--data-dir <folder>`. Settings, caches, logs and the semantic data live there.
 Credentials are not saved unless `FM_CREDENTIALS_PASSPHRASE` or `FM_CREDENTIALS_KEY_FILE` is set.
 The desktop shell's window state and web view data still use the user profile.
+On macOS and Linux `fm-server` takes `FM_CREDENTIALS_PASSPHRASE` out of its environment at startup,
+so the shells and programs it starts cannot read it there.
 
 ## Architecture
 

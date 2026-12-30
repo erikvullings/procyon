@@ -37,6 +37,15 @@ const NONCE_BYTES: usize = 24;
 pub const KEY_FILE_VARIABLE: &str = "FM_CREDENTIALS_KEY_FILE";
 /// Environment variable holding a passphrase the encrypted credential file's key is derived from.
 pub const PASSPHRASE_VARIABLE: &str = "FM_CREDENTIALS_PASSPHRASE";
+/// Environment variables holding a secret of this process, which no program it starts may inherit.
+pub const SECRET_ENVIRONMENT_VARIABLES: [&str; 1] = [PASSPHRASE_VARIABLE];
+static HANDED_PASSPHRASE: std::sync::OnceLock<Zeroizing<String>> = std::sync::OnceLock::new();
+
+/// Gives [`KeySource::from_environment`] a passphrase that a host took out of its environment.
+pub fn hand_over_passphrase(passphrase: Zeroizing<String>) {
+    // Set once at startup; a second call has nothing to add.
+    let _ = HANDED_PASSPHRASE.set(passphrase);
+}
 
 /// Where the encryption key comes from.
 pub enum KeySource {
@@ -72,10 +81,12 @@ impl KeySource {
                 .map(Some)
                 .map_err(|error| format!("{KEY_FILE_VARIABLE} ({path}): {error}"));
         }
-        Ok(std::env::var(PASSPHRASE_VARIABLE)
-            .ok()
+        Ok(HANDED_PASSPHRASE
+            .get()
+            .cloned()
+            .or_else(|| std::env::var(PASSPHRASE_VARIABLE).ok().map(Zeroizing::new))
             .filter(|passphrase| !passphrase.is_empty())
-            .map(|passphrase| Self::Passphrase(Zeroizing::new(passphrase))))
+            .map(Self::Passphrase))
     }
 
     /// Parses the base64 text of a key file (32 random bytes).

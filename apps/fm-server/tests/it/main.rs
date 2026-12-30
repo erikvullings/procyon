@@ -27,6 +27,8 @@ mod notes_routes;
 mod onedrive_authorization_routes;
 mod openapi_export;
 mod operation_routes;
+#[cfg(unix)]
+mod passphrase;
 mod photo_routes;
 mod plugin_routes;
 mod renditions_routes;

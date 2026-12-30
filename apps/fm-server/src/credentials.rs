@@ -23,6 +23,55 @@ use fm_credentials::{
 
 pub use fm_credentials::{KEY_FILE_VARIABLE, PASSPHRASE_VARIABLE};
 
+/// Takes the passphrase out of this process's environment, where any program of the same user
+/// (a shell of the terminal, an agent command, a git hook) could read it, even from one that did
+/// not inherit it (`/proc/<pid>/environ`, `ps e`). The server starts itself again without the
+/// variable and passes the passphrase on standard input. Call once, before anything else starts.
+///
+/// Windows has no such re-exec; there the variable is only withheld from the programs started.
+///
+/// # Errors
+/// The passphrase cannot be handed on; starting with it exposed would be worse than not starting.
+pub fn hide_passphrase(from_stdin: bool) -> std::io::Result<()> {
+    if from_stdin {
+        let mut passphrase = zeroize::Zeroizing::new(String::new());
+        std::io::Read::read_to_string(&mut std::io::stdin(), &mut passphrase)?;
+        fm_credentials::hand_over_passphrase(passphrase);
+        return Ok(());
+    }
+    #[cfg(unix)]
+    if let Some(passphrase) = std::env::var_os(PASSPHRASE_VARIABLE) {
+        use std::io::Write as _;
+        use std::os::unix::ffi::OsStringExt as _;
+        use std::os::unix::process::CommandExt as _;
+
+        let passphrase = zeroize::Zeroizing::new(passphrase.into_vec());
+        // Written before anyone reads, so it must fit the pipe's buffer.
+        if passphrase.len() > 4096 {
+            return Err(std::io::Error::other(
+                "the passphrase is longer than 4096 bytes",
+            ));
+        }
+        let (reader, mut writer) = std::io::pipe()?;
+        writer.write_all(&passphrase)?;
+        drop(writer);
+        let mut arguments = std::env::args_os();
+        let name = arguments.next().unwrap_or_default();
+        return Err(std::process::Command::new(std::env::current_exe()?)
+            .arg0(name)
+            .arg(PASSPHRASE_FROM_STDIN_FLAG)
+            .args(arguments)
+            .env_remove(PASSPHRASE_VARIABLE)
+            .stdin(reader)
+            .exec());
+    }
+    Ok(())
+}
+
+/// The argument [`hide_passphrase`] restarts the server with.
+#[cfg(unix)]
+const PASSPHRASE_FROM_STDIN_FLAG: &str = "--passphrase-from-stdin";
+
 /// Where headless hosts keep credentials when the OS has no store of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CredentialStorage {

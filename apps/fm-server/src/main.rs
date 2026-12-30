@@ -20,6 +20,9 @@ use tracing_subscriber::util::SubscriberInitExt;
 #[derive(Parser, Debug)]
 #[command(name = "fm-server", about = "File manager backend")]
 struct Cli {
+    /// Set by the server itself when it restarts to hide the passphrase (task 0522).
+    #[arg(long, hide = true, global = true)]
+    passphrase_from_stdin: bool,
     /// Subcommand to run instead of serving (task 0009). Absent means "serve".
     #[command(subcommand)]
     command: Option<Command>,
@@ -246,6 +249,9 @@ fn resolve_config(cli: &Cli, file: Option<&ServerFileConfig>) -> (ServerConfig, 
 #[tokio::main]
 async fn main() {
     let cli = Cli::parse();
+    if let Err(error) = fm_server::credentials::hide_passphrase(cli.passphrase_from_stdin) {
+        panic!("could not take the credential passphrase out of the environment: {error}");
+    }
 
     if let Some(Command::ExportOpenapi { path }) = &cli.command {
         let export_path = path.clone();

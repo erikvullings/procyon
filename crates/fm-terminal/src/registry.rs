@@ -125,6 +125,10 @@ fn with_terminal_env(mut command: CommandBuilder, cwd: &Path) -> CommandBuilder 
     command.cwd(cwd);
     command.env("TERM", "xterm-256color");
     command.env("COLORTERM", "truecolor");
+    // In the browser host the shell is driven from another machine.
+    for variable in fm_application::SECRET_ENVIRONMENT_VARIABLES {
+        command.env_remove(variable);
+    }
     command
 }
 
@@ -645,6 +649,16 @@ pub(crate) fn backend(error: impl std::fmt::Display) -> TerminalError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_shell_does_not_inherit_the_credential_passphrase() {
+        let mut command = CommandBuilder::new("sh");
+        command.env("FM_CREDENTIALS_PASSPHRASE", "secret");
+
+        let command = with_terminal_env(command, Path::new("."));
+
+        assert_eq!(command.get_env("FM_CREDENTIALS_PASSPHRASE"), None);
+    }
 
     #[test]
     fn a_local_filesystem_location_is_a_host_agnostic_terminal_key() {

@@ -320,7 +320,8 @@ impl McpManager {
             Box::pin(async move {
                 match transport {
                     McpTransportSettings::Stdio { command, args, env } => {
-                        let env = resolve(&credentials, &env).await?;
+                        let mut env = resolve(&credentials, &env).await?;
+                        hide_secrets(&mut env);
                         let transport = StdioTransport::spawn(&StdioConfig {
                             command,
                             args,
@@ -365,6 +366,16 @@ async fn resolve(
         resolved.push((entry.name.clone(), password.to_string()));
     }
     Ok(resolved)
+}
+
+/// A server is a third party's program: it gets this process's secret variables empty, unless its
+/// configuration names them.
+fn hide_secrets(env: &mut Vec<(String, String)>) {
+    for variable in fm_credentials::SECRET_ENVIRONMENT_VARIABLES {
+        if !env.iter().any(|(name, _)| name == variable) {
+            env.push((variable.to_owned(), String::new()));
+        }
+    }
 }
 
 #[cfg(test)]

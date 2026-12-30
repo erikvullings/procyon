@@ -27,8 +27,10 @@ mod secret_service;
 mod session;
 mod store;
 
+pub use encrypted_file::hand_over_passphrase;
 pub use encrypted_file::{
     EncryptedFileCredentialStore, KEY_FILE_VARIABLE, KeySource, PASSPHRASE_VARIABLE,
+    SECRET_ENVIRONMENT_VARIABLES,
 };
 pub use error::CredentialError;
 pub use ids::{CredentialRef, CredentialRefParseError};

@@ -117,6 +117,13 @@ pub(super) fn default_sandbox_profile(root: &Path) -> Option<SandboxProfile> {
 }
 
 /// A started command: the process and what it prints.
+/// The model reads what a command prints, so it must not inherit this process's secrets.
+fn forget_secrets(command: &mut Command) {
+    for variable in fm_credentials::SECRET_ENVIRONMENT_VARIABLES {
+        command.env_remove(variable);
+    }
+}
+
 struct Running {
     child: Child,
     output: SharedOutput,
@@ -150,6 +157,7 @@ impl Running {
             .env("GIT_PAGER", "cat")
             .env("NO_COLOR", "1")
             .env("TERM", "dumb");
+        forget_secrets(&mut command);
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;

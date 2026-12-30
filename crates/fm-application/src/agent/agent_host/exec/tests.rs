@@ -288,3 +288,17 @@ fn the_runner_says_whether_commands_run_in_the_sandbox() {
             .runs_in_sandbox()
     );
 }
+
+#[test]
+fn a_command_does_not_inherit_the_credential_passphrase() {
+    let mut command = Command::new("true");
+    command.env("FM_CREDENTIALS_PASSPHRASE", "secret");
+
+    forget_secrets(&mut command);
+
+    let value = command
+        .get_envs()
+        .find(|(name, _)| *name == "FM_CREDENTIALS_PASSPHRASE")
+        .and_then(|(_, value)| value);
+    assert_eq!(value, None);
+}

@@ -5,6 +5,7 @@
 //! primitives. Both the Axum host and the Tauri host are thin adapters over
 //! this crate, which is what guarantees the two behave identically.
 
+pub use fm_credentials::SECRET_ENVIRONMENT_VARIABLES;
 pub use fm_knowledge::cases;
 pub use fm_knowledge::labelling;
 pub use fm_knowledge::stance;

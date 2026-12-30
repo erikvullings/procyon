@@ -107,3 +107,12 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   key reference is published atomically and never over another start's; the file lock works on
   Windows too. Open: agent `exec` children inherit `FM_CREDENTIALS_PASSPHRASE` (strip it in
   `agent_host/exec.rs`; use a key file meanwhile).
+- 2026-12-30 claude: **passphrase leak closed.** On Unix `fm-server` re-execs itself once without
+  `FM_CREDENTIALS_PASSPHRASE`, passing it on stdin (`credentials::hide_passphrase`), so neither
+  inheritance nor `/proc/<pid>/environ` shows it to the terminal, agent commands, MCP servers or git
+  hooks. Those three spawn sites also drop the variable (the only guard on Windows, where git hooks
+  still inherit it). A key file stays readable by the same user: no protection against programs the
+  server runs.
+  Open: the offer to save session-only credentials once a persistent store appears (owner to say if
+  wanted); a person's security sign-off; the Secret Service CI step has not run since it was added
+  (skipped whenever the Linux test step failed).

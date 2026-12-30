@@ -800,8 +800,6 @@ human review (see Model guidance above).
 
 Both waves are otherwise finished. None of this blocks wave 3.
 
-- 0522† Agent `exec` children inherit `FM_CREDENTIALS_PASSPHRASE`. (The rest of the security review
-  of 0491, 0521, 0522 and 0527 is fixed.)
 - 0493 The pipeline is 1.0–1.2× the old loop at 30 ms against the fixtures, not 3× (the providers
   now pipeline themselves); the manual `tc netem` workflow has not run.
 - 0494 Birth time, macOS and Windows ACLs, Windows alternate data streams (need `unsafe`).
