@@ -37,6 +37,8 @@ const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
 const REVOCATION_CHECK: Duration = Duration::from_secs(15);
 /// A client that takes longer than this to accept one frame is dropped.
 const SEND_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a client has to answer the closing frame.
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 /// The most terminal connections served at once.
 pub(crate) const MAX_SOCKETS: usize = 64;
 /// How many shells a server keeps, and how long an unattended quiet one lasts.
@@ -129,6 +131,17 @@ async fn send(socket: &mut WebSocket, message: Message) -> bool {
 async fn reply(socket: &mut WebSocket, message: &Reply) -> bool {
     let text = serde_json::to_string(message).expect("a terminal reply serialises");
     send(socket, Message::Text(text.into())).await
+}
+
+/// Sends the closing frame and reads until the client answers. A socket closed with unread input
+/// is reset instead, which can lose the last reply still on its way.
+async fn close(mut socket: WebSocket) {
+    if send(&mut socket, Message::Close(None)).await {
+        let _ = tokio::time::timeout(CLOSE_TIMEOUT, async {
+            while matches!(socket.recv().await, Some(Ok(_))) {}
+        })
+        .await;
+    }
 }
 
 /// Takes the connection's view off its shell however the connection ends.
@@ -277,7 +290,9 @@ async fn serve(
             }
         }
     }
-    let _ = send(&mut socket, Message::Close(None)).await;
+    // The view is taken off its shell before the wait for the client.
+    drop(view);
+    close(socket).await;
 }
 
 #[cfg(test)]
