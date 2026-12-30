@@ -225,6 +225,11 @@ fn keeps_source(warning: &mut OperationEntryError) -> bool {
             warning.message.push_str(". The source was not removed.");
             true
         }
+        Some(entry_error::MODIFIED_TIME_NOT_KEPT) => {
+            warning.code = Some(entry_error::MODIFIED_TIME_NOT_KEPT_SOURCE_KEPT.into());
+            warning.message.push_str(". The source was not removed.");
+            true
+        }
         Some(entry_error::SOURCE_KEPT_UNVERIFIED) => true,
         _ => false,
     }

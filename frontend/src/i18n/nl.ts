@@ -4335,6 +4335,8 @@ export const nl = {
       'De kopie van {name} is voltooid, maar niet alle metagegevens konden worden behouden, dus de bron is niet verwijderd: {detail}',
     sourceKeptUnverified:
       '{name} is gekopieerd, maar er kon niet worden gecontroleerd of alles is aangekomen, dus de bron is niet verwijderd.',
+    modifiedTimeNotKeptSourceKept:
+      'De kopie van {name} is voltooid, maar de wijzigingstijd kon niet worden behouden, dus de bron is niet verwijderd: {detail}',
     modifiedTimeNotKept:
       'De kopie van {name} is compleet, maar de wijzigingsdatum kon niet worden behouden: {detail}',
     resumeFallbackPartialGone:

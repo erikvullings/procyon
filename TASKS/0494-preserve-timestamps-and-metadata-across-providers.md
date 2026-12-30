@@ -1,6 +1,6 @@
 # 0494 Keep modification times and metadata when copying between providers
 
-Status: in-progress
+Status: done
 Priority: medium
 Subsystem: backend, operations, remote
 Depends on: none
@@ -152,3 +152,11 @@ One PR per provider, then one PR for the copy change.
   - **Unverified:** Windows code, linted by cross target for `fm-vfs-local` only, never run.
   - **Open:** a move still removes the source when only the modification time was refused
     (`modifiedTimeNotKept`).
+- 2026-12-30 claude: **closed.** A move now keeps the source (file or folder) when the destination
+  refused its date (`modifiedTimeNotKeptSourceKept`); a failed lookup of the source's date warns
+  instead of passing silently. Nextcloud/ownCloud get `PROPPATCH` of `lastmodified` (checked in
+  their source by the reviewer, not against a live server). The Windows carry tests ran and passed
+  on `windows-latest` CI, so the earlier "never run" notes are settled.
+  Accepted limits: a destination that cannot set dates at all (e.g. Apache WebDAV, FTP without
+  `MFMT`) keeps its own, and a move still removes the source; FTP and WebDAV do not advertise
+  `SET_TIMESTAMPS` (support is only known when asked); a plain S3 listing shows the upload time.

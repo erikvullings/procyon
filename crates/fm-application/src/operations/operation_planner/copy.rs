@@ -392,13 +392,11 @@ impl OperationExecutor for CopyExecutor {
                 );
             } else if operation.keep_modified_times {
                 // After their contents, so writing the files does not move the folder's time.
-                // A folder's date is a nicety: a refusal is logged, it does not fail the copy.
-                if let Some(warning) = self
-                    .keep_modified_time(&source, &destination, cancellation)
-                    .await
-                {
-                    tracing::warn!(message = %warning.message, "could not keep a folder's modification time");
-                }
+                // A refusal does not fail the copy, but a move then keeps the folder.
+                warnings.extend(
+                    self.keep_modified_time(&source, &destination, cancellation)
+                        .await,
+                );
             }
         }
         Ok(warnings)

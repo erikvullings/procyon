@@ -4255,6 +4255,8 @@ export const en = {
       'The copy of {name} is complete, but not all of its metadata could be kept, so the source was not removed: {detail}',
     sourceKeptUnverified:
       '{name} was copied, but it could not be checked that all of it arrived, so the source was not removed.',
+    modifiedTimeNotKeptSourceKept:
+      'The copy of {name} is complete, but its modification time could not be kept, so the source was not removed: {detail}',
     modifiedTimeNotKept:
       'The copy of {name} is complete, but its modification time could not be kept: {detail}',
     resumeFallbackPartialGone:

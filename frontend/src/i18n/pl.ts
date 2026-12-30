@@ -4325,6 +4325,8 @@ export const pl = {
       'Kopia {name} jest kompletna, ale nie udało się zachować wszystkich metadanych, więc źródło nie zostało usunięte: {detail}',
     sourceKeptUnverified:
       'Skopiowano {name}, ale nie udało się sprawdzić, czy dotarł w całości, więc źródło nie zostało usunięte.',
+    modifiedTimeNotKeptSourceKept:
+      'Kopia {name} jest ukończona, ale nie udało się zachować czasu modyfikacji, więc źródło nie zostało usunięte: {detail}',
     modifiedTimeNotKept:
       'Kopia pliku {name} jest kompletna, ale nie udało się zachować daty modyfikacji: {detail}',
     resumeFallbackPartialGone:

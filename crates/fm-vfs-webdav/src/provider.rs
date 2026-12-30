@@ -860,9 +860,22 @@ impl FileSystemProvider for WebDavFileSystemProvider {
         let parsed = Parsed::parse(&entry_ref.location)?;
         let parameters = self.resolve(&parsed).await?;
         let url = self.url_for(&parsed, &parameters)?;
+        // Nextcloud and ownCloud protect `getlastmodified` and take `lastmodified`, in Unix
+        // seconds, instead.
+        let (property, value) = if self
+            .nextcloud_layout(&parsed.connection_id, &parameters)
+            .await
+            .is_some()
+        {
+            ("lastmodified", modified_unix_seconds.to_string())
+        } else {
+            (
+                "getlastmodified",
+                time.format("%a, %d %b %Y %H:%M:%S GMT").to_string(),
+            )
+        };
         let body = format!(
-            r#"<?xml version="1.0" encoding="utf-8"?><D:propertyupdate xmlns:D="DAV:"><D:set><D:prop><D:getlastmodified>{}</D:getlastmodified></D:prop></D:set></D:propertyupdate>"#,
-            time.format("%a, %d %b %Y %H:%M:%S GMT")
+            r#"<?xml version="1.0" encoding="utf-8"?><D:propertyupdate xmlns:D="DAV:"><D:set><D:prop><D:{property}>{value}</D:{property}></D:prop></D:set></D:propertyupdate>"#
         );
         let response = self
             .request(

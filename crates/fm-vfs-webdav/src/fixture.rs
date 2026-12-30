@@ -698,10 +698,20 @@ where
         }
         "PROPPATCH" => {
             let text = String::from_utf8_lossy(&request.body).into_owned();
-            let value = text
-                .split_once("getlastmodified>")
-                .and_then(|(_, rest)| rest.split_once('<'))
-                .map(|(value, _)| value.to_owned());
+            let property = |name: &str| {
+                text.split_once(&format!("<D:{name}>"))
+                    .and_then(|(_, rest)| rest.split_once('<'))
+                    .map(|(value, _)| value.to_owned())
+            };
+            // As Nextcloud: `lastmodified` in Unix seconds, `getlastmodified` refused.
+            let value = if state.layout.uploads_prefix.is_some() {
+                property("lastmodified")
+                    .and_then(|seconds| seconds.parse().ok())
+                    .and_then(|seconds| chrono::DateTime::from_timestamp(seconds, 0))
+                    .map(|time| time.format("%a, %d %b %Y %H:%M:%S GMT").to_string())
+            } else {
+                property("getlastmodified")
+            };
             let exists = entries.lock().await.contains_key(&path);
             match (exists, value) {
                 (true, Some(value)) => {

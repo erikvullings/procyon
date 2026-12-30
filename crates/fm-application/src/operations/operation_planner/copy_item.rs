@@ -52,17 +52,19 @@ impl CopyExecutor {
         published: &EntryRef,
         cancellation: &CancellationToken,
     ) -> Option<fm_operations::OperationEntryError> {
-        let summary = self
-            .source_provider
-            .inspect(source, cancellation.clone())
-            .await
-            .ok()?;
-        let modified_at = summary.modified_at?;
-        match self
-            .destination_provider
-            .set_modified_time(published, modified_at.timestamp(), cancellation.clone())
-            .await
-        {
+        let kept = async {
+            let summary = self
+                .source_provider
+                .inspect(source, cancellation.clone())
+                .await?;
+            let Some(modified_at) = summary.modified_at else {
+                return Ok(());
+            };
+            self.destination_provider
+                .set_modified_time(published, modified_at.timestamp(), cancellation.clone())
+                .await
+        };
+        match kept.await {
             Ok(()) | Err(fm_vfs::VfsError::UnsupportedCapability { .. }) => None,
             // A cancelled operation says so itself; this is not a problem with the date.
             Err(fm_vfs::VfsError::Cancelled) => None,

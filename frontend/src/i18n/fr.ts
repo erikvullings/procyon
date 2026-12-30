@@ -4374,6 +4374,8 @@ export const fr = {
       'La copie de {name} est terminée, mais certaines métadonnées n’ont pas pu être conservées ; la source n’a donc pas été supprimée : {detail}',
     sourceKeptUnverified:
       '{name} a été copié, mais il n’a pas été possible de vérifier qu’il est arrivé en entier ; la source n’a donc pas été supprimée.',
+    modifiedTimeNotKeptSourceKept:
+      'La copie de {name} est terminée, mais sa date de modification n’a pas pu être conservée ; la source n’a donc pas été supprimée : {detail}',
     modifiedTimeNotKept:
       'La copie de {name} est complète, mais sa date de modification n’a pas pu être conservée : {detail}',
     resumeFallbackPartialGone:

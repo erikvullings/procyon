@@ -73,6 +73,8 @@ pub mod entry_error {
     /// A copy crossed providers and the destination refused the source's modification time
     /// (`name`, `detail`); the copy itself is complete (task 0494).
     pub const MODIFIED_TIME_NOT_KEPT: &str = "modifiedTimeNotKept";
+    /// A move's `modifiedTimeNotKept`: the source was therefore not removed (`name`, `detail`).
+    pub const MODIFIED_TIME_NOT_KEPT_SOURCE_KEPT: &str = "modifiedTimeNotKeptSourceKept";
     /// A local copy is complete but some of the source's metadata (attributes, creation time,
     /// access control list, stream) could not be carried (`name`, `detail`; task 0494).
     pub const METADATA_NOT_KEPT: &str = "metadataNotKept";

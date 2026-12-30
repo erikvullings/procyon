@@ -933,7 +933,7 @@ Copy, move, delete:
 - [x] 0491 A move that falls back to copy-then-delete never deletes what it did not copy *(operations, high — skipped, mismatched or failed children are removed with the source tree today; prove with a test first)*
 - [x] 0492 Local copies: progress, pause and cancel inside a file *(operations, platform, high — `tokio::fs::copy` path reports nothing and cannot be cancelled; drop `cp -c`)*
 - [ ] 0493 Overlap reading and writing in streamed transfers *(operations, remote, high)*
-- [ ] 0494 Keep modification times and metadata when copying between providers *(operations, remote, medium)*
+- [x] 0494 Keep modification times and metadata when copying between providers *(operations, remote, medium)*
 - [ ] 0495 Cheaper copy verification and server-side hashes *(operations, remote, medium — needs 0493)*
 - [ ] 0496 Linux platform adapter: trash, open, reveal, volumes, thumbnails *(desktop, platform, high — Linux has no trash today)*
 - [x] 0510 More conflict choices: older, size, rename existing, resume *(operations, frontend, low)*

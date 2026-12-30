@@ -453,6 +453,27 @@ async fn a_copied_file_keeps_its_modification_time_through_proppatch() {
     );
 }
 
+#[tokio::test]
+async fn nextcloud_takes_the_modification_time_as_lastmodified_seconds() {
+    let fixture = WebDavFixture::start_nextcloud().await;
+    fixture.put("/dated.txt", b"payload").await;
+    let provider = provider(&fixture.base_url, WebDavAuthScheme::Basic);
+    let entry = EntryRef {
+        id: EntryId::new(),
+        location: root().join("dated.txt").unwrap(),
+    };
+
+    provider
+        .set_modified_time(&entry, 1_700_000_000, CancellationToken::new())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        fixture.modified_text("/dated.txt").await.as_deref(),
+        Some("Tue, 14 Nov 2023 22:13:20 GMT")
+    );
+}
+
 /// A file of `length` bytes whose content depends on the position, so chunks assembled in the
 /// wrong order or with a gap cannot be mistaken for the original.
 fn patterned(length: usize) -> Vec<u8> {

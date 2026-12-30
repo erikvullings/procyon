@@ -4379,6 +4379,8 @@ export const de = {
       'Die Kopie von {name} ist vollständig, aber nicht alle Metadaten konnten übernommen werden. Die Quelle wurde daher nicht entfernt: {detail}',
     sourceKeptUnverified:
       '{name} wurde kopiert, aber die Vollständigkeit konnte nicht geprüft werden. Die Quelle wurde daher nicht entfernt.',
+    modifiedTimeNotKeptSourceKept:
+      'Die Kopie von {name} ist vollständig, aber die Änderungszeit konnte nicht übernommen werden, daher wurde die Quelle nicht entfernt: {detail}',
     modifiedTimeNotKept:
       'Die Kopie von {name} ist vollständig, aber das Änderungsdatum konnte nicht übernommen werden: {detail}',
     resumeFallbackPartialGone:

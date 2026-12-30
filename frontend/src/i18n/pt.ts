@@ -4349,6 +4349,8 @@ export const pt = {
       'A cópia de {name} está concluída, mas não foi possível manter todos os metadados, por isso a origem não foi removida: {detail}',
     sourceKeptUnverified:
       '{name} foi copiado, mas não foi possível verificar se chegou por completo, por isso a origem não foi removida.',
+    modifiedTimeNotKeptSourceKept:
+      'A cópia de {name} está concluída, mas não foi possível manter a data de modificação, pelo que a origem não foi removida: {detail}',
     modifiedTimeNotKept:
       'A cópia de {name} está completa, mas não foi possível manter a data de modificação: {detail}',
     resumeFallbackPartialGone:

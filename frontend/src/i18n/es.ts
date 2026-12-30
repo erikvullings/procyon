@@ -4344,6 +4344,8 @@ export const es = {
       'La copia de {name} está completa, pero no se pudieron conservar todos sus metadatos, por lo que no se eliminó el origen: {detail}',
     sourceKeptUnverified:
       'Se copió {name}, pero no se pudo comprobar que llegara completo, por lo que no se eliminó el origen.',
+    modifiedTimeNotKeptSourceKept:
+      'La copia de {name} está completa, pero no se pudo conservar su fecha de modificación, así que no se eliminó el origen: {detail}',
     modifiedTimeNotKept:
       'La copia de {name} está completa, pero no se pudo conservar su fecha de modificación: {detail}',
     resumeFallbackPartialGone:

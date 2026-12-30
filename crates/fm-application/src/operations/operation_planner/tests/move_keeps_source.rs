@@ -15,6 +15,8 @@ enum Fault {
     NoSize,
     /// A written copy cannot be read back to verify it.
     NoReadBack,
+    /// The destination refuses the modification time.
+    Mtime,
 }
 
 struct Faulty {
@@ -33,7 +35,33 @@ impl FileSystemProvider for Faulty {
     }
 
     fn capabilities(&self) -> ProviderCapabilities {
-        self.inner.capabilities()
+        let mut capabilities = self.inner.capabilities();
+        // As on a remote server, publishing does not carry the source's times.
+        if self.fault == Fault::Mtime {
+            capabilities.remove(ProviderCapabilities::SET_TIMESTAMPS);
+        }
+        capabilities
+    }
+
+    async fn set_modified_time(
+        &self,
+        entry: &EntryRef,
+        modified_unix_seconds: i64,
+        cancellation: CancellationToken,
+    ) -> Result<(), VfsError> {
+        if self.fault == Fault::Mtime
+            && entry
+                .location
+                .name()
+                .is_ok_and(|name| name.starts_with("tagged"))
+        {
+            return Err(VfsError::PermissionDenied {
+                location: entry.location.uri.clone(),
+            });
+        }
+        self.inner
+            .set_modified_time(entry, modified_unix_seconds, cancellation)
+            .await
     }
 
     fn transfer_capabilities(&self, location: &Location) -> Result<TransferCapabilities, VfsError> {
@@ -297,6 +325,33 @@ async fn a_file_whose_metadata_could_not_be_kept_stays_at_the_source() {
     assert_eq!(std::fs::read(source.join("tagged.txt")).unwrap(), b"tagged");
     assert!(!source.join("plain.txt").exists());
     assert!(destination.join("source/tagged.txt").exists());
+}
+
+#[tokio::test]
+async fn a_file_whose_modification_time_was_refused_stays_at_the_source() {
+    let (_root, source, destination) = folders();
+    std::fs::write(source.join("tagged.txt"), b"tagged").unwrap();
+    std::fs::write(source.join("plain.txt"), b"plain").unwrap();
+
+    let codes = move_with(Fault::Mtime, &source, &destination).await;
+
+    assert_eq!(codes, ["modifiedTimeNotKeptSourceKept"]);
+    assert_eq!(std::fs::read(source.join("tagged.txt")).unwrap(), b"tagged");
+    assert!(!source.join("plain.txt").exists());
+    assert!(destination.join("source/tagged.txt").exists());
+}
+
+#[tokio::test]
+async fn a_folder_whose_modification_time_was_refused_stays_at_the_source() {
+    let (_root, source, destination) = folders();
+    let tagged = source.join("tagged");
+    std::fs::create_dir(&tagged).unwrap();
+    std::fs::write(tagged.join("a.txt"), b"a").unwrap();
+
+    let codes = move_with(Fault::Mtime, &source, &destination).await;
+
+    assert_eq!(codes, ["modifiedTimeNotKeptSourceKept"]);
+    assert!(tagged.is_dir(), "the folder and its parents stay");
 }
 
 #[tokio::test]
