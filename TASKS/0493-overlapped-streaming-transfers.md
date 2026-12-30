@@ -132,3 +132,16 @@ trip, that is about 4 MB/s regardless of bandwidth. The buffer size is fixed for
 - 2026-12-30 claude: **review fix.** A paused transfer kept its share of the 256 MiB budget, so
   enough paused copies stopped new ones from starting. It now writes what is queued, releases the
   reservation and takes it again on resume.
+- 2026-12-30 claude: **`tc netem` workflow run** (Linux, run 52815701997, 64 MiB, one run). MiB/s,
+  old loop -> pipeline:
+
+  | round trip | SFTP -> local | local -> SFTP | local -> S3 |
+  | --- | --- | --- | --- |
+  | 0 ms | 336 -> 405 | 141 -> 122 | 418 -> 389 |
+  | 30 ms | 34.0 -> 30.5 | 16.5 -> 17.9 | 2.6 -> 2.8 |
+  | 100 ms | 10.3 -> 9.1 | 5.8 -> 6.2 | 3.4 -> **0.8** |
+
+  The 3x target is not met. **Open:** local -> S3 at 100 ms is 4x slower with the pipeline. Not seen
+  with the macOS delaying proxy (165 -> 166). Both S3 columns are far below macOS at latency and the
+  old loop is faster at 100 ms than at 30 ms, so the fixture server under `netem` is suspect, but
+  that is not checked. Needs a Linux machine to look at.
