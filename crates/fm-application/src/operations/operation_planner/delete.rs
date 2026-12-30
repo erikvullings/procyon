@@ -277,8 +277,8 @@ impl OperationExecutor for DeleteExecutor {
         &self,
         operation: &Operation,
         _cancellation: &CancellationToken,
-    ) -> Result<(), ExecutionError> {
-        self.write_audit(operation).await
+    ) -> Result<Vec<fm_operations::OperationEntryError>, ExecutionError> {
+        self.write_audit(operation).await.map(|()| Vec::new())
     }
 }
 

@@ -249,6 +249,8 @@ export interface StartOperationRequest {
   verifyTransfer?: boolean;
   /** Give a copy across providers the source's modification time; absent means yes (task 0494). */
   keepModifiedTimes?: boolean;
+  /** Also carry Windows alternate streams and explicit permissions; absent means no (task 0494). */
+  keepWindowsMetadata?: boolean;
   /** A batch rename keeps the renames that succeeded when another fails (task 0524). */
   allowPartial?: boolean;
 }

@@ -5,9 +5,10 @@ use std::{fs, time::Duration};
 
 use fm_application::FileManagerService;
 use fm_domain::Location;
+use fm_events::{BackendEventPayload, SessionId, SubscriptionEvent};
 use fm_transport_dto::{
-    OperationConflictPolicyDto, OperationKindDto, OperationStateDto, RuntimeKindDto,
-    StartOperationRequestDto, SymlinkPolicyDto,
+    ConflictResolutionDto, OperationConflictPolicyDto, OperationKindDto, OperationStateDto,
+    ResolveOperationConflictRequestDto, RuntimeKindDto, StartOperationRequestDto, SymlinkPolicyDto,
 };
 
 fn service(root: &tempfile::TempDir) -> FileManagerService {
@@ -58,6 +59,7 @@ async fn repeated_copy_reuses_active_job_and_move_of_same_source_is_rejected() {
         link: None,
         verify_transfer: false,
         keep_modified_times: None,
+        keep_windows_metadata: None,
         allow_partial: false,
     };
     let first = service.start_operation(request.clone(), None).unwrap();
@@ -116,6 +118,7 @@ async fn copy_directory_with_policy(
                 link: None,
                 verify_transfer: false,
                 keep_modified_times: None,
+                keep_windows_metadata: None,
                 allow_partial: false,
             },
             None,
@@ -297,6 +300,7 @@ async fn cancellation_during_large_tree_copy_stops_remaining_entries() {
                 link: None,
                 verify_transfer: false,
                 keep_modified_times: None,
+                keep_windows_metadata: None,
                 allow_partial: false,
             },
             None,
@@ -390,4 +394,210 @@ impl TerminalState for OperationStateDto {
             Self::Cancelled | Self::Completed | Self::CompletedWithWarnings | Self::Failed
         )
     }
+}
+
+/// Task 0494: a local copy keeps the creation times, and on macOS the access control list, of
+/// files and of folders (the latter applied after their contents).
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn a_local_copy_keeps_creation_times_and_access_control_lists() {
+    use std::os::macos::fs::FileTimesExt as _;
+
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    let destination = root.path().join("destination");
+    fs::create_dir(&source).unwrap();
+    fs::create_dir(&destination).unwrap();
+    fs::write(source.join("a.txt"), b"a").unwrap();
+    let long_ago = std::time::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+    for path in [source.join("a.txt"), source.clone()] {
+        fs::File::open(&path)
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_created(long_ago))
+            .unwrap();
+        let added = std::process::Command::new("/bin/chmod")
+            .args(["+a", "everyone allow readattr"])
+            .arg(&path)
+            .status()
+            .unwrap();
+        assert!(added.success());
+    }
+
+    let result = copy_directory(&service(&root), &source, &destination).await;
+
+    assert_eq!(result.state, OperationStateDto::Completed);
+    for path in [destination.join("source/a.txt"), destination.join("source")] {
+        assert_eq!(fs::metadata(&path).unwrap().created().unwrap(), long_ago);
+        let listed = std::process::Command::new("/bin/ls")
+            .arg("-lde")
+            .arg(&path)
+            .output()
+            .unwrap();
+        let listed = String::from_utf8_lossy(&listed.stdout);
+        assert!(listed.contains("everyone allow readattr"), "{listed}");
+    }
+}
+
+/// Task 0494: only the folders the copy creates take the source's metadata; a folder it merges
+/// into keeps its own.
+#[cfg(unix)]
+#[tokio::test]
+async fn merged_folders_keep_their_own_metadata() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    let destination = root.path().join("destination");
+    fs::create_dir_all(source.join("merged/created")).unwrap();
+    fs::create_dir_all(destination.join("source/merged")).unwrap();
+    let mode = |path: &std::path::Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let set = |path: &std::path::Path, mode: u32| {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    for path in [
+        source.clone(),
+        source.join("merged"),
+        source.join("merged/created"),
+    ] {
+        set(&path, 0o700);
+    }
+    set(&destination.join("source"), 0o755);
+    set(&destination.join("source/merged"), 0o750);
+    let service = service(&root);
+    let mut events = service
+        .event_bus()
+        .subscribe_all_workspaces(SessionId::new("test"), None);
+    let started = start_asking_copy(&service, &source, &destination);
+    // The first conflict is the top folder; applying the answer to the rest merges them all.
+    resolve_next(
+        &service,
+        &mut events,
+        &started,
+        ConflictResolutionDto::Overwrite,
+        true,
+    )
+    .await;
+    let result = finished(&service, &started).await;
+
+    assert_eq!(result.state, OperationStateDto::Completed);
+    assert_eq!(mode(&destination.join("source")), 0o755);
+    assert_eq!(mode(&destination.join("source/merged")), 0o750);
+    assert_eq!(mode(&destination.join("source/merged/created")), 0o700);
+}
+
+/// A folder renamed to avoid a merge takes its contents and the source's metadata with it.
+#[tokio::test]
+async fn a_renamed_nested_folder_receives_its_own_contents() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    let destination = root.path().join("destination");
+    fs::create_dir_all(source.join("sub")).unwrap();
+    fs::write(source.join("sub/new.txt"), b"new").unwrap();
+    fs::create_dir_all(destination.join("source/sub")).unwrap();
+    let service = service(&root);
+    let mut events = service
+        .event_bus()
+        .subscribe_all_workspaces(SessionId::new("test"), None);
+    let started = start_asking_copy(&service, &source, &destination);
+    resolve_next(
+        &service,
+        &mut events,
+        &started,
+        ConflictResolutionDto::Overwrite,
+        false,
+    )
+    .await;
+    resolve_next(
+        &service,
+        &mut events,
+        &started,
+        ConflictResolutionDto::RenameNew,
+        false,
+    )
+    .await;
+    let result = finished(&service, &started).await;
+
+    assert_eq!(result.state, OperationStateDto::Completed);
+    assert_eq!(
+        fs::read_dir(destination.join("source/sub"))
+            .unwrap()
+            .count(),
+        0,
+        "the folder that was not merged into stays as it was"
+    );
+    let renamed: Vec<_> = fs::read_dir(destination.join("source"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.file_name() != Some("sub".as_ref()))
+        .collect();
+    assert_eq!(renamed.len(), 1, "{renamed:?}");
+    assert!(renamed[0].join("new.txt").exists());
+}
+
+fn start_asking_copy(
+    service: &FileManagerService,
+    source: &std::path::Path,
+    destination: &std::path::Path,
+) -> fm_transport_dto::OperationDto {
+    let request = serde_json::json!({
+        "type": "copy",
+        "sources": [fm_transport_dto::LocationDto::from(
+            Location::from_native_path(source).unwrap()
+        )],
+        "destination": fm_transport_dto::LocationDto::from(
+            Location::from_native_path(destination).unwrap()
+        ),
+        "conflictPolicy": "ask",
+    });
+    service
+        .start_operation(serde_json::from_value(request).unwrap(), None)
+        .unwrap()
+}
+
+/// Waits for the next conflict to be announced and answers it.
+async fn resolve_next(
+    service: &FileManagerService,
+    events: &mut fm_events::EventSubscription,
+    operation: &fm_transport_dto::OperationDto,
+    resolution: ConflictResolutionDto,
+    apply_to_all_similar: bool,
+) {
+    let announced = async {
+        loop {
+            if let SubscriptionEvent::Event(event) = events.recv().await.unwrap()
+                && matches!(event.payload, BackendEventPayload::OperationConflict { .. })
+            {
+                return;
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(30), announced)
+        .await
+        .expect("a conflict");
+    service
+        .resolve_operation_conflict(
+            operation.id.into(),
+            ResolveOperationConflictRequestDto {
+                resolution,
+                apply_to_all_similar,
+            },
+        )
+        .unwrap();
+}
+
+async fn finished(
+    service: &FileManagerService,
+    operation: &fm_transport_dto::OperationDto,
+) -> fm_transport_dto::OperationDto {
+    for _ in 0..3000 {
+        let operation = service.get_operation(operation.id.into()).unwrap();
+        if matches!(
+            operation.state,
+            OperationStateDto::Cancelled | OperationStateDto::Completed | OperationStateDto::Failed
+        ) {
+            return operation;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the copy did not finish")
 }

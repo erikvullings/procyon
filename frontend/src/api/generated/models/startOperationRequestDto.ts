@@ -67,6 +67,12 @@ export interface StartOperationRequestDto {
      * @nullable
      */
   keepModifiedTimes?: boolean | null;
+  /**
+     * Also carry Windows alternate data streams and explicit access control entries on local
+     * copies (task 0494). Absent means no; a move always keeps the streams.
+     * @nullable
+     */
+  keepWindowsMetadata?: boolean | null;
   link?: LinkRequestDto | null;
   /**
      * New child name for `createDirectory`.

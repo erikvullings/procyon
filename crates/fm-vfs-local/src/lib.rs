@@ -12,6 +12,7 @@ mod availability;
 pub mod backups;
 #[cfg(target_os = "macos")]
 pub mod bulk_listing;
+mod carry;
 mod extended_attributes;
 mod fast_copy;
 #[cfg(any(target_os = "linux", target_vendor = "apple", windows))]
@@ -47,10 +48,10 @@ use fm_domain::{
     PermissionsInfo, ProviderId,
 };
 use fm_vfs::{
-    AttributeChange, AttributeSnapshot, AttributeSupport, CopyCommitOptions, DirectoryPage,
-    EntryRef, FileSystemProvider, ListOptions, ProviderCapabilities, ProviderChange,
-    ProviderChangeStream, ProviderReadStream, ProviderWriteStream, RemoveOptions, RemoveReport,
-    StreamTuning, TransferCapabilities, TransferEndpoint, VfsError, WriteOptions,
+    AttributeChange, AttributeSnapshot, AttributeSupport, CarryOptions, CopyCommitOptions,
+    DirectoryPage, EntryRef, FileSystemProvider, ListOptions, MetadataLoss, ProviderCapabilities,
+    ProviderChange, ProviderChangeStream, ProviderReadStream, ProviderWriteStream, RemoveOptions,
+    RemoveReport, StreamTuning, TransferCapabilities, TransferEndpoint, VfsError, WriteOptions,
 };
 use futures::stream;
 use notify::{Event, RecursiveMode, Watcher};
@@ -913,6 +914,31 @@ impl FileSystemProvider for LocalFileSystemProvider {
         preserve_entry_metadata(&source_path, &destination_path, &source.location.uri).await
     }
 
+    async fn carry_metadata(
+        &self,
+        source: &EntryRef,
+        destination: &EntryRef,
+        options: CarryOptions,
+        cancellation: CancellationToken,
+    ) -> Result<Vec<MetadataLoss>, VfsError> {
+        if cancellation.is_cancelled() {
+            return Err(VfsError::Cancelled);
+        }
+        let source_path = source
+            .location
+            .to_native_path()
+            .map_err(|_| invalid_location(&source.location))?;
+        let destination_path = destination
+            .location
+            .to_native_path()
+            .map_err(|_| invalid_location(&destination.location))?;
+        tokio::task::spawn_blocking(move || carry::carry(&source_path, &destination_path, options))
+            .await
+            .map_err(|error| VfsError::Io {
+                message: error.to_string(),
+            })
+    }
+
     async fn set_modified_time(
         &self,
         entry: &EntryRef,
@@ -937,10 +963,7 @@ impl FileSystemProvider for LocalFileSystemProvider {
             })
             .map_err(|_| invalid_location(&entry.location))?;
         tokio::task::spawn_blocking(move || {
-            std::fs::OpenOptions::new()
-                .write(true)
-                .open(&path)
-                .or_else(|_| std::fs::File::open(&path))
+            open_for_metadata(&path)
                 .and_then(|file| {
                     file.set_times(std::fs::FileTimes::new().set_modified(at).set_accessed(at))
                 })
@@ -1111,10 +1134,8 @@ async fn preserve_copy_metadata(
     tokio::task::spawn_blocking(move || {
         let metadata =
             std::fs::metadata(&source).map_err(|error| map_io_error(error, &location))?;
-        let destination_file = std::fs::OpenOptions::new()
-            .write(true)
-            .open(&temporary)
-            .map_err(|error| map_io_error(error, &location))?;
+        let destination_file =
+            open_for_metadata(&temporary).map_err(|error| map_io_error(error, &location))?;
         destination_file
             .set_times(
                 std::fs::FileTimes::new()
@@ -1130,9 +1151,9 @@ async fn preserve_copy_metadata(
                     ),
             )
             .map_err(|error| map_io_error(error, &location))?;
-        drop(destination_file);
-        extended_attributes::copy_and_report(&source, &temporary);
-        std::fs::set_permissions(&temporary, metadata.permissions())
+        extended_attributes::copy_and_report(&source, &destination_file, &temporary);
+        destination_file
+            .set_permissions(metadata.permissions())
             .map_err(|error| map_io_error(error, &location))
     })
     .await
@@ -1171,23 +1192,36 @@ fn sync_to_disk(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// A handle to read and set the metadata of the entry at `path` itself. A symbolic link there is
+/// refused, so nothing is applied through it to whatever it points at.
 fn open_for_metadata(path: &Path) -> io::Result<std::fs::File> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
 
         use windows_sys::Win32::Storage::FileSystem::{
-            FILE_FLAG_BACKUP_SEMANTICS, FILE_GENERIC_READ, FILE_WRITE_ATTRIBUTES,
+            FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_GENERIC_READ,
+            FILE_WRITE_ATTRIBUTES,
         };
         // GENERIC_READ (from `.read(true)`) lacks FILE_WRITE_ATTRIBUTES, which
         // `File::set_times` needs; request it explicitly via `access_mode`.
         options
             .access_mode(FILE_GENERIC_READ | FILE_WRITE_ATTRIBUTES)
-            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT);
     }
-    options.open(path)
+    let file = options.open(path)?;
+    if file.metadata()?.file_type().is_symlink() {
+        return Err(io::Error::other("a symbolic link stands in its place"));
+    }
+    Ok(file)
 }
 
 async fn preserve_entry_metadata(
@@ -1218,9 +1252,9 @@ async fn preserve_entry_metadata(
                     ),
             )
             .map_err(|error| map_io_error(error, &location))?;
-        drop(destination_file);
-        extended_attributes::copy_and_report(&source, &destination);
-        std::fs::set_permissions(&destination, metadata.permissions())
+        extended_attributes::copy_and_report(&source, &destination_file, &destination);
+        destination_file
+            .set_permissions(metadata.permissions())
             .map_err(|error| map_io_error(error, &location))?;
         Ok(())
     })

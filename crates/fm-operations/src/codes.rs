@@ -71,6 +71,14 @@ pub mod entry_error {
     /// A copy crossed providers and the destination refused the source's modification time
     /// (`name`, `detail`); the copy itself is complete (task 0494).
     pub const MODIFIED_TIME_NOT_KEPT: &str = "modifiedTimeNotKept";
+    /// A local copy is complete but some of the source's metadata (attributes, creation time,
+    /// access control list, stream) could not be carried (`name`, `detail`; task 0494).
+    pub const METADATA_NOT_KEPT: &str = "metadataNotKept";
+    /// A move's `metadataNotKept`: the source was therefore not removed (`name`, `detail`).
+    pub const METADATA_NOT_KEPT_SOURCE_KEPT: &str = "metadataNotKeptSourceKept";
+    /// A move copied a source that states no size, so it could not be checked that all of it
+    /// arrived, and did not remove it (`name`).
+    pub const SOURCE_KEPT_UNVERIFIED: &str = "sourceKeptUnverified";
     /// Resuming was given up because the partial is gone (task 0303).
     pub const RESUME_FALLBACK_PARTIAL_GONE: &str = "resumeFallbackPartialGone";
     /// Resuming was given up because the source changed (task 0303).

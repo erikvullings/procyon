@@ -107,6 +107,10 @@ pub struct StartOperationRequestDto {
     /// means yes; `false` keeps the time the destination assigned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_modified_times: Option<bool>,
+    /// Also carry Windows alternate data streams and explicit access control entries on local
+    /// copies (task 0494). Absent means no; a move always keeps the streams.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_windows_metadata: Option<bool>,
     /// A batch rename that keeps going when one rename fails instead of rolling the finished
     /// ones back (task 0524). Absent means all or nothing.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

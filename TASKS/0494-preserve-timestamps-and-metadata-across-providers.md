@@ -113,3 +113,42 @@ One PR per provider, then one PR for the copy change.
   - **Blocked by the workspace's no-`unsafe` rule, not attempted:** macOS creation (birth) time
     (`setattrlist`), macOS ACLs, Windows alternate data streams and Windows ACLs. Each needs a
     platform call; a decision on a sanctioned wrapper crate is needed first.
+- 2026-12-30 claude: **the local items are done** (`unsafe` allowed for this task by the owner).
+  - New `FileSystemProvider::carry_metadata` (default: nothing), called after each publish of a
+    copy within one provider and, for folders, after their contents. Local implementation in
+    `fm-vfs-local/src/carry/`. Extended attributes the commit could not set (read-only copy
+    included) are retried; what is refused becomes a warning in the operation summary
+    (`metadataNotKept`), not only a log line. `OperationExecutor::finish` now returns warnings so
+    that folders can report too.
+  - Creation time: macOS and Windows, through safe `std`. Linux cannot set one.
+  - macOS access control lists: `copyfile(3)` with `COPYFILE_ACL` (`carry/macos_acl.rs`, `unsafe`).
+    The safe crate `exacl` needs `bindgen` at build time.
+  - Windows (`carry/windows_streams.rs`, `carry/windows_acl.rs`, `unsafe`): `Zone.Identifier`
+    (mark-of-the-web) always follows; every other stream with the new per-operation option, and
+    always on a move, whose source is deleted. Explicit access control entries follow only with the
+    option. The option is "Keep Windows streams and permissions" (`keepWindowsMetadata`, default
+    off), a tick box in the copy confirmation on Windows.
+  - Tests: unit tests in `carry/`, an engine test for creation time and ACL of a file and its
+    folder (macOS), warning and option tests, frontend tests.
+  - **Unverified:** the Windows code and its tests were only type-checked and linted by cross
+    target (`x86_64-pc-windows-msvc`), never run. A refused attribute has no end-to-end test
+    through the engine (the pieces are unit-tested).
+  - Fixed: a copy within one remote server lost the date (only local publishing carries it);
+    the engine now sets it there too. SFTP, OneDrive and S3 advertise `SET_TIMESTAMPS`.
+  - **Still open from the criteria:** FTP and WebDAV do not advertise `SET_TIMESTAMPS` (a
+    server's support is only known when asked; the engine tries); a plain S3 listing shows the upload time (a `HEAD` per entry is too costly); Nextcloud's
+    `X-OC-Mtime` is not sent.
+- 2026-12-30 claude: **review findings fixed** (tests first).
+  - Folder metadata and dates go only to folders the operation created; merged or skipped ones
+    keep their own.
+  - A move keeps the source (file and folders) when metadata was not carried
+    (`metadataNotKeptSourceKept`) or the copy cannot be checked for completeness because the
+    source states no size, `SIZE` included (`sourceKeptUnverified`).
+  - Attribute and ACL read errors other than "unsupported" are reported. The macOS ACL check
+    compares the source's own entries, so inherited ones do not pass it.
+  - Applying metadata refuses symbolic links (no-follow handles; `fcopyfile` on macOS,
+    `SetSecurityInfo` on Windows).
+  - Fixed on the way: "rename new" on a nested folder put its contents into the old folder.
+  - **Unverified:** Windows code, linted by cross target for `fm-vfs-local` only, never run.
+  - **Open:** a move still removes the source when only the modification time was refused
+    (`modifiedTimeNotKept`).

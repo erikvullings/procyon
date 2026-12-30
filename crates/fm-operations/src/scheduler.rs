@@ -250,13 +250,14 @@ pub trait OperationExecutor: Send + Sync + 'static {
     /// Removes any private/temporary destination after cancellation or failure.
     async fn cleanup_partial(&self, operation: &Operation) -> Result<(), ExecutionError>;
 
-    /// Applies post-order finalization after all plan items have succeeded.
+    /// Applies post-order finalization after all plan items have succeeded. What could not be
+    /// finished without spoiling the result is returned and reported as warnings.
     async fn finish(
         &self,
         _operation: &Operation,
         _cancellation: &CancellationToken,
-    ) -> Result<(), ExecutionError> {
-        Ok(())
+    ) -> Result<Vec<crate::OperationEntryError>, ExecutionError> {
+        Ok(Vec::new())
     }
 
     /// Produces the explicit inverse plan after all original mutations have completed.
@@ -1261,7 +1262,8 @@ impl Scheduler {
         }
         let executed_ms = run_started.elapsed().as_secs_f64() * 1000.0;
         let snapshot = job.snapshot();
-        executor.finish(&snapshot, &job.cancellation).await?;
+        let warnings = executor.finish(&snapshot, &job.cancellation).await?;
+        job.lock().operation.errors.extend(warnings);
         let finished_ms = run_started.elapsed().as_secs_f64() * 1000.0;
         let snapshot = job.snapshot();
         let undo = executor.undo_evidence(&snapshot, &job.cancellation).await?;

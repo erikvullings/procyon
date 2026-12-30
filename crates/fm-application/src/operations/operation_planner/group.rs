@@ -151,11 +151,12 @@ impl OperationExecutor for CopyGroupExecutor {
         &self,
         operation: &Operation,
         cancellation: &CancellationToken,
-    ) -> Result<(), ExecutionError> {
+    ) -> Result<Vec<fm_operations::OperationEntryError>, ExecutionError> {
+        let mut warnings = Vec::new();
         for executor in &self.copies {
-            executor.finish(operation, cancellation).await?;
+            warnings.extend(executor.finish(operation, cancellation).await?);
         }
-        Ok(())
+        Ok(warnings)
     }
 
     async fn undo_evidence(
@@ -284,11 +285,12 @@ impl OperationExecutor for MoveGroupExecutor {
         &self,
         operation: &Operation,
         cancellation: &CancellationToken,
-    ) -> Result<(), ExecutionError> {
+    ) -> Result<Vec<fm_operations::OperationEntryError>, ExecutionError> {
+        let mut warnings = Vec::new();
         for executor in &self.moves {
-            executor.finish(operation, cancellation).await?;
+            warnings.extend(executor.finish(operation, cancellation).await?);
         }
-        Ok(())
+        Ok(warnings)
     }
 
     async fn undo_evidence(
@@ -436,11 +438,12 @@ impl OperationExecutor for DuplicateExecutor {
         &self,
         operation: &Operation,
         cancellation: &CancellationToken,
-    ) -> Result<(), ExecutionError> {
+    ) -> Result<Vec<fm_operations::OperationEntryError>, ExecutionError> {
+        let mut warnings = Vec::new();
         for copy in &self.copies {
-            copy.finish(operation, cancellation).await?;
+            warnings.extend(copy.finish(operation, cancellation).await?);
         }
-        Ok(())
+        Ok(warnings)
     }
 
     async fn undo_evidence(

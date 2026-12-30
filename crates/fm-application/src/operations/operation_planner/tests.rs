@@ -83,6 +83,7 @@ fn empty_request() -> StartOperationRequestDto {
         link: None,
         verify_transfer: false,
         keep_modified_times: None,
+        keep_windows_metadata: None,
         allow_partial: false,
         permanent_delete_confirmed: false,
         destinations: Vec::new(),
@@ -201,6 +202,7 @@ mod capacity;
 mod conflict_policies;
 mod journaling;
 mod live;
+mod move_keeps_source;
 mod planning;
 mod providers;
 mod resume;

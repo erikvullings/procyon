@@ -47701,6 +47701,13 @@
             ],
             "description": "Give a copy that crossed providers the source's modification time (task 0494). Absent\nmeans yes; `false` keeps the time the destination assigned."
           },
+          "keepWindowsMetadata": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Also carry Windows alternate data streams and explicit access control entries on local\ncopies (task 0494). Absent means no; a move always keeps the streams."
+          },
           "link": {
             "oneOf": [
               {

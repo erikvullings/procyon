@@ -3,5 +3,6 @@
 mod attributes;
 mod create_link;
 mod local_provider;
+mod metadata_links;
 mod remove_tree_permissions;
 mod remove_tree_profile;

@@ -189,7 +189,8 @@ impl OperationsCoordinator {
             request.verify_transfer
                 && matches!(kind, OperationKind::Copy | OperationKind::Duplicate),
         )
-        .with_modified_times(request.keep_modified_times.unwrap_or(true));
+        .with_modified_times(request.keep_modified_times.unwrap_or(true))
+        .with_windows_metadata(request.keep_windows_metadata.unwrap_or(false));
         if let Some(id) = operation_id {
             operation.id = id;
         }
@@ -492,6 +493,7 @@ pub(crate) fn copy_request(
         link: None,
         verify_transfer: false,
         keep_modified_times: None,
+        keep_windows_metadata: None,
         allow_partial: false,
     })
 }
@@ -539,6 +541,7 @@ pub(crate) fn rename_request(
         link: None,
         verify_transfer: false,
         keep_modified_times: None,
+        keep_windows_metadata: None,
         allow_partial: false,
     })
 }
@@ -589,6 +592,7 @@ pub(crate) fn delete_request(
         link: None,
         verify_transfer: false,
         keep_modified_times: None,
+        keep_windows_metadata: None,
         allow_partial: false,
     })
 }
@@ -747,6 +751,7 @@ mod tests {
             link: None,
             verify_transfer: false,
             keep_modified_times: None,
+            keep_windows_metadata: None,
             allow_partial: false,
         };
 

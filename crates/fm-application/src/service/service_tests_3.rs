@@ -928,6 +928,7 @@ async fn invoke_action_delegates_create_directory_to_the_operation_engine() {
         link: None,
         verify_transfer: false,
         keep_modified_times: None,
+        keep_windows_metadata: None,
         allow_partial: false,
     })
     .expect("must serialize the operation request");

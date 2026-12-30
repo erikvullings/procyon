@@ -205,6 +205,7 @@ async fn run_transfer_keeping(
                 link: None,
                 verify_transfer: false,
                 keep_modified_times,
+                keep_windows_metadata: None,
                 allow_partial: false,
             },
             None,
@@ -343,6 +344,9 @@ async fn same_connection_sftp_to_sftp_copy_streams_through_the_real_operation_en
     let connection_id = register_and_trust_connection(&service, &fixture).await;
     fs::write(fixture.path("source.txt"), b"same-connection transfer").unwrap();
     fs::create_dir(fixture.path("nested")).unwrap();
+    // Task 0494: a copy within one server keeps the date too.
+    let then = std::time::UNIX_EPOCH + Duration::from_secs(1_577_934_245);
+    set_modified(&fixture.path("source.txt"), then);
 
     let operation = run_copy(
         &service,
@@ -356,6 +360,8 @@ async fn same_connection_sftp_to_sftp_copy_streams_through_the_real_operation_en
         fs::read(fixture.path("nested/source.txt")).unwrap(),
         b"same-connection transfer"
     );
+    let copied = fs::metadata(fixture.path("nested/source.txt")).unwrap();
+    assert_eq!(copied.modified().unwrap(), then);
 }
 
 #[cfg(unix)]
@@ -583,6 +589,7 @@ async fn same_connection_sftp_move_uses_the_shared_operation_engine_and_the_serv
                 link: None,
                 verify_transfer: false,
                 keep_modified_times: None,
+                keep_windows_metadata: None,
                 allow_partial: false,
             },
             None,
@@ -659,6 +666,7 @@ async fn cancelling_a_local_to_sftp_copy_mid_transfer_leaves_no_partial_file_any
                 link: None,
                 verify_transfer: false,
                 keep_modified_times: None,
+                keep_windows_metadata: None,
                 allow_partial: false,
             },
             None,
@@ -1326,6 +1334,7 @@ async fn run_archive(
                 link: None,
                 verify_transfer: false,
                 keep_modified_times: None,
+                keep_windows_metadata: None,
                 allow_partial: false,
             },
             None,

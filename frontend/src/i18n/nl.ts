@@ -899,6 +899,9 @@ export const nl = {
     interruptedToast:
       'Procyon werd onderbroken tijdens het overdragen van bestanden. Open het paneel Bewerkingen om dit te bekijken.',
     verifyOption: 'Gekopieerde bestanden verifiëren',
+    keepWindowsMetadataOption: 'Windows-streams en -machtigingen behouden',
+    keepWindowsMetadataHint:
+      'Lokale kopieën krijgen ook de alternatieve gegevensstromen en de machtigingen die op het origineel zelf zijn ingesteld. Downloads houden hun markering "van internet" hoe dan ook.',
     keepTimesOption: 'Wijzigingsdatum behouden',
     keepTimesHint:
       'Kopieën van of naar een andere locatie (SFTP, FTP, cloud) krijgen de datum van het origineel. Uitzetten om de kopieertijd te gebruiken.',
@@ -4205,6 +4208,12 @@ export const nl = {
       'Tijdelijk probleem (poging {attempt} van {max}); opnieuw proberen over {seconds} s: {cause}',
     verificationMismatch:
       'De kopie van {name} week af van de bron (eerste verschil op byte {offset}) en is niet opgeslagen.',
+    metadataNotKept:
+      'De kopie van {name} is voltooid, maar niet alle metagegevens konden worden behouden: {detail}',
+    metadataNotKeptSourceKept:
+      'De kopie van {name} is voltooid, maar niet alle metagegevens konden worden behouden, dus de bron is niet verwijderd: {detail}',
+    sourceKeptUnverified:
+      '{name} is gekopieerd, maar er kon niet worden gecontroleerd of alles is aangekomen, dus de bron is niet verwijderd.',
     modifiedTimeNotKept:
       'De kopie van {name} is compleet, maar de wijzigingsdatum kon niet worden behouden: {detail}',
     resumeFallbackPartialGone:

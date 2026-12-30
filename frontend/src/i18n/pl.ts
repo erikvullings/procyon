@@ -894,6 +894,9 @@ export const pl = {
     interruptedToast:
       'Procyon został przerwany podczas przesyłania plików. Otwórz panel operacji, aby to sprawdzić.',
     verifyOption: 'Weryfikuj skopiowane pliki',
+    keepWindowsMetadataOption: 'Zachowaj strumienie i uprawnienia Windows',
+    keepWindowsMetadataHint:
+      'Kopie lokalne otrzymują także alternatywne strumienie danych i uprawnienia ustawione bezpośrednio na oryginale. Oznaczenie „z Internetu” pobranych plików jest zachowywane zawsze.',
     keepTimesOption: 'Zachowaj daty modyfikacji',
     keepTimesHint:
       'Kopie do lub z innej lokalizacji (SFTP, FTP, chmura) otrzymują datę oryginału. Wyłącz, aby użyć czasu kopiowania.',
@@ -4195,6 +4198,12 @@ export const pl = {
       'Tymczasowy problem (próba {attempt} z {max}); ponowna próba za {seconds} s: {cause}',
     verificationMismatch:
       'Kopia pliku {name} różniła się od źródła (pierwsza różnica na bajcie {offset}) i nie została zapisana.',
+    metadataNotKept:
+      'Kopia {name} jest kompletna, ale nie udało się zachować wszystkich metadanych: {detail}',
+    metadataNotKeptSourceKept:
+      'Kopia {name} jest kompletna, ale nie udało się zachować wszystkich metadanych, więc źródło nie zostało usunięte: {detail}',
+    sourceKeptUnverified:
+      'Skopiowano {name}, ale nie udało się sprawdzić, czy dotarł w całości, więc źródło nie zostało usunięte.',
     modifiedTimeNotKept:
       'Kopia pliku {name} jest kompletna, ale nie udało się zachować daty modyfikacji: {detail}',
     resumeFallbackPartialGone:

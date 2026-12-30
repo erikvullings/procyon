@@ -93,6 +93,7 @@ import {
 import type { FindFilesSearchParams } from '../search/find-files-dialog';
 import { FindFilesDialog } from '../search/find-files-dialog';
 import { deleteSavedSearch, saveSearch, toggleSavedSearchPin } from '../search/saved-searches';
+import type { SelectionPlatform } from '../selection/keybindings';
 import { DocumentSummaryDialog } from '../semantic/document-summary-dialog';
 import { appTemplateEntries, expandTemplateBody } from '../templates/file-templates';
 import { TransferConfirmDialog } from '../transfer/transfer-confirm-dialog';
@@ -105,6 +106,7 @@ import { TerminalPickerDialog } from './terminal-picker-dialog';
 export interface AppDialogsState {
   /** The home directory, so a folder can be shown as `~/…`; absent in hosts that do not know it. */
   readonly homeDirectory?: string | undefined;
+  readonly platform?: SelectionPlatform | undefined;
   readonly operationCentreVisible: boolean;
   readonly operations: OperationCentreState;
   /** Long jobs shown as cards in the operation centre, such as photo annotation. */
@@ -280,6 +282,7 @@ export function renderAppDialogs(
       ...(operationConfirmation === undefined ? {} : { request: operationConfirmation }),
       connections: ctx.state().connections,
       homeDirectory: ctx.state().homeDirectory,
+      hostPlatform: ctx.state().platform,
       onConfirm: (conflictPolicy) => ctx.resolveOperationConfirmation(conflictPolicy),
       onCancel: () => ctx.resolveOperationConfirmation(undefined),
     }),

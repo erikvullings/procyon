@@ -1,6 +1,7 @@
 import m, { type FactoryComponent } from 'mithril';
 import { AlertDialog, type ModalCloseReason } from 'mithril-materialized';
 import { tickBox } from '../../components/tick-box';
+import type { SelectionPlatform } from '../../features/selection/keybindings';
 import { t } from '../../i18n';
 import type { ConflictPolicy, Connection, Location, TransferConflicts } from '../../models';
 import { connectionForLocation } from '../connections/connections-model';
@@ -10,8 +11,10 @@ import { createDialogFocusCycle } from './dialog-focus';
 import type { OperationConfirmationRequest } from './operations-controller';
 import {
   readKeepModifiedTimes,
+  readKeepWindowsMetadata,
   readVerifyTransfers,
   writeKeepModifiedTimes,
+  writeKeepWindowsMetadata,
   writeVerifyTransfers,
 } from './verify-preference';
 
@@ -20,6 +23,8 @@ export interface OperationConfirmationDialogAttrs {
   readonly connections: readonly Connection[];
   /** Native home directory, shown as `~` in local paths when known. */
   readonly homeDirectory?: string | undefined;
+  /** The operating system of the files, which decides whether Windows options are offered. */
+  readonly hostPlatform?: SelectionPlatform | undefined;
   /** Proceeds with the conflict policy the user chose (`ask` when nothing already exists). */
   readonly onConfirm: (conflictPolicy: ConflictPolicy) => void;
   readonly onCancel: () => void;
@@ -165,6 +170,21 @@ function keepTimesOption(): m.Vnode {
   ]);
 }
 
+/** Windows streams and explicit permissions, which a copy leaves behind unless asked. */
+function windowsMetadataOption(): m.Vnode {
+  return m(
+    'div.fm-operation-confirmation-verify',
+    { title: t('operation', 'keepWindowsMetadataHint') },
+    [
+      tickBox({
+        checked: readKeepWindowsMetadata(),
+        onToggle: (checked) => writeKeepWindowsMetadata(checked),
+        label: t('operation', 'keepWindowsMetadataOption'),
+      }),
+    ],
+  );
+}
+
 /** Confirmation before starting a routine copy, move, or Trash operation. */
 export const OperationConfirmationDialog: FactoryComponent<
   OperationConfirmationDialogAttrs
@@ -228,6 +248,9 @@ export const OperationConfirmationDialog: FactoryComponent<
                 ]),
                 kind === 'copy' ? verifyOption() : undefined,
                 kind === 'copy' ? keepTimesOption() : undefined,
+                kind === 'copy' && attrs.hostPlatform === 'windows'
+                  ? windowsMetadataOption()
+                  : undefined,
               ),
         isOpen: request !== undefined,
         closeOnEsc: true,

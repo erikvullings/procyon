@@ -10,7 +10,10 @@ use fm_operations::{
     ConflictResolution, EntryFingerprint, ExecutionError, ExecutionOutcome, Operation,
     OperationProgressReporter, PauseToken, PlanItem, journal::SourceRevision,
 };
-use fm_vfs::{CopyCommitOptions, EntryRef, ProviderCapabilities, RemoveOptions, WriteOptions};
+use fm_vfs::{
+    CarryOptions, CopyCommitOptions, EntryRef, MetadataLoss, ProviderCapabilities, RemoveOptions,
+    WriteOptions,
+};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -22,6 +25,21 @@ use super::errors::{copy_stream_error, execution_entry_error};
 use super::transfer_plan::TransferStrategy;
 
 impl CopyExecutor {
+    /// Whether publishing into `destination` itself carries the source's times and permissions:
+    /// only a copy between local files does. A remote server writes a new file, even when the
+    /// source is on it too.
+    pub(super) fn commit_carries_metadata(
+        &self,
+        destination: &Location,
+    ) -> Result<bool, fm_vfs::VfsError> {
+        Ok(self.transfer.same_endpoint
+            && destination.provider_id.as_str() == "local"
+            && self
+                .destination_provider
+                .capabilities_for(destination)?
+                .contains(ProviderCapabilities::SET_TIMESTAMPS))
+    }
+
     /// Gives a copy that crossed providers the source's modification time (task 0494).
     ///
     /// Within one provider the commit already carries the metadata. Between two, the time is
@@ -81,6 +99,33 @@ impl CopyExecutor {
             .await
     }
 
+    /// Puts back what streaming a copy within one provider lost (task 0494). The copy is
+    /// complete whatever happens here: what is refused becomes a warning.
+    pub(super) async fn carry_metadata(
+        &self,
+        source: &EntryRef,
+        published: &EntryRef,
+        options: CarryOptions,
+        cancellation: &CancellationToken,
+    ) -> Option<fm_operations::OperationEntryError> {
+        match self
+            .destination_provider
+            .carry_metadata(source, published, options, cancellation.clone())
+            .await
+        {
+            Ok(losses) => metadata_warning(source, published, &losses),
+            Err(fm_vfs::VfsError::Cancelled) => None,
+            Err(error) => metadata_warning(
+                source,
+                published,
+                &[MetadataLoss {
+                    item: "metadata".into(),
+                    reason: error.to_string(),
+                }],
+            ),
+        }
+    }
+
     /// The source's size right now, where it can be told. An archive entry does not change, so
     /// its planned size serves without reading the archive's index again.
     async fn source_size(&self, item: &PlanItem, cancellation: &CancellationToken) -> Option<u64> {
@@ -91,8 +136,19 @@ impl CopyExecutor {
             .source_provider
             .identity(&item.entry, cancellation.clone())
             .await
-            .ok()?;
-        identity.size.filter(|_| identity.kind == EntryKind::File)
+            .ok();
+        match identity {
+            Some(identity) if identity.kind != EntryKind::File => None,
+            Some(fm_vfs::FileIdentity {
+                size: Some(size), ..
+            }) => Some(size),
+            // A listing may state no size where the server still answers for one (FTP `SIZE`).
+            _ => self
+                .source_provider
+                .file_size(&item.entry, cancellation.clone())
+                .await
+                .ok(),
+        }
     }
 
     /// Refuses a copy that holds less than its source, which a dropped connection that reads as
@@ -100,23 +156,23 @@ impl CopyExecutor {
     ///
     /// A source may change while it is read, so only less than it held both before and after is
     /// short: a growing log or a truncated file is not an error. A source that never states a
-    /// size (an exported document) cannot be checked.
+    /// size (an exported document) cannot be checked, which returns `false`.
     async fn check_complete(
         &self,
         item: &PlanItem,
         size_before: Option<u64>,
         copied: u64,
         cancellation: &CancellationToken,
-    ) -> Result<(), ExecutionError> {
+    ) -> Result<bool, ExecutionError> {
         if size_before.is_some_and(|size| copied >= size) {
-            return Ok(());
+            return Ok(true);
         }
         let size_after = self.source_size(item, cancellation).await;
         let Some(expected) = size_before.into_iter().chain(size_after).min() else {
-            return Ok(());
+            return Ok(false);
         };
         if copied >= expected {
-            return Ok(());
+            return Ok(true);
         }
         Err(fm_vfs::VfsError::Io {
             message: format!("the transfer is incomplete: {copied} of {expected} bytes arrived"),
@@ -297,7 +353,7 @@ impl CopyExecutor {
                     let renamed = self
                         .next_copy_destination(&planned.destination, cancellation)
                         .await?;
-                    if planned.is_root && planned.kind == EntryKind::Directory {
+                    if planned.kind == EntryKind::Directory {
                         self.rebase_planned_destinations(&planned.destination, &renamed);
                     }
                     planned.destination = renamed;
@@ -342,6 +398,7 @@ impl CopyExecutor {
                     effective: effective_resolution(operation.conflict_policy, resolution),
                     verify: operation.verify_transfer,
                     keep_modified_times: operation.keep_modified_times,
+                    carry: carry_options(operation),
                     resume_in_place,
                 },
                 progress,
@@ -377,12 +434,16 @@ impl CopyExecutor {
 
     fn rebase_planned_destinations(&self, old_root: &Location, new_root: &Location) {
         let rebase = |location: &Location| {
-            location.uri.strip_prefix(&old_root.uri).map(|suffix| {
-                Location::new(
-                    location.provider_id.clone(),
-                    format!("{}{suffix}", new_root.uri),
-                )
-            })
+            // The folder itself and what is below it, not a sibling whose name starts alike.
+            let suffix = location.uri.strip_prefix(&old_root.uri);
+            suffix
+                .filter(|suffix| suffix.is_empty() || suffix.starts_with('/'))
+                .map(|suffix| {
+                    Location::new(
+                        location.provider_id.clone(),
+                        format!("{}{suffix}", new_root.uri),
+                    )
+                })
         };
         for planned in self
             .planned
@@ -718,6 +779,7 @@ impl CopyExecutor {
             effective,
             verify,
             keep_modified_times,
+            carry,
             resume_in_place,
         } = options;
         let in_place = resume_in_place.is_some();
@@ -818,6 +880,8 @@ impl CopyExecutor {
         // The BLAKE3 digest and length of the bytes streamed from the source, when this copy
         // streamed all of them: verification then reads only the copy (task 0495).
         let mut source_digest: Option<(super::source_digests::FinishedDigests, u64)> = None;
+        // Whether the copy is known to hold all of the source; a native or staged copy does.
+        let mut complete = true;
         if let Some(staged) = &staged {
             progress.report_bytes(staged.size);
         } else if !cloned {
@@ -934,7 +998,10 @@ impl CopyExecutor {
                 Ok(bytes) => self
                     .check_complete(item, size_before, resumed_offset + bytes, cancellation)
                     .await
-                    .map(|()| bytes),
+                    .map(|checked| {
+                        complete = checked;
+                        bytes
+                    }),
                 Err(error) => Err(error),
             };
             if let Err(error) = transferred {
@@ -1065,16 +1132,8 @@ impl CopyExecutor {
                         &temporary,
                         &destination,
                         CopyCommitOptions {
-                            // Only one backend can meaningfully carry its own
-                            // timestamps/permissions across (task 0108): between
-                            // two different backends the source's metadata is not
-                            // even expressible at the destination.
                             overwrite,
-                            preserve_metadata: self.transfer.same_endpoint
-                                && self
-                                    .destination_provider
-                                    .capabilities_for(&destination)?
-                                    .contains(ProviderCapabilities::SET_TIMESTAMPS),
+                            preserve_metadata: self.commit_carries_metadata(&destination)?,
                         },
                         cancellation.clone(),
                     )
@@ -1129,8 +1188,15 @@ impl CopyExecutor {
                 .make_durable(&published.location, cancellation.clone())
                 .await?;
         }
-        let time_warning = if !self.transfer.same_endpoint && keep_modified_times {
-            self.keep_modified_time(&item.entry, &published, cancellation)
+        let time_warning =
+            if !self.commit_carries_metadata(&published.location)? && keep_modified_times {
+                self.keep_modified_time(&item.entry, &published, cancellation)
+                    .await
+            } else {
+                None
+            };
+        let metadata_warning = if self.transfer.same_endpoint {
+            self.carry_metadata(&item.entry, &published, carry, cancellation)
                 .await
         } else {
             None
@@ -1158,10 +1224,19 @@ impl CopyExecutor {
         if let Some(outcome) = verified_outcome {
             progress.note_verification(outcome);
         }
-        // The copy is complete and published; only its date is off.
-        Ok(match time_warning {
-            Some(warning) => ExecutionOutcome::CompletedWithWarnings(vec![warning]),
-            None => ExecutionOutcome::Completed,
+        // A move (`durable`) removes its source only when the copy is known to be whole.
+        let unverified_warning =
+            (self.durable && !complete).then(|| unverified_warning(&item.entry, final_destination));
+        // The copy is published; its date or other metadata may be off.
+        let warnings: Vec<_> = time_warning
+            .into_iter()
+            .chain(metadata_warning)
+            .chain(unverified_warning)
+            .collect();
+        Ok(if warnings.is_empty() {
+            ExecutionOutcome::Completed
+        } else {
+            ExecutionOutcome::CompletedWithWarnings(warnings)
         })
     }
 }
@@ -1182,6 +1257,108 @@ pub(super) struct CopyFileOptions {
     pub(super) verify: bool,
     /// Give the published copy the source's modification time when the copy crossed providers.
     pub(super) keep_modified_times: bool,
+    /// What a copy within one provider carries beyond the usual.
+    pub(super) carry: CarryOptions,
     /// The existing destination, proven to be the start of the source, to append to in place.
     pub(super) resume_in_place: Option<ResumedCopy>,
+}
+
+/// What this operation's local copies carry. A move deletes its source, so it always keeps the
+/// Windows streams; access entries follow only when asked, as moving to another volume does not
+/// keep them anywhere else either.
+pub(super) fn carry_options(operation: &Operation) -> CarryOptions {
+    CarryOptions {
+        alternate_streams: operation.keep_windows_metadata
+            || operation.kind == fm_operations::OperationKind::Move,
+        access_control: operation.keep_windows_metadata,
+    }
+}
+
+/// A move's copy of a source that states no size.
+fn unverified_warning(
+    source: &EntryRef,
+    destination: &Location,
+) -> fm_operations::OperationEntryError {
+    let name = destination.name().unwrap_or_default();
+    fm_operations::OperationEntryError::new(
+        source.clone(),
+        format!(
+            "{name} was copied, but it could not be checked that all of it arrived, so the source was not removed."
+        ),
+    )
+    .with_code(fm_operations::codes::entry_error::SOURCE_KEPT_UNVERIFIED)
+    .with_param("name", name)
+}
+
+/// One warning naming everything `source`'s copy could not be given, or `None`.
+fn metadata_warning(
+    source: &EntryRef,
+    published: &EntryRef,
+    losses: &[MetadataLoss],
+) -> Option<fm_operations::OperationEntryError> {
+    if losses.is_empty() {
+        return None;
+    }
+    let name = published.location.name().unwrap_or_default();
+    let detail = losses
+        .iter()
+        .map(|loss| format!("{} ({})", loss.item, loss.reason))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Some(
+        fm_operations::OperationEntryError::new(
+            source.clone(),
+            format!("The copy of {name} is complete, but not all metadata was kept: {detail}"),
+        )
+        .with_code(fm_operations::codes::entry_error::METADATA_NOT_KEPT)
+        .with_param("name", name)
+        .with_param("detail", detail),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(name: &str) -> EntryRef {
+        let root = tempfile::tempdir().expect("temp dir");
+        EntryRef {
+            id: EntryId::new(),
+            location: Location::from_native_path(&root.path().join(name)).expect("location"),
+        }
+    }
+
+    #[test]
+    fn every_loss_is_named_in_one_warning() {
+        let losses = [
+            MetadataLoss {
+                item: "creation time".into(),
+                reason: "refused".into(),
+            },
+            MetadataLoss {
+                item: "attribute tag".into(),
+                reason: "not supported".into(),
+            },
+        ];
+        let warning =
+            metadata_warning(&entry("a.txt"), &entry("b.txt"), &losses).expect("a warning");
+        assert_eq!(
+            warning.message,
+            "The copy of b.txt is complete, but not all metadata was kept: \
+             creation time (refused), attribute tag (not supported)"
+        );
+        assert!(metadata_warning(&entry("a"), &entry("b"), &[]).is_none());
+    }
+
+    #[test]
+    fn a_move_keeps_streams_and_a_copy_only_on_request() {
+        use fm_operations::{ConflictPolicy, OperationKind};
+        let operation = |kind| Operation::new(kind, Vec::new(), None, ConflictPolicy::Ask);
+        let copy = carry_options(&operation(OperationKind::Copy));
+        assert_eq!(copy, CarryOptions::default());
+        let moved = carry_options(&operation(OperationKind::Move));
+        assert!(moved.alternate_streams && !moved.access_control);
+        let asked = carry_options(&operation(OperationKind::Copy).with_windows_metadata(true));
+        assert!(asked.alternate_streams && asked.access_control);
+    }
 }

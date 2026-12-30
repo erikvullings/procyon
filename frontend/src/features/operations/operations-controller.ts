@@ -19,7 +19,11 @@ import type {
   TransferConflicts,
 } from '../../models';
 import { perfMark } from '../../utilities/perf';
-import { readKeepModifiedTimes, readVerifyTransfers } from './verify-preference';
+import {
+  readKeepModifiedTimes,
+  readKeepWindowsMetadata,
+  readVerifyTransfers,
+} from './verify-preference';
 
 export interface OperationsController {
   /** Copies `sources` into `destination`; `conflictPolicy` defaults to asking per conflict. */
@@ -405,6 +409,7 @@ export function createOperationsController(
           conflictPolicy,
           ...(readVerifyTransfers() ? { verifyTransfer: true } : {}),
           ...(readKeepModifiedTimes() ? {} : { keepModifiedTimes: false }),
+          ...(readKeepWindowsMetadata() ? { keepWindowsMetadata: true } : {}),
         },
         signal,
       );

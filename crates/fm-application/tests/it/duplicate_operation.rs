@@ -69,6 +69,7 @@ async fn duplicates_files_and_directory_trees_with_collision_safe_names() {
                 link: None,
                 verify_transfer: false,
                 keep_modified_times: None,
+                keep_windows_metadata: None,
                 allow_partial: false,
             },
             None,

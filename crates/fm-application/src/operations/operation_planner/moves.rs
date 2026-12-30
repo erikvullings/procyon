@@ -10,8 +10,8 @@ use async_trait::async_trait;
 use fm_domain::{EntryId, EntryKind, Location};
 use fm_operations::{
     ConflictResolution, EntryFingerprint, ExecutionError, ExecutionOutcome, Operation,
-    OperationExecutor, OperationPlan, OperationProgressReporter, OperationUndo, PauseToken,
-    PlanItem, UndoAction, UndoPlan,
+    OperationEntryError, OperationExecutor, OperationPlan, OperationProgressReporter,
+    OperationUndo, PauseToken, PlanItem, UndoAction, UndoPlan, codes::entry_error,
 };
 use fm_transport_dto::SymlinkPolicyDto;
 use fm_vfs::{EntryRef, FileSystemProvider, ListOptions, ProviderCapabilities, RemoveOptions};
@@ -216,6 +216,20 @@ impl MoveExecutor {
     }
 }
 
+/// Whether `warning` says the copy lacks something the source still has, in which case the move
+/// keeps the source. A metadata warning is reworded to say so.
+fn keeps_source(warning: &mut OperationEntryError) -> bool {
+    match warning.code.as_deref() {
+        Some(entry_error::METADATA_NOT_KEPT) => {
+            warning.code = Some(entry_error::METADATA_NOT_KEPT_SOURCE_KEPT.into());
+            warning.message.push_str(". The source was not removed.");
+            true
+        }
+        Some(entry_error::SOURCE_KEPT_UNVERIFIED) => true,
+        _ => false,
+    }
+}
+
 #[async_trait]
 impl OperationExecutor for MoveExecutor {
     async fn plan(
@@ -303,6 +317,18 @@ impl OperationExecutor for MoveExecutor {
                 ) => {
                     // The copy exists. A source that then cannot be removed stays as a
                     // duplicate, reported as a warning, not as a failed item.
+                    let mut outcome = outcome;
+                    if let ExecutionOutcome::CompletedWithWarnings(warnings) = &mut outcome {
+                        // Removing the source would lose what the copy lacks.
+                        let mut kept = false;
+                        for warning in warnings {
+                            kept |= keeps_source(warning);
+                        }
+                        if kept {
+                            self.left_behind.store(true, Ordering::Release);
+                            return Ok(outcome);
+                        }
+                    }
                     let removed = if before == self.revision(&item.entry, cancellation).await {
                         self.remove_published_source(item, cancellation).await
                     } else {
@@ -449,13 +475,21 @@ impl OperationExecutor for MoveExecutor {
         &self,
         operation: &Operation,
         cancellation: &CancellationToken,
-    ) -> Result<(), ExecutionError> {
+    ) -> Result<Vec<OperationEntryError>, ExecutionError> {
         if !*self.fallback.lock().unwrap_or_else(|e| e.into_inner()) {
-            return Ok(());
+            return Ok(Vec::new());
         }
-        self.copy.finish(operation, cancellation).await?;
+        let mut warnings = self.copy.finish(operation, cancellation).await?;
+        // A folder whose metadata its copy lacks stays, and with it the folders around it.
+        let kept: Vec<Location> = warnings
+            .iter_mut()
+            .filter_map(|warning| keeps_source(warning).then(|| warning.entry.location.clone()))
+            .collect();
+        if !kept.is_empty() {
+            self.left_behind.store(true, Ordering::Release);
+        }
         if cancellation.is_cancelled() {
-            return Ok(());
+            return Ok(warnings);
         }
         // Task 0491: files were removed one by one as they were published. What is left is the
         // directories, removed bottom-up and only while empty, so anything not published stays.
@@ -467,10 +501,13 @@ impl OperationExecutor for MoveExecutor {
         );
         for directory in directories.iter().rev() {
             if cancellation.is_cancelled() {
-                return Ok(());
+                return Ok(warnings);
             }
             // Only an empty directory goes: trashing one (trash-only providers) would take
             // unpublished children with it, and deleting a non-empty one must never happen.
+            if kept.contains(&directory.location) {
+                continue;
+            }
             let empty = self
                 .source_provider
                 .list(
@@ -492,7 +529,7 @@ impl OperationExecutor for MoveExecutor {
                 self.left_behind.store(true, Ordering::Release);
             }
         }
-        Ok(())
+        Ok(warnings)
     }
 
     async fn undo_evidence(

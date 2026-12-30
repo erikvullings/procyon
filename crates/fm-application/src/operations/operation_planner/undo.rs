@@ -698,7 +698,7 @@ impl OperationExecutor for GuardedUndoExecutor {
         &self,
         operation: &Operation,
         cancellation: &CancellationToken,
-    ) -> Result<(), ExecutionError> {
+    ) -> Result<Vec<fm_operations::OperationEntryError>, ExecutionError> {
         self.inner.finish(operation, cancellation).await
     }
 

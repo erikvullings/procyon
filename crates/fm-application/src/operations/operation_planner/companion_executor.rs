@@ -236,7 +236,7 @@ impl OperationExecutor for CompanionExecutor {
         &self,
         operation: &Operation,
         cancellation: &CancellationToken,
-    ) -> Result<(), ExecutionError> {
+    ) -> Result<Vec<fm_operations::OperationEntryError>, ExecutionError> {
         self.current().finish(operation, cancellation).await
     }
 

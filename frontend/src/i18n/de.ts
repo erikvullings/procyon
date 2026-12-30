@@ -907,6 +907,9 @@ export const de = {
     interruptedToast:
       'Procyon wurde beim Übertragen von Dateien unterbrochen. Öffnen Sie das Vorgangsfenster, um dies zu prüfen.',
     verifyOption: 'Kopierte Dateien überprüfen',
+    keepWindowsMetadataOption: 'Windows-Datenströme und -Berechtigungen beibehalten',
+    keepWindowsMetadataHint:
+      'Lokale Kopien erhalten auch die alternativen Datenströme und die direkt am Original gesetzten Berechtigungen. Die Internet-Markierung von Downloads bleibt in jedem Fall erhalten.',
     keepTimesOption: 'Änderungsdatum beibehalten',
     keepTimesHint:
       'Kopien von oder an einen anderen Ort (SFTP, FTP, Cloud) erhalten das Datum des Originals. Ausschalten, um die Zeit der Kopie zu verwenden.',
@@ -4247,6 +4250,12 @@ export const de = {
       'Vorübergehendes Problem (Versuch {attempt} von {max}); neuer Versuch in {seconds} s: {cause}',
     verificationMismatch:
       'Die Kopie von {name} wich von der Quelle ab (erster Unterschied bei Byte {offset}) und wurde nicht gespeichert.',
+    metadataNotKept:
+      'Die Kopie von {name} ist vollständig, aber nicht alle Metadaten konnten übernommen werden: {detail}',
+    metadataNotKeptSourceKept:
+      'Die Kopie von {name} ist vollständig, aber nicht alle Metadaten konnten übernommen werden. Die Quelle wurde daher nicht entfernt: {detail}',
+    sourceKeptUnverified:
+      '{name} wurde kopiert, aber die Vollständigkeit konnte nicht geprüft werden. Die Quelle wurde daher nicht entfernt.',
     modifiedTimeNotKept:
       'Die Kopie von {name} ist vollständig, aber das Änderungsdatum konnte nicht übernommen werden: {detail}',
     resumeFallbackPartialGone:

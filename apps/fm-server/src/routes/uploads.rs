@@ -307,6 +307,7 @@ pub(crate) async fn finish_upload(
             link: None,
             verify_transfer: false,
             keep_modified_times: None,
+            keep_windows_metadata: None,
             allow_partial: false,
         },
         None,

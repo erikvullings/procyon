@@ -78,6 +78,25 @@ describe('OperationsController', () => {
     );
   });
 
+  it('asks for Windows streams and permissions only when the user ticked the box', async () => {
+    window.localStorage.setItem('fm.keepWindowsMetadata', 'true');
+    try {
+      await controller.copy([src], dest);
+    } finally {
+      window.localStorage.removeItem('fm.keepWindowsMetadata');
+    }
+    expect(client.startOperation).toHaveBeenCalledWith(
+      {
+        type: 'copy',
+        sources: [src],
+        destination: dest,
+        conflictPolicy: 'ask',
+        keepWindowsMetadata: true,
+      },
+      undefined,
+    );
+  });
+
   it('move calls startOperation with type move', async () => {
     await controller.move([src, src2], dest);
     expect(client.startOperation).toHaveBeenCalledWith(

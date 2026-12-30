@@ -108,6 +108,25 @@ pub struct CopyCommitOptions {
     pub preserve_metadata: bool,
 }
 
+/// What [`carry_metadata`](crate::FileSystemProvider::carry_metadata) carries beyond what every
+/// copy within one provider keeps (task 0494).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CarryOptions {
+    /// Every Windows alternate data stream, not only the mark-of-the-web.
+    pub alternate_streams: bool,
+    /// The explicit Windows access control entries. Elsewhere access control lists always follow.
+    pub access_control: bool,
+}
+
+/// Metadata of the source that the copy could not be given.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MetadataLoss {
+    /// What was left behind, e.g. `creation time` or `attribute com.apple.FinderInfo`.
+    pub item: String,
+    /// Why, as the system reported it.
+    pub reason: String,
+}
+
 /// Streaming reader returned by a provider.
 pub type ProviderReadStream = Pin<Box<dyn AsyncRead + Send>>;
 

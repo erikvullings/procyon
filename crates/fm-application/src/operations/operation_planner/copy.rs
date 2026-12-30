@@ -17,7 +17,7 @@ use fm_operations::{
     PlanItem, UndoAction, UndoPlan,
 };
 use fm_transport_dto::SymlinkPolicyDto;
-use fm_vfs::{EntryRef, FileSystemProvider, ListOptions, ProviderCapabilities};
+use fm_vfs::{EntryRef, FileSystemProvider, ListOptions};
 use futures::{StreamExt, TryStreamExt, stream};
 use tokio_util::sync::CancellationToken;
 
@@ -356,24 +356,41 @@ impl OperationExecutor for CopyExecutor {
         &self,
         operation: &Operation,
         cancellation: &CancellationToken,
-    ) -> Result<(), ExecutionError> {
+    ) -> Result<Vec<fm_operations::OperationEntryError>, ExecutionError> {
         let mut directories = self
             .directories
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
         directories.reverse();
+        // Only folders this operation made: one it merged into or skipped keeps its own
+        // metadata, as does whatever else holds that name.
+        let created: HashSet<Location> = self
+            .created_destinations
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .map(|(location, _)| location.clone())
+            .collect();
+        let mut warnings = Vec::new();
         for (source, destination) in directories {
-            if self.transfer.same_endpoint
-                && self
-                    .destination_provider
-                    .capabilities_for(&destination.location)?
-                    .contains(ProviderCapabilities::SET_TIMESTAMPS)
-            {
+            if !created.contains(&destination.location) {
+                continue;
+            }
+            if self.commit_carries_metadata(&destination.location)? {
                 self.destination_provider
                     .preserve_metadata(&source, &destination, cancellation.clone())
                     .await?;
-            } else if !self.transfer.same_endpoint && operation.keep_modified_times {
+                warnings.extend(
+                    self.carry_metadata(
+                        &source,
+                        &destination,
+                        super::copy_item::carry_options(operation),
+                        cancellation,
+                    )
+                    .await,
+                );
+            } else if operation.keep_modified_times {
                 // After their contents, so writing the files does not move the folder's time.
                 // A folder's date is a nicety: a refusal is logged, it does not fail the copy.
                 if let Some(warning) = self
@@ -384,7 +401,7 @@ impl OperationExecutor for CopyExecutor {
                 }
             }
         }
-        Ok(())
+        Ok(warnings)
     }
 
     async fn undo_evidence(

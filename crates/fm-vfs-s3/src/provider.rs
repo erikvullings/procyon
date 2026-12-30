@@ -392,6 +392,7 @@ impl FileSystemProvider for S3FileSystemProvider {
             | ProviderCapabilities::DELETE
             | ProviderCapabilities::SERVER_SIDE_COPY
             | ProviderCapabilities::RANDOM_ACCESS
+            | ProviderCapabilities::SET_TIMESTAMPS
     }
 
     /// Task 0108. The endpoint identifies the concrete connection, which

@@ -36,3 +36,22 @@ export function writeKeepModifiedTimes(keep: boolean): void {
     // The choice still applies to this operation when storage is unavailable.
   }
 }
+
+const WINDOWS_METADATA_KEY = 'fm.keepWindowsMetadata';
+
+/** Whether local copies carry Windows streams and permissions; off unless the user ticked it. */
+export function readKeepWindowsMetadata(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(WINDOWS_METADATA_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function writeKeepWindowsMetadata(keep: boolean): void {
+  try {
+    globalThis.localStorage?.setItem(WINDOWS_METADATA_KEY, String(keep));
+  } catch {
+    // The choice still applies to this operation when storage is unavailable.
+  }
+}

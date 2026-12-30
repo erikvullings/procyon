@@ -18,7 +18,8 @@
 //! credentials until it reports `completed`. A copy Graph refuses or fails
 //! falls back to the shared streaming path (open_read + a temporary, then
 //! [`Self::commit_copy`]).
-//! `SET_TIMESTAMPS`, `SET_PERMISSIONS` and `CHECKSUM` are left unset -
+//! `SET_TIMESTAMPS` is a `PATCH` of `fileSystemInfo` (task 0494, whole seconds).
+//! `SET_PERMISSIONS` and `CHECKSUM` are left unset -
 //! nothing in this task's acceptance criteria needs them, and advertising a
 //! capability this provider has not actually exercised would be a worse
 //! failure mode than honestly under-advertising (the same reasoning
@@ -182,6 +183,7 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
             | ProviderCapabilities::WATCH
             | ProviderCapabilities::RANDOM_ACCESS
             | ProviderCapabilities::NATIVE_PREVIEW
+            | ProviderCapabilities::SET_TIMESTAMPS
     }
 
     /// Task 0108. The endpoint identifies the concrete connection - two

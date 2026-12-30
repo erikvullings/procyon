@@ -2691,6 +2691,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     thumbnailClient: () => shellState.client,
     state: () => ({
       homeDirectory: environment(shellState).homeDirectory,
+      platform: ui(shellState).platform,
       operationCentreVisible: ui(shellState).workspace?.operationCentre.visible === true,
       operations: panels(shellState).operations,
       backgroundJobs: [...browserTransferWiring.jobs(), ...photoJobCards()],

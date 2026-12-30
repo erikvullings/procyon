@@ -903,6 +903,9 @@ export const fr = {
     interruptedToast:
       'Procyon a été interrompu pendant un transfert de fichiers. Ouvrez le panneau des opérations pour le consulter.',
     verifyOption: 'Vérifier les fichiers copiés',
+    keepWindowsMetadataOption: 'Conserver les flux et autorisations Windows',
+    keepWindowsMetadataHint:
+      'Les copies locales reçoivent aussi les flux de données alternatifs et les autorisations définies sur l’original lui-même. La marque « provient d’Internet » des téléchargements est conservée dans tous les cas.',
     keepTimesOption: 'Conserver les dates de modification',
     keepTimesHint:
       'Les copies vers ou depuis un autre emplacement (SFTP, FTP, cloud) gardent la date de l’original. Désactivez pour utiliser l’heure de la copie.',
@@ -4242,6 +4245,12 @@ export const fr = {
       'Problème temporaire (tentative {attempt} sur {max}) ; nouvel essai dans {seconds} s : {cause}',
     verificationMismatch:
       'La copie de {name} différait de sa source (première différence à l’octet {offset}) et n’a pas été enregistrée.',
+    metadataNotKept:
+      'La copie de {name} est terminée, mais certaines métadonnées n’ont pas pu être conservées : {detail}',
+    metadataNotKeptSourceKept:
+      'La copie de {name} est terminée, mais certaines métadonnées n’ont pas pu être conservées ; la source n’a donc pas été supprimée : {detail}',
+    sourceKeptUnverified:
+      '{name} a été copié, mais il n’a pas été possible de vérifier qu’il est arrivé en entier ; la source n’a donc pas été supprimée.',
     modifiedTimeNotKept:
       'La copie de {name} est complète, mais sa date de modification n’a pas pu être conservée : {detail}',
     resumeFallbackPartialGone:

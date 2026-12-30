@@ -41,10 +41,10 @@ pub use registry::ProviderRegistry;
 pub use text_encoding::{DetectedEncoding, detect_text_encoding, is_utf16};
 pub use transfer::{StreamTuning, TransferCapabilities, TransferEndpoint};
 pub use types::{
-    ChangeBatch, ChangedItem, CopyCommitOptions, DirectoryPage, EntryRef, EntryRevision,
-    ItemDescriptionSupport, ListOptions, PhotoFacet, ProviderChange, ProviderChangeStream,
-    ProviderReadStream, ProviderWriteStream, RemoveFailure, RemoveFailureKind, RemoveOptions,
-    RemoveReport, WriteOptions,
+    CarryOptions, ChangeBatch, ChangedItem, CopyCommitOptions, DirectoryPage, EntryRef,
+    EntryRevision, ItemDescriptionSupport, ListOptions, MetadataLoss, PhotoFacet, ProviderChange,
+    ProviderChangeStream, ProviderReadStream, ProviderWriteStream, RemoveFailure,
+    RemoveFailureKind, RemoveOptions, RemoveReport, WriteOptions,
 };
 pub use upload::{UploadCompletion, upload_pipe};
 pub use versions::{FileVersion, ShareLinkKind, ShareLinkRequest, ShareLinkScope};

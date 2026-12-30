@@ -887,6 +887,9 @@ export const en = {
     interruptedToast:
       'Procyon was interrupted while transferring files. Open the Operations panel to review.',
     verifyOption: 'Verify copied files',
+    keepWindowsMetadataOption: 'Keep Windows streams and permissions',
+    keepWindowsMetadataHint:
+      'Local copies also get the alternate data streams and the permissions set on the original itself. Downloads keep their "from the internet" mark either way.',
     keepTimesOption: 'Keep modification times',
     keepTimesHint:
       "Copies to or from another location (SFTP, FTP, cloud) give the new file the original's date. Turn off to use the time of the copy.",
@@ -4127,6 +4130,12 @@ export const en = {
       'Temporary problem (attempt {attempt} of {max}); trying again in {seconds} s: {cause}',
     verificationMismatch:
       'The copy of {name} differed from its source (first difference at byte {offset}) and was not saved.',
+    metadataNotKept:
+      'The copy of {name} is complete, but not all of its metadata could be kept: {detail}',
+    metadataNotKeptSourceKept:
+      'The copy of {name} is complete, but not all of its metadata could be kept, so the source was not removed: {detail}',
+    sourceKeptUnverified:
+      '{name} was copied, but it could not be checked that all of it arrived, so the source was not removed.',
     modifiedTimeNotKept:
       'The copy of {name} is complete, but its modification time could not be kept: {detail}',
     resumeFallbackPartialGone:

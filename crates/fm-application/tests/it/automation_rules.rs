@@ -252,6 +252,7 @@ async fn what_an_operation_produces_is_filed_once() {
         link: None,
         verify_transfer: false,
         keep_modified_times: None,
+        keep_windows_metadata: None,
         allow_partial: false,
     };
     service.start_operation(request, None).expect("copy");

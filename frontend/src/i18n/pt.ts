@@ -900,6 +900,9 @@ export const pt = {
     interruptedToast:
       'O Procyon foi interrompido durante a transferência de ficheiros. Abra o painel de operações para rever.',
     verifyOption: 'Verificar os ficheiros copiados',
+    keepWindowsMetadataOption: 'Manter fluxos e permissões do Windows',
+    keepWindowsMetadataHint:
+      'As cópias locais recebem também os fluxos de dados alternativos e as permissões definidas no próprio original. A marca «da Internet» das transferências mantém-se sempre.',
     keepTimesOption: 'Manter as datas de modificação',
     keepTimesHint:
       'As cópias de ou para outra localização (SFTP, FTP, nuvem) mantêm a data do original. Desative para usar a hora da cópia.',
@@ -4219,6 +4222,12 @@ export const pt = {
       'Problema temporário (tentativa {attempt} de {max}); nova tentativa em {seconds} s: {cause}',
     verificationMismatch:
       'A cópia de {name} diferia da origem (primeira diferença no byte {offset}) e não foi guardada.',
+    metadataNotKept:
+      'A cópia de {name} está concluída, mas não foi possível manter todos os metadados: {detail}',
+    metadataNotKeptSourceKept:
+      'A cópia de {name} está concluída, mas não foi possível manter todos os metadados, por isso a origem não foi removida: {detail}',
+    sourceKeptUnverified:
+      '{name} foi copiado, mas não foi possível verificar se chegou por completo, por isso a origem não foi removida.',
     modifiedTimeNotKept:
       'A cópia de {name} está completa, mas não foi possível manter a data de modificação: {detail}',
     resumeFallbackPartialGone:

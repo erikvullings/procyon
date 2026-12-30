@@ -528,6 +528,7 @@ pub(crate) fn trash_request(paths: &[&std::path::Path]) -> StartOperationRequest
         link: None,
         verify_transfer: false,
         keep_modified_times: None,
+        keep_windows_metadata: None,
         allow_partial: false,
     }
 }

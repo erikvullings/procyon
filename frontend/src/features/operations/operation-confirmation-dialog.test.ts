@@ -96,6 +96,30 @@ describe('OperationConfirmationDialog', () => {
     expect(onConfirm).toHaveBeenCalledExactlyOnceWith('ask');
   });
 
+  it('offers to keep Windows streams and permissions on Windows only', () => {
+    for (const [hostPlatform, offered] of [
+      ['windows', true],
+      ['macos', false],
+    ] as const) {
+      m.mount(root, {
+        view: () =>
+          m(OperationConfirmationDialog, {
+            request: { kind: 'copy', sources: [source], destination },
+            connections: [],
+            hostPlatform,
+            onConfirm: vi.fn(),
+            onCancel: vi.fn(),
+          }),
+      });
+      m.redraw.sync();
+
+      expect(document.body.textContent?.includes('Keep Windows streams and permissions')).toBe(
+        offered,
+      );
+      m.mount(root, null);
+    }
+  });
+
   it('asks the conflict question up front when items already exist', () => {
     const onConfirm = vi.fn();
     const names = ['a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt', 'f.txt', 'g.txt'];

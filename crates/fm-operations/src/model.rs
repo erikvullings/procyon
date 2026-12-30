@@ -58,6 +58,9 @@ pub struct Operation {
     /// Copies that cross providers keep the source's modification time (task 0494).
     #[serde(default = "default_true")]
     pub keep_modified_times: bool,
+    /// Copies also carry Windows alternate data streams and explicit access entries (task 0494).
+    #[serde(default)]
+    pub keep_windows_metadata: bool,
     /// How verification of the copied files went; all zero when it was not requested.
     #[serde(default)]
     pub verification: OperationVerification,
@@ -179,8 +182,16 @@ impl Operation {
             undo_of: None,
             verify_transfer: false,
             keep_modified_times: true,
+            keep_windows_metadata: false,
             verification: OperationVerification::default(),
         }
+    }
+
+    /// Whether copies also carry Windows streams and access entries (task 0494).
+    #[must_use]
+    pub const fn with_windows_metadata(mut self, keep: bool) -> Self {
+        self.keep_windows_metadata = keep;
+        self
     }
 
     /// Whether a copy across providers keeps the source's modification times (task 0494).

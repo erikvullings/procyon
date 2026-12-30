@@ -5,11 +5,12 @@ use fm_domain::{EntryMetadata, EntrySummary, Location, ProviderId};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    AttributeChange, AttributeSnapshot, AttributeSupport, ChangeBatch, ChangeTracking,
-    CopyCommitOptions, DirectoryPage, EntryRef, EntryRevision, FileIdentity,
-    ItemDescriptionSupport, ListOptions, PhotoFacet, PreviewRequest, ProviderCapabilities,
-    ProviderChangeStream, ProviderPreview, ProviderReadStream, ProviderWriteStream, RemoveOptions,
-    RemoveReport, TransferCapabilities, TransferEndpoint, VfsError, WriteOptions,
+    AttributeChange, AttributeSnapshot, AttributeSupport, CarryOptions, ChangeBatch,
+    ChangeTracking, CopyCommitOptions, DirectoryPage, EntryRef, EntryRevision, FileIdentity,
+    ItemDescriptionSupport, ListOptions, MetadataLoss, PhotoFacet, PreviewRequest,
+    ProviderCapabilities, ProviderChangeStream, ProviderPreview, ProviderReadStream,
+    ProviderWriteStream, RemoveOptions, RemoveReport, TransferCapabilities, TransferEndpoint,
+    VfsError, WriteOptions,
 };
 
 /// Provider-neutral asynchronous filesystem interface.
@@ -653,6 +654,21 @@ pub trait FileSystemProvider: Send + Sync {
         Err(VfsError::UnsupportedCapability {
             capability: ProviderCapabilities::SET_TIMESTAMPS,
         })
+    }
+
+    /// Carries what a copy within this provider loses by streaming the bytes: extended
+    /// attributes, the creation time, access control lists, alternate streams (task 0494).
+    /// Called once the copy is published (for a folder, after its contents). What cannot be
+    /// carried is returned, never an error: the copy is complete without it.
+    async fn carry_metadata(
+        &self,
+        source: &EntryRef,
+        destination: &EntryRef,
+        options: CarryOptions,
+        cancellation: CancellationToken,
+    ) -> Result<Vec<MetadataLoss>, VfsError> {
+        let _ = (source, destination, options, cancellation);
+        Ok(Vec::new())
     }
 
     /// Flushes a published file and its directory entry to stable storage, so that a move may
