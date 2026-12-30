@@ -30,6 +30,7 @@ pub(crate) mod icons;
 pub(crate) mod image_generation;
 pub(crate) mod image_prompts;
 pub(crate) mod knowledge;
+pub(crate) mod labelling;
 pub(crate) mod link_doctor;
 pub(crate) mod llm_profile;
 pub(crate) mod map;

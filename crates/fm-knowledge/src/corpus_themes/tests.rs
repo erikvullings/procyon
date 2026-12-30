@@ -418,6 +418,7 @@ mod labelling {
             self.label_scopes.lock().unwrap().push(scope);
             self.labelled.lock().unwrap().push((digest, concepts));
             Ok(LabellingOutcome {
+                labelled: 0,
                 generation: 1,
                 unchanged: false,
                 chunks: 0,
@@ -442,6 +443,7 @@ mod labelling {
             progress(1, 2);
             progress(2, 2);
             Ok(LabellingOutcome {
+                labelled: 0,
                 generation: 1,
                 unchanged: false,
                 chunks: 2,
@@ -474,6 +476,7 @@ mod labelling {
                 .unwrap()
                 .push((lexical_labels, config));
             Ok(LabellingOutcome {
+                labelled: 0,
                 generation: 1,
                 unchanged: false,
                 chunks: 0,
@@ -515,6 +518,7 @@ mod labelling {
                 .unwrap()
                 .push((lexical_labels, config));
             Ok(LabellingOutcome {
+                labelled: 0,
                 generation: 1,
                 unchanged: false,
                 chunks: 1,
@@ -1317,6 +1321,7 @@ mod remote_validation {
             if matches!(request, ThemeRequest::LabelConcepts { .. }) {
                 return Ok(ThemeResponse::Labelled(
                     fm_semantic_worker::vocabulary_labelling::LabellingOutcome {
+                        labelled: 0,
                         generation: 1,
                         unchanged: false,
                         chunks: 1,

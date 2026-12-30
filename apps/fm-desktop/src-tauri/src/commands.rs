@@ -3923,6 +3923,16 @@ service_command! {
 }
 
 service_command! {
+/// The background vocabulary labelling jobs.
+    [sync plain] get_labelling_jobs() -> fm_transport_dto::LabellingJobsDto = labelling_jobs();
+}
+
+service_command! {
+/// Stops a background labelling job.
+    [sync result] cancel_labelling_job(request: fm_transport_dto::CancelLabellingJobRequestDto) -> fm_transport_dto::LabellingJobsDto = cancel_labelling_job(&request);
+}
+
+service_command! {
 /// Progress of the latest stance verification job.
     [sync plain] get_stance_job_status(request: fm_transport_dto::StanceJobRequestDto) -> fm_transport_dto::StanceJobStatusDto = stance_job_status(&request);
 }

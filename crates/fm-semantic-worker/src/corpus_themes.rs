@@ -424,7 +424,6 @@ pub(crate) struct DocumentTotals {
 pub struct CorpusThemeService {
     pub(crate) catalog: SemanticCatalog,
     identity: Arc<EmbeddingModelIdentity>,
-    pub(crate) labelling: crate::vocabulary_labelling::LabellingMemo,
 }
 
 impl CorpusThemeService {
@@ -434,7 +433,6 @@ impl CorpusThemeService {
         Self {
             catalog,
             identity: Arc::new(identity),
-            labelling: crate::vocabulary_labelling::LabellingMemo::default(),
         }
     }
 

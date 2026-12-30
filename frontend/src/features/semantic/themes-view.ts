@@ -47,6 +47,7 @@ import {
 } from './facet-filters';
 import { FacetFiltersView } from './facet-filters-view';
 import { knowledgeProvenanceLabel } from './knowledge-evidence-view';
+import type { LabellingJobs } from './labelling-jobs';
 import { retainedFieldsView } from './retained-fields-view';
 import { type ClusterSelection, createScatter } from './scatter';
 import { stanceVerdictRow } from './stance';
@@ -107,6 +108,8 @@ export interface ThemesViewAttrs {
   readonly onExported?: (fileName: string) => void;
   /** Opens a new tab beside this one; the breadcrumb bar offers the button when given. */
   readonly onNewTab?: () => void;
+  /** The host's background labelling jobs, shared with the operation centre. */
+  readonly labellingJobs?: LabellingJobs;
 }
 
 const EXPORT_FORMATS: readonly {
@@ -1197,6 +1200,9 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
             mode === 'vocabulary' && !photoMode
               ? m(VocabularyThemesPanel, {
                   client: attrs.client,
+                  ...(attrs.labellingJobs === undefined
+                    ? {}
+                    : { labellingJobs: attrs.labellingJobs }),
                   scope: activeScope(),
                   renderPassage: (passage, failed, decision) =>
                     passageRow(passage, attrs, failed, decision),

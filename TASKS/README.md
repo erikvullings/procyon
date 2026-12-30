@@ -913,7 +913,7 @@ JSONL feeds and SKOS analysis:
 - [ ] 0482 Message-level results with "why it matched" *(frontend, semantic, medium — needs 0478)*
 - [ ] 0483 Import standard SKOS files and lift the vocabulary size limit *(semantic, frontend, medium)*
 - [ ] 0484 Case file and reproducible export of findings *(frontend, semantic, medium — needs 0477, 0480)*
-- [ ] 0485 Label in the background, incrementally, with progress *(semantic, frontend, medium — needs 0460)*
+- [x] 0485 Label in the background, incrementally, with progress *(semantic, frontend, medium — needs 0460)*
 - [ ] 0486 Discovered themes suggest new concepts *(semantic, frontend, low — needs 0460)*
 
 General architecture:

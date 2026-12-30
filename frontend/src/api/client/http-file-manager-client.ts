@@ -30,6 +30,7 @@ import type {
   CalculateFolderSizeResult,
   CancelKnowledgeAnswerRequest,
   CancelKnowledgeSearchRequest,
+  CancelLabellingJobRequest,
   ChatConversation,
   ChatConversationSummary,
   ChatFiles,
@@ -159,6 +160,7 @@ import type {
   KnowledgeSearchPlan,
   KnowledgeSearchResult,
   KnowledgeSourceLocation,
+  LabellingJobs,
   LaunchReveal,
   LinkDoctorPage,
   LinkOptions,
@@ -427,6 +429,7 @@ import {
   cacheArchivePassword as requestArchivePasswordCache,
   archiveSummary as requestArchiveSummary,
   assignFileTag as requestAssignFileTag,
+  cancelLabellingJob as requestCancelLabellingJob,
   cancelRecipeRun as requestCancelRecipeRun,
   cancelStanceJob as requestCancelStanceJob,
   changeVaultPassword as requestChangeVaultPasswordCall,
@@ -567,6 +570,7 @@ import {
   executeKnowledgeSearch as requestKnowledgeSearchExecution,
   planKnowledgeSearch as requestKnowledgeSearchPlan,
   resolveKnowledgeSource as requestKnowledgeSourceResolution,
+  getLabellingJobs as requestLabellingJobs,
   cancelLinkDoctorScan as requestLinkDoctorScanCancel,
   getLinkDoctorScan as requestLinkDoctorScanGet,
   startLinkDoctorScan as requestLinkDoctorScanStart,
@@ -4578,6 +4582,21 @@ export class HttpFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<VerifyConceptHitsResponse> {
     return expectStatus('verifyConceptHits', 200, requestVerifyConceptHits(request, init(signal)));
+  }
+
+  async getLabellingJobs(signal?: AbortSignal): Promise<LabellingJobs> {
+    return expectStatus('getLabellingJobs', 200, requestLabellingJobs(init(signal)));
+  }
+
+  async cancelLabellingJob(
+    request: CancelLabellingJobRequest,
+    signal?: AbortSignal,
+  ): Promise<LabellingJobs> {
+    return expectStatus(
+      'cancelLabellingJob',
+      200,
+      requestCancelLabellingJob(request, init(signal)),
+    );
   }
 
   async getStanceJobStatus(

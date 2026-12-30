@@ -39,6 +39,7 @@ import type {
   CancelImageGenerationRequestDto,
   CancelKnowledgeAnswerRequestDto,
   CancelKnowledgeSearchRequestDto,
+  CancelLabellingJobRequestDto,
   CaptureNoteRequestDto,
   CertificateFileDto,
   ChatConversationDto,
@@ -207,6 +208,7 @@ import type {
   KnowledgeSearchPlanDto,
   KnowledgeSearchResultDto,
   KnowledgeSourceLocationDto,
+  LabellingJobsDto,
   LinkDoctorPageDto,
   LinkOptionsDto,
   LinkOptionsRequestDto,
@@ -14168,6 +14170,84 @@ export const resolveKnowledgeSource = async (resolveKnowledgeSourceRequestDto: R
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(resolveKnowledgeSourceRequestDto)
+  }
+);}
+
+
+
+export type getLabellingJobsResponse200 = {
+  data: LabellingJobsDto
+  status: 200
+}
+
+export type getLabellingJobsResponseSuccess = (getLabellingJobsResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getLabellingJobsResponse = (getLabellingJobsResponseSuccess)
+
+export const getGetLabellingJobsUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/labelling`
+}
+
+export const getLabellingJobs = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<getLabellingJobsResponse> => {
+
+  return fetchMutator<getLabellingJobsResponse>(getGetLabellingJobsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type cancelLabellingJobResponse200 = {
+  data: LabellingJobsDto
+  status: 200
+}
+
+export type cancelLabellingJobResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type cancelLabellingJobResponse503 = {
+  data: ApplicationErrorDto
+  status: 503
+}
+
+export type cancelLabellingJobResponseSuccess = (cancelLabellingJobResponse200) & {
+  headers: Headers;
+};
+export type cancelLabellingJobResponseError = (cancelLabellingJobResponse403 | cancelLabellingJobResponse503) & {
+  headers: Headers;
+};
+
+export type cancelLabellingJobResponse = (cancelLabellingJobResponseSuccess | cancelLabellingJobResponseError)
+
+export const getCancelLabellingJobUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/labelling/cancel`
+}
+
+export const cancelLabellingJob = async (cancelLabellingJobRequestDto: CancelLabellingJobRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<cancelLabellingJobResponse> => {
+
+  return fetchMutator<cancelLabellingJobResponse>(getCancelLabellingJobUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(cancelLabellingJobRequestDto)
   }
 );}
 

@@ -153,6 +153,7 @@ const LANGUAGE_LABEL_KEYS = {
 } as const satisfies Readonly<Record<Locale, keyof typeof en.settings>>;
 
 export interface SettingsEditorAttrs {
+  readonly onVocabularyAttached?: () => void;
   readonly client: FileManagerClient;
   readonly settings: Settings;
   readonly initialSection?: SettingsSection;
@@ -1651,6 +1652,9 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                           '.row',
                           m(SemanticVocabularyManagement, {
                             client: current.client,
+                            ...(current.onVocabularyAttached === undefined
+                              ? {}
+                              : { onAttached: current.onVocabularyAttached }),
                             ...(current.activeWorkspaceId === undefined
                               ? {}
                               : { workspaceId: current.activeWorkspaceId }),

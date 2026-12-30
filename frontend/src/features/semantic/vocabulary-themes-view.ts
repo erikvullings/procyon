@@ -23,6 +23,7 @@ import {
   withFacetFilters,
 } from './facet-filters';
 import { FacetFiltersView } from './facet-filters-view';
+import { createLabellingJobs, type LabellingJobs } from './labelling-jobs';
 import { createScatter } from './scatter';
 import { filterByStance, type StanceFilter, StancePanel, stanceFilterSelect } from './stance';
 import { themeColour } from './themes-model';
@@ -67,6 +68,8 @@ export interface VocabularyThemesAttrs {
   readonly filterDraft?: FacetFilterDraft;
   readonly onFiltersApply?: (filters: FacetFilter[]) => void;
   readonly onFilterDraftChange?: (draft: FacetFilterDraft) => void;
+  /** The host's labelling jobs; the panel follows its own when none are shared. */
+  readonly labellingJobs?: LabellingJobs;
 }
 
 /**
@@ -129,6 +132,10 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
     | undefined;
   let skippedExamples = 0;
   let stanceFilter: StanceFilter = 'promotes';
+  let jobs: LabellingJobs | undefined;
+  let unsubscribe: (() => void) | undefined;
+  /** Publications seen when the shown labels were read. */
+  let labelsSeen = 0;
   const offeredExamples = new Set<string>();
   const declinedExamples = new Set<string>();
 
@@ -193,11 +200,16 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
     analysedFilters = JSON.stringify(filters);
     m.redraw();
     try {
+      // Read first, so a job that publishes while the themes are read is still noticed.
+      await jobs?.refresh();
+      if (current !== generation) return;
+      labelsSeen = jobs?.jobOf(vocabularyId)?.published ?? 0;
       const response = await attrs.client.analyzeVocabularyThemes(
         withFacetFilters(
           {
             scope: attrs.scope,
             vocabularyId,
+            backgroundLabelling: true,
           },
           filters,
         ),
@@ -229,6 +241,43 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
       if (current === generation) busy = false;
       m.redraw();
     }
+    // The request started a labelling job; follow it.
+    if (current === generation) await jobs?.refresh();
+  }
+
+  /** Reads the themes again once a job has published newer labels. */
+  function followLabels(): void {
+    const published = jobs?.jobOf(vocabularyId)?.published ?? 0;
+    if (busy || latestAttrs === undefined || published <= labelsSeen) return;
+    labelsSeen = published;
+    void readVerdictsAgain(latestAttrs);
+  }
+
+  function labellingNotice(): Vnode | undefined {
+    const job = jobs?.jobOf(vocabularyId);
+    if (job === undefined) return undefined;
+    if (!job.running)
+      return job.error == null
+        ? undefined
+        : m(
+            'p.fm-themes-error',
+            { role: 'alert' },
+            `${t('themes', 'labellingFailed')} ${job.error}`,
+          );
+    return m('.fm-themes-notice.fm-labelling-notice', { role: 'status' }, [
+      m('span', t('themes', 'labelsUpdating')),
+      job.total === 0
+        ? undefined
+        : m(
+            'span.fm-themes-muted',
+            t('themes', 'labellingProgress', { done: job.done, total: job.total }),
+          ),
+      m(
+        'button',
+        { type: 'button', onclick: () => void jobs?.cancel(job.vocabularyId) },
+        t('themes', 'labellingCancel'),
+      ),
+    ]);
   }
 
   async function load(attrs: VocabularyThemesAttrs): Promise<void> {
@@ -826,6 +875,8 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
   return {
     oncreate: ({ attrs }) => {
       latestAttrs = attrs;
+      jobs = attrs.labellingJobs ?? createLabellingJobs(() => attrs.client);
+      unsubscribe = jobs.subscribe(followLabels);
       void load(attrs);
     },
     onupdate: ({ attrs }) => {
@@ -843,6 +894,7 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
       }
     },
     onremove: () => {
+      unsubscribe?.();
       generation += 1;
       latestAttrs = undefined;
     },
@@ -909,6 +961,7 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
               t('themes', 'vocabularyAnalyzing'),
             )
           : undefined,
+        labellingNotice(),
         error === undefined ? undefined : m('p.fm-themes-error', { role: 'alert' }, error),
         examplePrompt === undefined
           ? undefined

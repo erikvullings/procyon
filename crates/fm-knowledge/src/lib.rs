@@ -27,6 +27,7 @@ pub mod knowledge_dsl;
 pub mod knowledge_evaluation;
 pub mod knowledge_evidence_cache;
 pub mod knowledge_release;
+pub mod labelling;
 pub mod rag_query_planning;
 pub mod rejection;
 pub mod semantic;

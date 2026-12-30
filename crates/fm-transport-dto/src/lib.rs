@@ -43,6 +43,7 @@ mod image_metadata;
 pub mod image_prompts;
 pub mod image_transform;
 pub mod knowledge;
+pub mod labelling;
 pub mod lan;
 pub mod link_doctor;
 pub mod llm_profile;
@@ -74,7 +75,7 @@ pub mod snapshot;
 pub mod snapshots;
 pub mod split;
 pub mod sqlite;
-pub mod stance;
+mod stance;
 pub mod system_location;
 pub mod terminal_assist;
 pub mod toolbar_layout;
@@ -313,6 +314,7 @@ pub use knowledge::{
     ListKnowledgeRootsRequestDto, ParseKnowledgeQueryRequestDto, PlanKnowledgeSearchRequestDto,
     ResolveKnowledgeSourceRequestDto,
 };
+pub use labelling::*;
 pub use lan::{
     AcceptLanOfferRequestDto, ConfigureLanRequestDto, LanConflictPolicyDto, LanDeviceDto,
     LanDeviceRequestDto, LanOfferDto, LanOfferRequestDto, LanPeerDto, LanStatusDto,

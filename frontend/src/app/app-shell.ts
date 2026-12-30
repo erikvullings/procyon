@@ -139,6 +139,7 @@ import {
   pdfImageProvenance,
   pdfPageRenderProvenance,
 } from '../features/semantic/evidence-provenance';
+import { createLabellingJobs } from '../features/semantic/labelling-jobs';
 import {
   createSettingsController,
   type SettingsControllerContext,
@@ -428,6 +429,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   let stopDropTracking: (() => void) | undefined;
   let settingsWiring: ReturnType<typeof createSettingsWiring>;
   let miscWiring: ReturnType<typeof createMiscWiring>;
+  const labellingJobs = createLabellingJobs(() => shellState.client);
   const browserTransferWiring = createBrowserTransferWiring({
     client: () => shellState.client,
     setStatus: (message) => {
@@ -1369,6 +1371,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
 
   const backendEventContext: BackendEventContext = createBackendEventContext({
     shellState,
+    // The job starts just after the event: give it a moment before reading.
+    indexingFinished: () => {
+      // The second read catches a job the host had not started by the first.
+      for (const delay of [1_000, 5_000]) setTimeout(() => void labellingJobs.refresh(), delay);
+    },
     opsWiring,
     settingsWiring,
     applyChecksumState,
@@ -2202,6 +2209,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   };
 
   const paneContentBuilderContext: PaneContentContext = {
+    labellingJobs,
     state: () => ({
       assistantByTab: shellState.assistantByTab,
       chatByTab: shellState.chatByTab,
@@ -2695,7 +2703,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       platform: ui(shellState).platform,
       operationCentreVisible: ui(shellState).workspace?.operationCentre.visible === true,
       operations: panels(shellState).operations,
-      backgroundJobs: [...browserTransferWiring.jobs(), ...photoJobCards()],
+      backgroundJobs: [
+        ...browserTransferWiring.jobs(),
+        ...photoJobCards(),
+        ...labellingJobs.cards(),
+      ],
       pendingConflict: requests(shellState).pendingConflict,
       sshPrompt: requests(shellState).sshPrompt,
       connections: environment(shellState).connections,
@@ -3424,6 +3436,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         if (shellState.removed) unsubscribe();
         else shellState.unsubscribeEvents = unsubscribe;
       });
+      // A job may already be running: show it after a reload.
+      void labellingJobs.refresh();
     },
 
     onupdate: () => {
@@ -4748,6 +4762,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                         ? m('p', t('shell', 'loading'))
                         : ui(shellState).settingsDialogOpen
                           ? m(SettingsEditor, {
+                              onVocabularyAttached: () => void labellingJobs.refresh(),
                               client: attrs.client,
                               settings: currentSettings,
                               initialSection: ui(shellState).settingsInitialSection,

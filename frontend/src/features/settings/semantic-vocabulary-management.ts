@@ -14,6 +14,8 @@ import { busyButtonAttrs } from './busy-button';
 export interface SemanticVocabularyManagementAttrs {
   readonly client: SemanticClient;
   readonly workspaceId?: WorkspaceId;
+  /** An attachment starts a background labelling job in the host. */
+  readonly onAttached?: () => void;
 }
 
 function message(error: unknown): string {
@@ -283,6 +285,7 @@ export const SemanticVocabularyManagement: FactoryComponent<
                                   : { workspaceId: attrs.workspaceId }),
                               });
                               replaceVocabulary(updated);
+                              attrs.onAttached?.();
                             } catch (cause) {
                               error = message(cause);
                             } finally {

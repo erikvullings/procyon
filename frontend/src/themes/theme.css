@@ -7097,6 +7097,10 @@ button.fm-activity-count {
   background: var(--fm-surface-muted, var(--fm-hover));
 }
 
+.fm-labelling-notice {
+  justify-content: flex-start;
+}
+
 .fm-themes-layout {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
@@ -7256,7 +7260,7 @@ button.fm-activity-count {
 .fm-stance-chip {
   padding: 0 0.45rem;
   border: 1px solid currentcolor;
-  border-radius: 999px;
+  border-radius: var(--fm-radius-pill);
   font-size: var(--fm-type-label);
 }
 

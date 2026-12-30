@@ -19,8 +19,7 @@
 //! closer negative example vetoes the concept for that chunk. Each chunk keeps at most a few
 //! concepts, the ones furthest above their thresholds.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::{Arc, Mutex};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -28,6 +27,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::corpus_theme_storage::CorpusScope;
 use crate::corpus_themes::{CorpusThemeError, CorpusThemeService};
+use crate::semantic_storage::chunk_hash;
+use crate::semantic_storage::labelling_memo::{LabellingRecord, LabellingUpdate};
 use crate::semantic_storage::{
     CatalogReader, ConceptAnnotation, ConceptAnnotationGeneration, ConceptEvidenceKind,
 };
@@ -181,6 +182,9 @@ impl LabellingConfig {
 pub struct LabellingOutcome {
     /// Published annotation generation.
     pub generation: u64,
+    /// Chunk texts compared with the concepts now; the rest were remembered.
+    #[serde(default)]
+    pub labelled: u64,
     /// Whether the existing labelling already matched this request, so nothing was recomputed.
     pub unchanged: bool,
     /// Eligible chunks compared.
@@ -191,42 +195,21 @@ pub struct LabellingOutcome {
     pub matched_concepts: u32,
 }
 
-/// What the last labelling of one vocabulary in one scope was computed from.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct LabelledState {
-    request_digest: String,
-    documents_revision: String,
-    matching_digest: String,
-}
+/// Share of the last full pass's texts that may be added before thresholds are measured again.
+const FULL_PASS_GROWTH_DIVISOR: u64 = 4;
 
-/// In-memory record of finished labellings, so repeating a request on an unchanged index is
-/// free. A worker restart forgets it and labels once more.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct LabellingMemo {
-    state: Arc<Mutex<HashMap<String, LabelledState>>>,
-}
+/// Matches by content hash, with an empty record identity.
+type TextMatches = HashMap<String, Vec<ConceptAnnotation>>;
 
-impl LabellingMemo {
-    fn key(scope: &CorpusScope, vocabulary_id: &str) -> String {
-        format!(
-            "{}\0{}\0{vocabulary_id}\0{}",
-            scope.tenant_id,
-            scope.library_id,
-            scope.scope_key()
-        )
-    }
-
-    fn is_current(&self, key: &str, wanted: &LabelledState) -> bool {
-        self.state
-            .lock()
-            .is_ok_and(|state| state.get(key) == Some(wanted))
-    }
-
-    fn remember(&self, key: String, done: LabelledState) {
-        if let Ok(mut state) = self.state.lock() {
-            state.insert(key, done);
-        }
-    }
+/// What one scan of the scope produced.
+struct Matched {
+    /// Annotations of every chunk in the scope.
+    annotations: Vec<ConceptAnnotation>,
+    /// Texts compared now rather than remembered.
+    fresh: TextMatches,
+    /// Records the scan covered.
+    records: HashSet<String>,
+    chunks: u64,
 }
 
 /// One concept text vector scaled to unit length.
@@ -421,32 +404,44 @@ impl CorpusThemeService {
             .map(|document| u64::from(document.chunk_count))
             .sum::<u64>();
         progress(0, chunk_total);
-        let wanted = LabelledState {
-            request_digest: request_digest.to_owned(),
-            documents_revision: documents_revision(&documents),
-            matching_digest: matching_digest(lexical_labels, config)?,
-        };
-        let key = LabellingMemo::key(scope, vocabulary_id);
+        let request_matching = matching_digest(lexical_labels, config)?;
+        let revision = documents_revision(&documents);
+        let scope_key = scope.scope_key();
+        let (tenant, library) = (&scope.tenant_id, &scope.library_id);
         if cancellation.is_cancelled() {
             return Err(CorpusThemeError::Cancelled);
         }
         let active = self
             .catalog
-            .active_concept_generations(&scope.tenant_id, &scope.library_id)?
+            .active_concept_generations(tenant, library)?
             .into_iter()
             .find(|(vocabulary, _)| vocabulary == vocabulary_id);
-        if let Some((_, generation)) = active
-            && self.labelling.is_current(&key, &wanted)
+        // Remembered matches are only usable for the same concepts and configuration.
+        let memo = self
+            .catalog
+            .labelling_record(tenant, library, vocabulary_id)?
+            .filter(|memo| {
+                active.is_some()
+                    && memo.request_digest == request_digest
+                    && memo.matching_digest == request_matching
+                    && units
+                        .iter()
+                        .all(|unit| memo.thresholds.contains_key(&unit.uri))
+            });
+        if let (Some((_, generation)), Some(_)) = (&active, &memo)
+            && self
+                .catalog
+                .labelled_scope_revision(tenant, library, vocabulary_id, &scope_key)?
+                .as_ref()
+                == Some(&revision)
         {
-            if cancellation.is_cancelled() {
-                return Err(CorpusThemeError::Cancelled);
-            }
             progress(chunk_total, chunk_total);
             if cancellation.is_cancelled() {
                 return Err(CorpusThemeError::Cancelled);
             }
             return Ok(LabellingOutcome {
-                generation,
+                generation: *generation,
+                labelled: 0,
                 unchanged: true,
                 chunks: chunk_total,
                 annotations: 0,
@@ -454,22 +449,82 @@ impl CorpusThemeService {
             });
         }
 
-        let thresholds =
-            self.background_thresholds(&reader, scope, &units, chunk_total, config, cancellation)?;
-        let (annotations, chunks) = self.match_chunks(
+        let mut known = match &memo {
+            Some(_) => self
+                .catalog
+                .labelled_texts(tenant, library, vocabulary_id)?,
+            None => TextMatches::new(),
+        };
+        // Thresholds describe the corpus they were measured on; measure again once it has grown.
+        let grown = match &memo {
+            Some(memo) => {
+                let added = memo.added_texts
+                    + self.count_new_texts(&reader, scope, &known, cancellation)?;
+                added > memo.full_pass_texts / FULL_PASS_GROWTH_DIVISOR
+            }
+            None => false,
+        };
+        let full = memo.is_none() || grown;
+        // New thresholds or concepts invalidate every label, so a full pass covers all that was
+        // labelled before, not only the scope asked for now.
+        let mut pass_scope = scope.clone();
+        let mut pass_chunks = chunk_total;
+        if full {
+            known.clear();
+            let mut sources = self
+                .catalog
+                .labelled_sources(tenant, library, vocabulary_id)?;
+            sources.extend(scope.source_ids.iter().cloned());
+            pass_scope.source_ids = sources.into_iter().collect();
+            if pass_scope.scope_key() != scope_key {
+                pass_chunks = reader
+                    .corpus_documents_snapshot(&pass_scope, || cancellation.is_cancelled())?
+                    .iter()
+                    .map(|document| u64::from(document.chunk_count))
+                    .sum();
+                progress(0, pass_chunks);
+            }
+        }
+        let thresholds = match &memo {
+            Some(memo) if !full => units
+                .iter()
+                .map(|unit| memo.thresholds[&unit.uri])
+                .collect(),
+            _ => self.background_thresholds(
+                &reader,
+                &pass_scope,
+                &units,
+                pass_chunks,
+                config,
+                cancellation,
+            )?,
+        };
+        let matched = self.match_chunks(
             &reader,
-            scope,
+            &pass_scope,
             &units,
             &thresholds,
             &matcher,
             config,
+            &known,
             cancellation,
             progress,
-            chunk_total,
+            pass_chunks,
         )?;
         drop(reader);
         if cancellation.is_cancelled() {
             return Err(CorpusThemeError::Cancelled);
+        }
+        let chunks = matched.chunks;
+        let mut annotations = matched.annotations;
+        // Another scope's labels stay, as long as they were made for the same concepts.
+        if memo.is_some() {
+            annotations.extend(
+                self.catalog
+                    .published_annotations(tenant, library, vocabulary_id)?
+                    .into_iter()
+                    .filter(|annotation| !matched.records.contains(&annotation.record_id)),
+            );
         }
         let matched_concepts = u32::try_from(
             annotations
@@ -479,16 +534,14 @@ impl CorpusThemeService {
                 .len(),
         )
         .unwrap_or(u32::MAX);
-        let generation = self.catalog.next_concept_generation(
-            &scope.tenant_id,
-            &scope.library_id,
-            vocabulary_id,
-        )?;
+        let generation = self
+            .catalog
+            .next_concept_generation(tenant, library, vocabulary_id)?;
         let annotation_count = annotations.len() as u64;
         self.catalog
             .stage_concept_annotations(&ConceptAnnotationGeneration {
-                tenant_id: scope.tenant_id.clone(),
-                library_id: scope.library_id.clone(),
+                tenant_id: tenant.clone(),
+                library_id: library.clone(),
                 vocabulary_id: vocabulary_id.to_owned(),
                 generation,
                 annotations,
@@ -496,24 +549,79 @@ impl CorpusThemeService {
         if cancellation.is_cancelled() {
             return Err(CorpusThemeError::Cancelled);
         }
-        self.catalog.publish_concept_annotations(
-            &scope.tenant_id,
-            &scope.library_id,
+        // Publishing and remembering are two writes: with no record in between, an interrupted
+        // run is followed by a full pass instead of trusting labels it did not describe.
+        self.catalog
+            .forget_labelling_record(tenant, library, vocabulary_id)?;
+        self.catalog
+            .publish_concept_annotations(tenant, library, vocabulary_id, generation)?;
+        let labelled = matched.fresh.len() as u64;
+        let record = LabellingRecord {
+            request_digest: request_digest.to_owned(),
+            matching_digest: request_matching,
+            thresholds: units
+                .iter()
+                .map(|unit| unit.uri.clone())
+                .zip(thresholds)
+                .collect(),
+            full_pass_texts: match &memo {
+                Some(memo) if !full => memo.full_pass_texts,
+                _ => labelled,
+            },
+            added_texts: match &memo {
+                Some(memo) if !full => memo.added_texts + labelled,
+                _ => 0,
+            },
+        };
+        self.catalog.remember_labelling(
+            tenant,
+            library,
             vocabulary_id,
-            generation,
+            &LabellingUpdate {
+                record: &record,
+                reset: full,
+                matches: &matched.fresh,
+                scope_key: &scope_key,
+                source_ids: &scope.source_ids,
+                documents_revision: &revision,
+            },
         )?;
-        self.labelling.remember(key, wanted);
-        progress(chunk_total, chunk_total);
+        progress(pass_chunks, pass_chunks);
+        // The labels are published and remembered by now; the caller still asked to stop.
         if cancellation.is_cancelled() {
             return Err(CorpusThemeError::Cancelled);
         }
         Ok(LabellingOutcome {
             generation,
+            labelled,
             unchanged: false,
             chunks,
             annotations: annotation_count,
             matched_concepts,
         })
+    }
+
+    /// Distinct texts of the scope that have no remembered matches.
+    fn count_new_texts(
+        &self,
+        reader: &CatalogReader,
+        scope: &CorpusScope,
+        known: &TextMatches,
+        cancellation: &CancellationToken,
+    ) -> Result<u64, CorpusThemeError> {
+        let mut new = HashSet::new();
+        reader.visit_corpus_chunks_snapshot(
+            scope,
+            |chunk| {
+                let hash = chunk_hash(&chunk.text);
+                if !known.contains_key(&hash) {
+                    new.insert(hash);
+                }
+                true
+            },
+            || cancellation.is_cancelled(),
+        )?;
+        Ok(new.len() as u64)
     }
 
     /// Per concept, the raw-cosine score a chunk must reach: its background median plus the scaled
@@ -593,11 +701,14 @@ impl CorpusThemeService {
         thresholds: &[f32],
         matcher: &LexicalMatcher,
         config: &LabellingConfig,
+        known: &TextMatches,
         cancellation: &CancellationToken,
         progress: &dyn Fn(u64, u64),
         chunk_total: u64,
-    ) -> Result<(Vec<ConceptAnnotation>, u64), CorpusThemeError> {
+    ) -> Result<Matched, CorpusThemeError> {
         let mut annotations = Vec::new();
+        let mut fresh = TextMatches::new();
+        let mut records = HashSet::new();
         let (mut chunks, mut failure) = (0_u64, None);
         let has_vectors = units.iter().any(|unit| !unit.vectors.is_empty());
         let mut candidates: Vec<MatchCandidate> = Vec::new();
@@ -609,6 +720,18 @@ impl CorpusThemeService {
                 if cancellation.is_cancelled() {
                     failure = Some(CorpusThemeError::Cancelled);
                     return false;
+                }
+                records.insert(chunk.chunk_id.clone());
+                let hash = chunk_hash(&chunk.text);
+                if let Some(matches) = known.get(&hash).or_else(|| fresh.get(&hash)) {
+                    annotations.extend(matches.iter().map(|annotation| ConceptAnnotation {
+                        record_id: chunk.chunk_id.clone(),
+                        ..annotation.clone()
+                    }));
+                    if chunks.is_multiple_of(CANCELLATION_STRIDE) {
+                        progress(chunks.min(chunk_total), chunk_total);
+                    }
+                    return true;
                 }
                 let norm = if has_vectors {
                     let Some(norm) = unit_norm(&chunk.vector, units) else {
@@ -656,8 +779,9 @@ impl CorpusThemeService {
                         .total_cmp(&left.rank)
                         .then_with(|| units[left.position].uri.cmp(&units[right.position].uri))
                 });
+                let mut matches = Vec::new();
                 for candidate in candidates.iter().take(config.max_concepts_per_chunk) {
-                    annotations.push(ConceptAnnotation {
+                    matches.push(ConceptAnnotation {
                         record_id: chunk.chunk_id.clone(),
                         concept_uri: units[candidate.position].uri.clone(),
                         confidence: candidate.score,
@@ -668,6 +792,17 @@ impl CorpusThemeService {
                         threshold: candidate.threshold,
                     });
                 }
+                annotations.extend(matches.iter().cloned());
+                fresh.insert(
+                    hash,
+                    matches
+                        .into_iter()
+                        .map(|annotation| ConceptAnnotation {
+                            record_id: String::new(),
+                            ..annotation
+                        })
+                        .collect(),
+                );
                 if chunks.is_multiple_of(CANCELLATION_STRIDE) {
                     progress(chunks.min(chunk_total), chunk_total);
                 }
@@ -678,7 +813,12 @@ impl CorpusThemeService {
         match failure {
             Some(error) => Err(error),
             None if cancellation.is_cancelled() => Err(CorpusThemeError::Cancelled),
-            None => Ok((annotations, chunks)),
+            None => Ok(Matched {
+                annotations,
+                fresh,
+                records,
+                chunks,
+            }),
         }
     }
 }

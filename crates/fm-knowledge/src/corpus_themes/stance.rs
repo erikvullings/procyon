@@ -13,6 +13,7 @@ use fm_transport_dto::{
 use tokio_util::sync::CancellationToken;
 
 use super::CorpusThemeCoordinator;
+use super::Labelling;
 use crate::error::KnowledgeError;
 use crate::llm_gateway::KnowledgeLlm;
 use crate::semantic_vocabulary::{SkosConcept, Vocabulary};
@@ -62,6 +63,10 @@ fn current<'a>(
 impl CorpusThemeCoordinator {
     /// [`Self::analyze_vocabulary`] with each passage's verdict. A verified vocabulary returns
     /// more passages per concept, so filtering by stance still has something to show.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "each input is one independently authorized or injected part of the request"
+    )]
     pub async fn analyze_vocabulary_with_stance(
         &self,
         scope: CorpusScope,
@@ -69,23 +74,27 @@ impl CorpusThemeCoordinator {
         min_confidence: Option<f32>,
         titles: &HashMap<String, String>,
         stance: &StanceService,
+        background_labelling: bool,
         cancellation: &CancellationToken,
     ) -> Result<VocabularyThemesResponseDto, KnowledgeError> {
         let verdicts = stance.verdicts(vocabulary.id.as_str())?;
-        let mut response = if verdicts.is_empty() {
-            self.analyze_vocabulary(scope, vocabulary, min_confidence, titles, cancellation)
-                .await?
+        let labelling = if background_labelling {
+            Labelling::Published
         } else {
-            self.analyze_vocabulary_with_passages(
+            Labelling::Now(None)
+        };
+        let passages = (!verdicts.is_empty()).then_some(MAX_TOP_N);
+        let mut response = self
+            .analyze_vocabulary_inner(
                 scope,
                 vocabulary,
                 min_confidence,
-                MAX_TOP_N,
                 titles,
                 cancellation,
+                labelling,
+                passages,
             )
-            .await?
-        };
+            .await?;
         for concept in response
             .themes
             .iter_mut()

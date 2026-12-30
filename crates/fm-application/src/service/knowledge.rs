@@ -129,6 +129,13 @@ impl FileManagerService {
             .map_err(|error| {
                 ApplicationError::from(crate::semantic_vocabulary::vocabulary_error(error))
             })?;
+        if request.background_labelling {
+            self.labelling.start(
+                self.corpus_themes.clone(),
+                scope.clone(),
+                vocabulary.clone(),
+            );
+        }
         self.corpus_themes
             .analyze_vocabulary_with_stance(
                 scope,
@@ -136,6 +143,7 @@ impl FileManagerService {
                 request.min_confidence,
                 &titles,
                 &self.stance,
+                request.background_labelling,
                 &tokio_util::sync::CancellationToken::new(),
             )
             .await

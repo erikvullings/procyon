@@ -14,6 +14,7 @@ import type {
   AttachSemanticVocabularyRequest,
   CancelKnowledgeAnswerRequest,
   CancelKnowledgeSearchRequest,
+  CancelLabellingJobRequest,
   ChatConversation,
   ChatConversationSummary,
   ChatFiles,
@@ -67,6 +68,7 @@ import type {
   KnowledgeSearchPlan,
   KnowledgeSearchResult,
   KnowledgeSourceLocation,
+  LabellingJobs,
   ListKnowledgeRootsRequest,
   LlmDiscoveryChoice,
   LlmDiscoveryStatus,
@@ -192,6 +194,11 @@ export interface SemanticClient {
   ): Promise<VerifyConceptHitsResponse>;
 
   /** Progress of the latest stance verification job of a vocabulary. */
+  getLabellingJobs(signal?: AbortSignal): Promise<LabellingJobs>;
+  cancelLabellingJob(
+    request: CancelLabellingJobRequest,
+    signal?: AbortSignal,
+  ): Promise<LabellingJobs>;
   getStanceJobStatus(request: StanceJobRequest, signal?: AbortSignal): Promise<StanceJobStatus>;
 
   /** Stops the job; verdicts already stored stay. */

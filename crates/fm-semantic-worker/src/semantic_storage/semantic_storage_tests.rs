@@ -2288,7 +2288,7 @@ fn review_sample_validation_and_schema_13_migration() {
             row.get::<_, i64>(0)
         })
         .expect("schema version");
-    assert_eq!(version, 14);
+    assert_eq!(version, CATALOG_SCHEMA_VERSION);
     let table = connection
         .query_row(
             "SELECT COUNT(*) FROM sqlite_master

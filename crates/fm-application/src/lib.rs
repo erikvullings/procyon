@@ -5,6 +5,7 @@
 //! primitives. Both the Axum host and the Tauri host are thin adapters over
 //! this crate, which is what guarantees the two behave identically.
 
+pub use fm_knowledge::labelling;
 pub use fm_knowledge::stance;
 pub use fm_knowledge::{
     KnowledgeError, Rejection, corpus_theme_export, corpus_themes, document_conversion,

@@ -32,6 +32,7 @@ const TEST_TIMEOUT: Duration = Duration::from_secs(2);
 
 fn test_outcome() -> ThemeResponse {
     ThemeResponse::Labelled(LabellingOutcome {
+        labelled: 0,
         generation: 1,
         unchanged: false,
         chunks: 1,

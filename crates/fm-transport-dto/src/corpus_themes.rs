@@ -275,6 +275,9 @@ pub struct AnalyzeVocabularyThemesRequestDto {
     /// Typed record-facet predicates applied before vocabulary ranking.
     #[serde(default)]
     pub facets: Vec<FacetFilterDto>,
+    /// Return the labels already published at once and label new text in the background.
+    #[serde(default)]
+    pub background_labelling: bool,
 }
 
 /// One explicit analyst action on a vocabulary passage.

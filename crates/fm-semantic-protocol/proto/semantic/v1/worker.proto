@@ -1138,6 +1138,7 @@ message LabelConceptsResponse {
   uint64 chunks = 3;
   uint64 annotations = 4;
   uint32 matched_concepts = 5;
+  uint64 labelled = 6;
 }
 
 message ThemeProfileTooWeak {

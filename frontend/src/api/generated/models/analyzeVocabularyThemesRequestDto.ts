@@ -9,6 +9,8 @@ import type { RagScopeDto } from './ragScopeDto.ts';
  * Groups the documents of a scope by the concepts of one SKOS vocabulary (task 0456).
  */
 export interface AnalyzeVocabularyThemesRequestDto {
+  /** Return the labels already published at once and label new text in the background. */
+  backgroundLabelling?: boolean;
   /** Typed record-facet predicates applied before vocabulary ranking. */
   facets?: FacetFilterDto[];
   /**

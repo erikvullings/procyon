@@ -32,6 +32,8 @@ export interface BackendEventContextDeps {
   readonly activeDirectory: () => { paneId: PaneId; location: Location } | undefined;
   readonly activeTabKey: (paneId: PaneId) => string;
   readonly operationSettled?: (operation: Operation) => void;
+  /** An index run completed, so the host may have started labelling the new text. */
+  readonly indexingFinished?: () => void;
 }
 
 /** The context `createBackendEventHandler` runs against: shell state plus the actions it takes. */
@@ -107,6 +109,7 @@ export function createBackendEventContext(deps: BackendEventContextDeps): Backen
       }
     },
     onSemanticIngestionProgress: (progress) => {
+      if (progress.stage === 'complete') deps.indexingFinished?.();
       if (['complete', 'cancelled', 'skipped'].includes(progress.stage)) {
         shellState.semanticJobs.delete(progress.jobId);
         if (

@@ -12802,6 +12802,70 @@
         }
       }
     },
+    "/api/v1/semantic/labelling": {
+      "get": {
+        "operationId": "getLabellingJobs",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabellingJobsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/semantic/labelling/cancel": {
+      "post": {
+        "operationId": "cancelLabellingJob",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelLabellingJobRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabellingJobsDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/semantic/library/capabilities": {
       "get": {
         "operationId": "getSemanticLibraryCapabilities",
@@ -18562,6 +18626,10 @@
           "vocabularyId"
         ],
         "properties": {
+          "backgroundLabelling": {
+            "type": "boolean",
+            "description": "Return the labels already published at once and label new text in the background."
+          },
           "facets": {
             "type": "array",
             "items": {
@@ -19727,6 +19795,19 @@
             "type": "string",
             "format": "uuid",
             "description": "Identity supplied when the search was started."
+          }
+        }
+      },
+      "CancelLabellingJobRequestDto": {
+        "type": "object",
+        "description": "Names the labelling job to stop.",
+        "required": [
+          "vocabularyId"
+        ],
+        "properties": {
+          "vocabularyId": {
+            "type": "string",
+            "description": "Vocabulary being labelled."
           }
         }
       },
@@ -31423,6 +31504,78 @@
             "default": 6.0,
             "maximum": 100,
             "minimum": 0
+          }
+        }
+      },
+      "LabellingJobDto": {
+        "type": "object",
+        "description": "State of the labelling job of one vocabulary.",
+        "required": [
+          "vocabularyId",
+          "name",
+          "running",
+          "done",
+          "total",
+          "cancelled",
+          "published"
+        ],
+        "properties": {
+          "cancelled": {
+            "type": "boolean",
+            "description": "Whether the person stopped the job; the previous labels stay."
+          },
+          "done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Chunks handled so far in the current pass.",
+            "minimum": 0
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the latest job failed."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its display name."
+          },
+          "published": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Counts publications of new labels, so a view knows when to read them again.",
+            "minimum": 0
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether the job is running or waiting for its turn."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Chunks of the current pass; zero until known.",
+            "minimum": 0
+          },
+          "vocabularyId": {
+            "type": "string",
+            "description": "Vocabulary being labelled."
+          }
+        }
+      },
+      "LabellingJobsDto": {
+        "type": "object",
+        "description": "Every labelling job since the host started.",
+        "required": [
+          "jobs"
+        ],
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LabellingJobDto"
+            },
+            "description": "Latest job per vocabulary."
           }
         }
       },

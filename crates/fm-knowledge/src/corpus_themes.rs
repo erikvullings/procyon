@@ -36,6 +36,7 @@ use fm_transport_dto::{
 use tokio_util::sync::CancellationToken;
 
 mod analyst;
+mod labelling;
 mod stance;
 pub use stance::apply_stance_to_sample;
 mod dto;
@@ -973,9 +974,14 @@ fn labelling_digest(
 /// Largest number of sources handed to a theme-filtered search.
 const THEME_SEARCH_SOURCE_LIMIT: usize = 1_024;
 
+pub(crate) use labelling::Labelling;
+
 /// Coordinates theme requests over one worker capability.
+#[derive(Clone)]
 pub struct CorpusThemeCoordinator {
     capability: Arc<dyn CorpusThemeCapability>,
+    /// One labelling at a time: two passes would claim the same generation number.
+    labelling: Arc<tokio::sync::Mutex<()>>,
 }
 
 fn validate_scope(scope: &CorpusScope) -> Result<(), KnowledgeError> {
@@ -989,7 +995,10 @@ impl CorpusThemeCoordinator {
     /// Creates a coordinator around an explicit capability.
     #[must_use]
     pub fn new(capability: Arc<dyn CorpusThemeCapability>) -> Self {
-        Self { capability }
+        Self {
+            capability,
+            labelling: Arc::default(),
+        }
     }
 
     /// Current facts about an authorized scope.
@@ -1091,7 +1100,7 @@ impl CorpusThemeCoordinator {
             min_confidence,
             titles,
             cancellation,
-            None,
+            Labelling::Now(None),
             None,
         )
         .await
@@ -1113,7 +1122,7 @@ impl CorpusThemeCoordinator {
             min_confidence,
             titles,
             cancellation,
-            None,
+            Labelling::Now(None),
             Some(passages),
         )
         .await
@@ -1136,7 +1145,7 @@ impl CorpusThemeCoordinator {
             min_confidence,
             titles,
             cancellation,
-            Some(progress),
+            Labelling::Now(Some(progress)),
             None,
         )
         .await
@@ -1153,7 +1162,7 @@ impl CorpusThemeCoordinator {
         min_confidence: Option<f32>,
         titles: &HashMap<String, String>,
         cancellation: &CancellationToken,
-        progress: Option<&mut (dyn FnMut(u64, u64) + Send)>,
+        labelling: Labelling<'_>,
         passages: Option<usize>,
     ) -> Result<VocabularyThemesResponseDto, KnowledgeError> {
         validate_scope(&scope)?;
@@ -1192,10 +1201,14 @@ impl CorpusThemeCoordinator {
                     .collect(),
             })
             .collect::<Vec<_>>();
-        let labelling_unavailable = match self
-            .label_vocabulary_inner(&scope, vocabulary, cancellation, progress)
-            .await
-        {
+        let labelled = match labelling {
+            Labelling::Now(progress) => self
+                .label(&scope, vocabulary, cancellation, progress)
+                .await
+                .map(|_| ()),
+            Labelling::Published => Ok(()),
+        };
+        let labelling_unavailable = match labelled {
             Ok(()) => false,
             Err(CorpusThemeCapabilityError::Worker(CorpusThemeError::EmptyScope)) => {
                 return Ok(VocabularyThemesResponseDto {
@@ -1264,60 +1277,6 @@ impl CorpusThemeCoordinator {
             }
             Err(error) => Err(theme_error_to_application(error)),
         }
-    }
-
-    /// Makes sure the scope's indexed text is labelled with the vocabulary's current concepts.
-    ///
-    /// The worker keeps the existing labelling when neither the vocabulary's texts nor the
-    /// indexed documents changed, so calling this before every analysis costs one cheap request.
-    async fn label_vocabulary_inner(
-        &self,
-        scope: &CorpusScope,
-        vocabulary: &Vocabulary,
-        cancellation: &CancellationToken,
-        progress: Option<&mut (dyn FnMut(u64, u64) + Send)>,
-    ) -> Result<(), CorpusThemeCapabilityError> {
-        scope.validate().map_err(CorpusThemeError::from)?;
-        let label_scope = CorpusScope {
-            facet_filters: Vec::new(),
-            ..scope.clone()
-        };
-        let concepts = concept_texts(vocabulary);
-        let lexical_labels = lexical_labels(vocabulary);
-        validate_concept_texts(&concepts, &lexical_labels)?;
-        let config = vocabulary.labelling_config.clone();
-        config.validate()?;
-        let digest = labelling_digest(vocabulary.id.as_str(), &concepts, &lexical_labels, &config);
-        match progress {
-            Some(progress) => {
-                self.capability
-                    .label_vocabulary_with_progress_and_options(
-                        label_scope.clone(),
-                        vocabulary.id.as_str().to_owned(),
-                        digest,
-                        concepts,
-                        lexical_labels,
-                        config,
-                        cancellation,
-                        progress,
-                    )
-                    .await
-            }
-            None => {
-                self.capability
-                    .label_vocabulary_with_options(
-                        label_scope.clone(),
-                        vocabulary.id.as_str().to_owned(),
-                        digest,
-                        concepts,
-                        lexical_labels,
-                        config,
-                        cancellation,
-                    )
-                    .await
-            }
-        }
-        .map(|_| ())
     }
 
     /// Re-authorizes a visible scope into the exact sources the worker may read.

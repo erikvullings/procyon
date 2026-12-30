@@ -95,6 +95,7 @@ import { FileViewer } from '../preview/file-viewer';
 import { fileViewerAttrs } from '../preview/file-viewer-attrs';
 import type { FileViewerController, FileViewerState } from '../preview/file-viewer-controller';
 import { type GalleryPosition, galleryWindow } from '../preview/gallery';
+import type { LabellingJobs } from '../semantic/labelling-jobs';
 import type { BrowserTransferController } from '../transfer/browser-transfer-controller';
 import { createPaneDropTargets } from './pane-drop-targets';
 
@@ -261,6 +262,7 @@ export interface PaneContentState {
 }
 
 export interface PaneContentContext {
+  readonly labellingJobs: LabellingJobs;
   /** The drop rules shared with the directory tree. */
   readonly locationDrop: LocationDrop;
   /** False for a location known to be read-only; breadcrumbs and favourites ask this. */
@@ -1633,6 +1635,7 @@ export function createPaneContentBuilder(
                                 };
                           return m(ThemesView, {
                             client,
+                            labellingJobs: context.labellingJobs,
                             ...(photos === undefined ? {} : { photos }),
                             scopes: themes.scopes,
                             onNewTab: () => context.openNewTab?.(paneId),

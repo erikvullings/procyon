@@ -23,6 +23,7 @@ mod summaries;
 mod catalog_ops;
 
 mod annotations;
+pub(crate) mod labelling_memo;
 
 pub(crate) mod analyst_decisions;
 pub(crate) mod review_sample;

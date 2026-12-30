@@ -161,7 +161,8 @@ fn stage_document(
                     chunk.topic,
                     document.bytes().map(u64::from).sum::<u64>() * 97
                         + position as u64
-                        + generation * 7,
+                        // Explicit text keeps its vector across generations, as a real model would.
+                        + chunk.content.map_or(generation * 7, |_| 0),
                 ),
                 record_kind: "chunk".into(),
                 excerpt: content.clone(),
@@ -2623,4 +2624,113 @@ fn below_threshold_vector_cannot_supply_score_for_a_weaker_lexical_hit() {
             crate::semantic_storage::ConceptEvidenceKind::Lexical
         );
     }
+}
+
+#[test]
+fn only_new_text_is_compared_and_a_restart_labels_nothing_again() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &ALL_DOCS);
+    let concepts = [concept_vector(CONCEPT_A, 0), concept_vector(CONCEPT_B, 1)];
+    let scope = scope_of(&ALL_DOCS);
+    let label = |service: &CorpusThemeService, scope: &CorpusScope, digest: &str| {
+        service
+            .label_vocabulary(
+                scope,
+                "topics",
+                digest,
+                &concepts,
+                &LabellingConfig::default(),
+                &CancellationToken::new(),
+            )
+            .unwrap()
+    };
+    let service = CorpusThemeService::new(catalog.clone(), identity());
+    let first = label(&service, &scope, "digest-1");
+    assert!(first.labelled > 0);
+
+    // A new service stands for a restarted worker.
+    let restarted = CorpusThemeService::new(catalog.clone(), identity());
+    let again = label(&restarted, &scope, "digest-1");
+    assert!(again.unchanged);
+    assert_eq!((again.labelled, again.generation), (0, first.generation));
+
+    // Appending text labels the appended text only, although every chunk gets a new identity.
+    let feed = |texts: &[&'static str]| {
+        texts
+            .iter()
+            .map(|text| ChunkSpec {
+                content: Some(text),
+                ..spec(0)
+            })
+            .collect::<Vec<_>>()
+    };
+    stage_document(
+        &catalog,
+        "doc-a",
+        2,
+        &feed(&[
+            "harbour harbour notes of the first appended record",
+            "harbour harbour notes of the second appended record",
+        ]),
+    );
+    assert_eq!(label(&restarted, &scope, "digest-1").labelled, 2);
+    stage_document(
+        &catalog,
+        "doc-a",
+        3,
+        &feed(&[
+            "harbour harbour notes of the first appended record",
+            "harbour harbour notes of the second appended record",
+            "harbour harbour notes of the third appended record",
+        ]),
+    );
+    let appended = label(&restarted, &scope, "digest-1");
+    assert_eq!((appended.unchanged, appended.labelled), (false, 1));
+
+    // Changed concepts compare everything again.
+    let changed = label(&restarted, &scope, "digest-2");
+    assert_eq!(changed.labelled, changed.chunks);
+}
+
+#[test]
+fn a_narrower_scope_adds_to_the_labels_instead_of_replacing_them() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &ALL_DOCS);
+    let service = CorpusThemeService::new(catalog, identity());
+    let concepts = [concept_vector(CONCEPT_A, 0), concept_vector(CONCEPT_B, 1)];
+    label(&service, "digest-1", &concepts).unwrap();
+    let before = vocabulary_themes(&service, &VocabularyThemeConfig::default())
+        .unwrap()
+        .matched_chunk_count;
+    service
+        .label_vocabulary(
+            &scope_of(&["doc-a"]),
+            "topics",
+            "digest-1",
+            &concepts,
+            &LabellingConfig::default(),
+            &CancellationToken::new(),
+        )
+        .unwrap();
+    let after = vocabulary_themes(&service, &VocabularyThemeConfig::default())
+        .unwrap()
+        .matched_chunk_count;
+    assert_eq!(after, before);
+
+    // Changed concepts relabel everything labelled before, not only the scope asked for.
+    let changed = service
+        .label_vocabulary(
+            &scope_of(&["doc-a"]),
+            "topics",
+            "digest-2",
+            &concepts,
+            &LabellingConfig::default(),
+            &CancellationToken::new(),
+        )
+        .unwrap();
+    assert!(changed.chunks > 4, "relabelled {}", changed.chunks);
+    let relabelled = vocabulary_themes(&service, &VocabularyThemeConfig::default())
+        .unwrap()
+        .matched_chunk_count;
+    assert_eq!(relabelled, before);
 }

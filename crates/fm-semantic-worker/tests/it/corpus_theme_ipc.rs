@@ -135,6 +135,7 @@ impl WorkerCorpusThemeBackend for StubBackend {
             }
             ThemeRequest::LabelConcepts { concepts, .. } => Ok(ThemeResponse::Labelled(
                 fm_semantic_worker::vocabulary_labelling::LabellingOutcome {
+                    labelled: 0,
                     generation: 3,
                     unchanged: false,
                     chunks: 7,

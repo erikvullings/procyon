@@ -1,6 +1,6 @@
 # 0485 Label in the background, incrementally, with progress
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, semantic, frontend
 Depends on: 0460
@@ -54,3 +54,14 @@ relabels everything.
 - 2026-12-19 claude: drafted from the JSONL/SKOS review (gaps listed in 0460's notes).
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-30 claude: done. Worker (catalog schema 15, `semantic_storage/labelling_memo.rs`): memo,
+  matches by chunk content hash (chunk ids change on re-ingest) and labelled scopes. A full pass
+  (new or changed concepts/config, or > 25 % new texts) covers every scope labelled before. The
+  memo is dropped before publish, so an interrupted run is followed by a full pass. Host:
+  `fm-knowledge/src/labelling.rs` (one job per vocabulary, newest queued request per scope),
+  triggers in `fm-application/src/service/labelling.rs` (attach, completed index run) and the view
+  (`backgroundLabelling`; other callers such as export and stance still label synchronously).
+  Index-run trigger runs only where `label_after_indexing` is spawned (desktop with managed
+  components). Gaps: no pause (one worker request per pass; cancel only); the 25 % share is a
+  constant, not a setting; hashes of removed documents stay until the next full pass; not tried
+  with a real model or on Windows.

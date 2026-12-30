@@ -115,9 +115,12 @@ impl FileManagerService {
     ) -> Result<fm_transport_dto::SemanticVocabularyDto, ApplicationError> {
         self.ensure_semantic_shared_store_writable()?;
         let status = self.authorized_semantic_status(access).await?;
-        self.vocabularies
-            .attach(&status, request)
-            .map_err(ApplicationError::from)
+        let attached = self
+            .vocabularies
+            .attach(&status, request.clone())
+            .map_err(ApplicationError::from)?;
+        self.label_attached_vocabulary(access, &request).await;
+        Ok(attached)
     }
 
     /// Applies an explicit accept/edit/reject decision to a review-only candidate.
@@ -141,9 +144,14 @@ impl FileManagerService {
     ) -> Result<fm_transport_dto::DeleteSemanticVocabularyImpactDto, ApplicationError> {
         self.ensure_semantic_shared_store_writable()?;
         self.authorized_semantic_status(access).await?;
-        self.vocabularies
+        let impact = self
+            .vocabularies
             .delete(request)
-            .map_err(ApplicationError::from)
+            .map_err(ApplicationError::from)?;
+        if impact.deleted {
+            self.labelling.forget(&impact.vocabulary_id);
+        }
+        Ok(impact)
     }
 
     /// The library status the caller may see, which also proves the caller is authorized.

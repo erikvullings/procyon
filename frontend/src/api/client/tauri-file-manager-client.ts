@@ -43,6 +43,7 @@ import type {
   CalculateFolderSizeResult,
   CancelKnowledgeAnswerRequest,
   CancelKnowledgeSearchRequest,
+  CancelLabellingJobRequest,
   ChatConversation,
   ChatConversationSummary,
   ChatFiles,
@@ -172,6 +173,7 @@ import type {
   KnowledgeSearchPlan,
   KnowledgeSearchResult,
   KnowledgeSourceLocation,
+  LabellingJobs,
   LanConflictPolicy,
   LanReceive,
   LanShare,
@@ -3562,6 +3564,17 @@ export class TauriFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<VerifyConceptHitsResponse> {
     return invoke<VerifyConceptHitsResponse>('verify_concept_hits', { request }, signal);
+  }
+
+  getLabellingJobs(signal?: AbortSignal): Promise<LabellingJobs> {
+    return invoke<LabellingJobs>('get_labelling_jobs', {}, signal);
+  }
+
+  cancelLabellingJob(
+    request: CancelLabellingJobRequest,
+    signal?: AbortSignal,
+  ): Promise<LabellingJobs> {
+    return invoke<LabellingJobs>('cancel_labelling_job', { request }, signal);
   }
 
   getStanceJobStatus(request: StanceJobRequest, signal?: AbortSignal): Promise<StanceJobStatus> {

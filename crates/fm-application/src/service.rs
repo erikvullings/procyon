@@ -17,6 +17,7 @@ mod headless;
 mod images;
 mod inspection;
 mod knowledge;
+mod labelling;
 mod lan;
 mod llm;
 mod mcp_servers;
@@ -272,6 +273,7 @@ pub struct FileManagerService {
     semantic_indexing_policy: crate::SemanticIndexingPolicy,
     vocabularies: crate::semantic_vocabulary::VocabularyCatalog,
     stance: crate::stance::StanceService,
+    labelling: crate::labelling::LabellingService,
     pptx_preview: PptxPreviewService,
     structured_view: StructuredViewService,
     sqlite_view: SqliteViewService,
@@ -590,6 +592,7 @@ impl FileManagerService {
             vocabularies: crate::semantic_vocabulary::VocabularyCatalog::in_directory(
                 &settings_directory,
             ),
+            labelling: crate::labelling::LabellingService::default(),
             stance: crate::stance::StanceService::new(
                 settings_directory.join("semantic-stance-verdicts.json"),
             ),

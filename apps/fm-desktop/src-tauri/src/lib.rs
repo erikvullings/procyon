@@ -487,6 +487,13 @@ pub fn run() {
                 tauri::async_runtime::spawn(async move {
                     startup_service.resume_semantic_indexing_on_startup().await;
                 });
+                let labelling_service = Arc::clone(&service);
+                let labelling_shutdown = semantic_ocr_shutdown.clone();
+                tauri::async_runtime::spawn(async move {
+                    labelling_service
+                        .label_after_indexing(labelling_shutdown)
+                        .await;
+                });
                 let residency_service = Arc::clone(&service);
                 let residency_shutdown = semantic_ocr_shutdown.clone();
                 tauri::async_runtime::spawn(async move {
@@ -1167,6 +1174,8 @@ pub fn run() {
             commands::sample_concept_hits,
             commands::verify_concept_hits,
             commands::get_stance_job_status,
+            commands::get_labelling_jobs,
+            commands::cancel_labelling_job,
             commands::cancel_stance_job,
             commands::overrule_stance,
             commands::export_corpus_themes,
@@ -1966,6 +1975,8 @@ mod tests {
                 commands::sample_concept_hits,
                 commands::verify_concept_hits,
                 commands::get_stance_job_status,
+            commands::get_labelling_jobs,
+            commands::cancel_labelling_job,
                 commands::cancel_stance_job,
                 commands::overrule_stance,
             commands::export_corpus_themes,

@@ -15,6 +15,7 @@ import type {
   AttachSemanticVocabularyRequest,
   CancelKnowledgeAnswerRequest,
   CancelKnowledgeSearchRequest,
+  CancelLabellingJobRequest,
   ChatConversation,
   ChatConversationSummary,
   ChatFiles,
@@ -69,6 +70,7 @@ import type {
   KnowledgeSearchResult,
   KnowledgeSourceLocation,
   LabellingConfig,
+  LabellingJobs,
   ListKnowledgeRootsRequest,
   LlmDiscoveryChoice,
   LlmDiscoveryStatus,
@@ -2854,6 +2856,18 @@ export class MockSemanticClient implements SemanticClient {
     return this.stanceStatus?.vocabularyId === vocabularyId
       ? this.stanceStatus
       : { vocabularyId, running: false, total: 0, done: 0, failed: 0, cancelled: false };
+  }
+
+  getLabellingJobs(signal?: AbortSignal): Promise<LabellingJobs> {
+    // The mock labels within the analysis itself, so no job ever runs.
+    return this.ctx.perform('getLabellingJobs', signal, () => ({ jobs: [] }));
+  }
+
+  cancelLabellingJob(
+    _request: CancelLabellingJobRequest,
+    signal?: AbortSignal,
+  ): Promise<LabellingJobs> {
+    return this.ctx.perform('cancelLabellingJob', signal, () => ({ jobs: [] }));
   }
 
   getStanceJobStatus(request: StanceJobRequest, signal?: AbortSignal): Promise<StanceJobStatus> {

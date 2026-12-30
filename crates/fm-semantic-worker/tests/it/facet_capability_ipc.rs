@@ -156,6 +156,7 @@ fn lexical_only_response() -> [v1::server_frame::Payload; 3] {
             payload: Some(v1::theme_event::Payload::Page(v1::ThemeResponsePage {
                 payload: Some(v1::theme_response_page::Payload::LabelConcepts(
                     v1::LabelConceptsResponse {
+                        labelled: 0,
                         generation: 1,
                         unchanged: false,
                         chunks: 1,

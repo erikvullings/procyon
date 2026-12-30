@@ -909,6 +909,7 @@ pub(crate) fn response_to_pages(
                     chunks: outcome.chunks,
                     annotations: outcome.annotations,
                     matched_concepts: outcome.matched_concepts,
+                    labelled: outcome.labelled,
                 },
             ));
             check_page(&response, maximum)?;
@@ -986,6 +987,7 @@ fn merge_single(
             chunks: outcome.chunks,
             annotations: outcome.annotations,
             matched_concepts: outcome.matched_concepts,
+            labelled: outcome.labelled,
         })),
         (
             v1::ThemeResponseKind::Failure,

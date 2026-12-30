@@ -4126,6 +4126,7 @@ async fn invalid_theme_facet_filters_are_invalid_requests_before_any_capability_
             .analyze_vocabulary_themes(
                 &HOST,
                 fm_transport_dto::AnalyzeVocabularyThemesRequestDto {
+                    background_labelling: false,
                     scope,
                     vocabulary_id: "topics".into(),
                     min_confidence: None,

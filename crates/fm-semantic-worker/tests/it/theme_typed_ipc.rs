@@ -173,6 +173,7 @@ impl WorkerCorpusThemeBackend for StubBackend {
             }
             ThemeRequest::LabelConcepts { concepts, .. } => {
                 Ok(ThemeResponse::Labelled(LabellingOutcome {
+                    labelled: 0,
                     generation: 3,
                     unchanged: false,
                     chunks: 7,
@@ -219,6 +220,7 @@ struct BlockingBackend {
 impl BlockingBackend {
     fn outcome() -> ThemeResponse {
         ThemeResponse::Labelled(LabellingOutcome {
+            labelled: 0,
             generation: 4,
             unchanged: false,
             chunks: 2,

@@ -640,6 +640,42 @@ pub(crate) fn initialize_schema(connection: &Connection) -> Result<(), StorageEr
         )?;
         version = 14;
     }
+    if version == 14 {
+        connection.execute_batch(
+            "BEGIN IMMEDIATE;
+             CREATE TABLE IF NOT EXISTS concept_labelling_memos (
+               tenant_id TEXT NOT NULL,
+               library_id TEXT NOT NULL,
+               vocabulary_id TEXT NOT NULL,
+               request_digest TEXT NOT NULL,
+               matching_digest TEXT NOT NULL,
+               thresholds_json TEXT NOT NULL,
+               full_pass_texts INTEGER NOT NULL,
+               added_texts INTEGER NOT NULL,
+               PRIMARY KEY (tenant_id, library_id, vocabulary_id)
+             );
+             CREATE TABLE IF NOT EXISTS concept_labelled_texts (
+               tenant_id TEXT NOT NULL,
+               library_id TEXT NOT NULL,
+               vocabulary_id TEXT NOT NULL,
+               chunk_hash TEXT NOT NULL,
+               matches_json TEXT NOT NULL,
+               PRIMARY KEY (tenant_id, library_id, vocabulary_id, chunk_hash)
+             );
+             CREATE TABLE IF NOT EXISTS concept_labelled_scopes (
+               tenant_id TEXT NOT NULL,
+               library_id TEXT NOT NULL,
+               vocabulary_id TEXT NOT NULL,
+               scope_key TEXT NOT NULL,
+               documents_revision TEXT NOT NULL,
+               sources_json TEXT NOT NULL,
+               PRIMARY KEY (tenant_id, library_id, vocabulary_id, scope_key)
+             );
+             UPDATE catalog_meta SET schema_version = 15;
+             COMMIT;",
+        )?;
+        version = 15;
+    }
     if version != CATALOG_SCHEMA_VERSION {
         return Err(StorageError::MigrationRequired {
             incompatible_fields: vec!["catalog_schema_version"],

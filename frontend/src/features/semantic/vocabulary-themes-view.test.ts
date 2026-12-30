@@ -704,4 +704,32 @@ describe('VocabularyThemesPanel map as a list (task 0530)', () => {
     expect(root.querySelectorAll('.fm-vocab-map thead th[aria-sort]')).toHaveLength(3);
     expect(root.querySelectorAll('.fm-vocab-map tbody tr').length).toBeGreaterThan(0);
   });
+
+  it('reads the themes again once the labelling job publishes', async () => {
+    const client = new MockFileManagerClient();
+    vi.spyOn(client, 'listSemanticVocabularies').mockResolvedValue([
+      { id: 'v1', name: 'Subversief' } as never,
+    ]);
+    const analyse = vi.spyOn(client, 'analyzeVocabularyThemes');
+    const job = { vocabularyId: 'v1', name: 'Subversief', done: 1, total: 4, cancelled: false };
+    const jobs = vi
+      .spyOn(client, 'getLabellingJobs')
+      .mockResolvedValue({ jobs: [{ ...job, running: true, published: 0 }] });
+    m.mount(root, {
+      view: () =>
+        m(VocabularyThemesPanel, {
+          client,
+          scope: SCOPE,
+          renderPassage: (passage) => m('li.passage', passage.title),
+          onSearchSources: vi.fn(),
+        }),
+    });
+    await vi.waitFor(() => expect(root.textContent).toContain('1 of 4 passages'));
+    expect(analyse).toHaveBeenCalledOnce();
+    expect(analyse.mock.calls[0]?.[0]).toMatchObject({ backgroundLabelling: true });
+
+    jobs.mockResolvedValue({ jobs: [{ ...job, running: false, published: 1 }] });
+    await vi.waitFor(() => expect(analyse).toHaveBeenCalledTimes(2), { timeout: 3_000 });
+    await vi.waitFor(() => expect(root.textContent).not.toContain('Labels are updating'));
+  });
 });

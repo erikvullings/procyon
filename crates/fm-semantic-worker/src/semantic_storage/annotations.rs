@@ -191,11 +191,21 @@ impl SemanticCatalog {
         library_id: &str,
         vocabulary_id: &str,
     ) -> Result<(), StorageError> {
-        self.connection()?.execute(
-            "DELETE FROM concept_annotation_generations
-             WHERE tenant_id = ?1 AND library_id = ?2 AND vocabulary_id = ?3",
-            params![tenant_id, library_id, vocabulary_id],
-        )?;
+        let connection = self.connection()?;
+        for table in [
+            "concept_annotation_generations",
+            "concept_labelling_memos",
+            "concept_labelled_texts",
+            "concept_labelled_scopes",
+        ] {
+            connection.execute(
+                &format!(
+                    "DELETE FROM {table}
+                     WHERE tenant_id = ?1 AND library_id = ?2 AND vocabulary_id = ?3"
+                ),
+                params![tenant_id, library_id, vocabulary_id],
+            )?;
+        }
         Ok(())
     }
 
