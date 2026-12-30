@@ -76,6 +76,8 @@ struct ChunkSpec {
     section: Option<&'static str>,
     /// Overrides the complete chunk content while retaining the standard vector fixture.
     content: Option<&'static str>,
+    /// Record line shared by several chunks; each chunk is its own record otherwise.
+    line: Option<u64>,
 }
 
 const TOPIC_WORDS: [&str; 4] = ["harbour", "mortgage", "volcano", "violin"];
@@ -86,6 +88,7 @@ fn spec(topic: usize) -> ChunkSpec {
         word: TOPIC_WORDS[topic],
         section: None,
         content: None,
+        line: None,
     }
 }
 
@@ -174,7 +177,7 @@ fn stage_document(
                         .map_or_else(|| format!("section {position}"), str::to_owned),
                 ],
                 structural_role: "body".into(),
-                record_line: Some(u64::try_from(position + 1).unwrap()),
+                record_line: Some(chunk.line.unwrap_or(position as u64 + 1)),
                 facets: vec![
                     (
                         "published_at".into(),
@@ -1993,6 +1996,7 @@ fn lexical_annotations_for_word(
         "doc-a",
         1,
         &[ChunkSpec {
+            line: None,
             topic: 0,
             word,
             section: None,
@@ -2040,6 +2044,7 @@ fn lexical_scan_only_visits_authorized_sources() {
         "doc-b",
         1,
         &[ChunkSpec {
+            line: None,
             topic: 0,
             word: "harbour",
             section: None,
@@ -2104,6 +2109,7 @@ fn snapshot_labelling_preserves_prefix_eligibility_and_full_text_lexical_matchin
         "doc-a",
         1,
         &[ChunkSpec {
+            line: None,
             content: Some(content),
             ..spec(0)
         }],
@@ -2421,6 +2427,7 @@ fn lexical_only_annotations(
         "doc-a",
         1,
         &[ChunkSpec {
+            line: None,
             topic: 0,
             word,
             section: None,
@@ -2537,6 +2544,7 @@ fn every_authorized_lexical_hit_is_annotated_beyond_the_old_cap() {
             document,
             1,
             &[ChunkSpec {
+                line: None,
                 topic: 0,
                 word: "harbour",
                 section: None,
@@ -2577,6 +2585,7 @@ fn below_threshold_vector_cannot_supply_score_for_a_weaker_lexical_hit() {
             document,
             1,
             &[ChunkSpec {
+                line: None,
                 topic: 0,
                 word: "CAFÉ",
                 section: None,
@@ -2733,4 +2742,85 @@ fn a_narrower_scope_adds_to_the_labels_instead_of_replacing_them() {
         .unwrap()
         .matched_chunk_count;
     assert_eq!(relabelled, before);
+}
+
+#[test]
+fn a_record_with_three_matching_chunks_is_one_row_that_says_why() {
+    use crate::concept_records::{ConceptRecordsQuery, RecordKey, RecordSort};
+
+    let catalog = open_catalog();
+    let one_record = |topic| ChunkSpec {
+        line: Some(1),
+        ..spec(topic)
+    };
+    stage_document(
+        &catalog,
+        "doc-a",
+        1,
+        &[one_record(0), one_record(0), one_record(0), one_record(1)],
+    );
+    stage_document(&catalog, "doc-b", 1, &[spec(0), spec(1), spec(1), spec(1)]);
+    let service = CorpusThemeService::new(catalog, identity());
+    let concepts = [concept_vector(CONCEPT_A, 0), concept_vector(CONCEPT_B, 1)];
+    let scope = scope_of(&["doc-a", "doc-b"]);
+    service
+        .label_vocabulary(
+            &scope,
+            "topics",
+            "digest-1",
+            &concepts,
+            &LabellingConfig {
+                spread_factor: 0.0,
+                min_score: 0.9,
+                ..LabellingConfig::default()
+            },
+            &CancellationToken::new(),
+        )
+        .unwrap();
+    let query = ConceptRecordsQuery {
+        concept_uri: CONCEPT_A.into(),
+        sort: RecordSort::Count,
+        record: None,
+    };
+    let listed = service
+        .concept_records(&scope, "topics", &[], &query)
+        .unwrap();
+    assert_eq!(listed.total_records, 2);
+    let first = &listed.records[0];
+    assert_eq!(
+        (
+            first.key.document_id.as_str(),
+            first.matching_chunks,
+            first.total_chunks
+        ),
+        ("doc-a", 3, 4)
+    );
+    assert_eq!(first.passages.len(), 1);
+    assert_eq!(
+        first.passages[0].evidence.label,
+        format!("{CONCEPT_A} label")
+    );
+    assert!(first.passages[0].evidence.score >= first.passages[0].evidence.threshold);
+
+    let opened = service
+        .concept_records(
+            &scope,
+            "topics",
+            &[],
+            &ConceptRecordsQuery {
+                record: Some(RecordKey {
+                    document_id: "doc-a".into(),
+                    record_line: first.key.record_line,
+                }),
+                ..query
+            },
+        )
+        .unwrap();
+    assert_eq!(opened.records.len(), 1);
+    let positions = opened.records[0]
+        .passages
+        .iter()
+        .map(|passage| passage.hit.passage.source_position)
+        .collect::<Vec<_>>();
+    assert_eq!(positions, [0, 1, 2]);
 }

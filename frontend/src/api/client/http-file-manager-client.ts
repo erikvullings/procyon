@@ -26,6 +26,8 @@ import type {
   AudioTags,
   BackendEvent,
   BeginOneDriveAuthorizationResponse,
+  BestSentence,
+  BestSentenceRequest,
   CalculateFolderSizeRequest,
   CalculateFolderSizeResult,
   CancelKnowledgeAnswerRequest,
@@ -44,6 +46,8 @@ import type {
   CompareDiskUsageScanRequest,
   ComparisonPage,
   CompleteSemanticModelMigrationRequest,
+  ConceptRecords,
+  ConceptRecordsRequest,
   ConceptReviewSample,
   ConfirmSemanticEnrolmentRequest,
   ConfirmSemanticExclusionRequest,
@@ -429,6 +433,7 @@ import {
   cacheArchivePassword as requestArchivePasswordCache,
   archiveSummary as requestArchiveSummary,
   assignFileTag as requestAssignFileTag,
+  findBestSentence as requestBestSentence,
   cancelLabellingJob as requestCancelLabellingJob,
   cancelRecipeRun as requestCancelRecipeRun,
   cancelStanceJob as requestCancelStanceJob,
@@ -454,6 +459,7 @@ import {
   cancelComparison as requestComparisonCancel,
   getComparison as requestComparisonGet,
   startComparison as requestComparisonStart,
+  listConceptRecords as requestConceptRecords,
   resolveOperationConflict as requestConflictResolution,
   getConnection as requestConnection,
   connectConnection as requestConnectionConnect,
@@ -4582,6 +4588,20 @@ export class HttpFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<VerifyConceptHitsResponse> {
     return expectStatus('verifyConceptHits', 200, requestVerifyConceptHits(request, init(signal)));
+  }
+
+  async listConceptRecords(
+    request: ConceptRecordsRequest,
+    signal?: AbortSignal,
+  ): Promise<ConceptRecords> {
+    return expectStatus('listConceptRecords', 200, requestConceptRecords(request, init(signal)));
+  }
+
+  async findBestSentence(
+    request: BestSentenceRequest,
+    signal?: AbortSignal,
+  ): Promise<BestSentence> {
+    return expectStatus('findBestSentence', 200, requestBestSentence(request, init(signal)));
   }
 
   async getLabellingJobs(signal?: AbortSignal): Promise<LabellingJobs> {

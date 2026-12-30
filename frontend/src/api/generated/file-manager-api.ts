@@ -32,6 +32,8 @@ import type {
   AudioTagsDto,
   AutomationRuleDto,
   BeginOneDriveAuthorizationResponseDto,
+  BestSentenceDto,
+  BestSentenceRequestDto,
   CalculateFolderSizeRequestDto,
   CalculateFolderSizeResponseDto,
   CancelChatReplyRequestDto,
@@ -56,6 +58,8 @@ import type {
   CompareDiskUsageScanResponseDto,
   ComparisonPageDto,
   CompleteSemanticModelMigrationRequestDto,
+  ConceptRecordsDto,
+  ConceptRecordsRequestDto,
   ConceptReviewSampleDto,
   ConfirmSemanticEnrolmentRequestDto,
   ConfirmSemanticExclusionRequestDto,
@@ -13608,6 +13612,116 @@ export const installSemanticComponentWorkerPatch = async (installSemanticWorkerP
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(installSemanticWorkerPatchRequestDto)
+  }
+);}
+
+
+
+export type listConceptRecordsResponse200 = {
+  data: ConceptRecordsDto
+  status: 200
+}
+
+export type listConceptRecordsResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type listConceptRecordsResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type listConceptRecordsResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type listConceptRecordsResponse503 = {
+  data: ApplicationErrorDto
+  status: 503
+}
+
+export type listConceptRecordsResponseSuccess = (listConceptRecordsResponse200) & {
+  headers: Headers;
+};
+export type listConceptRecordsResponseError = (listConceptRecordsResponse400 | listConceptRecordsResponse403 | listConceptRecordsResponse404 | listConceptRecordsResponse503) & {
+  headers: Headers;
+};
+
+export type listConceptRecordsResponse = (listConceptRecordsResponseSuccess | listConceptRecordsResponseError)
+
+export const getListConceptRecordsUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/concept-records`
+}
+
+export const listConceptRecords = async (conceptRecordsRequestDto: ConceptRecordsRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<listConceptRecordsResponse> => {
+
+  return fetchMutator<listConceptRecordsResponse>(getListConceptRecordsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(conceptRecordsRequestDto)
+  }
+);}
+
+
+
+export type findBestSentenceResponse200 = {
+  data: BestSentenceDto
+  status: 200
+}
+
+export type findBestSentenceResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type findBestSentenceResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type findBestSentenceResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type findBestSentenceResponse503 = {
+  data: ApplicationErrorDto
+  status: 503
+}
+
+export type findBestSentenceResponseSuccess = (findBestSentenceResponse200) & {
+  headers: Headers;
+};
+export type findBestSentenceResponseError = (findBestSentenceResponse400 | findBestSentenceResponse403 | findBestSentenceResponse404 | findBestSentenceResponse503) & {
+  headers: Headers;
+};
+
+export type findBestSentenceResponse = (findBestSentenceResponseSuccess | findBestSentenceResponseError)
+
+export const getFindBestSentenceUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/concept-records/best-sentence`
+}
+
+export const findBestSentence = async (bestSentenceRequestDto: BestSentenceRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<findBestSentenceResponse> => {
+
+  return fetchMutator<findBestSentenceResponse>(getFindBestSentenceUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(bestSentenceRequestDto)
   }
 );}
 

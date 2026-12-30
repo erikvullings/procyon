@@ -13,6 +13,8 @@ import type {
   ApplyAnalystExamplesRequest,
   ApplyAnalystExamplesResponse,
   AttachSemanticVocabularyRequest,
+  BestSentence,
+  BestSentenceRequest,
   CancelKnowledgeAnswerRequest,
   CancelKnowledgeSearchRequest,
   CancelLabellingJobRequest,
@@ -24,6 +26,8 @@ import type {
   ChatSkill,
   CheckpointSemanticModelMigrationRequest,
   CompleteSemanticModelMigrationRequest,
+  ConceptRecords,
+  ConceptRecordsRequest,
   ConceptReviewSample,
   ConfirmSemanticEnrolmentRequest,
   ConfirmSemanticExclusionRequest,
@@ -160,6 +164,7 @@ import {
   mockAnalystDecisionKey,
   mockChunkHash,
   mockConceptPassage,
+  mockConceptRecords,
   mockConceptReviewPassages,
   mockCorpusThemeStatus,
   mockCorpusThemes,
@@ -2856,6 +2861,20 @@ export class MockSemanticClient implements SemanticClient {
     return this.stanceStatus?.vocabularyId === vocabularyId
       ? this.stanceStatus
       : { vocabularyId, running: false, total: 0, done: 0, failed: 0, cancelled: false };
+  }
+
+  listConceptRecords(
+    request: ConceptRecordsRequest,
+    signal?: AbortSignal,
+  ): Promise<ConceptRecords> {
+    return this.ctx.perform('listConceptRecords', signal, () => mockConceptRecords(request));
+  }
+
+  findBestSentence(request: BestSentenceRequest, signal?: AbortSignal): Promise<BestSentence> {
+    return this.ctx.perform('findBestSentence', signal, () => {
+      const sentence = request.text.split(/(?<=[.!?])\s+/u)[0];
+      return sentence === undefined ? {} : { sentence };
+    });
   }
 
   getLabellingJobs(signal?: AbortSignal): Promise<LabellingJobs> {

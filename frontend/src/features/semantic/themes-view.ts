@@ -39,6 +39,7 @@ import { newTabButton } from '../panes/tab-strip';
 import type { ClusterOperations } from '../photos/photo-cluster-apply';
 import { PhotoClusterController } from '../photos/photo-cluster-controller';
 import { PhotoClusterBody } from '../photos/photo-cluster-dialog';
+import type { PassageExplanation } from './concept-records';
 import {
   EMPTY_FACET_FILTER_DRAFT,
   type FacetFilter,
@@ -48,6 +49,7 @@ import {
 import { FacetFiltersView } from './facet-filters-view';
 import { knowledgeProvenanceLabel } from './knowledge-evidence-view';
 import type { LabellingJobs } from './labelling-jobs';
+import { highlightHtml, plainText } from './passage-highlight';
 import { retainedFieldsView } from './retained-fields-view';
 import { type ClusterSelection, createScatter } from './scatter';
 import { stanceVerdictRow } from './stance';
@@ -197,12 +199,17 @@ interface PassageAttrs {
   readonly attrs: ThemesViewAttrs;
   readonly failed: (message: string) => void;
   readonly decision?: PassageDecisionContext | undefined;
+  readonly explanation?: PassageExplanation | undefined;
 }
 
 /**
  * One passage: the source link and an expand toggle share the head line, and the text is
  * clamped to a few lines. The toggle only appears when the clamp actually hides text.
  */
+function renderedPassage(text: string): string {
+  return safeMarkdownHtml(reflowPassage(decodeEntities(text, true)));
+}
+
 const PassageItem: FactoryComponent<PassageAttrs> = () => {
   let expanded = false;
   let overflowing = false;
@@ -219,7 +226,7 @@ const PassageItem: FactoryComponent<PassageAttrs> = () => {
   return {
     oncreate: measure,
     onupdate: measure,
-    view: ({ attrs: { passage, attrs, failed, decision } }) => {
+    view: ({ attrs: { passage, attrs, failed, decision, explanation } }) => {
       const location = knowledgeProvenanceLabel(passage.provenance);
       const fields = retainedFieldsView(passage.provenance);
       const title = passageTitle(passage);
@@ -268,8 +275,27 @@ const PassageItem: FactoryComponent<PassageAttrs> = () => {
             excerpt = vnode.dom as HTMLElement;
           },
           // Sanitized by `safeMarkdownHtml` (DOMPurify), like the Markdown file preview.
-          innerHTML: safeMarkdownHtml(reflowPassage(decodeEntities(passage.excerpt, true))),
+          innerHTML: highlightHtml(renderedPassage(passage.excerpt), {
+            ...explanation?.highlight,
+            // The sentence as it reads once rendered, so markdown in it does not hide it.
+            ...(explanation?.highlight.sentence === undefined
+              ? {}
+              : { sentence: plainText(renderedPassage(explanation.highlight.sentence)) }),
+          }),
         }),
+        explanation?.time === undefined
+          ? undefined
+          : m(
+              'p.fm-record-time',
+              explanation.time.href === undefined
+                ? explanation.time.label
+                : m(
+                    'a',
+                    { href: explanation.time.href, target: '_blank', rel: 'noopener noreferrer' },
+                    `▶ ${explanation.time.label}`,
+                  ),
+            ),
+        explanation === undefined ? undefined : m('p.fm-themes-muted', explanation.why),
         // Fields kept for every record (channel, subscriber count…) are the same across a file,
         // so they follow the text and stay folded until asked for.
         fields === undefined
@@ -357,6 +383,7 @@ function passageRow(
   attrs: ThemesViewAttrs,
   failed: (message: string) => void,
   decision?: PassageDecisionContext,
+  explanation?: PassageExplanation,
 ): Vnode {
   return m(
     'li.fm-themes-passage',
@@ -370,7 +397,7 @@ function passageRow(
             'data-concept-uri': decision.conceptUri,
           }),
     },
-    m(PassageItem, { passage, attrs, failed, decision }),
+    m(PassageItem, { passage, attrs, failed, decision, explanation }),
   );
 }
 
@@ -1204,8 +1231,8 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
                     ? {}
                     : { labellingJobs: attrs.labellingJobs }),
                   scope: activeScope(),
-                  renderPassage: (passage, failed, decision) =>
-                    passageRow(passage, attrs, failed, decision),
+                  renderPassage: (passage, failed, decision, explanation) =>
+                    passageRow(passage, attrs, failed, decision, explanation),
                   onSearchSources: attrs.onSearchSources,
                   appliedFilters,
                   filterDraft,

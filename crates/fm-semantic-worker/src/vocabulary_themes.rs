@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
+use crate::concept_records::MatchEvidence;
 use crate::corpus_theme_storage::CorpusScope;
 use crate::corpus_themes::{
     CorpusThemeError, CorpusThemeService, ThemePassage, excerpt_of, truncate_at_word,
@@ -228,6 +229,19 @@ impl SemanticCatalog {
         min_confidence: f32,
         mut visitor: impl FnMut(ConceptHit) -> bool,
     ) -> Result<(), StorageError> {
+        self.visit_concept_hits_with_evidence(scope, vocabulary_id, min_confidence, |hit, _, _| {
+            visitor(hit)
+        })
+    }
+
+    /// [`Self::visit_concept_hits`] with each hit's record line and why it matched.
+    pub(crate) fn visit_concept_hits_with_evidence(
+        &self,
+        scope: &CorpusScope,
+        vocabulary_id: &str,
+        min_confidence: f32,
+        mut visitor: impl FnMut(ConceptHit, Option<u64>, MatchEvidence) -> bool,
+    ) -> Result<(), StorageError> {
         scope.validate()?;
         if scope.source_ids.is_empty() {
             return Ok(());
@@ -244,7 +258,8 @@ impl SemanticCatalog {
         let mut statement = connection.prepare(&format!(
             "SELECT r.record_id, r.document_id, o.source_id, r.source_position,
                     r.section_path_json, r.provenance, r.content,
-                    a.concept_uri, a.confidence
+                    a.concept_uri, a.confidence, r.record_line, a.evidence_kind,
+                    a.best_label_text, a.score, a.threshold
              FROM records r
              JOIN generations g
                ON g.tenant_id = r.tenant_id AND g.library_id = r.library_id
@@ -307,7 +322,17 @@ impl SemanticCatalog {
             if fm_semantic_conversion::is_back_matter(&hit.section_path, &hit.text) {
                 continue;
             }
-            if !visitor(hit) {
+            let record_line = row
+                .get::<_, Option<i64>>(9)?
+                .and_then(|line| u64::try_from(line).ok());
+            #[allow(clippy::cast_possible_truncation)]
+            let evidence = MatchEvidence {
+                kind: row.get::<_, Option<String>>(10)?.unwrap_or_default(),
+                label: row.get::<_, Option<String>>(11)?.unwrap_or_default(),
+                score: row.get::<_, Option<f64>>(12)?.unwrap_or_default() as f32,
+                threshold: row.get::<_, Option<f64>>(13)?.unwrap_or_default() as f32,
+            };
+            if !visitor(hit, record_line, evidence) {
                 break;
             }
         }

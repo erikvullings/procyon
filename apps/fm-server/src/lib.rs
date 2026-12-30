@@ -116,6 +116,10 @@ fn corpus_themes_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(
             routes::corpus_themes::sample_concept_hits
         ))
+        .routes(utoipa_axum::routes!(
+            routes::concept_records::concept_records
+        ))
+        .routes(utoipa_axum::routes!(routes::concept_records::best_sentence))
         .routes(utoipa_axum::routes!(routes::labelling::labelling_jobs))
         .routes(utoipa_axum::routes!(
             routes::labelling::cancel_labelling_job

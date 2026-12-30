@@ -7097,6 +7097,66 @@ button.fm-activity-count {
   background: var(--fm-surface-muted, var(--fm-hover));
 }
 
+.fm-concept-mode {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.fm-concept-mode [aria-pressed="true"] {
+  background: var(--fm-hover);
+}
+
+.fm-record-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fm-record-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  border: 0;
+  border-bottom: 1px solid var(--fm-border);
+  background: none;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.fm-record-row:hover {
+  background: var(--fm-hover);
+}
+
+.fm-record-excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.fm-record-time {
+  margin: 0.15rem 0;
+}
+
+.fm-record-jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+mark.fm-best-sentence {
+  background: var(--fm-hover);
+  color: inherit;
+}
+
+mark.fm-term-hit {
+  font-weight: 600;
+}
+
 .fm-labelling-notice {
   justify-content: flex-start;
 }

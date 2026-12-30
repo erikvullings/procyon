@@ -239,7 +239,8 @@ pub(crate) fn request_to_wire(
         | ThemeRequest::Sources { .. }
         | ThemeRequest::RecordAnalystDecision { .. }
         | ThemeRequest::AnalystExamples { .. }
-        | ThemeRequest::ConceptReviewSample { .. } => return None,
+        | ThemeRequest::ConceptReviewSample { .. }
+        | ThemeRequest::ConceptRecords { .. } => return None,
     }
     Some(wire)
 }
@@ -932,7 +933,8 @@ pub(crate) fn response_to_pages(
         | ThemeResponse::Sources(_)
         | ThemeResponse::AnalystDecision(_)
         | ThemeResponse::AnalystExamples(_)
-        | ThemeResponse::ConceptReviewSample(_) => malformed(),
+        | ThemeResponse::ConceptReviewSample(_)
+        | ThemeResponse::Records(_) => malformed(),
     }
 }
 

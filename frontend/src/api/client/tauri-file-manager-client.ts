@@ -39,6 +39,8 @@ import type {
   AudioTags,
   BackendEvent,
   BeginOneDriveAuthorizationResponse,
+  BestSentence,
+  BestSentenceRequest,
   CalculateFolderSizeRequest,
   CalculateFolderSizeResult,
   CancelKnowledgeAnswerRequest,
@@ -57,6 +59,8 @@ import type {
   CompareDiskUsageScanRequest,
   ComparisonPage,
   CompleteSemanticModelMigrationRequest,
+  ConceptRecords,
+  ConceptRecordsRequest,
   ConceptReviewSample,
   ConfirmSemanticEnrolmentRequest,
   ConfirmSemanticExclusionRequest,
@@ -3564,6 +3568,17 @@ export class TauriFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<VerifyConceptHitsResponse> {
     return invoke<VerifyConceptHitsResponse>('verify_concept_hits', { request }, signal);
+  }
+
+  listConceptRecords(
+    request: ConceptRecordsRequest,
+    signal?: AbortSignal,
+  ): Promise<ConceptRecords> {
+    return invoke<ConceptRecords>('list_concept_records', { request }, signal);
+  }
+
+  findBestSentence(request: BestSentenceRequest, signal?: AbortSignal): Promise<BestSentence> {
+    return invoke<BestSentence>('find_best_sentence', { request }, signal);
   }
 
   getLabellingJobs(signal?: AbortSignal): Promise<LabellingJobs> {

@@ -47,7 +47,7 @@ fn stance_concept(concept: &SkosConcept) -> StanceConcept {
 }
 
 /// The verdict to show on a passage: one made for the concept's current texts, or a person's own.
-fn current<'a>(
+pub(super) fn current<'a>(
     verdicts: &'a Verdicts,
     vocabulary: &Vocabulary,
     passage: &VocabularyConceptPassageDto,

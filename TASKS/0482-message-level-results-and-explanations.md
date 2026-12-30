@@ -1,6 +1,6 @@
 # 0482 Message-level results with "why it matched"
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: frontend, semantic, backend
 Depends on: 0478
@@ -55,3 +55,15 @@ at 12:40". Today the list shows chunks, and nothing says why a passage matched.
 - 2026-12-19 claude: drafted from the JSONL/SKOS review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-30 claude: done. Worker `concept_records.rs` (one row per record, 200 rows, 50 strongest
+  passages when opened, answer kept under 700 KiB); host `fm-knowledge/src/corpus_themes/records.rs`
+  (stance verdicts, best sentence); UI `concept-records*.ts`, `passage-highlight.ts`, Passages |
+  Messages toggle. Deviations and gaps:
+  - list is capped, not virtualised; narrowing by facets is how to see the rest.
+  - no `best_sentence` worker endpoint: the host embeds the sentences and returns the sentence text,
+    not offsets; looked up for the first 10 passages of an opened record.
+  - only `[mm:ss]` markers; no `timestamps` facet mapping.
+  - opened record shows each matching chunk whole, not the record's text around it.
+  - highlights the closest label only, not other stored lexical terms.
+  - Messages has no stance filter; a record shows the verdict of its strongest passage.
+  - not tried with a real model or on Windows.

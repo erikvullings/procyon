@@ -143,6 +143,7 @@ impl WorkerCorpusThemeBackend for StubBackend {
                     matched_concepts: 1,
                 },
             )),
+            ThemeRequest::ConceptRecords { .. } => Ok(ThemeResponse::Records(Box::default())),
             ThemeRequest::ConceptReviewSample {
                 sample_size, seed, ..
             } => Ok(ThemeResponse::ConceptReviewSample(ConceptReviewSample {

@@ -8,6 +8,7 @@ mod automation;
 mod automation_rules;
 mod build;
 mod chat;
+mod concept_records;
 mod connections;
 mod encrypted_folders;
 mod faces;

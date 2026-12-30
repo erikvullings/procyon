@@ -12192,6 +12192,140 @@
         }
       }
     },
+    "/api/v1/semantic/concept-records": {
+      "post": {
+        "operationId": "listConceptRecords",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConceptRecordsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConceptRecordsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/semantic/concept-records/best-sentence": {
+      "post": {
+        "operationId": "findBestSentence",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BestSentenceRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BestSentenceDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/semantic/document-summary": {
       "post": {
         "operationId": "getDocumentSummary",
@@ -19676,6 +19810,48 @@
           }
         }
       },
+      "BestSentenceDto": {
+        "type": "object",
+        "description": "The closest sentence.",
+        "properties": {
+          "sentence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A substring of the passage, when it has a sentence to choose."
+          }
+        }
+      },
+      "BestSentenceRequestDto": {
+        "type": "object",
+        "description": "Asks which sentence of a passage is closest to a concept.",
+        "required": [
+          "workspaceId",
+          "vocabularyId",
+          "conceptUri",
+          "text"
+        ],
+        "properties": {
+          "conceptUri": {
+            "type": "string",
+            "description": "Concept the passage matched."
+          },
+          "text": {
+            "type": "string",
+            "description": "The passage text."
+          },
+          "vocabularyId": {
+            "type": "string",
+            "description": "Vocabulary owning the concept."
+          },
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Workspace of the caller."
+          }
+        }
+      },
       "CalculateFolderSizeRequestDto": {
         "type": "object",
         "description": "Requests a directory's recursive total size (`POST /api/v1/directories/size`), for the Total\nCommander-style \"press a key on a folder to see how much space it consumes\" behaviour\n(task 0071).",
@@ -21303,6 +21479,133 @@
             "type": "number",
             "format": "double",
             "description": "Upper Wilson 95% bound."
+          }
+        }
+      },
+      "ConceptRecordDto": {
+        "type": "object",
+        "description": "One record that carries the concept.",
+        "required": [
+          "key",
+          "title",
+          "sourceId",
+          "facets",
+          "matchingChunks",
+          "totalChunks",
+          "confidence",
+          "passages"
+        ],
+        "properties": {
+          "confidence": {
+            "type": "number",
+            "format": "float",
+            "description": "Strongest match."
+          },
+          "facets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordFacetDto"
+            },
+            "description": "Typed facets."
+          },
+          "key": {
+            "$ref": "#/components/schemas/RecordKeyDto",
+            "description": "Record identity."
+          },
+          "matchingChunks": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Chunks of the record carrying the concept.",
+            "minimum": 0
+          },
+          "passages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordPassageDto"
+            },
+            "description": "The strongest passage, or all of them in document order for an opened record."
+          },
+          "sourceId": {
+            "type": "string",
+            "description": "Authorized source holding it."
+          },
+          "title": {
+            "type": "string",
+            "description": "File title."
+          },
+          "totalChunks": {
+            "type": "integer",
+            "format": "int32",
+            "description": "All chunks of the record.",
+            "minimum": 0
+          }
+        }
+      },
+      "ConceptRecordsDto": {
+        "type": "object",
+        "description": "The records of one concept.",
+        "required": [
+          "records",
+          "totalRecords"
+        ],
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConceptRecordDto"
+            },
+            "description": "Rows in the requested order."
+          },
+          "totalRecords": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records that matched, including those not listed.",
+            "minimum": 0
+          }
+        }
+      },
+      "ConceptRecordsRequestDto": {
+        "type": "object",
+        "description": "Lists the records carrying a concept, or opens one of them.",
+        "required": [
+          "scope",
+          "vocabularyId",
+          "conceptUri"
+        ],
+        "properties": {
+          "conceptUri": {
+            "type": "string",
+            "description": "Concept whose matches, and its narrower concepts' matches, count."
+          },
+          "facets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetFilterDto"
+            },
+            "description": "Typed record-facet predicates."
+          },
+          "record": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordKeyDto",
+                "description": "Open this record with all its matching passages."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scope": {
+            "$ref": "#/components/schemas/RagScopeDto",
+            "description": "Visible authorized scope; re-authorized on every request."
+          },
+          "sort": {
+            "$ref": "#/components/schemas/RecordSortDto",
+            "description": "Row order."
+          },
+          "vocabularyId": {
+            "type": "string",
+            "description": "Vocabulary owning the concept."
           }
         }
       },
@@ -40858,6 +41161,106 @@
             "description": "Vocabulary owning the original annotation."
           }
         }
+      },
+      "RecordFacetDto": {
+        "type": "object",
+        "description": "One typed facet of a record.",
+        "required": [
+          "key",
+          "kind"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Facet name."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`date`, `text`, `number` or `category`."
+          },
+          "number": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Numeric or date (Unix milliseconds) value."
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Text value."
+          }
+        }
+      },
+      "RecordKeyDto": {
+        "type": "object",
+        "description": "One record: a JSON Lines line, or a whole document when `record_line` is absent.",
+        "required": [
+          "documentId"
+        ],
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "Logical document."
+          },
+          "recordLine": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "One-based line of the record inside it.",
+            "minimum": 0
+          }
+        }
+      },
+      "RecordPassageDto": {
+        "type": "object",
+        "description": "A matching passage and why it matched.",
+        "required": [
+          "hit",
+          "evidenceKind",
+          "label",
+          "score",
+          "threshold"
+        ],
+        "properties": {
+          "evidenceKind": {
+            "type": "string",
+            "description": "`dense`, `lexical` or `fused`."
+          },
+          "hit": {
+            "$ref": "#/components/schemas/VocabularyConceptPassageDto",
+            "description": "The passage; an opened record carries the chunk's whole text."
+          },
+          "label": {
+            "type": "string",
+            "description": "The concept label or example it was closest to."
+          },
+          "score": {
+            "type": "number",
+            "format": "float",
+            "description": "Its score."
+          },
+          "threshold": {
+            "type": "number",
+            "format": "float",
+            "description": "The score the concept needs."
+          }
+        }
+      },
+      "RecordSortDto": {
+        "type": "string",
+        "description": "What the rows are ordered by, largest or newest first.",
+        "enum": [
+          "strength",
+          "count",
+          "date",
+          "reach"
+        ]
       },
       "RejectFacesRequestDto": {
         "type": "object",

@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use fm_semantic_worker::concept_records::{ConceptRecords, ConceptRecordsQuery};
 use fm_semantic_worker::corpus_theme_ipc::{ThemeRequest, ThemeResponse};
 use fm_semantic_worker::corpus_theme_storage::CorpusScope;
 use fm_semantic_worker::corpus_themes::{
@@ -37,6 +38,7 @@ use tokio_util::sync::CancellationToken;
 
 mod analyst;
 mod labelling;
+mod records;
 mod stance;
 pub use stance::apply_stance_to_sample;
 mod dto;
@@ -230,6 +232,26 @@ pub trait CorpusThemeCapability: Send + Sync {
         _sample_size: usize,
         _seed: Option<u64>,
     ) -> Result<ConceptReviewSample, CorpusThemeCapabilityError> {
+        Err(CorpusThemeCapabilityError::Unavailable)
+    }
+
+    /// Lists a concept's matching records, or opens one (task 0482).
+    async fn concept_records(
+        &self,
+        _scope: CorpusScope,
+        _vocabulary_id: String,
+        _hierarchy: Vec<VocabularyConceptNode>,
+        _query: ConceptRecordsQuery,
+    ) -> Result<ConceptRecords, CorpusThemeCapabilityError> {
+        Err(CorpusThemeCapabilityError::Unavailable)
+    }
+
+    /// The index of the sentence closest to the concept (task 0482).
+    async fn best_sentence(
+        &self,
+        _concept: ConceptTexts,
+        _sentences: Vec<String>,
+    ) -> Result<Option<usize>, CorpusThemeCapabilityError> {
         Err(CorpusThemeCapabilityError::Unavailable)
     }
 }
@@ -632,6 +654,51 @@ impl CorpusThemeCapability for SemanticCorpusThemeCapability {
             ThemeResponse::AnalystExamples(texts) => Ok(texts),
             _ => Err(CorpusThemeError::Remote.into()),
         }
+    }
+
+    async fn concept_records(
+        &self,
+        scope: CorpusScope,
+        vocabulary_id: String,
+        hierarchy: Vec<VocabularyConceptNode>,
+        query: ConceptRecordsQuery,
+    ) -> Result<ConceptRecords, CorpusThemeCapabilityError> {
+        match self
+            .call(
+                ThemeRequest::ConceptRecords {
+                    scope,
+                    vocabulary_id,
+                    hierarchy,
+                    query,
+                },
+                None,
+            )
+            .await?
+        {
+            ThemeResponse::Records(records) => Ok(*records),
+            _ => Err(CorpusThemeError::Remote.into()),
+        }
+    }
+
+    async fn best_sentence(
+        &self,
+        concept: ConceptTexts,
+        sentences: Vec<String>,
+    ) -> Result<Option<usize>, CorpusThemeCapabilityError> {
+        let model = self
+            .semantic
+            .text_embedding_model()
+            .await
+            .map_err(embedding_error)?;
+        let concept = self
+            .embed_concepts(&model, &[concept], &CancellationToken::new())
+            .await?;
+        let embedded = self
+            .semantic
+            .embed_text(&sentences, false, &model)
+            .await
+            .map_err(embedding_error)?;
+        Ok(records::closest(&concept, &embedded))
     }
 
     async fn review_concept_sample(
@@ -1188,19 +1255,7 @@ impl CorpusThemeCoordinator {
                 .await
                 .map_err(theme_error_to_application)?;
         }
-        let hierarchy = vocabulary
-            .concepts
-            .values()
-            .map(|concept| VocabularyConceptNode {
-                uri: concept.uri.clone(),
-                broader: concept
-                    .broader
-                    .iter()
-                    .filter(|parent| vocabulary.concepts.contains_key(*parent))
-                    .cloned()
-                    .collect(),
-            })
-            .collect::<Vec<_>>();
+        let hierarchy = records::hierarchy_of(vocabulary);
         let labelled = match labelling {
             Labelling::Now(progress) => self
                 .label(&scope, vocabulary, cancellation, progress)

@@ -9,6 +9,7 @@ pub(crate) mod automation_rule;
 pub(crate) mod chat;
 pub(crate) mod checksum;
 pub(crate) mod comparison;
+pub(crate) mod concept_records;
 pub(crate) mod connection;
 pub(crate) mod corpus_themes;
 pub(crate) mod diagnostics;

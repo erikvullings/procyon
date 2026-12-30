@@ -99,6 +99,22 @@ impl CorpusThemeCapability for CorpusThemeService {
         .map_err(CorpusThemeCapabilityError::from)
     }
 
+    async fn concept_records(
+        &self,
+        scope: CorpusScope,
+        vocabulary_id: String,
+        hierarchy: Vec<VocabularyConceptNode>,
+        query: ConceptRecordsQuery,
+    ) -> Result<ConceptRecords, CorpusThemeCapabilityError> {
+        let service = self.clone();
+        tokio::task::spawn_blocking(move || {
+            service.concept_records(&scope, &vocabulary_id, &hierarchy, &query)
+        })
+        .await
+        .map_err(|_| CorpusThemeError::Cancelled)?
+        .map_err(CorpusThemeCapabilityError::from)
+    }
+
     async fn review_concept_sample(
         &self,
         scope: CorpusScope,

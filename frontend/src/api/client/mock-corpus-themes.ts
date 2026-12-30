@@ -2,6 +2,8 @@ import type {
   AnalystDecision,
   AnalystDecisionKind,
   ConceptPrecisionEstimate,
+  ConceptRecords,
+  ConceptRecordsRequest,
   CorpusThemeStatus,
   CorpusThemes,
   ThemeMapPoint,
@@ -564,3 +566,64 @@ export const mockVocabularyThemes = (
     mapPointsTruncated: false,
   };
 };
+
+/** Two records: a long transcript that matched twice, and a short message. */
+export function mockConceptRecords(request: ConceptRecordsRequest): ConceptRecords {
+  const passage = (chunkId: string, title: string, excerpt: string, score: number) => ({
+    hit: {
+      confidence: score,
+      chunkHash: `hash-${chunkId}`,
+      originalConceptUri: request.conceptUri,
+      passage: {
+        chunkId,
+        sourceId: 'mock-source-a',
+        title,
+        sourcePosition: 0,
+        sectionPath: [],
+        provenance: '{"kind":"textLines","start_line":1,"end_line":1}',
+        excerpt,
+      },
+    },
+    evidenceKind: 'dense',
+    label: 'complot',
+    score,
+    threshold: 0.5,
+  });
+  const records: ConceptRecords['records'] = [
+    {
+      key: { documentId: 'mock-video', recordLine: 1 },
+      title: 'videos.jsonl',
+      sourceId: 'mock-source-a',
+      facets: [
+        { key: 'title', kind: 'text', text: 'De grote onthulling' },
+        { key: 'url', kind: 'text', text: 'https://youtu.be/abc' },
+        { key: 'views', kind: 'number', number: 1200 },
+      ],
+      matchingChunks: 2,
+      totalChunks: 4,
+      confidence: 0.9,
+      passages: [
+        passage('v1', 'videos.jsonl', '[12:40] Dit is een complot. Zeker weten.', 0.9),
+        passage('v2', 'videos.jsonl', '[15:02] Het complot gaat verder.', 0.7),
+      ],
+    },
+    {
+      key: { documentId: 'mock-message', recordLine: 2 },
+      title: 'berichten.jsonl',
+      sourceId: 'mock-source-b',
+      facets: [],
+      matchingChunks: 1,
+      totalChunks: 1,
+      confidence: 0.6,
+      passages: [passage('b1', 'berichten.jsonl', 'Weer een complot.', 0.6)],
+    },
+  ];
+  const wanted = request.record;
+  return {
+    totalRecords: records.length,
+    records:
+      wanted == null
+        ? records.map((record) => ({ ...record, passages: record.passages.slice(0, 1) }))
+        : records.filter((record) => record.key.documentId === wanted.documentId),
+  };
+}

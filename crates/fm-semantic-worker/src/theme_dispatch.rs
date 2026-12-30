@@ -120,7 +120,8 @@ fn typed_response_kind(request: &corpus_theme_ipc::ThemeRequest) -> Option<v1::T
         | corpus_theme_ipc::ThemeRequest::Sources { .. }
         | corpus_theme_ipc::ThemeRequest::RecordAnalystDecision { .. }
         | corpus_theme_ipc::ThemeRequest::AnalystExamples { .. }
-        | corpus_theme_ipc::ThemeRequest::ConceptReviewSample { .. } => None,
+        | corpus_theme_ipc::ThemeRequest::ConceptReviewSample { .. }
+        | corpus_theme_ipc::ThemeRequest::ConceptRecords { .. } => None,
     }
 }
 

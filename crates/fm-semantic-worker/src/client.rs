@@ -416,7 +416,8 @@ impl WorkerClient {
             | corpus_theme_ipc::ThemeRequest::LabelConcepts { scope, .. }
             | corpus_theme_ipc::ThemeRequest::RecordAnalystDecision { scope, .. }
             | corpus_theme_ipc::ThemeRequest::AnalystExamples { scope, .. }
-            | corpus_theme_ipc::ThemeRequest::ConceptReviewSample { scope, .. } => scope,
+            | corpus_theme_ipc::ThemeRequest::ConceptReviewSample { scope, .. }
+            | corpus_theme_ipc::ThemeRequest::ConceptRecords { scope, .. } => scope,
         };
         self.require_facet_filter_capability(!scope.facet_filters.is_empty())?;
         let has_vector_inputs = match request {

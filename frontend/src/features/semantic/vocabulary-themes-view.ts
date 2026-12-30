@@ -16,6 +16,7 @@ import type {
   VocabularyConceptTheme,
   VocabularyThemes,
 } from '../../models';
+import { ConceptRecordsPanel, type PassageExplanation } from './concept-records';
 import {
   EMPTY_FACET_FILTER_DRAFT,
   type FacetFilter,
@@ -60,6 +61,7 @@ export interface VocabularyThemesAttrs {
     passage: ThemePassage,
     failed: (message: string) => void,
     decision?: PassageDecisionContext,
+    explanation?: PassageExplanation,
   ) => Vnode;
   /** Starts a search limited to the given authorized sources, about the given subject. */
   readonly onSearchSources: (sourceIds: readonly string[], subject: string) => void;
@@ -131,6 +133,7 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
     | { readonly vocabularyId: string; readonly conceptUri: string; readonly count: number }
     | undefined;
   let skippedExamples = 0;
+  let conceptMode: 'passages' | 'messages' = 'passages';
   let stanceFilter: StanceFilter = 'promotes';
   let jobs: LabellingJobs | undefined;
   let unsubscribe: (() => void) | undefined;
@@ -859,16 +862,51 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
                   ),
                 ),
           ]),
-      stanceFilterSelect(concept.passages, stanceFilter, (filter) => {
-        stanceFilter = filter;
-      }),
       m(
-        'ul.fm-themes-passages',
-        { onkeydown: passageKeydown },
-        filterByStance(concept.passages, stanceFilter).map((hit) =>
-          passageRow(hit, concept, attrs, sourceResult, sourceGeneration),
+        '.fm-concept-mode',
+        { role: 'group' },
+        (['passages', 'messages'] as const).map((mode) =>
+          m(
+            'button.btn-flat',
+            {
+              type: 'button',
+              'aria-pressed': String(conceptMode === mode),
+              onclick: () => {
+                conceptMode = mode;
+              },
+            },
+            t('themes', mode === 'passages' ? 'modePassages' : 'modeMessages'),
+          ),
         ),
       ),
+      ...(conceptMode === 'messages' && attrs.scope !== undefined
+        ? [
+            m('.fm-concept-records-host', [
+              m(ConceptRecordsPanel, {
+                // New labels replace the analysis generation, and with it this list.
+                key: `records:${concept.conceptUri}:${sourceGeneration}`,
+                client: attrs.client,
+                scope: attrs.scope,
+                vocabularyId,
+                conceptUri: concept.conceptUri,
+                facets: filtersFor(attrs),
+                renderPassage: (passage, failed, explanation) =>
+                  attrs.renderPassage(passage, failed, undefined, explanation),
+              }),
+            ]),
+          ]
+        : [
+            stanceFilterSelect(concept.passages, stanceFilter, (filter) => {
+              stanceFilter = filter;
+            }),
+            m(
+              'ul.fm-themes-passages',
+              { onkeydown: passageKeydown },
+              filterByStance(concept.passages, stanceFilter).map((hit) =>
+                passageRow(hit, concept, attrs, sourceResult, sourceGeneration),
+              ),
+            ),
+          ]),
     ]);
   }
 

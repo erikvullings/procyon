@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
+use crate::concept_records::{ConceptRecords, ConceptRecordsQuery};
 use crate::corpus_theme_storage::CorpusScope;
 use crate::corpus_themes::{
     CorpusThemeConfig, CorpusThemeError, CorpusThemeService, CorpusThemeStatus, CorpusThemes,
@@ -110,6 +111,17 @@ pub enum ThemeRequest {
         /// Reproducible seed; `None` generates and returns a new one.
         seed: Option<u64>,
     },
+    /// Lists a concept's matching records, or opens one.
+    ConceptRecords {
+        /// Authorized scope containing the hits.
+        scope: CorpusScope,
+        /// Vocabulary owning the annotations.
+        vocabulary_id: String,
+        /// Its broader/narrower relations.
+        hierarchy: Vec<VocabularyConceptNode>,
+        /// Which records to return.
+        query: ConceptRecordsQuery,
+    },
 }
 
 /// Typed outcome of a corpus-theme operation.
@@ -132,6 +144,8 @@ pub enum ThemeResponse {
     AnalystExamples(Vec<VerifiedAnalystText>),
     /// Answer to [`ThemeRequest::ConceptReviewSample`].
     ConceptReviewSample(ConceptReviewSample),
+    /// Answer to [`ThemeRequest::ConceptRecords`].
+    Records(Box<ConceptRecords>),
     /// The operation failed in a way the host maps to a typed rejection.
     Failure(ThemeFailure),
 }
@@ -420,6 +434,14 @@ impl WorkerCorpusThemeBackend for CorpusThemeService {
             } => self
                 .review_concept_sample(&scope, &vocabulary_id, &concept_uri, sample_size, seed)
                 .map(ThemeResponse::ConceptReviewSample),
+            ThemeRequest::ConceptRecords {
+                scope,
+                vocabulary_id,
+                hierarchy,
+                query,
+            } => self
+                .concept_records(&scope, &vocabulary_id, &hierarchy, &query)
+                .map(|records| ThemeResponse::Records(Box::new(records))),
         }
     }
 

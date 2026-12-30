@@ -12,6 +12,8 @@ import type {
   ApplyAnalystExamplesRequest,
   ApplyAnalystExamplesResponse,
   AttachSemanticVocabularyRequest,
+  BestSentence,
+  BestSentenceRequest,
   CancelKnowledgeAnswerRequest,
   CancelKnowledgeSearchRequest,
   CancelLabellingJobRequest,
@@ -23,6 +25,8 @@ import type {
   ChatSkill,
   CheckpointSemanticModelMigrationRequest,
   CompleteSemanticModelMigrationRequest,
+  ConceptRecords,
+  ConceptRecordsRequest,
   ConceptReviewSample,
   ConfirmSemanticEnrolmentRequest,
   ConfirmSemanticExclusionRequest,
@@ -194,6 +198,8 @@ export interface SemanticClient {
   ): Promise<VerifyConceptHitsResponse>;
 
   /** Progress of the latest stance verification job of a vocabulary. */
+  listConceptRecords(request: ConceptRecordsRequest, signal?: AbortSignal): Promise<ConceptRecords>;
+  findBestSentence(request: BestSentenceRequest, signal?: AbortSignal): Promise<BestSentence>;
   getLabellingJobs(signal?: AbortSignal): Promise<LabellingJobs>;
   cancelLabellingJob(
     request: CancelLabellingJobRequest,

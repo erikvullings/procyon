@@ -3923,6 +3923,16 @@ service_command! {
 }
 
 service_command! {
+/// Lists a concept's matching records, or opens one.
+    [async result] list_concept_records(request: fm_transport_dto::ConceptRecordsRequestDto) -> fm_transport_dto::ConceptRecordsDto = concept_records(&desktop_semantic_access(), request);
+}
+
+service_command! {
+/// The sentence of a passage closest to a concept.
+    [async result] find_best_sentence(request: fm_transport_dto::BestSentenceRequestDto) -> fm_transport_dto::BestSentenceDto = best_sentence(&desktop_semantic_access(), request);
+}
+
+service_command! {
 /// The background vocabulary labelling jobs.
     [sync plain] get_labelling_jobs() -> fm_transport_dto::LabellingJobsDto = labelling_jobs();
 }
