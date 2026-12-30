@@ -382,6 +382,7 @@ export const es = {
     dropToUpload: 'Suelta archivos para subirlos aquí',
   },
   action: {
+    findSimilar: 'Buscar archivos similares',
     cleanupReport: 'Informe de limpieza…',
     uploadFiles: 'Subir archivos…',
     uploadFolder: 'Subir carpeta…',
@@ -1344,6 +1345,7 @@ export const es = {
     invalidPattern: 'Ese patrón de búsqueda no es una expresión regular válida.',
   },
   search: {
+    similarTo: 'Similar a {name}',
     name: 'Nombre',
     semantic: 'Semántica',
     semanticQuery: 'Significado',
@@ -4631,6 +4633,7 @@ export const es = {
     snapshotNotUtf8: 'La instantánea no es texto UTF-8 válido.',
     unsupportedQuerySchema: 'Esta versión de la consulta de búsqueda no es compatible.',
     semanticPredicateRequired: 'La búsqueda semántica necesita una condición semántica.',
+    similarNoText: 'El archivo no contiene texto para comparar.',
     semanticQueryEmpty: 'La consulta semántica no debe estar vacía.',
     semanticExclusive:
       'La búsqueda semántica no se puede combinar con condiciones de nombre o contenido.',

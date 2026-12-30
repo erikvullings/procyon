@@ -386,6 +386,7 @@ export const nl = {
     dropToUpload: 'Zet bestanden neer om ze hier te uploaden',
   },
   action: {
+    findSimilar: 'Vergelijkbare bestanden zoeken',
     cleanupReport: 'Opruimrapport…',
     uploadFiles: 'Bestanden uploaden…',
     uploadFolder: 'Map uploaden…',
@@ -1342,6 +1343,7 @@ export const nl = {
     invalidPattern: 'Dat zoekpatroon is geen geldige reguliere expressie.',
   },
   search: {
+    similarTo: 'Vergelijkbaar met {name}',
     resultsTitle: 'Zoekresultaten',
     allEnrolledFolders: 'Alle opgenomen mappen',
     folderScope: 'Map: {path}',
@@ -4630,6 +4632,7 @@ export const nl = {
     snapshotNotUtf8: 'De momentopname is geen geldige UTF-8-tekst.',
     unsupportedQuerySchema: 'Deze versie van de zoekopdracht wordt niet ondersteund.',
     semanticPredicateRequired: 'Semantisch zoeken heeft een semantische voorwaarde nodig.',
+    similarNoText: 'Het bestand bevat geen tekst om mee te vergelijken.',
     semanticQueryEmpty: 'De semantische zoekopdracht mag niet leeg zijn.',
     semanticExclusive:
       'Semantisch zoeken kan niet worden gecombineerd met naam- of inhoudsvoorwaarden.',

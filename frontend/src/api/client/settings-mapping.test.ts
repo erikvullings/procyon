@@ -196,3 +196,28 @@ it('keeps the tool search threshold and defaults it for a server that does not s
   delete dto.mcpToolSearchThreshold;
   expect(settingsFromDto(dto).mcpToolSearchThreshold).toBe(40);
 });
+
+it('keeps the seed file of a saved "find similar" search', async () => {
+  const settings = await new MockFileManagerClient().getSettings();
+  const similarTo = { providerId: 'local', uri: 'file:///Documents/report.md' };
+  const query = searchQueryFromParams(
+    { providerId: 'local', uri: 'file:///Documents' },
+    {
+      mode: 'semantic',
+      filenameQuery: '',
+      semanticQuery: 'report.md',
+      contentRegex: false,
+      contentCaseSensitive: false,
+      contentWholeWord: false,
+      recurse: true,
+    },
+    false,
+  );
+  if (query.semantic === undefined) throw new Error('Missing semantic predicate');
+  const saved = { ...query, semantic: { ...query.semantic, similarTo } };
+  const dto = settingsToDto({
+    ...settings,
+    savedSearches: [{ id: 'saved-2', name: 'Similar', pinned: false, query: saved }],
+  });
+  expect(settingsFromDto(dto).savedSearches[0]?.query.semantic?.similarTo).toEqual(similarTo);
+});

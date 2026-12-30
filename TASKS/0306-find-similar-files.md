@@ -1,6 +1,6 @@
 # 0306 Find similar files (semantic neighbors)
 
-Status: open
+Status: in_progress
 Priority: medium
 Subsystem: frontend, backend
 Depends on: none
@@ -31,4 +31,13 @@ Right now similarity is only reachable by typing a query.
 - Not a hard dependency on 0284 finishing: 0183's chunk embeddings are enough to ship v1.
 
 ## Agent Notes
-- (none yet)
+- 2026-12-30 claude: `core.findSimilar` (one file, context menu and palette) sends
+  `semantic.similarTo`; the backend converts the file, uses its first 2000 characters as the query
+  of the ordinary semantic search (`files/similar_files.rs`), drops the file itself and lists at most
+  50 results. No worker or protocol change. The server checks the seed and the query's locations
+  against the accessible roots.
+  Open: (1) no honest message for a token-hashing profile and no score threshold; (2) the seed is the
+  file's text, not its centroid; (3) the seed itself is read even if its folder is excluded or not
+  enrolled (only for this one query, nothing stored) - owner to say whether that is acceptable;
+  (4) the action is offered without a semantic library and then reports the error. Not tried in the
+  running app.

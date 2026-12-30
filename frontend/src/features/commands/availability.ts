@@ -110,6 +110,7 @@ const SELECTION_ACTION_IDS = new Set([
   'core.freeLocalSpace',
   'core.keepDownloaded',
   'core.downloadToComputer',
+  'core.findSimilar',
   'core.copy',
   'core.move',
   'core.rename',
@@ -407,7 +408,10 @@ export function evaluateActionAvailability(
     if (soleSelectedEntry === undefined || !isSkosCandidate(soleSelectedEntry))
       return notForThisSelection(action, t('availability', 'selectFiles'));
   }
-  if (action.id === 'core.documentSummary' && soleSelectedEntry?.kind !== 'file') {
+  if (
+    (action.id === 'core.documentSummary' || action.id === 'core.findSimilar') &&
+    soleSelectedEntry?.kind !== 'file'
+  ) {
     return notForThisSelection(action, t('availability', 'selectFiles'));
   }
   if (

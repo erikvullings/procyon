@@ -384,6 +384,7 @@ export const pl = {
     dropToUpload: 'Upuść pliki, aby je tu przesłać',
   },
   action: {
+    findSimilar: 'Znajdź podobne pliki',
     cleanupReport: 'Raport porządków…',
     uploadFiles: 'Prześlij pliki…',
     uploadFolder: 'Prześlij folder…',
@@ -1338,6 +1339,7 @@ export const pl = {
     invalidPattern: 'Ten wzorzec wyszukiwania nie jest prawidłowym wyrażeniem regularnym.',
   },
   search: {
+    similarTo: 'Podobne do {name}',
     name: 'Nazwa',
     semantic: 'Semantyczne',
     semanticQuery: 'Znaczenie',
@@ -4605,6 +4607,7 @@ export const pl = {
     snapshotNotUtf8: 'Migawka nie jest prawidłowym tekstem UTF-8.',
     unsupportedQuerySchema: 'Ta wersja zapytania wyszukiwania nie jest obsługiwana.',
     semanticPredicateRequired: 'Wyszukiwanie semantyczne wymaga warunku semantycznego.',
+    similarNoText: 'Plik nie zawiera tekstu do porównania.',
     semanticQueryEmpty: 'Zapytanie semantyczne nie może być puste.',
     semanticExclusive:
       'Wyszukiwania semantycznego nie można łączyć z warunkami nazwy lub zawartości.',

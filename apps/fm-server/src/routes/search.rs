@@ -33,6 +33,16 @@ pub(crate) async fn start_search(
     for root in &request.roots {
         crate::error::require_within_roots(root, &state.accessible_roots, correlation_id)?;
     }
+    // A structured query names its own places: where to look, and the file to compare with.
+    if let Some(query) = &request.structured_query {
+        let seed = query
+            .semantic
+            .as_ref()
+            .and_then(|semantic| semantic.similar_to.as_ref());
+        for location in query.scope.locations.iter().chain(seed) {
+            crate::error::require_within_roots(location, &state.accessible_roots, correlation_id)?;
+        }
+    }
     state
         .service
         .start_search(request)

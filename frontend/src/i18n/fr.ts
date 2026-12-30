@@ -386,6 +386,7 @@ export const fr = {
     dropToUpload: 'Déposez des fichiers pour les téléverser ici',
   },
   action: {
+    findSimilar: 'Rechercher des fichiers similaires',
     cleanupReport: 'Rapport de nettoyage…',
     uploadFiles: 'Téléverser des fichiers…',
     uploadFolder: 'Téléverser un dossier…',
@@ -1347,6 +1348,7 @@ export const fr = {
     invalidPattern: 'Ce motif de recherche n’est pas une expression régulière valide.',
   },
   search: {
+    similarTo: 'Similaire à {name}',
     name: 'Nom',
     semantic: 'Sémantique',
     semanticQuery: 'Sens',
@@ -4667,6 +4669,7 @@ export const fr = {
     snapshotNotUtf8: 'L’instantané n’est pas un texte UTF-8 valide.',
     unsupportedQuerySchema: 'Cette version de requête de recherche n’est pas prise en charge.',
     semanticPredicateRequired: 'La recherche sémantique nécessite une condition sémantique.',
+    similarNoText: 'Le fichier ne contient aucun texte à comparer.',
     semanticQueryEmpty: 'La requête sémantique ne doit pas être vide.',
     semanticExclusive:
       'La recherche sémantique ne peut pas être combinée avec des conditions de nom ou de contenu.',

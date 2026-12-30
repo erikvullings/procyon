@@ -1,7 +1,14 @@
 import type { OperationClient } from '../../api/client/operation-client.ts';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
 import { t } from '../../i18n';
-import type { Location, PaneId, SavedSearch, SearchQuery, WorkspaceProjection } from '../../models';
+import type {
+  EntrySummary,
+  Location,
+  PaneId,
+  SavedSearch,
+  SearchQuery,
+  WorkspaceProjection,
+} from '../../models';
 import type { DocumentHubSettings } from '../../models/settings';
 import { documentHubQuery } from './document-hub';
 import type { FindFilesSearchParams } from './find-files-dialog';
@@ -94,6 +101,8 @@ export interface FindFilesController {
    * an empty name filter, task 0254); invoked again from that list, restores the folder.
    */
   toggleBranchView(): void;
+  /** Files in the semantic library that read like this one (task 0306). */
+  findSimilar(file: EntrySummary): void;
   /** Opens the document hub: the configured extensions below the base path, grouped by
    * extension (task 0357). */
   openDocumentHub(target?: SavedSearchOpenTarget): void;
@@ -346,9 +355,10 @@ export function createFindFilesController(
         context.setFindFilesSearchStartPending(false);
         if (stale) return;
         if (refresh === undefined) {
-          context.setFindFilesError(
-            error instanceof Error ? error.message : t('search', 'unableToStart'),
-          );
+          const message = error instanceof Error ? error.message : t('search', 'unableToStart');
+          context.setFindFilesError(message);
+          // Only the dialog shows that error; a search started without it has to say so itself.
+          if (!context.state().findFilesOpen) context.notify(message);
         }
         context.redraw();
       });
@@ -572,6 +582,46 @@ export function createFindFilesController(
         metadata: {},
       };
       runSearch(searchQueryFromParams(root, params, false), params, target, undefined, label);
+    },
+
+    findSimilar(file: EntrySummary): void {
+      const active = context.state().activeDirectory?.location;
+      if (active === undefined) return;
+      // From a result list, search from where that list was searched.
+      const folder = context.state().findFilesRootsByLocationUri.get(active.uri) ?? active;
+      const query: SearchQuery = {
+        schemaVersion: 2,
+        mode: 'semantic',
+        scope: { locations: [folder], recurse: true, showHidden: false },
+        entryKinds: ['file'],
+        mimeTypes: [],
+        semantic: {
+          query: file.name,
+          similarTo: file.location,
+          libraryId: 'active',
+          scope: 'entireLibrary',
+          enrolledRootIds: [],
+        },
+        gitStatuses: [],
+        tags: [],
+        metadata: {},
+      };
+      runSearch(
+        query,
+        {
+          mode: 'semantic',
+          filenameQuery: '',
+          contentRegex: false,
+          contentCaseSensitive: false,
+          contentWholeWord: false,
+          recurse: true,
+          semanticQuery: file.name,
+          semanticScope: 'entireLibrary',
+        },
+        'currentPane',
+        undefined,
+        t('search', 'similarTo', { name: file.name }),
+      );
     },
 
     startSavedSearch(saved: SavedSearch, target: SavedSearchOpenTarget): void {

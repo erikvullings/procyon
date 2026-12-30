@@ -52,6 +52,8 @@ export interface SearchQuery {
   };
   readonly semantic?: {
     readonly query: string;
+    /** "Find similar": the file whose own text is the query; `query` then only names it. */
+    readonly similarTo?: Location;
     readonly libraryId: string;
     readonly scope: SemanticSearchScope;
     readonly enrolledRootIds: string[];

@@ -286,6 +286,8 @@ pub mod reason {
     pub const SEMANTIC_PREDICATE_REQUIRED: &str = "semanticPredicateRequired";
     /// Rejection reason `semanticQueryEmpty` (see the frontend `rejectionReason` catalogue).
     pub const SEMANTIC_QUERY_EMPTY: &str = "semanticQueryEmpty";
+    /// Rejection reason `similarNoText` (see the frontend `rejectionReason` catalogue).
+    pub const SIMILAR_NO_TEXT: &str = "similarNoText";
     /// Rejection reason `semanticExclusive` (see the frontend `rejectionReason` catalogue).
     pub const SEMANTIC_EXCLUSIVE: &str = "semanticExclusive";
     /// Rejection reason `conceptPredicateRequired` (see the frontend `rejectionReason` catalogue).

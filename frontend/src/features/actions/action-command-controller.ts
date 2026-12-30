@@ -177,7 +177,7 @@ export interface ActionCommandControllerContext {
    * Browser-host upload and download (task 0527). Returns whether `actionId` is one of them, so
    * the dispatcher knows the action was handled.
    */
-  runBrowserTransfer?(
+  runWiredAction?(
     actionId: string,
     directory: Location | undefined,
     entries: readonly EntrySummary[],
@@ -675,7 +675,7 @@ export function createActionCommandController(
       context.openColorTagsDialog(selectedEntries);
       return;
     }
-    if (context.runBrowserTransfer?.(action.id, directory?.location, selectedEntries) === true) {
+    if (context.runWiredAction?.(action.id, directory?.location, selectedEntries) === true) {
       return;
     }
     if (action.id === 'core.downloadNow') {
@@ -859,7 +859,7 @@ export function createActionCommandController(
       context.openColorTagsDialog(menu.entries);
       return;
     }
-    if (context.runBrowserTransfer?.(action.id, directory.location, menu.entries) === true) {
+    if (context.runWiredAction?.(action.id, directory.location, menu.entries) === true) {
       return;
     }
     if (action.id === 'core.downloadNow') {

@@ -255,6 +255,9 @@ function searchQueryFromDto(query: SettingsDto['savedSearches'][number]['query']
             libraryId: query.semantic.libraryId,
             scope: query.semantic.scope,
             enrolledRootIds: [...(query.semantic.enrolledRootIds ?? [])],
+            ...(query.semantic.similarTo == null
+              ? {}
+              : { similarTo: { ...query.semantic.similarTo } }),
             ...(query.semantic.selectedConcept == null
               ? {}
               : { selectedConcept: { ...query.semantic.selectedConcept } }),

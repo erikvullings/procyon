@@ -39,6 +39,9 @@ pub enum SemanticSearchScopeDto {
 #[serde(rename_all = "camelCase")]
 pub struct SearchSemanticPredicateDto {
     pub query: String,
+    /// "Find similar": the file whose own text is the query (task 0306). `query` then only names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub similar_to: Option<LocationDto>,
     pub library_id: String,
     pub scope: SemanticSearchScopeDto,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

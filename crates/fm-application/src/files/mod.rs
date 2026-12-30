@@ -35,6 +35,7 @@ pub(crate) mod path_expansion;
 pub(crate) mod previous_versions;
 pub(crate) mod search_comparison_coordinator;
 pub(crate) mod share_link;
+pub(crate) mod similar_files;
 pub(crate) mod snapshot_format;
 pub(crate) mod snapshots;
 pub(crate) mod split_combine;

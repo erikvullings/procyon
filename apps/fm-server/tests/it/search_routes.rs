@@ -200,3 +200,56 @@ async fn content_search_with_invalid_regex_is_rejected() {
         .expect("request must succeed");
     assert_eq!(response.status(), reqwest::StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn a_find_similar_seed_outside_the_accessible_roots_is_refused() {
+    let allowed = tempfile::tempdir().expect("must create a temp directory");
+    let outside = tempfile::tempdir().expect("must create a temp directory");
+    std::fs::write(outside.path().join("secret.txt"), b"secret").expect("must create fixture");
+    let workspace = tempfile::tempdir().expect("must create a temp directory");
+    let config = fm_server::config::ServerConfig {
+        dev_mode_auth_disabled: true,
+        roots: vec![allowed.path().to_path_buf()],
+        port: 0,
+        workspace_directory: workspace.path().to_path_buf(),
+        settings_directory: workspace.path().join("config"),
+        ..Default::default()
+    };
+    let service_config = fm_application::ServiceConfig::new(
+        fm_transport_dto::RuntimeKindDto::BrowserServer,
+        config.workspace_directory.clone(),
+        config.settings_directory.clone(),
+    );
+    let service = std::sync::Arc::new(common::build_with_room(move || {
+        fm_application::FileManagerService::from_config(service_config)
+    }));
+    let server = TestServer::spawn_with_service(config, service, workspace).await;
+
+    let response = reqwest::Client::new()
+        .post(format!("{}/api/v1/search", server.base_url))
+        .json(&json!({
+            "workspaceId": Uuid::new_v4(),
+            "roots": [location_json(allowed.path())],
+            "query": "",
+            "structuredQuery": {
+                "schemaVersion": 2,
+                "mode": "semantic",
+                "scope": {
+                    "locations": [location_json(allowed.path())],
+                    "recurse": true,
+                    "showHidden": false,
+                },
+                "semantic": {
+                    "query": "secret.txt",
+                    "similarTo": location_json(&outside.path().join("secret.txt")),
+                    "libraryId": "active",
+                    "scope": "entireLibrary",
+                },
+            },
+        }))
+        .send()
+        .await
+        .expect("request must succeed");
+
+    assert_eq!(response.status(), reqwest::StatusCode::FORBIDDEN);
+}

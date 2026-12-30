@@ -953,6 +953,7 @@ fn search_query_to_dto(query: fm_domain::SearchQuery) -> SearchQueryDto {
         }),
         semantic: query.semantic.map(|semantic| SearchSemanticPredicateDto {
             query: semantic.query,
+            similar_to: semantic.similar_to.map(Into::into),
             library_id: semantic.library_id,
             scope: match semantic.scope {
                 fm_domain::SemanticSearchScope::CurrentFolder => {
@@ -1058,6 +1059,7 @@ fn search_query_from_dto(query: SearchQueryDto) -> fm_domain::SearchQuery {
             .semantic
             .map(|semantic| fm_domain::SearchSemanticPredicate {
                 query: semantic.query,
+                similar_to: semantic.similar_to.map(Into::into),
                 library_id: semantic.library_id,
                 scope: match semantic.scope {
                     SemanticSearchScopeDto::CurrentFolder => {
@@ -1139,6 +1141,7 @@ mod semantic_source_tests {
             content: None,
             semantic: Some(SearchSemanticPredicateDto {
                 query: "Mental stress".into(),
+                similar_to: None,
                 library_id: "library-1".into(),
                 scope: SemanticSearchScopeDto::EntireLibrary,
                 enrolled_root_ids: Vec::new(),

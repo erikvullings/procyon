@@ -1,6 +1,7 @@
 //! The `FileManagerService` capabilities for search.
 
 use super::*;
+use crate::rejection::{Rejection, reason};
 
 impl FileManagerService {
     /// Starts a cancellable recursive filename search over one or more
@@ -8,8 +9,9 @@ impl FileManagerService {
     /// bus as they are found (spec §24, task 0068).
     pub async fn start_search(
         &self,
-        request: StartSearchRequestDto,
+        mut request: StartSearchRequestDto,
     ) -> Result<StartSearchResponseDto, ApplicationError> {
+        self.seed_similar_search(&mut request).await?;
         let semantic_library = self.semantic_library().await;
         let vocabulary_store = self
             .vocabularies
@@ -196,5 +198,35 @@ impl FileManagerService {
         limit: u16,
     ) -> Result<DuplicatePageDto, ApplicationError> {
         self.checksums.get_duplicate_page(scan_id, offset, limit)
+    }
+
+    /// Replaces the query of a "find similar" search by the seed file's own text.
+    async fn seed_similar_search(
+        &self,
+        request: &mut StartSearchRequestDto,
+    ) -> Result<(), ApplicationError> {
+        let Some(semantic) = request
+            .structured_query
+            .as_mut()
+            .filter(|query| query.mode == fm_transport_dto::SearchModeDto::Semantic)
+            .and_then(|query| query.semantic.as_mut())
+        else {
+            return Ok(());
+        };
+        let Some(seed) = semantic.similar_to.clone() else {
+            return Ok(());
+        };
+        let seed = fm_domain::Location::from(seed);
+        let outcome = self
+            .convert_document_for_semantics(seed, tokio_util::sync::CancellationToken::new())
+            .await?;
+        semantic.query =
+            crate::files::similar_files::similarity_query(&outcome).ok_or_else(|| {
+                ApplicationError::from(Rejection::new(
+                    reason::SIMILAR_NO_TEXT,
+                    "the file holds no text to compare with",
+                ))
+            })?;
+        Ok(())
     }
 }

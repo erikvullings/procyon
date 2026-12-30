@@ -1293,6 +1293,7 @@ async fn enrolled_gemma_media_crosses_provider_worker_and_authorized_search() {
                 modified_before: None,
                 content: None,
                 semantic: Some(SearchSemanticPredicateDto {
+                    similar_to: None,
                     query: "photo.png".to_owned(),
                     library_id: after_deletion.library_id,
                     scope: SemanticSearchScopeDto::CurrentFolder,

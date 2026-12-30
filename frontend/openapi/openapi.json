@@ -45240,6 +45240,17 @@
                 "type": "null"
               }
             ]
+          },
+          "similarTo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LocationDto",
+                "description": "\"Find similar\": the file whose own text is the query (task 0306). `query` then only names it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

@@ -579,6 +579,13 @@ fn core_actions(capabilities: PlatformCapabilities) -> Vec<ActionDescriptor> {
             ActionContextRequirements::none(),
         ),
         core_action(
+            "core.findSimilar",
+            "Find Similar Files",
+            "fileOperations",
+            Vec::new(),
+            ActionContextRequirements::single_selection(),
+        ),
+        core_action(
             "core.cleanupReport",
             "Clean-up Report…",
             "fileOperations",

@@ -298,7 +298,13 @@ impl SearchComparisonCoordinator {
                 request_id: SemanticOperationId::new(search_id.to_string()),
                 text: semantic.query.clone(),
                 concept: None,
-                maximum_results: 500,
+                // There is no score below which a neighbour stops being similar, so only the
+                // nearest are listed.
+                maximum_results: if semantic.similar_to.is_some() {
+                    50
+                } else {
+                    500
+                },
             })
             .await
             .map_err(|error| match error {
@@ -415,7 +421,13 @@ impl SearchComparisonCoordinator {
             if coverage.is_none() {
                 coverage = semantic_coverage(&result);
             }
-            if let Some(entry) = semantic_result_entry(&result, query, &roots) {
+            if let Some(entry) = semantic_result_entry(&result, query, &roots)
+                // The file asked about is not similar to itself.
+                && semantic
+                    .similar_to
+                    .as_ref()
+                    .is_none_or(|seed| seed.uri != entry.location.uri)
+            {
                 if let Some(evidence) =
                     semantic_result_dto(&result, entry.id, entry.location.clone())
                 {
@@ -1292,6 +1304,7 @@ mod tests {
                         modified_before: None,
                         content: None,
                         semantic: Some(SearchSemanticPredicateDto {
+                            similar_to: None,
                             query: "semantic retrieval".to_owned(),
                             library_id: library_id.to_owned(),
                             scope: SemanticSearchScopeDto::CurrentFolder,

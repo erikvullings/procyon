@@ -2171,9 +2171,17 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openColorTagsDialog: (entries) => void colorTagsWiring.open(entries),
     openSpotlightCommentDialog: (request) => shellState.dialogs.openSpotlightCommentDialog(request),
     openDownloadConfirmDialog: (request) => shellState.dialogs.openDownloadConfirmDialog(request),
-    runBrowserTransfer: (actionId, directory, entries) =>
-      cleanupReportWiring.runAction(actionId) ||
-      browserTransferWiring.runAction(actionId, directory, entries),
+    runWiredAction: (actionId, directory, entries) => {
+      const file = entries[0];
+      if (actionId === 'core.findSimilar' && file !== undefined) {
+        shellState.findFilesController.findSimilar(file);
+        return true;
+      }
+      return (
+        cleanupReportWiring.runAction(actionId) ||
+        browserTransferWiring.runAction(actionId, directory, entries)
+      );
+    },
     openTerminalPickerDialog: (request) => shellState.dialogs.openTerminalPickerDialog(request),
     setArchiveCreateRequest: (request) => shellState.dialogs.openArchiveCreate(request),
     withPartners: culling.withPartners,

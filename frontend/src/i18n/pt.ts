@@ -386,6 +386,7 @@ export const pt = {
     dropToUpload: 'Largue ficheiros para os carregar aqui',
   },
   action: {
+    findSimilar: 'Procurar ficheiros semelhantes',
     cleanupReport: 'Relatório de limpeza…',
     uploadFiles: 'Carregar ficheiros…',
     uploadFolder: 'Carregar pasta…',
@@ -1345,6 +1346,7 @@ export const pt = {
     invalidPattern: 'Esse padrão de pesquisa não é uma expressão regular válida.',
   },
   search: {
+    similarTo: 'Semelhante a {name}',
     name: 'Nome',
     semantic: 'Semântica',
     semanticQuery: 'Significado',
@@ -4638,6 +4640,7 @@ export const pt = {
     snapshotNotUtf8: 'O instantâneo não é texto UTF-8 válido.',
     unsupportedQuerySchema: 'Esta versão da consulta de pesquisa não é suportada.',
     semanticPredicateRequired: 'A pesquisa semântica precisa de uma condição semântica.',
+    similarNoText: 'O ficheiro não tem texto para comparar.',
     semanticQueryEmpty: 'A consulta semântica não pode estar vazia.',
     semanticExclusive:
       'A pesquisa semântica não pode ser combinada com condições de nome ou de conteúdo.',

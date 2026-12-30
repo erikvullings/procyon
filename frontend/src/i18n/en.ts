@@ -383,6 +383,7 @@ export const en = {
     dropToUpload: 'Drop files to upload them here',
   },
   action: {
+    findSimilar: 'Find Similar Files',
     cleanupReport: 'Clean-up report…',
     uploadFiles: 'Upload Files…',
     uploadFolder: 'Upload Folder…',
@@ -1328,6 +1329,7 @@ export const en = {
     invalidPattern: 'That search pattern is not a valid regular expression.',
   },
   search: {
+    similarTo: 'Similar to {name}',
     resultsTitle: 'Search results',
     allEnrolledFolders: 'All enrolled folders',
     folderScope: 'Folder: {path}',
@@ -4526,6 +4528,7 @@ export const en = {
     snapshotNotUtf8: 'The snapshot is not valid UTF-8 text.',
     unsupportedQuerySchema: 'This search query version is not supported.',
     semanticPredicateRequired: 'Semantic search needs a semantic condition.',
+    similarNoText: 'The file holds no text to compare with.',
     semanticQueryEmpty: 'The semantic query must not be empty.',
     semanticExclusive: 'Semantic search cannot be combined with name or content conditions.',
     conceptPredicateRequired: 'Concept search needs a concept condition.',

@@ -464,6 +464,30 @@ describe('FindFilesController virtual folders', () => {
     };
   }
 
+  it('asks the whole library for files that read like the chosen one', () => {
+    const { context, startSearch } = setup(root);
+    const location: Location = { providerId: 'local', uri: 'file:///Projects/plan.md' };
+
+    createFindFilesController(context).findSimilar({
+      id: 'plan',
+      location,
+      name: 'plan.md',
+      kind: 'file',
+      hidden: false,
+      readOnly: false,
+      metadataRevision: 0,
+    });
+
+    expect(startSearch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        structuredQuery: expect.objectContaining({
+          mode: 'semantic',
+          semantic: expect.objectContaining({ similarTo: location, scope: 'entireLibrary' }),
+        }),
+      }),
+    );
+  });
+
   it('starts an empty-name recursive files-only search of the active folder in the same pane', async () => {
     const { context, startSearch, roots } = setup(root);
     const controller = createFindFilesController(context);

@@ -391,6 +391,7 @@ export const de = {
     dropToUpload: 'Dateien hier ablegen, um sie hochzuladen',
   },
   action: {
+    findSimilar: 'Ähnliche Dateien suchen',
     cleanupReport: 'Aufräumbericht…',
     uploadFiles: 'Dateien hochladen…',
     uploadFolder: 'Ordner hochladen…',
@@ -1352,6 +1353,7 @@ export const de = {
     invalidPattern: 'Dieses Suchmuster ist kein gültiger regulärer Ausdruck.',
   },
   search: {
+    similarTo: 'Ähnlich wie {name}',
     name: 'Name',
     semantic: 'Semantisch',
     semanticQuery: 'Bedeutung',
@@ -4679,6 +4681,7 @@ export const de = {
     snapshotNotUtf8: 'Der Snapshot ist kein gültiger UTF-8-Text.',
     unsupportedQuerySchema: 'Diese Version der Suchanfrage wird nicht unterstützt.',
     semanticPredicateRequired: 'Die semantische Suche benötigt eine semantische Bedingung.',
+    similarNoText: 'Die Datei enthält keinen Text zum Vergleichen.',
     semanticQueryEmpty: 'Die semantische Suchanfrage darf nicht leer sein.',
     semanticExclusive:
       'Die semantische Suche kann nicht mit Namens- oder Inhaltsbedingungen kombiniert werden.',

@@ -47,6 +47,8 @@ pub enum SemanticSearchScope {
 #[serde(rename_all = "camelCase")]
 pub struct SearchSemanticPredicate {
     pub query: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub similar_to: Option<crate::Location>,
     pub library_id: String,
     pub scope: SemanticSearchScope,
     #[serde(default)]
