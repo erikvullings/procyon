@@ -294,6 +294,11 @@ mod tests {
         // S-1-1-0 is Everyone, whatever the system's language calls it.
         for wanted in [false, true] {
             let (_root, source, copy) = pair();
+            // A temporary folder can hand out entries that are not marked as inherited (a
+            // hosted runner's does), which would count as the file's own.
+            for file in [&source, &copy] {
+                icacls(&[file.as_os_str(), "/reset".as_ref()]);
+            }
             let before = icacls(&[copy.as_os_str()]).lines().count();
             icacls(&[
                 source.as_os_str(),
@@ -307,8 +312,13 @@ mod tests {
 
             assert_eq!(carry(&source, &copy, options), Vec::new());
 
-            let after = icacls(&[copy.as_os_str()]).lines().count();
-            assert_eq!(after, before + usize::from(wanted));
+            let after = icacls(&[copy.as_os_str()]);
+            assert_eq!(
+                after.lines().count(),
+                before + usize::from(wanted),
+                "source:\n{}\ncopy:\n{after}",
+                icacls(&[source.as_os_str()])
+            );
         }
     }
 }
