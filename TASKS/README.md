@@ -592,7 +592,7 @@ subtask block (0299–0303) and the earlier corpus-themes follow-ups.
   investment)*
 - [ ] 0307 Watched-folder auto-organizer *(backend + frontend, high — standing rules that act on new
   file arrivals; composes VFS watching + operation engine, designed as a subset of future 0167 recipes)*
-- [ ] 0308 Disk-cleanup report *(frontend + backend, medium — actionable by-type/largest/oldest/junk
+- [x] 0308 Disk-cleanup report *(frontend + backend, medium — actionable by-type/largest/oldest/junk
   lists over already-loaded entries, reusing disk-usage totals)*
 - [x] 0309 Quick hash panel *(frontend + backend, low — instant SHA-256/MD5/etc. for a selection via
   the existing checksum capability)*

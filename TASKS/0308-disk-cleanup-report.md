@@ -1,6 +1,6 @@
 # 0308 Disk-cleanup report
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: frontend, backend
 Depends on: none
@@ -27,4 +27,10 @@ practical questions: "what file types are eating my space?", "biggest files?", "
 - Junk patterns are configurable, not hard-coded.
 
 ## Agent Notes
-- (none yet)
+- 2026-12-30 claude: done. `core.cleanupReport` ("Clean-up Report…") over the active pane's loaded
+  entries: `features/cleanup-report/` (grouping, dialog), `app/cleanup-report-wiring.ts`; trash and
+  delete go through `opsController`. Review fixes: selection cleared on tab/pattern change, results
+  from elsewhere show their path, empty folders only for `file:` (capped at 200, counted again
+  before acting), partial listings are said so, no trash button where there is no system trash.
+  "Empty" means no files anywhere below. Sizes come from the listing, so folders claim none. Not
+  tried in the running app.

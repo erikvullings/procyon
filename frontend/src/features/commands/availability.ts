@@ -89,6 +89,7 @@ const LOCATION_ACTION_IDS = new Set([
   'core.openTerminalWith',
   'core.uploadFiles',
   'core.uploadFolder',
+  'core.cleanupReport',
 ]);
 
 const BROWSER_TRANSFER_ACTION_IDS = new Set([

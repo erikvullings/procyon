@@ -8304,3 +8304,40 @@ mark.fm-term-hit {
   padding: 2px 8px;
   overflow-wrap: anywhere;
 }
+
+.fm-cleanup-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.fm-cleanup-tabs [aria-selected="true"] {
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.fm-cleanup-content {
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.fm-cleanup-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.fm-cleanup-name {
+  overflow-wrap: anywhere;
+}
+
+.fm-cleanup-detail {
+  white-space: nowrap;
+}
+
+.fm-cleanup-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: flex-end;
+}

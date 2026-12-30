@@ -58,6 +58,8 @@ export const ACTION_ICON_MARKUP: Readonly<Record<string, string>> = {
     '<path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2" /> <path d="M7 9l5 -5l5 5" /> <path d="M12 4l0 12" /> <path d="M9 21l6 0" />',
   'core.uploadFolder':
     '<path d="M12 19h-7a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2h4l3 3h7a2 2 0 0 1 2 2v3.5" /> <path d="M19 22v-6" /> <path d="M22 19l-3 -3l-3 3" />',
+  'core.cleanupReport':
+    '<path d="M4 5h16" /> <path d="M4 10h11" /> <path d="M4 15h7" /> <path d="M4 20h4" /> <path d="M15 17l2 2l4 -4" />',
   'core.downloadToComputer':
     '<path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2" /> <path d="M7 11l5 5l5 -5" /> <path d="M12 4l0 12" />',
   'core.freeLocalSpace':

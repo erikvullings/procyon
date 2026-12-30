@@ -579,6 +579,13 @@ fn core_actions(capabilities: PlatformCapabilities) -> Vec<ActionDescriptor> {
             ActionContextRequirements::none(),
         ),
         core_action(
+            "core.cleanupReport",
+            "Clean-up Report…",
+            "fileOperations",
+            Vec::new(),
+            ActionContextRequirements::none(),
+        ),
+        core_action(
             "core.downloadToComputer",
             "Download to This Computer",
             "fileOperations",

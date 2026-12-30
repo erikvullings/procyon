@@ -243,6 +243,7 @@ import { createBasketWiring } from './basket-wiring';
 import { createBrowserTransferWiring } from './browser-transfer-wiring';
 import { capabilities, setCapability, terminalAvailable } from './capabilities';
 import { createChatWiring } from './chat-wiring';
+import { createCleanupReportWiring } from './cleanup-report-wiring';
 import { buildControllers } from './controller-registry';
 import { createCullingWiring } from './culling-wiring';
 import { createDialogWiring } from './dialogs-wiring';
@@ -439,6 +440,27 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     toast: (message) => toast({ text: message }),
     confirm: (message) => shellState.dialogs.askTransferConfirm(message),
     redraw: () => m.redraw(),
+  });
+  const cleanupReportWiring = createCleanupReportWiring({
+    client: () => shellState.client,
+    activeFolder: () => {
+      const active = activeDirectory();
+      if (active === undefined) return undefined;
+      const key = activeTabKey(active.paneId);
+      return {
+        location: active.location,
+        entries: shellState.directories.get(key)?.entries ?? [],
+        partial: shellState.directories.get(key)?.hasMore === true,
+      };
+    },
+    // The same calls as `core.trash` and `core.delete`, so confirmation and audit are theirs.
+    trash: (locations) => void shellState.opsController.trash([...locations]),
+    deletePermanently: (locations) =>
+      void shellState.opsController.delete(
+        [...locations],
+        ui(shellState).currentSettings?.confirmPermanentDelete === false,
+        false,
+      ),
   });
   /** A tab's entries in pane order: the folder's sort and the quick filter applied. */
   function visibleEntriesOf(paneId: PaneId, tab: TabProjection): readonly EntrySummary[] {
@@ -2149,7 +2171,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openColorTagsDialog: (entries) => void colorTagsWiring.open(entries),
     openSpotlightCommentDialog: (request) => shellState.dialogs.openSpotlightCommentDialog(request),
     openDownloadConfirmDialog: (request) => shellState.dialogs.openDownloadConfirmDialog(request),
-    runBrowserTransfer: browserTransferWiring.runAction,
+    runBrowserTransfer: (actionId, directory, entries) =>
+      cleanupReportWiring.runAction(actionId) ||
+      browserTransferWiring.runAction(actionId, directory, entries),
     openTerminalPickerDialog: (request) => shellState.dialogs.openTerminalPickerDialog(request),
     setArchiveCreateRequest: (request) => shellState.dialogs.openArchiveCreate(request),
     withPartners: culling.withPartners,
@@ -5222,6 +5246,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 onClose: () => shellState.musicDuplicatesController?.close(),
               }),
           ]),
+          cleanupReportWiring.view(),
           ...renderShellDialogs([
             {
               id: 'CullingCompare',
