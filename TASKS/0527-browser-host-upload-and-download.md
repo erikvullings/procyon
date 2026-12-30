@@ -138,3 +138,10 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   the free space (counting what is already announced) is refused; idle, skipped and cancelled
   uploads are deleted; staging is 0700/0600. `archive://` paths and per-file download tokens: see
   0521.
+- 2026-12-30 claude: **pause and resume** on the upload card (holds before the next chunk and the
+  next file; reviewed). A pause longer than the 24 h idle limit loses the staged bytes, and a paused
+  upload keeps its slot and reserved space.
+  Left: a person's review of the upload/download routes; real OS drag of folders, tab and tree
+  drops, Safari/Firefox and the pause button have not been tried in a browser. Open reviewer
+  questions above (non-local providers and roots, uploads not tied to a session, two servers on one
+  settings folder) are unchanged.

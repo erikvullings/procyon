@@ -29,6 +29,9 @@ export interface BackgroundJob {
   readonly onOpen?: () => void;
   readonly onCancel?: () => void;
   readonly onDismiss?: () => void;
+  readonly paused?: boolean;
+  /** Present when the job can be held and continued. */
+  readonly onPause?: (paused: boolean) => void;
 }
 
 export interface OperationCentreAttrs {
@@ -368,6 +371,11 @@ export const OperationCentre: Component<OperationCentreAttrs> = {
                 job.onOpen === undefined
                   ? undefined
                   : button(t('photoAnnotation', 'jobOpen'), 'open', job.onOpen),
+                job.finished || job.onPause === undefined
+                  ? undefined
+                  : job.paused === true
+                    ? button(t('button', 'resume'), 'resume', () => job.onPause?.(false))
+                    : button(t('button', 'pause'), 'pause', () => job.onPause?.(true)),
                 job.finished
                   ? button(t('button', 'dismiss'), 'dismiss', job.onDismiss)
                   : button(t('button', 'cancel'), 'cancel', job.onCancel),

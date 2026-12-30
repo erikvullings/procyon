@@ -18,6 +18,13 @@ export interface TransferJob {
   finish(detail: string): void;
 }
 
+/** The buttons of a batch's card. */
+export interface TransferControls {
+  cancel(): void;
+  /** Holds (`true`) or continues the upload before its next chunk. */
+  pause(paused: boolean): void;
+}
+
 /** What the controller needs from the host; everything is injected so it is testable. */
 export interface BrowserTransferDeps {
   uploadFile(
@@ -26,6 +33,7 @@ export interface BrowserTransferDeps {
     options: {
       readonly onProgress?: (received: number, total: number) => void;
       readonly signal?: AbortSignal;
+      readonly whilePaused?: () => Promise<void>;
     },
   ): Promise<Operation>;
   /** Creates `path` (and parents) below `parent`; resolves once the folder exists. */
@@ -37,8 +45,8 @@ export interface BrowserTransferDeps {
   /** Starts the browser's own save of `url`. */
   startBrowserDownload(url: string): void;
   confirm(message: string): Promise<boolean>;
-  /** Shows a running batch in the operation centre; `cancel` is wired to its Cancel button. */
-  startJob(title: string, cancel: () => void): TransferJob;
+  /** Shows a running batch in the operation centre. */
+  startJob(title: string, controls: TransferControls): TransferJob;
   /** A transient progress line (status area). */
   notify(message: string): void;
   /** A result the person must not miss (toast). */
@@ -157,7 +165,28 @@ export function createBrowserTransferController(
     };
     let delivered = 0;
     const abort = new AbortController();
-    const job = deps.startJob(deps.text.jobTitle(items.length), () => abort.abort());
+    let held: { readonly released: Promise<void>; release(): void } | undefined;
+    const pause = (paused: boolean): void => {
+      if (!paused) {
+        held?.release();
+        held = undefined;
+      } else if (held === undefined) {
+        let release = (): void => undefined;
+        const released = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        held = { released, release };
+      }
+    };
+    const whilePaused = (): Promise<void> => held?.released ?? Promise.resolve();
+    const job = deps.startJob(deps.text.jobTitle(items.length), {
+      // A paused upload must still notice that it was cancelled.
+      cancel: () => {
+        abort.abort();
+        pause(false);
+      },
+      pause,
+    });
     const say = (detail: string): void => {
       job.update(detail);
       deps.notify(detail);
@@ -165,10 +194,14 @@ export function createBrowserTransferController(
     for (const item of items) {
       const name = item.file.name;
       try {
+        // Also between files: the next folder and upload wait, empty files included.
+        await whilePaused();
+        abort.signal.throwIfAborted();
         const folder = await folderFor(item.directories);
         say(deps.text.uploading(name, 0));
         await deps.uploadFile(folder, item.file, {
           signal: abort.signal,
+          whilePaused,
           onProgress: (received, total) =>
             say(
               deps.text.uploading(name, total === 0 ? 100 : Math.floor((received / total) * 100)),

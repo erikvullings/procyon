@@ -37,7 +37,7 @@ function deps(overrides: Partial<BrowserTransferDeps> = {}) {
     startBrowserDownload: vi.fn(),
     confirm: vi.fn(async () => true),
     notify: (message) => progress.push(message),
-    startJob: (title, cancel) => {
+    startJob: (title, { cancel }) => {
       jobs.push({ title, cancel, details: [] });
       const job = jobs[jobs.length - 1];
       return {
@@ -115,6 +115,53 @@ describe('uploadItems', () => {
     expect(jobs[0]?.details).toEqual(['up a 0', 'up a 50', 'finished: done 1']);
   });
 
+  it('holds the next chunk while the job is paused', async () => {
+    let pause: (paused: boolean) => void = () => undefined;
+    let chunks = 0;
+    const uploadFile = vi.fn<BrowserTransferDeps['uploadFile']>(async (_dir, _file, options) => {
+      pause(true);
+      await options.whilePaused?.();
+      chunks += 1;
+      return {} as Operation;
+    });
+    const { value } = deps({ uploadFile });
+    const original = value.startJob;
+    value.startJob = (title, controls) => {
+      pause = controls.pause;
+      return original(title, controls);
+    };
+
+    const done = createBrowserTransferController(value).uploadItems(
+      [{ file: new File(['x'], 'a'), directories: [] }],
+      destination,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(chunks).toBe(0);
+
+    pause(false);
+    await done;
+    expect(chunks).toBe(1);
+  });
+
+  it('ends a paused batch that is cancelled, without starting its files', async () => {
+    const uploadFile = vi.fn<BrowserTransferDeps['uploadFile']>(async () => ({}) as Operation);
+    const { value, messages } = deps({ uploadFile });
+    const original = value.startJob;
+    value.startJob = (title, controls) => {
+      controls.pause(true);
+      setTimeout(controls.cancel, 0);
+      return original(title, controls);
+    };
+
+    await createBrowserTransferController(value).uploadItems(
+      [{ file: new File([], 'empty'), directories: [] }],
+      destination,
+    );
+
+    expect(uploadFile).not.toHaveBeenCalled();
+    expect(messages).toEqual(['cancelled']);
+  });
+
   it('stops and reports cancelled when the job is cancelled', async () => {
     let cancel: () => void = () => undefined;
     const uploadFile = vi.fn<BrowserTransferDeps['uploadFile']>(
@@ -126,9 +173,9 @@ describe('uploadItems', () => {
     );
     const { value, jobs, messages } = deps({ uploadFile });
     const original = value.startJob;
-    value.startJob = (title, onCancel) => {
-      cancel = onCancel;
-      return original(title, onCancel);
+    value.startJob = (title, controls) => {
+      cancel = controls.cancel;
+      return original(title, controls);
     };
 
     await createBrowserTransferController(value).uploadItems(

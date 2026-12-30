@@ -7,6 +7,7 @@ import { isActiveOperation } from '../features/operations/operation-state';
 import {
   type BrowserTransferController,
   createBrowserTransferController,
+  type TransferControls,
   type UploadItem,
 } from '../features/transfer/browser-transfer-controller';
 import { t } from '../i18n';
@@ -98,13 +99,15 @@ export function createBrowserTransferWiring(
     title: string;
     detail: string;
     finished: boolean;
-    cancel: () => void;
+    paused: boolean;
+    controls: TransferControls;
   }[] = [];
   const controller = createBrowserTransferController({
     uploadFile: (directory, file, options) =>
       uploadFileInChunks(directory, file, {
         ...(options.onProgress === undefined ? {} : { onProgress: options.onProgress }),
         ...(options.signal === undefined ? {} : { signal: options.signal }),
+        ...(options.whilePaused === undefined ? {} : { whilePaused: options.whilePaused }),
       }),
     async ensureDirectory(parent, path) {
       const operation = await host.client().startOperation({
@@ -133,9 +136,9 @@ export function createBrowserTransferWiring(
       link.remove();
     },
     confirm: host.confirm,
-    startJob(title, cancel) {
+    startJob(title, controls) {
       const id = `upload-${++jobCounter}`;
-      const record = { id, title, detail: '', finished: false, cancel };
+      const record = { id, title, detail: '', finished: false, paused: false, controls };
       jobs.push(record);
       host.redraw();
       return {
@@ -174,7 +177,13 @@ export function createBrowserTransferWiring(
         title: job.title,
         detail: job.detail,
         finished: job.finished,
-        onCancel: job.cancel,
+        onCancel: job.controls.cancel,
+        paused: job.paused,
+        onPause: (paused: boolean) => {
+          job.paused = paused;
+          job.controls.pause(paused);
+          host.redraw();
+        },
         onDismiss: () => {
           const index = jobs.findIndex((candidate) => candidate.id === job.id);
           if (index >= 0) jobs.splice(index, 1);

@@ -27,6 +27,8 @@ export interface UploadFileOptions {
   /** Called after every stored chunk with the bytes the server holds. */
   readonly onProgress?: (receivedBytes: number, totalBytes: number) => void;
   readonly signal?: AbortSignal;
+  /** Resolves when the next chunk may be sent; an upload is paused while it does not. */
+  readonly whilePaused?: () => Promise<void>;
 }
 
 /** How often one chunk is retried (after asking the server where to resume) before giving up. */
@@ -61,6 +63,7 @@ export async function uploadFileInChunks(
   try {
     let failures = 0;
     while (received < file.size) {
+      await options.whilePaused?.();
       signal?.throwIfAborted();
       const end = Math.min(received + chunkBytes, file.size);
       try {
