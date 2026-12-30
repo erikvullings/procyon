@@ -91,6 +91,54 @@ export const TrashDialog: FactoryComponent<TrashDialogAttrs> = () => {
     ]);
   }
 
+  /**
+   * Confirming is a separate step with its own buttons: the button that asked stays put but
+   * disabled, and the second click of a double-click (`detail > 1`) never confirms, even if the
+   * dialog has shifted under the pointer.
+   */
+  function emptying(client: TrashClient, all: readonly TrashItem[]): m.Children {
+    return [
+      m(
+        'button.btn-flat',
+        {
+          type: 'button',
+          disabled: busy || confirming,
+          onclick: () => {
+            confirming = true;
+          },
+        },
+        t('trash', 'emptyTrash'),
+      ),
+      confirming
+        ? m('.fm-trash-confirm', [
+            m(
+              'button.btn-flat',
+              {
+                type: 'button',
+                disabled: busy,
+                onclick: () => {
+                  confirming = false;
+                },
+              },
+              t('button', 'cancel'),
+            ),
+            m(
+              'button.btn-flat',
+              {
+                type: 'button',
+                disabled: busy,
+                onclick: (event: MouseEvent) => {
+                  if (event.detail > 1) return;
+                  void run(client, () => client.purgeTrashItems(all.map((item) => item.id)));
+                },
+              },
+              t('trash', 'confirmEmpty', { count: all.length }),
+            ),
+          ])
+        : undefined,
+    ];
+  }
+
   function body(client: TrashClient): m.Children {
     if (items === undefined) return m('p', t('trash', 'loading'));
     const all = items;
@@ -117,23 +165,7 @@ export const TrashDialog: FactoryComponent<TrashDialogAttrs> = () => {
             all.length > SHOWN
               ? m('p', t('trash', 'shown', { shown: SHOWN, total: all.length }))
               : undefined,
-            m(
-              'button.btn-flat',
-              {
-                type: 'button',
-                disabled: busy,
-                onclick: () => {
-                  if (!confirming) {
-                    confirming = true;
-                    return;
-                  }
-                  void run(client, () => client.purgeTrashItems(all.map((item) => item.id)));
-                },
-              },
-              confirming
-                ? t('trash', 'confirmEmpty', { count: all.length })
-                : t('trash', 'emptyTrash'),
-            ),
+            emptying(client, all),
           ],
     ];
   }

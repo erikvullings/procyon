@@ -3,6 +3,8 @@
 //! A file is moved to the trash of the volume it lives on, so trashing never copies data:
 //! the home trash (`$XDG_DATA_HOME/Trash`) for the home volume, `$topdir/.Trash/$uid` (only
 //! when `.Trash` is a real, sticky directory) or `$topdir/.Trash-$uid` on any other volume.
+//! Anyone who can write to a volume can plant those folders, so one is only used (or listed)
+//! when it, `files/` and `info/` are real directories of this user that nobody else can write.
 //! Every trashed file gets an `info/<name>.trashinfo` recording where it came from, written
 //! *before* the move, so a crash leaves a harmless info file rather than an unrestorable file.
 //! Files the desktop's own trash UI (Nautilus, Dolphin) shows are the same files, so restore
@@ -10,7 +12,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
@@ -18,6 +20,9 @@ use std::path::{Path, PathBuf};
 use chrono::Local;
 use fm_platform::PlatformError;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode, percent_encode};
+
+/// A record holds a path and a date; anything larger is not one.
+const MAX_RECORD_BYTES: u64 = 64 * 1024;
 
 /// Everything but unreserved characters and `/` is percent-encoded in `Path=`.
 const PATH_ENCODE: &AsciiSet = &NON_ALPHANUMERIC
@@ -94,10 +99,24 @@ impl Trash {
         })?;
         let mounts = read_mount_points();
         let (directory, recorded_path) = self.trash_directory_for(path, metadata.dev(), &mounts)?;
+        self.trash_into(path, &directory, &recorded_path)
+    }
+
+    /// Records `path` in the trash folder `directory` and moves it there.
+    fn trash_into(
+        &self,
+        path: &Path,
+        directory: &Path,
+        recorded_path: &Path,
+    ) -> Result<TrashedItem, PlatformError> {
         let files = directory.join("files");
         let info = directory.join("info");
         for sub in [&files, &info] {
             create_private_directory(sub)?;
+            // The home trash is the person's own to arrange; a volume's may have been planted.
+            if directory != self.home_trash && !is_private_directory(sub, self.uid) {
+                return Err(unsafe_trash(sub));
+            }
         }
         let name = path
             .file_name()
@@ -316,10 +335,10 @@ impl Trash {
                 // The person's own trash may be a link they made.
                 return directory.is_dir();
             }
-            is_real_directory(directory)
+            is_private_directory(directory, self.uid)
                 && ["files", "info"].iter().all(|sub| {
                     let path = directory.join(sub);
-                    fs::symlink_metadata(&path).is_err() || is_real_directory(&path)
+                    fs::symlink_metadata(&path).is_err() || is_private_directory(&path, self.uid)
                 })
         });
         directories.sort();
@@ -349,14 +368,16 @@ impl Trash {
         let shared = top.join(".Trash");
         if is_usable_shared_trash(&shared) {
             let directory = shared.join(self.uid.to_string());
-            if create_private_directory(&directory).is_ok() {
+            if create_private_directory(&directory).is_ok()
+                && is_private_directory(&directory, self.uid)
+            {
                 return Ok((directory, relative));
             }
         }
         let directory = top.join(format!(".Trash-{}", self.uid));
         create_private_directory(&directory)?;
-        if !is_real_directory(&directory) {
-            return Err(io("the volume's trash folder is a link"));
+        if !is_private_directory(&directory, self.uid) {
+            return Err(unsafe_trash(&directory));
         }
         Ok((directory, relative))
     }
@@ -376,9 +397,24 @@ fn info_file_path(info: &Path, name: &OsStr) -> PathBuf {
     info.join(file_name)
 }
 
-/// The record's text, tolerating bytes that are not UTF-8 elsewhere in it.
+/// The record's text, tolerating bytes that are not UTF-8 elsewhere in it. Only a small regular
+/// file is read: a link is not followed and a pipe does not block.
 fn read_record(path: &Path) -> Option<String> {
-    Some(String::from_utf8_lossy(&fs::read(path).ok()?).into_owned())
+    use rustix::fs::OFlags;
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits().cast_signed())
+        .open(path)
+        .ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_RECORD_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    let fits = u64::try_from(bytes.len()).is_ok_and(|length| length <= MAX_RECORD_BYTES);
+    fits.then(|| String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// Renames without ever replacing: on Linux atomically (`RENAME_NOREPLACE`), so a file created
@@ -440,8 +476,18 @@ fn volume_top(path: &Path, dev: u64, mounts: &[PathBuf]) -> Result<PathBuf, Plat
     Ok(top)
 }
 
-fn is_real_directory(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir())
+/// A real directory (not a link) owned by `uid` that neither group nor others can write.
+fn is_private_directory(path: &Path, uid: u32) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|metadata| {
+        metadata.is_dir() && metadata.uid() == uid && metadata.mode() & 0o022 == 0
+    })
+}
+
+fn unsafe_trash(directory: &Path) -> PlatformError {
+    io(format!(
+        "{} is not a private folder of this user, so it is not used as a trash",
+        directory.display()
+    ))
 }
 
 /// `$topdir/.Trash` may only be used when it is a real directory with the sticky bit.
@@ -510,8 +556,36 @@ fn numbered(name: &[u8], number: u32) -> Vec<u8> {
 mod tests {
     use super::*;
 
+    fn uid() -> u32 {
+        rustix::process::getuid().as_raw()
+    }
+
     fn trash_in(root: &Path) -> Trash {
-        Trash::new(root.join("data"), 1000)
+        Trash::new(root.join("data"), uid())
+    }
+
+    fn volume_trash_name() -> String {
+        format!(".Trash-{}", uid())
+    }
+
+    fn set_mode(path: &Path, mode: u32) {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("mode");
+    }
+
+    /// A second "volume" with a file on it, and the directory `trash` would use for it.
+    fn on_volume(root: &Path) -> (PathBuf, PathBuf) {
+        let volume = root.join("usb");
+        fs::create_dir_all(&volume).expect("volume");
+        let file = volume.join("a.txt");
+        fs::write(&file, b"x").expect("fixture");
+        (volume, file)
+    }
+
+    fn chosen(trash: &Trash, volume: &Path, file: &Path) -> Result<PathBuf, PlatformError> {
+        trash
+            .trash_directory_for(file, u64::MAX, &[volume.to_path_buf()])
+            .map(|(directory, _)| directory)
     }
 
     #[test]
@@ -645,7 +719,7 @@ mod tests {
         let item = trash.trash(&kept).expect("trashed");
         // A second volume's `.Trash-$uid`, as a mount point would hold it.
         let volume = root.path().join("usb");
-        let other = volume.join(".Trash-1000");
+        let other = volume.join(volume_trash_name());
         fs::create_dir_all(other.join("files")).expect("files");
         fs::create_dir_all(other.join("info")).expect("info");
         fs::write(other.join("files/b"), b"y").expect("file");
@@ -740,7 +814,7 @@ mod tests {
     #[test]
     fn a_relative_record_resolves_against_its_volume_top() {
         let root = tempfile::tempdir().expect("root");
-        let directory = root.path().join(".Trash-1000");
+        let directory = root.path().join(volume_trash_name());
         fs::create_dir_all(directory.join("files")).expect("files");
         fs::create_dir_all(directory.join("info")).expect("info");
         fs::write(
@@ -765,14 +839,18 @@ mod tests {
         fs::create_dir_all(&precious).expect("folder");
         fs::write(precious.join("keep.txt"), b"keep").expect("file");
         let volume = root.path().join("usb");
-        fs::create_dir_all(volume.join(".Trash-1000")).expect("trash");
-        std::os::unix::fs::symlink(&precious, volume.join(".Trash-1000/files")).expect("link");
+        fs::create_dir_all(volume.join(volume_trash_name())).expect("trash");
+        std::os::unix::fs::symlink(&precious, volume.join(volume_trash_name()).join("files"))
+            .expect("link");
         let trash = trash_in(root.path());
         let mounts = [volume.clone()];
 
         assert!(trash.list_in(&mounts).is_empty());
         assert_eq!(trash.empty_in(&mounts).expect("empty"), 0);
-        let purged = trash.purge_in(&mounts, &[volume.join(".Trash-1000/files/keep.txt")]);
+        let purged = trash.purge_in(
+            &mounts,
+            &[volume.join(volume_trash_name()).join("files/keep.txt")],
+        );
         assert_eq!(purged.expect("purge"), 0);
         assert!(precious.join("keep.txt").exists());
     }
@@ -781,7 +859,7 @@ mod tests {
     fn a_volume_record_cannot_point_outside_its_volume() {
         let root = tempfile::tempdir().expect("root");
         let volume = root.path().join("usb");
-        let directory = volume.join(".Trash-1000");
+        let directory = volume.join(volume_trash_name());
         fs::create_dir_all(directory.join("files")).expect("files");
         fs::create_dir_all(directory.join("info")).expect("info");
         let trash = trash_in(root.path());
@@ -822,5 +900,127 @@ mod tests {
         assert_eq!(removed, 1);
         assert!(outside.exists() && items[1].exists() && !items[0].exists());
         assert!(!root.path().join("data/Trash/info/a.trashinfo").exists());
+    }
+
+    #[test]
+    fn a_planted_volume_trash_is_refused() {
+        for plant in ["link", "writable"] {
+            let root = tempfile::tempdir().expect("root");
+            let (volume, file) = on_volume(root.path());
+            let directory = volume.join(volume_trash_name());
+            if plant == "link" {
+                let elsewhere = root.path().join("elsewhere");
+                fs::create_dir(&elsewhere).expect("target");
+                std::os::unix::fs::symlink(&elsewhere, &directory).expect("link");
+            } else {
+                fs::create_dir(&directory).expect("trash");
+                set_mode(&directory, 0o777);
+            }
+            let trash = trash_in(root.path());
+
+            assert!(chosen(&trash, &volume, &file).is_err(), "{plant}");
+        }
+    }
+
+    #[test]
+    fn a_volume_trash_owned_by_someone_else_is_refused_and_not_listed() {
+        let root = tempfile::tempdir().expect("root");
+        let (volume, file) = on_volume(root.path());
+        // We own what we create, so to a trash of another user these are planted.
+        let other = uid() + 1;
+        let directory = volume.join(format!(".Trash-{other}"));
+        fs::create_dir_all(directory.join("files")).expect("files");
+        fs::write(directory.join("files/x"), b"x").expect("file");
+        let trash = Trash::new(root.path().join("data"), other);
+
+        assert!(chosen(&trash, &volume, &file).is_err());
+        assert!(trash.list_in(std::slice::from_ref(&volume)).is_empty());
+        assert_eq!(trash.empty_in(&[volume]).expect("empty"), 0);
+        assert!(directory.join("files/x").exists());
+    }
+
+    #[test]
+    fn a_planted_shared_trash_folder_falls_back_to_the_private_one() {
+        for plant in ["link", "writable"] {
+            let root = tempfile::tempdir().expect("root");
+            let (volume, file) = on_volume(root.path());
+            let shared = volume.join(".Trash");
+            fs::create_dir(&shared).expect("shared");
+            set_mode(&shared, 0o1777);
+            let planted = shared.join(uid().to_string());
+            if plant == "link" {
+                let elsewhere = root.path().join("elsewhere");
+                fs::create_dir(&elsewhere).expect("target");
+                std::os::unix::fs::symlink(&elsewhere, &planted).expect("link");
+            } else {
+                fs::create_dir(&planted).expect("trash");
+                set_mode(&planted, 0o777);
+            }
+            let trash = trash_in(root.path());
+
+            assert_eq!(
+                chosen(&trash, &volume, &file).expect("fallback"),
+                volume.join(volume_trash_name()),
+                "{plant}"
+            );
+            assert!(
+                !trash
+                    .trash_directories(std::slice::from_ref(&volume))
+                    .contains(&planted),
+                "{plant}"
+            );
+        }
+    }
+
+    #[test]
+    fn planted_files_or_info_folders_stop_trashing() {
+        for (sub, plant) in [("files", "link"), ("info", "link"), ("files", "writable")] {
+            let root = tempfile::tempdir().expect("root");
+            let (volume, file) = on_volume(root.path());
+            let directory = volume.join(volume_trash_name());
+            fs::create_dir(&directory).expect("trash");
+            set_mode(&directory, 0o700);
+            let elsewhere = root.path().join("elsewhere");
+            fs::create_dir(&elsewhere).expect("target");
+            if plant == "link" {
+                std::os::unix::fs::symlink(&elsewhere, directory.join(sub)).expect("link");
+            } else {
+                fs::create_dir(directory.join(sub)).expect("sub");
+                set_mode(&directory.join(sub), 0o777);
+            }
+            let trash = trash_in(root.path());
+
+            let result = trash.trash_into(&file, &directory, Path::new("a.txt"));
+
+            assert!(result.is_err(), "{sub} {plant}");
+            assert!(file.exists());
+            assert_eq!(fs::read_dir(&elsewhere).expect("target").count(), 0);
+        }
+    }
+
+    #[test]
+    fn a_record_that_is_not_a_small_regular_file_is_ignored() {
+        let root = tempfile::tempdir().expect("root");
+        let record = "[Trash Info]\nPath=docs/x\n";
+        let real = root.path().join("real");
+        fs::write(&real, record).expect("record");
+        assert_eq!(read_record(&real).as_deref(), Some(record));
+
+        let link = root.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).expect("symlink");
+        assert_eq!(read_record(&link), None, "links are not followed");
+
+        let huge = root.path().join("huge");
+        fs::write(&huge, record.repeat(4_000)).expect("record");
+        assert_eq!(read_record(&huge), None, "oversized");
+
+        let pipe = root.path().join("pipe");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&pipe)
+            .status()
+            .expect("mkfifo");
+        assert!(made.success());
+        // Must return rather than wait for a writer.
+        assert_eq!(read_record(&pipe), None);
     }
 }

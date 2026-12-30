@@ -80,6 +80,25 @@ describe('TrashDialog', () => {
     expect(client.purgeTrashItems).toHaveBeenCalledWith(items.map((item) => item.id));
   });
 
+  it('cannot be emptied by a double-click, and the confirmation can be cancelled', async () => {
+    const client = await open();
+    const empty = buttons('Empty Trash')[0];
+
+    empty?.click();
+    await settle();
+    empty?.click();
+    buttons('Delete 2 items permanently')[0]?.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, detail: 2 }),
+    );
+    await settle();
+    expect(client.purgeTrashItems).not.toHaveBeenCalled();
+
+    buttons('Cancel')[0]?.click();
+    await settle();
+    expect(buttons('Delete 2 items permanently')).toEqual([]);
+    expect(buttons('Empty Trash')[0]?.disabled).toBe(false);
+  });
+
   it('says why the trash could not be read', async () => {
     const client = {
       getTrash: vi.fn().mockRejectedValue(new Error('disk gone')),
