@@ -75,6 +75,12 @@ pub(crate) fn run_search_indexed(
             scope: SearchAccelerationScope::RecursiveDirectory,
         };
         let mut indexed_results = match accelerator.search(&request, cancellation) {
+            // Nothing can also mean the index does not cover this folder (excluded from
+            // Spotlight, a volume without indexing), so only a walk can say there is no match.
+            Ok(results) if results.is_empty() => {
+                fallback_roots.push(root);
+                continue;
+            }
             Ok(results) => results,
             Err(fm_search_acceleration::SearchAccelerationError::Cancelled) => {
                 cancellation.cancel();

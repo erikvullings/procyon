@@ -146,6 +146,36 @@ async fn indexed_search_drops_inaccessible_and_symlink_candidates() {
 }
 
 #[tokio::test]
+async fn a_folder_the_index_knows_nothing_about_is_walked_instead() {
+    let root = tempdir().unwrap();
+    fs::write(root.path().join("report.txt"), b"report").unwrap();
+    let store = Arc::new(SearchResultsStore::new());
+    let events = EventBus::new(16);
+    let engine = SearchEngine::with_accelerator(
+        Arc::clone(&store),
+        events.clone(),
+        ProviderRegistry::new(),
+        Arc::new(FixtureAccelerator {
+            results: Vec::new(),
+        }),
+    );
+    let subscription = subscribe(&events);
+    let search_id = Uuid::new_v4();
+
+    engine
+        .start(
+            search_id,
+            vec![Location::from_native_path(root.path()).unwrap()],
+            base_options("report"),
+            EventAudience::Global,
+        )
+        .unwrap();
+
+    collect_batches(subscription).await;
+    assert_eq!(store.page(search_id, 0, 10).unwrap().0.len(), 1);
+}
+
+#[tokio::test]
 async fn unsupported_native_predicates_fall_back_to_live_recursive_search() {
     let root = tempdir().unwrap();
     fs::write(root.path().join("report.txt"), b"report").unwrap();
