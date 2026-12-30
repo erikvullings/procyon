@@ -103,3 +103,6 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   `an_upload_of_a_mebibyte_in_large_writes_is_acknowledged` in `fm-vfs-sftp`); 32 KiB writes or
   `max_concurrent_writes: 1` avoid it. Real OpenSSH was not tried with that case, so check an
   upload to a real server before trusting 32 writes in flight.
+- 2026-12-30 claude: the upload stall above was the test server echoing requests into its replies
+  (fixed in 86cd6db8), not the client; the repro now passes and is no longer ignored (0493).
+

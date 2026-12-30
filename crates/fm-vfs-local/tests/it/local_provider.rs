@@ -642,6 +642,8 @@ async fn transfer_capabilities_report_one_shared_local_endpoint() {
     // `read_range` and `open_write_at` are implemented (task 0303); sized upload sessions are not.
     assert!(first.random_read);
     assert!(first.random_write);
+    // Task 0493: a disk wants large chunks and little depth.
+    assert_eq!(first.tuning, fm_vfs::StreamTuning::LOCAL);
     assert!(!first.sized_upload);
     assert!(!first.resumable_download);
 }

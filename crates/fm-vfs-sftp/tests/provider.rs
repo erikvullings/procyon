@@ -913,6 +913,13 @@ async fn open_write_at_refuses_a_missing_partial_and_an_offset_past_its_end() {
     );
 }
 
+/// Bytes that differ from place to place, so a block written at the wrong offset shows.
+fn patterned(length: usize) -> Vec<u8> {
+    (0..length as u32)
+        .map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8)
+        .collect()
+}
+
 /// Fails with both lengths and the first differing offset, which says more than the bytes would.
 fn assert_same_bytes(actual: &[u8], expected: &[u8]) {
     let first_difference = actual.iter().zip(expected).position(|(a, b)| a != b);
@@ -981,41 +988,39 @@ async fn reading_an_empty_file_yields_nothing() {
     assert!(data.is_empty());
 }
 
-/// Known problem, not yet explained: against the in-process fixture (russh's SFTP server), a
-/// pipelined upload of about 1 MiB or more with writes of 64 KiB or more reaches the disk
-/// completely, but `flush`/`shutdown` never see all the acknowledgements, on a single-threaded
-/// runtime (and in the operation engine). `max_concurrent_writes: 1` avoids it, so does 32 KiB
-/// writes. Run by hand: `W=4x262144 cargo nextest run -p fm-vfs-sftp --run-ignored only
-/// --no-capture an_upload_of_a_mebibyte_in_large_writes_is_acknowledged` (count x bytes per write).
+/// Task 0493: many large writes in flight are all acknowledged. They once were not, because the
+/// test server echoed the client's requests back into its replies (fixed in `fm_ssh::fixture`);
+/// writes of 64 KiB or more were enough to garble the reply stream.
 #[tokio::test]
-#[ignore = "known problem against the fixture; see the doc comment"]
 async fn an_upload_of_a_mebibyte_in_large_writes_is_acknowledged() {
-    use tokio::io::AsyncWriteExt;
     let (provider, fixture) = provider_and_fixture().await;
-    let (count, size): (usize, usize) = std::env::var("W")
-        .ok()
-        .and_then(|value| {
-            let (count, size) = value.split_once('x')?;
-            Some((count.parse().ok()?, size.parse().ok()?))
-        })
-        .unwrap_or((4, 256 * 1024));
-    let mut writer = provider
-        .open_write(
-            &location(&fixture, "up.bin"),
-            fm_vfs::WriteOptions {
-                overwrite: false,
-                ..Default::default()
-            },
-            cancellation(),
-        )
-        .await
-        .expect("open_write");
-    for _ in 0..count {
-        writer.write_all(&vec![1_u8; size]).await.expect("write");
+    for (index, (count, size)) in [(4, 256 * 1024), (16, 64 * 1024), (4, 4 * 1024 * 1024)]
+        .into_iter()
+        .enumerate()
+    {
+        let name = format!("up{index}.bin");
+        let payload = patterned(count * size);
+        let mut writer = provider
+            .open_write(
+                &location(&fixture, &name),
+                WriteOptions {
+                    overwrite: false,
+                    ..Default::default()
+                },
+                cancellation(),
+            )
+            .await
+            .expect("open_write");
+        for part in payload.chunks(size) {
+            writer.write_all(part).await.expect("write");
+        }
+        tokio::time::timeout(std::time::Duration::from_secs(30), writer.flush())
+            .await
+            .expect("the acknowledgements all arrive")
+            .expect("flush");
+        writer.shutdown().await.expect("shutdown");
+        assert_same_bytes(&std::fs::read(fixture.path(&name)).unwrap(), &payload);
     }
-    let flushed = tokio::time::timeout(std::time::Duration::from_secs(5), writer.flush()).await;
-    assert!(flushed.is_ok(), "the acknowledgements never all arrived");
-    writer.shutdown().await.expect("shutdown");
 }
 
 #[cfg(unix)]

@@ -49,7 +49,7 @@ impl fmt::Display for TransferEndpoint {
 ///
 /// A streamed copy reads on one side while writing on the other through a bounded queue, so the
 /// two round trips overlap. The chunk is how much one read or write moves; the depth is how many
-/// chunks may be in flight. Memory per transfer is about `chunk_bytes * (in_flight + 1)`.
+/// chunks may be in flight. Memory per transfer is at most `chunk_bytes * (in_flight + 2)`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StreamTuning {
     /// Preferred bytes per read or write.
@@ -64,6 +64,8 @@ impl StreamTuning {
 
     /// A tuning for providers that did not say: 1 MiB, four in flight.
     pub const DEFAULT: Self = Self::new(1024 * 1024, 4);
+    /// A local disk: large blocks, little depth.
+    pub const LOCAL: Self = Self::new(4 * 1024 * 1024, 2);
     /// SFTP: small packets, many requests in flight.
     pub const SFTP: Self = Self::new(256 * 1024, 8);
     /// FTP and WebDAV: one request at a time per file, so larger chunks and a few of them.

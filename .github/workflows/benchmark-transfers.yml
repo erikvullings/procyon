@@ -1,0 +1,48 @@
+name: Benchmark transfers
+
+# Task 0493: copy speed to and from a server 0, 30 and 100 ms away, before and after the
+# read/write pipeline, with `tc netem` adding the latency on loopback. Started by hand only;
+# read the "round trip" lines in the log.
+on:
+  workflow_dispatch:
+    inputs:
+      bytes:
+        description: Size of the copied file in bytes
+        default: '67108864'
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    name: Latency benchmark (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_PROFILE_RELEASE_DEBUG: 0
+      BENCH_BYTES: ${{ inputs.bytes }}
+      BENCH_DIRECT: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - name: Build the benchmark
+        run: cargo nextest run --release -p fm-application --lib --no-run
+      - name: Measure
+        run: |
+          # netem delays each packet leaving `lo`, so each direction gets half the round trip.
+          # Older runner kernels ship the module separately.
+          sudo modprobe sch_netem || sudo apt-get install -y "linux-modules-extra-$(uname -r)"
+          trap 'sudo tc qdisc del dev lo root 2>/dev/null || true' EXIT
+          for round_trip in 0 30 100; do
+            sudo tc qdisc del dev lo root 2>/dev/null || true
+            if [ "$round_trip" -gt 0 ]; then
+              sudo tc qdisc add dev lo root netem delay "$((round_trip / 2))ms" limit 100000
+            fi
+            BENCH_ROUND_TRIPS_MS="$round_trip" cargo nextest run --release -p fm-application \
+              --lib transfer_benchmark --run-ignored only --no-capture
+          done

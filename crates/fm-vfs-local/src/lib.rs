@@ -50,7 +50,7 @@ use fm_vfs::{
     AttributeChange, AttributeSnapshot, AttributeSupport, CopyCommitOptions, DirectoryPage,
     EntryRef, FileSystemProvider, ListOptions, ProviderCapabilities, ProviderChange,
     ProviderChangeStream, ProviderReadStream, ProviderWriteStream, RemoveOptions, RemoveReport,
-    TransferCapabilities, TransferEndpoint, VfsError, WriteOptions,
+    StreamTuning, TransferCapabilities, TransferEndpoint, VfsError, WriteOptions,
 };
 use futures::stream;
 use notify::{Event, RecursiveMode, Watcher};
@@ -538,6 +538,7 @@ impl FileSystemProvider for LocalFileSystemProvider {
             self.capabilities_for(location)?,
         );
         capabilities.random_write = true;
+        capabilities.tuning = StreamTuning::LOCAL;
         Ok(capabilities)
     }
 

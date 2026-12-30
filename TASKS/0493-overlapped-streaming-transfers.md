@@ -92,3 +92,34 @@ trip, that is about 4 MB/s regardless of bandwidth. The buffer size is fixed for
     `max_concurrent_writes: 1` or 32 KiB writes avoid it; cause unknown (russh-sftp client or
     fixture server).
   - The manual Linux CI job is not added.
+- 2026-12-30 claude: **the open items are done; only the 3x target is not met.**
+  - Upload stall, root cause: the test SSH server echoed the client's SFTP requests back into its
+    replies (fixed in 86cd6db8, two days after the note above). Confirmed by putting the echo back:
+    64 KiB+ writes then fail exactly as described, 32 KiB ones pass. Neither `russh-sftp` nor
+    Procyon's client was at fault; no work-around needed. The test is no longer ignored and checks
+    the content. Engine uploads and downloads now complete at 0/30/100 ms.
+  - Local default 4 MiB x 2 (step 1) is now set (`StreamTuning::LOCAL`); the earlier "the bigger
+    side wins anyway" was wrong for the depth. No measurable difference either way.
+  - The global budget has a test (two transfers in a budget for one take turns).
+  - Benchmark moved to `operation_planner/tests/transfer_benchmark.rs` (provider level, identical
+    open/close on both sides), with local -> S3. `.github/workflows/benchmark-transfers.yml` runs
+    it with `tc netem`, by hand only (`workflow_dispatch`). **The workflow has never run.**
+  - Measured on macOS, delaying TCP proxy, 64 MiB, release build, one run, in-process fixtures.
+    MiB/s, sequential 128 KiB loop -> pipeline:
+
+    | round trip | SFTP -> local | local -> SFTP | local -> S3 |
+    | --- | --- | --- | --- |
+    | 0 ms | 437 -> 542 | 358 -> 342 | 1048 -> 1284 |
+    | 30 ms | 42.8 -> 46.9 | 24.7 -> 24.4 | 354 -> 425 |
+    | 100 ms | 14.8 -> 16.2 | 8.6 -> 8.7 | 166 -> 164 |
+
+    **The 3x target at 30 ms is not met (1.0-1.2x).** "Before" uses today's providers, which already
+    keep requests in flight themselves (0504, S3 multipart), so the old loop is no longer slow. The
+    SFTP upload's ~1 MiB per round trip is probably the fixture server's SSH window (not checked).
+    Real servers and a WAN are not measured.
+  - Seen while measuring, not investigated: a whole engine copy is much slower than the bare stream
+    at latency (64 MiB, local -> S3 at 30 ms: 80 MiB/s against 305; local -> SFTP at 100 ms: 5.5
+    against 8.7), i.e. the stat/temporary/commit steps around it cost many round trips.
+  - Memory: the budget covers the pipeline's chunks only; the providers' own buffers (SFTP read-ahead,
+    SSH window, multipart parts) come on top.
+

@@ -46,13 +46,21 @@ const INITIAL_QUEUE: usize = 2;
 /// before the queue grows by one chunk.
 const STARVATIONS_BEFORE_GROWTH: u32 = 2;
 
+/// How big a transfer's buffers are and where their memory comes from.
+#[derive(Clone, Copy)]
+struct Buffers<'a> {
+    tuning: StreamTuning,
+    /// Counted in [`BUDGET_UNIT`]s, shared by everyone it is handed to.
+    budget: &'a Arc<Semaphore>,
+}
+
 /// What a transfer measured about itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct PumpStats {
+struct PumpStats {
     /// Bytes copied.
-    pub(super) bytes: u64,
+    bytes: u64,
     /// The most chunks the queue was allowed to hold.
-    pub(super) peak_queue: usize,
+    peak_queue: usize,
 }
 
 /// Copies everything `reader` yields into `writer` and returns how many bytes that was; the
@@ -74,7 +82,10 @@ where
     pump_measured(
         reader,
         writer,
-        tuning,
+        Buffers {
+            tuning,
+            budget: budget(),
+        },
         pause,
         cancellation,
         progress,
@@ -84,17 +95,17 @@ where
     .map(|stats| stats.bytes)
 }
 
-/// [`pump`], also reporting how deep the queue got.
+/// [`pump`], drawing its buffers from a given budget and also reporting how deep the queue got.
 ///
 /// The queue starts at [`INITIAL_QUEUE`] chunks and the transfer reserves memory for that only.
 /// When the reader is held back by a full queue and the writer later finds it empty, the two
 /// sides take turns being the slow one, and a deeper queue evens that out: it grows by one chunk
 /// (up to the provider's `in_flight`) if the global budget has room. A side that is slow all the
 /// time never triggers it, since a deeper queue would not make it faster.
-pub(super) async fn pump_measured<R, W>(
+async fn pump_measured<R, W>(
     reader: &mut R,
     writer: &mut W,
-    tuning: StreamTuning,
+    Buffers { tuning, budget }: Buffers<'_>,
     pause: &PauseToken,
     cancellation: &CancellationToken,
     progress: &dyn OperationProgressReporter,
@@ -111,7 +122,7 @@ where
     let units = |chunks: usize| (chunk * chunks).min(BUDGET_BYTES) / BUDGET_UNIT;
     let reservation = tokio::select! {
         () = cancellation.cancelled() => return Err(cancelled()),
-        permit = budget().clone().acquire_many_owned(units(queue + 2).max(1) as u32) => {
+        permit = budget.clone().acquire_many_owned(units(queue + 2).max(1) as u32) => {
             permit.map_err(|_| cancelled())?
         }
     };
@@ -193,7 +204,7 @@ where
                         starved += 1;
                         if starved >= STARVATIONS_BEFORE_GROWTH
                             && queue < maximum_queue
-                            && let Ok(extra) = budget()
+                            && let Ok(extra) = budget
                                 .clone()
                                 .try_acquire_many_owned(units(1).max(1) as u32)
                         {
@@ -515,7 +526,10 @@ mod tests {
         let stats = pump_measured(
             &mut reader,
             &mut writer,
-            StreamTuning::new(1000, 8),
+            Buffers {
+                tuning: StreamTuning::new(1000, 8),
+                budget: budget(),
+            },
             &pause(),
             &CancellationToken::new(),
             &|_: u64| {},
@@ -525,6 +539,46 @@ mod tests {
         .expect("copied");
         assert_eq!(stats.bytes, 40_000);
         stats.peak_queue
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn transfers_sharing_a_budget_wait_for_each_other() {
+        // Room for one transfer of 64 KiB chunks and a starting queue of two: the second may
+        // only start once the first has released its buffers.
+        let tuning = StreamTuning::new(64 * 1024, 2);
+        let budget = Arc::new(Semaphore::new(
+            (64 * 1024 * (INITIAL_QUEUE + 2)) / BUDGET_UNIT,
+        ));
+        let copy = async || {
+            let mut reader = SlowReader::new(4 * 64 * 1024, 64 * 1024, Duration::from_millis(10));
+            let mut writer = SlowWriter {
+                written: Arc::new(AtomicU64::new(0)),
+                delay: Duration::from_millis(10),
+                pattern: None,
+                writes: 0,
+                timer: None,
+            };
+            pump_measured(
+                &mut reader,
+                &mut writer,
+                Buffers {
+                    tuning,
+                    budget: &budget,
+                },
+                &pause(),
+                &CancellationToken::new(),
+                &|_: u64| {},
+                None,
+            )
+            .await
+            .expect("copied");
+        };
+        let started = Instant::now();
+        copy().await;
+        let alone = started.elapsed();
+        let started = Instant::now();
+        tokio::join!(copy(), copy());
+        assert!(started.elapsed() >= alone * 2, "the budget did not hold");
     }
 
     #[tokio::test(start_paused = true)]
