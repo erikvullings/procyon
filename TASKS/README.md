@@ -907,7 +907,7 @@ JSONL feeds and SKOS analysis:
 
 - [x] 0477 JSONL record fields as typed facets *(semantic, high — date, source, reach as filters; needs 0455, 0457)*
 - [x] 0478 Better concept matching: several vectors, examples and coded terms *(semantic, high — needs 0460; evaluation waived, unmeasured)*
-- [ ] 0479 Promotes, reports or refutes: verify concept hits with a model *(semantic, agent, frontend, high — needs 0478)*
+- [x] 0479 Promotes, reports or refutes: verify concept hits with a model *(semantic, agent, frontend, high — needs 0478)*
 - [x] 0480 Analyst feedback, calibration and per-concept precision *(semantic, frontend, high — needs 0460)*
 - [ ] 0481 Analysis views: timeline, sources, reach and co-occurrence *(frontend, semantic, medium — needs 0477)*
 - [ ] 0482 Message-level results with "why it matched" *(frontend, semantic, medium — needs 0478)*

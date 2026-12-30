@@ -3918,6 +3918,26 @@ service_command! {
 }
 
 service_command! {
+/// Starts verifying concept passages with an LLM profile.
+    [async result] verify_concept_hits(request: fm_transport_dto::VerifyConceptHitsRequestDto) -> fm_transport_dto::VerifyConceptHitsResponseDto = verify_concept_hits(&desktop_semantic_access(), request);
+}
+
+service_command! {
+/// Progress of the latest stance verification job.
+    [sync plain] get_stance_job_status(request: fm_transport_dto::StanceJobRequestDto) -> fm_transport_dto::StanceJobStatusDto = stance_job_status(&request);
+}
+
+service_command! {
+/// Stops the stance verification job.
+    [sync result] cancel_stance_job(request: fm_transport_dto::StanceJobRequestDto) -> fm_transport_dto::StanceJobStatusDto = cancel_stance_job(&request);
+}
+
+service_command! {
+/// Replaces a model's stance with the person's own.
+    [async result] overrule_stance(request: fm_transport_dto::OverruleStanceRequestDto) -> fm_transport_dto::StanceDto = overrule_stance(&desktop_semantic_access(), request);
+}
+
+service_command! {
 /// Draws or re-reads a seeded concept review sample.
     [async result] sample_concept_hits(request: fm_transport_dto::SampleConceptHitsRequestDto) -> fm_transport_dto::ConceptReviewSampleDto = sample_concept_hits(&desktop_semantic_access(), request);
 }

@@ -74,6 +74,7 @@ pub mod snapshot;
 pub mod snapshots;
 pub mod split;
 pub mod sqlite;
+pub mod stance;
 pub mod system_location;
 pub mod terminal_assist;
 pub mod toolbar_layout;
@@ -465,6 +466,10 @@ pub use sqlite::{
     QuerySqliteViewResponseDto, SqliteCellDto, SqliteColumnDto, SqliteColumnFilterDto,
     SqliteFilterOperatorDto, SqliteObjectDto, SqliteObjectKindDto, SqliteQuerySourceDto,
     SqliteSortDto, SqliteValueTypeDto, SqliteViewSessionRequestDto,
+};
+pub use stance::{
+    OverruleStanceRequestDto, StanceDto, StanceJobRequestDto, StanceJobStatusDto, StanceVerdictDto,
+    VerifyConceptHitsOutcomeDto, VerifyConceptHitsRequestDto, VerifyConceptHitsResponseDto,
 };
 pub use system_location::{
     EjectVolumeRequestDto, PurgeTrashResultDto, SystemLocationDto, SystemLocationKindDto,

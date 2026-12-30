@@ -204,6 +204,7 @@ import type {
   OperationCompanions,
   OperationId,
   OperationKind,
+  OverruleStanceRequest,
   ParseKnowledgeQueryRequest,
   PhotoBrief,
   PhotoClusterOptions,
@@ -321,6 +322,9 @@ import type {
   SqliteViewSessionRequest,
   SshConfigImportResult,
   SshConfigPreview,
+  Stance,
+  StanceJobRequest,
+  StanceJobStatus,
   StartChecksumRequest,
   StartChecksumResult,
   StartComparisonRequest,
@@ -370,6 +374,8 @@ import type {
   VaultStatus,
   VaultTotpCode,
   VerificationReport,
+  VerifyConceptHitsRequest,
+  VerifyConceptHitsResponse,
   VocabularyThemesResponse,
   Volume,
   WorkspaceCommand,
@@ -422,6 +428,7 @@ import {
   archiveSummary as requestArchiveSummary,
   assignFileTag as requestAssignFileTag,
   cancelRecipeRun as requestCancelRecipeRun,
+  cancelStanceJob as requestCancelStanceJob,
   changeVaultPassword as requestChangeVaultPasswordCall,
   getChatConversation as requestChatConversation,
   createChatConversation as requestChatConversationCreate,
@@ -625,6 +632,7 @@ import {
   startOperation as requestOperationStart,
   listOperations as requestOperations,
   undoOperation as requestOperationUndo,
+  overruleStance as requestOverruleStance,
   setPaneActivity as requestPaneActivity,
   parseGeoText as requestParseGeoText,
   getPhotoBriefs as requestPhotoBriefs,
@@ -750,6 +758,7 @@ import {
   acceptSshHostKey as requestSshHostKeyAcceptance,
   probeSshHostKey as requestSshHostKeyProbe,
   answerSshPrompt as requestSshPromptAnswer,
+  getStanceJobStatus as requestStanceJobStatus,
   readStructuredJsonWindow as requestStructuredJsonWindow,
   searchStructuredRows as requestStructuredRowSearch,
   readStructuredRows as requestStructuredRows,
@@ -779,6 +788,7 @@ import {
   setEncryptedFolderSettings as requestVaultFolderSettings,
   getEncryptedFolders as requestVaultFolders,
   unlockEncryptedFolder as requestVaultFolderUnlock,
+  verifyConceptHits as requestVerifyConceptHits,
   describeVideo as requestVideoDescription,
   readVideoSubtitle as requestVideoSubtitle,
   analyzeVocabularyThemes as requestVocabularyThemesAnalysis,
@@ -4561,6 +4571,28 @@ export class HttpFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<ConceptReviewSample> {
     return expectStatus('sampleConceptHits', 200, requestSampleConceptHits(request, init(signal)));
+  }
+
+  async verifyConceptHits(
+    request: VerifyConceptHitsRequest,
+    signal?: AbortSignal,
+  ): Promise<VerifyConceptHitsResponse> {
+    return expectStatus('verifyConceptHits', 200, requestVerifyConceptHits(request, init(signal)));
+  }
+
+  async getStanceJobStatus(
+    request: StanceJobRequest,
+    signal?: AbortSignal,
+  ): Promise<StanceJobStatus> {
+    return expectStatus('getStanceJobStatus', 200, requestStanceJobStatus(request, init(signal)));
+  }
+
+  async cancelStanceJob(request: StanceJobRequest, signal?: AbortSignal): Promise<StanceJobStatus> {
+    return expectStatus('cancelStanceJob', 200, requestCancelStanceJob(request, init(signal)));
+  }
+
+  async overruleStance(request: OverruleStanceRequest, signal?: AbortSignal): Promise<Stance> {
+    return expectStatus('overruleStance', 200, requestOverruleStance(request, init(signal)));
   }
 
   async recordAnalystDecision(

@@ -62,6 +62,7 @@ impl TransportLlm {
             maximum_answer_tokens: profile.maximum_answer_tokens,
             temperature: 0.2,
             locality: EndpointLocality::Loopback,
+            endpoint: "http://127.0.0.1:1".into(),
             redact_filenames: profile.redact_filenames,
         };
         self.profiles

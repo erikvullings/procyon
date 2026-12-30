@@ -375,6 +375,7 @@ impl fm_knowledge::llm_gateway::KnowledgeLlm for LlmProfileService {
         Ok(fm_knowledge::llm_gateway::GenerationProfile {
             id: profile.id,
             locality: normalize_endpoint_locality(&profile.base_url)?,
+            endpoint: profile.base_url,
             ollama: profile.preset == LlmPreset::Ollama,
             maximum_answer_tokens: profile.advanced.maximum_answer_tokens,
             temperature: profile.advanced.temperature,
@@ -382,6 +383,10 @@ impl fm_knowledge::llm_gateway::KnowledgeLlm for LlmProfileService {
             name: profile.name,
             model: profile.model,
         })
+    }
+
+    fn authorize(&self, id: Uuid) -> Result<(), LlmProfileError> {
+        LlmProfileService::authorize(self, id)
     }
 
     async fn summary_context_window(

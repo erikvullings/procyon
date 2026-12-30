@@ -80,6 +80,7 @@ import type {
   LlmRoles,
   McpServerStatus,
   MoveSemanticDataRequest,
+  OverruleStanceRequest,
   ParseKnowledgeQueryRequest,
   PlanKnowledgeSearchRequest,
   PlanSemanticExclusionRequest,
@@ -126,11 +127,16 @@ import type {
   SemanticUninstallReceipt,
   SemanticVocabulary,
   SemanticWorkerPatchResponse,
+  Stance,
+  StanceJobRequest,
+  StanceJobStatus,
   StartSemanticOcrRemediationRequest,
   UninstallSemanticComponentsRequest,
   UpdateGemmaMediaRequest,
   UpdateSemanticEligibilityOverridesRequest,
   UpdateSemanticRootWorkspacesRequest,
+  VerifyConceptHitsRequest,
+  VerifyConceptHitsResponse,
   VocabularyThemesResponse,
   WorkspaceId,
 } from '../../models';
@@ -178,6 +184,21 @@ export interface SemanticClient {
     request: SampleConceptHitsRequest,
     signal?: AbortSignal,
   ): Promise<ConceptReviewSample>;
+
+  /** Starts verifying the best concept passages with an LLM profile. */
+  verifyConceptHits(
+    request: VerifyConceptHitsRequest,
+    signal?: AbortSignal,
+  ): Promise<VerifyConceptHitsResponse>;
+
+  /** Progress of the latest stance verification job of a vocabulary. */
+  getStanceJobStatus(request: StanceJobRequest, signal?: AbortSignal): Promise<StanceJobStatus>;
+
+  /** Stops the job; verdicts already stored stay. */
+  cancelStanceJob(request: StanceJobRequest, signal?: AbortSignal): Promise<StanceJobStatus>;
+
+  /** Replaces a model's stance on one passage with the person's own. */
+  overruleStance(request: OverruleStanceRequest, signal?: AbortSignal): Promise<Stance>;
 
   /** Records Confirm, Reject, or Reassign on an exact vocabulary passage identity. */
   recordAnalystDecision(

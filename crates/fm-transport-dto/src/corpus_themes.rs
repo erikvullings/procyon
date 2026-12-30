@@ -458,6 +458,9 @@ pub struct VocabularyConceptPassageDto {
     /// Analyst decision applied to this original concept/chunk identity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision: Option<AnalystDecisionKindDto>,
+    /// Model verdict on what the passage does with its original concept (task 0479).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stance: Option<crate::StanceVerdictDto>,
 }
 
 /// What one vocabulary concept (with its narrower concepts) matched in the scope.

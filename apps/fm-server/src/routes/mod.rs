@@ -55,6 +55,7 @@ pub(crate) mod settings_bundle;
 pub(crate) mod shares;
 pub(crate) mod snapshots;
 pub(crate) mod split;
+pub(crate) mod stance;
 pub(crate) mod system_location;
 pub(crate) mod terminal;
 pub(crate) mod thumbnails;

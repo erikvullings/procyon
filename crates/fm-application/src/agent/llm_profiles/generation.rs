@@ -57,6 +57,19 @@ impl LlmProfileService {
             .await
     }
 
+    /// The policy and consent checks of [`Self::generate`], without contacting the endpoint.
+    pub(crate) fn authorize(&self, id: Uuid) -> Result<(), LlmProfileError> {
+        let profile = self.profile(id)?;
+        let endpoint = normalize_endpoint(&profile.base_url)?;
+        self.enforce_policy(&endpoint, profile.advanced.tls_policy)?;
+        if endpoint.locality == EndpointLocality::Cloud
+            && profile.consented_host.as_deref() != Some(endpoint.base_url.as_str())
+        {
+            return Err(LlmProfileError::ConsentRequired(endpoint.host));
+        }
+        Ok(())
+    }
+
     /// Like [`Self::generate`], but reports each fragment of the answer through `on_delta` as it
     /// arrives. Fragments are raw model output; reasoning is removed only from the final text.
     pub async fn generate_streamed(

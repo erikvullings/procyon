@@ -1,6 +1,6 @@
 # 0479 Promotes, reports or refutes: verify concept hits with a model
 
-Status: open
+Status: done
 Priority: high
 Subsystem: backend, semantic, agent, frontend
 Depends on: 0478
@@ -75,3 +75,14 @@ the concept's definition can tell them apart. Procyon already has local and host
 - 2026-12-19 claude: drafted from the JSONL/SKOS review. Biggest single gain for the stated use.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-30 (Claude): implemented. `fm-knowledge/src/stance.rs` (prompt, verdict store
+  `semantic-stance-verdicts.json` beside the vocabularies, one cancellable job),
+  `corpus_themes/stance.rs` (candidates, passage join, review-sample precision),
+  `service/stance.rs`, `/api/v1/semantic/stance/*` plus Tauri parity, `features/semantic/stance.ts`.
+  Deviations from the steps: verdicts live in the knowledge layer, not the worker (no new worker
+  protocol; a verdict is only shown next to a passage the caller may read); candidates are the best
+  passage per document per concept (max 50, worker cap raised 20→50 with fallback for older
+  workers); the overrule control stores the person's stance in the verdict store (Confirm/Reject
+  keep their 0480 meaning); the model reads the passage excerpt (≤4,096 chars), not through
+  `run_structured_turn`. Reviewed once; all nine findings fixed. Not tried with a real model.
+  Limit: excluding a folder does not delete its stored rationales (they are never shown).

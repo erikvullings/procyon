@@ -49,6 +49,7 @@ import { FacetFiltersView } from './facet-filters-view';
 import { knowledgeProvenanceLabel } from './knowledge-evidence-view';
 import { retainedFieldsView } from './retained-fields-view';
 import { type ClusterSelection, createScatter } from './scatter';
+import { stanceVerdictRow } from './stance';
 import {
   cleanTitle,
   decodeEntities,
@@ -271,6 +272,9 @@ const PassageItem: FactoryComponent<PassageAttrs> = () => {
         fields === undefined
           ? undefined
           : m('details.fm-themes-fields', [m('summary', t('themes', 'recordFields')), fields]),
+        decision?.stance == null || decision.onOverrule === undefined
+          ? undefined
+          : stanceVerdictRow(decision.stance, decision.busy === true, decision.onOverrule),
         decision === undefined || decision.chunkHash.length === 0
           ? undefined
           : m('.fm-passage-decision', [

@@ -3,6 +3,7 @@
  * Run `pnpm api:generate` (or `pnpm api:check`) to regenerate.
  */
 import type { AnalystDecisionKindDto } from './analystDecisionKindDto.ts';
+import type { StanceVerdictDto } from './stanceVerdictDto.ts';
 import type { ThemePassageDto } from './themePassageDto.ts';
 
 /**
@@ -18,4 +19,5 @@ export interface VocabularyConceptPassageDto {
   originalConceptUri?: string;
   /** The matching chunk, with provenance to open its source. */
   passage: ThemePassageDto;
+  stance?: StanceVerdictDto | null;
 }

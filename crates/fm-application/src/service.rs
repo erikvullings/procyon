@@ -32,6 +32,7 @@ mod semantic_indexing;
 mod semantic_ocr;
 mod settings;
 mod settings_bundle;
+mod stance;
 mod terminal_assist;
 mod vault;
 mod video;
@@ -270,6 +271,7 @@ pub struct FileManagerService {
     rag_operations: crate::semantic_host::rag_operations::RagOperations,
     semantic_indexing_policy: crate::SemanticIndexingPolicy,
     vocabularies: crate::semantic_vocabulary::VocabularyCatalog,
+    stance: crate::stance::StanceService,
     pptx_preview: PptxPreviewService,
     structured_view: StructuredViewService,
     sqlite_view: SqliteViewService,
@@ -587,6 +589,9 @@ impl FileManagerService {
             knowledge_release: KnowledgeReleaseAccess::from_build(),
             vocabularies: crate::semantic_vocabulary::VocabularyCatalog::in_directory(
                 &settings_directory,
+            ),
+            stance: crate::stance::StanceService::new(
+                settings_directory.join("semantic-stance-verdicts.json"),
             ),
             pptx_preview: PptxPreviewService::new(registry.clone()),
             structured_view: StructuredViewService::new(registry.clone()),

@@ -83,6 +83,7 @@ import type {
   LlmWireProtocol,
   McpServerStatus,
   MoveSemanticDataRequest,
+  OverruleStanceRequest,
   ParseKnowledgeQueryRequest,
   PlanKnowledgeSearchRequest,
   PlanSemanticExclusionRequest,
@@ -131,12 +132,18 @@ import type {
   SemanticUninstallReceipt,
   SemanticVocabulary,
   SemanticWorkerPatchResponse,
+  Stance,
+  StanceJobRequest,
+  StanceJobStatus,
+  StanceVerdict,
   StartSemanticOcrRemediationRequest,
   UninstallSemanticComponentsRequest,
   UpdateGemmaMediaRequest,
   UpdateSemanticEligibilityOverridesRequest,
   UpdateSemanticRootWorkspacesRequest,
   UpdateSemanticVocabularyLabellingRequest,
+  VerifyConceptHitsRequest,
+  VerifyConceptHitsResponse,
   VocabularyThemesResponse,
   WorkspaceId,
 } from '../../models';
@@ -785,12 +792,18 @@ function mockVocabulary(source: string): SemanticVocabulary {
   };
 }
 
+const stanceKey = (vocabularyId: string, conceptUri: string, chunkHash: string): string =>
+  JSON.stringify([vocabularyId, conceptUri, chunkHash]);
+
 export class MockSemanticClient implements SemanticClient {
   /** Latest analyst decision per (vocabulary, original concept, record, content hash). */
   private readonly analystDecisions = new Map<string, AnalystDecision>();
   /** Current stored review cohort per vocabulary, original concept, and facet scope. */
   private readonly reviewSamples = new Map<string, ConceptReviewSample>();
   private reviewSeedSequence = 1;
+  /** Stance verdicts per (vocabulary, original concept, content hash). */
+  private readonly stanceVerdicts = new Map<string, StanceVerdict>();
+  private stanceStatus: StanceJobStatus | undefined;
   /** How far each generation the mock is drawing has got, counted from when it started. */
   private readonly imageProgress = new Map<string, { startedAt: number; total: number }>();
   /** The lessons the mock assistants learned, newest first (task 0410). */
@@ -2778,11 +2791,92 @@ export class MockSemanticClient implements SemanticClient {
     request: AnalyzeVocabularyThemesRequest,
     signal?: AbortSignal,
   ): Promise<VocabularyThemesResponse> {
-    return this.ctx.perform('analyzeVocabularyThemes', signal, () =>
-      mockVocabularyThemeAnalysis(request.vocabularyId, request.facets ?? [], [
+    return this.ctx.perform('analyzeVocabularyThemes', signal, () => {
+      const response = mockVocabularyThemeAnalysis(request.vocabularyId, request.facets ?? [], [
         ...this.analystDecisions.values(),
-      ]),
+      ]);
+      for (const concept of response.themes?.concepts ?? []) {
+        concept.passages = concept.passages.map((hit) => {
+          const stance = this.stanceVerdicts.get(
+            stanceKey(request.vocabularyId, hit.originalConceptUri ?? '', hit.chunkHash ?? ''),
+          );
+          return stance === undefined ? hit : { ...hit, stance };
+        });
+      }
+      return response;
+    });
+  }
+
+  /** The mock reads instantly, cycling through the four stances. */
+  verifyConceptHits(
+    request: VerifyConceptHitsRequest,
+    signal?: AbortSignal,
+  ): Promise<VerifyConceptHitsResponse> {
+    return this.ctx.perform('verifyConceptHits', signal, () => {
+      const stances = ['promotes', 'neutralReport', 'refutes', 'unrelated'] as const;
+      const themes = mockVocabularyThemeAnalysis(request.vocabularyId, request.facets ?? [], [
+        ...this.analystDecisions.values(),
+      ]).themes;
+      let done = 0;
+      for (const concept of themes?.concepts ?? []) {
+        for (const hit of concept.passages) {
+          const key = stanceKey(
+            request.vocabularyId,
+            hit.originalConceptUri ?? '',
+            hit.chunkHash ?? '',
+          );
+          if (this.stanceVerdicts.has(key)) continue;
+          this.stanceVerdicts.set(key, {
+            stance: stances[this.stanceVerdicts.size % stances.length] ?? 'promotes',
+            confidence: 0.8,
+            rationale: `"${hit.passage.excerpt.slice(0, 60)}"`,
+            target: null,
+            model: 'mock',
+            overruled: false,
+          });
+          done += 1;
+        }
+      }
+      this.stanceStatus = {
+        vocabularyId: request.vocabularyId,
+        running: false,
+        total: done,
+        done,
+        failed: 0,
+        cancelled: false,
+        error: null,
+      };
+      return { outcome: 'started' as const, provider: null, status: this.stanceStatus };
+    });
+  }
+
+  private stanceStatusOf(vocabularyId: string): StanceJobStatus {
+    return this.stanceStatus?.vocabularyId === vocabularyId
+      ? this.stanceStatus
+      : { vocabularyId, running: false, total: 0, done: 0, failed: 0, cancelled: false };
+  }
+
+  getStanceJobStatus(request: StanceJobRequest, signal?: AbortSignal): Promise<StanceJobStatus> {
+    return this.ctx.perform('getStanceJobStatus', signal, () =>
+      this.stanceStatusOf(request.vocabularyId),
     );
+  }
+
+  cancelStanceJob(request: StanceJobRequest, signal?: AbortSignal): Promise<StanceJobStatus> {
+    return this.ctx.perform('cancelStanceJob', signal, () =>
+      this.stanceStatusOf(request.vocabularyId),
+    );
+  }
+
+  overruleStance(request: OverruleStanceRequest, signal?: AbortSignal): Promise<Stance> {
+    return this.ctx.perform('overruleStance', signal, () => {
+      const key = stanceKey(request.vocabularyId, request.conceptUri, request.chunkHash);
+      const current = this.stanceVerdicts.get(key);
+      if (current === undefined) throw new Error('no verdict for this passage');
+      const verdict = { ...current, stance: request.stance, overruled: true };
+      this.stanceVerdicts.set(key, verdict);
+      return verdict.stance;
+    });
   }
 
   sampleConceptHits(

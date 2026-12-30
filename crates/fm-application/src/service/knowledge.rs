@@ -130,11 +130,12 @@ impl FileManagerService {
                 ApplicationError::from(crate::semantic_vocabulary::vocabulary_error(error))
             })?;
         self.corpus_themes
-            .analyze_vocabulary(
+            .analyze_vocabulary_with_stance(
                 scope,
                 &vocabulary,
                 request.min_confidence,
                 &titles,
+                &self.stance,
                 &tokio_util::sync::CancellationToken::new(),
             )
             .await
@@ -206,7 +207,8 @@ impl FileManagerService {
             .map_err(|error| {
                 ApplicationError::from(crate::semantic_vocabulary::vocabulary_error(error))
             })?;
-        self.corpus_themes
+        let mut sample = self
+            .corpus_themes
             .review_concept_sample(
                 scope,
                 &vocabulary,
@@ -216,7 +218,9 @@ impl FileManagerService {
                 &titles,
             )
             .await
-            .map_err(ApplicationError::from)
+            .map_err(ApplicationError::from)?;
+        crate::corpus_themes::apply_stance_to_sample(&mut sample, &vocabulary, &self.stance)?;
+        Ok(sample)
     }
 
     /// Applies confirmed/rejected passages as examples of one vocabulary concept.

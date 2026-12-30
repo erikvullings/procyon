@@ -36,6 +36,8 @@ use fm_transport_dto::{
 use tokio_util::sync::CancellationToken;
 
 mod analyst;
+mod stance;
+pub use stance::apply_stance_to_sample;
 mod dto;
 mod in_process;
 use dto::{themes_to_dto, vocabulary_themes_to_dto};
@@ -838,6 +840,9 @@ const LABELLING_VERSION: &str = "concept-labelling/5";
 
 /// The texts one concept is recognised by: labels, definitions, and positive or negative examples.
 /// Hidden and exact-alt labels stay separate for lexical matching and are never embedded.
+/// Passages per concept every released worker accepts.
+const OLDER_WORKER_PASSAGES: usize = 20;
+
 fn concept_texts(vocabulary: &Vocabulary) -> Vec<ConceptTexts> {
     vocabulary
         .concepts
@@ -1087,6 +1092,29 @@ impl CorpusThemeCoordinator {
             titles,
             cancellation,
             None,
+            None,
+        )
+        .await
+    }
+
+    /// As [`Self::analyze_vocabulary`], returning up to `passages` passages per concept.
+    pub async fn analyze_vocabulary_with_passages(
+        &self,
+        scope: CorpusScope,
+        vocabulary: &Vocabulary,
+        min_confidence: Option<f32>,
+        passages: usize,
+        titles: &HashMap<String, String>,
+        cancellation: &CancellationToken,
+    ) -> Result<VocabularyThemesResponseDto, KnowledgeError> {
+        self.analyze_vocabulary_inner(
+            scope,
+            vocabulary,
+            min_confidence,
+            titles,
+            cancellation,
+            None,
+            Some(passages),
         )
         .await
     }
@@ -1109,10 +1137,15 @@ impl CorpusThemeCoordinator {
             titles,
             cancellation,
             Some(progress),
+            None,
         )
         .await
     }
 
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "shared body of the public analysis variants"
+    )]
     async fn analyze_vocabulary_inner(
         &self,
         scope: CorpusScope,
@@ -1121,9 +1154,13 @@ impl CorpusThemeCoordinator {
         titles: &HashMap<String, String>,
         cancellation: &CancellationToken,
         progress: Option<&mut (dyn FnMut(u64, u64) + Send)>,
+        passages: Option<usize>,
     ) -> Result<VocabularyThemesResponseDto, KnowledgeError> {
         validate_scope(&scope)?;
         let mut config = VocabularyThemeConfig::default();
+        if let Some(passages) = passages {
+            config.passages_per_concept = passages;
+        }
         if let Some(min_confidence) = min_confidence {
             if !(0.0..=1.0).contains(&min_confidence) {
                 return Err(KnowledgeError::InvalidRequest(
@@ -1175,17 +1212,38 @@ impl CorpusThemeCoordinator {
             }
             Err(error) => return Err(theme_error_to_application(error)),
         };
-        match self
+        let mut themes = self
             .capability
             .vocabulary_themes(
-                scope,
+                scope.clone(),
                 vocabulary.id.as_str().to_owned(),
-                hierarchy,
-                config,
+                hierarchy.clone(),
+                config.clone(),
                 cancellation,
             )
-            .await
+            .await;
+        // A managed worker older than this host allows fewer passages per concept.
+        if config.passages_per_concept > OLDER_WORKER_PASSAGES
+            && matches!(
+                themes,
+                Err(CorpusThemeCapabilityError::Worker(
+                    CorpusThemeError::InvalidConfiguration
+                ))
+            )
         {
+            config.passages_per_concept = OLDER_WORKER_PASSAGES;
+            themes = self
+                .capability
+                .vocabulary_themes(
+                    scope,
+                    vocabulary.id.as_str().to_owned(),
+                    hierarchy,
+                    config,
+                    cancellation,
+                )
+                .await;
+        }
+        match themes {
             Ok(themes) => {
                 // Without a successful labelling, an active generation has no verified
                 // relationship to this vocabulary digest. Only a genuinely unlabelled

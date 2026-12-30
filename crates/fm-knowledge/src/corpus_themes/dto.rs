@@ -72,6 +72,7 @@ pub(crate) fn vocabulary_themes_to_dto(
                             chunk_hash: hit.chunk_hash,
                             original_concept_uri: hit.original_concept_uri,
                             decision: hit.decision.map(analyst_decision_kind_to_dto),
+                            stance: None,
                         })
                         .collect(),
                     source_ids: concept.source_ids,
@@ -142,6 +143,7 @@ pub(crate) fn concept_review_sample_to_dto(
                 chunk_hash: hit.chunk_hash,
                 original_concept_uri: hit.original_concept_uri,
                 decision: hit.decision.map(analyst_decision_kind_to_dto),
+                stance: None,
             })
             .collect(),
         precision: sample

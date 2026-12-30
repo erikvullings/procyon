@@ -116,6 +116,10 @@ fn corpus_themes_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(
             routes::corpus_themes::sample_concept_hits
         ))
+        .routes(utoipa_axum::routes!(routes::stance::verify_concept_hits))
+        .routes(utoipa_axum::routes!(routes::stance::stance_job_status))
+        .routes(utoipa_axum::routes!(routes::stance::cancel_stance_job))
+        .routes(utoipa_axum::routes!(routes::stance::overrule_stance))
         .routes(utoipa_axum::routes!(
             routes::corpus_themes::export_corpus_themes
         ))

@@ -13542,6 +13542,234 @@
         }
       }
     },
+    "/api/v1/semantic/stance/cancel": {
+      "post": {
+        "operationId": "cancelStanceJob",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StanceJobRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StanceJobStatusDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/semantic/stance/overrule": {
+      "post": {
+        "operationId": "overruleStance",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverruleStanceRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StanceDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/semantic/stance/status": {
+      "post": {
+        "operationId": "getStanceJobStatus",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StanceJobRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StanceJobStatusDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/semantic/stance/verify": {
+      "post": {
+        "operationId": "verifyConceptHits",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyConceptHitsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyConceptHitsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/semantic/themes/analyze": {
       "post": {
         "operationId": "analyzeCorpusThemes",
@@ -35511,6 +35739,46 @@
           "retain"
         ]
       },
+      "OverruleStanceRequestDto": {
+        "type": "object",
+        "description": "Replaces a model's stance with the person's own.",
+        "required": [
+          "scope",
+          "vocabularyId",
+          "conceptUri",
+          "chunkHash",
+          "stance"
+        ],
+        "properties": {
+          "chunkHash": {
+            "type": "string",
+            "description": "SHA-256 of the passage's stored content."
+          },
+          "conceptUri": {
+            "type": "string",
+            "description": "Original concept of the passage."
+          },
+          "facets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetFilterDto"
+            },
+            "description": "Typed record-facet predicates used to authorize the passage."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/RagScopeDto",
+            "description": "Visible authorized scope; re-authorized on every request."
+          },
+          "stance": {
+            "$ref": "#/components/schemas/StanceDto",
+            "description": "The person's stance."
+          },
+          "vocabularyId": {
+            "type": "string",
+            "description": "Vocabulary of the verdict."
+          }
+        }
+      },
       "OwnershipInfoDto": {
         "type": "object",
         "description": "Ownership information for an entry.",
@@ -47465,6 +47733,121 @@
           }
         }
       },
+      "StanceDto": {
+        "type": "string",
+        "description": "What a passage does with a concept.",
+        "enum": [
+          "promotes",
+          "neutralReport",
+          "refutes",
+          "unrelated"
+        ]
+      },
+      "StanceJobRequestDto": {
+        "type": "object",
+        "description": "Asks for, or cancels, the job of one vocabulary.",
+        "required": [
+          "vocabularyId"
+        ],
+        "properties": {
+          "vocabularyId": {
+            "type": "string",
+            "description": "Vocabulary the job belongs to."
+          }
+        }
+      },
+      "StanceJobStatusDto": {
+        "type": "object",
+        "description": "Progress of the latest verification job of a vocabulary.",
+        "required": [
+          "vocabularyId",
+          "running",
+          "total",
+          "done",
+          "failed",
+          "cancelled"
+        ],
+        "properties": {
+          "cancelled": {
+            "type": "boolean",
+            "description": "Whether it was cancelled."
+          },
+          "done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Verdicts stored so far.",
+            "minimum": 0
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it stopped early."
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Passages with no usable reply.",
+            "minimum": 0
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether it is still running."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Passages the job set out to verify.",
+            "minimum": 0
+          },
+          "vocabularyId": {
+            "type": "string",
+            "description": "Vocabulary the job belongs to."
+          }
+        }
+      },
+      "StanceVerdictDto": {
+        "type": "object",
+        "description": "A reading aid on one passage, never a finding.",
+        "required": [
+          "stance",
+          "confidence",
+          "rationale",
+          "model",
+          "overruled"
+        ],
+        "properties": {
+          "confidence": {
+            "type": "number",
+            "format": "float",
+            "description": "The model's confidence in 0 to 1."
+          },
+          "model": {
+            "type": "string",
+            "description": "Model that produced it."
+          },
+          "overruled": {
+            "type": "boolean",
+            "description": "Whether a person replaced the model's stance."
+          },
+          "rationale": {
+            "type": "string",
+            "description": "One sentence quoting the passage."
+          },
+          "stance": {
+            "$ref": "#/components/schemas/StanceDto",
+            "description": "What the passage does with the concept."
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who the message is directed against, when anyone."
+          }
+        }
+      },
       "StartChecksumRequestDto": {
         "type": "object",
         "description": "Starts a cancellable checksum job over a selection\n(`POST /api/v1/checksums`).",
@@ -51093,6 +51476,90 @@
           }
         }
       },
+      "VerifyConceptHitsOutcomeDto": {
+        "type": "string",
+        "description": "Whether a verification run started.",
+        "enum": [
+          "started",
+          "needsNotice"
+        ]
+      },
+      "VerifyConceptHitsRequestDto": {
+        "type": "object",
+        "description": "Starts verifying the best passages of a vocabulary's concepts.",
+        "required": [
+          "scope",
+          "vocabularyId",
+          "profileId"
+        ],
+        "properties": {
+          "acknowledgeProvider": {
+            "type": "boolean",
+            "description": "The person has been told that this hosted provider receives passages."
+          },
+          "conceptUris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Concepts to verify; empty means every concept with passages."
+          },
+          "facets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetFilterDto"
+            },
+            "description": "Typed record-facet predicates used to authorize the passages."
+          },
+          "profileId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "LLM profile that reads the passages."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/RagScopeDto",
+            "description": "Visible authorized scope; re-authorized on every request."
+          },
+          "topN": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Passages per concept; defaults to 50.",
+            "maximum": 50,
+            "minimum": 1
+          },
+          "vocabularyId": {
+            "type": "string",
+            "description": "Vocabulary whose concepts are verified."
+          }
+        }
+      },
+      "VerifyConceptHitsResponseDto": {
+        "type": "object",
+        "description": "Answer to a verification request.",
+        "required": [
+          "outcome",
+          "status"
+        ],
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/VerifyConceptHitsOutcomeDto",
+            "description": "What happened."
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The hosted provider the notice is about."
+          },
+          "status": {
+            "$ref": "#/components/schemas/StanceJobStatusDto",
+            "description": "State of the job."
+          }
+        }
+      },
       "VideoCodecDto": {
         "type": "string",
         "description": "The codec family the player checks support for.",
@@ -51312,6 +51779,17 @@
           "passage": {
             "$ref": "#/components/schemas/ThemePassageDto",
             "description": "The matching chunk, with provenance to open its source."
+          },
+          "stance": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StanceVerdictDto",
+                "description": "Model verdict on what the passage does with its original concept (task 0479)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

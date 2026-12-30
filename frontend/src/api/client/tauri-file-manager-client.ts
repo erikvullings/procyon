@@ -221,6 +221,7 @@ import type {
   OperationCompanions,
   OperationId,
   OperationKind,
+  OverruleStanceRequest,
   ParseKnowledgeQueryRequest,
   PhotoBrief,
   PhotoClusterOptions,
@@ -336,6 +337,9 @@ import type {
   SqliteViewSessionRequest,
   SshConfigImportResult,
   SshConfigPreview,
+  Stance,
+  StanceJobRequest,
+  StanceJobStatus,
   StartChecksumRequest,
   StartChecksumResult,
   StartComparisonRequest,
@@ -385,6 +389,8 @@ import type {
   VaultStatus,
   VaultTotpCode,
   VerificationReport,
+  VerifyConceptHitsRequest,
+  VerifyConceptHitsResponse,
   VocabularyThemesResponse,
   Volume,
   WorkspaceCommand,
@@ -3549,6 +3555,25 @@ export class TauriFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<ConceptReviewSample> {
     return invoke<ConceptReviewSample>('sample_concept_hits', { request }, signal);
+  }
+
+  verifyConceptHits(
+    request: VerifyConceptHitsRequest,
+    signal?: AbortSignal,
+  ): Promise<VerifyConceptHitsResponse> {
+    return invoke<VerifyConceptHitsResponse>('verify_concept_hits', { request }, signal);
+  }
+
+  getStanceJobStatus(request: StanceJobRequest, signal?: AbortSignal): Promise<StanceJobStatus> {
+    return invoke<StanceJobStatus>('get_stance_job_status', { request }, signal);
+  }
+
+  cancelStanceJob(request: StanceJobRequest, signal?: AbortSignal): Promise<StanceJobStatus> {
+    return invoke<StanceJobStatus>('cancel_stance_job', { request }, signal);
+  }
+
+  overruleStance(request: OverruleStanceRequest, signal?: AbortSignal): Promise<Stance> {
+    return invoke<Stance>('overrule_stance', { request }, signal);
   }
 
   recordAnalystDecision(

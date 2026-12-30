@@ -9,6 +9,8 @@ import type {
   CorpusThemeOutcome,
   RagScope,
   SemanticVocabulary,
+  Stance,
+  StanceVerdict,
   ThemePassage,
   VocabularyConceptPassage,
   VocabularyConceptTheme,
@@ -22,6 +24,7 @@ import {
 } from './facet-filters';
 import { FacetFiltersView } from './facet-filters-view';
 import { createScatter } from './scatter';
+import { filterByStance, type StanceFilter, StancePanel, stanceFilterSelect } from './stance';
 import { themeColour } from './themes-model';
 import {
   buildConceptTree,
@@ -42,6 +45,9 @@ export interface PassageDecisionContext {
   readonly concepts: readonly Pick<VocabularyConceptTheme, 'conceptUri' | 'label'>[];
   readonly busy?: boolean;
   readonly onDecision: (decision: AnalystDecisionKind, targetConceptUri?: string) => void;
+  /** A model's reading of the passage, shown with a control that replaces it. */
+  readonly stance?: StanceVerdict | null | undefined;
+  readonly onOverrule?: (stance: Stance) => void;
 }
 
 export interface VocabularyThemesAttrs {
@@ -122,6 +128,7 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
     | { readonly vocabularyId: string; readonly conceptUri: string; readonly count: number }
     | undefined;
   let skippedExamples = 0;
+  let stanceFilter: StanceFilter = 'promotes';
   const offeredExamples = new Set<string>();
   const declinedExamples = new Set<string>();
 
@@ -558,6 +565,51 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
     }
   }
 
+  /** Reads passages, and an open review sample, again after their verdicts changed. */
+  async function readVerdictsAgain(attrs: VocabularyThemesAttrs): Promise<void> {
+    const open =
+      reviewSample === undefined || reviewSampleFor === undefined
+        ? undefined
+        : { ...reviewSampleFor, seed: reviewSample.seed, requested: reviewSample.requested };
+    await analyse(attrs, filtersFor(attrs), { preserveSelection: true });
+    if (
+      open !== undefined &&
+      selectedUri === open.conceptUri &&
+      vocabularyId === open.vocabularyId
+    ) {
+      await fetchReviewSample(attrs, open.conceptUri, open.seed, open.requested);
+    }
+  }
+
+  async function overrule(
+    attrs: VocabularyThemesAttrs,
+    conceptUri: string,
+    chunkHash: string,
+    stance: Stance,
+  ): Promise<void> {
+    if (busy) return;
+    const ticket = generation;
+    busy = true;
+    error = undefined;
+    m.redraw();
+    try {
+      if (attrs.scope === undefined) return;
+      await attrs.client.overruleStance(
+        withFacetFilters(
+          { scope: attrs.scope, vocabularyId, conceptUri, chunkHash, stance },
+          filtersFor(attrs),
+        ),
+      );
+      if (ticket !== generation) return;
+      await readVerdictsAgain(attrs);
+    } catch (cause) {
+      if (ticket !== generation) return;
+      error = errorText(cause, t('themes', 'stanceError'));
+      busy = false;
+      m.redraw();
+    }
+  }
+
   async function applyExamples(attrs: VocabularyThemesAttrs): Promise<void> {
     const prompt = examplePrompt;
     if (busy || prompt === undefined || attrs.scope === undefined) return;
@@ -630,6 +682,16 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
         decision: hit.decision,
         concepts: sourceResult?.concepts ?? [],
         busy,
+        stance: hit.stance,
+        onOverrule: (stance) => {
+          if (generation !== sourceGeneration || result !== sourceResult) return;
+          void overrule(
+            attrs,
+            hit.originalConceptUri || concept.conceptUri,
+            hit.chunkHash ?? '',
+            stance,
+          );
+        },
         onDecision: (decision, targetConceptUri) => {
           const current = latestAttrs ?? attrs;
           if (
@@ -748,10 +810,13 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
                   ),
                 ),
           ]),
+      stanceFilterSelect(concept.passages, stanceFilter, (filter) => {
+        stanceFilter = filter;
+      }),
       m(
         'ul.fm-themes-passages',
         { onkeydown: passageKeydown },
-        concept.passages.map((hit) =>
+        filterByStance(concept.passages, stanceFilter).map((hit) =>
           passageRow(hit, concept, attrs, sourceResult, sourceGeneration),
         ),
       ),
@@ -825,6 +890,18 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
             void analyse(attrs, filters);
           },
         }),
+        attrs.scope === undefined || vocabularyId.length === 0
+          ? undefined
+          : m(StancePanel, {
+              client: attrs.client,
+              scope: attrs.scope,
+              vocabularyId,
+              facets: filtersFor(attrs),
+              busy,
+              onVerified: () => {
+                void readVerdictsAgain(latestAttrs ?? attrs);
+              },
+            }),
         busy
           ? m(
               'p.fm-themes-muted',

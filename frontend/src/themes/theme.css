@@ -7239,6 +7239,27 @@ button.fm-activity-count {
   font-size: var(--fm-type-label);
 }
 
+.fm-stance-panel {
+  margin: 0.5rem 0;
+}
+
+.fm-stance-actions,
+.fm-stance-notice,
+.fm-stance-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.35rem 0;
+}
+
+.fm-stance-chip {
+  padding: 0 0.45rem;
+  border: 1px solid currentcolor;
+  border-radius: 999px;
+  font-size: var(--fm-type-label);
+}
+
 .fm-passage-reassign {
   max-width: 100%;
 }

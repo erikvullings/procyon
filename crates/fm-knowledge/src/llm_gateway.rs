@@ -25,6 +25,8 @@ pub struct GenerationProfile {
     pub temperature: f32,
     /// Whether the endpoint is local or a cloud host.
     pub locality: EndpointLocality,
+    /// The endpoint's address, which identifies who receives prompts.
+    pub endpoint: String,
     /// Whether file names must be withheld from prompts.
     pub redact_filenames: bool,
 }
@@ -37,6 +39,14 @@ pub trait KnowledgeLlm: Send + Sync {
     /// # Errors
     /// [`LlmProfileError::NotFound`] when no such profile exists, or the endpoint's own failure.
     fn generation_profile(&self, id: Uuid) -> Result<GenerationProfile, LlmProfileError>;
+
+    /// Whether [`Self::generate`] would currently pass policy and consent, without calling out.
+    ///
+    /// # Errors
+    /// The policy or consent failure generation would report.
+    fn authorize(&self, _id: Uuid) -> Result<(), LlmProfileError> {
+        Ok(())
+    }
 
     /// The context window summaries may fill, and whether the provider confirmed it.
     ///

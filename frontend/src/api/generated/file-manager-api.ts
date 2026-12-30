@@ -272,6 +272,7 @@ import type {
   OperationPageDto,
   OrganizerRequest,
   OrganizerResponse,
+  OverruleStanceRequestDto,
   PairRequest,
   PairResponse,
   ParseGeoTextRequestDto,
@@ -445,6 +446,9 @@ import type {
   SqliteViewSessionRequestDto,
   SshConfigImportResultDto,
   SshConfigPreviewDto,
+  StanceDto,
+  StanceJobRequestDto,
+  StanceJobStatusDto,
   StartChecksumRequestDto,
   StartChecksumResponseDto,
   StartComparisonRequestDto,
@@ -512,6 +516,8 @@ import type {
   VaultTotpCodeDto,
   VerificationReportDto,
   VerifyChecksumFileRequestDto,
+  VerifyConceptHitsRequestDto,
+  VerifyConceptHitsResponseDto,
   VideoDescriptionDto,
   VideoSubtitleDocumentDto,
   VocabularyIdRequestDto,
@@ -14870,6 +14876,204 @@ export const getSemanticLibraryStatus = async ( options?: Parameters<typeof fetc
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export type cancelStanceJobResponse200 = {
+  data: StanceJobStatusDto
+  status: 200
+}
+
+export type cancelStanceJobResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type cancelStanceJobResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type cancelStanceJobResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type cancelStanceJobResponse503 = {
+  data: ApplicationErrorDto
+  status: 503
+}
+
+export type cancelStanceJobResponseSuccess = (cancelStanceJobResponse200) & {
+  headers: Headers;
+};
+export type cancelStanceJobResponseError = (cancelStanceJobResponse400 | cancelStanceJobResponse403 | cancelStanceJobResponse404 | cancelStanceJobResponse503) & {
+  headers: Headers;
+};
+
+export type cancelStanceJobResponse = (cancelStanceJobResponseSuccess | cancelStanceJobResponseError)
+
+export const getCancelStanceJobUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/stance/cancel`
+}
+
+export const cancelStanceJob = async (stanceJobRequestDto: StanceJobRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<cancelStanceJobResponse> => {
+
+  return fetchMutator<cancelStanceJobResponse>(getCancelStanceJobUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(stanceJobRequestDto)
+  }
+);}
+
+
+
+export type overruleStanceResponse200 = {
+  data: StanceDto
+  status: 200
+}
+
+export type overruleStanceResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type overruleStanceResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type overruleStanceResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type overruleStanceResponse503 = {
+  data: ApplicationErrorDto
+  status: 503
+}
+
+export type overruleStanceResponseSuccess = (overruleStanceResponse200) & {
+  headers: Headers;
+};
+export type overruleStanceResponseError = (overruleStanceResponse400 | overruleStanceResponse403 | overruleStanceResponse404 | overruleStanceResponse503) & {
+  headers: Headers;
+};
+
+export type overruleStanceResponse = (overruleStanceResponseSuccess | overruleStanceResponseError)
+
+export const getOverruleStanceUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/stance/overrule`
+}
+
+export const overruleStance = async (overruleStanceRequestDto: OverruleStanceRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<overruleStanceResponse> => {
+
+  return fetchMutator<overruleStanceResponse>(getOverruleStanceUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(overruleStanceRequestDto)
+  }
+);}
+
+
+
+export type getStanceJobStatusResponse200 = {
+  data: StanceJobStatusDto
+  status: 200
+}
+
+export type getStanceJobStatusResponseSuccess = (getStanceJobStatusResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getStanceJobStatusResponse = (getStanceJobStatusResponseSuccess)
+
+export const getGetStanceJobStatusUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/stance/status`
+}
+
+export const getStanceJobStatus = async (stanceJobRequestDto: StanceJobRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<getStanceJobStatusResponse> => {
+
+  return fetchMutator<getStanceJobStatusResponse>(getGetStanceJobStatusUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(stanceJobRequestDto)
+  }
+);}
+
+
+
+export type verifyConceptHitsResponse200 = {
+  data: VerifyConceptHitsResponseDto
+  status: 200
+}
+
+export type verifyConceptHitsResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type verifyConceptHitsResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type verifyConceptHitsResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type verifyConceptHitsResponse503 = {
+  data: ApplicationErrorDto
+  status: 503
+}
+
+export type verifyConceptHitsResponseSuccess = (verifyConceptHitsResponse200) & {
+  headers: Headers;
+};
+export type verifyConceptHitsResponseError = (verifyConceptHitsResponse400 | verifyConceptHitsResponse403 | verifyConceptHitsResponse404 | verifyConceptHitsResponse503) & {
+  headers: Headers;
+};
+
+export type verifyConceptHitsResponse = (verifyConceptHitsResponseSuccess | verifyConceptHitsResponseError)
+
+export const getVerifyConceptHitsUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/stance/verify`
+}
+
+export const verifyConceptHits = async (verifyConceptHitsRequestDto: VerifyConceptHitsRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<verifyConceptHitsResponse> => {
+
+  return fetchMutator<verifyConceptHitsResponse>(getVerifyConceptHitsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(verifyConceptHitsRequestDto)
   }
 );}
 

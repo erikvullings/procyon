@@ -34,7 +34,7 @@ const PASSAGE_CHARS: usize = 400;
 /// Most concepts a request may name.
 const MAX_CONCEPTS: usize = 4_096;
 /// Upper bounds on the per-concept lists.
-const MAX_PASSAGES: usize = 20;
+const MAX_PASSAGES: usize = 50;
 const MAX_SOURCES: usize = 500;
 /// Most chunks carrying a concept that the map shows; the rest are thinned by a fixed stride.
 const MAP_LABELLED_MAX: u64 = 700;
