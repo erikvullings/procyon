@@ -169,7 +169,8 @@ mod adapter {
         }
 
         fn list_trash(&self) -> Result<Vec<fm_platform::TrashedFile>, PlatformError> {
-            self.system.list_trash()
+            // Named through the trait: the adapter also has a `list_trash` of its own.
+            PlatformAdapter::list_trash(&self.system)
         }
 
         fn purge_trash(&self, trashed_paths: &[PathBuf]) -> Result<usize, PlatformError> {
