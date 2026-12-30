@@ -1,6 +1,6 @@
 # 0440 Published performance benchmarks against Finder and Explorer
 
-Status: open
+Status: in_progress
 Priority: high
 Subsystem: cross-cutting
 Depends on: 0065
@@ -32,3 +32,9 @@ numbers a user would recognise, and the webview list is the likely weak spot.
 ## Agent Notes
 - Numbers from competitors are self-reported on their own hardware; compare like with like on
   one machine before claiming anything.
+- 2026-12-30 claude: http-host part done: `scripts/benchmark-host.mjs`, `docs/benchmarks.md`, worst
+  gap filed as 0563. It found that name search returned nothing in folders Spotlight does not cover
+  (fixed in `fm-search`). Open: packaged desktop timings and memory, Finder/Explorer by hand, trash,
+  the README link is there but the CI regression job is not.
+  The search fix covers an empty index answer only: a folder Spotlight covers in part can still
+  miss files.

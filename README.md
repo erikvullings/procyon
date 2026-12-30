@@ -295,6 +295,10 @@ PROCYON_LLM_ALLOWED_HOSTS=192.168.1.20 fm-server
 # and point the endpoint in Settings at http://192.168.1.20:11234
 ```
 
+## Performance
+
+Measured timings, the method and what is still unmeasured: [docs/benchmarks.md](docs/benchmarks.md).
+
 ## Keyboard essentials
 
 Procyon uses **Cmd** as the primary modifier on macOS and **Ctrl** on Windows and Linux.
