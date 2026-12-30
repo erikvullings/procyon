@@ -802,8 +802,6 @@ Both waves are otherwise finished. None of this blocks wave 3.
 
 - 0493 The pipeline is 0.9–1.1× the old loop at 30 ms against the fixtures, not 3× (the providers
   now pipeline themselves); under `tc netem`, S3 upload at 100 ms is slower than the old loop.
-- 0494 Birth time, macOS and Windows ACLs, Windows alternate data streams (need `unsafe`).
-- 0495 Windows `CopyFileExW` and unbuffered read-back are written; awaiting a first Windows run.
 - 0496 "Open with…", USB eject, icons and the Trash view are written but never run on Linux; first CI run
   of the Linux desktop test.
 - 0514 Provider hashes in hash mode; per-provider case sensitivity.
@@ -932,7 +930,7 @@ Copy, move, delete:
 - [x] 0492 Local copies: progress, pause and cancel inside a file *(operations, platform, high — `tokio::fs::copy` path reports nothing and cannot be cancelled; drop `cp -c`)*
 - [ ] 0493 Overlap reading and writing in streamed transfers *(operations, remote, high)*
 - [x] 0494 Keep modification times and metadata when copying between providers *(operations, remote, medium)*
-- [ ] 0495 Cheaper copy verification and server-side hashes *(operations, remote, medium — needs 0493)*
+- [x] 0495 Cheaper copy verification and server-side hashes *(operations, remote, medium — needs 0493)*
 - [ ] 0496 Linux platform adapter: trash, open, reveal, volumes, thumbnails *(desktop, platform, high — Linux has no trash today)*
 - [x] 0510 More conflict choices: older, size, rename existing, resume *(operations, frontend, low)*
 

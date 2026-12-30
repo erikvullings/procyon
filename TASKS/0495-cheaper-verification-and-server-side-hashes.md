@@ -1,6 +1,6 @@
 # 0495 Cheaper copy verification and server-side hashes
 
-Status: in-progress
+Status: done
 Priority: medium
 Subsystem: backend, operations, remote
 Depends on: 0493
@@ -123,3 +123,5 @@ today transfer the file to hash it (provider docs).
   alternate streams the operation does not keep (`Zone.Identifier` stays). (5) Server-side copies
   are verified only by hashes computed now (`compute_sha256_on_server`, SFTP), never stored ones;
   others are read back. Windows code (3, 4) not compiled or run here; the Windows CI job does that.
+- 2026-12-30 claude: **closed.** The Windows copy (`windows_copy`) and unbuffered read-back
+  (`uncached_read`) tests ran and passed on `windows-latest` (CI run 52801053588).
