@@ -203,6 +203,7 @@ mod conflict_policies;
 mod journaling;
 mod live;
 mod move_keeps_source;
+mod native_copy;
 mod planning;
 mod providers;
 mod resume;

@@ -149,6 +149,15 @@ export interface OperationVerification {
   mismatched: number;
   notVerified: number;
   skipped: number;
+  /** How each published file was checked; filled once the operation ended. */
+  files?: readonly VerifiedFile[];
+  /** Published files that `files` has no room for. */
+  filesOmitted?: number;
+}
+
+export interface VerifiedFile {
+  source: Location;
+  method: 'providerHash' | 'readBack' | 'notVerified';
 }
 
 export interface OperationUndo {

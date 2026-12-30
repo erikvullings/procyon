@@ -3528,6 +3528,7 @@ dependencies = [
 name = "fm-checksum"
 version = "0.8.0-18"
 dependencies = [
+ "async-trait",
  "blake3",
  "chrono",
  "crc32fast",
@@ -4354,6 +4355,7 @@ name = "fm-vfs-local"
 version = "0.8.0-18"
 dependencies = [
  "async-trait",
+ "blake3",
  "chrono",
  "criterion",
  "fm-domain",

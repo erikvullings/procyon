@@ -446,8 +446,30 @@ pub struct OperationDto {
     pub origin: Option<String>,
 }
 
-/// Per-outcome counts of the files a transfer verified (task 0302).
+/// How one file of a verified transfer was checked (task 0495).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum VerificationMethodDto {
+    /// A hash held or computed by the provider equalled the source's.
+    ProviderHash,
+    /// The copy was read back and matched.
+    ReadBack,
+    /// The copy could not be checked.
+    NotVerified,
+}
+
+/// One file of a verification report.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VerifiedFileDto {
+    /// Location of the source file.
+    pub source: LocationDto,
+    /// How its copy was checked.
+    pub method: VerificationMethodDto,
+}
+
+/// Per-outcome counts of the files a transfer verified (task 0302).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OperationVerificationDto {
     /// Files confirmed identical to their source.
@@ -461,6 +483,12 @@ pub struct OperationVerificationDto {
     pub not_verified: u64,
     /// Entries with no content to compare, such as symbolic links.
     pub skipped: u64,
+    /// How each published file was checked; filled once the operation ended.
+    #[serde(default)]
+    pub files: Vec<VerifiedFileDto>,
+    /// Published files that `files` has no room for.
+    #[serde(default)]
+    pub files_omitted: u64,
 }
 
 /// User-facing undo availability for an operation history row.

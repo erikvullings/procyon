@@ -363,7 +363,8 @@ pub use operation::{
     OperationEntryErrorDto, OperationFailureDto, OperationKindDto, OperationPageDto,
     OperationProgressDto, OperationStateDto, OperationUndoDto, OperationVerificationDto,
     ResolveLinkTargetRequestDto, ResolveOperationConflictRequestDto, StartOperationRequestDto,
-    SymlinkPolicyDto, TransferConflictsDto, TransferConflictsRequestDto,
+    SymlinkPolicyDto, TransferConflictsDto, TransferConflictsRequestDto, VerificationMethodDto,
+    VerifiedFileDto,
 };
 pub use pdf_edit::{PdfActionDto, PdfCompressionDto, PdfEditDto, PdfPageDto, PdfPageSizeDto};
 pub use photo_culling::{

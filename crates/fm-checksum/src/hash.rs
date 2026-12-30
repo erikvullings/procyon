@@ -396,8 +396,46 @@ pub async fn hash_entry(
     algorithms: &[ChecksumAlgorithm],
     cancellation: &CancellationToken,
 ) -> Result<ChecksumSet, ChecksumError> {
+    if algorithms == [ChecksumAlgorithm::Sha256]
+        && let Some(set) = hash_on_server(providers, entry, cancellation).await?
+    {
+        return Ok(set);
+    }
     let reader = open_entry(providers, entry, cancellation).await?;
     hash_stream(reader, algorithms, cancellation).await
+}
+
+/// Asks the server for the SHA-256, so the file is not transferred (task 0495). `None` when it
+/// cannot say, for any reason: the caller streams the file, which reports real failures.
+async fn hash_on_server(
+    providers: &ProviderRegistry,
+    entry: &EntryRef,
+    cancellation: &CancellationToken,
+) -> Result<Option<ChecksumSet>, ChecksumError> {
+    let Ok(provider) = providers.resolve(&entry.location) else {
+        return Ok(None);
+    };
+    let digest = provider
+        .compute_sha256_on_server(&entry.location, cancellation.clone())
+        .await;
+    if cancellation.is_cancelled() {
+        return Err(ChecksumError::Cancelled);
+    }
+    let Ok(Some(digest)) = digest else {
+        return Ok(None);
+    };
+    let Some(size) = provider
+        .inspect(entry, cancellation.clone())
+        .await
+        .ok()
+        .and_then(|summary| summary.size)
+    else {
+        return Ok(None);
+    };
+    Ok(Some(ChecksumSet {
+        digests: BTreeMap::from([(ChecksumAlgorithm::Sha256, to_hex(&digest))]),
+        bytes_hashed: size,
+    }))
 }
 
 /// Opens `entry` and hashes at most `max_bytes` of its leading content.

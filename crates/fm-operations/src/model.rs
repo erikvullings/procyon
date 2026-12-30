@@ -110,8 +110,33 @@ pub enum VerificationOutcome {
     Skipped,
 }
 
+/// The most files one operation's verification report names; the rest are only counted.
+pub const MAX_VERIFIED_FILES: usize = 200;
+
+/// How one file of a verified transfer was checked (task 0495).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VerificationMethod {
+    /// A hash held or computed by the provider equalled the source's.
+    ProviderHash,
+    /// The copy was read back and matched.
+    ReadBack,
+    /// The copy could not be checked.
+    NotVerified,
+}
+
+/// One file of a verification report.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VerifiedFile {
+    /// Location of the source file.
+    pub source: Location,
+    /// How its copy was checked.
+    pub method: VerificationMethod,
+}
+
 /// Per-outcome counts of the files a transfer verified (task 0302).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OperationVerification {
     /// Files confirmed identical to their source.
@@ -126,6 +151,13 @@ pub struct OperationVerification {
     pub not_verified: u64,
     /// Entries with no content to compare.
     pub skipped: u64,
+    /// How each published file was checked, at most [`MAX_VERIFIED_FILES`]; unchecked files
+    /// take precedence over checked ones.
+    #[serde(default)]
+    pub files: Vec<VerifiedFile>,
+    /// Published files that did not fit into `files`.
+    #[serde(default)]
+    pub files_omitted: u64,
 }
 
 const fn default_true() -> bool {
@@ -133,8 +165,22 @@ const fn default_true() -> bool {
 }
 
 impl OperationVerification {
-    /// Counts one more outcome.
-    pub fn record(&mut self, outcome: VerificationOutcome) {
+    /// Counts one more outcome for the file at `source`.
+    pub fn record(&mut self, outcome: VerificationOutcome, source: &Location) {
+        let method = match outcome {
+            VerificationOutcome::Verified => Some(VerificationMethod::ReadBack),
+            VerificationOutcome::VerifiedByProviderHash => Some(VerificationMethod::ProviderHash),
+            VerificationOutcome::NotVerified => Some(VerificationMethod::NotVerified),
+            // A mismatch is not published and is reported as an entry error; a link has nothing
+            // to check.
+            VerificationOutcome::Mismatch | VerificationOutcome::Skipped => None,
+        };
+        if let Some(method) = method {
+            self.name(VerifiedFile {
+                source: source.clone(),
+                method,
+            });
+        }
         if outcome == VerificationOutcome::VerifiedByProviderHash {
             self.verified_by_provider_hash = self.verified_by_provider_hash.saturating_add(1);
         }
@@ -147,6 +193,24 @@ impl OperationVerification {
             VerificationOutcome::Skipped => &mut self.skipped,
         };
         *counter = counter.saturating_add(1);
+    }
+
+    fn name(&mut self, file: VerifiedFile) {
+        if self.files.len() < MAX_VERIFIED_FILES {
+            self.files.push(file);
+            return;
+        }
+        self.files_omitted = self.files_omitted.saturating_add(1);
+        // "Not verified" is what the person needs to see: it displaces a checked file.
+        if file.method == VerificationMethod::NotVerified
+            && let Some(slot) = self
+                .files
+                .iter_mut()
+                .rev()
+                .find(|named| named.method != VerificationMethod::NotVerified)
+        {
+            *slot = file;
+        }
     }
 
     /// Whether any file was checked or skipped, so there is something to report.
@@ -779,5 +843,36 @@ mod entry_error_tests {
         assert_eq!(error.message, "boom");
         assert_eq!(error.code, None);
         assert!(error.params.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod verification_report_tests {
+    use super::*;
+
+    fn file(index: usize) -> Location {
+        Location::parse(&format!("memory:///f{index}")).expect("location")
+    }
+
+    #[test]
+    fn each_file_is_named_with_its_method_and_unchecked_ones_survive_the_cap() {
+        let mut report = OperationVerification::default();
+        report.record(VerificationOutcome::VerifiedByProviderHash, &file(0));
+        report.record(VerificationOutcome::Mismatch, &file(1));
+        report.record(VerificationOutcome::Skipped, &file(2));
+        for index in 3..MAX_VERIFIED_FILES + 3 {
+            report.record(VerificationOutcome::Verified, &file(index));
+        }
+        report.record(VerificationOutcome::NotVerified, &file(9999));
+
+        assert_eq!(report.files.len(), MAX_VERIFIED_FILES);
+        assert_eq!(report.files[0].method, VerificationMethod::ProviderHash);
+        assert_eq!(report.files[0].source, file(0));
+        assert!(
+            report.files.iter().any(|named| named.source == file(9999)
+                && named.method == VerificationMethod::NotVerified)
+        );
+        assert_eq!(report.files_omitted, 2);
+        assert_eq!(report.verified, MAX_VERIFIED_FILES as u64 + 1);
     }
 }

@@ -904,6 +904,11 @@ export const pl = {
       'Odczytuje każdą kopię i porównuje ją ze źródłem przed zapisaniem. Wolniejsze i niedostępne dla każdej lokalizacji.',
     verificationSummary:
       'Weryfikacja: {verified} zgodnych, {mismatched} różniło się i nie zapisano, {notVerified} nie dało się sprawdzić.',
+    verificationFiles: 'Jak sprawdzono każdy plik',
+    verificationMethodProviderHash: 'skrót od dostawcy',
+    verificationMethodReadBack: 'odczytany ponownie',
+    verificationMethodNotVerified: 'niesprawdzony',
+    verificationFilesOmitted: 'Pozostałe pliki ({count}) są tylko policzone.',
     verificationByProviderHash:
       '{count} sprawdzono własnym skrótem dostawcy, bez ponownego odczytu kopii.',
     failureRecoveryLinkCycle:

@@ -909,6 +909,11 @@ export const nl = {
       'Leest elke kopie terug en vergelijkt die met de bron voordat ze wordt opgeslagen. Trager, en niet voor elke locatie beschikbaar.',
     verificationSummary:
       'Verificatie: {verified} kwamen overeen, {mismatched} weken af en zijn niet opgeslagen, {notVerified} konden niet worden gecontroleerd.',
+    verificationFiles: 'Hoe elk bestand is gecontroleerd',
+    verificationMethodProviderHash: 'hash van de provider',
+    verificationMethodReadBack: 'teruggelezen',
+    verificationMethodNotVerified: 'niet gecontroleerd',
+    verificationFilesOmitted: 'Nog {count} bestanden zijn alleen geteld.',
     verificationByProviderHash:
       '{count} daarvan zijn gecontroleerd met de eigen hash van de aanbieder, zonder de kopie terug te lezen.',
     failureRecoveryLinkCycle:

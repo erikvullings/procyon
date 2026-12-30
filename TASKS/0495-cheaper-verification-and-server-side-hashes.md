@@ -93,3 +93,25 @@ today transfer the file to hash it (provider docs).
 - 2026-12-21 claude: SFTP server hashes done through 0506: `native_hash` runs `sha256sum`/`shasum -a 256`
   when the connection allows server commands, so a verified copy to such a server no longer reads
   the file back; without the setting it falls back to the read-back as before.
+- 2026-12-30 claude: **checked every criterion against the code and closed the gaps.** Status stays
+  in-progress only until the Windows code has run (it is cross-linted with tests, never executed).
+  - Local copies are `ServerSideCopy`, so they had no digest and verification read the source
+    again. A verified chunked copy now hashes what it reads (`CopyControl::request_digest`, holes
+    included; `copy_file_range` and `CopyFileExW` are not used then).
+  - A server-side copy is compared by the hashes of both files when the server has them; before,
+    both were downloaded.
+  - `CHECKSUM`: a SHA-256-only job asks `compute_sha256_on_server` (SFTP exec), else streams.
+    Deliberately not `native_hash`: a hash recorded at upload time is not a checksum of the file.
+  - Report: `verification.files` names each published file and its method, at most 200
+    (unchecked ones take precedence), the rest counted in `filesOmitted`; sent once the operation
+    ended and shown under the verification line.
+  - A failed flush before the read-back was ignored, so a lost write could verify from the cache.
+    It now fails the file.
+  - Windows: unbuffered read-back (`uncached_read.rs`, safe, aligned buffer; a volume that refuses
+    4 KiB alignment is read buffered) and `CopyFileExW` with progress, pause and cancel
+    (`windows_copy.rs`, the only new `unsafe`; no maintained safe wrapper gives the callback).
+    `CopyFileExW` always carries alternate data streams, so the "keep Windows streams" option no
+    longer decides that for unverified local copies.
+  - Limits: on macOS `F_NOCACHE` does not evict pages the write left cached. A resumed copy and a
+    mismatch still read the source again; a clone or a server-side copy without hashes reads it
+    once, to compare. S3 native hashes are single-request MD5 `ETag`s only.

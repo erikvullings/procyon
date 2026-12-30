@@ -910,6 +910,11 @@ export const pt = {
       'Lê novamente cada cópia e compara-a com a origem antes de a guardar. Mais lento e não disponível em todas as localizações.',
     verificationSummary:
       'Verificação: {verified} coincidiram, {mismatched} diferiam e não foram guardados, {notVerified} não puderam ser verificados.',
+    verificationFiles: 'Como cada ficheiro foi verificado',
+    verificationMethodProviderHash: 'hash do fornecedor',
+    verificationMethodReadBack: 'relido',
+    verificationMethodNotVerified: 'não verificado',
+    verificationFilesOmitted: 'Mais {count} ficheiros são apenas contados.',
     verificationByProviderHash:
       '{count} foram verificados com o hash do próprio fornecedor, sem reler a cópia.',
     failureRecoveryLinkCycle:

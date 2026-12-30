@@ -424,6 +424,19 @@ pub trait FileSystemProvider: Send + Sync {
         Ok(None)
     }
 
+    /// The SHA-256 of a file, computed now by the server from the bytes it stores, so that a
+    /// checksum job need not transfer the file (task 0495). Unlike
+    /// [`native_hash`](Self::native_hash) this is never a hash recorded at upload time.
+    /// `Ok(None)` when the server cannot; the caller then streams the file.
+    async fn compute_sha256_on_server(
+        &self,
+        file: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<Option<Vec<u8>>, VfsError> {
+        let _ = (file, cancellation);
+        Ok(None)
+    }
+
     /// Opens a bounded byte range of an entry as a streaming reader (task 0088), for random-access
     /// consumers such as a large-file viewer that must not read from the start of the file to
     /// reach an arbitrary offset.

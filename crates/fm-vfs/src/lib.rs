@@ -30,7 +30,7 @@ pub use content::{
     ContentMatch, ContentQuery, ContentQueryError, ContentSearchOutcome, looks_like_binary,
     search_content, search_content_in,
 };
-pub use copy_control::CopyControl;
+pub use copy_control::{CopyControl, CopyDigest};
 pub use error::VfsError;
 pub use identity::FileIdentity;
 pub use location_validation::validate_connection_location;

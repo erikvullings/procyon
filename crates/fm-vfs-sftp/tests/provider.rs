@@ -1257,3 +1257,28 @@ mod server_side {
         assert_eq!(literal.entries.len(), 1, "glob characters are literal");
     }
 }
+
+/// Task 0495: a connection that allows commands hashes on the server; one that does not leaves
+/// the file to be streamed.
+#[tokio::test]
+async fn the_server_hashes_a_file_only_when_commands_are_allowed() {
+    for allowed in [true, false] {
+        let (provider, fixture, _connections) = provider_with_commands(allowed).await;
+        std::fs::write(fixture.path("abc.txt"), b"abc").expect("fixture file");
+
+        let digest = provider
+            .compute_sha256_on_server(&location(&fixture, "abc.txt"), cancellation())
+            .await
+            .expect("asks");
+
+        // SHA-256 of "abc" (FIPS 180-2). `None` also when the host has no hashing tool.
+        const ABC: [u8; 4] = [0xba, 0x78, 0x16, 0xbf];
+        match (allowed, digest) {
+            (true, Some(digest)) => assert_eq!(&digest[..4], &ABC),
+            #[cfg(windows)]
+            (true, None) => {}
+            (false, None) => {}
+            (allowed, digest) => panic!("allowed: {allowed}, digest: {digest:?}"),
+        }
+    }
+}

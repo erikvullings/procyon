@@ -22,6 +22,9 @@ mod junction;
 mod local_shadows;
 mod online_only;
 mod remove_tree;
+mod uncached_read;
+#[cfg(windows)]
+mod windows_copy;
 #[cfg(any(target_os = "linux", target_vendor = "apple", windows))]
 pub use filing::{open_for_filing, rename_for_filing};
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -496,13 +499,13 @@ impl FileSystemProvider for LocalFileSystemProvider {
             .to_native_path()
             .map_err(|_| invalid_location(&entry.location))?;
         let uri = entry.location.uri.clone();
-        let file = tokio::task::spawn_blocking(move || open_uncached(&path))
+        let file = tokio::task::spawn_blocking(move || uncached_read::open(&path))
             .await
             .map_err(|error| VfsError::Io {
                 message: error.to_string(),
             })?
             .map_err(|error| map_io_error(error, &uri))?;
-        Ok(Box::pin(tokio::fs::File::from_std(file)))
+        Ok(file)
     }
 
     async fn read_range(
@@ -1996,31 +1999,6 @@ mod listing_race_tests {
         let rest = list_directory_page_sync(root.path(), &parent, 4, 100).expect("page");
         assert_eq!(first.entries.len() + rest.entries.len(), 10);
     }
-}
-
-/// Opens `path` so reading it comes from the disk and not from the page cache the write filled
-/// (task 0495). Best effort: a platform or filesystem that refuses the hint still reads the file.
-///
-/// - macOS: `F_NOCACHE` on the descriptor, after `fsync` so the data is on the disk to be read.
-/// - Linux: `fsync`, then `posix_fadvise(DONTNEED)` drops the now clean cached pages.
-/// - Elsewhere (Windows): only the `fsync`; `FILE_FLAG_NO_BUFFERING` needs sector-aligned buffers,
-///   which a generic reader cannot give.
-fn open_uncached(path: &std::path::Path) -> std::io::Result<std::fs::File> {
-    let file = std::fs::File::open(path)?;
-    // Reading needs no write handle, but flushing does on some systems: a failed flush only
-    // means the cache is not bypassed.
-    if let Ok(writable) = std::fs::OpenOptions::new().write(true).open(path) {
-        let _ = writable.sync_all();
-    }
-    #[cfg(target_vendor = "apple")]
-    {
-        let _ = rustix::fs::fcntl_nocache(&file, true);
-    }
-    #[cfg(target_os = "linux")]
-    {
-        let _ = rustix::fs::fadvise(&file, 0, None, rustix::fs::Advice::DontNeed);
-    }
-    Ok(file)
 }
 
 #[cfg(test)]

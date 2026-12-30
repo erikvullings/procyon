@@ -910,6 +910,11 @@ export const it = {
       'Rilegge ogni copia e la confronta con l’originale prima di salvarla. Più lento e non disponibile per ogni posizione.',
     verificationSummary:
       'Verifica: {verified} corrispondenti, {mismatched} diversi e non salvati, {notVerified} non verificabili.',
+    verificationFiles: 'Come è stato controllato ogni file',
+    verificationMethodProviderHash: 'hash del provider',
+    verificationMethodReadBack: 'riletto',
+    verificationMethodNotVerified: 'non verificato',
+    verificationFilesOmitted: 'Altri {count} file sono solo conteggiati.',
     verificationByProviderHash:
       '{count} sono stati verificati con l’hash del provider, senza rileggere la copia.',
     failureRecoveryLinkCycle:

@@ -1,5 +1,6 @@
 //! Verified copies and byte comparison (task 0302).
 
+use super::native_copy::NativeCopyProvider;
 use super::providers::{ChangingSourceProvider, LaterReads, ReadBack, ReadBackDestinationProvider};
 use super::*;
 
@@ -23,6 +24,23 @@ async fn verified_copy_to(
     content: &[u8],
     reporter: &JournalingReporter,
 ) -> (Result<ExecutionOutcome, ExecutionError>, std::path::PathBuf) {
+    verified_copy_using(
+        TransferStrategy::DirectStream,
+        source_provider,
+        destination_provider,
+        content,
+        reporter,
+    )
+    .await
+}
+
+async fn verified_copy_using(
+    strategy: TransferStrategy,
+    source_provider: Arc<dyn FileSystemProvider>,
+    destination_provider: Arc<dyn FileSystemProvider>,
+    content: &[u8],
+    reporter: &JournalingReporter,
+) -> (Result<ExecutionOutcome, ExecutionError>, std::path::PathBuf) {
     let root = tempfile::tempdir().expect("temp root").keep();
     let source_path = root.join("source.bin");
     std::fs::write(&source_path, content).expect("write source");
@@ -30,13 +48,14 @@ async fn verified_copy_to(
     std::fs::create_dir(&destination_path).expect("create destination dir");
     let source_location = Location::from_native_path(&source_path).expect("source location");
     let destination = Location::from_native_path(&destination_path).expect("destination location");
-    let executor = copy_only_executor(
+    let mut executor = copy_only_executor(
         source_provider,
         destination_provider,
         source_location,
         destination.clone(),
         false,
     );
+    executor.transfer.strategy = strategy;
     let operation = Operation::new(
         fm_operations::OperationKind::Copy,
         Vec::new(),
@@ -338,4 +357,62 @@ async fn a_refused_modification_time_is_a_warning_and_the_copy_stays() {
         std::fs::read(destination.join("source.bin")).expect("published"),
         b"dated"
     );
+}
+
+/// Task 0495: a local copy verifies from the digest taken while copying, so the source is not
+/// opened again, and a copy that reads back differently is still caught.
+#[tokio::test]
+async fn a_native_copy_is_verified_without_reading_the_source_again() {
+    for (corrupt, expected) in [
+        (false, fm_operations::VerificationOutcome::Verified),
+        (true, fm_operations::VerificationOutcome::Mismatch),
+    ] {
+        let provider = Arc::new(NativeCopyProvider::new(corrupt));
+        let reporter = JournalingReporter::default();
+        let (result, destination) = verified_copy_using(
+            TransferStrategy::ServerSideCopy,
+            provider.clone(),
+            provider.clone(),
+            b"copied by the provider itself",
+            &reporter,
+        )
+        .await;
+
+        assert_eq!(result.is_err(), corrupt);
+        assert_eq!(*reporter.verifications.lock().unwrap(), vec![expected]);
+        assert_eq!(destination.join("source.bin").exists(), !corrupt);
+        if !corrupt {
+            assert_eq!(provider.plain_reads(), 0, "the source is not read again");
+        }
+    }
+}
+
+/// Task 0495: a server-side copy whose two files the server can hash is verified without
+/// downloading either; different hashes fall back to comparing them.
+#[tokio::test]
+async fn a_server_side_copy_is_verified_by_the_server_hashes() {
+    for (corrupt, expected) in [
+        (
+            false,
+            fm_operations::VerificationOutcome::VerifiedByProviderHash,
+        ),
+        (true, fm_operations::VerificationOutcome::Mismatch),
+    ] {
+        let provider = Arc::new(NativeCopyProvider::server_side(corrupt));
+        let reporter = JournalingReporter::default();
+        let (result, _) = verified_copy_using(
+            TransferStrategy::ServerSideCopy,
+            provider.clone(),
+            provider.clone(),
+            b"copied on the server",
+            &reporter,
+        )
+        .await;
+
+        assert_eq!(result.is_err(), corrupt);
+        assert_eq!(*reporter.verifications.lock().unwrap(), vec![expected]);
+        if !corrupt {
+            assert_eq!(provider.plain_reads() + provider.verification_reads(), 0);
+        }
+    }
 }

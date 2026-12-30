@@ -190,8 +190,12 @@ impl CopyExecutor {
         progress: &dyn OperationProgressReporter,
         pause: &PauseToken,
         cancellation: &CancellationToken,
-    ) -> Result<bool, ExecutionError> {
+        want_digest: bool,
+    ) -> Result<(bool, Option<fm_vfs::CopyDigest>), ExecutionError> {
         let control = std::sync::Arc::new(fm_vfs::CopyControl::default());
+        if want_digest {
+            control.request_digest();
+        }
         let copy = self.source_provider.server_side_copy_controlled(
             &item.entry,
             temporary,
@@ -216,7 +220,7 @@ impl CopyExecutor {
         if remaining > 0 {
             progress.report_bytes(remaining);
         }
-        Ok(result?)
+        Ok((result?, control.digest()))
     }
 
     /// Runs one plan item (the body of [`fm_operations::OperationExecutor::execute`]).
@@ -713,6 +717,27 @@ impl CopyExecutor {
         }
     }
 
+    /// Whether the hashes the server holds for `source` and for its server-side `copy` are
+    /// equal. Any doubt is `false`, so the two are compared byte for byte instead.
+    async fn server_hashes_match(
+        &self,
+        source: &Location,
+        copy: &Location,
+        cancellation: &CancellationToken,
+    ) -> bool {
+        match self
+            .source_provider
+            .native_hash(source, cancellation.clone())
+            .await
+        {
+            Ok(Some(expected)) => {
+                self.provider_hash_matches(copy, &[expected], cancellation)
+                    .await
+            }
+            _ => false,
+        }
+    }
+
     /// Opens the source after `resumed.offset` and the partial for appending at it, and counts
     /// the bytes that need not be sent again as already done.
     async fn open_resumed_streams(
@@ -857,11 +882,20 @@ impl CopyExecutor {
         // Task 0108: the planner picked the strategy from both sides'
         // capabilities and endpoints; execution never re-derives it.
         // A resume appends to the destination by streaming, whatever the endpoints could do.
-        let cloned = self.transfer.strategy == TransferStrategy::ServerSideCopy
-            && !in_place
-            && self
-                .server_side_copy_with_progress(item, &temporary, progress, pause, cancellation)
-                .await?;
+        let (cloned, native_digest) =
+            if self.transfer.strategy == TransferStrategy::ServerSideCopy && !in_place {
+                self.server_side_copy_with_progress(
+                    item,
+                    &temporary,
+                    progress,
+                    pause,
+                    cancellation,
+                    verify,
+                )
+                .await?
+            } else {
+                (false, None)
+            };
         pause.checkpoint().await;
         let staged = if !cloned
             && !verify
@@ -877,9 +911,18 @@ impl CopyExecutor {
         } else {
             None
         };
-        // The BLAKE3 digest and length of the bytes streamed from the source, when this copy
-        // streamed all of them: verification then reads only the copy (task 0495).
-        let mut source_digest: Option<(super::source_digests::FinishedDigests, u64)> = None;
+        // The BLAKE3 digest and length of the bytes read from the source, when this copy streamed
+        // or natively copied all of them: verification then reads only the copy (task 0495).
+        let mut source_digest: Option<(super::source_digests::FinishedDigests, u64)> =
+            native_digest.filter(|_| cloned).map(|digest| {
+                (
+                    super::source_digests::FinishedDigests {
+                        blake3: blake3::Hash::from_bytes(digest.blake3),
+                        native: Vec::new(),
+                    },
+                    digest.bytes,
+                )
+            });
         // Whether the copy is known to hold all of the source; a native or staged copy does.
         let mut complete = true;
         if let Some(staged) = &staged {
@@ -1035,10 +1078,16 @@ impl CopyExecutor {
                     self.provider_hash_matches(&temporary, &digests.native, cancellation)
                         .await
                 }
+                // A copy the server made itself passed nothing through here: when the server can
+                // hash both files, neither needs to be downloaded.
+                None if cloned => {
+                    self.server_hashes_match(&item.entry.location, &temporary, cancellation)
+                        .await
+                }
                 _ => false,
             };
             let by_digest = match &source_digest {
-                Some(_) if by_provider_hash => DigestCheck::Matches,
+                _ if by_provider_hash => DigestCheck::Matches,
                 Some((digests, bytes)) => {
                     check_copy_digest(
                         self.destination_provider.as_ref(),

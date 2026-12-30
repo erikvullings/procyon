@@ -15,10 +15,11 @@ mod safety;
 mod scheduler;
 
 pub use model::{
-    ConflictEntry, ConflictPolicy, ConflictResolution, EntryFingerprint, Operation,
-    OperationConflict, OperationEntryError, OperationFailure, OperationKind, OperationProgress,
-    OperationState, OperationUndo, OperationVerification, ResumeFallback, ResumeOutcome,
-    RewrittenFile, TransitionError, UndoAction, UndoPlan, UndoStatus, VerificationOutcome,
+    ConflictEntry, ConflictPolicy, ConflictResolution, EntryFingerprint, MAX_VERIFIED_FILES,
+    Operation, OperationConflict, OperationEntryError, OperationFailure, OperationKind,
+    OperationProgress, OperationState, OperationUndo, OperationVerification, ResumeFallback,
+    ResumeOutcome, RewrittenFile, TransitionError, UndoAction, UndoPlan, UndoStatus,
+    VerificationMethod, VerificationOutcome, VerifiedFile,
 };
 pub use naming::duplicate_name;
 pub use pause::PauseToken;

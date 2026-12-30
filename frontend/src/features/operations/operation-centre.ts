@@ -97,6 +97,33 @@ function failureRecovery(code: string): string {
   return t('operation', 'failureRecovery');
 }
 
+/** The per-file verification report, folded away under the summary line. */
+function verificationFiles(verification: Operation['verification']): m.Children {
+  const files = verification?.files ?? [];
+  if (files.length === 0) return undefined;
+  const methods = {
+    providerHash: 'verificationMethodProviderHash',
+    readBack: 'verificationMethodReadBack',
+    notVerified: 'verificationMethodNotVerified',
+  } as const;
+  const omitted = verification?.filesOmitted ?? 0;
+  return m('details.fm-operation-verification.fm-operation-verification-files', [
+    m('summary', t('operation', 'verificationFiles')),
+    m('ul', [
+      ...files.map((file) =>
+        m(
+          'li',
+          { title: file.source.uri },
+          `${entryNameFromUri(file.source.uri)}: ${t('operation', methods[file.method])}`,
+        ),
+      ),
+      omitted > 0
+        ? m('li', t('operation', 'verificationFilesOmitted', { count: omitted }))
+        : undefined,
+    ]),
+  ]);
+}
+
 function entryNameFromUri(uri: string): string {
   const segment = uri.split('/').at(-1);
   return displayUri(segment ?? uri);
@@ -497,6 +524,7 @@ export const OperationCentre: Component<OperationCentreAttrs> = {
                             : undefined,
                         ],
                       ),
+                  verificationFiles(operation.verification),
                   operation.state !== 'completedWithWarnings' || warnings.length === 0
                     ? undefined
                     : m('.fm-operation-warning', [

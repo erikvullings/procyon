@@ -8,6 +8,7 @@ license.workspace = true
 
 [dependencies]
 async-trait.workspace = true
+blake3.workspace = true
 chrono.workspace = true
 fm-domain.workspace = true
 fm-vfs = { path = "../fm-vfs" }
@@ -15,7 +16,7 @@ fs2.workspace = true
 futures.workspace = true
 notify.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "sync", "time"] }
-tokio-util.workspace = true
+tokio-util = { workspace = true, features = ["io"] }
 tracing.workspace = true
 uuid.workspace = true
 

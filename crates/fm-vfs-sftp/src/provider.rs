@@ -488,6 +488,17 @@ impl FileSystemProvider for SftpFileSystemProvider {
         self.server_sha256(file, &cancellation).await
     }
 
+    async fn compute_sha256_on_server(
+        &self,
+        file: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<Option<Vec<u8>>, VfsError> {
+        Ok(self
+            .server_sha256(file, &cancellation)
+            .await?
+            .map(|hash| hash.value))
+    }
+
     async fn server_side_copy(
         &self,
         source: &EntryRef,

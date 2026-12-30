@@ -917,6 +917,11 @@ export const de = {
       'Liest jede Kopie zurück und vergleicht sie vor dem Speichern mit der Quelle. Langsamer und nicht für jeden Ort verfügbar.',
     verificationSummary:
       'Überprüfung: {verified} stimmten überein, {mismatched} wichen ab und wurden nicht gespeichert, {notVerified} konnten nicht geprüft werden.',
+    verificationFiles: 'Wie jede Datei geprüft wurde',
+    verificationMethodProviderHash: 'Hash des Anbieters',
+    verificationMethodReadBack: 'zurückgelesen',
+    verificationMethodNotVerified: 'nicht geprüft',
+    verificationFilesOmitted: '{count} weitere Dateien sind nur gezählt.',
     verificationByProviderHash:
       '{count} davon wurden mit dem eigenen Hash des Anbieters geprüft, ohne die Kopie zurückzulesen.',
     failureRecoveryLinkCycle:

@@ -101,6 +101,43 @@ describe('verify copied files', () => {
     expect(line?.classList.contains('fm-operation-verification-mismatch')).toBe(true);
   });
 
+  it('lists how each file was checked', () => {
+    const file = (name: string) => ({ providerId: 'local', uri: `file:///a/${name}` });
+    m.mount(root, {
+      view: () =>
+        m(OperationCentre, {
+          state: createOperationsState([
+            completedCopy({
+              verified: 2,
+              verifiedByProviderHash: 1,
+              mismatched: 0,
+              notVerified: 1,
+              skipped: 0,
+              files: [
+                { source: file('hash.bin'), method: 'providerHash' },
+                { source: file('read.bin'), method: 'readBack' },
+                { source: file('none.bin'), method: 'notVerified' },
+              ],
+              filesOmitted: 4,
+            }),
+          ]),
+          onCancel: vi.fn(),
+          onPause: vi.fn(),
+          onResume: vi.fn(),
+          onDismiss: vi.fn(),
+        }),
+    });
+    const lines = [...root.querySelectorAll('.fm-operation-verification-files li')].map(
+      (line) => line.textContent,
+    );
+    expect(lines).toEqual([
+      'hash.bin: provider hash',
+      'read.bin: read back',
+      'none.bin: not verified',
+      '4 more files are only counted.',
+    ]);
+  });
+
   it('stays quiet when verification was not requested', () => {
     m.mount(root, {
       view: () =>

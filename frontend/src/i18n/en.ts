@@ -897,6 +897,11 @@ export const en = {
       'Reads every copy back and compares it with its source before saving it. Slower, and not available for every location.',
     verificationSummary:
       'Verification: {verified} matched, {mismatched} differed and were not saved, {notVerified} could not be checked.',
+    verificationFiles: 'How each file was checked',
+    verificationMethodProviderHash: 'provider hash',
+    verificationMethodReadBack: 'read back',
+    verificationMethodNotVerified: 'not verified',
+    verificationFilesOmitted: '{count} more files are only counted.',
     verificationByProviderHash:
       "{count} of them were checked with the provider's own hash, without reading the copy back.",
     failureRecoveryLinkCycle:

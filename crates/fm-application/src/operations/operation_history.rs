@@ -15,11 +15,13 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 
 use fm_domain::OperationId;
-use fm_operations::{Operation, OperationSnapshotObserver, OperationState, UndoPlan};
+use fm_operations::{
+    Operation, OperationSnapshotObserver, OperationState, UndoPlan, VerificationMethod,
+};
 use fm_transport_dto::{
     EntryRefDto, OperationConflictPolicyDto, OperationDto, OperationEntryErrorDto,
     OperationFailureDto, OperationKindDto, OperationProgressDto, OperationStateDto,
-    OperationUndoDto, OperationVerificationDto,
+    OperationUndoDto, OperationVerificationDto, VerificationMethodDto, VerifiedFileDto,
 };
 
 use crate::DirectoryService;
@@ -658,6 +660,24 @@ pub(crate) fn operation_dto(mut operation: Operation, queue_position: Option<u64
             mismatched: operation.verification.mismatched,
             not_verified: operation.verification.not_verified,
             skipped: operation.verification.skipped,
+            files: if operation.state.is_terminal() {
+                operation
+                    .verification
+                    .files
+                    .iter()
+                    .map(|file| VerifiedFileDto {
+                        source: file.source.clone().into(),
+                        method: match file.method {
+                            VerificationMethod::ProviderHash => VerificationMethodDto::ProviderHash,
+                            VerificationMethod::ReadBack => VerificationMethodDto::ReadBack,
+                            VerificationMethod::NotVerified => VerificationMethodDto::NotVerified,
+                        },
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            },
+            files_omitted: operation.verification.files_omitted,
         }),
     }
 }

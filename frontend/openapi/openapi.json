@@ -35056,6 +35056,19 @@
           "skipped"
         ],
         "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VerifiedFileDto"
+            },
+            "description": "How each published file was checked; filled once the operation ended."
+          },
+          "filesOmitted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Published files that `files` has no room for.",
+            "minimum": 0
+          },
           "mismatched": {
             "type": "integer",
             "format": "int64",
@@ -50701,6 +50714,15 @@
           }
         }
       },
+      "VerificationMethodDto": {
+        "type": "string",
+        "description": "How one file of a verified transfer was checked (task 0495).",
+        "enum": [
+          "providerHash",
+          "readBack",
+          "notVerified"
+        ]
+      },
       "VerificationReportDto": {
         "type": "object",
         "description": "The full verification report.",
@@ -50784,6 +50806,24 @@
           "mismatch",
           "missing"
         ]
+      },
+      "VerifiedFileDto": {
+        "type": "object",
+        "description": "One file of a verification report.",
+        "required": [
+          "source",
+          "method"
+        ],
+        "properties": {
+          "method": {
+            "$ref": "#/components/schemas/VerificationMethodDto",
+            "description": "How its copy was checked."
+          },
+          "source": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "Location of the source file."
+          }
+        }
       },
       "VerifyChecksumFileRequestDto": {
         "type": "object",

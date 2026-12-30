@@ -913,6 +913,11 @@ export const fr = {
       'Relit chaque copie et la compare à sa source avant de l’enregistrer. Plus lent, et indisponible pour certains emplacements.',
     verificationSummary:
       'Vérification : {verified} conformes, {mismatched} différents et non enregistrés, {notVerified} non vérifiables.',
+    verificationFiles: 'Comment chaque fichier a été vérifié',
+    verificationMethodProviderHash: 'empreinte du fournisseur',
+    verificationMethodReadBack: 'relu',
+    verificationMethodNotVerified: 'non vérifié',
+    verificationFilesOmitted: '{count} autres fichiers sont seulement comptés.',
     verificationByProviderHash:
       '{count} d’entre eux ont été vérifiés avec le hachage du fournisseur, sans relire la copie.',
     failureRecoveryLinkCycle:

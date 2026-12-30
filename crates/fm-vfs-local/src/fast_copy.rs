@@ -4,14 +4,17 @@
 //! and `cp -c` costs a process per file. This copies in chunks on a blocking thread instead:
 //! first a copy-on-write clone where the filesystem has one (APFS `clonefile`, Btrfs/XFS
 //! `FICLONE`), which is instant and needs no loop; otherwise `copy_file_range` in 8 MiB chunks
-//! on Linux, or a read/write loop with a 4 MiB buffer elsewhere. After every chunk the bytes are
+//! on Linux, `CopyFileExW` on Windows, or a read/write loop with a 4 MiB buffer elsewhere. After every chunk the bytes are
 //! reported, a pause waits and a cancel stops, deleting the partial destination.
+//!
+//! When the control asks for a digest (a verified copy, task 0495), the bytes are hashed as they
+//! pass, so the kernel's copy calls, which keep the data to themselves, are not used.
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read as _, Write as _};
 use std::path::Path;
 
-use fm_vfs::CopyControl;
+use fm_vfs::{CopyControl, CopyDigest};
 use tokio_util::sync::CancellationToken;
 
 /// Chunk size of the `copy_file_range` loop.
@@ -27,10 +30,13 @@ pub(crate) enum CopyMethod {
     Clone,
     /// Data copied in chunks.
     Chunked,
+    /// Data copied by the system (`CopyFileExW`).
+    #[cfg(windows)]
+    System,
 }
 
-/// Copies `source` to the new file `destination`. `allow_clone` is off in tests that need the
-/// chunked path. A cancel returns [`io::ErrorKind::Interrupted`] and leaves no destination file.
+/// Copies `source` to the new file `destination`. `allow_clone` (off in tests that need the
+/// chunked path) permits a clone or, on Windows, the system's own copy. A cancel returns [`io::ErrorKind::Interrupted`] and leaves no destination file.
 pub(crate) fn copy_file(
     source: &Path,
     destination: &Path,
@@ -45,6 +51,13 @@ pub(crate) fn copy_file(
         control.add_written(length);
         return Ok(CopyMethod::Clone);
     }
+    // A digest needs the bytes to pass through here.
+    #[cfg(windows)]
+    if allow_clone && !control.wants_digest() {
+        crate::windows_copy::copy_file(source, destination, length, control, cancellation)?;
+        make_writable(destination)?;
+        return Ok(CopyMethod::System);
+    }
     let mut output = OpenOptions::new()
         .write(true)
         .create(true)
@@ -55,17 +68,60 @@ pub(crate) fn copy_file(
         control.add_written(length);
         return Ok(CopyMethod::Clone);
     }
-    let result = match copy_sparse(&mut input, &mut output, length, control, cancellation) {
+    let mut digest = control.wants_digest().then(Digest::default);
+    let result = match copy_sparse(
+        &mut input,
+        &mut output,
+        length,
+        control,
+        cancellation,
+        &mut digest,
+    ) {
         Ok(true) => Ok(()),
-        Ok(false) => copy_chunks(&mut input, &mut output, control, cancellation),
+        Ok(false) => copy_chunks(&mut input, &mut output, control, cancellation, &mut digest),
         Err(error) => Err(error),
     };
     drop(output);
+    if let (Ok(()), Some(digest)) = (&result, digest) {
+        control.set_digest(digest.finish());
+    }
     if result.is_err() {
         // A cancelled or failed copy never leaves a partial file behind.
         let _ = std::fs::remove_file(destination);
     }
     result.map(|()| CopyMethod::Chunked)
+}
+
+/// The running hash of the bytes read from the source.
+#[derive(Default)]
+struct Digest {
+    hasher: blake3::Hasher,
+    bytes: u64,
+}
+
+impl Digest {
+    fn update(&mut self, data: &[u8]) {
+        self.hasher.update(data);
+        self.bytes += data.len() as u64;
+    }
+
+    /// A hole reads as zeros.
+    #[cfg(any(target_os = "linux", target_vendor = "apple"))]
+    fn hole(&mut self, mut length: u64) {
+        static ZEROS: [u8; 64 * 1024] = [0; 64 * 1024];
+        while length > 0 {
+            let take = length.min(ZEROS.len() as u64);
+            self.update(&ZEROS[..take as usize]);
+            length -= take;
+        }
+    }
+
+    fn finish(self) -> CopyDigest {
+        CopyDigest {
+            blake3: *self.hasher.finalize().as_bytes(),
+            bytes: self.bytes,
+        }
+    }
 }
 
 /// macOS: `fclonefileat` creates the destination itself, so it must not exist yet.
@@ -142,6 +198,7 @@ fn copy_sparse(
     length: u64,
     control: &CopyControl,
     cancellation: &CancellationToken,
+    digest: &mut Option<Digest>,
 ) -> io::Result<bool> {
     use rustix::fs::{SeekFrom as Seek, seek};
     use rustix::io::Errno;
@@ -170,6 +227,9 @@ fn copy_sparse(
             .map_err(io::Error::from)?
             .min(length);
         control.add_written(data - position);
+        if let Some(digest) = digest {
+            digest.hole(data - position);
+        }
         input.seek(SeekFrom::Start(data))?;
         output.seek(SeekFrom::Start(data))?;
         let mut remaining = end - data;
@@ -181,12 +241,18 @@ fn copy_sparse(
                 break;
             }
             output.write_all(&buffer[..read])?;
+            if let Some(digest) = digest {
+                digest.update(&buffer[..read]);
+            }
             control.add_written(read as u64);
             remaining -= read as u64;
         }
         position = end;
     }
     control.add_written(length.saturating_sub(position.min(length)));
+    if let Some(digest) = digest {
+        digest.hole(length.saturating_sub(position.min(length)));
+    }
     // The trailing hole: the length has to be right even with nothing written there.
     output.set_len(length)?;
     Ok(true)
@@ -199,6 +265,7 @@ fn copy_sparse(
     _length: u64,
     _control: &CopyControl,
     _cancellation: &CancellationToken,
+    _digest: &mut Option<Digest>,
 ) -> io::Result<bool> {
     Ok(false)
 }
@@ -208,9 +275,10 @@ fn copy_chunks(
     output: &mut File,
     control: &CopyControl,
     cancellation: &CancellationToken,
+    digest: &mut Option<Digest>,
 ) -> io::Result<()> {
     #[cfg(target_os = "linux")]
-    let mut kernel_copy = true;
+    let mut kernel_copy = digest.is_none();
     let mut buffer = Vec::new();
     loop {
         check(control, cancellation)?;
@@ -235,6 +303,9 @@ fn copy_chunks(
             return Ok(());
         }
         output.write_all(&buffer[..read])?;
+        if let Some(digest) = digest {
+            digest.update(&buffer[..read]);
+        }
         control.add_written(read as u64);
     }
 }
@@ -312,6 +383,45 @@ mod tests {
             "the copy kept its holes"
         );
         assert_eq!(control.take_new_bytes(), length);
+    }
+
+    /// Task 0495: a verified copy hashes what it reads, holes included.
+    #[test]
+    fn a_requested_digest_covers_the_source() {
+        use std::io::{Seek as _, SeekFrom};
+        let dir = tempfile::tempdir().expect("dir");
+        let dense = fixture(dir.path(), 9 * 1024 * 1024 + 7);
+        let holes = dir.path().join("holes.bin");
+        {
+            let mut file = File::create(&holes).expect("source");
+            file.seek(SeekFrom::Start(8 * 1024 * 1024)).expect("seek");
+            file.write_all(b"middle").expect("middle");
+            file.set_len(16 * 1024 * 1024).expect("length");
+        }
+        for source in [dense, holes] {
+            let destination = source.with_extension("copy");
+            let control = CopyControl::default();
+            control.request_digest();
+
+            copy_file(
+                &source,
+                &destination,
+                &control,
+                &CancellationToken::new(),
+                false,
+            )
+            .expect("copied");
+
+            let bytes = std::fs::read(&source).expect("source");
+            assert_eq!(
+                control.digest(),
+                Some(CopyDigest {
+                    blake3: *blake3::hash(&bytes).as_bytes(),
+                    bytes: bytes.len() as u64,
+                })
+            );
+            assert!(bytes == std::fs::read(&destination).expect("copy"));
+        }
     }
 
     #[test]
@@ -398,6 +508,34 @@ mod tests {
                 .permissions()
                 .readonly()
         );
+    }
+
+    /// Task 0495: verification needs the bytes hashed, so Windows' own copy is not used.
+    #[cfg(windows)]
+    #[test]
+    fn the_system_copy_is_used_unless_a_digest_is_wanted() {
+        let dir = tempfile::tempdir().expect("dir");
+        let source = fixture(dir.path(), 1024 * 1024);
+        for wants_digest in [false, true] {
+            let destination = dir.path().join(format!("copy-{wants_digest}.bin"));
+            let control = CopyControl::default();
+            if wants_digest {
+                control.request_digest();
+            }
+
+            let method = copy_file(
+                &source,
+                &destination,
+                &control,
+                &CancellationToken::new(),
+                true,
+            )
+            .expect("copied");
+
+            assert_eq!(method == CopyMethod::System, !wants_digest, "{method:?}");
+            assert_eq!(control.digest().is_some(), wants_digest);
+            assert_eq!(control.take_new_bytes(), 1024 * 1024);
+        }
     }
 
     #[cfg(target_vendor = "apple")]

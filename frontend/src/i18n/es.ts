@@ -909,6 +909,11 @@ export const es = {
       'Vuelve a leer cada copia y la compara con su origen antes de guardarla. Es más lento y no está disponible en todas las ubicaciones.',
     verificationSummary:
       'Verificación: {verified} coincidieron, {mismatched} diferían y no se guardaron, {notVerified} no se pudieron comprobar.',
+    verificationFiles: 'Cómo se comprobó cada archivo',
+    verificationMethodProviderHash: 'hash del proveedor',
+    verificationMethodReadBack: 'releído',
+    verificationMethodNotVerified: 'sin comprobar',
+    verificationFilesOmitted: '{count} archivos más solo se han contado.',
     verificationByProviderHash:
       '{count} se comprobaron con el hash del propio proveedor, sin volver a leer la copia.',
     failureRecoveryLinkCycle:

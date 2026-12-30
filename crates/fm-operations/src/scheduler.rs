@@ -367,7 +367,10 @@ impl OperationProgressReporter for ItemProgressReporter<'_> {
 
     fn note_verification(&self, outcome: crate::VerificationOutcome) {
         let mut state = self.job.lock();
-        state.operation.verification.record(outcome);
+        state
+            .operation
+            .verification
+            .record(outcome, &self.current_entry.location);
     }
 
     fn note_resume(&self, outcome: crate::ResumeOutcome) {
@@ -1511,6 +1514,31 @@ fn operation_payload(operation: &Operation) -> OperationPayload {
                 mismatched: operation.verification.mismatched,
                 not_verified: operation.verification.not_verified,
                 skipped: operation.verification.skipped,
+                // Progress events stay small; the files are named once the operation ended.
+                files: if operation.state.is_terminal() {
+                    operation
+                        .verification
+                        .files
+                        .iter()
+                        .map(|file| fm_events::VerifiedFilePayload {
+                            source: file.source.clone().into(),
+                            method: match file.method {
+                                crate::VerificationMethod::ProviderHash => {
+                                    fm_events::VerificationMethodPayload::ProviderHash
+                                }
+                                crate::VerificationMethod::ReadBack => {
+                                    fm_events::VerificationMethodPayload::ReadBack
+                                }
+                                crate::VerificationMethod::NotVerified => {
+                                    fm_events::VerificationMethodPayload::NotVerified
+                                }
+                            },
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                },
+                files_omitted: operation.verification.files_omitted,
             },
         ),
     }

@@ -778,8 +778,30 @@ pub struct OperationPayload {
     pub verification: Option<OperationVerificationPayload>,
 }
 
-/// Per-outcome counts of verified files in the frontend wire format (task 0302).
+/// How one file was checked, in the frontend wire format (task 0495).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VerificationMethodPayload {
+    /// A hash held or computed by the provider equalled the source's.
+    ProviderHash,
+    /// The copy was read back and matched.
+    ReadBack,
+    /// The copy could not be checked.
+    NotVerified,
+}
+
+/// One file of a verification report.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VerifiedFilePayload {
+    /// Location of the source file.
+    pub source: LocationPayload,
+    /// How its copy was checked.
+    pub method: VerificationMethodPayload,
+}
+
+/// Per-outcome counts of verified files in the frontend wire format (task 0302).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OperationVerificationPayload {
     /// Files confirmed identical to their source.
@@ -793,6 +815,12 @@ pub struct OperationVerificationPayload {
     pub not_verified: u64,
     /// Entries with no content to compare.
     pub skipped: u64,
+    /// How each published file was checked; only in the snapshot of an ended operation.
+    #[serde(default)]
+    pub files: Vec<VerifiedFilePayload>,
+    /// Published files that `files` has no room for.
+    #[serde(default)]
+    pub files_omitted: u64,
 }
 
 /// Incremental directory changes in the frontend wire format.

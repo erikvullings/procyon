@@ -1,6 +1,6 @@
 # 0492 Local copies: progress, pause and cancel inside a file
 
-Status: done (Windows kernel offload excluded)
+Status: done
 Priority: high
 Subsystem: backend, operations, platform
 Depends on: none
@@ -98,3 +98,5 @@ Pause waits for the whole file. Also:
   deliberately not done: Windows `CopyFileExW` and macOS `fcopyfile` need `unsafe` FFI (workspace
   forbids it); clone covers APFS, and the chunked loop gives both OSes progress, pause and cancel.
   Windows sparse files stay dense. The 0440 benchmark numbers are still to be taken.
+- 2026-12-30 claude: Windows `CopyFileExW` with progress routine and cancel added with 0495
+  (`windows_copy.rs`); cross-linted, not yet run on Windows.

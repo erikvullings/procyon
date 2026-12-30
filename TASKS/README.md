@@ -805,7 +805,7 @@ Both waves are otherwise finished. None of this blocks wave 3.
 - 0493 The pipeline is 1.0–1.2× the old loop at 30 ms against the fixtures, not 3× (the providers
   now pipeline themselves); the manual `tc netem` workflow has not run.
 - 0494 Birth time, macOS and Windows ACLs, Windows alternate data streams (need `unsafe`).
-- 0492, 0495 Windows kernel copy offload and unbuffered read-back (need `unsafe`).
+- 0495 Windows `CopyFileExW` and unbuffered read-back are written; awaiting a first Windows run.
 - 0496 "Open with…", USB eject, file-type icons, a Trash view; first CI run of the Linux desktop test.
 - 0514 Provider hashes in hash mode; per-provider case sensitivity.
 - 0523 Content search over SSH still streams files instead of running `grep`.
