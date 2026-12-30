@@ -3374,7 +3374,8 @@ async fn attached_desktop_host_reads_the_exact_desktop_library_and_never_changes
             .import_semantic_vocabulary(
                 &HOST,
                 fm_transport_dto::ImportSemanticVocabularyRequestDto {
-                    skos_json: "{}".to_owned(),
+                    document: "{}".to_owned(),
+                    scheme: None,
                 },
             )
             .await

@@ -4,5 +4,11 @@
  */
 
 export interface ImportSemanticVocabularyRequestDto {
-  skosJson: string;
+  /** Procyon SKOS JSON, Turtle, N-Triples, RDF/XML or JSON-LD. */
+  document: string;
+  /**
+     * One concept scheme of the file; all of them when absent.
+     * @nullable
+     */
+  scheme?: string | null;
 }

@@ -1009,6 +1009,8 @@ export * from './skosConceptDtoExactAltLabels.ts';
 export * from './skosConceptDtoExtensions.ts';
 export * from './skosConceptDtoPrefLabels.ts';
 export * from './skosConceptDtoScopeNotes.ts';
+export * from './skosDocumentDto.ts';
+export * from './skosSchemeDto.ts';
 export * from './smbConnectionConfigurationDto.ts';
 export * from './snapshotDiffCountsDto.ts';
 export * from './snapshotDiffEntryDto.ts';

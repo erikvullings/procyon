@@ -313,7 +313,6 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'semanticLibrary.categoryOccurrences': ['fr'],
   'semanticLibrary.model': ['nl', 'pl'],
   'semanticLibrary.profileCompact': ['nl', 'fr'],
-  'semanticVocabulary.importLabel': ['fr', 'es', 'it', 'pt', 'pl'],
   'settings.editor': ['de', 'es', 'it', 'pt'],
   'settings.plugins': ['de'],
   'settings.sizeFormatBytes': ['nl', 'de', 'es', 'pt'],

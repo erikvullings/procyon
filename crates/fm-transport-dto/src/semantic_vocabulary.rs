@@ -98,7 +98,33 @@ pub struct ConceptCandidateDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportSemanticVocabularyRequestDto {
-    pub skos_json: String,
+    /// Procyon SKOS JSON, Turtle, N-Triples, RDF/XML or JSON-LD.
+    pub document: String,
+    /// One concept scheme of the file; all of them when absent.
+    #[serde(default)]
+    pub scheme: Option<String>,
+}
+
+/// One concept scheme of a SKOS file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SkosSchemeDto {
+    /// Scheme IRI.
+    pub uri: String,
+    /// Title.
+    pub name: String,
+    /// Concepts in it.
+    pub concepts: u32,
+}
+
+/// What a SKOS file holds, before anything is imported.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SkosDocumentDto {
+    /// Its concept schemes.
+    pub schemes: Vec<SkosSchemeDto>,
+    /// Predicates that are kept as extensions without being used.
+    pub unknown_predicates: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]

@@ -1731,3 +1731,25 @@ mod remote_validation {
         );
     }
 }
+
+#[test]
+fn a_concept_in_many_languages_keeps_its_preferred_labels_within_the_bound() {
+    let mut texts = (0..100)
+        .map(|index| ConceptText {
+            kind: ConceptVectorKind::AltLabel,
+            text: format!("alternative {index}"),
+        })
+        .collect::<Vec<_>>();
+    texts.push(ConceptText {
+        kind: ConceptVectorKind::PrefLabel,
+        text: "preferred".into(),
+    });
+    let concepts = vec![ConceptTexts {
+        uri: "urn:c".into(),
+        texts,
+    }];
+    let bounded = bounded_texts(concepts, &[]);
+    assert_eq!(bounded[0].texts.len(), MAX_LABEL_VECTORS_PER_CONCEPT);
+    assert_eq!(bounded[0].texts[0].text, "preferred");
+    assert!(validate_concept_texts(&bounded, &[]).is_ok());
+}

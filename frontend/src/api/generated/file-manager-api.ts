@@ -452,6 +452,7 @@ import type {
   ShareLinkDto,
   SharedLinkDto,
   SharedLinksDto,
+  SkosDocumentDto,
   SnapshotJobPageDto,
   SplitFaceClusterRequestDto,
   SplitFaceClusterResponseDto,
@@ -16167,6 +16168,51 @@ export const getImportSemanticVocabularyUrl = () => {
 export const importSemanticVocabulary = async (importSemanticVocabularyRequestDto: ImportSemanticVocabularyRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<importSemanticVocabularyResponse> => {
 
   return fetchMutator<importSemanticVocabularyResponse>(getImportSemanticVocabularyUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(importSemanticVocabularyRequestDto)
+  }
+);}
+
+
+
+export type inspectSemanticVocabularyResponse200 = {
+  data: SkosDocumentDto
+  status: 200
+}
+
+export type inspectSemanticVocabularyResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type inspectSemanticVocabularyResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type inspectSemanticVocabularyResponseSuccess = (inspectSemanticVocabularyResponse200) & {
+  headers: Headers;
+};
+export type inspectSemanticVocabularyResponseError = (inspectSemanticVocabularyResponse400 | inspectSemanticVocabularyResponse403) & {
+  headers: Headers;
+};
+
+export type inspectSemanticVocabularyResponse = (inspectSemanticVocabularyResponseSuccess | inspectSemanticVocabularyResponseError)
+
+export const getInspectSemanticVocabularyUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/vocabularies/import/inspect`
+}
+
+export const inspectSemanticVocabulary = async (importSemanticVocabularyRequestDto: ImportSemanticVocabularyRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<inspectSemanticVocabularyResponse> => {
+
+  return fetchMutator<inspectSemanticVocabularyResponse>(getInspectSemanticVocabularyUrl(),
   {
     ...options,
     method: 'POST',

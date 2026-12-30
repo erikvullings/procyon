@@ -66,8 +66,20 @@ impl FileManagerService {
         self.vocabularies
             .open()
             .map_err(crate::semantic_vocabulary::vocabulary_error)?
-            .import(&request.skos_json)
+            .import(&request.document, request.scheme.as_deref())
             .map(crate::semantic_vocabulary::vocabulary_to_dto)
+            .map_err(crate::semantic_vocabulary::vocabulary_error)
+            .map_err(ApplicationError::from)
+    }
+
+    /// Reads a SKOS file's concept schemes without importing anything.
+    pub async fn inspect_semantic_vocabulary(
+        &self,
+        access: &SemanticAccessContext,
+        request: fm_transport_dto::ImportSemanticVocabularyRequestDto,
+    ) -> Result<fm_transport_dto::SkosDocumentDto, ApplicationError> {
+        self.authorized_semantic_status(access).await?;
+        crate::semantic_vocabulary::inspect_document(&request.document)
             .map_err(crate::semantic_vocabulary::vocabulary_error)
             .map_err(ApplicationError::from)
     }

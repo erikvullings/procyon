@@ -27,8 +27,8 @@ impl CorpusThemeCoordinator {
             facet_filters: Vec::new(),
             ..scope.clone()
         };
-        let concepts = concept_texts(vocabulary);
         let lexical_labels = lexical_labels(vocabulary);
+        let concepts = bounded_texts(concept_texts(vocabulary), &lexical_labels);
         validate_concept_texts(&concepts, &lexical_labels)?;
         let config = vocabulary.labelling_config.clone();
         config.validate()?;

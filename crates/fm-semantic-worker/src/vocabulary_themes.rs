@@ -33,7 +33,7 @@ use crate::semantic_storage::{
 /// Longest passage text returned per hit.
 const PASSAGE_CHARS: usize = 400;
 /// Most concepts a request may name.
-const MAX_CONCEPTS: usize = 4_096;
+const MAX_CONCEPTS: usize = crate::vocabulary_labelling::MAX_LABEL_CONCEPTS;
 /// Upper bounds on the per-concept lists.
 const MAX_PASSAGES: usize = 50;
 const MAX_SOURCES: usize = 500;

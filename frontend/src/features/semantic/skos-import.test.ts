@@ -13,7 +13,7 @@ function entry(name: string, size = 10, kind: EntrySummary['kind'] = 'file'): En
 }
 
 describe('skos import', () => {
-  it('offers JSON files only', () => {
+  it('offers vocabulary files only', () => {
     expect(isSkosCandidate(entry('themes.json'))).toBe(true);
     expect(isSkosCandidate(entry('themes.JSONLD'))).toBe(true);
     expect(isSkosCandidate(entry('notes.txt'))).toBe(false);
@@ -25,10 +25,20 @@ describe('skos import', () => {
       data: request.offset === 0 ? Array.from(new TextEncoder().encode('{"a":1}')) : [],
     }));
     const importSemanticVocabulary = vi.fn(async () => ({ id: 'v', name: 'V' }));
-    const client = { readFileRange, importSemanticVocabulary } as unknown as FileManagerClient;
+    let schemes: unknown[] = [];
+    const inspectSemanticVocabulary = vi.fn(async () => ({ schemes, unknownPredicates: [] }));
+    const client = {
+      readFileRange,
+      importSemanticVocabulary,
+      inspectSemanticVocabulary,
+    } as unknown as FileManagerClient;
     await expect(readSkosFile(client, entry('a.json'))).resolves.toBe('{"a":1}');
     await importSkosFile(client, entry('a.json'));
     expect(importSemanticVocabulary).toHaveBeenCalledWith('{"a":1}');
+    // Several schemes: nothing is imported without a choice.
+    schemes = [{}, {}];
+    await expect(importSkosFile(client, entry('a.ttl'))).resolves.toBeUndefined();
+    expect(importSemanticVocabulary).toHaveBeenCalledTimes(1);
   });
 
   it('refuses an oversized file without reading it', async () => {

@@ -14980,6 +14980,53 @@
         }
       }
     },
+    "/api/v1/semantic/vocabularies/import/inspect": {
+      "post": {
+        "operationId": "inspectSemanticVocabulary",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportSemanticVocabularyRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkosDocumentDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/semantic/vocabularies/labelling": {
       "post": {
         "operationId": "updateSemanticVocabularyLabelling",
@@ -31118,11 +31165,19 @@
       "ImportSemanticVocabularyRequestDto": {
         "type": "object",
         "required": [
-          "skosJson"
+          "document"
         ],
         "properties": {
-          "skosJson": {
-            "type": "string"
+          "document": {
+            "type": "string",
+            "description": "Procyon SKOS JSON, Turtle, N-Triples, RDF/XML or JSON-LD."
+          },
+          "scheme": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One concept scheme of the file; all of them when absent."
           }
         }
       },
@@ -48749,6 +48804,55 @@
           },
           "uri": {
             "type": "string"
+          }
+        }
+      },
+      "SkosDocumentDto": {
+        "type": "object",
+        "description": "What a SKOS file holds, before anything is imported.",
+        "required": [
+          "schemes",
+          "unknownPredicates"
+        ],
+        "properties": {
+          "schemes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkosSchemeDto"
+            },
+            "description": "Its concept schemes."
+          },
+          "unknownPredicates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Predicates that are kept as extensions without being used."
+          }
+        }
+      },
+      "SkosSchemeDto": {
+        "type": "object",
+        "description": "One concept scheme of a SKOS file.",
+        "required": [
+          "uri",
+          "name",
+          "concepts"
+        ],
+        "properties": {
+          "concepts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Concepts in it.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "Title."
+          },
+          "uri": {
+            "type": "string",
+            "description": "Scheme IRI."
           }
         }
       },

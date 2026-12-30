@@ -145,6 +145,7 @@ import type {
   SemanticUninstallReceipt,
   SemanticVocabulary,
   SemanticWorkerPatchResponse,
+  SkosDocument,
   Stance,
   StanceJobRequest,
   StanceJobStatus,
@@ -1363,9 +1364,20 @@ export class MockSemanticClient implements SemanticClient {
     );
   }
 
-  importSemanticVocabulary(skosJson: string, signal?: AbortSignal): Promise<SemanticVocabulary> {
+  inspectSemanticVocabulary(_document: string, signal?: AbortSignal): Promise<SkosDocument> {
+    return this.ctx.perform('inspectSemanticVocabulary', signal, () => ({
+      schemes: [],
+      unknownPredicates: [],
+    }));
+  }
+
+  importSemanticVocabulary(
+    document: string,
+    _scheme?: string,
+    signal?: AbortSignal,
+  ): Promise<SemanticVocabulary> {
     return this.ctx.perform('importSemanticVocabulary', signal, () => {
-      const vocabulary = mockVocabulary(skosJson);
+      const vocabulary = mockVocabulary(document);
       if (this.ctx.semanticVocabularies.some(({ id }) => id === vocabulary.id)) {
         throw new MockClientError('invalidRequest', 'Vocabulary already exists');
       }

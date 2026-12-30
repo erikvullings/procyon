@@ -14,6 +14,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use fm_semantic_worker::concept_analysis::{ConceptAnalysis, ConceptAnalysisQuery};
 use fm_semantic_worker::concept_records::{ConceptRecords, ConceptRecordsQuery};
+use fm_semantic_worker::concept_vector_sets::VectorSetKey;
 use fm_semantic_worker::corpus_theme_ipc::{ThemeRequest, ThemeResponse};
 use fm_semantic_worker::corpus_theme_storage::CorpusScope;
 use fm_semantic_worker::corpus_themes::{
@@ -42,6 +43,8 @@ mod analysis;
 mod analyst;
 mod labelling;
 mod records;
+mod vector_sets;
+use vector_sets::{INLINE_CONCEPTS, INLINE_TEXTS, request_bytes};
 mod stance;
 pub use stance::apply_stance_to_sample;
 mod dto;
@@ -533,39 +536,58 @@ impl SemanticCorpusThemeCapability {
         {
             return Err(CorpusThemeCapabilityError::LabellingUnsupported);
         }
-        let vectors = if !has_vector_inputs {
-            Vec::new()
-        } else {
-            let model = self
-                .semantic
-                .text_embedding_model()
-                .await
-                .map_err(embedding_error)?;
-            self.embed_concepts(&model, &concepts, cancellation).await?
+        // A large set is uploaded once and named by its digest; small ones travel inline, which
+        // also keeps older workers working.
+        let large = concepts.len() > INLINE_CONCEPTS
+            || concepts
+                .iter()
+                .map(|concept| concept.texts.len())
+                .sum::<usize>()
+                > INLINE_TEXTS;
+        let key = VectorSetKey {
+            vocabulary_id: vocabulary_id.clone(),
+            digest: request_digest.clone(),
         };
-        let estimated_request_bytes = vectors
-            .iter()
-            .fold(0_usize, |total, vector| {
-                total
-                    .saturating_add(vector.uri.len())
-                    .saturating_add(vector.text.len())
-                    .saturating_add(vector.vector.len().saturating_mul(JSON_BYTES_PER_FLOAT))
-            })
-            .saturating_add(lexical_labels.iter().fold(0_usize, |total, label| {
-                total
-                    .saturating_add(label.uri.len())
-                    .saturating_add(label.text.len())
-            }));
-        if estimated_request_bytes > MAX_LABEL_REQUEST_BYTES {
-            return Err(CorpusThemeError::InvalidConfiguration.into());
-        }
+        let stored = if large && has_vector_inputs {
+            self.concept_vectors_stored(&scope, &key, cancellation)
+                .await?
+        } else {
+            None
+        };
+        let (concepts, lexical_labels) = match stored {
+            Some(true) => (Vec::new(), Vec::new()),
+            _ => {
+                let vectors = if has_vector_inputs {
+                    let model = self
+                        .semantic
+                        .text_embedding_model()
+                        .await
+                        .map_err(embedding_error)?;
+                    self.embed_concepts(&model, &concepts, cancellation).await?
+                } else {
+                    Vec::new()
+                };
+                if stored == Some(false) {
+                    self.store_concept_vectors(&scope, &key, vectors, lexical_labels, cancellation)
+                        .await?;
+                    (Vec::new(), Vec::new())
+                } else if request_bytes(&vectors, &lexical_labels) > MAX_LABEL_REQUEST_BYTES
+                    || concepts.len() > INLINE_CONCEPTS
+                {
+                    // Only a worker that keeps sets can label something this large.
+                    return Err(CorpusThemeCapabilityError::LabellingUnsupported);
+                } else {
+                    (vectors, lexical_labels)
+                }
+            }
+        };
         match self
             .call_with_progress(
                 ThemeRequest::LabelConcepts {
                     scope,
                     vocabulary_id,
                     request_digest,
-                    concepts: vectors,
+                    concepts,
                     lexical_labels,
                     config,
                 },
@@ -630,15 +652,6 @@ impl SemanticCorpusThemeCapability {
             .any(|vector| vector.vector.len() != dimensions)
         {
             return Err(CorpusThemeError::InvalidEmbeddings.into());
-        }
-        let estimated_request_bytes = embedded.iter().fold(0_usize, |total, vector| {
-            total
-                .saturating_add(vector.uri.len())
-                .saturating_add(vector.text.len())
-                .saturating_add(vector.vector.len().saturating_mul(JSON_BYTES_PER_FLOAT))
-        });
-        if estimated_request_bytes > MAX_LABEL_REQUEST_BYTES {
-            return Err(CorpusThemeError::InvalidConfiguration.into());
         }
         Ok(embedded)
     }
@@ -715,6 +728,42 @@ fn concept_texts(vocabulary: &Vocabulary) -> Vec<ConceptTexts> {
         })
         .filter(|concept| !concept.texts.is_empty())
         .collect()
+}
+
+/// A thesaurus in many languages has more texts than one labelling takes. Each concept keeps its
+/// preferred labels first, then examples of both kinds, definitions and alternative labels.
+fn bounded_texts(
+    mut concepts: Vec<ConceptTexts>,
+    lexical: &[ConceptLexicalLabel],
+) -> Vec<ConceptTexts> {
+    let mut reserved = HashMap::<&str, usize>::new();
+    for label in lexical {
+        *reserved.entry(label.uri.as_str()).or_default() += 1;
+    }
+    let share = (MAX_LABEL_VECTORS.saturating_sub(lexical.len()) / concepts.len().max(1)).max(1);
+    let total = concepts
+        .iter()
+        .map(|concept| concept.texts.len())
+        .sum::<usize>()
+        + lexical.len();
+    for concept in &mut concepts {
+        let taken = reserved.get(concept.uri.as_str()).copied().unwrap_or(0);
+        let mut most = MAX_LABEL_VECTORS_PER_CONCEPT.saturating_sub(taken);
+        if total > MAX_LABEL_VECTORS {
+            most = most.min(share);
+        }
+        if concept.texts.len() > most {
+            concept.texts.sort_by_key(|text| match text.kind {
+                ConceptVectorKind::PrefLabel => 0,
+                ConceptVectorKind::Example => 1,
+                ConceptVectorKind::NegativeExample => 2,
+                ConceptVectorKind::Definition => 3,
+                ConceptVectorKind::AltLabel => 4,
+            });
+            concept.texts.truncate(most);
+        }
+    }
+    concepts
 }
 
 fn lexical_labels(vocabulary: &Vocabulary) -> Vec<ConceptLexicalLabel> {

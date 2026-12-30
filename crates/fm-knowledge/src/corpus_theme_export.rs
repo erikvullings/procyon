@@ -1221,4 +1221,23 @@ mod tests {
         );
         assert_eq!(clean_title("caf%C3%A9%20menu.pdf"), "café menu.pdf");
     }
+
+    #[test]
+    fn every_skos_export_imports_again_with_the_same_concepts() {
+        let imported = [
+            CorpusThemeExportFormatDto::SkosTurtle,
+            CorpusThemeExportFormatDto::SkosRdfXml,
+            CorpusThemeExportFormatDto::SkosJsonLd,
+        ]
+        .map(|format| {
+            let export = render(format, &analysis(), &[], &[], &options()).expect("export");
+            let source = String::from_utf8(export.bytes).expect("utf-8");
+            crate::semantic_vocabulary::import_document(&source, None)
+                .expect("import")
+                .concepts
+        });
+        assert_eq!(imported[0].len(), analysis().themes.len());
+        assert_eq!(imported[0], imported[1]);
+        assert_eq!(imported[0], imported[2]);
+    }
 }

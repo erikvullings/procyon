@@ -1,6 +1,6 @@
 use super::*;
 
-pub(crate) const CATALOG_SCHEMA_VERSION: i64 = 15;
+pub(crate) const CATALOG_SCHEMA_VERSION: i64 = 16;
 /// Maximum untrusted derived-index candidates re-authorized in one call.
 pub(crate) const MAX_VISIBILITY_CANDIDATES: usize = 4_096;
 

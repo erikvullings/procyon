@@ -676,6 +676,25 @@ pub(crate) fn initialize_schema(connection: &Connection) -> Result<(), StorageEr
         )?;
         version = 15;
     }
+    if version == 15 {
+        connection.execute_batch(
+            "BEGIN IMMEDIATE;
+             CREATE TABLE IF NOT EXISTS concept_vector_parts (
+               tenant_id TEXT NOT NULL,
+               library_id TEXT NOT NULL,
+               vocabulary_id TEXT NOT NULL,
+               digest TEXT NOT NULL,
+               model TEXT NOT NULL,
+               part INTEGER NOT NULL,
+               parts INTEGER NOT NULL,
+               payload_json TEXT NOT NULL,
+               PRIMARY KEY (tenant_id, library_id, vocabulary_id, part)
+             );
+             UPDATE catalog_meta SET schema_version = 16;
+             COMMIT;",
+        )?;
+        version = 16;
+    }
     if version != CATALOG_SCHEMA_VERSION {
         return Err(StorageError::MigrationRequired {
             incompatible_fields: vec!["catalog_schema_version"],

@@ -2953,3 +2953,64 @@ fn analysis_counts_concepts_by_time_source_and_each_other() {
     });
     assert_eq!(after.concepts[0].volume.records, 7);
 }
+
+#[test]
+fn two_thousand_concepts_label_from_a_set_uploaded_in_parts() {
+    use crate::concept_vector_sets::{ConceptVectorSet, VectorSetKey};
+    let catalog = open_catalog();
+    stage_document(&catalog, "doc-a", 1, &[spec(0)]);
+    let service = CorpusThemeService::new(catalog.clone(), identity());
+    let scope = scope_of(&["doc-a"]);
+    let key = VectorSetKey {
+        vocabulary_id: "topics".into(),
+        digest: "large-digest".into(),
+    };
+    // Concept 0 matches the chunk; the other 1999 point elsewhere.
+    let concepts = (0..2_000)
+        .map(|index| ConceptVector {
+            uri: format!("urn:concept:{index:04}"),
+            kind: ConceptVectorKind::PrefLabel,
+            text: format!("concept {index}"),
+            vector: if index == 0 {
+                vec![1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+            } else {
+                vec![0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+            },
+        })
+        .collect::<Vec<_>>();
+    let config = LabellingConfig {
+        spread_factor: 0.0,
+        min_score: 0.5,
+        ..LabellingConfig::default()
+    };
+    let label = || {
+        service.label_vocabulary_with_lexical(
+            &scope,
+            "topics",
+            &key.digest,
+            &[],
+            &[],
+            &config,
+            &CancellationToken::new(),
+        )
+    };
+    // Nothing is stored yet, and half a set is not a set.
+    assert!(label().is_err());
+    let (first, second) = concepts.split_at(1_000);
+    for (part, half) in [first, second].into_iter().enumerate() {
+        assert!(!service.has_concept_vectors(&scope, &key).unwrap());
+        let set = ConceptVectorSet {
+            concepts: half.to_vec(),
+            lexical_labels: Vec::new(),
+        };
+        service
+            .store_concept_vectors(&scope, &key, u32::try_from(part).unwrap(), 2, &set)
+            .unwrap();
+    }
+    assert!(service.has_concept_vectors(&scope, &key).unwrap());
+    assert_eq!(label().unwrap().annotations, 1);
+    catalog
+        .remove_vocabulary_annotations(TENANT, LIBRARY, "topics")
+        .unwrap();
+    assert!(!service.has_concept_vectors(&scope, &key).unwrap());
+}

@@ -528,7 +528,10 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     importSkosFile(shellState.client, file).then(
       (vocabulary) => {
         toast({
-          text: t('semanticVocabulary', 'importedFromFile', { name: vocabulary.name }),
+          text:
+            vocabulary === undefined
+              ? t('semanticVocabulary', 'severalSchemes')
+              : t('semanticVocabulary', 'importedFromFile', { name: vocabulary.name }),
         });
         m.redraw();
       },

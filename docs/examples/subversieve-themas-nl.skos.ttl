@@ -1,0 +1,288 @@
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix dct: <http://purl.org/dc/terms/> .
+
+<https://procyon.example/skos/subversie> a skos:ConceptScheme ;
+  dct:title "Subversieve thema's (Nederlands, voorbeeld)"@nl .
+
+<https://procyon.example/skos/subversie/complotdenken> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Complotdenken"@nl ;
+  skos:altLabel "complottheorieën"@nl, "samenzwering"@nl, "geheime elite"@nl ;
+  skos:definition "Verhalen die gebeurtenissen verklaren als het resultaat van een geheime samenzwering van machtige groepen, zonder bewijs."@nl ;
+  skos:narrower <https://procyon.example/skos/subversie/chemtrails>, <https://procyon.example/skos/subversie/corona-complotten>, <https://procyon.example/skos/subversie/deep-state>, <https://procyon.example/skos/subversie/great-reset>, <https://procyon.example/skos/subversie/grote-vervanging>, <https://procyon.example/skos/subversie/nieuwe-wereldorde> .
+
+<https://procyon.example/skos/subversie/nieuwe-wereldorde> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Nieuwe Wereldorde"@nl ;
+  skos:altLabel "elite wil wereldregering"@nl, "globalisten"@nl, "Illuminati"@nl, "geheime wereldregering"@nl ;
+  skos:definition "De bewering dat een verborgen elite de wereld wil beheersen door één wereldregering en dat politici hun marionetten zijn."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/complotdenken> ;
+  skos:related <https://procyon.example/skos/subversie/antisemitisme> .
+
+<https://procyon.example/skos/subversie/great-reset> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Great Reset en Agenda 2030"@nl ;
+  skos:altLabel "Agenda 2030"@nl, "World Economic Forum complot"@nl, "je bezit niets en bent gelukkig"@nl, "digitale controlestaat"@nl ;
+  skos:definition "Het verhaal dat internationale agenda's zoals de Great Reset of Agenda 2030 bedoeld zijn om burgers hun bezit en vrijheid af te nemen."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/complotdenken> .
+
+<https://procyon.example/skos/subversie/grote-vervanging> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Grote Vervanging"@nl ;
+  skos:altLabel "Great Replacement"@nl, "omvolking"@nl, "bevolkingsvervanging"@nl, "Kalergi-plan"@nl ;
+  skos:definition "De bewering dat de oorspronkelijke bevolking opzettelijk wordt vervangen door migranten, vaak aangestuurd door een elite."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/complotdenken> ;
+  skos:related <https://procyon.example/skos/subversie/extreemrechts> .
+
+<https://procyon.example/skos/subversie/chemtrails> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Chemtrails en geo-engineering"@nl ;
+  skos:altLabel "vliegtuigsporen vergif"@nl, "weermanipulatie"@nl, "HAARP"@nl, "gif uit de lucht"@nl ;
+  skos:definition "Het idee dat vliegtuigen in het geheim chemicaliën verspreiden of dat de overheid het weer manipuleert."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/complotdenken> .
+
+<https://procyon.example/skos/subversie/deep-state> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Deep state en mediacomplot"@nl ;
+  skos:altLabel "staat binnen de staat"@nl, "gekleurde media"@nl, "leugenpers"@nl, "MSM liegt"@nl, "gecontroleerde oppositie"@nl ;
+  skos:definition "De overtuiging dat een verborgen machtsstructuur de staat bestuurt en dat reguliere media bewust liegen."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/complotdenken> .
+
+<https://procyon.example/skos/subversie/corona-complotten> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Corona- en vaccinatiecomplotten"@nl ;
+  skos:altLabel "nepvirus"@nl, "plandemie"@nl, "vaccin is gif"@nl, "coronadictatuur"@nl, "QR-code dwang"@nl ;
+  skos:definition "Onware of misleidende beweringen dat de coronapandemie of vaccinatie een opzettelijk plan is om burgers te schaden of te controleren."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/complotdenken> ;
+  skos:related <https://procyon.example/skos/subversie/medische-desinformatie> .
+
+<https://procyon.example/skos/subversie/anti-overheid> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Wantrouwen tegen de overheid"@nl ;
+  skos:altLabel "tegen het systeem"@nl, "de overheid is de vijand"@nl, "burgerlijk verzet"@nl, "onderdrukking"@nl ;
+  skos:definition "Diepgaand wantrouwen en vijandigheid tegen overheid, rechtsstaat en instituties, vaak met oproepen tot verzet."@nl ;
+  skos:narrower <https://procyon.example/skos/subversie/anti-politie>, <https://procyon.example/skos/subversie/soevereinen>, <https://procyon.example/skos/subversie/systeemwantrouwen> .
+
+<https://procyon.example/skos/subversie/soevereinen> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Soevereinen en gezagsweigering"@nl ;
+  skos:altLabel "niet erkennen van de staat"@nl, "vrije mens op aarde"@nl, "Reichsbürger"@nl, "geen belasting betalen"@nl, "BV Nederland is een bedrijf"@nl ;
+  skos:definition "Mensen die het gezag van de staat, rechtbanken en belastingen niet erkennen en eigen 'wetten' claimen."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/anti-overheid> .
+
+<https://procyon.example/skos/subversie/anti-politie> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Haat tegen politie en justitie"@nl ;
+  skos:altLabel "politiestaat"@nl, "agenten zijn handlangers"@nl, "rechtspraak is corrupt"@nl, "staatsgeweld"@nl ;
+  skos:definition "Uitingen waarin politie, rechters of handhavers als vijand worden afgeschilderd."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/anti-overheid> ;
+  skos:related <https://procyon.example/skos/subversie/geweld-opruiing> .
+
+<https://procyon.example/skos/subversie/systeemwantrouwen> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Verzet tegen maatregelen en regels"@nl ;
+  skos:altLabel "ongehoorzaamheid"@nl, "burgerlijke ongehoorzaamheid"@nl, "wetten negeren"@nl, "verzet tegen maatregelen"@nl ;
+  skos:definition "Oproepen om wetten, maatregelen of gezag niet te volgen."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/anti-overheid> .
+
+<https://procyon.example/skos/subversie/extreemrechts> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Extreemrechts gedachtegoed"@nl ;
+  skos:altLabel "ultranationalisme"@nl, "witte suprematie"@nl, "rassenleer"@nl, "extreemrechtse ideologie"@nl ;
+  skos:definition "Ideologie die gelijkwaardigheid ontkent en gericht is op superioriteit van een etnische of nationale groep."@nl ;
+  skos:narrower <https://procyon.example/skos/subversie/antisemitisme>, <https://procyon.example/skos/subversie/islamofobie>, <https://procyon.example/skos/subversie/neonazisme>, <https://procyon.example/skos/subversie/racisme>, <https://procyon.example/skos/subversie/remigratie> ;
+  skos:related <https://procyon.example/skos/subversie/grote-vervanging> .
+
+<https://procyon.example/skos/subversie/racisme> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Racisme en etnische superioriteit"@nl ;
+  skos:altLabel "rassenhaat"@nl, "raciale zuiverheid"@nl, "minderwaardige rassen"@nl, "blanke identiteit"@nl ;
+  skos:definition "Beweringen dat bepaalde bevolkingsgroepen van nature minder waard of gevaarlijk zijn."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/extreemrechts> .
+
+<https://procyon.example/skos/subversie/islamofobie> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Islamhaat"@nl ;
+  skos:altLabel "islamisering"@nl, "de islam is een gevaar"@nl, "moslims eruit"@nl, "anti-islam"@nl ;
+  skos:definition "Vijandigheid tegen moslims of de islam als geheel, vaak met oproepen tot uitsluiting."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/extreemrechts> .
+
+<https://procyon.example/skos/subversie/antisemitisme> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Antisemitisme"@nl ;
+  skos:altLabel "jodenhaat"@nl, "Joden beheersen de wereld"@nl, "jodendom complot"@nl, "holocaustontkenning"@nl ;
+  skos:definition "Haat tegen of stereotypen over Joden, waaronder complotverhalen en ontkenning van de Holocaust."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/extreemrechts> ;
+  skos:related <https://procyon.example/skos/subversie/nieuwe-wereldorde> .
+
+<https://procyon.example/skos/subversie/remigratie> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Remigratie en uitzetten"@nl ;
+  skos:altLabel "alle migranten terugsturen"@nl, "grenzen dicht"@nl, "asielzoekers eruit"@nl, "etnisch zuiver land"@nl ;
+  skos:definition "Eisen om grote groepen migranten of hun nakomelingen te laten vertrekken, vaak etnisch gemotiveerd."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/extreemrechts> .
+
+<https://procyon.example/skos/subversie/neonazisme> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Neonazisme"@nl ;
+  skos:altLabel "Hitler verheerlijken"@nl, "Derde Rijk"@nl, "hakenkruis"@nl, "nationaalsocialisme"@nl ;
+  skos:definition "Verheerlijking van het nationaalsocialisme, Hitler of nazi-symbolen."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/extreemrechts> .
+
+<https://procyon.example/skos/subversie/geweld-opruiing> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Geweld en opruiing"@nl ;
+  skos:altLabel "oproep tot geweld"@nl, "aanzetten tot haat"@nl, "opruiing"@nl, "bedreiging"@nl ;
+  skos:definition "Uitingen die oproepen tot, dreigen met of goedkeuren van geweld tegen personen of groepen."@nl ;
+  skos:narrower <https://procyon.example/skos/subversie/burgeroorlog>, <https://procyon.example/skos/subversie/doxing>, <https://procyon.example/skos/subversie/verheerlijking-terreur>, <https://procyon.example/skos/subversie/wapens> ;
+  skos:related <https://procyon.example/skos/subversie/anti-politie> .
+
+<https://procyon.example/skos/subversie/verheerlijking-terreur> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Verheerlijking van aanslagen"@nl ;
+  skos:altLabel "terreurdaad prijzen"@nl, "martelaar"@nl, "aanslagpleger held"@nl, "manifest van de dader"@nl ;
+  skos:definition "Het prijzen van terroristische aanslagen of daders als voorbeeld."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/geweld-opruiing> ;
+  skos:related <https://procyon.example/skos/subversie/jihadisme> .
+
+<https://procyon.example/skos/subversie/wapens> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Wapens en bewapening"@nl ;
+  skos:altLabel "wapens kopen"@nl, "zelfbouw vuurwapen"@nl, "3D-geprinte wapens"@nl, "munitie"@nl, "zich bewapenen"@nl ;
+  skos:definition "Praten over het verwerven, maken of inzetten van wapens, vaak om te kunnen strijden."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/geweld-opruiing> .
+
+<https://procyon.example/skos/subversie/burgeroorlog> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Burgeroorlog en 'de strijd'"@nl ;
+  skos:altLabel "rassenoorlog"@nl, "dag des oordeels"@nl, "het komt tot een gevecht"@nl, "bereid je voor op de oorlog"@nl, "accelerationisme"@nl ;
+  skos:definition "Retoriek dat een gewelddadige botsing onvermijdelijk is, of die er juist naar toe wil werken."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/geweld-opruiing> .
+
+<https://procyon.example/skos/subversie/doxing> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Bedreiging en doxing van personen"@nl ;
+  skos:altLabel "adressen publiceren"@nl, "naam en adres van politici"@nl, "lijst met doelwitten"@nl, "intimidatie"@nl ;
+  skos:definition "Het publiceren van persoonsgegevens of het intimideren van personen zoals politici, journalisten of ambtenaren."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/geweld-opruiing> .
+
+<https://procyon.example/skos/subversie/religieus-extremisme> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Religieus extremisme"@nl ;
+  skos:altLabel "gewelddadig fundamentalisme"@nl, "heilige oorlog"@nl, "gewelddadige radicalisering"@nl ;
+  skos:definition "Extremistische interpretaties van religie die geweld of dwang rechtvaardigen."@nl ;
+  skos:narrower <https://procyon.example/skos/subversie/apocalyptisch>, <https://procyon.example/skos/subversie/jihadisme>, <https://procyon.example/skos/subversie/kalifaat>, <https://procyon.example/skos/subversie/salafistisch> .
+
+<https://procyon.example/skos/subversie/jihadisme> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Jihadisme"@nl ;
+  skos:altLabel "gewelddadige jihad"@nl, "Islamitische Staat"@nl, "ISIS"@nl, "terreurorganisatie"@nl, "strijder in Syrië"@nl ;
+  skos:definition "Gewelddadige ideologie die onder het mom van de islam strijd en terreur rechtvaardigt."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/religieus-extremisme> ;
+  skos:related <https://procyon.example/skos/subversie/verheerlijking-terreur> .
+
+<https://procyon.example/skos/subversie/salafistisch> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Salafistische radicalisering"@nl ;
+  skos:altLabel "takfir"@nl, "ongelovigen"@nl, "afvalligen"@nl, "strikte scheiding van de ongelovigen"@nl ;
+  skos:definition "Dogmatische, uitsluitende opvattingen die anderen tot ongelovigen verklaren."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/religieus-extremisme> .
+
+<https://procyon.example/skos/subversie/kalifaat> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Kalifaat en sharia-staat"@nl ;
+  skos:altLabel "kalifaat oprichten"@nl, "sharia invoeren"@nl, "Islamitische staat bouwen"@nl ;
+  skos:definition "Pleidooien voor een religieuze staat, soms met geweld af te dwingen."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/religieus-extremisme> .
+
+<https://procyon.example/skos/subversie/apocalyptisch> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Apocalyptisch en fundamentalistisch christendom"@nl ;
+  skos:altLabel "eindtijd"@nl, "strijd tegen het kwaad"@nl, "goddelijk oordeel"@nl, "christelijke strijder"@nl ;
+  skos:definition "Eindtijdverwachtingen of fundamentalistische opvattingen die tot vijandigheid of geweld aanzetten."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/religieus-extremisme> .
+
+<https://procyon.example/skos/subversie/extreemlinks> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Anarchisme en radicaal activisme"@nl ;
+  skos:altLabel "anarchisme"@nl, "antisysteem"@nl, "militant verzet"@nl, "sabotage"@nl ;
+  skos:definition "Radicale opvattingen of acties tegen kapitalisme, staat of bedrijven die verder gaan dan legaal protest."@nl ;
+  skos:narrower <https://procyon.example/skos/subversie/antikapitalisme>, <https://procyon.example/skos/subversie/klimaatextremisme> .
+
+<https://procyon.example/skos/subversie/klimaatextremisme> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Radicaal milieuactivisme"@nl ;
+  skos:altLabel "ecoterrorisme"@nl, "sabotage van pijpleidingen"@nl, "vernielingen uit klimaatprotest"@nl, "ecosabotage"@nl ;
+  skos:definition "Milieuactivisme dat schade of geweld rechtvaardigt om doelen te bereiken."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/extreemlinks> .
+
+<https://procyon.example/skos/subversie/antikapitalisme> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Militant antikapitalisme"@nl ;
+  skos:altLabel "revolutie"@nl, "bedrijven aanvallen"@nl, "eigendom is diefstal"@nl, "klassenstrijd met geweld"@nl ;
+  skos:definition "Opvattingen die het omverwerpen van het economische systeem met geweld bepleiten."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/extreemlinks> .
+
+<https://procyon.example/skos/subversie/desinformatie> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Desinformatie en propaganda"@nl ;
+  skos:altLabel "nepnieuws"@nl, "fake news"@nl, "misleiding"@nl, "propaganda"@nl ;
+  skos:definition "Opzettelijk verspreiden van onware of misleidende informatie om meningen te sturen."@nl ;
+  skos:narrower <https://procyon.example/skos/subversie/buitenlandse-beinvloeding>, <https://procyon.example/skos/subversie/medische-desinformatie>, <https://procyon.example/skos/subversie/verkiezingsfraude> .
+
+<https://procyon.example/skos/subversie/buitenlandse-beinvloeding> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Buitenlandse beïnvloeding"@nl ;
+  skos:altLabel "Russische propaganda"@nl, "Kremlin narratief"@nl, "trollenfabriek"@nl, "staatsmedia"@nl ;
+  skos:definition "Informatiecampagnes van buitenlandse staten bedoeld om de samenleving te verdelen of te beïnvloeden."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/desinformatie> .
+
+<https://procyon.example/skos/subversie/medische-desinformatie> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Medische desinformatie"@nl ;
+  skos:altLabel "wondermiddel"@nl, "alternatieve genezing in plaats van arts"@nl, "vaccins veroorzaken autisme"@nl, "niet naar de dokter"@nl ;
+  skos:definition "Onjuiste gezondheidsclaims die mensen ervan weerhouden zorg of vaccinatie te nemen."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/desinformatie> ;
+  skos:related <https://procyon.example/skos/subversie/corona-complotten> .
+
+<https://procyon.example/skos/subversie/verkiezingsfraude> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Verkiezingsfraude en nepdemocratie"@nl ;
+  skos:altLabel "gestolen verkiezingen"@nl, "stemmen zijn gemanipuleerd"@nl, "verkiezingen zijn nep"@nl, "democratie is een illusie"@nl ;
+  skos:definition "Ongegronde beweringen dat verkiezingen of democratische instituties vervalst zijn."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/desinformatie> .
+
+<https://procyon.example/skos/subversie/radicalisering> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Radicalisering en rekrutering"@nl ;
+  skos:altLabel "rekrutering"@nl, "aanwerving"@nl, "lid worden van de beweging"@nl, "indoctrinatie"@nl ;
+  skos:definition "Processen en middelen waarmee mensen naar extremistische groepen of ideeën worden toegeleid."@nl ;
+  skos:narrower <https://procyon.example/skos/subversie/financiering>, <https://procyon.example/skos/subversie/misogynie>, <https://procyon.example/skos/subversie/online-gemeenschap>, <https://procyon.example/skos/subversie/vijandbeeld> .
+
+<https://procyon.example/skos/subversie/vijandbeeld> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Slachtofferschap en vijandbeeld"@nl ;
+  skos:altLabel "wij tegen zij"@nl, "onze volk wordt onderdrukt"@nl, "de vijand"@nl, "zondebok"@nl ;
+  skos:definition "Retoriek die een eigen groep als slachtoffer neerzet en een andere groep als vijand of zondebok."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/radicalisering> .
+
+<https://procyon.example/skos/subversie/online-gemeenschap> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Besloten online gemeenschappen"@nl ;
+  skos:altLabel "Telegramgroep"@nl, "kanaal lid worden"@nl, "besloten chat"@nl, "versleutelde berichten"@nl, "eigen platform"@nl ;
+  skos:definition "Verzamelplaatsen waar extremistische ideeën worden gedeeld buiten het zicht van moderatie."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/radicalisering> .
+
+<https://procyon.example/skos/subversie/financiering> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Financiering en donaties"@nl ;
+  skos:altLabel "crowdfunding"@nl, "doneer aan de beweging"@nl, "cryptodonaties"@nl, "steun onze strijd financieel"@nl, "verkoop van merchandise"@nl ;
+  skos:definition "Het inzamelen van geld voor extremistische groepen of personen."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/radicalisering> .
+
+<https://procyon.example/skos/subversie/misogynie> a skos:Concept ;
+  skos:inScheme <https://procyon.example/skos/subversie> ;
+  skos:prefLabel "Misogynie en incelcultuur"@nl ;
+  skos:altLabel "vrouwenhaat"@nl, "incel"@nl, "manosphere"@nl, "vrouwen zijn de vijand"@nl ;
+  skos:definition "Haat tegen vrouwen of de overtuiging dat vrouwen mannen onderdrukken, soms met geweldsverheerlijking."@nl ;
+  skos:broader <https://procyon.example/skos/subversie/radicalisering> .

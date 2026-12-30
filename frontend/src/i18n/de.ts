@@ -2838,8 +2838,8 @@ export const de = {
     starterSourceLink: 'Original-SKOS-Quelle',
     starterEnrichment:
       'Bearbeiteter Auszug aus dem UNESCO-Thesaurus: Fehlende Definitionen wurden von Procyon per KI für RAG ergänzt und stammen nicht von der UNESCO. Eine Billigung durch die UNESCO ist damit nicht verbunden.',
-    importLabel: 'SKOS-JSON',
-    importPlaceholder: 'Ein procyon-skos-1-Dokument einfügen',
+    importLabel: 'Inhalt der SKOS-Datei',
+    importPlaceholder: 'SKOS einfügen: Turtle, RDF/XML, JSON-LD oder procyon-skos-1',
     importAction: 'Vokabular importieren',
     importFileAction: 'Als Vokabular importieren',
     importedFromFile: 'Vokabular „{name}“ importiert.',
@@ -2861,6 +2861,12 @@ export const de = {
     maxConceptsPerChunk: 'Maximale Konzepte pro Chunk',
     saveLabelling: 'Labeling-Einstellungen speichern',
     labellingInvalid: 'Gültige Werte eingeben: Streak 0–100, Score 0–1, Konzepte 1–32.',
+    chooseScheme: 'Diese Datei enthält mehrere Begriffsschemata. Welches?',
+    schemeOption: '{name} ({concepts} Begriffe)',
+    allSchemes: 'Alle',
+    keptUnused: 'Behalten, aber nicht verwendet: {predicates}',
+    severalSchemes:
+      'Diese Datei enthält mehrere Begriffsschemata. Zum Auswählen in den semantischen Einstellungen importieren.',
   },
   llmProfileCheck: {
     authRequired:

@@ -109,3 +109,13 @@ export interface DeleteSemanticVocabularyImpact {
   readonly requiresConfirmation: boolean;
   readonly deleted: boolean;
 }
+
+/** What a SKOS file holds, before anything is imported. */
+export interface SkosDocument {
+  readonly schemes: readonly {
+    readonly uri: string;
+    readonly name: string;
+    readonly concepts: number;
+  }[];
+  readonly unknownPredicates: readonly string[];
+}

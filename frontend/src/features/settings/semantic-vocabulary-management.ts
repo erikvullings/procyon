@@ -1,5 +1,4 @@
 import m, { type FactoryComponent } from 'mithril';
-
 import type { SemanticClient } from '../../api/client/semantic-client.ts';
 import { t } from '../../i18n';
 import {
@@ -7,8 +6,10 @@ import {
   type LabellingConfig,
   labellingConfigOrDefault,
   type SemanticVocabulary,
+  type SkosDocument,
   type WorkspaceId,
 } from '../../models';
+import { SKOS_FILE_EXTENSIONS } from '../semantic/skos-import';
 import { busyButtonAttrs } from './busy-button';
 
 export interface SemanticVocabularyManagementAttrs {
@@ -75,12 +76,55 @@ export const SemanticVocabularyManagement: FactoryComponent<
     }
   };
 
-  const importVocabulary = async (client: SemanticClient, skosJson: string): Promise<boolean> => {
+  /** A file with several concept schemes, waiting for a choice. */
+  let choice: { document: string; schemes: SkosDocument['schemes'] } | undefined;
+  let unused: readonly string[] = [];
+
+  const schemeChooser = (client: SemanticClient) => {
+    if (choice === undefined) return undefined;
+    const { document, schemes } = choice;
+    const pick = (label: string, scheme: string) =>
+      m(
+        'button.btn-flat',
+        {
+          type: 'button',
+          disabled: busy,
+          'data-scheme': scheme,
+          onclick: () => void importVocabulary(client, document, scheme),
+        },
+        label,
+      );
+    return m('div.fm-semantic-schemes', { role: 'group' }, [
+      m('p', t('semanticVocabulary', 'chooseScheme')),
+      ...schemes.map(({ uri, name, concepts }) =>
+        pick(t('semanticVocabulary', 'schemeOption', { name, concepts }), uri),
+      ),
+      pick(t('semanticVocabulary', 'allSchemes'), ''),
+    ]);
+  };
+
+  const importVocabulary = async (
+    client: SemanticClient,
+    document: string,
+    scheme?: string,
+  ): Promise<boolean> => {
     busy = true;
     importing = true;
     error = undefined;
     try {
-      const imported = await client.importSemanticVocabulary(skosJson);
+      if (scheme === undefined) {
+        const found = await client.inspectSemanticVocabulary(document);
+        unused = found.unknownPredicates;
+        if (found.schemes.length > 1) {
+          choice = { document, schemes: found.schemes };
+          return false;
+        }
+      }
+      choice = undefined;
+      const imported = await client.importSemanticVocabulary(
+        document,
+        scheme === '' ? undefined : scheme,
+      );
       vocabularies = [...vocabularies, imported];
       labellingDrafts = {
         ...labellingDrafts,
@@ -175,7 +219,7 @@ export const SemanticVocabularyManagement: FactoryComponent<
             t('semanticVocabulary', 'chooseFile'),
             m('input', {
               type: 'file',
-              accept: '.json,.jsonld,.skos,application/json,application/ld+json',
+              accept: `${SKOS_FILE_EXTENSIONS.map((extension) => `.${extension}`).join(',')},text/turtle,application/rdf+xml,application/ld+json`,
               hidden: true,
               disabled: busy || loading,
               onchange: async (event: Event) => {
@@ -217,6 +261,14 @@ export const SemanticVocabularyManagement: FactoryComponent<
           },
           t('semanticVocabulary', 'importAction'),
         ),
+        schemeChooser(attrs.client),
+        unused.length === 0
+          ? undefined
+          : m(
+              'p.fm-semantic-unused',
+              { role: 'status' },
+              t('semanticVocabulary', 'keptUnused', { predicates: unused.join(', ') }),
+            ),
         error ? m('p.fm-semantic-error', { role: 'alert' }, error) : undefined,
         loading
           ? m('p', { role: 'status' }, t('semanticVocabulary', 'loading'))

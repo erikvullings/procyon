@@ -343,6 +343,7 @@ import type {
   ShareLink,
   ShellIntegration,
   ShellIntegrationStatus,
+  SkosDocument,
   SnapshotJobPage,
   SpotlightComment,
   SqliteQueryResult,
@@ -906,14 +907,19 @@ export class TauriFileManagerClient implements FileManagerClient {
     return vocabularies.map(semanticVocabularyFromDto);
   }
 
+  inspectSemanticVocabulary(document: string, signal?: AbortSignal): Promise<SkosDocument> {
+    return invoke<SkosDocument>('inspect_semantic_vocabulary', { request: { document } }, signal);
+  }
+
   async importSemanticVocabulary(
-    skosJson: string,
+    document: string,
+    scheme?: string,
     signal?: AbortSignal,
   ): Promise<SemanticVocabulary> {
     const vocabulary = await invoke<SemanticVocabularyDto>(
       'import_semantic_vocabulary',
       {
-        request: { skosJson },
+        request: { document, ...(scheme === undefined ? {} : { scheme }) },
       },
       signal,
     );

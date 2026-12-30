@@ -143,6 +143,8 @@ impl WorkerCorpusThemeBackend for StubBackend {
                     matched_concepts: 1,
                 },
             )),
+            ThemeRequest::ConceptVectorsStored { .. }
+            | ThemeRequest::StoreConceptVectors { .. } => Ok(ThemeResponse::VectorsStored(false)),
             ThemeRequest::ChunkEvidence { .. } => Ok(ThemeResponse::Evidence(None)),
             ThemeRequest::ConceptAnalysis { .. } => Ok(ThemeResponse::Analysis(Box::default())),
             ThemeRequest::ConceptRecords { .. } => Ok(ThemeResponse::Records(Box::default())),

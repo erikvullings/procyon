@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
+use crate::concept_vector_sets::VectorSetKey;
 use crate::corpus_theme_storage::CorpusScope;
 use crate::corpus_themes::{CorpusThemeError, CorpusThemeService};
 use crate::semantic_storage::chunk_hash;
@@ -36,11 +37,11 @@ use crate::semantic_storage::{
 mod lexical;
 use lexical::{LexicalHit, LexicalMatcher};
 
-/// Most distinct concepts one labelling request may carry. Bounds the message and the per-chunk work.
-pub const MAX_LABEL_CONCEPTS: usize = 512;
+/// Most distinct concepts one labelling may use. Bounds the per-chunk work.
+pub const MAX_LABEL_CONCEPTS: usize = 5_000;
 /// Most concept vectors one labelling request may carry, across all concepts.
 /// This is separate from the distinct-concept bound because one URI may have many texts.
-pub const MAX_LABEL_VECTORS: usize = 2_048;
+pub const MAX_LABEL_VECTORS: usize = 40_000;
 /// Most vectors one concept may carry. Bounds grouping and the work for one concept.
 pub const MAX_LABEL_VECTORS_PER_CONCEPT: usize = 64;
 /// Most dimensions of a concept or chunk vector.
@@ -379,6 +380,20 @@ impl CorpusThemeService {
         }
         config.validate()?;
         scope.validate()?;
+        // A request without any concept text refers to the set uploaded under its digest.
+        let stored;
+        let (concepts, lexical_labels) = if concepts.is_empty() && lexical_labels.is_empty() {
+            stored = self.stored_concept_vectors(
+                scope,
+                &VectorSetKey {
+                    vocabulary_id: vocabulary_id.to_owned(),
+                    digest: request_digest.to_owned(),
+                },
+            )?;
+            (&stored.concepts[..], &stored.lexical_labels[..])
+        } else {
+            (concepts, lexical_labels)
+        };
         // This check deliberately precedes matcher/vector allocation and the authorized scan.
         validate_request_counts(concepts, lexical_labels)?;
         let matcher = LexicalMatcher::new(lexical_labels, config)?;

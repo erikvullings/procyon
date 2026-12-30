@@ -328,6 +328,7 @@ import type {
   ShareLink,
   ShellIntegration,
   ShellIntegrationStatus,
+  SkosDocument,
   SnapshotJobPage,
   SpotlightComment,
   SqliteQueryResult,
@@ -759,6 +760,7 @@ import {
   deleteSemanticVocabulary as requestSemanticVocabularyDelete,
   exportSemanticVocabulary as requestSemanticVocabularyExport,
   importSemanticVocabulary as requestSemanticVocabularyImport,
+  inspectSemanticVocabulary as requestSemanticVocabularyInspect,
   updateSemanticVocabularyLabelling as requestSemanticVocabularyLabellingUpdate,
   reviewSemanticConceptCandidate as requestSemanticVocabularyReview,
   getSettings as requestSettings,
@@ -1272,14 +1274,26 @@ export class HttpFileManagerClient implements FileManagerClient {
     return vocabularies.map(semanticVocabularyFromDto);
   }
 
+  async inspectSemanticVocabulary(document: string, signal?: AbortSignal): Promise<SkosDocument> {
+    return expectStatus(
+      'inspectSemanticVocabulary',
+      200,
+      requestSemanticVocabularyInspect({ document }, init(signal)),
+    );
+  }
+
   async importSemanticVocabulary(
-    skosJson: string,
+    document: string,
+    scheme?: string,
     signal?: AbortSignal,
   ): Promise<SemanticVocabulary> {
     const vocabulary = await expectStatus(
       'semanticVocabulary',
       201,
-      requestSemanticVocabularyImport({ skosJson }, init(signal)),
+      requestSemanticVocabularyImport(
+        { document, ...(scheme === undefined ? {} : { scheme }) },
+        init(signal),
+      ),
     );
     return semanticVocabularyFromDto(vocabulary);
   }

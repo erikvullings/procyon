@@ -417,6 +417,8 @@ impl WorkerClient {
             | corpus_theme_ipc::ThemeRequest::RecordAnalystDecision { scope, .. }
             | corpus_theme_ipc::ThemeRequest::AnalystExamples { scope, .. }
             | corpus_theme_ipc::ThemeRequest::ConceptReviewSample { scope, .. }
+            | corpus_theme_ipc::ThemeRequest::ConceptVectorsStored { scope, .. }
+            | corpus_theme_ipc::ThemeRequest::StoreConceptVectors { scope, .. }
             | corpus_theme_ipc::ThemeRequest::ChunkEvidence { scope, .. }
             | corpus_theme_ipc::ThemeRequest::ConceptAnalysis { scope, .. }
             | corpus_theme_ipc::ThemeRequest::ConceptRecords { scope, .. } => scope,

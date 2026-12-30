@@ -82,6 +82,38 @@ describe('SemanticVocabularyManagement', () => {
     expect(root.querySelector('#semantic-vocabulary-starter')).toBeNull();
   });
 
+  it('asks which concept scheme to import when a file has several', async () => {
+    vi.spyOn(client, 'inspectSemanticVocabulary').mockResolvedValue({
+      schemes: [
+        { uri: 'urn:topics', name: 'Topics', concepts: 2 },
+        { uri: 'urn:places', name: 'Places', concepts: 1 },
+      ],
+      unknownPredicates: ['urn:weight'],
+    });
+    const importSpy = vi
+      .spyOn(client, 'importSemanticVocabulary')
+      .mockResolvedValue({ ...vocabulary, id: 'places', name: 'Places' });
+    mount();
+    await vi.waitFor(() => expect(root.querySelector('textarea')?.disabled).toBeFalsy());
+    const input = root.querySelector<HTMLTextAreaElement>('textarea');
+    if (!input) throw new Error('Missing import input');
+    input.value = '@prefix skos: <http://www.w3.org/2004/02/skos/core#> .';
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    m.redraw.sync();
+    [...root.querySelectorAll<HTMLButtonElement>('button')]
+      .find(({ textContent }) => textContent === 'Import vocabulary')
+      ?.click();
+    await vi.waitFor(() => expect(root.textContent).toContain('Places (1 concepts)'));
+    expect(importSpy).not.toHaveBeenCalled();
+    expect(root.textContent).toContain('urn:weight');
+
+    root.querySelector<HTMLButtonElement>('[data-scheme="urn:places"]')?.click();
+    await vi.waitFor(() =>
+      expect(importSpy).toHaveBeenCalledWith(expect.any(String), 'urn:places'),
+    );
+    await vi.waitFor(() => expect(root.querySelector('.fm-semantic-schemes')).toBeNull());
+  });
+
   it('imports a user vocabulary without attaching it', async () => {
     const importSpy = vi.spyOn(client, 'importSemanticVocabulary');
     const attachSpy = vi.spyOn(client, 'attachSemanticVocabulary');

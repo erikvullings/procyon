@@ -23,7 +23,7 @@ fn analyst_examples_are_deduped_and_bump_revision_once_per_change() {
     catalog
         .open()
         .expect("open catalog")
-        .import(SOURCE)
+        .import(SOURCE, None)
         .expect("import");
 
     let updated = catalog
@@ -95,7 +95,7 @@ fn applied_examples_stop_at_the_vector_limit_of_a_concept() {
     catalog
         .open()
         .expect("open catalog")
-        .import(SOURCE)
+        .import(SOURCE, None)
         .expect("import");
     let texts = |kind: &str| (0..40).map(|n| format!("{kind} {n}")).collect::<Vec<_>>();
 

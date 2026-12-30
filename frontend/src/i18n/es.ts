@@ -2812,8 +2812,8 @@ export const es = {
     starterSourceLink: 'Fuente SKOS original',
     starterEnrichment:
       'Extracto adaptado del Tesauro de la UNESCO: las definiciones que faltaban fueron añadidas por Procyon con IA para RAG y no son de la UNESCO. No implica el respaldo de la UNESCO.',
-    importLabel: 'SKOS JSON',
-    importPlaceholder: 'Pega un documento procyon-skos-1',
+    importLabel: 'Contenido del archivo SKOS',
+    importPlaceholder: 'Pegue SKOS: Turtle, RDF/XML, JSON-LD o procyon-skos-1',
     importAction: 'Importar vocabulario',
     importFileAction: 'Importar como vocabulario',
     importedFromFile: 'Vocabulario «{name}» importado.',
@@ -2836,6 +2836,12 @@ export const es = {
     saveLabelling: 'Guardar configuración de etiquetado',
     labellingInvalid:
       'Introduzca valores válidos: dispersión 0–100, puntuación 0–1, conceptos 1–32.',
+    chooseScheme: 'Este archivo contiene varios esquemas de conceptos. ¿Cuál?',
+    schemeOption: '{name} ({concepts} conceptos)',
+    allSchemes: 'Todos',
+    keptUnused: 'Se conservan, pero no se usan: {predicates}',
+    severalSchemes:
+      'Este archivo contiene varios esquemas de conceptos. Impórtelo desde los ajustes semánticos para elegir.',
   },
   llmProfileCheck: {
     authRequired:

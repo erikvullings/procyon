@@ -436,6 +436,10 @@ impl CorpusThemeService {
         }
     }
 
+    pub(crate) fn identity(&self) -> &EmbeddingModelIdentity {
+        &self.identity
+    }
+
     /// Reports the scope's current revision and whether themes are meaningful.
     ///
     /// # Errors

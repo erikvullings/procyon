@@ -50,6 +50,9 @@ tokio-util = { workspace = true, features = ["io-util"] }
 tempfile.workspace = true
 tracing.workspace = true
 uuid.workspace = true
+oxttl.workspace = true
+oxrdfxml.workspace = true
+oxrdf.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }

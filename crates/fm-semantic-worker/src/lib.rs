@@ -6,6 +6,7 @@
 pub mod advanced;
 pub mod concept_analysis;
 pub mod concept_records;
+pub mod concept_vector_sets;
 mod corpus_projection;
 pub mod corpus_theme_ipc;
 mod corpus_theme_proto;

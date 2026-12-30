@@ -1,0 +1,1793 @@
+{
+  "@context": {
+    "skos": "http://www.w3.org/2004/02/skos/core#",
+    "dct": "http://purl.org/dc/terms/"
+  },
+  "@graph": [
+    {
+      "@id": "https://procyon.example/skos/subversie",
+      "@type": "skos:ConceptScheme",
+      "dct:title": {
+        "@value": "Subversieve thema's (Nederlands, voorbeeld)",
+        "@language": "nl"
+      }
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/complotdenken",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Complotdenken",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "complottheorieën",
+          "@language": "nl"
+        },
+        {
+          "@value": "samenzwering",
+          "@language": "nl"
+        },
+        {
+          "@value": "geheime elite",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Verhalen die gebeurtenissen verklaren als het resultaat van een geheime samenzwering van machtige groepen, zonder bewijs.",
+          "@language": "nl"
+        }
+      ],
+      "skos:narrower": [
+        {
+          "@id": "https://procyon.example/skos/subversie/chemtrails"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/corona-complotten"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/deep-state"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/great-reset"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/grote-vervanging"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/nieuwe-wereldorde"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/nieuwe-wereldorde",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Nieuwe Wereldorde",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "elite wil wereldregering",
+          "@language": "nl"
+        },
+        {
+          "@value": "globalisten",
+          "@language": "nl"
+        },
+        {
+          "@value": "Illuminati",
+          "@language": "nl"
+        },
+        {
+          "@value": "geheime wereldregering",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "De bewering dat een verborgen elite de wereld wil beheersen door één wereldregering en dat politici hun marionetten zijn.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/complotdenken"
+        }
+      ],
+      "skos:related": [
+        {
+          "@id": "https://procyon.example/skos/subversie/antisemitisme"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/great-reset",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Great Reset en Agenda 2030",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "Agenda 2030",
+          "@language": "nl"
+        },
+        {
+          "@value": "World Economic Forum complot",
+          "@language": "nl"
+        },
+        {
+          "@value": "je bezit niets en bent gelukkig",
+          "@language": "nl"
+        },
+        {
+          "@value": "digitale controlestaat",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Het verhaal dat internationale agenda's zoals de Great Reset of Agenda 2030 bedoeld zijn om burgers hun bezit en vrijheid af te nemen.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/complotdenken"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/grote-vervanging",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Grote Vervanging",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "Great Replacement",
+          "@language": "nl"
+        },
+        {
+          "@value": "omvolking",
+          "@language": "nl"
+        },
+        {
+          "@value": "bevolkingsvervanging",
+          "@language": "nl"
+        },
+        {
+          "@value": "Kalergi-plan",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "De bewering dat de oorspronkelijke bevolking opzettelijk wordt vervangen door migranten, vaak aangestuurd door een elite.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/complotdenken"
+        }
+      ],
+      "skos:related": [
+        {
+          "@id": "https://procyon.example/skos/subversie/extreemrechts"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/chemtrails",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Chemtrails en geo-engineering",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "vliegtuigsporen vergif",
+          "@language": "nl"
+        },
+        {
+          "@value": "weermanipulatie",
+          "@language": "nl"
+        },
+        {
+          "@value": "HAARP",
+          "@language": "nl"
+        },
+        {
+          "@value": "gif uit de lucht",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Het idee dat vliegtuigen in het geheim chemicaliën verspreiden of dat de overheid het weer manipuleert.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/complotdenken"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/deep-state",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Deep state en mediacomplot",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "staat binnen de staat",
+          "@language": "nl"
+        },
+        {
+          "@value": "gekleurde media",
+          "@language": "nl"
+        },
+        {
+          "@value": "leugenpers",
+          "@language": "nl"
+        },
+        {
+          "@value": "MSM liegt",
+          "@language": "nl"
+        },
+        {
+          "@value": "gecontroleerde oppositie",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "De overtuiging dat een verborgen machtsstructuur de staat bestuurt en dat reguliere media bewust liegen.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/complotdenken"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/corona-complotten",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Corona- en vaccinatiecomplotten",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "nepvirus",
+          "@language": "nl"
+        },
+        {
+          "@value": "plandemie",
+          "@language": "nl"
+        },
+        {
+          "@value": "vaccin is gif",
+          "@language": "nl"
+        },
+        {
+          "@value": "coronadictatuur",
+          "@language": "nl"
+        },
+        {
+          "@value": "QR-code dwang",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Onware of misleidende beweringen dat de coronapandemie of vaccinatie een opzettelijk plan is om burgers te schaden of te controleren.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/complotdenken"
+        }
+      ],
+      "skos:related": [
+        {
+          "@id": "https://procyon.example/skos/subversie/medische-desinformatie"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/anti-overheid",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Wantrouwen tegen de overheid",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "tegen het systeem",
+          "@language": "nl"
+        },
+        {
+          "@value": "de overheid is de vijand",
+          "@language": "nl"
+        },
+        {
+          "@value": "burgerlijk verzet",
+          "@language": "nl"
+        },
+        {
+          "@value": "onderdrukking",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Diepgaand wantrouwen en vijandigheid tegen overheid, rechtsstaat en instituties, vaak met oproepen tot verzet.",
+          "@language": "nl"
+        }
+      ],
+      "skos:narrower": [
+        {
+          "@id": "https://procyon.example/skos/subversie/anti-politie"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/soevereinen"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/systeemwantrouwen"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/soevereinen",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Soevereinen en gezagsweigering",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "niet erkennen van de staat",
+          "@language": "nl"
+        },
+        {
+          "@value": "vrije mens op aarde",
+          "@language": "nl"
+        },
+        {
+          "@value": "Reichsbürger",
+          "@language": "nl"
+        },
+        {
+          "@value": "geen belasting betalen",
+          "@language": "nl"
+        },
+        {
+          "@value": "BV Nederland is een bedrijf",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Mensen die het gezag van de staat, rechtbanken en belastingen niet erkennen en eigen 'wetten' claimen.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/anti-overheid"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/anti-politie",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Haat tegen politie en justitie",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "politiestaat",
+          "@language": "nl"
+        },
+        {
+          "@value": "agenten zijn handlangers",
+          "@language": "nl"
+        },
+        {
+          "@value": "rechtspraak is corrupt",
+          "@language": "nl"
+        },
+        {
+          "@value": "staatsgeweld",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Uitingen waarin politie, rechters of handhavers als vijand worden afgeschilderd.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/anti-overheid"
+        }
+      ],
+      "skos:related": [
+        {
+          "@id": "https://procyon.example/skos/subversie/geweld-opruiing"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/systeemwantrouwen",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Verzet tegen maatregelen en regels",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "ongehoorzaamheid",
+          "@language": "nl"
+        },
+        {
+          "@value": "burgerlijke ongehoorzaamheid",
+          "@language": "nl"
+        },
+        {
+          "@value": "wetten negeren",
+          "@language": "nl"
+        },
+        {
+          "@value": "verzet tegen maatregelen",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Oproepen om wetten, maatregelen of gezag niet te volgen.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/anti-overheid"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/extreemrechts",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Extreemrechts gedachtegoed",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "ultranationalisme",
+          "@language": "nl"
+        },
+        {
+          "@value": "witte suprematie",
+          "@language": "nl"
+        },
+        {
+          "@value": "rassenleer",
+          "@language": "nl"
+        },
+        {
+          "@value": "extreemrechtse ideologie",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Ideologie die gelijkwaardigheid ontkent en gericht is op superioriteit van een etnische of nationale groep.",
+          "@language": "nl"
+        }
+      ],
+      "skos:narrower": [
+        {
+          "@id": "https://procyon.example/skos/subversie/antisemitisme"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/islamofobie"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/neonazisme"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/racisme"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/remigratie"
+        }
+      ],
+      "skos:related": [
+        {
+          "@id": "https://procyon.example/skos/subversie/grote-vervanging"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/racisme",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Racisme en etnische superioriteit",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "rassenhaat",
+          "@language": "nl"
+        },
+        {
+          "@value": "raciale zuiverheid",
+          "@language": "nl"
+        },
+        {
+          "@value": "minderwaardige rassen",
+          "@language": "nl"
+        },
+        {
+          "@value": "blanke identiteit",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Beweringen dat bepaalde bevolkingsgroepen van nature minder waard of gevaarlijk zijn.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/extreemrechts"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/islamofobie",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Islamhaat",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "islamisering",
+          "@language": "nl"
+        },
+        {
+          "@value": "de islam is een gevaar",
+          "@language": "nl"
+        },
+        {
+          "@value": "moslims eruit",
+          "@language": "nl"
+        },
+        {
+          "@value": "anti-islam",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Vijandigheid tegen moslims of de islam als geheel, vaak met oproepen tot uitsluiting.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/extreemrechts"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/antisemitisme",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Antisemitisme",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "jodenhaat",
+          "@language": "nl"
+        },
+        {
+          "@value": "Joden beheersen de wereld",
+          "@language": "nl"
+        },
+        {
+          "@value": "jodendom complot",
+          "@language": "nl"
+        },
+        {
+          "@value": "holocaustontkenning",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Haat tegen of stereotypen over Joden, waaronder complotverhalen en ontkenning van de Holocaust.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/extreemrechts"
+        }
+      ],
+      "skos:related": [
+        {
+          "@id": "https://procyon.example/skos/subversie/nieuwe-wereldorde"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/remigratie",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Remigratie en uitzetten",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "alle migranten terugsturen",
+          "@language": "nl"
+        },
+        {
+          "@value": "grenzen dicht",
+          "@language": "nl"
+        },
+        {
+          "@value": "asielzoekers eruit",
+          "@language": "nl"
+        },
+        {
+          "@value": "etnisch zuiver land",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Eisen om grote groepen migranten of hun nakomelingen te laten vertrekken, vaak etnisch gemotiveerd.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/extreemrechts"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/neonazisme",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Neonazisme",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "Hitler verheerlijken",
+          "@language": "nl"
+        },
+        {
+          "@value": "Derde Rijk",
+          "@language": "nl"
+        },
+        {
+          "@value": "hakenkruis",
+          "@language": "nl"
+        },
+        {
+          "@value": "nationaalsocialisme",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Verheerlijking van het nationaalsocialisme, Hitler of nazi-symbolen.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/extreemrechts"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/geweld-opruiing",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Geweld en opruiing",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "oproep tot geweld",
+          "@language": "nl"
+        },
+        {
+          "@value": "aanzetten tot haat",
+          "@language": "nl"
+        },
+        {
+          "@value": "opruiing",
+          "@language": "nl"
+        },
+        {
+          "@value": "bedreiging",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Uitingen die oproepen tot, dreigen met of goedkeuren van geweld tegen personen of groepen.",
+          "@language": "nl"
+        }
+      ],
+      "skos:narrower": [
+        {
+          "@id": "https://procyon.example/skos/subversie/burgeroorlog"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/doxing"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/verheerlijking-terreur"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/wapens"
+        }
+      ],
+      "skos:related": [
+        {
+          "@id": "https://procyon.example/skos/subversie/anti-politie"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/verheerlijking-terreur",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Verheerlijking van aanslagen",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "terreurdaad prijzen",
+          "@language": "nl"
+        },
+        {
+          "@value": "martelaar",
+          "@language": "nl"
+        },
+        {
+          "@value": "aanslagpleger held",
+          "@language": "nl"
+        },
+        {
+          "@value": "manifest van de dader",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Het prijzen van terroristische aanslagen of daders als voorbeeld.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/geweld-opruiing"
+        }
+      ],
+      "skos:related": [
+        {
+          "@id": "https://procyon.example/skos/subversie/jihadisme"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/wapens",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Wapens en bewapening",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "wapens kopen",
+          "@language": "nl"
+        },
+        {
+          "@value": "zelfbouw vuurwapen",
+          "@language": "nl"
+        },
+        {
+          "@value": "3D-geprinte wapens",
+          "@language": "nl"
+        },
+        {
+          "@value": "munitie",
+          "@language": "nl"
+        },
+        {
+          "@value": "zich bewapenen",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Praten over het verwerven, maken of inzetten van wapens, vaak om te kunnen strijden.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/geweld-opruiing"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/burgeroorlog",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Burgeroorlog en 'de strijd'",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "rassenoorlog",
+          "@language": "nl"
+        },
+        {
+          "@value": "dag des oordeels",
+          "@language": "nl"
+        },
+        {
+          "@value": "het komt tot een gevecht",
+          "@language": "nl"
+        },
+        {
+          "@value": "bereid je voor op de oorlog",
+          "@language": "nl"
+        },
+        {
+          "@value": "accelerationisme",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Retoriek dat een gewelddadige botsing onvermijdelijk is, of die er juist naar toe wil werken.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/geweld-opruiing"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/doxing",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Bedreiging en doxing van personen",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "adressen publiceren",
+          "@language": "nl"
+        },
+        {
+          "@value": "naam en adres van politici",
+          "@language": "nl"
+        },
+        {
+          "@value": "lijst met doelwitten",
+          "@language": "nl"
+        },
+        {
+          "@value": "intimidatie",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Het publiceren van persoonsgegevens of het intimideren van personen zoals politici, journalisten of ambtenaren.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/geweld-opruiing"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/religieus-extremisme",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Religieus extremisme",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "gewelddadig fundamentalisme",
+          "@language": "nl"
+        },
+        {
+          "@value": "heilige oorlog",
+          "@language": "nl"
+        },
+        {
+          "@value": "gewelddadige radicalisering",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Extremistische interpretaties van religie die geweld of dwang rechtvaardigen.",
+          "@language": "nl"
+        }
+      ],
+      "skos:narrower": [
+        {
+          "@id": "https://procyon.example/skos/subversie/apocalyptisch"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/jihadisme"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/kalifaat"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/salafistisch"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/jihadisme",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Jihadisme",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "gewelddadige jihad",
+          "@language": "nl"
+        },
+        {
+          "@value": "Islamitische Staat",
+          "@language": "nl"
+        },
+        {
+          "@value": "ISIS",
+          "@language": "nl"
+        },
+        {
+          "@value": "terreurorganisatie",
+          "@language": "nl"
+        },
+        {
+          "@value": "strijder in Syrië",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Gewelddadige ideologie die onder het mom van de islam strijd en terreur rechtvaardigt.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/religieus-extremisme"
+        }
+      ],
+      "skos:related": [
+        {
+          "@id": "https://procyon.example/skos/subversie/verheerlijking-terreur"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/salafistisch",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Salafistische radicalisering",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "takfir",
+          "@language": "nl"
+        },
+        {
+          "@value": "ongelovigen",
+          "@language": "nl"
+        },
+        {
+          "@value": "afvalligen",
+          "@language": "nl"
+        },
+        {
+          "@value": "strikte scheiding van de ongelovigen",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Dogmatische, uitsluitende opvattingen die anderen tot ongelovigen verklaren.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/religieus-extremisme"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/kalifaat",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Kalifaat en sharia-staat",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "kalifaat oprichten",
+          "@language": "nl"
+        },
+        {
+          "@value": "sharia invoeren",
+          "@language": "nl"
+        },
+        {
+          "@value": "Islamitische staat bouwen",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Pleidooien voor een religieuze staat, soms met geweld af te dwingen.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/religieus-extremisme"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/apocalyptisch",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Apocalyptisch en fundamentalistisch christendom",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "eindtijd",
+          "@language": "nl"
+        },
+        {
+          "@value": "strijd tegen het kwaad",
+          "@language": "nl"
+        },
+        {
+          "@value": "goddelijk oordeel",
+          "@language": "nl"
+        },
+        {
+          "@value": "christelijke strijder",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Eindtijdverwachtingen of fundamentalistische opvattingen die tot vijandigheid of geweld aanzetten.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/religieus-extremisme"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/extreemlinks",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Anarchisme en radicaal activisme",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "anarchisme",
+          "@language": "nl"
+        },
+        {
+          "@value": "antisysteem",
+          "@language": "nl"
+        },
+        {
+          "@value": "militant verzet",
+          "@language": "nl"
+        },
+        {
+          "@value": "sabotage",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Radicale opvattingen of acties tegen kapitalisme, staat of bedrijven die verder gaan dan legaal protest.",
+          "@language": "nl"
+        }
+      ],
+      "skos:narrower": [
+        {
+          "@id": "https://procyon.example/skos/subversie/antikapitalisme"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/klimaatextremisme"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/klimaatextremisme",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Radicaal milieuactivisme",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "ecoterrorisme",
+          "@language": "nl"
+        },
+        {
+          "@value": "sabotage van pijpleidingen",
+          "@language": "nl"
+        },
+        {
+          "@value": "vernielingen uit klimaatprotest",
+          "@language": "nl"
+        },
+        {
+          "@value": "ecosabotage",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Milieuactivisme dat schade of geweld rechtvaardigt om doelen te bereiken.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/extreemlinks"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/antikapitalisme",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Militant antikapitalisme",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "revolutie",
+          "@language": "nl"
+        },
+        {
+          "@value": "bedrijven aanvallen",
+          "@language": "nl"
+        },
+        {
+          "@value": "eigendom is diefstal",
+          "@language": "nl"
+        },
+        {
+          "@value": "klassenstrijd met geweld",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Opvattingen die het omverwerpen van het economische systeem met geweld bepleiten.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/extreemlinks"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/desinformatie",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Desinformatie en propaganda",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "nepnieuws",
+          "@language": "nl"
+        },
+        {
+          "@value": "fake news",
+          "@language": "nl"
+        },
+        {
+          "@value": "misleiding",
+          "@language": "nl"
+        },
+        {
+          "@value": "propaganda",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Opzettelijk verspreiden van onware of misleidende informatie om meningen te sturen.",
+          "@language": "nl"
+        }
+      ],
+      "skos:narrower": [
+        {
+          "@id": "https://procyon.example/skos/subversie/buitenlandse-beinvloeding"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/medische-desinformatie"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/verkiezingsfraude"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/buitenlandse-beinvloeding",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Buitenlandse beïnvloeding",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "Russische propaganda",
+          "@language": "nl"
+        },
+        {
+          "@value": "Kremlin narratief",
+          "@language": "nl"
+        },
+        {
+          "@value": "trollenfabriek",
+          "@language": "nl"
+        },
+        {
+          "@value": "staatsmedia",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Informatiecampagnes van buitenlandse staten bedoeld om de samenleving te verdelen of te beïnvloeden.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/desinformatie"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/medische-desinformatie",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Medische desinformatie",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "wondermiddel",
+          "@language": "nl"
+        },
+        {
+          "@value": "alternatieve genezing in plaats van arts",
+          "@language": "nl"
+        },
+        {
+          "@value": "vaccins veroorzaken autisme",
+          "@language": "nl"
+        },
+        {
+          "@value": "niet naar de dokter",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Onjuiste gezondheidsclaims die mensen ervan weerhouden zorg of vaccinatie te nemen.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/desinformatie"
+        }
+      ],
+      "skos:related": [
+        {
+          "@id": "https://procyon.example/skos/subversie/corona-complotten"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/verkiezingsfraude",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Verkiezingsfraude en nepdemocratie",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "gestolen verkiezingen",
+          "@language": "nl"
+        },
+        {
+          "@value": "stemmen zijn gemanipuleerd",
+          "@language": "nl"
+        },
+        {
+          "@value": "verkiezingen zijn nep",
+          "@language": "nl"
+        },
+        {
+          "@value": "democratie is een illusie",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Ongegronde beweringen dat verkiezingen of democratische instituties vervalst zijn.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/desinformatie"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/radicalisering",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Radicalisering en rekrutering",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "rekrutering",
+          "@language": "nl"
+        },
+        {
+          "@value": "aanwerving",
+          "@language": "nl"
+        },
+        {
+          "@value": "lid worden van de beweging",
+          "@language": "nl"
+        },
+        {
+          "@value": "indoctrinatie",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Processen en middelen waarmee mensen naar extremistische groepen of ideeën worden toegeleid.",
+          "@language": "nl"
+        }
+      ],
+      "skos:narrower": [
+        {
+          "@id": "https://procyon.example/skos/subversie/financiering"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/misogynie"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/online-gemeenschap"
+        },
+        {
+          "@id": "https://procyon.example/skos/subversie/vijandbeeld"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/vijandbeeld",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Slachtofferschap en vijandbeeld",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "wij tegen zij",
+          "@language": "nl"
+        },
+        {
+          "@value": "onze volk wordt onderdrukt",
+          "@language": "nl"
+        },
+        {
+          "@value": "de vijand",
+          "@language": "nl"
+        },
+        {
+          "@value": "zondebok",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Retoriek die een eigen groep als slachtoffer neerzet en een andere groep als vijand of zondebok.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/radicalisering"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/online-gemeenschap",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Besloten online gemeenschappen",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "Telegramgroep",
+          "@language": "nl"
+        },
+        {
+          "@value": "kanaal lid worden",
+          "@language": "nl"
+        },
+        {
+          "@value": "besloten chat",
+          "@language": "nl"
+        },
+        {
+          "@value": "versleutelde berichten",
+          "@language": "nl"
+        },
+        {
+          "@value": "eigen platform",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Verzamelplaatsen waar extremistische ideeën worden gedeeld buiten het zicht van moderatie.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/radicalisering"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/financiering",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Financiering en donaties",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "crowdfunding",
+          "@language": "nl"
+        },
+        {
+          "@value": "doneer aan de beweging",
+          "@language": "nl"
+        },
+        {
+          "@value": "cryptodonaties",
+          "@language": "nl"
+        },
+        {
+          "@value": "steun onze strijd financieel",
+          "@language": "nl"
+        },
+        {
+          "@value": "verkoop van merchandise",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Het inzamelen van geld voor extremistische groepen of personen.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/radicalisering"
+        }
+      ]
+    },
+    {
+      "@id": "https://procyon.example/skos/subversie/misogynie",
+      "@type": "skos:Concept",
+      "skos:inScheme": {
+        "@id": "https://procyon.example/skos/subversie"
+      },
+      "skos:prefLabel": [
+        {
+          "@value": "Misogynie en incelcultuur",
+          "@language": "nl"
+        }
+      ],
+      "skos:altLabel": [
+        {
+          "@value": "vrouwenhaat",
+          "@language": "nl"
+        },
+        {
+          "@value": "incel",
+          "@language": "nl"
+        },
+        {
+          "@value": "manosphere",
+          "@language": "nl"
+        },
+        {
+          "@value": "vrouwen zijn de vijand",
+          "@language": "nl"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Haat tegen vrouwen of de overtuiging dat vrouwen mannen onderdrukken, soms met geweldsverheerlijking.",
+          "@language": "nl"
+        }
+      ],
+      "skos:broader": [
+        {
+          "@id": "https://procyon.example/skos/subversie/radicalisering"
+        }
+      ]
+    }
+  ]
+}

@@ -2797,8 +2797,8 @@ export const pl = {
     starterSourceLink: 'Oryginalne źródło SKOS',
     starterEnrichment:
       'Zmodyfikowany fragment Tezaurusa UNESCO: brakujące definicje uzupełnił Procyon za pomocą AI na potrzeby RAG i nie są one autorstwa UNESCO. Nie oznacza to poparcia ze strony UNESCO.',
-    importLabel: 'SKOS JSON',
-    importPlaceholder: 'Wklej dokument procyon-skos-1',
+    importLabel: 'Zawartość pliku SKOS',
+    importPlaceholder: 'Wklej SKOS: Turtle, RDF/XML, JSON-LD lub procyon-skos-1',
     importAction: 'Importuj słownik',
     importFileAction: 'Importuj jako słownik',
     importedFromFile: 'Zaimportowano słownik „{name}”.',
@@ -2820,6 +2820,12 @@ export const pl = {
     maxConceptsPerChunk: 'Maksymalna liczba pojęć na chunk',
     saveLabelling: 'Zapisz ustawienia etykietowania',
     labellingInvalid: 'Wprowadź poprawne wartości: rozrzut 0–100, wynik 0–1, pojęcia 1–32.',
+    chooseScheme: 'Ten plik zawiera kilka schematów pojęć. Który?',
+    schemeOption: '{name} (pojęcia: {concepts})',
+    allSchemes: 'Wszystkie',
+    keptUnused: 'Zachowane, ale nieużywane: {predicates}',
+    severalSchemes:
+      'Ten plik zawiera kilka schematów pojęć. Zaimportuj go w ustawieniach semantycznych, aby wybrać.',
   },
   llmProfileCheck: {
     authRequired:

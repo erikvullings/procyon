@@ -10,9 +10,13 @@ export const MAX_SKOS_FILE_BYTES = 8 * 1024 * 1024;
 /** The size the file API serves in one read. */
 const READ_CHUNK_BYTES = 1024 * 1024;
 
-/** Whether `entry` could be a SKOS vocabulary: a JSON (or JSON-LD) file. */
+/** The file types a vocabulary can be written in. */
+export const SKOS_FILE_EXTENSIONS = ['json', 'jsonld', 'skos', 'ttl', 'nt', 'rdf'] as const;
+
+/** Whether `entry` could be a SKOS vocabulary. */
 export function isSkosCandidate(entry: EntrySummary): boolean {
-  return entry.kind === 'file' && /\.(json|jsonld|skos)$/i.test(entry.name);
+  const extension = entry.name.split('.').pop()?.toLowerCase();
+  return entry.kind === 'file' && SKOS_FILE_EXTENSIONS.some((known) => known === extension);
 }
 
 /** The text of a vocabulary file, read in the chunks the file API allows. */
@@ -21,25 +25,39 @@ export async function readSkosFile(
   entry: EntrySummary,
   signal?: AbortSignal,
 ): Promise<string> {
-  if ((entry.size ?? 0) > MAX_SKOS_FILE_BYTES) {
-    throw new Error(`The file is larger than ${MAX_SKOS_FILE_BYTES / (1024 * 1024)} MiB.`);
-  }
-  const bytes: number[] = [];
+  const tooLarge = () =>
+    new Error(`The file is larger than ${MAX_SKOS_FILE_BYTES / (1024 * 1024)} MiB.`);
+  if ((entry.size ?? 0) > MAX_SKOS_FILE_BYTES) throw tooLarge();
+  const chunks: Uint8Array[] = [];
+  let length = 0;
   for (;;) {
-    const chunk = await client.readFileRange(
-      { location: entry.location, offset: bytes.length, length: READ_CHUNK_BYTES },
+    const { data } = await client.readFileRange(
+      { location: entry.location, offset: length, length: READ_CHUNK_BYTES },
       signal,
     );
-    for (const byte of chunk.data) bytes.push(byte);
-    if (chunk.data.length < READ_CHUNK_BYTES || bytes.length > MAX_SKOS_FILE_BYTES) break;
+    chunks.push(Uint8Array.from(data));
+    length += data.length;
+    if (length > MAX_SKOS_FILE_BYTES) throw tooLarge();
+    if (data.length < READ_CHUNK_BYTES) break;
   }
-  return new TextDecoder().decode(Uint8Array.from(bytes));
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return new TextDecoder().decode(bytes);
 }
 
-/** Reads `entry` and imports it, returning the new vocabulary. */
-export function importSkosFile(
+/**
+ * Reads `entry` and imports it, returning the new vocabulary, or nothing when the file holds
+ * several concept schemes and the person has to choose.
+ */
+export async function importSkosFile(
   client: FileManagerClient,
   entry: EntrySummary,
-): Promise<SemanticVocabulary> {
-  return readSkosFile(client, entry).then((text) => client.importSemanticVocabulary(text));
+): Promise<SemanticVocabulary | undefined> {
+  const text = await readSkosFile(client, entry);
+  const { schemes } = await client.inspectSemanticVocabulary(text);
+  return schemes.length > 1 ? undefined : client.importSemanticVocabulary(text);
 }

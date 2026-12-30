@@ -140,6 +140,7 @@ import type {
   SemanticUninstallReceipt,
   SemanticVocabulary,
   SemanticWorkerPatchResponse,
+  SkosDocument,
   Stance,
   StanceJobRequest,
   StanceJobStatus,
@@ -421,7 +422,14 @@ export interface SemanticClient {
     signal?: AbortSignal,
   ): Promise<SemanticModelMigrationPlan>;
 
-  importSemanticVocabulary(skosJson: string, signal?: AbortSignal): Promise<SemanticVocabulary>;
+  /** What a SKOS file holds, without importing it. */
+  inspectSemanticVocabulary(document: string, signal?: AbortSignal): Promise<SkosDocument>;
+  /** Imports a vocabulary file; `scheme` picks one of its concept schemes. */
+  importSemanticVocabulary(
+    document: string,
+    scheme?: string,
+    signal?: AbortSignal,
+  ): Promise<SemanticVocabulary>;
 
   updateSemanticVocabularyLabelling(
     request: import('../../models/semantic-vocabulary').UpdateSemanticVocabularyLabellingRequest,

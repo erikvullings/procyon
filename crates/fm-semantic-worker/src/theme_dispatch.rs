@@ -121,6 +121,8 @@ fn typed_response_kind(request: &corpus_theme_ipc::ThemeRequest) -> Option<v1::T
         | corpus_theme_ipc::ThemeRequest::RecordAnalystDecision { .. }
         | corpus_theme_ipc::ThemeRequest::AnalystExamples { .. }
         | corpus_theme_ipc::ThemeRequest::ConceptReviewSample { .. }
+        | corpus_theme_ipc::ThemeRequest::ConceptVectorsStored { .. }
+        | corpus_theme_ipc::ThemeRequest::StoreConceptVectors { .. }
         | corpus_theme_ipc::ThemeRequest::ChunkEvidence { .. }
         | corpus_theme_ipc::ThemeRequest::ConceptAnalysis { .. }
         | corpus_theme_ipc::ThemeRequest::ConceptRecords { .. } => None,

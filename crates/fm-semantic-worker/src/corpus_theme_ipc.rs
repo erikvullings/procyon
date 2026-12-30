@@ -10,6 +10,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::concept_analysis::{ConceptAnalysis, ConceptAnalysisQuery};
 use crate::concept_records::{ConceptRecords, ConceptRecordsQuery};
+use crate::concept_vector_sets::{ConceptVectorSet, VectorSetKey};
 use crate::corpus_theme_storage::CorpusScope;
 use crate::corpus_themes::{
     CorpusThemeConfig, CorpusThemeError, CorpusThemeService, CorpusThemeStatus, CorpusThemes,
@@ -113,6 +114,26 @@ pub enum ThemeRequest {
         /// Reproducible seed; `None` generates and returns a new one.
         seed: Option<u64>,
     },
+    /// Asks whether a concept vector set is already stored.
+    ConceptVectorsStored {
+        /// Authorized scope of the library.
+        scope: CorpusScope,
+        /// Set asked for.
+        key: VectorSetKey,
+    },
+    /// Uploads one part of a concept vector set.
+    StoreConceptVectors {
+        /// Authorized scope of the library.
+        scope: CorpusScope,
+        /// Set being uploaded.
+        key: VectorSetKey,
+        /// Zero-based part number.
+        part: u32,
+        /// Number of parts in the set.
+        parts: u32,
+        /// This part's vectors and labels.
+        set: ConceptVectorSet,
+    },
     /// Reads one indexed passage with what is known about it.
     ChunkEvidence {
         /// Authorized scope containing the passage.
@@ -166,6 +187,9 @@ pub enum ThemeResponse {
     AnalystExamples(Vec<VerifiedAnalystText>),
     /// Answer to [`ThemeRequest::ConceptReviewSample`].
     ConceptReviewSample(ConceptReviewSample),
+    /// Answer to [`ThemeRequest::ConceptVectorsStored`] and a stored part: whether the set is
+    /// complete.
+    VectorsStored(bool),
     /// Answer to [`ThemeRequest::ChunkEvidence`].
     Evidence(Option<Box<ChunkEvidence>>),
     /// Answer to [`ThemeRequest::ConceptAnalysis`].
@@ -460,6 +484,19 @@ impl WorkerCorpusThemeBackend for CorpusThemeService {
             } => self
                 .review_concept_sample(&scope, &vocabulary_id, &concept_uri, sample_size, seed)
                 .map(ThemeResponse::ConceptReviewSample),
+            ThemeRequest::ConceptVectorsStored { scope, key } => self
+                .has_concept_vectors(&scope, &key)
+                .map(ThemeResponse::VectorsStored),
+            ThemeRequest::StoreConceptVectors {
+                scope,
+                key,
+                part,
+                parts,
+                set,
+            } => self
+                .store_concept_vectors(&scope, &key, part, parts, &set)
+                .and_then(|()| self.has_concept_vectors(&scope, &key))
+                .map(ThemeResponse::VectorsStored),
             ThemeRequest::ChunkEvidence {
                 scope,
                 chunk_id,

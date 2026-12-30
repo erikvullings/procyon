@@ -3366,8 +3366,8 @@ export const nl = {
     starterSourceLink: 'Originele SKOS-bron',
     starterEnrichment:
       'Bewerkt fragment uit de UNESCO Thesaurus: ontbrekende definities zijn door Procyon met AI aangevuld voor RAG en zijn niet geschreven door UNESCO. Dit impliceert geen goedkeuring door UNESCO.',
-    importLabel: 'SKOS-JSON',
-    importPlaceholder: 'Plak een procyon-skos-1-document',
+    importLabel: 'Inhoud van SKOS-bestand',
+    importPlaceholder: 'Plak SKOS: Turtle, RDF/XML, JSON-LD of procyon-skos-1',
     importAction: 'Woordenlijst importeren',
     importFileAction: 'Importeren als woordenlijst',
     importedFromFile: 'Woordenlijst “{name}” geïmporteerd.',
@@ -3389,6 +3389,12 @@ export const nl = {
     maxConceptsPerChunk: 'Maximale concepten per chunk',
     saveLabelling: 'Labeling-instellingen opslaan',
     labellingInvalid: 'Voer geldige waarden in: spreidfactor 0–100, score 0–1, concepten 1–32.',
+    chooseScheme: 'Dit bestand bevat meerdere begrippenschema’s. Welk?',
+    schemeOption: '{name} ({concepts} begrippen)',
+    allSchemes: 'Allemaal',
+    keptUnused: 'Bewaard, maar niet gebruikt: {predicates}',
+    severalSchemes:
+      'Dit bestand bevat meerdere begrippenschema’s. Importeer het via de semantische instellingen om te kiezen.',
   },
   llmProfileCheck: {
     authRequired:

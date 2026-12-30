@@ -1,6 +1,6 @@
 # 0483 Import standard SKOS files and lift the vocabulary size limit
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, frontend, semantic
 Depends on: none
@@ -61,3 +61,17 @@ Phase A: RDF import. Phase B: vectors stored in the worker.
 - 2026-12-19 claude: drafted from the JSONL/SKOS review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-30 claude: done, with gaps. RDF import in `fm-knowledge/src/semantic_vocabulary/rdf/`
+  (`oxttl`/`oxrdfxml`, user approved; own JSON-LD subset reader), shared validation in
+  `interchange.rs`, `inspectSemanticVocabulary` + scheme chooser in settings, fixtures
+  `docs/examples/subversieve-themas-nl.skos.{ttl,jsonld}`, theme exports re-import. Worker stores
+  large concept-vector sets (`concept_vector_sets.rs`, catalog schema 16); a `LabelConcepts`
+  request without vectors names the set by digest. Limit 5 000 concepts. Notes and gaps:
+  - sets of at most 512 concepts and 64 texts still travel inline, so older workers keep working.
+  - 5 000 is a constant, not a setting; concepts in many languages keep preferred labels first and
+    drop the rest beyond 64 texts.
+  - the concept hierarchy (themes, analysis, records) still travels in one message: near 5 000
+    concepts with long URIs those views can exceed 1 MiB although labelling succeeds. Untested.
+  - "Import as semantic vocabulary" on a file with several schemes points to settings.
+  - round trip is tested with the theme exports; there is no RDF export of a vocabulary.
+  - not tried with a real thesaurus (EuroVoc etc.), a real model, the desktop app or Windows.

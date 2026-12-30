@@ -105,7 +105,11 @@ fn labelling_config_update_persists_and_rejects_invalid_values() {
     let directory = tempdir().unwrap();
     let path = directory.path().join("vocabularies.json");
     let catalog = VocabularyCatalog { path: path.clone() };
-    let imported = catalog.open().unwrap().import(VALID_VOCABULARY).unwrap();
+    let imported = catalog
+        .open()
+        .unwrap()
+        .import(VALID_VOCABULARY, None)
+        .unwrap();
     let request = fm_transport_dto::UpdateSemanticVocabularyLabellingRequestDto {
         vocabulary_id: imported.id.as_str().to_owned(),
         labelling_config: fm_transport_dto::LabellingConfigDto {

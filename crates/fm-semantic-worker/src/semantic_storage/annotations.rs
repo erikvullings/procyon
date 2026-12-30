@@ -197,6 +197,7 @@ impl SemanticCatalog {
             "concept_labelling_memos",
             "concept_labelled_texts",
             "concept_labelled_scopes",
+            "concept_vector_parts",
         ] {
             connection.execute(
                 &format!(

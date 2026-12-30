@@ -1442,6 +1442,7 @@ mod tests {
                      "broader":["https://example.test/concepts/ai"],"narrower":[],"related":[]}
                   ]
                 }"#,
+                None,
             )
             .expect("import vocabulary");
         store

@@ -40,6 +40,8 @@ use utoipa_swagger_ui::SwaggerUi;
 use config::ServerConfig;
 use state::AppState;
 
+const VOCABULARY_BODY_LIMIT: usize = 17 * 1024 * 1024;
+
 /// The semantic library routes, built apart so `api_router`'s stack frame stays small enough for
 /// a debug-build test thread.
 fn semantic_library_router() -> OpenApiRouter<AppState> {
@@ -259,7 +261,13 @@ fn api_router() -> OpenApiRouter<AppState> {
         ))
         .merge(semantic_library_router())
         .routes(utoipa_axum::routes!(routes::semantic_vocabulary::list))
-        .routes(utoipa_axum::routes!(routes::semantic_vocabulary::import))
+        .merge(
+            OpenApiRouter::new()
+                .routes(utoipa_axum::routes!(routes::semantic_vocabulary::import))
+                .routes(utoipa_axum::routes!(routes::semantic_vocabulary::inspect))
+                // A vocabulary file of 8 MiB, escaped into JSON.
+                .layer(DefaultBodyLimit::max(VOCABULARY_BODY_LIMIT)),
+        )
         .routes(utoipa_axum::routes!(
             routes::semantic_vocabulary::update_labelling
         ))

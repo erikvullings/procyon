@@ -80,11 +80,11 @@ use fm_transport_dto::{
     SemanticOcrStatusDto, SemanticUninstallReceiptDto, SemanticVocabularyDto,
     SemanticWorkerPatchResponseDto, SetDirectoryWatchesRequest, SetPaneActivityRequest,
     SetSemanticOcrConsentRequestDto, SetSemanticOcrReplaceOriginalRequestDto, SettingsDto,
-    ShareLinkDto, SpotlightCommentDto, SshConfigImportResultDto, SshConfigPreviewDto,
-    StartChecksumRequestDto, StartChecksumResponseDto, StartComparisonRequestDto,
-    StartComparisonResponseDto, StartDuplicateScanRequestDto, StartDuplicateScanResponseDto,
-    StartOperationRequestDto, StartSearchRequestDto, StartSearchResponseDto,
-    StartSemanticOcrRemediationRequestDto, StructuredViewSessionRequestDto,
+    ShareLinkDto, SkosDocumentDto, SpotlightCommentDto, SshConfigImportResultDto,
+    SshConfigPreviewDto, StartChecksumRequestDto, StartChecksumResponseDto,
+    StartComparisonRequestDto, StartComparisonResponseDto, StartDuplicateScanRequestDto,
+    StartDuplicateScanResponseDto, StartOperationRequestDto, StartSearchRequestDto,
+    StartSearchResponseDto, StartSemanticOcrRemediationRequestDto, StructuredViewSessionRequestDto,
     StructuredViewStatusDto, SwitchGitBranchRequestDto, SwitchGitBranchResponseDto, SyncPlanDto,
     UninstallSemanticComponentsRequestDto, UpdateConnectionRequestDto, UpdateGemmaMediaRequestDto,
     UpdateSemanticEligibilityOverridesRequestDto, UpdateSemanticRootWorkspacesRequestDto,
@@ -1262,6 +1262,10 @@ pub(crate) async fn update_gemma_media(
 
 service_command! {
     [async result] list_semantic_vocabularies() -> Vec<SemanticVocabularyDto> = list_semantic_vocabularies(&desktop_semantic_access());
+}
+
+service_command! {
+    [async result] inspect_semantic_vocabulary(request: ImportSemanticVocabularyRequestDto) -> SkosDocumentDto = inspect_semantic_vocabulary(&desktop_semantic_access(), request);
 }
 
 service_command! {

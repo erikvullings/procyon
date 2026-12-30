@@ -83,7 +83,7 @@ async fn attached_server_requires_a_token_and_never_writes_the_desktop_profile()
     let import = client
         .post(format!("{base_url}/api/v1/semantic/vocabularies/import"))
         .bearer_auth(token.as_str())
-        .json(&serde_json::json!({ "skosJson": "{}" }))
+        .json(&serde_json::json!({ "document": "{}" }))
         .send()
         .await
         .unwrap();
