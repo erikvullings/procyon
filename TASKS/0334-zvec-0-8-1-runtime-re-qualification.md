@@ -1,6 +1,6 @@
 # 0334 Re-qualify the Zvec 0.8.1 runtime for production semantic releases
 
-Status: in_progress
+Status: done
 Priority: high
 Subsystem: semantic
 Depends on: 0181, 0195, 0198, 0201, 0202, 0218
@@ -116,3 +116,9 @@ Four separate drifts, found one at a time:
   no further semantic-worker build-input changes.
 - Do not loosen `verifyZvecRuntimeQualification` or the four-target set to make a run pass; the
   mismatch it reported was the contract doing its job.
+- 2026-12-30: closed. The remaining steps had happened or are done now: four-target qualification and
+  Gemma re-signing run on every release (latest `v0.8.0-18`, past the `0.7.0-15` asked for, and the
+  desktop jobs pass the Gemma gate), and the API/FTS audit was re-read against the 0.8.1 source:
+  every listed API exists, there is still no schema field lookup for the metric, and jieba's
+  dictionary is now embedded. No adapter change. `Collection::stats`' handling of FTS was not
+  re-observed at run time.

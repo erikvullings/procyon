@@ -15,8 +15,8 @@ license and the native Zvec `NOTICE`, including its Unicode Character Database a
 attributions. Locally modified upstream files would also need to be identified.
 
 The release evidence below was re-derived from the `v0.8.1` GitHub release for this pin. Task
-0181's functional qualification and the API/FTS audit in this document were performed against
-0.7.0; task 0334 tracks re-running them against 0.8.1.
+0181's functional qualification was performed against 0.7.0 and the worker's `zvec_storage` suite
+passes against 0.8.1; the API/FTS audit below was re-run against the 0.8.1 source (task 0334).
 
 ## Linkage and default-build policy
 
@@ -106,10 +106,10 @@ SQLite publication snapshot before occurrence evidence can leave worker storage.
 
 ## Native FTS and rank fusion audit
 
-Task 0201 audited the exact pinned `zvec-rust` 0.7.0 source rather than APIs from another binding or
-release; task 0334 re-runs that audit against 0.8.1, whose release commit adapts the bindings to
-grouped search and IVF product quantization. The safe Rust API provides every primitive needed for
-Structured Knowledge Search:
+Task 0201 audited the pinned `zvec-rust` 0.7.0 source; task 0334 re-ran that audit against the
+pinned 0.8.1 source, whose release commit adapts the bindings to grouped search and IVF product
+quantization. The safe Rust API still provides every primitive needed for Structured Knowledge
+Search:
 
 - `IndexParams::fts(tokenizer_name, filters, extra_params)` creates an FTS index on a
   `DataType::String` field;
@@ -122,17 +122,18 @@ Structured Knowledge Search:
 - `Collection::add_column`, `create_index`, `drop_index`, and `optimize` support runtime schema
   changes;
 - `CollectionSchema::has_field`, `has_index`, and `FieldSchema::index_type` expose FTS index
-  presence; `Collection::stats` reports document count and vector-index completeness but does not
-  list the FTS index in the pinned SDK's observed output.
+  presence; `Collection::stats` reports document count and index statistics. At 0.7.0 its output did
+  not list the FTS index; that observation was not repeated for 0.8.1, and the adapter does not
+  depend on it.
 
-Prebuilt packages include the cppjieba dictionary, which `initialize` discovers for the documented
-`jieba` tokenizer. The default tokenizer is proven by the pinned crate's FTS tests and is the safe
+The library embeds cppjieba's default dictionary and model, so the `jieba` tokenizer needs no
+dictionary files (at 0.7.0 `initialize` discovered them in the package). The default tokenizer is proven by the pinned crate's FTS tests and is the safe
 initial choice for space-delimited English, Dutch, German, and French content. The Rust API does
 not enumerate other tokenizer/filter names or expose the configured tokenizer through schema
 inspection, so Procyon must not guess filter names. The selected FTS tokenizer and configuration
 must be recorded in the worker-owned manifest and changed only through a schema migration.
 
-The safe schema API audited at 0.7.0 does not expose a field lookup that would let Procyon read the
+The safe schema API of 0.8.1, like that of 0.7.0, does not expose a field lookup that would let Procyon read the
 persisted vector metric. Startup therefore verifies every required field/index, executes dimension
 and FTS schema probes, and relies on the authoritative manifest's cosine metric. Collections are
 created only by this adapter; an externally replaced collection is unsupported and query failures
