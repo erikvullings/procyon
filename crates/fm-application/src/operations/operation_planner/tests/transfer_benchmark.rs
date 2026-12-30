@@ -7,7 +7,7 @@
 //!
 //! "before" reads one 128 KiB block, writes it, then reads the next; "after" is [`pump`] with the
 //! two providers' tuning. Same providers, same open and close: the difference is the pipeline
-//! alone. The rest of a copy (stat, temporary file, commit) is not measured.
+//! alone. An untimed copy first opens both providers' connections. The rest of a copy (stat, temporary file, commit) is not measured.
 //!
 //! - `BENCH_BYTES`: file size (default 16 MiB).
 //! - `BENCH_ROUND_TRIPS_MS`: comma-separated round trips (default `0,30,100`), added by a delaying
@@ -210,6 +210,8 @@ async fn pipelined(from: End<'_>, to: End<'_>) -> Duration {
 }
 
 async fn compare(round_trip: Duration, direction: &str, size: usize, from: End<'_>, to: End<'_>) {
+    // One untimed copy, so neither side of the comparison pays for dialling and signing in.
+    let _ = pipelined(from, to).await;
     let before = sequential(from, to).await;
     let after = pipelined(from, to).await;
     let rate = |elapsed: Duration| size as f64 / 1_048_576.0 / elapsed.as_secs_f64();

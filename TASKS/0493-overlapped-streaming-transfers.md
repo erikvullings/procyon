@@ -109,14 +109,15 @@ trip, that is about 4 MB/s regardless of bandwidth. The buffer size is fixed for
 
     | round trip | SFTP -> local | local -> SFTP | local -> S3 |
     | --- | --- | --- | --- |
-    | 0 ms | 437 -> 542 | 358 -> 342 | 1048 -> 1284 |
-    | 30 ms | 42.8 -> 46.9 | 24.7 -> 24.4 | 354 -> 425 |
-    | 100 ms | 14.8 -> 16.2 | 8.6 -> 8.7 | 166 -> 164 |
+    | 0 ms | 513 -> 496 | 390 -> 356 | 1407 -> 1367 |
+    | 30 ms | 47.0 -> 46.1 | 24.2 -> 24.7 | 427 -> 400 |
+    | 100 ms | 16.7 -> 16.2 | 8.6 -> 8.7 | 165 -> 166 |
 
-    **The 3x target at 30 ms is not met (1.0-1.2x).** "Before" uses today's providers, which already
-    keep requests in flight themselves (0504, S3 multipart), so the old loop is no longer slow. The
-    SFTP upload's ~1 MiB per round trip is probably the fixture server's SSH window (not checked).
-    Real servers and a WAN are not measured.
+    Re-measured 2026-12-30 with an untimed warm-up copy per direction (the first table charged the
+    dialling to "before"): **the 3x target at 30 ms is not met (0.9-1.0x).** "Before" uses today's
+    providers, which already keep requests in flight themselves (0504, S3 multipart), so the old
+    loop is no longer slow. The SFTP upload's ~1 MiB per round trip is probably the fixture
+    server's SSH window (not checked). Real servers and a WAN are not measured.
   - Seen while measuring, not investigated: a whole engine copy is much slower than the bare stream
     at latency (64 MiB, local -> S3 at 30 ms: 80 MiB/s against 305; local -> SFTP at 100 ms: 5.5
     against 8.7), i.e. the stat/temporary/commit steps around it cost many round trips.
