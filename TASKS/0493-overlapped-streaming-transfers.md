@@ -122,4 +122,9 @@ trip, that is about 4 MB/s regardless of bandwidth. The buffer size is fixed for
     against 8.7), i.e. the stat/temporary/commit steps around it cost many round trips.
   - Memory: the budget covers the pipeline's chunks only; the providers' own buffers (SFTP read-ahead,
     SSH window, multipart parts) come on top.
-
+- 2026-12-30 claude: **review fix, data loss.** FTP `open_read` dropped the errors of `RETR`, the
+  data connection and the closing reply, so a cut download read as a shorter file, was published,
+  and a move deleted the source. They now fail the open or the read. FTP transfers are now `TYPE I`
+  (the default is ASCII, which rewrites line endings). The engine also refuses a streamed copy that
+  holds less than its source did both before and after the transfer (provider `identity`; a source
+  that states no size is not checked). Other providers' readers propagate their errors.

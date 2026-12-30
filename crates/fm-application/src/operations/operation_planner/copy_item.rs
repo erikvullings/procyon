@@ -81,6 +81,49 @@ impl CopyExecutor {
             .await
     }
 
+    /// The source's size right now, where it can be told. An archive entry does not change, so
+    /// its planned size serves without reading the archive's index again.
+    async fn source_size(&self, item: &PlanItem, cancellation: &CancellationToken) -> Option<u64> {
+        if item.entry.location.provider_id.as_str() == "archive" {
+            return Some(item.bytes);
+        }
+        let identity = self
+            .source_provider
+            .identity(&item.entry, cancellation.clone())
+            .await
+            .ok()?;
+        identity.size.filter(|_| identity.kind == EntryKind::File)
+    }
+
+    /// Refuses a copy that holds less than its source, which a dropped connection that reads as
+    /// the end of the file would otherwise publish, and a move would then delete the source.
+    ///
+    /// A source may change while it is read, so only less than it held both before and after is
+    /// short: a growing log or a truncated file is not an error. A source that never states a
+    /// size (an exported document) cannot be checked.
+    async fn check_complete(
+        &self,
+        item: &PlanItem,
+        size_before: Option<u64>,
+        copied: u64,
+        cancellation: &CancellationToken,
+    ) -> Result<(), ExecutionError> {
+        if size_before.is_some_and(|size| copied >= size) {
+            return Ok(());
+        }
+        let size_after = self.source_size(item, cancellation).await;
+        let Some(expected) = size_before.into_iter().chain(size_after).min() else {
+            return Ok(());
+        };
+        if copied >= expected {
+            return Ok(());
+        }
+        Err(fm_vfs::VfsError::Io {
+            message: format!("the transfer is incomplete: {copied} of {expected} bytes arrived"),
+        }
+        .into())
+    }
+
     /// The provider-native copy of one file, with its bytes reported and its pause followed while
     /// it runs (task 0492): the copy runs on a blocking thread, so this polls its shared control
     /// a few times a second to forward progress and the operation's pause state.
@@ -778,6 +821,9 @@ impl CopyExecutor {
         if let Some(staged) = &staged {
             progress.report_bytes(staged.size);
         } else if !cloned {
+            // What the source holds as the transfer starts, to tell a stream that ended early
+            // from the end of the file (task 0493).
+            let size_before = self.source_size(item, cancellation).await;
             let (mut reader, mut writer) = match &resumed {
                 Some(resumed) => {
                     self.open_resumed_streams(item, resumed, progress, pause, cancellation)
@@ -884,6 +930,13 @@ impl CopyExecutor {
             // and can keep a cancelled operation alive until the entire
             // payload has reached the server.
             drop(reader);
+            let transferred = match transferred {
+                Ok(bytes) => self
+                    .check_complete(item, size_before, resumed_offset + bytes, cancellation)
+                    .await
+                    .map(|()| bytes),
+                Err(error) => Err(error),
+            };
             if let Err(error) = transferred {
                 drop(writer);
                 return Err(error);

@@ -30,6 +30,15 @@ type Files = Arc<Mutex<HashMap<String, Vec<u8>>>>;
 type Directories = Arc<Mutex<HashSet<String>>>;
 /// `MFMT` times by path, as the `YYYYMMDDHHMMSS` text the client sent.
 type Times = Arc<Mutex<HashMap<String, String>>>;
+/// Downloads to cut short, by path.
+type Cuts = Arc<Mutex<HashMap<String, Cut>>>;
+
+/// A data connection that drops part-way through a `RETR`.
+#[derive(Debug, Clone, Copy)]
+struct Cut {
+    after: usize,
+    reported_complete: bool,
+}
 
 /// A running in-process plain-FTP server.
 ///
@@ -40,6 +49,7 @@ pub struct FtpFixture {
     files: Files,
     directories: Directories,
     times: Times,
+    cuts: Cuts,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -55,6 +65,25 @@ impl FtpFixture {
         self.times.lock().await.get(path).cloned()
     }
 
+    /// Makes every download of `path` stop after `after` bytes and report `426`.
+    pub async fn drop_download(&self, path: &str, after: usize) {
+        self.cut(path, after, false).await;
+    }
+
+    /// Makes every download of `path` stop after `after` bytes and still report `226`, as a
+    /// server does when its source shrank or a middlebox closed the data connection.
+    pub async fn truncate_download(&self, path: &str, after: usize) {
+        self.cut(path, after, true).await;
+    }
+
+    async fn cut(&self, path: &str, after: usize, reported_complete: bool) {
+        let cut = Cut {
+            after,
+            reported_complete,
+        };
+        self.cuts.lock().await.insert(path.to_owned(), cut);
+    }
+
     /// Starts a fixture on an ephemeral loopback port with an empty root.
     pub async fn start() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0")
@@ -66,6 +95,8 @@ impl FtpFixture {
         let files: Files = Arc::new(Mutex::new(HashMap::new()));
         let directories: Directories = Arc::new(Mutex::new(HashSet::from(["/".to_owned()])));
         let times: Times = Arc::new(Mutex::new(HashMap::new()));
+        let cuts: Cuts = Arc::default();
+        let served_cuts = Arc::clone(&cuts);
         let served_times = Arc::clone(&times);
         let served_files = Arc::clone(&files);
         let served_directories = Arc::clone(&directories);
@@ -74,7 +105,8 @@ impl FtpFixture {
                 let files = Arc::clone(&served_files);
                 let directories = Arc::clone(&served_directories);
                 let times = Arc::clone(&served_times);
-                tokio::spawn(async move { serve(stream, files, directories, times).await });
+                let cuts = Arc::clone(&served_cuts);
+                tokio::spawn(async move { serve(stream, files, directories, times, cuts).await });
             }
         });
         Self {
@@ -82,6 +114,7 @@ impl FtpFixture {
             files,
             directories,
             times,
+            cuts,
             task,
         }
     }
@@ -159,12 +192,31 @@ async fn listing(directory: &str, files: &Files, directories: &Directories) -> S
     listing
 }
 
+fn as_ascii(body: &[u8]) -> Vec<u8> {
+    let mut converted = Vec::with_capacity(body.len());
+    for &byte in body {
+        if byte == b'\n' {
+            converted.push(b'\r');
+        }
+        converted.push(byte);
+    }
+    converted
+}
+
 #[allow(clippy::too_many_lines)]
-async fn serve(stream: TcpStream, files: Files, directories: Directories, times: Times) {
+async fn serve(
+    stream: TcpStream,
+    files: Files,
+    directories: Directories,
+    times: Times,
+    cuts: Cuts,
+) {
     let (read, mut write) = stream.into_split();
     let mut lines = BufReader::new(read).lines();
     let mut data_listener: Option<TcpListener> = None;
     let mut rename_from: Option<String> = None;
+    // RFC 959: transfers are ASCII until `TYPE I`, which rewrites line endings on the way out.
+    let mut binary = false;
     if write.write_all(b"220 fm fixture\r\n").await.is_err() {
         return;
     }
@@ -173,7 +225,11 @@ async fn serve(stream: TcpStream, files: Files, directories: Directories, times:
         let reply: Result<(), std::io::Error> = match command.to_ascii_uppercase().as_str() {
             "USER" => write.write_all(b"331 password required\r\n").await,
             "PASS" => write.write_all(b"230 logged in\r\n").await,
-            "TYPE" | "NOOP" => write.write_all(b"200 ok\r\n").await,
+            "TYPE" => {
+                binary = argument.starts_with('I');
+                write.write_all(b"200 ok\r\n").await
+            }
+            "NOOP" => write.write_all(b"200 ok\r\n").await,
             "EPSV" => match TcpListener::bind("127.0.0.1:0").await {
                 Ok(listener) => {
                     let port = listener.local_addr().map(|addr| addr.port()).unwrap_or(0);
@@ -235,17 +291,24 @@ async fn serve(stream: TcpStream, files: Files, directories: Directories, times:
                 let body = files.lock().await.get(argument).cloned();
                 match body {
                     Some(body) => {
+                        let body = if binary { body } else { as_ascii(&body) };
                         if write.write_all(b"150 opening data\r\n").await.is_err() {
                             return;
                         }
                         let Some(listener) = data_listener.take() else {
                             return;
                         };
+                        let cut = cuts.lock().await.get(argument).copied();
+                        let sent = cut.map_or(body.len(), |cut| cut.after.min(body.len()));
                         if let Ok((mut data, _)) = listener.accept().await {
-                            let _ = data.write_all(&body).await;
+                            let _ = data.write_all(&body[..sent]).await;
                             let _ = data.shutdown().await;
                         }
-                        write.write_all(b"226 transfer complete\r\n").await
+                        if cut.is_some_and(|cut| !cut.reported_complete) {
+                            write.write_all(b"426 connection closed\r\n").await
+                        } else {
+                            write.write_all(b"226 transfer complete\r\n").await
+                        }
                     }
                     None => write.write_all(b"550 not found\r\n").await,
                 }

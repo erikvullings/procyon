@@ -1028,3 +1028,48 @@ async fn names_with_spaces_and_accents_reach_the_server_decoded() {
     stream.read_to_end(&mut body).await.unwrap();
     assert_eq!(body, b"abc");
 }
+
+/// Reads `path` from a real-protocol fixture through the provider.
+async fn download(
+    fixture: &fm_vfs_ftp::fixture::FtpFixture,
+    path: &str,
+) -> Result<std::io::Result<Vec<u8>>, VfsError> {
+    let provider = provider_at(false, fixture.addr.port());
+    let id = "11111111-1111-4111-8111-111111111111";
+    let location = Location::parse(&format!("ftp://{id}/{path}")).unwrap();
+    let entry = EntryRef {
+        id: fm_domain::EntryId::new(),
+        location,
+    };
+    let mut reader = provider.open_read(&entry, CancellationToken::new()).await?;
+    let mut body = Vec::new();
+    Ok(reader.read_to_end(&mut body).await.map(|_| body))
+}
+
+#[tokio::test]
+async fn a_download_is_binary_so_line_endings_survive() {
+    let fixture = fm_vfs_ftp::fixture::FtpFixture::start().await;
+    fixture.put("/lines.txt", b"one\ntwo\n").await;
+
+    let body = download(&fixture, "lines.txt").await.unwrap().unwrap();
+
+    assert_eq!(body, b"one\ntwo\n");
+}
+
+#[tokio::test]
+async fn a_dropped_data_connection_is_an_error_not_the_end_of_the_file() {
+    let fixture = fm_vfs_ftp::fixture::FtpFixture::start().await;
+    fixture.put("/big.bin", &[1; 200_000]).await;
+    fixture.drop_download("/big.bin", 70_000).await;
+
+    let result = download(&fixture, "big.bin").await.unwrap();
+
+    assert!(result.is_err(), "{:?}", result.map(|body| body.len()));
+}
+
+#[tokio::test]
+async fn a_refused_download_fails_to_open() {
+    let fixture = fm_vfs_ftp::fixture::FtpFixture::start().await;
+
+    assert!(download(&fixture, "missing.bin").await.is_err());
+}

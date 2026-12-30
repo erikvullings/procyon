@@ -7,14 +7,111 @@ use fm_vfs::{
     TransferCapabilities, TransferEndpoint, VfsError, WriteOptions,
 };
 use rustls_platform_verifier::ConfigVerifierExt;
-use std::{collections::BTreeMap, str::FromStr, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    future::Future,
+    pin::Pin,
+    str::FromStr,
+    sync::Arc,
+    task::{Context, Poll, ready},
+};
 use suppaftp::{
     Mode, Status,
     list::File,
     tokio::{AsyncFtpStream, AsyncRustlsConnector, AsyncRustlsFtpStream},
+    types::FileType,
+};
+use tokio::{
+    io::{AsyncRead, DuplexStream, ReadBuf},
+    sync::oneshot,
 };
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
+
+/// `RETR` on a background task, read through a bounded pipe. The pipe closing says nothing about
+/// whether the file arrived, so its end is only reported once the server has confirmed the
+/// transfer (task 0493): anything else would look like a complete, shorter file.
+struct Download {
+    data: DuplexStream,
+    outcome: Option<oneshot::Receiver<std::io::Result<()>>>,
+}
+
+/// Copies one data connection into the pipe and then asks the server whether that was all.
+macro_rules! transfer {
+    ($stream:expr, $path:expr, $pipe:ident, $opened:ident, $cancellation:ident) => {
+        match $stream.retr_as_stream($path).await {
+            Ok(mut data) => {
+                let _ = $opened.send(Ok(()));
+                let copied = tokio::select! {
+                    copied = tokio::io::copy(&mut data, &mut $pipe) => copied.map(drop),
+                    () = $cancellation.cancelled() => Err(std::io::ErrorKind::Interrupted.into()),
+                };
+                let finished = data.finish().await.map_err(std::io::Error::other);
+                copied.and(finished)
+            }
+            Err(error) => {
+                let _ = $opened.send(Err(map_ftp(error)));
+                return;
+            }
+        }
+    };
+}
+
+impl Download {
+    /// Fails when the server refuses the file; a later failure fails the read.
+    async fn start(
+        mut client: Client,
+        path: String,
+        cancellation: CancellationToken,
+    ) -> Result<ProviderReadStream, VfsError> {
+        let (mut pipe, data) = tokio::io::duplex(65536);
+        let (opened, open_result) = oneshot::channel();
+        let (finished, outcome) = oneshot::channel();
+        tokio::spawn(async move {
+            let result = match &mut client.transport {
+                Transport::Plain(stream) => {
+                    transfer!(stream, path, pipe, opened, cancellation)
+                }
+                Transport::Secure(stream) => {
+                    transfer!(stream, path, pipe, opened, cancellation)
+                }
+            };
+            // Nobody is left to tell when the reader is gone.
+            let _ = finished.send(result);
+        });
+        open_result.await.map_err(|_| VfsError::Io {
+            message: "the FTP download stopped before it started".into(),
+        })??;
+        Ok(Box::pin(Self {
+            data,
+            outcome: Some(outcome),
+        }))
+    }
+}
+
+impl AsyncRead for Download {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        let before = buf.filled().len();
+        ready!(Pin::new(&mut self.data).poll_read(cx, buf))?;
+        if buf.filled().len() > before || buf.remaining() == 0 {
+            return Poll::Ready(Ok(()));
+        }
+        let Some(outcome) = self.outcome.as_mut() else {
+            return Poll::Ready(Ok(()));
+        };
+        let result = ready!(Pin::new(outcome).poll(cx));
+        self.outcome = None;
+        Poll::Ready(result.unwrap_or_else(|_| {
+            Err(std::io::Error::other(
+                "the FTP download stopped unexpectedly",
+            ))
+        }))
+    }
+}
 
 /// Resolved connection parameters. The password must never be logged.
 #[derive(Clone)]
@@ -128,12 +225,21 @@ impl Client {
                 .login(&p.username, &p.password)
                 .await
                 .map_err(map_ftp)?;
+            stream
+                .transfer_type(FileType::Binary)
+                .await
+                .map_err(map_ftp)?;
             stream.set_mode(Mode::Passive);
             Transport::Secure(stream)
         } else {
             let mut stream = AsyncFtpStream::connect(address).await.map_err(map_ftp)?;
             stream
                 .login(&p.username, &p.password)
+                .await
+                .map_err(map_ftp)?;
+            // FTP starts in ASCII mode, which rewrites line endings.
+            stream
+                .transfer_type(FileType::Binary)
                 .await
                 .map_err(map_ftp)?;
             stream.set_mode(Mode::Passive);
@@ -766,25 +872,8 @@ impl FileSystemProvider for FtpFileSystemProvider {
     ) -> Result<ProviderReadStream, VfsError> {
         cancelled(&c)?;
         let p = Parsed::parse(&e.location)?;
-        let mut client = self.client(&p).await?;
-        let (mut tx, rx) = tokio::io::duplex(65536);
-        tokio::spawn(async move {
-            match &mut client.transport {
-                Transport::Plain(v) => {
-                    if let Ok(mut data) = v.retr_as_stream(p.path).await {
-                        let _ = tokio::select! {r=tokio::io::copy(&mut data,&mut tx)=>r,_=c.cancelled()=>Ok(0)};
-                        let _ = data.finish().await;
-                    }
-                }
-                Transport::Secure(v) => {
-                    if let Ok(mut data) = v.retr_as_stream(p.path).await {
-                        let _ = tokio::select! {r=tokio::io::copy(&mut data,&mut tx)=>r,_=c.cancelled()=>Ok(0)};
-                        let _ = data.finish().await;
-                    }
-                }
-            }
-        });
-        Ok(Box::pin(rx))
+        let client = self.client(&p).await?;
+        Download::start(client, p.path, c).await
     }
     async fn open_write(
         &self,

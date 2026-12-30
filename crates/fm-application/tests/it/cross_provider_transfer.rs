@@ -266,6 +266,44 @@ async fn ftp_to_local_copy_streams_through_the_real_operation_engine() {
     );
 }
 
+/// A download whose data connection drops must never be published, and a move must keep the
+/// source (task 0493): once with the server reporting the failure, once with it claiming success.
+#[tokio::test]
+async fn a_cut_download_never_publishes_and_a_move_keeps_its_source() {
+    for reported_complete in [false, true] {
+        for operation_type in [OperationKindDto::Copy, OperationKindDto::Move] {
+            let root = tempfile::tempdir().expect("temporary root");
+            let service = service(&root);
+            let fixture = FtpFixture::start().await;
+            let connection_id = register_ftp(&service, "Fixture FTP", &fixture).await;
+            let body = vec![5_u8; 300_000];
+            fixture.put("/big.bin", &body).await;
+            if reported_complete {
+                fixture.truncate_download("/big.bin", 100_000).await;
+            } else {
+                fixture.drop_download("/big.bin", 100_000).await;
+            }
+            let destination = root.path().join("downloads");
+            fs::create_dir(&destination).expect("create local destination");
+
+            let mut request = copy_request(
+                ftp_location(connection_id, "big.bin"),
+                Location::from_native_path(&destination).expect("local location"),
+            );
+            request.operation_type = operation_type;
+            let operation = service
+                .start_operation(request, None)
+                .expect("operation must be accepted");
+            let operation = await_terminal(&service, operation.id).await;
+
+            let case = format!("{operation_type:?}, reported complete: {reported_complete}");
+            assert_ne!(operation.state, OperationStateDto::Completed, "{case}");
+            assert!(!destination.join("big.bin").exists(), "{case}");
+            assert_eq!(fixture.get("/big.bin").await, Some(body), "{case}");
+        }
+    }
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Same-connection optimization, tested separately from cross-provider        */
 /*  streaming (task 0108 implementation notes)                                */
