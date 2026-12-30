@@ -9,12 +9,15 @@
 //! read and the chunk being written). Every transfer reserves that from one process-wide budget
 //! first, so many concurrent copies (0443) cannot add up beyond [`BUDGET_BYTES`].
 //!
+//! A paused transfer writes what it has queued, then gives its whole reservation back and takes
+//! one again on resume, so it never starves the copies that are running.
+//!
 //! Kept from the loop it replaces: pause waits between chunks, cancellation ends either side at
 //! once, progress is reported after every write, and on any error the caller drops the writer
 //! without shutting it down.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use fm_operations::{ExecutionError, OperationProgressReporter, PauseToken};
 use fm_vfs::{StreamTuning, VfsError};
@@ -120,13 +123,18 @@ where
     let mut queue = INITIAL_QUEUE.min(maximum_queue);
     // Chunks that exist at once: the queue, the one being filled and the one being written.
     let units = |chunks: usize| (chunk * chunks).min(BUDGET_BYTES) / BUDGET_UNIT;
-    let reservation = tokio::select! {
-        () = cancellation.cancelled() => return Err(cancelled()),
-        permit = budget.clone().acquire_many_owned(units(queue + 2).max(1) as u32) => {
-            permit.map_err(|_| cancelled())?
+    let reserve = async |chunks: usize| {
+        tokio::select! {
+            () = cancellation.cancelled() => Err(cancelled()),
+            permit = budget.clone().acquire_many_owned(units(chunks).max(1) as u32) => {
+                permit.map_err(|_| cancelled())
+            }
         }
     };
-    let mut reservations = vec![reservation];
+    // Both sides run in this one task; the locks only keep the future `Send`.
+    let reservations = Mutex::new(vec![reserve(queue + 2).await?]);
+    let queue_depth = AtomicUsize::new(queue);
+    let (reservations, queue_depth) = (&reservations, &queue_depth);
     // One slot per chunk that may exist; a chunk keeps its slot until it is written.
     let slots = Arc::new(Semaphore::new(queue + 2));
     let (sender, mut receiver) =
@@ -140,7 +148,6 @@ where
         async move {
             let mut total = 0_u64;
             loop {
-                pause.checkpoint().await;
                 if cancellation.is_cancelled() {
                     return Err(cancelled());
                 }
@@ -156,6 +163,30 @@ where
                         }
                     }
                 };
+                if pause.is_paused() {
+                    drop(slot);
+                    // Every slot free again means everything queued has been written.
+                    let chunks = queue_depth.load(Ordering::Acquire) + 2;
+                    let drained = tokio::select! {
+                        () = cancellation.cancelled() => return Err(cancelled()),
+                        all = slots.acquire_many(chunks as u32) => all.map_err(|_| cancelled())?,
+                    };
+                    reservations
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner())
+                        .clear();
+                    tokio::select! {
+                        () = cancellation.cancelled() => return Err(cancelled()),
+                        () = pause.checkpoint() => {}
+                    }
+                    let again = reserve(chunks).await?;
+                    reservations
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner())
+                        .push(again);
+                    drop(drained);
+                    continue;
+                }
                 let mut buffer = vec![0_u8; chunk];
                 let mut filled = 0;
                 while filled < chunk {
@@ -200,7 +231,7 @@ where
                 Err(mpsc::error::TryRecvError::Disconnected) => break,
                 Err(mpsc::error::TryRecvError::Empty) => {
                     // The very first chunk always has to be waited for.
-                    if !first && held_back.load(Ordering::Acquire) {
+                    if !first && !pause.is_paused() && held_back.load(Ordering::Acquire) {
                         starved += 1;
                         if starved >= STARVATIONS_BEFORE_GROWTH
                             && queue < maximum_queue
@@ -208,9 +239,13 @@ where
                                 .clone()
                                 .try_acquire_many_owned(units(1).max(1) as u32)
                         {
-                            reservations.push(extra);
+                            reservations
+                                .lock()
+                                .unwrap_or_else(|error| error.into_inner())
+                                .push(extra);
                             slots.add_permits(1);
                             queue += 1;
+                            queue_depth.store(queue, Ordering::Release);
                             starved = 0;
                         }
                     }
@@ -233,7 +268,6 @@ where
     };
 
     let (bytes, peak_queue) = tokio::try_join!(read_side, write_side)?;
-    drop(reservations);
     Ok(PumpStats { bytes, peak_queue })
 }
 
@@ -579,6 +613,58 @@ mod tests {
         let started = Instant::now();
         tokio::join!(copy(), copy());
         assert!(started.elapsed() >= alone * 2, "the budget did not hold");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_paused_copy_gives_its_buffers_back_and_takes_them_again() {
+        let tuning = StreamTuning::new(64 * 1024, 2);
+        // Room for exactly one transfer.
+        let room = (64 * 1024 * (INITIAL_QUEUE + 2)) / BUDGET_UNIT;
+        let budget = Arc::new(Semaphore::new(room));
+        let total = 8 * 64 * 1024;
+        let copy = async |pause: PauseToken| {
+            let mut reader = SlowReader::new(total, 64 * 1024, Duration::from_millis(10));
+            let mut writer = SlowWriter {
+                written: Arc::new(AtomicU64::new(0)),
+                delay: Duration::from_millis(10),
+                pattern: None,
+                writes: 0,
+                timer: None,
+            };
+            pump_measured(
+                &mut reader,
+                &mut writer,
+                Buffers {
+                    tuning,
+                    budget: &budget,
+                },
+                &pause,
+                &CancellationToken::new(),
+                &|_: u64| {},
+                None,
+            )
+            .await
+            .expect("copied")
+            .bytes
+        };
+        let paused = PauseToken::default();
+        let control = paused.clone();
+        let others = async {
+            sleep(Duration::from_millis(25)).await;
+            control.pause();
+            // A second copy gets the whole budget while the first is paused.
+            let second = tokio::time::timeout(Duration::from_secs(5), copy(pause())).await;
+            assert_eq!(
+                budget.available_permits(),
+                room,
+                "nothing is held while paused"
+            );
+            control.resume();
+            second.expect("the paused copy kept the budget")
+        };
+        let (first, second) = tokio::join!(copy(paused), others);
+        assert_eq!((first, second), (total as u64, total as u64));
+        assert_eq!(budget.available_permits(), room);
     }
 
     #[tokio::test(start_paused = true)]

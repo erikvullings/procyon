@@ -16,11 +16,13 @@ pub struct PauseToken {
 }
 
 impl PauseToken {
-    pub(crate) fn pause(&self) {
+    /// Pauses the work that checks this token.
+    pub fn pause(&self) {
         self.state.paused.store(true, Ordering::Release);
     }
 
-    pub(crate) fn resume(&self) {
+    /// Lets paused work continue.
+    pub fn resume(&self) {
         self.state.paused.store(false, Ordering::Release);
         self.state.resumed.notify_waiters();
     }

@@ -128,3 +128,6 @@ trip, that is about 4 MB/s regardless of bandwidth. The buffer size is fixed for
   (the default is ASCII, which rewrites line endings). The engine also refuses a streamed copy that
   holds less than its source did both before and after the transfer (provider `identity`; a source
   that states no size is not checked). Other providers' readers propagate their errors.
+- 2026-12-30 claude: **review fix.** A paused transfer kept its share of the 256 MiB budget, so
+  enough paused copies stopped new ones from starting. It now writes what is queued, releases the
+  reservation and takes it again on resume.
