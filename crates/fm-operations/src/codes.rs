@@ -68,6 +68,8 @@ pub mod entry_error {
     pub const TRANSFER_RETRIED: &str = "transferRetried";
     /// A verified copy differed from its source and was not published (task 0302).
     pub const VERIFICATION_MISMATCH: &str = "verificationMismatch";
+    /// A copy differed from its source but could not be compared to say where (`name`).
+    pub const VERIFICATION_MISMATCH_UNLOCATED: &str = "verificationMismatchUnlocated";
     /// A copy crossed providers and the destination refused the source's modification time
     /// (`name`, `detail`); the copy itself is complete (task 0494).
     pub const MODIFIED_TIME_NOT_KEPT: &str = "modifiedTimeNotKept";

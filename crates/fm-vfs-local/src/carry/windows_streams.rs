@@ -107,6 +107,16 @@ fn create_on_entry(path: &Path) -> io::Result<File> {
     Ok(file)
 }
 
+/// Removes every stream but the mark-of-the-web, after a copy that brought them all.
+pub(crate) fn strip_extra(path: &Path) -> io::Result<()> {
+    for name in names(path)? {
+        if !name.eq_ignore_ascii_case(MARK_OF_THE_WEB) {
+            std::fs::remove_file(stream_path(path, &name))?;
+        }
+    }
+    Ok(())
+}
+
 /// Copies the mark-of-the-web and, with `all`, every other stream.
 pub(super) fn copy(source: &Path, destination: &Path, all: bool) -> Vec<MetadataLoss> {
     let names = match names(source) {

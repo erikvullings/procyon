@@ -379,6 +379,8 @@ async fn a_native_copy_is_verified_without_reading_the_source_again() {
         .await;
 
         assert_eq!(result.is_err(), corrupt);
+        // The copy did not ask for Windows streams, so the native copy must not carry them.
+        assert!(provider.dropped_streams());
         assert_eq!(*reporter.verifications.lock().unwrap(), vec![expected]);
         assert_eq!(destination.join("source.bin").exists(), !corrupt);
         if !corrupt {
@@ -415,4 +417,54 @@ async fn a_server_side_copy_is_verified_by_the_server_hashes() {
             assert_eq!(provider.plain_reads() + provider.verification_reads(), 0);
         }
     }
+}
+
+/// Task 0495: once the digest showed a difference, being unable to compare byte for byte does not
+/// turn the copy into an unverified one: it is discarded.
+#[tokio::test]
+async fn a_copy_known_to_differ_is_discarded_even_if_it_cannot_be_compared() {
+    let reporter = JournalingReporter::default();
+    let (result, destination) = verified_copy_to(
+        Arc::new(ChangingSourceProvider {
+            opens: std::sync::atomic::AtomicUsize::new(0),
+            later_reads: LaterReads::Refused,
+        }),
+        Arc::new(ReadBackDestinationProvider {
+            inner: fm_vfs_local::LocalFileSystemProvider::new(),
+            mode: ReadBack::FlippedLastByte,
+        }),
+        b"abcdefghij",
+        &reporter,
+    )
+    .await;
+
+    let Err(ExecutionError::Warning { error }) = result else {
+        panic!("expected a mismatch, got {result:?}");
+    };
+    assert_eq!(error.code.as_deref(), Some("verificationMismatchUnlocated"));
+    assert_eq!(
+        *reporter.verifications.lock().unwrap(),
+        vec![fm_operations::VerificationOutcome::Mismatch]
+    );
+    assert!(!destination.join("source.bin").exists());
+    assert_eq!(leftover_partials(&destination), 0);
+}
+
+/// Task 0495: hashes the server merely stores (recorded at upload, carried along by its own
+/// copy) say nothing about the bytes it holds now, so they do not verify a server-side copy.
+#[tokio::test]
+async fn stored_server_hashes_do_not_verify_a_server_side_copy() {
+    let provider = Arc::new(NativeCopyProvider::stale_stored_hashes());
+    let reporter = JournalingReporter::default();
+    let (result, destination) = verified_copy_using(
+        TransferStrategy::ServerSideCopy,
+        provider.clone(),
+        provider.clone(),
+        b"copied on the server",
+        &reporter,
+    )
+    .await;
+
+    assert!(result.is_err(), "{result:?}");
+    assert!(!destination.join("source.bin").exists());
 }

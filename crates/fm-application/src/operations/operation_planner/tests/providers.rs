@@ -440,6 +440,8 @@ pub(super) struct ChangingSourceProvider {
 #[derive(Clone, Copy)]
 pub(super) enum LaterReads {
     FlippedLastByte,
+    /// Access is refused from the second read on.
+    Refused,
 }
 
 #[async_trait]
@@ -546,6 +548,13 @@ impl FileSystemProvider for ChangingSourceProvider {
         entry: &EntryRef,
         _cancellation: CancellationToken,
     ) -> Result<fm_vfs::ProviderReadStream, fm_vfs::VfsError> {
+        if matches!(self.later_reads, LaterReads::Refused)
+            && self.opens.load(std::sync::atomic::Ordering::SeqCst) > 0
+        {
+            return Err(fm_vfs::VfsError::PermissionDenied {
+                location: entry.location.uri.clone(),
+            });
+        }
         let path = entry.location.to_native_path().expect("native path");
         let mut bytes = tokio::fs::read(&path)
             .await
@@ -554,6 +563,7 @@ impl FileSystemProvider for ChangingSourceProvider {
             })?;
         if self.opens.fetch_add(1, Ordering::SeqCst) > 0 {
             match self.later_reads {
+                LaterReads::Refused => {}
                 LaterReads::FlippedLastByte => {
                     if let Some(last) = bytes.last_mut() {
                         *last ^= 0xFF;

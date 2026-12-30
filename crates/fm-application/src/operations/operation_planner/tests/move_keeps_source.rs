@@ -13,6 +13,8 @@ enum Fault {
     NoStatSize,
     /// Nothing states a size at all.
     NoSize,
+    /// A written copy cannot be read back to verify it.
+    NoReadBack,
 }
 
 struct Faulty {
@@ -64,7 +66,7 @@ impl FileSystemProvider for Faulty {
         cancellation: CancellationToken,
     ) -> Result<fm_domain::EntrySummary, VfsError> {
         let mut summary = self.inner.inspect(entry, cancellation).await?;
-        if self.fault != Fault::Metadata {
+        if matches!(self.fault, Fault::NoSize | Fault::NoStatSize) {
             summary.size = None;
         }
         Ok(summary)
@@ -118,6 +120,21 @@ impl FileSystemProvider for Faulty {
         cancellation: CancellationToken,
     ) -> Result<fm_vfs::ProviderReadStream, VfsError> {
         self.inner.open_read(entry, cancellation).await
+    }
+
+    async fn open_read_for_verification(
+        &self,
+        entry: &EntryRef,
+        cancellation: CancellationToken,
+    ) -> Result<fm_vfs::ProviderReadStream, VfsError> {
+        if self.fault == Fault::NoReadBack {
+            return Err(VfsError::UnsupportedCapability {
+                capability: ProviderCapabilities::READ,
+            });
+        }
+        self.inner
+            .open_read_for_verification(entry, cancellation)
+            .await
     }
 
     async fn open_write(
@@ -223,7 +240,8 @@ async fn move_with(fault: Fault, source: &Path, destination: &Path) -> Vec<Strin
         }],
         Some(destination),
         fm_operations::ConflictPolicy::Ask,
-    );
+    )
+    .with_verification(fault == Fault::NoReadBack);
     let cancellation = CancellationToken::new();
     let pause = PauseToken::default();
     let reporter = JournalingReporter::default();
@@ -316,4 +334,17 @@ async fn the_size_command_settles_completeness_where_the_listing_states_no_size(
 
     assert_eq!(codes, Vec::<String>::new());
     assert!(!source.exists());
+}
+
+/// Task 0495: a verified move that could not verify a copy keeps that file's source.
+#[tokio::test]
+async fn a_verified_move_keeps_the_source_of_a_copy_it_could_not_verify() {
+    let (_root, source, destination) = folders();
+    std::fs::write(source.join("a.txt"), b"a").unwrap();
+
+    let codes = move_with(Fault::NoReadBack, &source, &destination).await;
+
+    assert_eq!(codes, ["sourceKeptUnverified"]);
+    assert!(source.join("a.txt").exists());
+    assert!(destination.join("source/a.txt").exists());
 }

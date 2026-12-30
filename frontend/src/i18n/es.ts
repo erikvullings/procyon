@@ -4220,6 +4220,7 @@ export const es = {
     sourceMissing: 'El origen ya no existe; omitido.',
     transferRetried:
       'Problema temporal (intento {attempt} de {max}); se reintentará en {seconds} s: {cause}',
+    verificationMismatchUnlocated: 'La copia de {name} no coincidía con el origen y no se guardó.',
     verificationMismatch:
       'La copia de {name} difería de su origen (primera diferencia en el byte {offset}) y no se guardó.',
     metadataNotKept:

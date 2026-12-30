@@ -4211,6 +4211,7 @@ export const nl = {
     sourceMissing: 'De bron bestaat niet meer; overgeslagen.',
     transferRetried:
       'Tijdelijk probleem (poging {attempt} van {max}); opnieuw proberen over {seconds} s: {cause}',
+    verificationMismatchUnlocated: 'De kopie van {name} week af van de bron en is niet opgeslagen.',
     verificationMismatch:
       'De kopie van {name} week af van de bron (eerste verschil op byte {offset}) en is niet opgeslagen.',
     metadataNotKept:

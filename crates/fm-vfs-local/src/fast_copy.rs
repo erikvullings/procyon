@@ -56,6 +56,13 @@ pub(crate) fn copy_file(
     if allow_clone && !control.wants_digest() {
         crate::windows_copy::copy_file(source, destination, length, control, cancellation)?;
         make_writable(destination)?;
+        // `CopyFileExW` always brings every stream, whatever the operation keeps.
+        if control.drops_alternate_streams()
+            && let Err(error) = crate::carry::strip_extra_streams(destination)
+        {
+            let _ = std::fs::remove_file(destination);
+            return Err(error);
+        }
         return Ok(CopyMethod::System);
     }
     let mut output = OpenOptions::new()
@@ -319,6 +326,43 @@ mod tests {
         let data: Vec<u8> = (0..bytes).map(|index| (index % 251) as u8).collect();
         std::fs::write(&path, data).expect("source");
         path
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_system_copy_keeps_only_the_wanted_streams() {
+        let dir = tempfile::tempdir().expect("dir");
+        let source = fixture(dir.path(), 10);
+        let stream = |path: &Path, name: &str| {
+            let mut full = path.as_os_str().to_owned();
+            full.push(":");
+            full.push(name);
+            std::path::PathBuf::from(full)
+        };
+        std::fs::write(stream(&source, "Zone.Identifier"), b"[ZoneTransfer]").expect("zone");
+        std::fs::write(stream(&source, "extra"), b"x").expect("extra");
+
+        for drop in [false, true] {
+            let destination = dir.path().join(format!("copy-{drop}.bin"));
+            let control = CopyControl::default();
+            if drop {
+                control.drop_alternate_streams();
+            }
+            copy_file(
+                &source,
+                &destination,
+                &control,
+                &CancellationToken::new(),
+                true,
+            )
+            .expect("copied");
+
+            assert!(std::fs::metadata(stream(&destination, "Zone.Identifier")).is_ok());
+            assert_eq!(
+                std::fs::metadata(stream(&destination, "extra")).is_ok(),
+                !drop
+            );
+        }
     }
 
     #[test]

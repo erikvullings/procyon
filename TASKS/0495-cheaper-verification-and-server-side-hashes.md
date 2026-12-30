@@ -115,3 +115,11 @@ today transfer the file to hash it (provider docs).
   - Limits: on macOS `F_NOCACHE` does not evict pages the write left cached. A resumed copy and a
     mismatch still read the source again; a clone or a server-side copy without hashes reads it
     once, to compare. S3 native hashes are single-request MD5 `ETag`s only.
+- 2026-12-30 claude: **review fixes.** (1) A copy whose digest differs and that then cannot be
+  compared is discarded as a mismatch (`verificationMismatchUnlocated`), not published as "not
+  verified". (2) A verified move keeps the source of any file that could not be verified
+  (`sourceKeptUnverified`). (3) Windows unbuffered read-back falls back to the cache only when the
+  volume refuses unbuffered reads; other errors fail. (4) `CopyFileExW` copies are stripped of
+  alternate streams the operation does not keep (`Zone.Identifier` stays). (5) Server-side copies
+  are verified only by hashes computed now (`compute_sha256_on_server`, SFTP), never stored ones;
+  others are read back. Windows code (3, 4) not compiled or run here; the Windows CI job does that.

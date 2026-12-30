@@ -4201,6 +4201,7 @@ export const pl = {
     sourceMissing: 'Źródło już nie istnieje; pominięto.',
     transferRetried:
       'Tymczasowy problem (próba {attempt} z {max}); ponowna próba za {seconds} s: {cause}',
+    verificationMismatchUnlocated: 'Kopia {name} różniła się od źródła i nie została zapisana.',
     verificationMismatch:
       'Kopia pliku {name} różniła się od źródła (pierwsza różnica na bajcie {offset}) i nie została zapisana.',
     metadataNotKept:

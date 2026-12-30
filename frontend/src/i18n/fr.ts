@@ -4248,6 +4248,8 @@ export const fr = {
     sourceMissing: 'La source n’existe plus ; ignoré.',
     transferRetried:
       'Problème temporaire (tentative {attempt} sur {max}) ; nouvel essai dans {seconds} s : {cause}',
+    verificationMismatchUnlocated:
+      'La copie de {name} différait de sa source et n’a pas été enregistrée.',
     verificationMismatch:
       'La copie de {name} différait de sa source (première différence à l’octet {offset}) et n’a pas été enregistrée.',
     metadataNotKept:

@@ -22,6 +22,8 @@ pub(super) enum CopyComparison {
     },
     /// A provider cannot read one side back, so nothing could be compared.
     Unreadable,
+    /// The copy's digest differs, but the sides could not be compared to say where.
+    DifferentUnlocated,
 }
 
 /// Reads until `buffer` is full or the stream ends, returning how many bytes arrived.

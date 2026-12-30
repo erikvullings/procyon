@@ -11,6 +11,10 @@ pub(super) struct NativeCopyProvider {
     server_side: bool,
     /// What is stored (server side) or read back (local) differs from the source.
     corrupt: bool,
+    /// The server only has hashes it stored earlier, the same for every file.
+    stale_hashes: bool,
+    /// Whether the last native copy was told to leave the extra streams behind.
+    dropped_streams: std::sync::atomic::AtomicBool,
     plain_reads: AtomicUsize,
     verification_reads: AtomicUsize,
 }
@@ -21,6 +25,8 @@ impl NativeCopyProvider {
             inner: fm_vfs_local::LocalFileSystemProvider::new(),
             server_side: false,
             corrupt,
+            stale_hashes: false,
+            dropped_streams: std::sync::atomic::AtomicBool::new(false),
             plain_reads: AtomicUsize::new(0),
             verification_reads: AtomicUsize::new(0),
         }
@@ -31,6 +37,18 @@ impl NativeCopyProvider {
             server_side: true,
             ..Self::new(corrupt)
         }
+    }
+
+    /// A server-side copy that went wrong while both files carry the same stored hash.
+    pub(super) fn stale_stored_hashes() -> Self {
+        Self {
+            stale_hashes: true,
+            ..Self::server_side(true)
+        }
+    }
+
+    pub(super) fn dropped_streams(&self) -> bool {
+        self.dropped_streams.load(Ordering::SeqCst)
     }
 
     pub(super) fn plain_reads(&self) -> usize {
@@ -150,6 +168,8 @@ impl FileSystemProvider for NativeCopyProvider {
         _cancellation: CancellationToken,
         control: Arc<fm_vfs::CopyControl>,
     ) -> Result<bool, fm_vfs::VfsError> {
+        self.dropped_streams
+            .store(control.drops_alternate_streams(), Ordering::SeqCst);
         let mut bytes = read(&source.location)?;
         // A local chunked copy hashes what it reads; the real local provider would clone here
         // where the temp directory's filesystem can, and a clone has no digest.
@@ -179,10 +199,27 @@ impl FileSystemProvider for NativeCopyProvider {
         if !self.server_side {
             return Ok(None);
         }
+        let hashed = if self.stale_hashes {
+            b"recorded at upload".to_vec()
+        } else {
+            read(file)?
+        };
         Ok(Some(fm_vfs::NativeHash {
             algorithm: fm_vfs::HashAlgorithm::Sha256,
-            value: sha2::Sha256::digest(read(file)?).to_vec(),
+            value: sha2::Sha256::digest(hashed).to_vec(),
         }))
+    }
+
+    async fn compute_sha256_on_server(
+        &self,
+        file: &Location,
+        _cancellation: CancellationToken,
+    ) -> Result<Option<Vec<u8>>, fm_vfs::VfsError> {
+        use sha2::Digest as _;
+        if !self.server_side || self.stale_hashes {
+            return Ok(None);
+        }
+        Ok(Some(sha2::Sha256::digest(read(file)?).to_vec()))
     }
 
     async fn open_write(

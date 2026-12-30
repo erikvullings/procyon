@@ -18,6 +18,8 @@ mod macos_acl;
 mod windows_acl;
 #[cfg(windows)]
 mod windows_streams;
+#[cfg(windows)]
+pub(crate) use windows_streams::strip_extra as strip_extra_streams;
 
 fn loss(item: impl Into<String>, reason: &std::io::Error) -> MetadataLoss {
     MetadataLoss {

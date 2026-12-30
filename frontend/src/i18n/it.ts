@@ -4216,6 +4216,8 @@ export const it = {
     sourceMissing: 'L’origine non esiste più; saltato.',
     transferRetried:
       'Problema temporaneo (tentativo {attempt} di {max}); nuovo tentativo tra {seconds} s: {cause}',
+    verificationMismatchUnlocated:
+      'La copia di {name} differiva dall’originale e non è stata salvata.',
     verificationMismatch:
       'La copia di {name} era diversa dall’originale (prima differenza al byte {offset}) e non è stata salvata.',
     metadataNotKept:

@@ -4133,6 +4133,7 @@ export const en = {
     sourceMissing: 'The source no longer exists; skipped.',
     transferRetried:
       'Temporary problem (attempt {attempt} of {max}); trying again in {seconds} s: {cause}',
+    verificationMismatchUnlocated: 'The copy of {name} differed from its source and was not saved.',
     verificationMismatch:
       'The copy of {name} differed from its source (first difference at byte {offset}) and was not saved.',
     metadataNotKept:

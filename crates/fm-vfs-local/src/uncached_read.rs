@@ -83,8 +83,19 @@ fn bypass_cache(path: &Path, buffered: File) -> io::Result<ProviderReadStream> {
         });
     match unbuffered {
         Ok((first, reader)) => Ok(stream(first, reader)),
-        Err(_) => Ok(Box::pin(tokio::fs::File::from_std(buffered))),
+        Err(error) if unbuffered_refused(&error) => {
+            Ok(Box::pin(tokio::fs::File::from_std(buffered)))
+        }
+        // A failing disk or a lost share must not be hidden behind a read from the cache.
+        Err(error) => Err(error),
     }
+}
+
+/// Whether Windows says this volume cannot read unbuffered (as opposed to failing to read):
+/// `ERROR_INVALID_FUNCTION`, `ERROR_NOT_SUPPORTED` or `ERROR_INVALID_PARAMETER`.
+#[cfg(any(windows, test))]
+fn unbuffered_refused(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::Unsupported || matches!(error.raw_os_error(), Some(1 | 50 | 87))
 }
 
 /// Alignment of the buffer and of every read: covers 512-byte and 4 KiB sectors.
@@ -210,5 +221,16 @@ mod tests {
         }
         assert!(tolerate_unsupported(Err(io::Error::other("I/O error"))).is_err());
         assert!(tolerate_unsupported(Err(io::ErrorKind::StorageFull.into())).is_err());
+    }
+
+    #[test]
+    fn only_a_volume_that_cannot_read_unbuffered_falls_back_to_the_cache() {
+        for refused in [1, 50, 87] {
+            assert!(unbuffered_refused(&io::Error::from_raw_os_error(refused)));
+        }
+        // Access denied, a CRC error, a vanished network name.
+        for failed in [5, 23, 64] {
+            assert!(!unbuffered_refused(&io::Error::from_raw_os_error(failed)));
+        }
     }
 }

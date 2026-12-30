@@ -4253,6 +4253,8 @@ export const de = {
     sourceMissing: 'Die Quelle existiert nicht mehr; übersprungen.',
     transferRetried:
       'Vorübergehendes Problem (Versuch {attempt} von {max}); neuer Versuch in {seconds} s: {cause}',
+    verificationMismatchUnlocated:
+      'Die Kopie von {name} wich von der Quelle ab und wurde nicht gespeichert.',
     verificationMismatch:
       'Die Kopie von {name} wich von der Quelle ab (erster Unterschied bei Byte {offset}) und wurde nicht gespeichert.',
     metadataNotKept:

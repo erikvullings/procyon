@@ -347,7 +347,7 @@ impl OperationExecutor for MoveExecutor {
                     }
                 }
                 other => {
-                    // Skipped, failed or unverified: nothing was published, so the source stays.
+                    // Skipped or failed: nothing was published, so the source stays.
                     self.left_behind.store(true, Ordering::Release);
                     other
                 }

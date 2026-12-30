@@ -21,6 +21,7 @@ pub struct CopyControl {
     reported: AtomicU64,
     paused: AtomicBool,
     digest_wanted: AtomicBool,
+    drop_alternate_streams: AtomicBool,
     digest: OnceLock<CopyDigest>,
 }
 
@@ -44,6 +45,18 @@ impl CopyControl {
         let written = self.written.load(Ordering::Relaxed);
         let reported = self.reported.swap(written, Ordering::Relaxed);
         written.saturating_sub(reported)
+    }
+
+    /// Asks a copy whose system call carries every alternate data stream (Windows) to leave all
+    /// but the mark-of-the-web behind, because the operation does not keep them.
+    pub fn drop_alternate_streams(&self) {
+        self.drop_alternate_streams.store(true, Ordering::Release);
+    }
+
+    /// Whether [`drop_alternate_streams`](Self::drop_alternate_streams) was called.
+    #[must_use]
+    pub fn drops_alternate_streams(&self) -> bool {
+        self.drop_alternate_streams.load(Ordering::Acquire)
     }
 
     /// Asks the copy to hash the source while it copies, so that verifying it need not read the

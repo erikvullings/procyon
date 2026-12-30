@@ -4225,6 +4225,7 @@ export const pt = {
     sourceMissing: 'A origem já não existe; ignorado.',
     transferRetried:
       'Problema temporário (tentativa {attempt} de {max}); nova tentativa em {seconds} s: {cause}',
+    verificationMismatchUnlocated: 'A cópia de {name} diferia da origem e não foi guardada.',
     verificationMismatch:
       'A cópia de {name} diferia da origem (primeira diferença no byte {offset}) e não foi guardada.',
     metadataNotKept:

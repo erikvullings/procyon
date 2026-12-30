@@ -190,12 +190,8 @@ impl CopyExecutor {
         progress: &dyn OperationProgressReporter,
         pause: &PauseToken,
         cancellation: &CancellationToken,
-        want_digest: bool,
+        control: std::sync::Arc<fm_vfs::CopyControl>,
     ) -> Result<(bool, Option<fm_vfs::CopyDigest>), ExecutionError> {
-        let control = std::sync::Arc::new(fm_vfs::CopyControl::default());
-        if want_digest {
-            control.request_digest();
-        }
         let copy = self.source_provider.server_side_copy_controlled(
             &item.entry,
             temporary,
@@ -689,7 +685,9 @@ impl CopyExecutor {
         .await
         {
             Ok(CopyComparison::Identical) => Ok(Ok(partial_size)),
-            Ok(CopyComparison::Different { .. }) => Ok(Err(Some(Why::PartialMismatch))),
+            Ok(CopyComparison::Different { .. } | CopyComparison::DifferentUnlocated) => {
+                Ok(Err(Some(Why::PartialMismatch)))
+            }
             Ok(CopyComparison::Unreadable) => Ok(Err(Some(Why::Unverifiable))),
             Err(ExecutionError::Provider(error)) => unproven(error),
             Err(error) => Err(error),
@@ -717,25 +715,27 @@ impl CopyExecutor {
         }
     }
 
-    /// Whether the hashes the server holds for `source` and for its server-side `copy` are
-    /// equal. Any doubt is `false`, so the two are compared byte for byte instead.
+    /// Whether the server, hashing what it stores now, finds source and copy equal. Stored hashes
+    /// do not count: a server-side copy may carry over what was recorded at upload (task 0495).
     async fn server_hashes_match(
         &self,
         source: &Location,
         copy: &Location,
         cancellation: &CancellationToken,
     ) -> bool {
-        match self
+        let Ok(Some(expected)) = self
             .source_provider
-            .native_hash(source, cancellation.clone())
+            .compute_sha256_on_server(source, cancellation.clone())
             .await
-        {
-            Ok(Some(expected)) => {
-                self.provider_hash_matches(copy, &[expected], cancellation)
-                    .await
-            }
-            _ => false,
-        }
+        else {
+            return false;
+        };
+        matches!(
+            self.destination_provider
+                .compute_sha256_on_server(copy, cancellation.clone())
+                .await,
+            Ok(Some(found)) if found == expected
+        )
     }
 
     /// Opens the source after `resumed.offset` and the partial for appending at it, and counts
@@ -882,6 +882,13 @@ impl CopyExecutor {
         // Task 0108: the planner picked the strategy from both sides'
         // capabilities and endpoints; execution never re-derives it.
         // A resume appends to the destination by streaming, whatever the endpoints could do.
+        let control = std::sync::Arc::new(fm_vfs::CopyControl::default());
+        if verify {
+            control.request_digest();
+        }
+        if !carry.alternate_streams {
+            control.drop_alternate_streams();
+        }
         let (cloned, native_digest) =
             if self.transfer.strategy == TransferStrategy::ServerSideCopy && !in_place {
                 self.server_side_copy_with_progress(
@@ -890,7 +897,7 @@ impl CopyExecutor {
                     progress,
                     pause,
                     cancellation,
-                    verify,
+                    control,
                 )
                 .await?
             } else {
@@ -1086,9 +1093,10 @@ impl CopyExecutor {
                 }
                 _ => false,
             };
+            // `None` when there is no digest of the source to check the copy against.
             let by_digest = match &source_digest {
-                _ if by_provider_hash => DigestCheck::Matches,
-                Some((digests, bytes)) => {
+                _ if by_provider_hash => Some(DigestCheck::Matches),
+                Some((digests, bytes)) => Some(
                     check_copy_digest(
                         self.destination_provider.as_ref(),
                         &copy,
@@ -1097,15 +1105,15 @@ impl CopyExecutor {
                         pause,
                         cancellation,
                     )
-                    .await?
-                }
-                None => DigestCheck::Differs,
+                    .await?,
+                ),
+                None => None,
             };
             let comparison = match by_digest {
-                DigestCheck::Matches => CopyComparison::Identical,
-                DigestCheck::Unreadable => CopyComparison::Unreadable,
-                DigestCheck::Differs => {
-                    compare_copy(
+                Some(DigestCheck::Matches) => CopyComparison::Identical,
+                Some(DigestCheck::Unreadable) => CopyComparison::Unreadable,
+                differs => {
+                    let compared = compare_copy(
                         self.source_provider.as_ref(),
                         &item.entry,
                         self.destination_provider.as_ref(),
@@ -1114,7 +1122,14 @@ impl CopyExecutor {
                         pause,
                         cancellation,
                     )
-                    .await?
+                    .await?;
+                    // A copy already known to differ stays a mismatch when it cannot be compared.
+                    match (differs, compared) {
+                        (Some(DigestCheck::Differs), CopyComparison::Unreadable) => {
+                            CopyComparison::DifferentUnlocated
+                        }
+                        (_, compared) => compared,
+                    }
                 }
             };
             match comparison {
@@ -1130,11 +1145,8 @@ impl CopyExecutor {
                 CopyComparison::Unreadable => {
                     verified_outcome = Some(fm_operations::VerificationOutcome::NotVerified);
                 }
-                CopyComparison::Different {
-                    source_size,
-                    copy_size,
-                    offset,
-                } => {
+                difference @ (CopyComparison::Different { .. }
+                | CopyComparison::DifferentUnlocated) => {
                     progress.note_verification(fm_operations::VerificationOutcome::Mismatch);
                     let discarded = if in_place {
                         Ok(())
@@ -1146,19 +1158,11 @@ impl CopyExecutor {
                     *self.temporary.lock().unwrap_or_else(|e| e.into_inner()) = None;
                     discarded?;
                     let name = final_destination.name().unwrap_or_default();
-                    return Err(ExecutionError::warning(
-                        fm_operations::OperationEntryError::new(
-                            item.entry.clone(),
-                            format!(
-                                "The copy of {name} did not match its source ({source_size} vs {copy_size} bytes, first difference at byte {offset}) and was not saved."
-                            ),
-                        )
-                        .with_code(fm_operations::codes::entry_error::VERIFICATION_MISMATCH)
-                        .with_param("name", name)
-                        .with_param("sourceSize", source_size)
-                        .with_param("copySize", copy_size)
-                        .with_param("offset", offset),
-                    ));
+                    return Err(ExecutionError::warning(mismatch_warning(
+                        item.entry.clone(),
+                        &name,
+                        difference,
+                    )));
                 }
             }
         }
@@ -1274,8 +1278,10 @@ impl CopyExecutor {
             progress.note_verification(outcome);
         }
         // A move (`durable`) removes its source only when the copy is known to be whole.
-        let unverified_warning =
-            (self.durable && !complete).then(|| unverified_warning(&item.entry, final_destination));
+        let unverified =
+            !complete || verified_outcome == Some(fm_operations::VerificationOutcome::NotVerified);
+        let unverified_warning = (self.durable && unverified)
+            .then(|| unverified_warning(&item.entry, final_destination));
         // The copy is published; its date or other metadata may be off.
         let warnings: Vec<_> = time_warning
             .into_iter()
@@ -1323,7 +1329,40 @@ pub(super) fn carry_options(operation: &Operation) -> CarryOptions {
     }
 }
 
-/// A move's copy of a source that states no size.
+/// Why a copy that differs from its source was not saved.
+fn mismatch_warning(
+    source: EntryRef,
+    name: &str,
+    difference: CopyComparison,
+) -> fm_operations::OperationEntryError {
+    let CopyComparison::Different {
+        source_size,
+        copy_size,
+        offset,
+    } = difference
+    else {
+        return fm_operations::OperationEntryError::new(
+            source,
+            format!("The copy of {name} did not match its source and was not saved."),
+        )
+        .with_code(fm_operations::codes::entry_error::VERIFICATION_MISMATCH_UNLOCATED)
+        .with_param("name", name);
+    };
+    fm_operations::OperationEntryError::new(
+        source,
+        format!(
+            "The copy of {name} did not match its source ({source_size} vs {copy_size} bytes, first difference at byte {offset}) and was not saved."
+        ),
+    )
+    .with_code(fm_operations::codes::entry_error::VERIFICATION_MISMATCH)
+    .with_param("name", name)
+    .with_param("sourceSize", source_size)
+    .with_param("copySize", copy_size)
+    .with_param("offset", offset)
+}
+
+/// A move's copy that is not known to be whole: the source states no size, or the copy could not
+/// be read back.
 fn unverified_warning(
     source: &EntryRef,
     destination: &Location,
