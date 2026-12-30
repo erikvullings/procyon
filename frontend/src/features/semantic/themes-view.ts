@@ -39,6 +39,8 @@ import { newTabButton } from '../panes/tab-strip';
 import type { ClusterOperations } from '../photos/photo-cluster-apply';
 import { PhotoClusterController } from '../photos/photo-cluster-controller';
 import { PhotoClusterBody } from '../photos/photo-cluster-dialog';
+import { CasePanel } from './case-panel';
+import { createCases, type PinContext } from './cases';
 import type { PassageExplanation } from './concept-records';
 import {
   EMPTY_FACET_FILTER_DRAFT,
@@ -200,6 +202,7 @@ interface PassageAttrs {
   readonly failed: (message: string) => void;
   readonly decision?: PassageDecisionContext | undefined;
   readonly explanation?: PassageExplanation | undefined;
+  readonly onPin?: ((passage: ThemePassage, context?: PinContext) => void) | undefined;
 }
 
 /**
@@ -226,7 +229,7 @@ const PassageItem: FactoryComponent<PassageAttrs> = () => {
   return {
     oncreate: measure,
     onupdate: measure,
-    view: ({ attrs: { passage, attrs, failed, decision, explanation } }) => {
+    view: ({ attrs: { passage, attrs, failed, decision, explanation, onPin } }) => {
       const location = knowledgeProvenanceLabel(passage.provenance);
       const fields = retainedFieldsView(passage.provenance);
       const title = passageTitle(passage);
@@ -250,6 +253,17 @@ const PassageItem: FactoryComponent<PassageAttrs> = () => {
             ),
             location.length > 0 ? m('span.fm-themes-muted', ` · ${location}`) : undefined,
           ]),
+          onPin === undefined
+            ? undefined
+            : m(
+                'button.btn-flat.fm-pin',
+                {
+                  type: 'button',
+                  title: t('themes', 'casePinTitle'),
+                  onclick: () => onPin(passage),
+                },
+                t('themes', 'casePin'),
+              ),
           overflowing || expanded
             ? m(
                 'button.fm-themes-expand',
@@ -384,11 +398,25 @@ function passageRow(
   failed: (message: string) => void,
   decision?: PassageDecisionContext,
   explanation?: PassageExplanation,
+  onPin?: (passage: ThemePassage, context?: PinContext) => void,
 ): Vnode {
+  const context: PinContext | undefined =
+    decision === undefined
+      ? explanation?.pin
+      : { vocabularyId: decision.vocabularyId, conceptUri: decision.conceptUri };
+  const pin = onPin === undefined ? undefined : () => onPin(passage, context);
   return m(
     'li.fm-themes-passage',
     {
       key: passage.chunkId,
+      // `p` pins the focused passage; typing in one of its fields does not.
+      onkeydown: (event: KeyboardEvent) => {
+        if (event.key !== 'p' || event.ctrlKey || event.metaKey || event.altKey) return;
+        const target = event.target as HTMLElement;
+        if (target.closest('input, textarea, select') !== null || pin === undefined) return;
+        event.preventDefault();
+        pin();
+      },
       ...(decision === undefined || decision.chunkHash.length === 0
         ? {}
         : {
@@ -397,7 +425,7 @@ function passageRow(
             'data-concept-uri': decision.conceptUri,
           }),
     },
-    m(PassageItem, { passage, attrs, failed, decision, explanation }),
+    m(PassageItem, { passage, attrs, failed, decision, explanation, onPin: pin }),
   );
 }
 
@@ -407,6 +435,16 @@ const FormatSelect = Select<CorpusThemeExportFormat>();
 
 /** Corpus themes as a full pane view (map, theme list, details), like disk usage. */
 export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
+  let cases: ReturnType<typeof createCases> | undefined;
+
+  const casesFor = (attrs: ThemesViewAttrs) => (cases ??= createCases(() => attrs.client));
+
+  const pinner =
+    (attrs: ThemesViewAttrs) =>
+    (passage: ThemePassage, context?: PinContext): void => {
+      const workspaceId = activeScope()?.workspaceId;
+      if (workspaceId !== undefined) void casesFor(attrs).pin(workspaceId, passage, context);
+    };
   let busy = false;
   let error: string | undefined;
   let response: CorpusThemesResponse | undefined;
@@ -982,6 +1020,9 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
                 passages.find((item) => item.chunkId === picked.passage.chunkId) ?? picked.passage,
                 attrs,
                 fail,
+                undefined,
+                undefined,
+                pinner(attrs),
               ),
             ]),
           ]),
@@ -992,7 +1033,9 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
             m('p.fm-themes-muted', t('themes', 'examplesHint')),
             m(
               'ul.fm-themes-passages',
-              passages.map((passage) => passageRow(passage, attrs, fail)),
+              passages.map((passage) =>
+                passageRow(passage, attrs, fail, undefined, undefined, pinner(attrs)),
+              ),
             ),
           ]),
     ]);
@@ -1224,6 +1267,9 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
                   },
                 })
               : undefined,
+            cases?.message() === undefined
+              ? undefined
+              : m('p.fm-themes-notice.fm-case-message', { role: 'status' }, cases.message()),
             mode === 'vocabulary' && !photoMode
               ? m(VocabularyThemesPanel, {
                   client: attrs.client,
@@ -1232,7 +1278,9 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
                     : { labellingJobs: attrs.labellingJobs }),
                   scope: activeScope(),
                   renderPassage: (passage, failed, decision, explanation) =>
-                    passageRow(passage, attrs, failed, decision, explanation),
+                    passageRow(passage, attrs, failed, decision, explanation, pinner(attrs)),
+                  onPin: pinner(attrs),
+                  renderCases: (analysis) => m(CasePanel, { cases: casesFor(attrs), analysis }),
                   onSearchSources: attrs.onSearchSources,
                   appliedFilters,
                   filterDraft,

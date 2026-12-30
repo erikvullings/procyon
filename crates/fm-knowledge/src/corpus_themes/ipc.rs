@@ -214,6 +214,28 @@ impl CorpusThemeCapability for SemanticCorpusThemeCapability {
         }
     }
 
+    async fn chunk_evidence(
+        &self,
+        scope: CorpusScope,
+        chunk_id: String,
+        concept: Option<(String, String)>,
+    ) -> Result<Option<ChunkEvidence>, CorpusThemeCapabilityError> {
+        match self
+            .call(
+                ThemeRequest::ChunkEvidence {
+                    scope,
+                    chunk_id,
+                    concept,
+                },
+                None,
+            )
+            .await?
+        {
+            ThemeResponse::Evidence(evidence) => Ok(evidence.map(|evidence| *evidence)),
+            _ => Err(CorpusThemeError::Remote.into()),
+        }
+    }
+
     async fn concept_analysis(
         &self,
         scope: CorpusScope,

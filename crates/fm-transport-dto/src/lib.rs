@@ -13,12 +13,13 @@ pub mod application_uninstall;
 pub mod attributes;
 mod audio_tags;
 mod automation_rule;
+pub mod cases;
 pub mod chat;
 pub mod checksum;
 mod comic_compression;
 pub mod command_assessment;
 pub mod comparison;
-pub mod concept_analysis;
+mod concept_analysis;
 mod concept_records;
 pub mod connection;
 pub mod corpus_themes;
@@ -123,6 +124,7 @@ pub use automation_rule::{
     RuleConditionDto, RuleConditionsDto, RuleDateFieldDto, RuleDryRunDto, RuleGroupDto,
     RuleMatchDto, RuleScheduleDto, RuleTriggerDto,
 };
+pub use cases::*;
 pub use chat::{
     CancelChatReplyRequestDto, ChatConversationDto, ChatConversationSummaryDto, ChatFailureDto,
     ChatImageDto, ChatMessageDto, ChatReplyEventDto, ChatReplyRequestDto, ChatRoleDto,

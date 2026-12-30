@@ -12,6 +12,7 @@ import type {
   RecordSort,
   ThemePassage,
 } from '../../models';
+import type { PinContext } from './cases';
 import { summarise, timestampOf, urlAtTime } from './concept-records-model';
 import { type FacetFilter, withFacetFilters } from './facet-filters';
 import type { PassageHighlight } from './passage-highlight';
@@ -21,6 +22,7 @@ import { stanceLabel } from './stance';
 export interface PassageExplanation {
   readonly why: string;
   readonly highlight: PassageHighlight;
+  readonly pin?: PinContext;
   /** Where in a transcript the passage is, with a link when the original can start there. */
   readonly time?: { readonly label: string; readonly href?: string };
 }
@@ -33,6 +35,8 @@ export type RecordNarrowing = Pick<
 
 export interface ConceptRecordsAttrs {
   readonly narrow?: RecordNarrowing;
+  /** `p` on a row pins its strongest passage. */
+  readonly onPin?: (passage: ThemePassage, context?: PinContext) => void;
   readonly client: SemanticClient;
   readonly scope: RagScope;
   readonly vocabularyId: string;
@@ -134,11 +138,19 @@ export const ConceptRecordsPanel: FactoryComponent<ConceptRecordsAttrs> = () => 
     m.redraw();
   }
 
-  function explain(passage: RecordPassage, url?: string): PassageExplanation {
+  function explain(
+    attrs: ConceptRecordsAttrs,
+    passage: RecordPassage,
+    url?: string,
+  ): PassageExplanation {
     const sentence = sentences.get(passage.hit.passage.chunkId);
     const at = timestampOf(passage.hit.passage.excerpt, sentence);
     const href = at === undefined || url === undefined ? undefined : urlAtTime(url, at.seconds);
     return {
+      pin: {
+        vocabularyId: attrs.vocabularyId,
+        conceptUri: passage.hit.originalConceptUri || attrs.conceptUri,
+      },
       ...(at === undefined
         ? {}
         : { time: { label: at.label, ...(href === undefined ? {} : { href }) } }),
@@ -224,7 +236,7 @@ export const ConceptRecordsPanel: FactoryComponent<ConceptRecordsAttrs> = () => 
             (message) => {
               error = message;
             },
-            explain(passage, summary.url),
+            explain(attrs, passage, summary.url),
           ),
         ),
       ),
@@ -265,14 +277,29 @@ export const ConceptRecordsPanel: FactoryComponent<ConceptRecordsAttrs> = () => 
           return m(
             'li',
             { key: `${record.key.documentId}:${record.key.recordLine ?? ''}` },
-            m('button.fm-record-row', { type: 'button', onclick: () => void open(attrs, record) }, [
-              m('span.fm-record-title', summarise(record).title),
-              m('span.fm-themes-muted', facts(record)),
-              passage === undefined
-                ? undefined
-                : m('span.fm-record-excerpt', passage.hit.passage.excerpt),
-              passage === undefined ? undefined : m('span.fm-themes-muted', explain(passage).why),
-            ]),
+            m(
+              'button.fm-record-row',
+              {
+                type: 'button',
+                onclick: () => void open(attrs, record),
+                onkeydown: (event: KeyboardEvent) => {
+                  if (event.key !== 'p' || event.ctrlKey || event.metaKey || event.altKey) return;
+                  if (passage === undefined || attrs.onPin === undefined) return;
+                  event.preventDefault();
+                  attrs.onPin(passage.hit.passage, explain(attrs, passage).pin);
+                },
+              },
+              [
+                m('span.fm-record-title', summarise(record).title),
+                m('span.fm-themes-muted', facts(record)),
+                passage === undefined
+                  ? undefined
+                  : m('span.fm-record-excerpt', passage.hit.passage.excerpt),
+                passage === undefined
+                  ? undefined
+                  : m('span.fm-themes-muted', explain(attrs, passage).why),
+              ],
+            ),
           );
         }),
       ),

@@ -99,6 +99,27 @@ impl CorpusThemeCapability for CorpusThemeService {
         .map_err(CorpusThemeCapabilityError::from)
     }
 
+    async fn chunk_evidence(
+        &self,
+        scope: CorpusScope,
+        chunk_id: String,
+        concept: Option<(String, String)>,
+    ) -> Result<Option<ChunkEvidence>, CorpusThemeCapabilityError> {
+        let service = self.clone();
+        tokio::task::spawn_blocking(move || {
+            service.chunk_evidence(
+                &scope,
+                &chunk_id,
+                concept
+                    .as_ref()
+                    .map(|(vocabulary, concept)| (vocabulary.as_str(), concept.as_str())),
+            )
+        })
+        .await
+        .map_err(|_| CorpusThemeError::Cancelled)?
+        .map_err(CorpusThemeCapabilityError::from)
+    }
+
     async fn concept_analysis(
         &self,
         scope: CorpusScope,

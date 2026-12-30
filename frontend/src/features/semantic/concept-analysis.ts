@@ -538,6 +538,7 @@ export const ConceptAnalysisPanel: FactoryComponent<ConceptAnalysisAttrs> = () =
                       conceptUri: drill.conceptUri,
                       facets: attrs.facets,
                       narrow: drill.narrow,
+                      ...(attrs.onPin === undefined ? {} : { onPin: attrs.onPin }),
                       renderPassage: attrs.renderPassage,
                     }),
                   ]),

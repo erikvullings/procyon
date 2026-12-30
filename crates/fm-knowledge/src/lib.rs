@@ -5,6 +5,7 @@
 //! `fm-application` composes them and maps results to host DTOs; nothing in this crate depends
 //! on `fm-application`.
 
+pub mod cases;
 pub mod corpus_theme_export;
 pub mod corpus_themes;
 pub mod document_conversion;

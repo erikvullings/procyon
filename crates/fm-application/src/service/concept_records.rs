@@ -56,7 +56,7 @@ impl FileManagerService {
         })
     }
 
-    fn device_vocabulary(
+    pub(super) fn device_vocabulary(
         &self,
         vocabulary_id: &str,
     ) -> Result<crate::semantic_vocabulary::Vocabulary, ApplicationError> {

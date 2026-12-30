@@ -7,6 +7,7 @@ mod agent_rewind;
 mod automation;
 mod automation_rules;
 mod build;
+mod cases;
 mod chat;
 mod concept_records;
 mod connections;
@@ -274,6 +275,7 @@ pub struct FileManagerService {
     semantic_indexing_policy: crate::SemanticIndexingPolicy,
     vocabularies: crate::semantic_vocabulary::VocabularyCatalog,
     stance: crate::stance::StanceService,
+    cases: crate::cases::CaseStore,
     labelling: crate::labelling::LabellingService,
     pptx_preview: PptxPreviewService,
     structured_view: StructuredViewService,
@@ -594,6 +596,7 @@ impl FileManagerService {
                 &settings_directory,
             ),
             labelling: crate::labelling::LabellingService::default(),
+            cases: crate::cases::CaseStore::new(settings_directory.join("semantic-cases.json")),
             stance: crate::stance::StanceService::new(
                 settings_directory.join("semantic-stance-verdicts.json"),
             ),

@@ -240,6 +240,7 @@ pub(crate) fn request_to_wire(
         | ThemeRequest::RecordAnalystDecision { .. }
         | ThemeRequest::AnalystExamples { .. }
         | ThemeRequest::ConceptReviewSample { .. }
+        | ThemeRequest::ChunkEvidence { .. }
         | ThemeRequest::ConceptAnalysis { .. }
         | ThemeRequest::ConceptRecords { .. } => return None,
     }
@@ -935,6 +936,7 @@ pub(crate) fn response_to_pages(
         | ThemeResponse::AnalystDecision(_)
         | ThemeResponse::AnalystExamples(_)
         | ThemeResponse::ConceptReviewSample(_)
+        | ThemeResponse::Evidence(_)
         | ThemeResponse::Analysis(_)
         | ThemeResponse::Records(_) => malformed(),
     }

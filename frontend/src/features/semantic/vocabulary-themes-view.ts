@@ -5,6 +5,7 @@ import { type MapOrList, viewToggle } from '../../components/view-toggle';
 import { t } from '../../i18n';
 import type {
   AnalystDecisionKind,
+  ConceptAnalysisRequest,
   ConceptReviewSample,
   CorpusThemeOutcome,
   Period,
@@ -17,6 +18,7 @@ import type {
   VocabularyConceptTheme,
   VocabularyThemes,
 } from '../../models';
+import type { PinContext } from './cases';
 import { ConceptAnalysisPanel } from './concept-analysis';
 import { ConceptRecordsPanel, type PassageExplanation } from './concept-records';
 import {
@@ -65,6 +67,10 @@ export interface VocabularyThemesAttrs {
     decision?: PassageDecisionContext,
     explanation?: PassageExplanation,
   ) => Vnode;
+  /** Pins a passage to the active case. */
+  readonly onPin?: (passage: ThemePassage, context?: PinContext) => void;
+  /** The case file panel, given the analysis on screen. */
+  readonly renderCases?: (analysis: ConceptAnalysisRequest) => m.Children;
   /** Starts a search limited to the given authorized sources, about the given subject. */
   readonly onSearchSources: (sourceIds: readonly string[], subject: string) => void;
   /** Controlled filter state shared with the parent across mode remounts. */
@@ -902,6 +908,7 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
                   ...(period === undefined ? {} : { period }),
                   ...(stanceFilter === 'all' ? {} : { stance: stanceFilter }),
                 },
+                ...(attrs.onPin === undefined ? {} : { onPin: attrs.onPin }),
                 renderPassage: (passage, failed, explanation) =>
                   attrs.renderPassage(passage, failed, undefined, explanation),
               }),
@@ -1102,11 +1109,21 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
                         period = next;
                         if (next !== undefined) conceptMode = 'messages';
                       },
+                      ...(attrs.onPin === undefined ? {} : { onPin: attrs.onPin }),
                       renderPassage: (passage, failed, explanation) =>
                         attrs.renderPassage(passage, failed, undefined, explanation),
                     }),
                   )
                 : undefined,
+              attrs.scope === undefined
+                ? undefined
+                : attrs.renderCases?.({
+                    scope: attrs.scope,
+                    vocabularyId,
+                    ...(stanceFilter === 'all' ? {} : { stance: stanceFilter }),
+                    ...(period === undefined ? {} : { period }),
+                    facets: [...filtersFor(attrs)],
+                  }),
               m('.fm-vocab-layout', [
                 m(
                   'ul.fm-vocab-tree',

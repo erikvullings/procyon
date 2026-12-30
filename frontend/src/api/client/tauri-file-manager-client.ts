@@ -46,6 +46,7 @@ import type {
   CancelKnowledgeAnswerRequest,
   CancelKnowledgeSearchRequest,
   CancelLabellingJobRequest,
+  Case,
   ChatConversation,
   ChatConversationSummary,
   ChatFiles,
@@ -109,8 +110,10 @@ import type {
   EntryMetadataRequest,
   EntrySummary,
   ExecuteKnowledgeSearchRequest,
+  ExportCaseRequest,
   ExportCorpusThemesRequest,
   ExportCorpusThemesResponse,
+  ExportedCase,
   FaceClusterPage,
   FaceDetail,
   FacesComponentStatus,
@@ -188,6 +191,7 @@ import type {
   LinkDoctorPage,
   LinkOptions,
   LinkOptionsRequest,
+  ListCasesRequest,
   ListDirectoryRequest,
   ListFileTagsResult,
   ListKnowledgeRootsRequest,
@@ -205,6 +209,7 @@ import type {
   LlmRoles,
   LoadEditableFileRequest,
   Location,
+  ManifestCheck,
   McpServerStatus,
   MoveSemanticDataRequest,
   MusicDuplicatePage,
@@ -379,6 +384,7 @@ import type {
   TrashItem,
   UninstallSemanticComponentsRequest,
   Unsubscribe,
+  UpdateCaseRequest,
   UpdateConnectionRequest,
   UpdateFileTagRequest,
   UpdateGemmaMediaRequest,
@@ -399,6 +405,7 @@ import type {
   VerificationReport,
   VerifyConceptHitsRequest,
   VerifyConceptHitsResponse,
+  VerifyManifestRequest,
   VocabularyThemesResponse,
   Volume,
   WorkspaceCommand,
@@ -3570,6 +3577,22 @@ export class TauriFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<VerifyConceptHitsResponse> {
     return invoke<VerifyConceptHitsResponse>('verify_concept_hits', { request }, signal);
+  }
+
+  listCases(request: ListCasesRequest, signal?: AbortSignal): Promise<readonly Case[]> {
+    return invoke<readonly Case[]>('list_cases', { request }, signal);
+  }
+
+  updateCase(request: UpdateCaseRequest, signal?: AbortSignal): Promise<Case> {
+    return invoke<Case>('update_case', { request }, signal);
+  }
+
+  exportCase(request: ExportCaseRequest, signal?: AbortSignal): Promise<ExportedCase> {
+    return invoke<ExportedCase>('export_case', { request }, signal);
+  }
+
+  verifyCaseManifest(request: VerifyManifestRequest, signal?: AbortSignal): Promise<ManifestCheck> {
+    return invoke<ManifestCheck>('verify_case_manifest', { request }, signal);
   }
 
   analyzeConceptCounts(

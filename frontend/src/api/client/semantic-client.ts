@@ -17,6 +17,7 @@ import type {
   CancelKnowledgeAnswerRequest,
   CancelKnowledgeSearchRequest,
   CancelLabellingJobRequest,
+  Case,
   ChatConversation,
   ChatConversationSummary,
   ChatFiles,
@@ -46,8 +47,10 @@ import type {
   DocumentSummary,
   DocumentSummaryPreview,
   ExecuteKnowledgeSearchRequest,
+  ExportCaseRequest,
   ExportCorpusThemesRequest,
   ExportCorpusThemesResponse,
+  ExportedCase,
   FileApprovalAnswer,
   FileAssistantEvent,
   FileAssistantRequest,
@@ -75,6 +78,7 @@ import type {
   KnowledgeSearchResult,
   KnowledgeSourceLocation,
   LabellingJobs,
+  ListCasesRequest,
   ListKnowledgeRootsRequest,
   LlmDiscoveryChoice,
   LlmDiscoveryStatus,
@@ -86,6 +90,7 @@ import type {
   LlmProfileTestResult,
   LlmRole,
   LlmRoles,
+  ManifestCheck,
   McpServerStatus,
   MoveSemanticDataRequest,
   OverruleStanceRequest,
@@ -140,11 +145,13 @@ import type {
   StanceJobStatus,
   StartSemanticOcrRemediationRequest,
   UninstallSemanticComponentsRequest,
+  UpdateCaseRequest,
   UpdateGemmaMediaRequest,
   UpdateSemanticEligibilityOverridesRequest,
   UpdateSemanticRootWorkspacesRequest,
   VerifyConceptHitsRequest,
   VerifyConceptHitsResponse,
+  VerifyManifestRequest,
   VocabularyThemesResponse,
   WorkspaceId,
 } from '../../models';
@@ -200,6 +207,10 @@ export interface SemanticClient {
   ): Promise<VerifyConceptHitsResponse>;
 
   /** Progress of the latest stance verification job of a vocabulary. */
+  listCases(request: ListCasesRequest, signal?: AbortSignal): Promise<readonly Case[]>;
+  updateCase(request: UpdateCaseRequest, signal?: AbortSignal): Promise<Case>;
+  exportCase(request: ExportCaseRequest, signal?: AbortSignal): Promise<ExportedCase>;
+  verifyCaseManifest(request: VerifyManifestRequest, signal?: AbortSignal): Promise<ManifestCheck>;
   analyzeConceptCounts(
     request: ConceptAnalysisRequest,
     signal?: AbortSignal,

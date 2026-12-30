@@ -2818,6 +2818,25 @@ fn a_record_with_three_matching_chunks_is_one_row_that_says_why() {
         )
         .unwrap();
     assert_eq!(opened.records.len(), 1);
+    let pinned = opened.records[0].passages[0].hit.passage.chunk_id.clone();
+    let evidence = service
+        .chunk_evidence(&scope, &pinned, Some(("topics", CONCEPT_A)))
+        .unwrap()
+        .unwrap();
+    assert!(evidence.content.contains("harbour") && evidence.confidence.is_some());
+    assert!(
+        evidence
+            .facets
+            .iter()
+            .any(|facet| facet.key == "published_at")
+    );
+    // A passage outside the authorized sources does not exist.
+    assert_eq!(
+        service
+            .chunk_evidence(&scope_of(&["doc-b"]), &pinned, None)
+            .unwrap(),
+        None
+    );
     let positions = opened.records[0]
         .passages
         .iter()

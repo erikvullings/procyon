@@ -116,6 +116,10 @@ fn corpus_themes_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(
             routes::corpus_themes::sample_concept_hits
         ))
+        .routes(utoipa_axum::routes!(routes::cases::list_cases))
+        .routes(utoipa_axum::routes!(routes::cases::update_case))
+        .routes(utoipa_axum::routes!(routes::cases::export_case))
+        .routes(utoipa_axum::routes!(routes::cases::verify_case_manifest))
         .routes(utoipa_axum::routes!(
             routes::concept_records::concept_analysis
         ))

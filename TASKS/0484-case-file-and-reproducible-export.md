@@ -1,6 +1,6 @@
 # 0484 Case file and reproducible export of findings
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: frontend, backend, semantic
 Depends on: 0477, 0480
@@ -57,3 +57,17 @@ produced a count. Without that, results cannot be reproduced or defended.
 - 2026-12-19 claude: drafted from the JSONL/SKOS review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-30 claude: done, with gaps. Store, renderers and manifest comparison in
+  `fm-knowledge/src/cases/` (not `fm-application`, next to verdicts and themes); composition in
+  `fm-application/src/service/cases.rs`; a client names only source + chunk, the passage itself is
+  read server-side (`fm-semantic-worker/src/pinned_chunk.rs`); UI `cases.ts`, `case-panel.ts`,
+  Pin button and `p`. Gaps:
+  - only a case exports with provenance: no direct export of a concept's messages or of an analysis
+    panel with a manifest (pin first; panel CSV from 0481 has no header).
+  - PDF is printing the HTML report.
+  - no pin in the evidence list; cluster view pins, but the case panel sits in the vocabulary view.
+  - no case delete; no "reviewed" log action.
+  - the file digest is taken at pin time, so an edit between indexing and pinning goes unnoticed;
+    pinning and exporting read whole source files.
+  - attached desktop hosts cannot change or export cases (shared file has one writer).
+  - not tried with a real library, in the desktop app (download) or on Windows.

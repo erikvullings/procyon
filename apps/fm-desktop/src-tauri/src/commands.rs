@@ -3923,6 +3923,26 @@ service_command! {
 }
 
 service_command! {
+/// Case files: list cases.
+    [async result] list_cases(request: fm_transport_dto::ListCasesRequestDto) -> Vec<fm_transport_dto::CaseDto> = list_cases(&desktop_semantic_access(), request);
+}
+
+service_command! {
+/// Case files: update case.
+    [async result] update_case(request: fm_transport_dto::UpdateCaseRequestDto) -> fm_transport_dto::CaseDto = update_case(&desktop_semantic_access(), request);
+}
+
+service_command! {
+/// Case files: export case.
+    [async result] export_case(request: fm_transport_dto::ExportCaseRequestDto) -> fm_transport_dto::ExportedCaseDto = export_case(&desktop_semantic_access(), request);
+}
+
+service_command! {
+/// Case files: verify case manifest.
+    [async result] verify_case_manifest(request: fm_transport_dto::VerifyManifestRequestDto) -> fm_transport_dto::ManifestCheckDto = verify_case_manifest(&desktop_semantic_access(), request);
+}
+
+service_command! {
 /// Concept matches over time, sources and each other.
     [async result] analyze_concept_counts(request: fm_transport_dto::ConceptAnalysisRequestDto) -> fm_transport_dto::ConceptAnalysisDto = concept_analysis(&desktop_semantic_access(), request);
 }

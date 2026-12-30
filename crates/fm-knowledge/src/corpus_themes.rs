@@ -20,6 +20,7 @@ use fm_semantic_worker::corpus_themes::{
     CorpusThemeConfig, CorpusThemeError, CorpusThemeService, CorpusThemeStatus, CorpusThemes,
     ThemePassage, ThemeSources,
 };
+use fm_semantic_worker::pinned_chunk::ChunkEvidence;
 use fm_semantic_worker::semantic_storage::{
     AnalystDecision, AnalystDecisionAck, ConceptReviewSample, StorageError, VerifiedAnalystText,
 };
@@ -235,6 +236,16 @@ pub trait CorpusThemeCapability: Send + Sync {
         _sample_size: usize,
         _seed: Option<u64>,
     ) -> Result<ConceptReviewSample, CorpusThemeCapabilityError> {
+        Err(CorpusThemeCapabilityError::Unavailable)
+    }
+
+    /// Reads one passage of the scope (task 0484).
+    async fn chunk_evidence(
+        &self,
+        _scope: CorpusScope,
+        _chunk_id: String,
+        _concept: Option<(String, String)>,
+    ) -> Result<Option<ChunkEvidence>, CorpusThemeCapabilityError> {
         Err(CorpusThemeCapabilityError::Unavailable)
     }
 

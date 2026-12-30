@@ -18,6 +18,7 @@ import type {
   CancelKnowledgeAnswerRequest,
   CancelKnowledgeSearchRequest,
   CancelLabellingJobRequest,
+  Case,
   ChatConversation,
   ChatConversationSummary,
   ChatFiles,
@@ -47,8 +48,10 @@ import type {
   DocumentSummary,
   DocumentSummaryPreview,
   ExecuteKnowledgeSearchRequest,
+  ExportCaseRequest,
   ExportCorpusThemesRequest,
   ExportCorpusThemesResponse,
+  ExportedCase,
   FileApprovalAnswer,
   FileAssistantEvent,
   FileAssistantRequest,
@@ -77,6 +80,7 @@ import type {
   KnowledgeSourceLocation,
   LabellingConfig,
   LabellingJobs,
+  ListCasesRequest,
   ListKnowledgeRootsRequest,
   LlmDiscoveryChoice,
   LlmDiscoveryStatus,
@@ -89,6 +93,7 @@ import type {
   LlmRole,
   LlmRoles,
   LlmWireProtocol,
+  ManifestCheck,
   McpServerStatus,
   MoveSemanticDataRequest,
   OverruleStanceRequest,
@@ -146,12 +151,14 @@ import type {
   StanceVerdict,
   StartSemanticOcrRemediationRequest,
   UninstallSemanticComponentsRequest,
+  UpdateCaseRequest,
   UpdateGemmaMediaRequest,
   UpdateSemanticEligibilityOverridesRequest,
   UpdateSemanticRootWorkspacesRequest,
   UpdateSemanticVocabularyLabellingRequest,
   VerifyConceptHitsRequest,
   VerifyConceptHitsResponse,
+  VerifyManifestRequest,
   VocabularyThemesResponse,
   WorkspaceId,
 } from '../../models';
@@ -161,6 +168,7 @@ import {
   labellingConfigOrDefault,
 } from '../../models';
 import type { FacetFilterDto } from '../generated/models';
+import { MockCases } from './mock-cases';
 import type { MockContext } from './mock-context';
 import {
   mockAnalystDecisionKey,
@@ -806,6 +814,7 @@ const stanceKey = (vocabularyId: string, conceptUri: string, chunkHash: string):
   JSON.stringify([vocabularyId, conceptUri, chunkHash]);
 
 export class MockSemanticClient implements SemanticClient {
+  private readonly cases = new MockCases();
   /** Latest analyst decision per (vocabulary, original concept, record, content hash). */
   private readonly analystDecisions = new Map<string, AnalystDecision>();
   /** Current stored review cohort per vocabulary, original concept, and facet scope. */
@@ -2864,6 +2873,22 @@ export class MockSemanticClient implements SemanticClient {
     return this.stanceStatus?.vocabularyId === vocabularyId
       ? this.stanceStatus
       : { vocabularyId, running: false, total: 0, done: 0, failed: 0, cancelled: false };
+  }
+
+  listCases(request: ListCasesRequest, signal?: AbortSignal): Promise<readonly Case[]> {
+    return this.ctx.perform('listCases', signal, () => this.cases.list(request));
+  }
+
+  updateCase(request: UpdateCaseRequest, signal?: AbortSignal): Promise<Case> {
+    return this.ctx.perform('updateCase', signal, () => this.cases.update(request));
+  }
+
+  exportCase(request: ExportCaseRequest, signal?: AbortSignal): Promise<ExportedCase> {
+    return this.ctx.perform('exportCase', signal, () => this.cases.export(request));
+  }
+
+  verifyCaseManifest(request: VerifyManifestRequest, signal?: AbortSignal): Promise<ManifestCheck> {
+    return this.ctx.perform('verifyCaseManifest', signal, () => this.cases.verify(request));
   }
 
   analyzeConceptCounts(

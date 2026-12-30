@@ -63,6 +63,7 @@ pub mod photo_clusters;
 pub mod photo_ipc;
 #[cfg(feature = "zvec")]
 pub mod photo_vectors;
+pub mod pinned_chunk;
 pub mod rag_retrieval;
 pub mod representative_selection;
 pub mod semantic_search;

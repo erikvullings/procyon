@@ -11397,6 +11397,277 @@
         }
       }
     },
+    "/api/v1/semantic/cases/export": {
+      "post": {
+        "operationId": "exportCase",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportCaseRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportedCaseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/semantic/cases/list": {
+      "post": {
+        "operationId": "listCases",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListCasesRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CaseDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/semantic/cases/update": {
+      "post": {
+        "operationId": "updateCase",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCaseRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/semantic/cases/verify": {
+      "post": {
+        "operationId": "verifyCaseManifest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyManifestRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManifestCheckDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/semantic/components/capabilities": {
       "get": {
         "summary": "Reports semantic component authority and supported operations.",
@@ -20124,6 +20395,473 @@
           }
         }
       },
+      "CaseChangeDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Creates a case.",
+            "required": [
+              "name",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "create"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "description": "Its name."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Renames a case.",
+            "required": [
+              "caseId",
+              "name",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "rename"
+                ]
+              },
+              "caseId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The case."
+              },
+              "name": {
+                "type": "string",
+                "description": "Its new name."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Pins a passage.",
+            "required": [
+              "caseId",
+              "item",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "add"
+                ]
+              },
+              "caseId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The case."
+              },
+              "item": {
+                "$ref": "#/components/schemas/NewCaseItemDto",
+                "description": "The passage."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Unpins an item.",
+            "required": [
+              "caseId",
+              "itemId",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "remove"
+                ]
+              },
+              "caseId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The case."
+              },
+              "itemId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The item."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Sets an item's note and tags.",
+            "required": [
+              "caseId",
+              "itemId",
+              "note",
+              "tags",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "annotate"
+                ]
+              },
+              "caseId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The case."
+              },
+              "itemId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The item."
+              },
+              "note": {
+                "type": "string",
+                "description": "The note."
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The tags."
+              }
+            }
+          }
+        ],
+        "description": "One change to the cases of a workspace."
+      },
+      "CaseDto": {
+        "type": "object",
+        "description": "A named collection of findings in one workspace.",
+        "required": [
+          "id",
+          "name",
+          "createdAtMs",
+          "items",
+          "log"
+        ],
+        "properties": {
+          "createdAtMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Creation time, Unix milliseconds."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Case identity."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseItemDto"
+            },
+            "description": "Pinned findings."
+          },
+          "log": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseLogEntryDto"
+            },
+            "description": "What happened to the case, oldest first; only ever appended to."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          }
+        }
+      },
+      "CaseExportFormatDto": {
+        "type": "string",
+        "description": "The file format of an export.",
+        "enum": [
+          "csv",
+          "jsonl",
+          "html"
+        ]
+      },
+      "CaseItemDto": {
+        "type": "object",
+        "description": "A pinned passage with its provenance, as it was when pinned.",
+        "required": [
+          "id",
+          "addedAtMs",
+          "sourceId",
+          "chunkId",
+          "title",
+          "sourceFile",
+          "excerpt",
+          "note",
+          "tags"
+        ],
+        "properties": {
+          "addedAtMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it was pinned."
+          },
+          "byteOffset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Byte offset of that line.",
+            "minimum": 0
+          },
+          "chunkId": {
+            "type": "string",
+            "description": "Passage identity."
+          },
+          "conceptLabel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its label."
+          },
+          "conceptUri": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Concept it was found under."
+          },
+          "confidence": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Match confidence."
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Publication date."
+          },
+          "decision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Analyst decision."
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "The passage text."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Item identity."
+          },
+          "line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "One-based line in the source file.",
+            "minimum": 0
+          },
+          "note": {
+            "type": "string",
+            "description": "The analyst's note."
+          },
+          "promptDigest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Digest of the verification prompt."
+          },
+          "rationale": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The verdict's reason."
+          },
+          "referenceUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the original was published."
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Publisher."
+          },
+          "sourceFile": {
+            "type": "string",
+            "description": "Location of the source file."
+          },
+          "sourceId": {
+            "type": "string",
+            "description": "Authorized source it came from."
+          },
+          "sourceSha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SHA-256 of that file when the passage was pinned."
+          },
+          "stance": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Model verdict on the passage."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The analyst's tags."
+          },
+          "title": {
+            "type": "string",
+            "description": "File title."
+          },
+          "verifierModel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Model that gave the verdict."
+          }
+        }
+      },
+      "CaseLogEntryDto": {
+        "type": "object",
+        "description": "One entry of a case's activity log.",
+        "required": [
+          "atMs",
+          "action",
+          "detail"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`created`, `renamed`, `added`, `removed`, `annotated` or `exported`."
+          },
+          "atMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix milliseconds."
+          },
+          "detail": {
+            "type": "string",
+            "description": "What it was done to."
+          }
+        }
+      },
+      "CaseManifestDto": {
+        "type": "object",
+        "description": "What produced an export, so that it can be checked and repeated.",
+        "required": [
+          "procyonVersion",
+          "exportedAtMs",
+          "indexRevision",
+          "embeddingModel",
+          "vocabularyId",
+          "vocabularyDigest",
+          "labellingConfig",
+          "verifierModels",
+          "promptDigests",
+          "analysis",
+          "matchingRecords",
+          "concepts",
+          "sources"
+        ],
+        "properties": {
+          "analysis": {
+            "$ref": "#/components/schemas/ConceptAnalysisRequestDto",
+            "description": "Scope, vocabulary and filters of the analysis."
+          },
+          "concepts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManifestCountDto"
+            },
+            "description": "Records per top concept."
+          },
+          "embeddingModel": {
+            "type": "string",
+            "description": "Embedding model identity."
+          },
+          "exportedAtMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Export time, Unix milliseconds."
+          },
+          "indexRevision": {
+            "type": "string",
+            "description": "Digest of the indexed documents in scope."
+          },
+          "labellingConfig": {
+            "type": "string",
+            "description": "Matching thresholds."
+          },
+          "matchingRecords": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records carrying any top concept.",
+            "minimum": 0
+          },
+          "procyonVersion": {
+            "type": "string",
+            "description": "Procyon version."
+          },
+          "promptDigests": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Prompt digests of those verdicts."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManifestSourceDto"
+            },
+            "description": "Source files of the items."
+          },
+          "verifierModels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Models that gave the items' verdicts."
+          },
+          "vocabularyDigest": {
+            "type": "string",
+            "description": "SHA-256 of the vocabulary's content."
+          },
+          "vocabularyId": {
+            "type": "string",
+            "description": "Vocabulary."
+          }
+        }
+      },
       "CertificateDto": {
         "type": "object",
         "description": "The public facts of one certificate.",
@@ -25889,6 +26627,30 @@
           }
         }
       },
+      "ExportCaseRequestDto": {
+        "type": "object",
+        "description": "Exports a case.",
+        "required": [
+          "caseId",
+          "format",
+          "analysis"
+        ],
+        "properties": {
+          "analysis": {
+            "$ref": "#/components/schemas/ConceptAnalysisRequestDto",
+            "description": "The analysis the findings came from: its scope, vocabulary and filters."
+          },
+          "caseId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The case."
+          },
+          "format": {
+            "$ref": "#/components/schemas/CaseExportFormatDto",
+            "description": "File format."
+          }
+        }
+      },
       "ExportCorpusThemesRequestDto": {
         "type": "object",
         "description": "Exports the themes of one authorized scope to a file\n(`POST /api/v1/semantic/themes/export`).\n\nThe analysis is recomputed (or reused) on the backend for the re-authorized scope, never taken\nfrom the caller, and the file is written through the destination provider's audited `WRITE`\npath like every other file this application creates.",
@@ -26010,6 +26772,29 @@
               "$ref": "#/components/schemas/SettingsSectionDto"
             },
             "description": "The sections to include."
+          }
+        }
+      },
+      "ExportedCaseDto": {
+        "type": "object",
+        "description": "An export, ready to be saved.",
+        "required": [
+          "fileName",
+          "content",
+          "manifest"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "File content."
+          },
+          "fileName": {
+            "type": "string",
+            "description": "Suggested file name."
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/CaseManifestDto",
+            "description": "What produced it."
           }
         }
       },
@@ -32553,6 +33338,20 @@
           "absolute"
         ]
       },
+      "ListCasesRequestDto": {
+        "type": "object",
+        "description": "Lists the cases of a workspace.",
+        "required": [
+          "workspaceId"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Workspace."
+          }
+        }
+      },
       "ListDirectoryChildrenRequest": {
         "type": "object",
         "description": "Requests the immediate child directories of a location, for the directory-tree sidebar\n(`POST /api/v1/directories/children`, task 0139). Unlike [`ListDirectoryRequest`], this is not\nbound to a pane or workspace: expanding a tree node is independent of any pane's own listing\nsession.",
@@ -33639,6 +34438,94 @@
           }
         }
       },
+      "ManifestChangeDto": {
+        "type": "object",
+        "description": "Something that differs from the manifest.",
+        "required": [
+          "field",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "after": {
+            "type": "string",
+            "description": "The value now."
+          },
+          "before": {
+            "type": "string",
+            "description": "The manifest's value."
+          },
+          "field": {
+            "type": "string",
+            "description": "What differs."
+          }
+        }
+      },
+      "ManifestCheckDto": {
+        "type": "object",
+        "description": "Whether an export can still be reproduced.",
+        "required": [
+          "reproduced",
+          "changes"
+        ],
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManifestChangeDto"
+            },
+            "description": "Everything that differs."
+          },
+          "reproduced": {
+            "type": "boolean",
+            "description": "The counts came out the same."
+          }
+        }
+      },
+      "ManifestCountDto": {
+        "type": "object",
+        "description": "Records carrying one concept.",
+        "required": [
+          "conceptUri",
+          "records"
+        ],
+        "properties": {
+          "conceptUri": {
+            "type": "string",
+            "description": "Concept."
+          },
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records.",
+            "minimum": 0
+          }
+        }
+      },
+      "ManifestSourceDto": {
+        "type": "object",
+        "description": "A source file and its contents' digest.",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "changedSincePinned": {
+            "type": "boolean",
+            "description": "The file is not what it was when a passage of it was pinned."
+          },
+          "file": {
+            "type": "string",
+            "description": "Location."
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SHA-256 of the file, absent when it could not be read."
+          }
+        }
+      },
       "MapBasemapKindDto": {
         "type": "string",
         "description": "Where basemap imagery comes from.",
@@ -34637,6 +35524,38 @@
           "afp",
           "nfs"
         ]
+      },
+      "NewCaseItemDto": {
+        "type": "object",
+        "description": "A passage to pin, by identity only: everything about it is read from the index.",
+        "required": [
+          "sourceId",
+          "chunkId"
+        ],
+        "properties": {
+          "chunkId": {
+            "type": "string",
+            "description": "Passage identity."
+          },
+          "conceptUri": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Concept it was annotated with."
+          },
+          "sourceId": {
+            "type": "string",
+            "description": "Authorized source."
+          },
+          "vocabularyId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Vocabulary of the concept."
+          }
+        }
       },
       "NoThemeDto": {
         "type": "object",
@@ -51197,6 +52116,25 @@
         },
         "additionalProperties": false
       },
+      "UpdateCaseRequestDto": {
+        "type": "object",
+        "description": "Changes a case.",
+        "required": [
+          "workspaceId",
+          "change"
+        ],
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/CaseChangeDto",
+            "description": "What to change."
+          },
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Workspace."
+          }
+        }
+      },
       "UpdateConnectionRequestDto": {
         "type": "object",
         "description": "Request body for `PUT /api/v1/connections/{connectionId}`.",
@@ -52567,6 +53505,19 @@
           "status": {
             "$ref": "#/components/schemas/StanceJobStatusDto",
             "description": "State of the job."
+          }
+        }
+      },
+      "VerifyManifestRequestDto": {
+        "type": "object",
+        "description": "Re-runs the analysis a manifest describes.",
+        "required": [
+          "manifest"
+        ],
+        "properties": {
+          "manifest": {
+            "$ref": "#/components/schemas/CaseManifestDto",
+            "description": "The manifest of an earlier export."
           }
         }
       },

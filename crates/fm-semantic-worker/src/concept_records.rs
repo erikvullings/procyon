@@ -380,7 +380,10 @@ pub(crate) fn with_narrower(
 }
 
 impl SemanticCatalog {
-    fn record_facet_values(&self, record_id: &str) -> Result<Vec<RecordFacetValue>, StorageError> {
+    pub(crate) fn record_facet_values(
+        &self,
+        record_id: &str,
+    ) -> Result<Vec<RecordFacetValue>, StorageError> {
         let connection = self.connection()?;
         let mut statement = connection.prepare_cached(
             "SELECT key, type, value_num, value_text FROM record_facets

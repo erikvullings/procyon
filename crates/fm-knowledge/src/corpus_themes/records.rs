@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use fm_semantic_worker::concept_records::{
     ConceptRecordsQuery, RecordKey, RecordNarrowing, RecordSort,
 };
+use fm_semantic_worker::pinned_chunk::ChunkEvidence;
 use fm_transport_dto::{
     ConceptRecordDto, ConceptRecordsDto, ConceptRecordsRequestDto, RecordFacetDto, RecordKeyDto,
     RecordPassageDto, RecordSortDto, VocabularyConceptPassageDto,
@@ -189,6 +190,24 @@ impl CorpusThemeCoordinator {
                 })
                 .collect(),
         })
+    }
+
+    /// What the index holds about one passage of an authorized scope.
+    ///
+    /// # Errors
+    /// [`KnowledgeError::NotFound`] when the scope has no such current passage.
+    pub async fn chunk_evidence(
+        &self,
+        scope: CorpusScope,
+        chunk_id: &str,
+        concept: Option<(String, String)>,
+    ) -> Result<ChunkEvidence, KnowledgeError> {
+        validate_scope(&scope)?;
+        self.capability
+            .chunk_evidence(scope, chunk_id.to_owned(), concept)
+            .await
+            .map_err(theme_error_to_application)?
+            .ok_or(KnowledgeError::NotFound)
     }
 
     /// The sentence of `text` closest to a concept, if the text has sentences to choose from.

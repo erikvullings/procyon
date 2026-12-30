@@ -33,6 +33,7 @@ import type {
   CancelKnowledgeAnswerRequest,
   CancelKnowledgeSearchRequest,
   CancelLabellingJobRequest,
+  Case,
   ChatConversation,
   ChatConversationSummary,
   ChatFiles,
@@ -96,8 +97,10 @@ import type {
   EntryMetadataRequest,
   EntrySummary,
   ExecuteKnowledgeSearchRequest,
+  ExportCaseRequest,
   ExportCorpusThemesRequest,
   ExportCorpusThemesResponse,
+  ExportedCase,
   FaceClusterPage,
   FaceDetail,
   FacesComponentStatus,
@@ -171,6 +174,7 @@ import type {
   LinkDoctorPage,
   LinkOptions,
   LinkOptionsRequest,
+  ListCasesRequest,
   ListDirectoryRequest,
   ListFileTagsResult,
   ListKnowledgeRootsRequest,
@@ -188,6 +192,7 @@ import type {
   LlmRoles,
   LoadEditableFileRequest,
   Location,
+  ManifestCheck,
   McpServerStatus,
   MoveSemanticDataRequest,
   MusicDuplicatePage,
@@ -364,6 +369,7 @@ import type {
   TrashItem,
   UninstallSemanticComponentsRequest,
   Unsubscribe,
+  UpdateCaseRequest,
   UpdateConnectionRequest,
   UpdateFileTagRequest,
   UpdateGemmaMediaRequest,
@@ -384,6 +390,7 @@ import type {
   VerificationReport,
   VerifyConceptHitsRequest,
   VerifyConceptHitsResponse,
+  VerifyManifestRequest,
   VocabularyThemesResponse,
   Volume,
   WorkspaceCommand,
@@ -508,6 +515,7 @@ import {
   startDuplicateScan as requestDuplicateScanStart,
   ejectVolume as requestEject,
   getEntryMetadata as requestEntryMetadata,
+  exportCase as requestExportCase,
   exportSettings as requestExportSettings,
   extractAudioCover as requestExtractAudioCover,
   nameFaceCluster as requestFaceClusterName,
@@ -585,6 +593,7 @@ import {
   startLinkDoctorScan as requestLinkDoctorScanStart,
   getLinkOptions as requestLinkOptions,
   findLinkReplacements as requestLinkReplacementsFind,
+  listCases as requestListCases,
   listFileTags as requestListFileTags,
   listRecipes as requestListRecipes,
   listRules as requestListRules,
@@ -792,6 +801,7 @@ import {
   restoreTrashItems as requestTrashRestore,
   unlockVault as requestUnlockVaultCall,
   unlockVaultWithKeychain as requestUnlockVaultWithKeychainCall,
+  updateCase as requestUpdateCase,
   updateFileTag as requestUpdateFileTag,
   validateRenameBatch as requestValidateRenameBatch,
   createEncryptedFolder as requestVaultFolderCreate,
@@ -801,6 +811,7 @@ import {
   setEncryptedFolderSettings as requestVaultFolderSettings,
   getEncryptedFolders as requestVaultFolders,
   unlockEncryptedFolder as requestVaultFolderUnlock,
+  verifyCaseManifest as requestVerifyCase,
   verifyConceptHits as requestVerifyConceptHits,
   describeVideo as requestVideoDescription,
   readVideoSubtitle as requestVideoSubtitle,
@@ -4591,6 +4602,25 @@ export class HttpFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<VerifyConceptHitsResponse> {
     return expectStatus('verifyConceptHits', 200, requestVerifyConceptHits(request, init(signal)));
+  }
+
+  async listCases(request: ListCasesRequest, signal?: AbortSignal): Promise<readonly Case[]> {
+    return expectStatus('listCases', 200, requestListCases(request, init(signal)));
+  }
+
+  async updateCase(request: UpdateCaseRequest, signal?: AbortSignal): Promise<Case> {
+    return expectStatus('updateCase', 200, requestUpdateCase(request, init(signal)));
+  }
+
+  async exportCase(request: ExportCaseRequest, signal?: AbortSignal): Promise<ExportedCase> {
+    return expectStatus('exportCase', 200, requestExportCase(request, init(signal)));
+  }
+
+  async verifyCaseManifest(
+    request: VerifyManifestRequest,
+    signal?: AbortSignal,
+  ): Promise<ManifestCheck> {
+    return expectStatus('verifyCaseManifest', 200, requestVerifyCase(request, init(signal)));
   }
 
   async analyzeConceptCounts(

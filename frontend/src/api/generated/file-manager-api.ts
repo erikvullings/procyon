@@ -43,6 +43,7 @@ import type {
   CancelKnowledgeSearchRequestDto,
   CancelLabellingJobRequestDto,
   CaptureNoteRequestDto,
+  CaseDto,
   CertificateFileDto,
   ChatConversationDto,
   ChatConversationSummaryDto,
@@ -125,10 +126,12 @@ import type {
   EntrySummaryDto,
   ExecutableInfoDto,
   ExecuteKnowledgeSearchRequestDto,
+  ExportCaseRequestDto,
   ExportCorpusThemesRequestDto,
   ExportCorpusThemesResponseDto,
   ExportSemanticVocabularyResponseDto,
   ExportSettingsRequestDto,
+  ExportedCaseDto,
   ExtractAudioCoverRequestDto,
   FaceClusterPageDto,
   FaceDetailDto,
@@ -219,6 +222,7 @@ import type {
   LinkOptionsDto,
   LinkOptionsRequestDto,
   ListAgentCheckpointsParams,
+  ListCasesRequestDto,
   ListChatFilesParams,
   ListChatSkillsParams,
   ListDirectoryChildrenRequest,
@@ -243,6 +247,7 @@ import type {
   LoadEditableFileResponseDto,
   LocationDto,
   MailPreviewDto,
+  ManifestCheckDto,
   McpSecretDto,
   McpServerStatusDto,
   MediaTokenRequest,
@@ -491,6 +496,7 @@ import type {
   TrashItemDto,
   TrashItemsRequestDto,
   UninstallSemanticComponentsRequestDto,
+  UpdateCaseRequestDto,
   UpdateConnectionRequestDto,
   UpdateFileTagRequestDto,
   UpdateGemmaMediaRequestDto,
@@ -526,6 +532,7 @@ import type {
   VerifyChecksumFileRequestDto,
   VerifyConceptHitsRequestDto,
   VerifyConceptHitsResponseDto,
+  VerifyManifestRequestDto,
   VideoDescriptionDto,
   VideoSubtitleDocumentDto,
   VocabularyIdRequestDto,
@@ -12780,6 +12787,226 @@ export const previewRag = async (previewRagRequestDto: PreviewRagRequestDto, opt
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(previewRagRequestDto)
+  }
+);}
+
+
+
+export type exportCaseResponse200 = {
+  data: ExportedCaseDto
+  status: 200
+}
+
+export type exportCaseResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type exportCaseResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type exportCaseResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type exportCaseResponse503 = {
+  data: ApplicationErrorDto
+  status: 503
+}
+
+export type exportCaseResponseSuccess = (exportCaseResponse200) & {
+  headers: Headers;
+};
+export type exportCaseResponseError = (exportCaseResponse400 | exportCaseResponse403 | exportCaseResponse404 | exportCaseResponse503) & {
+  headers: Headers;
+};
+
+export type exportCaseResponse = (exportCaseResponseSuccess | exportCaseResponseError)
+
+export const getExportCaseUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/cases/export`
+}
+
+export const exportCase = async (exportCaseRequestDto: ExportCaseRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<exportCaseResponse> => {
+
+  return fetchMutator<exportCaseResponse>(getExportCaseUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(exportCaseRequestDto)
+  }
+);}
+
+
+
+export type listCasesResponse200 = {
+  data: CaseDto[]
+  status: 200
+}
+
+export type listCasesResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type listCasesResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type listCasesResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type listCasesResponse503 = {
+  data: ApplicationErrorDto
+  status: 503
+}
+
+export type listCasesResponseSuccess = (listCasesResponse200) & {
+  headers: Headers;
+};
+export type listCasesResponseError = (listCasesResponse400 | listCasesResponse403 | listCasesResponse404 | listCasesResponse503) & {
+  headers: Headers;
+};
+
+export type listCasesResponse = (listCasesResponseSuccess | listCasesResponseError)
+
+export const getListCasesUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/cases/list`
+}
+
+export const listCases = async (listCasesRequestDto: ListCasesRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<listCasesResponse> => {
+
+  return fetchMutator<listCasesResponse>(getListCasesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(listCasesRequestDto)
+  }
+);}
+
+
+
+export type updateCaseResponse200 = {
+  data: CaseDto
+  status: 200
+}
+
+export type updateCaseResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type updateCaseResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type updateCaseResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type updateCaseResponse503 = {
+  data: ApplicationErrorDto
+  status: 503
+}
+
+export type updateCaseResponseSuccess = (updateCaseResponse200) & {
+  headers: Headers;
+};
+export type updateCaseResponseError = (updateCaseResponse400 | updateCaseResponse403 | updateCaseResponse404 | updateCaseResponse503) & {
+  headers: Headers;
+};
+
+export type updateCaseResponse = (updateCaseResponseSuccess | updateCaseResponseError)
+
+export const getUpdateCaseUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/cases/update`
+}
+
+export const updateCase = async (updateCaseRequestDto: UpdateCaseRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<updateCaseResponse> => {
+
+  return fetchMutator<updateCaseResponse>(getUpdateCaseUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateCaseRequestDto)
+  }
+);}
+
+
+
+export type verifyCaseManifestResponse200 = {
+  data: ManifestCheckDto
+  status: 200
+}
+
+export type verifyCaseManifestResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type verifyCaseManifestResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type verifyCaseManifestResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type verifyCaseManifestResponse503 = {
+  data: ApplicationErrorDto
+  status: 503
+}
+
+export type verifyCaseManifestResponseSuccess = (verifyCaseManifestResponse200) & {
+  headers: Headers;
+};
+export type verifyCaseManifestResponseError = (verifyCaseManifestResponse400 | verifyCaseManifestResponse403 | verifyCaseManifestResponse404 | verifyCaseManifestResponse503) & {
+  headers: Headers;
+};
+
+export type verifyCaseManifestResponse = (verifyCaseManifestResponseSuccess | verifyCaseManifestResponseError)
+
+export const getVerifyCaseManifestUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/cases/verify`
+}
+
+export const verifyCaseManifest = async (verifyManifestRequestDto: VerifyManifestRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<verifyCaseManifestResponse> => {
+
+  return fetchMutator<verifyCaseManifestResponse>(getVerifyCaseManifestUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(verifyManifestRequestDto)
   }
 );}
 

@@ -15,6 +15,7 @@ use crate::corpus_themes::{
     CorpusThemeConfig, CorpusThemeError, CorpusThemeService, CorpusThemeStatus, CorpusThemes,
     ThemeSources,
 };
+use crate::pinned_chunk::ChunkEvidence;
 use crate::semantic_storage::{
     AnalystDecision, AnalystDecisionAck, ConceptReviewSample, StorageError, VerifiedAnalystText,
 };
@@ -112,6 +113,15 @@ pub enum ThemeRequest {
         /// Reproducible seed; `None` generates and returns a new one.
         seed: Option<u64>,
     },
+    /// Reads one indexed passage with what is known about it.
+    ChunkEvidence {
+        /// Authorized scope containing the passage.
+        scope: CorpusScope,
+        /// Passage identity.
+        chunk_id: String,
+        /// Vocabulary and concept it was annotated with.
+        concept: Option<(String, String)>,
+    },
     /// Counts concept matches over time, sources and each other.
     ConceptAnalysis {
         /// Authorized scope containing the hits.
@@ -156,6 +166,8 @@ pub enum ThemeResponse {
     AnalystExamples(Vec<VerifiedAnalystText>),
     /// Answer to [`ThemeRequest::ConceptReviewSample`].
     ConceptReviewSample(ConceptReviewSample),
+    /// Answer to [`ThemeRequest::ChunkEvidence`].
+    Evidence(Option<Box<ChunkEvidence>>),
     /// Answer to [`ThemeRequest::ConceptAnalysis`].
     Analysis(Box<ConceptAnalysis>),
     /// Answer to [`ThemeRequest::ConceptRecords`].
@@ -448,6 +460,19 @@ impl WorkerCorpusThemeBackend for CorpusThemeService {
             } => self
                 .review_concept_sample(&scope, &vocabulary_id, &concept_uri, sample_size, seed)
                 .map(ThemeResponse::ConceptReviewSample),
+            ThemeRequest::ChunkEvidence {
+                scope,
+                chunk_id,
+                concept,
+            } => self
+                .chunk_evidence(
+                    &scope,
+                    &chunk_id,
+                    concept
+                        .as_ref()
+                        .map(|(vocabulary, concept)| (vocabulary.as_str(), concept.as_str())),
+                )
+                .map(|evidence| ThemeResponse::Evidence(evidence.map(Box::new))),
             ThemeRequest::ConceptAnalysis {
                 scope,
                 vocabulary_id,
