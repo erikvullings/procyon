@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::{FacetFilterDto, RagScopeDto, VocabularyConceptPassageDto};
+use crate::{FacetFilterDto, PeriodDto, RagScopeDto, StanceFilterDto, VocabularyConceptPassageDto};
 
 /// One record: a JSON Lines line, or a whole document when `record_line` is absent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -51,6 +51,24 @@ pub struct ConceptRecordsRequestDto {
     /// Typed record-facet predicates.
     #[serde(default)]
     pub facets: Vec<FacetFilterDto>,
+    /// Leave the concept's narrower concepts out.
+    #[serde(default)]
+    pub exact: bool,
+    /// Records must also carry this concept.
+    #[serde(default)]
+    pub also_concept_uri: Option<String>,
+    /// Records of this source; an empty name means records that name none.
+    #[serde(default)]
+    pub source: Option<String>,
+    /// Records dated in this period.
+    #[serde(default)]
+    pub period: Option<PeriodDto>,
+    /// Numeric facet that "reach" sorts by.
+    #[serde(default)]
+    pub weight_key: Option<String>,
+    /// Stance filter of the view.
+    #[serde(default)]
+    pub stance: Option<StanceFilterDto>,
 }
 
 /// One typed facet of a record.

@@ -59,6 +59,8 @@ import type {
   CompareDiskUsageScanRequest,
   ComparisonPage,
   CompleteSemanticModelMigrationRequest,
+  ConceptAnalysis,
+  ConceptAnalysisRequest,
   ConceptRecords,
   ConceptRecordsRequest,
   ConceptReviewSample,
@@ -3568,6 +3570,13 @@ export class TauriFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<VerifyConceptHitsResponse> {
     return invoke<VerifyConceptHitsResponse>('verify_concept_hits', { request }, signal);
+  }
+
+  analyzeConceptCounts(
+    request: ConceptAnalysisRequest,
+    signal?: AbortSignal,
+  ): Promise<ConceptAnalysis> {
+    return invoke<ConceptAnalysis>('analyze_concept_counts', { request }, signal);
   }
 
   listConceptRecords(

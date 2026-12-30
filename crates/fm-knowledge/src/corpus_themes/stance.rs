@@ -32,7 +32,7 @@ fn preferred(texts: &BTreeMap<String, String>) -> String {
         .unwrap_or_default()
 }
 
-fn stance_concept(concept: &SkosConcept) -> StanceConcept {
+pub(super) fn stance_concept(concept: &SkosConcept) -> StanceConcept {
     let label = preferred(&concept.pref_labels);
     StanceConcept {
         uri: concept.uri.clone(),

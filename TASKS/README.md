@@ -909,7 +909,7 @@ JSONL feeds and SKOS analysis:
 - [x] 0478 Better concept matching: several vectors, examples and coded terms *(semantic, high — needs 0460; evaluation waived, unmeasured)*
 - [x] 0479 Promotes, reports or refutes: verify concept hits with a model *(semantic, agent, frontend, high — needs 0478)*
 - [x] 0480 Analyst feedback, calibration and per-concept precision *(semantic, frontend, high — needs 0460)*
-- [ ] 0481 Analysis views: timeline, sources, reach and co-occurrence *(frontend, semantic, medium — needs 0477)*
+- [x] 0481 Analysis views: timeline, sources, reach and co-occurrence *(frontend, semantic, medium — needs 0477)*
 - [x] 0482 Message-level results with "why it matched" *(frontend, semantic, medium — needs 0478)*
 - [ ] 0483 Import standard SKOS files and lift the vocabulary size limit *(semantic, frontend, medium)*
 - [ ] 0484 Case file and reproducible export of findings *(frontend, semantic, medium — needs 0477, 0480)*

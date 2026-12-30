@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
+use crate::concept_analysis::{ExcludedHits, counts, date_of, source_of, weight_of};
 use crate::corpus_theme_storage::CorpusScope;
 use crate::corpus_themes::{CorpusThemeError, CorpusThemeService, excerpt_of, truncate_at_word};
 use crate::semantic_storage::{SemanticCatalog, StorageError};
@@ -23,7 +24,7 @@ pub const MAX_RECORD_PASSAGES: usize = 50;
 /// Serialized size an answer is kept under, below the transport's 1 MiB message limit.
 const ANSWER_BYTES: usize = 700 * 1024;
 /// Longest facet text returned.
-const FACET_CHARS: usize = 200;
+pub(crate) const FACET_CHARS: usize = 200;
 
 /// One record: a JSON Lines line, or a whole document when `record_line` is absent.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -57,6 +58,32 @@ pub struct ConceptRecordsQuery {
     pub sort: RecordSort,
     /// Open one record: it alone is returned, with all its matching passages.
     pub record: Option<RecordKey>,
+    /// Narrows the list to what an analysis panel showed (task 0481).
+    #[serde(default)]
+    pub narrow: RecordNarrowing,
+}
+
+/// The cell, edge or period a record list was opened from.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecordNarrowing {
+    /// Leave the narrower concepts of both concepts out.
+    #[serde(default)]
+    pub exact: bool,
+    /// Records must also carry this concept.
+    #[serde(default)]
+    pub also: Option<String>,
+    /// Records of this source; an empty name means records that name none.
+    #[serde(default)]
+    pub source: Option<String>,
+    /// Records dated in this inclusive range.
+    #[serde(default)]
+    pub period: Option<(i64, i64)>,
+    /// Numeric facet that "reach" sorts by.
+    #[serde(default)]
+    pub weight_key: Option<String>,
+    /// Hits ruled out by a stance verdict.
+    #[serde(default)]
+    pub excluded: ExcludedHits,
 }
 
 /// Why a chunk matched.
@@ -135,7 +162,20 @@ impl CorpusThemeService {
         query: &ConceptRecordsQuery,
     ) -> Result<ConceptRecords, CorpusThemeError> {
         scope.validate()?;
-        let concepts = with_narrower(hierarchy, &query.concept_uri);
+        let narrow = &query.narrow;
+        let concepts = if narrow.exact {
+            BTreeSet::from([query.concept_uri.clone()])
+        } else {
+            with_narrower(hierarchy, &query.concept_uri)
+        };
+        let also = narrow.also.as_deref().map(|uri| {
+            if narrow.exact {
+                BTreeSet::from([uri.to_owned()])
+            } else {
+                with_narrower(hierarchy, uri)
+            }
+        });
+        let mut carrying_also = BTreeSet::new();
         let mut matches: BTreeMap<RecordKey, Vec<(ConceptHit, MatchEvidence)>> = BTreeMap::new();
         self.catalog.visit_concept_hits_with_evidence(
             scope,
@@ -146,6 +186,15 @@ impl CorpusThemeService {
                     document_id: hit.document_id.clone(),
                     record_line,
                 };
+                if !counts(&hit, &narrow.excluded) {
+                    return true;
+                }
+                if also
+                    .as_ref()
+                    .is_some_and(|also| also.contains(&hit.concept_uri))
+                {
+                    carrying_also.insert(key.clone());
+                }
                 if !concepts.contains(&hit.concept_uri)
                     || query.record.as_ref().is_some_and(|wanted| *wanted != key)
                 {
@@ -164,7 +213,9 @@ impl CorpusThemeService {
                 true
             },
         )?;
-        let total_records = matches.len() as u64;
+        if also.is_some() {
+            matches.retain(|key, _| carrying_also.contains(key));
+        }
         let mut records = matches
             .into_iter()
             .map(|(key, chunks)| {
@@ -172,9 +223,20 @@ impl CorpusThemeService {
                 Ok::<_, StorageError>((key, chunks, facets))
             })
             .collect::<Result<Vec<_>, _>>()?;
+        records.retain(|(_, _, facets)| {
+            narrow
+                .source
+                .as_deref()
+                .is_none_or(|source| source_of(facets).unwrap_or_default() == source)
+                && narrow.period.is_none_or(|(from, to)| {
+                    date_of(facets).is_some_and(|date| (from..=to).contains(&date))
+                })
+        });
+        let total_records = records.len() as u64;
+        let weight_key = narrow.weight_key.as_deref();
         records.sort_by(|left, right| {
-            sort_value(query.sort, &right.1, &right.2)
-                .total_cmp(&sort_value(query.sort, &left.1, &left.2))
+            sort_value(query.sort, weight_key, &right.1, &right.2)
+                .total_cmp(&sort_value(query.sort, weight_key, &left.1, &left.2))
                 .then_with(|| left.0.cmp(&right.0))
         });
         records.truncate(MAX_RECORDS);
@@ -282,27 +344,23 @@ fn strength(chunks: &[(ConceptHit, MatchEvidence)]) -> f32 {
 #[allow(clippy::cast_precision_loss)]
 fn sort_value(
     sort: RecordSort,
+    weight_key: Option<&str>,
     chunks: &[(ConceptHit, MatchEvidence)],
     facets: &[RecordFacetValue],
 ) -> f64 {
-    let number_of = |kind: &str, names: &[&str]| {
-        let of_kind = || facets.iter().filter(move |facet| facet.kind == kind);
-        of_kind()
-            .find(|facet| names.contains(&facet.key.as_str()))
-            .or_else(|| of_kind().next())
-            .and_then(|facet| facet.value_num)
-            // A record without the facet sorts last.
-            .unwrap_or(f64::NEG_INFINITY)
-    };
+    // A record without the facet sorts last.
     match sort {
         RecordSort::Strength => f64::from(strength(chunks)),
         RecordSort::Count => chunks.len() as f64,
-        RecordSort::Date => number_of("date", &["published_at", "date"]),
-        RecordSort::Reach => number_of("number", &["reach", "views"]),
+        RecordSort::Date => date_of(facets).map_or(f64::NEG_INFINITY, |date| date as f64),
+        RecordSort::Reach => weight_of(facets, weight_key).unwrap_or(f64::NEG_INFINITY),
     }
 }
 
-fn with_narrower(hierarchy: &[VocabularyConceptNode], concept: &str) -> BTreeSet<String> {
+pub(crate) fn with_narrower(
+    hierarchy: &[VocabularyConceptNode],
+    concept: &str,
+) -> BTreeSet<String> {
     let mut children: HashMap<&str, Vec<&str>> = HashMap::new();
     for node in hierarchy {
         for parent in &node.broader {

@@ -387,6 +387,7 @@ export type MockClientMethod =
   | 'analyzeVocabularyThemes'
   | 'sampleConceptHits'
   | 'verifyConceptHits'
+  | 'analyzeConceptCounts'
   | 'listConceptRecords'
   | 'findBestSentence'
   | 'getLabellingJobs'

@@ -17,7 +17,7 @@ use super::ThemePassage;
 use crate::semantic_vocabulary::{SkosConcept, Vocabulary};
 
 /// Preferred label: Dutch first (the police use case), then English, then any.
-fn concept_label(concept: &SkosConcept) -> String {
+pub(super) fn concept_label(concept: &SkosConcept) -> String {
     concept
         .pref_labels
         .get("nl")

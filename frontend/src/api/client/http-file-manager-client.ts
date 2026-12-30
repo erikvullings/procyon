@@ -46,6 +46,8 @@ import type {
   CompareDiskUsageScanRequest,
   ComparisonPage,
   CompleteSemanticModelMigrationRequest,
+  ConceptAnalysis,
+  ConceptAnalysisRequest,
   ConceptRecords,
   ConceptRecordsRequest,
   ConceptReviewSample,
@@ -459,6 +461,7 @@ import {
   cancelComparison as requestComparisonCancel,
   getComparison as requestComparisonGet,
   startComparison as requestComparisonStart,
+  analyzeConceptCounts as requestConceptCounts,
   listConceptRecords as requestConceptRecords,
   resolveOperationConflict as requestConflictResolution,
   getConnection as requestConnection,
@@ -4588,6 +4591,13 @@ export class HttpFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<VerifyConceptHitsResponse> {
     return expectStatus('verifyConceptHits', 200, requestVerifyConceptHits(request, init(signal)));
+  }
+
+  async analyzeConceptCounts(
+    request: ConceptAnalysisRequest,
+    signal?: AbortSignal,
+  ): Promise<ConceptAnalysis> {
+    return expectStatus('analyzeConceptCounts', 200, requestConceptCounts(request, init(signal)));
   }
 
   async listConceptRecords(

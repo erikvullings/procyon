@@ -1,6 +1,8 @@
 import type {
   AnalystDecision,
   AnalystDecisionKind,
+  ConceptAnalysis,
+  ConceptAnalysisRequest,
   ConceptPrecisionEstimate,
   ConceptRecords,
   ConceptRecordsRequest,
@@ -625,5 +627,32 @@ export function mockConceptRecords(request: ConceptRecordsRequest): ConceptRecor
       wanted == null
         ? records.map((record) => ({ ...record, passages: record.passages.slice(0, 1) }))
         : records.filter((record) => record.key.documentId === wanted.documentId),
+  };
+}
+
+/** Two concepts over three days, two sources. */
+export function mockConceptAnalysis(request: ConceptAnalysisRequest): ConceptAnalysis {
+  const volume = (records: number) => ({ records, weight: records * 100 });
+  const day = Date.UTC(2026, 0, 1);
+  const cell = (conceptUri: string, records: number) => ({ conceptUri, volume: volume(records) });
+  return {
+    bucket: 'day',
+    timeline: [
+      { startMs: day, ...cell('urn:c', 2) },
+      { startMs: day + 2 * 86_400_000, ...cell('urn:c', 12) },
+      { startMs: day + 2 * 86_400_000, ...cell('urn:d', 6) },
+    ],
+    concepts: [cell('urn:c', request.period == null ? 14 : 12), cell('urn:d', 6)],
+    sources: [
+      { source: 'channel-a', total: volume(12), cells: [cell('urn:c', 9), cell('urn:d', 6)] },
+      { total: volume(5), cells: [cell('urn:c', 5)] },
+    ],
+    pairs: [{ first: 'urn:c', second: 'urn:d', records: 6, lift: 1.8 }],
+    emerging: [{ conceptUri: 'urn:c', records: 12, share: 0.6, baseline: 0.2 }],
+    latestBucketMs: day + 2 * 86_400_000,
+    matchingRecords: 17,
+    undatedRecords: 1,
+    numericKeys: ['views'],
+    labels: { 'urn:c': 'complot', 'urn:d': '=great reset' },
   };
 }

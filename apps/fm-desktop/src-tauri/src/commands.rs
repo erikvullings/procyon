@@ -3923,6 +3923,11 @@ service_command! {
 }
 
 service_command! {
+/// Concept matches over time, sources and each other.
+    [async result] analyze_concept_counts(request: fm_transport_dto::ConceptAnalysisRequestDto) -> fm_transport_dto::ConceptAnalysisDto = concept_analysis(&desktop_semantic_access(), request);
+}
+
+service_command! {
 /// Lists a concept's matching records, or opens one.
     [async result] list_concept_records(request: fm_transport_dto::ConceptRecordsRequestDto) -> fm_transport_dto::ConceptRecordsDto = concept_records(&desktop_semantic_access(), request);
 }

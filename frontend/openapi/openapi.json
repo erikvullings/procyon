@@ -12192,6 +12192,73 @@
         }
       }
     },
+    "/api/v1/semantic/concept-analysis": {
+      "post": {
+        "operationId": "analyzeConceptCounts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConceptAnalysisRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConceptAnalysisDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/semantic/concept-records": {
       "post": {
         "operationId": "listConceptRecords",
@@ -21381,6 +21448,161 @@
         },
         "additionalProperties": false
       },
+      "ConceptAnalysisDto": {
+        "type": "object",
+        "description": "The aggregates of one scope.",
+        "required": [
+          "bucket",
+          "timeline",
+          "concepts",
+          "sources",
+          "pairs",
+          "emerging",
+          "matchingRecords",
+          "undatedRecords",
+          "numericKeys",
+          "labels"
+        ],
+        "properties": {
+          "bucket": {
+            "type": "string",
+            "description": "`day`, `week` or `month`."
+          },
+          "concepts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConceptVolumeDto"
+            },
+            "description": "Columns, most records first."
+          },
+          "emerging": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmergingConceptDto"
+            },
+            "description": "Latest-bucket risers."
+          },
+          "labels": {
+            "type": "object",
+            "description": "Display label of every concept named above.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "latestBucketMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Start of the latest bucket."
+          },
+          "matchingRecords": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records carrying a column concept in the period.",
+            "minimum": 0
+          },
+          "numericKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Numeric facet keys that can weigh records."
+          },
+          "pairs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConceptPairDto"
+            },
+            "description": "Edges, highest lift first."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceRowDto"
+            },
+            "description": "Largest sources first."
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelinePointDto"
+            },
+            "description": "Ordered by bucket."
+          },
+          "undatedRecords": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Matching records without a date.",
+            "minimum": 0
+          }
+        }
+      },
+      "ConceptAnalysisRequestDto": {
+        "type": "object",
+        "description": "Asks for the aggregates of one scope.",
+        "required": [
+          "scope",
+          "vocabularyId"
+        ],
+        "properties": {
+          "facets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetFilterDto"
+            },
+            "description": "Typed record-facet predicates."
+          },
+          "focus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Break this concept down into its narrower ones; otherwise the top concepts."
+          },
+          "period": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PeriodDto",
+                "description": "Limit every panel but the timeline to this period."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scope": {
+            "$ref": "#/components/schemas/RagScopeDto",
+            "description": "Visible authorized scope; re-authorized on every request."
+          },
+          "stance": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StanceFilterDto",
+                "description": "Stance filter of the view."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vocabularyId": {
+            "type": "string",
+            "description": "Vocabulary whose labels are counted."
+          },
+          "weightKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Numeric facet that weighs records."
+          }
+        }
+      },
       "ConceptCandidateDto": {
         "type": "object",
         "required": [
@@ -21441,6 +21663,37 @@
           "broader",
           "broaderAndNarrower"
         ]
+      },
+      "ConceptPairDto": {
+        "type": "object",
+        "description": "Two concepts found together more often than chance.",
+        "required": [
+          "first",
+          "second",
+          "records",
+          "lift"
+        ],
+        "properties": {
+          "first": {
+            "type": "string",
+            "description": "One concept."
+          },
+          "lift": {
+            "type": "number",
+            "format": "double",
+            "description": "P(both) / (P(first) P(second))."
+          },
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records carrying both.",
+            "minimum": 0
+          },
+          "second": {
+            "type": "string",
+            "description": "The other."
+          }
+        }
       },
       "ConceptPrecisionEstimateDto": {
         "type": "object",
@@ -21573,9 +21826,20 @@
           "conceptUri"
         ],
         "properties": {
+          "alsoConceptUri": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Records must also carry this concept."
+          },
           "conceptUri": {
             "type": "string",
             "description": "Concept whose matches, and its narrower concepts' matches, count."
+          },
+          "exact": {
+            "type": "boolean",
+            "description": "Leave the concept's narrower concepts out."
           },
           "facets": {
             "type": "array",
@@ -21583,6 +21847,17 @@
               "$ref": "#/components/schemas/FacetFilterDto"
             },
             "description": "Typed record-facet predicates."
+          },
+          "period": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PeriodDto",
+                "description": "Records dated in this period."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "record": {
             "oneOf": [
@@ -21603,9 +21878,34 @@
             "$ref": "#/components/schemas/RecordSortDto",
             "description": "Row order."
           },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Records of this source; an empty name means records that name none."
+          },
+          "stance": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StanceFilterDto",
+                "description": "Stance filter of the view."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "vocabularyId": {
             "type": "string",
             "description": "Vocabulary owning the concept."
+          },
+          "weightKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Numeric facet that \"reach\" sorts by."
           }
         }
       },
@@ -21659,6 +21959,24 @@
           "seed": {
             "type": "string",
             "description": "Authoritative seed, including a generated seed."
+          }
+        }
+      },
+      "ConceptVolumeDto": {
+        "type": "object",
+        "description": "A concept and its volume.",
+        "required": [
+          "conceptUri",
+          "volume"
+        ],
+        "properties": {
+          "conceptUri": {
+            "type": "string",
+            "description": "Concept."
+          },
+          "volume": {
+            "$ref": "#/components/schemas/RecordVolumeDto",
+            "description": "Volume."
           }
         }
       },
@@ -24784,6 +25102,38 @@
           "location": {
             "$ref": "#/components/schemas/LocationDto",
             "description": "The volume's location."
+          }
+        }
+      },
+      "EmergingConceptDto": {
+        "type": "object",
+        "description": "A concept whose share in the latest bucket rose above its baseline.",
+        "required": [
+          "conceptUri",
+          "records",
+          "share",
+          "baseline"
+        ],
+        "properties": {
+          "baseline": {
+            "type": "number",
+            "format": "double",
+            "description": "Mean share of the buckets before."
+          },
+          "conceptUri": {
+            "type": "string",
+            "description": "Concept."
+          },
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records in the latest bucket.",
+            "minimum": 0
+          },
+          "share": {
+            "type": "number",
+            "format": "double",
+            "description": "Share of the bucket's records."
           }
         }
       },
@@ -36485,6 +36835,26 @@
           "letter"
         ]
       },
+      "PeriodDto": {
+        "type": "object",
+        "description": "An inclusive range of Unix milliseconds.",
+        "required": [
+          "fromMs",
+          "toMs"
+        ],
+        "properties": {
+          "fromMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "First moment."
+          },
+          "toMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Last moment."
+          }
+        }
+      },
       "PermissionsInfoDto": {
         "type": "object",
         "description": "Filesystem permission information for an entry.",
@@ -41261,6 +41631,27 @@
           "date",
           "reach"
         ]
+      },
+      "RecordVolumeDto": {
+        "type": "object",
+        "description": "Records and their summed weight.",
+        "required": [
+          "records",
+          "weight"
+        ],
+        "properties": {
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records.",
+            "minimum": 0
+          },
+          "weight": {
+            "type": "number",
+            "format": "double",
+            "description": "Sum of the weighing facet."
+          }
+        }
       },
       "RejectFacesRequestDto": {
         "type": "object",
@@ -47748,6 +48139,34 @@
           "descending"
         ]
       },
+      "SourceRowDto": {
+        "type": "object",
+        "description": "One source and its concept volumes.",
+        "required": [
+          "total",
+          "cells"
+        ],
+        "properties": {
+          "cells": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConceptVolumeDto"
+            },
+            "description": "Non-empty cells."
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Source facet, absent for records that name none."
+          },
+          "total": {
+            "$ref": "#/components/schemas/RecordVolumeDto",
+            "description": "Records of the source carrying any column concept."
+          }
+        }
+      },
       "SplitAxisDto": {
         "type": "string",
         "description": "The axis a [`WorkspaceLayoutDto::Split`] is arranged on.",
@@ -48297,6 +48716,17 @@
           "neutralReport",
           "refutes",
           "unrelated"
+        ]
+      },
+      "StanceFilterDto": {
+        "type": "string",
+        "description": "Which passages a verdict may still count: passages judged as something else are left out,\nunjudged ones stay. `unverified` leaves out every judged passage.",
+        "enum": [
+          "promotes",
+          "neutralReport",
+          "refutes",
+          "unrelated",
+          "unverified"
         ]
       },
       "StanceJobRequestDto": {
@@ -50403,6 +50833,30 @@
           "verified": {
             "type": "boolean",
             "description": "Whether the entry was read from this model's own card; `false` for a family fallback, whose\nlevels are tried rather than known."
+          }
+        }
+      },
+      "TimelinePointDto": {
+        "type": "object",
+        "description": "One concept in one bucket.",
+        "required": [
+          "startMs",
+          "conceptUri",
+          "volume"
+        ],
+        "properties": {
+          "conceptUri": {
+            "type": "string",
+            "description": "Concept."
+          },
+          "startMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Start of the bucket, Unix milliseconds."
+          },
+          "volume": {
+            "$ref": "#/components/schemas/RecordVolumeDto",
+            "description": "Volume."
           }
         }
       },

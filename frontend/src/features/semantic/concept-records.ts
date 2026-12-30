@@ -5,6 +5,7 @@ import { formatNumber } from '../../i18n/format';
 import type {
   ConceptRecord,
   ConceptRecords,
+  ConceptRecordsRequest,
   RagScope,
   RecordKey,
   RecordPassage,
@@ -24,7 +25,14 @@ export interface PassageExplanation {
   readonly time?: { readonly label: string; readonly href?: string };
 }
 
+/** The cell, edge or period a record list was opened from. */
+export type RecordNarrowing = Pick<
+  ConceptRecordsRequest,
+  'exact' | 'alsoConceptUri' | 'source' | 'period' | 'weightKey' | 'stance'
+>;
+
 export interface ConceptRecordsAttrs {
+  readonly narrow?: RecordNarrowing;
   readonly client: SemanticClient;
   readonly scope: RagScope;
   readonly vocabularyId: string;
@@ -58,7 +66,7 @@ export const ConceptRecordsPanel: FactoryComponent<ConceptRecordsAttrs> = () => 
   let generation = 0;
 
   const signature = (attrs: ConceptRecordsAttrs): string =>
-    JSON.stringify([attrs.scope, attrs.vocabularyId, attrs.conceptUri, attrs.facets]);
+    JSON.stringify([attrs.scope, attrs.vocabularyId, attrs.conceptUri, attrs.facets, attrs.narrow]);
 
   function failed(cause: unknown): void {
     error = cause instanceof Error && cause.message ? cause.message : t('themes', 'recordsFailed');
@@ -72,6 +80,7 @@ export const ConceptRecordsPanel: FactoryComponent<ConceptRecordsAttrs> = () => 
           vocabularyId: attrs.vocabularyId,
           conceptUri: attrs.conceptUri,
           sort,
+          ...attrs.narrow,
           ...(record === undefined ? {} : { record }),
         },
         attrs.facets,

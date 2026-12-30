@@ -1,6 +1,6 @@
 # 0481 Analysis views: timeline, sources, reach and co-occurrence
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: frontend, semantic, backend
 Depends on: 0477
@@ -67,3 +67,16 @@ One PR per panel, in this order: timeline, source matrix, reach ranking, co-occu
 - 2026-12-19 claude: drafted from the JSONL/SKOS review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-30 claude: done. One worker query (`concept_analysis.rs`) feeds all panels; drill-down
+  reuses 0482's `concept_records` with `narrow` (source, second concept, period, stance, weight
+  facet). Host `fm-knowledge/src/corpus_themes/analysis.rs`; UI `concept-analysis*.ts`; capability
+  IPC moved to `corpus_themes/ipc.rs`. Deviations and gaps:
+  - stacked bars, not area; a click selects a bucket, Shift extends.
+  - brushing narrows the other panels and the Messages list, not the Passages list.
+  - the stance filter drops only passages a verdict judged otherwise; unjudged ones count.
+  - co-occurrence compares the concepts as labelled (no rollup); emerging counts rolled-up columns,
+    as of the brushed period's end.
+  - one query for all panels, so no separate `concept_counts_by_*` endpoints.
+  - no 1M-record benchmark: the pass reads every matching chunk, so it is untested at that size.
+  - CSV carries the panel's data only; provenance/manifest is 0484.
+  - not tried with a real model, in the desktop app (CSV download) or on Windows.

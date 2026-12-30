@@ -18,7 +18,8 @@ pub mod checksum;
 mod comic_compression;
 pub mod command_assessment;
 pub mod comparison;
-pub mod concept_records;
+pub mod concept_analysis;
+mod concept_records;
 pub mod connection;
 pub mod corpus_themes;
 pub mod diagnostics;
@@ -151,6 +152,7 @@ pub use comparison::{
     StartComparisonRequestDto, StartComparisonResponseDto, SyncActionDto, SyncModeDto, SyncPlanDto,
     SyncPlanItemDto,
 };
+pub use concept_analysis::*;
 pub use concept_records::*;
 pub use connection::{
     AcceptSshHostKeyRequestDto, AnswerSshPromptRequestDto, BeginOneDriveAuthorizationResponseDto,

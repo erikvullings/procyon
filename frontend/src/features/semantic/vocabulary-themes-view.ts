@@ -7,6 +7,7 @@ import type {
   AnalystDecisionKind,
   ConceptReviewSample,
   CorpusThemeOutcome,
+  Period,
   RagScope,
   SemanticVocabulary,
   Stance,
@@ -16,6 +17,7 @@ import type {
   VocabularyConceptTheme,
   VocabularyThemes,
 } from '../../models';
+import { ConceptAnalysisPanel } from './concept-analysis';
 import { ConceptRecordsPanel, type PassageExplanation } from './concept-records';
 import {
   EMPTY_FACET_FILTER_DRAFT,
@@ -134,6 +136,9 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
     | undefined;
   let skippedExamples = 0;
   let conceptMode: 'passages' | 'messages' = 'passages';
+  let showAnalysis = false;
+  // Brushed on the timeline; narrows the other panels and the message list.
+  let period: Period | undefined;
   let stanceFilter: StanceFilter = 'promotes';
   let jobs: LabellingJobs | undefined;
   let unsubscribe: (() => void) | undefined;
@@ -862,6 +867,9 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
                   ),
                 ),
           ]),
+      stanceFilterSelect(concept.passages, stanceFilter, (filter) => {
+        stanceFilter = filter;
+      }),
       m(
         '.fm-concept-mode',
         { role: 'group' },
@@ -890,15 +898,16 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
                 vocabularyId,
                 conceptUri: concept.conceptUri,
                 facets: filtersFor(attrs),
+                narrow: {
+                  ...(period === undefined ? {} : { period }),
+                  ...(stanceFilter === 'all' ? {} : { stance: stanceFilter }),
+                },
                 renderPassage: (passage, failed, explanation) =>
                   attrs.renderPassage(passage, failed, undefined, explanation),
               }),
             ]),
           ]
         : [
-            stanceFilterSelect(concept.passages, stanceFilter, (filter) => {
-              stanceFilter = filter;
-            }),
             m(
               'ul.fm-themes-passages',
               { onkeydown: passageKeydown },
@@ -924,6 +933,7 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
         analysedFilters !== undefined && JSON.stringify(filtersFor(attrs)) !== analysedFilters;
       const analysisChanged = scopeSignature(attrs.scope) !== analysedScope || filtersChanged;
       if (analysisChanged) {
+        period = undefined;
         clearReviewSample();
         examplePrompt = undefined;
       }
@@ -960,6 +970,7 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
                 vocabularyId = (event.target as HTMLSelectElement).value;
                 examplePrompt = undefined;
                 skippedExamples = 0;
+                period = undefined;
                 void analyse(attrs);
               },
             },
@@ -1062,6 +1073,40 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
               map === undefined || map.points.length === 0 || !result.labelled
                 ? undefined
                 : mapView(result, map),
+              result.labelled
+                ? m(
+                    'button.btn-flat.fm-themes-action.fm-analysis-toggle',
+                    {
+                      type: 'button',
+                      'aria-expanded': String(showAnalysis),
+                      onclick: () => {
+                        showAnalysis = !showAnalysis;
+                        if (!showAnalysis) period = undefined;
+                      },
+                    },
+                    t('themes', 'analysisToggle'),
+                  )
+                : undefined,
+              showAnalysis && result.labelled && attrs.scope !== undefined
+                ? m(
+                    '.fm-analysis-host',
+                    m(ConceptAnalysisPanel, {
+                      client: attrs.client,
+                      scope: attrs.scope,
+                      vocabularyId,
+                      focus: selected?.conceptUri,
+                      facets: filtersFor(attrs),
+                      period,
+                      stance: stanceFilter === 'all' ? undefined : stanceFilter,
+                      onPeriod: (next) => {
+                        period = next;
+                        if (next !== undefined) conceptMode = 'messages';
+                      },
+                      renderPassage: (passage, failed, explanation) =>
+                        attrs.renderPassage(passage, failed, undefined, explanation),
+                    }),
+                  )
+                : undefined,
               m('.fm-vocab-layout', [
                 m(
                   'ul.fm-vocab-tree',

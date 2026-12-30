@@ -2746,7 +2746,7 @@ fn a_narrower_scope_adds_to_the_labels_instead_of_replacing_them() {
 
 #[test]
 fn a_record_with_three_matching_chunks_is_one_row_that_says_why() {
-    use crate::concept_records::{ConceptRecordsQuery, RecordKey, RecordSort};
+    use crate::concept_records::{ConceptRecordsQuery, RecordKey, RecordNarrowing, RecordSort};
 
     let catalog = open_catalog();
     let one_record = |topic| ChunkSpec {
@@ -2778,6 +2778,7 @@ fn a_record_with_three_matching_chunks_is_one_row_that_says_why() {
         )
         .unwrap();
     let query = ConceptRecordsQuery {
+        narrow: RecordNarrowing::default(),
         concept_uri: CONCEPT_A.into(),
         sort: RecordSort::Count,
         record: None,
@@ -2823,4 +2824,113 @@ fn a_record_with_three_matching_chunks_is_one_row_that_says_why() {
         .map(|passage| passage.hit.passage.source_position)
         .collect::<Vec<_>>();
     assert_eq!(positions, [0, 1, 2]);
+}
+
+#[test]
+fn analysis_counts_concepts_by_time_source_and_each_other() {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use crate::concept_analysis::{ConceptAnalysisQuery, EXCLUDED_HASH_CHARS, TimeBucket};
+    use crate::concept_records::{ConceptRecordsQuery, RecordNarrowing, RecordSort};
+
+    let catalog = open_catalog();
+    let on_line = |topic, line| ChunkSpec {
+        line: Some(line),
+        ..spec(topic)
+    };
+    // Five old news records carrying both concepts, five newer social ones carrying neither,
+    // and three newer news records carrying only the first.
+    let both = (1..=5)
+        .flat_map(|line| [on_line(0, line), on_line(1, line)])
+        .collect::<Vec<_>>();
+    stage_document(&catalog, "doc-a", 1, &both);
+    stage_document(&catalog, "doc-b", 1, &[spec(0), spec(0), spec(0)]);
+    stage_document(
+        &catalog,
+        "doc-c",
+        1,
+        &[spec(2), spec(2), spec(2), spec(2), spec(2)],
+    );
+    let service = CorpusThemeService::new(catalog, identity());
+    let concepts = [concept_vector(CONCEPT_A, 0), concept_vector(CONCEPT_B, 1)];
+    let scope = scope_of(&["doc-a", "doc-b", "doc-c"]);
+    service
+        .label_vocabulary(
+            &scope,
+            "topics",
+            "digest-1",
+            &concepts,
+            &LabellingConfig {
+                spread_factor: 0.0,
+                min_score: 0.9,
+                ..LabellingConfig::default()
+            },
+            &CancellationToken::new(),
+        )
+        .unwrap();
+    let hierarchy = [CONCEPT_A, CONCEPT_B].map(|uri| VocabularyConceptNode {
+        uri: uri.into(),
+        broader: Vec::new(),
+    });
+    let analyse = |query: &ConceptAnalysisQuery| {
+        service
+            .concept_analysis(&scope, "topics", &hierarchy, query)
+            .unwrap()
+    };
+
+    let found = analyse(&ConceptAnalysisQuery::default());
+    assert_eq!(found.matching_records, 8);
+    assert_eq!(found.bucket, TimeBucket::Week);
+    assert_eq!(found.concepts[0].concept_uri, CONCEPT_A);
+    assert_eq!(found.concepts[0].volume.records, 8);
+    assert!((found.concepts[0].volume.weight - 1_525.0).abs() < f64::EPSILON);
+    assert_eq!(found.timeline.len(), 3);
+    assert_eq!(found.sources.len(), 1);
+    assert_eq!(found.sources[0].source.as_deref(), Some("news"));
+    assert_eq!(found.sources[0].total.records, 8);
+    assert_eq!(found.numeric_keys, ["views"]);
+    let pair = &found.pairs[0];
+    assert_eq!(
+        (pair.first.as_str(), pair.second.as_str(), pair.records),
+        (CONCEPT_A, CONCEPT_B, 5)
+    );
+    assert!((pair.lift - 13.0 / 8.0).abs() < 1e-9);
+
+    let recent = analyse(&ConceptAnalysisQuery {
+        period: Some((1_700_000_000_000, i64::MAX)),
+        ..ConceptAnalysisQuery::default()
+    });
+    assert_eq!(recent.matching_records, 3);
+    assert!(recent.pairs.is_empty());
+    assert_eq!(recent.timeline.len(), 3, "the timeline keeps every period");
+
+    // The cell and the edge a panel showed open the same records.
+    let records = service
+        .concept_records(
+            &scope,
+            "topics",
+            &hierarchy,
+            &ConceptRecordsQuery {
+                concept_uri: CONCEPT_A.into(),
+                sort: RecordSort::Reach,
+                record: None,
+                narrow: RecordNarrowing {
+                    also: Some(CONCEPT_B.into()),
+                    source: Some("news".into()),
+                    ..RecordNarrowing::default()
+                },
+            },
+        )
+        .unwrap();
+    assert_eq!(records.total_records, 5);
+
+    let ruled_out = records.records[0].passages[0].hit.chunk_hash.clone();
+    let after = analyse(&ConceptAnalysisQuery {
+        excluded: BTreeMap::from([(
+            CONCEPT_A.to_owned(),
+            BTreeSet::from([ruled_out[..EXCLUDED_HASH_CHARS].to_owned()]),
+        )]),
+        ..ConceptAnalysisQuery::default()
+    });
+    assert_eq!(after.concepts[0].volume.records, 7);
 }

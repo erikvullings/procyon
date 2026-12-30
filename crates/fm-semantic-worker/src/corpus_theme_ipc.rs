@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
+use crate::concept_analysis::{ConceptAnalysis, ConceptAnalysisQuery};
 use crate::concept_records::{ConceptRecords, ConceptRecordsQuery};
 use crate::corpus_theme_storage::CorpusScope;
 use crate::corpus_themes::{
@@ -111,6 +112,17 @@ pub enum ThemeRequest {
         /// Reproducible seed; `None` generates and returns a new one.
         seed: Option<u64>,
     },
+    /// Counts concept matches over time, sources and each other.
+    ConceptAnalysis {
+        /// Authorized scope containing the hits.
+        scope: CorpusScope,
+        /// Vocabulary owning the annotations.
+        vocabulary_id: String,
+        /// Its broader/narrower relations.
+        hierarchy: Vec<VocabularyConceptNode>,
+        /// What to count.
+        query: ConceptAnalysisQuery,
+    },
     /// Lists a concept's matching records, or opens one.
     ConceptRecords {
         /// Authorized scope containing the hits.
@@ -144,6 +156,8 @@ pub enum ThemeResponse {
     AnalystExamples(Vec<VerifiedAnalystText>),
     /// Answer to [`ThemeRequest::ConceptReviewSample`].
     ConceptReviewSample(ConceptReviewSample),
+    /// Answer to [`ThemeRequest::ConceptAnalysis`].
+    Analysis(Box<ConceptAnalysis>),
     /// Answer to [`ThemeRequest::ConceptRecords`].
     Records(Box<ConceptRecords>),
     /// The operation failed in a way the host maps to a typed rejection.
@@ -434,6 +448,14 @@ impl WorkerCorpusThemeBackend for CorpusThemeService {
             } => self
                 .review_concept_sample(&scope, &vocabulary_id, &concept_uri, sample_size, seed)
                 .map(ThemeResponse::ConceptReviewSample),
+            ThemeRequest::ConceptAnalysis {
+                scope,
+                vocabulary_id,
+                hierarchy,
+                query,
+            } => self
+                .concept_analysis(&scope, &vocabulary_id, &hierarchy, &query)
+                .map(|analysis| ThemeResponse::Analysis(Box::new(analysis))),
             ThemeRequest::ConceptRecords {
                 scope,
                 vocabulary_id,

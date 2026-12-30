@@ -25,6 +25,8 @@ import type {
   ChatSkill,
   CheckpointSemanticModelMigrationRequest,
   CompleteSemanticModelMigrationRequest,
+  ConceptAnalysis,
+  ConceptAnalysisRequest,
   ConceptRecords,
   ConceptRecordsRequest,
   ConceptReviewSample,
@@ -198,6 +200,10 @@ export interface SemanticClient {
   ): Promise<VerifyConceptHitsResponse>;
 
   /** Progress of the latest stance verification job of a vocabulary. */
+  analyzeConceptCounts(
+    request: ConceptAnalysisRequest,
+    signal?: AbortSignal,
+  ): Promise<ConceptAnalysis>;
   listConceptRecords(request: ConceptRecordsRequest, signal?: AbortSignal): Promise<ConceptRecords>;
   findBestSentence(request: BestSentenceRequest, signal?: AbortSignal): Promise<BestSentence>;
   getLabellingJobs(signal?: AbortSignal): Promise<LabellingJobs>;

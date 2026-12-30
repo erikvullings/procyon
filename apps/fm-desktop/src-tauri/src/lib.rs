@@ -1175,6 +1175,7 @@ pub fn run() {
             commands::verify_concept_hits,
             commands::get_stance_job_status,
             commands::get_labelling_jobs,
+            commands::analyze_concept_counts,
             commands::list_concept_records,
             commands::find_best_sentence,
             commands::cancel_labelling_job,

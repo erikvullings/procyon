@@ -3,23 +3,44 @@
  * Run `pnpm api:generate` (or `pnpm api:check`) to regenerate.
  */
 import type { FacetFilterDto } from './facetFilterDto.ts';
+import type { PeriodDto } from './periodDto.ts';
 import type { RagScopeDto } from './ragScopeDto.ts';
 import type { RecordKeyDto } from './recordKeyDto.ts';
 import type { RecordSortDto } from './recordSortDto.ts';
+import type { StanceFilterDto } from './stanceFilterDto.ts';
 
 /**
  * Lists the records carrying a concept, or opens one of them.
  */
 export interface ConceptRecordsRequestDto {
+  /**
+     * Records must also carry this concept.
+     * @nullable
+     */
+  alsoConceptUri?: string | null;
   /** Concept whose matches, and its narrower concepts' matches, count. */
   conceptUri: string;
+  /** Leave the concept's narrower concepts out. */
+  exact?: boolean;
   /** Typed record-facet predicates. */
   facets?: FacetFilterDto[];
+  period?: PeriodDto | null;
   record?: RecordKeyDto | null;
   /** Visible authorized scope; re-authorized on every request. */
   scope: RagScopeDto;
   /** Row order. */
   sort?: RecordSortDto;
+  /**
+     * Records of this source; an empty name means records that name none.
+     * @nullable
+     */
+  source?: string | null;
+  stance?: StanceFilterDto | null;
   /** Vocabulary owning the concept. */
   vocabularyId: string;
+  /**
+     * Numeric facet that "reach" sorts by.
+     * @nullable
+     */
+  weightKey?: string | null;
 }

@@ -7157,6 +7157,69 @@ mark.fm-term-hit {
   font-weight: 600;
 }
 
+.fm-analysis-head,
+.fm-analysis-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.fm-analysis-head {
+  justify-content: space-between;
+}
+
+.fm-analysis-scroll {
+  overflow-x: auto;
+}
+
+.fm-analysis-bar {
+  cursor: pointer;
+}
+
+.fm-analysis-legend,
+.fm-analysis-pairs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.fm-analysis-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.fm-analysis-matrix th {
+  text-align: start;
+}
+
+.fm-analysis-matrix :where(td) {
+  background: color-mix(in srgb, var(--fm-accent) var(--fm-heat, 0%), transparent);
+}
+
+.fm-analysis-cell {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.fm-analysis-graph {
+  width: min(100%, 26rem);
+  font-size: 9px;
+  text-anchor: middle;
+  fill: currentcolor;
+}
+
+.fm-analysis-graph line {
+  stroke: var(--fm-border);
+  cursor: pointer;
+}
+
 .fm-labelling-notice {
   justify-content: flex-start;
 }

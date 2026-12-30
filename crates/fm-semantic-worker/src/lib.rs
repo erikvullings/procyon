@@ -4,6 +4,7 @@
 //! boundary. The worker has no file-provider or network-facing dependency.
 
 pub mod advanced;
+pub mod concept_analysis;
 pub mod concept_records;
 mod corpus_projection;
 pub mod corpus_theme_ipc;

@@ -58,6 +58,8 @@ import type {
   CompareDiskUsageScanResponseDto,
   ComparisonPageDto,
   CompleteSemanticModelMigrationRequestDto,
+  ConceptAnalysisDto,
+  ConceptAnalysisRequestDto,
   ConceptRecordsDto,
   ConceptRecordsRequestDto,
   ConceptReviewSampleDto,
@@ -13612,6 +13614,61 @@ export const installSemanticComponentWorkerPatch = async (installSemanticWorkerP
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(installSemanticWorkerPatchRequestDto)
+  }
+);}
+
+
+
+export type analyzeConceptCountsResponse200 = {
+  data: ConceptAnalysisDto
+  status: 200
+}
+
+export type analyzeConceptCountsResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type analyzeConceptCountsResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type analyzeConceptCountsResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type analyzeConceptCountsResponse503 = {
+  data: ApplicationErrorDto
+  status: 503
+}
+
+export type analyzeConceptCountsResponseSuccess = (analyzeConceptCountsResponse200) & {
+  headers: Headers;
+};
+export type analyzeConceptCountsResponseError = (analyzeConceptCountsResponse400 | analyzeConceptCountsResponse403 | analyzeConceptCountsResponse404 | analyzeConceptCountsResponse503) & {
+  headers: Headers;
+};
+
+export type analyzeConceptCountsResponse = (analyzeConceptCountsResponseSuccess | analyzeConceptCountsResponseError)
+
+export const getAnalyzeConceptCountsUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/concept-analysis`
+}
+
+export const analyzeConceptCounts = async (conceptAnalysisRequestDto: ConceptAnalysisRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<analyzeConceptCountsResponse> => {
+
+  return fetchMutator<analyzeConceptCountsResponse>(getAnalyzeConceptCountsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(conceptAnalysisRequestDto)
   }
 );}
 

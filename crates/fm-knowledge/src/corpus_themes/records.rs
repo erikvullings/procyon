@@ -2,12 +2,15 @@
 
 use std::collections::HashMap;
 
-use fm_semantic_worker::concept_records::{ConceptRecordsQuery, RecordKey, RecordSort};
+use fm_semantic_worker::concept_records::{
+    ConceptRecordsQuery, RecordKey, RecordNarrowing, RecordSort,
+};
 use fm_transport_dto::{
     ConceptRecordDto, ConceptRecordsDto, ConceptRecordsRequestDto, RecordFacetDto, RecordKeyDto,
     RecordPassageDto, RecordSortDto, VocabularyConceptPassageDto,
 };
 
+use super::analysis::{excluded_hits, period_of};
 use super::dto::{analyst_decision_kind_to_dto, passage_to_dto};
 use super::stance::current;
 use super::*;
@@ -115,6 +118,14 @@ impl CorpusThemeCoordinator {
                 document_id: key.document_id.clone(),
                 record_line: key.record_line,
             }),
+            narrow: RecordNarrowing {
+                exact: request.exact,
+                also: request.also_concept_uri.clone(),
+                source: request.source.clone(),
+                period: period_of(request.period),
+                weight_key: request.weight_key.clone(),
+                excluded: excluded_hits(stance, vocabulary, request.stance)?,
+            },
         };
         let found = self
             .capability

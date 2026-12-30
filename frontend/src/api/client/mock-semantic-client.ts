@@ -26,6 +26,8 @@ import type {
   ChatSkill,
   CheckpointSemanticModelMigrationRequest,
   CompleteSemanticModelMigrationRequest,
+  ConceptAnalysis,
+  ConceptAnalysisRequest,
   ConceptRecords,
   ConceptRecordsRequest,
   ConceptReviewSample,
@@ -163,6 +165,7 @@ import type { MockContext } from './mock-context';
 import {
   mockAnalystDecisionKey,
   mockChunkHash,
+  mockConceptAnalysis,
   mockConceptPassage,
   mockConceptRecords,
   mockConceptReviewPassages,
@@ -2861,6 +2864,13 @@ export class MockSemanticClient implements SemanticClient {
     return this.stanceStatus?.vocabularyId === vocabularyId
       ? this.stanceStatus
       : { vocabularyId, running: false, total: 0, done: 0, failed: 0, cancelled: false };
+  }
+
+  analyzeConceptCounts(
+    request: ConceptAnalysisRequest,
+    signal?: AbortSignal,
+  ): Promise<ConceptAnalysis> {
+    return this.ctx.perform('analyzeConceptCounts', signal, () => mockConceptAnalysis(request));
   }
 
   listConceptRecords(
