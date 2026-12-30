@@ -8111,7 +8111,7 @@ button.fm-activity-count {
   overflow: auto;
 }
 
-.fm-trash-items td {
+.fm-trash table.fm-trash-items tbody td {
   padding: 2px 8px;
   overflow-wrap: anywhere;
 }
