@@ -114,6 +114,17 @@ async fn an_mcp_server_may_refer_only_to_secrets_stored_for_it() {
 }
 
 #[test]
+fn the_tool_search_threshold_is_saved_through_the_settings_dto() {
+    let (_root, service) = service();
+    let mut settings = service.get_settings();
+    assert_eq!(settings.mcp_tool_search_threshold, 40);
+    settings.mcp_tool_search_threshold = 7;
+    let saved = service.update_settings(settings).expect("saved");
+    assert_eq!(saved.mcp_tool_search_threshold, 7);
+    assert_eq!(service.mcp_tool_search_threshold(), 7);
+}
+
+#[test]
 fn bundled_svgo_panel_is_available_only_in_the_desktop_host() {
     let root = tempfile::tempdir().expect("temp dir");
     let desktop = FileManagerService::new(

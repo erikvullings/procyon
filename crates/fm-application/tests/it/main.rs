@@ -5,6 +5,7 @@ mod audio_tags_operation;
 mod automation_rules;
 mod change_attributes_operation;
 mod comparison_and_sync;
+mod compress_comics_operation;
 mod conflict_resolution;
 mod copy_directory_operation;
 mod copy_file_operation;

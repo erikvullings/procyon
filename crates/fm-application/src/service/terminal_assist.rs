@@ -52,6 +52,7 @@ impl FileManagerService {
             sessions: &self.terminal_sessions,
             approvals: &self.file_approvals,
             sources: self.mcp.sources(),
+            tool_search_threshold: self.mcp_tool_search_threshold(),
             notes: Some(notes),
             skills: &self.skill_index,
             records,
@@ -71,6 +72,13 @@ impl FileManagerService {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .agent_permissions
             .clone()
+    }
+
+    pub(super) fn mcp_tool_search_threshold(&self) -> u32 {
+        self.settings
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .mcp_tool_search_threshold
     }
 
     /// The writer of session records, when the person turned them on and a notes folder is set

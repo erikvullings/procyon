@@ -4,6 +4,10 @@ import { CHANGE_ATTRIBUTES_ACTION_ID } from '../features/attributes/attribute-fo
 import { AUDIO_TAGS_ACTION_ID, isAudioName } from '../features/audio-tags/tag-form';
 import { RULES_ACTION_ID } from '../features/automation-rules/rule-form';
 import {
+  COMPRESS_COMICS_ACTION_ID,
+  isComicEntry,
+} from '../features/comic-compression/comic-compression';
+import {
   COMPARE_BY_CONTENT_ACTION_ID,
   COMPARE_FILES_ACTION_ID,
   RESOLVE_CONFLICTS_ACTION_ID,
@@ -84,6 +88,7 @@ import type {
   ActionInvocationContext,
   AudioTagEdit,
   ChangeAttributes,
+  ComicCompression,
   EntrySummary,
   GeoTransform,
   ImageMetadataEdit,
@@ -966,6 +971,47 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     m.redraw();
   }
 
+  function beginCompressComics(invocation: ActionInvocationContext | undefined): void {
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
+    if (paneId === undefined) return;
+    const ids = new Set(
+      invocation?.selectedEntryIds ??
+        shellState.selections.get(core.activeTabKey(paneId))?.selectedEntryIds ??
+        [],
+    );
+    const items = (shellState.directories.get(core.activeTabKey(paneId))?.entries ?? []).filter(
+      (entry) => ids.has(entry.id) && isComicEntry(entry),
+    );
+    if (items.length === 0) {
+      toast({ text: t('comicCompression', 'noComics') });
+      return;
+    }
+    setRequest(shellState, 'compressComicsRequest', {
+      sources: items.map((entry) => entry.location),
+    });
+    m.redraw();
+  }
+
+  function confirmCompressComics(options: ComicCompression): void {
+    const request = requests(shellState).compressComicsRequest;
+    setRequest(shellState, 'compressComicsRequest', undefined);
+    if (request === undefined) return;
+    void shellState.opsController
+      .compressComics(request.sources, options)
+      .then(() => {
+        toast({ text: t('comicCompression', 'started', request.sources.length) });
+        m.redraw();
+      })
+      .catch((error: unknown) => {
+        toast({
+          text: t('comicCompression', 'failed', {
+            message: errorText(error),
+          }),
+        });
+      });
+    m.redraw();
+  }
+
   function beginEditImageMetadata(invocation: ActionInvocationContext | undefined): void {
     const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
     if (paneId === undefined) return;
@@ -1203,6 +1249,10 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       beginEditImageMetadata(invocation);
       return true;
     }
+    if (actionId === COMPRESS_COMICS_ACTION_ID) {
+      beginCompressComics(invocation);
+      return true;
+    }
     if (actionId === CHANGE_ATTRIBUTES_ACTION_ID) {
       beginChangeAttributes(invocation);
       return true;
@@ -1299,6 +1349,8 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     confirmChangeAttributes,
     beginEditImageMetadata,
     confirmEditImageMetadata,
+    beginCompressComics,
+    confirmCompressComics,
     confirmSavePlaylist,
     queueSelection,
     invokeClientAction,

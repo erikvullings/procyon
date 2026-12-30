@@ -39,7 +39,7 @@ way, the variables are for headless runs and one-off overrides.
 | `PROCYON_RUN_CODE` | `1`/`on`/`true` or `0`/`off`/`false` overrides the `runCode` setting for the run; anything else leaves the setting in charge |
 | `PROCYON_SEARXNG_URL` | SearXNG address for `web_search` when the `webSearchUrl` setting is empty |
 | `PROCYON_COMMAND_SANDBOX` | `off` runs commands unsandboxed even where a mechanism exists |
-| `PROCYON_TOOL_SEARCH_THRESHOLD` | number of MCP tools above which they hide behind `tool_search` (default 40; `0` turns hiding off) |
+| `PROCYON_TOOL_SEARCH_THRESHOLD` | number of MCP tools above which they hide behind `tool_search`, overriding the `mcpToolSearchThreshold` setting (default 40; `0` turns hiding off) |
 | `PROCYON_LLM_ALLOW_LOOPBACK` | lets a shared server contact model endpoints on its own loopback (single-user servers only) |
 
 ## Status

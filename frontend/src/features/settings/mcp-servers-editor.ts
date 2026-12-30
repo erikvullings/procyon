@@ -14,6 +14,9 @@ export interface McpServersEditorAttrs {
    * what is still unused when it is cancelled or closed.
    */
   readonly onSecretStored?: ((secret: string) => void) | undefined;
+  /** Tools above which the assistants search them instead of seeing them all; 0 lists all. */
+  readonly toolSearchThreshold: number;
+  readonly onToolSearchThresholdChange: (threshold: number) => void;
 }
 
 /** A server name is the start of its tools' names (task 0370). */
@@ -50,6 +53,8 @@ const emptyDraft = (): Draft => ({
 /** Shortest and longest timeout the backend accepts, in seconds. */
 const MIN_TIMEOUT = 5;
 const MAX_TIMEOUT = 1800;
+const DEFAULT_TOOL_SEARCH_THRESHOLD = 40;
+const MAX_TOOL_SEARCH_THRESHOLD = 1000;
 
 /** What the person typed as seconds, brought into the accepted range. */
 function timeoutSeconds(text: string): number {
@@ -90,6 +95,13 @@ function stateText(status: McpServerStatus | undefined, server: McpServerSetting
       // Saved settings start or stop servers; an unsaved switch has no state yet.
       return t('mcpServers', 'stateConnecting');
   }
+}
+
+/** The threshold typed, within what the backend keeps; anything that is not a number is the default. */
+function toolSearchThresholdOf(typed: string): number {
+  const value = typed.trim() === '' ? Number.NaN : Number(typed);
+  if (!Number.isFinite(value)) return DEFAULT_TOOL_SEARCH_THRESHOLD;
+  return Math.min(MAX_TOOL_SEARCH_THRESHOLD, Math.max(0, Math.round(value)));
 }
 
 /**
@@ -356,6 +368,22 @@ export const McpServersEditor: FactoryComponent<McpServersEditorAttrs> = () => {
           }),
         ]),
         m('p.helper-text', t('mcpServers', 'saveNote')),
+        m('label.fm-mcp-timeout.fm-mcp-tool-search', [
+          m('span', t('mcpServers', 'toolSearchThreshold')),
+          m('input[type=number]', {
+            min: 0,
+            max: MAX_TOOL_SEARCH_THRESHOLD,
+            value: attrs.toolSearchThreshold,
+            onchange: (event: Event) => {
+              const input = event.currentTarget as HTMLInputElement;
+              const threshold = toolSearchThresholdOf(input.value);
+              // Also when the value is unchanged, so the field never keeps what was not kept.
+              input.value = String(threshold);
+              attrs.onToolSearchThresholdChange(threshold);
+            },
+          }),
+        ]),
+        m('p.helper-text', t('mcpServers', 'toolSearchThresholdHint')),
       ]);
     },
   };

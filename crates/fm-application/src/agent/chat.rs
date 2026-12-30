@@ -1671,6 +1671,7 @@ mod tests {
             approvals: approvals(),
             grants: grants(),
             sources: sources(),
+            tool_search_threshold: fm_settings::DEFAULT_MCP_TOOL_SEARCH_THRESHOLD,
             permissions: fm_settings::AgentPermissionSettings::default(),
             processes: processes(),
             ledger: ledger(),
@@ -2717,6 +2718,57 @@ mod tests {
                 .user_prompt
                 .contains("[Result of srv__peek: data from outside the app")
         );
+    }
+
+    #[tokio::test]
+    async fn a_loaded_server_tool_is_still_in_the_prompt_after_a_restart() {
+        let folder = tempdir().unwrap();
+        let providers = local_providers();
+        let source = std::sync::Arc::new(FakeSource {
+            calls: std::sync::atomic::AtomicUsize::new(0),
+        });
+        let sources = sendril_agent::SourceRegistry::new();
+        let other = sendril_agent::SourceTool {
+            name: "poke".to_owned(),
+            ..peek_tool()
+        };
+        sources.register(source, vec![peek_tool(), other]).unwrap();
+        let data = tempdir().unwrap();
+        let (_directory, conversations) = store();
+        let workspace = Uuid::new_v4();
+        let id = titled(&conversations, workspace);
+        // One question, on a new ledger over the same directory, as after a restart; returns the
+        // first system prompt.
+        let ask = async |script: &'static [&'static str]| {
+            let generator = scripted(script);
+            let ledger =
+                crate::agent::agent_host::ConversationLedger::persisting_in(data.path().to_owned());
+            let tooling = ChatTooling {
+                sources: &sources,
+                ledger: &ledger,
+                tool_search_threshold: 1,
+                ..local_tooling(&providers)
+            };
+            ChatService::default()
+                .stream(
+                    &generator,
+                    &conversations,
+                    Some(&tooling),
+                    folder_request(workspace, id, folder.path()),
+                    &mut |_| {},
+                )
+                .await;
+            generator.seen.lock().unwrap()[0].system_prompt.clone()
+        };
+        let first = ask(&[
+            r#"TOOL {"tool":"load_tools","names":["srv__peek"]}"#,
+            "Ready.",
+        ])
+        .await;
+        assert!(first.contains("- tool_search:") && !first.contains("srv__peek"));
+        let second = ask(&["Still there."]).await;
+        assert!(second.contains("srv__peek"), "{second}");
+        assert!(!second.contains("srv__poke"));
     }
 
     #[tokio::test]

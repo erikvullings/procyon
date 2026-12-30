@@ -36,9 +36,9 @@ pub use map::{
     MapSettings, MapSettingsError, PHOTON_URL,
 };
 pub use mcp::{
-    DEFAULT_MCP_CALL_TIMEOUT_SECS, MAX_MCP_CALL_TIMEOUT_SECS, MAX_MCP_NAME_CHARS, MAX_MCP_SERVERS,
-    MIN_MCP_CALL_TIMEOUT_SECS, McpSecretSetting, McpServerSettings, McpTransportSettings,
-    is_valid_mcp_name,
+    DEFAULT_MCP_CALL_TIMEOUT_SECS, DEFAULT_MCP_TOOL_SEARCH_THRESHOLD, MAX_MCP_CALL_TIMEOUT_SECS,
+    MAX_MCP_NAME_CHARS, MAX_MCP_SERVERS, MAX_MCP_TOOL_SEARCH_THRESHOLD, MIN_MCP_CALL_TIMEOUT_SECS,
+    McpSecretSetting, McpServerSettings, McpTransportSettings, is_valid_mcp_name,
 };
 
 pub use directory_tree::{DirectoryTreeSettings, MAX_TREE_EXPANDED, MAX_TREE_ROOTS, TreeExpansion};
@@ -1339,6 +1339,9 @@ pub struct Settings {
     pub document_hub: DocumentHubSettings,
     /// MCP servers whose tools the agent may use (task 0370).
     pub mcp_servers: Vec<McpServerSettings>,
+    /// Source tools above which the assistants search them instead of listing them all; 0 lists
+    /// them all (task 0470).
+    pub mcp_tool_search_threshold: u32,
     /// What the assistants may do without asking (task 0391).
     pub agent_permissions: AgentPermissionSettings,
     /// Photo tags and caption reuse (task 0433).
@@ -1481,6 +1484,7 @@ impl Default for Settings {
             picture_info: PictureInfoSettings::default(),
             lightbox: LightboxSettings::default(),
             mcp_servers: Vec::new(),
+            mcp_tool_search_threshold: DEFAULT_MCP_TOOL_SEARCH_THRESHOLD,
             document_hub: DocumentHubSettings::default(),
             photo_tags: PhotoTagSettings::default(),
             themes: ThemeSettings::default(),
@@ -1583,6 +1587,9 @@ impl SettingsStore {
                     settings.spring_load_delay_ms.min(MAX_SPRING_LOAD_DELAY_MS);
                 settings.lightbox.sanitize();
                 mcp::sanitize_mcp_servers(&mut settings.mcp_servers);
+                settings.mcp_tool_search_threshold = settings
+                    .mcp_tool_search_threshold
+                    .min(MAX_MCP_TOOL_SEARCH_THRESHOLD);
                 settings.agent_permissions.sanitize();
                 settings.document_hub.sanitize();
                 settings.photo_tags.sanitize();
@@ -1661,6 +1668,9 @@ impl SettingsStore {
         current.spring_load_delay_ms = current.spring_load_delay_ms.min(MAX_SPRING_LOAD_DELAY_MS);
         current.lightbox.sanitize();
         mcp::sanitize_mcp_servers(&mut current.mcp_servers);
+        current.mcp_tool_search_threshold = current
+            .mcp_tool_search_threshold
+            .min(MAX_MCP_TOOL_SEARCH_THRESHOLD);
         current.agent_permissions.sanitize();
         current.document_hub.sanitize();
         current.photo_tags.sanitize();

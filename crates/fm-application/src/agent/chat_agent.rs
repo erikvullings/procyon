@@ -69,6 +69,8 @@ pub(crate) struct ChatTooling<'a> {
     pub(crate) grants: &'a ConversationGrants,
     /// The tools of the running MCP servers (task 0370).
     pub(crate) sources: &'a sendril_agent::SourceRegistry,
+    /// Source tools above which they are searched instead of listed (task 0470).
+    pub(crate) tool_search_threshold: u32,
     /// The person's permission rules and default mode (task 0391).
     pub(crate) permissions: fm_settings::AgentPermissionSettings,
     /// The background processes the assistants started (task 0392).
@@ -194,6 +196,7 @@ pub(crate) async fn run(
             allow_commands: tooling.permissions.allow_commands,
             run_code: tooling.permissions.run_code,
             web_search_url: &tooling.permissions.web_search_url,
+            tool_search_threshold: tooling.tool_search_threshold,
             allow_file_changes: input.allow_file_writes,
             plan_mode: policy.mode == sendril_agent::PermissionMode::Plan,
             board_key: &process_owner,

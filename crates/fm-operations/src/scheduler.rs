@@ -1475,6 +1475,7 @@ fn operation_payload(operation: &Operation) -> OperationPayload {
             crate::OperationKind::TransformImages => OperationKindPayload::TransformImages,
             crate::OperationKind::EditPdf => OperationKindPayload::EditPdf,
             crate::OperationKind::EditAudioTags => OperationKindPayload::EditAudioTags,
+            crate::OperationKind::CompressComics => OperationKindPayload::CompressComics,
             crate::OperationKind::LanSend => OperationKindPayload::LanSend,
             crate::OperationKind::LanReceive => OperationKindPayload::LanReceive,
             crate::OperationKind::GitCommit => OperationKindPayload::GitCommit,

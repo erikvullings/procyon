@@ -261,6 +261,7 @@ async fn run_session<G: ChatGenerator>(
             // Headless runs are reproducible: only the environment turns these on.
             run_code: false,
             web_search_url: "",
+            tool_search_threshold: fm_settings::DEFAULT_MCP_TOOL_SEARCH_THRESHOLD,
             allow_file_changes: changing,
             plan_mode: request.policy.mode == sendril_agent::PermissionMode::Plan,
             board_key: &key,

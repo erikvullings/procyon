@@ -23,6 +23,21 @@ const MAX_ENTRIES: usize = 256;
 /// Checkpoints older than this are deleted when the directory is set.
 const CHECKPOINT_RETENTION: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
+/// Extensions of a conversation's files; keys cannot hold a dot, so they never collide.
+const CHECKPOINT_FILE: &str = "json";
+const LOADED_TOOLS_FILE: &str = "tools.json";
+
+/// Writes `text` to a sibling and renames it over `path`.
+fn write_replacing(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut temporary = path.as_os_str().to_owned();
+    temporary.push(".tmp");
+    std::fs::write(&temporary, text)?;
+    std::fs::rename(&temporary, path)
+}
+
 struct Keyed<T> {
     by_key: HashMap<String, Arc<T>>,
     order: Vec<String>,
@@ -52,6 +67,11 @@ impl<T> Keyed<T> {
         }
         made
     }
+
+    fn remove(&mut self, key: &str) {
+        self.order.retain(|known| known != key);
+        self.by_key.remove(key);
+    }
 }
 
 fn locked<T>(cell: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -64,7 +84,8 @@ pub(crate) struct ConversationLedger {
     boards: Mutex<Keyed<PlanBoard>>,
     logs: Mutex<Keyed<CheckpointLog>>,
     counts: Mutex<Keyed<AtomicU64>>,
-    /// The source tools a conversation loaded with `load_tools` (task 0470).
+    /// The source tools a conversation loaded with `load_tools` (task 0470), saved beside its
+    /// checkpoints.
     loaded: Mutex<Keyed<sendril_agent::LoadedTools>>,
     limits: Mutex<HashMap<String, Vec<String>>>,
     /// Where checkpoints are saved; without it they stay in memory, as in tests.
@@ -72,9 +93,30 @@ pub(crate) struct ConversationLedger {
 }
 
 impl ConversationLedger {
-    /// The source tools loaded in conversation `key`; they stay in its prompt.
+    /// The source tools loaded in conversation `key`; they stay in its prompt. The first use
+    /// resumes what was saved for `key`.
     pub(crate) fn loaded_tools(&self, key: &str) -> sendril_agent::LoadedTools {
-        sendril_agent::LoadedTools::clone(&locked(&self.loaded).get(key, Default::default))
+        sendril_agent::LoadedTools::clone(&locked(&self.loaded).get(key, || {
+            self.entry_file(key, LOADED_TOOLS_FILE)
+                .and_then(|path| std::fs::read_to_string(path).ok())
+                .and_then(|json| serde_json::from_str::<Vec<String>>(&json).ok())
+                .map(sendril_agent::LoadedTools::with)
+                .unwrap_or_default()
+        }))
+    }
+
+    /// Saves the tools loaded in `key`; a conversation that loaded none leaves no file.
+    pub(crate) fn save_loaded_tools(&self, key: &str) {
+        let names = self.loaded_tools(key).names();
+        if names.is_empty() {
+            return;
+        }
+        let Some(path) = self.entry_file(key, LOADED_TOOLS_FILE) else {
+            return;
+        };
+        if let Err(error) = write_replacing(&path, &serde_json::json!(names).to_string()) {
+            tracing::warn!(%error, "the agent's loaded tools could not be saved");
+        }
     }
 
     /// A ledger that keeps checkpoints in `directory` too, so a rewind still works after a
@@ -108,7 +150,7 @@ impl ConversationLedger {
     /// first use resumes what was saved for `key`.
     pub(crate) fn checkpoint_log(&self, key: &str) -> Arc<CheckpointLog> {
         locked(&self.logs).get(key, || {
-            self.checkpoint_file(key)
+            self.entry_file(key, CHECKPOINT_FILE)
                 .and_then(|path| std::fs::read_to_string(path).ok())
                 .and_then(|json| CheckpointLog::from_json(&json))
                 .unwrap_or_default()
@@ -124,8 +166,8 @@ impl ConversationLedger {
             .collect()
     }
 
-    /// The file of `key`, named so that no key can leave the directory.
-    fn checkpoint_file(&self, key: &str) -> Option<PathBuf> {
+    /// The file of `key` with `extension`, named so that no key can leave the directory.
+    fn entry_file(&self, key: &str, extension: &str) -> Option<PathBuf> {
         let name: String = key
             .chars()
             .take(120)
@@ -143,28 +185,20 @@ impl ConversationLedger {
         Some(
             self.checkpoint_directory
                 .as_ref()?
-                .join(format!("{name}.json")),
+                .join(format!("{name}.{extension}")),
         )
     }
 
     /// Saves the checkpoints of `key`; a log with no file changes leaves no file.
     pub(crate) fn save_checkpoints(&self, key: &str, log: &CheckpointLog) {
-        let Some(path) = self.checkpoint_file(key) else {
+        let Some(path) = self.entry_file(key, CHECKPOINT_FILE) else {
             return;
         };
         if !log.has_changes() {
             let _ = std::fs::remove_file(path);
             return;
         }
-        let write = || -> std::io::Result<()> {
-            if let Some(parent) = path.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            let temporary = path.with_extension("json.tmp");
-            std::fs::write(&temporary, log.to_json())?;
-            std::fs::rename(&temporary, &path)
-        };
-        if let Err(error) = write() {
+        if let Err(error) = write_replacing(&path, &log.to_json()) {
             tracing::warn!(%error, "the agent's checkpoints could not be saved");
         }
     }
@@ -172,9 +206,12 @@ impl ConversationLedger {
     /// Forgets everything about `key`, in memory and on disk (the conversation was deleted).
     pub(crate) fn forget(&self, key: &str) {
         self.checkpoint_log(key).forget_from(0);
-        if let Some(path) = self.checkpoint_file(key) {
-            let _ = std::fs::remove_file(path);
+        for extension in [CHECKPOINT_FILE, LOADED_TOOLS_FILE] {
+            if let Some(path) = self.entry_file(key, extension) {
+                let _ = std::fs::remove_file(path);
+            }
         }
+        locked(&self.loaded).remove(key);
         locked(&self.limits).remove(key);
     }
 
@@ -222,7 +259,7 @@ mod tests {
             "new",
         ));
         ledger.save_checkpoints("saved-chat", &log);
-        let path = ledger.checkpoint_file("saved-chat").unwrap();
+        let path = ledger.entry_file("saved-chat", CHECKPOINT_FILE).unwrap();
         assert!(path.starts_with(directory.path()) && path.exists());
         // A restart: a new ledger on the same directory resumes the log.
         let restarted = ConversationLedger::persisting_in(directory.path().to_owned());
@@ -233,10 +270,15 @@ mod tests {
         let quiet = CheckpointLog::new();
         quiet.begin_turn("just a question");
         ledger.save_checkpoints("quiet-chat", &quiet);
-        assert!(!ledger.checkpoint_file("quiet-chat").unwrap().exists());
+        assert!(
+            !ledger
+                .entry_file("quiet-chat", CHECKPOINT_FILE)
+                .unwrap()
+                .exists()
+        );
         assert_eq!(
             ledger
-                .checkpoint_file("../../etc/passwd")
+                .entry_file("../../etc/passwd", CHECKPOINT_FILE)
                 .unwrap()
                 .parent()
                 .unwrap(),
@@ -244,6 +286,25 @@ mod tests {
         );
         ledger.forget("saved-chat");
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn loaded_tools_are_saved_resumed_after_a_restart_and_forgotten() {
+        let directory = tempfile::tempdir().unwrap();
+        let ledger = ConversationLedger::persisting_in(directory.path().to_owned());
+        ledger.save_loaded_tools("chat");
+        let path = ledger.entry_file("chat", LOADED_TOOLS_FILE).unwrap();
+        assert!(!path.exists(), "nothing loaded, no file");
+        // What `load_tools` does, through the handle the session holds.
+        let handle = ledger.loaded_tools("chat");
+        handle.load("srv__peek");
+        ledger.save_loaded_tools("chat");
+        let restarted = ConversationLedger::persisting_in(directory.path().to_owned());
+        assert_eq!(restarted.loaded_tools("chat").names(), ["srv__peek"]);
+        assert!(restarted.loaded_tools("other").names().is_empty());
+        restarted.forget("chat");
+        assert!(!path.exists());
+        assert!(restarted.loaded_tools("chat").names().is_empty());
     }
 
     #[test]
@@ -257,7 +318,7 @@ mod tests {
             "new",
         ));
         ledger.save_checkpoints("memory-chat", &log);
-        assert!(ledger.checkpoint_file("memory-chat").is_none());
+        assert!(ledger.entry_file("memory-chat", CHECKPOINT_FILE).is_none());
         assert_eq!(ledger.changed_turns("memory-chat").len(), 1);
     }
 

@@ -3,6 +3,7 @@ import type { FileManagerClient } from '../api/client/file-manager-client';
 import { ChangeAttributesDialog } from '../features/attributes/change-attributes-dialog';
 import { AudioTagsDialog } from '../features/audio-tags/audio-tags-dialog';
 import { RulesDialog } from '../features/automation-rules/rules-dialog';
+import { ComicCompressionDialog } from '../features/comic-compression/comic-compression-dialog';
 import { SyncPlanDialog } from '../features/comparison/sync-plan-dialog';
 import { FileDiffDialog } from '../features/file-diff/file-diff-dialog';
 import { ConvertGeoDialog } from '../features/geo/convert-geo-dialog';
@@ -447,6 +448,18 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
           onApply: dialogWiring.confirmChangeAttributes,
           onCancel: () => {
             setRequest(shellState, 'changeAttributesRequest', undefined);
+            m.redraw();
+          },
+        }),
+    },
+    {
+      id: 'ComicCompressionDialog',
+      render: () =>
+        m(ComicCompressionDialog, {
+          request: requests(shellState).compressComicsRequest,
+          onApply: dialogWiring.confirmCompressComics,
+          onCancel: () => {
+            setRequest(shellState, 'compressComicsRequest', undefined);
             m.redraw();
           },
         }),

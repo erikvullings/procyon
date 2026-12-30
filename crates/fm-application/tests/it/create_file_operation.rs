@@ -48,6 +48,7 @@ async fn create_file(
                 image_transform: None,
                 pdf_edit: None,
                 audio_tag_edit: None,
+                comic_compression: None,
                 git_commit: None,
                 symlink_policy: Default::default(),
                 permanent_delete_confirmed: false,

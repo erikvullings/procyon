@@ -247,6 +247,9 @@ impl OperationPlanner {
             OperationKindDto::EditAudioTags => {
                 crate::media::audio_tags::plan_edit_audio_tags(&self.providers, request)?
             }
+            OperationKindDto::CompressComics => {
+                crate::media::comic_compression::plan_compress_comics(&self.providers, request)?
+            }
             OperationKindDto::EditPdf => {
                 crate::media::pdf_edit::plan_edit_pdf(&self.providers, request)?
             }
@@ -701,6 +704,7 @@ impl OperationPlanner {
                 image_transform: None,
                 pdf_edit: None,
                 audio_tag_edit: None,
+                comic_compression: None,
                 git_commit: None,
                 symlink_policy: SymlinkPolicyDto::default(),
                 permanent_delete_confirmed: false,

@@ -138,6 +138,12 @@ export interface SettingsDto {
   map?: MapSettingsDto;
   /** MCP servers whose tools the agent may use (task 0370). */
   mcpServers?: McpServerSettingsDto[];
+  /**
+     * Source tools above which the assistants search them instead of listing them all; 0 lists
+     * them all (task 0470).
+     * @minimum 0
+     */
+  mcpToolSearchThreshold?: number;
   /** User-named reusable multi-rename configurations. */
   multiRenamePresets: MultiRenamePresetDto[];
   /** How file names are ordered. */

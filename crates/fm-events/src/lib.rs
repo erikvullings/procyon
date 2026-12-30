@@ -621,6 +621,8 @@ pub enum OperationKindPayload {
     EditPdf,
     /// Rewriting audio tags (task 0538).
     EditAudioTags,
+    /// Compress CBR and CBZ comics (task 0562).
+    CompressComics,
     /// Sending files to a paired device on the local network (task 0453).
     LanSend,
     /// Receiving files a paired device offered (task 0453).

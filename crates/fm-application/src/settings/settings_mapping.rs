@@ -354,6 +354,7 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
             .into_iter()
             .map(mcp_server_to_dto)
             .collect(),
+        mcp_tool_search_threshold: settings.mcp_tool_search_threshold,
         agent_permissions: agent_permissions_to_dto(settings.agent_permissions),
         photo_tags: photo_tags_to_dto(settings.photo_tags),
         themes: themes_to_dto(settings.themes),
@@ -797,6 +798,7 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
             .into_iter()
             .map(mcp_server_from_dto)
             .collect(),
+        mcp_tool_search_threshold: settings.mcp_tool_search_threshold,
         agent_permissions: agent_permissions_from_dto(settings.agent_permissions),
         photo_tags: photo_tags_from_dto(settings.photo_tags),
         themes: themes_from_dto(settings.themes),

@@ -256,6 +256,10 @@ const fn assistant_web_access_default() -> bool {
     true
 }
 
+const fn mcp_tool_search_threshold_default() -> u32 {
+    40
+}
+
 const fn spring_load_delay_ms_default() -> u32 {
     700
 }
@@ -740,6 +744,10 @@ pub struct SettingsDto {
     /// MCP servers whose tools the agent may use (task 0370).
     #[serde(default)]
     pub mcp_servers: Vec<McpServerSettingsDto>,
+    /// Source tools above which the assistants search them instead of listing them all; 0 lists
+    /// them all (task 0470).
+    #[serde(default = "mcp_tool_search_threshold_default")]
+    pub mcp_tool_search_threshold: u32,
     /// What the assistants may do without asking (task 0391).
     #[serde(default)]
     pub agent_permissions: AgentPermissionSettingsDto,

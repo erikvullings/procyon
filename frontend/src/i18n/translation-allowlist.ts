@@ -221,6 +221,7 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'geoTrack.distance': ['fr'],
   'geoTrack.start': ['nl', 'de', 'pl'],
   'geoTrack.title': ['nl', 'de', 'es'],
+  'comicCompression.formatJpeg': 'all',
   'imageEdit.copyright': ['nl', 'de', 'es', 'it'],
   'imageEdit.description': ['fr'],
   'imageEdit.latitude': ['fr', 'pt'],

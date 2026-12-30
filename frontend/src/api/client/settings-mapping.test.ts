@@ -187,3 +187,12 @@ it('round-trips sync profiles with schedule and last run and tolerates older set
   const sparse: typeof dto = { ...dto, syncProfiles: [withoutOptionals] };
   expect(settingsFromDto(sparse).syncProfiles[0]).toMatchObject({ schedule: null, lastRun: null });
 });
+
+it('keeps the tool search threshold and defaults it for a server that does not send it', async () => {
+  const client = new MockFileManagerClient();
+  const settings = await client.getSettings();
+  const dto = settingsToDto({ ...settings, mcpToolSearchThreshold: 7 });
+  expect(settingsFromDto(dto).mcpToolSearchThreshold).toBe(7);
+  delete dto.mcpToolSearchThreshold;
+  expect(settingsFromDto(dto).mcpToolSearchThreshold).toBe(40);
+});

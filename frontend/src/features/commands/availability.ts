@@ -1,5 +1,6 @@
 import { t } from '../../i18n';
 import type { ActionDescriptor, EntrySummary, PluginDescriptor } from '../../models';
+import { COMPRESS_COMICS_ACTION_ID, isComicEntry } from '../comic-compression/comic-compression';
 import {
   COMPARE_FILES_ACTION_ID,
   RESOLVE_CONFLICTS_ACTION_ID,
@@ -128,6 +129,7 @@ const SELECTION_ACTION_IDS = new Set([
   ...MEDIA_QUEUE_ACTIONS.filter((action) => action.inContextMenu).map((action) => action.id),
   SAVE_PLAYLIST_ACTION_ID,
   EDIT_IMAGE_METADATA_ACTION_ID,
+  COMPRESS_COMICS_ACTION_ID,
   SHOW_ON_MAP_ACTION_ID,
   CONVERT_GEO_ACTION_ID,
   MINIFY_GEO_ACTION_ID,
@@ -246,6 +248,7 @@ const CONTEXT_SUBMENU_BY_ACTION: ReadonlyMap<string, ContextSubmenuId> = new Map
   [SAVE_PLAYLIST_ACTION_ID, 'media'],
   [SHOW_ON_MAP_ACTION_ID, 'media'],
   [EDIT_IMAGE_METADATA_ACTION_ID, 'media'],
+  [COMPRESS_COMICS_ACTION_ID, 'archive'],
   ['core.pack', 'archive'],
   ['core.lightbox', 'tools'],
   ['core.quickLook', 'tools'],
@@ -461,6 +464,13 @@ export function evaluateActionAvailability(
     !context.selectedEntries.some(isMetadataEditable)
   ) {
     return notForThisSelection(action, t('imageEdit', 'noEditableImages'));
+  }
+  if (
+    action.id === COMPRESS_COMICS_ACTION_ID &&
+    context.selectedEntries.length > 0 &&
+    !context.selectedEntries.some(isComicEntry)
+  ) {
+    return notForThisSelection(action, t('comicCompression', 'noComics'));
   }
   if (action.id === 'core.findDuplicates' && context.hasActiveLocation === false) {
     return unavailable(action, t('availability', 'openDirectoryFirst'));

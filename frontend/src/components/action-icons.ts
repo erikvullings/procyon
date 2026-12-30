@@ -224,6 +224,8 @@ export const ACTION_ICON_MARKUP: Readonly<Record<string, string>> = {
     '<path d="M4 7h16" /> <path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12" /> <path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3" />',
   'client.diskUsage':
     '<path d="M10 3.2a9 9 0 1 0 10.8 10.8a1 1 0 0 0 -1 -1h-6.8a2 2 0 0 1 -2 -2v-7a.9 .9 0 0 0 -1 -.8" /> <path d="M15 3.5a9 9 0 0 1 5.5 5.5h-4.5a1 1 0 0 1 -1 -1v-4.5" />',
+  'client.compressComics':
+    '<path d="M3 4h18v4h-18z" /> <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-10" /> <path d="M10 12h4" />',
   'client.editImageMetadata':
     '<path d="M15 8h.01" /> <path d="M11 20h-4a3 3 0 0 1 -3 -3v-10a3 3 0 0 1 3 -3h10a3 3 0 0 1 3 3v4" /> <path d="M4 15l4 -4c.928 -.893 2.072 -.893 3 0l3 3" /> <path d="M14 14l1 -1c.31 -.298 .644 -.497 .987 -.596" /> <path d="M18.42 15.61a2.1 2.1 0 0 1 2.97 2.97l-3.39 3.42h-3v-3l3.42 -3.39" />',
   'client.exploreThemes':

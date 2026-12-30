@@ -78,6 +78,9 @@ pub struct StartOperationRequestDto {
     /// The options of an `editPdf` operation (task 0537).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pdf_edit: Option<crate::PdfEditDto>,
+    /// The options of a `compressComics` operation (task 0562).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comic_compression: Option<crate::ComicCompressionDto>,
     /// The changes of an `editAudioTags` operation (task 0538).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_tag_edit: Option<crate::AudioTagEditDto>,
@@ -272,6 +275,8 @@ pub enum OperationKindDto {
     EditPdf,
     /// Rewriting audio tags (task 0538).
     EditAudioTags,
+    /// Compress CBR and CBZ comics into new or replaced archives (task 0562).
+    CompressComics,
     /// Sending files to a paired device on the local network (task 0453).
     LanSend,
     /// Receiving files a paired device offered (task 0453).

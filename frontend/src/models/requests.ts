@@ -66,6 +66,7 @@ import type { ActionInvocationContext } from './action';
 import type { ChangeAttributes } from './attributes';
 import type { AudioTagEdit } from './audio-tags';
 import type { ChecksumAlgorithm } from './checksum';
+import type { ComicCompression } from './comic-compression';
 import {
   type ComparisonCriteria,
   type ComparisonEntry,
@@ -221,6 +222,8 @@ export interface StartOperationRequest {
   skipSpaceCheck?: boolean;
   /** The metadata changes of an `editImageMetadata` operation (task 0274). */
   imageMetadataEdit?: ImageMetadataEdit;
+  /** The options of a `compressComics` operation (task 0562). */
+  comicCompression?: ComicCompression;
   /** The change of a `cullPhotos` operation (task 0518). */
   photoCulling?: PhotoCullingChange;
   /** The change of a `changeAttributes` operation (task 0258). */

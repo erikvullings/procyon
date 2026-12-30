@@ -926,6 +926,7 @@ export const de = {
     kindDelete: 'Löschen',
     kindUndo: 'Rückgängig machen',
     kindEditImageMetadata: 'Bildmetadaten bearbeiten',
+    kindCompressComics: 'Comics komprimieren',
     kindWriteBackPhotoAnnotations: 'Fotobeschreibungen schreiben',
     kindChangeAttributes: 'Attribute ändern',
     kindCullPhotos: 'Fotos bewerten und markieren',
@@ -1990,6 +1991,9 @@ export const de = {
       'Der Name braucht Buchstaben, Ziffern, _ oder - (höchstens 32) und darf noch nicht vergeben sein.',
     incomplete: 'Befehl oder Adresse ausfüllen.',
     storeFailed: 'Ein Geheimnis konnte nicht gespeichert werden.',
+    toolSearchThreshold: 'Werkzeugsuche ab mehr als',
+    toolSearchThresholdHint:
+      'Bieten Server und Plugins mehr Werkzeuge als diese Zahl, durchsuchen die Assistenten sie, statt alle zu sehen; so bleiben die Anfragen klein. 0 zeigt immer alle.',
   },
   fileApproval: {
     createAsk: '{path} erstellen?',
@@ -4269,6 +4273,9 @@ export const de = {
     imageNotTransformed: 'Nicht geändert: {name}. {reason}.',
     imageWrittenWithLoss: 'Als {name} geschrieben: {notes}.',
     geoWrittenWithLoss: 'Als {name} geschrieben. Nicht abgebildet oder entfernt: {notes}.',
+    comicOutputExists:
+      'Nicht komprimiert: {name} ist bereits vorhanden, daher wurde nichts ersetzt.',
+    comicNotCompressed: 'Der Comic konnte nicht komprimiert werden: {reason}.',
     partChangedWhileJoining: '{name} hat sich beim Zusammenfügen geändert.',
     partDamaged:
       '{name} stimmt nicht mit dem Manifest überein; es ist beschädigt oder wurde geändert. Es wurde nichts geschrieben.',
@@ -4721,6 +4728,7 @@ export const de = {
   operationFailure: {
     operationFailed: 'Der Vorgang ist fehlgeschlagen: {detail}',
     operationFailedPlain: 'Der Vorgang ist fehlgeschlagen.',
+    noComicsFound: 'In der Auswahl wurden keine CBR- oder CBZ-Dateien gefunden.',
     undoPathOccupied:
       'Der ursprüngliche Ort ist belegt, daher würde das Rückgängigmachen eine spätere Änderung überschreiben.',
     undoOutputMissing:
@@ -5679,6 +5687,45 @@ export const de = {
     failed: 'Der Auftrag konnte nicht gestartet werden: {message}',
     noSelection: 'Wähle die Datei aus, die geteilt werden soll.',
     noParts: 'Wähle die nummerierten Teile (.001, .002, ...) zum Zusammenfügen aus.',
+  },
+  comicCompression: {
+    action: 'Comics komprimieren...',
+    title: 'Comics komprimieren',
+    files: {
+      1: '1 Element ausgewählt. Ordner werden nach CBR- und CBZ-Dateien durchsucht.',
+      n: '{n} Elemente ausgewählt. Ordner werden nach CBR- und CBZ-Dateien durchsucht.',
+    },
+    noComics: 'Wählen Sie CBR- oder CBZ-Dateien oder Ordner mit solchen Dateien aus.',
+    quality: 'Qualität (1–100)',
+    targetHeight: 'Zielhöhe (Pixel)',
+    maxDimension: 'Maximale Breite oder Seite (Pixel)',
+    resizeMode: 'Skalieren nach',
+    resizeHeight: 'Höhe',
+    resizeWidth: 'Breite',
+    resizeLargest: 'Längste Seite',
+    resizeSmallest: 'Kürzeste Seite',
+    format: 'Bildformat',
+    formatWebp: 'WebP (am kleinsten)',
+    formatPng: 'PNG (verlustfrei)',
+    formatJpeg: 'JPEG',
+    landscape: 'Doppelseiten',
+    landscapeKeep: 'Als eine Seite behalten',
+    landscapeSplit: 'In zwei Seiten teilen',
+    landscapeRotate: 'Drehen',
+    minSavings: 'Nur behalten, wenn mindestens (%) gespart wird',
+    skipCompression: 'Nur neu verpacken, Bilder unverändert',
+    output: 'Ausgabe',
+    outputCopy: 'Neue CBR neben jeder Datei',
+    outputOverwrite: 'Jede Datei ersetzen',
+    copyNaming: 'Name der Kopie',
+    namingOptimized: 'Optimiert (optimized_webp_qN)',
+    namingCompressed: 'Komprimiert (compressed_qN)',
+    overwriteNote:
+      'Das Original bleibt daneben erhalten, mit „_original“ im Namen, damit die Änderung rückgängig gemacht werden kann.',
+    started: 'Komprimierung für {n} ausgewählte Elemente gestartet.',
+    failed: 'Komprimierung konnte nicht gestartet werden: {message}',
+    invalid: 'Bitte Werte prüfen: Qualität 1–100, Größen über 0, Ersparnis 0–100 %.',
+    apply: 'Komprimieren',
   },
   imageEdit: {
     action: 'Bildmetadaten bearbeiten...',

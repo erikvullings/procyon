@@ -501,6 +501,8 @@ export interface Settings {
   readonly networkDiscoveryEnabled: boolean;
   /** MCP servers whose tools the agent may use (task 0370). */
   readonly mcpServers: readonly McpServerSettings[];
+  /** Tools above which the assistants search them instead of seeing them all (task 0470). */
+  readonly mcpToolSearchThreshold: number;
   /** What the assistants may do without asking (task 0391). */
   readonly agentPermissions: AgentPermissionSettings;
   /** Remembers and restores the view (sort, columns, mode) chosen for each folder (task 0270). */

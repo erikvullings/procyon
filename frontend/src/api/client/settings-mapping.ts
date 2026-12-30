@@ -153,6 +153,7 @@ export function settingsFromDto(settings: SettingsDto): Settings {
     showFunctionKeys: settings.showFunctionKeys ?? true,
     networkDiscoveryEnabled: settings.networkDiscoveryEnabled ?? false,
     mcpServers: (settings.mcpServers ?? []).map(mcpServerFromDto),
+    mcpToolSearchThreshold: settings.mcpToolSearchThreshold ?? 40,
     agentPermissions: agentPermissionsFromDto(settings.agentPermissions),
     pictureInfo: settings.pictureInfo ?? DEFAULT_PICTURE_INFO_SETTINGS,
     directoryTree: { ...DEFAULT_DIRECTORY_TREE_SETTINGS, ...settings.directoryTree },
@@ -336,6 +337,7 @@ export function settingsToDto({ themes, ...settings }: Settings): SettingsDto {
     defaultStartLocations: [...settings.defaultStartLocations],
     terminalApps: settings.terminalApps.map((app) => ({ ...app })),
     mcpServers: settings.mcpServers.map(mcpServerToDto),
+    mcpToolSearchThreshold: settings.mcpToolSearchThreshold,
     agentPermissions: {
       defaultMode: settings.agentPermissions.defaultMode,
       rules: settings.agentPermissions.rules.map((rule) => ({

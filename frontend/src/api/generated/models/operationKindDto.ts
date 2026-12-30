@@ -32,6 +32,7 @@ export const OperationKindDto = {
   transformImages: 'transformImages',
   editPdf: 'editPdf',
   editAudioTags: 'editAudioTags',
+  compressComics: 'compressComics',
   lanSend: 'lanSend',
   lanReceive: 'lanReceive',
   gitCommit: 'gitCommit',

@@ -1,6 +1,6 @@
 # 0470 Progressive MCP tool disclosure and protocol version negotiation
 
-Status: partial (core done; setting and persistence open)
+Status: done
 Priority: medium
 Subsystem: backend, agent, mcp
 Depends on: none
@@ -131,3 +131,19 @@ answer with another, which breaks with servers that moved on.
   - Tests: 55 in `fm-mcp` (retry with state and answers, state-only retry, decline, 8-round cap,
     task done/failed/cancelled/input/drop/timeout, era hint with both eras, no probe on
     reconnect, subscription + acknowledgement, and a stdio child that pushes a tool list change).
+- 2026-12-30 claude: closed the two open parts; this supersedes the "Deviations / not done" bullet
+  of the first implementation note.
+  - Setting: `mcpToolSearchThreshold` (the task's `mcp.tool_search_threshold`; settings are flat),
+    default 40, 0 lists all, capped at 1000. A number field under Settings > Tool servers (MCP),
+    8 locales. `PROCYON_TOOL_SEARCH_THRESHOLD` still overrides it for one run. Headless runs use
+    the default.
+  - Persistence: the conversation ledger saves the loaded names as `<conversation>.tools.json`
+    beside the checkpoints at the end of each turn, reads them on first use, and deletes them
+    with the conversation (30-day retention as for checkpoints). A turn whose future is dropped
+    before it ends saves nothing from that turn.
+  - Embedding match stays out (see Decisions).
+  - Tests: setting default/bounds/old file (`fm-settings`), DTO round trip, ledger save, restart
+    and forget, a chat turn that loads a tool and a second ledger that still has it in the
+    prompt, the settings mapping and the field.
+  - Not verified: the field was not looked at in a running app (browser or Tauri), and nothing
+    was tried with real MCP servers.

@@ -47,17 +47,6 @@ const EXEC_NOTE: &str = "\n\nYou can run commands in the working folder with exe
      credential folders and have no network. If a command is refused something it must do, call \
      exec again with `network` or `unsandboxed` and say why in the explanation.";
 
-/// Source tools above which they are hidden behind `tool_search` (task 0470). There is no
-/// setting yet; `PROCYON_TOOL_SEARCH_THRESHOLD` overrides it, and 0 turns the hiding off.
-const DEFAULT_TOOL_SEARCH_THRESHOLD: usize = 40;
-
-fn tool_search_threshold() -> usize {
-    std::env::var("PROCYON_TOOL_SEARCH_THRESHOLD")
-        .ok()
-        .and_then(|value| value.trim().parse().ok())
-        .unwrap_or(DEFAULT_TOOL_SEARCH_THRESHOLD)
-}
-
 /// What an agent session needs from the application, shared by every request.
 #[derive(Clone, Copy)]
 pub(crate) struct AgentTooling<'a> {
@@ -107,6 +96,9 @@ pub(crate) struct SessionSetup<'a> {
     pub(crate) run_code: bool,
     /// The SearXNG instance for `web_search` (task 0472); `PROCYON_SEARXNG_URL` is the fallback.
     pub(crate) web_search_url: &'a str,
+    /// Source tools above which they are hidden behind `tool_search` (task 0470); 0 never hides.
+    /// `PROCYON_TOOL_SEARCH_THRESHOLD` overrides it for one run.
+    pub(crate) tool_search_threshold: u32,
     /// Whether the model is told about the file-changing tools (they stay understood either way).
     pub(crate) allow_file_changes: bool,
     /// Whether plan mode is on: the model ends it with `exit_plan_mode` (task 0396).
@@ -180,7 +172,10 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
         let sources = DisclosedSourcesPack {
             sources: tooling.sources,
             disclosure: Disclosure {
-                threshold: tool_search_threshold(),
+                threshold: tool_search_threshold(
+                    setup.tool_search_threshold,
+                    std::env::var("PROCYON_TOOL_SEARCH_THRESHOLD").ok(),
+                ),
                 loaded: tooling.ledger.loaded_tools(setup.board_key),
             },
         };
@@ -533,8 +528,17 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
         self.tooling
             .ledger
             .save_checkpoints(&self.board_key, &self.checkpoints);
+        self.tooling.ledger.save_loaded_tools(&self.board_key);
         end
     }
+}
+
+/// The tool-search threshold of this run: the setting, unless `PROCYON_TOOL_SEARCH_THRESHOLD`
+/// holds a number.
+fn tool_search_threshold(setting: u32, environment: Option<String>) -> usize {
+    environment
+        .and_then(|value| value.trim().parse().ok())
+        .unwrap_or(setting as usize)
 }
 
 /// Whether `run_code` (task 0469) is on for this run: the setting, unless `PROCYON_RUN_CODE` says
@@ -550,7 +554,15 @@ fn run_code_enabled(setting: bool, environment: Option<String>) -> bool {
 
 #[cfg(test)]
 mod run_code_switch_tests {
-    use super::run_code_enabled;
+    use super::{run_code_enabled, tool_search_threshold};
+
+    #[test]
+    fn the_environment_overrides_the_tool_search_setting_only_with_a_number() {
+        assert_eq!(tool_search_threshold(40, None), 40);
+        assert_eq!(tool_search_threshold(40, Some(" 7 ".into())), 7);
+        assert_eq!(tool_search_threshold(40, Some("0".into())), 0);
+        assert_eq!(tool_search_threshold(40, Some("many".into())), 40);
+    }
 
     #[test]
     fn the_environment_overrides_the_setting_both_ways_and_only_when_it_says_so() {

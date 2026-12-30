@@ -50,7 +50,8 @@ impl LoadedTools {
         self.set().contains(name)
     }
 
-    fn load(&self, name: &str) {
+    /// Keeps `name` in the prompt.
+    pub fn load(&self, name: &str) {
         self.set().insert(name.to_owned());
     }
 }

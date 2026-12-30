@@ -1,6 +1,7 @@
 import { CHANGE_ATTRIBUTES_ACTION_ID } from '../features/attributes/attribute-form';
 import { AUDIO_TAGS_ACTION_ID } from '../features/audio-tags/tag-form';
 import { RULES_ACTION_ID } from '../features/automation-rules/rule-form';
+import { COMPRESS_COMICS_ACTION_ID } from '../features/comic-compression/comic-compression';
 import {
   COMPARE_BY_CONTENT_ACTION_ID,
   COMPARE_FILES_ACTION_ID,
@@ -115,6 +116,9 @@ export function createActionsWiring(shellState: ShellState) {
       ),
       descriptor(SAVE_PLAYLIST_ACTION_ID, t('playlistExport', 'action'), {}),
       descriptor(EDIT_IMAGE_METADATA_ACTION_ID, t('imageEdit', 'action'), {
+        requiresSelection: true,
+      }),
+      descriptor(COMPRESS_COMICS_ACTION_ID, t('comicCompression', 'action'), {
         requiresSelection: true,
       }),
       descriptor(CHANGE_ATTRIBUTES_ACTION_ID, t('attributes', 'action'), {

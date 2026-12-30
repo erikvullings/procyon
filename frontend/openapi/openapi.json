@@ -20283,6 +20283,110 @@
           }
         }
       },
+      "ComicCompressionDto": {
+        "type": "object",
+        "description": "The settings of a `compressComics` operation.",
+        "required": [
+          "quality",
+          "targetHeight",
+          "maxDimension",
+          "minSavings"
+        ],
+        "properties": {
+          "copyNaming": {
+            "$ref": "#/components/schemas/ComicCopyNamingDto",
+            "description": "Name of a copy."
+          },
+          "format": {
+            "$ref": "#/components/schemas/ComicFormatDto",
+            "description": "Format of the pictures in the new archive."
+          },
+          "landscape": {
+            "$ref": "#/components/schemas/ComicLandscapeDto",
+            "description": "Treatment of two-page spreads."
+          },
+          "maxDimension": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Width or side length for the other resize modes.",
+            "minimum": 0
+          },
+          "minSavings": {
+            "type": "number",
+            "format": "double",
+            "description": "Minimum saving, in percent, for a result to be written."
+          },
+          "output": {
+            "$ref": "#/components/schemas/ComicOutputDto",
+            "description": "Copy next to the input, or replace it (the original is kept)."
+          },
+          "quality": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Quality for lossy formats, 1-100.",
+            "minimum": 0
+          },
+          "resizeMode": {
+            "$ref": "#/components/schemas/ComicResizeModeDto",
+            "description": "How `targetHeight` or `maxDimension` measure a picture."
+          },
+          "skipCompression": {
+            "type": "boolean",
+            "description": "Repack the archive without touching its pictures."
+          },
+          "targetHeight": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Pictures are scaled to this height (resize mode `height`).",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "ComicCopyNamingDto": {
+        "type": "string",
+        "description": "The name of a copy written by `copy` output.",
+        "enum": [
+          "optimized",
+          "compressed"
+        ]
+      },
+      "ComicFormatDto": {
+        "type": "string",
+        "description": "Picture format written into the archive.",
+        "enum": [
+          "webp",
+          "png",
+          "jpeg"
+        ]
+      },
+      "ComicLandscapeDto": {
+        "type": "string",
+        "description": "What to do with a two-page spread.",
+        "enum": [
+          "keep",
+          "split",
+          "rotate"
+        ]
+      },
+      "ComicOutputDto": {
+        "type": "string",
+        "description": "Where the compressed archive goes.",
+        "enum": [
+          "copy",
+          "overwrite"
+        ]
+      },
+      "ComicResizeModeDto": {
+        "type": "string",
+        "description": "How a resized picture is measured.",
+        "enum": [
+          "height",
+          "width",
+          "largest",
+          "smallest"
+        ]
+      },
       "CommandAssessmentDto": {
         "type": "object",
         "description": "What the backend found out about a command line.",
@@ -34740,6 +34844,7 @@
           "transformImages",
           "editPdf",
           "editAudioTags",
+          "compressComics",
           "lanSend",
           "lanReceive",
           "gitCommit",
@@ -45829,6 +45934,12 @@
             },
             "description": "MCP servers whose tools the agent may use (task 0370)."
           },
+          "mcpToolSearchThreshold": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Source tools above which the assistants search them instead of listing them all; 0 lists\nthem all (task 0470).",
+            "minimum": 0
+          },
           "multiRenamePresets": {
             "type": "array",
             "items": {
@@ -47489,6 +47600,17 @@
               {
                 "$ref": "#/components/schemas/AudioTagEditDto",
                 "description": "The changes of an `editAudioTags` operation (task 0538)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "comicCompression": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ComicCompressionDto",
+                "description": "The options of a `compressComics` operation (task 0562)."
               },
               {
                 "type": "null"

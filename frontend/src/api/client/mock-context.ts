@@ -284,6 +284,7 @@ export class MockContext {
     terminalAllowFileWrites: true,
     assistantWebAccess: true,
     mcpServers: [],
+    mcpToolSearchThreshold: 40,
     directoryTree: DEFAULT_DIRECTORY_TREE_SETTINGS,
     agentPermissions: DEFAULT_AGENT_PERMISSIONS,
     assistantSessionMemory: false,

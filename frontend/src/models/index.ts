@@ -6,6 +6,7 @@ export * from './automation-rule';
 export * from './chat';
 export * from './checksum';
 export * from './clipboard';
+export * from './comic-compression';
 export * from './comparison';
 export * from './connection';
 export * from './corpus-themes';

@@ -198,6 +198,7 @@ impl FileManagerService {
             approvals: &self.file_approvals,
             grants: &self.chat_grants,
             sources: self.mcp.sources(),
+            tool_search_threshold: self.mcp_tool_search_threshold(),
             permissions: self.agent_permissions(),
             processes: &self.agent_processes,
             ledger: &self.agent_ledger,

@@ -123,6 +123,8 @@ pub(crate) struct TerminalHost<'a> {
     pub(crate) approvals: &'a ApprovalBroker,
     /// The tools of the running MCP servers (task 0370).
     pub(crate) sources: &'a sendril_agent::SourceRegistry,
+    /// Source tools above which they are searched instead of listed (task 0470).
+    pub(crate) tool_search_threshold: u32,
     /// The notes folder, when set up.
     pub(crate) notes: Option<&'a dyn NotesAccess>,
     /// The skill headers remembered between requests.
@@ -412,6 +414,7 @@ async fn ask_turn(
             allow_commands: terminal.permissions.allow_commands,
             run_code: terminal.permissions.run_code,
             web_search_url: &terminal.permissions.web_search_url,
+            tool_search_threshold: terminal.tool_search_threshold,
             allow_file_changes: request.allow_file_writes,
             plan_mode: policy.mode == sendril_agent::PermissionMode::Plan,
             board_key: &id,
@@ -934,6 +937,7 @@ mod tests {
             sessions,
             approvals: approvals(),
             sources: sources(),
+            tool_search_threshold: fm_settings::DEFAULT_MCP_TOOL_SEARCH_THRESHOLD,
             notes,
             skills: skill_index(),
             records: None,

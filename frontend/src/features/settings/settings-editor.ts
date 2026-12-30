@@ -1300,6 +1300,9 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                           m(McpServersEditor, {
                             client: current.client,
                             servers: activeDraft.mcpServers,
+                            toolSearchThreshold: activeDraft.mcpToolSearchThreshold,
+                            onToolSearchThresholdChange: (mcpToolSearchThreshold: number) =>
+                              update(current, { mcpToolSearchThreshold }),
                             onChange: (mcpServers: Settings['mcpServers']) =>
                               update(current, { mcpServers }),
                             onSecretStored: (secret: string) => storedMcpSecrets.add(secret),

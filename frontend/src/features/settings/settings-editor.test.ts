@@ -37,6 +37,7 @@ function fixtureSettings(overrides: Partial<Settings> = {}): Settings {
     photoTags: DEFAULT_PHOTO_TAG_SETTINGS,
     agentPermissions: DEFAULT_AGENT_PERMISSIONS,
     mcpServers: [],
+    mcpToolSearchThreshold: 40,
     semanticThemeRootIds: [],
     quickFilterMatchMode: 'fuzzy',
     terminalShellIntegration: 'unset',

@@ -28,14 +28,21 @@ function render(
   client: MockFileManagerClient,
   servers: readonly McpServerSettings[],
   onChange: (servers: readonly McpServerSettings[]) => void,
+  onThresholdChange: (threshold: number) => void = () => undefined,
 ): void {
   // Like the settings editor, the parent keeps the list and redraws with what the editor reports.
   let shown = servers;
+  let threshold = 40;
   m.mount(root, {
     view: () =>
       m(McpServersEditor, {
         client,
         servers: shown,
+        toolSearchThreshold: threshold,
+        onToolSearchThresholdChange: (next) => {
+          threshold = next;
+          onThresholdChange(next);
+        },
         onChange: (next) => {
           shown = next;
           onChange(next);
@@ -168,6 +175,8 @@ describe('McpServersEditor', () => {
           servers: [],
           onChange,
           onSecretStored: (secret) => stored.push(secret),
+          toolSearchThreshold: 40,
+          onToolSearchThresholdChange: () => undefined,
         }),
     });
     m.redraw.sync();
@@ -202,5 +211,26 @@ describe('McpServersEditor', () => {
     button('Remove').click();
     // The backend decides: a secret a saved server uses is kept until the removal is saved.
     expect(discard).toHaveBeenCalledWith('ref-3');
+  });
+
+  it('edits the number of tools above which they are searched, within its limits', () => {
+    const changed = vi.fn();
+    render(new MockFileManagerClient(), [], vi.fn(), changed);
+    const input = root.querySelector<HTMLInputElement>('.fm-mcp-tool-search input');
+    if (input === null) throw new Error('no threshold field');
+    expect(input.value).toBe('40');
+    for (const [typed, kept] of [
+      ['12', 12],
+      ['0', 0],
+      ['-3', 0],
+      ['5000', 1000],
+      ['', 40],
+    ] as const) {
+      input.value = typed;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      m.redraw.sync();
+      expect(changed).toHaveBeenLastCalledWith(kept);
+      expect(input.value).toBe(String(kept));
+    }
   });
 });

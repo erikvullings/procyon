@@ -4,6 +4,7 @@ import type { RulesRequest } from '../features/automation-rules/rules-dialog';
 import type { BasketState } from '../features/basket/basket';
 import type { ChecksumState, DuplicateState } from '../features/checksums/checksum-state';
 import { initialChecksumState, initialDuplicateState } from '../features/checksums/checksum-state';
+import type { ComicCompressionRequest } from '../features/comic-compression/comic-compression-dialog';
 import {
   type ComparisonState,
   initialComparisonState,
@@ -227,6 +228,7 @@ export interface CapabilitiesState {
 export interface RequestsState {
   readonly savePlaylistRequest?: SavePlaylistRequest;
   readonly editImageMetadataRequest?: EditImageMetadataRequest;
+  readonly compressComicsRequest?: ComicCompressionRequest;
   readonly changeAttributesRequest?: ChangeAttributesRequest;
   readonly convertGeoRequest?: ConvertGeoRequest;
   readonly imageBatchRequest?: ImageBatchRequest;

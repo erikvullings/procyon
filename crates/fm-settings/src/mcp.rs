@@ -18,6 +18,12 @@ pub const MIN_MCP_CALL_TIMEOUT_SECS: u32 = 5;
 /// See [`MIN_MCP_CALL_TIMEOUT_SECS`].
 pub const MAX_MCP_CALL_TIMEOUT_SECS: u32 = 1800;
 
+/// Source tools (from MCP servers and plugins) above which the assistants see only a search over
+/// them, by default (task 0470).
+pub const DEFAULT_MCP_TOOL_SEARCH_THRESHOLD: u32 = 40;
+/// Highest accepted threshold; 0 never hides the tools.
+pub const MAX_MCP_TOOL_SEARCH_THRESHOLD: u32 = 1000;
+
 const fn default_call_timeout_secs() -> u32 {
     DEFAULT_MCP_CALL_TIMEOUT_SECS
 }
@@ -218,6 +224,32 @@ mod tests {
                 DEFAULT_MCP_CALL_TIMEOUT_SECS
             ]
         );
+    }
+
+    #[test]
+    fn the_tool_search_threshold_defaults_to_40_and_is_bounded() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = crate::SettingsStore::new(directory.path().to_owned());
+        let mut settings = crate::Settings::default();
+        assert_eq!(settings.mcp_tool_search_threshold, 40);
+        for (given, kept) in [(0, 0), (25, 25), (1_000_000, 1000)] {
+            settings.mcp_tool_search_threshold = given;
+            store.save(&settings).unwrap();
+            assert_eq!(
+                store.load().unwrap().settings.mcp_tool_search_threshold,
+                kept
+            );
+        }
+        // A file written before the setting existed gets the default.
+        let path = store.path();
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        json.as_object_mut()
+            .unwrap()
+            .remove("mcpToolSearchThreshold")
+            .expect("saved");
+        std::fs::write(&path, json.to_string()).unwrap();
+        assert_eq!(store.load().unwrap().settings.mcp_tool_search_threshold, 40);
     }
 
     #[test]

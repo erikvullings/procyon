@@ -44,6 +44,10 @@ pub mod entry_error {
     pub const IMAGE_FIELD_UNSUPPORTED: &str = "imageFieldUnsupported";
     /// A geo conversion wrote the file but dropped content (`name`, `notes`).
     pub const GEO_WRITTEN_WITH_LOSS: &str = "geoWrittenWithLoss";
+    /// A comic was not compressed; the reason is the library message (`name`, `reason`).
+    pub const COMIC_NOT_COMPRESSED: &str = "comicNotCompressed";
+    /// A comic output or backup with that name already exists, so nothing was replaced (`name`).
+    pub const COMIC_OUTPUT_EXISTS: &str = "comicOutputExists";
     /// A PDF tool left this file alone; params `name`, `reason`.
     pub const PDF_NOT_EDITED: &str = "pdfNotEdited";
     /// An audio file's tags could not be rewritten.
@@ -133,6 +137,8 @@ pub mod undo {
 pub mod failure {
     /// Uncoded internal failure; the English text travels as `detail` in the failure details.
     pub const OPERATION_FAILED: &str = "operationFailed";
+    /// A folder or selection held no CBR or CBZ file to compress.
+    pub const NO_COMICS_FOUND: &str = "noComicsFound";
     /// The original path is occupied, so undo would overwrite a later change.
     pub const UNDO_PATH_OCCUPIED: &str = "undoPathOccupied";
     /// The output to undo is gone.

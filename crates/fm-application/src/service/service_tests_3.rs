@@ -920,6 +920,7 @@ async fn invoke_action_delegates_create_directory_to_the_operation_engine() {
         image_transform: None,
         pdf_edit: None,
         audio_tag_edit: None,
+        comic_compression: None,
         git_commit: None,
         symlink_policy: fm_transport_dto::SymlinkPolicyDto::default(),
         permanent_delete_confirmed: false,

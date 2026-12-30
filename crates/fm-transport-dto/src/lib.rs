@@ -15,6 +15,7 @@ mod audio_tags;
 mod automation_rule;
 pub mod chat;
 pub mod checksum;
+mod comic_compression;
 pub mod command_assessment;
 pub mod comparison;
 pub mod connection;
@@ -132,6 +133,10 @@ pub use checksum::{
     StartChecksumResponseDto, StartDuplicateScanRequestDto, StartDuplicateScanResponseDto,
     VerificationReportDto, VerificationResultDto, VerificationStatusDto,
     VerifyChecksumFileRequestDto,
+};
+pub use comic_compression::{
+    ComicCompressionDto, ComicCopyNamingDto, ComicFormatDto, ComicLandscapeDto, ComicOutputDto,
+    ComicResizeModeDto,
 };
 pub use command_assessment::{
     CommandAssessmentDto, CommandDangerKindDto, CommandEffectsDto, ScriptEffectsDto,

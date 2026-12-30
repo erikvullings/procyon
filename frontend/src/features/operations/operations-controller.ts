@@ -4,6 +4,7 @@ import type {
   ArchiveFormat,
   AudioTagEdit,
   ChangeAttributes,
+  ComicCompression,
   ConflictPolicy,
   GeoTransform,
   ImageMetadataEdit,
@@ -84,6 +85,12 @@ export interface OperationsController {
   editImageMetadata(
     sources: readonly Location[],
     edit: ImageMetadataEdit,
+    signal?: AbortSignal,
+  ): Promise<Operation>;
+  /** Compresses the CBR/CBZ comics in the sources (folders are searched) as a job (task 0562). */
+  compressComics(
+    sources: readonly Location[],
+    options: ComicCompression,
     signal?: AbortSignal,
   ): Promise<Operation>;
   /**
@@ -546,6 +553,13 @@ export function createOperationsController(
     editImageMetadata(sources, edit, signal) {
       return client.startOperation(
         { type: 'editImageMetadata', sources, conflictPolicy: 'ask', imageMetadataEdit: edit },
+        signal,
+      );
+    },
+
+    compressComics(sources, options, signal) {
+      return client.startOperation(
+        { type: 'compressComics', sources, conflictPolicy: 'ask', comicCompression: options },
         signal,
       );
     },
