@@ -20,8 +20,16 @@ use russh_sftp::client::error::Error;
 use russh_sftp::protocol::StatusCode;
 use tokio::io::{AsyncRead, ReadBuf};
 
-/// Requests kept in flight (OpenSSH's `sftp` uses 64).
-pub(crate) const DEFAULT_DEPTH: usize = 64;
+/// Bytes asked for ahead: one round trip moves at most this much.
+const READ_AHEAD_BYTES: u32 = 8 * 1024 * 1024;
+/// Requests kept in flight at least (OpenSSH's `sftp` uses 64) and at most.
+const MIN_DEPTH: usize = 64;
+const MAX_DEPTH: usize = 256;
+/// Requests a read starts with; one more for every full reply, so a small file is not asked
+/// for hundreds of times over.
+const FIRST_DEPTH: usize = 16;
+/// Smallest block fallen back to for a server that returns less than asked.
+const SHORTEST_BLOCK: u32 = 4 * 1024;
 /// Block size when the server states no limit (OpenSSH's default).
 const DEFAULT_BLOCK: u32 = 32 * 1024;
 /// Largest block asked for, whatever the server allows.
@@ -35,6 +43,12 @@ pub(crate) fn block_size(max_read: Option<u64>) -> u32 {
             .clamp(1, MAX_BLOCK),
         None => DEFAULT_BLOCK,
     }
+}
+
+/// Requests to keep in flight for `block`-byte reads: more of them where the server allows only
+/// small ones (task 0493).
+pub(crate) fn depth_for(block: u32) -> usize {
+    ((READ_AHEAD_BYTES / block.max(1)) as usize).clamp(MIN_DEPTH, MAX_DEPTH)
 }
 
 /// A session and file handle to continue reading with after the connection dropped.
@@ -73,6 +87,8 @@ pub(crate) struct PipelinedReader {
     handle: String,
     block: u32,
     depth: usize,
+    /// Requests allowed in flight now, growing to `depth`.
+    window: usize,
     /// Offset the next new request asks for.
     next_offset: u64,
     /// Offset of the next byte to hand out.
@@ -99,6 +115,7 @@ impl PipelinedReader {
             handle,
             block,
             depth: depth.max(1),
+            window: depth.clamp(1, FIRST_DEPTH),
             next_offset: start,
             position: start,
             in_flight: VecDeque::new(),
@@ -119,7 +136,7 @@ impl PipelinedReader {
     }
 
     fn top_up(&mut self) {
-        while !self.ended && self.in_flight.len() < self.depth {
+        while !self.ended && self.in_flight.len() < self.window {
             let (offset, length) = (self.next_offset, self.block);
             let session = self.session.clone();
             let handle = self.handle.clone();
@@ -216,6 +233,12 @@ impl AsyncRead for PipelinedReader {
                         // A short reply leaves a gap before every later request.
                         this.in_flight.clear();
                         this.next_offset = request.offset + got;
+                        // A server may cap reads without saying so: ask for what it gives.
+                        this.block = this
+                            .block
+                            .min(u32::try_from(got).unwrap_or(this.block).max(SHORTEST_BLOCK));
+                    } else {
+                        this.window = (this.window + 1).min(this.depth);
                     }
                     this.reconnects_left = RECONNECTS;
                     this.pending = data;
@@ -235,5 +258,18 @@ impl Drop for PipelinedReader {
                 let _ = session.close(handle).await;
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod depth_tests {
+    use super::*;
+
+    #[test]
+    fn small_blocks_are_asked_for_in_greater_number() {
+        assert_eq!(depth_for(DEFAULT_BLOCK), MAX_DEPTH);
+        assert_eq!(depth_for(128 * 1024), MIN_DEPTH);
+        assert_eq!(depth_for(MAX_BLOCK), MIN_DEPTH);
+        assert_eq!(depth_for(0), MAX_DEPTH);
     }
 }

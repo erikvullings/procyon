@@ -145,3 +145,16 @@ trip, that is about 4 MB/s regardless of bandwidth. The buffer size is fixed for
   with the macOS delaying proxy (165 -> 166). Both S3 columns are far below macOS at latency and the
   old loop is faster at 100 ms than at 30 ms, so the fixture server under `netem` is suspect, but
   that is not checked. Needs a Linux machine to look at.
+- 2026-12-31 claude: **SFTP limits raised; upload is capped by the server.**
+  - Reads kept 64 requests in flight: with the 32 KiB blocks of a server that states no limit, 2 MiB
+    a round trip. Now 8 MiB (64 to 256 requests). A read starts at 16 requests and adds one per full reply, shrinks its block for a server that
+    returns less than asked, and waits 60 s for a reply instead of 10 (review). Memory: up to 8 MiB
+    of read-ahead per download for such servers (16 MiB with 256 KiB blocks, as before).
+  - macOS proxy, 64 MiB, MiB/s: SFTP -> local 49 -> 122 at 30 ms, 17 -> 40 at 100 ms. That is about
+    2.5x what Procyon did before, though not against the old loop on today's providers (1.0x by design).
+  - Uploads unchanged (26 / 9). Cause: the SSH channel window the server grants (2 MiB in the
+    fixture, as OpenSSH's). With a 32 MiB fixture window: 194 / 66. A client cannot raise it.
+    Writing one file over several channels would, but an interrupted upload would then leave holes,
+    which resume (0303) rejects, so it would start over. Owner to decide.
+  - Still open: local -> S3 at 100 ms under `tc netem` (needs Linux), and the round trips the engine
+    spends around the stream.

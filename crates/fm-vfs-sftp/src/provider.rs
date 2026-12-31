@@ -165,15 +165,10 @@ impl SftpFileSystemProvider {
                 Some((raw, handle))
             })
         });
+        let block = pipelined_read::block_size(max_read);
         Some(
-            PipelinedReader::new(
-                raw,
-                handle,
-                start,
-                pipelined_read::block_size(max_read),
-                pipelined_read::DEFAULT_DEPTH,
-            )
-            .with_reopen(reopen),
+            PipelinedReader::new(raw, handle, start, block, pipelined_read::depth_for(block))
+                .with_reopen(reopen),
         )
     }
 

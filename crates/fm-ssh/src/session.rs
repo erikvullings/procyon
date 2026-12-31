@@ -314,6 +314,9 @@ impl SshSession {
             .await
             .map_err(|error| SshError::Session(error.to_string()))?;
         let mut raw = RawSftpSession::new(channel.into_stream());
+        // Every reply waits behind the read-ahead queued before it; the default 10 s took a
+        // slow link for a dead one.
+        raw.set_timeout(60);
         let version = raw
             .init()
             .await
