@@ -70,6 +70,11 @@ export interface RuntimeCapabilitiesDto {
   revealInSystemFileManager: boolean;
   /** Which host is serving the application. */
   runtime: RuntimeKindDto;
+  /**
+     * Credentials held for this session only although they could be saved now (task 0522).
+     * @minimum 0
+     */
+  savableCredentials?: number;
   /** Principal that owns semantic component lifecycle changes. */
   semanticComponentAuthority: SemanticComponentAuthorityDto;
   /** Executable semantic component download policy for this distribution. */

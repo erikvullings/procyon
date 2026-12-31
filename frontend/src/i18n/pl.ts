@@ -1620,6 +1620,11 @@ export const pl = {
     storageSecretService:
       'Zapisane hasła i tokeny są przechowywane w systemowym pęku kluczy (Secret Service).',
     storageEncryptedFile: 'Zapisane hasła i tokeny są przechowywane w zaszyfrowanym pliku.',
+    savableCredentials: {
+      1: '1 hasło jest przechowywane tylko podczas tej sesji.',
+      n: 'Hasła przechowywane tylko podczas tej sesji: {n}.',
+    },
+    saveCredentialsNow: 'Zapisz teraz',
     storageSession:
       'Zapisane hasła i tokeny są przechowywane tylko podczas tej sesji i zostaną utracone po zamknięciu.',
     test: 'Testuj',

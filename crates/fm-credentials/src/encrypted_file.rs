@@ -21,6 +21,7 @@ use zeroize::{Zeroize, Zeroizing};
 
 use crate::codec;
 use crate::error::CredentialError;
+use crate::fallback::KeepsReferences;
 use crate::ids::CredentialRef;
 use crate::store::{
     CredentialStorageKind, CredentialStore, ResolvedCredential, StoreCredentialRequest,
@@ -32,13 +33,20 @@ const CHECK_PLAINTEXT: &[u8] = b"procyon-credentials-v1";
 const SALT_BYTES: usize = 16;
 const NONCE_BYTES: usize = 24;
 
+/// Where systemd puts a service's credentials, and the name the file key has there:
+/// `LoadCredentialEncrypted=procyon-credentials-key:/etc/credstore.encrypted/procyon`.
+const SERVICE_DIRECTORY_VARIABLE: &str = "CREDENTIALS_DIRECTORY";
+const SERVICE_CREDENTIAL_NAME: &str = "procyon-credentials-key";
+
 /// Environment variable naming a file with the base64 of 32 random bytes, the key of the
 /// encrypted credential file (task 0522).
 pub const KEY_FILE_VARIABLE: &str = "FM_CREDENTIALS_KEY_FILE";
 /// Environment variable holding a passphrase the encrypted credential file's key is derived from.
 pub const PASSPHRASE_VARIABLE: &str = "FM_CREDENTIALS_PASSPHRASE";
 /// Environment variables holding a secret of this process, which no program it starts may inherit.
-pub const SECRET_ENVIRONMENT_VARIABLES: [&str; 1] = [PASSPHRASE_VARIABLE];
+/// The systemd one only points at the key, which is as good as the key to a program run as us.
+pub const SECRET_ENVIRONMENT_VARIABLES: [&str; 2] =
+    [PASSPHRASE_VARIABLE, SERVICE_DIRECTORY_VARIABLE];
 static HANDED_PASSPHRASE: std::sync::OnceLock<Zeroizing<String>> = std::sync::OnceLock::new();
 
 /// Gives [`KeySource::from_environment`] a passphrase that a host took out of its environment.
@@ -81,12 +89,31 @@ impl KeySource {
                 .map(Some)
                 .map_err(|error| format!("{KEY_FILE_VARIABLE} ({path}): {error}"));
         }
-        Ok(HANDED_PASSPHRASE
+        if let Some(passphrase) = HANDED_PASSPHRASE
             .get()
             .cloned()
             .or_else(|| std::env::var(PASSPHRASE_VARIABLE).ok().map(Zeroizing::new))
             .filter(|passphrase| !passphrase.is_empty())
-            .map(Self::Passphrase))
+        {
+            return Ok(Some(Self::Passphrase(passphrase)));
+        }
+        Self::from_service_manager(std::env::var_os(SERVICE_DIRECTORY_VARIABLE).map(Into::into))
+    }
+
+    /// The key a service manager hands over: systemd decrypts a `systemd-creds` credential,
+    /// bound to the machine's TPM or host key, into a directory only this service can read.
+    fn from_service_manager(directory: Option<std::path::PathBuf>) -> Result<Option<Self>, String> {
+        let Some(path) = directory.map(|directory| directory.join(SERVICE_CREDENTIAL_NAME)) else {
+            return Ok(None);
+        };
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => Zeroizing::new(text),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(format!("{}: {error}", path.display())),
+        };
+        Self::from_key_file_text(&text)
+            .map(Some)
+            .map_err(|error| format!("{}: {error}", path.display()))
     }
 
     /// Parses the base64 text of a key file (32 random bytes).
@@ -291,6 +318,39 @@ fn write_private_atomically(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&temporary, path)
 }
 
+impl EncryptedFileCredentialStore {
+    fn put(
+        &self,
+        reference: CredentialRef,
+        request: &StoreCredentialRequest,
+    ) -> Result<(), CredentialError> {
+        let id = reference.to_string();
+        let plaintext = Zeroizing::new(codec::encode(&request.secret));
+        let sealed = self.seal(&plaintext, id.as_bytes())?;
+        let mut document = self.document.lock().unwrap_or_else(|e| e.into_inner());
+        let before = document.records.insert(id.clone(), sealed);
+        if let Err(error) = self.save(&document) {
+            match before {
+                Some(before) => document.records.insert(id, before),
+                None => document.records.remove(&id),
+            };
+            return Err(error);
+        }
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl KeepsReferences for EncryptedFileCredentialStore {
+    async fn store_as(
+        &self,
+        reference: CredentialRef,
+        request: StoreCredentialRequest,
+    ) -> Result<(), CredentialError> {
+        self.put(reference, &request)
+    }
+}
+
 #[async_trait]
 impl CredentialStore for EncryptedFileCredentialStore {
     fn storage_kind(&self) -> CredentialStorageKind {
@@ -302,15 +362,7 @@ impl CredentialStore for EncryptedFileCredentialStore {
         request: StoreCredentialRequest,
     ) -> Result<CredentialRef, CredentialError> {
         let reference = CredentialRef::new();
-        let id = reference.to_string();
-        let plaintext = Zeroizing::new(codec::encode(&request.secret));
-        let sealed = self.seal(&plaintext, id.as_bytes())?;
-        let mut document = self.document.lock().unwrap_or_else(|e| e.into_inner());
-        document.records.insert(id.clone(), sealed);
-        if let Err(error) = self.save(&document) {
-            document.records.remove(&id);
-            return Err(error);
-        }
+        self.put(reference, &request)?;
         Ok(reference)
     }
 
@@ -503,5 +555,20 @@ mod tests {
         assert!(KeySource::from_key_file_text(&STANDARD.encode([9u8; 32])).is_ok());
         assert!(KeySource::from_key_file_text(&STANDARD.encode([9u8; 16])).is_err());
         assert!(KeySource::from_key_file_text("not base64!!").is_err());
+    }
+
+    #[test]
+    fn a_service_managers_credential_is_the_key() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let from = || KeySource::from_service_manager(Some(directory.path().to_owned()));
+        assert!(from().expect("none there").is_none());
+        std::fs::write(
+            directory.path().join(SERVICE_CREDENTIAL_NAME),
+            STANDARD.encode([7_u8; 32]),
+        )
+        .expect("write");
+        assert!(matches!(from(), Ok(Some(KeySource::Key(_)))));
+        std::fs::write(directory.path().join(SERVICE_CREDENTIAL_NAME), "not a key").expect("write");
+        assert!(from().is_err());
     }
 }

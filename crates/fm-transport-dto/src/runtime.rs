@@ -126,6 +126,9 @@ pub struct RuntimeCapabilitiesDto {
     pub os_file_clipboard: bool,
     /// Where saved credentials are kept by this host.
     pub credential_storage: CredentialStorageDto,
+    /// Credentials held for this session only although they could be saved now (task 0522).
+    #[serde(default)]
+    pub savable_credentials: u32,
     /// Principal that owns semantic component lifecycle changes.
     pub semantic_component_authority: SemanticComponentAuthorityDto,
     /// Executable semantic component download policy for this distribution.
@@ -163,6 +166,7 @@ mod tests {
             finder_aliases: false,
             os_file_clipboard: false,
             credential_storage: CredentialStorageDto::EncryptedFile,
+            savable_credentials: 0,
             semantic_component_authority: SemanticComponentAuthorityDto::AdministratorProvisioned,
             semantic_runtime_executable_download:
                 SemanticRuntimeExecutableDownloadDto::AdministratorProvisioned,

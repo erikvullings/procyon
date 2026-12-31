@@ -723,6 +723,7 @@ import {
   saveEditableFile as requestSaveEditableFile,
   saveRecipe as requestSaveRecipe,
   saveRule as requestSaveRule,
+  saveSessionCredentials as requestSaveSessionCredentials,
   saveVaultItem as requestSaveVaultItemCall,
   cancelSearch as requestSearchCancel,
   searchInFile as requestSearchInFile,
@@ -1578,6 +1579,14 @@ export class HttpFileManagerClient implements FileManagerClient {
       location: { ...item.location },
       ejectable: item.ejectable,
     }));
+  }
+
+  async saveSessionCredentials(signal?: AbortSignal): Promise<RuntimeCapabilities> {
+    return await expectStatus(
+      'saveSessionCredentials',
+      200,
+      requestSaveSessionCredentials(init(signal)),
+    );
   }
 
   async ejectVolume(location: Location, signal?: AbortSignal): Promise<void> {

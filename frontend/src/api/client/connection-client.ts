@@ -49,6 +49,9 @@ export interface ConnectionClient {
 
   getRuntimeCapabilities(signal?: AbortSignal): Promise<RuntimeCapabilities>;
 
+  /** Saves the passwords held for this session only, once a store can be reached (task 0522). */
+  saveSessionCredentials(signal?: AbortSignal): Promise<RuntimeCapabilities>;
+
   getSettings(signal?: AbortSignal): Promise<Settings>;
 
   /** Templates for "New file from template" across app, folder and plugin sources (task 0312). */

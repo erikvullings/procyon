@@ -11021,6 +11021,34 @@
         }
       }
     },
+    "/api/v1/runtime/credentials/save": {
+      "post": {
+        "summary": "Saves the credentials held for this session only into the store that has become reachable.",
+        "operationId": "saveSessionCredentials",
+        "responses": {
+          "200": {
+            "description": "Capabilities after saving",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimeCapabilitiesDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "There is still no store to save to",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/search": {
       "post": {
         "operationId": "startSearch",
@@ -43943,6 +43971,12 @@
           "runtime": {
             "$ref": "#/components/schemas/RuntimeKindDto",
             "description": "Which host is serving the application."
+          },
+          "savableCredentials": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Credentials held for this session only although they could be saved now (task 0522).",
+            "minimum": 0
           },
           "semanticComponentAuthority": {
             "$ref": "#/components/schemas/SemanticComponentAuthorityDto",

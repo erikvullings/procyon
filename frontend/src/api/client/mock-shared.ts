@@ -100,6 +100,7 @@ export const THUMBNAILABLE_MOCK_EXTENSIONS = new Set([
 
 export type MockClientMethod =
   | 'getRuntimeCapabilities'
+  | 'saveSessionCredentials'
   | 'getSemanticComponentCapabilities'
   | 'getSemanticComponentStatus'
   | 'listSemanticComponentProfiles'

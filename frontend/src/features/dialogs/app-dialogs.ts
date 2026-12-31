@@ -125,6 +125,7 @@ export interface AppDialogsState {
   /** A discovered server the next new connection starts from (task 0541). */
   readonly connectionPrefill: NetworkConnectionPrefill | undefined;
   readonly credentialStorage: CredentialStorage;
+  readonly savableCredentials: number;
   readonly findFilesOpen: boolean;
   readonly findFilesRoot: Location | undefined;
   readonly findFilesError: string | undefined;
@@ -166,7 +167,7 @@ export interface AppDialogsContext {
   setPendingConflict(conflict: OperationConflict | undefined): void;
   setSshPrompt(prompt: SshPromptRequest | undefined): void;
   setConnections(conns: readonly Connection[]): void;
-  setCredentialStorage(storage: CredentialStorage): void;
+  setCredentialStorage(storage: CredentialStorage, savable: number): void;
   setConnectionsManagerOpen(open: boolean): void;
   closeTrash(): void;
   closeVault(): void;
@@ -631,7 +632,15 @@ export function renderAppDialogs(
         ctx.setConnections(await loadConnections(client));
         // A keyring that is only reached at first use may have fallen back since startup.
         const runtime = await client.getRuntimeCapabilities().catch(() => undefined);
-        if (runtime !== undefined) ctx.setCredentialStorage(runtime.credentialStorage);
+        if (runtime !== undefined) {
+          ctx.setCredentialStorage(runtime.credentialStorage, runtime.savableCredentials ?? 0);
+        }
+      },
+      savableCredentials: ctx.state().savableCredentials,
+      onSaveCredentials: async () => {
+        const runtime = await client.saveSessionCredentials();
+        ctx.setCredentialStorage(runtime.credentialStorage, runtime.savableCredentials ?? 0);
+        ctx.redraw();
       },
       onClose: () => {
         ctx.setConnectionPrefill(undefined);

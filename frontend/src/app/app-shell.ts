@@ -1498,8 +1498,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setBrowserTransferSupported: (v) => {
       setCapability(shellState, 'browserTransferSupported', v);
     },
-    setCredentialStorage: (v) => {
+    setCredentialStorage: (v, savable) => {
       setCapability(shellState, 'credentialStorage', v);
+      setCapability(shellState, 'savableCredentials', savable);
     },
     setPlatformContextMenuSupported: (v) => {
       setCapability(shellState, 'platformContextMenuSupported', v);
@@ -2775,6 +2776,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       },
       connectionPrefill: environment(shellState).connectionPrefill,
       credentialStorage: capabilities(shellState).credentialStorage,
+      savableCredentials: capabilities(shellState).savableCredentials,
       findFilesOpen: panels(shellState).findFilesOpen,
       findFilesRoot: panels(shellState).findFilesRoot,
       findFilesError: panels(shellState).findFilesError,
@@ -2826,8 +2828,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setConnections: (conns) => {
       setEnvironment(shellState, 'connections', conns);
     },
-    setCredentialStorage: (storage) => {
+    setCredentialStorage: (storage, savable) => {
       setCapability(shellState, 'credentialStorage', storage);
+      setCapability(shellState, 'savableCredentials', savable);
     },
     closeTrash: () => setOverlay(shellState, 'trash', false),
     closeVault: () => {

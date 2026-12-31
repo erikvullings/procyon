@@ -1629,6 +1629,11 @@ export const pt = {
     storageSecretService:
       'As palavras-passe e tokens guardados ficam no porta-chaves do sistema (Secret Service).',
     storageEncryptedFile: 'As palavras-passe e tokens guardados ficam num ficheiro cifrado.',
+    savableCredentials: {
+      1: '1 palavra-passe só dura nesta sessão.',
+      n: '{n} palavras-passe só duram nesta sessão.',
+    },
+    saveCredentialsNow: 'Guardar agora',
     storageSession:
       'As palavras-passe e tokens guardados só duram nesta sessão e perdem-se ao sair.',
     test: 'Testar',

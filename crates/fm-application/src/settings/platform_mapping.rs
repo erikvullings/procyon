@@ -348,6 +348,7 @@ pub(crate) fn runtime_capabilities_dto_with_semantic(
             && capabilities.contains(PlatformCapabilities::CLIPBOARD_FILE_REFERENCES),
         // The service knows its credential store; the capability mapping only knows the adapter.
         credential_storage: CredentialStorageDto::Session,
+        savable_credentials: 0,
         semantic_component_authority,
         semantic_runtime_executable_download,
     }

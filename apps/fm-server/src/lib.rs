@@ -209,6 +209,9 @@ fn api_router() -> OpenApiRouter<AppState> {
             routes::runtime::get_runtime_capabilities
         ))
         .routes(utoipa_axum::routes!(
+            routes::runtime::save_session_credentials
+        ))
+        .routes(utoipa_axum::routes!(
             routes::semantic_components::get_semantic_component_capabilities
         ))
         .routes(utoipa_axum::routes!(

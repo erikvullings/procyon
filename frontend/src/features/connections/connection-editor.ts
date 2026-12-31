@@ -62,6 +62,9 @@ export interface ConnectionsManagerAttrs {
   readonly connections: readonly Connection[];
   /** Where saved passwords and tokens are kept; "session" means they vanish at restart. */
   readonly credentialStorage: CredentialStorage;
+  /** Passwords held for this session only that the store could now take. */
+  readonly savableCredentials: number;
+  readonly onSaveCredentials: () => Promise<void>;
   /** Reloads the current connection list from the backend on modal open. */
   readonly onRefresh: () => Promise<void>;
   readonly onClose: () => void;
@@ -362,6 +365,8 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
   let success: string | undefined;
   let hostKeyPrompt: HostKeyPrompt | undefined;
   let hostKeyBusy = false;
+  let savingCredentials = false;
+  let saveCredentialsError: string | undefined;
   let wasOpen = false;
   const oneDriveAuthorization = new Map<ConnectionId, OneDriveAuthorizationUiState>();
   const oneDrivePollTimers = new Map<ConnectionId, ReturnType<typeof setTimeout>>();
@@ -732,6 +737,20 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
       });
   }
 
+  function handleSaveCredentials(attrs: ConnectionsManagerAttrs): void {
+    savingCredentials = true;
+    saveCredentialsError = undefined;
+    attrs
+      .onSaveCredentials()
+      .catch((error: unknown) => {
+        saveCredentialsError = error instanceof Error ? error.message : String(error);
+      })
+      .finally(() => {
+        savingCredentials = false;
+        m.redraw();
+      });
+  }
+
   function handleDelete(attrs: ConnectionsManagerAttrs, connection: Connection): void {
     busy = true;
     success = undefined;
@@ -901,6 +920,18 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
         `p.fm-connections-storage${attrs.credentialStorage === 'session' ? '.fm-connections-storage-warning' : ''}`,
         t('connections', STORAGE_KEYS[attrs.credentialStorage]),
       ),
+      attrs.savableCredentials > 0 &&
+        m('.fm-connections-savable', { role: 'status' }, [
+          m('span', t('connections', 'savableCredentials', attrs.savableCredentials)),
+          m(FlatButton, {
+            label: t('connections', 'saveCredentialsNow'),
+            disabled: savingCredentials,
+            onclick: () => handleSaveCredentials(attrs),
+          }),
+        ]),
+      saveCredentialsError === undefined
+        ? undefined
+        : m('p.fm-field-error', { role: 'alert' }, saveCredentialsError),
       attrs.connections.length === 0
         ? m('p.fm-connections-empty', t('connections', 'noConnections'))
         : m(

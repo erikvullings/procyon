@@ -33,6 +33,14 @@ impl CredentialStore for SessionCredentialStore {
         self.inner.storage_kind()
     }
 
+    async fn savable_count(&self) -> usize {
+        self.inner.savable_count().await
+    }
+
+    async fn save_session(&self) -> Result<(), CredentialError> {
+        self.inner.save_session().await
+    }
+
     async fn store(
         &self,
         request: StoreCredentialRequest,

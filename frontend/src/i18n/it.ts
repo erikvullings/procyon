@@ -1625,6 +1625,11 @@ export const it = {
     storageSecretService:
       'Password e token salvati sono conservati nel portachiavi di sistema (Secret Service).',
     storageEncryptedFile: 'Password e token salvati sono conservati in un file cifrato.',
+    savableCredentials: {
+      1: '1 password vale solo per questa sessione.',
+      n: '{n} password valgono solo per questa sessione.',
+    },
+    saveCredentialsNow: 'Salva ora',
     storageSession:
       "Password e token salvati valgono solo per questa sessione e vanno persi all'uscita.",
     test: 'Prova',

@@ -33,7 +33,7 @@ pub(crate) fn build_credential_store() -> Arc<dyn CredentialStore> {
     {
         // Secret Service (GNOME Keyring, KWallet, KeePassXC); in memory, with a warning,
         // when none is running (task 0522).
-        Arc::new(fm_credentials::SecretServiceOrSession::new())
+        Arc::new(fm_credentials::secret_service_or_session())
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     {

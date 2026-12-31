@@ -556,6 +556,20 @@ The desktop shell's window state and web view data still use the user profile.
 On macOS and Linux `fm-server` takes `FM_CREDENTIALS_PASSPHRASE` out of its environment at startup,
 so the shells and programs it starts cannot read it there.
 
+On Linux, saved passwords go to the Secret Service (GNOME Keyring, KWallet or KeePassXC). A server
+without one can take the file key from systemd, which keeps it encrypted to the machine's TPM or
+host key and hands it to the service. The programs
+Procyon starts run as the same user and could read it there too:
+
+```bash
+head -c 32 /dev/urandom | base64 | sudo systemd-creds encrypt --name=procyon-credentials-key - /etc/credstore.encrypted/procyon
+```
+
+```ini
+[Service]
+LoadCredentialEncrypted=procyon-credentials-key:/etc/credstore.encrypted/procyon
+```
+
 ## Architecture
 
 ```text

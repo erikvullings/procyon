@@ -37,6 +37,12 @@ export class MockConnectionClient implements ConnectionClient {
     opened.opener = null;
   }
 
+  saveSessionCredentials(signal?: AbortSignal): Promise<RuntimeCapabilities> {
+    return this.ctx
+      .perform('saveSessionCredentials', signal, () => undefined)
+      .then(() => this.getRuntimeCapabilities(signal));
+  }
+
   getRuntimeCapabilities(signal?: AbortSignal): Promise<RuntimeCapabilities> {
     return this.ctx.perform('getRuntimeCapabilities', signal, () => ({
       clipboard: false,

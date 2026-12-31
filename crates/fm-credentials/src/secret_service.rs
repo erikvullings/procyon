@@ -3,12 +3,16 @@
 //! `oo7` client. Each credential is one item with the attributes `application = procyon` and
 //! `id = <credential id>`, labelled `Procyon: <label>`; unlocking is the service's own prompt.
 
+use std::path::PathBuf;
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use oo7::Keyring;
 use zeroize::Zeroizing;
 
 use crate::codec;
 use crate::error::CredentialError;
+use crate::fallback::{FallbackStore, KeepsReferences};
 use crate::ids::CredentialRef;
 use crate::store::{
     CredentialStorageKind, CredentialStore, ResolvedCredential, StoreCredentialRequest,
@@ -43,6 +47,27 @@ impl SecretServiceCredentialStore {
 }
 
 #[async_trait]
+impl KeepsReferences for SecretServiceCredentialStore {
+    async fn store_as(
+        &self,
+        reference: CredentialRef,
+        request: StoreCredentialRequest,
+    ) -> Result<(), CredentialError> {
+        let blob = Zeroizing::new(codec::encode(&request.secret));
+        self.keyring
+            .create_item(
+                &format!("Procyon: {}", request.label),
+                &Self::attributes(&reference),
+                oo7::Secret::blob(blob.as_slice()),
+                true,
+            )
+            .await
+            .map_err(|error| CredentialError::Backend(error.to_string()))?;
+        Ok(())
+    }
+}
+
+#[async_trait]
 impl CredentialStore for SecretServiceCredentialStore {
     fn storage_kind(&self) -> CredentialStorageKind {
         CredentialStorageKind::SecretService
@@ -53,16 +78,7 @@ impl CredentialStore for SecretServiceCredentialStore {
         request: StoreCredentialRequest,
     ) -> Result<CredentialRef, CredentialError> {
         let reference = CredentialRef::new();
-        let blob = Zeroizing::new(codec::encode(&request.secret));
-        self.keyring
-            .create_item(
-                &format!("Procyon: {}", request.label),
-                &Self::attributes(&reference),
-                oo7::Secret::blob(blob.as_slice()),
-                false,
-            )
-            .await
-            .map_err(|error| CredentialError::Backend(error.to_string()))?;
+        self.store_as(reference, request).await?;
         Ok(reference)
     }
 
@@ -105,115 +121,19 @@ impl CredentialStore for SecretServiceCredentialStore {
     }
 }
 
-/// A store that connects on first use. Hosts build their store synchronously at startup, before
-/// the session's keyring is known to be reachable, so the connection waits for the first
-/// credential operation. Until then it reports the kind it is trying for; after a fallback it
-/// reports [`CredentialStorageKind::Session`].
-struct LazyStore {
-    inner: tokio::sync::OnceCell<std::sync::Arc<dyn CredentialStore>>,
-    intended: CredentialStorageKind,
-}
-
-impl LazyStore {
-    fn new(intended: CredentialStorageKind) -> Self {
-        Self {
-            inner: tokio::sync::OnceCell::new(),
-            intended,
-        }
-    }
-
-    fn kind(&self) -> CredentialStorageKind {
-        self.inner
-            .get()
-            .map_or(self.intended, |store| store.storage_kind())
-    }
-
-    /// The connected store. Only an unreachable Secret Service (`Unavailable`) falls back to
-    /// memory; any other failure (lost key, locked file, damaged file) is returned, so a bad
-    /// configuration never silently turns into session-only storage. Errors are not cached.
-    async fn get(
-        &self,
-        connect: impl std::future::Future<
-            Output = Result<std::sync::Arc<dyn CredentialStore>, CredentialError>,
-        >,
-    ) -> Result<&std::sync::Arc<dyn CredentialStore>, CredentialError> {
-        self.inner
-            .get_or_try_init(|| async {
-                match connect.await {
-                    Ok(store) => Ok(store),
-                    Err(CredentialError::Unavailable(reason)) => {
-                        tracing_free_warning(&CredentialError::Unavailable(reason));
-                        Ok(std::sync::Arc::new(crate::InMemoryCredentialStore::new())
-                            as std::sync::Arc<dyn CredentialStore>)
-                    }
-                    Err(error) => Err(error),
-                }
-            })
-            .await
-    }
-}
-
-/// Connects to the Secret Service on first use and, when none is running, keeps credentials in
-/// memory for the session and warns once (task 0522).
-pub struct SecretServiceOrSession {
-    lazy: LazyStore,
-}
-
-impl SecretServiceOrSession {
-    /// Creates the lazy store; nothing connects until the first credential operation.
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            lazy: LazyStore::new(CredentialStorageKind::SecretService),
-        }
-    }
-
-    async fn store_in_use(&self) -> Result<&std::sync::Arc<dyn CredentialStore>, CredentialError> {
-        self.lazy
-            .get(async {
+/// The Secret Service, connected on first use; memory, with a warning, while none is running
+/// (task 0522).
+#[must_use]
+pub fn secret_service_or_session() -> FallbackStore {
+    FallbackStore::new(
+        CredentialStorageKind::SecretService,
+        Box::new(|| {
+            Box::pin(async {
                 let store = SecretServiceCredentialStore::connect().await?;
-                Ok(std::sync::Arc::new(store) as std::sync::Arc<dyn CredentialStore>)
+                Ok(Arc::new(store) as Arc<dyn KeepsReferences>)
             })
-            .await
-    }
-}
-
-impl Default for SecretServiceOrSession {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// Writes the one-time fallback notice; `fm-credentials` has no logging dependency.
-fn tracing_free_warning(error: &CredentialError) {
-    eprintln!(
-        "warning: no Secret Service is available ({error}); saved passwords are kept in memory for this session only"
-    );
-}
-
-#[async_trait]
-impl CredentialStore for SecretServiceOrSession {
-    fn storage_kind(&self) -> CredentialStorageKind {
-        self.lazy.kind()
-    }
-
-    async fn store(
-        &self,
-        request: StoreCredentialRequest,
-    ) -> Result<CredentialRef, CredentialError> {
-        self.store_in_use().await?.store(request).await
-    }
-
-    async fn resolve(
-        &self,
-        reference: &CredentialRef,
-    ) -> Result<ResolvedCredential, CredentialError> {
-        self.store_in_use().await?.resolve(reference).await
-    }
-
-    async fn delete(&self, reference: &CredentialRef) -> Result<(), CredentialError> {
-        self.store_in_use().await?.delete(reference).await
-    }
+        }),
+    )
 }
 
 /// A keyring that answered but could not give the key is a failure, not an absent keyring.
@@ -225,61 +145,23 @@ fn not_unavailable(error: CredentialError) -> CredentialError {
 }
 
 /// An encrypted credential file whose key is kept in the Secret Service (headless hosts such as
-/// `fm-server` on a Linux machine with a keyring session). Falls back to memory with a warning
-/// when there is no Secret Service (task 0522).
-pub struct SecretServiceKeyedFile {
-    lazy: LazyStore,
-    file: std::path::PathBuf,
-    key_reference_file: std::path::PathBuf,
-}
-
-impl SecretServiceKeyedFile {
-    /// Creates the lazy store: `file` is the encrypted credential file and `key_reference_file`
-    /// remembers which keyring item holds its key.
-    #[must_use]
-    pub fn new(file: std::path::PathBuf, key_reference_file: std::path::PathBuf) -> Self {
-        Self {
-            lazy: LazyStore::new(CredentialStorageKind::EncryptedFile),
-            file,
-            key_reference_file,
-        }
-    }
-
-    async fn store_in_use(&self) -> Result<&std::sync::Arc<dyn CredentialStore>, CredentialError> {
-        self.lazy
-            .get(async {
+/// `fm-server` on a Linux machine with a keyring session), with memory standing in while there
+/// is no Secret Service (task 0522). `key_reference_file` remembers which keyring item holds the
+/// file's key.
+#[must_use]
+pub fn secret_service_keyed_file(file: PathBuf, key_reference_file: PathBuf) -> FallbackStore {
+    FallbackStore::new(
+        CredentialStorageKind::EncryptedFile,
+        Box::new(move || {
+            let (file, key_reference_file) = (file.clone(), key_reference_file.clone());
+            Box::pin(async move {
                 let keyring = SecretServiceCredentialStore::connect().await?;
-                let key = crate::keyring_key::key_from_keyring(&keyring, &self.key_reference_file)
+                let key = crate::keyring_key::key_from_keyring(&keyring, &key_reference_file)
                     .await
                     .map_err(not_unavailable)?;
-                let store = crate::EncryptedFileCredentialStore::open(&self.file, key)?;
-                Ok(std::sync::Arc::new(store) as std::sync::Arc<dyn CredentialStore>)
+                let store = crate::EncryptedFileCredentialStore::open(&file, key)?;
+                Ok(Arc::new(store) as Arc<dyn KeepsReferences>)
             })
-            .await
-    }
-}
-
-#[async_trait]
-impl CredentialStore for SecretServiceKeyedFile {
-    fn storage_kind(&self) -> CredentialStorageKind {
-        self.lazy.kind()
-    }
-
-    async fn store(
-        &self,
-        request: StoreCredentialRequest,
-    ) -> Result<CredentialRef, CredentialError> {
-        self.store_in_use().await?.store(request).await
-    }
-
-    async fn resolve(
-        &self,
-        reference: &CredentialRef,
-    ) -> Result<ResolvedCredential, CredentialError> {
-        self.store_in_use().await?.resolve(reference).await
-    }
-
-    async fn delete(&self, reference: &CredentialRef) -> Result<(), CredentialError> {
-        self.store_in_use().await?.delete(reference).await
-    }
+        }),
+    )
 }

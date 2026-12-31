@@ -217,6 +217,8 @@ export interface CapabilitiesState {
   readonly browserTransferSupported: boolean;
   /** Where saved credentials are kept, shown in the connections manager (task 0522). */
   readonly credentialStorage: CredentialStorage;
+  /** Passwords held for this session only that could be saved now. */
+  readonly savableCredentials: number;
   /** Which pictures the web view decodes itself, probed at startup (task 0502). */
   readonly imageDecoding: ImageDecodeSupport;
 }
@@ -482,6 +484,7 @@ export function createInitialAppState(kind: RuntimeKind): AppState {
       nativeDragOutSupported: false,
       browserTransferSupported: false,
       credentialStorage: 'session',
+      savableCredentials: 0,
       imageDecoding: NO_IMAGE_DECODE_SUPPORT,
     },
     player: createInitialPlayerState(),

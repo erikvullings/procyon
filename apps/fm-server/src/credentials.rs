@@ -135,7 +135,7 @@ fn native_or_memory_store(_data_directory: &Path) -> Arc<dyn CredentialStore> {
 /// reachable (checked at the first credential operation), otherwise memory with a warning.
 #[cfg(target_os = "linux")]
 fn native_or_memory_store(data_directory: &Path) -> Arc<dyn CredentialStore> {
-    Arc::new(fm_credentials::SecretServiceKeyedFile::new(
+    Arc::new(fm_credentials::secret_service_keyed_file(
         data_directory.join("credentials.enc"),
         data_directory.join("credentials.key-ref"),
     ))

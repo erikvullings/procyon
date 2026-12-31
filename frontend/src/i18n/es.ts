@@ -1629,6 +1629,11 @@ export const es = {
     storageSecretService:
       'Las contraseñas y tokens guardados se conservan en el llavero del sistema (Secret Service).',
     storageEncryptedFile: 'Las contraseñas y tokens guardados se conservan en un archivo cifrado.',
+    savableCredentials: {
+      1: '1 contraseña solo dura esta sesión.',
+      n: '{n} contraseñas solo duran esta sesión.',
+    },
+    saveCredentialsNow: 'Guardar ahora',
     storageSession:
       'Las contraseñas y tokens guardados solo duran esta sesión y se pierden al salir.',
     test: 'Probar',

@@ -25,6 +25,13 @@
   color: var(--fm-warning);
 }
 
+.fm-connections-savable {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
 .fm-connections-empty {
   margin: 0;
   color: var(--fm-text-muted);

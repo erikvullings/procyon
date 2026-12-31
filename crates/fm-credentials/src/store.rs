@@ -84,4 +84,15 @@ pub trait CredentialStore: Send + Sync {
     /// [`CredentialError::NotFound`], matching [`CredentialStore::resolve`]'s
     /// behaviour for the same reference.
     async fn delete(&self, reference: &CredentialRef) -> Result<(), CredentialError>;
+
+    /// How many credentials are held for this session only although a persistent store could
+    /// take them now (task 0522).
+    async fn savable_count(&self) -> usize {
+        0
+    }
+
+    /// Saves those credentials under the references they already have.
+    async fn save_session(&self) -> Result<(), CredentialError> {
+        Ok(())
+    }
 }

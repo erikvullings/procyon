@@ -1524,6 +1524,11 @@ service_command! {
 }
 
 service_command! {
+/// Saves session-only credentials into the store that has become reachable (task 0522).
+    [async result] save_session_credentials() -> fm_transport_dto::RuntimeCapabilitiesDto = save_session_credentials();
+}
+
+service_command! {
 /// Ejects a removable volume.
     [async result] eject_volume(request: fm_transport_dto::EjectVolumeRequestDto) -> () = eject_volume(&request.location.uri);
 }

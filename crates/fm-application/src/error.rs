@@ -259,6 +259,19 @@ impl From<WorkspaceError> for ApplicationError {
     }
 }
 
+impl From<CredentialError> for ApplicationError {
+    fn from(error: CredentialError) -> Self {
+        match error {
+            CredentialError::NotFound { .. } => Self::CredentialRequired,
+            CredentialError::Unavailable(message) | CredentialError::Backend(message) => {
+                Rejection::new(reason::CREDENTIAL_STORE_FAILED, message.clone())
+                    .with("detail", message)
+                    .into_platform()
+            }
+        }
+    }
+}
+
 impl From<ConnectionError> for ApplicationError {
     fn from(error: ConnectionError) -> Self {
         match error {
@@ -272,14 +285,7 @@ impl From<ConnectionError> for ApplicationError {
             ConnectionError::Io(_)
             | ConnectionError::Serialization(_)
             | ConnectionError::Corrupt { .. } => Self::Internal,
-            ConnectionError::Credential(credential_error) => match credential_error {
-                CredentialError::NotFound { .. } => Self::CredentialRequired,
-                CredentialError::Unavailable(message) | CredentialError::Backend(message) => {
-                    Rejection::new(reason::CREDENTIAL_STORE_FAILED, message.clone())
-                        .with("detail", message)
-                        .into_platform()
-                }
-            },
+            ConnectionError::Credential(credential_error) => credential_error.into(),
             ConnectionError::HostKeyUnverified { fingerprint } => {
                 Self::HostKeyUnverified { fingerprint }
             }

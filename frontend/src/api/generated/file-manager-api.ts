@@ -12432,6 +12432,49 @@ export const getRuntimeCapabilities = async ( options?: Parameters<typeof fetchM
 
 
 
+export type saveSessionCredentialsResponse200 = {
+  data: RuntimeCapabilitiesDto
+  status: 200
+}
+
+export type saveSessionCredentialsResponse502 = {
+  data: ApplicationErrorDto
+  status: 502
+}
+
+export type saveSessionCredentialsResponseSuccess = (saveSessionCredentialsResponse200) & {
+  headers: Headers;
+};
+export type saveSessionCredentialsResponseError = (saveSessionCredentialsResponse502) & {
+  headers: Headers;
+};
+
+export type saveSessionCredentialsResponse = (saveSessionCredentialsResponseSuccess | saveSessionCredentialsResponseError)
+
+export const getSaveSessionCredentialsUrl = () => {
+
+
+
+
+  return `/api/v1/runtime/credentials/save`
+}
+
+/**
+ * @summary Saves the credentials held for this session only into the store that has become reachable.
+ */
+export const saveSessionCredentials = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<saveSessionCredentialsResponse> => {
+
+  return fetchMutator<saveSessionCredentialsResponse>(getSaveSessionCredentialsUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
 export type startSearchResponse201 = {
   data: StartSearchResponseDto
   status: 201

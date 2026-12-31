@@ -2196,6 +2196,11 @@ export const nl = {
     storageSecretService:
       'Opgeslagen wachtwoorden en tokens staan in de sleutelhanger van het systeem (Secret Service).',
     storageEncryptedFile: 'Opgeslagen wachtwoorden en tokens staan in een versleuteld bestand.',
+    savableCredentials: {
+      1: '1 wachtwoord wordt alleen tijdens deze sessie bewaard.',
+      n: '{n} wachtwoorden worden alleen tijdens deze sessie bewaard.',
+    },
+    saveCredentialsNow: 'Nu opslaan',
     storageSession:
       'Opgeslagen wachtwoorden en tokens blijven alleen tijdens deze sessie bewaard en gaan verloren zodra je afsluit.',
     test: 'Testen',

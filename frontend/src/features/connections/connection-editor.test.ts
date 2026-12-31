@@ -31,6 +31,8 @@ function attrs(overrides: Partial<ConnectionsManagerAttrs> = {}): ConnectionsMan
     open: true,
     connections: [oneDriveConnection()],
     credentialStorage: 'keychain',
+    savableCredentials: 0,
+    onSaveCredentials: vi.fn().mockResolvedValue(undefined),
     onRefresh: vi.fn().mockResolvedValue(undefined),
     onClose: vi.fn(),
     onSave: vi.fn(),
@@ -95,6 +97,21 @@ describe('ConnectionsManager credential storage', () => {
     await flush();
     expect(root.textContent).toContain('this session only');
     expect(root.querySelector('.fm-connections-storage-warning')).not.toBeNull();
+  });
+
+  it('offers to save passwords held for this session once a store can take them', async () => {
+    const onSaveCredentials = vi.fn().mockRejectedValue(new Error('keyring is locked'));
+    mount(attrs({ credentialStorage: 'secretService', savableCredentials: 2, onSaveCredentials }));
+    await flush();
+    expect(root.textContent).toContain('2 passwords are kept for this session only.');
+
+    root
+      .querySelector<HTMLElement>('.fm-connections-savable button, .fm-connections-savable a')
+      ?.click();
+    await flush();
+
+    expect(onSaveCredentials).toHaveBeenCalledOnce();
+    expect(root.textContent).toContain('keyring is locked');
   });
 });
 

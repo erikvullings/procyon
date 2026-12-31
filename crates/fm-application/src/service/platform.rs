@@ -27,7 +27,21 @@ impl FileManagerService {
         );
         capabilities.fresh_install = self.fresh_install;
         capabilities.credential_storage = credential_storage_dto(self.credentials.storage_kind());
+        capabilities.savable_credentials =
+            u32::try_from(self.credentials.savable_count().await).unwrap_or(u32::MAX);
         capabilities
+    }
+
+    /// Saves the credentials held for this session only into the persistent store that has
+    /// become reachable (task 0522), and returns the capabilities afterwards.
+    pub async fn save_session_credentials(
+        &self,
+    ) -> Result<RuntimeCapabilitiesDto, ApplicationError> {
+        self.credentials
+            .save_session()
+            .await
+            .map_err(ApplicationError::from)?;
+        Ok(self.runtime_capabilities_with_semantic_components().await)
     }
 
     /// Returns the active platform adapter's PNG icon for one sample entry.

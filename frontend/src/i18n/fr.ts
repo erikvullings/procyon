@@ -1635,6 +1635,11 @@ export const fr = {
       'Les mots de passe et jetons enregistrés sont conservés dans le trousseau du système (Secret Service).',
     storageEncryptedFile:
       'Les mots de passe et jetons enregistrés sont conservés dans un fichier chiffré.',
+    savableCredentials: {
+      1: "1 mot de passe n'est conservé que pour cette session.",
+      n: '{n} mots de passe ne sont conservés que pour cette session.',
+    },
+    saveCredentialsNow: 'Enregistrer maintenant',
     storageSession:
       'Les mots de passe et jetons enregistrés ne sont conservés que pour cette session et sont perdus à la fermeture.',
     test: 'Tester',

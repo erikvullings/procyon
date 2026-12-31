@@ -63,7 +63,7 @@ export interface WorkspaceControllerContext {
   setOpenTerminalSupported(v: boolean): void;
   setEmbeddedTerminalSupported(v: boolean): void;
   setBrowserTransferSupported(v: boolean): void;
-  setCredentialStorage(v: CredentialStorage): void;
+  setCredentialStorage(v: CredentialStorage, savable: number): void;
   setPlatformContextMenuSupported(v: boolean): void;
   setNativeIconLoader(loader?: NativeIconLoader): void;
   setThumbnailLoader(loader?: ThumbnailLoader): void;
@@ -303,7 +303,10 @@ export function createWorkspaceController(
       context.setOpenTerminalSupported(capabilities.openTerminal);
       context.setEmbeddedTerminalSupported(capabilities.embeddedTerminal);
       context.setBrowserTransferSupported(capabilities.runtime === 'browserServer');
-      context.setCredentialStorage(capabilities.credentialStorage);
+      context.setCredentialStorage(
+        capabilities.credentialStorage,
+        capabilities.savableCredentials ?? 0,
+      );
       context.setPlatformContextMenuSupported(capabilities.platformContextMenu);
       context.setNativeIconLoader(
         capabilities.nativeFileIcons ? new NativeIconLoader(client) : undefined,

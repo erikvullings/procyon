@@ -116,3 +116,13 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   Open: the offer to save session-only credentials once a persistent store appears (owner to say if
   wanted); a person's security sign-off; the Secret Service CI step has not run since it was added
   (skipped whenever the Linux test step failed).
+- 2026-12-31 claude: owner wants a store on Linux too, plus offering to save session passwords.
+  Done: `FallbackStore` (`fallback.rs`) holds them in memory while the Secret Service or keyring-held
+  key is unreachable, retries (30 s limit, 10 s pause after a failure) and the connections manager
+  offers "Save them now" (`POST /api/v1/runtime/credentials/save`, `save_session_credentials`), same
+  references. A headless server can take the file key from systemd
+  (`$CREDENTIALS_DIRECTORY/procyon-credentials-key`, README); the variable is not passed to children.
+  Review fixes: save holds no lock while the store works; delete against an unreachable store errors.
+  Still session-only with neither. Owner could choose an auto-generated 0600 key file (file
+  permissions only). Kernel keyring rejected: gone after reboot. Not tried on a real Linux desktop or
+  under systemd; security sign-off and the Secret Service CI step still open.

@@ -1096,6 +1096,10 @@ export class TauriFileManagerClient implements FileManagerClient {
     return invoke<Volume[]>('get_volumes', undefined, signal);
   }
 
+  async saveSessionCredentials(signal?: AbortSignal): Promise<RuntimeCapabilities> {
+    return invoke<RuntimeCapabilities>('save_session_credentials', undefined, signal);
+  }
+
   async ejectVolume(location: Location, signal?: AbortSignal): Promise<void> {
     return invoke<void>('eject_volume', { request: { location } }, signal);
   }

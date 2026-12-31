@@ -1641,6 +1641,11 @@ export const de = {
       'Gespeicherte Passwörter und Tokens liegen im Schlüsselbund des Systems (Secret Service).',
     storageEncryptedFile:
       'Gespeicherte Passwörter und Tokens liegen in einer verschlüsselten Datei.',
+    savableCredentials: {
+      1: '1 Passwort gilt nur für diese Sitzung.',
+      n: '{n} Passwörter gelten nur für diese Sitzung.',
+    },
+    saveCredentialsNow: 'Jetzt speichern',
     storageSession:
       'Gespeicherte Passwörter und Tokens gelten nur für diese Sitzung und gehen beim Beenden verloren.',
     test: 'Testen',

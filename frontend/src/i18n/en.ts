@@ -2162,6 +2162,11 @@ export const en = {
     storageSecretService:
       'Saved passwords and tokens are kept in the system keyring (Secret Service).',
     storageEncryptedFile: 'Saved passwords and tokens are kept in an encrypted file.',
+    savableCredentials: {
+      1: '1 password is kept for this session only.',
+      n: '{n} passwords are kept for this session only.',
+    },
+    saveCredentialsNow: 'Save them now',
     storageSession:
       'Saved passwords and tokens are kept for this session only and are lost when you quit.',
     test: 'Test',
