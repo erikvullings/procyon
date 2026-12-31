@@ -717,7 +717,7 @@ independent of 0408.
 Gaps found by comparing with three file managers (2026-12-09). Numbers 0440–0459 reserved for
 this block.
 
-- [ ] 0440 Published performance benchmarks against Finder and Explorer *(cross-cutting, high — end-to-end numbers for big folders, memory, trash, copy and search; fix the worst gap; needs 0065)*
+- [ ] 0440 Published performance benchmarks against Finder and Explorer *(cross-cutting, high — end-to-end numbers for big folders, memory, trash, copy and search; fix the worst gap; needs 0065)* *(in progress: harness landed; Finder/Explorer comparison open)*
 - [ ] 0441 Own whole-disk name index *(backend, high — NTFS MFT + USN journal, bulk walk + FSEvents; covers what Spotlight and Windows Search skip; needs 0166)*
 - [x] 0564 Use the name index in the app *(backend, high — second part of 0441)*
 - [ ] 0565 Windows name index from the NTFS MFT, as an optional service *(backend, medium — needs 0564)*
@@ -732,7 +732,7 @@ this block.
 - [x] 0450 Justified Photos view *(frontend, low — rows at each picture's aspect ratio, virtualised; needs 0134; done except the cloud-placeholder icon, blocked on 0445)*
 - [ ] 0451 "What Procyon won't do" and privacy page *(docs, low — every network connection, derived from the code)*
 - [ ] 0452 Ports in use, with the owning process and a stop action *(cross-cutting, medium — needs 0058)*
-- [ ] 0453 Local-network transfer between Procyon instances *(cross-cutting, medium — pairing code, encrypted, resumable; implemented, awaits a person's security review and a two-machine test)*
+- [ ] 0453 Local-network transfer between Procyon instances *(cross-cutting, medium — pairing code, encrypted, resumable; implemented, awaits a person's security review and a two-machine test)* *(implemented; security review and two-machine test open)*
 - [ ] 0454 Cloud-only OneDrive files through the OneDrive API, unmetered networks only *(backend, medium — reduced copies instead of downloads; shared metered-network gate for all background cloud jobs; needs 0444, 0424, 0425)*
 
 ## 2026-12 JSONL feeds and vocabulary-driven themes
@@ -933,7 +933,7 @@ Copy, move, delete:
 - [ ] 0493 Overlap reading and writing in streamed transfers *(operations, remote, high)*
 - [x] 0494 Keep modification times and metadata when copying between providers *(operations, remote, medium)*
 - [x] 0495 Cheaper copy verification and server-side hashes *(operations, remote, medium — needs 0493)*
-- [ ] 0496 Linux platform adapter: trash, open, reveal, volumes, thumbnails *(desktop, platform, high — Linux has no trash today)*
+- [ ] 0496 Linux platform adapter: trash, open, reveal, volumes, thumbnails *(desktop, platform, high — Linux has no trash today)* *(in progress: Open with, eject, icons, Trash view landed; GNOME/KDE checks open)*
 - [x] 0510 More conflict choices: older, size, rename existing, resume *(operations, frontend, low)*
 
 Archives:
@@ -971,7 +971,7 @@ From the 2026-12-20 review. Numbers 0511–0520.
 - [x] 0517 Directory tree: large folders, live updates, all roots *(frontend, low)*
 - [x] 0518 Photo culling: ratings, flags, side-by-side compare, RAW+JPEG as one *(frontend, backend, photos, medium)*
 - [x] 0519 Video playback beyond the web view's codecs, with subtitles *(backend, frontend, media, medium)*
-- [ ] 0520 More preview types: fonts, mail, calendar, notebooks, 3D, certificates, executables *(frontend, backend, low)*
+- [ ] 0520 More preview types: fonts, mail, calendar, notebooks, 3D, certificates, executables *(frontend, backend, low)* *(in review: steps 5–7 landed; real-file checks open)*
 
 ## 2026-12 Review: security, credentials, search, rename, settings, git
 
@@ -992,7 +992,7 @@ From the 2026-12-20 review. Numbers 0527–0532. Workspace restore is covered by
 - [ ] 0528 Drag and drop: spring-loaded folders, auto-scroll, more targets, text and links *(frontend, desktop, low — needs 0062)*
 - [x] 0529 Sort names and format numbers and dates in the person's language *(frontend, i18n, medium — collator fixed to `en`)*
 - [ ] 0530 Accessibility: operation announcements, visual views, screen-reader pass *(frontend, accessibility, medium — needs 0066)*
-- [ ] 0531 Notes: backlinks, daily note, quick capture, pasted images *(notes, low — needs 0512)*
+- [ ] 0531 Notes: backlinks, daily note, quick capture, pasted images *(notes, low — needs 0512)* *(implemented; desktop image drop and real-desktop checks open)*
 - [x] 0532 Maps: GeoPackage, Shapefile, FlatGeobuf, and place search *(geo, low)*
 
 ## Vault

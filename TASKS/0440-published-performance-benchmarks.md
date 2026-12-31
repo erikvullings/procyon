@@ -38,3 +38,4 @@ numbers a user would recognise, and the webview list is the likely weak spot.
   the README link is there but the CI regression job is not.
   The search fix covers an empty index answer only: a folder Spotlight covers in part can still
   miss files.
+- 2026-12-31 claude: status kept in_progress. Harness and end-to-end timings landed in `f27c3a85` (bench). Published comparison against Finder and Explorer not yet done.

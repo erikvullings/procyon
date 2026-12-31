@@ -65,3 +65,4 @@ are missing:
   - Not verified on a real desktop: global shortcut, capture window, image paste in the webview.
   - The mock host has no note files in its file tree, so backlinks and today's note were covered by
     tests only; setup, quick capture and settings were checked in the mock UI.
+- 2026-12-31 claude: status kept. Implemented in `74ae1574`. Open: desktop image drop from the OS, global shortcut, capture window, image paste in the webview.

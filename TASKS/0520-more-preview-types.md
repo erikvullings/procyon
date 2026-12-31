@@ -82,3 +82,4 @@ One PR per type, in this order: fonts, certificates, `.ics`/`.vcf`, notebooks, m
   - Fixtures for `.msg`, ELF, Mach-O, PE, `.app` and the Android manifest are built in the tests.
     Rendering of 3D was checked in a browser with the mock runtime (glTF only); nothing was checked
     by hand in the Tauri app or against real-world Outlook, `.apk` or `.app` files.
+- 2026-12-31 claude: status kept 'in review'. Steps 5-7 landed (`cc2d8b1c`, `3b2e7af3`, `7af26cb6`, `870520df`, `9e716101`, `d49b2eb6`). Open: checks on real Outlook, `.apk` and `.app` files; not done by hand in the Tauri app.

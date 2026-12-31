@@ -217,3 +217,4 @@ host keeps its implementation; sharing code between the two is not attempted.
 - Not run on Windows yet: the sandbox is cross-checked from macOS; CI job `windows-sandbox` is its
   first real run.
 - 2026-12-23 claude: Windows sandbox and CLI tests passed in CI (`windows-sandbox`, `94227e69`).
+- 2026-12-31 claude: status kept partial. 0.3.0 has run, chat, sessions, protocols, images, Windows sandbox. Open: TUI.

@@ -139,3 +139,4 @@ One PR per capability, trash first.
   - Manual additions (GNOME and KDE, not run): "Open with…" shows the chooser; eject a USB stick;
     file list shows theme icons; a comment set in Procyon is visible to `getfattr`; restore and
     empty from Procyon's Trash view.
+- 2026-12-31 claude: status kept in-progress. Landed: `820e69ce` (Open with chooser, eject, theme icons, Trash view), `2154fb77` (refuse planted trash folders and records). Open: GNOME and KDE manual checks, not run.
