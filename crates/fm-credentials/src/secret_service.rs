@@ -3,7 +3,7 @@
 //! `oo7` client. Each credential is one item with the attributes `application = procyon` and
 //! `id = <credential id>`, labelled `Procyon: <label>`; unlocking is the service's own prompt.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -12,7 +12,7 @@ use zeroize::Zeroizing;
 
 use crate::codec;
 use crate::error::CredentialError;
-use crate::fallback::{FallbackStore, KeepsReferences};
+use crate::fallback::{ConnectError, FallbackStore, KeepsReferences};
 use crate::ids::CredentialRef;
 use crate::store::{
     CredentialStorageKind, CredentialStore, ResolvedCredential, StoreCredentialRequest,
@@ -121,19 +121,57 @@ impl CredentialStore for SecretServiceCredentialStore {
     }
 }
 
-/// The Secret Service, connected on first use; memory, with a warning, while none is running
-/// (task 0522).
+/// Only an answer that nothing provides the service, or no session bus to ask, means there is
+/// none; a service that crashes, hangs or refuses is there.
+fn is_absent(cause: &oo7::zbus::Error) -> bool {
+    use std::io::ErrorKind;
+    match cause {
+        oo7::zbus::Error::MethodError(name, ..) => matches!(
+            name.as_str(),
+            "org.freedesktop.DBus.Error.ServiceUnknown"
+                | "org.freedesktop.DBus.Error.NameHasNoOwner"
+        ),
+        oo7::zbus::Error::FDO(error) => matches!(
+            **error,
+            oo7::zbus::fdo::Error::ServiceUnknown(_) | oo7::zbus::fdo::Error::NameHasNoOwner(_)
+        ),
+        oo7::zbus::Error::InputOutput(io) => {
+            matches!(
+                io.kind(),
+                ErrorKind::NotFound | ErrorKind::ConnectionRefused
+            )
+        }
+        oo7::zbus::Error::Address(_) => true,
+        _ => false,
+    }
+}
+
+/// Tells a computer with no Secret Service from one whose service does not answer now.
+async fn connect_keyring() -> Result<SecretServiceCredentialStore, ConnectError> {
+    let keyring = Keyring::new().await.map_err(|error| match &error {
+        oo7::Error::DBus(
+            oo7::dbus::Error::ZBus(cause)
+            | oo7::dbus::Error::Service(oo7::dbus::ServiceError::ZBus(cause)),
+        ) if is_absent(cause) => ConnectError::Absent(error.to_string()),
+        _ => unavailable(&error).into(),
+    })?;
+    Ok(SecretServiceCredentialStore { keyring })
+}
+
+/// The Secret Service, connected on first use. Where there is none, a key file in
+/// `data_directory`; while one does not answer, memory (task 0522).
 #[must_use]
-pub fn secret_service_or_session() -> FallbackStore {
+pub fn secret_service_or_key_file(data_directory: PathBuf) -> FallbackStore {
     FallbackStore::new(
         CredentialStorageKind::SecretService,
         Box::new(|| {
             Box::pin(async {
-                let store = SecretServiceCredentialStore::connect().await?;
+                let store = connect_keyring().await?;
                 Ok(Arc::new(store) as Arc<dyn KeepsReferences>)
             })
         }),
     )
+    .with_key_file(data_directory)
 }
 
 /// A keyring that answered but could not give the key is a failure, not an absent keyring.
@@ -145,17 +183,18 @@ fn not_unavailable(error: CredentialError) -> CredentialError {
 }
 
 /// An encrypted credential file whose key is kept in the Secret Service (headless hosts such as
-/// `fm-server` on a Linux machine with a keyring session), with memory standing in while there
-/// is no Secret Service (task 0522). `key_reference_file` remembers which keyring item holds the
+/// `fm-server` on a Linux machine with a keyring session). Where there is no Secret Service, a
+/// key file beside `file`; while one does not answer, memory (task 0522). `key_reference_file` remembers which keyring item holds the
 /// file's key.
 #[must_use]
 pub fn secret_service_keyed_file(file: PathBuf, key_reference_file: PathBuf) -> FallbackStore {
+    let data_directory = file.parent().map(Path::to_owned).unwrap_or_default();
     FallbackStore::new(
         CredentialStorageKind::EncryptedFile,
         Box::new(move || {
             let (file, key_reference_file) = (file.clone(), key_reference_file.clone());
             Box::pin(async move {
-                let keyring = SecretServiceCredentialStore::connect().await?;
+                let keyring = connect_keyring().await?;
                 let key = crate::keyring_key::key_from_keyring(&keyring, &key_reference_file)
                     .await
                     .map_err(not_unavailable)?;
@@ -164,4 +203,5 @@ pub fn secret_service_keyed_file(file: PathBuf, key_reference_file: PathBuf) -> 
             })
         }),
     )
+    .with_key_file(data_directory)
 }

@@ -103,7 +103,11 @@ pub(crate) fn build_credential_store(
     match KeySource::from_environment() {
         Ok(Some(key)) => {
             match EncryptedFileCredentialStore::open(data_directory.join("credentials.enc"), key) {
-                Ok(store) => Ok(Arc::new(store)),
+                // Passwords saved before the key was configured stay readable.
+                Ok(store) => Ok(Arc::new(fm_credentials::FallbackStore::over(
+                    Arc::new(store),
+                    data_directory.to_owned(),
+                ))),
                 Err(error) => Err(format!(
                     "the encrypted credential file could not be opened: {error}"
                 )),

@@ -17,10 +17,12 @@ use fm_credentials::CredentialStore;
 /// [`fm_credentials::InMemoryCredentialStore`], which is explicitly not
 /// protected storage (see that type's documentation).
 #[must_use]
-pub(crate) fn build_credential_store() -> Arc<dyn CredentialStore> {
+pub(crate) fn build_credential_store(data_directory: &std::path::Path) -> Arc<dyn CredentialStore> {
     if let Some(root) = fm_application::data_dirs::portable_root() {
         return portable_credential_store(root);
     }
+    #[cfg(not(target_os = "linux"))]
+    let _ = data_directory;
     #[cfg(target_os = "macos")]
     {
         Arc::new(fm_credentials_macos::MacosCredentialStore::new())
@@ -31,9 +33,11 @@ pub(crate) fn build_credential_store() -> Arc<dyn CredentialStore> {
     }
     #[cfg(target_os = "linux")]
     {
-        // Secret Service (GNOME Keyring, KWallet, KeePassXC); in memory, with a warning,
-        // when none is running (task 0522).
-        Arc::new(fm_credentials::secret_service_or_session())
+        // Secret Service (GNOME Keyring, KWallet, KeePassXC), or a private key file where
+        // there is none (task 0522).
+        Arc::new(fm_credentials::secret_service_or_key_file(
+            data_directory.to_owned(),
+        ))
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     {

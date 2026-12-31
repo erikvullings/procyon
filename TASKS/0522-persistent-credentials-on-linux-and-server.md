@@ -126,3 +126,9 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   Still session-only with neither. Owner could choose an auto-generated 0600 key file (file
   permissions only). Kernel keyring rejected: gone after reboot. Not tried on a real Linux desktop or
   under systemd; security sign-off and the Secret Service CI step still open.
+- 2026-12-31 claude: owner approved an auto-created key file where there is no store at all.
+  `key_file.rs`: `credentials.key` (0600) + `credentials-local.enc` in the data folder, desktop and
+  server. Only "nothing provides the service" or "no session bus" counts as none
+  (`secret_service::is_absent`); a service that crashes, hangs or refuses still means memory. The
+  file stays readable once a store or a configured key appears. Review findings fixed. Protection is
+  file permissions only (README). Not tried on a real Linux machine.

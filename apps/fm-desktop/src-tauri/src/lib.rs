@@ -352,7 +352,7 @@ pub fn run() {
                 .into());
             }
             let mut service =
-                vault_keychain::attach(FileManagerService::from_config(fm_application::ServiceConfig::new(RuntimeKindDto::Tauri, workspace_directory, app_data_directory.clone()).events(EventBus::default()).platform(platform::build_platform_adapter()).credential_store(credentials::build_credential_store()).search_accelerator(platform::build_search_accelerator())));
+                vault_keychain::attach(FileManagerService::from_config(fm_application::ServiceConfig::new(RuntimeKindDto::Tauri, workspace_directory, app_data_directory.clone()).events(EventBus::default()).platform(platform::build_platform_adapter()).credential_store(credentials::build_credential_store(&app_data_directory)).search_accelerator(platform::build_search_accelerator())));
             stamp("service-constructed");
             let mut semantic_managed_components = false;
             let mut semantic_reindex_pending_marker = None;
@@ -1536,7 +1536,7 @@ mod tests {
         builder
             .manage(AppState {
                 service: Arc::new(
-                    vault_keychain::attach(FileManagerService::from_config(fm_application::ServiceConfig::new(RuntimeKindDto::Tauri, workspace_directory, settings_directory).events(EventBus::default()).platform(platform::build_platform_adapter()).credential_store(credentials::build_credential_store()).search_accelerator(platform::build_search_accelerator())))
+                    vault_keychain::attach(FileManagerService::from_config({ let credentials = credentials::build_credential_store(&settings_directory); fm_application::ServiceConfig::new(RuntimeKindDto::Tauri, workspace_directory, settings_directory).events(EventBus::default()).platform(platform::build_platform_adapter()).credential_store(credentials).search_accelerator(platform::build_search_accelerator()) }))
                     .with_semantic_component_capability(Arc::new(
                         fm_application::semantic_components::FakeSemanticComponentCapability::new(),
                     ))

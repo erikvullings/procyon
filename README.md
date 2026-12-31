@@ -556,8 +556,10 @@ The desktop shell's window state and web view data still use the user profile.
 On macOS and Linux `fm-server` takes `FM_CREDENTIALS_PASSPHRASE` out of its environment at startup,
 so the shells and programs it starts cannot read it there.
 
-On Linux, saved passwords go to the Secret Service (GNOME Keyring, KWallet or KeePassXC). A server
-without one can take the file key from systemd, which keeps it encrypted to the machine's TPM or
+On Linux, saved passwords go to the Secret Service (GNOME Keyring, KWallet or KeePassXC). Where
+there is none, Procyon encrypts them with a key it creates in `credentials.key` in its data folder,
+readable by you alone: anything that can read your files can read them. A server can do better and
+take the file key from systemd, which keeps it encrypted to the machine's TPM or
 host key and hands it to the service. The programs
 Procyon starts run as the same user and could read it there too:
 

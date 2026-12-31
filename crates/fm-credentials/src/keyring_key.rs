@@ -16,6 +16,7 @@ use zeroize::Zeroizing;
 use crate::encrypted_file::KeySource;
 use crate::error::CredentialError;
 use crate::ids::CredentialRef;
+use crate::publish::publish_new;
 use crate::secret::SecretMaterial;
 use crate::store::{CredentialStore, StoreCredentialRequest};
 
@@ -49,7 +50,7 @@ pub async fn key_from_keyring(
                     SecretMaterial::password(key.as_str()),
                 ))
                 .await?;
-            match publish_reference(reference_file, &reference.to_string()) {
+            match publish_new(reference_file, &reference.to_string()) {
                 Ok(()) => KeySource::from_key_file_text(&key),
                 Err(error) => {
                     // Without the reference the key could never be found again: leave no orphan.
@@ -70,32 +71,6 @@ pub async fn key_from_keyring(
             reference_file.display()
         ))),
     }
-}
-
-/// Creates `path` with `text` in one step: never half written, and never over a reference that
-/// appeared meanwhile (`AlreadyExists`).
-fn publish_reference(path: &Path, text: &str) -> std::io::Result<()> {
-    use std::io::Write as _;
-    let mut temporary = path.as_os_str().to_owned();
-    temporary.push(format!(".{}.tmp", uuid::Uuid::new_v4()));
-    let temporary = std::path::PathBuf::from(temporary);
-    let written = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temporary)
-        .and_then(|mut file| {
-            file.write_all(text.as_bytes())?;
-            file.sync_all()
-        })
-        .and_then(|()| match std::fs::hard_link(&temporary, path) {
-            // A file system without hard links still gets an atomic, if unguarded, rename.
-            Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
-                std::fs::rename(&temporary, path)
-            }
-            linked => linked,
-        });
-    let _ = std::fs::remove_file(&temporary);
-    written
 }
 
 #[cfg(test)]

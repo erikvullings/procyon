@@ -13,6 +13,7 @@ use tokio::sync::{Mutex, OnceCell};
 
 use crate::error::CredentialError;
 use crate::ids::CredentialRef;
+use crate::key_file::KeyFileStore;
 use crate::store::{
     CredentialStorageKind, CredentialStore, ResolvedCredential, StoreCredentialRequest,
 };
@@ -29,9 +30,31 @@ pub trait KeepsReferences: CredentialStore {
     ) -> Result<(), CredentialError>;
 }
 
+/// Why the persistent store could not be connected.
+#[derive(Debug)]
+pub enum ConnectError {
+    /// This computer has no such store at all, as opposed to one that is not answering.
+    Absent(String),
+    /// Anything else; [`CredentialError::Unavailable`] counts as not answering.
+    Failed(CredentialError),
+}
+
+impl From<CredentialError> for ConnectError {
+    fn from(error: CredentialError) -> Self {
+        Self::Failed(error)
+    }
+}
+
 /// The pending connection to the persistent store.
 pub type Connecting =
-    Pin<Box<dyn Future<Output = Result<Arc<dyn KeepsReferences>, CredentialError>> + Send>>;
+    Pin<Box<dyn Future<Output = Result<Arc<dyn KeepsReferences>, ConnectError>> + Send>>;
+
+/// What the persistent store can be asked right now.
+enum Persistent<'a> {
+    Connected(&'a Arc<dyn KeepsReferences>),
+    Absent,
+    Unreachable,
+}
 
 /// Connects to the persistent store; asked again after it was unreachable.
 pub type Connect = Box<dyn Fn() -> Connecting + Send + Sync>;
@@ -53,7 +76,10 @@ pub struct FallbackStore {
     session: Mutex<HashMap<CredentialRef, StoreCredentialRequest>>,
     fell_back: AtomicBool,
     retry_after: Duration,
-    last_failure: std::sync::Mutex<Option<Instant>>,
+    /// When the last attempt failed, and whether there was no store at all.
+    last_failure: std::sync::Mutex<Option<(Instant, bool)>>,
+    /// Used where there is no store at all, and read whenever it has been.
+    key_file: Option<KeyFileStore>,
     /// One save at a time; `session` itself is never held while the store is busy.
     saving: Mutex<()>,
 }
@@ -71,51 +97,94 @@ impl FallbackStore {
             retry_after: RETRY_AFTER,
             last_failure: std::sync::Mutex::new(None),
             saving: Mutex::new(()),
+            key_file: None,
         }
     }
 
-    fn failed_at(&self) -> std::sync::MutexGuard<'_, Option<Instant>> {
+    /// A store already open, such as a file with a configured key, that also reads what was put
+    /// in `directory`'s key file before it was configured.
+    #[must_use]
+    pub fn over(store: Arc<dyn KeepsReferences>, directory: std::path::PathBuf) -> Self {
+        Self::new(
+            store.storage_kind(),
+            Box::new(move || {
+                let store = store.clone();
+                Box::pin(async move { Ok(store) })
+            }),
+        )
+        .with_key_file(directory)
+    }
+
+    /// Where there is no persistent store at all, keeps credentials in `directory`, encrypted
+    /// with a key file it creates there.
+    #[must_use]
+    pub fn with_key_file(mut self, directory: std::path::PathBuf) -> Self {
+        self.key_file = Some(KeyFileStore::new(directory));
+        self
+    }
+
+    fn failed_at(&self) -> std::sync::MutexGuard<'_, Option<(Instant, bool)>> {
         self.last_failure
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    async fn connect_once(&self) -> Result<Arc<dyn KeepsReferences>, CredentialError> {
-        if self
-            .failed_at()
-            .is_some_and(|at| at.elapsed() < self.retry_after)
+    async fn connect_once(&self) -> Result<Arc<dyn KeepsReferences>, ConnectError> {
+        if let Some((at, absent)) = *self.failed_at()
+            && at.elapsed() < self.retry_after
         {
-            return Err(CredentialError::Unavailable(
-                "it could not be reached a moment ago".into(),
-            ));
+            let reason = "it could not be reached a moment ago".to_owned();
+            return Err(if absent {
+                ConnectError::Absent(reason)
+            } else {
+                CredentialError::Unavailable(reason).into()
+            });
         }
         let connected = tokio::time::timeout(CONNECT_TIMEOUT, (self.connect)())
             .await
-            .unwrap_or_else(|_| Err(CredentialError::Unavailable("it did not answer".into())));
-        if matches!(connected, Err(CredentialError::Unavailable(_))) {
-            *self.failed_at() = Some(Instant::now());
+            .unwrap_or_else(|_| {
+                Err(CredentialError::Unavailable("it did not answer".into()).into())
+            });
+        match &connected {
+            Err(ConnectError::Absent(_)) => *self.failed_at() = Some((Instant::now(), true)),
+            Err(ConnectError::Failed(CredentialError::Unavailable(_))) => {
+                *self.failed_at() = Some((Instant::now(), false));
+            }
+            _ => {}
         }
         connected
     }
 
-    /// The persistent store, or `None` while it cannot be reached.
-    async fn persistent(&self) -> Result<Option<&Arc<dyn KeepsReferences>>, CredentialError> {
-        match self
+    async fn persistent(&self) -> Result<Persistent<'_>, CredentialError> {
+        let (state, reason) = match self
             .persistent
             .get_or_try_init(|| self.connect_once())
             .await
         {
-            Ok(store) => Ok(Some(store)),
-            Err(CredentialError::Unavailable(reason)) => {
-                if !self.fell_back.swap(true, Ordering::Relaxed) {
-                    // `fm-credentials` has no logging dependency.
-                    eprintln!(
-                        "warning: the credential store is not available ({reason}); saved passwords are kept in memory for this session only"
-                    );
-                }
-                Ok(None)
+            Ok(store) => return Ok(Persistent::Connected(store)),
+            Err(ConnectError::Absent(reason)) => (Persistent::Absent, reason),
+            Err(ConnectError::Failed(CredentialError::Unavailable(reason))) => {
+                (Persistent::Unreachable, reason)
             }
-            Err(error) => Err(error),
+            Err(ConnectError::Failed(error)) => return Err(error),
+        };
+        let to_memory = !matches!(state, Persistent::Absent) || self.key_file.is_none();
+        if to_memory && !self.fell_back.swap(true, Ordering::Relaxed) {
+            // `fm-credentials` has no logging dependency.
+            eprintln!(
+                "warning: the credential store is not available ({reason}); saved passwords are kept in memory for this session only"
+            );
+        }
+        Ok(state)
+    }
+
+    /// The key file store, if one has ever been made.
+    async fn key_file(
+        &self,
+    ) -> Result<Option<&crate::EncryptedFileCredentialStore>, CredentialError> {
+        match &self.key_file {
+            Some(key_file) => key_file.existing().await,
+            None => Ok(None),
         }
     }
 }
@@ -126,6 +195,9 @@ impl CredentialStore for FallbackStore {
         match self.persistent.get() {
             Some(store) => store.storage_kind(),
             None if self.fell_back.load(Ordering::Relaxed) => CredentialStorageKind::Session,
+            None if self.key_file.as_ref().is_some_and(KeyFileStore::is_open) => {
+                CredentialStorageKind::EncryptedFile
+            }
             None => self.intended,
         }
     }
@@ -134,8 +206,14 @@ impl CredentialStore for FallbackStore {
         &self,
         request: StoreCredentialRequest,
     ) -> Result<CredentialRef, CredentialError> {
-        if let Some(store) = self.persistent().await? {
-            return store.store(request).await;
+        match self.persistent().await? {
+            Persistent::Connected(store) => return store.store(request).await,
+            Persistent::Absent => {
+                if let Some(key_file) = &self.key_file {
+                    return key_file.open().await?.store(request).await;
+                }
+            }
+            Persistent::Unreachable => {}
         }
         let reference = CredentialRef::new();
         self.session.lock().await.insert(reference, request);
@@ -151,11 +229,24 @@ impl CredentialStore for FallbackStore {
                 secret: held.secret.clone(),
             });
         }
-        match self.persistent().await? {
-            Some(store) => store.resolve(reference).await,
-            None => Err(CredentialError::NotFound {
+        // A key file that cannot be opened must not hide what the store holds.
+        let file_failure = match self.key_file().await {
+            Ok(Some(file)) => match file.resolve(reference).await {
+                Err(CredentialError::NotFound { .. }) => None,
+                found => return found,
+            },
+            Ok(None) => None,
+            Err(error) => Some(error),
+        };
+        let found = match self.persistent().await? {
+            Persistent::Connected(store) => store.resolve(reference).await,
+            _ => Err(CredentialError::NotFound {
                 reference: *reference,
             }),
+        };
+        match (found, file_failure) {
+            (Err(CredentialError::NotFound { .. }), Some(failure)) => Err(failure),
+            (found, _) => found,
         }
     }
 
@@ -163,19 +254,31 @@ impl CredentialStore for FallbackStore {
         if self.session.lock().await.remove(reference).is_some() {
             return Ok(());
         }
-        match self.persistent().await? {
-            Some(store) => store.delete(reference).await,
+        let file_failure = match self.key_file().await {
+            Ok(Some(file)) => match file.delete(reference).await {
+                Err(CredentialError::NotFound { .. }) => None,
+                done => return done,
+            },
+            Ok(None) => None,
+            Err(error) => Some(error),
+        };
+        let done = match self.persistent().await? {
+            Persistent::Connected(store) => store.delete(reference).await,
             // The store may well hold it, so it must not read as already gone.
-            None => Err(CredentialError::Unavailable(
+            _ => Err(CredentialError::Unavailable(
                 "the store holding this credential cannot be reached".into(),
             )),
+        };
+        match (done, file_failure) {
+            (Err(CredentialError::NotFound { .. }), Some(failure)) => Err(failure),
+            (done, _) => done,
         }
     }
 
     /// How many credentials are only in memory although they could be saved now.
     async fn savable_count(&self) -> usize {
         let held = self.session.lock().await.len();
-        if held == 0 || !matches!(self.persistent().await, Ok(Some(_))) {
+        if held == 0 || !matches!(self.persistent().await, Ok(Persistent::Connected(_))) {
             return 0;
         }
         held
@@ -184,7 +287,7 @@ impl CredentialStore for FallbackStore {
     async fn save_session(&self) -> Result<(), CredentialError> {
         // Asked for by hand, so an earlier failure is no reason to wait.
         *self.failed_at() = None;
-        let Some(store) = self.persistent().await? else {
+        let Persistent::Connected(store) = self.persistent().await? else {
             return Err(CredentialError::Unavailable(
                 "there is still no store to save to".into(),
             ));
@@ -271,7 +374,7 @@ mod tests {
                     if reachable {
                         Ok(keeper as Arc<dyn KeepsReferences>)
                     } else {
-                        Err(CredentialError::Unavailable("no service".into()))
+                        Err(CredentialError::Unavailable("no service".into()).into())
                     }
                 })
             }),
@@ -330,11 +433,105 @@ mod tests {
         ));
     }
 
+    fn without_a_store(directory: &std::path::Path) -> FallbackStore {
+        FallbackStore::new(
+            CredentialStorageKind::SecretService,
+            Box::new(|| Box::pin(async { Err(ConnectError::Absent("no bus".into())) })),
+        )
+        .with_key_file(directory.to_owned())
+    }
+
+    #[tokio::test]
+    async fn without_any_store_passwords_outlast_a_restart_in_a_private_key_file() {
+        let directory = tempfile::tempdir().expect("dir");
+        let first = without_a_store(directory.path());
+        let reference = first.store(password()).await.expect("store");
+        assert_eq!(first.storage_kind(), CredentialStorageKind::EncryptedFile);
+        drop(first);
+
+        let second = without_a_store(directory.path());
+        assert_eq!(
+            second.resolve(&reference).await.expect("resolve").secret,
+            SecretMaterial::password("hunter2")
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let key = std::fs::metadata(directory.path().join("credentials.key")).expect("key");
+            assert_eq!(key.permissions().mode() & 0o777, 0o600);
+        }
+        second.delete(&reference).await.expect("delete");
+        assert!(second.resolve(&reference).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn what_the_key_file_holds_stays_readable_once_a_store_appears() {
+        let directory = tempfile::tempdir().expect("dir");
+        let reference = without_a_store(directory.path())
+            .store(password())
+            .await
+            .expect("store");
+
+        let (later, _keeper) = store_that(Arc::new(AtomicBool::new(true)));
+        let later = later.with_key_file(directory.path().to_owned());
+
+        later.resolve(&reference).await.expect("from the file");
+        later.delete(&reference).await.expect("delete");
+    }
+
+    #[tokio::test]
+    async fn a_store_that_only_does_not_answer_gets_no_key_file() {
+        let directory = tempfile::tempdir().expect("dir");
+        let (store, _keeper) = store_that(Arc::new(AtomicBool::new(false)));
+        let store = store.with_key_file(directory.path().to_owned());
+
+        store.store(password()).await.expect("held");
+
+        assert_eq!(store.storage_kind(), CredentialStorageKind::Session);
+        assert!(!directory.path().join("credentials.key").exists());
+    }
+
+    #[tokio::test]
+    async fn a_damaged_key_file_does_not_hide_what_the_store_holds() {
+        let directory = tempfile::tempdir().expect("dir");
+        std::fs::write(directory.path().join("credentials.key"), "not a key").expect("write");
+        let (store, _keeper) = store_that(Arc::new(AtomicBool::new(true)));
+        let store = store.with_key_file(directory.path().to_owned());
+
+        let reference = store.store(password()).await.expect("store");
+
+        store.resolve(&reference).await.expect("from the store");
+        assert!(store.resolve(&CredentialRef::new()).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_lost_key_is_not_replaced_while_its_file_remains() {
+        let directory = tempfile::tempdir().expect("dir");
+        without_a_store(directory.path())
+            .store(password())
+            .await
+            .expect("store");
+        std::fs::remove_file(directory.path().join("credentials.key")).expect("lose");
+
+        let error = without_a_store(directory.path())
+            .store(password())
+            .await
+            .expect_err("refused");
+
+        assert!(
+            error.to_string().contains("credentials-local.enc"),
+            "{error}"
+        );
+        assert!(!directory.path().join("credentials.key").exists());
+    }
+
     #[tokio::test]
     async fn a_failure_other_than_an_unreachable_store_is_reported() {
         let store = FallbackStore::new(
             CredentialStorageKind::EncryptedFile,
-            Box::new(|| Box::pin(async { Err(CredentialError::Backend("wrong key".into())) })),
+            Box::new(|| {
+                Box::pin(async { Err(CredentialError::Backend("wrong key".into()).into()) })
+            }),
         );
         assert!(store.store(password()).await.is_err());
         assert_eq!(store.storage_kind(), CredentialStorageKind::EncryptedFile);
