@@ -8321,7 +8321,7 @@ mark.fm-term-hit {
   overflow: auto;
 }
 
-.fm-cleanup-list li {
+ul.fm-cleanup-list > li {
   display: flex;
   justify-content: space-between;
   gap: 1rem;
