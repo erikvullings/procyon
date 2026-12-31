@@ -912,3 +912,97 @@ async fn a_transfer_waiting_on_another_computer_takes_no_slot() {
     scheduler.wait(send_id).await.unwrap();
     scheduler.wait(copy_id).await.unwrap();
 }
+
+/// Items that may run together; `flaky` fails the first time it runs.
+#[derive(Default)]
+struct ParallelExecutor {
+    running: std::sync::atomic::AtomicUsize,
+    peak: std::sync::atomic::AtomicUsize,
+    runs: std::sync::Mutex<Vec<(String, usize)>>,
+    failed_once: std::sync::atomic::AtomicBool,
+    cleanups: std::sync::atomic::AtomicUsize,
+}
+
+struct SharedParallel(Arc<ParallelExecutor>);
+
+#[async_trait]
+impl OperationExecutor for SharedParallel {
+    async fn plan(
+        &self,
+        _operation: &Operation,
+        _cancellation: &CancellationToken,
+    ) -> Result<OperationPlan, ExecutionError> {
+        Ok(OperationPlan::new(
+            (0..10)
+                .map(|index| {
+                    let name = if index == 2 { "flaky" } else { "plain" };
+                    PlanItem::new(entry(&format!("file:///tmp/source/{name}-{index}")), 1)
+                })
+                .collect(),
+        ))
+    }
+
+    fn parallel_item(&self, _operation: &Operation, _item: &PlanItem) -> bool {
+        true
+    }
+
+    async fn execute(
+        &self,
+        _operation: &Operation,
+        item: &PlanItem,
+        _resolution: Option<ConflictResolution>,
+        _progress: &dyn OperationProgressReporter,
+        _pause: &PauseToken,
+        _cancellation: &CancellationToken,
+    ) -> Result<ExecutionOutcome, ExecutionError> {
+        use std::sync::atomic::Ordering::SeqCst;
+        let running = self.0.running.fetch_add(1, SeqCst) + 1;
+        self.0.peak.fetch_max(running, SeqCst);
+        let uri = item.entry.location.uri.clone();
+        self.0
+            .runs
+            .lock()
+            .expect("runs")
+            .push((uri.clone(), running));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        self.0.running.fetch_sub(1, SeqCst);
+        if uri.contains("flaky") && !self.0.failed_once.swap(true, SeqCst) {
+            return Err(ExecutionError::Failed("first attempt".into()));
+        }
+        Ok(ExecutionOutcome::Completed)
+    }
+
+    async fn cleanup_partial(&self, _operation: &Operation) -> Result<(), ExecutionError> {
+        self.0
+            .cleanups
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn eligible_items_run_together_and_a_failed_one_runs_again_alone() {
+    use std::sync::atomic::Ordering::SeqCst;
+    let scheduler = Scheduler::new(1, EventBus::new(32));
+    let executor = Arc::new(ParallelExecutor::default());
+
+    let id = scheduler
+        .submit(operation(), Arc::new(SharedParallel(executor.clone())))
+        .expect("submit");
+    scheduler.wait(id).await.expect("finished");
+
+    let done = scheduler.get(id).expect("operation");
+    assert_eq!(done.state, OperationState::Completed);
+    assert_eq!(done.progress.completed_items, 10);
+    assert!(done.errors.is_empty(), "{:?}", done.errors);
+    assert_eq!(executor.peak.load(SeqCst), 4);
+    let runs = executor.runs.lock().expect("runs").clone();
+    let flaky: Vec<usize> = runs
+        .iter()
+        .filter(|(uri, _)| uri.contains("flaky"))
+        .map(|(_, running)| *running)
+        .collect();
+    assert_eq!(runs.len(), 11, "{runs:?}");
+    assert_eq!(flaky.last(), Some(&1), "{runs:?}");
+    assert_eq!(executor.cleanups.load(SeqCst), 1);
+}

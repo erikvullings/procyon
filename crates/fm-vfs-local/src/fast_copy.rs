@@ -49,6 +49,7 @@ pub(crate) fn copy_file(
     if allow_clone && try_clone_file(&input, destination)? {
         make_writable(destination)?;
         control.add_written(length);
+        control.note_clone();
         return Ok(CopyMethod::Clone);
     }
     // A digest needs the bytes to pass through here.
@@ -73,6 +74,7 @@ pub(crate) fn copy_file(
     if allow_clone && try_clone_into(&input, &output) {
         make_writable(destination)?;
         control.add_written(length);
+        control.note_clone();
         return Ok(CopyMethod::Clone);
     }
     let mut digest = control.wants_digest().then(Digest::default);

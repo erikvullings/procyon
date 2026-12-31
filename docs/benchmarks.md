@@ -28,12 +28,14 @@ programs running, so treat differences under about 20% as noise.
 | List 10,000 entries: first page / all | 50 ms / 94 ms | |
 | List 100,000 entries: first page / all | 574 ms / 974 ms | |
 | Server memory after listing 100,000 | 167 MiB | |
-| Copy 10,000 small files in 100 folders | 28.2 s | 4.1 s |
+| Copy 10,000 small files in 100 folders | 5.9 s | 5.9 s |
 | Copy one 4 GiB file | 2.3 s | 0.8 s |
 | Name search over 100,000 entries (one match, whole folder) | 247 ms | |
 
-The worst gap is many small files, 6.9 times `cp -R`: see
-[task 0563](../TASKS/0563-small-file-copy-overhead.md).
+The small-file row was 28.2 s until [task 0563](../TASKS/0563-small-file-copy-overhead.md) (2026-12-31) and was
+measured again afterwards, on its own; the other rows are from the earlier run. `cp -R` itself varied between
+4.1 and 5.9 s across runs. The machine runs Microsoft Defender, which inspects a new file the first time it is
+opened; most of the gain comes from not opening copied files again.
 
 ## Not measured yet
 

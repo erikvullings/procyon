@@ -85,6 +85,14 @@ impl CopyExecutor {
         }
     }
 
+    /// The private partial was published or discarded; cleanup no longer owns it.
+    fn forget_temporary(&self, temporary: &Location) {
+        self.temporary
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(temporary);
+    }
+
     async fn open_copy_source(
         &self,
         entry: &EntryRef,
@@ -839,7 +847,10 @@ impl CopyExecutor {
         };
         // The existing destination is not a private partial: it is never discarded on a failure.
         if !in_place {
-            *self.temporary.lock().unwrap_or_else(|e| e.into_inner()) = Some(temporary.clone());
+            self.temporary
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(temporary.clone());
         }
         if progress.journaling() {
             // Task 0299: leave a record that owns this private partial and says
@@ -899,7 +910,7 @@ impl CopyExecutor {
                     progress,
                     pause,
                     cancellation,
-                    control,
+                    control.clone(),
                 )
                 .await?
             } else {
@@ -1157,7 +1168,7 @@ impl CopyExecutor {
                             .discard_copy(&temporary, CancellationToken::new())
                             .await
                     };
-                    *self.temporary.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                    self.forget_temporary(&temporary);
                     discarded?;
                     let name = final_destination.name().unwrap_or_default();
                     return Err(ExecutionError::warning(mismatch_warning(
@@ -1210,7 +1221,7 @@ impl CopyExecutor {
                         self.destination_provider
                             .discard_copy(&temporary, CancellationToken::new())
                             .await?;
-                        *self.temporary.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                        self.forget_temporary(&temporary);
                         let source = self
                             .source_provider
                             .inspect(&item.entry, cancellation.clone())
@@ -1270,12 +1281,22 @@ impl CopyExecutor {
                 .unwrap_or_else(|error| error.into_inner())
                 .push((destination, resumed_offset));
         } else {
+            // A verified copy was read back already, so reading it again costs nothing new.
+            // A clone only: after a byte copy from a slow disk or a share, reading the source
+            // again would cost as much as the copy did.
+            if control.is_clone() && !verify && item.entry.location.provider_id.as_str() == "local"
+            {
+                self.copied_from
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .insert(destination.clone(), item.entry.location.clone());
+            }
             self.created_destinations
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .push((destination, evidence));
         }
-        *self.temporary.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        self.forget_temporary(&temporary);
         if let Some(outcome) = verified_outcome {
             progress.note_verification(outcome);
         }

@@ -42,6 +42,12 @@ impl OperationExecutor for CopyGroupExecutor {
         true
     }
 
+    fn parallel_item(&self, operation: &Operation, item: &PlanItem) -> bool {
+        self.copies
+            .iter()
+            .any(|copy| copy.parallel_item(operation, item))
+    }
+
     async fn plan(
         &self,
         operation: &Operation,
@@ -317,6 +323,12 @@ impl OperationExecutor for DuplicateExecutor {
     /// the item again after a transient failure is safe.
     fn retry_safe(&self, _operation: &Operation) -> bool {
         true
+    }
+
+    fn parallel_item(&self, operation: &Operation, item: &PlanItem) -> bool {
+        self.copies
+            .iter()
+            .any(|copy| copy.parallel_item(operation, item))
     }
 
     async fn plan(

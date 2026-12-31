@@ -1012,4 +1012,4 @@ From the 2026-12-20 review. Numbers 0527–0532. Workspace restore is covered by
 
 ## Performance
 
-- [ ] 0563 Copying many small files takes 6.9 times as long as `cp -R` *(backend, high — from 0440)*
+- [x] 0563 Copying many small files takes 6.9 times as long as `cp -R` *(backend, high — from 0440)*

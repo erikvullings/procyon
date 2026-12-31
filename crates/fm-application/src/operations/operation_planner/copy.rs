@@ -1,8 +1,8 @@
 //! The copy executor: its state, plan, finish and undo evidence.
 //!
-//! Locks (all owned by `CopyExecutor`, one operation's lifetime): `temporary` (private partial
+//! Locks (all owned by `CopyExecutor`, one operation's lifetime): `temporary` (private partials
 //! in flight), `planned` (plan items by id), `directories` (directory metadata applied at finish),
-//! `root_name`, `completed_root_destination`, `created_destinations` (undo evidence), plus the
+//! `claimed` (destination names a parallel copy has taken), `copied_from` (which local source each local copy came from), `root_name`, `completed_root_destination`, `created_destinations` (undo evidence), plus the
 //! `space_note` shared with sibling copies of one request. `replaced_existing` is an atomic flag.
 
 use std::collections::{HashMap, HashSet};
@@ -22,8 +22,11 @@ use futures::{StreamExt, TryStreamExt, stream};
 use tokio_util::sync::CancellationToken;
 
 use super::capacity::verify_capacity;
-use super::fingerprint::fingerprint;
-use super::transfer_plan::TransferPlan;
+use super::fingerprint::{fingerprint, fingerprint_of_copy};
+use super::transfer_plan::{TransferPlan, TransferStrategy};
+
+/// Larger files are copied one at a time: they keep a disk busy by themselves.
+const PARALLEL_LIMIT_BYTES: u64 = 4 * 1024 * 1024;
 
 #[derive(Clone)]
 pub(super) struct PlannedCopyEntry {
@@ -40,7 +43,7 @@ pub(super) struct CopyExecutor {
     pub(super) source_provider: Arc<dyn FileSystemProvider>,
     pub(super) destination_provider: Arc<dyn FileSystemProvider>,
     pub(super) destination_directory: Location,
-    pub(super) temporary: Mutex<Option<Location>>,
+    pub(super) temporary: Mutex<HashSet<Location>>,
     pub(super) planned: Mutex<HashMap<String, PlannedCopyEntry>>,
     pub(super) directories: Mutex<Vec<(EntryRef, EntryRef)>>,
     pub(super) symlink_policy: SymlinkPolicyDto,
@@ -50,6 +53,12 @@ pub(super) struct CopyExecutor {
     pub(super) completed_root_destination: Mutex<Option<Location>>,
     pub(super) created_destinations: Mutex<Vec<(Location, Option<EntryFingerprint>)>>,
     pub(super) replaced_existing: AtomicBool,
+    /// Destinations handed to a parallel copy, case-folded: two names a file system may take
+    /// for one are never written at the same time (task 0563).
+    pub(super) claimed: Mutex<HashSet<String>>,
+    /// Local copies made whole by the local provider, and the file each came from: undo
+    /// evidence reads that file instead of the new one (task 0563).
+    pub(super) copied_from: Mutex<HashMap<Location, Location>>,
     /// Files a resumed copy appended to in place, with their length before (task 0510): undone by
     /// cutting them back.
     pub(super) resumed_destinations: Mutex<Vec<(Location, u64)>>,
@@ -259,6 +268,31 @@ impl OperationExecutor for CopyExecutor {
         Ok(self.with_space_note(item, outcome))
     }
 
+    /// Small local files below the copied roots: most of their time is waiting for the file
+    /// system (and a virus scanner), so a few at once finish much sooner (task 0563). Not when
+    /// verifying, which counts each result, and not remote files, whose servers limit
+    /// connections.
+    fn parallel_item(&self, operation: &Operation, item: &PlanItem) -> bool {
+        !operation.verify_transfer
+            && item.bytes <= PARALLEL_LIMIT_BYTES
+            && self.transfer.strategy == TransferStrategy::ServerSideCopy
+            && self.destination_directory.provider_id.as_str() == "local"
+            && item.entry.location.provider_id.as_str() == "local"
+            && self
+                .planned
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(&item.entry.location.uri)
+                .filter(|planned| planned.kind == EntryKind::File && !planned.is_root)
+                .and_then(|planned| planned.destination.to_native_path().ok())
+                .is_some_and(|path| {
+                    self.claimed
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .insert(path.to_string_lossy().to_lowercase())
+                })
+    }
+
     async fn expand(
         &self,
         _operation: &Operation,
@@ -339,17 +373,23 @@ impl OperationExecutor for CopyExecutor {
     }
 
     async fn cleanup_partial(&self, _operation: &Operation) -> Result<(), ExecutionError> {
-        let temporary = self
+        // Called only with no item of this operation in flight.
+        let temporary: Vec<Location> = self
             .temporary
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .take();
-        if let Some(temporary) = temporary {
-            self.destination_provider
+            .drain()
+            .collect();
+        // Every one is tried: a partial left out here is tracked nowhere else.
+        let mut outcome = Ok(());
+        for temporary in temporary {
+            let discarded = self
+                .destination_provider
                 .discard_copy(&temporary, CancellationToken::new())
-                .await?;
+                .await;
+            outcome = outcome.and(discarded.map_err(ExecutionError::from));
         }
-        Ok(())
+        outcome
     }
 
     async fn finish(
@@ -464,11 +504,21 @@ impl OperationExecutor for CopyExecutor {
                 original_len,
             });
         }
+        let copied_from = self
+            .copied_from
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        let copied_from = &copied_from;
         let entries: Vec<_> = stream::iter(locations)
             .map(|(location, evidence)| async move {
-                match evidence {
-                    Some(evidence) => Ok(evidence),
-                    None => fingerprint(&self.destination_provider, &location, cancellation).await,
+                let provider = &self.destination_provider;
+                match (evidence, copied_from.get(&location)) {
+                    (Some(evidence), _) => Ok(evidence),
+                    (None, Some(source)) => {
+                        fingerprint_of_copy(provider, &location, source, cancellation).await
+                    }
+                    (None, None) => fingerprint(provider, &location, cancellation).await,
                 }
             })
             .buffered(concurrency)

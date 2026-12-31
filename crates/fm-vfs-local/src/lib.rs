@@ -1135,6 +1135,10 @@ async fn preserve_copy_metadata(
     let temporary = temporary.to_owned();
     let location = location.to_owned();
     tokio::task::spawn_blocking(move || {
+        // A clone holds all of it already, and opening it here would cost a virus scan.
+        if carry::already_carried(&source, &temporary) {
+            return Ok(());
+        }
         let metadata =
             std::fs::metadata(&source).map_err(|error| map_io_error(error, &location))?;
         let destination_file =

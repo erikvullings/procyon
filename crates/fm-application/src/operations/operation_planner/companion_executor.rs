@@ -219,6 +219,10 @@ impl OperationExecutor for CompanionExecutor {
             .await
     }
 
+    fn parallel_item(&self, operation: &Operation, item: &PlanItem) -> bool {
+        self.current().parallel_item(operation, item)
+    }
+
     async fn expand(
         &self,
         operation: &Operation,

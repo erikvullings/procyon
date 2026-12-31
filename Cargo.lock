@@ -3855,6 +3855,7 @@ dependencies = [
  "fm-domain",
  "fm-events",
  "fm-vfs",
+ "futures",
  "serde",
  "serde_json",
  "tempfile",

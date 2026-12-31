@@ -65,6 +65,11 @@ fn kept(source: &str, destination: &str) -> bool {
     own_entries(source).all(|entry| own_entries(destination).any(|found| found == entry))
 }
 
+/// Whether `file` has entries of its own, or may have: a list that cannot be read counts.
+pub(super) fn has_own_entries(file: &File) -> bool {
+    list_text(file).map_or(true, |text| own_entries(&text).next().is_some())
+}
+
 /// Adds `source`'s entries to `destination`, which keeps the ones its folder handed down.
 pub(super) fn copy(source: &File, destination: &File) -> io::Result<()> {
     let wanted = list_text(source)?;

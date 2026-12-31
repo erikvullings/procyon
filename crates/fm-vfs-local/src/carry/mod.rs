@@ -32,7 +32,9 @@ fn loss(item: impl Into<String>, reason: &std::io::Error) -> MetadataLoss {
 /// side is left alone.
 pub(crate) fn carry(source: &Path, destination: &Path, options: CarryOptions) -> Vec<MetadataLoss> {
     let mut losses = Vec::new();
-    if std::fs::symlink_metadata(destination).is_ok_and(|found| found.file_type().is_symlink()) {
+    if std::fs::symlink_metadata(destination).is_ok_and(|found| found.file_type().is_symlink())
+        || already_carried(source, destination)
+    {
         return losses;
     }
     // Everything below goes to this handle (or refuses links itself), so a link put in the
@@ -81,6 +83,56 @@ pub(crate) fn carry(source: &Path, destination: &Path, options: CarryOptions) ->
     #[cfg(not(windows))]
     let _ = options;
     losses
+}
+
+/// Whether `destination` already holds everything [`carry`] would put there, as a clone does.
+///
+/// Decided from paths alone, without opening the copy: a virus scanner inspects a new file the
+/// first time it is opened, which cost more than the whole copy of a small file (task 0563).
+/// `false` when unsure, and on Windows.
+#[cfg(unix)]
+pub(crate) fn already_carried(source: &Path, destination: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    let (Ok(from), Ok(to)) = (
+        std::fs::symlink_metadata(source),
+        std::fs::symlink_metadata(destination),
+    ) else {
+        return false;
+    };
+    let same = from.is_file()
+        && to.is_file()
+        && from.mode() == to.mode()
+        && from.mtime() == to.mtime()
+        && from.mtime_nsec() == to.mtime_nsec();
+    #[cfg(target_os = "macos")]
+    let same = same && {
+        use std::os::macos::fs::MetadataExt as _;
+        from.st_flags() == to.st_flags()
+            && from.st_birthtime() == to.st_birthtime()
+            && from.st_birthtime_nsec() == to.st_birthtime_nsec()
+            // A clone does not take the access control list along.
+            && std::fs::File::open(source).is_ok_and(|file| !macos_acl::has_own_entries(&file))
+    };
+    same && same_attributes(source, destination)
+}
+
+#[cfg(not(unix))]
+pub(crate) fn already_carried(_source: &Path, _destination: &Path) -> bool {
+    false
+}
+
+#[cfg(unix)]
+fn same_attributes(source: &Path, destination: &Path) -> bool {
+    match xattr::list(source) {
+        Ok(mut names) => names.all(|name| {
+            matches!(
+                (xattr::get(source, &name), xattr::get(destination, &name)),
+                (Ok(Some(from)), Ok(Some(to))) if from == to
+            )
+        }),
+        // A filesystem without attributes has none to carry.
+        Err(error) => error.kind() == std::io::ErrorKind::Unsupported,
+    }
 }
 
 /// Makes the copy writable by its owner, returning the permissions to put back.
@@ -190,6 +242,35 @@ mod tests {
                 .created()
                 .expect("created");
             assert_eq!(created, long_ago);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_a_copy_that_holds_everything_needs_nothing_more() {
+        let (_root, source, copy) = pair();
+        let long_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+        let stamp = |path: &Path| {
+            std::fs::File::options()
+                .write(true)
+                .open(path)
+                .and_then(|file| file.set_modified(long_ago))
+                .expect("time");
+        };
+        std::fs::remove_file(&copy).expect("remove");
+        // `std::fs::copy` clones on APFS, and keeps the mode everywhere.
+        std::fs::copy(&source, &copy).expect("copy");
+        stamp(&source);
+        assert!(!already_carried(&source, &copy), "the times differ");
+        #[cfg(target_os = "macos")]
+        {
+            std::fs::remove_file(&copy).expect("remove");
+            std::fs::copy(&source, &copy).expect("clone");
+            assert!(already_carried(&source, &copy));
+        }
+        if xattr::set(&source, "user.procyon.tag", b"red").is_ok() {
+            stamp(&copy);
+            assert!(!already_carried(&source, &copy), "an attribute is missing");
         }
     }
 

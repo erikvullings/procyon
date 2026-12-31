@@ -1,10 +1,12 @@
-use std::collections::{HashMap, VecDeque};
+mod parallel;
+
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use fm_domain::{Location, OperationId};
+use fm_domain::{EntryId, Location, OperationId};
 use fm_events::{
     BackendEventPayload, ConflictPolicyPayload, EntryKindPayload, EntryRefPayload, EventAudience,
     EventBus, LocationPayload, OperationConflictEntryPayload, OperationConflictPayload,
@@ -236,6 +238,14 @@ pub trait OperationExecutor: Send + Sync + 'static {
         pause: &PauseToken,
         cancellation: &CancellationToken,
     ) -> Result<ExecutionOutcome, ExecutionError>;
+
+    /// Whether `item` may run at the same time as other such items (task 0563). Only for an
+    /// item that depends on no other, discovers no children, and whose `execute` can safely be
+    /// run again after it failed. A conflict or error from such a run is discarded and the item
+    /// run again alone.
+    fn parallel_item(&self, _operation: &Operation, _item: &PlanItem) -> bool {
+        false
+    }
 
     /// Discovers children after a directory has been created, avoiding an up-front tree count.
     async fn expand(
@@ -1084,12 +1094,43 @@ impl Scheduler {
         let progress = Mutex::new(ProgressPublisher::new(Duration::from_millis(100), 0.25));
         let mut deferred = Vec::new();
         let mut pending: VecDeque<PlanItem> = plan.items.into();
+        // Items a parallel run handed back, which are not offered to it again.
+        let mut alone: HashSet<EntryId> = HashSet::new();
         loop {
             while let Some(item) = pending.pop_front() {
                 self.wait_while_blocked(&job).await;
                 if job.is_cancelled() {
                     self.finish_cancelled(&job, executor.as_ref()).await?;
                     return Ok(());
+                }
+                if !alone.contains(&item.entry.id) && executor.parallel_item(&job.snapshot(), &item)
+                {
+                    let handed_back = self
+                        .run_parallel(
+                            &job,
+                            executor.as_ref(),
+                            journal.as_ref(),
+                            &progress,
+                            item,
+                            &mut pending,
+                        )
+                        .await;
+                    if job.is_cancelled() {
+                        self.finish_cancelled(&job, executor.as_ref()).await?;
+                        return Ok(());
+                    }
+                    // A failed attempt may have left its private partial behind; nothing
+                    // else is in flight now.
+                    if !handed_back.is_empty()
+                        && let Err(error) = executor.cleanup_partial(&job.snapshot()).await
+                    {
+                        tracing::warn!(%error, "a partial of a failed item could not be removed");
+                    }
+                    for item in handed_back.into_iter().rev() {
+                        alone.insert(item.entry.id);
+                        pending.push_front(item);
+                    }
+                    continue;
                 }
                 let resolution = job.lock().apply_to_all;
                 let reporter = ItemProgressReporter {

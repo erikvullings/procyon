@@ -22,6 +22,7 @@ pub struct CopyControl {
     paused: AtomicBool,
     digest_wanted: AtomicBool,
     drop_alternate_streams: AtomicBool,
+    cloned: AtomicBool,
     digest: OnceLock<CopyDigest>,
 }
 
@@ -35,6 +36,16 @@ pub struct CopyDigest {
 }
 
 impl CopyControl {
+    /// Says the copy shares the source's blocks, so reading either reads the same data.
+    pub fn note_clone(&self) {
+        self.cloned.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether the copy was made by [`Self::note_clone`].
+    pub fn is_clone(&self) -> bool {
+        self.cloned.load(Ordering::Relaxed)
+    }
+
     /// Records `bytes` more written. Called by the copy after every chunk.
     pub fn add_written(&self, bytes: u64) {
         self.written.fetch_add(bytes, Ordering::Relaxed);
