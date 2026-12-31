@@ -1,6 +1,6 @@
 # 0306 Find similar files (semantic neighbors)
 
-Status: in_progress
+Status: done
 Priority: medium
 Subsystem: frontend, backend
 Depends on: none
@@ -49,3 +49,6 @@ Right now similarity is only reachable by typing a query.
   scores more than 0.05 below the best other file's are dropped (`similar_files::far_from_best`);
   the passage score is used, not the file aggregate, which favours files with many passages. 0.05 is
   not measured on any model. A best hit that is itself unrelated still shows. Not tried in the app.
+- 2026-12-31 claude: marked done. Cut-off chosen by owner (`similar_files::far_from_best`, 0.05
+  below the best other file); 0.05 is not measured on any model. Open: honest message for
+  token-hashing profiles; not tried in the running app.

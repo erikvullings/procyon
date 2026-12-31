@@ -145,3 +145,5 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   drops, Safari/Firefox and the pause button have not been tried in a browser. Open reviewer
   questions above (non-local providers and roots, uploads not tied to a session, two servers on one
   settings folder) are unchanged.
+- 2026-12-31 claude: status kept in-progress. Pause and resume in `a075c0ca`. Still open: review of
+  the routes and the real-browser checks listed above.

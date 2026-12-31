@@ -132,3 +132,6 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   (`secret_service::is_absent`); a service that crashes, hangs or refuses still means memory. The
   file stays readable once a store or a configured key appears. Review findings fixed. Protection is
   file permissions only (README). Not tried on a real Linux machine.
+- 2026-12-31 claude: status kept in-progress. Commits `3bc32d94`, `9f63bec6`, `14e6481b` cover
+  the fallback store, key file, passphrase hiding. Still open: security sign-off, Secret Service CI
+  step, a real Linux desktop and systemd run.

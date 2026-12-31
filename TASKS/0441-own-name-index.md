@@ -41,3 +41,5 @@ journal; rustyfiles watches folders and re-lists only changed ones. Both answer 
   (plain `read_dir` + stat), 27.9 MB saved (~42 B/entry), load 45 ms, search 42 ms. The acceptance
   list's 1M/4M runs are not done. Rest split into 0564 (app, following changes) and 0565 (Windows
   MFT/USN service).
+- 2026-12-31 claude: 0564 (app use) done in `b8a40e54`; 0565 (Windows NTFS service) blocked on
+  Windows testing (`ca64ebec`). Still open here: the 1M and 4M entry acceptance runs; not done.

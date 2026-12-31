@@ -587,7 +587,7 @@ harness features that change things.
 Freshly proposed user-facing features, not yet picked up. Numbers 0306+ avoid the transfer-recovery
 subtask block (0299–0303) and the earlier corpus-themes follow-ups.
 
-- [ ] 0306 Find similar files (semantic neighbors) *(frontend + backend, medium — "find files like
+- [x] 0306 Find similar files (semantic neighbors) *(frontend + backend, medium — "find files like
   this one" over the existing embedding index; the highest-leverage way to surface the semantic
   investment)*
 - [ ] 0307 Watched-folder auto-organizer *(backend + frontend, high — standing rules that act on new
