@@ -40,3 +40,6 @@ own folder index and before Windows Search.
 - To close: run `cargo nextest run -p fm-name-index the_service` elevated on Windows (CI does after a
   push to `main`), and try install, search and uninstall on a real machine.
 
+- 2026-12-31 claude: the elevated service test (`the_service_finds_files_and_follows_the_journal`)
+  passed on CI's `windows-latest` (run 53015905978, ca64ebec). Still to try on a real machine:
+  install, search from the app, uninstall.
