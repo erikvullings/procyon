@@ -41,3 +41,7 @@ Right now similarity is only reachable by typing a query.
   enrolled (only for this one query, nothing stored) - owner to say whether that is acceptable;
   (4) the action is offered without a semantic library and then reports the error. Not tried in the
   running app.
+- 2026-12-31 claude: owner: reading the chosen file, even from an excluded folder, is acceptable
+  (nothing is stored). Open for the owner: the score cut-off. Today the 50 nearest are listed
+  however far off. Ask (RAG) uses a floor of 0.84 and a 0.02 drop from the best, tuned for
+  question-to-passage with E5, so not to be reused for file-to-file or another model unmeasured.
