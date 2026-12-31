@@ -1,0 +1,17 @@
+[package]
+name = "fm-name-index"
+description = "Procyon's own name index over chosen folders (task 0441)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+tokio-util.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

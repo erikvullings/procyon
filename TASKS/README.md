@@ -719,6 +719,8 @@ this block.
 
 - [ ] 0440 Published performance benchmarks against Finder and Explorer *(cross-cutting, high — end-to-end numbers for big folders, memory, trash, copy and search; fix the worst gap; needs 0065)*
 - [ ] 0441 Own whole-disk name index *(backend, high — NTFS MFT + USN journal, bulk walk + FSEvents; covers what Spotlight and Windows Search skip; needs 0166)*
+- [ ] 0564 Use the name index in the app *(backend, high — second part of 0441)*
+- [ ] 0565 Windows name index from the NTFS MFT, as an optional service *(backend, medium — needs 0564)*
 - [ ] 0442 Default file manager and "Show in folder" takeover *(desktop, medium — opt-in Win+E, folder handler, reveal requests, single instance, a restore path; needs 0060)*
 - [ ] 0443 Copy engine: small-file parallelism, speed cap, keep awake, Dock/taskbar progress *(backend, medium — needs 0303)*
 - [x] 0444 Background work never downloads cloud placeholders *(backend, high — `is_online_only` on the provider; thumbnails and semantic indexing skip iCloud/OneDrive placeholders)*

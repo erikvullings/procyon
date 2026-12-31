@@ -75,6 +75,8 @@ const CRATE_LAYERS: &[(&str, u8)] = &[
     ("fm-credentials-macos", 2),
     ("fm-credentials-windows", 2),
     ("fm-metadata", 2),
+    // Procyon's own name index (task 0441); implements `fm-search-acceleration`'s ideas.
+    ("fm-name-index", 2),
     ("fm-operations", 2),
     ("fm-platform-linux", 2),
     ("fm-platform-macos", 2),

@@ -34,3 +34,10 @@ journal; rustyfiles watches folders and re-lists only changed ones. Both answer 
 ## Agent Notes
 - Reading the MFT directly normally needs administrator rights; Arke solves this with an
   optional background service. Decide before coding; do not prompt for elevation at startup.
+- 2026-12-31 claude: owner chose an optional background service, as Arke does it. Arke
+  (Koimsurai/Arke) is AGPL-3.0, Procyon MIT: take the design, copy no code.
+  First slice: `crates/fm-name-index` (build, per-folder refresh, substring search, save/load;
+  std only, no mmap, no `unsafe`). Not wired into the app. On `~/dev`, 656k entries: build 21 s
+  (plain `read_dir` + stat), 27.9 MB saved (~42 B/entry), load 45 ms, search 42 ms. The acceptance
+  list's 1M/4M runs are not done. Rest split into 0564 (app, following changes) and 0565 (Windows
+  MFT/USN service).

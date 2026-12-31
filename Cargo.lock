@@ -3845,6 +3845,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fm-name-index"
+version = "0.8.0-18"
+dependencies = [
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio-util",
+]
+
+[[package]]
 name = "fm-operations"
 version = "0.8.0-18"
 dependencies = [
