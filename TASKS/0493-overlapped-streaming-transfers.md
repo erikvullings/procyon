@@ -158,3 +158,8 @@ trip, that is about 4 MB/s regardless of bandwidth. The buffer size is fixed for
     which resume (0303) rejects, so it would start over. Owner to decide.
   - Still open: local -> S3 at 100 ms under `tc netem` (needs Linux), and the round trips the engine
     spends around the stream.
+- 2026-12-31 claude: **local -> S3 under `netem` reproduced in a Linux container; not a regression.**
+  A first run showed 0.4x at 30 and 100 ms. Repeating each pair four times in alternating order gave,
+  MiB/s old loop / pipeline: 30 ms 4.6/2.4, 2.3/4.1, 5.6/6.2, 2.5/5.1; 100 ms 0.7/1.3, 0.8/0.8,
+  3.3/1.5, 0.7/0.7. Both swing by the same 2-5x. Likely the fixture server (a new connection per
+  request, `Connection: close`), not checked further. SFTP was 1.0x. No code change.
