@@ -1,10 +1,27 @@
 //! "Find similar files" (task 0306): a file's own text is the query of an ordinary semantic search,
 //! so consent, exclusions and the embedding profile are those of any other search.
 
+use std::collections::HashSet;
+
 use fm_semantic_conversion::{ConversionOutcome, StructuralUnit};
+use uuid::Uuid;
 
 /// Characters of the seed file that are embedded; a local model reads little more than this.
 const QUERY_CHARS: usize = 2_000;
+
+/// How far below the best hit a file's best passage may score and still be listed. The owner chose
+/// a cut-off relative to the best hit; the width is not measured per embedding model.
+const MAX_SCORE_DROP: f32 = 0.05;
+
+/// The hits, given as `(entry, score of its best passage)`, too far below the best one to list.
+pub(crate) fn far_from_best(hits: impl Iterator<Item = (Uuid, f32)> + Clone) -> HashSet<Uuid> {
+    let Some(best) = hits.clone().map(|(_, score)| score).max_by(f32::total_cmp) else {
+        return HashSet::new();
+    };
+    hits.filter(|(_, score)| *score < best - MAX_SCORE_DROP)
+        .map(|(entry, _)| entry)
+        .collect()
+}
 
 /// The start of the document's text, or `None` when it holds none.
 pub(crate) fn similarity_query(outcome: &ConversionOutcome) -> Option<String> {
@@ -39,6 +56,15 @@ mod tests {
             .await
             .expect("convert");
         similarity_query(&outcome)
+    }
+
+    #[test]
+    fn only_hits_close_to_the_best_one_are_listed() {
+        let [best, close, far] = [Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4()];
+        let hits = [(close, 0.87), (best, 0.91), (far, 0.80)];
+
+        assert_eq!(far_from_best(hits.into_iter()), HashSet::from([far]));
+        assert!(far_from_best(std::iter::empty()).is_empty());
     }
 
     #[tokio::test]

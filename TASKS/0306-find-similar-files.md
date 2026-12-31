@@ -45,3 +45,7 @@ Right now similarity is only reachable by typing a query.
   (nothing is stored). Open for the owner: the score cut-off. Today the 50 nearest are listed
   however far off. Ask (RAG) uses a floor of 0.84 and a 0.02 drop from the best, tuned for
   question-to-passage with E5, so not to be reused for file-to-file or another model unmeasured.
+- 2026-12-31 claude: owner chose C, a cut-off relative to the best hit. Files whose best passage
+  scores more than 0.05 below the best other file's are dropped (`similar_files::far_from_best`);
+  the passage score is used, not the file aggregate, which favours files with many passages. 0.05 is
+  not measured on any model. A best hit that is itself unrelated still shows. Not tried in the app.

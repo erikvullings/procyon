@@ -298,8 +298,7 @@ impl SearchComparisonCoordinator {
                 request_id: SemanticOperationId::new(search_id.to_string()),
                 text: semantic.query.clone(),
                 concept: None,
-                // There is no score below which a neighbour stops being similar, so only the
-                // nearest are listed.
+                // At most the nearest 50; those far below the best one are dropped further down.
                 maximum_results: if semantic.similar_to.is_some() {
                     50
                 } else {
@@ -435,6 +434,16 @@ impl SearchComparisonCoordinator {
                 }
                 entries.push(entry);
             }
+        }
+        if semantic.similar_to.is_some() {
+            // Judged after the file itself is left out: it would always be the best hit.
+            let far = crate::files::similar_files::far_from_best(
+                semantic_results
+                    .iter()
+                    .map(|result| (result.entry_id, result.best_evidence.score)),
+            );
+            semantic_results.retain(|result| !far.contains(&result.entry_id));
+            entries.retain(|entry| !far.contains(&entry.id.into_inner()));
         }
         self.fill_missing_sizes(&mut entries).await;
         let started = self.search.start_materialized(
