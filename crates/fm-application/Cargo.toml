@@ -110,6 +110,7 @@ uuid.workspace = true
 zip.workspace = true
 mdns-sd.workspace = true
 fm-lan = { path = "../fm-lan" }
+fm-name-index = { path = "../fm-name-index" }
 zeroize.workspace = true
 
 [lints]

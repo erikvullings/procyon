@@ -1614,6 +1614,20 @@ export const fr = {
     settings: 'Réglages',
     openInBrowser: 'Ouvrir dans le navigateur',
   },
+  nameIndex: {
+    title: 'Index des noms de fichiers',
+    intro:
+      'Procyon peut tenir sa propre liste des noms de fichiers des dossiers choisis, pour que la recherche y trouve aussi ce que Spotlight ou Windows Search ignorent. Noms, tailles et dates seulement, jamais le contenu.',
+    off: 'Désactivé. Ouvrez un dossier local dans un volet, puis ajoutez-le ici.',
+    add: 'Indexer {folder}',
+    remove: 'Retirer',
+    turnOff: 'Désactiver et supprimer',
+    building: 'Lecture du dossier…',
+    ready: '{entries} noms, {size} sur le disque',
+    failed: 'Non utilisé',
+    excluded: 'Noms de dossiers à ignorer (séparés par des virgules)',
+    alwaysExcluded: 'Toujours ignorés : {names}',
+  },
   connections: {
     enterName: 'Saisissez un nom de connexion.',
     enterHost: 'Saisissez un hôte.',

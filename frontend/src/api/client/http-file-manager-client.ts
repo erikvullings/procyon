@@ -411,6 +411,7 @@ import {
 } from '../../models/checksum';
 import { syncPlanItemToDto } from '../../models/comparison';
 import { entryMetadataFromDto, entrySummaryFromDto } from '../../models/entry';
+import type { NameIndex, NameIndexChoice } from '../../models/name-index';
 import { networkHostsFromDto } from '../../models/network';
 import { photoHitFromDto, sourceFilterBody } from '../../models/photos';
 import type { Recipe, RecipePreview, RecipeRequest, RecipeRun } from '../../models/recipe';
@@ -475,6 +476,7 @@ import {
   startComparison as requestComparisonStart,
   analyzeConceptCounts as requestConceptCounts,
   listConceptRecords as requestConceptRecords,
+  configureNameIndex as requestConfigureNameIndex,
   resolveOperationConflict as requestConflictResolution,
   getConnection as requestConnection,
   connectConnection as requestConnectionConnect,
@@ -632,6 +634,7 @@ import {
   cancelMusicDuplicateScan as requestMusicDuplicateScanCancel,
   getMusicDuplicateScan as requestMusicDuplicateScanGet,
   startMusicDuplicateScan as requestMusicDuplicateScanStart,
+  getNameIndex as requestNameIndex,
   navigatePane as requestNavigation,
   mountNetworkHost as requestNetworkHostMount,
   getNetworkHosts as requestNetworkHosts,
@@ -1586,6 +1589,24 @@ export class HttpFileManagerClient implements FileManagerClient {
       'saveSessionCredentials',
       200,
       requestSaveSessionCredentials(init(signal)),
+    );
+  }
+
+  async getNameIndex(signal?: AbortSignal): Promise<NameIndex> {
+    return await expectStatus('getNameIndex', 200, requestNameIndex(init(signal)));
+  }
+
+  async configureNameIndex(choice: NameIndexChoice, signal?: AbortSignal): Promise<NameIndex> {
+    return await expectStatus(
+      'configureNameIndex',
+      200,
+      requestConfigureNameIndex(
+        {
+          folders: choice.folders.map((folder) => ({ ...folder })),
+          excluded: [...choice.excluded],
+        },
+        init(signal),
+      ),
     );
   }
 

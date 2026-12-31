@@ -1621,6 +1621,20 @@ export const de = {
     settings: 'Einstellungen',
     openInBrowser: 'Im Browser öffnen',
   },
+  nameIndex: {
+    title: 'Dateinamenindex',
+    intro:
+      'Procyon kann eine eigene Liste der Dateinamen in gewählten Ordnern führen, damit die Suche dort auch findet, was Spotlight oder die Windows-Suche auslassen. Nur Namen, Größen und Daten, nie Inhalte.',
+    off: 'Aus. Öffnen Sie einen lokalen Ordner in einem Bereich und fügen Sie ihn hier hinzu.',
+    add: '{folder} indizieren',
+    remove: 'Entfernen',
+    turnOff: 'Ausschalten und löschen',
+    building: 'Ordner wird gelesen…',
+    ready: '{entries} Namen, {size} auf der Festplatte',
+    failed: 'Nicht in Verwendung',
+    excluded: 'Auszulassende Ordnernamen (durch Kommas getrennt)',
+    alwaysExcluded: 'Immer ausgelassen: {names}',
+  },
   connections: {
     enterName: 'Geben Sie einen Verbindungsnamen ein.',
     enterHost: 'Geben Sie einen Host ein.',

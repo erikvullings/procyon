@@ -8423,6 +8423,70 @@
         }
       }
     },
+    "/api/v1/name-index": {
+      "get": {
+        "summary": "The chosen folders and how far each index is.",
+        "operationId": "getNameIndex",
+        "responses": {
+          "200": {
+            "description": "The name index",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NameIndexDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Chooses what to index; no folders turns the index off and deletes it.",
+        "operationId": "configureNameIndex",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigureNameIndexDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The name index afterwards",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NameIndexDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a readable local folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/navigation/open": {
       "post": {
         "summary": "Navigates a pane and returns the destination's first page.",
@@ -22901,6 +22965,29 @@
           }
         }
       },
+      "ConfigureNameIndexDto": {
+        "type": "object",
+        "description": "What to index. No folders turns the index off and deletes it.",
+        "required": [
+          "folders"
+        ],
+        "properties": {
+          "excluded": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Folder names to leave out besides the built-in ones."
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationDto"
+            },
+            "description": "Local folders to index."
+          }
+        }
+      },
       "ConfirmSemanticEnrolmentRequestDto": {
         "type": "object",
         "description": "Confirms one live enrolment preview.",
@@ -35456,6 +35543,86 @@
             "description": "The name; applies to every face of the cluster."
           }
         }
+      },
+      "NameIndexDto": {
+        "type": "object",
+        "description": "The index as it stands.",
+        "required": [
+          "folders",
+          "excluded",
+          "alwaysExcluded"
+        ],
+        "properties": {
+          "alwaysExcluded": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Folder names always left out."
+          },
+          "excluded": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Folder names the person left out."
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NameIndexFolderDto"
+            },
+            "description": "The chosen folders; none means the index is off."
+          }
+        }
+      },
+      "NameIndexFolderDto": {
+        "type": "object",
+        "description": "One indexed folder.",
+        "required": [
+          "location",
+          "state",
+          "entries",
+          "bytes"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Size of the saved index.",
+            "minimum": 0
+          },
+          "entries": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Names held.",
+            "minimum": 0
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The folder."
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it is not used."
+          },
+          "state": {
+            "$ref": "#/components/schemas/NameIndexStateDto",
+            "description": "How far its index is."
+          }
+        }
+      },
+      "NameIndexStateDto": {
+        "type": "string",
+        "description": "How far one folder's index is.",
+        "enum": [
+          "building",
+          "ready",
+          "failed"
+        ]
       },
       "NameSortingDto": {
         "type": "string",

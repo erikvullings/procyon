@@ -2177,6 +2177,20 @@ export const nl = {
     settings: 'Instellingen',
     openInBrowser: 'Openen in browser',
   },
+  nameIndex: {
+    title: 'Bestandsnaamindex',
+    intro:
+      'Procyon kan zelf een lijst bijhouden van de bestandsnamen in mappen die u kiest, zodat zoeken daarin ook vindt wat Spotlight of Windows Search overslaat. Alleen namen, groottes en datums, nooit de inhoud.',
+    off: 'Uit. Open een lokale map in een paneel en voeg die hier toe.',
+    add: '{folder} indexeren',
+    remove: 'Verwijderen',
+    turnOff: 'Uitschakelen en wissen',
+    building: 'Map wordt gelezen…',
+    ready: '{entries} namen, {size} op schijf',
+    failed: 'Niet in gebruik',
+    excluded: "Mapnamen om over te slaan (gescheiden door komma's)",
+    alwaysExcluded: 'Altijd overgeslagen: {names}',
+  },
   connections: {
     enterName: 'Voer een verbindingsnaam in.',
     enterHost: 'Voer een host in.',

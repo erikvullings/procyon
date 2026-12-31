@@ -164,6 +164,7 @@ impl SearchAcceleration for WindowsSearchAccelerator {
                 Ok(SearchAccelerationResult {
                     path: LocalPathReference::new(Path::new(&path))?,
                     is_alias: false,
+                    is_listed_link: false,
                 })
             })
             .collect()

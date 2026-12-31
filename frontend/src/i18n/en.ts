@@ -2143,6 +2143,20 @@ export const en = {
     settings: 'Settings',
     openInBrowser: 'Open in browser',
   },
+  nameIndex: {
+    title: 'File name index',
+    intro:
+      'Procyon can keep its own list of the file names in folders you choose, so searching them also finds what Spotlight or Windows Search skip. Names, sizes and dates only, never contents.',
+    off: 'Off. Open a local folder in a pane, then add it here.',
+    add: 'Index {folder}',
+    remove: 'Remove',
+    turnOff: 'Turn off and delete',
+    building: 'Reading the folder…',
+    ready: '{entries} names, {size} on disk',
+    failed: 'Not in use',
+    excluded: 'Folder names to leave out (comma separated)',
+    alwaysExcluded: 'Always left out: {names}',
+  },
   connections: {
     enterName: 'Enter a connection name.',
     enterHost: 'Enter a host.',

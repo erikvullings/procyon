@@ -3397,6 +3397,7 @@ dependencies = [
  "fm-knowledge",
  "fm-lan",
  "fm-metadata",
+ "fm-name-index",
  "fm-operations",
  "fm-platform",
  "fm-platform-macos",
@@ -3848,6 +3849,12 @@ dependencies = [
 name = "fm-name-index"
 version = "0.8.0-18"
 dependencies = [
+ "fm-search-acceleration",
+ "fm-vfs-local",
+ "notify",
+ "rustix",
+ "serde",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
  "tokio-util",

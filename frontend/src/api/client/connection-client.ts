@@ -20,6 +20,7 @@ import type {
   WorkspaceId,
   WorkspaceProjection,
 } from '../../models';
+import type { NameIndex, NameIndexChoice } from '../../models/name-index';
 import type { EventStreamStatusObservable } from '../events/event-stream';
 import type { NativeDragEvent, NativeFileDrop, OpenWithApplication } from './client-types';
 
@@ -63,6 +64,11 @@ export interface ConnectionClient {
 
   /** Ejects a volume listed as `ejectable` (task 0496). */
   ejectVolume(location: Location, signal?: AbortSignal): Promise<void>;
+
+  /** Procyon's own file name index (task 0564). */
+  getNameIndex(signal?: AbortSignal): Promise<NameIndex>;
+  /** Chooses what it covers; no folders turns it off and deletes it. */
+  configureNameIndex(choice: NameIndexChoice, signal?: AbortSignal): Promise<NameIndex>;
 
   /** What is in the system trash, newest first; empty where the host cannot browse it. */
   getTrash(signal?: AbortSignal): Promise<TrashItem[]>;

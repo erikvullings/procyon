@@ -1610,6 +1610,20 @@ export const pt = {
     settings: 'Definições',
     openInBrowser: 'Abrir no navegador',
   },
+  nameIndex: {
+    title: 'Índice de nomes de ficheiros',
+    intro:
+      'O Procyon pode manter a sua própria lista dos nomes de ficheiros das pastas escolhidas, para que a pesquisa também encontre o que o Spotlight ou a Pesquisa do Windows ignoram. Só nomes, tamanhos e datas, nunca o conteúdo.',
+    off: 'Desligado. Abra uma pasta local num painel e adicione-a aqui.',
+    add: 'Indexar {folder}',
+    remove: 'Remover',
+    turnOff: 'Desligar e eliminar',
+    building: 'A ler a pasta…',
+    ready: '{entries} nomes, {size} no disco',
+    failed: 'Não está em uso',
+    excluded: 'Nomes de pastas a ignorar (separados por vírgulas)',
+    alwaysExcluded: 'Sempre ignorados: {names}',
+  },
   connections: {
     enterName: 'Introduza um nome de ligação.',
     enterHost: 'Introduza um anfitrião.',

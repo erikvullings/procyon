@@ -64,6 +64,7 @@ import type {
   ConceptRecordsDto,
   ConceptRecordsRequestDto,
   ConceptReviewSampleDto,
+  ConfigureNameIndexDto,
   ConfirmSemanticEnrolmentRequestDto,
   ConfirmSemanticExclusionRequestDto,
   ConfirmSemanticIndexRemovalRequestDto,
@@ -257,6 +258,7 @@ import type {
   MoveSemanticDataRequestDto,
   MusicDuplicatePageDto,
   NameFaceClusterRequestDto,
+  NameIndexDto,
   NavigateRequest,
   NetworkHostsDto,
   NoteAttachmentDto,
@@ -9641,6 +9643,90 @@ export const cancelMusicDuplicateScan = async (scanId: string, options?: Paramet
     method: 'POST'
 
 
+  }
+);}
+
+
+
+export type getNameIndexResponse200 = {
+  data: NameIndexDto
+  status: 200
+}
+
+export type getNameIndexResponseSuccess = (getNameIndexResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getNameIndexResponse = (getNameIndexResponseSuccess)
+
+export const getGetNameIndexUrl = () => {
+
+
+
+
+  return `/api/v1/name-index`
+}
+
+/**
+ * @summary The chosen folders and how far each index is.
+ */
+export const getNameIndex = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<getNameIndexResponse> => {
+
+  return fetchMutator<getNameIndexResponse>(getGetNameIndexUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type configureNameIndexResponse200 = {
+  data: NameIndexDto
+  status: 200
+}
+
+export type configureNameIndexResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type configureNameIndexResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type configureNameIndexResponseSuccess = (configureNameIndexResponse200) & {
+  headers: Headers;
+};
+export type configureNameIndexResponseError = (configureNameIndexResponse400 | configureNameIndexResponse403) & {
+  headers: Headers;
+};
+
+export type configureNameIndexResponse = (configureNameIndexResponseSuccess | configureNameIndexResponseError)
+
+export const getConfigureNameIndexUrl = () => {
+
+
+
+
+  return `/api/v1/name-index`
+}
+
+/**
+ * @summary Chooses what to index; no folders turns the index off and deletes it.
+ */
+export const configureNameIndex = async (configureNameIndexDto: ConfigureNameIndexDto, options?: Parameters<typeof fetchMutator>[1]): Promise<configureNameIndexResponse> => {
+
+  return fetchMutator<configureNameIndexResponse>(getConfigureNameIndexUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(configureNameIndexDto)
   }
 );}
 

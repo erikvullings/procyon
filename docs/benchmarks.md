@@ -37,6 +37,21 @@ measured again afterwards, on its own; the other rows are from the earlier run. 
 4.1 and 5.9 s across runs. The machine runs Microsoft Defender, which inspects a new file the first time it is
 opened; most of the gain comes from not opening copied files again.
 
+## Name index (task 0564), 2026-12-31
+
+`cargo nextest run --release -p fm-name-index measure --run-ignored only --no-capture`, one run,
+the same Mac. The first row walks a real developer tree (`NAME_INDEX_ROOT`); the others are a
+made-up table of 20 names to a folder, so they measure the table and not the disk.
+
+| Index | Build | Saved | Load | Search |
+|---|---|---|---|---|
+| 659,400 real entries | 15.6 s | 29 MB | 40 ms | 15 ms |
+| 1,000,000 made up | not measured | 49 MB | 62 ms | 18 ms |
+| 4,000,000 made up | not measured | 198 MB | 248 ms | 70 ms |
+
+Catching up the real tree after loading took 81 ms (nothing had changed). The made-up run, both
+sizes, peaked at 929 MB of memory.
+
 ## Not measured yet
 
 - The packaged desktop app: first paint, fully listed, sort and filter, and the WebView's memory.

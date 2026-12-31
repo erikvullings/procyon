@@ -199,6 +199,7 @@ pub(crate) fn indexed_result(path: &Path, is_alias: bool) -> SearchAccelerationR
     SearchAccelerationResult {
         path: LocalPathReference::new(path).expect("fixture path must be absolute"),
         is_alias,
+        is_listed_link: false,
     }
 }
 

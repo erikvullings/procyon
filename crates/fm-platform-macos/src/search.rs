@@ -139,6 +139,7 @@ impl SearchAcceleration for MacosSpotlightSearchAccelerator {
                 let path = LocalPathReference::new(Path::new(line))?;
                 Ok(SearchAccelerationResult {
                     is_alias: is_finder_alias(path.as_path()),
+                    is_listed_link: false,
                     path,
                 })
             })

@@ -75,8 +75,6 @@ const CRATE_LAYERS: &[(&str, u8)] = &[
     ("fm-credentials-macos", 2),
     ("fm-credentials-windows", 2),
     ("fm-metadata", 2),
-    // Procyon's own name index (task 0441); implements `fm-search-acceleration`'s ideas.
-    ("fm-name-index", 2),
     ("fm-operations", 2),
     ("fm-platform-linux", 2),
     ("fm-platform-macos", 2),
@@ -108,6 +106,9 @@ const CRATE_LAYERS: &[(&str, u8)] = &[
     // The semantic worker composes conversion, embedding and durable storage
     // engines behind the IPC boundary.
     ("fm-semantic-worker", 3),
+    // Procyon's own name index (task 0441) sits above `fm-vfs-local`, whose macOS bulk listing
+    // it walks with.
+    ("fm-name-index", 3),
     // Layer 4 - `fm-knowledge` is the optional semantic subsystem (library consent, indexing, OCR
     // remediation, managed components, the knowledge models). It composes the semantic worker
     // and library crates and never depends on `fm-application` (task 0378). The test-support

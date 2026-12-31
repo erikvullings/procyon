@@ -4,11 +4,12 @@ use std::path::{Path, PathBuf};
 
 use tokio_util::sync::CancellationToken;
 
-use crate::{EntryIndex, NameIndex, NameIndexError};
+use crate::table::{EntryIndex, NameIndex, NameIndexError, REMOVED, UNKNOWN};
 
 impl NameIndex {
     /// The paths below `under` whose name holds `needle`, or `None` when the index cannot answer
-    /// for that folder: it lies outside the root, or inside an excluded folder.
+    /// for that folder in full: it lies outside the root or inside an excluded folder, or holds
+    /// a folder whose contents are unknown.
     ///
     /// # Errors
     /// The search was cancelled.
@@ -19,10 +20,13 @@ impl NameIndex {
         case_sensitive: bool,
         cancellation: &CancellationToken,
     ) -> Result<Option<Vec<PathBuf>>, NameIndexError> {
-        let Some(scope) = self.covered(under) else {
+        let Some(scope) = self
+            .covered(under)
+            .filter(|&scope| !self.entries[scope as usize].is(UNKNOWN))
+        else {
             return Ok(None);
         };
-        let lowered = needle.to_lowercase();
+        let matcher = Matcher::new(needle, case_sensitive);
         // A parent precedes its children, so one pass knows what lies below the scope.
         let mut inside = vec![false; self.entries.len()];
         inside[scope as usize] = true;
@@ -31,31 +35,49 @@ impl NameIndex {
             if index % 4096 == 0 && cancellation.is_cancelled() {
                 return Err(NameIndexError::Cancelled);
             }
-            if entry.removed || !inside[entry.parent as usize] {
+            if entry.is(REMOVED) || !inside[entry.parent as usize] {
                 continue;
             }
+            if entry.is(UNKNOWN) {
+                return Ok(None);
+            }
             inside[index] = true;
-            let hit = if case_sensitive {
-                entry.name.contains(needle)
-            } else {
-                entry.name.to_lowercase().contains(&lowered)
-            };
-            if hit {
+            if matcher.matches(self.name(entry)) {
                 matches.push(self.path_of(index as EntryIndex));
             }
         }
         Ok(Some(matches))
     }
+}
 
-    fn path_of(&self, mut index: EntryIndex) -> PathBuf {
-        let mut names = Vec::new();
-        while index != 0 {
-            let entry = &self.entries[index as usize];
-            names.push(entry.name.as_str());
-            index = entry.parent;
+/// Substring matching that does not allocate for names in ASCII, which most are.
+struct Matcher<'a> {
+    needle: &'a str,
+    lowered: String,
+    case_sensitive: bool,
+}
+
+impl<'a> Matcher<'a> {
+    fn new(needle: &'a str, case_sensitive: bool) -> Self {
+        Self {
+            needle,
+            lowered: needle.to_lowercase(),
+            case_sensitive,
         }
-        let mut path = self.root.clone();
-        path.extend(names.into_iter().rev());
-        path
+    }
+
+    fn matches(&self, name: &str) -> bool {
+        if self.case_sensitive {
+            name.contains(self.needle)
+        } else if name.is_ascii() {
+            let needle = self.lowered.as_bytes();
+            needle.is_empty()
+                || name
+                    .as_bytes()
+                    .windows(needle.len())
+                    .any(|window| window.eq_ignore_ascii_case(needle))
+        } else {
+            name.to_lowercase().contains(&self.lowered)
+        }
     }
 }

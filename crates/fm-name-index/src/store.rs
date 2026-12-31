@@ -4,9 +4,9 @@ use std::fs;
 use std::io::{self, BufWriter, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
-use crate::{Entry, EntryIndex, IndexedKind, NameIndex, NameIndexError};
+use crate::table::{EntryIndex, IndexedKind, NameIndex, NameIndexError, REMOVED};
 
-const MAGIC: &[u8; 8] = b"PCNAMES1";
+const MAGIC: &[u8; 8] = b"PCNAMES3";
 
 impl NameIndex {
     /// Writes the index to `file`, replacing it in one step, readable by the owner only.
@@ -14,7 +14,8 @@ impl NameIndex {
     /// # Errors
     /// The file cannot be written.
     pub fn save(&self, file: &Path) -> Result<(), NameIndexError> {
-        let temporary = file.with_extension("tmp");
+        // Named for the process, so two running at once never write the same file.
+        let temporary = file.with_extension(format!("{}.tmp", std::process::id()));
         let mut options = fs::OpenOptions::new();
         options.write(true).create(true).truncate(true);
         #[cfg(unix)]
@@ -22,26 +23,34 @@ impl NameIndex {
         let mut out = BufWriter::new(options.open(&temporary)?);
         out.write_all(MAGIC)?;
         write_text(&mut out, &self.root.to_string_lossy())?;
+        write_text(&mut out, &self.excluded.join("/"))?;
+        out.write_all(&self.entries[0].modified.to_le_bytes())?;
+        out.write_all(&[self.entries[0].flags])?;
+        // How many records follow, so a file cut short between two is noticed.
+        out.write_all(&(self.len() as u64).to_le_bytes())?;
         // Removed entries are left out, so the positions of the rest are counted anew.
         let mut positions = vec![0_u32; self.entries.len()];
         let mut next = 1_u32;
         for (index, entry) in self.entries.iter().enumerate().skip(1) {
-            if entry.removed {
+            if entry.is(REMOVED) {
                 continue;
             }
             positions[index] = next;
             next += 1;
             out.write_all(&positions[entry.parent as usize].to_le_bytes())?;
-            out.write_all(&[match entry.kind {
+            let kind = match entry.kind {
                 IndexedKind::File => 0,
                 IndexedKind::Directory => 1,
                 IndexedKind::Link => 2,
-            }])?;
+            };
+            out.write_all(&[kind, entry.flags])?;
             out.write_all(&entry.size.to_le_bytes())?;
             out.write_all(&entry.modified.to_le_bytes())?;
-            write_text(&mut out, &entry.name)?;
+            write_text(&mut out, self.name(entry))?;
         }
-        out.into_inner().map_err(|error| error.into_error())?;
+        out.into_inner()
+            .map_err(io::IntoInnerError::into_error)?
+            .sync_all()?;
         fs::rename(&temporary, file)?;
         Ok(())
     }
@@ -57,10 +66,21 @@ impl NameIndex {
         if rest.take::<8>()? != *MAGIC {
             return Err(NameIndexError::Damaged("not a name index"));
         }
-        let mut index = Self::empty(PathBuf::from(rest.text()?));
+        let root = PathBuf::from(rest.text()?);
+        let excluded = rest
+            .text()?
+            .split('/')
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+            .collect();
+        let mut index = Self::empty(root, excluded);
+        index.entries[0].modified = i64::from_le_bytes(rest.take()?);
+        index.entries[0].flags = rest.take::<1>()?[0];
+        let records = u64::from_le_bytes(rest.take()?);
         while !rest.0.is_empty() {
             let parent = EntryIndex::from_le_bytes(rest.take()?);
-            let kind = match rest.take::<1>()?[0] {
+            let [kind, flags] = rest.take()?;
+            let kind = match kind {
                 0 => IndexedKind::File,
                 1 => IndexedKind::Directory,
                 2 => IndexedKind::Link,
@@ -69,23 +89,15 @@ impl NameIndex {
             let size = u64::from_le_bytes(rest.take()?);
             let modified = i64::from_le_bytes(rest.take()?);
             let name = rest.text()?;
-            let position = index.entries.len();
-            if parent as usize >= position {
+            if parent as usize >= index.entries.len() {
                 return Err(NameIndexError::Damaged("an entry precedes its folder"));
             }
-            index.entries.push(Entry {
-                parent,
-                name,
-                kind,
-                size,
-                modified,
-                removed: false,
-            });
             index
-                .children
-                .entry(parent)
-                .or_default()
-                .push(position as EntryIndex);
+                .add(parent, &name, kind, flags, size, modified)
+                .ok_or(NameIndexError::Damaged("too many entries"))?;
+        }
+        if index.len() as u64 != records {
+            return Err(NameIndexError::Damaged("cut short"));
         }
         Ok(index)
     }

@@ -23,6 +23,7 @@ mod labelling;
 mod lan;
 mod llm;
 mod mcp_servers;
+mod name_index;
 mod notes;
 mod operations;
 mod photos;
@@ -65,6 +66,7 @@ use fm_operations::{Scheduler, SchedulerError};
 use fm_platform::PlatformAdapter;
 use fm_plugin_runtime::{PluginDiscovery, PluginRuntime};
 use fm_search::{SearchEngine, SearchFileSystemProvider, SearchResultsStore};
+use fm_search_acceleration::ChainedSearchAccelerator;
 use fm_settings::{Settings, SettingsError, SettingsStore};
 use fm_transport_dto::{
     ActionDescriptorDto, ActionResultDto, ApplicationUninstallCandidateDto,
@@ -215,6 +217,7 @@ fn file_extension(name: &str) -> String {
 /// would propagate a type parameter into every host's `AppState`, for no
 /// benefit since every host uses the same JSON-file-backed repository.
 pub struct FileManagerService {
+    name_indexes: Arc<fm_name_index::NameIndexes>,
     runtime: RuntimeKindDto,
     fresh_install: bool,
     /// The credential store, kept to report where secrets live (task 0522): a lazily connected
@@ -486,6 +489,15 @@ impl FileManagerService {
             &settings_directory,
             &events,
         );
+        // Procyon's own index of the chosen folders answers first (task 0564).
+        let name_indexes = Arc::new(fm_name_index::NameIndexes::open(
+            settings_directory.join("name-index"),
+        ));
+        let search_accelerator: Arc<dyn fm_search_acceleration::SearchAcceleration> =
+            Arc::new(ChainedSearchAccelerator::new(vec![
+                name_indexes.clone(),
+                search_accelerator,
+            ]));
         let scans = build::build_scans(
             &providers,
             search_accelerator,
@@ -534,6 +546,7 @@ impl FileManagerService {
             Arc::clone(&operations.file_tags),
         ));
         let service = Self {
+            name_indexes,
             runtime,
             fresh_install,
             credentials: credentials.clone(),

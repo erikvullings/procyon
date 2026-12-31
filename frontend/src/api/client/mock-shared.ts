@@ -153,6 +153,8 @@ export type MockClientMethod =
   | 'getSystemLocations'
   | 'getVolumes'
   | 'ejectVolume'
+  | 'getNameIndex'
+  | 'configureNameIndex'
   | 'getTrash'
   | 'restoreTrashItems'
   | 'purgeTrashItems'

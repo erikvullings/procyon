@@ -1528,6 +1528,17 @@ service_command! {
     [async result] save_session_credentials() -> fm_transport_dto::RuntimeCapabilitiesDto = save_session_credentials();
 }
 
+/// The chosen folders of Procyon's own name index and how far each is (task 0564).
+#[tauri::command]
+pub(crate) fn get_name_index(state: tauri::State<'_, AppState>) -> fm_transport_dto::NameIndexDto {
+    state.service.name_index()
+}
+
+service_command! {
+/// Chooses what Procyon's own name index covers.
+    [async result] configure_name_index(request: fm_transport_dto::ConfigureNameIndexDto) -> fm_transport_dto::NameIndexDto = configure_name_index(request);
+}
+
 service_command! {
 /// Ejects a removable volume.
     [async result] eject_volume(request: fm_transport_dto::EjectVolumeRequestDto) -> () = eject_volume(&request.location.uri);

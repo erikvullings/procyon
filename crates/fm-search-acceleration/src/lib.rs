@@ -4,6 +4,10 @@
 //! deliberately carries local paths and normalized search semantics rather
 //! than VFS providers or platform query languages.
 
+mod chain;
+
+pub use chain::ChainedSearchAccelerator;
+
 use std::path::{Component, Path, PathBuf};
 
 use tokio_util::sync::CancellationToken;
@@ -108,6 +112,9 @@ pub struct SearchAccelerationResult {
     /// Whether the platform identified this result as an alias rather than
     /// the real filesystem entry.
     pub is_alias: bool,
+    /// Set by an index that knows the result is a symbolic link and means it to be listed as
+    /// one, as a walking search lists it. Other links are dropped with a warning.
+    pub is_listed_link: bool,
 }
 
 /// Failures at the native-index boundary.

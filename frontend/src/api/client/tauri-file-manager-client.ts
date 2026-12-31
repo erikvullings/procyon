@@ -422,6 +422,7 @@ import type { AutomationRule, RuleActivity, RuleDryRun } from '../../models/auto
 import { checksumPageFromDto } from '../../models/checksum';
 import { syncPlanItemToDto } from '../../models/comparison';
 import { entryMetadataFromDto, entrySummaryFromDto } from '../../models/entry';
+import type { NameIndex, NameIndexChoice } from '../../models/name-index';
 import { photoHitFromDto, sourceFilterBody } from '../../models/photos';
 import type { Recipe, RecipePreview, RecipeRequest, RecipeRun } from '../../models/recipe';
 import { directorySnapshotFromDto } from '../../models/snapshot';
@@ -1098,6 +1099,14 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   async saveSessionCredentials(signal?: AbortSignal): Promise<RuntimeCapabilities> {
     return invoke<RuntimeCapabilities>('save_session_credentials', undefined, signal);
+  }
+
+  async getNameIndex(signal?: AbortSignal): Promise<NameIndex> {
+    return invoke<NameIndex>('get_name_index', undefined, signal);
+  }
+
+  async configureNameIndex(choice: NameIndexChoice, signal?: AbortSignal): Promise<NameIndex> {
+    return invoke<NameIndex>('configure_name_index', { request: choice }, signal);
   }
 
   async ejectVolume(location: Location, signal?: AbortSignal): Promise<void> {

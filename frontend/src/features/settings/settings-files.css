@@ -141,3 +141,18 @@
 .fm-permission-rule .fm-mcp-field {
   flex: 1 1 160px;
 }
+
+.fm-name-index-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.fm-name-index-add .btn-flat {
+  text-transform: none;
+}
+
+.fm-name-index-excluded {
+  display: block;
+  margin-top: 1rem;
+}

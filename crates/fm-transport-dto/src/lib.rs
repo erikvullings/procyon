@@ -54,6 +54,7 @@ pub mod location;
 pub mod mcp;
 pub mod metadata_tokens;
 pub mod music_duplicates;
+mod name_index;
 pub mod network;
 pub mod notes;
 pub mod operation;
@@ -352,6 +353,7 @@ pub use music_duplicates::{
     MusicDuplicatePageDto, MusicDuplicateScanPhaseDto, StartMusicDuplicateScanRequestDto,
     StartMusicDuplicateScanResponseDto,
 };
+pub use name_index::{ConfigureNameIndexDto, NameIndexDto, NameIndexFolderDto, NameIndexStateDto};
 pub use network::{
     MountNetworkHostRequestDto, NetworkConnectionPrefillDto, NetworkHostDto, NetworkHostsDto,
     NetworkServiceDto, NetworkServiceKindDto,

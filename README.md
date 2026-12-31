@@ -572,6 +572,15 @@ head -c 32 /dev/urandom | base64 | sudo systemd-creds encrypt --name=procyon-cre
 LoadCredentialEncrypted=procyon-credentials-key:/etc/credstore.encrypted/procyon
 ```
 
+## File name index
+
+Settings → Files & operations → File name index: add the folders open in your panes and Procyon keeps its own list of their
+file names (never contents), so name searches there also find what Spotlight or Windows Search
+skip. It is off until you choose a folder. Dependency and cache folders (`node_modules`, `.git`,
+`vendor`, …) are left out, so such a search does not find files inside them. Other drives mounted inside the folder and cloud-only folders are not listed; a
+search covering such a drive or cloud folder walks the disk as before. On Linux, a folder with
+more subfolders than the system allows to be watched is not indexed.
+
 ## Architecture
 
 ```text

@@ -52,6 +52,7 @@ import { type LlmDiscoveredEndpoint, LlmDiscovery } from './llm-discovery';
 import { LlmProfileManagement, type LlmProfileManagementAttrs } from './llm-profile-management';
 import { LlmRoleManagement } from './llm-role-management';
 import { McpServersEditor } from './mcp-servers-editor';
+import { NameIndexSettings } from './name-index-settings';
 import {
   SemanticComponentManagement,
   type SemanticComponentManagementAttrs,
@@ -107,6 +108,7 @@ export type FilesPart =
   | 'documentHub'
   | 'photoTags'
   | 'watchedFolders'
+  | 'nameIndex'
   | 'operations'
   | 'workspaceDefaults'
   | 'terminal'
@@ -425,6 +427,7 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
         { id: 'behavior', label: t('settings', 'fileBehavior') },
         { id: 'pictures', label: t('settings', 'pictureInfoSection') },
         { id: 'watchedFolders', label: 'Automatic filing' },
+        { id: 'nameIndex', label: t('nameIndex', 'title') },
         { id: 'documentHub', label: t('settings', 'documentHubSection') },
         { id: 'photoTags', label: t('photoAnnotation', 'tagLabelsTitle') },
         { id: 'operations', label: t('settings', 'operations') },
@@ -972,6 +975,12 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                       : undefined,
                     activeFilesPart === 'watchedFolders'
                       ? m(WatchedFoldersSettings, {
+                          client: current.client,
+                          paneFolders: current.paneFolderLocations ?? {},
+                        })
+                      : undefined,
+                    activeFilesPart === 'nameIndex'
+                      ? m(NameIndexSettings, {
                           client: current.client,
                           paneFolders: current.paneFolderLocations ?? {},
                         })

@@ -193,10 +193,11 @@ fn indexed_entry_summary(
         return Err(());
     }
     let result_metadata = std::fs::symlink_metadata(result.path.as_path()).map_err(|_| ())?;
-    if result_metadata.file_type().is_symlink() {
+    let listed_link = result_metadata.file_type().is_symlink();
+    if listed_link && !result.is_listed_link {
         return Err(());
     }
-    let canonical_path = std::fs::canonicalize(result.path.as_path()).map_err(|_| ())?;
+    let canonical_path = canonical_candidate(&result).ok_or(())?;
     let relative = canonical_path
         .strip_prefix(canonical_root)
         .map_err(|_| ())?;
@@ -212,17 +213,23 @@ fn indexed_entry_summary(
     {
         return Ok(None);
     }
-    let metadata = std::fs::symlink_metadata(&canonical_path).map_err(|_| ())?;
-    if metadata.file_type().is_symlink() {
-        return Err(());
-    }
-    match if metadata.is_dir() {
-        std::fs::read_dir(&canonical_path).map(|_| ())
-    } else {
-        std::fs::File::open(&canonical_path).map(|_| ())
-    } {
-        Ok(()) => {}
-        Err(_) => return Err(()),
+    if !listed_link {
+        let metadata = std::fs::symlink_metadata(&canonical_path).map_err(|_| ())?;
+        if metadata.file_type().is_symlink() {
+            return Err(());
+        }
+        // A walk lists neither pipes nor sockets, and opening a pipe would wait for a writer.
+        if !metadata.is_dir() && !metadata.is_file() {
+            return Ok(None);
+        }
+        match if metadata.is_dir() {
+            std::fs::read_dir(&canonical_path).map(|_| ())
+        } else {
+            std::fs::File::open(&canonical_path).map(|_| ())
+        } {
+            Ok(()) => {}
+            Err(_) => return Err(()),
+        }
     }
     let Some(summary) = build_entry_summary(&canonical_path) else {
         return Err(());
@@ -242,6 +249,20 @@ fn indexed_entry_summary(
     Ok(Some(summary))
 }
 
+/// The result's canonical path; a listed link keeps its own name instead of its target's.
+fn canonical_candidate(result: &SearchAccelerationResult) -> Option<PathBuf> {
+    let path = result.path.as_path();
+    if result.is_listed_link && path.is_symlink() {
+        Some(
+            std::fs::canonicalize(path.parent()?)
+                .ok()?
+                .join(path.file_name()?),
+        )
+    } else {
+        std::fs::canonicalize(path).ok()
+    }
+}
+
 fn visible_indexed_paths(
     canonical_root: &Path,
     results: &[SearchAccelerationResult],
@@ -250,7 +271,7 @@ fn visible_indexed_paths(
     let candidates = Arc::new(
         results
             .iter()
-            .filter_map(|result| std::fs::canonicalize(result.path.as_path()).ok())
+            .filter_map(canonical_candidate)
             .filter(|path| path.starts_with(canonical_root))
             .collect::<HashSet<_>>(),
     );
@@ -258,7 +279,15 @@ fn visible_indexed_paths(
         return HashSet::new();
     }
 
-    let filter_candidates = Arc::clone(&candidates);
+    // The folders to descend into, looked up rather than searched: an index can return many.
+    let mut leading = HashSet::new();
+    for candidate in candidates.iter() {
+        for ancestor in candidate.ancestors() {
+            if ancestor == canonical_root || !leading.insert(ancestor.to_path_buf()) {
+                break;
+            }
+        }
+    }
     let filter_root = canonical_root.to_path_buf();
     ignore::WalkBuilder::new(canonical_root)
         .follow_links(false)
@@ -269,12 +298,7 @@ fn visible_indexed_paths(
         .git_global(options.respect_ignore_files)
         .git_exclude(options.respect_ignore_files)
         .parents(options.respect_ignore_files)
-        .filter_entry(move |entry| {
-            entry.path() == filter_root
-                || filter_candidates
-                    .iter()
-                    .any(|candidate| candidate.starts_with(entry.path()))
-        })
+        .filter_entry(move |entry| entry.path() == filter_root || leading.contains(entry.path()))
         .build()
         .filter_map(Result::ok)
         .map(|entry| entry.into_path())

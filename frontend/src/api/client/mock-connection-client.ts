@@ -18,6 +18,7 @@ import type {
   WorkspaceId,
 } from '../../models';
 import { sanitizeFrontendDiagnostic } from '../../models';
+import type { NameIndex, NameIndexChoice } from '../../models/name-index';
 import { ApiError, desktopHostRequiredError } from '../fetch-mutator';
 import type { ConnectionClient } from './connection-client';
 import type { NativeFileDrop } from './file-manager-client';
@@ -163,6 +164,32 @@ export class MockConnectionClient implements ConnectionClient {
       size: 1200,
     },
   ];
+
+  private nameIndex: NameIndex = {
+    folders: [],
+    excluded: [],
+    alwaysExcluded: ['node_modules', '.git'],
+  };
+
+  getNameIndex(signal?: AbortSignal): Promise<NameIndex> {
+    return this.ctx.perform('getNameIndex', signal, () => this.nameIndex);
+  }
+
+  configureNameIndex(choice: NameIndexChoice, signal?: AbortSignal): Promise<NameIndex> {
+    return this.ctx.perform('configureNameIndex', signal, () => {
+      this.nameIndex = {
+        ...this.nameIndex,
+        excluded: [...choice.excluded],
+        folders: choice.folders.map((location) => ({
+          location,
+          state: 'ready',
+          entries: 0,
+          bytes: 0,
+        })),
+      };
+      return this.nameIndex;
+    });
+  }
 
   ejectVolume(_location: Location, signal?: AbortSignal): Promise<void> {
     return this.ctx.perform('ejectVolume', signal, () => {

@@ -1610,6 +1610,20 @@ export const es = {
     settings: 'Ajustes',
     openInBrowser: 'Abrir en el navegador',
   },
+  nameIndex: {
+    title: 'Índice de nombres de archivo',
+    intro:
+      'Procyon puede mantener su propia lista de los nombres de archivo de las carpetas que elija, para que la búsqueda encuentre también lo que Spotlight o Windows Search omiten. Solo nombres, tamaños y fechas, nunca el contenido.',
+    off: 'Desactivado. Abra una carpeta local en un panel y añádala aquí.',
+    add: 'Indexar {folder}',
+    remove: 'Quitar',
+    turnOff: 'Desactivar y borrar',
+    building: 'Leyendo la carpeta…',
+    ready: '{entries} nombres, {size} en disco',
+    failed: 'No se usa',
+    excluded: 'Nombres de carpeta que omitir (separados por comas)',
+    alwaysExcluded: 'Siempre se omiten: {names}',
+  },
   connections: {
     enterName: 'Introduzca un nombre de conexión.',
     enterHost: 'Introduzca un host.',

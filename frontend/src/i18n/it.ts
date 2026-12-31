@@ -1606,6 +1606,20 @@ export const it = {
     settings: 'Impostazioni',
     openInBrowser: 'Apri nel browser',
   },
+  nameIndex: {
+    title: 'Indice dei nomi dei file',
+    intro:
+      'Procyon può tenere un proprio elenco dei nomi dei file nelle cartelle scelte, così la ricerca trova anche ciò che Spotlight o Windows Search saltano. Solo nomi, dimensioni e date, mai il contenuto.',
+    off: 'Disattivato. Apri una cartella locale in un riquadro, poi aggiungila qui.',
+    add: 'Indicizza {folder}',
+    remove: 'Rimuovi',
+    turnOff: 'Disattiva ed elimina',
+    building: 'Lettura della cartella…',
+    ready: '{entries} nomi, {size} su disco',
+    failed: 'Non in uso',
+    excluded: 'Nomi di cartella da escludere (separati da virgole)',
+    alwaysExcluded: 'Sempre esclusi: {names}',
+  },
   connections: {
     enterName: 'Inserisci un nome per la connessione.',
     enterHost: 'Inserisci un host.',

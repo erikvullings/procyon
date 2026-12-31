@@ -1601,6 +1601,20 @@ export const pl = {
     settings: 'Ustawienia',
     openInBrowser: 'Otwórz w przeglądarce',
   },
+  nameIndex: {
+    title: 'Indeks nazw plików',
+    intro:
+      'Procyon może prowadzić własną listę nazw plików w wybranych folderach, dzięki czemu wyszukiwanie znajdzie tam także to, co pomijają Spotlight i Windows Search. Tylko nazwy, rozmiary i daty, nigdy zawartość.',
+    off: 'Wyłączony. Otwórz folder lokalny w panelu, a potem dodaj go tutaj.',
+    add: 'Indeksuj {folder}',
+    remove: 'Usuń',
+    turnOff: 'Wyłącz i usuń',
+    building: 'Odczytywanie folderu…',
+    ready: 'Nazwy: {entries}, na dysku: {size}',
+    failed: 'Nieużywany',
+    excluded: 'Nazwy folderów do pominięcia (oddzielone przecinkami)',
+    alwaysExcluded: 'Zawsze pomijane: {names}',
+  },
   connections: {
     enterName: 'Wprowadź nazwę połączenia.',
     enterHost: 'Wprowadź nazwę hosta.',

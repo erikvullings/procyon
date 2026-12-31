@@ -35,6 +35,7 @@ mod sys {
     pub(super) const ATTR_CMN_NAME: AttrGroup = 0x0000_0001;
     pub(super) const ATTR_CMN_DEVID: AttrGroup = 0x0000_0002;
     pub(super) const ATTR_CMN_OBJTYPE: AttrGroup = 0x0000_0008;
+    pub(super) const ATTR_CMN_MODTIME: AttrGroup = 0x0000_0400;
     pub(super) const ATTR_CMN_FLAGS: AttrGroup = 0x0004_0000;
     pub(super) const ATTR_CMN_FILEID: AttrGroup = 0x0200_0000;
     pub(super) const ATTR_CMN_ERROR: AttrGroup = 0x2000_0000;
@@ -81,6 +82,7 @@ const COMMON_ATTRIBUTES: u32 = sys::ATTR_CMN_RETURNED_ATTRS
     | sys::ATTR_CMN_NAME
     | sys::ATTR_CMN_DEVID
     | sys::ATTR_CMN_OBJTYPE
+    | sys::ATTR_CMN_MODTIME
     | sys::ATTR_CMN_FLAGS
     | sys::ATTR_CMN_FILEID;
 const DIRECTORY_ATTRIBUTES: u32 =
@@ -126,6 +128,8 @@ pub struct BulkAttributes {
     /// Whether a filesystem is mounted on this directory; its attributes then describe the
     /// covered directory rather than the mounted volume's root.
     pub mount_point: bool,
+    /// When the data was last modified, in nanoseconds since 1970; `0` when not reported.
+    pub modified_ns: i64,
     /// Bytes of the data fork that other files also reference (APFS clones), so deleting this
     /// file would not free them. `None` for directories and on filesystems that do not report it.
     pub shared_bytes: Option<u64>,
@@ -300,6 +304,16 @@ fn parse_entry(entry: &[u8]) -> Option<ParsedEntry> {
         object_type = read_u32(entry, offset)?;
         offset += 4;
     }
+    let mut modified_ns = 0;
+    if common & sys::ATTR_CMN_MODTIME != 0 {
+        // A `timespec`: seconds, then nanoseconds.
+        let seconds = i64::from_ne_bytes(read_array(entry, offset)?);
+        let nanoseconds = i64::from_ne_bytes(read_array(entry, offset + 8)?);
+        modified_ns = seconds
+            .saturating_mul(1_000_000_000)
+            .saturating_add(nanoseconds);
+        offset += 16;
+    }
     let mut bsd_flags = 0;
     if common & sys::ATTR_CMN_FLAGS != 0 {
         bsd_flags = read_u32(entry, offset)?;
@@ -376,6 +390,7 @@ fn parse_entry(entry: &[u8]) -> Option<ParsedEntry> {
             logical_bytes,
             physical_bytes,
             mount_point,
+            modified_ns,
             shared_bytes,
         }),
     }))
@@ -492,6 +507,7 @@ mod tests {
                         logical_bytes: 13,
                         physical_bytes: 4096,
                         mount_point: false,
+                        modified_ns: 0,
                         shared_bytes: None,
                     }),
                 },
@@ -506,6 +522,7 @@ mod tests {
                         logical_bytes: 96,
                         physical_bytes: 0,
                         mount_point: true,
+                        modified_ns: 0,
                         shared_bytes: None,
                     }),
                 },
