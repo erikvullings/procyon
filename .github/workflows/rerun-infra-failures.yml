@@ -6,7 +6,7 @@ name: Rerun infrastructure failures
 
 on:
   workflow_run:
-    workflows: ["CI", "Release desktop"]
+    workflows: ["CI", "Release desktop", "Release semantic components"]
     types: [completed]
 
 permissions:
@@ -40,7 +40,8 @@ jobs:
           fi
 
           # CI cancels a run when a newer commit lands on the branch: that run is obsolete.
-          tip=$(gh api "repos/$REPO/git/ref/heads/$HEAD_BRANCH" --jq .object.sha 2>/dev/null || true)
+          # A tag run has no such branch; gh prints the 404 body, which is not a tip.
+          tip=$(gh api "repos/$REPO/git/ref/heads/$HEAD_BRANCH" --jq .object.sha 2>/dev/null) || tip=""
           if [ -n "$tip" ] && [ "$tip" != "$HEAD_SHA" ]; then
             echo "$HEAD_BRANCH moved on to ${tip:0:8}; $RUN_NAME for ${HEAD_SHA:0:8} is obsolete."
             exit 0
