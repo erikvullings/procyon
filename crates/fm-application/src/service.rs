@@ -493,9 +493,13 @@ impl FileManagerService {
         let name_indexes = Arc::new(fm_name_index::NameIndexes::open(
             settings_directory.join("name-index"),
         ));
+        // On Windows the optional name service (task 0565) comes next; it answers only when
+        // installed.
         let search_accelerator: Arc<dyn fm_search_acceleration::SearchAcceleration> =
             Arc::new(ChainedSearchAccelerator::new(vec![
                 name_indexes.clone(),
+                #[cfg(windows)]
+                Arc::new(fm_name_index::ServiceAccelerator::default()),
                 search_accelerator,
             ]));
         let scans = build::build_scans(

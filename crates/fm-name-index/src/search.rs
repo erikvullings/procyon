@@ -51,14 +51,14 @@ impl NameIndex {
 }
 
 /// Substring matching that does not allocate for names in ASCII, which most are.
-struct Matcher<'a> {
+pub(crate) struct Matcher<'a> {
     needle: &'a str,
     lowered: String,
     case_sensitive: bool,
 }
 
 impl<'a> Matcher<'a> {
-    fn new(needle: &'a str, case_sensitive: bool) -> Self {
+    pub(crate) fn new(needle: &'a str, case_sensitive: bool) -> Self {
         Self {
             needle,
             lowered: needle.to_lowercase(),
@@ -66,7 +66,7 @@ impl<'a> Matcher<'a> {
         }
     }
 
-    fn matches(&self, name: &str) -> bool {
+    pub(crate) fn matches(&self, name: &str) -> bool {
         if self.case_sensitive {
             name.contains(self.needle)
         } else if name.is_ascii() {

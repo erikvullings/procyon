@@ -581,6 +581,11 @@ skip. It is off until you choose a folder. Dependency and cache folders (`node_m
 search covering such a drive or cloud folder walks the disk as before. On Linux, a folder with
 more subfolders than the system allows to be watched is not indexed.
 
+On Windows there is also an optional service that lists whole NTFS volumes, hard links included
+(built from source with `cargo build --release -p fm-name-service`; not in the installers, and not
+yet tried on a real machine). From an elevated prompt, `fm-name-service install` sets it up for
+your account and `fm-name-service uninstall` removes it.
+
 ## Architecture
 
 ```text

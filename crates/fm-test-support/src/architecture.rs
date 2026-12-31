@@ -124,6 +124,7 @@ const CRATE_LAYERS: &[(&str, u8)] = &[
     ("fm-cli", 7),
     ("fm-desktop", 7),
     ("fm-server", 7),
+    ("fm-name-service", 7),
 ];
 
 /// Third-party crates that only a host application in `apps/` may depend on.

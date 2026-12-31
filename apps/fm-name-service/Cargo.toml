@@ -1,0 +1,15 @@
+[package]
+name = "fm-name-service"
+description = "The optional Windows service that lists whole NTFS volumes for Procyon's name search (task 0565)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+anyhow.workspace = true
+fm-name-index = { path = "../../crates/fm-name-index" }
+windows-service = "0.8.1"
+
+[lints]
+workspace = true
