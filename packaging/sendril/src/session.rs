@@ -20,7 +20,9 @@ use sendril_agent::{
     TurnEvent, TurnHost as _, TurnOptions, Typed, UNTRUSTED_RESULTS_NOTE, UsageTally, WebAccess,
     WebPack, WebSearch, compose_system_prompt, offer_skill_search, redact_secrets, run_turn,
 };
-use sendril_agent::{CallOutcome, FileChange, Permission, PermissionRule, SkillSource};
+use sendril_agent::{
+    CallOutcome, CommandRunner as _, FileChange, Permission, PermissionRule, SkillSource,
+};
 use sendril_llm::{LlmProbeRequest, LlmProbeTransport};
 
 use crate::approval::{ApprovalGate, Approver};
@@ -555,14 +557,10 @@ async fn serving<W: Future>(
     }
 }
 
-/// The reports of the tasks that finished, ahead of what the person says next.
-fn with_reports(reports: &[Finished], message: String) -> String {
-    if reports.is_empty() {
-        return message;
-    }
-    let mut all: Vec<String> = reports.iter().map(Finished::message).collect();
-    all.push(message);
-    all.join("\n\n")
+/// The reports of what finished, ahead of what the person says next.
+fn with_reports(mut reports: Vec<String>, message: String) -> String {
+    reports.push(message);
+    reports.join("\n\n")
 }
 
 /// Runs one turn for each message of `dialogue`, in one conversation. The outcome's answer and
@@ -876,6 +874,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
             TurnEvent::Step(text)
             | TurnEvent::LoopStopped(text)
             | TurnEvent::SourceNote(text)
+            | TurnEvent::ProcessEnded { step: text, .. }
             | TurnEvent::Hook(text) => {
                 // A member's report lists its steps, which were shown as they happened.
                 console.info(text.split("\n  ↳ ").next().unwrap_or_default());
@@ -932,7 +931,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
                 for change in changed_by(&reports) {
                     on_event(TurnEvent::FileChanged(change));
                 }
-                let asked = with_reports(&reports, asked);
+                let asked = with_reports(reports.iter().map(Finished::message).collect(), asked);
                 recorder.user_message(&asked);
                 let job = Job {
                     agent: Some(name.clone()),
@@ -1085,7 +1084,14 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         for change in changed_by(&reports) {
             on_event(TurnEvent::FileChanged(change));
         }
-        let message = with_reports(&reports, message);
+        let mut reports: Vec<String> = reports.iter().map(Finished::message).collect();
+        // The turn loop would tell of these too, but in a message of its own after the person's,
+        // and some local chat templates refuse two in a row.
+        for process in commands.finished().await {
+            on_event(TurnEvent::Step(process.step()));
+            reports.push(process.message());
+        }
+        let message = with_reports(reports, message);
         recorder.user_message(&message);
         turn.prompt = Some(message.clone());
         let mut policy = policy_for(options, sources.is_some());

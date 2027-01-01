@@ -137,6 +137,7 @@ impl<'t, I: From<sendril_agent::NoteProposal> + Send + 'static> AgentSession<'t,
                     TurnEvent::Step(text)
                     | TurnEvent::LoopStopped(text)
                     | TurnEvent::SourceNote(text)
+                    | TurnEvent::ProcessEnded { step: text, .. }
                     | TurnEvent::Hook(text) => log.record(sink, &text),
                     TurnEvent::Progress(text) => sink.progress(&text),
                     TurnEvent::Steered(text) => sink.steered(&text),

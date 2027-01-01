@@ -157,6 +157,14 @@ pub enum TurnEvent {
     LoopStopped(String),
     /// A message the person sent during the turn reached the model ([`TurnHost::take_steering`]).
     Steered(String),
+    /// A background process the model started ended, and the model was told
+    /// ([`CommandRunner::finished`](crate::CommandRunner::finished), task 0572).
+    ProcessEnded {
+        /// The line for the person.
+        step: String,
+        /// What the model got.
+        notice: String,
+    },
     /// A call changed a file (task 0367). Host-only: the model's result for the call is its text,
     /// not this diff.
     FileChanged(FileChange),
@@ -858,6 +866,7 @@ where
         if host.is_cancelled() {
             return Ok(Finish::Turn(TurnEnd::Cancelled));
         }
+        deliver_finished(host, ctx, options, on_event).await;
         if this_round > 0 && this_round >= compact_from {
             let reason = match options.context_window {
                 Some(window) if last_input > 0 => (last_input.saturating_mul(100)
@@ -1069,6 +1078,11 @@ where
             if deliver_steering(host, on_event) {
                 continue;
             }
+            // So is the end of a background process, which the model may have been waiting for.
+            // Without a step left to read it the report stays for the next turn.
+            if step < options.max_steps && deliver_finished(host, ctx, options, on_event).await {
+                continue;
+            }
             return Ok(Finish::Turn(TurnEnd::Answer(reply.to_owned())));
         }
         if let Some(kind) = last_nudge.take() {
@@ -1224,6 +1238,29 @@ fn deliver_steering<H: TurnHost>(
         on_event(TurnEvent::Steered(text));
     }
     any
+}
+
+/// Tells the model which background processes ended since it was last told; whether any did
+/// (task 0572).
+async fn deliver_finished<H: TurnHost>(
+    host: &mut H,
+    ctx: &ToolContext<'_>,
+    options: &TurnOptions,
+    on_event: &mut (dyn FnMut(TurnEvent) + Send),
+) -> bool {
+    let Some(runner) = ctx.commands else {
+        return false;
+    };
+    let finished = runner.finished().await;
+    for process in &finished {
+        let notice = result_for_model(options, &process.message());
+        host.push_note(&notice);
+        on_event(TurnEvent::ProcessEnded {
+            step: process.step(),
+            notice,
+        });
+    }
+    !finished.is_empty()
 }
 
 const REPEAT_WARNING: &str =

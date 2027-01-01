@@ -366,6 +366,7 @@ async fn turn_with(host: &mut ScriptedModel, harness: &Harness, options: &TurnOp
             TurnEvent::Line(_)
             | TurnEvent::Progress(_)
             | TurnEvent::Steered(_)
+            | TurnEvent::ProcessEnded { .. }
             | TurnEvent::FileChanged(_)
             | TurnEvent::Approval(_)
             | TurnEvent::SourceNote(_)
@@ -2584,5 +2585,161 @@ mod runs_sandboxed_tests {
             &bare,
             &call("exec", json!({"command": "ls"}))
         ));
+    }
+}
+
+mod finished_process_tests {
+    use std::sync::Mutex;
+
+    use async_trait::async_trait;
+
+    use super::*;
+    use crate::exec::{CommandRunner, ExecRequest, FinishedProcess};
+    use crate::tool::ToolOutput;
+
+    /// Processes that end at the given looks for finished ones, the first look being 1.
+    struct Processes {
+        looks: Mutex<usize>,
+        ending: Mutex<Vec<(usize, FinishedProcess)>>,
+    }
+
+    impl Processes {
+        fn ending(at: usize, output: &str) -> Self {
+            Self {
+                looks: Mutex::new(0),
+                ending: Mutex::new(vec![(
+                    at,
+                    FinishedProcess {
+                        id: "bg-1".to_owned(),
+                        command: "cargo test".to_owned(),
+                        status: "Exit status 1.".to_owned(),
+                        output: output.to_owned(),
+                    },
+                )]),
+            }
+        }
+    }
+
+    #[async_trait]
+    impl CommandRunner for Processes {
+        async fn run(&self, _: &ToolContext<'_>, _: ExecRequest) -> ToolOutput {
+            ToolOutput::new("Run", "ran")
+        }
+        async fn output(&self, _: &str) -> ToolOutput {
+            ToolOutput::new("Output", "")
+        }
+        async fn stop(&self, _: &str) -> ToolOutput {
+            ToolOutput::new("Stop", "")
+        }
+        async fn finished(&self) -> Vec<FinishedProcess> {
+            let mut looks = self.looks.lock().unwrap();
+            *looks += 1;
+            let mut ending = self.ending.lock().unwrap();
+            let (now, later) = std::mem::take(&mut *ending)
+                .into_iter()
+                .partition(|(at, _)| *at <= *looks);
+            *ending = later;
+            let now: Vec<(usize, FinishedProcess)> = now;
+            now.into_iter().map(|(_, process)| process).collect()
+        }
+    }
+
+    async fn turn_with_processes(
+        host: &mut ScriptedModel,
+        processes: &Processes,
+        options: &TurnOptions,
+    ) -> (Result<TurnEnd<Approval>, Failure>, Vec<TurnEvent>) {
+        let skills = SkillCatalogue::default();
+        let ctx = ToolContext {
+            commands: Some(processes),
+            ..ToolContext::new(&skills)
+        };
+        let mut events = Vec::new();
+        let end = run_turn(host, &harness().registry, &ctx, options, &mut |event| {
+            events.push(event)
+        })
+        .await;
+        (end, events)
+    }
+
+    const NOTICE: &str = "[Background process bg-1 (cargo test) ended; this is its report, not a \
+                          message of the person.]\nExit status 1.\n2 tests failed";
+
+    #[tokio::test]
+    async fn a_process_that_ends_during_a_tool_round_is_reported_before_the_next_step() {
+        let mut host = ScriptedModel::new(&[r#"TOOL {"tool":"shout","word":"a"}"#, "Done."]);
+        let processes = Processes::ending(2, "2 tests failed");
+        let (end, events) =
+            turn_with_processes(&mut host, &processes, &TurnOptions::default()).await;
+
+        assert_eq!(end, Ok(TurnEnd::Answer("Done.".into())));
+        assert_eq!(host.notes(), [NOTICE], "reported once");
+        assert_eq!(
+            host.seen[1].last(),
+            Some(&Message::Note(NOTICE.to_owned())),
+            "after the results of the round, before the next reply"
+        );
+        assert!(events.contains(&TurnEvent::ProcessEnded {
+            step: "Background process bg-1 (cargo test) ended. Exit status 1.".to_owned(),
+            notice: NOTICE.to_owned(),
+        }));
+    }
+
+    #[tokio::test]
+    async fn a_process_that_ended_between_turns_is_reported_at_the_first_step() {
+        let mut host = ScriptedModel::new(&["Done."]);
+        let processes = Processes::ending(1, "2 tests failed");
+        turn_with_processes(&mut host, &processes, &TurnOptions::default())
+            .await
+            .0
+            .unwrap();
+        assert_eq!(host.seen[0].last(), Some(&Message::Note(NOTICE.to_owned())));
+    }
+
+    #[tokio::test]
+    async fn a_process_that_ends_while_the_answer_is_written_is_answered_in_the_same_turn() {
+        let mut host = ScriptedModel::new(&["Waiting.", "The tests failed."]);
+        let processes = Processes::ending(2, "2 tests failed");
+        let (end, _) = turn_with_processes(&mut host, &processes, &TurnOptions::default()).await;
+        assert_eq!(end, Ok(TurnEnd::Answer("The tests failed.".into())));
+        assert_eq!(host.notes(), [NOTICE]);
+    }
+
+    #[tokio::test]
+    async fn at_the_step_limit_the_answer_stands_and_the_report_waits_for_the_next_turn() {
+        let mut host = ScriptedModel::new(&["Waiting.", "Later."]);
+        let processes = Processes::ending(2, "2 tests failed");
+        let options = TurnOptions {
+            max_steps: 1,
+            ..TurnOptions::default()
+        };
+        let (end, _) = turn_with_processes(&mut host, &processes, &options).await;
+        assert_eq!(end, Ok(TurnEnd::Answer("Waiting.".into())));
+        assert!(host.notes().is_empty());
+        turn_with_processes(&mut host, &processes, &options)
+            .await
+            .0
+            .unwrap();
+        assert_eq!(host.notes(), [NOTICE]);
+    }
+
+    #[tokio::test]
+    async fn a_report_is_bounded_and_filtered_like_a_tool_result() {
+        let mut host = ScriptedModel::new(&["Done."]);
+        let processes = Processes::ending(1, &format!("hunter2 {}", "x".repeat(4000)));
+        let options = TurnOptions {
+            max_result_bytes: Some(500),
+            filter_result: Some(ResultFilter::new(|text| {
+                text.replace("hunter2", "[redacted]")
+            })),
+            ..TurnOptions::default()
+        };
+        turn_with_processes(&mut host, &processes, &options)
+            .await
+            .0
+            .unwrap();
+        let notes = host.notes();
+        assert!(notes[0].contains("[redacted]") && !notes[0].contains("hunter2"));
+        assert!(notes[0].ends_with("[The result was cut at 500 bytes.]"));
     }
 }

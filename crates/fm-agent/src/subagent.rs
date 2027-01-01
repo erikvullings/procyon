@@ -203,7 +203,9 @@ pub async fn run_sub_agent<I: Send + 'static>(
         &nested,
         &options,
         &mut |event| match event {
-            TurnEvent::Step(step) | TurnEvent::Hook(step) => {
+            TurnEvent::Step(step)
+            | TurnEvent::Hook(step)
+            | TurnEvent::ProcessEnded { step, .. } => {
                 ctx.report(format!("{description}: {step}"));
                 steps.push(step);
             }

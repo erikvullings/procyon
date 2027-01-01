@@ -11,7 +11,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::process::Stdio;
+use std::process::{ExitStatus, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -23,11 +23,12 @@ use sendril_agent::os_sandbox::{self, Mechanism};
 use sendril_agent::paths::is_secret_name;
 use sendril_agent::text::newest_bytes;
 use sendril_agent::{
-    CallOutcome, CommandRunner, ExecRequest, Permission, PermissionRule, SandboxProfile,
-    ToolContext, ToolOutput, redact_secrets,
+    CallOutcome, CommandRunner, ExecRequest, FinishedProcess, Permission, PermissionRule,
+    SandboxProfile, ToolContext, ToolOutput, redact_secrets,
 };
 use tokio::io::{AsyncRead, AsyncReadExt as _};
 use tokio::process::{Child, Command};
+use tokio::task::JoinHandle;
 
 use crate::approval::{Approver, Question, QuestionKind, danger_text};
 use crate::workspace::Workspace;
@@ -42,14 +43,83 @@ const MAX_OUTPUT_BYTES: usize = 32 * 1024;
 const MAX_BACKGROUND_BYTES: usize = 256 * 1024;
 /// How long a background process gets to print something before `exec` answers.
 const BACKGROUND_SETTLE: Duration = Duration::from_millis(400);
+/// How long the rest of its output gets to arrive once a background process has ended: something
+/// it left behind may hold the pipes.
+const PIPE_GRACE: Duration = Duration::from_millis(500);
+
+/// What a background process printed and the model has not read: the end of it, up to
+/// [`MAX_BACKGROUND_BYTES`].
+#[derive(Default)]
+struct Unread {
+    bytes: Vec<u8>,
+    dropped: bool,
+}
+
+impl Unread {
+    fn push(&mut self, bytes: &[u8]) {
+        self.bytes.extend_from_slice(bytes);
+        let excess = self.bytes.len().saturating_sub(MAX_BACKGROUND_BYTES);
+        if excess > 0 {
+            self.bytes.drain(..excess);
+            self.dropped = true;
+        }
+    }
+
+    /// The text and whether its start was dropped; nothing is left.
+    fn take(&mut self) -> (String, bool) {
+        let Self { bytes, dropped } = std::mem::take(self);
+        (String::from_utf8_lossy(&bytes).into_owned(), dropped)
+    }
+}
 
 /// A process the model started in the background.
 struct Background {
     /// Ends the process and what it started when the run is over.
     _tree: Tree,
+    command: String,
     child: Child,
-    output: Arc<Mutex<Vec<u8>>>,
-    read: usize,
+    output: Arc<Mutex<Unread>>,
+    /// The readers of its output that have not been seen to finish.
+    pumps: Vec<JoinHandle<()>>,
+    /// The model knows that it ended.
+    told: bool,
+}
+
+impl Background {
+    /// How the process ended, its last output in; `None` while it runs.
+    async fn ended(&mut self) -> Option<String> {
+        let status = match self.child.try_wait() {
+            Ok(None) => return None,
+            Ok(Some(status)) => describe_status(status),
+            Err(error) => format!("Could not read how it ended: {error}."),
+        };
+        let pumps = &mut self.pumps;
+        // Output that comes later still is there for `process_output`.
+        let _ = tokio::time::timeout(PIPE_GRACE, async {
+            while let Some(pump) = pumps.last_mut() {
+                // A reader that failed has nothing more to give.
+                let _ = pump.await;
+                pumps.pop();
+            }
+        })
+        .await;
+        Some(status)
+    }
+
+    fn unread(&self) -> (String, bool) {
+        self.output
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+    }
+}
+
+/// An exit status as the model reads it.
+fn describe_status(status: ExitStatus) -> String {
+    match status.code() {
+        Some(code) => format!("Exit status {code}."),
+        None => "Ended by a signal.".to_owned(),
+    }
 }
 
 /// The operating-system sandbox commands run in: the mechanism and what it allows.
@@ -393,26 +463,23 @@ fn section(name: &str, text: &str, dropped: bool) -> String {
     format!("--- {name}{note} ---\n{text}")
 }
 
-/// Keeps what a background process prints, up to a bound.
-fn keep_output(output: &Arc<Mutex<Vec<u8>>>, bytes: &[u8]) {
-    let mut kept = output.lock().unwrap_or_else(PoisonError::into_inner);
-    kept.extend_from_slice(bytes);
-    if kept.len() > MAX_BACKGROUND_BYTES {
-        let excess = kept.len() - MAX_BACKGROUND_BYTES;
-        kept.drain(..excess);
-    }
-}
-
-fn pump(mut stream: impl AsyncRead + Unpin + Send + 'static, output: Arc<Mutex<Vec<u8>>>) {
+/// Keeps what a background process prints on `stream`.
+fn pump(
+    mut stream: impl AsyncRead + Unpin + Send + 'static,
+    output: Arc<Mutex<Unread>>,
+) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut chunk = [0u8; 4096];
         while let Ok(read) = stream.read(&mut chunk).await {
             if read == 0 {
                 break;
             }
-            keep_output(&output, &chunk[..read]);
+            output
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(&chunk[..read]);
         }
-    });
+    })
 }
 
 #[async_trait]
@@ -510,11 +577,7 @@ impl CommandRunner for LocalCommands {
         let (out, err) = (out.unwrap_or_default(), err.unwrap_or_default());
         let header = match status {
             Err(_) => format!("Timed out after {} s and was killed.", request.timeout_secs),
-            Ok(Ok(status)) => match status.code() {
-                Some(0) => "Exit status 0.".to_owned(),
-                Some(code) => format!("Exit status {code}."),
-                None => "Ended by a signal.".to_owned(),
-            },
+            Ok(Ok(status)) => describe_status(status),
             Ok(Err(error)) => format!("Could not wait for the command: {error}."),
         };
         let text = format!(
@@ -543,29 +606,42 @@ impl CommandRunner for LocalCommands {
         let Some(process) = processes.get_mut(id) else {
             return ToolOutput::error("Process output", format!("there is no process {id}."));
         };
-        let running = matches!(process.child.try_wait(), Ok(None));
-        let text = {
-            let kept = process
-                .output
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            let new = kept.get(process.read..).unwrap_or_default();
-            let text = String::from_utf8_lossy(new).into_owned();
-            process.read = kept.len();
-            text
+        let state = match process.ended().await {
+            Some(status) => {
+                process.told = true;
+                format!("has ended. {status}")
+            }
+            None => "still running.".to_owned(),
         };
-        let state = if running {
-            "still running"
-        } else {
-            "has ended"
-        };
+        let (text, dropped) = process.unread();
         ToolOutput::new(
             format!("Read the output of {id}"),
             format!(
-                "Process {id} {state}.\n{}",
-                section("output", &self.scrubbed(text), false)
+                "Process {id} {state}\n{}",
+                section("output", &self.scrubbed(text), dropped)
             ),
         )
+    }
+
+    async fn finished(&self) -> Vec<FinishedProcess> {
+        let mut processes = self.processes.lock().await;
+        let mut finished = Vec::new();
+        for (id, process) in processes.iter_mut().filter(|(_, process)| !process.told) {
+            let Some(status) = process.ended().await else {
+                continue;
+            };
+            process.told = true;
+            let (text, dropped) = process.unread();
+            finished.push(FinishedProcess {
+                id: id.clone(),
+                command: process.command.clone(),
+                status,
+                output: section("output", &self.scrubbed(text), dropped),
+            });
+        }
+        // In the order they were started: `bg-2` before `bg-10`.
+        finished.sort_by(|a, b| (a.id.len(), &a.id).cmp(&(b.id.len(), &b.id)));
+        finished
     }
 
     async fn stop(&self, id: &str) -> ToolOutput {
@@ -591,17 +667,21 @@ impl LocalCommands {
         stdout: impl AsyncRead + Unpin + Send + 'static,
         stderr: impl AsyncRead + Unpin + Send + 'static,
     ) -> ToolOutput {
-        let output = Arc::new(Mutex::new(Vec::new()));
-        pump(stdout, Arc::clone(&output));
-        pump(stderr, Arc::clone(&output));
+        let output = Arc::new(Mutex::new(Unread::default()));
+        let pumps = vec![
+            pump(stdout, Arc::clone(&output)),
+            pump(stderr, Arc::clone(&output)),
+        ];
         let id = format!("bg-{}", self.started.fetch_add(1, Ordering::SeqCst) + 1);
         self.processes.lock().await.insert(
             id.clone(),
             Background {
                 _tree: Tree(child.id()),
+                command: request.command.clone(),
                 child,
                 output,
-                read: 0,
+                pumps,
+                told: false,
             },
         );
         tokio::time::sleep(BACKGROUND_SETTLE).await;
@@ -610,7 +690,7 @@ impl LocalCommands {
             step,
             format!(
                 "Started {} in the background as {id}. Read it with process_output, stop it \
-                 with process_stop.\n{}",
+                 with process_stop; you are told when it ends.\n{}",
                 request.command, first.text
             ),
         )
@@ -807,6 +887,107 @@ mod tests {
         assert!(runner.output("bg-1").await.text.contains("still running"));
         assert!(runner.stop("bg-1").await.text.contains("Stopped"));
         assert!(runner.output("bg-1").await.text.starts_with("Error: "));
+    }
+
+    /// Waits until the command under test has made `name`, and a little for its output.
+    #[cfg(unix)]
+    async fn appears(folder: &tempfile::TempDir, name: &str) {
+        let file = folder.path().join(name);
+        let made = async {
+            while !file.exists() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(20), made)
+            .await
+            .expect("the command makes the file");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+
+    /// Starts `line` in the background and waits until it has ended.
+    #[cfg(unix)]
+    async fn start_and_see_the_end(
+        runner: &LocalCommands,
+        folder: &tempfile::TempDir,
+        line: &str,
+    ) -> ToolOutput {
+        let mut starting = request(&format!("sleep 1; {line}; echo > ended"));
+        starting.background = true;
+        let started = run(runner, starting).await;
+        appears(folder, "ended").await;
+        started
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_background_process_reports_its_end_once() {
+        let (folder, runner) = runner(Arc::new(Decline));
+        let mut failing = request("echo begun; sleep 1; echo 2 tests failed; echo > ended; exit 3");
+        failing.background = true;
+        let started = run(&runner, failing).await;
+        assert!(started.text.contains("begun"), "{}", started.text);
+        assert!(runner.finished().await.is_empty(), "it still runs");
+
+        appears(&folder, "ended").await;
+        let finished = runner.finished().await;
+        assert_eq!(finished.len(), 1);
+        assert_eq!(finished[0].id, "bg-1");
+        assert_eq!(finished[0].status, "Exit status 3.");
+        assert_eq!(finished[0].output, "--- output ---\n2 tests failed");
+        assert!(runner.finished().await.is_empty(), "told already");
+        let rest = runner.output("bg-1").await.text;
+        assert!(rest.contains("has ended. Exit status 3."), "{rest}");
+        assert!(!rest.contains("tests failed"), "{rest}");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_end_the_model_read_itself_is_not_reported_again() {
+        let (folder, runner) = runner(Arc::new(Decline));
+        start_and_see_the_end(&runner, &folder, "echo result").await;
+        let read = runner.output("bg-1").await.text;
+        assert!(
+            read.contains("result") && read.contains("has ended"),
+            "{read}"
+        );
+        assert!(runner.finished().await.is_empty());
+
+        // So is one that ended before `exec` answered.
+        let mut quick = request("echo quick");
+        quick.background = true;
+        let started = run(&runner, quick).await;
+        assert!(started.text.contains("has ended"), "{}", started.text);
+        assert!(runner.finished().await.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn much_background_output_keeps_its_newest_part_and_says_so() {
+        let (folder, runner) = runner(Arc::new(Decline));
+        let much = "head -c 300000 /dev/zero | tr '\\0' x; echo; echo FIRST-END";
+        start_and_see_the_end(&runner, &folder, &format!("{much}; echo THE-END")).await;
+        let finished = runner.finished().await;
+        assert!(finished[0].output.ends_with("FIRST-END\nTHE-END"));
+        assert!(finished[0].output.contains("the start is not shown"));
+        assert!(finished[0].output.len() <= MAX_BACKGROUND_BYTES + 100);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn output_after_the_bound_was_reached_is_still_read() {
+        let (folder, runner) = runner(Arc::new(Decline));
+        let mut noisy = request(
+            "head -c 300000 /dev/zero | tr '\\0' x; echo > full; \
+             while [ ! -e go ]; do sleep 0.05; done; echo LATER; echo > later; sleep 30",
+        );
+        noisy.background = true;
+        run(&runner, noisy).await;
+        appears(&folder, "full").await;
+        runner.output("bg-1").await;
+        std::fs::write(folder.path().join("go"), "").expect("file");
+        appears(&folder, "later").await;
+        let read = runner.output("bg-1").await.text;
+        assert!(read.contains("LATER"), "{read}");
     }
 
     #[cfg(unix)]

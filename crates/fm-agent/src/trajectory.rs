@@ -156,9 +156,9 @@ pub enum TrajectoryEvent {
         /// What the host said about it.
         note: String,
     },
-    /// A hook or a tool source said something.
+    /// A hook or a tool source said something, or a background process ended.
     Note {
-        /// `hook` or `source`.
+        /// `hook`, `source` or `process`.
         source: String,
         /// What it said.
         text: String,
@@ -436,6 +436,10 @@ impl TrajectoryRecorder {
                 edit_tier: report.edit_tier,
             }),
             TurnEvent::Steered(text) => self.push(TrajectoryEvent::Steered { text: text.clone() }),
+            TurnEvent::ProcessEnded { notice, .. } => self.push(TrajectoryEvent::Note {
+                source: "process".to_owned(),
+                text: notice.clone(),
+            }),
             TurnEvent::LoopStopped(note) => {
                 self.push(TrajectoryEvent::LoopStopped { note: note.clone() });
             }

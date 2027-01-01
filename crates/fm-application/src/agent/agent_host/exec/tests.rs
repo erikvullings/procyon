@@ -140,6 +140,46 @@ async fn a_background_process_is_read_and_stopped_by_its_owner_only() {
 }
 
 #[tokio::test]
+async fn the_end_of_a_background_process_is_reported_to_its_owner_once() {
+    #[cfg(unix)]
+    const BUILD: &str = "sleep 3; echo built";
+    #[cfg(windows)]
+    const BUILD: &str = "ping -n 5 127.0.0.1 >NUL & echo built";
+    let folder = tempfile::tempdir().unwrap();
+    let table = ProcessTable::default();
+    let mine = runner(&table, folder.path());
+    let started = run(&mine, request(BUILD, 30, true)).await;
+    assert!(started.text.contains("as p1"), "{}", started.text);
+    assert!(mine.finished().await.is_empty(), "it still runs");
+
+    let until = Instant::now() + Duration::from_secs(20);
+    while table
+        .processes()
+        .get_mut("p1")
+        .is_some_and(|process| process.running.finished().is_none())
+    {
+        assert!(Instant::now() < until, "the command ends");
+        tokio::time::sleep(POLL).await;
+    }
+    let theirs = ProcessRunner::new(
+        &table,
+        "someone else",
+        Some(folder.path().to_path_buf()),
+        CancellationToken::new(),
+        None,
+    );
+    assert!(theirs.finished().await.is_empty());
+    let finished = mine.finished().await;
+    assert_eq!(finished.len(), 1);
+    assert_eq!(finished[0].id, "p1");
+    assert_eq!(finished[0].command, BUILD);
+    assert_eq!(finished[0].status, "Exit code 0.");
+    assert_eq!(finished[0].output.trim_end(), "Output:\nbuilt");
+    assert!(mine.finished().await.is_empty());
+    assert!(table.processes().is_empty(), "it makes room for another");
+}
+
+#[tokio::test]
 async fn background_processes_are_capped_per_owner_and_stopped_with_it() {
     let folder = tempfile::tempdir().unwrap();
     let table = ProcessTable::default();

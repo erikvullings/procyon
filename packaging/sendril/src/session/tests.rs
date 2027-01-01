@@ -1599,3 +1599,171 @@ async fn a_slash_only_skill_cannot_be_read_by_the_model_on_its_own() {
     assert!(asked.contains("loaded only by the person"), "{asked}");
     assert!(!asked.contains("The quiet steps."), "{asked}");
 }
+
+/// What the model was sent in request `index`, its messages in order.
+#[cfg(unix)]
+fn sent(asked: &Asked, index: usize) -> Vec<String> {
+    let asked = asked.lock().expect("asked");
+    let request = &asked[index];
+    std::iter::once(request.user_prompt.clone())
+        .chain(request.followups.iter().map(|message| match message {
+            Message::User(text) | Message::Note(text) => text.clone(),
+            other => format!("{other:?}"),
+        }))
+        .collect()
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn the_end_of_a_background_command_reaches_the_model_at_its_next_step() {
+    let folder = tempfile::tempdir().expect("tempdir");
+    let mut options = options(folder.path());
+    options.allow_exec = true;
+    options.unsandboxed = true;
+    options.auto_approve = true;
+    let exec = |command: &str, background: bool| {
+        does(
+            "exec",
+            json!({"command": command, "explanation": "A test.", "background": background}),
+        )
+    };
+    let asked = Asked::default();
+    let console = Arc::new(Memory::default());
+    let services = Services {
+        transport: Playback::new(
+            vec![
+                exec("sleep 1; echo 2 tests failed; echo > ended; exit 3", true),
+                exec(
+                    "while [ ! -e ended ]; do sleep 0.05; done; sleep 0.3",
+                    false,
+                ),
+                does("process_output", json!({"id": "bg-1"})),
+                says("The tests failed."),
+            ],
+            asked.clone(),
+        ),
+        request: request(),
+        calling: ToolCalling::Native,
+        approver: Arc::new(AutoApprove),
+        console: Arc::clone(&console) as Arc<dyn Console>,
+        home: None,
+        web: None,
+        search: None,
+        sources: None,
+        stop: Stop::default(),
+        team: None,
+        background: None,
+    };
+    let outcome = run(&options, services, "go", "m").await.expect("a run");
+    assert_eq!(outcome.report.answer.as_deref(), Some("The tests failed."));
+
+    let told = |messages: &[String]| {
+        messages
+            .iter()
+            .filter(|message| message.contains("bg-1 (sleep 1;"))
+            .count()
+    };
+    assert_eq!(told(&sent(&asked, 1)), 0, "it still runs");
+    let next = sent(&asked, 2);
+    let notice = next.last().expect("messages");
+    assert!(
+        notice.ends_with("Exit status 3.\n--- output ---\n2 tests failed"),
+        "{notice}"
+    );
+    let last = sent(&asked, 3);
+    assert_eq!(told(&last), 1, "told once: {last:?}");
+    let read = last.last().expect("messages");
+    assert!(read.contains("has ended"), "{read}");
+    assert!(!read.contains("2 tests failed"), "{read}");
+    let shown = console.info.lock().expect("info").join("\n");
+    assert!(
+        shown.contains("Background process bg-1") && shown.contains("ended. Exit status 3."),
+        "{shown}"
+    );
+}
+
+/// Says one thing, and another once `file` is there.
+#[cfg(unix)]
+struct AfterFile {
+    file: PathBuf,
+    turns: usize,
+}
+
+#[cfg(unix)]
+#[async_trait]
+impl Dialogue for AfterFile {
+    async fn next(&mut self) -> Option<Input> {
+        self.turns += 1;
+        match self.turns {
+            1 => Some(Input::Message("start it".to_owned())),
+            2 => {
+                let made = async {
+                    while !self.file.exists() {
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                };
+                tokio::time::timeout(Duration::from_secs(20), made)
+                    .await
+                    .expect("the command makes the file");
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                Some(Input::Message("and now?".to_owned()))
+            }
+            _ => None,
+        }
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_background_command_that_ends_between_turns_is_told_with_the_next_message() {
+    let folder = tempfile::tempdir().expect("tempdir");
+    let mut options = options(folder.path());
+    options.allow_exec = true;
+    options.unsandboxed = true;
+    options.auto_approve = true;
+    let asked = Asked::default();
+    let services = Services {
+        transport: Playback::new(
+            vec![
+                does(
+                    "exec",
+                    json!({
+                        "command": "sleep 1; echo built; echo > ended",
+                        "explanation": "A test.",
+                        "background": true,
+                    }),
+                ),
+                says("Started."),
+                says("It was built."),
+            ],
+            asked.clone(),
+        ),
+        request: request(),
+        calling: ToolCalling::Native,
+        approver: Arc::new(AutoApprove),
+        console: Arc::new(Memory::default()),
+        home: None,
+        web: None,
+        search: None,
+        sources: None,
+        stop: Stop::default(),
+        team: None,
+        background: None,
+    };
+    let mut dialogue = AfterFile {
+        file: folder.path().join("ended"),
+        turns: 0,
+    };
+    converse(&options, services, &mut dialogue, "m")
+        .await
+        .expect("a chat");
+    let messages = sent(&asked, 2);
+    let last = messages.last().expect("messages");
+    // One message: some chat templates refuse two of the person in a row.
+    assert!(last.starts_with("[Background process bg-1"), "{last}");
+    assert!(
+        last.contains("Exit status 0.\n--- output ---\nbuilt"),
+        "{last}"
+    );
+    assert!(last.ends_with("\n\nand now?"), "{last}");
+}

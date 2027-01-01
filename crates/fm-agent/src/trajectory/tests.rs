@@ -512,3 +512,20 @@ fn atif_file_from_the_environment_passes_harbors_rules() {
     let atif: serde_json::Value = serde_json::from_str(&text).expect("ATIF is JSON");
     assert_eq!(harbor_violations(&atif), Vec::<String>::new(), "{path}");
 }
+
+#[test]
+fn the_end_of_a_background_process_is_kept_as_the_model_was_told_it() {
+    let mut recorder = TrajectoryRecorder::new("s", agent());
+    recorder.observe(&TurnEvent::ProcessEnded {
+        step: "Background process bg-1 (make) ended. Exit status 2.".to_owned(),
+        notice: "Exit status 2.\nno rule".to_owned(),
+    });
+    let trajectory = recorder.finish(TrajectoryEnd::Cancelled);
+    assert_eq!(
+        trajectory.events[0].event,
+        TrajectoryEvent::Note {
+            source: "process".to_owned(),
+            text: "Exit status 2.\nno rule".to_owned(),
+        }
+    );
+}

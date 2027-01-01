@@ -20,7 +20,9 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use sendril_agent::command_effects::{CommandSite, harmless_in_sandbox};
-use sendril_agent::{CommandRunner, ExecRequest, SandboxProfile, ToolContext, ToolOutput};
+use sendril_agent::{
+    CommandRunner, ExecRequest, FinishedProcess, SandboxProfile, ToolContext, ToolOutput,
+};
 use tokio_util::sync::CancellationToken;
 
 /// Output kept from the start of what a command printed, in bytes.
@@ -233,21 +235,28 @@ fn shell_command(command_line: &str) -> Command {
     command
 }
 
-/// What the model reads about an ended command.
-fn ended(status: std::process::ExitStatus, output: String) -> String {
-    let status = match status.code() {
+fn describe_status(status: std::process::ExitStatus) -> String {
+    match status.code() {
         Some(code) => format!("Exit code {code}."),
         None => "Ended by a signal.".to_owned(),
-    };
-    with_output(status, output)
+    }
+}
+
+fn describe_output(output: &str) -> String {
+    if output.trim().is_empty() {
+        "No output.".to_owned()
+    } else {
+        format!("Output:\n{output}")
+    }
+}
+
+/// What the model reads about an ended command.
+fn ended(status: std::process::ExitStatus, output: String) -> String {
+    with_output(describe_status(status), output)
 }
 
 fn with_output(status: String, output: String) -> String {
-    if output.trim().is_empty() {
-        format!("{status} No output.")
-    } else {
-        format!("{status} Output:\n{output}")
-    }
+    format!("{status} {}", describe_output(&output))
 }
 
 /// One background process.
@@ -433,7 +442,7 @@ impl<'a> ProcessRunner<'a> {
             with_output(
                 format!(
                     "Running in the background as {id}; read it with process_output and stop it \
-                     with process_stop."
+                     with process_stop. You are told when it ends."
                 ),
                 output,
             ),
@@ -493,6 +502,37 @@ impl CommandRunner for ProcessRunner<'_> {
                 ToolOutput::new(step, with_output("Still running.".to_owned(), output))
             }
         }
+    }
+
+    async fn finished(&self) -> Vec<FinishedProcess> {
+        // Taken out of the table, as `output` does once it has told of an end.
+        let mut ended: Vec<(String, std::process::ExitStatus, Background)> = {
+            let mut processes = self.table.processes();
+            let over: Vec<(String, std::process::ExitStatus)> = processes
+                .iter_mut()
+                .filter(|(_, process)| process.owner == self.owner)
+                .filter_map(|(id, process)| Some((id.clone(), process.running.finished()?)))
+                .collect();
+            over.into_iter()
+                .filter_map(|(id, status)| {
+                    let process = processes.remove(&id)?;
+                    Some((id, status, process))
+                })
+                .collect()
+        };
+        ended.sort_by_key(|(_, _, process)| process.started);
+        let mut finished = Vec::with_capacity(ended.len());
+        for (id, status, process) in ended {
+            process.running.drain().await;
+            let output = lock(&process.running.output).take();
+            finished.push(FinishedProcess {
+                id,
+                command: process.command,
+                status: describe_status(status),
+                output: describe_output(&output),
+            });
+        }
+        finished
     }
 
     async fn stop(&self, id: &str) -> ToolOutput {

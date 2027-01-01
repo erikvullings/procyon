@@ -104,7 +104,7 @@ holds exactly one object (`ok`, `answer`, `steps`, `changes`, `usage`, `wall_ms`
 | `--profile NAME` | a `[profiles.NAME]` table of the config file |
 | `--workspace DIR` | the folder the agent works in (default `.`) |
 | `--allow-edits` | offer `write_file`, `edit_file`, `multi_edit`, `apply_patch`, `move_file`, `copy_file`, `delete_file` |
-| `--allow-exec` | offer `exec` and background processes, run in the OS sandbox |
+| `--allow-exec` | offer `exec` and background processes, run in the OS sandbox; the agent is told when a background process ends |
 | `--unsandboxed` | with `--allow-exec`: run commands with your own rights, outside the sandbox (needed where there is none) |
 | `--allow-secrets` | let commands read secret files and the API key variable (see *Safety*) |
 | `--web` | offer `web_fetch` (public pages only) |

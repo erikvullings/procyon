@@ -6,6 +6,9 @@ workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain
 
 ## 0.1.6
 
+- `CommandRunner::finished` (default: none) hands the turn loop the background processes that
+  ended; `run_turn` tells the model before its next step, or when it would otherwise answer, and
+  reports `TurnEvent::ProcessEnded`. A host no longer depends on the model polling `process_output`.
 - `Dialect` presents the tools under the names a model was trained on (`canonical`, `qwen-code`);
   `ToolRegistry::set_dialect`. Calls are resolved to our own names, which policy, footprints and
   statistics keep using; a host applies `Dialect::present` to history it sends to a native endpoint.

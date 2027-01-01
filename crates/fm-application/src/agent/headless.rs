@@ -341,6 +341,7 @@ async fn run_session<G: ChatGenerator>(
                 TurnEvent::Step(text)
                 | TurnEvent::LoopStopped(text)
                 | TurnEvent::SourceNote(text)
+                | TurnEvent::ProcessEnded { step: text, .. }
                 | TurnEvent::Hook(text) => {
                     on_step(&text);
                     steps.push(text);

@@ -102,6 +102,38 @@ impl SandboxProfile {
     }
 }
 
+/// A background process that ended, with what the model has not read of it yet (task 0572).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FinishedProcess {
+    /// The id `exec` returned for it.
+    pub id: String,
+    /// The command line.
+    pub command: String,
+    /// How it ended, as a sentence: `Exit status 0.`
+    pub status: String,
+    /// What it printed since the last read, bounded as `process_output` bounds it.
+    pub output: String,
+}
+
+impl FinishedProcess {
+    /// What the model is told.
+    pub fn message(&self) -> String {
+        format!(
+            "[Background process {} ({}) ended; this is its report, not a message of the \
+             person.]\n{}\n{}",
+            self.id, self.command, self.status, self.output
+        )
+    }
+
+    /// The step line for the person.
+    pub fn step(&self) -> String {
+        format!(
+            "Background process {} ({}) ended. {}",
+            self.id, self.command, self.status
+        )
+    }
+}
+
 /// The host's way to run commands in the working folder. Every answer is a step line and text for
 /// the model; a refusal, a timeout and a failure are texts like any other result.
 #[async_trait]
@@ -112,6 +144,13 @@ pub trait CommandRunner: Send + Sync {
     async fn output(&self, id: &str) -> ToolOutput;
     /// Stops background process `id`.
     async fn stop(&self, id: &str) -> ToolOutput;
+    /// The background processes that ended and whose end the model has not been told, each once:
+    /// not again after this, nor after [`output`](Self::output) said it ended (task 0572). The
+    /// turn loop asks before every step and gives the model what it gets. The default reports
+    /// nothing, and the model then finds out with `process_output`.
+    async fn finished(&self) -> Vec<FinishedProcess> {
+        Vec::new()
+    }
     /// Whether `command` would run in the host's sandbox and does nothing the sandbox would not
     /// contain, so the policy may let it run without asking (task 0476). Hosts without a sandbox
     /// answer no.
@@ -136,8 +175,8 @@ pub struct ExecArgs {
     /// Seconds it may run before it is stopped (default 120, at most 600). Ignored for
     /// background processes.
     timeout_seconds: Option<u32>,
-    /// Keep it running after this call (a dev server, a watcher); read it with process_output
-    /// and stop it with process_stop.
+    /// Keep it running after this call (a dev server, a watcher, a long build); read it with
+    /// process_output and stop it with process_stop. You are told when it ends.
     background: Option<bool>,
     /// Commands run in a sandbox that writes only in the working folder and the temp folder, hides
     /// credential folders and has no network. Set this only after the sandbox refused something
@@ -217,7 +256,8 @@ impl<I: Send + 'static> TypedTool<I> for Exec {
          output, for builds, tests, linters and scripts. Prefer the file tools for listing, \
          reading and searching files. Always give `explanation`: one or two plain sentences on \
          what the command does and why. Set `background` for something that keeps running (a \
-         server, a watcher), then read it with process_output and stop it with process_stop."
+         server, a watcher), then read it with process_output and stop it with process_stop; \
+         its exit status and output come to you when it ends, so do not poll for them."
     }
 
     fn argument_aliases(&self) -> &'static [(&'static str, &'static [&'static str])] {
