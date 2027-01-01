@@ -6714,6 +6714,7 @@ export const es = {
     r_contentScreenshot: 'El contenido parece una captura de pantalla',
   },
   tools: {
+    tool: 'Herramienta',
     passwordFailed: 'No se pudo generar la contraseña.',
     password: 'Contraseña',
     generatePassword: 'Generar contraseña',

@@ -1,4 +1,4 @@
-/** The Tools tab: the list of tools on the left, the chosen one on the right (task 0567). */
+/** The Toolbox tab: one tool at a time, chosen in the breadcrumb (task 0567). */
 import m, { type FactoryComponent } from 'mithril';
 
 import { technicalTextInputAttrs } from '../../a11y/technical-text-input';
@@ -11,6 +11,7 @@ import {
   type SaveResult,
   saveable,
   TOOL_IDS,
+  type ToolId,
   type ToolInput,
   type ToolsController,
   toolOutput,
@@ -345,32 +346,29 @@ export const ToolsView: FactoryComponent<ToolsViewAttrs> = () => ({
     const selected = controller.state.tool;
     return m('.fm-tools', [
       m('.fm-tools-header', [
-        m('h2', t('tools', 'tabTitle')),
-        attrs.onNewTab === undefined ? undefined : newTabButton(attrs.onNewTab),
-      ]),
-      m('.fm-tools-columns', [
         m(
           // Not a `nav`: Materialize styles that as its top bar.
-          '.fm-tools-list',
+          '.fm-tools-breadcrumb',
           { role: 'navigation', 'aria-label': t('tools', 'tabTitle') },
-          TOOL_IDS.map((tool) =>
+          [
+            m('h2', t('tools', 'tabTitle')),
+            m('span', { 'aria-hidden': 'true' }, '/'),
             m(
-              'button',
+              // Materialize hides a `select` without this class.
+              'select.browser-default.fm-tools-picker',
               {
-                type: 'button',
-                'data-tool': tool,
-                'aria-current': tool === selected ? 'page' : undefined,
-                onclick: () => void controller.select(tool),
+                'aria-label': t('tools', 'tool'),
+                value: selected,
+                onchange: (event: Event) =>
+                  void controller.select((event.target as HTMLSelectElement).value as ToolId),
               },
-              t('tools', tool),
+              TOOL_IDS.map((tool) => m('option', { value: tool }, t('tools', tool))),
             ),
-          ),
+          ],
         ),
-        m(
-          '.fm-tools-detail',
-          selected === 'clipboard' ? clipboardTool(attrs) : transformTool(attrs),
-        ),
+        attrs.onNewTab === undefined ? undefined : newTabButton(attrs.onNewTab),
       ]),
+      m('.fm-tools-detail', selected === 'clipboard' ? clipboardTool(attrs) : transformTool(attrs)),
     ]);
   },
 });

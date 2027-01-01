@@ -6712,6 +6712,7 @@ export const pt = {
     r_contentScreenshot: 'O conteúdo parece uma captura de ecrã',
   },
   tools: {
+    tool: 'Ferramenta',
     passwordFailed: 'Não foi possível gerar a palavra-passe.',
     password: 'Palavra-passe',
     generatePassword: 'Gerar palavra-passe',

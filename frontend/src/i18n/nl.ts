@@ -6717,6 +6717,7 @@ export const nl = {
     r_contentScreenshot: 'Inhoud lijkt op een schermafbeelding',
   },
   tools: {
+    tool: 'Hulpmiddel',
     passwordFailed: 'Wachtwoord genereren mislukt.',
     password: 'Wachtwoord',
     generatePassword: 'Wachtwoord genereren',

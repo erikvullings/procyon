@@ -6771,6 +6771,7 @@ export const fr = {
     r_contentScreenshot: "Le contenu ressemble à une capture d'écran",
   },
   tools: {
+    tool: 'Outil',
     passwordFailed: 'Impossible de générer un mot de passe.',
     password: 'Mot de passe',
     generatePassword: 'Générer un mot de passe',

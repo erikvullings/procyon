@@ -6787,6 +6787,7 @@ export const de = {
     r_contentScreenshot: 'Inhalt wirkt wie ein Screenshot',
   },
   tools: {
+    tool: 'Werkzeug',
     passwordFailed: 'Passwort konnte nicht erzeugt werden.',
     password: 'Passwort',
     generatePassword: 'Passwort erzeugen',

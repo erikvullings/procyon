@@ -6562,6 +6562,7 @@ export const en = {
     r_contentScreenshot: 'Content looks like a screenshot',
   },
   tools: {
+    tool: 'Tool',
     passwordFailed: 'Could not generate a password.',
     password: 'Password',
     generatePassword: 'Generate password',
