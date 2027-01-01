@@ -30,7 +30,7 @@ export interface EditorPreferences {
 
 export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   autoCloseBrackets: true,
-  showWhitespace: true,
+  showWhitespace: false,
   autocomplete: true,
 };
 

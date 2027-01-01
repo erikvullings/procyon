@@ -138,7 +138,7 @@ export function settingsFromDto(settings: SettingsDto): Settings {
     editorMaxFileMb: settings.editorMaxFileMb ?? 20,
     diffMaxFileMb: settings.diffMaxFileMb ?? 200,
     editorAutoCloseBrackets: settings.editorAutoCloseBrackets ?? true,
-    editorShowWhitespace: settings.editorShowWhitespace ?? true,
+    editorShowWhitespace: settings.editorShowWhitespace ?? false,
     editorAutocomplete: settings.editorAutocomplete ?? true,
     terminalFollowPane: settings.terminalFollowPane ?? true,
     terminalAutoRunReadOnly: settings.terminalAutoRunReadOnly ?? true,

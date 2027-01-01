@@ -1468,7 +1468,7 @@ impl Default for Settings {
             editor_max_file_mb: DEFAULT_EDITOR_MAX_FILE_MB,
             diff_max_file_mb: DEFAULT_DIFF_MAX_FILE_MB,
             editor_auto_close_brackets: true,
-            editor_show_whitespace: true,
+            editor_show_whitespace: false,
             editor_autocomplete: true,
             terminal_auto_run_read_only: true,
             terminal_allow_file_writes: true,

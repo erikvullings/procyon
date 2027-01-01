@@ -176,7 +176,7 @@ export function createFileEditorController(options: {
         dirty: false,
         saving: false,
         previewVisible: false,
-        lineWrap: storedLineWrap(),
+        lineWrap: storedLineWrap(language),
         ...(language === 'markdown' && !large
           ? { previewHtml: safeMarkdownHtml(loaded.content) }
           : {}),
@@ -330,11 +330,13 @@ export function createFileEditorController(options: {
 
 const LINE_WRAP_KEY = 'fm-editor-line-wrap';
 
-function storedLineWrap(): boolean {
+/** The person's last line-wrap choice; Markdown wraps until they choose otherwise. */
+function storedLineWrap(language: string): boolean {
   try {
-    return localStorage.getItem(LINE_WRAP_KEY) === '1';
+    const stored = localStorage.getItem(LINE_WRAP_KEY);
+    return stored === null ? language === 'markdown' : stored === '1';
   } catch {
-    return false;
+    return language === 'markdown';
   }
 }
 

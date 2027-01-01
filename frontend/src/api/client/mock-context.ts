@@ -277,7 +277,7 @@ export class MockContext {
     editorMaxFileMb: 20,
     diffMaxFileMb: 200,
     editorAutoCloseBrackets: true,
-    editorShowWhitespace: true,
+    editorShowWhitespace: false,
     editorAutocomplete: true,
     terminalFollowPane: true,
     terminalAutoRunReadOnly: true,

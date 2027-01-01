@@ -33,6 +33,41 @@ describe('file editor controller', () => {
     controller.dispose();
   });
 
+  it('wraps Markdown lines by default, and keeps the last choice the person made', async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => void store.set(key, value),
+    });
+    try {
+      const open = async (name: string, extension: string) => {
+        const states: FileEditorState[] = [];
+        const controller = createFileEditorController({
+          client: {
+            loadEditableFile: vi.fn().mockResolvedValue({ content: 'x', revision: 'r', size: 1 }),
+            saveEditableFile: vi.fn(),
+          },
+          entry: { ...entry, name, extension },
+          update: (state) => states.push(state),
+        });
+        await vi.waitFor(() => expect(states.at(-1)?.status).toBe('ready'));
+        return { controller, state: states.at(-1) };
+      };
+      const md = await open('README.md', 'md');
+      expect(md.state).toMatchObject({ lineWrap: true });
+      md.controller.dispose();
+      const json = await open('note.json', 'json');
+      expect(json.state).toMatchObject({ lineWrap: false });
+      json.controller.dispose();
+      store.set('fm-editor-line-wrap', '0');
+      const off = await open('README.md', 'md');
+      expect(off.state).toMatchObject({ lineWrap: false });
+      off.controller.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('saves a Windows-1252 CRLF file back as it was, and converts it to UTF-8 on request', async () => {
     const states: FileEditorState[] = [];
     const client = {

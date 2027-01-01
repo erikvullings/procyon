@@ -81,7 +81,7 @@ describe('editing aids', () => {
     mount(() => ({ content: 'a b', preferences }));
     expect(root.querySelector('.cm-highlightSpace')).toBeNull();
     m.mount(root, null);
-    mount(() => ({ content: 'a b' }));
+    mount(() => ({ content: 'a b', preferences: { ...preferences, showWhitespace: true } }));
     expect(root.querySelector('.cm-highlightSpace')).not.toBeNull();
   });
 
