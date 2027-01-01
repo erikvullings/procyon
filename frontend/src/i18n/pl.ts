@@ -6665,6 +6665,9 @@ export const pl = {
     r_contentScreenshot: 'Treść wygląda jak zrzut ekranu',
   },
   tools: {
+    history: 'Historia',
+    clearHistory: 'Wyczyść historię',
+    picture: 'Obraz',
     tool: 'Narzędzie',
     passwordFailed: 'Nie udało się wygenerować hasła.',
     password: 'Hasło',

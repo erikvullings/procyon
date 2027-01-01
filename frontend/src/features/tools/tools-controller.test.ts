@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { createSessionHistory } from './clipboard-history';
 import { createToolsController, saveable, type ToolsClient, toolOutput } from './tools-controller';
 
 const folder = { providerId: 'local', uri: 'file:///work' };
@@ -13,6 +14,9 @@ function setup(overrides: Partial<ToolsClient> = {}) {
       return Promise.resolve();
     }),
     readOsClipboardFiles: () => Promise.resolve([]),
+    watchesClipboard: false,
+    readClipboardHistory: () => Promise.resolve(null),
+    clearClipboardHistory: () => Promise.resolve(),
     getNotesSetup: () => Promise.resolve({ root: notes, rootExists: true }),
     generateVaultPassword: vi.fn((options) => Promise.resolve('p'.repeat(options.length))),
     copyVaultSecret: vi.fn(() => Promise.resolve()),
@@ -24,6 +28,7 @@ function setup(overrides: Partial<ToolsClient> = {}) {
     folder,
     redraw: () => {},
     now: () => new Date(2027, 0, 2, 3, 4, 5),
+    history: createSessionHistory(),
   });
   return { controller, created, client };
 }
@@ -31,6 +36,32 @@ function setup(overrides: Partial<ToolsClient> = {}) {
 const clipboard = (text: string) => ({ readText: () => Promise.resolve(text) }) as Clipboard;
 
 describe('tools controller', () => {
+  it('follows the newest recorded entry without discarding an edit', async () => {
+    const recorded = (id: number, text: string) =>
+      ({ id, capturedAt: id, kind: 'text', text }) as const;
+    let entries = [recorded(1, 'one')];
+    let revision = 1;
+    const { controller } = setup({
+      watchesClipboard: true,
+      readClipboardHistory: (known) =>
+        Promise.resolve(known === revision ? null : { revision, current: true, entries }),
+    });
+    await controller.readClipboard();
+    expect(controller.state.clipboard).toEqual({ kind: 'text', text: 'one' });
+
+    entries = [recorded(2, 'two'), ...entries];
+    revision = 2;
+    await controller.refreshHistory();
+    expect(controller.state.clipboard).toEqual({ kind: 'text', text: 'two' });
+
+    await controller.update({ clipboard: { kind: 'text', text: 'two, edited' } });
+    entries = [recorded(3, 'three'), ...entries];
+    revision = 3;
+    await controller.refreshHistory();
+    expect(controller.state.clipboard).toEqual({ kind: 'text', text: 'two, edited' });
+    expect(controller.state.history).toHaveLength(3);
+  });
+
   it('transforms the input with the selected tool', async () => {
     const { controller } = setup();
     await controller.select('base64');

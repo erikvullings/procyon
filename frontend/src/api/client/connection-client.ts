@@ -27,6 +27,20 @@ import type { NativeDragEvent, NativeFileDrop, OpenWithApplication } from './cli
 /**
  * Transport, host-lifecycle, platform and event-stream concerns (spec §12).
  */
+/** One thing that was on the clipboard, as the host recorded it. */
+export type RecordedClipboard = { readonly id: number; readonly capturedAt: number } & (
+  | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'image'; readonly png: string }
+  | { readonly kind: 'files'; readonly names: readonly string[] }
+);
+
+export interface ClipboardSnapshot {
+  readonly revision: number;
+  /** The first entry is what the clipboard holds now. */
+  readonly current: boolean;
+  readonly entries: readonly RecordedClipboard[];
+}
+
 export interface ConnectionClient {
   checkForAppUpdate(signal?: AbortSignal, options?: AppUpdateCheckOptions): Promise<AppUpdateCheck>;
 
@@ -118,6 +132,19 @@ export interface ConnectionClient {
   /** Local files referenced on the operating system clipboard (e.g. copied in Finder or
    * Explorer); empty when there are none or the host has no OS file clipboard. */
   readOsClipboardFiles(signal?: AbortSignal): Promise<Location[]>;
+
+  /** The host records what is copied while the app runs (desktop only, in memory). */
+  readonly watchesClipboard: boolean;
+  /**
+   * The recorded entries, newest first, or `null` when `revision` is current. `reread` records
+   * what the clipboard holds even if it was cleared from the history.
+   */
+  readClipboardHistory(
+    revision?: number,
+    reread?: boolean,
+    signal?: AbortSignal,
+  ): Promise<ClipboardSnapshot | null>;
+  clearClipboardHistory(signal?: AbortSignal): Promise<void>;
 
   /** Retains a redacted frontend error in the host diagnostics buffer (task 0224). */
   recordFrontendDiagnostic(error: FrontendDiagnostic, signal?: AbortSignal): Promise<void>;

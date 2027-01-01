@@ -2,7 +2,7 @@
  * The state of one Tools tab (tasks 0567, 0568) and what its buttons do. Everything typed, pasted
  * or transformed lives only here, until the person copies or saves it; nothing is logged.
  */
-import type { ConnectionClient } from '../../api/client/connection-client';
+import type { ConnectionClient, RecordedClipboard } from '../../api/client/connection-client';
 import type { NotesClient } from '../../api/client/notes-client';
 import type { VaultClient } from '../../api/client/vault-client';
 import type { WorkspaceClient } from '../../api/client/workspace-client';
@@ -12,6 +12,11 @@ import type { Location, VaultPasswordOptions } from '../../models';
 import { childLocation } from '../snapshots/snapshot-state';
 import { secretClipboard } from '../vault/vault-clipboard';
 import { type ClipboardContent, contentFromPaste, readClipboardContent } from './clipboard-content';
+import {
+  type ClipboardHistoryEntry,
+  type createSessionHistory,
+  sessionHistory,
+} from './clipboard-history';
 import {
   base64Decode,
   base64Encode,
@@ -56,6 +61,8 @@ export interface ToolsState {
   tool: ToolId;
   input: ToolInput;
   clipboard: ClipboardContent | undefined;
+  /** What was on the clipboard before, newest first; memory only. */
+  history: readonly ClipboardHistoryEntry[];
   /** The host would not let the clipboard be read; only pasting works. */
   clipboardRefused: boolean;
   direction: Direction;
@@ -80,7 +87,10 @@ export type SaveResult =
   | { readonly problem: SaveProblem; readonly message?: string };
 
 export type ToolsClient = Pick<WorkspaceClient, 'createFileWithContent'> &
-  Pick<ConnectionClient, 'readOsClipboardFiles'> &
+  Pick<
+    ConnectionClient,
+    'readOsClipboardFiles' | 'watchesClipboard' | 'readClipboardHistory' | 'clearClipboardHistory'
+  > &
   Pick<NotesClient, 'getNotesSetup'> &
   Pick<VaultClient, 'generateVaultPassword' | 'copyVaultSecret' | 'clearVaultSecret'>;
 
@@ -91,9 +101,21 @@ export interface ToolsControllerOptions {
   readonly redraw: () => void;
   readonly initialTool?: ToolId;
   readonly now?: () => Date;
+  /** Where a host that cannot watch the clipboard remembers what was read. */
+  readonly history?: ReturnType<typeof createSessionHistory>;
 }
 
 const utf8 = new TextEncoder();
+
+function recorded(entry: RecordedClipboard): ClipboardHistoryEntry {
+  const content: ClipboardContent =
+    entry.kind === 'image'
+      ? { kind: 'image', mime: 'image/png', bytes: base64Decode(entry.png) }
+      : entry.kind === 'text'
+        ? { kind: 'text', text: entry.text }
+        : { kind: 'files', names: entry.names };
+  return { id: entry.id, capturedAt: entry.capturedAt, content };
+}
 
 const MAX_PASSWORD_LENGTH = 256;
 
@@ -228,6 +250,7 @@ export function createToolsController(options: ToolsControllerOptions) {
     tool: options.initialTool ?? 'clipboard',
     input: { kind: 'text', text: '' },
     clipboard: undefined,
+    history: client.watchesClipboard ? [] : (options.history ?? sessionHistory).entries(),
     clipboardRefused: false,
     direction: 'encode',
     jsonMode: 'format',
@@ -246,6 +269,10 @@ export function createToolsController(options: ToolsControllerOptions) {
     passwordError: undefined,
     fileName: '',
   };
+  const session = options.history ?? sessionHistory;
+  let revision: number | undefined;
+  /** The recorded entry that is on the clipboard now. */
+  let current: ClipboardContent | undefined;
   let hashRequest = 0;
   // Only the newest read of a file or the clipboard may land.
   let inputRequest = 0;
@@ -311,9 +338,45 @@ export function createToolsController(options: ToolsControllerOptions) {
     return 'tool' in patch || 'input' in patch ? refreshHashes() : Promise.resolve();
   }
 
+  /** Takes over what the host recorded since the last look. */
+  async function refreshHistory(reread = false): Promise<void> {
+    if (!client.watchesClipboard) {
+      if (state.history !== session.entries()) await update({ history: session.entries() });
+      return;
+    }
+    const snapshot = await client.readClipboardHistory(revision, reread).catch(() => null);
+    if (snapshot === null) return;
+    revision = snapshot.revision;
+    // An entry that was edited or picked from the history stays; the current one follows.
+    const following = state.clipboard === undefined || state.clipboard === current;
+    // Known entries keep their content, so a picked one stays marked.
+    const known = new Map(state.history.map((entry) => [entry.id, entry]));
+    const history = snapshot.entries.map((entry) => known.get(entry.id) ?? recorded(entry));
+    current = snapshot.current ? history[0]?.content : undefined;
+    await update({ history, ...(following ? { clipboard: current, fileName: '' } : {}) });
+  }
+
+  function remember(content: ClipboardContent): void {
+    if (client.watchesClipboard) return;
+    session.record(content);
+    state.history = session.entries();
+  }
+
   return {
     state,
     folder,
+    refreshHistory,
+    showEntry: (entry: ClipboardHistoryEntry): Promise<void> =>
+      update({ clipboard: entry.content, fileName: '' }),
+    async clearHistory(): Promise<void> {
+      if (client.watchesClipboard) {
+        await client.clearClipboardHistory();
+        await refreshHistory();
+      } else {
+        session.clear();
+        await update({ history: session.entries() });
+      }
+    },
     update,
     newPassword,
     setPasswordOptions(patch: Partial<VaultPasswordOptions>): Promise<void> {
@@ -332,6 +395,7 @@ export function createToolsController(options: ToolsControllerOptions) {
     },
     async select(tool: ToolId): Promise<void> {
       if (tool === 'password' && state.password === '') void newPassword();
+      if (tool === 'clipboard') void refreshHistory();
       await update({
         tool,
         fileName: '',
@@ -350,10 +414,19 @@ export function createToolsController(options: ToolsControllerOptions) {
     },
     async paste(data: DataTransfer): Promise<void> {
       const clipboard = await contentFromPaste(data);
-      if (clipboard !== undefined) await update({ clipboard, fileName: '' });
+      if (clipboard === undefined) return;
+      remember(clipboard);
+      await update({ clipboard, fileName: '' });
     },
     /** `quiet` is for the read nobody asked for, when the tab opens: a refusal says nothing. */
     async readClipboard(clipboard?: Clipboard, { quiet = false } = {}): Promise<void> {
+      if (client.watchesClipboard) {
+        // The host reads it natively: no permission, and no need for a click.
+        state.clipboard = undefined;
+        revision = undefined;
+        await refreshHistory(true);
+        return;
+      }
       const request = ++clipboardRequest;
       try {
         const content = await readClipboardContent(
@@ -361,6 +434,7 @@ export function createToolsController(options: ToolsControllerOptions) {
           clipboard,
         );
         if (request !== clipboardRequest) return;
+        if (content !== undefined) remember(content);
         await update({ clipboard: content, clipboardRefused: false, fileName: '' });
       } catch {
         if (!quiet && request === clipboardRequest) await update({ clipboardRefused: true });

@@ -3,9 +3,11 @@ import m, { type FactoryComponent } from 'mithril';
 
 import { technicalTextInputAttrs } from '../../a11y/technical-text-input';
 import { t } from '../../i18n';
+import { formatDateTime } from '../../i18n/format';
 import { newTabButton } from '../panes/tab-strip';
 import { pathFromUri } from '../workspace/workspace-layout';
 import './tools.css';
+import type { ClipboardContent } from './clipboard-content';
 import {
   type Direction,
   type SaveResult,
@@ -145,8 +147,65 @@ function clipboardTool(attrs: ToolsViewAttrs): m.Children {
           }),
         ]),
     saveRow(attrs),
+    m(ClipboardHistory, attrs),
   ];
 }
+
+function preview(content: ClipboardContent): string {
+  if (content.kind === 'image') return t('tools', 'picture');
+  if (content.kind === 'files')
+    return content.names.map((name) => name.split(/[/\\]/u).pop()).join(', ');
+  return content.text.slice(0, 120);
+}
+
+function historyList(attrs: ToolsViewAttrs): m.Children {
+  const { controller } = attrs;
+  const { history, clipboard } = controller.state;
+  if (history.length === 0) return undefined;
+  return [
+    m('.fm-tools-row', [
+      m('h3', t('tools', 'history')),
+      button(t('tools', 'clearHistory'), () => void controller.clearHistory()),
+    ]),
+    m(
+      'ul.fm-tools-history',
+      history.map((entry) =>
+        m(
+          'li',
+          { key: entry.id },
+          m(
+            'button',
+            {
+              type: 'button',
+              'aria-current': entry.content === clipboard ? 'true' : undefined,
+              onclick: () => void controller.showEntry(entry),
+            },
+            [
+              m('span', preview(entry.content)),
+              m('time', formatDateTime(new Date(entry.capturedAt))),
+            ],
+          ),
+        ),
+      ),
+    ),
+  ];
+}
+
+/** How often a visible clipboard tool asks the host what was copied. */
+const HISTORY_INTERVAL_MS = 5000;
+
+const ClipboardHistory: FactoryComponent<ToolsViewAttrs> = ({ attrs }) => {
+  // Mithril may reuse the component for another tab's controller.
+  let { controller } = attrs;
+  const timer = setInterval(() => void controller.refreshHistory(), HISTORY_INTERVAL_MS);
+  return {
+    onremove: () => clearInterval(timer),
+    view: ({ attrs }) => {
+      controller = attrs.controller;
+      return m('.fm-tools-history-panel', historyList(attrs));
+    },
+  };
+};
 
 function inputArea(attrs: ToolsViewAttrs, input: ToolInput): m.Children {
   const { controller } = attrs;

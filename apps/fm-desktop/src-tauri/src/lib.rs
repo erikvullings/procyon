@@ -7,6 +7,7 @@
 mod app_data_removal;
 mod app_update;
 mod cli_args;
+mod clipboard_history;
 mod command_failure;
 #[cfg(test)]
 mod command_parity;
@@ -305,6 +306,7 @@ pub fn run() {
             }
         })
         .setup(move |app| {
+            clipboard_history::watch(app.handle());
             let stamp = |phase: &str| {
                 tracing::debug!(
                     target: "fm_perf",
@@ -1029,6 +1031,7 @@ pub fn run() {
             commands::get_note_backlinks,
             commands::preview_note_rename,
             commands::rename_note,
+            commands::list_notes,
             commands::open_daily_note,
             commands::capture_note,
             commands::save_note_attachment,
@@ -1044,6 +1047,8 @@ pub fn run() {
             commands::get_toolbar_layout,
             commands::save_toolbar_layout,
             commands::reset_toolbar_layout,
+            clipboard_history::read_clipboard_history,
+            clipboard_history::clear_clipboard_history,
             commands::set_clipboard_text,
             commands::clear_clipboard_text,
             commands::get_vault_status,
@@ -1851,6 +1856,7 @@ mod tests {
             commands::get_note_backlinks,
             commands::preview_note_rename,
             commands::rename_note,
+            commands::list_notes,
             commands::open_daily_note,
             commands::capture_note,
             commands::save_note_attachment,
@@ -1866,6 +1872,8 @@ mod tests {
             commands::get_toolbar_layout,
             commands::save_toolbar_layout,
             commands::reset_toolbar_layout,
+            clipboard_history::read_clipboard_history,
+            clipboard_history::clear_clipboard_history,
             commands::set_clipboard_text,
             commands::clear_clipboard_text,
             commands::get_vault_status,

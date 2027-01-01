@@ -455,6 +455,7 @@ import type { WorkspaceDto } from '../generated/models/workspaceDto';
 import type { UploadFileOptions } from './browser-transfer';
 import type { NativeDragEvent } from './client-types';
 import { delegateMethods } from './compose-clients';
+import type { ClipboardSnapshot } from './connection-client';
 import type { DocumentPreviewClient } from './document-preview-client';
 import type { FileManagerClient, NativeFileDrop } from './file-manager-client';
 import { trustedOneDriveAuthorizationUrl } from './onedrive-authorization-url';
@@ -1145,6 +1146,20 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   writeOsClipboardFiles(locations: readonly Location[], signal?: AbortSignal): Promise<boolean> {
     return invoke<boolean>('write_os_clipboard_files', { locations }, signal);
+  }
+
+  readonly watchesClipboard = true;
+
+  readClipboardHistory(
+    revision?: number,
+    reread = false,
+    signal?: AbortSignal,
+  ): Promise<ClipboardSnapshot | null> {
+    return invoke<ClipboardSnapshot | null>('read_clipboard_history', { revision, reread }, signal);
+  }
+
+  clearClipboardHistory(signal?: AbortSignal): Promise<void> {
+    return invoke<void>('clear_clipboard_history', undefined, signal);
   }
 
   readOsClipboardFiles(signal?: AbortSignal): Promise<Location[]> {

@@ -934,6 +934,16 @@ export class HttpFileManagerClient implements FileManagerClient {
     return Promise.resolve(false);
   }
 
+  readonly watchesClipboard = false;
+
+  readClipboardHistory(): Promise<null> {
+    return Promise.resolve(null);
+  }
+
+  clearClipboardHistory(): Promise<void> {
+    return Promise.resolve();
+  }
+
   readOsClipboardFiles(_signal?: AbortSignal): Promise<FileLocation[]> {
     return Promise.resolve([]);
   }

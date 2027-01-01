@@ -18,7 +18,7 @@ const CONCEALED: Option<&str> = Some("org.nspasteboard.ConcealedType");
 #[cfg(windows)]
 const CONCEALED: Option<&str> = Some("ExcludeClipboardContentFromMonitorProcessing");
 #[cfg(not(any(target_os = "macos", windows)))]
-const CONCEALED: Option<&str> = None;
+const CONCEALED: Option<&str> = Some("x-kde-passwordManagerHint");
 
 fn pending() -> std::sync::MutexGuard<'static, Option<(u64, Zeroizing<String>)>> {
     PENDING.lock().unwrap_or_else(|error| error.into_inner())

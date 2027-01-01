@@ -246,6 +246,16 @@ export class MockConnectionClient implements ConnectionClient {
     return this.ctx.perform('writeOsClipboardFiles', signal, () => false);
   }
 
+  readonly watchesClipboard = false;
+
+  readClipboardHistory(): Promise<null> {
+    return Promise.resolve(null);
+  }
+
+  clearClipboardHistory(): Promise<void> {
+    return Promise.resolve();
+  }
+
   readOsClipboardFiles(signal?: AbortSignal): Promise<Location[]> {
     return this.ctx.perform('readOsClipboardFiles', signal, () => []);
   }
