@@ -47,11 +47,13 @@ has only `run`, `output`, `stop`; `process_output` is the only read path),
   the trajectory note. At the step limit the answer stands and the report waits for the next turn.
 - Sendril puts ends between turns ahead of the person's next message in the same message, as it does
   for sub-agent reports. A one-shot run still ends with the model's answer: a process that is
-  running then is stopped, unreported.
+  running then is stopped, unreported; the tool description tells the model not to finish before
+  a process its answer depends on.
 - App host (`agent_host/exec.rs`): a reported process leaves the table, as it already did once
   `process_output` told of its end, so `process_output` then says there is no such process. Its
   own 32 KiB head/tail bound is unchanged. Nothing wakes an idle chat; the report comes with the
-  next message.
+  next message. A chat reply that fails or is stopped is not kept, so what it was told is told
+  again in the next one (`ProcessTable::forget_turn`).
 - Fixed on the way in Sendril: after 256 KiB of output `process_output` returned nothing new (the
   read position did not move with the cut buffer), and a cut was not mentioned. `process_output`
   now also gives the exit status.

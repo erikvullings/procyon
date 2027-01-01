@@ -252,8 +252,16 @@ pub(crate) async fn run(
             &mut log,
             &mut ChatSink(&mut *on_event),
         )
-        .await?;
-    let end = match outcome {
+        .await;
+    // Only an answer or a question is kept in the conversation; what any other turn was told of
+    // its background processes would be lost with it (task 0572).
+    if !matches!(
+        outcome,
+        Ok(TurnOutcome::Answered(_) | TurnOutcome::Interrupted { .. })
+    ) {
+        tooling.processes.forget_turn(&process_owner);
+    }
+    let end = match outcome? {
         TurnOutcome::Answered(text) => AgentEnd::Answer(text),
         TurnOutcome::Empty => return Err(ChatFailureDto::Empty),
         TurnOutcome::CutOff => return Err(ChatFailureDto::ReplyCutOff),

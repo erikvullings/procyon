@@ -177,6 +177,15 @@ async fn the_end_of_a_background_process_is_reported_to_its_owner_once() {
     assert_eq!(finished[0].output.trim_end(), "Output:\nbuilt");
     assert!(mine.finished().await.is_empty());
     assert!(table.processes().is_empty(), "it makes room for another");
+
+    // The turn that was told failed and is not kept: the next one is told, and keeps it.
+    table.forget_turn("conversation");
+    table.begin_turn("conversation");
+    assert!(theirs.finished().await.is_empty());
+    assert_eq!(mine.finished().await, finished);
+    table.begin_turn("conversation");
+    table.forget_turn("conversation");
+    assert!(mine.finished().await.is_empty());
 }
 
 #[tokio::test]

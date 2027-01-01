@@ -2207,6 +2207,81 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_process_end_told_in_a_failed_reply_is_told_again_in_the_next() {
+        use sendril_agent::CommandRunner as _;
+        #[cfg(unix)]
+        const BUILD: &str = "sleep 3; echo built";
+        #[cfg(windows)]
+        const BUILD: &str = "ping -n 5 127.0.0.1 >NUL & echo built";
+        /// How often the model is told of the end in its last call.
+        fn told(generator: &Scripted) -> usize {
+            let seen = generator.seen.lock().unwrap();
+            let last = seen.last().expect("the model is called");
+            format!("{}{:?}", last.user_prompt, last.followups)
+                .matches("Exit code 0.")
+                .count()
+        }
+        let (_directory, conversations) = store();
+        let workspace = Uuid::new_v4();
+        let id = titled(&conversations, workspace);
+        let folder = tempdir().unwrap();
+        let providers = local_providers();
+        let processes = crate::agent::agent_host::ProcessTable::default();
+        let tooling = ChatTooling {
+            processes: &processes,
+            permissions: fm_settings::AgentPermissionSettings {
+                allow_commands: true,
+                ..fm_settings::AgentPermissionSettings::default()
+            },
+            ..local_tooling(&providers)
+        };
+        let owner = id.to_string();
+        let started = crate::agent::agent_host::ProcessRunner::new(
+            &processes,
+            &owner,
+            Some(folder.path().to_path_buf()),
+            CancellationToken::new(),
+            None,
+        )
+        .run(
+            &sendril_agent::ToolContext::new(&sendril_agent::SkillCatalogue::default()),
+            sendril_agent::ExecRequest {
+                command: BUILD.to_owned(),
+                explanation: "A test.".to_owned(),
+                timeout_secs: 30,
+                background: true,
+                unsandboxed: false,
+                network: false,
+            },
+        )
+        .await;
+        assert!(started.text.contains("as p1"), "{}", started.text);
+
+        let service = ChatService::default();
+        let reply = async |answers: &[&'static str]| {
+            let generator = scripted(answers);
+            service
+                .stream(
+                    &generator,
+                    &conversations,
+                    Some(&tooling),
+                    folder_request(workspace, id, folder.path()),
+                    &mut |_| {},
+                )
+                .await;
+            told(&generator)
+        };
+        // Every reply without an answer fails at the model, also the first that tells of the end.
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while reply(&[]).await == 0 {
+            assert!(std::time::Instant::now() < until, "the command ends");
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        assert_eq!(reply(&["It is built."]).await, 1);
+        assert!(reply(&["Yes."]).await <= 1, "at most from the history");
+    }
+
+    #[tokio::test]
     async fn the_model_lists_and_searches_the_folder_in_one_reply() {
         let folder = tempdir().unwrap();
         std::fs::write(folder.path().join("a.txt"), "alpha beta").unwrap();

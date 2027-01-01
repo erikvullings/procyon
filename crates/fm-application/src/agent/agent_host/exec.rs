@@ -267,10 +267,20 @@ struct Background {
     running: Running,
 }
 
+/// The ends of an owner's processes, which are out of the table by then.
+#[derive(Default)]
+struct Reports {
+    /// Told in the turn that runs: given back when that turn is not kept.
+    told: Vec<FinishedProcess>,
+    /// To be told again.
+    waiting: Vec<FinishedProcess>,
+}
+
 /// The background processes of every conversation, stopped when the app ends.
 #[derive(Default)]
 pub(crate) struct ProcessTable {
     processes: Mutex<HashMap<String, Background>>,
+    reports: Mutex<HashMap<String, Reports>>,
     next: AtomicU64,
 }
 
@@ -287,6 +297,29 @@ impl ProcessTable {
     /// Stops every background process `owner` started.
     pub(crate) fn stop_owner(&self, owner: &str) {
         self.processes().retain(|_, process| process.owner != owner);
+        self.reports().remove(owner);
+    }
+
+    fn reports(&self) -> MutexGuard<'_, HashMap<String, Reports>> {
+        self.reports
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// A turn of `owner` starts: what the one before was told stays told.
+    pub(crate) fn begin_turn(&self, owner: &str) {
+        if let Some(reports) = self.reports().get_mut(owner) {
+            reports.told.clear();
+        }
+    }
+
+    /// The running turn of `owner` is thrown away with what it was told (a failed or stopped
+    /// reply): its next turn is told again.
+    pub(crate) fn forget_turn(&self, owner: &str) {
+        if let Some(reports) = self.reports().get_mut(owner) {
+            let told = std::mem::take(&mut reports.told);
+            reports.waiting.extend(told);
+        }
     }
 }
 
@@ -521,7 +554,12 @@ impl CommandRunner for ProcessRunner<'_> {
                 .collect()
         };
         ended.sort_by_key(|(_, _, process)| process.started);
-        let mut finished = Vec::with_capacity(ended.len());
+        let mut finished = self
+            .table
+            .reports()
+            .get_mut(self.owner)
+            .map(|reports| std::mem::take(&mut reports.waiting))
+            .unwrap_or_default();
         for (id, status, process) in ended {
             process.running.drain().await;
             let output = lock(&process.running.output).take();
@@ -531,6 +569,14 @@ impl CommandRunner for ProcessRunner<'_> {
                 status: describe_status(status),
                 output: describe_output(&output),
             });
+        }
+        if !finished.is_empty() {
+            self.table
+                .reports()
+                .entry(self.owner.to_owned())
+                .or_default()
+                .told
+                .extend(finished.iter().cloned());
         }
         finished
     }

@@ -256,8 +256,9 @@ impl<I: Send + 'static> TypedTool<I> for Exec {
          output, for builds, tests, linters and scripts. Prefer the file tools for listing, \
          reading and searching files. Always give `explanation`: one or two plain sentences on \
          what the command does and why. Set `background` for something that keeps running (a \
-         server, a watcher), then read it with process_output and stop it with process_stop; \
-         its exit status and output come to you when it ends, so do not poll for them."
+         server, a watcher), then read it with process_output and stop it with process_stop. \
+         While you work you are told when it ends, with its exit status and output; if your \
+         answer depends on it, do not finish before it has ended."
     }
 
     fn argument_aliases(&self) -> &'static [(&'static str, &'static [&'static str])] {

@@ -460,6 +460,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             host.push_note(&hint);
         }
         self.board.begin_turn();
+        self.tooling.processes.begin_turn(scope.process_owner);
         // What the turn changes is kept, so the person can undo it (task 0397).
         self.checkpoints.begin_turn(scope.question);
         let log = &self.checkpoints;
