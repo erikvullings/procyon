@@ -641,6 +641,10 @@ export function createActionCommandController(
       context.openTools?.();
       return;
     }
+    if (action.id === 'client.generatePassword') {
+      context.openTools?.('password');
+      return;
+    }
     if (action.id === 'client.openVault') {
       context.openVault?.();
       return;

@@ -299,6 +299,9 @@ pub struct VaultPasswordOptionsDto {
     pub digits: bool,
     /// Include punctuation.
     pub symbols: bool,
+    /// Leave out characters that are easily mistaken for one another.
+    #[serde(default)]
+    pub avoid_look_alikes: bool,
 }
 
 /// Changes the master password of the open vault.

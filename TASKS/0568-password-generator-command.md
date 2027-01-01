@@ -1,6 +1,6 @@
 # 0568 Password generator command
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: frontend
 Depends on: none
@@ -20,3 +20,5 @@ The user often searches the web for a strong password generator.
 
 ## Agent Notes
 - 2027-01-01: Written from a design interview with the user; decisions above are agreed. Not started.
+- 2027-01-01: Done. "Password" tool in the Toolbox (0567), action `client.generatePassword`. Reuses the vault generator (new `avoid_look_alikes`) and `secretClipboard` (concealed on macOS/Windows, cleared after 30 s). Password lives only in the tab's controller.
+- Platform limits: a browser cannot mark the copy secret, and closing the page within 30 s leaves it on the clipboard; Linux desktop has no concealed marker. A non-loopback server without TLS refuses to generate (`require_secure_transport`); its message is shown.

@@ -302,6 +302,8 @@ export const ACTION_ICON_MARKUP: Readonly<Record<string, string>> = {
     '<path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6" /> <path d="M8 11v-5a4 4 0 0 1 8 0" />',
   'client.tools':
     '<path d="M7 10h3v-3l-3.5 -3.5a6 6 0 0 1 8 8l6 6a2 2 0 0 1 -3 3l-6 -6a6 6 0 0 1 -8 -8l3.5 3.5" />',
+  'client.generatePassword':
+    '<path d="M12 10v4" /> <path d="M10 13l4 -2" /> <path d="M10 11l4 2" /> <path d="M5 10v4" /> <path d="M3 13l4 -2" /> <path d="M3 11l4 2" /> <path d="M19 10v4" /> <path d="M17 13l4 -2" /> <path d="M17 11l4 2" />',
   'client.openVault':
     '<path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6z" /> <path d="M8 11v-4a4 4 0 1 1 8 0v4" /> <path d="M15 16h.01" /><path d="M12.01 16h.01" /><path d="M9.02 16h.01" />',
   'core.favourites':

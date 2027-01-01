@@ -6771,6 +6771,16 @@ export const fr = {
     r_contentScreenshot: "Le contenu ressemble à une capture d'écran",
   },
   tools: {
+    passwordFailed: 'Impossible de générer un mot de passe.',
+    password: 'Mot de passe',
+    generatePassword: 'Générer un mot de passe',
+    generatePasswordDescription: 'Un mot de passe aléatoire robuste, sans coffre',
+    length: 'Longueur',
+    lookAlikes: 'Sans caractères ambigus (0 O o 1 l I)',
+    regenerate: 'Nouveau mot de passe',
+    passwordCopied: 'Copié. Le presse-papiers est vidé après 30 secondes.',
+    passwordInvalid:
+      'Choisissez au moins un type de caractère et une longueur qui les contienne tous.',
     localTime: 'Heure locale',
     copyFailed: 'Impossible de copier dans le presse-papiers.',
     tooLarge: 'Ce fichier est trop grand pour la boîte à outils (10 Mio au maximum).',

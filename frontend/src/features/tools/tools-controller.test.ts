@@ -14,6 +14,9 @@ function setup(overrides: Partial<ToolsClient> = {}) {
     }),
     readOsClipboardFiles: () => Promise.resolve([]),
     getNotesSetup: () => Promise.resolve({ root: notes, rootExists: true }),
+    generateVaultPassword: vi.fn((options) => Promise.resolve('p'.repeat(options.length))),
+    copyVaultSecret: vi.fn(() => Promise.resolve()),
+    clearVaultSecret: vi.fn(() => Promise.resolve()),
     ...overrides,
   };
   const controller = createToolsController({
@@ -129,6 +132,40 @@ describe('tools controller', () => {
       { quiet: true },
     );
     expect(controller.state.clipboardRefused).toBe(false);
+  });
+
+  it('generates a password of the chosen shape and copies it as a secret', async () => {
+    const { controller, client } = setup();
+    await controller.select('password');
+    expect(controller.state.password).toBe('p'.repeat(20));
+
+    await controller.setPasswordOptions({ length: 8, avoidLookAlikes: true });
+    expect(client.generateVaultPassword).toHaveBeenLastCalledWith(
+      expect.objectContaining({ length: 8, avoidLookAlikes: true, symbols: true }),
+    );
+    expect(controller.state.password).toBe('p'.repeat(8));
+
+    await expect(controller.copyPassword()).resolves.toBe(true);
+    expect(client.copyVaultSecret).toHaveBeenCalledWith('p'.repeat(8));
+    expect(saveable(controller.state)).toBeUndefined();
+  });
+
+  it('shows why there is no password', async () => {
+    const { controller } = setup({
+      generateVaultPassword: () => Promise.reject(new Error('needs HTTPS')),
+    });
+    await controller.select('password');
+    expect(controller.state.password).toBe('');
+    expect(controller.state.passwordError).toBe('needs HTTPS');
+    await expect(controller.copyPassword()).resolves.toBe(false);
+
+    await controller.setPasswordOptions({
+      lowercase: false,
+      uppercase: false,
+      digits: false,
+      symbols: false,
+    });
+    expect(controller.state.passwordError).toContain('at least one kind');
   });
 
   it('remembers that the host refused to read the clipboard', async () => {

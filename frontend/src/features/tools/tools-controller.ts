@@ -4,11 +4,13 @@
  */
 import type { ConnectionClient } from '../../api/client/connection-client';
 import type { NotesClient } from '../../api/client/notes-client';
+import type { VaultClient } from '../../api/client/vault-client';
 import type { WorkspaceClient } from '../../api/client/workspace-client';
 import { t } from '../../i18n';
 import { formatDateTime } from '../../i18n/format';
-import type { Location } from '../../models';
+import type { Location, VaultPasswordOptions } from '../../models';
 import { childLocation } from '../snapshots/snapshot-state';
+import { secretClipboard } from '../vault/vault-clipboard';
 import { type ClipboardContent, contentFromPaste, readClipboardContent } from './clipboard-content';
 import {
   base64Decode,
@@ -30,6 +32,7 @@ export const TOOL_IDS = [
   'url',
   'json',
   'hash',
+  'password',
   'uuid',
   'timestamp',
 ] as const;
@@ -61,6 +64,11 @@ export interface ToolsState {
   /** This page may not use Web Crypto (plain HTTP from another machine). */
   hashesUnavailable: boolean;
   uuid: string;
+  /** Kept here only: never saved, and gone when the tab closes. */
+  password: string;
+  passwordOptions: VaultPasswordOptions;
+  /** Why there is no password, in words for the person. */
+  passwordError: string | undefined;
   /** The name a save uses; empty takes the suggestion. */
   fileName: string;
 }
@@ -73,7 +81,8 @@ export type SaveResult =
 
 export type ToolsClient = Pick<WorkspaceClient, 'createFileWithContent'> &
   Pick<ConnectionClient, 'readOsClipboardFiles'> &
-  Pick<NotesClient, 'getNotesSetup'>;
+  Pick<NotesClient, 'getNotesSetup'> &
+  Pick<VaultClient, 'generateVaultPassword' | 'copyVaultSecret' | 'clearVaultSecret'>;
 
 export interface ToolsControllerOptions {
   readonly client: ToolsClient;
@@ -85,6 +94,8 @@ export interface ToolsControllerOptions {
 }
 
 const utf8 = new TextEncoder();
+
+const MAX_PASSWORD_LENGTH = 256;
 
 /** The largest file a transform takes; larger ones would stall the page. */
 export const MAX_INPUT_BYTES = 10 * 1024 * 1024;
@@ -115,7 +126,7 @@ function decoded(bytes: Uint8Array): ToolOutput {
 export function toolOutput(state: ToolsState): ToolOutput | undefined {
   const { tool, input, direction, jsonMode } = state;
   if (tool === 'uuid') return state.uuid === '' ? undefined : { kind: 'text', text: state.uuid };
-  if (tool === 'clipboard' || tool === 'hash') return undefined;
+  if (tool === 'clipboard' || tool === 'hash' || tool === 'password') return undefined;
   if (input.kind === 'text' ? input.text === '' : input.bytes.length === 0) return undefined;
   const key = `${tool} ${direction} ${jsonMode}`;
   const known = outputs.get(input);
@@ -223,6 +234,16 @@ export function createToolsController(options: ToolsControllerOptions) {
     hashes: [],
     hashesUnavailable: false,
     uuid: '',
+    password: '',
+    passwordOptions: {
+      length: 20,
+      lowercase: true,
+      uppercase: true,
+      digits: true,
+      symbols: true,
+      avoidLookAlikes: false,
+    },
+    passwordError: undefined,
     fileName: '',
   };
   let hashRequest = 0;
@@ -230,6 +251,31 @@ export function createToolsController(options: ToolsControllerOptions) {
   let inputRequest = 0;
   let clipboardRequest = 0;
   let saving = false;
+  let passwordRequest = 0;
+
+  async function newPassword(): Promise<void> {
+    const request = ++passwordRequest;
+    const options = state.passwordOptions;
+    const classes = [options.lowercase, options.uppercase, options.digits, options.symbols].filter(
+      Boolean,
+    ).length;
+    let password = '';
+    let error: string | undefined;
+    if (classes === 0 || options.length < classes || options.length > MAX_PASSWORD_LENGTH) {
+      error = t('tools', 'passwordInvalid');
+    } else {
+      try {
+        password = await client.generateVaultPassword(options);
+      } catch (refused) {
+        // A server only hands out secrets over a secure connection, for example.
+        error = refused instanceof Error ? refused.message : t('tools', 'passwordFailed');
+      }
+    }
+    if (request !== passwordRequest) return;
+    state.password = password;
+    state.passwordError = error;
+    redraw();
+  }
 
   /** A second click while a save runs does nothing. */
   async function once(
@@ -269,8 +315,24 @@ export function createToolsController(options: ToolsControllerOptions) {
     state,
     folder,
     update,
-    select(tool: ToolId): Promise<void> {
-      return update({
+    newPassword,
+    setPasswordOptions(patch: Partial<VaultPasswordOptions>): Promise<void> {
+      state.passwordOptions = { ...state.passwordOptions, ...patch };
+      return newPassword();
+    },
+    /** Copies the password marked as secret; the clipboard is cleared again later. */
+    async copyPassword(): Promise<boolean> {
+      if (state.password === '') return false;
+      try {
+        await secretClipboard.copy(client, state.password);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    async select(tool: ToolId): Promise<void> {
+      if (tool === 'password' && state.password === '') void newPassword();
+      await update({
         tool,
         fileName: '',
         ...(tool === 'uuid' && state.uuid === '' ? { uuid: newUuid() } : {}),

@@ -104,6 +104,7 @@ fn generates_passwords_with_every_chosen_class() {
         uppercase: true,
         digits: true,
         symbols: true,
+        avoid_look_alikes: false,
     };
     for _ in 0..50 {
         let password = generate_password(&options).unwrap();
@@ -119,6 +120,7 @@ fn generates_passwords_with_every_chosen_class() {
         uppercase: false,
         digits: true,
         symbols: false,
+        avoid_look_alikes: false,
     };
     assert!(
         generate_password(&digits)
@@ -129,6 +131,25 @@ fn generates_passwords_with_every_chosen_class() {
 }
 
 #[test]
+fn leaves_out_look_alike_characters_when_asked() {
+    let options = PasswordOptions {
+        length: 256,
+        lowercase: true,
+        uppercase: true,
+        digits: true,
+        symbols: true,
+        avoid_look_alikes: true,
+    };
+    for _ in 0..20 {
+        let password = generate_password(&options).unwrap();
+        assert!(
+            !password.contains(['0', 'O', 'o', '1', 'l', 'I']),
+            "{password}"
+        );
+    }
+}
+
+#[test]
 fn refuses_impossible_password_options() {
     let none = PasswordOptions {
         length: 12,
@@ -136,6 +157,7 @@ fn refuses_impossible_password_options() {
         uppercase: false,
         digits: false,
         symbols: false,
+        avoid_look_alikes: false,
     };
     let short = PasswordOptions {
         length: 2,
@@ -143,6 +165,7 @@ fn refuses_impossible_password_options() {
         uppercase: true,
         digits: true,
         symbols: true,
+        avoid_look_alikes: false,
     };
     let long = PasswordOptions {
         length: 100_000,

@@ -53570,6 +53570,10 @@
           "symbols"
         ],
         "properties": {
+          "avoidLookAlikes": {
+            "type": "boolean",
+            "description": "Leave out characters that are easily mistaken for one another."
+          },
           "digits": {
             "type": "boolean",
             "description": "Include `0-9`."

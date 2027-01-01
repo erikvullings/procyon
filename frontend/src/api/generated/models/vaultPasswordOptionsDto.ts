@@ -7,6 +7,8 @@
  * Options of the password generator.
  */
 export interface VaultPasswordOptionsDto {
+  /** Leave out characters that are easily mistaken for one another. */
+  avoidLookAlikes?: boolean;
   /** Include `0-9`. */
   digits: boolean;
   /**

@@ -412,6 +412,7 @@ impl VaultService {
             uppercase: options.uppercase,
             digits: options.digits,
             symbols: options.symbols,
+            avoid_look_alikes: options.avoid_look_alikes,
         })
         .map(|value| VaultSecretDto { value })
         .map_err(vault_error)

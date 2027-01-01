@@ -6,6 +6,7 @@ const LOWERCASE: &str = "abcdefghijklmnopqrstuvwxyz";
 const UPPERCASE: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const DIGITS: &str = "0123456789";
 const SYMBOLS: &str = "!#$%&()*+-./:;<=>?@[]^_{}~";
+const LOOK_ALIKES: &[u8] = b"0Oo1lI";
 const MAX_LENGTH: usize = 256;
 
 /// What a generated password is made of.
@@ -21,6 +22,8 @@ pub struct PasswordOptions {
     pub digits: bool,
     /// Include punctuation.
     pub symbols: bool,
+    /// Leave out characters that are easily mistaken for one another.
+    pub avoid_look_alikes: bool,
 }
 
 /// A uniformly random index below `bound` (rejection sampling, no modulo bias).
@@ -39,14 +42,20 @@ fn random_below(bound: usize) -> Result<usize, VaultError> {
 
 /// A random password holding at least one character of every chosen class.
 pub fn generate_password(options: &PasswordOptions) -> Result<String, VaultError> {
-    let classes: Vec<&[u8]> = [
+    let classes: Vec<Vec<u8>> = [
         (options.lowercase, LOWERCASE),
         (options.uppercase, UPPERCASE),
         (options.digits, DIGITS),
         (options.symbols, SYMBOLS),
     ]
     .into_iter()
-    .filter_map(|(chosen, characters)| chosen.then_some(characters.as_bytes()))
+    .filter(|(chosen, _)| *chosen)
+    .map(|(_, characters)| {
+        characters
+            .bytes()
+            .filter(|byte| !(options.avoid_look_alikes && LOOK_ALIKES.contains(byte)))
+            .collect()
+    })
     .collect();
     if classes.is_empty() || options.length < classes.len() || options.length > MAX_LENGTH {
         return Err(VaultError::InvalidPasswordOptions);

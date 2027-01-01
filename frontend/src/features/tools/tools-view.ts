@@ -223,9 +223,77 @@ function outputArea(attrs: ToolsViewAttrs): m.Children {
   ];
 }
 
+const PASSWORD_CLASSES = [
+  ['lowercase', 'a–z'],
+  ['uppercase', 'A–Z'],
+  ['digits', '0–9'],
+  ['symbols', '#$%'],
+] as const;
+
+function checkbox(label: string, checked: boolean, onchange: (checked: boolean) => void) {
+  return m('label.fm-tools-check', [
+    m('input', {
+      type: 'checkbox',
+      checked,
+      onchange: (event: Event) => onchange((event.target as HTMLInputElement).checked),
+    }),
+    m('span', label),
+  ]);
+}
+
+function passwordTool(attrs: ToolsViewAttrs): m.Children {
+  const { controller } = attrs;
+  const { password, passwordOptions, passwordError } = controller.state;
+  return [
+    m('.fm-tools-row', [
+      m('input.fm-tools-password', {
+        ...technicalTextInputAttrs,
+        readonly: true,
+        'aria-label': t('tools', 'password'),
+        value: password,
+      }),
+      button(t('tools', 'copy'), () => {
+        void controller
+          .copyPassword()
+          .then((done) => attrs.notify(t('tools', done ? 'passwordCopied' : 'copyFailed')));
+      }),
+      button(t('tools', 'regenerate'), () => void controller.newPassword()),
+    ]),
+    passwordError === undefined
+      ? undefined
+      : m('p.fm-tools-error', { role: 'alert' }, passwordError),
+    m('.fm-tools-row', [
+      m('label', [
+        t('tools', 'length'),
+        ' ',
+        m('input.fm-tools-length', {
+          type: 'number',
+          min: 4,
+          max: 256,
+          value: passwordOptions.length,
+          onchange: (event: Event) => {
+            const length = Number((event.target as HTMLInputElement).value);
+            if (Number.isInteger(length) && length > 0)
+              void controller.setPasswordOptions({ length });
+          },
+        }),
+      ]),
+      PASSWORD_CLASSES.map(([key, label]) =>
+        checkbox(label, passwordOptions[key], (checked) => {
+          void controller.setPasswordOptions({ [key]: checked });
+        }),
+      ),
+      checkbox(t('tools', 'lookAlikes'), passwordOptions.avoidLookAlikes === true, (checked) => {
+        void controller.setPasswordOptions({ avoidLookAlikes: checked });
+      }),
+    ]),
+  ];
+}
+
 function transformTool(attrs: ToolsViewAttrs): m.Children {
   const { controller } = attrs;
   const { tool, direction, jsonMode, input, hashes } = controller.state;
+  if (tool === 'password') return passwordTool(attrs);
   if (tool === 'uuid')
     return [
       m('.fm-tools-row', [button(t('tools', 'newUuid'), () => void controller.newUuid())]),
