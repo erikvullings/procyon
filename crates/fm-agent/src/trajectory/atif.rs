@@ -146,6 +146,7 @@ impl Trajectory {
         let mut open: Option<usize> = None;
         let mut file_changes: Vec<&str> = Vec::new();
         let mut approvals: Vec<Value> = Vec::new();
+        let mut tools: Vec<Value> = Vec::new();
         for timed in &self.events {
             let timestamp = rfc3339(self.started_unix_ms.saturating_add(timed.at_ms));
             let step = |source, message: String| AtifStep {
@@ -252,6 +253,17 @@ impl Trajectory {
                         ..step("system", text.clone())
                     });
                 }
+                // Nobody said it, so it is no step.
+                TrajectoryEvent::Tools {
+                    required,
+                    offered,
+                    withheld,
+                } => tools.push(json!({
+                    "at": timestamp,
+                    "required": required,
+                    "offered": offered,
+                    "withheld": withheld,
+                })),
                 TrajectoryEvent::Approval { path, kind } => {
                     approvals.push(json!({"path": path, "kind": kind}));
                 }
@@ -300,6 +312,7 @@ impl Trajectory {
                 "end": end.map(|end| json!({"kind": end.kind(), "text": end.text()})),
                 "file_changes": file_changes,
                 "approvals": approvals,
+                "tools": tools,
             }),
         }
     }

@@ -101,6 +101,17 @@ impl TrajectoryEnd {
     }
 }
 
+/// A tool a turn could not use.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WithheldTool {
+    /// The tool.
+    pub tool: String,
+    /// What withheld it, as the host names it: `agent`, `flags`, `policy` or `host`.
+    pub source: String,
+    /// Why, in words.
+    pub reason: String,
+}
+
 /// One thing that happened.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -110,6 +121,16 @@ pub enum TrajectoryEvent {
     User {
         /// The message.
         text: String,
+    },
+    /// The tools of the turn that starts (task 0573): what answers "why was this tool not used?".
+    Tools {
+        /// What the turn was declared to need.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        required: Vec<String>,
+        /// The tools the model was offered and could run.
+        offered: Vec<String>,
+        /// The others the host knows of, and why each was not.
+        withheld: Vec<WithheldTool>,
     },
     /// One model call: what it wrote and what it used.
     Model {
@@ -188,6 +209,7 @@ impl TrajectoryEvent {
     pub fn kind(&self) -> &'static str {
         match self {
             Self::User { .. } => "user",
+            Self::Tools { .. } => "tools",
             Self::Model { .. } => "model",
             Self::Call { .. } => "call",
             Self::Steered { .. } => "steered",
@@ -382,6 +404,20 @@ impl TrajectoryRecorder {
     /// The person's message that starts the run.
     pub fn user_message(&mut self, text: impl Into<String>) {
         self.push(TrajectoryEvent::User { text: text.into() });
+    }
+
+    /// What the turn that starts requires, is offered and is not.
+    pub fn tools(
+        &mut self,
+        required: Vec<String>,
+        offered: Vec<String>,
+        withheld: Vec<WithheldTool>,
+    ) {
+        self.push(TrajectoryEvent::Tools {
+            required,
+            offered,
+            withheld,
+        });
     }
 
     /// The host shortened the conversation.

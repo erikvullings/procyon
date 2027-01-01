@@ -10,6 +10,7 @@ mod chat;
 mod cli;
 mod commands;
 mod config;
+mod contract;
 mod endpoint;
 mod error;
 mod files;

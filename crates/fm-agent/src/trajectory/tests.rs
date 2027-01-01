@@ -529,3 +529,28 @@ fn the_end_of_a_background_process_is_kept_as_the_model_was_told_it() {
         }
     );
 }
+
+#[test]
+fn the_tools_of_a_turn_are_recorded_and_kept_out_of_the_atif_steps() {
+    let mut recorder = TrajectoryRecorder::new("s", agent());
+    recorder.user_message("Deploy");
+    recorder.tools(
+        vec!["exec".to_owned()],
+        vec!["read_file".to_owned()],
+        vec![WithheldTool {
+            tool: "exec".to_owned(),
+            source: "flags".to_owned(),
+            reason: "give --allow-exec".to_owned(),
+        }],
+    );
+    let trajectory = recorder.finish(TrajectoryEnd::Answer("No.".to_owned()));
+    assert_eq!(trajectory.events[1].event.kind(), "tools");
+    assert_eq!(
+        Trajectory::from_jsonl(&trajectory.to_jsonl()).unwrap(),
+        trajectory
+    );
+    let atif = trajectory.to_atif();
+    assert_eq!(atif.steps.len(), 1);
+    assert_eq!(atif.extra["tools"][0]["offered"], json!(["read_file"]));
+    assert_eq!(atif.extra["tools"][0]["withheld"][0]["source"], "flags");
+}

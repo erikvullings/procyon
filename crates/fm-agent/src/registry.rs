@@ -212,6 +212,12 @@ impl<I> ToolRegistry<I> {
         self.tools.keys().map(AsRef::as_ref)
     }
 
+    /// The names of the tools the model is told about, sorted: the registered ones that are not
+    /// hidden.
+    pub fn offered(&self) -> impl Iterator<Item = &str> + '_ {
+        self.visible().map(|entry| entry.spec.name.as_ref())
+    }
+
     /// Whether no tool is registered.
     pub fn is_empty(&self) -> bool {
         self.tools.is_empty()

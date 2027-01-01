@@ -518,3 +518,37 @@ async fn a_tester_listed_first_still_waits_for_the_executor_of_the_same_reply() 
     .await;
     assert_eq!(run.models(), ["scripted", "fast", "careful", "scripted"]);
 }
+
+#[tokio::test]
+async fn a_member_is_not_started_without_the_tools_it_requires() {
+    let folder = folder();
+    put(
+        folder.path(),
+        ".claude/agents/builder.md",
+        "---\nrequires: Bash\n---\nYou build.",
+    );
+    // Handed over by the lead: it is told, and the member's model is not asked.
+    let run = crewed(
+        folder.path(),
+        |_| {},
+        team(&[("builder", &["m1"])]),
+        vec![hands("builder", "build it"), says("It cannot build.")],
+    )
+    .await;
+    assert_eq!(run.models(), ["scripted", "scripted"]);
+    let told = format!("{:?}", run.call(1).followups);
+    assert!(told.contains("builder needs exec"), "{told}");
+
+    // Asked by the person: no model at all.
+    let run = crewed(
+        folder.path(),
+        |options| options.agent = Some("builder".to_owned()),
+        team(&[("builder", &["m1"])]),
+        vec![says("x")],
+    )
+    .await;
+    assert!(run.models().is_empty(), "{:?}", run.models());
+    let error = run.outcome.report.error.as_deref().expect("a reason");
+    assert!(error.contains("exec"), "{error}");
+    assert_eq!(recorded_tools(&run.outcome)[0].2["exec"], "flags");
+}

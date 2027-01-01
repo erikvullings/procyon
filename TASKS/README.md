@@ -1027,4 +1027,4 @@ From a design interview on 2027-01-01, in the agreed order.
 - [x] 0570 Calculator with units in the command palette *(frontend, backend, low)*
 - [x] 0571 Notes view: list, editor, preview and backlinks *(frontend, low)*
 - [x] 0572 Background exec results report back to the model *(agent, medium)*
-- [ ] 0573 Turn contract: stop before the model when a required capability is missing *(agent, medium — phase 1 deterministic; phase 2 classification deferred)*
+- [x] 0573 Turn contract: stop before the model when a required capability is missing *(agent, medium — phase 1 deterministic; phase 2 classification deferred)*

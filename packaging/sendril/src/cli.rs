@@ -141,6 +141,11 @@ pub struct RunArgs {
     #[arg(long, value_name = "NAME")]
     pub agent: Option<String>,
 
+    /// Ask no model unless this tool can be used (e.g. exec, web_fetch); repeat it or separate
+    /// names with commas
+    #[arg(long = "require", value_name = "TOOL", value_delimiter = ',')]
+    pub requires: Vec<String>,
+
     /// OpenAI-compatible endpoint, with or without /v1 (e.g. http://127.0.0.1:11434/v1)
     #[arg(long)]
     pub base_url: Option<String>,
@@ -331,6 +336,7 @@ impl RunArgs {
         let permissions = settings.permissions;
         RunOptions {
             agent: self.agent.clone(),
+            requires: self.requires.clone(),
             skill_list: settings.skill_list.unwrap_or(true),
             timing: settings.timing.unwrap_or(true),
             workspace: self.workspace.clone(),
@@ -451,6 +457,15 @@ mod tests {
         assert!(args.json);
         assert_eq!(args.trajectory, Some(PathBuf::from("t.jsonl")));
         assert_eq!(args.atif, Some(PathBuf::from("t.json")));
+    }
+
+    #[test]
+    fn required_tools_are_repeated_or_listed() {
+        let args = parse(&["t", "--require", "exec,web_fetch", "--require", "task"]);
+        assert_eq!(
+            args.expect("parsed").requires,
+            ["exec", "web_fetch", "task"]
+        );
     }
 
     #[test]

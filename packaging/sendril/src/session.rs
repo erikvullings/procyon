@@ -31,6 +31,7 @@ use crate::changes::LocalChanges;
 use crate::chat::{Catalogue, SkillName};
 use crate::commands::{LocalCommands, Sandbox};
 use crate::config::ProcessEnv;
+use crate::contract::{Host, Offer, Terms, Who, policy_after_plan};
 use crate::error::{CliError, ConfigError, Exit};
 use crate::files::{Images, LocalFiles};
 use crate::limit::{Limited, Machines};
@@ -52,6 +53,8 @@ use sendril_agent::custom::{
 pub struct RunOptions {
     /// The agent the task is for (`--agent`).
     pub agent: Option<String>,
+    /// The tools every turn needs (`--require`): without one, no model is asked.
+    pub requires: Vec<String>,
     /// Whether the prompt lists the skills by name.
     pub skill_list: bool,
     /// Tell the speed while working and, after a turn, where its time went.
@@ -563,6 +566,57 @@ fn with_reports(mut reports: Vec<String>, message: String) -> String {
     reports.join("\n\n")
 }
 
+/// How a turn ended.
+struct Ended {
+    /// As the trajectory has it.
+    end: TrajectoryEnd,
+    answer: Option<String>,
+    /// Why there is no answer.
+    problem: Option<String>,
+    exit: Exit,
+}
+
+impl Ended {
+    fn answered(text: String) -> Self {
+        Self {
+            end: TrajectoryEnd::Answer(text.clone()),
+            answer: Some(text),
+            problem: None,
+            exit: Exit::Answered,
+        }
+    }
+
+    fn without_answer(end: TrajectoryEnd, problem: String, exit: Exit) -> Self {
+        Self {
+            end,
+            answer: None,
+            problem: Some(problem),
+            exit,
+        }
+    }
+
+    fn failed(problem: String, exit: Exit) -> Self {
+        Self::without_answer(TrajectoryEnd::Failed(problem.clone()), problem, exit)
+    }
+}
+
+/// The end of a turn that asks `message` and lacks a tool it requires, if it does: it is recorded
+/// and no model is asked.
+fn lacking(
+    offer: &Offer,
+    required: &[String],
+    message: &str,
+    recorder: &mut TrajectoryRecorder,
+) -> Option<Ended> {
+    let missing = offer.missing(required)?;
+    recorder.user_message(message);
+    offer.record(required, recorder);
+    Some(Ended::failed(
+        format!("no model was asked, because this turn needs a tool it lacks: {missing}"),
+        Exit::Unfinished,
+    ))
+}
+
 /// Runs one turn for each message of `dialogue`, in one conversation. The outcome's answer and
 /// exit are those of the last turn; its counts are of all of them.
 pub async fn converse<T: LlmProbeTransport + 'static>(
@@ -762,6 +816,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
                 description: member.persona.description.clone(),
                 argument_hint: None,
                 tools: None,
+                requires: Vec::new(),
                 body: member.persona.prompt.clone(),
                 source: SkillSource::User,
             });
@@ -891,7 +946,9 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
             _ => {}
         }
     };
-    let mut ran = None;
+    let mut ran: Option<Ended> = None;
+    let judging = policy_for(options, sources.is_some());
+    let after_plan = policy_after_plan(options, sources.is_some(), &*approver);
     loop {
         // Ctrl-C ends what was running, not the chat.
         if dialogue.survives_stop() {
@@ -908,6 +965,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         // What the person said, for the skills it may match; the rules of an invoked agent.
         let mut asked = None;
         let mut limit = Vec::new();
+        let mut required = options.requires.clone();
         let message = match input {
             Input::Message(message) => {
                 asked = Some(message.clone());
@@ -924,6 +982,23 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
                 // A plan approved for an earlier message does not cover this one.
                 board.begin_turn();
                 let asked = format!("/{name} {arguments}");
+                let Some(member) = crew.members().get(&name) else {
+                    continue;
+                };
+                let offer = match crew.offer(&member.persona) {
+                    Ok(offer) => offer,
+                    Err(reason) if dialogue.survives_stop() => {
+                        console.info(&format!("agent {name}: {reason}"));
+                        continue;
+                    }
+                    Err(reason) => return Err(CliError::Agent { name, reason }),
+                };
+                required.extend(member.persona.requires.iter().cloned());
+                if let Some(ended) = lacking(&offer, &required, &asked, &mut recorder) {
+                    dialogue.turn_done(host.conversation(), ended.problem.as_deref());
+                    ran = Some(ended);
+                    continue;
+                }
                 let reports = background
                     .as_ref()
                     .map(|board| board.take_finished())
@@ -933,6 +1008,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
                 }
                 let asked = with_reports(reports.iter().map(Finished::message).collect(), asked);
                 recorder.user_message(&asked);
+                offer.record(&required, &mut recorder);
                 let job = Job {
                     agent: Some(name.clone()),
                     description: arguments.chars().take(60).collect(),
@@ -963,19 +1039,9 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
                     recorder.observe(&event);
                 }
                 let ended = if output.kind == CallOutcome::Ok {
-                    (
-                        TrajectoryEnd::Answer(output.text.clone()),
-                        Some(output.text),
-                        None,
-                        Exit::Answered,
-                    )
+                    Ended::answered(output.text)
                 } else {
-                    (
-                        TrajectoryEnd::Failed(output.text.clone()),
-                        None,
-                        Some(output.text),
-                        Exit::Unfinished,
-                    )
+                    Ended::failed(output.text, Exit::Unfinished)
                 };
                 for line in live.end_turn() {
                     console.info(&line);
@@ -1015,6 +1081,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
                     asked = Some(arguments.clone());
                 }
                 limit = denied;
+                required.extend(agent.requires.iter().cloned());
                 let mut message = agent_prompt(agent);
                 if !arguments.is_empty() {
                     message.push_str("\n\n");
@@ -1075,6 +1142,23 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
                 continue;
             }
         };
+        let offer = Offer::of(
+            &registry,
+            &Terms {
+                options,
+                policy: &judging,
+                after_plan: after_plan.as_ref(),
+                limit: &limit,
+                host: Host::of(&ctx, &*approver),
+                who: Who::Run,
+            },
+        );
+        // Before anything waiting to be told is taken: it is for a turn that reaches the model.
+        if let Some(ended) = lacking(&offer, &required, &message, &mut recorder) {
+            dialogue.turn_done(host.conversation(), ended.problem.as_deref());
+            ran = Some(ended);
+            continue;
+        }
         // An approved plan covers the message it was given for, not those that follow.
         board.begin_turn();
         let reports = background
@@ -1093,6 +1177,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         }
         let message = with_reports(reports, message);
         recorder.user_message(&message);
+        offer.record(&required, &mut recorder);
         turn.prompt = Some(message.clone());
         let mut policy = policy_for(options, sources.is_some());
         policy.rules.extend(limit);
@@ -1134,45 +1219,22 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         }
         let timed_out = timed_out.load(Ordering::SeqCst);
         let ended = match result {
-            Ok(TurnEnd::Answer(text)) => (
-                TrajectoryEnd::Answer(text.clone()),
-                Some(text),
-                None,
-                Exit::Answered,
-            ),
+            Ok(TurnEnd::Answer(text)) => Ended::answered(text),
             Ok(end) => {
                 let reason = unfinished(&end, timed_out, options.timeout);
-                (
-                    TrajectoryEnd::of_turn(&end),
-                    None,
-                    Some(reason),
-                    Exit::Unfinished,
-                )
+                Ended::without_answer(TrajectoryEnd::of_turn(&end), reason, Exit::Unfinished)
             }
             Err(ModelError::Llm(sendril_llm::LlmError::Cancelled)) if stop.is_stopped() => {
                 let reason = unfinished(&TurnEnd::Cancelled, timed_out, options.timeout);
-                (
-                    TrajectoryEnd::Cancelled,
-                    None,
-                    Some(reason),
-                    Exit::Unfinished,
-                )
+                Ended::without_answer(TrajectoryEnd::Cancelled, reason, Exit::Unfinished)
             }
-            Err(error) => {
-                let text = error.to_string();
-                (
-                    TrajectoryEnd::Failed(text.clone()),
-                    None,
-                    Some(text),
-                    Exit::Endpoint,
-                )
-            }
+            Err(error) => Ended::failed(error.to_string(), Exit::Endpoint),
         };
         host.settle();
         for line in live.end_turn() {
             console.info(&line);
         }
-        dialogue.turn_done(host.conversation(), ended.2.as_deref());
+        dialogue.turn_done(host.conversation(), ended.problem.as_deref());
         ran = Some(ended);
         if stop.is_stopped() && (!dialogue.survives_stop() || timed_out) {
             break;
@@ -1187,7 +1249,13 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         }
     }
     // A chat left before its first message.
-    let Some((end, answer, error, exit)) = ran else {
+    let Some(Ended {
+        end,
+        answer,
+        problem: error,
+        exit,
+    }) = ran
+    else {
         return Err(CliError::EmptyTask);
     };
     if let Some(timer) = timer {

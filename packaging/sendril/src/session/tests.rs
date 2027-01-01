@@ -41,6 +41,7 @@ fn options(folder: &Path) -> RunOptions {
     RunOptions {
         workspace: folder.to_path_buf(),
         agent: None,
+        requires: Vec::new(),
         skill_list: true,
         timing: true,
         allow_edits: false,
@@ -1766,4 +1767,285 @@ async fn a_background_command_that_ends_between_turns_is_told_with_the_next_mess
         "{last}"
     );
     assert!(last.ends_with("\n\nand now?"), "{last}");
+}
+
+/// What a turn required and was offered, and who withheld each other tool.
+type RecordedTools = (
+    Vec<String>,
+    Vec<String>,
+    std::collections::BTreeMap<String, String>,
+);
+
+/// The tools recorded for each turn of a run.
+fn recorded_tools(outcome: &RunOutcome) -> Vec<RecordedTools> {
+    use sendril_agent::trajectory::TrajectoryEvent;
+    outcome
+        .trajectory
+        .events
+        .iter()
+        .filter_map(|timed| match &timed.event {
+            TrajectoryEvent::Tools {
+                required,
+                offered,
+                withheld,
+            } => Some((
+                required.clone(),
+                offered.clone(),
+                withheld
+                    .iter()
+                    .map(|held| (held.tool.clone(), held.source.clone()))
+                    .collect(),
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_turn_that_requires_a_missing_tool_asks_no_model() {
+    for (required, why) in [
+        ("Bash", "exec: give --allow-exec"),
+        ("write_file", "write_file: give --allow-edits"),
+        ("web_fetch", "web_fetch: give --web"),
+        ("task", "task: give --sub-agents"),
+        ("teleport", "teleport: this run has no such tool"),
+    ] {
+        let run = run_scripted(
+            |options| options.requires = vec!["read_file".to_owned(), required.to_owned()],
+            Arc::new(Decline),
+            ToolCalling::Native,
+            vec![says("I did it some other way.")],
+        )
+        .await;
+        assert!(run.asked.lock().expect("asked").is_empty(), "{required}");
+        assert_eq!(run.outcome.exit, Exit::Unfinished);
+        assert_eq!(run.outcome.report.answer, None);
+        let error = run.outcome.report.error.as_deref().expect("a reason");
+        assert!(error.contains(why), "{error}");
+        assert!(!error.contains("read_file"), "{error}");
+        assert_eq!(recorded_tools(&run.outcome).len(), 1, "{required}");
+    }
+}
+
+#[tokio::test]
+async fn a_turn_whose_required_tools_are_there_runs_as_before() {
+    let run = run_scripted(
+        |options| {
+            options.requires = vec!["Read".to_owned(), "WRITE_FILE".to_owned()];
+            options.allow_edits = true;
+            options.auto_approve = true;
+        },
+        Arc::new(AutoApprove),
+        ToolCalling::Native,
+        vec![says("Done.")],
+    )
+    .await;
+    assert_eq!(run.outcome.report.answer.as_deref(), Some("Done."));
+    let (required, offered, withheld) = recorded_tools(&run.outcome).remove(0);
+    assert_eq!(required, ["read_file", "write_file"]);
+    assert!(offered.contains(&"edit_file".to_owned()), "{offered:?}");
+    assert!(!offered.contains(&"exec".to_owned()), "{offered:?}");
+    assert_eq!(withheld["exec"], "flags");
+    assert_eq!(withheld["web_fetch"], "flags");
+}
+
+#[tokio::test]
+async fn a_required_tool_must_be_able_to_run_not_only_be_offered() {
+    let rule = |tool: &str, pattern: Option<&str>, permission| PermissionRule {
+        tool: tool.to_owned(),
+        pattern: pattern.map(str::to_owned),
+        permission,
+    };
+    type Configure = Box<dyn FnOnce(&mut RunOptions)>;
+    type Case = (
+        &'static str,
+        Configure,
+        Arc<dyn Approver>,
+        Option<&'static str>,
+    );
+    let cases: Vec<Case> = vec![
+        (
+            "a rule denies it",
+            Box::new(move |options| options.rules = vec![rule("write_*", None, Permission::Deny)]),
+            Arc::new(AutoApprove),
+            Some("policy"),
+        ),
+        (
+            "nobody can approve it",
+            Box::new(|_| {}),
+            Arc::new(Decline),
+            Some("host"),
+        ),
+        (
+            "nobody has to approve it",
+            Box::new(move |options| {
+                options.rules = vec![rule("write_file", None, Permission::Allow)]
+            }),
+            Arc::new(Decline),
+            None,
+        ),
+        (
+            "a rule denies every path",
+            Box::new(move |options| {
+                options.rules = vec![rule("write_file", Some("*"), Permission::Deny)];
+            }),
+            Arc::new(AutoApprove),
+            Some("policy"),
+        ),
+        (
+            "some calls are allowed",
+            Box::new(move |options| {
+                options.rules = vec![rule("write_file", Some("docs/*"), Permission::Allow)];
+            }),
+            Arc::new(Decline),
+            None,
+        ),
+        (
+            "an ask rule comes before the one that allows some",
+            Box::new(move |options| {
+                options.rules = vec![
+                    rule("write_file", None, Permission::Ask),
+                    rule("write_file", Some("docs/*"), Permission::Allow),
+                ];
+            }),
+            Arc::new(Decline),
+            Some("host"),
+        ),
+        (
+            "nobody can approve the plan",
+            Box::new(move |options| {
+                options.plan = true;
+                options.rules = vec![rule("write_file", None, Permission::Allow)];
+            }),
+            Arc::new(Decline),
+            Some("policy"),
+        ),
+        (
+            "a person can approve it, once the plan is",
+            Box::new(|options| options.plan = true),
+            Arc::new(Answering(None)),
+            None,
+        ),
+    ];
+    for (case, configure, approver, withheld_by) in cases {
+        let run = run_scripted(
+            |options| {
+                options.requires = vec!["write_file".to_owned()];
+                options.allow_edits = true;
+                options.auto_approve = approver.automatic();
+                configure(options);
+            },
+            Arc::clone(&approver),
+            ToolCalling::Native,
+            vec![says("Done.")],
+        )
+        .await;
+        let asked = run.asked.lock().expect("asked").len();
+        assert_eq!(asked, usize::from(withheld_by.is_none()), "{case}");
+        let (_, offered, withheld) = recorded_tools(&run.outcome).remove(0);
+        // Until the plan is approved the policy withholds it, though the turn may start.
+        let planning = case.contains("once the plan is").then_some("policy");
+        assert_eq!(
+            withheld.get("write_file").map(String::as_str),
+            withheld_by.or(planning),
+            "{case}"
+        );
+        assert_ne!(
+            offered.contains(&"write_file".to_owned()),
+            withheld.contains_key("write_file"),
+            "{case}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_web_tool_the_host_cannot_serve_is_not_available() {
+    let folder = tempfile::tempdir().expect("tempdir");
+    let mut options = options(folder.path());
+    options.web = true;
+    options.requires = vec!["web_fetch".to_owned()];
+    // This host reads no pages, whatever the flag says.
+    let (outcome, asked) = in_folder(options, "go", vec![says("x")]).await;
+    let outcome = outcome.expect("a run");
+    assert!(asked.lock().expect("asked").is_empty());
+    assert_eq!(recorded_tools(&outcome)[0].2["web_fetch"], "host");
+}
+
+#[tokio::test]
+async fn an_agent_that_requires_a_tool_it_does_not_get_is_not_started() {
+    let folder = tempfile::tempdir().expect("tempdir");
+    put(
+        folder.path(),
+        ".claude/agents/builder.md",
+        "---\nrequires: Bash\n---\nYou build.",
+    );
+    put(
+        folder.path(),
+        ".claude/agents/confused.md",
+        "---\ntools: Read\nrequires: Bash\n---\nYou build.",
+    );
+    let mut asking = options(folder.path());
+    asking.agent = Some("builder".to_owned());
+    let (outcome, asked) = in_folder(asking.clone(), "go", vec![says("x")]).await;
+    let error = outcome.expect("a run").report.error.expect("a reason");
+    assert!(error.contains("exec: give --allow-exec"), "{error}");
+    assert!(asked.lock().expect("asked").is_empty());
+
+    asking.allow_exec = true;
+    asking.unsandboxed = true;
+    asking.auto_approve = true;
+    asking.rules = vec![PermissionRule {
+        tool: "exec".to_owned(),
+        pattern: None,
+        permission: Permission::Allow,
+    }];
+    let (outcome, _) = in_folder(asking.clone(), "go", vec![says("Built.")]).await;
+    let outcome = outcome.expect("a run");
+    assert_eq!(outcome.report.answer.as_deref(), Some("Built."));
+
+    asking.agent = Some("confused".to_owned());
+    let (outcome, asked) = in_folder(asking, "go", vec![says("x")]).await;
+    let outcome = outcome.expect("a run");
+    assert!(asked.lock().expect("asked").is_empty());
+    let (_, offered, withheld) = recorded_tools(&outcome).remove(0);
+    assert_eq!(withheld["exec"], "agent");
+    assert_eq!(withheld["grep"], "agent");
+    assert!(offered.contains(&"read_file".to_owned()), "{offered:?}");
+}
+
+#[tokio::test]
+async fn a_chat_goes_on_after_a_turn_that_lacked_a_tool() {
+    let folder = tempfile::tempdir().expect("tempdir");
+    let mut options = options(folder.path());
+    options.requires = vec!["exec".to_owned()];
+    let asked = Asked::default();
+    let services = Services {
+        transport: Playback::new(Vec::new(), asked.clone()),
+        request: request(),
+        calling: ToolCalling::Native,
+        approver: Arc::new(Decline),
+        console: Arc::new(Memory::default()),
+        home: None,
+        web: None,
+        search: None,
+        sources: None,
+        stop: Stop::default(),
+        team: None,
+        background: None,
+    };
+    let mut dialogue = Script {
+        earlier: Vec::new(),
+        messages: vec!["one", "two"],
+        kept: Vec::new(),
+    };
+    let outcome = converse(&options, services, &mut dialogue, "m")
+        .await
+        .expect("a chat");
+    assert!(asked.lock().expect("asked").is_empty());
+    assert_eq!(dialogue.kept.len(), 2);
+    for (messages, problem) in &dialogue.kept {
+        assert!(messages.is_empty(), "what was not asked is not remembered");
+        assert!(problem.as_deref().expect("a reason").contains("exec"));
+    }
+    assert_eq!(recorded_tools(&outcome).len(), 2, "once per turn");
 }

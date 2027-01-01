@@ -77,6 +77,8 @@ struct Background {
     /// Ends the process and what it started when the run is over.
     _tree: Tree,
     command: String,
+    /// Its place in the order they were started.
+    number: usize,
     child: Child,
     output: Arc<Mutex<Unread>>,
     /// The readers of its output that have not been seen to finish.
@@ -632,16 +634,16 @@ impl CommandRunner for LocalCommands {
             };
             process.told = true;
             let (text, dropped) = process.unread();
-            finished.push(FinishedProcess {
+            let report = FinishedProcess {
                 id: id.clone(),
                 command: process.command.clone(),
                 status,
                 output: section("output", &self.scrubbed(text), dropped),
-            });
+            };
+            finished.push((process.number, report));
         }
-        // In the order they were started: `bg-2` before `bg-10`.
-        finished.sort_by(|a, b| (a.id.len(), &a.id).cmp(&(b.id.len(), &b.id)));
-        finished
+        finished.sort_by_key(|(number, _)| *number);
+        finished.into_iter().map(|(_, report)| report).collect()
     }
 
     async fn stop(&self, id: &str) -> ToolOutput {
@@ -672,12 +674,14 @@ impl LocalCommands {
             pump(stdout, Arc::clone(&output)),
             pump(stderr, Arc::clone(&output)),
         ];
-        let id = format!("bg-{}", self.started.fetch_add(1, Ordering::SeqCst) + 1);
+        let number = self.started.fetch_add(1, Ordering::SeqCst) + 1;
+        let id = format!("bg-{number}");
         self.processes.lock().await.insert(
             id.clone(),
             Background {
                 _tree: Tree(child.id()),
                 command: request.command.clone(),
+                number,
                 child,
                 output,
                 pumps,

@@ -5,7 +5,8 @@
 //! - a **command** is a prompt template: the body, with `$ARGUMENTS` (or `$1`..`$9`) replaced by
 //!   what the person typed after `/name`;
 //! - an **agent** is a persona: the body is its system prompt and `tools` (a comma-separated,
-//!   `[a, b]` or block list) limits the tools it may call.
+//!   `[a, b]` or block list) limits the tools it may call; `requires` names those it cannot do
+//!   without (task 0573).
 //!
 //! They are read through the same [`StoreHandle`] as skills, so a project on another machine
 //! works too. Everything is read-only and bounded.
@@ -61,6 +62,9 @@ pub struct CustomEntry {
     pub argument_hint: Option<String>,
     /// For an agent, the tools it may call: `None` sets no limit, an empty list allows none.
     pub tools: Option<Vec<String>>,
+    /// For an agent, the tools it cannot do its work without (`requires`, task 0573): a host that
+    /// checks them does not start it where one is missing. Empty when it names none.
+    pub requires: Vec<String>,
     /// The body: the template of a command, the system prompt of an agent.
     pub body: String,
     /// Project or user.
@@ -213,6 +217,10 @@ fn parse_entry(
         tools: front
             .as_ref()
             .and_then(|front| front.list("tools").or_else(|| front.list("allowed-tools"))),
+        requires: front
+            .as_ref()
+            .and_then(|front| front.list("requires"))
+            .unwrap_or_default(),
         body: body.trim().to_owned(),
         source,
     })
@@ -317,6 +325,24 @@ mod tests {
         }
     }
 
+    #[test]
+    fn an_agent_names_the_tools_it_requires() {
+        let agent = |front: &str| {
+            parse_entry(
+                "deployer",
+                CustomKind::Agent,
+                SkillSource::Project,
+                &format!("---\n{front}\n---\nYou deploy."),
+            )
+            .unwrap()
+        };
+        assert_eq!(
+            agent("requires: Bash, web_fetch").requires,
+            ["Bash", "web_fetch"]
+        );
+        assert!(agent("tools: Bash").requires.is_empty());
+    }
+
     #[tokio::test]
     async fn commands_and_agents_are_read_from_the_project_and_the_person_with_the_project_first() {
         let project = tempfile::tempdir().unwrap();
@@ -374,6 +400,7 @@ mod tests {
             description: String::new(),
             argument_hint: None,
             tools: None,
+            requires: Vec::new(),
             body: body.into(),
             source: SkillSource::Project,
         };

@@ -24,6 +24,8 @@ pub struct Persona {
     pub prompt: String,
     /// The tools its file lists; `None` is every tool its access gives it.
     pub tools: Option<Vec<String>>,
+    /// The tools it is not started without.
+    pub requires: Vec<String>,
     /// What it may do.
     pub access: Access,
 }
@@ -73,12 +75,14 @@ pub fn persona(name: &str, custom: &[CustomEntry]) -> Option<Persona> {
             description: file.description.clone(),
             prompt: file.body.clone(),
             tools: file.tools.clone(),
+            requires: file.requires.clone(),
             access,
         }),
         (None, Some(&(_, description, access, prompt))) => Some(Persona {
             description: description.to_owned(),
             prompt: prompt.to_owned(),
             tools: None,
+            requires: Vec::new(),
             access,
         }),
         (None, None) => None,
@@ -98,6 +102,7 @@ mod tests {
             description: "Mine".to_owned(),
             argument_hint: None,
             tools: Some(vec!["edit_file".to_owned()]),
+            requires: Vec::new(),
             body: "My own prompt.".to_owned(),
             source: SkillSource::Project,
         }

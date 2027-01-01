@@ -112,6 +112,7 @@ holds exactly one object (`ok`, `answer`, `steps`, `changes`, `usage`, `wall_ms`
 | `--sub-agents` | offer `task`: a job done by a sub-agent with its own context, which may do what the run may |
 | `--team NAME` | work as a team of the config file (see *Teams and sub-agents*) |
 | `--mcp FILE` | offer the tools of the MCP servers the file lists |
+| `--require TOOL` | ask no model unless this tool can be used (repeat it, or separate names with commas) |
 | `--plan` | with `--allow-edits` or `--allow-exec`: read only until you approve the agent's plan |
 | `--auto-approve` | answer every approval with yes |
 | `--context-window TOKENS` | the model's context window; older history is summarised to stay inside it (default: what the endpoint reports, else 32768) |
@@ -156,6 +157,13 @@ sendril run --agent reviewer "check src/"   # in a chat: /reviewer check src/
 takes Claude Code's names or ours, and such an agent starts no sub-agents. Without `tools` it has
 what the run has; an empty list runs nothing. A scoped form like `Bash(git:*)` is not understood and gives nothing. When a
 command, an agent and a skill share a name, the command or agent wins, the project's before yours.
+
+`requires` (same names) lists the tools the agent cannot do without; `--require TOOL` says so for
+every turn of a run. When one is missing (its flag was not given, a rule denies it, nobody can
+approve it, the agent's own `tools` leave it out) the turn ends at once with the reason and exit
+code 1, and no model is asked. A team member or sub-agent is held to its file's `requires` too.
+The trajectory has a `tools` event per turn: what was required, what was offered, and what withheld
+the rest (`agent`, `flags`, `policy` or `host`).
 
 ## Teams and sub-agents
 

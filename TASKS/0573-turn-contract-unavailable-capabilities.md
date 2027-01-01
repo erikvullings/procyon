@@ -1,6 +1,6 @@
 # 0573 Turn contract: stop when a required capability is not offered
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: agent
 Depends on: none
@@ -41,3 +41,18 @@ an honest reply and no inference, rather than substitution.
 - 2026-12-31 claude: planned from reading `agent_limit` (session.rs ~446-492) and the unknown-tool
   path (~1001-1018). Not started. Not yet checked whether the text protocol reports a denied tool
   differently from native calls.
+- 2027-01-01 claude: phase 1 implemented in `packaging/sendril/src/contract.rs`. Agents have
+  `requires`, runs have `--require TOOL`. `Offer::of` works out per turn which tools are offered and
+  can run, and who withheld the others (`agent`, `flags`, `policy`, `host`); a missing requirement
+  ends the turn with exit code 1 before any model call, and in a chat nothing of it is remembered.
+- "Executable" includes the approval: without a person, `--auto-approve` or an `allow` rule, a tool
+  that must be asked about counts as missing. With `--plan` a tool the approved plan would allow is no
+  missing requirement if someone can approve the plan; the record has it withheld by `policy`. A rule with a pattern denies some calls only, so the tool still counts as there.
+- Team members and sub-agents are held to their file's `requires` too (`Crew::offer`), or an agent
+  would be checked as `/name` and not as a member. Jobs the lead hands over get no `tools` event of
+  their own: a member's calls are not in the trajectory either.
+- `agent_limit`'s rules are reused as the agent's limit. Besides the registry query
+  (`ToolRegistry::offered`) `fm-agent` gained the trajectory event and the front matter field.
+- The app's agent host reads `requires` but does not check it (no second host needs it yet).
+- Protocols: the check is before the model call, so it is the same for text and native calls. How
+  each reports a denied call was not looked into.

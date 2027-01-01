@@ -26,6 +26,7 @@ use crate::approval::{ApprovalGate, Approver, Question};
 use crate::background::Background;
 use crate::changes::LocalChanges;
 use crate::commands::LocalCommands;
+use crate::contract::{Host, Offer, Terms, Who, answers};
 use crate::error::CliError;
 use crate::files::LocalFiles;
 use crate::limit::{Machines, machine};
@@ -261,6 +262,42 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
         }
     }
 
+    /// The flags of a member with `access`.
+    fn narrowed(&self, access: Access) -> RunOptions {
+        let options = &self.shop.options;
+        RunOptions {
+            // A tester's edits would be thrown away with its worktree, so it gets none.
+            allow_edits: access == Access::Write && options.allow_edits,
+            allow_exec: access != Access::Read && options.allow_exec,
+            plan: false,
+            ..options.clone()
+        }
+    }
+
+    /// The tools `persona` has in this run now, or why its tool list cannot be used.
+    pub fn offer(&self, persona: &Persona) -> Result<Offer, String> {
+        let narrowed = self.narrowed(self.access(Some(persona)));
+        let tools = member_tools(narrowed.allow_edits, narrowed.allow_exec);
+        let (limit, _) = agent_limit(persona.tools.as_deref(), &tools)?;
+        Ok(Offer::of(
+            &tools,
+            &Terms {
+                options: &self.shop.options,
+                policy: &policy_for(&narrowed, false),
+                after_plan: None,
+                limit: &limit,
+                host: Host {
+                    changes: narrowed.allow_edits,
+                    commands: narrowed.allow_exec,
+                    web: false,
+                    search: false,
+                    answers: answers(&*self.shop.approver),
+                },
+                who: Who::Member,
+            },
+        ))
+    }
+
     /// Where a job may run, those on a free machine first.
     fn seats(&self, job: &Job) -> Result<(Option<&Member>, Vec<Seat>), String> {
         let Some(name) = &job.agent else {
@@ -325,6 +362,19 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
             Err(reason) => return ToolOutput::error(step, reason),
         };
         let persona = member.map(|member| &member.persona);
+        if let Some(persona) = persona.filter(|persona| !persona.requires.is_empty()) {
+            match self.offer(persona) {
+                Ok(offer) => {
+                    if let Some(missing) = offer.missing(&persona.requires) {
+                        return ToolOutput::error(
+                            step,
+                            format!("it was not started: {name} needs {missing}."),
+                        );
+                    }
+                }
+                Err(reason) => return ToolOutput::error(step, reason),
+            }
+        }
         let approver: Arc<dyn Approver> = Arc::new(Named {
             inner: approver,
             who: name.to_owned(),
@@ -572,15 +622,8 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
             }
             None => None,
         };
-        // A tester's edits would be thrown away with its worktree, so it gets none.
-        let edits = access == Access::Write && options.allow_edits;
-        let exec = access != Access::Read && options.allow_exec;
-        let narrowed = RunOptions {
-            allow_edits: edits,
-            allow_exec: exec,
-            plan: false,
-            ..options.clone()
-        };
+        let narrowed = self.narrowed(access);
+        let (edits, exec) = (narrowed.allow_edits, narrowed.allow_exec);
         let folder = own.clone().unwrap_or_else(|| self.shop.workspace.clone());
         let commands = if exec {
             let mut sandbox = sandbox_for(&narrowed, &folder, self.shop.home.as_deref())
@@ -643,7 +686,7 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
             files: own.map(LocalFiles::new),
         };
         let limit = persona.and_then(|persona| persona.tools.as_deref());
-        let (denied, _) = agent_limit(limit, &worker.tools())?;
+        let (denied, _) = agent_limit(limit, &member_tools(edits, exec))?;
         worker.policy.rules.extend(denied);
         worker.system = system(persona, access, &worker, shared, &self.shop.instructions);
         Ok(worker)
@@ -724,26 +767,25 @@ struct Worker<T: LlmProbeTransport> {
     heard: Mutex<Vec<(usize, String)>>,
 }
 
-impl<T: LlmProbeTransport> Worker<T> {
-    fn tools(&self) -> ToolRegistry<()> {
-        let files = FilesPack::default();
-        let mut packs: Vec<&dyn ToolPack<()>> = vec![&files];
-        if self.edits {
-            packs.push(&FileChangesPack);
-            packs.push(&FileOpsPack);
-        }
-        if self.exec {
-            packs.push(&ExecPack);
-        }
-        let policy = PackPolicy {
-            file_changes: self.edits,
-            exec: self.exec,
-            ..PackPolicy::default()
-        };
-        let (mut registry, _) = ToolRegistry::from_packs(&packs, &policy);
-        registry.set_hidden("summarize_file", true);
-        registry
+/// The tools of a sub-agent that may change files (`edits`) and run commands (`exec`).
+fn member_tools(edits: bool, exec: bool) -> ToolRegistry<()> {
+    let files = FilesPack::default();
+    let mut packs: Vec<&dyn ToolPack<()>> = vec![&files];
+    if edits {
+        packs.push(&FileChangesPack);
+        packs.push(&FileOpsPack);
     }
+    if exec {
+        packs.push(&ExecPack);
+    }
+    let policy = PackPolicy {
+        file_changes: edits,
+        exec,
+        ..PackPolicy::default()
+    };
+    let (mut registry, _) = ToolRegistry::from_packs(&packs, &policy);
+    registry.set_hidden("summarize_file", true);
+    registry
 }
 
 #[async_trait]
@@ -762,7 +804,7 @@ impl<T: LlmProbeTransport> SubAgents for Worker<T> {
     }
 
     fn registry(&self) -> ToolRegistry<()> {
-        self.tools()
+        member_tools(self.edits, self.exec)
     }
 
     fn turn_options(&self) -> TurnOptions {
