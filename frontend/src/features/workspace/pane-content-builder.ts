@@ -1085,8 +1085,9 @@ export function createPaneContentBuilder(
           return context.state().navigation.navigate(paneId, entry.location);
         }
         const archiveRoot = archiveRootForEntry(entry);
+        // Going back up with `..` puts the cursor on this archive file again.
         if (archiveRoot !== undefined)
-          return context.state().navigation.navigate(paneId, archiveRoot);
+          return context.state().navigation.navigate(paneId, archiveRoot, entry.name);
         if (entry.kind === 'symlink') {
           // A link to a folder is browsed in place, like typing its path; anything else (a file
           // link, or one that cannot be resolved) keeps the default open.

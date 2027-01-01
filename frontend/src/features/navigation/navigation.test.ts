@@ -210,6 +210,15 @@ describe('parentLocation', () => {
     ).toBe('b.zip');
   });
 
+  it('names the archive file the parent listing should put the cursor on', () => {
+    expect(
+      lastPathSegment({ providerId: 'archive', uri: 'archive:///home/erik/comic.zip!/' }),
+    ).toBe('comic.zip');
+    expect(
+      lastPathSegment({ providerId: 'archive', uri: 'archive:///home/erik/my%20comic.cbz!/' }),
+    ).toBe('my comic.cbz');
+  });
+
   it('moves between directories inside an archive before leaving its root', () => {
     expect(
       parentLocation({
