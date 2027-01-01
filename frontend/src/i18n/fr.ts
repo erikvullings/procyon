@@ -1076,6 +1076,7 @@ export const fr = {
     galleryPrevious: 'Élément précédent (K)',
     galleryNext: 'Élément suivant (J)',
     galleryThumbnails: 'Afficher ou masquer les miniatures',
+    audioAutoplay: 'Lecture automatique',
     captionToggle: 'Légendes (C)',
     slideshowStart: 'Lancer le diaporama (S)',
     slideshowStop: 'Arrêter le diaporama (Échap)',

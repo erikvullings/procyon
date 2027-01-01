@@ -1029,8 +1029,17 @@
 
 .fm-file-viewer-body-audio {
   display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
   align-items: center;
   justify-content: center;
+}
+
+.fm-file-viewer-autoplay {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  cursor: pointer;
 }
 
 .fm-file-viewer-body-audio audio {

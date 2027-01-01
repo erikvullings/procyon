@@ -39,6 +39,7 @@ import { newTabButton } from '../panes/tab-strip';
 import { pageStripToggle, pdfWorkspace } from '../pdf-pages/pdf-workspace';
 import { PhotoRecordSection } from '../photos/photo-record-view';
 import { PlaylistView, type PlaylistViewAttrs } from '../playlist/playlist-view';
+import { joinExclusivePlayback, readAudioAutoplay, writeAudioAutoplay } from './audio-playback';
 import { copyText } from './clipboard';
 import { previewExtension } from './content-preview';
 import { copyWithToast } from './copy-with-toast';
@@ -1779,18 +1780,33 @@ function renderDocxBody(state: Extract<FileViewerState, { status: 'ready' }>): m
   ]);
 }
 
+interface PlaybackState {
+  leave?: () => void;
+}
+
 function renderAudioBody(state: Extract<FileViewerState, { status: 'ready' }>): m.Children {
   const content = state.content;
   if (content.kind !== 'audio') return undefined;
-  return m(
-    '.fm-file-viewer-body.fm-file-viewer-body-audio',
+  const autoplay = readAudioAutoplay();
+  return m('.fm-file-viewer-body.fm-file-viewer-body-audio', [
     m('audio', {
       controls: true,
-      autoplay: false,
+      autoplay,
       src: content.src,
       'aria-label': state.entry.name,
+      oncreate: ({ dom, state: player }: m.VnodeDOM<unknown, PlaybackState>) => {
+        player.leave = joinExclusivePlayback(dom as HTMLAudioElement);
+      },
+      onremove: ({ state: player }: m.VnodeDOM<unknown, PlaybackState>) => player.leave?.(),
     }),
-  );
+    m('label.fm-file-viewer-autoplay', [
+      m('input[type=checkbox]', {
+        checked: autoplay,
+        onchange: (event: Event) => writeAudioAutoplay((event.target as HTMLInputElement).checked),
+      }),
+      m('span', t('viewer', 'audioAutoplay')),
+    ]),
+  ]);
 }
 
 function formatArchiveBytes(bytes: number): string {

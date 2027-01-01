@@ -1072,6 +1072,7 @@ export const nl = {
     galleryPrevious: 'Vorig item (K)',
     galleryNext: 'Volgend item (J)',
     galleryThumbnails: 'Miniaturen tonen of verbergen',
+    audioAutoplay: 'Automatisch afspelen',
     captionToggle: 'Bijschriften (C)',
     slideshowStart: 'Diavoorstelling starten (S)',
     slideshowStop: 'Diavoorstelling stoppen (Esc)',

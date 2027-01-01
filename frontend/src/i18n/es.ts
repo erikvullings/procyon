@@ -1073,6 +1073,7 @@ export const es = {
     galleryPrevious: 'Elemento anterior (K)',
     galleryNext: 'Elemento siguiente (J)',
     galleryThumbnails: 'Mostrar u ocultar miniaturas',
+    audioAutoplay: 'Reproducir automáticamente',
     captionToggle: 'Subtítulos (C)',
     slideshowStart: 'Iniciar presentación (S)',
     slideshowStop: 'Detener presentación (Esc)',

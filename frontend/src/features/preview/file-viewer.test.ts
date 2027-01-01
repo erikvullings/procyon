@@ -5,6 +5,9 @@ import type { EntrySummary } from '../../models';
 import { FileViewer, type FileViewerAttrs, pdfRenderBounds } from './file-viewer';
 import type { FileViewerState } from './file-viewer-controller';
 
+// jsdom has no media playback.
+HTMLMediaElement.prototype.pause = () => {};
+
 const renderPdfPageToCanvas = vi.fn().mockResolvedValue(undefined);
 const renderPdfSearchHighlights = vi.fn().mockResolvedValue(undefined);
 vi.mock('./pdf-preview', () => ({
@@ -1603,6 +1606,27 @@ describe('FileViewer', () => {
       }),
     );
     expect(root.querySelector('.fm-file-viewer-copy')).toBeNull();
+  });
+
+  it('plays audio on open only while the autoplay box is ticked', () => {
+    localStorage.clear();
+    const attrs = baseAttrs({
+      status: 'ready',
+      entry: entry({ name: 'song.mp3', extension: 'mp3' }),
+      content: { kind: 'audio', src: '/api/v1/media?location=a' },
+    });
+    mount(attrs);
+    const audio = () => root.querySelector<HTMLAudioElement>('.fm-file-viewer-body-audio audio');
+    const toggle = root.querySelector<HTMLInputElement>('.fm-file-viewer-autoplay input');
+    expect(audio()?.autoplay).toBe(false);
+    expect(toggle?.checked).toBe(false);
+
+    toggle?.click();
+    m.redraw.sync();
+
+    expect(audio()?.autoplay).toBe(true);
+    expect(localStorage.getItem('fm.viewerAudioAutoplay')).toBe('true');
+    localStorage.clear();
   });
 
   it('renders a small video with native controls, MIME-specific source, and thumbnail poster', () => {

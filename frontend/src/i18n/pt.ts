@@ -1073,6 +1073,7 @@ export const pt = {
     galleryPrevious: 'Item anterior (K)',
     galleryNext: 'Item seguinte (J)',
     galleryThumbnails: 'Mostrar ou ocultar miniaturas',
+    audioAutoplay: 'Reproduzir automaticamente',
     captionToggle: 'Legendas (C)',
     slideshowStart: 'Iniciar apresentação (S)',
     slideshowStop: 'Parar apresentação (Esc)',

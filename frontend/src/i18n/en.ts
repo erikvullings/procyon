@@ -1060,6 +1060,7 @@ export const en = {
     galleryPrevious: 'Previous item (K)',
     galleryNext: 'Next item (J)',
     galleryThumbnails: 'Show or hide thumbnails',
+    audioAutoplay: 'Play automatically',
     captionToggle: 'Captions (C)',
     slideshowStart: 'Start slideshow (S)',
     slideshowStop: 'Stop slideshow (Esc)',

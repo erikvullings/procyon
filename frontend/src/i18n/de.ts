@@ -1080,6 +1080,7 @@ export const de = {
     galleryPrevious: 'Vorheriges Element (K)',
     galleryNext: 'Nächstes Element (J)',
     galleryThumbnails: 'Vorschaubilder ein- oder ausblenden',
+    audioAutoplay: 'Automatisch abspielen',
     captionToggle: 'Bildunterschriften (C)',
     slideshowStart: 'Diashow starten (S)',
     slideshowStop: 'Diashow beenden (Esc)',
