@@ -400,11 +400,11 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::files::close_sqlite_view))
         .routes(utoipa_axum::routes!(routes::files::load_editable_file))
         .routes(utoipa_axum::routes!(routes::calculator::calculate))
-        .routes(utoipa_axum::routes!(routes::files::create_favicon))
+        .routes(utoipa_axum::routes!(routes::new_files::create_favicon))
         .merge(
             OpenApiRouter::new()
                 .routes(utoipa_axum::routes!(
-                    routes::files::create_file_with_content
+                    routes::new_files::create_file_with_content
                 ))
                 // A 20 MiB file as base64; axum's default would refuse over 2 MiB.
                 .layer(DefaultBodyLimit::max(28 * 1024 * 1024)),
@@ -588,6 +588,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::notes::get_notes_setup))
         .routes(utoipa_axum::routes!(routes::notes::set_notes_root))
         .routes(utoipa_axum::routes!(routes::notes::search_notes))
+        .routes(utoipa_axum::routes!(routes::notes::list_notes))
         .routes(utoipa_axum::routes!(routes::notes::read_note))
         .routes(utoipa_axum::routes!(
             routes::notes::get_notes_preferences,

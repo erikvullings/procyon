@@ -42,6 +42,7 @@ pub(crate) mod media;
 pub(crate) mod music_duplicates;
 pub(crate) mod name_index;
 pub(crate) mod network;
+pub(crate) mod new_files;
 pub(crate) mod notes;
 pub(crate) mod onedrive_authorization;
 pub(crate) mod operation;

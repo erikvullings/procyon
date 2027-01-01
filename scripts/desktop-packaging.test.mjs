@@ -394,11 +394,7 @@ test('release workflow publishes signed macOS and unsigned Windows and Linux pac
 
 function updaterAssets(names) {
   const assets = scratchDirectory('updater-assets-');
-  for (const name of [
-    ...names,
-    'Procyon_0.2.0_amd64.AppImage',
-    'Procyon_0.2.0_x64-setup.exe',
-  ]) {
+  for (const name of [...names, 'Procyon_0.2.0_amd64.AppImage', 'Procyon_0.2.0_x64-setup.exe']) {
     writeFileSync(join(assets, name), name);
     writeFileSync(join(assets, `${name}.sig`), `signature of ${name}`);
   }
@@ -504,7 +500,9 @@ test('Gemma releases share the single updater channel and skip package managers'
   assert.match(macBuild.run, /--target "\$MACOS_TARGET"\s*$/mu);
   // Each bundle holds its own architecture and nothing else.
   assert.match(macVerify.run, /test "\$ARCHITECTURES" = "\$MACOS_ARCH"/u);
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub Actions expression
   assert.equal(release.jobs.macos.env.MACOS_TARGET, '${{ matrix.target }}');
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub Actions expression
   assert.equal(release.jobs.macos.env.MACOS_ARCH, '${{ matrix.arch }}');
   const description = release.jobs.release.steps.find(
     (step) => step.uses === 'softprops/action-gh-release@v3',
