@@ -728,7 +728,7 @@ this block.
 - [ ] 0446 Offline network shares fail fast and show the last known listing *(backend, medium — needs 0102)*
 - [ ] 0447 Read-only control API for launchers and scripts *(desktop, low — state/open/run/search over a local channel; never changes files; needs 0442)*
 - [x] 0448 Split and multi-volume archives *(backend, medium — `.7z.001`, `.zip` + `.z01`, `.part1.rar`; needs 0076)*
-- [ ] 0449 Command-palette prefix modes *(frontend, low — `>` `@` `#` `$` `=` `?` `:` `!`; needs 0051)*
+- [ ] 0449 Command-palette prefix modes *(frontend, low — `>` `@` `#` `$` `?` `:` `!` `,`; `=` is 0570's; needs 0051)*
 - [x] 0450 Justified Photos view *(frontend, low — rows at each picture's aspect ratio, virtualised; needs 0134; done except the cloud-placeholder icon, blocked on 0445)*
 - [ ] 0451 "What Procyon won't do" and privacy page *(docs, low — every network connection, derived from the code)*
 - [ ] 0452 Ports in use, with the owning process and a stop action *(cross-cutting, medium — needs 0058)*
@@ -1015,3 +1015,14 @@ From the 2026-12-20 review. Numbers 0527–0532. Workspace restore is covered by
 ## Performance
 
 - [x] 0563 Copying many small files takes 6.9 times as long as `cp -R` *(backend, high — from 0440)*
+
+## Everyday utilities
+
+From a design interview on 2027-01-01, in the agreed order.
+
+- [ ] 0566 Separate macOS bundles for Apple Silicon and Intel *(release, medium)*
+- [ ] 0567 Clipboard editor with text and file transforms *(frontend, backend, medium)*
+- [ ] 0568 Password generator command *(frontend, medium)*
+- [ ] 0569 Convert an image to a favicon set *(backend, frontend, media, medium)*
+- [ ] 0570 Calculator with units in the command palette *(frontend, backend, low)*
+- [ ] 0571 Notes view: list, editor, preview and backlinks *(frontend, low)*
