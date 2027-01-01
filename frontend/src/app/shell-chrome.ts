@@ -5,6 +5,7 @@ import { AudioTagsDialog } from '../features/audio-tags/audio-tags-dialog';
 import { RulesDialog } from '../features/automation-rules/rules-dialog';
 import { ComicCompressionDialog } from '../features/comic-compression/comic-compression-dialog';
 import { SyncPlanDialog } from '../features/comparison/sync-plan-dialog';
+import { FaviconDialog } from '../features/favicon/favicon-dialog';
 import { FileDiffDialog } from '../features/file-diff/file-diff-dialog';
 import { ConvertGeoDialog } from '../features/geo/convert-geo-dialog';
 import { MinifyGeoDialog } from '../features/geo/minify-geo-dialog';
@@ -424,6 +425,18 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
             setRequest(shellState, 'imageBatchRequest', undefined);
             m.redraw();
           },
+        }),
+    },
+    {
+      id: 'FaviconDialog',
+      render: () =>
+        m(FaviconDialog, {
+          controller: requests(shellState).faviconController,
+          onClose: () => {
+            setRequest(shellState, 'faviconController', undefined);
+            m.redraw();
+          },
+          notify: (message) => toast({ text: message }),
         }),
     },
     {

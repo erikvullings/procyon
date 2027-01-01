@@ -2,6 +2,7 @@ import { CHANGE_ATTRIBUTES_ACTION_ID } from '../features/attributes/attribute-fo
 import { AUDIO_TAGS_ACTION_ID } from '../features/audio-tags/tag-form';
 import { RULES_ACTION_ID } from '../features/automation-rules/rule-form';
 import { COMPRESS_COMICS_ACTION_ID } from '../features/comic-compression/comic-compression';
+import { FAVICON_ACTION_ID } from '../features/favicon/favicon-controller';
 import {
   COMPARE_BY_CONTENT_ACTION_ID,
   COMPARE_FILES_ACTION_ID,
@@ -192,6 +193,7 @@ export function createActionsWiring(shellState: ShellState) {
           { requiresSelection: true },
         ),
       ),
+      descriptor(FAVICON_ACTION_ID, t('favicon', 'action'), { requiresSelection: true }),
       descriptor(CONVERT_GEO_ACTION_ID, t('geoConvert', 'action'), { requiresSelection: true }),
       descriptor(MINIFY_GEO_ACTION_ID, t('geoMinify', 'action'), { requiresSelection: true }),
     ];

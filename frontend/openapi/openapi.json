@@ -4569,6 +4569,64 @@
         }
       }
     },
+    "/api/v1/files/favicon": {
+      "post": {
+        "summary": "Draws a website icon set from a picture into a `favicon` folder.",
+        "operationId": "createFavicon",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFaviconRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateFaviconResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/files/font": {
       "post": {
         "summary": "The names and coverage of a font file.",
@@ -23932,6 +23990,68 @@
           }
         }
       },
+      "CreateFaviconRequestDto": {
+        "type": "object",
+        "description": "Draws a website icon set from a picture into a `favicon` folder.",
+        "required": [
+          "source",
+          "folder"
+        ],
+        "properties": {
+          "appName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name in the web manifest; empty when absent."
+          },
+          "conflict": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FaviconConflictDto",
+                "description": "Absent refuses when the folder exists."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "folder": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The folder the `favicon` folder goes into."
+          },
+          "source": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The SVG or raster picture."
+          }
+        }
+      },
+      "CreateFaviconResponseDto": {
+        "type": "object",
+        "description": "What was written.",
+        "required": [
+          "folder",
+          "files",
+          "html"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of the files in it."
+          },
+          "folder": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The folder holding the set."
+          },
+          "html": {
+            "type": "string",
+            "description": "The `<link>` elements for a page's head."
+          }
+        }
+      },
       "CreateFileTagRequestDto": {
         "type": "object",
         "description": "Creates a tag (`POST /api/v1/tags`).",
@@ -27610,6 +27730,14 @@
           }
         ],
         "description": "Scalar values accepted in lists and range bounds. `Json` preserves malformed\nnested input for validation instead of silently changing its shape."
+      },
+      "FaviconConflictDto": {
+        "type": "string",
+        "description": "What to do when a `favicon` folder is there already.",
+        "enum": [
+          "replace",
+          "keepBoth"
+        ]
       },
       "FavouriteLocationDto": {
         "type": "object",

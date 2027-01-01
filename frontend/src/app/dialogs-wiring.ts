@@ -8,6 +8,11 @@ import {
   isComicEntry,
 } from '../features/comic-compression/comic-compression';
 import {
+  createFaviconController,
+  FAVICON_ACTION_ID,
+  isFaviconSource,
+} from '../features/favicon/favicon-controller';
+import {
   COMPARE_BY_CONTENT_ACTION_ID,
   COMPARE_FILES_ACTION_ID,
   RESOLVE_CONFLICTS_ACTION_ID,
@@ -690,6 +695,27 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     m.redraw();
   }
 
+  function beginFavicon(invocation: ActionInvocationContext | undefined): void {
+    const [entry] = actedOnEntries(invocation).filter((candidate) =>
+      isFaviconSource(candidate.name),
+    );
+    if (entry === undefined) {
+      toast({ text: t('favicon', 'noSource') });
+      return;
+    }
+    const controller = createFaviconController(
+      shellState.client,
+      { source: entry.location, name: entry.name, folder: parentLocation(entry.location) },
+      () => m.redraw(),
+      () => {
+        for (const paneId of ui(shellState).workspace?.paneOrder ?? [])
+          core.refetchAffectedPanes(paneId);
+      },
+    );
+    setRequest(shellState, 'faviconController', controller);
+    m.redraw();
+  }
+
   function runImageTransform(
     files: readonly Location[],
     transform: ImageTransform,
@@ -1193,6 +1219,10 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     }
     if (actionId === PDF_TOOLS_ACTION_ID) {
       beginPdfTools(invocation);
+      return true;
+    }
+    if (actionId === FAVICON_ACTION_ID) {
+      beginFavicon(invocation);
       return true;
     }
     if (actionId === IMAGE_BATCH_ACTION_ID) {

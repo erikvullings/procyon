@@ -75,6 +75,8 @@ import type {
   CorpusThemeStatus,
   CorpusThemesResponse,
   CreateConnectionRequest,
+  CreateFaviconRequest,
+  CreateFaviconResult,
   CreateFileTagRequest,
   CreateSemanticIndexRemovalPlanRequest,
   CreateSemanticInstallationOfferRequest,
@@ -2552,6 +2554,10 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   loadEditableFile(request: LoadEditableFileRequest, signal?: AbortSignal): Promise<EditableFile> {
     return invoke<EditableFile>('load_editable_file', { request }, signal);
+  }
+
+  createFavicon(request: CreateFaviconRequest, signal?: AbortSignal): Promise<CreateFaviconResult> {
+    return invoke<CreateFaviconResult>('create_favicon', { request }, signal);
   }
 
   createFileWithContent(

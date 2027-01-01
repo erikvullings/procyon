@@ -1866,6 +1866,11 @@ service_command! {
 }
 
 service_command! {
+/// Draws a website icon set into a `favicon` folder (task 0569).
+    [async result] create_favicon(request: fm_transport_dto::CreateFaviconRequestDto) -> fm_transport_dto::CreateFaviconResponseDto;
+}
+
+service_command! {
 /// Creates a file with the given content; refuses to replace one (task 0567).
     [async result] create_file_with_content(request: fm_transport_dto::CreateFileWithContentRequestDto) -> ();
 }

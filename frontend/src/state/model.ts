@@ -15,6 +15,7 @@ import {
   DEFAULT_ENTRY_FORMAT_SETTINGS,
   type EntryFormatSettings,
 } from '../features/entry-formatting/entry-formatting';
+import type { FaviconController } from '../features/favicon/favicon-controller';
 import type { FileDiffRequest } from '../features/file-diff/file-diff-dialog';
 import type { ConvertGeoRequest } from '../features/geo/convert-geo-dialog';
 import type { MinifyGeoRequest } from '../features/geo/minify-geo-dialog';
@@ -235,6 +236,7 @@ export interface RequestsState {
   readonly changeAttributesRequest?: ChangeAttributesRequest;
   readonly convertGeoRequest?: ConvertGeoRequest;
   readonly imageBatchRequest?: ImageBatchRequest;
+  readonly faviconController?: FaviconController;
   readonly pdfToolsRequest?: PdfToolsRequest;
   readonly audioTagsRequest?: AudioTagsRequest;
   readonly settingsTransferRequest?: SettingsTransferRequest;

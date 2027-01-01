@@ -7,6 +7,42 @@ use uuid::Uuid;
 
 use crate::location::LocationDto;
 
+/// What to do when a `favicon` folder is there already.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum FaviconConflictDto {
+    /// Write into it, replacing the icon files it holds.
+    Replace,
+    /// Make a second folder beside it.
+    KeepBoth,
+}
+
+/// Draws a website icon set from a picture into a `favicon` folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateFaviconRequestDto {
+    /// The SVG or raster picture.
+    pub source: LocationDto,
+    /// The folder the `favicon` folder goes into.
+    pub folder: LocationDto,
+    /// The name in the web manifest; empty when absent.
+    pub app_name: Option<String>,
+    /// Absent refuses when the folder exists.
+    pub conflict: Option<FaviconConflictDto>,
+}
+
+/// What was written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateFaviconResponseDto {
+    /// The folder holding the set.
+    pub folder: LocationDto,
+    /// The names of the files in it.
+    pub files: Vec<String>,
+    /// The `<link>` elements for a page's head.
+    pub html: String,
+}
+
 /// Supplies a password for one archive to the current backend session.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

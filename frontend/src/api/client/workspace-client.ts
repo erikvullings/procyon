@@ -13,6 +13,8 @@ import type {
   Connection,
   ConnectionId,
   CreateConnectionRequest,
+  CreateFaviconRequest,
+  CreateFaviconResult,
   CreateFileTagRequest,
   CreateShareLinkRequest,
   CreateWorkspaceRequest,
@@ -614,6 +616,9 @@ export interface WorkspaceClient {
     expectedRevision: number,
     signal?: AbortSignal,
   ): Promise<WorkspaceProjection>;
+
+  /** Draws a website icon set into a `favicon` folder; refuses an existing one unless told. */
+  createFavicon(request: CreateFaviconRequest, signal?: AbortSignal): Promise<CreateFaviconResult>;
 
   /** Creates a file holding `dataBase64` (at most 20 MiB); refuses to replace one. */
   createFileWithContent(

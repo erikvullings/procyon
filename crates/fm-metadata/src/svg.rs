@@ -144,6 +144,19 @@ fn on_render_thread<T: Send + 'static>(
     }
 }
 
+/// An SVG drawn so that its longest side is `max_edge`, under the same limits as a thumbnail.
+pub(crate) fn rasterise_svg(bytes: &[u8], max_edge: u32) -> Option<image::RgbaImage> {
+    if bytes.len() as u64 > MAX_SVG_BYTES || !within_limits(bytes) {
+        return None;
+    }
+    let source = bytes.to_vec();
+    on_render_thread(&RENDERING, RENDER_DEADLINE, move || {
+        render(&source, max_edge)
+    })
+    .ok()
+    .flatten()
+}
+
 /// The thumbnail of an SVG, drawn to fit `size`.
 pub fn generate_svg_thumbnail(
     bytes: &[u8],

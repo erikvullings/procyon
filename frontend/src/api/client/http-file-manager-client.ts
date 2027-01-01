@@ -62,6 +62,8 @@ import type {
   CorpusThemeStatus,
   CorpusThemesResponse,
   CreateConnectionRequest,
+  CreateFaviconRequest,
+  CreateFaviconResult,
   CreateFileTagRequest,
   CreateSemanticIndexRemovalPlanRequest,
   CreateSemanticInstallationOfferRequest,
@@ -491,6 +493,7 @@ import {
   getCorpusThemeStatus as requestCorpusThemeStatus,
   analyzeCorpusThemes as requestCorpusThemesAnalysis,
   exportCorpusThemes as requestCorpusThemesExport,
+  createFavicon as requestCreateFavicon,
   createFileTag as requestCreateFileTag,
   createFileWithContent as requestCreateFileWithContent,
   createVault as requestCreateVaultCall,
@@ -3250,6 +3253,10 @@ export class HttpFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<EditableFile> {
     return expectStatus('loadEditableFile', 200, requestLoadEditableFile(request, init(signal)));
+  }
+
+  createFavicon(request: CreateFaviconRequest, signal?: AbortSignal): Promise<CreateFaviconResult> {
+    return expectStatus('createFavicon', 200, requestCreateFavicon(request, init(signal)));
   }
 
   async createFileWithContent(

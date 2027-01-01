@@ -1,6 +1,6 @@
 # 0569 Convert an image to a favicon set
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, frontend, media
 Depends on: none
@@ -22,3 +22,6 @@ Turn a selected SVG, PNG or JPEG into a website icon set, as favicon.io does (th
 
 ## Agent Notes
 - 2027-01-01: Written from a design interview with the user; decisions above are agreed. Not started.
+- 2027-01-01: Done. Action `client.favicon` -> dialog (`frontend/src/features/favicon/`) -> `create_favicon` (`crates/fm-application/src/media/favicon.rs`, `POST /api/v1/files/favicon`); drawing in `crates/fm-metadata/src/favicon.rs`. Output goes to `favicon/` beside the source; existing folder: Replace / Keep both. HTML is offered for copying, not written.
+- SVG with `<text>` is refused (no fonts). Of a multi-selection only the first picture is used. A write failing midway (disk full, dropped SFTP) leaves a partial set.
+- Not verified: dialog in the running app (jsdom test only), Windows.

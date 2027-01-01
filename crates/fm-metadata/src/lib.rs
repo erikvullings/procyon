@@ -12,6 +12,7 @@ mod certificate;
 mod color;
 mod embedded_thumbnail;
 pub mod executable;
+mod favicon;
 mod font;
 mod heif;
 mod image_batch;
@@ -53,6 +54,7 @@ pub use embedded_thumbnail::{
     EMBEDDED_PREVIEW_PREFIX_BYTES, jpeg_with_embedded_preview_for_tests,
     thumbnail_from_embedded_preview,
 };
+pub use favicon::{FaviconError, FaviconFile, favicon_images};
 pub use font::{FontError, FontInfo, read_font_info};
 pub use heif::{
     SUPPORTED_HEIF_EXTENSIONS, generate_heif_thumbnail, heif_with_jpeg_for_tests,

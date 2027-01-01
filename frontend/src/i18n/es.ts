@@ -6766,4 +6766,18 @@ export const es = {
     newUuid: 'Nuevo UUID',
     timestampHint: 'Una hora Unix o una fecha como 2027-01-31T12:00:00Z',
   },
+  favicon: {
+    action: 'Convertir en favicon…',
+    title: 'Convertir en favicon',
+    appName: 'Nombre de la aplicación (opcional)',
+    done: 'Iconos escritos en {path}',
+    html: 'HTML para la cabecera de la página',
+    copyHtml: 'Copiar HTML',
+    copied: 'Copiado al portapapeles.',
+    exists: 'Aquí ya hay una carpeta «favicon».',
+    replace: 'Sustituir iconos',
+    keepBoth: 'Conservar ambos',
+    create: 'Crear',
+    noSource: 'Selecciona una imagen SVG, PNG, JPEG, WebP o GIF.',
+  },
 } as const satisfies LocalisedCatalogue<EnglishCatalogue>;

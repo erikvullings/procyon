@@ -76,6 +76,8 @@ import type {
   CorpusThemeStatusDto,
   CorpusThemesResponseDto,
   CreateConnectionRequestDto,
+  CreateFaviconRequestDto,
+  CreateFaviconResponseDto,
   CreateFileTagRequestDto,
   CreateFileWithContentRequestDto,
   CreateSemanticIndexRemovalPlanRequestDto,
@@ -5631,6 +5633,59 @@ export const readExecutable = async (readExecutableRequestDto: ReadExecutableReq
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(readExecutableRequestDto)
+  }
+);}
+
+
+
+export type createFaviconResponse200 = {
+  data: CreateFaviconResponseDto
+  status: 200
+}
+
+export type createFaviconResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type createFaviconResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type createFaviconResponse409 = {
+  data: ApplicationErrorDto
+  status: 409
+}
+
+export type createFaviconResponseSuccess = (createFaviconResponse200) & {
+  headers: Headers;
+};
+export type createFaviconResponseError = (createFaviconResponse400 | createFaviconResponse403 | createFaviconResponse409) & {
+  headers: Headers;
+};
+
+export type createFaviconResponse = (createFaviconResponseSuccess | createFaviconResponseError)
+
+export const getCreateFaviconUrl = () => {
+
+
+
+
+  return `/api/v1/files/favicon`
+}
+
+/**
+ * @summary Draws a website icon set from a picture into a `favicon` folder.
+ */
+export const createFavicon = async (createFaviconRequestDto: CreateFaviconRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<createFaviconResponse> => {
+
+  return fetchMutator<createFaviconResponse>(getCreateFaviconUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createFaviconRequestDto)
   }
 );}
 

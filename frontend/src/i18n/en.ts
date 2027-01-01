@@ -6614,6 +6614,20 @@ export const en = {
     newUuid: 'New UUID',
     timestampHint: 'A Unix time or a date such as 2027-01-31T12:00:00Z',
   },
+  favicon: {
+    action: 'Convert to favicon…',
+    title: 'Convert to favicon',
+    appName: 'App name (optional)',
+    done: 'Icons written to {path}',
+    html: 'HTML for the page head',
+    copyHtml: 'Copy HTML',
+    copied: 'Copied to the clipboard.',
+    exists: 'A “favicon” folder is here already.',
+    replace: 'Replace icons',
+    keepBoth: 'Keep both',
+    create: 'Create',
+    noSource: 'Select an SVG, PNG, JPEG, WebP or GIF picture.',
+  },
 } as const satisfies CatalogueShape;
 
 /** Canonical translation groups and keys. Values remain locale-specific. */

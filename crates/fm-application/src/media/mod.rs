@@ -8,6 +8,7 @@ pub(crate) mod comic_compression;
 pub(crate) mod content_streaming;
 pub(crate) mod docx_preview;
 pub(crate) mod executable_preview;
+pub(crate) mod favicon;
 pub(crate) mod font_preview;
 pub(crate) mod geo_files;
 pub(crate) mod geo_transform;

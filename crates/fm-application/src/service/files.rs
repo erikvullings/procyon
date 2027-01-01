@@ -13,6 +13,14 @@ impl FileManagerService {
         crate::files::hydration::hydrate(&self.providers, location, cancellation).await
     }
 
+    /// Draws a website icon set into a `favicon` folder (task 0569).
+    pub async fn create_favicon(
+        &self,
+        request: fm_transport_dto::CreateFaviconRequestDto,
+    ) -> Result<fm_transport_dto::CreateFaviconResponseDto, ApplicationError> {
+        crate::media::favicon::create_favicon(&self.providers, request).await
+    }
+
     /// Creates a file with the given content; refuses to replace one (task 0567).
     pub async fn create_file_with_content(
         &self,

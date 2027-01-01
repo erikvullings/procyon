@@ -6769,4 +6769,18 @@ export const nl = {
     newUuid: 'Nieuwe UUID',
     timestampHint: 'Een Unix-tijd of een datum zoals 2027-01-31T12:00:00Z',
   },
+  favicon: {
+    action: 'Omzetten naar favicon…',
+    title: 'Omzetten naar favicon',
+    appName: 'Naam van de app (optioneel)',
+    done: 'Pictogrammen geschreven in {path}',
+    html: 'HTML voor de paginakop',
+    copyHtml: 'HTML kopiëren',
+    copied: 'Naar het klembord gekopieerd.',
+    exists: 'Hier staat al een map “favicon”.',
+    replace: 'Pictogrammen vervangen',
+    keepBoth: 'Beide houden',
+    create: 'Maken',
+    noSource: 'Selecteer een SVG-, PNG-, JPEG-, WebP- of GIF-afbeelding.',
+  },
 } as const satisfies LocalisedCatalogue<EnglishCatalogue>;

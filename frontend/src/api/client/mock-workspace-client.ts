@@ -20,6 +20,8 @@ import type {
   Connection,
   ConnectionId,
   CreateConnectionRequest,
+  CreateFaviconRequest,
+  CreateFaviconResult,
   CreateFileTagRequest,
   CreateShareLinkRequest,
   CreateWorkspaceRequest,
@@ -1372,6 +1374,26 @@ export class MockWorkspaceClient implements WorkspaceClient {
         lineEnding:
           ({ crlf: 'crlf', cr: 'cr' } as const)[detectLineEnding(decoded) as 'crlf' | 'cr'] ?? 'lf',
         byteOrderMark: detected.bomLength > 0 && detected.label === label,
+      };
+    });
+  }
+
+  createFavicon(request: CreateFaviconRequest, signal?: AbortSignal): Promise<CreateFaviconResult> {
+    return this.ctx.perform('createFavicon', signal, () => {
+      // The mock draws nothing; it only remembers which folder it wrote.
+      const base = request.folder.uri.replace(/\/+$/u, '');
+      let uri = `${base}/favicon`;
+      if (this.ctx.fileContents.has(`${uri}/favicon.ico`)) {
+        if (request.conflict == null) {
+          throw new MockClientError('destinationAlreadyExists', 'The folder already exists.');
+        }
+        if (request.conflict === 'keepBoth') uri = `${base}/favicon%20(1)`;
+      }
+      this.ctx.fileContents.set(`${uri}/favicon.ico`, new Uint8Array());
+      return {
+        folder: { ...request.folder, uri },
+        files: ['favicon.ico'],
+        html: '<link rel="icon" href="/favicon.ico">',
       };
     });
   }

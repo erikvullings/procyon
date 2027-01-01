@@ -181,6 +181,7 @@ export type MockClientMethod =
   | 'captureNote'
   | 'saveNoteAttachment'
   | 'createFileWithContent'
+  | 'createFavicon'
   | 'updateSettings'
   | 'getWorkspace'
   | 'listWorkspaces'
