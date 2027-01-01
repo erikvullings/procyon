@@ -1025,4 +1025,4 @@ From a design interview on 2027-01-01, in the agreed order.
 - [x] 0568 Password generator command *(frontend, medium)*
 - [x] 0569 Convert an image to a favicon set *(backend, frontend, media, medium)*
 - [x] 0570 Calculator with units in the command palette *(frontend, backend, low)*
-- [ ] 0571 Notes view: list, editor, preview and backlinks *(frontend, low)*
+- [x] 0571 Notes view: list, editor, preview and backlinks *(frontend, low)*

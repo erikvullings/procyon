@@ -172,6 +172,7 @@ export interface ActionCommandControllerContext {
   openKnowledgeSearch(): void;
   openThemes(): void;
   openTools?(tool?: ToolId): void;
+  openNotesView?(): void;
   /** Scans `entry`'s well-known related-file locations and opens the review checklist before
    * anything is deleted (task 0148's macOS application uninstaller). */
   uninstallApplication(paneId: PaneId, entry: EntrySummary): void;
@@ -639,6 +640,10 @@ export function createActionCommandController(
     }
     if (action.id === 'client.tools') {
       context.openTools?.();
+      return;
+    }
+    if (action.id === 'client.notes') {
+      context.openNotesView?.();
       return;
     }
     if (action.id === 'client.generatePassword') {

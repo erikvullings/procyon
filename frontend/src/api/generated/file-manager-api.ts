@@ -270,6 +270,7 @@ import type {
   NoteBacklinksDto,
   NoteBacklinksRequestDto,
   NoteDto,
+  NoteListDto,
   NoteRenamePreviewDto,
   NoteRenameRequestDto,
   NoteTargetDto,
@@ -10153,6 +10154,51 @@ export const captureNote = async (captureNoteRequestDto: CaptureNoteRequestDto, 
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(captureNoteRequestDto)
+  }
+);}
+
+
+
+export type listNotesResponse200 = {
+  data: NoteListDto
+  status: 200
+}
+
+export type listNotesResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type listNotesResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type listNotesResponseSuccess = (listNotesResponse200) & {
+  headers: Headers;
+};
+export type listNotesResponseError = (listNotesResponse400 | listNotesResponse403) & {
+  headers: Headers;
+};
+
+export type listNotesResponse = (listNotesResponseSuccess | listNotesResponseError)
+
+export const getListNotesUrl = () => {
+
+
+
+
+  return `/api/v1/notes/list`
+}
+
+export const listNotes = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<listNotesResponse> => {
+
+  return fetchMutator<listNotesResponse>(getListNotesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

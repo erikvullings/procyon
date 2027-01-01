@@ -329,3 +329,25 @@ pub struct NoteAttachmentDto {
     /// The Markdown that shows it from the note.
     pub markdown: String,
 }
+
+/// One note in the list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteListEntryDto {
+    /// The note.
+    pub location: LocationDto,
+    /// Its path inside the notes folder.
+    pub path: String,
+    /// Milliseconds since the Unix epoch, when the folder's provider knows.
+    pub modified_at: Option<i64>,
+}
+
+/// The notes in the notes folder, most recently changed first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteListDto {
+    /// At most 2000 notes.
+    pub notes: Vec<NoteListEntryDto>,
+    /// There are more notes than are listed.
+    pub truncated: bool,
+}

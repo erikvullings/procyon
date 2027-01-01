@@ -150,3 +150,27 @@ async fn a_file_outside_the_folder_has_no_backlinks() {
     let outside = location_of(other.path()).join("a.md").unwrap();
     assert!(notes.backlinks(&outside).await.unwrap().is_none());
 }
+
+#[tokio::test]
+async fn every_note_is_listed_newest_first() {
+    let settings_dir = tempfile::tempdir().unwrap();
+    let notes_dir = tempfile::tempdir().unwrap();
+    fs::create_dir(notes_dir.path().join("daily")).unwrap();
+    for name in ["old.md", "daily/new.md", "skipped.png"] {
+        fs::write(notes_dir.path().join(name), "text").unwrap();
+    }
+    fs::File::options()
+        .write(true)
+        .open(notes_dir.path().join("old.md"))
+        .unwrap()
+        .set_modified(std::time::SystemTime::UNIX_EPOCH)
+        .unwrap();
+    let notes = service(settings_dir.path(), None);
+    notes.set_root(location_of(notes_dir.path())).await.unwrap();
+
+    let listed = notes.list(&notes.store().await.unwrap()).await;
+
+    let paths: Vec<_> = listed.notes.iter().map(|note| note.path.as_str()).collect();
+    assert_eq!(paths, ["daily/new.md", "old.md"]);
+    assert!(!listed.truncated);
+}

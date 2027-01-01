@@ -2954,6 +2954,11 @@ service_command! {
 }
 
 service_command! {
+/// Every note in the notes folder (task 0571).
+    [async result] list_notes() -> fm_transport_dto::NoteListDto;
+}
+
+service_command! {
 /// Opens or creates today's note (task 0531).
     [async result] open_daily_note(request: fm_transport_dto::DailyNoteRequestDto) -> fm_transport_dto::NoteTargetDto;
 }

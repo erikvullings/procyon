@@ -8892,6 +8892,43 @@
         }
       }
     },
+    "/api/v1/notes/list": {
+      "get": {
+        "operationId": "listNotes",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteListDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/notes/preferences": {
       "get": {
         "operationId": "getNotesPreferences",
@@ -36436,6 +36473,53 @@
             "format": "int32",
             "description": "Zero-based line number.",
             "minimum": 0
+          }
+        }
+      },
+      "NoteListDto": {
+        "type": "object",
+        "description": "The notes in the notes folder, most recently changed first.",
+        "required": [
+          "notes",
+          "truncated"
+        ],
+        "properties": {
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoteListEntryDto"
+            },
+            "description": "At most 2000 notes."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "There are more notes than are listed."
+          }
+        }
+      },
+      "NoteListEntryDto": {
+        "type": "object",
+        "description": "One note in the list.",
+        "required": [
+          "location",
+          "path"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The note."
+          },
+          "modifiedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Milliseconds since the Unix epoch, when the folder's provider knows."
+          },
+          "path": {
+            "type": "string",
+            "description": "Its path inside the notes folder."
           }
         }
       },

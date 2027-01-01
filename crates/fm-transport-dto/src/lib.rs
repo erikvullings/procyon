@@ -364,10 +364,10 @@ pub use network::{
 pub use notes::{
     ApplyNoteRenameRequestDto, CaptureNoteRequestDto, DailyNoteRequestDto, DraftNoteRequestDto,
     NoteAttachmentDto, NoteBacklinkDto, NoteBacklinksDto, NoteBacklinksRequestDto, NoteDraftDto,
-    NoteDto, NoteHitDto, NoteLineChangeDto, NoteProposalDto, NoteRenamePreviewDto,
-    NoteRenameRequestDto, NoteRewriteDto, NoteTargetDto, NotesCaptureTargetDto,
-    NotesPreferencesDto, NotesSearchResultDto, NotesSearchStrategyDto, NotesSetupDto,
-    ReadNoteRequestDto, SaveNoteAttachmentRequestDto, SearchNotesRequestDto,
+    NoteDto, NoteHitDto, NoteLineChangeDto, NoteListDto, NoteListEntryDto, NoteProposalDto,
+    NoteRenamePreviewDto, NoteRenameRequestDto, NoteRewriteDto, NoteTargetDto,
+    NotesCaptureTargetDto, NotesPreferencesDto, NotesSearchResultDto, NotesSearchStrategyDto,
+    NotesSetupDto, ReadNoteRequestDto, SaveNoteAttachmentRequestDto, SearchNotesRequestDto,
     SetNotesRootRequestDto,
 };
 pub use operation::{

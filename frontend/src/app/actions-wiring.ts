@@ -393,6 +393,15 @@ export function createActionsWiring(shellState: ShellState) {
         source: { kind: 'core' },
       },
       {
+        id: 'client.notes',
+        title: t('notes', 'viewTitle'),
+        description: t('notes', 'viewDescription'),
+        category: 'tools',
+        defaultShortcuts: [],
+        contextRequirements: {},
+        source: { kind: 'core' },
+      },
+      {
         id: 'client.generatePassword',
         title: t('tools', 'generatePassword'),
         description: t('tools', 'generatePasswordDescription'),

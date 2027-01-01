@@ -55,6 +55,8 @@ export interface NotesControllerContext {
   redraw(): void;
   /** Opens a note in the editor (task 0531). */
   openNote(location: Location): Promise<void>;
+  /** A note was renamed with its links (task 0571). */
+  renamed?(from: Location, to: Location): void;
 }
 
 /** What the person may change in a review. */

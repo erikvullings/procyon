@@ -5,6 +5,7 @@ import type {
   NoteAttachment,
   NoteBacklinks,
   NoteDraft,
+  NoteList,
   NoteRenamePreview,
   NotesPreferences,
   NotesSearchResult,
@@ -25,6 +26,8 @@ export interface NotesClient {
   setNotesRoot(location: Location, signal?: AbortSignal): Promise<NotesSetup>;
   /** Searches notes: semantically when the folder is indexed, by text otherwise. */
   searchNotes(request: SearchNotesRequest, signal?: AbortSignal): Promise<NotesSearchResult>;
+  /** Every note in the notes folder (task 0571). */
+  listNotes(signal?: AbortSignal): Promise<NoteList>;
   /** Reads one note inside the notes folder. */
   readNote(path: string, signal?: AbortSignal): Promise<Note>;
   /** Drafts a note from a terminal assistant session. Desktop only; nothing is written. */

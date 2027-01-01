@@ -1,6 +1,6 @@
 # 0571 Notes view: list, editor, preview and backlinks
 
-Status: open
+Status: done
 Priority: low
 Subsystem: frontend
 Depends on: none
@@ -20,3 +20,6 @@ A small personal knowledge view over the existing notes, like a simple Obsidian.
 
 ## Agent Notes
 - 2027-01-01: Written from a design interview with the user; decisions above are agreed. Not started.
+- 2027-01-01: Done. "Notes" tab (action `client.notes`): `frontend/src/features/notes/notes-view{,-controller}.ts`, `app/notes-view-wiring.ts`, one per workspace. New backend part: `list_notes` (`GET /api/v1/notes/list`, most recent first, the first 2000 found). A plain textarea with preview, not the CodeMirror editor; edits are saved on blur, Ctrl/Cmd+S, before another note and on tab close, with the revision check, so a conflict never overwrites; a tab closed with a refused save keeps the text as a `(unsaved DATE)` copy. Rename goes through the 0531 dialog; `renamed` tells open tabs to follow.
+- Known limits: relative images are not shown in the preview; search returns at most 20 hits.
+- Not verified: desktop app and a real notes folder; tried in the browser mock.

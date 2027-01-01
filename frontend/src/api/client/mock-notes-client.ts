@@ -6,6 +6,7 @@ import type {
   NoteBacklinks,
   NoteDraft,
   NoteHit,
+  NoteList,
   NoteRenamePreview,
   NotesPreferences,
   NotesSearchResult,
@@ -80,6 +81,21 @@ export class MockNotesClient implements NotesClient {
 
   getNotesSetup(signal?: AbortSignal): Promise<NotesSetup> {
     return this.ctx.perform('getNotesSetup', signal, () => this.setup());
+  }
+
+  listNotes(signal?: AbortSignal): Promise<NoteList> {
+    return this.ctx.perform('listNotes', signal, () => {
+      if (this.root === undefined) {
+        throw new MockClientError('invalidRequest', 'Notes are not set up yet.');
+      }
+      return {
+        notes: Object.keys(this.notes).map((path) => ({
+          location: this.noteLocation(path),
+          path,
+        })),
+        truncated: false,
+      };
+    });
   }
 
   setNotesRoot(location: Location, signal?: AbortSignal): Promise<NotesSetup> {

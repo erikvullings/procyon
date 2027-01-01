@@ -221,6 +221,7 @@ import type {
   NoteAttachment,
   NoteBacklinks,
   NoteDraft,
+  NoteList,
   NoteRenamePreview,
   NotesPreferences,
   NotesSearchResult,
@@ -2000,6 +2001,10 @@ export class TauriFileManagerClient implements FileManagerClient {
     return operationFromDto(
       await invoke<OperationDto>('rename_note', { request: { from, to, token } }, signal),
     );
+  }
+
+  listNotes(signal?: AbortSignal): Promise<NoteList> {
+    return invoke<NoteList>('list_notes', undefined, signal);
   }
 
   openDailyNote(date: string, signal?: AbortSignal): Promise<NoteTarget> {

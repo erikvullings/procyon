@@ -204,6 +204,7 @@ import type {
   NoteAttachment,
   NoteBacklinks,
   NoteDraft,
+  NoteList,
   NoteRenamePreview,
   NotesPreferences,
   NotesSearchResult,
@@ -646,6 +647,7 @@ import {
   saveNoteAttachment as requestNoteAttachment,
   getNoteBacklinks as requestNoteBacklinks,
   captureNote as requestNoteCapture,
+  listNotes as requestNoteList,
   readNote as requestNoteRead,
   renameNote as requestNoteRename,
   previewNoteRename as requestNoteRenamePreview,
@@ -2656,6 +2658,10 @@ export class HttpFileManagerClient implements FileManagerClient {
     return operationFromDto(
       await expectStatus('renameNote', 200, requestNoteRename({ from, to, token }, init(signal))),
     );
+  }
+
+  async listNotes(signal?: AbortSignal): Promise<NoteList> {
+    return expectStatus('listNotes', 200, requestNoteList(init(signal)));
   }
 
   async openDailyNote(date: string, signal?: AbortSignal): Promise<NoteTarget> {

@@ -103,6 +103,8 @@ import { createPaneDropTargets } from './pane-drop-targets';
 /** Thumbnails shown either side of the current lightbox item. */
 const STRIP_RADIUS = 8;
 
+import { NotesView } from '../notes/notes-view';
+import type { NotesViewController } from '../notes/notes-view-controller';
 import {
   type AdvancedFilterCriteria,
   advancedFilterNotices,
@@ -256,6 +258,7 @@ export interface PaneContentState {
   readonly knowledgeSearchByTab: Map<string, KnowledgeSearchTabState>;
   readonly themesByTab: Map<string, ThemesTabState>;
   readonly toolsByTab: Map<string, { readonly controller: ToolsController }>;
+  readonly notesByTab: Map<string, { readonly controller: NotesViewController }>;
   readonly knowledgeAnswerRevision: number;
   // Controller accessors
   readonly navigation: NavigationController;
@@ -736,6 +739,7 @@ export function createPaneContentBuilder(
       key === undefined ? undefined : context.state().knowledgeSearchByTab.get(key);
     const themes = key === undefined ? undefined : context.state().themesByTab.get(key);
     const tools = key === undefined ? undefined : context.state().toolsByTab.get(key);
+    const notesView = key === undefined ? undefined : context.state().notesByTab.get(key);
     const assistant = key === undefined ? undefined : context.state().assistantByTab.get(key);
     const chat = key === undefined ? undefined : context.state().chatByTab.get(key);
     const image = key === undefined ? undefined : context.state().imageByTab.get(key);
@@ -760,6 +764,9 @@ export function createPaneContentBuilder(
       }
       if (context.state().toolsByTab.has(context.tabKey(paneId, tabId))) {
         viewerTitles.set(tabId, t('tools', 'tabTitle'));
+      }
+      if (context.state().notesByTab.has(context.tabKey(paneId, tabId))) {
+        viewerTitles.set(tabId, t('notes', 'viewTitle'));
       }
       if (context.state().assistantByTab.has(context.tabKey(paneId, tabId))) {
         viewerTitles.set(tabId, t('assistant', 'title'));
@@ -1615,6 +1622,7 @@ export function createPaneContentBuilder(
                     (knowledgeSearch !== undefined ||
                       themes !== undefined ||
                       tools !== undefined ||
+                      notesView !== undefined ||
                       context.state().viewerByTab.has(key))
                   ? {
                       // Themes, search and viewers draw their own header with the new-tab button.
@@ -1624,6 +1632,21 @@ export function createPaneContentBuilder(
                           return m(ToolsView, {
                             controller: tools.controller,
                             onNewTab: () => context.openNewTab?.(paneId),
+                            notify: (message: string) => void toast({ text: message }),
+                          });
+                        }
+                        if (notesView !== undefined) {
+                          return m(NotesView, {
+                            controller: notesView.controller,
+                            client,
+                            onNewTab: () => context.openNewTab?.(paneId),
+                            onSetUp: () => {
+                              void context.notesController?.()?.openSetup();
+                            },
+                            onRename: (location, path) => {
+                              void context.notesController?.()?.openRename(location, path);
+                            },
+                            onExternalLink: (url) => void client.openExternalUrl(url),
                             notify: (message: string) => void toast({ text: message }),
                           });
                         }

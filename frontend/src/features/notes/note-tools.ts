@@ -24,6 +24,8 @@ export interface NoteToolsContext {
   redraw(): void;
   /** Opens a note in the editor. */
   openNote(location: Location): Promise<void>;
+  /** A note was renamed with its links. */
+  renamed?(from: Location, to: Location): void;
 }
 
 /** What came of offering to update links while a file is renamed or moved. */
@@ -161,6 +163,7 @@ export function createNoteTools(context: NoteToolsContext, setUp: () => Promise<
         const operation = await client().renameNote(from, to, preview.token);
         set({ phase: 'closed' });
         settle({ kind: 'done', operation });
+        context.renamed?.(from, to);
       } catch (error) {
         // The notes may have changed: show what would change now before asking again.
         let fresh = state.preview;

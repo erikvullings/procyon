@@ -76,6 +76,13 @@ export function moveTabState(
     toolsTab.paneId = targetPaneId;
     shellState.toolsByTab.set(targetKey, toolsTab);
   }
+  const notesTab = shellState.notesByTab.get(sourceKey);
+  if (notesTab !== undefined) {
+    shellState.notesByTab.delete(sourceKey);
+    notesTab.key = targetKey;
+    notesTab.paneId = targetPaneId;
+    shellState.notesByTab.set(targetKey, notesTab);
+  }
   const assistantTab = shellState.assistantByTab.get(sourceKey);
   if (assistantTab !== undefined) {
     shellState.assistantByTab.delete(sourceKey);
@@ -162,6 +169,7 @@ export function swapPaneTabSets(shellState: ShellState, paneAId: PaneId, paneBId
     shellState.knowledgeSearchByTab,
     shellState.themesByTab,
     shellState.toolsByTab,
+    shellState.notesByTab,
     shellState.assistantByTab,
     shellState.chatByTab,
     shellState.imageByTab,

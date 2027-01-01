@@ -94,6 +94,7 @@ import {
 import { withNoteLinkUpdates } from '../features/notes/note-link-updates';
 import { createNotesController } from '../features/notes/notes-controller';
 import { NotesDialogs } from '../features/notes/notes-dialogs';
+import { isDirty } from '../features/notes/notes-view-controller';
 import {
   type BackgroundJob,
   itemProgressSummary,
@@ -157,6 +158,7 @@ import { absolutePathOf, shellQuote } from '../features/terminal/terminal-paths'
 import { focusOpenedTerminal, isTerminalVisible } from '../features/terminal/terminal-state';
 import { applyActiveTheme } from '../themes/apply-theme';
 import { toast } from '../utilities/toast';
+import { createNotesViewWiring } from './notes-view-wiring';
 import { createToolsWiring } from './tools-wiring';
 import '../features/toolbar/command-sidebar.css';
 import { actionIcon } from '../components/action-icons';
@@ -630,6 +632,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   assistantWiring = createAssistantWiring(shellState, core);
   chatWiring = createChatWiring(shellState, core);
   const toolsWiring = createToolsWiring(shellState, core);
+  const notesViewWiring = createNotesViewWiring(shellState, core);
   imageWiring = createImageWiring(shellState, core);
   treeWiring = createTreeWiring(shellState, core);
   dropWiring = createDropWiring(shellState, () =>
@@ -1131,6 +1134,16 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     shellState.knowledgeSearchByTab.delete(key);
     shellState.themesByTab.delete(key);
     shellState.toolsByTab.delete(key);
+    void shellState.notesByTab
+      .get(key)
+      ?.controller.dispose()
+      .then(
+        (copy) => {
+          if (copy !== undefined) toast({ text: t('notes', 'viewKeptCopy', { name: copy }) });
+        },
+        (error: unknown) => toast({ text: errorText(error) }),
+      );
+    shellState.notesByTab.delete(key);
     assistantWiring.forget(shellState.client, key);
     chatWiring.forget(shellState.client, key);
     imageWiring.forget(shellState.client, key);
@@ -1769,7 +1782,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     activeTabKey,
     activeTabOwnsKeys: () => {
       const paneId = ui(shellState).workspace?.activePaneId;
-      return paneId !== undefined && shellState.toolsByTab.has(activeTabKey(paneId));
+      if (paneId === undefined) return false;
+      const key = activeTabKey(paneId);
+      return shellState.toolsByTab.has(key) || shellState.notesByTab.has(key);
     },
     actionsWithFavourites: actionsWiring.actionsWithFavourites,
     openFindFiles: () => shellState.findFilesController.openFindFiles(),
@@ -2231,6 +2246,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openKnowledgeSearch: knowledgeWiring.openKnowledgeSearch,
     openThemes: knowledgeWiring.openThemes,
     openTools: (tool) => void toolsWiring.openTools(tool),
+    openNotesView: () => void notesViewWiring.openNotesView(),
     uninstallApplication: (paneId, entry) =>
       globalKeydownHandlerContext.uninstallApplication(paneId, entry),
     calculateFolderSize: (paneId, entry) =>
@@ -2299,6 +2315,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       knowledgeSearchByTab: shellState.knowledgeSearchByTab,
       themesByTab: shellState.themesByTab,
       toolsByTab: shellState.toolsByTab,
+      notesByTab: shellState.notesByTab,
       knowledgeAnswerRevision: shellState.knowledgeAnswerRevision,
       navigation: shellState.navigation,
       workspaceController: shellState.workspaceController,
@@ -3159,7 +3176,15 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 workspaceId: ui(shellState).workspace?.id,
               }),
               setState: (state) => {
+                const dialogClosed =
+                  state.phase === 'closed' && panels(shellState).notesState.phase !== 'closed';
                 setPanel(shellState, 'notesState', state);
+                // Setup, capture and drafts change what an open Notes tab should list.
+                if (dialogClosed) {
+                  for (const { controller } of shellState.notesByTab.values()) {
+                    void controller.refresh();
+                  }
+                }
               },
               toast: (message) => {
                 toast({ text: message });
@@ -3170,6 +3195,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 if (paneId === undefined) return;
                 const entry = await attrs.client.resolveLinkTarget(location);
                 previewWiring.openEditor(attrs.client, paneId, entry);
+              },
+              renamed: (from, to) => {
+                for (const { controller } of shellState.notesByTab.values()) {
+                  void controller.followRename(from, to);
+                }
               },
             }),
           dispose: () => undefined,
@@ -3354,10 +3384,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         settingsWiring.handleSystemThemeChange,
       );
       windowActivity.start();
-      removeUnsavedEditors = addUnsavedSource(() =>
-        [...shellState.editorByTab.values()].some(
-          (editor) => editor.state.status === 'ready' && editor.state.dirty,
-        ),
+      removeUnsavedEditors = addUnsavedSource(
+        () =>
+          [...shellState.editorByTab.values()].some(
+            (editor) => editor.state.status === 'ready' && editor.state.dirty,
+          ) ||
+          [...shellState.notesByTab.values()].some(({ controller }) =>
+            isDirty(controller.state.selected),
+          ),
       );
       unsavedGuard = guardUnsavedWork((dirty) => {
         void attrs.client.windowHost.setUnsavedChanges(dirty);

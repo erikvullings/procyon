@@ -28,6 +28,7 @@ use fm_transport_dto::{
     ChatFailureDto, DraftNoteRequestDto, NoteDraftDto, NoteHitDto, NotesSearchResultDto,
     NotesSearchStrategyDto, NotesSetupDto, SearchNotesRequestDto,
 };
+use fm_transport_dto::{NoteListDto, NoteListEntryDto};
 use fm_vfs::ProviderRegistry;
 use tokio_util::sync::CancellationToken;
 
@@ -134,6 +135,24 @@ impl NotesService {
     pub(crate) async fn store(&self) -> Result<NotesStore, NotesError> {
         let root = self.root().ok_or(NotesError::NotConfigured)?;
         NotesStore::open(&self.providers, &root).await
+    }
+
+    /// Every note in the folder, the most recently changed first.
+    pub(crate) async fn list(&self, store: &NotesStore) -> NoteListDto {
+        let mut files = store.walk(&CancellationToken::new()).await;
+        let truncated = files.len() >= store::MAX_WALK_FILES;
+        files.sort_by_key(|file| std::cmp::Reverse(file.modified));
+        NoteListDto {
+            notes: files
+                .into_iter()
+                .map(|file| NoteListEntryDto {
+                    location: file.location.into(),
+                    path: file.path,
+                    modified_at: file.modified.map(|time| time.timestamp_millis()),
+                })
+                .collect(),
+            truncated,
+        }
     }
 
     /// Searches notes; `semantic` is the folder's index when the caller may use it.

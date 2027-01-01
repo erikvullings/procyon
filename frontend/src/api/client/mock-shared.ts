@@ -178,6 +178,7 @@ export type MockClientMethod =
   | 'previewNoteRename'
   | 'renameNote'
   | 'openDailyNote'
+  | 'listNotes'
   | 'captureNote'
   | 'saveNoteAttachment'
   | 'createFileWithContent'

@@ -50,6 +50,16 @@ impl FileManagerService {
             .await)
     }
 
+    /// Every note in the notes folder (task 0571).
+    pub async fn list_notes(&self) -> Result<fm_transport_dto::NoteListDto, ApplicationError> {
+        let store = self
+            .notes
+            .store()
+            .await
+            .map_err(crate::agent::notes::notes_error)?;
+        Ok(self.notes.list(&store).await)
+    }
+
     /// Reads one note inside the notes folder, with the revision the editor save expects.
     pub async fn read_note(
         &self,

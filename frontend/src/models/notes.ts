@@ -16,6 +16,21 @@ export interface NotesSetup {
   readonly suggestedRoot?: Location | null;
 }
 
+/** One note in the list of the notes folder. */
+export interface NoteListEntry {
+  readonly location: Location;
+  /** Path inside the notes folder, with `/` separators. */
+  readonly path: string;
+  readonly modifiedAt?: number | null;
+}
+
+/** The notes, most recently changed first. */
+export interface NoteList {
+  readonly notes: readonly NoteListEntry[];
+  /** There are more notes than are listed. */
+  readonly truncated: boolean;
+}
+
 /** Which search produced the hits. */
 export type NotesSearchStrategy = 'semantic' | 'text';
 

@@ -591,6 +591,8 @@ export * from './noteDraftDto.ts';
 export * from './noteDto.ts';
 export * from './noteHitDto.ts';
 export * from './noteLineChangeDto.ts';
+export * from './noteListDto.ts';
+export * from './noteListEntryDto.ts';
 export * from './noteProposalDto.ts';
 export * from './noteRenamePreviewDto.ts';
 export * from './noteRenameRequestDto.ts';

@@ -41,6 +41,7 @@ import type { MusicDuplicatesController } from '../features/music-duplicates/mus
 import type { NavigationController, PaneDirectoryView } from '../features/navigation/navigation';
 import type { SyncedBrowsingController } from '../features/navigation/synced-browsing';
 import type { NotesController } from '../features/notes/notes-controller';
+import type { NotesViewController } from '../features/notes/notes-view-controller';
 import type {
   OperationConfirmationDecision,
   OperationsController,
@@ -121,6 +122,14 @@ export interface ToolsTabEntry {
   paneId: PaneId;
   readonly tabId: TabId;
   readonly controller: ToolsController;
+}
+
+/** A Notes tab (task 0571). */
+export interface NotesTabEntry {
+  key: string;
+  paneId: PaneId;
+  readonly tabId: TabId;
+  readonly controller: NotesViewController;
 }
 
 /** A Themes tab over the library (and, when shown, one folder). */
@@ -287,6 +296,7 @@ export function createShellState(client: FileManagerClient) {
     themesByTab: new Map<string, ThemesTabEntry>(),
     themesOpening: false,
     toolsByTab: new Map<string, ToolsTabEntry>(),
+    notesByTab: new Map<string, NotesTabEntry>(),
     assistantByTab: new Map<string, AssistantTabEntry>(),
     assistantOpening: false,
     chatByTab: new Map<string, ChatTabEntry>(),

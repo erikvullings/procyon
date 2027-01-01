@@ -5,10 +5,10 @@ use axum::Json;
 use axum::extract::{Extension, State};
 use fm_transport_dto::{
     ApplicationErrorDto, ApplyNoteRenameRequestDto, CaptureNoteRequestDto, DailyNoteRequestDto,
-    NoteAttachmentDto, NoteBacklinksDto, NoteBacklinksRequestDto, NoteDto, NoteRenamePreviewDto,
-    NoteRenameRequestDto, NoteTargetDto, NotesPreferencesDto, NotesSearchResultDto, NotesSetupDto,
-    OperationDto, ReadNoteRequestDto, SaveNoteAttachmentRequestDto, SearchNotesRequestDto,
-    SetNotesRootRequestDto,
+    NoteAttachmentDto, NoteBacklinksDto, NoteBacklinksRequestDto, NoteDto, NoteListDto,
+    NoteRenamePreviewDto, NoteRenameRequestDto, NoteTargetDto, NotesPreferencesDto,
+    NotesSearchResultDto, NotesSetupDto, OperationDto, ReadNoteRequestDto,
+    SaveNoteAttachmentRequestDto, SearchNotesRequestDto, SetNotesRootRequestDto,
 };
 use tower_http::request_id::RequestId;
 
@@ -259,6 +259,30 @@ pub(crate) async fn save_note_attachment(
     state
         .service
         .save_note_attachment(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, correlation_id))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/notes/list",
+    operation_id = "listNotes",
+    responses(
+        (status = 200, body = NoteListDto),
+        (status = 400, body = ApplicationErrorDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn list_notes(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+) -> Result<Json<NoteListDto>, ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    require_root_within_roots(&state, correlation_id).await?;
+    state
+        .service
+        .list_notes()
         .await
         .map(Json)
         .map_err(|error| ApiError::new(error, correlation_id))
