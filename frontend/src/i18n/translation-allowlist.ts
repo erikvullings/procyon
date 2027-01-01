@@ -27,6 +27,11 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'a11y.name': ['de'],
   'trash.name': ['de'],
   'a11y.concept': ['fr'],
+  // Format names, and "hashes"/"UUID" as used in those languages.
+  'tools.base64': 'all',
+  'tools.json': 'all',
+  'tools.uuid': 'all',
+  'tools.hash': ['nl', 'de', 'es', 'pt'],
   'action.lightbox': 'all',
   'documentPreview.fontStyle': ['fr'],
   'documentPreview.no': ['es', 'it'],

@@ -34,6 +34,7 @@ import type { OperationsController } from '../operations/operations-controller';
 import { canUseSystemTrash } from '../operations/system-trash';
 import { isParentEntry } from '../panes/parent-entry';
 import type { SelectionAction, SelectionState } from '../selection/selection';
+import type { ToolId } from '../tools/tools-controller';
 import { downloadAndReload, needsDownloadConfirmation, placeholdersIn } from './download-now';
 import { freeableCopiesIn, freeLocalCopiesAndReload } from './free-local-space';
 import { keepDownloadedAndReload, oneDriveFilesIn } from './keep-downloaded';
@@ -170,6 +171,7 @@ export interface ActionCommandControllerContext {
   /** Opens search-only Structured Knowledge Search (task 0206). */
   openKnowledgeSearch(): void;
   openThemes(): void;
+  openTools?(tool?: ToolId): void;
   /** Scans `entry`'s well-known related-file locations and opens the review checklist before
    * anything is deleted (task 0148's macOS application uninstaller). */
   uninstallApplication(paneId: PaneId, entry: EntrySummary): void;
@@ -633,6 +635,10 @@ export function createActionCommandController(
     }
     if (action.id === 'client.openEncryptedFolder') {
       context.openEncryptedFolder?.();
+      return;
+    }
+    if (action.id === 'client.tools') {
+      context.openTools?.();
       return;
     }
     if (action.id === 'client.openVault') {

@@ -1021,7 +1021,7 @@ From the 2026-12-20 review. Numbers 0527–0532. Workspace restore is covered by
 From a design interview on 2027-01-01, in the agreed order.
 
 - [ ] 0566 Separate macOS bundles for Apple Silicon and Intel *(release, medium)*
-- [ ] 0567 Clipboard editor with text and file transforms *(frontend, backend, medium)*
+- [x] 0567 Clipboard editor with text and file transforms *(frontend, backend, medium)*
 - [ ] 0568 Password generator command *(frontend, medium)*
 - [ ] 0569 Convert an image to a favicon set *(backend, frontend, media, medium)*
 - [ ] 0570 Calculator with units in the command palette *(frontend, backend, low)*

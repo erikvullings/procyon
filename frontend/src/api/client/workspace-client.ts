@@ -615,6 +615,12 @@ export interface WorkspaceClient {
     signal?: AbortSignal,
   ): Promise<WorkspaceProjection>;
 
+  /** Creates a file holding `dataBase64` (at most 20 MiB); refuses to replace one. */
+  createFileWithContent(
+    location: Location,
+    dataBase64: string,
+    signal?: AbortSignal,
+  ): Promise<void>;
   /**
    * Resolves audio-tag and EXIF tokens for multi-rename patterns (task 0267). The backend
    * resolves and sanitises the values so both hosts produce identical names.

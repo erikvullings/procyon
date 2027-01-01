@@ -1,6 +1,6 @@
 # 0567 Clipboard editor with text and file transforms
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: frontend, backend
 Depends on: none
@@ -24,3 +24,5 @@ View and edit the clipboard, save it as a file or note, and run a few everyday t
 
 ## Agent Notes
 - 2027-01-01: Written from a design interview with the user; decisions above are agreed. Not started.
+- 2027-01-01: Done. "Toolbox" tab (`frontend/src/features/tools/`, `app/tools-wiring.ts`, action `client.tools`): master list + detail, one per workspace, shared with 0568. Transforms and clipboard reading run in the web view only; the only backend part is `create_file_with_content` (`crates/fm-application/src/files/new_file.rs`, `POST /api/v1/files/create`, never replaces, 20 MiB). Saves go to the folder active when the tab opened; notes to the notes root. File keys are left to the tab (`activeTabOwnsKeys`). Inputs from files are capped at 10 MiB; hashes need a secure context (no MD5). Accepted: a failed note save can leave its image behind.
+- Not verified: desktop WKWebView clipboard read (user-gesture rules) and Windows; tried in the browser mock only.

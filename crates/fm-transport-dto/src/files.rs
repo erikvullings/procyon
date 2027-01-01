@@ -222,6 +222,16 @@ pub struct SaveEditableFileResponseDto {
     pub overwrote_conflict: bool,
 }
 
+/// A new file holding content the client already has (`POST /api/v1/files/create`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateFileWithContentRequestDto {
+    /// The file to create; it must not exist.
+    pub location: LocationDto,
+    /// Its content, base64-encoded.
+    pub data_base64: String,
+}
+
 /// Searches for a substring or regex within a single file's content
 /// (`POST /api/v1/files/search`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]

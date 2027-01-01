@@ -30,6 +30,7 @@ pub(crate) mod link_extract;
 pub(crate) mod link_operation;
 pub(crate) mod metadata_tokens;
 pub(crate) mod music_duplicates;
+pub(crate) mod new_file;
 pub(crate) mod os_file_clipboard;
 pub(crate) mod path_expansion;
 pub(crate) mod previous_versions;

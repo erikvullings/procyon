@@ -401,6 +401,14 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::files::load_editable_file))
         .merge(
             OpenApiRouter::new()
+                .routes(utoipa_axum::routes!(
+                    routes::files::create_file_with_content
+                ))
+                // A 20 MiB file as base64; axum's default would refuse over 2 MiB.
+                .layer(DefaultBodyLimit::max(28 * 1024 * 1024)),
+        )
+        .merge(
+            OpenApiRouter::new()
                 .routes(utoipa_axum::routes!(routes::files::save_editable_file))
                 // The whole document; axum's default would refuse anything over 2 MiB.
                 .layer(DefaultBodyLimit::max(body_limit::EDITOR_SAVE_BODY_BYTES)),

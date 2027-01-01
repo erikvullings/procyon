@@ -67,6 +67,7 @@ import type { SelectionAction, SelectionState } from '../features/selection/sele
 import type { SettingsController } from '../features/settings/settings-controller';
 import type { SnapshotController } from '../features/snapshots/snapshot-controller';
 import type { SyncProfileController } from '../features/sync-profiles/sync-profile-controller';
+import type { ToolsController } from '../features/tools/tools-controller';
 import type { WorkspaceController } from '../features/workspace/workspace-controller';
 import type { WorkspacePaneContent } from '../features/workspace/workspace-layout';
 import type { FunctionKeyModifiers } from '../keybindings/dispatcher';
@@ -112,6 +113,14 @@ export interface KnowledgeSearchTabEntry {
   readonly currentFolder: Location | undefined;
   readonly semanticSourceIds: readonly string[];
   readonly initialSubject: string | undefined;
+}
+
+/** A Tools tab: its state lives in the controller and goes when the tab closes. */
+export interface ToolsTabEntry {
+  key: string;
+  paneId: PaneId;
+  readonly tabId: TabId;
+  readonly controller: ToolsController;
 }
 
 /** A Themes tab over the library (and, when shown, one folder). */
@@ -277,6 +286,7 @@ export function createShellState(client: FileManagerClient) {
     knowledgeSearchByTab: new Map<string, KnowledgeSearchTabEntry>(),
     themesByTab: new Map<string, ThemesTabEntry>(),
     themesOpening: false,
+    toolsByTab: new Map<string, ToolsTabEntry>(),
     assistantByTab: new Map<string, AssistantTabEntry>(),
     assistantOpening: false,
     chatByTab: new Map<string, ChatTabEntry>(),

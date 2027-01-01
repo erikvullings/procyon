@@ -13,6 +13,20 @@ impl FileManagerService {
         crate::files::hydration::hydrate(&self.providers, location, cancellation).await
     }
 
+    /// Creates a file with the given content; refuses to replace one (task 0567).
+    pub async fn create_file_with_content(
+        &self,
+        request: fm_transport_dto::CreateFileWithContentRequestDto,
+    ) -> Result<(), ApplicationError> {
+        let location = Location::from(request.location);
+        crate::files::new_file::create_with_content(
+            &self.providers,
+            &location,
+            &request.data_base64,
+        )
+        .await
+    }
+
     /// Keeps a OneDrive file on this device (task 0164, phase 4).
     pub async fn keep_downloaded(&self, location: &Location) -> Result<(), ApplicationError> {
         crate::files::hydration::keep_downloaded(

@@ -507,6 +507,37 @@ mod http_security_tests {
     }
 
     #[tokio::test]
+    async fn creating_a_file_outside_the_accessible_roots_is_rejected_with_403() {
+        let allowed_root = tempfile::tempdir().expect("must create allowed root");
+        let outside = tempfile::tempdir().expect("must create outside directory");
+        let config = ServerConfig {
+            dev_mode_auth_disabled: true,
+            roots: vec![allowed_root.path().to_path_buf()],
+            ..ServerConfig::default()
+        };
+        let server = spawn(config).await;
+        let file = outside.path().join("planted.txt");
+        let location =
+            fm_domain::Location::from_native_path(&file).expect("temp path must be representable");
+
+        let response = reqwest::Client::new()
+            .post(format!("{}/api/v1/files/create", server.base_url))
+            .json(&json!({
+                "location": {
+                    "providerId": location.provider_id.as_str(),
+                    "uri": location.uri,
+                },
+                "dataBase64": "eA==",
+            }))
+            .send()
+            .await
+            .expect("request must succeed");
+
+        assert_eq!(response.status(), reqwest::StatusCode::FORBIDDEN);
+        assert!(!file.exists());
+    }
+
+    #[tokio::test]
     async fn location_inside_accessible_roots_is_allowed() {
         let allowed_root = tempfile::tempdir().expect("must create allowed root");
         let config = ServerConfig {

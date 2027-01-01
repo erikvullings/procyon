@@ -1376,6 +1376,22 @@ export class MockWorkspaceClient implements WorkspaceClient {
     });
   }
 
+  createFileWithContent(
+    location: Location,
+    dataBase64: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    return this.ctx.perform('createFileWithContent', signal, () => {
+      if (this.ctx.fileContents.has(location.uri)) {
+        throw new MockClientError('destinationAlreadyExists', 'The file already exists.');
+      }
+      this.ctx.fileContents.set(
+        location.uri,
+        Uint8Array.from(atob(dataBase64), (character) => character.charCodeAt(0)),
+      );
+    });
+  }
+
   saveEditableFile(
     request: SaveEditableFileRequest,
     signal?: AbortSignal,

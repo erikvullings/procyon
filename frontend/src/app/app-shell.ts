@@ -157,6 +157,7 @@ import { absolutePathOf, shellQuote } from '../features/terminal/terminal-paths'
 import { focusOpenedTerminal, isTerminalVisible } from '../features/terminal/terminal-state';
 import { applyActiveTheme } from '../themes/apply-theme';
 import { toast } from '../utilities/toast';
+import { createToolsWiring } from './tools-wiring';
 import '../features/toolbar/command-sidebar.css';
 import { actionIcon } from '../components/action-icons';
 import { LiveAnnouncer } from '../components/live-announcer';
@@ -628,6 +629,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   knowledgeWiring = createKnowledgeWiring(shellState, core);
   assistantWiring = createAssistantWiring(shellState, core);
   chatWiring = createChatWiring(shellState, core);
+  const toolsWiring = createToolsWiring(shellState, core);
   imageWiring = createImageWiring(shellState, core);
   treeWiring = createTreeWiring(shellState, core);
   dropWiring = createDropWiring(shellState, () =>
@@ -1128,6 +1130,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     }
     shellState.knowledgeSearchByTab.delete(key);
     shellState.themesByTab.delete(key);
+    shellState.toolsByTab.delete(key);
     assistantWiring.forget(shellState.client, key);
     chatWiring.forget(shellState.client, key);
     imageWiring.forget(shellState.client, key);
@@ -1764,6 +1767,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     },
     activeDirectory,
     activeTabKey,
+    activeTabOwnsKeys: () => {
+      const paneId = ui(shellState).workspace?.activePaneId;
+      return paneId !== undefined && shellState.toolsByTab.has(activeTabKey(paneId));
+    },
     actionsWithFavourites: actionsWiring.actionsWithFavourites,
     openFindFiles: () => shellState.findFilesController.openFindFiles(),
     toggleBranchView: () => shellState.findFilesController.toggleBranchView(),
@@ -2223,6 +2230,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openImage: () => void imageWiring.openImage(),
     openKnowledgeSearch: knowledgeWiring.openKnowledgeSearch,
     openThemes: knowledgeWiring.openThemes,
+    openTools: (tool) => void toolsWiring.openTools(tool),
     uninstallApplication: (paneId, entry) =>
       globalKeydownHandlerContext.uninstallApplication(paneId, entry),
     calculateFolderSize: (paneId, entry) =>
@@ -2290,6 +2298,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       diskUsageByTab: shellState.diskUsageByTab,
       knowledgeSearchByTab: shellState.knowledgeSearchByTab,
       themesByTab: shellState.themesByTab,
+      toolsByTab: shellState.toolsByTab,
       knowledgeAnswerRevision: shellState.knowledgeAnswerRevision,
       navigation: shellState.navigation,
       workspaceController: shellState.workspaceController,

@@ -1,0 +1,308 @@
+/** The Tools tab: the list of tools on the left, the chosen one on the right (task 0567). */
+import m, { type FactoryComponent } from 'mithril';
+
+import { technicalTextInputAttrs } from '../../a11y/technical-text-input';
+import { t } from '../../i18n';
+import { newTabButton } from '../panes/tab-strip';
+import { pathFromUri } from '../workspace/workspace-layout';
+import './tools.css';
+import {
+  type Direction,
+  type SaveResult,
+  saveable,
+  TOOL_IDS,
+  type ToolInput,
+  type ToolsController,
+  toolOutput,
+} from './tools-controller';
+import { base64Encode } from './transforms';
+
+export interface ToolsViewAttrs {
+  readonly controller: ToolsController;
+  readonly onNewTab?: () => void;
+  /** Tells the person something happened (a copy, a save). */
+  readonly notify: (message: string) => void;
+}
+
+const dataUrls = new WeakMap<Uint8Array, string>();
+
+function dataUrl(mime: string, bytes: Uint8Array): string {
+  const url = dataUrls.get(bytes) ?? `data:${mime};base64,${base64Encode(bytes)}`;
+  dataUrls.set(bytes, url);
+  return url;
+}
+
+function report(attrs: ToolsViewAttrs, result: SaveResult | undefined): void {
+  if (result === undefined) return;
+  if ('saved' in result) attrs.notify(t('tools', 'saved', { name: result.saved }));
+  else if (result.problem === 'exists') attrs.notify(t('tools', 'nameExists'));
+  else if (result.problem === 'noNotesFolder') attrs.notify(t('tools', 'noNotesFolder'));
+  else attrs.notify(result.message ?? t('tools', 'saveFailed'));
+}
+
+function copyText(attrs: ToolsViewAttrs, text: string): void {
+  const failed = () => attrs.notify(t('tools', 'copyFailed'));
+  if (navigator.clipboard === undefined) failed();
+  else
+    void navigator.clipboard.writeText(text).then(() => attrs.notify(t('tools', 'copied')), failed);
+}
+
+const button = (label: string, onclick: () => void, extra: m.Attributes = {}): m.Children =>
+  m('button.fm-tools-button', { type: 'button', onclick, ...extra }, label);
+
+function choice<Value extends string>(
+  options: ReadonlyArray<readonly [Value, string]>,
+  selected: Value,
+  onSelect: (value: Value) => void,
+): m.Children {
+  return m(
+    '.fm-tools-choice',
+    { role: 'group' },
+    options.map(([value, label]) =>
+      button(label, () => onSelect(value), {
+        'aria-pressed': value === selected ? 'true' : 'false',
+      }),
+    ),
+  );
+}
+
+function saveRow(attrs: ToolsViewAttrs): m.Children {
+  const { controller } = attrs;
+  const content = saveable(controller.state);
+  if (content === undefined) return undefined;
+  return m('.fm-tools-save', [
+    m('input.fm-tools-file-name', {
+      ...technicalTextInputAttrs,
+      'aria-label': t('tools', 'fileName'),
+      placeholder: content.suggestedName,
+      value: controller.state.fileName,
+      oninput: (event: InputEvent) =>
+        void controller.update({ fileName: (event.target as HTMLInputElement).value }),
+    }),
+    button(t('tools', 'saveFile'), () => {
+      void controller.save().then((result) => report(attrs, result));
+    }),
+    m('span.fm-tools-folder', t('tools', 'folder', { path: pathFromUri(controller.folder.uri) })),
+  ]);
+}
+
+function pasteArea(attrs: ToolsViewAttrs): m.Children {
+  return m('input.fm-tools-paste', {
+    'aria-label': t('tools', 'pasteHint'),
+    placeholder: t('tools', 'pasteHint'),
+    value: '',
+    onpaste: (event: ClipboardEvent) => {
+      event.preventDefault();
+      if (event.clipboardData !== null) void attrs.controller.paste(event.clipboardData);
+    },
+  });
+}
+
+function clipboardTool(attrs: ToolsViewAttrs): m.Children {
+  const { controller } = attrs;
+  const { clipboard, clipboardRefused } = controller.state;
+  return [
+    m('.fm-tools-row', [
+      button(t('tools', 'paste'), () => void controller.readClipboard()),
+      pasteArea(attrs),
+    ]),
+    clipboardRefused ? m('p.fm-tools-error', { role: 'alert' }, t('tools', 'refused')) : undefined,
+    clipboard === undefined
+      ? m('p.fm-tools-hint', t('tools', 'empty'))
+      : clipboard.kind === 'text'
+        ? m('textarea.fm-tools-text', {
+            ...technicalTextInputAttrs,
+            'aria-label': t('tools', 'clipboard'),
+            value: clipboard.text,
+            oninput: (event: InputEvent) =>
+              void controller.update({
+                clipboard: { kind: 'text', text: (event.target as HTMLTextAreaElement).value },
+              }),
+          })
+        : clipboard.kind === 'image'
+          ? m('img.fm-tools-image', {
+              src: dataUrl(clipboard.mime, clipboard.bytes),
+              alt: t('tools', 'clipboard'),
+            })
+          : [
+              m('p.fm-tools-hint', t('tools', 'filesReadOnly')),
+              m(
+                'ul.fm-tools-files',
+                clipboard.names.map((name) =>
+                  m('li', name.includes('://') ? pathFromUri(name) : name),
+                ),
+              ),
+            ],
+    clipboard === undefined || clipboard.kind === 'files'
+      ? undefined
+      : m('.fm-tools-row', [
+          clipboard.kind === 'text'
+            ? button(t('tools', 'copy'), () => copyText(attrs, clipboard.text))
+            : undefined,
+          button(t('tools', 'saveNote'), () => {
+            void controller.saveNote().then((result) => report(attrs, result));
+          }),
+        ]),
+    saveRow(attrs),
+  ];
+}
+
+function inputArea(attrs: ToolsViewAttrs, input: ToolInput): m.Children {
+  const { controller } = attrs;
+  return [
+    m('.fm-tools-row', [
+      m('h3', t('tools', 'input')),
+      button(t('tools', 'useClipboard'), () => void controller.inputFromClipboard()),
+      m('label.fm-tools-button', [
+        t('tools', 'openFile'),
+        m('input.fm-tools-open', {
+          type: 'file',
+          onchange: (event: Event) => {
+            const target = event.target as HTMLInputElement;
+            const file = target.files?.[0];
+            target.value = '';
+            if (file === undefined) return;
+            void controller.loadFile(file).then((taken) => {
+              if (!taken) attrs.notify(t('tools', 'tooLarge'));
+            });
+          },
+        }),
+      ]),
+    ]),
+    controller.state.clipboardRefused
+      ? m('p.fm-tools-error', { role: 'alert' }, t('tools', 'refused'))
+      : undefined,
+    input.kind === 'file'
+      ? m('.fm-tools-row', [
+          m('span.fm-tools-hint', `${input.name} (${input.bytes.length})`),
+          button(
+            t('tools', 'removeFile'),
+            () => void controller.update({ input: { kind: 'text', text: '' } }),
+          ),
+        ])
+      : m('textarea.fm-tools-text', {
+          ...technicalTextInputAttrs,
+          'aria-label': t('tools', 'input'),
+          ...(controller.state.tool === 'timestamp'
+            ? { placeholder: t('tools', 'timestampHint') }
+            : {}),
+          value: input.text,
+          oninput: (event: InputEvent) =>
+            void controller.update({
+              input: { kind: 'text', text: (event.target as HTMLTextAreaElement).value },
+            }),
+        }),
+  ];
+}
+
+function outputArea(attrs: ToolsViewAttrs): m.Children {
+  const output = toolOutput(attrs.controller.state);
+  if (output === undefined) return undefined;
+  if (output.kind === 'invalid')
+    return m('p.fm-tools-error', { role: 'alert' }, t('tools', 'invalid'));
+  return [
+    m('.fm-tools-row', [
+      m('h3', t('tools', 'output')),
+      output.kind === 'text'
+        ? button(t('tools', 'copy'), () => copyText(attrs, output.text))
+        : undefined,
+    ]),
+    output.kind === 'text'
+      ? m('textarea.fm-tools-text', {
+          readonly: true,
+          'aria-label': t('tools', 'output'),
+          value: output.text,
+        })
+      : output.kind === 'image'
+        ? m('img.fm-tools-image', {
+            src: dataUrl(output.mime, output.bytes),
+            alt: t('tools', 'output'),
+          })
+        : m('p.fm-tools-hint', t('tools', 'binary', { size: output.bytes.length })),
+    saveRow(attrs),
+  ];
+}
+
+function transformTool(attrs: ToolsViewAttrs): m.Children {
+  const { controller } = attrs;
+  const { tool, direction, jsonMode, input, hashes } = controller.state;
+  if (tool === 'uuid')
+    return [
+      m('.fm-tools-row', [button(t('tools', 'newUuid'), () => void controller.newUuid())]),
+      outputArea(attrs),
+    ];
+  return [
+    tool === 'base64' || tool === 'url'
+      ? choice<Direction>(
+          [
+            ['encode', t('tools', 'encode')],
+            ['decode', t('tools', 'decode')],
+          ],
+          direction,
+          (value) => void controller.update({ direction: value }),
+        )
+      : undefined,
+    tool === 'json'
+      ? choice(
+          [
+            ['format', t('tools', 'format')],
+            ['minify', t('tools', 'minify')],
+          ],
+          jsonMode,
+          (value) => void controller.update({ jsonMode: value }),
+        )
+      : undefined,
+    inputArea(attrs, input),
+    tool === 'hash' && controller.state.hashesUnavailable
+      ? m('p.fm-tools-error', { role: 'alert' }, t('tools', 'hashUnavailable'))
+      : undefined,
+    tool === 'hash'
+      ? m(
+          'dl.fm-tools-hashes',
+          hashes.map((hash) => [
+            m('dt', hash.algorithm),
+            m('dd', [
+              m('code', hash.value),
+              button(t('tools', 'copy'), () => copyText(attrs, hash.value)),
+            ]),
+          ]),
+        )
+      : outputArea(attrs),
+  ];
+}
+
+export const ToolsView: FactoryComponent<ToolsViewAttrs> = () => ({
+  view: ({ attrs }) => {
+    const { controller } = attrs;
+    const selected = controller.state.tool;
+    return m('.fm-tools', [
+      m('.fm-tools-header', [
+        m('h2', t('tools', 'tabTitle')),
+        attrs.onNewTab === undefined ? undefined : newTabButton(attrs.onNewTab),
+      ]),
+      m('.fm-tools-columns', [
+        m(
+          // Not a `nav`: Materialize styles that as its top bar.
+          '.fm-tools-list',
+          { role: 'navigation', 'aria-label': t('tools', 'tabTitle') },
+          TOOL_IDS.map((tool) =>
+            m(
+              'button',
+              {
+                type: 'button',
+                'data-tool': tool,
+                'aria-current': tool === selected ? 'page' : undefined,
+                onclick: () => void controller.select(tool),
+              },
+              t('tools', tool),
+            ),
+          ),
+        ),
+        m(
+          '.fm-tools-detail',
+          selected === 'clipboard' ? clipboardTool(attrs) : transformTool(attrs),
+        ),
+      ]),
+    ]);
+  },
+});

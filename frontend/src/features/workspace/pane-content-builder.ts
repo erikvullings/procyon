@@ -45,6 +45,7 @@ import {
   deleteQuickFilterDraftPatch,
   setQuickFilterDraftPatch,
 } from '../../state';
+import { toast } from '../../utilities/toast';
 import { AssistantTab } from '../assistant/assistant-tab';
 import type { AssistantTabEntry } from '../assistant/assistant-tab-state';
 import { type ChatFolderSelection, ChatTab } from '../chat/chat-tab';
@@ -120,6 +121,8 @@ import {
 import { KnowledgeSearchPane } from '../semantic/knowledge-search-dialog';
 import { type ThemesPhotosAttrs, ThemesView } from '../semantic/themes-view';
 import { type SortModel, sortEntriesResponsive } from '../sorting/sorting';
+import type { ToolsController } from '../tools/tools-controller';
+import { ToolsView } from '../tools/tools-view';
 import { dispatchWorkspaceCommand } from './dispatch-workspace-command';
 import type { WorkspaceController } from './workspace-controller';
 import { pathFromUri, type WorkspacePaneContent } from './workspace-layout';
@@ -252,6 +255,7 @@ export interface PaneContentState {
   readonly diskUsageByTab: Map<string, { state: DiskUsageViewState; scanId?: string | undefined }>;
   readonly knowledgeSearchByTab: Map<string, KnowledgeSearchTabState>;
   readonly themesByTab: Map<string, ThemesTabState>;
+  readonly toolsByTab: Map<string, { readonly controller: ToolsController }>;
   readonly knowledgeAnswerRevision: number;
   // Controller accessors
   readonly navigation: NavigationController;
@@ -731,6 +735,7 @@ export function createPaneContentBuilder(
     const knowledgeSearch =
       key === undefined ? undefined : context.state().knowledgeSearchByTab.get(key);
     const themes = key === undefined ? undefined : context.state().themesByTab.get(key);
+    const tools = key === undefined ? undefined : context.state().toolsByTab.get(key);
     const assistant = key === undefined ? undefined : context.state().assistantByTab.get(key);
     const chat = key === undefined ? undefined : context.state().chatByTab.get(key);
     const image = key === undefined ? undefined : context.state().imageByTab.get(key);
@@ -752,6 +757,9 @@ export function createPaneContentBuilder(
       }
       if (context.state().themesByTab.has(context.tabKey(paneId, tabId))) {
         viewerTitles.set(tabId, t('themes', 'tabTitle'));
+      }
+      if (context.state().toolsByTab.has(context.tabKey(paneId, tabId))) {
+        viewerTitles.set(tabId, t('tools', 'tabTitle'));
       }
       if (context.state().assistantByTab.has(context.tabKey(paneId, tabId))) {
         viewerTitles.set(tabId, t('assistant', 'title'));
@@ -1606,11 +1614,19 @@ export function createPaneContentBuilder(
                 : key !== undefined &&
                     (knowledgeSearch !== undefined ||
                       themes !== undefined ||
+                      tools !== undefined ||
                       context.state().viewerByTab.has(key))
                   ? {
                       // Themes, search and viewers draw their own header with the new-tab button.
                       viewerOwnsTabActions: true,
                       viewerContent: (() => {
+                        if (tools !== undefined) {
+                          return m(ToolsView, {
+                            controller: tools.controller,
+                            onNewTab: () => context.openNewTab?.(paneId),
+                            notify: (message: string) => void toast({ text: message }),
+                          });
+                        }
                         if (themes !== undefined) {
                           const exportFolder = exportFolderOf(themes.scopes);
                           const photos: ThemesPhotosAttrs | undefined =

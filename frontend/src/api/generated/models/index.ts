@@ -162,6 +162,7 @@ export * from './corpusThemesResponseDto.ts';
 export * from './corpusThemeStatusDto.ts';
 export * from './createConnectionRequestDto.ts';
 export * from './createFileTagRequestDto.ts';
+export * from './createFileWithContentRequestDto.ts';
 export * from './createSemanticIndexRemovalPlanRequestDto.ts';
 export * from './createSemanticInstallationOfferRequestDto.ts';
 export * from './createShareLinkRequestDto.ts';

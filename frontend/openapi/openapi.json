@@ -4239,6 +4239,57 @@
         }
       }
     },
+    "/api/v1/files/create": {
+      "post": {
+        "summary": "Creates a file with the given content; refuses to replace one.",
+        "operationId": "createFileWithContent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFileWithContentRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The file was created"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/files/docx/close": {
       "post": {
         "summary": "Cancels and releases a DOCX preview session.",
@@ -23896,6 +23947,24 @@
           "name": {
             "type": "string",
             "description": "The name; trimmed, 1 to 40 characters, unique among tags ignoring case."
+          }
+        }
+      },
+      "CreateFileWithContentRequestDto": {
+        "type": "object",
+        "description": "A new file holding content the client already has (`POST /api/v1/files/create`).",
+        "required": [
+          "location",
+          "dataBase64"
+        ],
+        "properties": {
+          "dataBase64": {
+            "type": "string",
+            "description": "Its content, base64-encoded."
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The file to create; it must not exist."
           }
         }
       },

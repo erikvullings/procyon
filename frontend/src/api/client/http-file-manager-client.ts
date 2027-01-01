@@ -492,6 +492,7 @@ import {
   analyzeCorpusThemes as requestCorpusThemesAnalysis,
   exportCorpusThemes as requestCorpusThemesExport,
   createFileTag as requestCreateFileTag,
+  createFileWithContent as requestCreateFileWithContent,
   createVault as requestCreateVaultCall,
   openDailyNote as requestDailyNote,
   deleteFileTag as requestDeleteFileTag,
@@ -3249,6 +3250,18 @@ export class HttpFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<EditableFile> {
     return expectStatus('loadEditableFile', 200, requestLoadEditableFile(request, init(signal)));
+  }
+
+  async createFileWithContent(
+    location: Location,
+    dataBase64: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await expectStatus(
+      'createFileWithContent',
+      204,
+      requestCreateFileWithContent({ location, dataBase64 }, init(signal)),
+    );
   }
 
   async saveEditableFile(

@@ -382,6 +382,15 @@ export function createActionsWiring(shellState: ShellState) {
         source: { kind: 'core' },
       },
       {
+        id: 'client.tools',
+        title: t('tools', 'tabTitle'),
+        description: t('tools', 'description'),
+        category: 'tools',
+        defaultShortcuts: [],
+        contextRequirements: {},
+        source: { kind: 'core' },
+      },
+      {
         id: 'client.openVault',
         title: t('vault', 'action'),
         description: t('vault', 'description'),

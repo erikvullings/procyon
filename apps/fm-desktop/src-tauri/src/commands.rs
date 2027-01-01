@@ -1866,6 +1866,11 @@ service_command! {
 }
 
 service_command! {
+/// Creates a file with the given content; refuses to replace one (task 0567).
+    [async result] create_file_with_content(request: fm_transport_dto::CreateFileWithContentRequestDto) -> ();
+}
+
+service_command! {
     [async result] save_editable_file(request: fm_transport_dto::SaveEditableFileRequestDto) -> fm_transport_dto::SaveEditableFileResponseDto;
 }
 

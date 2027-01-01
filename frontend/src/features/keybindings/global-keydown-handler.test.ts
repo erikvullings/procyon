@@ -355,6 +355,21 @@ function viewerKeydown(
 }
 
 describe('dispatchGlobalKeydown precedence', () => {
+  it('leaves file keys alone while a page of its own is the active tab', () => {
+    const context = { ...makeContext(), activeTabOwnsKeys: () => true };
+
+    for (const event of [
+      keydown('v', { metaKey: true }),
+      keydown('Delete'),
+      keydown('F8'),
+      keydown('a'),
+    ]) {
+      expect(dispatchGlobalKeydown(context, event), event.key).toBe('own-page');
+      expect(event.defaultPrevented, event.key).toBe(false);
+    }
+    expect(dispatchGlobalKeydown(context, keydown('F1'))).not.toBe('own-page');
+  });
+
   it('leaves key handling to an open modal even when focus is outside it', () => {
     const setOverlay = vi.fn();
     const context = makeContext({ setOverlay });

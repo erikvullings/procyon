@@ -2554,6 +2554,14 @@ export class TauriFileManagerClient implements FileManagerClient {
     return invoke<EditableFile>('load_editable_file', { request }, signal);
   }
 
+  createFileWithContent(
+    location: Location,
+    dataBase64: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    return invoke<void>('create_file_with_content', { request: { location, dataBase64 } }, signal);
+  }
+
   saveEditableFile(
     request: SaveEditableFileRequest,
     signal?: AbortSignal,

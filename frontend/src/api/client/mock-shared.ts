@@ -180,6 +180,7 @@ export type MockClientMethod =
   | 'openDailyNote'
   | 'captureNote'
   | 'saveNoteAttachment'
+  | 'createFileWithContent'
   | 'updateSettings'
   | 'getWorkspace'
   | 'listWorkspaces'

@@ -77,6 +77,7 @@ import type {
   CorpusThemesResponseDto,
   CreateConnectionRequestDto,
   CreateFileTagRequestDto,
+  CreateFileWithContentRequestDto,
   CreateSemanticIndexRemovalPlanRequestDto,
   CreateSemanticInstallationOfferRequestDto,
   CreateShareLinkRequestDto,
@@ -5295,6 +5296,59 @@ export const readCertificates = async (readCertificatesRequestDto: ReadCertifica
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(readCertificatesRequestDto)
+  }
+);}
+
+
+
+export type createFileWithContentResponse204 = {
+  data: void
+  status: 204
+}
+
+export type createFileWithContentResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type createFileWithContentResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type createFileWithContentResponse409 = {
+  data: ApplicationErrorDto
+  status: 409
+}
+
+export type createFileWithContentResponseSuccess = (createFileWithContentResponse204) & {
+  headers: Headers;
+};
+export type createFileWithContentResponseError = (createFileWithContentResponse400 | createFileWithContentResponse403 | createFileWithContentResponse409) & {
+  headers: Headers;
+};
+
+export type createFileWithContentResponse = (createFileWithContentResponseSuccess | createFileWithContentResponseError)
+
+export const getCreateFileWithContentUrl = () => {
+
+
+
+
+  return `/api/v1/files/create`
+}
+
+/**
+ * @summary Creates a file with the given content; refuses to replace one.
+ */
+export const createFileWithContent = async (createFileWithContentRequestDto: CreateFileWithContentRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<createFileWithContentResponse> => {
+
+  return fetchMutator<createFileWithContentResponse>(getCreateFileWithContentUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createFileWithContentRequestDto)
   }
 );}
 

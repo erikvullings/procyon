@@ -137,6 +137,9 @@ export interface GlobalKeydownContext {
   /** Sets (`query` defined) or clears (`query` undefined) the active tab's committed Quick Filter. */
   setActiveTabQuickFilter(paneId: PaneId, query: string | undefined): void;
 
+  /** The active tab is a page of its own (the Toolbox), not a folder: file keys are its. */
+  activeTabOwnsKeys?(): boolean;
+
   // Helper functions
   activeDirectory(): { paneId: PaneId; location: Location } | undefined;
   activeTabKey(paneId: PaneId): string;
@@ -289,6 +292,14 @@ function hasSelectedPageText(): boolean {
   const anchor = selection.anchorNode;
   const element = anchor instanceof HTMLElement ? anchor : anchor?.parentElement;
   return element != null && getComputedStyle(element).userSelect !== 'none';
+}
+
+/** Keys that act on files, or that a page of its own needs for itself. */
+function isFileKey(event: KeyboardEvent): boolean {
+  if (event.key === 'Tab' || event.key === 'Escape') return false;
+  if (event.ctrlKey || event.metaKey) return ['a', 'c', 'x', 'v'].includes(event.key.toLowerCase());
+  if (event.altKey) return false;
+  return !/^F\d{1,2}$/u.test(event.key) || /^F[25-8]$/u.test(event.key);
 }
 
 const LIGHTBOX_KEYS = new Set([
@@ -532,6 +543,12 @@ const EARLY_KEYDOWN_ROUTES = [
       if (hasOpenModal() || isWithinModal(event)) return;
       return false;
     },
+  },
+  {
+    // Left to the browser: the folder behind the page must not be pasted into or deleted from.
+    id: 'own-page',
+    tryHandle: (context, event) =>
+      context.activeTabOwnsKeys?.() === true && isFileKey(event) ? undefined : false,
   },
   {
     id: 'terminal-toggle',
