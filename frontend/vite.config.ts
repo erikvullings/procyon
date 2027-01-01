@@ -40,6 +40,7 @@ export default defineConfig({
   },
   build: {
     target: 'es2023',
-    sourcemap: true,
+    // Tauri embeds everything in dist/ into the app, so source maps would ship with it.
+    sourcemap: false,
   },
 });
