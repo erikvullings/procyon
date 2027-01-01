@@ -3374,7 +3374,7 @@ dependencies = [
 
 [[package]]
 name = "fm-application"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -3485,7 +3485,7 @@ dependencies = [
 
 [[package]]
 name = "fm-archive"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -3518,7 +3518,7 @@ dependencies = [
 
 [[package]]
 name = "fm-auth-oauth"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "base64 0.23.1",
  "rand 0.10.4",
@@ -3535,7 +3535,7 @@ dependencies = [
 
 [[package]]
 name = "fm-checksum"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "async-trait",
  "blake3",
@@ -3559,7 +3559,7 @@ dependencies = [
 
 [[package]]
 name = "fm-cli"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "anyhow",
  "clap",
@@ -3579,7 +3579,7 @@ dependencies = [
 
 [[package]]
 name = "fm-comparison"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "chrono",
  "fm-checksum",
@@ -3598,7 +3598,7 @@ dependencies = [
 
 [[package]]
 name = "fm-connections"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "async-trait",
  "chrono",
@@ -3614,7 +3614,7 @@ dependencies = [
 
 [[package]]
 name = "fm-credentials"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "argon2",
  "async-trait",
@@ -3633,7 +3633,7 @@ dependencies = [
 
 [[package]]
 name = "fm-credentials-macos"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "async-trait",
  "fm-credentials",
@@ -3644,7 +3644,7 @@ dependencies = [
 
 [[package]]
 name = "fm-credentials-windows"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "async-trait",
  "fm-credentials",
@@ -3655,7 +3655,7 @@ dependencies = [
 
 [[package]]
 name = "fm-desktop"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -3717,7 +3717,7 @@ dependencies = [
 
 [[package]]
 name = "fm-domain"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "chrono",
  "criterion",
@@ -3730,7 +3730,7 @@ dependencies = [
 
 [[package]]
 name = "fm-events"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "chrono",
  "fm-domain",
@@ -3742,7 +3742,7 @@ dependencies = [
 
 [[package]]
 name = "fm-geo"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "base64 0.23.1",
  "crs-definitions",
@@ -3761,7 +3761,7 @@ dependencies = [
 
 [[package]]
 name = "fm-knowledge"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "async-trait",
  "chrono",
@@ -3805,7 +3805,7 @@ dependencies = [
 
 [[package]]
 name = "fm-lan"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "hmac 0.13.0",
  "mdns-sd",
@@ -3826,7 +3826,7 @@ dependencies = [
 
 [[package]]
 name = "fm-metadata"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "base64 0.23.1",
  "brotli 8.0.4",
@@ -3856,7 +3856,7 @@ dependencies = [
 
 [[package]]
 name = "fm-name-index"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "fm-search-acceleration",
  "fm-vfs-local",
@@ -3872,7 +3872,7 @@ dependencies = [
 
 [[package]]
 name = "fm-name-service"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "anyhow",
  "fm-name-index",
@@ -3881,7 +3881,7 @@ dependencies = [
 
 [[package]]
 name = "fm-operations"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "async-trait",
  "chrono",
@@ -3902,7 +3902,7 @@ dependencies = [
 
 [[package]]
 name = "fm-platform"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "bitflags 2.13.2",
  "fm-domain",
@@ -3911,7 +3911,7 @@ dependencies = [
 
 [[package]]
 name = "fm-platform-linux"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "chrono",
  "fm-domain",
@@ -3926,7 +3926,7 @@ dependencies = [
 
 [[package]]
 name = "fm-platform-macos"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "block2",
  "dirs",
@@ -3948,7 +3948,7 @@ dependencies = [
 
 [[package]]
 name = "fm-platform-windows"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "fm-domain",
  "fm-platform",
@@ -3963,7 +3963,7 @@ dependencies = [
 
 [[package]]
 name = "fm-plugin-api"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "fm-domain",
  "serde",
@@ -3974,7 +3974,7 @@ dependencies = [
 
 [[package]]
 name = "fm-plugin-runtime"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "fm-plugin-api",
  "mlua",
@@ -3988,7 +3988,7 @@ dependencies = [
 
 [[package]]
 name = "fm-pptx-renderer"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "ooxmlsdk-pdf",
  "thiserror 2.0.21",
@@ -3997,7 +3997,7 @@ dependencies = [
 
 [[package]]
 name = "fm-search"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "async-trait",
  "chrono",
@@ -4017,7 +4017,7 @@ dependencies = [
 
 [[package]]
 name = "fm-search-acceleration"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "thiserror 2.0.21",
  "tokio-util",
@@ -4025,7 +4025,7 @@ dependencies = [
 
 [[package]]
 name = "fm-semantic-components"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "ed25519-dalek",
  "fs2",
@@ -4043,7 +4043,7 @@ dependencies = [
 
 [[package]]
 name = "fm-semantic-conversion"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "blake3",
  "calamine",
@@ -4065,7 +4065,7 @@ dependencies = [
 
 [[package]]
 name = "fm-semantic-docling"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "docling-core",
  "docling-pdf",
@@ -4078,7 +4078,7 @@ dependencies = [
 
 [[package]]
 name = "fm-semantic-library"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "fm-domain",
  "fm-settings",
@@ -4093,7 +4093,7 @@ dependencies = [
 
 [[package]]
 name = "fm-semantic-protocol"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "prost",
  "prost-build",
@@ -4104,7 +4104,7 @@ dependencies = [
 
 [[package]]
 name = "fm-semantic-worker"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "blake3",
  "caseless",
@@ -4146,7 +4146,7 @@ dependencies = [
 
 [[package]]
 name = "fm-server"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "axum",
  "axum-server",
@@ -4204,7 +4204,7 @@ dependencies = [
 
 [[package]]
 name = "fm-settings"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "dirs",
  "fm-domain",
@@ -4220,7 +4220,7 @@ dependencies = [
 
 [[package]]
 name = "fm-ssh"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "async-trait",
  "chrono",
@@ -4241,7 +4241,7 @@ dependencies = [
 
 [[package]]
 name = "fm-terminal"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "fm-application",
  "portable-pty",
@@ -4254,7 +4254,7 @@ dependencies = [
 
 [[package]]
 name = "fm-test-support"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "serde",
  "serde_json",
@@ -4262,7 +4262,7 @@ dependencies = [
 
 [[package]]
 name = "fm-transport-dto"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "chrono",
  "fm-domain",
@@ -4275,7 +4275,7 @@ dependencies = [
 
 [[package]]
 name = "fm-vault"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "age",
  "base64 0.23.1",
@@ -4300,7 +4300,7 @@ dependencies = [
 
 [[package]]
 name = "fm-vcs-status"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "chrono",
  "dunce",
@@ -4314,7 +4314,7 @@ dependencies = [
 
 [[package]]
 name = "fm-vfs"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "async-trait",
  "bitflags 2.13.2",
@@ -4333,7 +4333,7 @@ dependencies = [
 
 [[package]]
 name = "fm-vfs-dropbox"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "async-trait",
  "chrono",
@@ -4354,7 +4354,7 @@ dependencies = [
 
 [[package]]
 name = "fm-vfs-ftp"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "async-trait",
  "chrono",
@@ -4373,7 +4373,7 @@ dependencies = [
 
 [[package]]
 name = "fm-vfs-gdrive"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "async-trait",
  "chrono",
@@ -4394,7 +4394,7 @@ dependencies = [
 
 [[package]]
 name = "fm-vfs-local"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "async-trait",
  "blake3",
@@ -4420,7 +4420,7 @@ dependencies = [
 
 [[package]]
 name = "fm-vfs-onedrive"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -4441,7 +4441,7 @@ dependencies = [
 
 [[package]]
 name = "fm-vfs-s3"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "async-trait",
  "bytes",
@@ -4461,7 +4461,7 @@ dependencies = [
 
 [[package]]
 name = "fm-vfs-sftp"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "async-trait",
  "chrono",
@@ -4478,7 +4478,7 @@ dependencies = [
 
 [[package]]
 name = "fm-vfs-vault"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "aes-gcm",
  "aes-kw",
@@ -4508,7 +4508,7 @@ dependencies = [
 
 [[package]]
 name = "fm-vfs-webdav"
-version = "0.8.0-19"
+version = "0.8.0-20"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
