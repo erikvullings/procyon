@@ -332,19 +332,24 @@ test('release workflow publishes signed macOS and unsigned Windows and Linux pac
   const chocolateyText = workflowText('publish-chocolatey.yml');
   const chocolatey = workflow('publish-chocolatey.yml');
 
-  assert.match(releaseText, /build:tauri --target universal-apple-darwin/);
-  assert.match(
-    releaseText,
-    /build:tauri --target universal-apple-darwin --features semantic-gemma/,
+  assert.deepEqual(
+    release.jobs.macos.strategy.matrix.include.map(({ target, arch, suffix }) => [
+      target,
+      arch,
+      suffix,
+    ]),
+    [
+      ['aarch64-apple-darwin', 'arm64', 'aarch64'],
+      ['x86_64-apple-darwin', 'x86_64', 'x64'],
+    ],
   );
-  assert.doesNotMatch(releaseText, /aarch64-apple-darwin --features semantic-gemma/);
+  assert.match(releaseText, /build:tauri --target "\$MACOS_TARGET" --features semantic-gemma/);
+  assert.doesNotMatch(releaseText, /universal-apple-darwin/);
   const macBuild = release.jobs.macos.steps.find(
     (step) => step.name === 'Build signed macOS bundles',
   );
   assert.match(macBuild.run, /GEMMA_DESKTOP_EXPERIMENTAL.*true/su);
   assert.match(releaseText, /lipo -archs/);
-  assert.match(releaseText, /arm64/);
-  assert.match(releaseText, /x86_64/);
   assert.equal(release.jobs.linux['runs-on'], 'ubuntu-22.04');
   assert.match(releaseText, /libwebkit2gtk-4\.1-dev/);
   assert.match(releaseText, /bundle\/deb\/\*\.deb/);
@@ -385,6 +390,46 @@ test('release workflow publishes signed macOS and unsigned Windows and Linux pac
   assert.match(chocolateyPush?.run ?? '', /pending package version with no approved versions/i);
   assert.match(chocolateyPush?.run ?? '', /GITHUB_STEP_SUMMARY/);
   assert.doesNotMatch(chocolateyPush?.run ?? '', /exit 1/);
+});
+
+function updaterAssets(names) {
+  const assets = scratchDirectory('updater-assets-');
+  for (const name of [
+    ...names,
+    'Procyon_0.2.0_amd64.AppImage',
+    'Procyon_0.2.0_x64-setup.exe',
+  ]) {
+    writeFileSync(join(assets, name), name);
+    writeFileSync(join(assets, `${name}.sig`), `signature of ${name}`);
+  }
+  return {
+    assetsDirectory: assets,
+    repository: 'erikvullings/procyon',
+    tag: 'v0.2.0',
+    version: '0.2.0',
+  };
+}
+
+test('updater manifest points each Mac architecture at its own bundle', () => {
+  const { platforms } = generateUpdaterManifest(
+    updaterAssets(['Procyon_0.2.0_aarch64.app.tar.gz', 'Procyon_0.2.0_x64.app.tar.gz']),
+  );
+  assert.match(platforms['darwin-aarch64'].url, /\/Procyon_0\.2\.0_aarch64\.app\.tar\.gz$/);
+  assert.equal(
+    platforms['darwin-aarch64'].signature,
+    'signature of Procyon_0.2.0_aarch64.app.tar.gz',
+  );
+  assert.match(platforms['darwin-x86_64'].url, /\/Procyon_0\.2\.0_x64\.app\.tar\.gz$/);
+  assert.equal(platforms['darwin-x86_64'].signature, 'signature of Procyon_0.2.0_x64.app.tar.gz');
+});
+
+test('updater manifest refuses a release with only one Mac architecture', () => {
+  for (const only of ['aarch64', 'x64']) {
+    assert.throws(
+      () => generateUpdaterManifest(updaterAssets([`Procyon_0.2.0_${only}.app.tar.gz`])),
+      /macOS updater/,
+    );
+  }
 });
 
 test('updater manifest embeds signed versioned artifacts for every supported target', () => {
@@ -455,12 +500,12 @@ test('Gemma releases share the single updater channel and skip package managers'
   const macVerify = release.jobs.macos.steps.find((step) =>
     /Verify signature, notarization/.test(step.name ?? ''),
   );
-  assert.match(macBuild.run, /--target universal-apple-darwin --features semantic-gemma/u);
-  assert.match(macBuild.run, /--target universal-apple-darwin\s*$/mu);
-  assert.match(macVerify.run, /grep -qw arm64 <<< "\$ARCHITECTURES"/u);
-  assert.match(macVerify.run, /grep -qw x86_64 <<< "\$ARCHITECTURES"/u);
-  assert.doesNotMatch(macVerify.run, /test "\$ARCHITECTURES" == "arm64"/u);
-  assert.equal(release.jobs.macos.env.MACOS_TARGET, 'universal-apple-darwin');
+  assert.match(macBuild.run, /--target "\$MACOS_TARGET" --features semantic-gemma/u);
+  assert.match(macBuild.run, /--target "\$MACOS_TARGET"\s*$/mu);
+  // Each bundle holds its own architecture and nothing else.
+  assert.match(macVerify.run, /test "\$ARCHITECTURES" = "\$MACOS_ARCH"/u);
+  assert.equal(release.jobs.macos.env.MACOS_TARGET, '${{ matrix.target }}');
+  assert.equal(release.jobs.macos.env.MACOS_ARCH, '${{ matrix.arch }}');
   const description = release.jobs.release.steps.find(
     (step) => step.uses === 'softprops/action-gh-release@v3',
   ).with;
@@ -1394,6 +1439,56 @@ test('README documents release versioning, package managers, smoke checks, and s
   assert.match(readme, /TAURI_SIGNING_PRIVATE_KEY/);
   assert.match(readme, /\.deb/);
   assert.match(readme, /AppImage/);
+});
+
+test('Homebrew cask picks the dmg of the Mac architecture', () => {
+  const caskPath = join(scratchDirectory('procyon-cask-'), 'procyon.rb');
+  execFileSync(
+    'node',
+    [
+      'scripts/generate-package-manager-files.mjs',
+      'homebrew',
+      '--version',
+      '1.2.3',
+      '--repository',
+      'example/fm',
+      '--sha256',
+      'a'.repeat(64),
+      '--asset',
+      'Procyon_1.2.3_aarch64.dmg',
+      '--intel-sha256',
+      'c'.repeat(64),
+      '--intel-asset',
+      'Procyon_1.2.3_x64.dmg',
+      '--linux-sha256',
+      'b'.repeat(64),
+      '--linux-asset',
+      'Procyon_1.2.3_amd64.AppImage',
+      '--output',
+      caskPath,
+    ],
+    { cwd: repoRoot },
+  );
+  const cask = readFileSync(caskPath, 'utf8');
+  assert.match(cask, /arch arm: "aarch64", intel: "x64"/);
+  assert.match(cask, /os macos: "Procyon_1\.2\.3_#\{arch\}\.dmg"/);
+  assert.match(cask, new RegExp(`sha256 arm: +"${'a'.repeat(64)}",\\s+intel: "${'c'.repeat(64)}"`));
+  assert.match(read('.github', 'workflows', 'publish-homebrew.yml'), /--intel-asset/);
+});
+
+test('tags from before per-architecture bundles are refused, not half rebuilt', () => {
+  const validate = workflow('release-desktop.yml').jobs.release.steps.find(
+    (step) => step.name === 'Validate the release tag and its source commit',
+  );
+  assert.match(
+    validate.run,
+    /git show "\$RELEASE_COMMIT:scripts\/generate-updater-manifest\.mjs" \| grep -q macosArtifacts/u,
+  );
+  // The tag's own cask generator may ignore the Intel dmg; publishing that cask would break Intel.
+  assert.match(
+    workflowText('publish-homebrew.yml'),
+    /grep -q 'intel:' generated-cask\/procyon\.rb/u,
+  );
 });
 
 test('beta releases reach only the beta update channel until a human approves them', () => {

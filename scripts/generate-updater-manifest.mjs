@@ -27,21 +27,33 @@ function releaseUrl(repository, tag, artifact) {
   return `https://github.com/${repository}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(basename(artifact))}`;
 }
 
+/**
+ * One bundle per Mac architecture. Releases built before that have a single universal
+ * `Procyon.app.tar.gz`, which serves both and must stay promotable.
+ */
+function macosArtifacts(files) {
+  const universal = files.filter((path) => basename(path) === 'Procyon.app.tar.gz');
+  if (universal.length === 1) return { aarch64: universal[0], x86_64: universal[0] };
+  return {
+    aarch64: oneArtifact(files, /_aarch64\.app\.tar\.gz$/, 'Apple Silicon macOS updater'),
+    x86_64: oneArtifact(files, /_x64\.app\.tar\.gz$/, 'Intel macOS updater'),
+  };
+}
+
 export function generateUpdaterManifest({ assetsDirectory, repository, tag, version }) {
   const files = filesBelow(assetsDirectory);
-  const macos = oneArtifact(files, /\.app\.tar\.gz$/, 'macOS updater');
+  const macos = macosArtifacts(files);
   const linux = oneArtifact(files, /\.AppImage$/, 'Linux updater');
   const windows = oneArtifact(files, /-setup\.exe$/, 'Windows NSIS updater');
   const platform = (artifact) => ({
     url: releaseUrl(repository, tag, artifact),
     signature: signatureFor(artifact),
   });
-  const macosPlatform = platform(macos);
   return {
     version,
     platforms: {
-      'darwin-aarch64': macosPlatform,
-      'darwin-x86_64': macosPlatform,
+      'darwin-aarch64': platform(macos.aarch64),
+      'darwin-x86_64': platform(macos.x86_64),
       'linux-x86_64': platform(linux),
       'windows-x86_64': platform(windows),
     },

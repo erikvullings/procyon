@@ -187,8 +187,8 @@ later in Settings, with explicit confirmation before removing indexed data.
 Existing E5 data is not deleted; no migration or representative quality result
 is implied by this development bundle. Gemma is opt-in in the macOS, Linux
 x86-64, and Windows x86-64 desktop packages. After v0.6.0 the Gemma macOS
-package is universal; Intel Macs run it without semantic search, as with the
-E5 build. Gemma does not replace the regular E5 build. Windows GPU behavior and CPU
+package was universal until it was split per architecture; Intel Macs run it without
+semantic search, as with the E5 build. Gemma does not replace the regular E5 build. Windows GPU behavior and CPU
 performance have not been qualified; report issues with platform and hardware
 details.
 Standard desktop releases with semantic search enabled include the signed EmbeddingGemma 2
@@ -641,8 +641,8 @@ Microsoft Defender SmartScreen warning. Desktop builds verify signed update arti
 installation. Automatic checks can be disabled in Settings; checks never download, install, or
 restart without user confirmation, and a manual **Check now** action remains available.
 The v0.6.0 opt-in Gemma macOS package is Apple Silicon (arm64) only. Later
-Gemma macOS packages are universal: Intel Macs run Procyon and receive updates,
-but semantic search is unavailable on them. Gemma is also available in the
+releases have one macOS package for Apple Silicon and one for Intel: Intel Macs run
+Procyon and receive updates, but semantic search is unavailable on them. Gemma is also available in the
 Linux x86-64 and Windows x86-64 installers. All builds use the
 `updater-latest` channel unless beta releases are enabled. The stable Homebrew cask and
 Chocolatey package use the regular desktop release assets. E5 remains the default.
@@ -653,7 +653,8 @@ CPU fallback, Windows GPU behavior, cross-host citation parity, and upgrade and 
 
 The workspace version in `Cargo.toml` is the source for desktop tags named `v<version>`.
 `.github/workflows/release-desktop.yml` builds the Developer ID Application-signed and notarized
-macOS DMG, unsigned Windows MSI/NSIS installers and Linux `.deb` and AppImage packages.
+macOS DMGs (`_aarch64` for Apple Silicon, `_x64` for Intel), unsigned Windows MSI/NSIS
+installers and Linux `.deb` and AppImage packages.
 
 Releases move through two channels. A pushed `v<version>` tag is built as a **beta**: it is
 published as a GitHub pre-release titled "(beta)" and offered only through the `updater-beta`

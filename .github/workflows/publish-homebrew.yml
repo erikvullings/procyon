@@ -38,7 +38,19 @@ jobs:
             --dir package-input
       - name: Generate the cask from the released packages
         run: |
-          DMG_PATH="$(find package-input -type f -name '*.dmg' -print -quit)"
+          # One dmg per Mac architecture; releases from before that have one universal dmg.
+          DMG_PATH="$(find package-input -type f -name '*_aarch64.dmg' -print -quit)"
+          INTEL_ARGS=()
+          if [[ -n "$DMG_PATH" ]]; then
+            INTEL_PATH="$(find package-input -type f -name '*_x64.dmg' -print -quit)"
+            test -n "$INTEL_PATH"
+            INTEL_ARGS=(
+              --intel-asset "$(basename "$INTEL_PATH")"
+              --intel-sha256 "$(shasum -a 256 "$INTEL_PATH" | cut -d ' ' -f 1)"
+            )
+          else
+            DMG_PATH="$(find package-input -type f -name '*_universal.dmg' -print -quit)"
+          fi
           APPIMAGE_PATH="$(find package-input -type f -name '*.AppImage' -print -quit)"
           test -n "$DMG_PATH"
           test -n "$APPIMAGE_PATH"
@@ -52,7 +64,12 @@ jobs:
             --asset "$(basename "$DMG_PATH")" \
             --linux-sha256 "$APPIMAGE_SHA256" \
             --linux-asset "$(basename "$APPIMAGE_PATH")" \
+            ${INTEL_ARGS[@]+"${INTEL_ARGS[@]}"} \
             --output generated-cask/procyon.rb
+          # An older tag's generator ignores the Intel dmg; never publish an Apple-Silicon-only cask.
+          if [[ ${#INTEL_ARGS[@]} -gt 0 ]]; then
+            grep -q 'intel:' generated-cask/procyon.rb
+          fi
       - uses: actions/checkout@v7
         with:
           repository: ${{ vars.HOMEBREW_TAP_REPOSITORY }}

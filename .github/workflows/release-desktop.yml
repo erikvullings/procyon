@@ -50,6 +50,11 @@ jobs:
           git fetch origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
           RELEASE_COMMIT="$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")"
           git merge-base --is-ancestor "$RELEASE_COMMIT" origin/main
+          # Later jobs run the tag's own scripts, which must know one bundle per Mac architecture.
+          if ! git show "$RELEASE_COMMIT:scripts/generate-updater-manifest.mjs" | grep -q macosArtifacts; then
+            echo "::error::$RELEASE_TAG predates per-architecture macOS bundles; promote it instead of rebuilding it."
+            exit 1
+          fi
           echo "commit=$RELEASE_COMMIT" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
@@ -106,18 +111,34 @@ jobs:
           make_latest: ${{ (env.RELEASE_CHANNEL == 'beta' || vars.SEMANTIC_GEMMA_DESKTOP_EXPERIMENTAL == 'true' || contains(env.RELEASE_TAG, '-')) && 'false' || '' }}
           name: ${{ env.RELEASE_CHANNEL == 'beta' && format('{0} (beta)', env.RELEASE_TAG) || env.RELEASE_TAG }}
           body: >-
+            macOS downloads: the `_aarch64.dmg` is for Apple Silicon (M1 or newer), the
+            `_x64.dmg` for Intel.
+
+
             ${{ vars.SEMANTIC_GEMMA_DESKTOP_EXPERIMENTAL == 'true' && 'EXPERIMENTAL OPT-IN: multilingual E5 remains the default. No model-quality claim is made; the candidate and evaluation remain no-go for model quality, with E5 used only as a negative control. Resource ceilings and anonymous PDF spool peak are unqualified. CPU fallback, cross-host navigation, and upgrade/rollback are unqualified. CPU PDF page-image indexing is slow (up to about 106 seconds per indexed page); the four-page CPU budget takes about eight minutes. PDF text indexing is unaffected. Intel Macs run Procyon without semantic search.' || vars.SEMANTIC_GEMMA_NON_EXPERIMENTAL_APPROVED == 'true' && 'EmbeddingGemma 2 passed the release-owner five-gate qualification and remains opt-in. Existing E5 libraries are unchanged. Intel Macs run Procyon without semantic search.' || steps.gemma-mode.outputs.opt_in == 'true' && 'EmbeddingGemma 2 is opt-in; multilingual E5 remains the default. Gemma has not completed the full qualification yet: resource use, CPU performance, Windows GPU, and the remaining qualification gates are not fully verified. Users may choose E5 instead and should file issues for platform problems. Existing E5 libraries are unchanged. Intel Macs run Procyon without semantic search.' || '' }}
 
 
   macos:
-    name: Signed and notarized macOS bundles
+    name: Signed and notarized macOS bundle (${{ matrix.suffix }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            arch: arm64
+            suffix: aarch64
+          - target: x86_64-apple-darwin
+            arch: x86_64
+            suffix: x64
     needs: release
     if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.release.result == 'success' }}
     runs-on: macos-latest
     timeout-minutes: 120
     environment: desktop-release
     env:
-      MACOS_TARGET: universal-apple-darwin
+      MACOS_TARGET: ${{ matrix.target }}
+      MACOS_ARCH: ${{ matrix.arch }}
+      MACOS_SUFFIX: ${{ matrix.suffix }}
       RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v7
@@ -125,6 +146,8 @@ jobs:
           ref: ${{ needs.release.outputs.release_commit }}
           fetch-depth: 0
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -188,9 +211,8 @@ jobs:
           apps/fm-desktop/src-tauri/resources/semantic/catalog.json
           apps/fm-desktop/src-tauri/resources/semantic/catalog.sig
           "$RUNNER_TEMP/semantic-catalog.pub"
-      - name: Install macOS Rust targets
-        run: |
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Install the macOS Rust target
+        run: rustup target add "$MACOS_TARGET"
       - name: Install lld
         run: brew install lld
       - name: Require tag to match the Cargo-owned desktop version
@@ -259,9 +281,9 @@ jobs:
           VITE_GEMMA_OPT_IN: ${{ needs.release.outputs.gemma_opt_in }}
         run: |
           if [[ "$GEMMA_DESKTOP_EXPERIMENTAL" == "true" || "$GEMMA_DESKTOP_NON_EXPERIMENTAL" == "true" || "$GEMMA_DESKTOP_OPT_IN" == "true" ]]; then
-            pnpm run build:tauri --target universal-apple-darwin --features semantic-gemma
+            pnpm run build:tauri --target "$MACOS_TARGET" --features semantic-gemma
           else
-            pnpm run build:tauri --target universal-apple-darwin
+            pnpm run build:tauri --target "$MACOS_TARGET"
           fi
       - name: Notarize and staple the DMG
         env:
@@ -318,8 +340,14 @@ jobs:
           spctl --assess --type open --context context:primary-signature --verbose=4 "$DMG_PATH"
           hdiutil verify "$DMG_PATH"
           ARCHITECTURES="$(lipo -archs "$APP_PATH/Contents/MacOS/Procyon")"
-          grep -qw arm64 <<< "$ARCHITECTURES"
-          grep -qw x86_64 <<< "$ARCHITECTURES"
+          test "$ARCHITECTURES" = "$MACOS_ARCH"
+      - name: Name the updater bundle after its architecture
+        run: |
+          # Tauri names it Procyon.app.tar.gz for every target; both must fit in one release.
+          BUNDLE="target/$MACOS_TARGET/release/bundle/macos"
+          NAME="Procyon_${RELEASE_TAG#v}_${MACOS_SUFFIX}.app.tar.gz"
+          mv "$BUNDLE/Procyon.app.tar.gz" "$BUNDLE/$NAME"
+          mv "$BUNDLE/Procyon.app.tar.gz.sig" "$BUNDLE/$NAME.sig"
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.RELEASE_TAG }}

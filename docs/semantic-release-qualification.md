@@ -357,7 +357,7 @@ remained absent.
 | Consent, progress, error, citation opening, deletion | Manual-required | Manual-required | Manual-required | Manual-required |
 | Packaged worker/default evidence privacy scan | Pass in run `34711114776` | Pass in run `34711114776` | Pass in run `34711114776` | Pass in run `34711114776` |
 
-macOS x86-64 is unsupported because Zvec 0.7.0 has no matching runtime. The universal macOS desktop
+macOS x86-64 is unsupported because Zvec 0.7.0 has no matching runtime. The Intel macOS desktop
 application must continue to report semantic functionality as unavailable on that architecture.
 Windows installers and payloads remain unsigned under the existing desktop release policy; that
 limitation must be presented in release notes and must not be mistaken for a qualified signed

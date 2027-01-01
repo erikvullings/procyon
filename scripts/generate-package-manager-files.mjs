@@ -38,6 +38,37 @@ if (!/^[A-Za-z0-9_.+-]+$/.test(options.asset)) {
 
 const assetUrl = `https://github.com/${options.repository}/releases/download/v${options.version}/${options.asset}`;
 
+/**
+ * The macOS part of the cask: one dmg for each architecture when `--intel-asset` is given,
+ * otherwise the single universal dmg of older releases.
+ */
+function macosStanzas() {
+  const intelAsset = options['intel-asset'];
+  const intelChecksum = options['intel-sha256'];
+  if (intelAsset === undefined && intelChecksum === undefined) {
+    return {
+      arch: '',
+      asset: options.asset,
+      checksum: `    sha256 "${options.sha256.toLowerCase()}"`,
+    };
+  }
+  if (!/^[0-9a-f]{64}$/i.test(intelChecksum ?? '')) {
+    throw new Error('Intel SHA-256 must contain exactly 64 hexadecimal characters');
+  }
+  if (
+    !options.asset.endsWith('_aarch64.dmg') ||
+    intelAsset !== options.asset.replace(/_aarch64\.dmg$/, '_x64.dmg')
+  ) {
+    throw new Error(`Unmatched macOS release assets: ${options.asset}, ${intelAsset}`);
+  }
+  return {
+    arch: '  arch arm: "aarch64", intel: "x64"\n',
+    asset: options.asset.replace(/_aarch64\.dmg$/, '_#{arch}.dmg'),
+    checksum: `    sha256 arm:   "${options.sha256.toLowerCase()}",
+           intel: "${intelChecksum.toLowerCase()}"`,
+  };
+}
+
 function generateHomebrew() {
   for (const name of ['linux-sha256', 'linux-asset']) {
     if (!options[name]) throw new Error(`Missing required option --${name}`);
@@ -48,14 +79,15 @@ function generateHomebrew() {
   if (!/^[A-Za-z0-9_.+-]+$/.test(options['linux-asset'])) {
     throw new Error(`Invalid Linux release asset name: ${options['linux-asset']}`);
   }
+  const macos = macosStanzas();
   const releaseUrl = `https://github.com/${options.repository}/releases/download/v${options.version}`;
   const cask = `cask "procyon" do
-  os macos: "${options.asset}", linux: "${options['linux-asset']}"
+${macos.arch}  os macos: "${macos.asset}", linux: "${options['linux-asset']}"
 
   version "${options.version}"
 
   on_macos do
-    sha256 "${options.sha256.toLowerCase()}"
+${macos.checksum}
 
     app "Procyon.app"
     binary "#{appdir}/Procyon.app/Contents/Resources/procyon", target: "procyon"
