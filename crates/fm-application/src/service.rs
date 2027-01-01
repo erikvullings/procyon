@@ -7,6 +7,7 @@ mod agent_rewind;
 mod automation;
 mod automation_rules;
 mod build;
+mod calculator;
 mod cases;
 mod chat;
 mod concept_records;

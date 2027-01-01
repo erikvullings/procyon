@@ -224,6 +224,15 @@ export function shellOverlays(ctx: ShellOverlaysContext): readonly ShellDialog[]
             setOverlay(shellState, 'commandPalette', false);
           },
           onInvoke: shellState.actionCommandController.invokePaletteAction,
+          calculate: (expression) => shellState.client.calculate(expression),
+          onCopyResult: (value) => {
+            const failed = () => toast({ text: t('tools', 'copyFailed') });
+            if (navigator.clipboard === undefined) failed();
+            else
+              void navigator.clipboard
+                .writeText(value)
+                .then(() => toast({ text: t('calculator', 'copied') }), failed);
+          },
         }),
     },
     {

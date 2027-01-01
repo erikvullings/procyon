@@ -21,6 +21,7 @@ zvec = ["evaluation", "fm-knowledge/zvec"]
 gemma-native = ["fm-semantic-worker/gemma-native"]
 
 [dependencies]
+fend-core.workspace = true
 # Comic compression (task 0562): the library only, without its CLI, PDF and EPUB features.
 compress_comics = { git = "https://github.com/erikvullings/compress_comics", tag = "v1.2.1", default-features = false }
 async-trait.workspace = true

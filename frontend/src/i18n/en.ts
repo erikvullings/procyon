@@ -4813,7 +4813,7 @@ export const en = {
     application: 'Application',
   },
   commandPalette: {
-    placeholder: 'Type a command…',
+    placeholder: 'Type a command, or = to calculate…',
     commandsCount: { 0: 'No commands', 1: '1 command', n: '{n} commands' },
     run: 'Run',
   },
@@ -6627,6 +6627,13 @@ export const en = {
     keepBoth: 'Keep both',
     create: 'Create',
     noSource: 'Select an SVG, PNG, JPEG, WebP or GIF picture.',
+  },
+  calculator: {
+    hint: 'Type an expression, such as 5 km to miles',
+    working: 'Calculating…',
+    copy: 'Enter copies the result',
+    copied: 'Result copied.',
+    failed: 'Cannot calculate this.',
   },
 } as const satisfies CatalogueShape;
 

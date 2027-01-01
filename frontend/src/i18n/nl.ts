@@ -4938,7 +4938,7 @@ export const nl = {
     application: 'Applicatie',
   },
   commandPalette: {
-    placeholder: 'Typ een opdracht…',
+    placeholder: 'Typ een opdracht, of = om te rekenen…',
     commandsCount: { 0: 'Geen opdrachten', 1: '1 opdracht', n: '{n} opdrachten' },
     run: 'Uitvoeren',
   },
@@ -6782,5 +6782,12 @@ export const nl = {
     keepBoth: 'Beide houden',
     create: 'Maken',
     noSource: 'Selecteer een SVG-, PNG-, JPEG-, WebP- of GIF-afbeelding.',
+  },
+  calculator: {
+    hint: 'Typ een uitdrukking, zoals 5 km to miles',
+    working: 'Rekenen…',
+    copy: 'Enter kopieert de uitkomst',
+    copied: 'Uitkomst gekopieerd.',
+    failed: 'Dit kan niet worden berekend.',
   },
 } as const satisfies LocalisedCatalogue<EnglishCatalogue>;

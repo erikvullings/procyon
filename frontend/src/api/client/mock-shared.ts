@@ -182,6 +182,7 @@ export type MockClientMethod =
   | 'saveNoteAttachment'
   | 'createFileWithContent'
   | 'createFavicon'
+  | 'calculate'
   | 'updateSettings'
   | 'getWorkspace'
   | 'listWorkspaces'

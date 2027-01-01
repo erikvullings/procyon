@@ -451,6 +451,7 @@ import {
   archiveSummary as requestArchiveSummary,
   assignFileTag as requestAssignFileTag,
   findBestSentence as requestBestSentence,
+  calculate as requestCalculate,
   cancelLabellingJob as requestCancelLabellingJob,
   cancelRecipeRun as requestCancelRecipeRun,
   cancelStanceJob as requestCancelStanceJob,
@@ -3253,6 +3254,15 @@ export class HttpFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<EditableFile> {
     return expectStatus('loadEditableFile', 200, requestLoadEditableFile(request, init(signal)));
+  }
+
+  async calculate(expression: string, signal?: AbortSignal): Promise<string> {
+    const { result } = await expectStatus(
+      'calculate',
+      200,
+      requestCalculate({ expression }, init(signal)),
+    );
+    return result;
   }
 
   createFavicon(request: CreateFaviconRequest, signal?: AbortSignal): Promise<CreateFaviconResult> {

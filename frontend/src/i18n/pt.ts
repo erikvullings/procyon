@@ -4947,7 +4947,7 @@ export const pt = {
     application: 'Aplicação',
   },
   commandPalette: {
-    placeholder: 'Escreva um comando…',
+    placeholder: 'Escreva um comando, ou = para calcular…',
     commandsCount: { 0: 'Sem comandos', 1: '1 comando', n: '{n} comandos' },
     run: 'Executar',
   },
@@ -6777,5 +6777,12 @@ export const pt = {
     keepBoth: 'Manter ambos',
     create: 'Criar',
     noSource: 'Selecione uma imagem SVG, PNG, JPEG, WebP ou GIF.',
+  },
+  calculator: {
+    hint: 'Escreva uma expressão, como 5 km to miles',
+    working: 'A calcular…',
+    copy: 'Enter copia o resultado',
+    copied: 'Resultado copiado.',
+    failed: 'Não é possível calcular isto.',
   },
 } as const satisfies LocalisedCatalogue<EnglishCatalogue>;

@@ -1378,6 +1378,11 @@ export class MockWorkspaceClient implements WorkspaceClient {
     });
   }
 
+  calculate(expression: string, signal?: AbortSignal): Promise<string> {
+    // The mock has no calculator; it echoes what it was asked.
+    return this.ctx.perform('calculate', signal, () => expression);
+  }
+
   createFavicon(request: CreateFaviconRequest, signal?: AbortSignal): Promise<CreateFaviconResult> {
     return this.ctx.perform('createFavicon', signal, () => {
       // The mock draws nothing; it only remembers which folder it wrote.

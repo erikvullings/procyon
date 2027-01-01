@@ -3130,6 +3130,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "fend-core"
+version = "1.5.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7bf10938a7681e32b5b7d82ada720a04837f120e671c1e653309053e92c9e1e2"
+
+[[package]]
 name = "ferrodoc"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3382,6 +3388,7 @@ dependencies = [
  "dom_smoothie",
  "ed25519-dalek",
  "encoding_rs",
+ "fend-core",
  "ferrodoc",
  "flate2",
  "fm-application",

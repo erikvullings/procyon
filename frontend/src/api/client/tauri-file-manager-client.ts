@@ -2556,6 +2556,15 @@ export class TauriFileManagerClient implements FileManagerClient {
     return invoke<EditableFile>('load_editable_file', { request }, signal);
   }
 
+  async calculate(expression: string, signal?: AbortSignal): Promise<string> {
+    const { result } = await invoke<{ result: string }>(
+      'calculate',
+      { request: { expression } },
+      signal,
+    );
+    return result;
+  }
+
   createFavicon(request: CreateFaviconRequest, signal?: AbortSignal): Promise<CreateFaviconResult> {
     return invoke<CreateFaviconResult>('create_favicon', { request }, signal);
   }

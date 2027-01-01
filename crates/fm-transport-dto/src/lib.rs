@@ -13,6 +13,7 @@ pub mod application_uninstall;
 pub mod attributes;
 mod audio_tags;
 mod automation_rule;
+mod calculator;
 pub mod cases;
 pub mod chat;
 pub mod checksum;
@@ -126,6 +127,7 @@ pub use automation_rule::{
     RuleConditionDto, RuleConditionsDto, RuleDateFieldDto, RuleDryRunDto, RuleGroupDto,
     RuleMatchDto, RuleScheduleDto, RuleTriggerDto,
 };
+pub use calculator::{CalculateRequestDto, CalculateResponseDto};
 pub use cases::*;
 pub use chat::{
     CancelChatReplyRequestDto, ChatConversationDto, ChatConversationSummaryDto, ChatFailureDto,

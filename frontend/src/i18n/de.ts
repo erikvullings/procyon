@@ -4996,7 +4996,7 @@ export const de = {
     application: 'Anwendung',
   },
   commandPalette: {
-    placeholder: 'Befehl eingeben…',
+    placeholder: 'Befehl eingeben, oder = zum Rechnen…',
     commandsCount: { 0: 'Keine Befehle', 1: '1 Befehl', n: '{n} Befehle' },
     run: 'Ausführen',
   },
@@ -6852,5 +6852,12 @@ export const de = {
     keepBoth: 'Beide behalten',
     create: 'Erstellen',
     noSource: 'Wähle ein SVG-, PNG-, JPEG-, WebP- oder GIF-Bild.',
+  },
+  calculator: {
+    hint: 'Gib einen Ausdruck ein, etwa 5 km to miles',
+    working: 'Rechne…',
+    copy: 'Eingabetaste kopiert das Ergebnis',
+    copied: 'Ergebnis kopiert.',
+    failed: 'Das lässt sich nicht berechnen.',
   },
 } as const satisfies LocalisedCatalogue<EnglishCatalogue>;

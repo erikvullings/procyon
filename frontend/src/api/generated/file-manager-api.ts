@@ -36,6 +36,8 @@ import type {
   BestSentenceRequestDto,
   CalculateFolderSizeRequestDto,
   CalculateFolderSizeResponseDto,
+  CalculateRequestDto,
+  CalculateResponseDto,
   CancelChatReplyRequestDto,
   CancelFileAssistantRequestDto,
   CancelImageGenerationRequestDto,
@@ -1871,6 +1873,49 @@ export const deleteRule = async (ruleId: string, options?: Parameters<typeof fet
     method: 'DELETE'
 
 
+  }
+);}
+
+
+
+export type calculateResponse200 = {
+  data: CalculateResponseDto
+  status: 200
+}
+
+export type calculateResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type calculateResponseSuccess = (calculateResponse200) & {
+  headers: Headers;
+};
+export type calculateResponseError = (calculateResponse400) & {
+  headers: Headers;
+};
+
+export type calculateResponse = (calculateResponseSuccess | calculateResponseError)
+
+export const getCalculateUrl = () => {
+
+
+
+
+  return `/api/v1/calculate`
+}
+
+/**
+ * @summary Evaluates an expression with units.
+ */
+export const calculate = async (calculateRequestDto: CalculateRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<calculateResponse> => {
+
+  return fetchMutator<calculateResponse>(getCalculateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(calculateRequestDto)
   }
 );}
 

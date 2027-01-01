@@ -617,6 +617,9 @@ export interface WorkspaceClient {
     signal?: AbortSignal,
   ): Promise<WorkspaceProjection>;
 
+  /** The value of an expression with units; rejects with what is wrong with it. */
+  calculate(expression: string, signal?: AbortSignal): Promise<string>;
+
   /** Draws a website icon set into a `favicon` folder; refuses an existing one unless told. */
   createFavicon(request: CreateFaviconRequest, signal?: AbortSignal): Promise<CreateFaviconResult>;
 

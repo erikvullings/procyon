@@ -21,6 +21,7 @@ pub use fm_knowledge::{
 pub use fm_knowledge::{knowledge_evaluation, semantic_evaluation, semantic_production_evaluation};
 pub use fm_settings::data_dirs;
 mod automation;
+mod calculator;
 mod error;
 /// MIME type of generated thumbnail bytes (PNG for icons, JPEG otherwise).
 pub use fm_archive::archive_container;

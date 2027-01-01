@@ -1,6 +1,6 @@
 # 0570 Calculator with units in the command palette
 
-Status: open
+Status: done
 Priority: low
 Subsystem: frontend, backend
 Depends on: none
@@ -21,3 +21,5 @@ Quick calculations and unit conversions without a separate calculator pane.
 
 ## Agent Notes
 - 2027-01-01: Written from a design interview with the user; decisions above are agreed. Not started.
+- 2027-01-01: Done. `=` in the palette (`features/command-palette/calculator.ts`) -> `POST /api/v1/calculate` / `calculate` command -> `crates/fm-application/src/calculator.rs`. `fend-core` 1.5.9: MIT, no dependencies, about 0.85 MB in a stripped release binary; no exchange rates or random numbers.
+- `fend-core` can abort the process (recursive lambdas overflow the stack) and loops without polling its interrupt (dates, shifts): `:`, backslash, lambda, `=`, `;`, `@`, `<<`, `>>` are refused, at most 2 evaluations run at once and a request waits 2 s. Do not relax this without isolating the evaluation in a subprocess. A runaway one keeps its thread until it ends.

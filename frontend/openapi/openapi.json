@@ -1116,6 +1116,44 @@
         }
       }
     },
+    "/api/v1/calculate": {
+      "post": {
+        "summary": "Evaluates an expression with units.",
+        "operationId": "calculate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalculateRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalculateResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/chat/file-approvals": {
       "post": {
         "summary": "Gives the person's answer to a file change a chat reply waits for (task 0371). The reply goes\non once it arrives; `404` when nothing waits for it any more (the reply ended or was stopped).",
@@ -20582,6 +20620,32 @@
         "example": {
           "totalBytes": 104857600,
           "fileCount": 42
+        }
+      },
+      "CalculateRequestDto": {
+        "type": "object",
+        "description": "An expression to evaluate, such as `5 km to miles`.",
+        "required": [
+          "expression"
+        ],
+        "properties": {
+          "expression": {
+            "type": "string",
+            "description": "At most 300 characters."
+          }
+        }
+      },
+      "CalculateResponseDto": {
+        "type": "object",
+        "description": "The value of an expression.",
+        "required": [
+          "result"
+        ],
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "As it is to be shown and copied."
+          }
         }
       },
       "CancelChatReplyRequestDto": {

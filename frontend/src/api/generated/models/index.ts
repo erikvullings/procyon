@@ -70,6 +70,8 @@ export * from './bestSentenceDto.ts';
 export * from './bestSentenceRequestDto.ts';
 export * from './calculateFolderSizeRequestDto.ts';
 export * from './calculateFolderSizeResponseDto.ts';
+export * from './calculateRequestDto.ts';
+export * from './calculateResponseDto.ts';
 export * from './cancelChatReplyRequestDto.ts';
 export * from './cancelFileAssistantRequestDto.ts';
 export * from './cancelImageGenerationRequestDto.ts';

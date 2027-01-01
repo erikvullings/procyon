@@ -138,6 +138,8 @@ dunce = "1.0.5"
 chardetng = "1.0.0"
 encoding_rs = "0.8.35"
 ed25519-dalek = "3.0.0"
+# The command palette's calculator with units (task 0570).
+fend-core = "1.5.9"
 flate2 = "1"
 ferrodoc = { version = "1.0.1", default-features = false, features = ["docx", "html"] }
 fs2 = "0.4.3"

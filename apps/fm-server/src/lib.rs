@@ -399,6 +399,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::files::query_sqlite_view))
         .routes(utoipa_axum::routes!(routes::files::close_sqlite_view))
         .routes(utoipa_axum::routes!(routes::files::load_editable_file))
+        .routes(utoipa_axum::routes!(routes::calculator::calculate))
         .routes(utoipa_axum::routes!(routes::files::create_favicon))
         .merge(
             OpenApiRouter::new()

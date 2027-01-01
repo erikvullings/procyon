@@ -11,6 +11,12 @@ import type { ActionDescriptor, ActionInvocationContext } from '../../models';
 import { availableActions, type CommandAvailabilityContext } from '../commands/availability';
 import { formatShortcut } from '../commands/shortcut-label';
 import type { SelectionPlatform } from '../selection/keybindings';
+import {
+  CALCULATOR_PREFIX,
+  type Calculate,
+  type Calculation,
+  createCalculator,
+} from './calculator';
 
 export interface PaletteAction {
   readonly action: ActionDescriptor;
@@ -27,6 +33,10 @@ export interface CommandPaletteAttrs {
   readonly platform?: SelectionPlatform;
   readonly onClose: () => void;
   readonly onInvoke: (action: ActionDescriptor, parameters?: unknown) => void;
+  /** Evaluates what follows `=`; without it `=` is searched like any text. */
+  readonly calculate?: Calculate;
+  /** Enter on a calculated value. */
+  readonly onCopyResult?: (value: string) => void;
 }
 
 interface ParameterProperty {
@@ -177,6 +187,32 @@ function schemaProperties(schema: unknown): readonly [string, ParameterProperty]
 
 export { formatShortcut };
 
+/** The one row shown while calculating; only a value can be chosen. */
+function calculationCommand(
+  calculation: Calculation,
+  onCopy: ((value: string) => void) | undefined,
+): Command<string> {
+  const row = { id: 'calculator.result', shortcut: '' };
+  switch (calculation.kind) {
+    case 'value':
+      return {
+        ...row,
+        label: `= ${calculation.value}`,
+        description: t('calculator', 'copy'),
+        execute: () => onCopy?.(calculation.value),
+      };
+    case 'error':
+      return { ...row, label: calculation.message, disabled: true, execute: () => {} };
+    default:
+      return {
+        ...row,
+        label: t('calculator', calculation.kind === 'empty' ? 'hint' : 'working'),
+        disabled: true,
+        execute: () => {},
+      };
+  }
+}
+
 const MaterializedCommandPalette = MaterializedCommandPaletteFactory<string>();
 
 const PALETTE_SELECTOR = '.fm-command-palette';
@@ -226,6 +262,7 @@ export const CommandPalette: FactoryComponent<CommandPaletteAttrs> = () => {
     parameterAction = undefined;
     parameterValues = {};
     previousFocus = undefined;
+    calculator.reset();
     attrs.onClose();
     focusTarget?.focus();
   };
@@ -246,6 +283,7 @@ export const CommandPalette: FactoryComponent<CommandPaletteAttrs> = () => {
   };
 
   const pointerFilter = createRealPointerMoveFilter();
+  const calculator = createCalculator(() => m.redraw());
 
   return {
     oncreate: () => document.addEventListener('mousemove', pointerFilter, true),
@@ -291,13 +329,21 @@ export const CommandPalette: FactoryComponent<CommandPaletteAttrs> = () => {
               noResultsText: t('commandPalette', 'commandsCount', 0),
               isOpen: true,
               commands,
-              filterCommands: (_commands, query) =>
-                arrangePaletteEntries(
+              filterCommands: (_commands, query) => {
+                if (
+                  query.trimStart().startsWith(CALCULATOR_PREFIX) &&
+                  attrs.calculate !== undefined
+                ) {
+                  const calculation = calculator.of(query.trimStart(), attrs.calculate);
+                  return [calculationCommand(calculation, attrs.onCopyResult)];
+                }
+                return arrangePaletteEntries(
                   attrs.actions,
                   query,
                   attrs.recency,
                   attrs.availabilityContext,
-                ).map(toCommand),
+                ).map(toCommand);
+              },
               onClose: (reason) => {
                 if (reason !== 'execution' || parameterAction === undefined) close(attrs);
               },

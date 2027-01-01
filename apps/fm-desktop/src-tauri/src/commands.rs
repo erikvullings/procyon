@@ -1866,6 +1866,11 @@ service_command! {
 }
 
 service_command! {
+/// Evaluates an expression with units (task 0570).
+    [async result] calculate(request: fm_transport_dto::CalculateRequestDto) -> fm_transport_dto::CalculateResponseDto;
+}
+
+service_command! {
 /// Draws a website icon set into a `favicon` folder (task 0569).
     [async result] create_favicon(request: fm_transport_dto::CreateFaviconRequestDto) -> fm_transport_dto::CreateFaviconResponseDto;
 }
