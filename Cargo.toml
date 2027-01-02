@@ -61,6 +61,7 @@ fm-geo = {path = "crates/fm-geo"}
 fm-knowledge = {path = "crates/fm-knowledge"}
 sendril-llm = {path = "crates/fm-llm", version = "0.1"}
 sendril-mcp = {path = "crates/fm-mcp", version = "0.1"}
+sendril-research = {path = "crates/fm-research", version = "0.1"}
 fm-metadata = {path = "crates/fm-metadata"}
 fm-operations = {path = "crates/fm-operations"}
 fm-platform = {path = "crates/fm-platform"}

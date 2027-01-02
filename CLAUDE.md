@@ -137,6 +137,7 @@ the `sendril-llm` crate (layer 1, above `sendril-agent`: provider-neutral LLM re
 transport with bounded streaming, wire parsing and thinking-effort negotiation plus the
 `model_thinking` catalogue, task 0377; saved profiles, roles, consent and host policy stay in
 `fm-application`'s `llm_profiles`, which builds an `LlmProbeRequest` per call),
+the `sendril-research` crate (in `crates/fm-research`, task 0574: one JSONL record format and append-only collection folders),
 `Lessons` (task 0410: opt-in one-line lessons learned from recoveries, stored as notes, injected as hints and retired when they don't help; pure logic in `sendril-agent::lessons`), `ConnectionFacade`, `PluginManager`, `VaultService` (the person's own encrypted vault, file format and TOTP in `fm-vault`, task 0555;
 nothing from it reaches events, logs, the index or the agent), `EncryptedFolderService` (task 0535: unlock, remembered keys and locking of Cryptomator vaults; `fm-vfs-vault` is the format and the stacked `vault://` provider, spec in docs/architecture/vault-format.md), `SemanticService`, `SemanticComponentService`, and
 `SemanticLibraryService`. The photo

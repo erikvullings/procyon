@@ -50,6 +50,8 @@ const CRATE_LAYERS: &[(&str, u8)] = &[
     ("sendril-llm", 1),
     // `sendril-mcp` is the MCP client: it offers a server's tools to the agent harness (`sendril-agent`).
     ("sendril-mcp", 1),
+    // `sendril-research` collects web and channel content into JSON Lines files (task 0574).
+    ("sendril-research", 1),
     ("fm-platform", 1),
     ("fm-plugin-api", 1),
     ("fm-search-acceleration", 1),

@@ -1028,3 +1028,19 @@ From a design interview on 2027-01-01, in the agreed order.
 - [x] 0571 Notes view: list, editor, preview and backlinks *(frontend, low)*
 - [x] 0572 Background exec results report back to the model *(agent, medium)*
 - [x] 0573 Turn contract: stop before the model when a required capability is missing *(agent, medium — phase 1 deterministic; phase 2 classification deferred)*
+
+## Web and social media research
+
+From a design discussion on 2027-01-02: topic and overview research, collected in one JSONL format that the
+semantic index and the viewer understand. In the suggested order.
+
+- [x] 0574 Research records: one JSONL format, layouts and safe updates *(backend, agent, high; needs 0455)*
+- [ ] 0575 Index only the new records of a JSONL file that grew *(backend, semantic, high; needs 0455, 0574)*
+- [ ] 0576 F3 shows JSONL one record at a time, research records as messages *(frontend, backend, high; needs 0574)*
+- [ ] 0577 YouTube as a research source through yt-dlp *(backend, agent, high; needs 0574)*
+- [ ] 0579 Collect research sources into files, and update them later *(backend, agent, cli, high; needs 0574, 0577)*
+- [ ] 0578 Telegram public channels as a research source (opt-in) *(backend, agent, medium; needs 0574)*
+- [ ] 0580 Websites as a research source: feeds, sitemaps and paging *(backend, agent, medium; needs 0578, 0579)*
+- [ ] 0581 Web search without running a server: Brave, and SearXNG setup *(backend, agent, settings, medium; needs 0472)*
+- [ ] 0582 Research skill with a topic and an overview mode *(agent, medium; needs 0577, 0579)*
+- [ ] 0583 Read pages that load more by scrolling or clicking *(agent, backend, low; needs 0580)*

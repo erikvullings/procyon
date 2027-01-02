@@ -9,6 +9,7 @@ testing aids that need no model. They have no dependency on Axum, Tauri or the r
 | `sendril-agent` | 0 (no workspace dependencies) | Tools, registry, turn loop, conversation, permissions, command classifier, skills, compaction, lessons, cassettes, trajectories |
 | `sendril-llm` | 1 | Provider-neutral requests and streaming over OpenAI-compatible chat, Ollama, Anthropic Messages, OpenAI Responses and Gemini; retries; thinking negotiation |
 | `sendril-mcp` | 1 | MCP client (stdio and streamable HTTP; versions 2024-11-05 to 2026-07-28) that offers a server's tools to the harness |
+| `sendril-research` | 1 | Research records: collected web, video and channel content as JSON Lines in folders that can be updated (task 0574) |
 
 - [protocols.md](protocols.md): text protocol versus native tool calls, and how a reply is parsed.
 - [safety.md](safety.md): what runs unasked, what is checked before a call, what is never trusted.
