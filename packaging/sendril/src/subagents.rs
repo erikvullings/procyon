@@ -4,13 +4,13 @@
 //! a repository, and what it changed is merged back and reported.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::SystemTime;
 
 use async_trait::async_trait;
 use schemars::JsonSchema;
-use sendril_agent::command_effects::CommandSite;
 use sendril_agent::compact::{TurnCompaction, compact_turn};
 use sendril_agent::custom::CustomEntry;
 use sendril_agent::os_sandbox;
@@ -24,6 +24,8 @@ use sendril_agent::{
 use sendril_llm::{LlmError, LlmProbeRequest, LlmProbeTransport};
 use serde::{Deserialize, Serialize};
 
+use thiserror::Error;
+
 use crate::approval::{ApprovalGate, Approver, Question};
 use crate::background::Background;
 use crate::changes::LocalChanges;
@@ -35,7 +37,9 @@ use crate::limit::{Machines, machine};
 use crate::model::{Endpoint, EndpointSide, Room, generation, read_reply};
 use crate::report::{MemberUse, Usage};
 use crate::roles::{Access, Persona};
-use crate::session::{Console, RunOptions, agent_limit, policy_for, sandbox_for};
+use crate::session::{
+    Console, Keys, LimitError, RunOptions, agent_limit, commands_for, policy_for, sandbox_for, site,
+};
 use crate::steer::as_member;
 use crate::steer::{Live, with_notes};
 use crate::stop::Stop;
@@ -64,10 +68,8 @@ pub struct Shop {
     pub home: Option<PathBuf>,
     /// The `AGENTS.md` text of the workspace.
     pub instructions: String,
-    /// The variables that hold keys, which commands are not given.
-    pub key_envs: Vec<String>,
-    /// The key files they cannot read either.
-    pub key_files: Vec<PathBuf>,
+    /// The keys commands are kept from.
+    pub keys: Keys,
     /// Whether the plan of a plan-mode run is approved.
     pub board: Arc<PlanBoard>,
     /// Where the person is told what is left on disk.
@@ -76,6 +78,34 @@ pub struct Shop {
     pub live: Arc<Live>,
     /// Where worktrees are made: a folder no sandboxed command of the run writes.
     pub scratch: PathBuf,
+}
+
+/// Most files without a diff a reviewer is told of.
+const MAX_WRITTEN: usize = 50;
+
+/// Why a job or a team cannot be started.
+#[derive(Debug, Error)]
+pub enum CrewError {
+    /// The lead named somebody who is not there.
+    #[error("there is no member {name}; give one of: {}", known.join(", "))]
+    NoMember {
+        /// Who was asked.
+        name: String,
+        /// Who is there.
+        known: Vec<String>,
+    },
+    /// A team names a role nobody describes.
+    #[error("{0} is neither a built-in role nor an agent of this workspace")]
+    NoRole(String),
+    /// Its tool list cannot be used.
+    #[error(transparent)]
+    Tools(#[from] LimitError),
+    /// Its folder cannot be opened.
+    #[error(transparent)]
+    Folder(#[from] std::io::Error),
+    /// Its commands cannot be sandboxed.
+    #[error(transparent)]
+    Setup(#[from] Box<CliError>),
 }
 
 /// A member of the run's team.
@@ -164,6 +194,12 @@ impl Drop for Claim<'_> {
     }
 }
 
+/// How full a machine is, the least first: one where a call would wait comes last; otherwise the
+/// jobs count against the calls it has room for, in hundredths.
+fn load(waits: bool, jobs: usize, room: usize) -> (bool, usize) {
+    (waits, jobs * 100 / room.max(1))
+}
+
 /// The sub-agents of a run.
 pub struct Crew<T: LlmProbeTransport> {
     transport: Arc<T>,
@@ -175,8 +211,10 @@ pub struct Crew<T: LlmProbeTransport> {
     /// The jobs running on each machine.
     busy: Mutex<BTreeMap<String, usize>>,
     spent: Mutex<BTreeMap<(String, String), MemberUse>>,
-    /// The diffs sub-agents merged or made, for the reviewer.
-    ledger: Mutex<Vec<String>>,
+    /// What sub-agents merged or made, for the reviewer.
+    ledger: Mutex<Vec<FileChange>>,
+    /// When the work began: files written since may be a command's.
+    started: SystemTime,
     /// Held shared by those who change files and alone by a tester.
     turns: Turns,
     merging: tokio::sync::Mutex<()>,
@@ -226,6 +264,7 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
             busy: Mutex::default(),
             spent: Mutex::default(),
             ledger: Mutex::default(),
+            started: SystemTime::now(),
             turns: Turns::default(),
             merging: tokio::sync::Mutex::default(),
         }
@@ -277,7 +316,7 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
     }
 
     /// The tools `persona` has in this run now, or why its tool list cannot be used.
-    pub fn offer(&self, persona: &Persona) -> Result<Offer, String> {
+    pub fn offer(&self, persona: &Persona) -> Result<Offer, LimitError> {
         let narrowed = self.narrowed(self.access(Some(persona)));
         let tools = member_tools(narrowed.allow_edits, narrowed.allow_exec);
         let (limit, _) = agent_limit(persona.tools.as_deref(), &tools)?;
@@ -301,7 +340,7 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
     }
 
     /// Where a job may run, those on a free machine first.
-    fn seats(&self, job: &Job) -> Result<(Option<&Member>, Vec<Seat>), String> {
+    fn seats(&self, job: &Job) -> Result<(Option<&Member>, Vec<Seat>), CrewError> {
         let Some(name) = &job.agent else {
             let lead = Seat {
                 profile: "lead".to_owned(),
@@ -313,16 +352,14 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
             };
             return Ok((None, vec![lead]));
         };
-        let member = self.members.get(name).ok_or_else(|| {
-            format!(
-                "there is no member {name}; give one of: {}",
-                self.members.keys().cloned().collect::<Vec<_>>().join(", ")
-            )
+        let member = self.members.get(name).ok_or_else(|| CrewError::NoMember {
+            name: name.clone(),
+            known: self.members.keys().cloned().collect(),
         })?;
         Ok((Some(member), member.seats.clone()))
     }
 
-    /// Takes the seat whose machine has the fewest jobs out of `seats`, and counts this one
+    /// Takes the seat whose machine has the most room left out of `seats`, and counts this one
     /// there until the claim is dropped.
     fn claim(&self, seats: &mut Vec<Seat>) -> Option<(Seat, Claim<'_>)> {
         let mut busy = locked(&self.busy);
@@ -337,7 +374,13 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
                 .machines
                 .as_ref()
                 .is_some_and(|machines| !machines.is_free(url));
-            (busy.get(&on(url)).copied().unwrap_or(0), waits)
+            let machine = on(url);
+            let jobs = busy.get(&machine).copied().unwrap_or(0);
+            let room = self
+                .machines
+                .as_ref()
+                .map_or(1, |machines| machines.room(&machine));
+            load(waits, jobs, room)
         })?;
         let seat = seats.remove(index);
         let machine = on(&seat.request.url);
@@ -427,7 +470,7 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
 
         let mut prompt = job.prompt.clone();
         if job.agent.as_deref() == Some("reviewer") {
-            prompt.push_str(&self.changes_so_far());
+            prompt.push_str(&self.changes_so_far().await);
         }
         let mut notes = String::new();
         let mut output = None;
@@ -559,15 +602,40 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
     }
 
     fn remember(&self, changes: &[FileChange]) {
-        locked(&self.ledger).extend(changes.iter().map(|change| change.diff.clone()));
+        locked(&self.ledger).extend(changes.iter().cloned());
     }
 
     /// The diffs a reviewer is shown, the newest kept.
-    fn changes_so_far(&self) -> String {
+    async fn changes_so_far(&self) -> String {
+        let (workspace, started) = (self.shop.workspace.clone(), self.started);
+        // Looking through a large folder takes a while.
+        let (written, more) = tokio::task::spawn_blocking(move || {
+            crate::files::written_since(&workspace, started, MAX_WRITTEN)
+        })
+        .await
+        .unwrap_or_default();
         let ledger = locked(&self.ledger);
+        let others: Vec<String> = written
+            .into_iter()
+            .filter(|path| !ledger.iter().any(|change| &change.path == path))
+            .collect();
+        let others = if others.is_empty() && more == 0 {
+            String::new()
+        } else {
+            let more = if more == 0 {
+                String::new()
+            } else {
+                format!(" and {more} more")
+            };
+            format!(
+                "\n\nAlso written since the work began, by commands or by the person, so without a \
+                 diff (read them; files that were deleted are not listed): {}{more}.",
+                others.join(", ")
+            )
+        };
         let mut shown: Vec<&str> = Vec::new();
         let mut bytes = 0;
-        for diff in ledger.iter().rev() {
+        for diff in ledger.iter().rev().map(|change| &change.diff) {
             bytes += diff.len();
             if bytes > REVIEW_BYTES {
                 break;
@@ -575,7 +643,7 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
             shown.push(diff);
         }
         if ledger.is_empty() {
-            return String::new();
+            return others;
         }
         shown.reverse();
         let left_out = ledger.len() - shown.len();
@@ -585,7 +653,7 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
             format!(" ({left_out} older changes are left out)")
         };
         format!(
-            "\n\nThe changes sub-agents made so far{note}:\n{}",
+            "\n\nThe changes sub-agents made so far{note}:\n{}{others}",
             shown.join("\n")
         )
     }
@@ -619,20 +687,18 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
         worktree: Option<&Worktree>,
         stop: &Stop,
         approver: &Arc<dyn Approver>,
-    ) -> Result<Worker<T>, String> {
+    ) -> Result<Worker<T>, CrewError> {
         let options = &self.shop.options;
         let own = match worktree {
-            Some(worktree) => {
-                Some(Workspace::open(&worktree.workspace()).map_err(|error| error.to_string())?)
-            }
+            Some(worktree) => Some(Workspace::open(&worktree.workspace())?),
             None => None,
         };
         let narrowed = self.narrowed(access);
         let (edits, exec) = (narrowed.allow_edits, narrowed.allow_exec);
         let folder = own.clone().unwrap_or_else(|| self.shop.workspace.clone());
         let commands = if exec {
-            let mut sandbox = sandbox_for(&narrowed, &folder, self.shop.home.as_deref())
-                .map_err(|error: CliError| error.to_string())?;
+            let mut sandbox =
+                sandbox_for(&narrowed, &folder, self.shop.home.as_deref()).map_err(Box::new)?;
             // The worktree holds no secrets, but the folders it was made of do.
             if let Some(worktree) = worktree
                 && !options.allow_secrets
@@ -643,16 +709,14 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
                         .hiding_secrets_of(worktree.repository())
                 });
             }
-            let site = site(&folder, self.shop.home.as_deref());
-            let commands = LocalCommands::new(folder.clone(), Arc::clone(approver), site, sandbox);
-            let commands = if options.allow_secrets {
-                commands
-            } else {
-                commands
-                    .keeping_secrets(self.shop.key_envs.clone())
-                    .hiding_key_files(&self.shop.key_files)
-            };
-            Some(commands.with_rules(options.rules.clone()))
+            Some(commands_for(
+                options,
+                &folder,
+                approver,
+                self.shop.home.as_deref(),
+                sandbox,
+                &self.shop.keys,
+            ))
         } else {
             None
         };
@@ -704,13 +768,6 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
         worker.system = system(persona, access, &worker, shared, &self.shop.instructions);
         worker.room.conversation_bytes = window.conversation_budget(worker.fixed_bytes());
         Ok(worker)
-    }
-}
-
-fn site(workspace: &Workspace, home: Option<&Path>) -> CommandSite {
-    CommandSite {
-        cwd: Some(workspace.root().to_string_lossy().into_owned()),
-        home: home.map(|home| home.to_string_lossy().into_owned()),
     }
 }
 
@@ -1038,13 +1095,12 @@ impl<T: LlmProbeTransport + 'static> TypedTool<Interrupt> for Delegate<T> {
 pub fn members(
     seats: BTreeMap<String, Vec<Seat>>,
     custom: &[CustomEntry],
-) -> Result<BTreeMap<String, Member>, String> {
+) -> Result<BTreeMap<String, Member>, CrewError> {
     seats
         .into_iter()
         .map(|(name, seats)| {
-            let persona = crate::roles::persona(&name, custom).ok_or_else(|| {
-                format!("{name} is neither a built-in role nor an agent of this workspace")
-            })?;
+            let persona = crate::roles::persona(&name, custom)
+                .ok_or_else(|| CrewError::NoRole(name.clone()))?;
             Ok((name, Member { persona, seats }))
         })
         .collect()
@@ -1065,6 +1121,13 @@ pub fn lead_section(name: &str, members: &BTreeMap<String, Member>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_job_goes_where_there_is_room_not_where_the_fewest_jobs_are() {
+        let (large, small) = (load(false, 2, 4), load(false, 1, 1));
+        assert!(large < small);
+        assert!(load(false, 9, 4) < load(true, 1, 4));
+    }
 
     struct Quiet;
 

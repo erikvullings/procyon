@@ -72,3 +72,11 @@ shell, where every program started from it can read them.
   turns and members' jobs are summarised. Edits: changes to one file wait for each other, files are
   replaced whole and keep line ends, mark and mode. Checked with the real binary and a fake model on
   macOS; no real model. The Linux rules of batch 1 passed in CI. Open: the smaller items.
+- 2027-01-02 claude: batch 3 of that review, and its last. `grep` names files too large to search, a file
+  ending in half a character is read to its end, a stopped turn stops its search; web pages are read in
+  their own character set; MCP server names are cleaned; `--trajectory` keeps what came before `/team`; two
+  chats on one session no longer overwrite each other; "any free one" goes where there is room; the
+  reviewer hears of files commands wrote; a move never replaces a file that appeared (Linux, macOS).
+  `converse` is split into `session/desk.rs` (preparation), `talk.rs` (turns) and `log.rs` (record).
+  Batch 2 passed in CI on Linux and Windows. Left as is: one table for the permission switches
+  (judgement call), a case-only rename on macOS is refused.

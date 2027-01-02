@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use reqwest::Url;
 use sendril_llm::{
     ChatOutcome, LlmChatGeneration, LlmError, LlmModelCapabilities, LlmModelLimits,
     LlmProbeRequest, LlmProbeResponse, LlmProbeTransport, StreamPiece,
@@ -16,31 +17,22 @@ use tokio_util::sync::CancellationToken;
 use crate::steer::{Busy, Live};
 
 /// The host and port of `url`, in lower case, with every spelling of this computer as `local`.
-fn server(url: &str) -> (String, String) {
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let port = authority
-        .rsplit_once(':')
-        .filter(|(_, port)| !port.ends_with(']'))
-        .map_or("", |(_, port)| port)
-        .to_owned();
+fn server(url: &str) -> (String, Option<u16>) {
+    let port = Url::parse(url)
+        .ok()
+        .and_then(|url| url.port_or_known_default());
     (machine(url), port)
 }
 
 /// The machine `url` is on: its host, every spelling of this one being `local`.
 pub fn machine(url: &str) -> String {
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let host = authority.rsplit('@').next().unwrap_or_default();
-    let host = match host.strip_prefix('[') {
-        Some(bracketed) => bracketed.split(']').next().unwrap_or_default(),
-        None => host.split(':').next().unwrap_or_default(),
-    }
-    .to_ascii_lowercase();
-    if matches!(host.as_str(), "localhost" | "::1" | "0.0.0.0") || host.starts_with("127.") {
+    let parsed = Url::parse(url).ok();
+    // An address that is none is a machine of its own.
+    let host = parsed.as_ref().and_then(Url::host_str).unwrap_or(url);
+    if matches!(host, "localhost" | "[::1]" | "0.0.0.0") || host.starts_with("127.") {
         "local".to_owned()
     } else {
-        host
+        host.trim_matches(['[', ']']).to_ascii_lowercase()
     }
 }
 
@@ -61,7 +53,7 @@ pub struct Machines {
     each: usize,
     /// Servers whose machine the config names, as host and port: tunnels to several machines
     /// all look like this computer.
-    named: HashMap<(String, String), String>,
+    named: HashMap<(String, Option<u16>), String>,
     /// Machines with a number of their own, in place of `each`.
     rooms: HashMap<String, usize>,
     seats: Mutex<HashMap<String, Arc<Semaphore>>>,
@@ -105,10 +97,15 @@ impl Machines {
             .unwrap_or_else(|| machine(url))
     }
 
+    /// The calls `machine` has room for.
+    pub fn room(&self, machine: &str) -> usize {
+        self.rooms.get(machine).copied().unwrap_or(self.each)
+    }
+
     fn of(&self, url: &str) -> Arc<Semaphore> {
         let mut seats = self.seats.lock().unwrap_or_else(PoisonError::into_inner);
         let machine = self.on(url);
-        let room = self.rooms.get(&machine).copied().unwrap_or(self.each);
+        let room = self.room(&machine);
         Arc::clone(
             seats
                 .entry(machine)

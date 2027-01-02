@@ -18,6 +18,8 @@ use sendril_agent::{
     image_media_type, redact_secrets,
 };
 
+use tokio_util::sync::CancellationToken;
+
 use crate::workspace::{Workspace, WorkspacePath};
 
 /// Most bytes of a file one `read_file` returns.
@@ -30,6 +32,8 @@ const MAX_MATCHES: usize = 200;
 const MAX_FOUND: usize = 200;
 /// Largest file a search reads.
 const MAX_SEARCHED_BYTES: u64 = 2 * 1024 * 1024;
+/// Most files named as too large to search.
+const MAX_SKIPPED_NAMED: usize = 20;
 /// Longest matching line shown, in characters.
 const MAX_LINE_CHARS: usize = 300;
 /// How much of a file is looked at to decide that it is binary.
@@ -93,17 +97,56 @@ pub(crate) fn walker(base: &Path) -> ignore::Walk {
         .build()
 }
 
+/// Runs a walk over many files on a blocking thread. It is told when nobody waits for it any more,
+/// so that a stopped turn leaves no walk behind.
+async fn walking(
+    work: impl FnOnce(&CancellationToken) -> ToolOutput + Send + 'static,
+) -> ToolOutput {
+    let left = CancellationToken::new();
+    let _leaving = left.clone().drop_guard();
+    blocking(move || work(&left)).await
+}
+
+/// The files of `workspace` written since `start`, a path each, at most `limit` and how many more.
+pub(crate) fn written_since(
+    workspace: &Workspace,
+    start: SystemTime,
+    limit: usize,
+) -> (Vec<String>, usize) {
+    let mut written: Vec<String> = walker(workspace.root())
+        .flatten()
+        .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
+        .filter(|entry| {
+            let modified = entry.metadata().ok().and_then(|data| data.modified().ok());
+            modified.is_some_and(|modified| modified >= start)
+        })
+        .filter_map(|entry| workspace.relative_of(entry.path()))
+        .collect();
+    written.sort();
+    let more = written.len().saturating_sub(limit);
+    written.truncate(limit);
+    (written, more)
+}
+
+/// Whether the file at `path` begins as a text does.
+fn starts_as_text(path: &Path) -> bool {
+    let mut head = Vec::new();
+    fs::File::open(path)
+        .and_then(|file| file.take(SNIFF_BYTES as u64).read_to_end(&mut head))
+        .is_ok_and(|_| is_text(&head))
+}
+
 /// Whether `bytes` look like text: no NUL byte.
 fn is_text(bytes: &[u8]) -> bool {
     !bytes.contains(&0)
 }
 
 /// The longest prefix of `bytes` that is whole UTF-8 characters, as text; invalid bytes in the
-/// middle are replaced.
-fn text_prefix(bytes: &[u8]) -> (String, usize) {
+/// middle are replaced, and so are those at the end when nothing follows (`last`).
+fn text_prefix(bytes: &[u8], last: bool) -> (String, usize) {
     match std::str::from_utf8(bytes) {
         Ok(text) => (text.to_owned(), bytes.len()),
-        Err(error) if error.error_len().is_none() => {
+        Err(error) if error.error_len().is_none() && !last => {
             let valid = error.valid_up_to();
             (String::from_utf8_lossy(&bytes[..valid]).into_owned(), valid)
         }
@@ -196,7 +239,8 @@ impl LocalFiles {
         }
         let rest = extracted.text.as_bytes().get(offset..).unwrap_or_default();
         let length = extracted.text.len() as u64;
-        let (text, used) = text_prefix(&rest[..rest.len().min(MAX_READ_BYTES)]);
+        let part = &rest[..rest.len().min(MAX_READ_BYTES)];
+        let (text, used) = text_prefix(part, part.len() == rest.len());
         let next = offset + used;
         let mut text = redact_secrets(&text);
         if (next as u64) < length {
@@ -322,7 +366,8 @@ impl LocalFiles {
                 format!("{} is a binary file ({length} bytes).", target.display()),
             );
         }
-        let (text, used) = text_prefix(&bytes);
+        let last = (offset + bytes.len()) as u64 >= length;
+        let (text, used) = text_prefix(&bytes, last);
         let next = offset + used;
         let mut text = redact_secrets(&text);
         if (next as u64) < length {
@@ -335,7 +380,7 @@ impl LocalFiles {
         ToolOutput::new(step, text)
     }
 
-    fn search(&self, pattern: &str, path: Option<&str>) -> ToolOutput {
+    fn search(&self, pattern: &str, path: Option<&str>, left: &CancellationToken) -> ToolOutput {
         const STEP: &str = "Searched files";
         let base = match self.resolve(STEP, path.unwrap_or(".")) {
             Ok(base) => base,
@@ -350,14 +395,33 @@ impl LocalFiles {
         };
         let mut found = Vec::new();
         let mut cut = false;
+        let mut too_large = Vec::new();
         'files: for entry in walker(base.absolute()).flatten() {
+            if left.is_cancelled() {
+                return refusal(STEP, "the search was stopped.");
+            }
             if !entry.file_type().is_some_and(|kind| kind.is_file()) {
                 continue;
             }
             let Ok(metadata) = entry.metadata() else {
                 continue;
             };
+            let shown = || {
+                self.workspace
+                    .relative_of(entry.path())
+                    .or_else(|| {
+                        entry
+                            .path()
+                            .strip_prefix(base.absolute())
+                            .ok()
+                            .map(|rest| join(base.relative(), rest))
+                    })
+                    .unwrap_or_default()
+            };
             if metadata.len() > MAX_SEARCHED_BYTES {
+                if starts_as_text(entry.path()) {
+                    too_large.push(shown());
+                }
                 continue;
             }
             let Ok(bytes) = fs::read(entry.path()) else {
@@ -367,17 +431,7 @@ impl LocalFiles {
                 continue;
             }
             let text = String::from_utf8_lossy(&bytes);
-            let shown = self
-                .workspace
-                .relative_of(entry.path())
-                .or_else(|| {
-                    entry
-                        .path()
-                        .strip_prefix(base.absolute())
-                        .ok()
-                        .map(|rest| join(base.relative(), rest))
-                })
-                .unwrap_or_default();
+            let shown = shown();
             for (index, line) in text.lines().enumerate() {
                 let hit = if fold {
                     line.to_lowercase().contains(&needle)
@@ -395,19 +449,33 @@ impl LocalFiles {
             }
         }
         let step = format!("Searched for {pattern:?}");
-        if found.is_empty() {
-            return ToolOutput::new(step, format!("No lines contain {pattern:?}."));
-        }
-        let mut text = found.join("\n");
+        let mut text = if found.is_empty() {
+            format!("No lines contain {pattern:?}.")
+        } else {
+            found.join("\n")
+        };
         if cut {
             text.push_str(&format!(
                 "\n… only the first {MAX_MATCHES} matches are shown."
             ));
         }
+        if !too_large.is_empty() {
+            let more = too_large.len().saturating_sub(MAX_SKIPPED_NAMED);
+            too_large.truncate(MAX_SKIPPED_NAMED);
+            text.push_str(&format!(
+                "\n[Not searched, because larger than {} MiB: {}",
+                MAX_SEARCHED_BYTES / (1024 * 1024),
+                too_large.join(", ")
+            ));
+            if more > 0 {
+                text.push_str(&format!(" and {more} more"));
+            }
+            text.push(']');
+        }
         ToolOutput::new(step, text)
     }
 
-    fn find(&self, pattern: &str, path: Option<&str>) -> ToolOutput {
+    fn find(&self, pattern: &str, path: Option<&str>, left: &CancellationToken) -> ToolOutput {
         const STEP: &str = "Found files";
         let base = match self.resolve(STEP, path.unwrap_or(".")) {
             Ok(base) => base,
@@ -426,6 +494,9 @@ impl LocalFiles {
         };
         let mut hits: Vec<(SystemTime, String)> = Vec::new();
         for entry in walker(base.absolute()).flatten() {
+            if left.is_cancelled() {
+                return refusal(STEP, "the search was stopped.");
+            }
             if !entry.file_type().is_some_and(|kind| kind.is_file()) {
                 continue;
             }
@@ -506,12 +577,12 @@ impl FileTools for LocalFiles {
 
     async fn grep(&self, pattern: &str, path: Option<&str>) -> ToolOutput {
         let (files, pattern, path) = (self.clone(), pattern.to_owned(), path.map(str::to_owned));
-        blocking(move || files.search(&pattern, path.as_deref())).await
+        walking(move |left| files.search(&pattern, path.as_deref(), left)).await
     }
 
     async fn glob(&self, pattern: &str, path: Option<&str>) -> ToolOutput {
         let (files, pattern, path) = (self.clone(), pattern.to_owned(), path.map(str::to_owned));
-        blocking(move || files.find(&pattern, path.as_deref())).await
+        walking(move |left| files.find(&pattern, path.as_deref(), left)).await
     }
 
     async fn footprint_path(&self, path: &str) -> Result<String, String> {
@@ -526,7 +597,6 @@ impl FileTools for LocalFiles {
     }
 }
 
-/// Runs disk work on a blocking thread.
 fn is_pdf(path: &str) -> bool {
     Path::new(path)
         .extension()
@@ -550,6 +620,7 @@ async fn blocking_result<T: Send + 'static>(
         .unwrap_or_else(|error| Err(format!("the tool failed: {error}")))
 }
 
+/// Runs disk work on a blocking thread.
 async fn blocking(work: impl FnOnce() -> ToolOutput + Send + 'static) -> ToolOutput {
     tokio::task::spawn_blocking(work)
         .await
@@ -742,5 +813,44 @@ mod tests {
         );
         assert!(tools.footprint_path("../x").await.is_err());
         assert!(tools.footprint_path(".env").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_search_names_the_large_text_files_it_left_out() {
+        let folder = tempfile::tempdir().expect("tempdir");
+        let large = usize::try_from(MAX_SEARCHED_BYTES).expect("size") + 1;
+        fs::write(
+            folder.path().join("big.log"),
+            "needle\n".repeat(large / 7 + 1),
+        )
+        .expect("file");
+        fs::write(folder.path().join("big.bin"), vec![0; large]).expect("file");
+        let files = LocalFiles::new(Workspace::open(folder.path()).expect("workspace"));
+        let output = files.grep("needle", None).await;
+        assert!(
+            output.text.contains("larger than 2 MiB: big.log]"),
+            "{}",
+            output.text
+        );
+    }
+
+    #[tokio::test]
+    async fn a_file_that_ends_in_half_a_character_is_read_to_its_end() {
+        let folder = tempfile::tempdir().expect("tempdir");
+        fs::write(folder.path().join("latin.txt"), b"caf\xe9").expect("file");
+        let files = LocalFiles::new(Workspace::open(folder.path()).expect("workspace"));
+        let output = files.read_file("latin.txt", 0).await;
+        assert_eq!(output.text, "caf\u{fffd}");
+    }
+
+    #[test]
+    fn a_walk_nobody_waits_for_ends() {
+        let folder = tempfile::tempdir().expect("tempdir");
+        fs::write(folder.path().join("a.txt"), "needle").expect("file");
+        let files = LocalFiles::new(Workspace::open(folder.path()).expect("workspace"));
+        let left = CancellationToken::new();
+        left.cancel();
+        assert!(files.search("needle", None, &left).text.contains("stopped"));
+        assert!(files.find("*.txt", None, &left).text.contains("stopped"));
     }
 }

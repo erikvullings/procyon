@@ -6,6 +6,7 @@ workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain
 
 ## 0.1.3
 
+- `MAX_MODELS`: a model list of this length may have been cut short.
 - `generate_chat_pieces` and `StreamPiece`: the model's reasoning is reported as it arrives, apart
   from the answer, as are the arguments of a tool call it is writing.
 

@@ -11,7 +11,7 @@ use crate::approval::Approver;
 use crate::background::Background;
 use crate::input::{SharedLines, Typed};
 use crate::session::{Dialogue, Input};
-use crate::sessions::{Session, Sessions};
+use crate::sessions::{Saved, Session, Sessions};
 use crate::steer::{Listening, Live};
 use crate::team::TeamRecord;
 
@@ -441,8 +441,13 @@ impl Dialogue for Chat {
             eprintln!("sendril: {problem}");
         }
         self.session.record(messages, &self.model);
-        if let Err(error) = self.sessions.save(&self.session) {
-            eprintln!("sendril: the chat is not saved: {error}");
+        match self.sessions.save(&mut self.session) {
+            Ok(Saved::Here) => {}
+            Ok(Saved::Apart) => eprintln!(
+                "· another chat goes on with this session, so this one is now session {}",
+                self.session.id
+            ),
+            Err(error) => eprintln!("sendril: the chat is not saved: {error}"),
         }
     }
 }

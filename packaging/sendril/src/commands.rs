@@ -571,6 +571,7 @@ impl CommandRunner for LocalCommands {
             reader.abort();
         }
         let (out, err) = (newest(&out), newest(&err));
+        let succeeded = matches!(&status, Ok(Ok(status)) if status.success());
         let header = match status {
             Err(_) => format!("Timed out after {} s and was killed.", request.timeout_secs),
             Ok(Ok(status)) => describe_status(status),
@@ -581,7 +582,7 @@ impl CommandRunner for LocalCommands {
             section("stdout", &self.scrubbed(out.0), out.1),
             section("stderr", &self.scrubbed(err.0), err.1)
         );
-        if timed_out || !header.starts_with("Exit status 0") {
+        if !succeeded {
             let hint = if profile.is_some() {
                 os_sandbox::refusal_hint(&text)
             } else {

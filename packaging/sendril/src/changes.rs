@@ -417,6 +417,23 @@ fn replace_text(path: &Path, text: &str) -> std::io::Result<()> {
     options.open(path)?.write_all(text.as_bytes())
 }
 
+/// Renames `from` to `to`, which must not exist: a plain rename would replace what appeared there.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+    use rustix::io::Errno;
+    match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
+        // A file system that cannot promise it: the caller has just looked.
+        Err(Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) => std::fs::rename(from, to),
+        renamed => renamed.map_err(Into::into),
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::rename(from, to)
+}
+
 /// Hard links would part ways when one of them is replaced.
 #[cfg(unix)]
 fn has_other_names(metadata: &std::fs::Metadata) -> bool {
@@ -529,7 +546,7 @@ impl FileChanges for LocalChanges {
             return ToolOutput::error(step, format!("{to} appeared meanwhile."));
         }
         let moved = match self.ready(&source, &target) {
-            Ok(()) => tokio::fs::rename(source.absolute(), target.absolute()).await,
+            Ok(()) => rename_new(source.absolute(), target.absolute()),
             Err(error) => Err(error),
         };
         match moved {
@@ -972,5 +989,19 @@ mod tests {
             assert!(output.text.contains("symbolic link"), "{}", output.text);
         }
         assert!(folder.path().join("a.txt").exists());
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn a_move_never_replaces_what_appeared_at_its_target() {
+        let folder = tempfile::tempdir().expect("tempdir");
+        let (from, to) = (folder.path().join("a"), folder.path().join("b"));
+        fs::write(&from, "mine").expect("file");
+        fs::write(&to, "theirs").expect("file");
+        assert!(rename_new(&from, &to).is_err());
+        assert_eq!(fs::read_to_string(&to).expect("text"), "theirs");
+        fs::remove_file(&to).expect("removed");
+        rename_new(&from, &to).expect("moved");
+        assert_eq!(fs::read_to_string(&to).expect("text"), "mine");
     }
 }

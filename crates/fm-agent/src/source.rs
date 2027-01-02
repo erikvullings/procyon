@@ -354,18 +354,17 @@ impl SourceRegistry {
 const MAX_TOOL_NAME_CHARS: usize = 64;
 
 /// The name the model knows a source tool by, everywhere: `<source>__<tool>`, with every
-/// character other than letters, digits, `_` and `-` in the tool's name replaced by `_`, and a
+/// character other than letters, digits, `_` and `-` in either replaced by `_`, and a
 /// name over 64 characters cut and ended with a hash of the whole. Every OpenAI-style endpoint
 /// accepts it; there is no second spelling to keep in step.
 fn tool_name(source: &str, tool: &str) -> String {
-    let mut name = format!("{source}__");
-    name.extend(tool.chars().map(|character| {
-        if character.is_ascii_alphanumeric() || character == '_' || character == '-' {
-            character
-        } else {
-            '_'
-        }
-    }));
+    let plain = |text: &str| -> String {
+        let allowed = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+        text.chars()
+            .map(|c| if allowed(c) { c } else { '_' })
+            .collect()
+    };
+    let mut name = format!("{}__{}", plain(source), plain(tool));
     if name.chars().count() > MAX_TOOL_NAME_CHARS {
         let start: String = name.chars().take(MAX_TOOL_NAME_CHARS - 9).collect();
         name = format!("{start}_{:08x}", fnv(&format!("{source}/{tool}")));

@@ -282,6 +282,27 @@ pub struct Trajectory {
 }
 
 impl Trajectory {
+    /// This run and `later`, which went on with the same conversation, as one. It ends as `later`
+    /// did and keeps its own id.
+    #[must_use]
+    pub fn joined(mut self, later: Self) -> Self {
+        if matches!(
+            self.events.last().map(|timed| &timed.event),
+            Some(TrajectoryEvent::End { .. })
+        ) {
+            self.events.pop();
+        }
+        let offset = later.started_unix_ms.saturating_sub(self.started_unix_ms);
+        self.events
+            .extend(later.events.into_iter().map(|timed| TimedEvent {
+                at_ms: timed.at_ms.saturating_add(offset),
+                ..timed
+            }));
+        self.agent = later.agent;
+        self.wall_ms = later.wall_ms.saturating_add(offset);
+        self
+    }
+
     /// How the run ended, when it did.
     #[must_use]
     pub fn end(&self) -> Option<&TrajectoryEnd> {

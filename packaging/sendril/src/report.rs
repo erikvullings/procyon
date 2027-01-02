@@ -37,6 +37,13 @@ impl Usage {
         self.output += usage.output;
         self.cached += usage.cached;
     }
+
+    /// Adds what was counted elsewhere.
+    pub fn add_usage(&mut self, usage: Self) {
+        self.input += usage.input;
+        self.output += usage.output;
+        self.cached += usage.cached;
+    }
 }
 
 /// What one sub-agent or member used on one profile.
@@ -54,6 +61,22 @@ pub struct MemberUse {
     pub calls: u64,
     /// Their tokens.
     pub usage: Usage,
+}
+
+impl std::fmt::Display for MemberUse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} on {} ({} at {}): {} calls, {} tokens in, {} out",
+            self.member,
+            self.profile,
+            self.model,
+            self.endpoint,
+            self.calls,
+            self.usage.input,
+            self.usage.output
+        )
+    }
 }
 
 /// The object `--json` prints: the shape `fm-cli agent --json` prints, so the benchmark reads both.

@@ -11,6 +11,9 @@ workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain
   with network, reach the sockets of the person's other programs (macOS: any outside the writable
   folders; Linux: session bus, Docker, tmux, SSH agent, X server and those under `/run`).
 - Security: file tools refuse to write in `.git` (`paths::is_git_internal`), for every host.
+- `Trajectory::joined` makes one run of two parts of a conversation.
+- The source's own name is cleaned in a tool name too: a server called `my server` gives
+  `my_server__tool`. A saved permission rule with the old spelling has to be written anew.
 - `SubAgents::compact` (default: none) makes room in a sub-agent's conversation, as
   `TurnHost::compact` does for the lead's.
 - `apply_patch` honours `\ No newline at end of file`, changes the last line of a file without a final

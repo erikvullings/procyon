@@ -51,7 +51,7 @@ sendril chat                      # talk, message by message
 sendril chat "Where is retry?"    # with a first message
 sendril chat --continue           # go on with the latest chat of this folder
 sendril sessions                  # list saved chats
-sendril chat --resume 1766412-4321
+sendril chat --resume 1766412-4321   # in use elsewhere too: this chat goes on as a new session
 ```
 
 `chat` takes the flags of `run`. Arrow keys edit the line and go through the history (kept beside
@@ -179,7 +179,7 @@ lead = "spark1-vllm/glm"     # profiles; the lead talks to you, plans and delega
 
 [teams.balanced.members]
 reviewer = "omlx/qwen3-coder"
-executor = ["spark2-sglang/qwen3-coder", "ollama/devstral"]   # any free one
+executor = ["spark2-sglang/qwen3-coder", "ollama/devstral"]   # any free one: where there is most room
 ```
 
 ```bash
@@ -206,7 +206,7 @@ tools, not what it may do. Without a role's name, a file's member may do what th
 |---|---|---|
 | `architect` | read | designs, or gives a second opinion |
 | `executor` | change files, run commands | |
-| `reviewer` | read | is shown the diffs sub-agents made; waits for those still writing |
+| `reviewer` | read | is shown the diffs sub-agents made, and told which other files were written meanwhile (by commands or by you); waits for those still writing |
 | `tester` | run commands | waits for the executors, not for a reviewer; in a worktree, what it changes is thrown away |
 
 - **Nobody gets more than the run.** Without `--allow-edits` and `--allow-exec` every sub-agent only

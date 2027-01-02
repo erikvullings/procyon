@@ -16,6 +16,8 @@ use crate::error::ConfigError;
 
 /// Most bytes downloaded for one page or one search answer.
 const MAX_DOWNLOAD_BYTES: usize = 2 * 1024 * 1024;
+/// Where an HTML page must name its character set.
+const CHARSET_BYTES: usize = 1024;
 const MAX_REDIRECTS: usize = 5;
 const TIMEOUT: Duration = Duration::from_secs(30);
 const USER_AGENT: &str = concat!("sendril/", env!("CARGO_PKG_VERSION"));
@@ -133,6 +135,31 @@ fn html_to_text(html: &str, url: &str) -> (Option<String>, String) {
     ((!title.is_empty()).then_some(title), text)
 }
 
+/// The character set `text` names as `charset=…`.
+fn charset(text: &str) -> Option<&'static encoding_rs::Encoding> {
+    let at = text.to_ascii_lowercase().find("charset=")? + "charset=".len();
+    let label: String = text[at..]
+        .trim_start_matches(['"', '\'', ' '])
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || "-_:.".contains(*c))
+        .collect();
+    encoding_rs::Encoding::for_label(label.as_bytes())
+}
+
+/// `bytes` as text: by their byte order mark, else by what the server says, else by what an HTML
+/// page says of itself, else as UTF-8.
+fn decode(content_type: &str, html: bool, bytes: &[u8]) -> String {
+    let declared = || {
+        let head = String::from_utf8_lossy(&bytes[..bytes.len().min(CHARSET_BYTES)]);
+        // A declaration that could be read is not in UTF-16, whatever it says.
+        charset(&head).map(encoding_rs::Encoding::output_encoding)
+    };
+    let encoding = charset(content_type)
+        .or_else(|| html.then(declared).flatten())
+        .unwrap_or(encoding_rs::UTF_8);
+    encoding.decode(bytes).0.into_owned()
+}
+
 /// The page as text, from what the server sent.
 fn page(
     url: &Url,
@@ -147,19 +174,18 @@ fn page(
         || matches!(kind, "application/json" | "application/xml")
         || kind.ends_with("+json")
         || kind.ends_with("+xml");
-    let (title, mut text) = if kind == "text/html" || kind == "application/xhtml+xml" {
-        html_to_text(&String::from_utf8_lossy(bytes), url.as_str())
-    } else if textual && !bytes.contains(&0) {
-        (None, String::from_utf8_lossy(bytes).into_owned())
-    } else {
-        return Err(WebError::Unreadable(format!(
-            "the page is {kind}, which the web tool does not read."
-        )));
+    let html = matches!(kind, "text/html" | "application/xhtml+xml");
+    let plain = (html || textual).then(|| decode(content_type, html, bytes));
+    let (title, mut text) = match plain {
+        Some(page) if html => html_to_text(&page, url.as_str()),
+        Some(text) if !text.contains('\0') => (None, text),
+        _ => {
+            return Err(WebError::Unreadable(format!(
+                "the page is {kind}, which the web tool does not read."
+            )));
+        }
     };
-    let mut end = max_text_bytes.min(text.len());
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
+    let end = sendril_agent::text::truncate_to_bytes(&text, max_text_bytes).len();
     let truncated = cut || end < text.len();
     text.truncate(end);
     Ok(WebPage {
@@ -381,5 +407,21 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["A", "C"]
         );
+    }
+
+    #[test]
+    fn a_page_is_read_in_its_own_character_set() {
+        let url = Url::parse("https://example.com/").expect("url");
+        let text =
+            |kind: &str, bytes: &[u8]| page(&url, kind, bytes, false, 1000).expect("page").text;
+        assert_eq!(text("text/plain; charset=ISO-8859-1", b"caf\xe9"), "café");
+        assert_eq!(text("text/plain", "café".as_bytes()), "café");
+        let declared = b"<html><head><meta charset=\"windows-1252\"></head><body>caf\xe9</body>";
+        assert!(text("text/html", declared).contains("café"));
+        let wide: Vec<u8> = "\u{feff}café"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        assert_eq!(text("text/plain", &wide), "café");
     }
 }

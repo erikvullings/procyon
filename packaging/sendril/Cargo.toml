@@ -30,6 +30,8 @@ clap = { version = "4", features = ["derive", "env"] }
 dirs = "7"
 dom_query = "0.30"
 dom_smoothie = "0.20"
+# Web pages that are not UTF-8.
+encoding_rs = "0.8"
 globset = "0.4"
 ignore = "0.4"
 # The TLS setup `sendril-llm` already uses.

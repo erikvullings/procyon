@@ -540,3 +540,8 @@ fn at_or_below_the_threshold_every_tool_is_offered_as_before() {
     let (registry, _) = disclosed(&sources, 100, &LoadedTools::default());
     assert!(registry.contains("tool_search"));
 }
+
+#[test]
+fn a_source_with_a_space_in_its_name_gives_names_every_endpoint_accepts() {
+    assert_eq!(tool_name("my server", "read.it"), "my_server__read_it");
+}

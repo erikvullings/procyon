@@ -119,7 +119,7 @@ fn chats(model: &str) -> bool {
 
 /// The models a server listed, the chat models first, and whether the list may have been cut short.
 fn sorted(models: Vec<String>) -> (Vec<String>, Vec<String>, bool) {
-    let cut = models.len() >= FULL_LIST;
+    let cut = models.len() >= sendril_llm::MAX_MODELS;
     let (chat, others) = models.into_iter().partition(|model| chats(model));
     (chat, others, cut)
 }
@@ -391,9 +391,6 @@ const WRITTEN_KEYS: [&str; 6] = [
     "api_key_env",
     "api_key_file",
 ];
-/// A model list this long may have been cut short, so a model missing from it proves nothing.
-const FULL_LIST: usize = 256;
-
 /// Removes the profiles whose server answered with a model list that lacks their model, unless the
 /// file uses them by name or the person gave them settings. Gives the removed and the kept.
 fn remove_gone(
@@ -625,9 +622,10 @@ fn write_as(path: &Path, text: &str, like: &Path) -> Result<(), ConfigError> {
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder).map_err(unwritable)?;
     }
-    let partial = path.with_extension("toml.new");
+    // Made anew, so that it is neither a link nor a file of somebody else.
+    let partial = path.with_extension(format!("toml.new-{}", std::process::id()));
     let permissions = std::fs::metadata(like).map(|found| found.permissions());
-    std::fs::File::create(&partial)
+    std::fs::File::create_new(&partial)
         .and_then(|mut file| {
             if let Ok(permissions) = permissions {
                 file.set_permissions(permissions)?;
@@ -859,6 +857,8 @@ pub async fn refresh(
     }
     if let Some(old) = old.as_deref().filter(|_| !merged.removed.is_empty()) {
         back_up(path, old)?;
+        let kept = path.with_extension("toml.bak");
+        lines.push(format!("the file as it was is in {}", kept.display()));
     }
     write(path, &merged.text)?;
     lines.push(format!("wrote {}", path.display()));

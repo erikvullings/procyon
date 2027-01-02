@@ -61,6 +61,10 @@ pub struct Session {
     pub title: String,
     /// The conversation.
     pub messages: Vec<Message>,
+    /// How often it was written: another number in the file than here means that another chat goes
+    /// on with the same session.
+    #[serde(default)]
+    revision: u64,
     /// The team it was held with, as it was resolved (no keys).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub team: Option<TeamRecord>,
@@ -72,17 +76,31 @@ fn now() -> std::time::Duration {
         .unwrap_or_default()
 }
 
+fn new_id() -> String {
+    format!("{}-{}", now().as_millis(), std::process::id())
+}
+
+/// Where a session was written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Saved {
+    /// In its own file.
+    Here,
+    /// In a new file under a new id, because another chat had written to its own.
+    Apart,
+}
+
 impl Session {
     /// An empty conversation about `workspace`.
     pub fn new(workspace: &Path, model: &str) -> Self {
         Self {
             version: VERSION,
-            id: format!("{}-{}", now().as_millis(), std::process::id()),
+            id: new_id(),
             workspace: workspace.to_path_buf(),
             model: model.to_owned(),
             updated: now().as_secs(),
             title: String::new(),
             messages: Vec::new(),
+            revision: 0,
             team: None,
         }
     }
@@ -148,9 +166,29 @@ impl Sessions {
         Ok(self.0.join(format!("{id}.json")))
     }
 
-    /// Writes `session`, readable by the person only, replacing what was there in one step.
-    pub fn save(&self, session: &Session) -> Result<(), SessionError> {
-        let path = self.path(&session.id)?;
+    /// How often the session in the file at `path` was written; `None` without a readable file.
+    fn written(path: &Path) -> Option<u64> {
+        #[derive(Deserialize)]
+        struct Written {
+            #[serde(default)]
+            revision: u64,
+        }
+        let text = fs::read(path).ok()?;
+        let written: Written = serde_json::from_slice(&text).ok()?;
+        Some(written.revision)
+    }
+
+    /// Writes `session`, readable by the person only, replacing what was there in one step. What
+    /// another chat wrote there since is left alone: the session then goes on under a new id.
+    pub fn save(&self, session: &mut Session) -> Result<Saved, SessionError> {
+        let mut path = self.path(&session.id)?;
+        let mut saved = Saved::Here;
+        if Self::written(&path).is_some_and(|written| written != session.revision) {
+            session.id = new_id();
+            path = self.path(&session.id)?;
+            saved = Saved::Apart;
+        }
+        session.revision += 1;
         let failed = |message: String| SessionError::File {
             path: path.display().to_string(),
             message,
@@ -169,7 +207,8 @@ impl Sessions {
             options.open(&partial)?.write_all(&text)?;
             fs::rename(&partial, &path)
         };
-        write().map_err(|error| failed(error.to_string()))
+        write().map_err(|error| failed(error.to_string()))?;
+        Ok(saved)
     }
 
     /// The session called `id`.
@@ -244,7 +283,7 @@ mod tests {
         assert_eq!(sessions.resume(None, &here), Err(SessionError::Nothing));
         let mut session = Session::new(&here, "m");
         session.record(&[Message::User("first line\nsecond".to_owned())], "m2");
-        sessions.save(&session).expect("saved");
+        assert_eq!(sessions.save(&mut session), Ok(Saved::Here));
         assert_eq!(session.title, "first line");
         assert_eq!(sessions.resume(None, &here), Ok(session.clone()));
         assert_eq!(
@@ -263,5 +302,29 @@ mod tests {
             sessions.load("1-2"),
             Err(SessionError::Unknown(_))
         ));
+    }
+
+    #[test]
+    fn two_chats_on_one_session_keep_both_conversations() {
+        let folder = tempfile::tempdir().expect("tempdir");
+        let sessions = Sessions(folder.path().to_path_buf());
+        let mut first = Session::new(folder.path(), "m");
+        // As if made a while ago: an id is unique to the millisecond.
+        first.id = "1-1".to_owned();
+        assert_eq!(sessions.save(&mut first), Ok(Saved::Here));
+        let mut second = sessions.load(&first.id).expect("loaded");
+        first.record(&[Message::User("one".into())], "m");
+        second.record(&[Message::User("two".into())], "m");
+        assert_eq!(sessions.save(&mut first), Ok(Saved::Here));
+        assert_eq!(sessions.save(&mut second), Ok(Saved::Apart));
+        assert_eq!(sessions.save(&mut second), Ok(Saved::Here));
+        assert_eq!(
+            sessions.load("1-1").expect("first").messages,
+            first.messages
+        );
+        assert_eq!(
+            sessions.load(&second.id).expect("second").messages,
+            second.messages
+        );
     }
 }

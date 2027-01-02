@@ -83,36 +83,44 @@ pub struct Room {
 
 /// The endpoint and model being asked, shared so that a chat can switch models.
 #[derive(Debug, Clone)]
-pub struct Endpoint(Arc<Mutex<(LlmProbeRequest, u64)>>);
+pub struct Endpoint(Arc<Mutex<Asked>>);
+
+/// What an [`Endpoint`] asks now.
+#[derive(Debug)]
+struct Asked {
+    request: LlmProbeRequest,
+    /// The model's context window in tokens.
+    window: u64,
+}
 
 impl Endpoint {
     /// `request`'s endpoint, whose model takes `window` tokens.
     pub fn new(request: LlmProbeRequest, window: u64) -> Self {
-        Self(Arc::new(Mutex::new((request, window))))
+        Self(Arc::new(Mutex::new(Asked { request, window })))
     }
 
-    fn state(&self) -> MutexGuard<'_, (LlmProbeRequest, u64)> {
+    fn state(&self) -> MutexGuard<'_, Asked> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The request to build a call from.
     pub fn request(&self) -> LlmProbeRequest {
-        self.state().0.clone()
+        self.state().request.clone()
     }
 
     /// The model's context window in tokens.
     pub fn window(&self) -> u64 {
-        self.state().1
+        self.state().window
     }
 
     /// Asks `model` from now on.
     pub fn set_model(&self, model: &str) {
-        model.clone_into(&mut self.state().0.model);
+        model.clone_into(&mut self.state().request.model);
     }
 
     /// Sets the context window of the model now asked.
     pub fn set_window(&self, window: u64) {
-        self.state().1 = window;
+        self.state().window = window;
     }
 }
 

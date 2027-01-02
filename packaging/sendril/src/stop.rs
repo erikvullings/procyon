@@ -57,11 +57,6 @@ impl Stop {
         self.token().is_cancelled()
     }
 
-    /// Whether the run is over, not only the turn.
-    pub fn is_ended(&self) -> bool {
-        self.state().ending.is_some()
-    }
-
     /// Why a stopped run has no answer, for the person.
     pub fn reason(&self) -> String {
         match self.state().ending {
@@ -164,7 +159,7 @@ mod tests {
         stop.end(Ending::TimeLimit(Duration::from_secs(3)));
         stop.end(Ending::Signal);
         stop.renew();
-        assert!(stop.is_stopped() && stop.is_ended());
+        assert!(stop.is_stopped());
         assert_eq!(stop.reason(), "stopped after the 3-second limit");
     }
 
@@ -174,6 +169,7 @@ mod tests {
         let _watch = watch(&stop, Some(Duration::from_millis(20)));
         let waited = stop.unless(std::future::pending::<()>()).await;
         assert_eq!(waited, None);
-        assert!(stop.is_ended());
+        stop.renew();
+        assert!(stop.is_stopped(), "for good");
     }
 }

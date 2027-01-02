@@ -12,7 +12,7 @@ use crate::{LlmPreset, LlmProbeTransport};
 /// Longest a server is waited for: a local one answers at once.
 pub const LOCAL_PROBE_TIMEOUT: Duration = Duration::from_millis(450);
 /// Most models kept from one server.
-const MAX_MODELS: usize = 256;
+pub const MAX_MODELS: usize = 256;
 /// Longest model name kept, in bytes.
 const MAX_MODEL_BYTES: usize = 512;
 

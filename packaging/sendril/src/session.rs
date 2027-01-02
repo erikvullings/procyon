@@ -1,7 +1,12 @@
 //! One run: the tools, the permission policy, the prompt, the turn loop and its report.
 
+mod desk;
+mod log;
+mod talk;
+
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
@@ -14,16 +19,18 @@ use sendril_agent::store::StoreHandle;
 use sendril_agent::trajectory::{AgentInfo, TrajectoryEnd, TrajectoryRecorder};
 use sendril_agent::{
     AskPersonPack, ExecPack, FileChangesPack, FileOpsPack, FilesPack, Message, PackPolicy,
-    PermissionMode, PlanBoard, PlanPack, Policy, Question, ResultFilter, SkillIndex, SkillRoots,
-    SkillsPack, SourceRegistry, ToolCalling, ToolContext, ToolOutput, ToolPack, ToolRegistry,
-    TurnEnd, TurnEvent, TurnHost as _, TurnOptions, Typed, UNTRUSTED_RESULTS_NOTE, UsageTally,
-    WebAccess, WebPack, WebSearch, compose_system_prompt, offer_skill_search, redact_secrets,
-    run_turn,
+    PermissionMode, PlanBoard, PlanPack, Policy, Question, ResultFilter, SkillCatalogue,
+    SkillIndex, SkillRoots, SkillsPack, SourceRegistry, ToolCalling, ToolContext, ToolOutput,
+    ToolPack, ToolRegistry, TurnEnd, TurnEvent, TurnHost as _, TurnOptions, Typed,
+    UNTRUSTED_RESULTS_NOTE, UsageTally, WebAccess, WebPack, WebSearch, compose_system_prompt,
+    offer_skill_search, redact_secrets, run_turn,
 };
 use sendril_agent::{
     CallOutcome, CommandRunner as _, FileChange, Permission, PermissionRule, SkillSource,
 };
 use sendril_llm::{LlmProbeRequest, LlmProbeTransport};
+
+use thiserror::Error;
 
 use crate::approval::{ApprovalGate, Approver};
 use crate::background::{Background, Finished};
@@ -36,17 +43,19 @@ use crate::error::{CliError, ConfigError, Exit};
 use crate::files::{Images, LocalFiles};
 use crate::limit::{Limited, Machines};
 use crate::model::{Endpoint, EndpointHost, Looker, ModelError, Notices, Room, Setup};
-use crate::report::{RunOutcome, RunReport, Usage};
+use crate::report::{MemberUse, RunOutcome, RunReport, Usage};
 use crate::sessions::Sessions;
 use crate::steer::{Live, said};
 use crate::stop::Stop;
-use crate::subagents::{Crew, Delegate, Job, Shop, lead_section, members};
+use crate::subagents::{Crew, Delegate, Job, Member, Shop, lead_section, members};
 use crate::team::Team;
-use crate::window::context_window;
+use crate::window::{ContextWindow, context_window};
 use crate::workspace::Workspace;
+use desk::{Desk, prepare};
 use sendril_agent::custom::{
     CustomEntry, CustomKind, agent_prompt, canonical_tool, discover_custom, skill_prompt,
 };
+use talk::Talk;
 
 /// What the person asked for, apart from the model.
 #[derive(Debug, Clone)]
@@ -332,8 +341,6 @@ fn chosen(question: &Question, answer: String) -> String {
         .unwrap_or(answer)
 }
 
-/// The sandbox the commands of a run use: none when commands are not offered or the person asked
-/// for `--unsandboxed`; otherwise the mechanism of this computer, and a refusal when it has none.
 /// Where sub-agents get their worktrees: beside the saved sessions, out of the reach of
 /// sandboxed commands; the temp folder when there is no home.
 fn worktree_folder(home: Option<&Path>) -> PathBuf {
@@ -341,7 +348,48 @@ fn worktree_folder(home: Option<&Path>) -> PathBuf {
         .map_or_else(std::env::temp_dir, |sessions| sessions.worktrees())
 }
 
-/// The sandbox of `workspace` for a run with these options, if it has one.
+/// The variables and files that hold API keys, in use or not.
+#[derive(Debug, Clone, Default)]
+pub struct Keys {
+    /// The variables, which commands are not given.
+    pub envs: Vec<String>,
+    /// The files, which they cannot read.
+    pub files: Vec<PathBuf>,
+}
+
+/// Where the commands of `workspace` run, for judging what they reach.
+pub(crate) fn site(workspace: &Workspace, home: Option<&Path>) -> CommandSite {
+    CommandSite {
+        cwd: Some(workspace.root().to_string_lossy().into_owned()),
+        home: home.map(|home| home.to_string_lossy().into_owned()),
+    }
+}
+
+/// The commands of the run or of one of its sub-agents, kept from `keys` unless the person allows
+/// secrets.
+pub(crate) fn commands_for(
+    options: &RunOptions,
+    workspace: &Workspace,
+    approver: &Arc<dyn Approver>,
+    home: Option<&Path>,
+    sandbox: Option<Sandbox>,
+    keys: &Keys,
+) -> LocalCommands {
+    let site = site(workspace, home);
+    let commands = LocalCommands::new(workspace.clone(), Arc::clone(approver), site, sandbox);
+    let commands = if options.allow_secrets {
+        commands
+    } else {
+        commands
+            .keeping_secrets(keys.envs.clone())
+            .hiding_key_files(&keys.files)
+    };
+    commands.with_rules(options.rules.clone())
+}
+
+/// The sandbox the commands of a run in `workspace` use: none when commands are not offered or the
+/// person asked for `--unsandboxed`; otherwise the mechanism of this computer, and a refusal when
+/// it has none.
 pub(crate) fn sandbox_for(
     options: &RunOptions,
     workspace: &Workspace,
@@ -431,6 +479,17 @@ async fn stoppable<W: Future>(turn: W, stop: &Stop) -> Option<W::Output> {
     }
 }
 
+/// Why an agent's tool list cannot be used.
+#[derive(Debug, PartialEq, Eq, Error)]
+pub enum LimitError {
+    /// It names no tool.
+    #[error("its tool list is empty")]
+    Empty,
+    /// It names only tools the run does not have.
+    #[error("none of its tools ({}) is in this run", .0.join(", "))]
+    NoneHere(Vec<String>),
+}
+
 /// Tools an agent's `tools` list does not take away: they change nothing by themselves, and
 /// without them a plan could not end.
 const ALWAYS_OFFERED: [&str; 4] = ["ask_person", "exit_plan_mode", "tool_search", "load_tools"];
@@ -441,7 +500,7 @@ const ALWAYS_OFFERED: [&str; 4] = ["ask_person", "exit_plan_mode", "tool_search"
 pub(crate) fn agent_limit<I>(
     listed: Option<&[String]>,
     registry: &ToolRegistry<I>,
-) -> Result<(Vec<PermissionRule>, Vec<String>), String> {
+) -> Result<(Vec<PermissionRule>, Vec<String>), LimitError> {
     let Some(listed) = listed else {
         return Ok((Vec::new(), Vec::new()));
     };
@@ -460,13 +519,10 @@ pub(crate) fn agent_limit<I>(
         .cloned()
         .collect();
     if listed.is_empty() {
-        return Err("its tool list is empty".to_owned());
+        return Err(LimitError::Empty);
     }
     if unknown.len() == listed.len() {
-        return Err(format!(
-            "none of its tools ({}) is in this run",
-            listed.join(", ")
-        ));
+        return Err(LimitError::NoneHere(listed.to_vec()));
     }
     let denied = registry
         .names()
@@ -582,26 +638,13 @@ impl Ended {
         }
     }
 
+    fn stopped(stop: &Stop) -> Self {
+        Self::without_answer(TrajectoryEnd::Cancelled, stop.reason(), Exit::Unfinished)
+    }
+
     fn failed(problem: String, exit: Exit) -> Self {
         Self::without_answer(TrajectoryEnd::Failed(problem.clone()), problem, exit)
     }
-}
-
-/// The end of a turn that asks `message` and lacks a tool it requires, if it does: it is recorded
-/// and no model is asked.
-fn lacking(
-    offer: &Offer,
-    required: &[String],
-    message: &str,
-    recorder: &mut TrajectoryRecorder,
-) -> Option<Ended> {
-    let missing = offer.missing(required)?;
-    recorder.user_message(message);
-    offer.record(required, recorder);
-    Some(Ended::failed(
-        format!("no model was asked, because this turn needs a tool it lacks: {missing}"),
-        Exit::Unfinished,
-    ))
 }
 
 /// Runs one turn for each message of `dialogue`, in one conversation. The outcome's answer and
@@ -612,711 +655,21 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
     dialogue: &mut dyn Dialogue,
     model_name: &str,
 ) -> Result<RunOutcome, CliError> {
-    if options.plan && !options.allow_edits && !options.allow_exec {
-        return Err(CliError::PlanWithoutChanges);
-    }
-    let workspace = Workspace::open(&options.workspace).map_err(|error| CliError::Workspace {
-        path: options.workspace.clone(),
-        reason: error.to_string(),
-    })?;
-    let Services {
-        transport,
-        request,
-        calling,
-        approver,
-        console,
-        home,
-        web,
-        search,
-        sources,
-        stop,
-        team,
-        background,
-    } = services;
-    let sandbox = sandbox_for(options, &workspace, home.as_deref())?;
-    if !options.rules.is_empty() {
-        console.info(&format!(
-            "{} permission rules from the config file",
-            options.rules.len()
-        ));
-    }
-    if options.allow_exec {
-        console.info(&match &sandbox {
-            Some(sandbox) => sandbox.describe(),
-            None => "warning: commands run on this machine with your rights, outside any sandbox \
-                     (--unsandboxed)"
-                .to_owned(),
-        });
-    }
-
-    let store = StoreHandle::local();
-    // Windows' canonical `\\?\` form does not take the `/` these paths are joined with.
-    let root = os_sandbox::plain_path(workspace.root());
-    let roots = SkillRoots::standard(Some(&root), home.as_deref(), &[]);
-    let mut skills = SkillIndex::new().discover(&store, &roots).await;
-    if !options.skill_list {
-        skills.set_unlisted();
-    }
-    let machines = team
-        .as_ref()
-        .map(|team| Arc::new(Machines::new(team.calls_per_machine).with(&team.servers)));
-    let live = dialogue.live();
-    live.timed(options.timing);
-    let transport = Arc::new(Limited::new(transport, machines.clone()).watched(Arc::clone(&live)));
-    let window = context_window(options.context_window, &*transport, &request, &stop.token()).await;
-    console.info(&window.describe());
-    let endpoint = Endpoint::new(request, window.tokens);
-    let custom = discover_custom(&store, &roots).await;
-    let instructions = instructions_for(&store, &root, home.as_deref()).await;
-    let team_name = team.as_ref().map(|team| team.name.clone());
-    let mut key_envs: Vec<String> = options.api_key_envs.clone();
-    let mut key_files: Vec<PathBuf> = options.api_key_files.clone();
-    let mut staff = std::collections::BTreeMap::new();
-    if let Some(team) = team {
-        for seat in team.members.values().flatten() {
-            key_envs.extend(seat.api_key_env.clone());
-            key_files.extend(seat.api_key_file.clone());
-        }
-        staff = members(team.members, &custom).map_err(|reason| {
-            CliError::Config(ConfigError::Team {
-                team: team.name,
-                reason,
-            })
-        })?;
-    }
-    key_envs.sort();
-    key_envs.dedup();
-    key_files.sort();
-    key_files.dedup();
-    let board = Arc::new(PlanBoard::new());
-    let crew = (options.sub_agents || team_name.is_some()).then(|| {
-        Arc::new(Crew::new(
-            Arc::clone(&transport),
-            endpoint.clone(),
-            calling,
-            Shop {
-                workspace: workspace.clone(),
-                options: options.clone(),
-                approver: Arc::clone(&approver),
-                home: home.clone(),
-                instructions: instructions.clone(),
-                key_envs: key_envs.clone(),
-                key_files: key_files.clone(),
-                board: Arc::clone(&board),
-                console: Arc::clone(&console),
-                scratch: worktree_folder(home.as_deref()),
-                live: Arc::clone(&live),
-            },
-            staff,
-            machines,
-        ))
-    });
-    let attended = approver.interactive();
-    let mut registry = registry_for(options, attended, sources.is_some());
-    registry.set_hidden("web_search", search.is_none());
-    // A coordinator keeps the list of who does what.
-    if team_name.is_some() {
-        registry.set_hidden("todo", false);
-    }
-    let outside = sources
-        .as_ref()
-        .map(|sources| sources.install(&mut registry));
-    for note in outside.iter().flat_map(|installed| &installed.notes) {
-        console.info(note);
-    }
-    offer_skill_search(&mut registry, &skills);
-    if let Some(crew) = &crew {
-        registry.register(Typed(Delegate {
-            crew: Arc::clone(crew),
-            stop: stop.clone(),
-            background: background.clone(),
-        }));
-    }
-    let mut system_prompt = compose_system_prompt(
-        &format!(
-            "{INTRO}{}{}",
-            if attended { ATTENDED } else { ALONE },
-            capabilities(options)
-        ),
-        &registry,
-        calling,
-        &skills,
-    );
-    if let (Some(name), Some(crew)) = (&team_name, &crew) {
-        system_prompt.push_str("\n\n");
-        system_prompt.push_str(&lead_section(name, crew.members()));
-    }
-    if outside.is_some_and(|installed| installed.tools > 0) {
-        system_prompt.push_str("\n\n");
-        system_prompt.push_str(UNTRUSTED_RESULTS_NOTE);
-    }
-    if !instructions.is_empty() {
-        system_prompt.push_str("\n\n");
-        system_prompt.push_str(&instructions);
-    }
-    let tools = registry.specs_for(calling);
-    let fixed_bytes = system_prompt.len()
-        + tools
-            .iter()
-            .map(|tool| tool.name.len() + tool.description.len() + tool.schema.to_string().len())
-            .sum::<usize>();
-    let images = match (options.vision, calling) {
-        (false, _) => Images::Unseen,
-        (true, ToolCalling::Native) => Images::Attached,
-        (true, _) => Images::Described(Arc::new(Looker {
-            transport: Arc::clone(&transport),
-            endpoint: endpoint.clone(),
-            stop: stop.clone(),
-        })),
-    };
-    // Members without a file of their own are offered as agents too.
-    let mut offered = custom.clone();
-    for (name, member) in crew.iter().flat_map(|crew| crew.members()) {
-        if !offered
-            .iter()
-            .any(|entry| entry.kind == CustomKind::Agent && &entry.name == name)
-        {
-            offered.push(CustomEntry {
-                name: name.clone(),
-                kind: CustomKind::Agent,
-                description: member.persona.description.clone(),
-                argument_hint: None,
-                tools: None,
-                requires: Vec::new(),
-                body: member.persona.prompt.clone(),
-                source: SkillSource::User,
-            });
-        }
-    }
-    dialogue.offer(Catalogue {
-        custom: offered,
-        skills: skills
-            .skills()
-            .iter()
-            .map(|skill| SkillName {
-                name: skill.name.clone(),
-                description: skill.description.clone(),
-            })
-            .collect(),
-    });
-    let mut host = EndpointHost::new(
-        transport,
-        endpoint.clone(),
-        Setup {
-            system_prompt,
-            tools,
-            calling,
-            room: Some(Room {
-                conversation_bytes: window.conversation_budget(fixed_bytes),
-                side_input_bytes: window.side_input_bytes(),
-            }),
-        },
-        "",
-        stop.clone(),
-        Arc::new(ConsoleNotices(Arc::clone(&console))),
-    );
-    host.listen(Arc::clone(&live));
-    host.clear();
-    host.remember(Arc::clone(&board));
-    host.resume(dialogue.earlier());
-
-    let files = LocalFiles::new(workspace.clone()).with_images(images);
-    let changes = LocalChanges::new(workspace.clone(), Arc::clone(&approver));
-    let site = CommandSite {
-        cwd: Some(workspace.root().to_string_lossy().into_owned()),
-        home: home
-            .as_ref()
-            .map(|home| home.to_string_lossy().into_owned()),
-    };
-    let commands = LocalCommands::new(
-        workspace.clone(),
-        Arc::clone(&approver),
-        site.clone(),
-        sandbox,
-    );
-    let commands = if options.allow_secrets {
-        commands
-    } else {
-        commands
-            .keeping_secrets(key_envs)
-            .hiding_key_files(&key_files)
-    };
-    let commands = commands.with_rules(options.rules.clone());
-    let gate = ApprovalGate::new(Arc::clone(&approver), site);
-    let ctx = ToolContext {
-        files: Some(&files),
-        changes: options
-            .allow_edits
-            .then_some(&changes as &dyn sendril_agent::FileChanges),
-        commands: options
-            .allow_exec
-            .then_some(&commands as &dyn sendril_agent::CommandRunner),
-        permission_gate: Some(&gate),
-        source_gate: Some(&gate),
-        plan: Some(&board),
-        web: web.as_deref(),
-        web_search: search.as_deref(),
-        ..ToolContext::new(&skills)
-    };
-    let mut turn = TurnOptions {
-        max_steps: options.max_steps.unwrap_or(usize::MAX),
-        policy: Some(policy_for(options, sources.is_some())),
-        after_plan_mode: options.plan.then(|| working_mode(options)),
-        context_window: Some(window.tokens),
-        filter_result: Some(ResultFilter::new(redact_secrets)),
-        ..TurnOptions::default()
-    };
-
-    let started = Instant::now();
-    let mut recorder = TrajectoryRecorder::new(
-        session_id(),
-        AgentInfo {
-            name: "sendril".to_owned(),
-            version: env!("CARGO_PKG_VERSION").to_owned(),
-            model_name: Some(model_name.to_owned()),
-        },
-    );
-    let mut steps = Vec::new();
-    let mut changed = Vec::new();
-    let mut tally = UsageTally::default();
-    let mut compactions = 0_usize;
-    // The recorder also takes the person's messages between turns, so events are kept until a
-    // turn ends.
-    let events = Mutex::new(Vec::new());
-    let mut on_event = |event: TurnEvent| {
-        events
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(event.clone());
-        match event {
-            TurnEvent::Line(line) => console.answer(&line),
-            // A member's steps, as they happen.
-            TurnEvent::Progress(text) => console.info(&format!("  ↳ {text}")),
-            TurnEvent::Step(text)
-            | TurnEvent::LoopStopped(text)
-            | TurnEvent::SourceNote(text)
-            | TurnEvent::ProcessEnded { step: text, .. }
-            | TurnEvent::Hook(text) => {
-                // A member's report lists its steps, which were shown as they happened.
-                console.info(text.split("\n  ↳ ").next().unwrap_or_default());
-                steps.push(text);
-            }
-            TurnEvent::FileChanged(change) => changed.push(change.path),
-            TurnEvent::Compacted { before, after } => {
-                compactions += 1;
-                steps.push(format!(
-                    "Compacted the history: about {before} tokens became about {after}"
-                ));
-            }
-            TurnEvent::Usage(report) => tally.add(&report),
-            _ => {}
-        }
-    };
-    let mut ran: Option<Ended> = None;
-    let judging = policy_for(options, sources.is_some());
-    let after_plan = policy_after_plan(options, sources.is_some(), &*approver);
+    let (desk, host) = prepare(options, services, dialogue).await?;
+    let mut talk = Talk::new(&desk, host, model_name);
+    let chatting = dialogue.survives_stop();
     loop {
         // Ctrl-C ends what was running, not the chat.
-        if dialogue.survives_stop() {
-            stop.renew();
+        if chatting {
+            desk.stop.renew();
         }
-        let Some(input) = stop.unless(dialogue.next()).await.flatten() else {
-            break;
+        // Stopped for good, there is no next message.
+        let Some(input) = desk.stop.unless(dialogue.next()).await.flatten() else {
+            return talk.leave(chatting).await;
         };
-        live.begin_turn();
-        // What the person said, for the skills it may match; the rules of an invoked agent.
-        let mut asked = None;
-        let mut limit = Vec::new();
-        let mut required = options.requires.clone();
-        let message = match input {
-            Input::Message(message) => {
-                asked = Some(message.clone());
-                message
-            }
-            Input::Agent { name, arguments }
-                if crew
-                    .as_ref()
-                    .is_some_and(|crew| crew.members().contains_key(&name)) =>
-            {
-                let Some(crew) = &crew else {
-                    continue;
-                };
-                // A plan approved for an earlier message does not cover this one.
-                board.begin_turn();
-                let asked = format!("/{name} {arguments}");
-                let Some(member) = crew.members().get(&name) else {
-                    continue;
-                };
-                let offer = match crew.offer(&member.persona) {
-                    Ok(offer) => offer,
-                    Err(reason) if dialogue.survives_stop() => {
-                        console.info(&format!("agent {name}: {reason}"));
-                        continue;
-                    }
-                    Err(reason) => return Err(CliError::Agent { name, reason }),
-                };
-                required.extend(member.persona.requires.iter().cloned());
-                if let Some(ended) = lacking(&offer, &required, &asked, &mut recorder) {
-                    dialogue.turn_done(host.conversation(), ended.problem.as_deref());
-                    ran = Some(ended);
-                    continue;
-                }
-                let reports = background
-                    .as_ref()
-                    .map(|board| board.take_finished())
-                    .unwrap_or_default();
-                for change in changed_by(&reports) {
-                    on_event(TurnEvent::FileChanged(change));
-                }
-                let asked = with_reports(reports.iter().map(Finished::message).collect(), asked);
-                recorder.user_message(&asked);
-                offer.record(&required, &mut recorder);
-                let job = Job {
-                    agent: Some(name.clone()),
-                    description: arguments.chars().take(60).collect(),
-                    prompt: if arguments.is_empty() {
-                        "Do your job on the current state of the folder.".to_owned()
-                    } else {
-                        arguments
-                    },
-                };
-                let output = serving(
-                    stoppable(crew.run(&ctx, &job, &stop, Arc::clone(&approver)), &stop),
-                    background.as_deref(),
-                    &*approver,
-                )
-                .await
-                .unwrap_or_else(|| ToolOutput::error(format!("{name} was stopped"), stop.reason()));
-                // It had what was typed meanwhile, so that starts no turn of its own; the lead
-                // reads it here.
-                let asked = live
-                    .taken_by_members()
-                    .into_iter()
-                    .fold(asked, |asked, note| format!("{asked}\n\n{}", said(&note)));
-                on_event(TurnEvent::Step(output.step.clone()));
-                for change in &output.changes {
-                    on_event(TurnEvent::FileChanged(change.clone()));
-                }
-                for line in output.text.lines() {
-                    console.answer(line);
-                }
-                host.push_user(asked);
-                host.push_assistant(&output.text, &[], None);
-                for event in
-                    std::mem::take(&mut *events.lock().unwrap_or_else(PoisonError::into_inner))
-                {
-                    recorder.observe(&event);
-                }
-                let ended = if output.kind == CallOutcome::Ok {
-                    Ended::answered(output.text)
-                } else {
-                    Ended::failed(output.text, Exit::Unfinished)
-                };
-                for line in live.end_turn() {
-                    console.info(&line);
-                }
-                dialogue.turn_done(host.conversation(), None);
-                ran = Some(ended);
-                if stop.is_stopped() && !dialogue.survives_stop() {
-                    break;
-                }
-                continue;
-            }
-            Input::Agent { name, arguments } => {
-                let agent = custom
-                    .iter()
-                    .find(|entry| entry.kind == CustomKind::Agent && entry.name == name);
-                let limited = match agent {
-                    Some(agent) => {
-                        agent_limit(agent.tools.as_deref(), &registry).map(|limit| (agent, limit))
-                    }
-                    None => Err("there is no such agent".to_owned()),
-                };
-                let (agent, (denied, unknown)) = match limited {
-                    Ok(found) => found,
-                    Err(reason) if dialogue.survives_stop() => {
-                        console.info(&format!("agent {name}: {reason}"));
-                        continue;
-                    }
-                    Err(reason) => return Err(CliError::Agent { name, reason }),
-                };
-                if !unknown.is_empty() {
-                    console.info(&format!(
-                        "agent {name}: not tools of this run: {}",
-                        unknown.join(", ")
-                    ));
-                }
-                if denied.is_empty() {
-                    asked = Some(arguments.clone());
-                }
-                limit = denied;
-                required.extend(agent.requires.iter().cloned());
-                let mut message = agent_prompt(agent);
-                if !arguments.is_empty() {
-                    message.push_str("\n\n");
-                    message.push_str(&arguments);
-                }
-                message
-            }
-            Input::Skill { name, arguments } => {
-                let body = match skills.find(&name) {
-                    Some(skill) => skill.read_body().await,
-                    None => None,
-                };
-                let Some(Ok(body)) = body else {
-                    console.info(&format!("the skill {name} cannot be read"));
-                    continue;
-                };
-                skills.invoke(&name);
-                let mut message = skill_prompt(&name, &body);
-                if !arguments.is_empty() {
-                    message.push_str("\n\n");
-                    message.push_str(&arguments);
-                }
-                message
-            }
-            Input::Clear => {
-                host.clear();
-                // The plan belonged to what was forgotten.
-                board.begin_turn();
-                continue;
-            }
-            Input::Compact => {
-                match host.summarise().await {
-                    Ok(true) => {
-                        console.info("the earlier messages are summarised");
-                        dialogue.turn_done(host.conversation(), None);
-                    }
-                    Ok(false) => console.info("there is nothing to summarise yet"),
-                    Err(error) => console.info(&format!("not summarised: {error}")),
-                }
-                continue;
-            }
-            Input::Model(name) => {
-                endpoint.set_model(&name);
-                let window = context_window(
-                    options.context_window,
-                    &*host.transport(),
-                    &endpoint.request(),
-                    &stop.token(),
-                )
-                .await;
-                endpoint.set_window(window.tokens);
-                host.set_room(Room {
-                    conversation_bytes: window.conversation_budget(fixed_bytes),
-                    side_input_bytes: window.side_input_bytes(),
-                });
-                turn.context_window = Some(window.tokens);
-                console.info(&format!("model: {name}; {}", window.describe()));
-                continue;
-            }
-        };
-        let offer = Offer::of(
-            &registry,
-            &Terms {
-                options,
-                policy: &judging,
-                after_plan: after_plan.as_ref(),
-                limit: &limit,
-                host: Host::of(&ctx, &*approver),
-                who: Who::Run,
-            },
-        );
-        // Before anything waiting to be told is taken: it is for a turn that reaches the model.
-        if let Some(ended) = lacking(&offer, &required, &message, &mut recorder) {
-            dialogue.turn_done(host.conversation(), ended.problem.as_deref());
-            ran = Some(ended);
-            continue;
-        }
-        // An approved plan covers the message it was given for, not those that follow.
-        board.begin_turn();
-        let reports = background
-            .as_ref()
-            .map(|board| board.take_finished())
-            .unwrap_or_default();
-        for change in changed_by(&reports) {
-            on_event(TurnEvent::FileChanged(change));
-        }
-        let mut reports: Vec<String> = reports.iter().map(Finished::message).collect();
-        // The turn loop would tell of these too, but in a message of its own after the person's,
-        // and some local chat templates refuse two in a row.
-        for process in commands.finished().await {
-            on_event(TurnEvent::Step(process.step()));
-            reports.push(process.message());
-        }
-        let message = with_reports(reports, message);
-        recorder.user_message(&message);
-        offer.record(&required, &mut recorder);
-        turn.prompt = Some(message.clone());
-        let mut policy = policy_for(options, sources.is_some());
-        policy.rules.extend(limit);
-        turn.policy = Some(policy);
-        // Part of the message rather than one of its own: some local chat templates refuse two
-        // messages of the person in a row. Being last, it leaves the history as it was read.
-        host.push_user(match asked.and_then(|asked| skills.ranked_hint(&asked)) {
-            Some(hint) => format!("{message}\n\n{hint}"),
-            None => message,
-        });
-        // What was said before is summarised while there is room to, not dropped when there is none.
-        if let Some(made) = host.make_room().await {
-            on_event(TurnEvent::Compacted {
-                before: made.before,
-                after: made.after,
-            });
-        }
-        // A turn that stops at a question goes on once the person has answered it.
-        let result = loop {
-            let result = serving(
-                stoppable(
-                    run_turn(&mut host, &registry, &ctx, &turn, &mut on_event),
-                    &stop,
-                ),
-                background.as_deref(),
-                &*approver,
-            )
-            .await
-            .unwrap_or(Ok(TurnEnd::Cancelled));
-            let Ok(TurnEnd::Interrupted { call, interrupt }) = &result else {
-                break result;
-            };
-            host.push_result(call, &interrupt.result_text());
-            let prose = interrupt.as_prose();
-            let answer = tokio::select! {
-                answer = approver.answer(&prose) => answer,
-                () = stop.token().cancelled_owned() => None,
-            };
-            let Some(answer) = answer else {
-                break result;
-            };
-            // Not a message of its own: the task stays the message the turn is about.
-            host.push_note(&format!(
-                "The person answers: {}",
-                chosen(interrupt, answer)
-            ));
-        };
-        let seen = std::mem::take(&mut *events.lock().unwrap_or_else(PoisonError::into_inner));
-        for event in seen {
-            recorder.observe(&event);
-        }
-        let ended = match result {
-            Ok(TurnEnd::Answer(text)) => Ended::answered(text),
-            Ok(end) => {
-                let reason = unfinished(&end, &stop);
-                Ended::without_answer(TrajectoryEnd::of_turn(&end), reason, Exit::Unfinished)
-            }
-            Err(ModelError::Llm(sendril_llm::LlmError::Cancelled)) if stop.is_stopped() => {
-                Ended::without_answer(TrajectoryEnd::Cancelled, stop.reason(), Exit::Unfinished)
-            }
-            Err(error) => Ended::failed(error.to_string(), Exit::Endpoint),
-        };
-        host.settle();
-        for line in live.end_turn() {
-            console.info(&line);
-        }
-        dialogue.turn_done(host.conversation(), ended.problem.as_deref());
-        ran = Some(ended);
-        if stop.is_stopped() && (!dialogue.survives_stop() || stop.is_ended()) {
-            break;
-        }
+        desk.live.begin_turn();
+        talk.take(input, dialogue).await?;
     }
-    // Leaving stops what still works.
-    if let Some(board) = &background {
-        board.stop_all().await;
-        // A report not yet delivered stays for the run that follows `/team`.
-        for change in changed_by(&board.undelivered()) {
-            on_event(TurnEvent::FileChanged(change));
-        }
-    }
-    // Stopped before the task reached the model.
-    if ran.is_none() && stop.is_stopped() && !dialogue.survives_stop() {
-        ran = Some(Ended::without_answer(
-            TrajectoryEnd::Cancelled,
-            stop.reason(),
-            Exit::Unfinished,
-        ));
-    }
-    // A chat left before its first message.
-    let Some(Ended {
-        end,
-        answer,
-        problem: error,
-        exit,
-    }) = ran
-    else {
-        return Err(CliError::EmptyTask);
-    };
-    if let Some(line) = tally.line() {
-        console.info(&line);
-        steps.push(line);
-    }
-
-    let used = crew.as_ref().map(|crew| crew.spent()).unwrap_or_default();
-    for member in &used {
-        recorder.observe(&TurnEvent::Step(format!(
-            "{} on {} ({} at {}): {} calls, {} tokens in, {} out",
-            member.member,
-            member.profile,
-            member.model,
-            member.endpoint,
-            member.calls,
-            member.usage.input,
-            member.usage.output
-        )));
-    }
-    let trajectory = recorder.finish(end);
-    let mut usage = Usage::from(trajectory.totals().usage);
-    for member in &used {
-        usage.input += member.usage.input;
-        usage.output += member.usage.output;
-        usage.cached += member.usage.cached;
-    }
-    if !used.is_empty() {
-        let (mut calls, mut all) = (0, Usage::default());
-        for member in &used {
-            calls += member.calls;
-            all.input += member.usage.input;
-            all.output += member.usage.output;
-            all.cached += member.usage.cached;
-        }
-        let mut lines = vec![format!(
-            "Sub-agents: {calls} model calls, {} tokens in, {} out",
-            all.input, all.output
-        )];
-        if team_name.is_some() {
-            lines.extend(used.iter().map(|member| {
-                format!(
-                    "{} on {} ({} at {}): {} calls, {} tokens in, {} out",
-                    member.member,
-                    member.profile,
-                    member.model,
-                    member.endpoint,
-                    member.calls,
-                    member.usage.input,
-                    member.usage.output
-                )
-            }));
-        }
-        for line in lines {
-            console.info(&line);
-            steps.push(line);
-        }
-    }
-    let report = RunReport {
-        ok: exit == Exit::Answered,
-        answer,
-        steps,
-        changes: changed,
-        compactions,
-        usage: Some(usage),
-        members: used,
-        wall_ms: RunReport::wall(started.elapsed()),
-        error,
-    };
-    Ok(RunOutcome {
-        report,
-        exit,
-        trajectory,
-    })
 }
 
 #[cfg(test)]

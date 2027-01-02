@@ -554,3 +554,25 @@ fn the_tools_of_a_turn_are_recorded_and_kept_out_of_the_atif_steps() {
     assert_eq!(atif.extra["tools"][0]["offered"], json!(["read_file"]));
     assert_eq!(atif.extra["tools"][0]["withheld"][0]["source"], "flags");
 }
+
+#[test]
+fn two_parts_of_a_conversation_join_into_one_run() {
+    let part = |text: &str| {
+        let info = AgentInfo {
+            name: "t".into(),
+            version: "1".into(),
+            model_name: Some(text.into()),
+        };
+        let mut recorder = TrajectoryRecorder::new(text, info);
+        recorder.user_message(text);
+        recorder.finish(TrajectoryEnd::Answer(text.into()))
+    };
+    let (mut first, mut second) = (part("one"), part("two"));
+    (first.started_unix_ms, second.started_unix_ms) = (1000, 5000);
+    (second.events[0].at_ms, second.wall_ms) = (7, 20);
+    let joined = first.joined(second);
+    assert_eq!(joined.events.len(), 3, "one end");
+    assert_eq!(joined.end(), Some(&TrajectoryEnd::Answer("two".into())));
+    assert_eq!((joined.events[1].at_ms, joined.wall_ms), (4007, 4020));
+    assert_eq!(joined.session_id, "one");
+}

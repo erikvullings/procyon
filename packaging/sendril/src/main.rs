@@ -48,6 +48,7 @@ use std::sync::Arc;
 
 use clap::Parser as _;
 use sendril_agent::os_sandbox::Mechanism;
+use sendril_agent::trajectory::Trajectory;
 use sendril_agent::{ToolCalling, WebAccess, WebSearch};
 use sendril_llm::ReqwestLlmProbeTransport;
 
@@ -213,6 +214,8 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
             Some(resume)
         }
     };
+    // What was recorded before a `/team`: each team's conversation is a run of its own.
+    let mut recorded: Option<Trajectory> = None;
     let outcome = loop {
         let settings = config::resolve(&flags, &env, &file)?;
         if !settings.from_file.is_empty() {
@@ -297,6 +300,9 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
         let Some(name) = chat.take_switch() else {
             break outcome;
         };
+        if let Ok(part) = outcome {
+            recorded = Some(joined(recorded.take(), part.trajectory));
+        }
         let mut wanted = flags.clone();
         wanted.team = Some(name.clone());
         // The team's lead takes over from a profile or model named for the one before.
@@ -313,7 +319,9 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
     }
     // A chat left before its first message is no error.
     if chatting && matches!(outcome, Err(CliError::EmptyTask)) {
-        return Ok(Exit::Answered);
+        return Ok(recorded.map_or(Exit::Answered, |recorded| {
+            write_recorded(&recorded, &files, Exit::Answered)
+        }));
     }
     let outcome = outcome?;
     // The report first: what the run did must be known whatever happens to the files.
@@ -329,11 +337,25 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
     {
         eprintln!("sendril: {error}");
     }
-    let unwritten = report::write_files(&outcome.trajectory, &files);
+    let recorded = joined(recorded, outcome.trajectory);
+    Ok(write_recorded(&recorded, &files, outcome.exit))
+}
+
+/// `part`, after what was recorded `before` it.
+fn joined(before: Option<Trajectory>, part: Trajectory) -> Trajectory {
+    match before {
+        Some(before) => before.joined(part),
+        None => part,
+    }
+}
+
+/// Writes the files the flags ask for; the exit is `exit` unless one cannot be written.
+fn write_recorded(recorded: &Trajectory, files: &Files<'_>, exit: Exit) -> Exit {
+    let unwritten = report::write_files(recorded, files);
     for error in &unwritten {
         eprintln!("sendril: {error}");
     }
-    Ok(unwritten.first().map_or(outcome.exit, CliError::exit))
+    unwritten.first().map_or(exit, CliError::exit)
 }
 
 /// The chat to hold: a new session, or the one asked for.

@@ -27,7 +27,7 @@ mod wire_responses;
 
 pub use error::LlmError;
 pub use local::{
-    FoundServer, LOCAL_PROBE_TIMEOUT, LOCAL_SERVERS, LocalServer, bounded_model_ids,
+    FoundServer, LOCAL_PROBE_TIMEOUT, LOCAL_SERVERS, LocalServer, MAX_MODELS, bounded_model_ids,
     find_local_servers,
 };
 pub use preset::LlmPreset;

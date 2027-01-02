@@ -552,3 +552,35 @@ async fn a_member_is_not_started_without_the_tools_it_requires() {
     assert!(error.contains("exec"), "{error}");
     assert_eq!(recorded_tools(&run.outcome)[0].2["exec"], "flags");
 }
+
+/// What a command writes has no diff, but the reviewer must know of it.
+#[cfg(unix)]
+#[tokio::test]
+async fn the_reviewer_is_told_of_files_that_commands_wrote() {
+    let folder = folder();
+    let run = crewed(
+        folder.path(),
+        |options| {
+            options.allow_edits = true;
+            options.allow_exec = true;
+            options.unsandboxed = true;
+        },
+        team(&[("executor", &["fast"]), ("reviewer", &["careful"])]),
+        vec![
+            does(
+                "exec",
+                json!({"command": "echo x > made.txt", "explanation": "make it"}),
+            ),
+            hands("reviewer", "review it"),
+            says("Fine."),
+            says("Done."),
+        ],
+    )
+    .await;
+    assert_eq!(run.outcome.exit, Exit::Answered);
+    let review = run.call(2).user_prompt;
+    assert!(
+        review.contains("without a diff") && review.contains("made.txt"),
+        "{review}"
+    );
+}

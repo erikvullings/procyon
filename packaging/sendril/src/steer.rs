@@ -259,7 +259,12 @@ impl Live {
         let mut state = self.state();
         state.turn.clear();
         state.delegated = Duration::ZERO;
-        state.began = Some(Instant::now());
+        let now = Instant::now();
+        state.began = Some(now);
+        // A job left working in the background counts from here on.
+        if let Some(since) = &mut state.delegating {
+            *since = now;
+        }
     }
 
     /// Where the turn went; nothing when it asked no model or times are off.
@@ -609,5 +614,15 @@ mod tests {
         let next = with_notes(&messages, &mut heard, Vec::new());
         assert_eq!(next[1], Message::Note(said("n")));
         assert_eq!(next[2], Message::Note("later".into()));
+    }
+
+    #[test]
+    fn a_job_from_an_earlier_turn_counts_from_the_start_of_this_one() {
+        let live = Arc::new(Live::default());
+        let job = live.job("executor");
+        let before = Instant::now();
+        live.begin_turn();
+        assert!(live.state().delegating.is_some_and(|since| since >= before));
+        drop(job);
     }
 }
